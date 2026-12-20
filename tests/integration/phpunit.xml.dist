@@ -46,6 +46,7 @@
             <file>SyncPackageTest.php</file>
             <file>StagingTransferTest.php</file>
             <file>TransferAllTest.php</file>
+            <file>PutLiveTest.php</file>
             <file>SyncAiRunTest.php</file>
             <file>StagingWaysWithoutWriterTest.php</file>
             <file>SyncReportTest.php</file>
@@ -78,6 +79,9 @@
             <file>SyncHtmlRefsTest.php</file>
             <file>SyncRewriteTest.php</file>
             <file>SyncWritersLoadTimeTest.php</file>
+            <file>RestorePointsRecordTest.php</file>
+            <file>RestorePointsPointsTest.php</file>
+            <file>RestorePointsBackTest.php</file>
         </testsuite>
     </testsuites>
     <!-- After each test the time limit of the command line again

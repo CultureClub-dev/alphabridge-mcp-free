@@ -116,6 +116,7 @@ Where a builder shows its own data and the WordPress content is only a copy, as 
 * **Rules per connection.** Give each app full access, content only or read only. A connection you create in the plugin can also get an expiry. Switching write access on turns every tool on. Each connection keeps its access level. Single tools or whole groups can be switched off.
 * **A clear log.** The plugin keeps the latest 200 tool calls with time and status, and the page AlphaBridge → AI Connection shows the newest. A limit of 120 requests a minute stops runaway request bursts.
 * **Answers that help.** When AlphaBridge refuses a request, it says why and what to do next.
+* **Restore points on the staging copy:** up to 3, for 7 days each.
 * **No telemetry.** The plugin sends no telemetry and contacts no outside service on its own.
 
 = Works with =

@@ -71,6 +71,11 @@ final class UninstallTest extends TestCase {
 		// shows it (AB_MCP_Transfer::OUTCOME, Z8 branch 12): it expires by
 		// itself and names no option.
 		'ab_mcp_transfer_outcome_',
+		// The prefix of the transient that holds what «Back to» refused for
+		// its user for ten minutes, until the page shows it
+		// (AB_MCP_Admin::RP_SAID, S1-2): it expires by itself and names no
+		// option.
+		'ab_mcp_rp_said_',
 		// The action at which another plugin registers its packer for the purposes of a package
 		// (AB_MCP_Sync_Packers::ACTION, part 8.2a of the move); nothing stored.
 		'ab_mcp_sync_packers',
@@ -353,8 +358,10 @@ final class UninstallTest extends TestCase {
 		$drops = static function (): array {
 			return array_values( array_filter( $GLOBALS['wpdb']->queries, static fn( $q ) => 0 === strpos( $q, 'DROP TABLE' ) ) );
 		};
+		require_once dirname( __DIR__ ) . '/includes/class-restore-points.php';
 		$expected = array();
-		foreach ( \AB_MCP_Sync_Schema::TABLES as $table ) {
+		// S1: the marks and images of the restore points go with them.
+		foreach ( array_merge( array_values( \AB_MCP_Sync_Schema::TABLES ), array_values( \AB_MCP_Restore_Points::TABLES ) ) as $table ) {
 			$expected[] = 'DROP TABLE IF EXISTS `wp_' . $table . '`';
 		}
 		update_option( \AB_MCP_Sync_Schema::OPTION, '1' );

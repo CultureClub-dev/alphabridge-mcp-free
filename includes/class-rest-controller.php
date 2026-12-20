@@ -1614,6 +1614,35 @@ class AB_MCP_REST_Controller {
 		}
 		$args = AB_MCP_Staging_Gate::without_params( $args );
 
+		// Restore points of a staging copy (S1, F): on a site whose role
+		// staging is confirmed here, a writing tool holds the point lock
+		// from here until after its call or any earlier answer, so that it
+		// lies wholly before or after a point (and, with S1-2, «Back to»);
+		// under it the first point of the copy is set where it is missing.
+		$point_lock = AB_MCP_Restore_Points::gate( $name, $def );
+		if ( is_wp_error( $point_lock ) ) {
+			AB_MCP_Audit_Log::record( $name, $args, 'denied', $point_lock->get_error_message(), $via );
+			return $fail( 'tool', $point_lock->get_error_code(), $point_lock->get_error_message() );
+		}
+		try {
+			return self::run_held( $name, $def, $args, $via, $fail );
+		} finally {
+			AB_MCP_Restore_Points::release( $point_lock );
+		}
+	}
+
+	/**
+	 * The rest of run_tool() once the gates let a call through: the
+	 * confirmation token, the tool, the log, the answer.
+	 *
+	 * @param string   $name Tool name.
+	 * @param array    $def  Tool definition.
+	 * @param array    $args Arguments, without those of the gates.
+	 * @param string   $via  See run_tool().
+	 * @param callable $fail Makes the refusal of run_tool().
+	 * @return mixed See run_tool().
+	 */
+	private static function run_held( $name, array $def, array $args, $via, callable $fail ) {
 		if ( AB_MCP_Confirm_Token::required( $def ) ) {
 			try {
 				$gate = AB_MCP_Confirm_Token::gate( $name, $def, $args );
@@ -1640,6 +1669,10 @@ class AB_MCP_REST_Controller {
 
 		self::load_admin_translations();
 
+		// Restore points (S1, H): while the tool runs under the point lock,
+		// what only goes back where the assistant changed it (terms, option
+		// rows) is recorded.
+		$ai = AB_MCP_Restore_Points::ai_changes( true );
 		try {
 			$result = call_user_func( $def['callback'], $args );
 		} catch ( \Throwable $e ) {
@@ -1647,6 +1680,8 @@ class AB_MCP_REST_Controller {
 			// state) goes to the audit log only; the client gets a generic message.
 			AB_MCP_Audit_Log::record( $name, $args, 'error', $e->getMessage(), $via );
 			return $fail( 'internal', 'ab_mcp_internal', __( 'The tool failed with an internal error, so it may not have finished. The error itself went to the AlphaBridge MCP log (the ab_mcp_audit option), not into this answer, as it can name server paths. Check the result with a read tool before calling it again; if it keeps failing, ask the site administrator.', 'alphabridge-mcp' ) );
+		} finally {
+			AB_MCP_Restore_Points::ai_changes( $ai );
 		}
 
 		if ( is_wp_error( $result ) ) {
@@ -1659,7 +1694,7 @@ class AB_MCP_REST_Controller {
 		// What a reading tool hands on from other plugins, and the part of
 		// wp_run_ability's answer that comes from one, with the values under
 		// credential keys replaced by [REDACTED]; the answer names where.
-		return AB_MCP_Redactor::tool_result( $name, $def, $result );
+		return AB_MCP_Restore_Points::answer( AB_MCP_Redactor::tool_result( $name, $def, $result ) );
 	}
 
 	/**

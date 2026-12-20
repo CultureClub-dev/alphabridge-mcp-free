@@ -438,9 +438,11 @@ final class StagingPageTest extends TestCase {
 		foreach ( $x->query( '/html/body/div/div[@class="ab-main"]/*' ) as $el ) {
 			$order[] = $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' );
 		}
-		// The open swaps stand between «Takeover» and «More settings» where
-		// something is open or not known (AdminPagesTest); here none is open.
-		self::assertSame( array( 'ab-staging-place', 'ab-card ab-procard', 'ab-staging-transfer', 'ab-moreset ab-moreset--staging' ), $order, 'The card of the state, Pro, «Takeover», «More settings» (red before).' );
+		// The open swaps stand before «More settings» where something is
+		// open or not known (AdminPagesTest); here none is open. The section
+		// «Takeover» with the fetching folds under «More settings» since P
+		// (F2 A): «Put this state live» in the card takes its place.
+		self::assertSame( array( 'ab-staging-place', 'ab-card ab-procard', 'ab-moreset ab-moreset--staging' ), $order, 'The card of the state, Pro, «More settings» (red before: «Takeover» above it).' );
 
 		$card = $x->query( '//section[@id="ab-staging-place"]' )->item( 0 );
 		self::assertSame( 'Make a staging copy', trim( $x->query( './/h2', $card )->item( 0 )->textContent ) );
@@ -451,6 +453,13 @@ final class StagingPageTest extends TestCase {
 		self::assertFalse( $more->hasAttribute( 'open' ), 'Folded (14a).' );
 		self::assertSame( 'More settings', trim( $x->query( './summary', $more )->item( 0 )->textContent ) );
 		self::assertSame( 1, $x->query( './section[@id="ab-staging-card"]', $more )->length, 'The card «Staging» in it, with its id.' );
+		self::assertSame( array( 'summary', 'ab-staging-transfer', 'ab-staging-card' ), array_map( static fn( $el ): string => 'summary' === $el->nodeName ? 'summary' : ( $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ) ), array_slice( iterator_to_array( $x->query( './*', $more ) ), 0, 3 ) ), 'The section «Takeover» first in it (P, F2 A).' );
+		self::assertSame( 0, $x->query( '//*[@id="ab-staging-transfer"][not(ancestor::details[contains(@class, "ab-moreset--staging")])]' )->length, 'Not outside «More settings».' );
+		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
+			foreach ( $x->query( '/html/body/div/div[@class="ab-main"]/*[not(self::details)]' ) as $el ) {
+				self::assertStringNotContainsString( $name, $el->textContent, $name . ': only under «More settings» (H3).' );
+			}
+		}
 		self::assertSame( 'addon-staging', $x->query( './*[last()]', $more )->item( 0 )->getAttribute( 'id' ), 'The boxes of add-ons at its end.' );
 		foreach ( array( 'ab_mcp_staging', 'ab_mcp_preview_protection', 'ab_mcp_staging_first', 'ab_mcp_staging_code' ) as $action ) {
 			self::assertSame( 1, $x->query( '//input[@name="action"][@value="' . $action . '"]' )->length, $action . ': once on the page.' );
@@ -463,6 +472,19 @@ final class StagingPageTest extends TestCase {
 		}
 		$_GET = array( 'ab_notice' => 'transfer' );
 		self::assertFalse( self::xpath( self::page() )->query( '//details[contains(@class, "ab-moreset--staging")]' )->item( 0 )->hasAttribute( 'open' ), 'Folded after «Make a staging copy»: its outcome stands at «Takeover».' );
+
+		// With the confirmed key the form of the fetching stands in it too, before the section.
+		$_GET = array();
+		$this->fetchable();
+		$x    = self::xpath( self::page() );
+		$more = $x->query( '//details[contains(@class, "ab-moreset--staging")]' )->item( 0 );
+		self::assertSame( array( 'summary', 'ab-staging-pickup', 'ab-staging-transfer' ), array_map( static fn( $el ): string => 'summary' === $el->nodeName ? 'summary' : ( $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ) ), array_slice( iterator_to_array( $x->query( './*', $more ) ), 0, 3 ) ), 'The fetching and the section «Takeover» with every form under «More settings» (P, F2 A).' );
+		self::assertSame( 1, $x->query( './/form[.//input[@name="action"][@value="ab_mcp_transfer_pickup"]]', $more )->length );
+		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
+			foreach ( $x->query( '/html/body/div/div[@class="ab-main"]/*[not(self::details)]' ) as $el ) {
+				self::assertStringNotContainsString( $name, $el->textContent, $name . ': only under «More settings» (H3).' );
+			}
+		}
 	}
 
 	/* ------------------------------- «Your staging copy is ready» (B3) */

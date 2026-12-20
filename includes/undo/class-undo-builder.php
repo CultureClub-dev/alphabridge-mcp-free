@@ -766,6 +766,10 @@ class AB_MCP_Undo_Builder {
 		global $wpdb;
 		$id       = (int) $item['id'];
 		$warnings = array();
+		// The rows below are written past the core's announcements: the
+		// restore points of a staging copy keep the page first (S1).
+		require_once dirname( __DIR__ ) . '/class-restore-points.php';
+		AB_MCP_Restore_Points::before_change( 'post', $id );
 		$locs     = null === $only ? array_keys( $item['locs'] ) : array_values( array_intersect( array_keys( $item['locs'] ), $only ) );
 		foreach ( $locs as $loc ) {
 			$state = self::decode_state( (array) $item['locs'][ $loc ] );

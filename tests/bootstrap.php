@@ -116,6 +116,12 @@ function ab_test_reset(): void {
 	if ( class_exists( 'AB_MCP_Builders', false ) ) {
 		AB_MCP_Builders::reset();
 	}
+	// The restore points (S1) talk to the database through their calls
+	// object: every test starts with a stand-in that grants every lock and
+	// keeps OPTION in memory (tests/restore-points-stubs.php).
+	if ( class_exists( 'AB_MCP_Restore_Points', false ) ) {
+		ab_test_restore_calls();
+	}
 	$GLOBALS['ab_test_http']        = array();
 	$GLOBALS['ab_test_http_answer'] = null;
 	$GLOBALS['ab_test_http_curl']   = false;
@@ -1557,6 +1563,16 @@ function human_time_diff( $from, $to = 0 ) {
  * site's timezone (or the one given). Month and day names are not localised
  * here; numeric formats come out as in WordPress.
  */
+/** WordPress's wp_sprintf() for its list (%l, «a, b and c»), as «Put this state live» joins titles. */
+function wp_sprintf( $pattern, ...$args ) {
+	if ( '%l' !== $pattern ) {
+		return vsprintf( $pattern, $args );
+	}
+	$list = array_values( (array) ( $args[0] ?? array() ) );
+	$last = array_pop( $list );
+	return array() === $list ? (string) $last : implode( ', ', $list ) . ' and ' . $last;
+}
+
 function wp_date( $format, $timestamp = null, $timezone = null ) {
 	if ( null === $timestamp ) {
 		$timestamp = time();
@@ -2268,6 +2284,11 @@ require_once __DIR__ . '/../includes/class-site-address-journal.php';
 require_once __DIR__ . '/../includes/class-staging.php';
 // «Staging first» (4.15.0): the gate in run_tool() and the schema of the writing tools.
 require_once __DIR__ . '/../includes/class-staging-gate.php';
+// Restore points of a staging copy (S1): the gate in run_tool() and the card
+// on «Staging»; their calls to the database through a stand-in.
+require_once __DIR__ . '/../includes/class-restore-points.php';
+require_once __DIR__ . '/restore-points-stubs.php';
+ab_test_restore_calls();
 // WordPress' block parser and serializer, fixed copies from 7.0.2 (see the
 // file headers): the builder readers call parse_blocks().
 require_once __DIR__ . '/support/class-wp-block-parser.php';

@@ -51,6 +51,12 @@ $ab_mcp_options = array(
 	// The abilities of other plugins an administrator approved (free since
 	// 4.12.0, a name of its own: Pro keeps its list of switched-off ones).
 	'ab_mcp_abilities_on',
+	// The restore points of a staging copy (S1, AB_MCP_Restore_Points): the
+	// points (no autoload) and the mark that says whether any stand; the
+	// version of their tables goes with the tables below.
+	'ab_mcp_restore_points',
+	'ab_mcp_restore_mark',
+	'ab_mcp_restore_points_lock',
 	// «Staging first» (free since 4.15.0): the history of releases and the
 	// state of the callers without a token (AB_MCP_Staging_Gate::OPTION);
 	// the setting and the acknowledgements live in ab_mcp_options and
@@ -117,6 +123,9 @@ $ab_mcp_options = array(
 	// and their way back, and the lock a request that died leaves behind.
 	'ab_mcp_transfer_all',
 	'ab_mcp_transfer_all_lock',
+	// «Put this state live» in the card «Your staging copy is ready» (P,
+	// AB_MCP_Put_Live::OPTION): the clicks with their rounds.
+	'ab_mcp_put_live',
 );
 
 // The protected store of the takeover (Z8): the folders of this installation
@@ -134,8 +143,11 @@ $ab_mcp_store_files = static function () {
 // none; a site that was a single site before may still have them, so they
 // go on every site as well.
 require_once __DIR__ . '/includes/sync/class-sync-schema.php';
+require_once __DIR__ . '/includes/class-restore-points.php';
 $ab_mcp_sync_tables = static function () {
 	AB_MCP_Sync_Schema::uninstall();
+	// The marks and images of the restore points (S1) and their version.
+	AB_MCP_Restore_Points::uninstall();
 };
 
 // The WP-Cron event of the update tools (AB_MCP_Update_Log::RESUME), no

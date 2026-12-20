@@ -1731,6 +1731,14 @@ class AB_MCP_Tools_Content extends AB_MCP_Tools_Base {
 			if ( self::refused_terms( $ids, $tax ) ) {
 				continue;
 			}
+			if ( ! empty( $tax_obj->sort ) ) {
+				// For a taxonomy that sorts its terms the core rewrites
+				// term_order of the relations that stay without announcing
+				// it: the restore points of a staging copy keep the post
+				// first (S1).
+				require_once dirname( __DIR__ ) . '/class-restore-points.php';
+				AB_MCP_Restore_Points::before_change( 'post', (int) $id );
+			}
 			wp_set_object_terms( $id, $ids, $tax, false );
 		}
 	}

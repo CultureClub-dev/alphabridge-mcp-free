@@ -12053,6 +12053,12 @@ msgstr[0] "%d d’entre eux remplace sa version sur le site de production, là o
 msgstr[1] "%d d’entre eux remplacent leur version sur le site de production, là où cette version est encore telle que l’état l’a lue."
 
 #, php-format
+msgid "%d was also changed on the live site. The staging version replaces it there."
+msgid_plural "%d were also changed on the live site. The staging versions replace them there."
+msgstr[0] "%d a aussi été modifié sur le site de production. La version du staging l’y remplace."
+msgstr[1] "%d ont aussi été modifiés sur le site de production. Les versions du staging les y remplacent."
+
+#, php-format
 msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
 msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
 msgstr[0] "Chaque version remplacée est conservée dans la sauvegarde de sa reprise pendant au moins %d jour ; d’ici là, Tout annuler peut la rétablir."
@@ -12790,3 +12796,354 @@ msgstr "Protection par mot de passe activée"
 
 msgid "After a push, check here which AIs are connected. An older copy can bring back connections you had removed."
 msgstr "Après un push, vérifiez ici quelles IA sont connectées. Une copie plus ancienne peut ramener des connexions que vous aviez supprimées."
+
+# Restore points of a staging copy (S1, part 1b).
+
+msgid "Restore points"
+msgstr "Points de restauration"
+
+#, php-format
+msgid "%1$d of %2$d used."
+msgstr "%1$d sur %2$d utilisés."
+
+msgid "Go back to a restore point to undo changes made on this copy since then."
+msgstr "Revenez à un point de restauration pour annuler ce qui a été modifié sur cette copie depuis."
+
+#, php-format
+msgid "%d day left"
+msgid_plural "%d days left"
+msgstr[0] "encore %d jour"
+msgstr[1] "encore %d jours"
+
+msgid "expires tomorrow"
+msgstr "expire demain"
+
+msgid "expires today"
+msgstr "expire aujourd’hui"
+
+msgid "kept until you remove it"
+msgstr "conservé jusqu’à ce que vous le supprimiez"
+
+msgid "when the copy was made"
+msgstr "à la création de la copie"
+
+msgid "saved by you"
+msgstr "enregistré par vous"
+
+#, php-format
+msgid "%d change since then"
+msgid_plural "%d changes since then"
+msgstr[0] "%d modification depuis"
+msgstr[1] "%d modifications depuis"
+
+msgid "nothing changed since"
+msgstr "rien de modifié depuis"
+
+msgid "Remove restore point"
+msgstr "Supprimer le point de restauration"
+
+msgid "Save this state"
+msgstr "Enregistrer cet état"
+
+#, php-format
+msgid "All %d restore points are used. Remove one with ✕ to save a new one."
+msgstr "Les %d points de restauration sont utilisés. Supprimez-en un avec ✕ pour en enregistrer un nouveau."
+
+#, php-format
+msgid "%1$d restore point expired after %2$d days."
+msgid_plural "%1$d restore points expired after %2$d days."
+msgstr[0] "%1$d point de restauration a expiré après %2$d jours."
+msgstr[1] "%1$d points de restauration ont expiré après %2$d jours."
+
+msgid "Free keeps 3 restore points for 7 days each. Pro keeps 10, until you remove them."
+msgstr "Free conserve 3 points de restauration pendant 7 jours chacun. Pro en conserve 10, jusqu’à ce que vous les supprimiez."
+
+msgid "Remove this restore point?"
+msgstr "Supprimer ce point de restauration ?"
+
+#, php-format
+msgid "You can then no longer go back to %s. The copy itself stays as it is."
+msgstr "Vous ne pourrez alors plus revenir à %s. La copie elle-même reste telle quelle."
+
+msgid "Yes, remove"
+msgstr "Oui, supprimer"
+
+msgid "Restore point saved."
+msgstr "Point de restauration enregistré."
+
+msgid "Restore point removed."
+msgstr "Point de restauration supprimé."
+
+msgid "Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again."
+msgstr "Rien n’a été modifié : une autre modification est en cours sur cette copie de staging, par exemple le retour à un point de restauration. Attendez une minute, puis appelez de nouveau cet outil."
+
+msgid "This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again."
+msgstr "Cette page n’était plus à jour. Rien n’a été modifié. Ouvrez de nouveau AlphaBridge → Staging et réessayez."
+
+msgid "That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one."
+msgstr "Cela n’a pas fonctionné : les points de restauration n’existent que sur une copie de staging. Rien n’a été modifié. Sur votre site live, AlphaBridge → Staging montre comment en créer une."
+
+msgid "Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page."
+msgstr "Les points de restauration fonctionnent dès que cette copie est reliée à votre site live. Reliez-la sous Autres réglages → Rôle de ce site sur cette page."
+
+#, php-format
+msgid "For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgstr "Pour votre hébergeur : la table de base de données %1$s utilise %2$s. Les points de restauration ont besoin d’InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+
+#, php-format
+msgid "%1$d restore point ended on %2$s, because changes were not recorded for a while."
+msgid_plural "%1$d restore points ended on %2$s, because changes were not recorded for a while."
+msgstr[0] "%1$d point de restauration a pris fin le %2$s, car les modifications n’ont pas été enregistrées pendant un certain temps."
+msgstr[1] "%1$d points de restauration ont pris fin le %2$s, car les modifications n’ont pas été enregistrées pendant un certain temps."
+
+msgid "Restore points do not work on this copy yet. Ask your host for help, then reload this page."
+msgstr "Les points de restauration ne fonctionnent pas encore sur cette copie. Demandez de l’aide à votre hébergeur, puis rechargez cette page."
+
+msgid "For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site."
+msgstr "Pour votre hébergeur : la base de données n’a pas créé les deux tables des points de restauration. Autoriser CREATE TABLE pour ce site."
+
+msgid "That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again."
+msgstr "Cela n’a pas fonctionné : autre chose est en cours sur cette copie. Rien n’a été modifié. Attendez une minute, puis réessayez."
+
+msgid "For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer."
+msgstr "Pour votre hébergeur : les points de restauration ont besoin de MySQL 5.7.5 ou plus récent, ou de MariaDB 10.0.2 ou plus récent."
+# Restore points of a staging copy (S1, part 1d).
+
+msgid "The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point."
+msgstr "L’espace de stockage des points de restauration est plein. Votre IA ne peut pas modifier cette copie tant que vous n’avez pas supprimé un point de restauration."
+
+msgid "Nothing was changed: the storage space for restore points on this staging copy is full. Ask the person to remove a restore point under AlphaBridge → Staging on this copy. Then call this tool again."
+msgstr "Rien n’a été modifié : l’espace de stockage des points de restauration de cette copie de staging est plein. Demandez à la personne de supprimer un point de restauration sous AlphaBridge → Staging sur cette copie. Puis appelez de nouveau cet outil."
+
+#, php-format
+msgid "incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕."
+msgstr "incomplet : une modification du %s n’a pas été enregistrée. Vous ne pouvez pas revenir à ce point. Supprimez-le avec ✕."
+
+# Restore points of a staging copy (S1-1, after Codex).
+
+msgid "The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do."
+msgstr "La modification a été faite, mais aucun point de restauration n’a été enregistré avant elle sur cette copie de staging. Dites-le à la personne. AlphaBridge → Staging sur cette copie indique quoi faire."
+
+msgid "The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help."
+msgstr "Le premier point de restauration de cette copie n’a pas pu être enregistré. Rechargez cette page. Si ce message reste affiché, demandez de l’aide à votre hébergeur."
+
+msgid "For your host: the first restore point could not be written to the database of this site."
+msgstr "Pour votre hébergeur : le premier point de restauration n’a pas pu être écrit dans la base de données de ce site."
+
+msgid "Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again."
+msgstr "Rien n’a été modifié : les points de restauration de cette copie de staging n’ont pas pu être vérifiés à l’instant. Attendez une minute, puis appelez de nouveau cet outil."
+
+# «Back to» a restore point (S1-2, part 2a).
+#, php-format
+msgid "Going back did not work: a change on %s was not recorded. Nothing was changed. Remove this restore point with ✕ under AlphaBridge → Staging."
+msgstr "Le retour en arrière n’a pas fonctionné : une modification du %s n’a pas été enregistrée. Rien n’a été modifié. Supprimez ce point de restauration avec ✕ sous AlphaBridge → Staging."
+
+msgid "Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging."
+msgstr "Le retour en arrière n’a pas fonctionné. Rien n’a été modifié. Réessayez sous AlphaBridge → Staging."
+
+msgid "Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging."
+msgstr "Le retour en arrière n’a pas fonctionné : une partie de ce point de restauration ne peut pas être remise en place. Rien n’a été modifié. Supprimez le point avec ✕ sous AlphaBridge → Staging."
+
+#, php-format
+msgid "Going back did not work: it covers %d change, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgid_plural "Going back did not work: it covers %d changes, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr[0] "Le retour en arrière n’a pas fonctionné : il porte sur %d modification, plus que ce serveur ne peut traiter en une fois. Rien n’a été modifié. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
+msgstr[1] "Le retour en arrière n’a pas fonctionné : il porte sur %d modifications, plus que ce serveur ne peut traiter en une fois. Rien n’a été modifié. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
+
+msgid "It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened."
+msgstr "On ne sait pas encore si le retour en arrière s’est terminé. Attendez une minute, puis rechargez cette page. La carte montrera alors ce qui s’est passé."
+
+# «Back to» a restore point: the button, its question and what the card says after it (S1-2, part 2b).
+
+#, php-format
+msgid "Back to %s"
+msgstr "Revenir à %s"
+
+#, php-format
+msgid "Go back to %s?"
+msgstr "Revenir à %s ?"
+
+#, php-format
+msgid "%1$d change made on the copy after %2$s will be taken back."
+msgid_plural "%1$d changes made on the copy after %2$s will be taken back."
+msgstr[0] "%1$d modification faite sur la copie après %2$s sera annulée."
+msgstr[1] "%1$d modifications faites sur la copie après %2$s seront annulées."
+
+#, php-format
+msgid "Nothing was changed on the copy after %s."
+msgstr "Rien n’a été modifié sur la copie après %s."
+
+msgid "Your live site is not touched."
+msgstr "Votre site live n’est pas touché."
+
+msgid "Yes, go back"
+msgstr "Oui, revenir"
+
+msgid "Pages and posts made since then go to the trash. New images stay in the media library."
+msgstr "Les pages et articles créés depuis vont à la corbeille. Les nouvelles images restent dans la médiathèque."
+
+msgid "Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library."
+msgstr "Les pages et articles créés depuis restent, car la corbeille est désactivée sur cette copie. Les nouvelles images restent dans la médiathèque."
+
+#, php-format
+msgid "%d change cannot be taken back and stays."
+msgid_plural "%d changes cannot be taken back and stay."
+msgstr[0] "%d modification ne peut pas être annulée et reste."
+msgstr[1] "%d modifications ne peuvent pas être annulées et restent."
+
+msgid "Restore points saved later are removed. This cannot be undone."
+msgstr "Les points de restauration enregistrés plus tard sont supprimés. Cette action est irréversible."
+
+msgid "What is not taken back"
+msgstr "Ce qui n’est pas annulé"
+
+#, php-format
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d."
+msgstr "Terminé : la copie est revenue à %1$s. Remis en place : %2$d. Mis à la corbeille : %3$d."
+
+#, php-format
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database."
+msgstr "Terminé : la copie est revenue à %1$s. Remis en place : %2$d. Mis à la corbeille : %3$d. Restés tels quels : %4$d. Il peut s’agir d’images nouvelles ou supprimées, de nouvelles pages et de nouveaux articles si la corbeille est désactivée, ou de pages et d’articles modifiés directement dans la base de données."
+
+#, php-format
+msgid "Going back to %s …"
+msgstr "Retour à %s en cours …"
+
+msgid "Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "Les fichiers d’images, les extensions, les thèmes, les utilisateurs, les commentaires, les commandes et les chiffres de vente des produits. Les réglages et les catégories ne reviennent en arrière que là où l’IA les a modifiés."
+
+msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
+msgstr "Les commandes passées sur la copie restent. Si vous en annulez une plus tard, ses articles reviennent une seconde fois dans le stock."
+
+msgid "Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay."
+msgstr "Certaines extensions écrivent des modifications directement dans la base de données. Ces modifications restent. Si la même page, le même article ou le même produit a aussi été modifié dans WordPress, il revient entièrement en arrière. Les pages et articles ajoutés directement dans la base de données depuis vont aussi à la corbeille. Vous pouvez les y restaurer. Si la corbeille est désactivée sur cette copie, les nouvelles pages et les nouveaux articles restent."
+
+msgid "Do not edit the copy until this is done."
+msgstr "Ne modifiez rien sur la copie tant que ce n’est pas terminé."
+
+msgid "Put this state live"
+msgstr "Mettre cet état en ligne"
+
+#, php-format
+msgid "%d change on the copy, not live yet."
+msgid_plural "%d changes on the copy, not live yet."
+msgstr[0] "%d modification sur la copie, pas encore en ligne."
+msgstr[1] "%d modifications sur la copie, pas encore en ligne."
+
+msgid "No new pages, posts or media on the copy yet."
+msgstr "Pas encore de nouvelles pages, de nouveaux articles ni de nouveaux médias sur la copie."
+
+msgid "Checking the copy…"
+msgstr "Vérification de la copie…"
+
+msgid "Put this state live?"
+msgstr "Mettre cet état en ligne ?"
+
+#, php-format
+msgid "%d change from the copy becomes visible to your visitors."
+msgid_plural "%d changes from the copy become visible to your visitors."
+msgstr[0] "%d modification de la copie devient visible pour vos visiteurs."
+msgstr[1] "%d modifications de la copie deviennent visibles pour vos visiteurs."
+
+#, php-format
+msgid "%d of them was also changed on the live site. The version from the copy replaces it there."
+msgid_plural "%d of them were also changed on the live site. The versions from the copy replace them there."
+msgstr[0] "%d d’entre elles a aussi été modifiée sur le site de production. La version de la copie l’y remplace."
+msgstr[1] "%d d’entre elles ont aussi été modifiées sur le site de production. Les versions de la copie les y remplacent."
+
+msgid "Yes, put live"
+msgstr "Oui, mettre en ligne"
+
+#, php-format
+msgid "Putting live… %1$d of %2$d"
+msgstr "Mise en ligne… %1$d sur %2$d"
+
+#, php-format
+msgid "Put live %1$s (%2$d change)"
+msgid_plural "Put live %1$s (%2$d changes)"
+msgstr[0] "Mis en ligne %1$s (%2$d modification)"
+msgstr[1] "Mis en ligne %1$s (%2$d modifications)"
+
+msgid "Live. Your visitors see it now."
+msgstr "En ligne. Vos visiteurs le voient maintenant."
+
+#, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
+msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, cliquez sur Mettre cet état en ligne. Pour reprendre ce qui est déjà en ligne, cliquez sur Revenir en arrière."
+
+#, php-format
+msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
+msgstr[0] "%d modification n’a pas été mise en ligne. Pourquoi, et que faire : sous Autres réglages → Reprise."
+msgstr[1] "%d modifications n’ont pas été mises en ligne. Pourquoi, et que faire : sous Autres réglages → Reprise."
+
+msgid "Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again."
+msgstr "La mise en ligne n’a pas fonctionné : la copie ou le site de production a changé entre-temps. Rien n’a été mis en ligne. Cliquez à nouveau sur Mettre cet état en ligne."
+
+msgid "Another person is putting this state live on this site. Wait until it is done, then reload this page."
+msgstr "Une autre personne met cet état en ligne sur ce site. Attendez que ce soit terminé, puis rechargez cette page."
+
+msgid "This button puts pages, posts and media live."
+msgstr "Ce bouton met en ligne les pages, les articles et les médias."
+
+msgid "With Pro, menus, design, plugins and settings go live too."
+msgstr "Avec Pro, les menus, le design, les extensions et les réglages sont aussi mis en ligne."
+
+#, php-format
+msgid "Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again."
+msgid_plural "Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again."
+msgstr[0] "Non remplacé : %s. Cela a été modifié sur le site de production après votre confirmation. Pour le remplacer aussi, cliquez à nouveau sur Mettre cet état en ligne."
+msgstr[1] "Non remplacés : %s. Ces éléments ont été modifiés sur le site de production après votre confirmation. Pour les remplacer aussi, cliquez à nouveau sur Mettre cet état en ligne."
+
+msgctxt "button that takes a put-live back"
+msgid "Undo"
+msgstr "Revenir en arrière"
+
+#, php-format
+msgid "undone at %s"
+msgstr "annulé le %s"
+
+msgid "Undone. Your live site is as it was before."
+msgstr "Annulé. Votre site de production est comme avant."
+
+#, php-format
+msgid "Undone, except for %d change: it was edited on the live site since then and stays as it is."
+msgid_plural "Undone, except for %d changes: they were edited on the live site since then and stay as they are."
+msgstr[0] "Annulé, sauf %d modification : elle a été modifiée depuis sur le site de production et reste telle quelle."
+msgstr[1] "Annulé, sauf %d modifications : elles ont été modifiées depuis sur le site de production et restent telles quelles."
+
+msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
+msgstr "L’annulation est en attente : une autre reprise est encore ouverte sur ce site. Poursuivez-la ou interrompez-la sous Autres réglages → Reprise. Puis cliquez à nouveau sur Revenir en arrière."
+
+#, php-format
+msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."
+msgid_plural "%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed."
+msgstr[0] "%d modification ne peut plus être annulée, car sa sauvegarde n’existe plus. Autres réglages → Reprise montre laquelle. Rétablissez-la à la main si nécessaire."
+msgstr[1] "%d modifications ne peuvent plus être annulées, car leurs sauvegardes n’existent plus. Autres réglages → Reprise montre lesquelles. Rétablissez-les à la main si nécessaire."
+
+#, php-format
+msgid "%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it."
+msgid_plural "%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them."
+msgstr[0] "%d nouvelle image reste sur le site de production, mais plus rien ne l’utilise. Supprimez-la sous Médias si vous n’en avez pas besoin."
+msgstr[1] "%d nouvelles images restent sur le site de production, mais plus rien ne les utilise. Supprimez-les sous Médias si vous n’en avez pas besoin."
+
+#, php-format
+msgid "%d change could not be fully undone. More settings → Takeover shows which one and what to do."
+msgid_plural "%d changes could not be fully undone. More settings → Takeover shows which ones and what to do."
+msgstr[0] "%d modification n’a pas pu être entièrement annulée. Autres réglages → Reprise montre laquelle et quoi faire."
+msgstr[1] "%d modifications n’ont pas pu être entièrement annulées. Autres réglages → Reprise montre lesquelles et quoi faire."
+
+msgid "That did not work: your live site could not save its progress. Ask your host for help, then reload this page."
+msgstr "Cela n’a pas fonctionné : votre site de production n’a pas pu enregistrer sa progression. Demandez de l’aide à votre hébergeur, puis rechargez cette page."
+
+msgid "For your host: the database of this site refused a write to its options table."
+msgstr "Pour votre hébergeur : la base de données de ce site a refusé une écriture dans sa table des options."
+
+#, php-format
+msgid "%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it."
+msgid_plural "%d changes go to the live site but stay unpublished, as on the copy. Your visitors do not see them."
+msgstr[0] "%d modification arrive sur le site de production mais reste non publiée, comme sur la copie. Vos visiteurs ne la voient pas."
+msgstr[1] "%d modifications arrivent sur le site de production mais restent non publiées, comme sur la copie. Vos visiteurs ne les voient pas."
+
+msgid "Why, and what to do, is under More settings → Takeover."
+msgstr "Pourquoi, et que faire : sous Autres réglages → Reprise."

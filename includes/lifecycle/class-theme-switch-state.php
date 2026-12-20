@@ -309,6 +309,10 @@ class AB_MCP_Theme_Switch_State {
 		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || null === self::stored_now( $name ) ) {
 			return;
 		}
+		// Past the core's announcements: the restore points of a staging
+		// copy keep the row first (S1, H).
+		require_once dirname( __DIR__ ) . '/class-restore-points.php';
+		AB_MCP_Restore_Points::before_change( 'option', (string) $name );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- update_option() compared with a filtered value and wrote nothing.
 		$wpdb->update( $wpdb->options, array( 'option_value' => maybe_serialize( $value ) ), array( 'option_name' => $name ) );
 		self::forget( array( $name ) );
@@ -360,6 +364,8 @@ class AB_MCP_Theme_Switch_State {
 			if ( self::switch_option_refused( $name ) || ! isset( $now[ $name ] ) || $now[ $name ] === (string) $flag ) {
 				continue;
 			}
+			require_once dirname( __DIR__ ) . '/class-restore-points.php';
+			AB_MCP_Restore_Points::before_change( 'option', (string) $name );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- as wp_set_option_autoload_values() writes it.
 			$wpdb->update( $wpdb->options, array( 'autoload' => (string) $flag ), array( 'option_name' => (string) $name ) );
 			$written[] = (string) $name;

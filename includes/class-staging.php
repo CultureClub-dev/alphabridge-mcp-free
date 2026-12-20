@@ -616,6 +616,19 @@ class AB_MCP_Staging {
 				AB_MCP_Sync_Order::forget();
 			}
 		}
+		// The restore points of a staging copy end on a stored decision only
+		// (P1 of the Steuerung): a role other than staging stored here, read
+		// back after the write (n2 after the confirmation by Codex: set()
+		// says nothing of a write that failed), and where this request read
+		// the role as unconfirmed only, stored by a person (P2-B1: the hub
+		// may write a role there under another host; no point ends by the
+		// host of a request, rule of the Steuerung 19.12. 06:37).
+		if ( $role_changed && self::ROLE_STAGING !== $role && ( ! $inherited || self::by_person( $source ) ) && class_exists( 'AB_MCP_Restore_Points' ) ) {
+			$now = self::record();
+			if ( null === $now['role'] || self::ROLE_STAGING !== $now['role']['value'] ) {
+				AB_MCP_Restore_Points::on_role_stored();
+			}
+		}
 		// A connection that asked «Staging first» to ask no more said so for
 		// the site as it was; with another role it is asked again.
 		if ( $role_changed && class_exists( 'AB_MCP_Staging_Gate' ) ) {
