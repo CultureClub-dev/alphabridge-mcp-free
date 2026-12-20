@@ -123,7 +123,7 @@ final class TokenAjaxTest extends TestCase {
 		// A list left open since the connection went (Codex B, 19.12.): the
 		// answer names the way, as every refusal of AlphaBridge does.
 		$way = ( new \ReflectionClassConstant( AnswerWayTest::class, 'WAY' ) )->getValue();
-		self::assertSame( 'This page was out of date. Nothing was changed. Please try again.', $exit->payload['message'], 'Sentence 16: the list was open while the connection went.' );
+		self::assertSame( 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.', $exit->payload['message'], 'Sentence 16 with its way: the list was open while the connection went, and nothing reloads.' );
 		self::assertMatchesRegularExpression( $way, $exit->payload['message'] );
 	}
 	public function testRotatingAConnectionOfAUserOneMayEditWorks(): void {

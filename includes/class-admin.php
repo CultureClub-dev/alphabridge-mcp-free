@@ -1273,7 +1273,7 @@ class AB_MCP_Admin {
 	 */
 	public function handle_tokens_left_out() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove old connections” under AlphaBridge → AI Connection.', 'alphabridge-mcp' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Nothing was removed. Only an administrator can remove old connections. Ask an administrator to do it.', 'alphabridge-mcp' ), '', array( 'response' => 403 ) );
 		}
 		// The button of the page only: admin-post.php also runs the action
 		// for a GET, and nothing happens on that, nor on a nonce of another
@@ -1281,11 +1281,12 @@ class AB_MCP_Admin {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? wp_unslash( $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared exactly with 'POST' below, never stored or shown.
 		$nonce  = isset( $_REQUEST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
 		if ( 'POST' !== $method ) {
-			wp_die( esc_html__( 'Nothing was removed: “Remove old connections” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there.', 'alphabridge-mcp' ), '', array( 'response' => 405 ) );
+			wp_die( esc_html__( 'Nothing was removed. Open AlphaBridge → AI Connection and click “Remove old connections” there.', 'alphabridge-mcp' ), '', array( 'response' => 405 ) );
 		}
-		// A form of a page loaded too long ago, or of another form: sentence 16.
+		// A form of a page loaded too long ago, or of another form: sentence
+		// 16 with its way, as the error page of WordPress leads back nowhere.
 		if ( ! wp_verify_nonce( $nonce, 'ab_mcp_tokens_left_out' ) ) {
-			wp_die( esc_html__( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.', 'alphabridge-mcp' ), '', array( 'response' => 403 ) );
 		}
 		$removed = AB_MCP_Staging::locked( array( 'AB_MCP_Settings', 'remove_tokens_left_out' ) );
 		if ( is_wp_error( $removed ) ) {
@@ -2071,14 +2072,14 @@ class AB_MCP_Admin {
 		// as creating one for that user.
 		$entry = AB_MCP_Settings::get_token_by_hash( $hash );
 		if ( null === $entry ) {
-			wp_send_json_error( array( 'message' => __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.', 'alphabridge-mcp' ) ), 404 );
 		}
 		if ( ! AB_MCP_Auth::may_issue_token_for( isset( $entry['user_id'] ) ? (int) $entry['user_id'] : 0 ) ) {
 			wp_send_json_error( array( 'message' => __( 'You cannot rotate a connection that belongs to that user.', 'alphabridge-mcp' ) ), 403 );
 		}
 		$plain = AB_MCP_Settings::rotate_token( $hash );
 		if ( '' === (string) $plain ) {
-			wp_send_json_error( array( 'message' => __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.', 'alphabridge-mcp' ) ), 404 );
 		}
 		$this->send_token_json( $plain );
 	}
@@ -3626,13 +3627,14 @@ class AB_MCP_Admin {
 	 * a database put back from an older copy of this site (a clone pushed
 	 * again, a backup) brings back what was removed or switched off here
 	 * since, as any older database does (named limit (1) of branch 2). At the
-	 * question of the role, never as a notice; «Your connections» says it
-	 * in sentence 12.
+	 * question of the role, never as a notice, in the words of sentence 12
+	 * with the page instead of «here» (the steering 20.12.2026); «Your
+	 * connections» says it in sentence 12.
 	 *
 	 * @return string Unescaped text.
 	 */
 	private static function older_copy_text() {
-		return __( 'Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection.', 'alphabridge-mcp' );
+		return __( 'After a push, check under AlphaBridge → AI Connection which AIs are connected. An older copy can bring back connections you had removed.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -4723,7 +4725,9 @@ class AB_MCP_Admin {
 		echo '<p class="ab-lead">' . esc_html__( 'Every assistant and client connected to this site.', 'alphabridge-mcp' ) . '</p>';
 		$left_out = AB_MCP_Settings::tokens_left_out();
 		if ( $left_out ) {
-			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-connections__left-out"><p class="ab-note">' . esc_html__( 'Your AI is not connected to this site yet. The connections of your staging copy do not work here.', 'alphabridge-mcp' ) . ' ';
+			// Sentence 10 whole only while no connection that applies here is
+			// listed; beside one, only its second sentence with the button.
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-connections__left-out"><p class="ab-note">' . ( empty( $tokens ) ? esc_html__( 'Your AI is not connected to this site yet. The connections of your staging copy do not work here.', 'alphabridge-mcp' ) : esc_html__( 'The connections of your staging copy do not work here.', 'alphabridge-mcp' ) ) . ' ';
 			echo wp_nonce_field( 'ab_mcp_tokens_left_out', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_tokens_left_out">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the nonce field by WordPress, the rest fixed.
 			echo '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Remove old connections', 'alphabridge-mcp' ) . '</button></p></form>';
 		}
@@ -4734,7 +4738,7 @@ class AB_MCP_Admin {
 				echo '<p class="ab-note ab-connections__host-copy">' . esc_html__( 'On this server the old connections may still work. Click “Remove old connections” to be safe.', 'alphabridge-mcp' ) . '</p>';
 			}
 			if ( defined( self::$home_constant ) && AB_MCP_Settings::staging_inherited( $staging ) ) {
-				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again.', 'alphabridge-mcp' ) . '</p>';
+				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'On this server, connections you make here may stop working until you confirm whether this is your live site. Confirm it under AlphaBridge → Staging. If a connection stopped working, connect your AI again.', 'alphabridge-mcp' ) . '</p>';
 			}
 		}
 		$this->render_connection_table( $tokens );

@@ -12728,6 +12728,9 @@ msgstr "Os motores de pesquisa estão bloqueados neste site. Para os permitir, a
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Esta página estava desatualizada. Nada foi alterado. Tente novamente."
 
+msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
+msgstr "Esta página estava desatualizada. Nada foi alterado. Abra novamente «AlphaBridge → Ligação IA» e tente novamente."
+
 msgid "That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help."
 msgstr "Não funcionou: não foi possível guardar a alteração. Tente novamente. Se voltar a acontecer, peça ajuda ao seu fornecedor de alojamento."
 
@@ -12749,20 +12752,23 @@ msgstr "Para o seu fornecedor de alojamento: WP_HOME no wp-config.php ainda indi
 msgid "Your AI is not connected to this site yet. The connections of your staging copy do not work here."
 msgstr "A sua IA ainda não está ligada a este site. As ligações da sua cópia de staging não funcionam aqui."
 
+msgid "The connections of your staging copy do not work here."
+msgstr "As ligações da sua cópia de staging não funcionam aqui."
+
 msgid "Off. Your AI can read this site, but not change it. Switch on to allow changes here."
 msgstr "Inativo. A sua IA pode ler este site, mas não alterá-lo. Ative para permitir alterações aqui."
 
-msgid "Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection."
-msgstr "As ligações que removeu aqui e o acesso de escrita que desativou podem voltar quando uma cópia mais antiga deste site for transferida para produção. Depois de um push, verifique ambos em «AlphaBridge → Ligação IA»."
+msgid "After a push, check under AlphaBridge → AI Connection which AIs are connected. An older copy can bring back connections you had removed."
+msgstr "Depois de um push, verifique em «AlphaBridge → Ligação IA» que IA estão ligadas. Uma cópia mais antiga pode trazer de volta ligações que tinha removido."
 
 msgid "Remove old connections"
 msgstr "Remover ligações antigas"
 
-msgid "Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove old connections” under AlphaBridge → AI Connection."
-msgstr "Nada foi removido: só um administrador deste site pode remover ligações. Peça a um administrador que clique em «Remover ligações antigas» em «AlphaBridge → Ligação IA»."
+msgid "Nothing was removed. Only an administrator can remove old connections. Ask an administrator to do it."
+msgstr "Nada foi removido. Só um administrador pode remover ligações antigas. Peça a um administrador que o faça."
 
-msgid "Nothing was removed: “Remove old connections” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there."
-msgstr "Nada foi removido: «Remover ligações antigas» só funciona a partir do seu botão na página «AlphaBridge → Ligação IA». Abra novamente essa página e clique nele lá."
+msgid "Nothing was removed. Open AlphaBridge → AI Connection and click “Remove old connections” there."
+msgstr "Nada foi removido. Abra «AlphaBridge → Ligação IA» e clique lá em «Remover ligações antigas»."
 
 msgid "Old connections removed. The connections you made on this site are still there."
 msgstr "Ligações antigas removidas. As ligações que criou neste site continuam lá."
@@ -12770,8 +12776,8 @@ msgstr "Ligações antigas removidas. As ligações que criou neste site continu
 msgid "On this server the old connections may still work. Click “Remove old connections” to be safe."
 msgstr "Neste servidor, as ligações antigas podem ainda funcionar. Por segurança, clique em «Remover ligações antigas»."
 
-msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again."
-msgstr "WP_HOME está definido em wp-config.php: se seguir o endereço do pedido, um pedido com o endereço da sua cópia de staging pode fazer com que as ligações criadas aqui desde o push deixem de se aplicar. Confirme a função deste site em «AlphaBridge → Staging» para o evitar; se já aconteceu, ligue novamente a sua IA."
+msgid "On this server, connections you make here may stop working until you confirm whether this is your live site. Confirm it under AlphaBridge → Staging. If a connection stopped working, connect your AI again."
+msgstr "Neste servidor, as ligações que criar aqui podem deixar de funcionar enquanto não confirmar se este é o seu site de produção. Confirme-o em «AlphaBridge → Staging». Se uma ligação deixou de funcionar, ligue novamente a sua IA."
 
 msgid "Switched on %1$s by %2$s."
 msgstr "Ativada em %1$s por %2$s."

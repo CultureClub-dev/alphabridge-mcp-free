@@ -99,19 +99,23 @@ final class ConnectionsPushTest extends TestCase {
 	// the names keep the numbers of the list before it: SATZ_8 is sentence
 	// 10, SATZ_9 sentence 11, SATZ_12 sentence 12 (in «Your connections»),
 	// SATZ_19_K2 sentence 14, REMOVED sentence 13, STALE and UNSAVED the
-	// patterns 16 and 15. SATZ_18 at the question of the role, SATZ_19_K1
-	// and REMOVE_CAP stay as they were (push-saetze-offen.md).
+	// patterns 16 (with its way, on the error page of WordPress) and 15.
+	// SATZ_18 at the question of the role, SATZ_19_K1, REMOVE_CAP and
+	// REMOVE_WAY in the words the steering gave on 20.12.2026 for
+	// push-saetze-offen.md; SATZ_8_REST, the second sentence of sentence 10
+	// alone, beside a connection that applies here.
 	const SATZ_8  = 'Your AI is not connected to this site yet. The connections of your staging copy do not work here.';
+	const SATZ_8_REST = 'The connections of your staging copy do not work here.';
 	const SATZ_9  = 'Off. Your AI can read this site, but not change it. Switch on to allow changes here.';
 	const SATZ_12 = 'After a push, check here which AIs are connected. An older copy can bring back connections you had removed.';
-	const SATZ_18 = 'Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection.';
-	const SATZ_19_K1 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again.';
+	const SATZ_18 = 'After a push, check under AlphaBridge → AI Connection which AIs are connected. An older copy can bring back connections you had removed.';
+	const SATZ_19_K1 = 'On this server, connections you make here may stop working until you confirm whether this is your live site. Confirm it under AlphaBridge → Staging. If a connection stopped working, connect your AI again.';
 	const SATZ_19_K2 = 'On this server the old connections may still work. Click “Remove old connections” to be safe.';
 	const REMOVE     = 'Remove old connections';
-	const REMOVE_CAP = 'Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove old connections” under AlphaBridge → AI Connection.';
-	const REMOVE_WAY = 'Nothing was removed: “Remove old connections” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there.';
+	const REMOVE_CAP = 'Nothing was removed. Only an administrator can remove old connections. Ask an administrator to do it.';
+	const REMOVE_WAY = 'Nothing was removed. Open AlphaBridge → AI Connection and click “Remove old connections” there.';
 	const REMOVED    = 'Old connections removed. The connections you made on this site are still there.';
-	const STALE      = 'This page was out of date. Nothing was changed. Please try again.';
+	const STALE      = 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.';
 	const UNSAVED    = 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.';
 	const OFF     = 'Off. Your AI assistant can read, but not change anything.';
 	const ON_LIVE = 'On. Your AI assistant can read and change this live site.';
@@ -387,7 +391,8 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( 1, self::connections_used() );
 		$page = self::page();
 		self::assertSame( array( hash( 'sha256', $live ) ), self::listed( $page ) );
-		self::assertStringContainsString( self::SATZ_8, self::connections_card( $page ), 'Sentence 8 goes while a connection of the copy is stored.' );
+		self::assertStringNotContainsString( self::SATZ_8, self::connections_card( $page ), 'Beside a connection that applies here, not sentence 10 whole.' );
+		self::assertStringContainsString( self::SATZ_8_REST, self::connections_card( $page ), 'Its second sentence goes while a connection of the copy is stored.' );
 		self::assertStringContainsString( 'Made on live', self::staging_first() );
 		self::assertStringNotContainsString( 'Made on the copy', self::staging_first() );
 
@@ -814,7 +819,7 @@ final class ConnectionsPushTest extends TestCase {
 			return array();
 		}
 		self::assertSame( 'post', $form->getAttribute( 'method' ) );
-		self::assertStringContainsString( self::SATZ_8, self::text( $xpath->query( './/button/..', $form )->item( 0 ) ), 'The button stands beside sentence 8.' );
+		self::assertStringContainsString( self::SATZ_8_REST, self::text( $xpath->query( './/button/..', $form )->item( 0 ) ), 'The button stands beside sentence 10, whole or its second sentence.' );
 		$post = array();
 		foreach ( $xpath->query( './/input[@type="hidden"]', $form ) as $input ) {
 			$post[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
@@ -887,6 +892,37 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertRefused( $oauth, 'by OAuth, before the click' );
 		self::assertRefused( $unmarked, 'without a mark, before the click' );
 		return array( $hand, $oauth, $unmarked );
+	}
+
+	/**
+	 * Sentence 10 (the steering 20.12.2026, Codex A of push-saetze-2012):
+	 * whole only while no connection that applies here is listed; beside
+	 * one, only its second sentence, with the button. Sentence 12 stands
+	 * beside it as before.
+	 */
+	public function testSentence10WholeOnlyWhileNoConnectionThatAppliesHereIsListed(): void {
+		self::copy_at_s();
+		self::connect( 'Made on the copy' );
+		self::push( false );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+
+		// Nothing listed: sentence 10 whole, with the button.
+		$page = self::page();
+		$card = self::connections_card( $page );
+		self::assertSame( array(), self::listed( $page ) );
+		self::assertStringContainsString( self::SATZ_8, $card, 'Nothing listed: sentence 10 whole.' );
+		self::assertSame( 'ab_mcp_tokens_left_out', self::left_out_form( $page )['action'] ?? null, 'With its button.' );
+		self::assertStringContainsString( self::SATZ_12, $card );
+
+		// A connection made here is listed: its second sentence alone.
+		$live = self::connect( 'Made on live' );
+		$page = self::page();
+		$card = self::connections_card( $page );
+		self::assertSame( array( hash( 'sha256', $live ) ), self::listed( $page ) );
+		self::assertStringNotContainsString( 'Your AI is not connected to this site yet.', $card, 'A connection that applies here is listed: not sentence 10 whole.' );
+		self::assertStringContainsString( self::SATZ_8_REST, $card, 'Its second sentence stays.' );
+		self::assertSame( 'ab_mcp_tokens_left_out', self::left_out_form( $page )['action'] ?? null, 'With its button, beside the second sentence.' );
+		self::assertStringContainsString( self::SATZ_12, $card, 'Sentence 12 beside it as before.' );
 	}
 
 	/**
