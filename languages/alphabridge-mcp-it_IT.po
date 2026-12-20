@@ -12893,3 +12893,91 @@ msgstr "Per il tuo hosting: non è stato possibile scrivere il primo punto di ri
 
 msgid "Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again."
 msgstr "Non è stato modificato nulla: al momento non è stato possibile controllare i punti di ripristino di questa copia di staging. Attendi un minuto, poi richiama questo strumento."
+
+# «Back to» a restore point (S1-2, part 2a).
+#, php-format
+msgid "Going back did not work: a change on %s was not recorded. Nothing was changed. Remove this restore point with ✕ under AlphaBridge → Staging."
+msgstr "Il ritorno indietro non ha funzionato: una modifica del %s non è stata registrata. Non è stato modificato nulla. Rimuovi questo punto di ripristino con ✕ in AlphaBridge → Staging."
+
+msgid "Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging."
+msgstr "Il ritorno indietro non ha funzionato. Non è stato modificato nulla. Riprova in AlphaBridge → Staging."
+
+msgid "Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging."
+msgstr "Il ritorno indietro non ha funzionato: una parte di questo punto di ripristino non può essere ripristinata. Non è stato modificato nulla. Rimuovi il punto con ✕ in AlphaBridge → Staging."
+
+#, php-format
+msgid "Going back did not work: it covers %d change, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgid_plural "Going back did not work: it covers %d changes, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr[0] "Il ritorno indietro non ha funzionato: riguarda %d modifica, più di quanto questo server possa gestire in una volta. Non è stato modificato nulla. Usa la funzione di staging del tuo hosting per creare una nuova copia di staging del tuo sito live e lavora su quella."
+msgstr[1] "Il ritorno indietro non ha funzionato: riguarda %d modifiche, più di quanto questo server possa gestire in una volta. Non è stato modificato nulla. Usa la funzione di staging del tuo hosting per creare una nuova copia di staging del tuo sito live e lavora su quella."
+
+msgid "It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened."
+msgstr "Non è ancora chiaro se il ritorno indietro sia terminato. Attendi un minuto, poi ricarica questa pagina. La scheda mostrerà allora cosa è successo."
+
+# «Back to» a restore point: the button, its question and what the card says after it (S1-2, part 2b).
+
+#, php-format
+msgid "Back to %s"
+msgstr "Torna a %s"
+
+#, php-format
+msgid "Go back to %s?"
+msgstr "Tornare a %s?"
+
+#, php-format
+msgid "%1$d change made on the copy after %2$s will be taken back."
+msgid_plural "%1$d changes made on the copy after %2$s will be taken back."
+msgstr[0] "%1$d modifica fatta sulla copia dopo %2$s verrà annullata."
+msgstr[1] "%1$d modifiche fatte sulla copia dopo %2$s verranno annullate."
+
+#, php-format
+msgid "Nothing was changed on the copy after %s."
+msgstr "Sulla copia non è stato modificato nulla dopo %s."
+
+msgid "Your live site is not touched."
+msgstr "Il tuo sito live non viene toccato."
+
+msgid "Yes, go back"
+msgstr "Sì, torna indietro"
+
+msgid "Pages and posts made since then go to the trash. New images stay in the media library."
+msgstr "Le pagine e gli articoli creati da allora vanno nel cestino. Le nuove immagini restano nella libreria media."
+
+msgid "Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library."
+msgstr "Le pagine e gli articoli creati da allora restano, perché il cestino è disattivato su questa copia. Le nuove immagini restano nella libreria media."
+
+#, php-format
+msgid "%d change cannot be taken back and stays."
+msgid_plural "%d changes cannot be taken back and stay."
+msgstr[0] "%d modifica non può essere annullata e resta."
+msgstr[1] "%d modifiche non possono essere annullate e restano."
+
+msgid "Restore points saved later are removed. This cannot be undone."
+msgstr "I punti di ripristino salvati più tardi vengono rimossi. Non si può annullare."
+
+msgid "What is not taken back"
+msgstr "Cosa non viene annullato"
+
+#, php-format
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d."
+msgstr "Fatto: la copia è tornata a %1$s. Ripristinati: %2$d. Spostati nel cestino: %3$d."
+
+#, php-format
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database."
+msgstr "Fatto: la copia è tornata a %1$s. Ripristinati: %2$d. Spostati nel cestino: %3$d. Rimasti come sono: %4$d. Possono essere immagini nuove o eliminate, nuove pagine e nuovi articoli se il cestino è disattivato, o pagine e articoli modificati direttamente nel database."
+
+#, php-format
+msgid "Going back to %s …"
+msgstr "Ritorno a %s in corso …"
+
+msgid "Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "File delle immagini, plugin, temi, utenti, commenti, ordini e numeri di vendita dei prodotti. Impostazioni e categorie tornano indietro solo dove l’IA le ha modificate."
+
+msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
+msgstr "Gli ordini effettuati sulla copia restano. Se ne annulli uno più tardi, i suoi articoli tornano in magazzino una seconda volta."
+
+msgid "Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay."
+msgstr "Alcuni plugin scrivono le modifiche direttamente nel database. Queste modifiche restano. Se la stessa pagina, lo stesso articolo o lo stesso prodotto è stato modificato anche in WordPress, torna indietro per intero. Anche le pagine e gli articoli aggiunti direttamente nel database da allora vanno nel cestino. Puoi ripristinarli da lì. Se il cestino è disattivato su questa copia, le nuove pagine e i nuovi articoli restano."
+
+msgid "Do not edit the copy until this is done."
+msgstr "Non modificare nulla sulla copia finché non è finito."

@@ -353,15 +353,27 @@ class AB_MCP_Tools_Plugins_Themes_Manage extends AB_MCP_Tools_Base {
 		// sets past the option functions; a switch taken back puts them back
 		// (AB_MCP_Theme_Switch_State::autoload_of()).
 		$flags = array();
-		$kept  = AB_MCP_Activation_Guard::activate(
+		// The restore points that had a mark of the widget areas before.
+		$marked = null;
+		$kept   = AB_MCP_Activation_Guard::activate(
 			array(
 				'type'      => 'theme',
 				'item'      => $slug,
 				'template'  => $want_template,
 				'previous'  => $prev,
-				'activate'  => static function () use ( $slug, $prev, &$state, &$flags ) {
+				'activate'  => static function () use ( $slug, $prev, &$state, &$flags, &$marked ) {
 					$state = AB_MCP_Theme_Switch_State::take( $slug );
 					$flags = AB_MCP_Theme_Switch_State::autoload_of( array( 'theme_mods_' . $prev, 'theme_mods_' . $slug ) );
+					// switch_theme() sets these two flags past the core's
+					// announcements: the restore points of a staging copy
+					// keep both rows first (S1, H); so the widget areas,
+					// which the next request maps onto the new theme, past
+					// this call (A2 after Codex; kept_widget_marks()).
+					require_once dirname( __DIR__ ) . '/class-restore-points.php';
+					AB_MCP_Restore_Points::before_change( 'option', 'theme_mods_' . $prev );
+					AB_MCP_Restore_Points::before_change( 'option', 'theme_mods_' . $slug );
+					$marked = AB_MCP_Restore_Points::marked( 'option', 'sidebars_widgets' );
+					AB_MCP_Restore_Points::before_change( 'option', 'sidebars_widgets' );
 					switch_theme( $slug );
 					return ( (string) get_stylesheet() === $slug ) ? true : new WP_Error( 'ab_mcp_switch_failed', __( 'The theme did not become active. Activate it in wp-admin under Appearance › Themes.', 'alphabridge-mcp' ) );
 				},
@@ -414,6 +426,9 @@ class AB_MCP_Tools_Plugins_Themes_Manage extends AB_MCP_Tools_Base {
 				},
 			)
 		);
+		if ( is_array( $state ) && is_array( $marked ) ) {
+			self::kept_widget_marks( $slug, $state, $marked );
+		}
 		if ( is_wp_error( $kept ) ) {
 			return $kept;
 		}
@@ -454,6 +469,28 @@ class AB_MCP_Tools_Plugins_Themes_Manage extends AB_MCP_Tools_Base {
 			$out['undo_note'] = $note;
 		}
 		return $out + $kept;
+	}
+
+	/**
+	 * The mark of the widget areas set before the switch stays only where
+	 * the switch changed them (A after the confirmation by Codex): settled
+	 * (no switch pending, so the request that maps them has run, a test
+	 * request of the activation as a rule) and the areas as before, the
+	 * marks it set go again, and a widget a person moves later stays on
+	 * «Back to». Still pending, the mapping is yet to come: the marks stay.
+	 *
+	 * @param string $slug   Stylesheet switched to.
+	 * @param array  $state  What AB_MCP_Theme_Switch_State::take() read before the switch.
+	 * @param int[]  $marked The points that had a mark of the areas before.
+	 */
+	private static function kept_widget_marks( $slug, array $state, array $marked ) {
+		// Read from the table, as take() reads before a switch.
+		$now     = AB_MCP_Theme_Switch_State::take( $slug );
+		$settled = in_array( $now['theme_switched'], array( AB_MCP_Theme_Switch_State::ABSENT, '', false ), true );
+		if ( ! $settled || $now['sidebars_widgets'] !== $state['sidebars_widgets'] ) {
+			return;
+		}
+		AB_MCP_Restore_Points::unmark( 'option', 'sidebars_widgets', $marked );
 	}
 
 	/**

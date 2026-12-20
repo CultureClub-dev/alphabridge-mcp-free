@@ -263,6 +263,183 @@ final class RestorePointsPointsTest extends TestCase {
 	}
 
 	/**
+	 * At the common head with the push branch (rule of the Steuerung,
+	 * 19.12. 06:37): a request under another host, where WP_HOME follows
+	 * the address of the request, reads the role of the copy as
+	 * unconfirmed (AB_MCP_Staging::role() by the address), and no place of
+	 * S1-1 and S1-2 that reads it deletes anything there: a change by hand
+	 * and a writing tool (record(), gate() and with it unmark()), «Save
+	 * this state» and the first point, what ✕ asks first (applies()),
+	 * «Back to» (back_to()) and the clean-up of wp-admin. The points, their
+	 * marks and images and the post made since all stay.
+	 */
+	public function testARequestUnderAnotherHostDeletesNothing(): void {
+		global $wpdb;
+		$id   = self::page();
+		$tool = static function ( callable $run, array $args = array() ) {
+			return AB_MCP_REST_Controller::run_tool(
+				'wp_update_post',
+				array(
+					'capability' => 'edit_posts',
+					'callback'   => static function () use ( $run ) {
+						$run();
+						return array( 'updated' => true );
+					},
+				),
+				$args
+			);
+		};
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		// On the copy: the tool sets the first point and records the widget
+		// areas; then a change by hand and a page made since.
+		$areas = get_option( 'sidebars_widgets' );
+		self::assertIsArray( $areas );
+		$done = $tool(
+			static function () use ( $areas ) {
+				update_option( 'sidebars_widgets', array_merge( $areas, array( 'ab-probe-area' => array() ) ) );
+			}
+		);
+		self::assertSame( array( 'updated' => true ), $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'After the point' ), true ) );
+		$new = self::page();
+		AB_MCP_Restore_Points::forget();
+		$state  = AB_MCP_Restore_Points::read_state();
+		$number = (int) array_key_first( $state['points'] );
+		$marks  = self::rows_in( 'marks' );
+		$images = self::rows_in( 'images' );
+		$option = static function () use ( $wpdb ): int {
+			return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . "` WHERE kind = 'option' AND object_id = 'sidebars_widgets' AND sha <> ''" );
+		};
+		self::assertSame( 1, count( $state['points'] ), 'the first point' );
+		self::assertSame( 1, $option(), 'the widget areas are recorded' );
+		self::assertSame( 1, count( self::marks_of( $id ) ), 'the page is recorded' );
+
+		$other = static function () {
+			return 'https://anderer-host.example';
+		};
+		// After WP_HOME (_config_wp_home(), priority 10), as copy-site.php.
+		add_filter( 'option_home', $other, 99 );
+		AB_MCP_Restore_Points::forget();
+		try {
+			self::assertSame( AB_MCP_Staging::ROLE_UNCONFIRMED, AB_MCP_Staging::role(), 'this request reads the role as unconfirmed' );
+			self::assertSame(
+				array(
+					'role'   => 'staging',
+					'reason' => AB_MCP_Settings::INHERITED_ADDRESS,
+				),
+				AB_MCP_Staging::inherited(),
+				'the stored role is staging, not confirmed at this address'
+			);
+			self::assertSame( 'role', AB_MCP_Restore_Points::applies(), 'what ✕ and «Save this state» ask first' );
+			self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'Under another host' ), true ) );
+			$ran  = 0;
+			$read = false;
+			$done = $tool(
+				static function () use ( $id, &$ran, &$read ) {
+					++$ran;
+					$read = AB_MCP_Restore_Points::marked( 'option', 'sidebars_widgets' );
+					AB_MCP_Restore_Points::unmark( 'option', 'sidebars_widgets', array() );
+					wp_update_post( array( 'ID' => $id, 'post_content' => 'By the tool under another host' ) );
+				},
+				// The site counts as the production site here: «Staging first»
+				// asks once, the person goes ahead.
+				array( 'staging_acknowledged' => true )
+			);
+			self::assertSame( array( 'updated' => true ), $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+			self::assertSame( 1, $ran, 'the tool ran' );
+			self::assertSame( 'role', AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() ) );
+			// The first point of this confirmation stands (bind() is read as stored).
+			self::assertNull( AB_MCP_Restore_Points::first_point() );
+			$back = AB_MCP_Restore_Points::back_to( $number, self::admin() );
+			self::assertInstanceOf( \WP_Error::class, $back );
+			self::assertSame( 'ab_mcp_restore_not_staging', $back->get_error_code() );
+			AB_MCP_Restore_Points::clean_on_admin();
+		} finally {
+			remove_filter( 'option_home', $other, 99 );
+			AB_MCP_Restore_Points::forget();
+		}
+
+		self::assertSame( AB_MCP_Staging::ROLE_STAGING, AB_MCP_Staging::role(), 'at its own address the copy is the copy again' );
+		$after = AB_MCP_Restore_Points::read_state();
+		self::assertSame( array_keys( $state['points'] ), array_keys( $after['points'] ), 'the points stay' );
+		self::assertNull( $after['ended'] );
+		self::assertNull( $after['going'] );
+		self::assertSame( '1', self::raw( AB_MCP_Restore_Points::MARK ) );
+		self::assertSame( $marks, self::rows_in( 'marks' ), 'the marks stay' );
+		self::assertSame( 1, $option(), 'the mark of the widget areas too' );
+		self::assertSame( $images, self::rows_in( 'images' ), 'the images stay' );
+		self::assertSame( 'publish', get_post_status( $new ), 'the page made since stays where it is' );
+		self::assertSame( 'Under another host', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ), 'and nothing went back' );
+		self::assertNull( $read, 'the tool under another host recorded nothing and so takes no mark back' );
+	}
+
+	/**
+	 * P2-B1 (Prüfstelle 2): under a host whose address home follows, the
+	 * role of the copy reads as unconfirmed, and the route of the pair lets
+	 * the hub store the role production there (route_may_write() reads the
+	 * record as this request does). That is no decision of a person: the
+	 * points, their marks and images stay. A person who then stores a role
+	 * at the own address, where the role reads as unconfirmed too, ends
+	 * them (AB_MCP_Staging::save_locked()).
+	 */
+	public function testTheHubStoringAnotherRoleUnderAnotherHostEndsNoPoint(): void {
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point, 'a point is set: ' . ( is_string( $point ) ? $point : '' ) );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'After the point' ), true ) );
+		self::assertCount( 1, self::marks_of( $id ), 'the page is recorded' );
+		AB_MCP_Restore_Points::forget();
+		$state  = AB_MCP_Restore_Points::read_state();
+		$marks  = self::rows_in( 'marks' );
+		$images = self::rows_in( 'images' );
+
+		$other = static function () {
+			return 'https://anderer-host.example';
+		};
+		// After WP_HOME (_config_wp_home(), priority 10), as copy-site.php.
+		add_filter( 'option_home', $other, 99 );
+		AB_MCP_Restore_Points::forget();
+		try {
+			self::assertSame( AB_MCP_Staging::ROLE_UNCONFIRMED, AB_MCP_Staging::role(), 'this request reads the role as unconfirmed' );
+			$request = new \WP_REST_Request( 'POST', '/alphabridge/v1/staging-pair' );
+			$request->set_body_params(
+				array(
+					'role'         => AB_MCP_Staging::ROLE_PRODUCTION,
+					'partner_url'  => AB_MCP_IT_Sites::url( 'b' ),
+					'partner_role' => AB_MCP_Staging::ROLE_STAGING,
+					'source'       => AB_MCP_Staging::SOURCE_HUB,
+				)
+			);
+			$saved = AB_MCP_Staging::rest_write( $request );
+			self::assertInstanceOf( \WP_REST_Response::class, $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+			self::assertTrue( $saved->get_data()['role_changed'], 'the hub stored the role production under this host' );
+			self::assertSame( AB_MCP_Staging::ROLE_PRODUCTION, AB_MCP_Staging::role() );
+			AB_MCP_Restore_Points::clean_on_admin();
+		} finally {
+			remove_filter( 'option_home', $other, 99 );
+			AB_MCP_Restore_Points::forget();
+		}
+
+		$after = AB_MCP_Restore_Points::read_state();
+		self::assertSame( array_keys( $state['points'] ), array_keys( $after['points'] ), 'the points stay' );
+		self::assertNull( $after['ended'] );
+		self::assertSame( '1', self::raw( AB_MCP_Restore_Points::MARK ) );
+		AB_MCP_Restore_Points::clean_on_admin();
+		self::assertSame( $marks, self::rows_in( 'marks' ), 'the marks stay' );
+		self::assertSame( $images, self::rows_in( 'images' ), 'the images stay' );
+
+		// At its own address the role stored under the other host reads as
+		// unconfirmed; a person stores one there: that ends the points.
+		self::assertSame( AB_MCP_Staging::ROLE_UNCONFIRMED, AB_MCP_Staging::role(), 'the role of the other host is not confirmed here' );
+		self::role( 'production' );
+		$ended = AB_MCP_Restore_Points::read_state();
+		self::assertSame( array(), $ended['points'], 'the decision of a person ends the points' );
+		self::assertSame( 1, $ended['ended']['count'] );
+		self::assertSame( '2', self::raw( AB_MCP_Restore_Points::MARK ) );
+	}
+
+	/**
 	 * A5 (after Codex): a change in a transaction of the caller writes image
 	 * and mark; the caller rolls back. The next change of the same post in
 	 * the same request, a change of its meta alone, is recorded all the

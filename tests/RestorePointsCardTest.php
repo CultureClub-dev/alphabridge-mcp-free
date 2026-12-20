@@ -141,6 +141,9 @@ final class RestorePointsCardTest extends TestCase {
 			self::assertStringEndsWith( '#ab-restore-points', $exit->detail, 'Back at the card.' );
 			$query = array();
 			parse_str( (string) parse_url( $exit->detail, PHP_URL_QUERY ), $query );
+			if ( isset( $query['ab_rp_back'] ) ) {
+				return 'back:' . $query['ab_rp_back'];
+			}
 			return isset( $query['ab_rp_remove'] ) ? 'ask:' . $query['ab_rp_remove'] : (string) ( $query['ab_notice'] ?? '' );
 		} finally {
 			$_POST    = array();
@@ -163,6 +166,33 @@ final class RestorePointsCardTest extends TestCase {
 			$post['confirm'] = '1';
 		}
 		return $this->click( 'handle_restore_point_remove', $post );
+	}
+
+	/** «Back to» sent to its handler, with or without the field of the question. */
+	private function back( int $number, bool $asked, string $nonce = '' ): string {
+		$post = array(
+			'_wpnonce' => '' !== $nonce ? $nonce : 'nonce-ab_mcp_restore_point_back_' . $number,
+			'point'    => (string) $number,
+		);
+		if ( $asked ) {
+			$post['confirm'] = '1';
+		}
+		return $this->click( 'handle_restore_point_back', $post );
+	}
+
+	/** The notice the page shows for an ab_notice, as text. */
+	private static function notice_of( string $key ): string {
+		$_GET['ab_notice'] = $key;
+		ob_start();
+		( new ReflectionMethod( AB_MCP_Admin::class, 'notice' ) )->invoke( new AB_MCP_Admin() );
+		unset( $_GET['ab_notice'] );
+		return self::text( (string) ob_get_clean() );
+	}
+
+	/** The stored state with a change, as «Back to» or its handler leaves it. */
+	private function store( array $change ): void {
+		$this->db->row = serialize( array_merge( $this->db->state(), $change ) );
+		$this->fresh();
 	}
 
 	/** The points as stored, by number. */
@@ -347,7 +377,8 @@ final class RestorePointsCardTest extends TestCase {
 		$text                 = self::text( $html );
 		self::assertStringContainsString( 'Remove this restore point?', $text );
 		self::assertMatchesRegularExpression( '/You can then no longer go back to .+\. The copy itself stays as it is\./', $text );
-		self::assertSame( 1, substr_count( $html, 'name="confirm" value="1"' ), 'One form with the field, for that point.' );
+		self::assertSame( 1, substr_count( $html, '<div class="ab-rp__ask" id="ab-rp-ask-remove-1">' ), 'The question about that point shows.' );
+		self::assertSame( 0, preg_match( '/<div class="ab-rp__ask" id="ab-rp-ask-(?!remove-1")[^"]+">/', $html ), 'Every other question waits hidden for a click (T7).' );
 		self::assertStringContainsString( 'Yes, remove', $text );
 		self::assertStringContainsString( 'Cancel', $text );
 		unset( $_GET['ab_rp_remove'] );
@@ -628,11 +659,213 @@ final class RestorePointsCardTest extends TestCase {
 
 	/* -------------------------------------------------- T6: the build */
 
+	/* ------------------------------------- Z3: «Back to» (S1-2, part 2b) */
+
+	public function testGoingBackStartsOnlyFromAPostWithItsNonceByAPersonWithoutAToken(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		$before          = $this->db->row;
+		$this->db->locks = array();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		try {
+			( new AB_MCP_Admin() )->handle_restore_point_back();
+			self::fail( 'A GET went through.' );
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'die', $exit->kind );
+			self::assertSame( 405, $GLOBALS['ab_test_die_args']['response'] );
+		}
+		self::assertSame( 'rp_stale', $this->back( 1, true, 'nonce-ab_mcp_restore_point_back_2' ), 'The nonce of another point: sentence 40.' );
+		self::assertSame( 'rp_stale', $this->back( 1, true, 'nonce-ab_mcp_restore_point_remove_1' ), 'The nonce of ✕.' );
+		self::hash( str_repeat( 'a', 64 ) );
+		self::assertSame( 'rp_stale', $this->back( 1, true ), 'With a token: nothing.' );
+		self::hash( '' );
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array(
+			'_wpnonce' => 'nonce-ab_mcp_restore_point_back_1',
+			'point'    => '1',
+			'confirm'  => '1',
+		);
+		try {
+			( new AB_MCP_Admin() )->handle_restore_point_back();
+			self::fail( 'Without manage_options it went through.' );
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'die', $exit->kind, 'Without manage_options: nothing.' );
+		}
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		self::assertSame( $before, $this->db->row, 'Nothing was written: no «going back».' );
+		self::assertNotContains( 'take point', $this->db->locks, 'No point lock was taken.' );
+
+		// No route, no tool, no hook starts it: the handler of the card is the one caller.
+		$callers = array();
+		$files   = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( dirname( __DIR__ ) . '/includes', \FilesystemIterator::SKIP_DOTS ) );
+		foreach ( $files as $file ) {
+			if ( 'php' !== $file->getExtension() ) {
+				continue;
+			}
+			$code = (string) file_get_contents( (string) $file );
+			foreach ( array( '::back_to(', '::go_back(' ) as $call ) {
+				if ( substr_count( $code, $call ) > 0 ) {
+					$callers[ $call ][ basename( (string) $file ) ] = substr_count( $code, $call );
+				}
+			}
+		}
+		self::assertSame( array( 'class-admin.php' => 1 ), $callers['::back_to('] ?? array(), '«Back to» is started by the handler of the card only.' );
+		self::assertSame( array( 'class-restore-points.php' ), array_keys( $callers['::go_back('] ?? array( 'class-restore-points.php' => 1 ) ), 'go_back() has no caller outside the restore points.' );
+		$admin = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-admin.php' );
+		self::assertMatchesRegularExpression( '/function handle_restore_point_back\(\) \{(?:(?!\n\t\}).)*AB_MCP_Restore_Points::back_to\(/s', $admin, 'In handle_restore_point_back().' );
+	}
+
+	public function testWithoutTheFieldOfTheQuestionNothingHappensAndThePageAsks(): void {
+		$this->staging();
+		$this->card();
+		$before = $this->db->row;
+		self::assertSame( 'back:1', $this->back( 1, false ), 'Without the field: the page asks.' );
+		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
+
+		$_GET['ab_rp_back'] = '1';
+		$html               = $this->card();
+		unset( $_GET['ab_rp_back'] );
+		self::assertSame( 1, substr_count( $html, '<div class="ab-rp__ask" id="ab-rp-ask-back-1">' ), 'The question shows, without JavaScript too.' );
+		$text = self::text( $html );
+		$when = ( new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' ) )->invoke( null, $this->points()[1]['time'] );
+		foreach ( array(
+			'Back to ' . $when,
+			'Go back to ' . $when . '?',
+			'Nothing was changed on the copy after ' . $when . '.',
+			'Your live site is not touched.',
+			'Pages and posts made since then go to the trash. New images stay in the media library.',
+			'Restore points saved later are removed. This cannot be undone.',
+			'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
+			'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.',
+			'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.',
+			'Do not edit the copy until this is done.',
+			'Yes, go back',
+		) as $sentence ) {
+			self::assertStringContainsString( $sentence, $text );
+		}
+		self::assertMatchesRegularExpression( '/<button type="submit" form="ab-rp-back-1" name="confirm" value="1" class="ab-btn">Yes, go back<\/button>/', $html, '«Yes, go back» sends the form of that point with the field.' );
+		self::assertMatchesRegularExpression( '/<details class="ab-rp__more"><summary>What is not taken back<\/summary><p>Image files, plugins, [^<]+ If the trash is turned off on this copy, new pages and posts stay\.<\/p><\/details><p><strong>Do not edit the copy/', $html, '(a): 48 without «Not taken back:», 48c and 48b folded under «What is not taken back», 54 visible after it.' );
+		self::assertStringNotContainsString( 'Not taken back:', $text, '48 has no lead-in.' );
+		self::assertStringNotContainsString( 'because the trash is turned off on this copy', $text, 'A site with a trash: 23, not 23b.' );
+		self::assertSame( 1, substr_count( $html, '<div class="ab-rp__ask" id="ab-rp-ask-back-1"><p><strong class="ab-rp__title" tabindex="-1">Go back to ' ), 'Codex B: the title of the question takes the focus (admin.js), not «Yes, go back».' );
+	}
+
+	public function testWithoutATrashTheQuestionSaysThatNewPagesAndPostsStay(): void {
+		$this->staging();
+		$this->card();
+		$this->db->trash    = false;
+		$_GET['ab_rp_back'] = '1';
+		$html               = $this->card();
+		unset( $_GET['ab_rp_back'] );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Your live site is not touched. Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', $text, 'Codex A: 23b in place of 23, from the test «Back to» makes (has_trash()).' );
+		self::assertStringNotContainsString( 'Pages and posts made since then go to the trash.', $text, 'Not 23.' );
+		self::assertStringContainsString( 'If the trash is turned off on this copy, new pages and posts stay.', $text, 'The folded part keeps the general 48b.' );
+		self::assertStringContainsString( 'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.', $text, '48 folded as with a trash.' );
+	}
+
+	public function testAnIncompletePointGoesNowhereAndSays46(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		$this->db->open = array( 2 );
+		$this->fresh();
+		self::assertSame( 0, substr_count( $this->card(), 'value="nonce-ab_mcp_restore_point_back_2"' ), 'No «Back to» on an incomplete point.' );
+		$before = $this->db->row;
+		self::assertSame( 'rp_said', $this->back( 2, true ) );
+		self::assertStringContainsString( 'Going back did not work: a change on', self::notice_of( 'rp_said' ), 'Sentence 46.' );
+		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
+		self::assertSame( 0, $this->db->held, 'The point lock is free again.' );
+	}
+
+	public function testWhereRestorePointsDoNotHoldItSays41(): void {
+		AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, 'https://staging.example.com', null, 3, AB_MCP_Staging::SOURCE_FORM );
+		$this->fresh();
+		self::assertSame( 'rp_not_staging', $this->back( 1, true ), 'Sentence 41.' );
+		self::assertSame( array(), $this->db->locks, 'No lock.' );
+		self::assertSame( '', $this->db->row );
+	}
+
+	public function testWhileThePointLockIsHeldNothingHappensAndItSays55(): void {
+		$this->staging();
+		$this->card();
+		$before         = $this->db->row;
+		$this->db->busy = true;
+		self::assertSame( 'rp_said', $this->back( 1, true ) );
+		self::assertSame( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Sentence 55.' );
+		self::assertSame( '', self::notice_of( 'rp_said' ), 'Said once.' );
+		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
+	}
+
+	/* ------------------------- G 6: what the card says while and after */
+
+	public function testWhileGoingBackTheCardSays33AndLocksItsButtonsAndTheAiWaits(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		$time = $this->points()[1]['time'];
+		$when = ( new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' ) )->invoke( null, $time );
+		$this->store(
+			array(
+				'going' => array(
+					'run'   => 'r1',
+					'until' => time() + 120,
+					'point' => 1,
+					'time'  => $time,
+				),
+			)
+		);
+		$html = $this->card();
+		self::assertStringContainsString( 'Going back to ' . $when . ' …', self::text( $html ), 'Sentence 33.' );
+		self::assertSame( 0, preg_match( '/<button(?![^>]*disabled)[^>]*>/', $html ), 'Every button is locked: «Save this state», ✕ and «Back to».' );
+		self::assertSame( 'rp_busy', $this->save(), 'A point is not saved meanwhile (sentence 55).' );
+		self::assertSame( 'rp_stale', $this->remove( 2, true ), '✕ does nothing meanwhile.' );
+		self::assertSame( 'rp_said', $this->back( 2, true ) );
+		self::assertSame( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Nor a second «Back to».' );
+		$answer = $this->tool();
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', $answer->get_error_message(), 'The AI waits: sentence 37.' );
+		self::assertSame( 0, $this->runs );
+		self::assertSame( 0, $this->db->held );
+		self::assertSame( array( 1, 2 ), array_keys( $this->points() ) );
+
+		// Its time over without a result: sentence 49, and the AI runs again.
+		$this->store( array( 'going' => array( 'run' => 'r1', 'until' => time() - 1, 'point' => 1, 'time' => $time ) ) );
+		self::assertStringContainsString( 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.', self::text( $this->card() ), 'Sentence 49.' );
+		self::assertSame( array( 'updated' => true ), $this->tool() );
+	}
+
+	public function testAfterGoingBackTheCardSaysWhatWasPutBackFromTheStoredResult(): void {
+		$this->staging();
+		$this->card();
+		$time   = $this->points()[1]['time'];
+		$when   = ( new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' ) )->invoke( null, $time );
+		$result = array(
+			'run'     => 'r2',
+			'point'   => 1,
+			'time'    => $time,
+			'user'    => 3,
+			'at'      => time(),
+			'written' => 4,
+			'trash'   => 1,
+			'kept'    => 0,
+		);
+		$this->store( array( 'result' => $result ) );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
+		$result['kept'] = 3;
+		$this->store( array( 'result' => $result ) );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 4. Moved to the trash: 1. Stayed as they are: 3. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', self::text( $this->card() ), 'Sentence 32.' );
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertStringNotContainsString( 'Done: the copy is back at', self::text( $this->card() ), 'A point saved by hand closes the note.' );
+	}
+
 	public function testTheBuild(): void {
 		self::assertContains( 'ab-restore-points', AB_MCP_Guidance::STAGING_ANCHORS );
 
 		$admin = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-admin.php' );
-		foreach ( array( 'ab_mcp_restore_point_save', 'ab_mcp_restore_point_remove' ) as $action ) {
+		foreach ( array( 'ab_mcp_restore_point_save', 'ab_mcp_restore_point_remove', 'ab_mcp_restore_point_back' ) as $action ) {
 			self::assertSame( 1, substr_count( $admin, "add_action( 'admin_post_" . $action . "'" ), $action . ': one handler.' );
 		}
 		// Its place (PB11): drawn once on «Staging», right before the card
@@ -649,6 +882,8 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 1, substr_count( $html, 'value="nonce-ab_mcp_restore_point_save"' ), 'With its nonce.' );
 		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_restore_point_remove"' ), 'One ✕ for the one point.' );
 		self::assertSame( 1, substr_count( $html, 'value="nonce-ab_mcp_restore_point_remove_1"' ), 'Its nonce is bound to it.' );
+		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_restore_point_back"' ), 'One «Back to» for the one point (S1-2).' );
+		self::assertSame( 1, substr_count( $html, 'value="nonce-ab_mcp_restore_point_back_1"' ), 'Its nonce is bound to it.' );
 
 		$uninstall = (string) file_get_contents( dirname( __DIR__ ) . '/uninstall.php' );
 		foreach ( array( AB_MCP_Restore_Points::OPTION, AB_MCP_Restore_Points::MARK, AB_MCP_Restore_Points::OPTION_LOCK ) as $option ) {
