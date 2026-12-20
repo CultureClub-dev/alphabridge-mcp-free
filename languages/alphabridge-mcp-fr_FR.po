@@ -13147,3 +13147,48 @@ msgstr[1] "%d modifications arrivent sur le site de production mais restent non 
 
 msgid "Why, and what to do, is under More settings → Takeover."
 msgstr "Pourquoi, et que faire : sous Autres réglages → Reprise."
+
+#, php-format
+msgid "%d design change"
+msgid_plural "%d design changes"
+msgstr[0] "%d modification du design"
+msgstr[1] "%d modifications du design"
+
+#, php-format
+msgid "%d plugin"
+msgid_plural "%d plugins"
+msgstr[0] "%d extension"
+msgstr[1] "%d extensions"
+
+#, php-format
+msgid "%d setting"
+msgid_plural "%d settings"
+msgstr[0] "%d réglage"
+msgstr[1] "%d réglages"
+
+#, php-format
+msgid "Also going live: %s."
+msgstr "Passent aussi en production : %s."
+
+#, php-format
+msgid "New versions go live for: %s."
+msgstr "Passent en production dans une nouvelle version : %s."
+
+#, php-format
+msgid "Removed from the live site (kept in a backup): %s."
+msgstr "Retirés du site de production (conservés dans une sauvegarde) : %s."
+
+#, php-format
+msgid "With Pro, %d more change (design, plugins, settings) goes live with this button."
+msgid_plural "With Pro, %d more changes (design, plugins, settings) go live with this button."
+msgstr[0] "Avec Pro, %d modification de plus (design, extensions, réglages) passe en production avec ce bouton."
+msgstr[1] "Avec Pro, %d modifications de plus (design, extensions, réglages) passent en production avec ce bouton."
+
+#, php-format
+msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
+msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
+msgstr[0] "Pour %d modification, le site de production reste tel quel. Pourquoi : sous Autres réglages → Reprise."
+msgstr[1] "Pour %d modifications, le site de production reste tel quel. Pourquoi : sous Autres réglages → Reprise."
+
+msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
+msgstr "Revenir en arrière remet en place les fichiers, les extensions et le thème. Certaines nouveautés peuvent rester, comme un nouveau lien de menu ou des réglages qu’une extension a créés à son activation."

@@ -13147,3 +13147,48 @@ msgstr[1] "%d alterações chegam ao site de produção mas continuam por public
 
 msgid "Why, and what to do, is under More settings → Takeover."
 msgstr "Porquê e o que fazer está em Mais definições → Assunção."
+
+#, php-format
+msgid "%d design change"
+msgid_plural "%d design changes"
+msgstr[0] "%d alteração de design"
+msgstr[1] "%d alterações de design"
+
+#, php-format
+msgid "%d plugin"
+msgid_plural "%d plugins"
+msgstr[0] "%d plugin"
+msgstr[1] "%d plugins"
+
+#, php-format
+msgid "%d setting"
+msgid_plural "%d settings"
+msgstr[0] "%d definição"
+msgstr[1] "%d definições"
+
+#, php-format
+msgid "Also going live: %s."
+msgstr "Também passam para produção: %s."
+
+#, php-format
+msgid "New versions go live for: %s."
+msgstr "Passam para produção numa nova versão: %s."
+
+#, php-format
+msgid "Removed from the live site (kept in a backup): %s."
+msgstr "Removidos do site de produção (guardados numa cópia de segurança): %s."
+
+#, php-format
+msgid "With Pro, %d more change (design, plugins, settings) goes live with this button."
+msgid_plural "With Pro, %d more changes (design, plugins, settings) go live with this button."
+msgstr[0] "Com o Pro, mais %d alteração (design, plugins, definições) passa para produção com este botão."
+msgstr[1] "Com o Pro, mais %d alterações (design, plugins, definições) passam para produção com este botão."
+
+#, php-format
+msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
+msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
+msgstr[0] "Com %d alteração, o site de produção fica como está. O porquê está em Mais definições → Assunção."
+msgstr[1] "Com %d alterações, o site de produção fica como está. O porquê está em Mais definições → Assunção."
+
+msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
+msgstr "Anular repõe os ficheiros, os plugins e o tema. Algumas coisas novas podem ficar, como uma nova ligação no menu ou definições que um plugin criou ao ser ativado."

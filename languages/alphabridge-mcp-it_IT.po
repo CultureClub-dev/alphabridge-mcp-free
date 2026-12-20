@@ -13147,3 +13147,48 @@ msgstr[1] "%d modifiche arrivano sul sito di produzione ma restano non pubblicat
 
 msgid "Why, and what to do, is under More settings → Takeover."
 msgstr "Perché, e cosa fare, è in Altre impostazioni → Trasferimento."
+
+#, php-format
+msgid "%d design change"
+msgid_plural "%d design changes"
+msgstr[0] "%d modifica al design"
+msgstr[1] "%d modifiche al design"
+
+#, php-format
+msgid "%d plugin"
+msgid_plural "%d plugins"
+msgstr[0] "%d plugin"
+msgstr[1] "%d plugin"
+
+#, php-format
+msgid "%d setting"
+msgid_plural "%d settings"
+msgstr[0] "%d impostazione"
+msgstr[1] "%d impostazioni"
+
+#, php-format
+msgid "Also going live: %s."
+msgstr "Vanno in produzione anche: %s."
+
+#, php-format
+msgid "New versions go live for: %s."
+msgstr "Vanno in produzione in una nuova versione: %s."
+
+#, php-format
+msgid "Removed from the live site (kept in a backup): %s."
+msgstr "Rimossi dal sito di produzione (conservati in un backup): %s."
+
+#, php-format
+msgid "With Pro, %d more change (design, plugins, settings) goes live with this button."
+msgid_plural "With Pro, %d more changes (design, plugins, settings) go live with this button."
+msgstr[0] "Con Pro, %d modifica in più (design, plugin, impostazioni) va in produzione con questo pulsante."
+msgstr[1] "Con Pro, %d modifiche in più (design, plugin, impostazioni) vanno in produzione con questo pulsante."
+
+#, php-format
+msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
+msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
+msgstr[0] "Per %d modifica il sito di produzione resta com'è. Il perché è in Altre impostazioni → Trasferimento."
+msgstr[1] "Per %d modifiche il sito di produzione resta com'è. Il perché è in Altre impostazioni → Trasferimento."
+
+msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
+msgstr "Ripristina rimette a posto file, plugin e tema. Alcune novità possono restare, come un nuovo link nel menu o impostazioni create da un plugin quando è stato attivato."
