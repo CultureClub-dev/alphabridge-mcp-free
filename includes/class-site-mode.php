@@ -126,12 +126,28 @@ class AB_MCP_Site_Mode {
 
 	/**
 	 * The state of this site: self::FULL with write access on, self::READ
-	 * with it off.
+	 * with it off. After a push the pair proves, write access that came
+	 * along with the staging copy reads off until it is switched on here:
+	 * its confirmation must carry the mark of this site and the push
+	 * (AB_MCP_Settings::applies_here(), carried_over()).
 	 *
 	 * @return string self::READ or self::FULL.
 	 */
 	public static function get() {
-		return self::FULL === AB_MCP_Settings::get( self::KEY, self::READ ) ? self::FULL : self::READ;
+		if ( self::FULL !== AB_MCP_Settings::get( self::KEY, self::READ ) ) {
+			return self::READ;
+		}
+		return AB_MCP_Settings::applies_here( AB_MCP_Settings::get( self::KEY_CONFIRMATION, null ) ) ? self::FULL : self::READ;
+	}
+
+	/**
+	 * Is write access stored on, but came along with the staging copy, so
+	 * that it does not apply here (get())? The card «AI Connection» says so.
+	 *
+	 * @return bool
+	 */
+	public static function carried_over() {
+		return self::FULL === AB_MCP_Settings::get( self::KEY, self::READ ) && ! self::is_full();
 	}
 
 	/**
@@ -824,6 +840,8 @@ class AB_MCP_Site_Mode {
 			$record['terms_text']    = self::shown_terms_text();
 			$record['terms_url']     = self::terms_url();
 		}
+		// The mark of the address it is switched on at, and the push (get()).
+		$record = AB_MCP_Settings::marked( $record );
 
 		AB_MCP_Settings::set( self::KEY_CONFIRMATION, $record );
 		AB_MCP_Settings::set( self::KEY, self::FULL );

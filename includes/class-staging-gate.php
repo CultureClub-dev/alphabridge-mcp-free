@@ -312,11 +312,15 @@ class AB_MCP_Staging_Gate {
 
 	/**
 	 * Save the setting. A change takes every «no more» of the connections
-	 * back: it was given under the setting that is gone.
+	 * back: it was given under the setting that is gone. They are taken
+	 * back first; where another holds the lock of the connections
+	 * (clear_never_marks()), nothing is saved.
 	 *
 	 * @param string $value OFF, ASK or REQUIRE.
 	 * @return false|int|WP_Error false when nothing changed; else how many
-	 *                            «no more» were taken back (0 or more).
+	 *                            «no more» were taken back (0 or more); the
+	 *                            refusal of AB_MCP_Staging::locked() where
+	 *                            another holds the lock, nothing saved.
 	 */
 	public static function set_setting( $value ) {
 		if ( ! self::is_setting( $value ) ) {
@@ -325,40 +329,59 @@ class AB_MCP_Staging_Gate {
 		if ( self::setting() === $value ) {
 			return false;
 		}
-		AB_MCP_Settings::set( self::SETTING, $value );
-		return self::clear_never_marks();
+		$cleared = self::clear_never_marks();
+		if ( ! is_wp_error( $cleared ) ) {
+			AB_MCP_Settings::set( self::SETTING, $value );
+		}
+		return $cleared;
 	}
 
 	/**
-	 * The role of the site changed (AB_MCP_Staging::save()): every «no
-	 * more» was given for the site as it was, so it is taken back.
+	 * The role of the site changed (AB_MCP_Staging::save_locked(), which
+	 * runs under the lock of AB_MCP_Staging::locked(), also in the report
+	 * of a staging copy): every «no more» was given for the site as it
+	 * was, so it is taken back.
 	 */
 	public static function on_role_changed() {
-		self::clear_never_marks();
+		self::clear_never_marks( true );
 	}
 
 	/**
 	 * Take every «no more» back, of the connections and of the callers
 	 * without a token. The acknowledgements of the last ACK_DAYS stay: a
-	 * connection that was asked this week is not asked twice.
+	 * connection that was asked this week is not asked twice. Only
+	 * connections that apply here (AB_MCP_Settings::applies_here()): the
+	 * entry of one that came along with the staging copy stays as it is.
+	 * The entries are written through AB_MCP_Settings::change_tokens(), on
+	 * the list as stored, never on the copy of the request.
 	 *
-	 * @return int How many were taken back.
+	 * @param bool $held The caller holds the lock of AB_MCP_Staging::locked().
+	 * @return int|WP_Error How many were taken back; the refusal of
+	 *                      AB_MCP_Staging::locked() where another holds
+	 *                      the lock, nothing taken back.
 	 */
-	public static function clear_never_marks() {
-		$tokens  = AB_MCP_Settings::get_tokens();
+	public static function clear_never_marks( $held = false ) {
 		$cleared = 0;
-		foreach ( $tokens as &$entry ) {
-			if ( is_array( $entry ) && array_key_exists( self::FIELD_NEVER, $entry ) ) {
-				unset( $entry[ self::FIELD_NEVER ] );
-				++$cleared;
-			}
+		$done    = AB_MCP_Settings::change_tokens(
+			static function ( array $tokens ) use ( &$cleared ) {
+				$push    = AB_MCP_Settings::push_id();
+				$cleared = 0;
+				foreach ( $tokens as $i => $entry ) {
+					if ( is_array( $entry ) && array_key_exists( self::FIELD_NEVER, $entry ) && AB_MCP_Settings::applies_here( $entry, $push ) ) {
+						unset( $tokens[ $i ][ self::FIELD_NEVER ] );
+						++$cleared;
+					}
+				}
+				return $cleared > 0 ? $tokens : null;
+			},
+			$held
+		);
+		if ( is_wp_error( $done ) ) {
+			return $done;
 		}
-		unset( $entry );
-		if ( $cleared > 0 ) {
-			update_option( AB_MCP_Settings::OPT_TOKENS, $tokens );
-		}
-		$own   = self::own();
-		$users = 0;
+		$cleared = is_array( $done ) ? $cleared : 0;
+		$own     = self::own();
+		$users   = 0;
 		foreach ( $own['users'] as $id => $state ) {
 			if ( is_array( $state ) && array_key_exists( self::FIELD_NEVER, $state ) ) {
 				unset( $own['users'][ $id ][ self::FIELD_NEVER ] );
@@ -533,11 +556,14 @@ class AB_MCP_Staging_Gate {
 	 *
 	 * @param array $conn   connection().
 	 * @param array $fields Field => value.
-	 * @return bool Whether the connection was found.
+	 * @return bool Whether they were written: false for a token where its
+	 *              entry is gone, another holds the lock of the
+	 *              connections, or a «no more» was asked for a role the
+	 *              site has no more (AB_MCP_Settings::update_token_fields()).
 	 */
 	public static function save_state( array $conn, array $fields ) {
 		if ( 'token' === $conn['kind'] ) {
-			return AB_MCP_Settings::update_token_fields( $conn['id'], $fields );
+			return AB_MCP_Settings::update_token_fields( $conn['id'], $fields, isset( $fields[ self::FIELD_NEVER ]['role'] ) ? (string) $fields[ self::FIELD_NEVER ]['role'] : null );
 		}
 		$own   = self::own();
 		$state = isset( $own['users'][ $conn['id'] ] ) && is_array( $own['users'][ $conn['id'] ] ) ? $own['users'][ $conn['id'] ] : array();
@@ -628,6 +654,10 @@ class AB_MCP_Staging_Gate {
 					'role'    => AB_MCP_Staging::role(),
 				);
 			}
+			// The person chose to go ahead: the call runs. Where the
+			// acknowledgement was not written (another holds the lock of
+			// the connections, or the role changed since it was asked),
+			// nothing is said now; the next call is asked again.
 			self::save_state( $conn, $fields );
 			return true;
 		}
@@ -811,7 +841,8 @@ class AB_MCP_Staging_Gate {
 	 * @param array    $conn    connection().
 	 * @param int      $user_id Who releases.
 	 * @param int|null $now     Current time (tests).
-	 * @return int|false The time the release ends, or false for an unknown connection.
+	 * @return int|false The time the release ends, or false for an unknown
+	 *                   connection or where it was not written (save_state()).
 	 */
 	public static function release( array $conn, $user_id, $now = null ) {
 		$now = null === $now ? time() : (int) $now;
@@ -820,13 +851,16 @@ class AB_MCP_Staging_Gate {
 		}
 		$until = $now + self::RELEASE_HOURS * HOUR_IN_SECONDS;
 		$who   = self::who( (int) $user_id, $now );
-		self::save_state(
+		$saved = self::save_state(
 			$conn,
 			array(
 				self::FIELD_RELEASE    => $until,
 				self::FIELD_RELEASE_BY => $who,
 			)
 		);
+		if ( ! $saved ) {
+			return false;
+		}
 		self::remember( array_merge( array( 'action' => 'release', 'kind' => $conn['kind'], 'id' => $conn['id'], 'label' => self::label( $conn ), 'until' => $until ), $who ) );
 		return $until;
 	}
@@ -837,7 +871,8 @@ class AB_MCP_Staging_Gate {
 	 * @param array    $conn    connection().
 	 * @param int      $user_id Who revokes.
 	 * @param int|null $now     Current time (tests).
-	 * @return bool Whether a release was running.
+	 * @return bool|null Whether a release was running; null where it was
+	 *                   not written (save_state()), the release unchanged.
 	 */
 	public static function revoke( array $conn, $user_id, $now = null ) {
 		$now = null === $now ? time() : (int) $now;
@@ -845,13 +880,16 @@ class AB_MCP_Staging_Gate {
 			return false;
 		}
 		$running = self::released( self::state( $conn ), $now );
-		self::save_state(
+		$saved   = self::save_state(
 			$conn,
 			array(
 				self::FIELD_RELEASE    => null,
 				self::FIELD_RELEASE_BY => null,
 			)
 		);
+		if ( ! $saved ) {
+			return null;
+		}
 		if ( $running ) {
 			self::remember( array_merge( array( 'action' => 'revoke', 'kind' => $conn['kind'], 'id' => $conn['id'], 'label' => self::label( $conn ) ), self::who( (int) $user_id, $now ) ) );
 		}
@@ -863,7 +901,7 @@ class AB_MCP_Staging_Gate {
 	 * back (the settings page).
 	 *
 	 * @param array $conn connection().
-	 * @return bool Whether the connection was found.
+	 * @return bool Whether it was written (save_state()).
 	 */
 	public static function ask_again( array $conn ) {
 		return self::save_state(

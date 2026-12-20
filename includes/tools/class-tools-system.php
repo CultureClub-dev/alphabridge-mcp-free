@@ -158,7 +158,7 @@ class AB_MCP_Tools_System extends AB_MCP_Tools_Base {
 	private static function alphabridge_block() {
 		$block = array(
 			'version'          => AB_MCP_VERSION,
-			'connections_used' => count( AB_MCP_Settings::get_tokens() ),
+			'connections_used' => count( AB_MCP_Settings::applying_tokens() ),
 		);
 		$open = AB_MCP_Site_Address_Journal::for_site_info();
 		if ( null !== $open ) {

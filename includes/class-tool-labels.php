@@ -252,7 +252,7 @@ class AB_MCP_Tool_Labels {
 			'wp_site_info'                   => _x( 'Show the environment', 'tool label', 'alphabridge-mcp' ),
 			'wp_site_health'                 => _x( 'Check site health', 'tool label', 'alphabridge-mcp' ),
 			'wp_connection_doctor'           => _x( 'Check the connection', 'tool label', 'alphabridge-mcp' ),
-			'wp_set_preview_protection'      => _x( 'Switch the preview protection on or off', 'tool label', 'alphabridge-mcp' ),
+			'wp_set_preview_protection'      => _x( 'Switch the password protection on or off', 'tool label', 'alphabridge-mcp' ),
 			'wp_staging_status'              => _x( 'Show the staging status', 'tool label', 'alphabridge-mcp' ),
 			'wp_site_export'                 => _x( 'Export a staging package', 'tool label', 'alphabridge-mcp' ),
 			'wp_site_export_chunk'           => _x( 'Pass on a chunk of a package', 'tool label', 'alphabridge-mcp' ),

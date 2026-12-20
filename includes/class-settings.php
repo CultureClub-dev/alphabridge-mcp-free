@@ -60,6 +60,25 @@ class AB_MCP_Settings {
 	const MARK_PUSHED = 'pushed';
 
 	/**
+	 * The field that holds the push a stored value belongs to (push_id()):
+	 * in an entry of OPT_TOKENS and in the confirmation of write access,
+	 * made, rotated or switched on in the push state (marked()); in the
+	 * record of role and pair, the push its role was confirmed in
+	 * (store_staging()).
+	 */
+	const PUSH_ID = 'push_id';
+
+	/**
+	 * The field of the record of role and pair that a staging copy gives a
+	 * new random value where it was cloned again from its live site while
+	 * that stood in the push state (cloned_after_push(), store_copy()), with
+	 * the mark of the address it was set for beside it (MARK). It goes into
+	 * the push the record stands for on the live site (push_id()), so a push
+	 * of that clone is never the push the live site connected in before.
+	 */
+	const COPY = 'copy';
+
+	/**
 	 * Why a stored role is not confirmed at this address
 	 * (AB_MCP_Staging::inherited()): the pair names this site (a push of the
 	 * staging copy to the live site), or the role was set at another address.
@@ -552,14 +571,177 @@ class AB_MCP_Settings {
 	}
 
 	/**
+	 * The push the push state stands for (push_state()); '' outside it.
+	 * Before the role is confirmed here, a value of the record the staging
+	 * copy brought along (carried_push()), which only a confirmation, or a
+	 * new value under COPY of a copy cloned again (store_copy()), changes.
+	 * Once the role is confirmed here, the value the record keeps under
+	 * PUSH_ID (store_staging()); a record of a build before, without one,
+	 * gives its mark under MARK_PUSHED.
+	 *
+	 * @param array|null $raw The record as stored; null reads it.
+	 * @return string
+	 */
+	public static function push_id( $raw = null ) {
+		$raw = null === $raw ? self::get( self::KEY_STAGING, array() ) : $raw;
+		$raw = is_array( $raw ) ? $raw : array();
+		if ( ! self::push_state( $raw ) ) {
+			return '';
+		}
+		if ( self::staging_inherited( $raw ) && self::pair_names_this_site( $raw ) ) {
+			return self::carried_push( $raw );
+		}
+		return isset( $raw[ self::PUSH_ID ] ) && is_string( $raw[ self::PUSH_ID ] ) && '' !== $raw[ self::PUSH_ID ] ? $raw[ self::PUSH_ID ] : (string) $raw[ self::MARK_PUSHED ];
+	}
+
+	/**
+	 * The push a record of a staging copy stands for on its live site, before
+	 * the live site confirms its role (push_id()): a hash of its mark, role,
+	 * pair and bind (a random value), and of COPY where one is stored; the
+	 * same on the copy as on the live site it is pushed to.
+	 *
+	 * @param array $raw The record as stored.
+	 * @return string
+	 */
+	private static function carried_push( array $raw ) {
+		$parts = array(
+			isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null,
+			isset( $raw['role'] ) ? $raw['role'] : null,
+			isset( $raw['pair'] ) ? $raw['pair'] : null,
+			isset( $raw['bind'] ) ? $raw['bind'] : null,
+		);
+		if ( isset( $raw[ self::COPY ] ) ) {
+			$parts[] = $raw[ self::COPY ];
+		}
+		return hash( 'sha256', 'ab-mcp-push|' . wp_json_encode( $parts ) );
+	}
+
+	/**
+	 * Is this site a staging copy cloned again from its live site while that
+	 * stood in the push state before it confirmed its role (Codex A)? Its
+	 * record names this site and pairs it with another site, outside the
+	 * push state, and a connection or the confirmation of write access holds
+	 * the push the record stands for there (carried_push()): made on the
+	 * live site since the push, they came back with the clone. After a
+	 * clone at the same address the record is the one the copy pushed, byte
+	 * for byte; only these entries tell the clone. Never where the record
+	 * names another site: the live site itself, also under a foreign host,
+	 * or a copy at another address.
+	 *
+	 * @param array|null $raw The record as stored; null reads it.
+	 * @return bool
+	 */
+	public static function cloned_after_push( $raw = null ) {
+		$raw = null === $raw ? self::get( self::KEY_STAGING, array() ) : $raw;
+		$raw = is_array( $raw ) ? $raw : array();
+		if ( ! self::names_this_site( isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null ) || ! self::pair_names_another_site( $raw ) || self::push_state( $raw ) ) {
+			return false;
+		}
+		$push    = self::carried_push( $raw );
+		$entries = self::get_tokens();
+		if ( class_exists( 'AB_MCP_Site_Mode' ) ) {
+			$entries[] = self::get( AB_MCP_Site_Mode::KEY_CONFIRMATION );
+		}
+		foreach ( $entries as $entry ) {
+			if ( is_array( $entry ) && isset( $entry[ self::PUSH_ID ] ) && is_string( $entry[ self::PUSH_ID ] ) && hash_equals( $push, $entry[ self::PUSH_ID ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Give the record of role and pair a new random value under COPY, with
+	 * the mark of this address beside it, where it is the record of a clone
+	 * (cloned_after_push()): under the lock of the caller
+	 * (AB_MCP_Staging::at_shutdown()), on the settings read past the cache
+	 * and decided on again, so it is written once per clone. Nothing else in
+	 * them changes: role, pair, mark, bind, the preview protection and the
+	 * connections stay as they are.
+	 *
+	 * @return bool Whether a new value was stored and reads back so.
+	 */
+	public static function store_copy() {
+		self::forget_cached();
+		$opts = get_option( self::OPT_OPTIONS, array() );
+		$raw  = is_array( $opts ) && isset( $opts[ self::KEY_STAGING ] ) && is_array( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : null;
+		if ( null === $raw || ! self::cloned_after_push( $raw ) ) {
+			return false;
+		}
+		try {
+			$id = bin2hex( random_bytes( 16 ) );
+		} catch ( Throwable $e ) {
+			return false;
+		}
+		$raw[ self::COPY ]         = array(
+			'id'       => $id,
+			self::MARK => self::this_site_mark(),
+		);
+		$opts[ self::KEY_STAGING ] = $raw;
+		update_option( self::OPT_OPTIONS, $opts );
+		self::forget_cached();
+		$back = get_option( self::OPT_OPTIONS, array() );
+		return is_array( $back ) && isset( $back[ self::KEY_STAGING ] ) && $back[ self::KEY_STAGING ] === $raw;
+	}
+
+	/**
+	 * Does a connection (an entry of OPT_TOKENS) or the confirmation of
+	 * write access (AB_MCP_Site_Mode::confirmation()) apply on this site?
+	 * Outside the push state always, as before. In it only where it was
+	 * made, rotated or switched on here after the push: its mark names this
+	 * site and it holds the push (push_id(), marked()). Thomas 19.12.: after
+	 * a push the pair proves, those that came along with the staging copy do
+	 * not apply on the live site; the lead after Codex A: whatever stood in
+	 * the database when the push came came along, one made on this site
+	 * before the clone too, so a revocation, rotation or switching off here
+	 * since is not undone by the push. One without a mark, of a build
+	 * before, came along as well.
+	 *
+	 * @param mixed       $record The entry or the record as stored.
+	 * @param string|null $push   push_id(), where the caller has it; null reads it.
+	 * @return bool
+	 */
+	public static function applies_here( $record, $push = null ) {
+		$push = null === $push ? self::push_id() : (string) $push;
+		if ( '' === $push ) {
+			return true;
+		}
+		return is_array( $record ) && self::names_this_site( isset( $record[ self::MARK ] ) ? $record[ self::MARK ] : null )
+			&& isset( $record[ self::PUSH_ID ] ) && is_string( $record[ self::PUSH_ID ] ) && hash_equals( $push, $record[ self::PUSH_ID ] );
+	}
+
+	/**
+	 * An entry of OPT_TOKENS or the confirmation of write access as it is
+	 * written now, made, rotated or switched on here: with the mark of this
+	 * site, and in the push state with the push (applies_here()). Old values
+	 * go; where the option home names no site, there is none.
+	 *
+	 * @param array $record The entry or the record.
+	 * @return array
+	 */
+	public static function marked( array $record ) {
+		unset( $record[ self::MARK ], $record[ self::PUSH_ID ] );
+		$mark = self::this_site_mark();
+		if ( '' === $mark ) {
+			return $record;
+		}
+		$record[ self::MARK ] = $mark;
+		$push                 = self::push_id();
+		if ( '' !== $push ) {
+			$record[ self::PUSH_ID ] = $push;
+		}
+		return $record;
+	}
+
+	/**
 	 * Store the record of role and pair (AB_MCP_Staging::save_locked()) with
 	 * the mark of this address, and where the push state held before, that
-	 * mark as MARK_PUSHED too, together with a preview protection switched
-	 * on without the mark of this site, held as it holds: one write of
-	 * OPT_OPTIONS, so a role is never stored new beside a protection as it
-	 * was. Where the option home names no site, the record is stored
-	 * without a mark, and so is not confirmed here, and the protection
-	 * stays as it is.
+	 * mark as MARK_PUSHED too and the push under PUSH_ID, together with a
+	 * preview protection switched on without the mark of this site, held
+	 * as it holds: one write of OPT_OPTIONS, so a role is never stored new
+	 * beside a protection as it was. Where the option home names no site,
+	 * the record is stored without a mark, and so is not confirmed here,
+	 * and the protection stays as it is.
 	 *
 	 * @param array $record The record to store.
 	 * @param bool  $pushed Whether the push state held before this write.
@@ -580,6 +762,16 @@ class AB_MCP_Settings {
 		self::forget_cached();
 		$opts = get_option( self::OPT_OPTIONS, array() );
 		$opts = wp_parse_args( is_array( $opts ) ? $opts : array(), self::defaults() );
+		// The push it is confirmed in goes along (push_id() of the record as
+		// stored), so what was made here since the push still applies; where
+		// there is none, a value the copy brought along stays out.
+		unset( $record[ self::PUSH_ID ] );
+		if ( '' !== $mark && $pushed ) {
+			$id = self::push_id( isset( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : array() );
+			if ( '' !== $id ) {
+				$record[ self::PUSH_ID ] = $id;
+			}
+		}
 		// The preview protection, read now, right before the one write, and
 		// held as it holds at this instant, with the record as stored before
 		// it: a role confirmed here never makes an inherited protection apply
@@ -690,6 +882,180 @@ class AB_MCP_Settings {
 	}
 
 	/**
+	 * The connections that apply on this site (applies_here()): every one
+	 * outside the push state, in it those made or rotated here since the
+	 * push. What lets a call in, counts as connected and is listed. Nothing
+	 * is removed or changed: get_tokens() stays the stored list for the
+	 * writers.
+	 *
+	 * @return array
+	 */
+	public static function applying_tokens() {
+		$tokens = self::get_tokens();
+		$push   = self::push_id();
+		if ( '' === $push ) {
+			return $tokens;
+		}
+		return array_values(
+			array_filter(
+				$tokens,
+				static function ( $entry ) use ( $push ) {
+					return self::applies_here( $entry, $push );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Is a connection stored that does not apply here (applying_tokens()),
+	 * one that came along with the staging copy? «Your connections» says so.
+	 *
+	 * @return bool
+	 */
+	public static function tokens_left_out() {
+		$push = self::push_id();
+		if ( '' === $push ) {
+			return false;
+		}
+		foreach ( self::get_tokens() as $entry ) {
+			if ( is_array( $entry ) && ! empty( $entry['hash'] ) && ! self::applies_here( $entry, $push ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Remove the connections that do not apply here, those tokens_left_out()
+	 * finds and sentence 10 names: by a person's click on «Remove old
+	 * connections» (AB_MCP_Admin::handle_tokens_left_out()), through
+	 * change_tokens(), under the lock of the record (AB_MCP_Staging::locked()),
+	 * on the list and the record of role and pair read past the cache and
+	 * decided on at this moment.
+	 * A connection made or rotated here since the page was loaded applies and stays;
+	 * never one that applies, outside the push state none. Under the host
+	 * of the copy the removed ones let nothing in any more (K2). Only
+	 * entries go; every other one stays byte for byte, nothing else changes.
+	 *
+	 * @return int|false|WP_Error How many were removed (0 where none was
+	 *                            left); false where the list did not read
+	 *                            back as written; the refusal of locked()
+	 *                            where another holds the lock, nothing removed.
+	 */
+	public static function remove_tokens_left_out() {
+		$gone = 0;
+		$done = self::change_tokens(
+			static function ( array $tokens ) use ( &$gone ) {
+				$push = self::push_id();
+				if ( '' === $push ) {
+					return null;
+				}
+				$keep = array();
+				foreach ( $tokens as $entry ) {
+					if ( ! is_array( $entry ) || empty( $entry['hash'] ) || self::applies_here( $entry, $push ) ) {
+						$keep[] = $entry;
+					}
+				}
+				$gone = count( $tokens ) - count( $keep );
+				return 0 === $gone ? null : $keep;
+			}
+		);
+		return false === $done || is_wp_error( $done ) ? $done : $gone;
+	}
+
+	/**
+	 * Change the stored connections (OPT_TOKENS) by one change: under the
+	 * lock of the record (AB_MCP_Staging::locked()), which «Remove old
+	 * connections» holds too, on the list read past the cache; only the
+	 * change is applied to it, written and read back. So a writer that read
+	 * the list earlier in its request (WordPress loads it with the options)
+	 * never writes that copy back over a change made since (GitHub-Codex
+	 * at 0c9a5d16: the connections removed came back). The lock is tried
+	 * once, never waited for (AB_MCP_Sync_Order::lock()); a call within
+	 * one that holds it is refused too, so nothing waits on another,
+	 * unless the caller says it holds it ($held: the body of
+	 * AB_MCP_Staging::save_locked(), AB_MCP_Staging_Gate::on_role_changed()).
+	 * Every writer of OPTION_TOKENS that runs in a request no person in
+	 * wp-admin started (the AI requests, OAuth) goes through here (the
+	 * steering, 20.12.2026); add_token() and delete_token(), which answer
+	 * OAuth requests, wait for the lock a little (change_tokens_waiting());
+	 * rotate_token() and rename_token() (wp-admin only) read the list
+	 * fresh just before they write (fresh_tokens()), without the lock.
+	 *
+	 * @param callable $change Gets the list as stored; gives the list to
+	 *                         write, or null where nothing is to change.
+	 * @param bool     $held   The caller holds the lock of locked().
+	 * @return array|null|false|WP_Error The list as written; null where
+	 *                                   nothing changed; false where it did
+	 *                                   not read back as written; the
+	 *                                   refusal of locked() where another
+	 *                                   holds the lock.
+	 */
+	public static function change_tokens( callable $change, $held = false ) {
+		$body = static function () use ( $change ) {
+			self::forget_tokens();
+			$tokens = call_user_func( $change, self::get_tokens() );
+			if ( ! is_array( $tokens ) ) {
+				return null;
+			}
+			update_option( self::OPT_TOKENS, $tokens );
+			self::forget_tokens();
+			return get_option( self::OPT_TOKENS, array() ) === $tokens ? $tokens : false;
+		};
+		return ! $held && class_exists( 'AB_MCP_Staging' ) ? AB_MCP_Staging::locked( $body ) : call_user_func( $body );
+	}
+
+	/**
+	 * change_tokens() for add_token() and delete_token(): they answer OAuth
+	 * requests and have no way to tell the client «not now», so the lock is
+	 * tried again every 0.1 seconds, for about two seconds (GitHub-Codex at
+	 * b4076aa8: an entry made or removed over OAuth while «Remove old
+	 * connections» cleans up brought the removed ones back). Where a long
+	 * work on the pair holds it all that time, the change is written as
+	 * before, without the lock, on the list read fresh: the named limit.
+	 * While the lock is held, the click cannot clean up either
+	 * (left_out_busy).
+	 *
+	 * @param callable $change See change_tokens().
+	 * @return array|null|false See change_tokens(); never the refusal.
+	 */
+	private static function change_tokens_waiting( callable $change ) {
+		$until = microtime( true ) + 2;
+		do {
+			$done = self::change_tokens( $change );
+			if ( ! is_wp_error( $done ) ) {
+				return $done;
+			}
+			usleep( 100000 );
+		} while ( microtime( true ) < $until );
+		return self::change_tokens( $change, true );
+	}
+
+	/**
+	 * The list of connections read past the cache, for a writer that
+	 * changes it right after (not through change_tokens()): so it writes
+	 * on the list as stored, not on the copy its request loaded at its
+	 * start.
+	 *
+	 * @return array
+	 */
+	private static function fresh_tokens() {
+		self::forget_tokens();
+		return self::get_tokens();
+	}
+
+	/**
+	 * Drop the list of connections and the options of this request from
+	 * the object cache, so the next read is the row.
+	 */
+	private static function forget_tokens() {
+		self::forget_cached();
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( self::OPT_TOKENS, 'options' );
+		}
+	}
+
+	/**
 	 * Create and store a token bound to a user.
 	 *
 	 * @param int    $user_id User id.
@@ -704,13 +1070,12 @@ class AB_MCP_Settings {
 	 * @return string The plaintext token.
 	 */
 	public static function add_token( $user_id, $label = '', $scope = 'full', $expires = 0, $client_id = '' ) {
-		$tokens = self::get_tokens();
-		$token  = AB_MCP_Auth::generate_token();
+		$token = AB_MCP_Auth::generate_token();
 
 		// Only the SHA-256 hash and a short prefix are stored. The token itself is
 		// shown to the admin exactly once, at creation — there is no reversible
 		// copy at rest, so a database leak cannot recover a usable token.
-		$tokens[] = array(
+		$entry = array(
 			'hash'      => hash( 'sha256', $token ),
 			'prefix'    => substr( $token, 0, 12 ),
 			'user_id'   => (int) $user_id,
@@ -721,8 +1086,15 @@ class AB_MCP_Settings {
 			'last_used' => 0,
 			'client_id' => sanitize_text_field( (string) $client_id ),
 		);
-
-		update_option( self::OPT_TOKENS, $tokens );
+		// On the list as stored, under the lock (change_tokens_waiting());
+		// with the mark of the address it is made at, and the push
+		// (applies_here()).
+		self::change_tokens_waiting(
+			static function ( array $tokens ) use ( $entry ) {
+				$tokens[] = self::marked( $entry );
+				return $tokens;
+			}
+		);
 		return $token;
 	}
 
@@ -814,7 +1186,7 @@ class AB_MCP_Settings {
 	 * @return string
 	 */
 	public static function rotate_token( $hash ) {
-		$tokens = self::get_tokens();
+		$tokens = self::fresh_tokens();
 		$new    = '';
 		foreach ( $tokens as $i => $entry ) {
 			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
@@ -823,6 +1195,10 @@ class AB_MCP_Settings {
 				$entry['prefix']    = substr( $new, 0, 12 );
 				$entry['created']   = time();
 				$entry['last_used'] = 0;
+				// The mark of the address it is rotated at, and the push
+				// (applies_here()): rotated on a copy, it does not apply on
+				// the live site after a push.
+				$entry = self::marked( $entry );
 				// Move the rotated entry to the end so it becomes the "primary"
 				// connection whose new URL the post-rotate notice shows.
 				unset( $tokens[ $i ] );
@@ -838,28 +1214,51 @@ class AB_MCP_Settings {
 	}
 
 	/**
-	 * Stamp a token's last-used time (called on successful authentication).
+	 * Stamp a token's last-used time (called on successful authentication),
+	 * through change_tokens(): on the list as stored, never on the copy this
+	 * request read at its start, so a connection removed since stays
+	 * removed. The time is only shown, so the lock is tried once: where
+	 * another holds it, the time is left out; where the entry is no longer
+	 * stored, nothing is written.
 	 *
 	 * @param string $hash Token hash.
 	 */
 	public static function touch_token( $hash ) {
-		$tokens  = self::get_tokens();
-		$changed = false;
-		foreach ( $tokens as &$entry ) {
-			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
-				// Throttle: last_used is informational; rewriting the whole token
-				// option on every request would hammer the DB on busy sites.
-				if ( time() - (int) $entry['last_used'] > 5 * MINUTE_IN_SECONDS ) {
-					$entry['last_used'] = time();
-					$changed            = true;
+		// Throttle: last_used is informational; rewriting the whole token
+		// option on every request would hammer the DB on busy sites. Asked
+		// of the list this request has first, so a request whose time is
+		// not due takes no lock either.
+		if ( null === self::to_touch( self::get_tokens(), $hash ) ) {
+			return;
+		}
+		self::change_tokens(
+			static function ( array $tokens ) use ( $hash ) {
+				$i = self::to_touch( $tokens, $hash );
+				if ( null === $i ) {
+					return null;
 				}
-				break;
+				$tokens[ $i ]['last_used'] = time();
+				return $tokens;
+			}
+		);
+	}
+
+	/**
+	 * The key of the entry of a token in a list where its last-used time is
+	 * due (older than five minutes); null where it is not, or the entry is
+	 * not in the list.
+	 *
+	 * @param array  $tokens Token entries.
+	 * @param string $hash   Token hash.
+	 * @return int|string|null
+	 */
+	private static function to_touch( array $tokens, $hash ) {
+		foreach ( $tokens as $i => $entry ) {
+			if ( is_array( $entry ) && ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
+				return time() - (int) ( isset( $entry['last_used'] ) ? $entry['last_used'] : 0 ) > 5 * MINUTE_IN_SECONDS ? $i : null;
 			}
 		}
-		unset( $entry );
-		if ( $changed ) {
-			update_option( self::OPT_TOKENS, $tokens );
-		}
+		return null;
 	}
 
 	/**
@@ -868,32 +1267,46 @@ class AB_MCP_Settings {
 	 * entry. A field set to null is removed. The fields that identify the
 	 * entry (hash, user_id) are not written here.
 	 *
-	 * @param string $hash   Token hash.
-	 * @param array  $fields Field => value.
-	 * @return bool Whether an entry with that hash exists.
+	 * The acknowledgement runs in an AI request, so the fields are written
+	 * through change_tokens(): on the entry as stored, never on the copy
+	 * of the request, under the lock, tried once.
+	 *
+	 * @param string      $hash   Token hash.
+	 * @param array       $fields Field => value.
+	 * @param string|null $role   The role of the site the fields were asked
+	 *                            for (the «no more» of the gate): written
+	 *                            only where the site has it still, read
+	 *                            under the lock, so a change of the role
+	 *                            that finished since does not keep it
+	 *                            (GitHub-Codex at b4076aa8, B).
+	 * @return bool Whether they were written: false where no entry has that
+	 *              hash, where another holds the lock, where the role is
+	 *              another now, or where the list did not read back;
+	 *              nothing written then.
 	 */
-	public static function update_token_fields( $hash, array $fields ) {
+	public static function update_token_fields( $hash, array $fields, $role = null ) {
 		unset( $fields['hash'], $fields['user_id'] );
-		$tokens = self::get_tokens();
-		$found  = false;
-		foreach ( $tokens as &$entry ) {
-			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
-				foreach ( $fields as $key => $value ) {
-					if ( null === $value ) {
-						unset( $entry[ $key ] );
-					} else {
-						$entry[ $key ] = $value;
+		$done = self::change_tokens(
+			static function ( array $tokens ) use ( $hash, $fields, $role ) {
+				if ( null !== $role && AB_MCP_Staging::role() !== $role ) {
+					return null;
+				}
+				foreach ( $tokens as $i => $entry ) {
+					if ( is_array( $entry ) && ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
+						foreach ( $fields as $key => $value ) {
+							if ( null === $value ) {
+								unset( $tokens[ $i ][ $key ] );
+							} else {
+								$tokens[ $i ][ $key ] = $value;
+							}
+						}
+						return $tokens;
 					}
 				}
-				$found = true;
-				break;
+				return null;
 			}
-		}
-		unset( $entry );
-		if ( $found ) {
-			update_option( self::OPT_TOKENS, $tokens );
-		}
-		return $found;
+		);
+		return is_array( $done );
 	}
 
 	/**
@@ -903,7 +1316,7 @@ class AB_MCP_Settings {
 	 * @param string $label New label.
 	 */
 	public static function rename_token( $hash, $label ) {
-		$tokens = self::get_tokens();
+		$tokens = self::fresh_tokens();
 		foreach ( $tokens as &$entry ) {
 			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
 				$entry['label'] = sanitize_text_field( $label );
@@ -920,15 +1333,17 @@ class AB_MCP_Settings {
 	 * @param string $hash Token hash.
 	 */
 	public static function delete_token( $hash ) {
-		$tokens = self::get_tokens();
-		$tokens = array_values(
-			array_filter(
-				$tokens,
-				static function ( $entry ) use ( $hash ) {
-					return empty( $entry['hash'] ) || ! hash_equals( (string) $entry['hash'], (string) $hash );
-				}
-			)
+		self::change_tokens_waiting(
+			static function ( array $tokens ) use ( $hash ) {
+				return array_values(
+					array_filter(
+						$tokens,
+						static function ( $entry ) use ( $hash ) {
+							return empty( $entry['hash'] ) || ! hash_equals( (string) $entry['hash'], (string) $hash );
+						}
+					)
+				);
+			}
 		);
-		update_option( self::OPT_TOKENS, $tokens );
 	}
 }

@@ -824,7 +824,8 @@ final class SiteModeTest extends TestCase {
 		self::assertSame( 'mode_full', self::notice_of( $exit ) );
 		self::assertTrue( AB_MCP_Site_Mode::is_full() );
 		$record = AB_MCP_Site_Mode::confirmation();
-		self::assertSame( array( 'user_id', 'user_login', 'time', 'notice_version', 'plugin_version', 'locale', 'source', 'edition', 'terms_agreed', 'terms_version', 'notice_hash', 'notice_text', 'checkbox_text', 'terms_text', 'terms_url' ), array_keys( $record ) );
+		self::assertSame( array( 'user_id', 'user_login', 'time', 'notice_version', 'plugin_version', 'locale', 'source', 'edition', 'terms_agreed', 'terms_version', 'notice_hash', 'notice_text', 'checkbox_text', 'terms_text', 'terms_url', 'site' ), array_keys( $record ) );
+		self::assertSame( AB_MCP_Settings::this_site_mark(), $record['site'], 'The mark of the address it was switched on at.' );
 		self::assertSame( 3, $record['user_id'] );
 		self::assertSame( 'user3', $record['user_login'] );
 		self::assertGreaterThanOrEqual( $before, $record['time'] );

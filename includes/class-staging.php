@@ -746,6 +746,22 @@ class AB_MCP_Staging {
 	}
 
 	/**
+	 * At the end of every request (shutdown): a staging copy cloned again
+	 * from its live site after a push gives its record a new value
+	 * (AB_MCP_Settings::cloned_after_push(), store_copy()), so that its push
+	 * is a new push there and nothing revoked, rotated or switched off on
+	 * the live site since applies again (Codex A, decision A of 19.12.). The
+	 * check reads the options WordPress has loaded; the write runs under
+	 * the lock of locked() and reads everything again. Where the lock is
+	 * held, the next request does it.
+	 */
+	public static function at_shutdown() {
+		if ( AB_MCP_Settings::cloned_after_push() ) {
+			self::locked( array( 'AB_MCP_Settings', 'store_copy' ) );
+		}
+	}
+
+	/**
 	 * Withdraw a preparation of a staging copy that waits on this site
 	 * (AB_MCP_Sync_Copy::withdraw(), H1): before a person's change of role
 	 * or pair is written, under the lock of locked(); also where a pairing
