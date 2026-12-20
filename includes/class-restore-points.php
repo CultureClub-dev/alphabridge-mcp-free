@@ -3856,10 +3856,12 @@ final class AB_MCP_Restore_Points {
 	 * written back; B3 after Codex), those of the terms put back (H), the
 	 * counts of the terms whose relations changed, that were put back or
 	 * whose posts went to the trash (B2 after Codex), the rewrite rules
-	 * where a setting they are made of was written back (permalink_structure,
-	 * category_base, tag_base: the option rewrite_rules goes, and the next
-	 * request makes it from the settings put back, as WordPress does where
-	 * the option is empty; GitHub-Codex on #204), the caches of the
+	 * wherever anything was written back or went to the trash (the option
+	 * rewrite_rules goes, and the next request makes it from what was put
+	 * back, as WordPress does where the option is empty: the structure and
+	 * bases, the theme, whatever registers routes; a theme switched back
+	 * leaves WordPress no switch to settle; GitHub-Codex on #204 and on
+	 * 215d7f1a; WP_Rewrite::init() is not called), the caches of the
 	 * builders of the posts written back, what the shop derives of its
 	 * products (the two calls the probe showed: its lookup row and its
 	 * caches across requests; PB10), the page cache, the action of Naht 3
@@ -3892,7 +3894,7 @@ final class AB_MCP_Restore_Points {
 				self::recount( $done['terms'] );
 			},
 			'rewrite'    => static function () use ( $done ) {
-				if ( array() !== array_intersect( array( 'permalink_structure', 'category_base', 'tag_base' ), $done['options'] ) ) {
+				if ( 0 < $done['result']['written'] + $done['result']['trash'] ) {
 					delete_option( 'rewrite_rules' );
 				}
 			},

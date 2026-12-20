@@ -804,6 +804,53 @@ final class RestorePointsBackTest extends TestCase {
 		}
 	}
 
+	public function testBackToAPointBeforeAThemeSwitchDropsTheRulesOfTheNewTheme(): void {
+		global $wp_rewrite;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$structure = (string) get_option( 'permalink_structure' );
+		// Each theme brings a route of its own, as a theme with its own
+		// content types does (rules exist with pretty permalinks only).
+		$route = static function ( $rules ) {
+			return array( 'ab-rw-' . get_stylesheet() . '/?$' => 'index.php?pagename=ab-rw' ) + (array) $rules;
+		};
+		add_filter( 'rewrite_rules_array', $route );
+		try {
+			$wp_rewrite->set_permalink_structure( '/%postname%/' );
+			$GLOBALS['sidebars_widgets'] = null;
+			switch_theme( 'twentytwentyfive' );
+			self::assertSame( 200, AB_MCP_IT_Sites::request( 'a', 'GET', '/', array(), null, 'none' )['status'] );
+			wp_cache_flush();
+			flush_rewrite_rules( false );
+			self::assertStringContainsString( 'ab-rw-twentytwentyfive', (string) ( self::option_row( 'rewrite_rules' )['option_value'] ?? '' ) );
+			$first = AB_MCP_Restore_Points::first_point();
+			self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
+			// The assistant switches the theme; the request that settles the
+			// switch makes the rules anew with it (check_theme_switched()).
+			self::tool( 'wp_activate_theme', array( 'theme' => 'twentytwentyfour' ) );
+			self::assertSame( 'twentytwentyfour', self::option_row( 'stylesheet' )['option_value'], 'the theme was switched' );
+			wp_cache_flush();
+			flush_rewrite_rules( false );
+			$rules = (string) ( self::option_row( 'rewrite_rules' )['option_value'] ?? '' );
+			self::assertStringContainsString( 'ab-rw-twentytwentyfour', $rules, 'the rules of the new theme are stored' );
+			self::assertStringNotContainsString( 'ab-rw-twentytwentyfive', $rules );
+			AB_MCP_Restore_Points::forget();
+			$result = AB_MCP_Restore_Points::go_back( (int) $first['number'], self::a_run() );
+			self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+			self::assertSame( 'twentytwentyfive', self::option_row( 'stylesheet' )['option_value'], 'the theme as at the point' );
+			self::assertSame( '', (string) ( self::option_row( 'theme_switched' )['option_value'] ?? '' ), 'no switch is left to settle: WordPress would not make the rules anew' );
+			self::assertSame( '', (string) ( self::option_row( 'rewrite_rules' )['option_value'] ?? '' ), 'the rules of the newer theme are gone (GitHub-Codex on 215d7f1a)' );
+			// The next request makes them with the theme put back: its route
+			// resolves again.
+			wp_cache_flush();
+			self::assertArrayHasKey( 'ab-rw-twentytwentyfive/?$', (array) $wp_rewrite->wp_rewrite_rules() );
+		} finally {
+			remove_filter( 'rewrite_rules_array', $route );
+			$wp_rewrite->set_permalink_structure( $structure );
+			wp_cache_flush();
+			$wp_rewrite->init();
+		}
+	}
+
 	public function testACommentsTableThatIsNotInnoDbChangesNothing(): void {
 		global $wpdb;
 		$ids = self::trashed_with_comments();
