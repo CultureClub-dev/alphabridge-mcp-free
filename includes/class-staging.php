@@ -1006,7 +1006,7 @@ class AB_MCP_Staging {
 		if ( $protection['on'] ) {
 			$hints[] = array(
 				'source'  => 'preview_protection',
-				'finding' => __( 'The preview protection is on.', 'alphabridge-mcp' ),
+				'finding' => __( 'The password protection is on.', 'alphabridge-mcp' ),
 			);
 		} elseif ( ! $protection['inherited'] && '0' === (string) get_option( 'blog_public', '1' ) ) {
 			$hints[] = array(
@@ -1398,18 +1398,18 @@ class AB_MCP_Staging {
 		}
 
 		// 3. The preview protection of the staging site.
-		$title = __( 'Preview protection on the staging site', 'alphabridge-mcp' );
+		$title = __( 'Password protection on the staging site', 'alphabridge-mcp' );
 		if ( ! $staging ) {
-			$items[] = self::item( 'protection_on_staging', $title, null, __( 'The preview protection is checked on the staging site itself.', 'alphabridge-mcp' ) );
+			$items[] = self::item( 'protection_on_staging', $title, null, __( 'The password protection is checked on the staging site itself.', 'alphabridge-mcp' ) );
 		} elseif ( $protected ) {
-			$items[] = self::item( 'protection_on_staging', $title, true, __( 'The preview protection is on.', 'alphabridge-mcp' ) );
+			$items[] = self::item( 'protection_on_staging', $title, true, __( 'The password protection is on.', 'alphabridge-mcp' ) );
 		} else {
 			$items[] = self::item(
 				'protection_on_staging',
 				$title,
 				false,
-				__( 'The preview protection is off: visitors and search engines can read the staging site.', 'alphabridge-mcp' ),
-				__( '1. Switch on the preview protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview.', 'alphabridge-mcp' )
+				__( 'The password protection is off: visitors and search engines can read the staging site.', 'alphabridge-mcp' ),
+				__( '1. Switch on the password protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview.', 'alphabridge-mcp' )
 			);
 		}
 
@@ -1481,7 +1481,7 @@ class AB_MCP_Staging {
 			case 'unbound':
 				return self::item( 'staging_connected', $title, null, $check['finding'] );
 			case 'login':
-				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. Switch off the host\'s password protection for the staging site. 2. Switch on the preview protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in.', 'alphabridge-mcp' ) );
+				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. Switch off the host\'s password protection for the staging site. 2. Switch on the password protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in.', 'alphabridge-mcp' ) );
 			case 'redirect':
 				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. If that is the staging site, enter that address on the page AlphaBridge → Staging. 2. Check again.', 'alphabridge-mcp' ) );
 			case 'proxy':
