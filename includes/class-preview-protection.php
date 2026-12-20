@@ -393,7 +393,7 @@ class AB_MCP_Preview_Protection {
 	 * loader an earlier version wrote is replaced (hook()).
 	 */
 	const LOADER_FILE    = 'alphabridge-preview-protection.php';
-	const LOADER_VERSION = 2;
+	const LOADER_VERSION = 3;
 
 	/**
 	 * Where a change came from.
@@ -821,8 +821,8 @@ class AB_MCP_Preview_Protection {
 		$lines   = array(
 			'<?php',
 			'/**',
-			' * Plugin Name: AlphaBridge MCP – Preview Protection Loader',
-			' * Description: Written by AlphaBridge MCP while its preview protection is on and removed when it goes off. It acts only on the requests WordPress serves without loading plugins (wp-activate.php sets WP_INSTALLING) and loads the protection from the plugin\'s folder for them; otherwise it does nothing. Do not edit: the plugin rewrites it.',
+			' * Plugin Name: AlphaBridge MCP – Password Protection Loader',
+			' * Description: Written by AlphaBridge MCP while its password protection is on and removed when it goes off. It acts only on the requests WordPress serves without loading plugins (wp-activate.php sets WP_INSTALLING) and loads the protection from the plugin\'s folder for them; otherwise it does nothing. Do not edit: the plugin rewrites it.',
 			' * Version: ' . $version,
 			' */',
 			'// ab-mcp-preview-loader ' . self::LOADER_VERSION . ' ' . $version,

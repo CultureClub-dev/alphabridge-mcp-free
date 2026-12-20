@@ -2466,7 +2466,7 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertFileExists( $path );
 		$source = (string) file_get_contents( $path );
 		self::assertSame( AB_MCP_Preview_Protection::loader_source(), $source );
-		self::assertStringStartsWith( "<?php\n/**\n * Plugin Name: AlphaBridge MCP – Preview Protection Loader", $source, 'Explained under Must-Use in wp-admin.' );
+		self::assertStringStartsWith( "<?php\n/**\n * Plugin Name: AlphaBridge MCP – Password Protection Loader", $source, 'Explained under Must-Use in wp-admin.' );
 		self::assertStringContainsString( ' * Version: ' . AB_MCP_VERSION . "\n", $source );
 		self::assertStringContainsString( '// ab-mcp-preview-loader ' . AB_MCP_Preview_Protection::LOADER_VERSION . ' ' . AB_MCP_VERSION . "\n", $source, 'The version mark.' );
 		self::assertStringContainsString( "wp_installing()", $source );
@@ -3027,7 +3027,8 @@ final class PreviewProtectionTest extends TestCase {
 
 		$exit = $this->ajax( 'on' );
 		self::assertSame( 409, $exit->status, 'On already: the password is not shown again.' );
-		self::assertStringContainsString( 'not shown again', $exit->payload['message'] );
+		self::assertSame( 'Password protection is already on. To set a new password, click “New password” under Password protection.', $exit->payload['message'] );
+		self::assertArrayNotHasKey( 'password', $exit->payload );
 
 		$exit = $this->ajax( 'password' );
 		self::assertSame( 200, $exit->status );
