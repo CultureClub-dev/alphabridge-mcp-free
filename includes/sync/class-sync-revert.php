@@ -387,9 +387,11 @@ final class AB_MCP_Sync_Revert {
 	 * way back is a run of its own, made for the person: decision 15). The
 	 * run read and settled here, as plan() does for the tool; a run that is
 	 * not closed goes back over the connection that made it (wp_site_revert),
-	 * or is aborted first. steps as the tool takes it: one seq for one pair.
+	 * or is aborted first. steps as the tool takes it: one seq for one pair;
+	 * accept as the tool takes it, passed as given (F5 of «Pro-Klick»: the
+	 * Undo of «Put this state live» passes the numbers its entrance names).
 	 *
-	 * @param array $a run_id; steps (optional).
+	 * @param array $a run_id; steps and accept (optional).
 	 * @return array|WP_Error As plan() returns it.
 	 */
 	public static function plan_for_person( array $a ) {
@@ -416,6 +418,9 @@ final class AB_MCP_Sync_Revert {
 		if ( isset( $a['steps'] ) ) {
 			$args['steps'] = $a['steps'];
 		}
+		if ( isset( $a['accept'] ) ) {
+			$args['accept'] = $a['accept'];
+		}
 		return self::plan( $args, $run );
 	}
 
@@ -428,7 +433,7 @@ final class AB_MCP_Sync_Revert {
 	 * person (their account, the connection of wp-admin), who goes on with
 	 * it as the tool does (call() with action=next).
 	 *
-	 * @param array  $a         run_id, steps.
+	 * @param array  $a         run_id, steps, accept (plan_for_person()).
 	 * @param string $state     The state of the plan the person saw.
 	 * @param bool   $confirmed True only after the nonce of the form was checked in wp-admin.
 	 * @return array|WP_Error As begin() returns it.
@@ -451,6 +456,9 @@ final class AB_MCP_Sync_Revert {
 		);
 		if ( isset( $a['steps'] ) ) {
 			$args['steps'] = $a['steps'];
+		}
+		if ( isset( $a['accept'] ) ) {
+			$args['accept'] = $a['accept'];
 		}
 		return self::begin( $plan, $args );
 	}

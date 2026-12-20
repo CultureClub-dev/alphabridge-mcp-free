@@ -38,7 +38,14 @@
  * the switch around it alone and back in finally (no cookie, no nonce, no
  * session); with write access on and off (part K3 of «Einrichtung»: the AI
  * connection stays refused with it off; mode stays in CODES for a staging
- * site of an older version). A chunk goes out (gives()): of a package this
+ * site of an older version). An order is for the inventory or the
+ * environment (a series, each package with the cursor of the one before;
+ * the environment always with the file lists of the attachments, which a
+ * production site that orders it takes: E3 of «Pro-Klick»), or for the
+ * objects, the files of attachments or the files of units of code a report
+ * of the production site named (its report_hash and refs; code only where
+ * a packer of code makes it here, else code_none, as where no file of the
+ * units could be packed). A chunk goes out (gives()): of a package this
  * route made only while fetching is not switched off and its mark holds
  * bind() as it is now; of any other only with write access on. A switch
  * that does not read counts as off (row_read()).
@@ -109,11 +116,14 @@ final class AB_MCP_Sync_Order {
 	/** The fields of the order sheet, sorted. */
 	const FIELDS = array( 'cursor', 'expires', 'format', 'key_id', 'live', 'order', 'purpose', 'refs', 'report_hash', 'secret', 'staging' );
 
-	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it. */
-	const PURPOSES = array( 'inventory', 'objects', 'media', 'status' );
+	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it; env and code since «Pro-Klick» (F1). */
+	const PURPOSES = array( 'inventory', 'env', 'objects', 'media', 'code', 'status' );
 
-	/** The codes after the question back. */
-	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store', 'unknown', 'media_none', 'failed' );
+	/** The purposes of a series: each package with the cursor of the one before, no report. */
+	const SERIES = array( 'inventory', 'env' );
+
+	/** The codes after the question back (code_none: no file of the units of an order of code is packed here, or no packer of code makes it). */
+	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store', 'unknown', 'media_none', 'code_none', 'failed' );
 
 	/** The refusals of make() that read as unknown: the series is gone or stale. */
 	const UNKNOWN = array( 'ab_mcp_sync_export_unknown', 'ab_mcp_sync_export_stale', 'ab_mcp_sync_cursor_invalid', 'ab_mcp_sync_export_index' );
@@ -327,7 +337,7 @@ final class AB_MCP_Sync_Order {
 		if ( ! is_string( $sheet['secret'] ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $sheet['secret'] ) || ! hash_equals( hash( 'sha256', $secret ), $sheet['secret'] ) ) {
 			return null;
 		}
-		if ( 'inventory' === $sheet['purpose'] ) {
+		if ( in_array( $sheet['purpose'], self::SERIES, true ) ) {
 			return null === $sheet['report_hash'] && array() === $sheet['refs'] && ( null === $sheet['cursor'] || is_array( $sheet['cursor'] ) ) ? $sheet : null;
 		}
 		if ( 'status' === $sheet['purpose'] ) {
@@ -444,9 +454,14 @@ final class AB_MCP_Sync_Order {
 		$before = get_current_user_id();
 		try {
 			wp_set_current_user( $user_id );
-			$made = 'inventory' === $order['purpose']
-				? AB_MCP_Sync_Export::make_for_pair( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified ) )
-				: AB_MCP_Sync_Export::make_for_pair(
+			if ( 'inventory' === $order['purpose'] ) {
+				$made = AB_MCP_Sync_Export::make_for_pair( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified ) );
+			} elseif ( 'env' === $order['purpose'] ) {
+				// Only a production site that orders the environment orders it
+				// (E3 of «Pro-Klick»), and that one takes the file lists.
+				$made = AB_MCP_Sync_Export::make_for_pair( 'env', $order['cursor'], null, array( 'attachment_lists' => true ) );
+			} else {
+				$made = AB_MCP_Sync_Export::make_for_pair(
 					$order['purpose'],
 					null,
 					null,
@@ -455,6 +470,7 @@ final class AB_MCP_Sync_Order {
 						'refs'        => $order['refs'],
 					)
 				);
+			}
 		} finally {
 			wp_set_current_user( $before );
 		}
@@ -526,6 +542,11 @@ final class AB_MCP_Sync_Order {
 					'withheld'  => is_array( $data ) && isset( $data['withheld']['count'] ) ? (int) $data['withheld']['count'] : 0,
 				)
 			);
+		}
+		if ( in_array( $code, array( 'ab_mcp_sync_export_code_none', 'ab_mcp_sync_packer_none' ), true ) ) {
+			// No file of these units is packed here, or no packer of code
+			// makes a package of code here: the code alone, no list.
+			return self::refused( 'code_none' );
 		}
 		if ( 'ab_mcp_store_quota' === $code ) {
 			// The limit of the account (open exports) or of the site (packages, bytes).

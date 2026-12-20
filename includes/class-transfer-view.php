@@ -680,7 +680,7 @@ final class AB_MCP_Transfer_View {
 		} else {
 			if ( $goes ) {
 				/* translators: 1: changes put live so far, 2: changes of the question. */
-				$html .= '<p class="ab-direct__status">' . esc_html( 'check' === $click['phase'] ? __( 'Checking the copy…', 'alphabridge-mcp' ) : sprintf( __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ), $click['taken'], $click['n'] ) ) . '</p>';
+				$html .= '<p class="ab-direct__status">' . esc_html( 'check' === $click['phase'] ? __( 'Checking the copy…', 'alphabridge-mcp' ) : sprintf( __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ), $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ) ) ) . '</p>';
 			}
 			$html .= self::put_form( $goes ? $click : null, $goes && $put['marks'] && $ok );
 			if ( ! $goes && null !== $put['n'] ) {
@@ -737,7 +737,12 @@ final class AB_MCP_Transfer_View {
 	 * The question in the card (sentences 5 to 7) with «Yes, put live» and
 	 * «Cancel», one form with the nonce bound to its print. Sentence 6
 	 * counts only what becomes visible; what is not published on the copy
-	 * has sentence 27 (B8 after Codex at the end of P).
+	 * has sentence 27 (B8 after Codex at the end of P). After them (F2 of
+	 * «Pro-Klick», put_more()): with an entrance what else goes live, by
+	 * group and by name, and what Undo puts back; without one, where Pro is
+	 * offered, how many more changes would go with Pro, with «Get Pro»; in
+	 * both cases how many changes stay as they are on the live site, with
+	 * the way to «More settings» → «Takeover».
 	 *
 	 * @param array $click AB_MCP_Put_Live::shown() click.
 	 * @return string HTML, escaped.
@@ -747,7 +752,8 @@ final class AB_MCP_Transfer_View {
 		$hidden = min( (int) $click['n'], (int) ( $click['h'] ?? 0 ) );
 		$seen   = (int) $click['n'] - $hidden;
 		$said   = array();
-		if ( $seen > 0 || 0 === $hidden ) {
+		// Without a piece, a question of the entrance alone says nothing of pieces (F2).
+		if ( $seen > 0 || ( 0 === $hidden && ! is_array( $click['pro'] ?? null ) ) ) {
 			/* translators: %d: changes from the copy. */
 			$said[] = sprintf( _n( '%d change from the copy becomes visible to your visitors.', '%d changes from the copy become visible to your visitors.', $seen, 'alphabridge-mcp' ), $seen );
 		}
@@ -761,10 +767,73 @@ final class AB_MCP_Transfer_View {
 		}
 		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p>' . esc_html( implode( ' ', $said ) );
-		$html .= '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
+		$html .= '</p>' . self::put_more( $click ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_put_live"><input type="hidden" name="state" value="' . esc_attr( $print ) . '">';
 		$html .= '<p><button class="ab-btn" name="do" value="go">' . esc_html__( 'Yes, put live', 'alphabridge-mcp' ) . '</button> <button class="ab-btn ab-btn--ghost" name="do" value="cancel">' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html . '</div>';
+	}
+
+	/**
+	 * What the question says beside the pieces (F2 of «Pro-Klick»; drafts of
+	 * the plan r2 «Oberfläche» and r3, Thomas reads them before the merge):
+	 * with an entrance (pro) the groups that go live as well, the plugins
+	 * and themes that go live in a new version and those removed into a
+	 * backup, by name; without one, where Pro is offered, Pz with «Get Pro»
+	 * (more); then how many changes stay as they are on the live site
+	 * (stay), as a link to «More settings» → «Takeover»; with an entrance,
+	 * last, what Undo puts back and what can stay.
+	 *
+	 * @param array $click AB_MCP_Put_Live::shown() click.
+	 * @return string HTML, escaped.
+	 */
+	private static function put_more( array $click ) {
+		$pro  = is_array( $click['pro'] ?? null ) ? $click['pro'] : null;
+		$stay = (int) ( $click['stay'] ?? 0 );
+		$more = (int) ( $click['more'] ?? 0 );
+		$html = '';
+		if ( null !== $pro ) {
+			$said   = array();
+			$counts = array_map( 'intval', (array) ( $pro['groups'] ?? array() ) );
+			$groups = array_filter(
+				array(
+					/* translators: %d: design changes that go live as well. */
+					( $counts['design'] ?? 0 ) > 0 ? sprintf( _n( '%d design change', '%d design changes', $counts['design'], 'alphabridge-mcp' ), $counts['design'] ) : '',
+					/* translators: %d: plugins that go live as well. */
+					( $counts['plugins'] ?? 0 ) > 0 ? sprintf( _n( '%d plugin', '%d plugins', $counts['plugins'], 'alphabridge-mcp' ), $counts['plugins'] ) : '',
+					/* translators: %d: settings that go live as well. */
+					( $counts['settings'] ?? 0 ) > 0 ? sprintf( _n( '%d setting', '%d settings', $counts['settings'], 'alphabridge-mcp' ), $counts['settings'] ) : '',
+				)
+			);
+			if ( array() !== $groups ) {
+				/* translators: %s: what else goes live, e.g. «3 design changes, 2 plugins». */
+				$said[] = sprintf( __( 'Also going live: %s.', 'alphabridge-mcp' ), implode( ', ', $groups ) );
+			}
+			$new = array_map( 'strval', (array) ( $pro['new'] ?? array() ) );
+			if ( array() !== $new ) {
+				/* translators: %s: names of plugins and themes, comma-separated. */
+				$said[] = sprintf( __( 'New versions go live for: %s.', 'alphabridge-mcp' ), implode( ', ', $new ) );
+			}
+			$gone = array_map( 'strval', (array) ( $pro['gone'] ?? array() ) );
+			if ( array() !== $gone ) {
+				/* translators: %s: names of plugins and themes, comma-separated. */
+				$said[] = sprintf( __( 'Removed from the live site (kept in a backup): %s.', 'alphabridge-mcp' ), implode( ', ', $gone ) );
+			}
+			$html .= array() === $said ? '' : '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
+		} elseif ( $more > 0 && class_exists( 'AB_MCP_Admin' ) ) {
+			// Pz as the small card about Pro: the bold line and «Get Pro»,
+			// nothing where Pro runs (Thomas 19.12.2026 23:42:49).
+			/* translators: %d: changes that go live with Pro beside the pages, posts and images. */
+			$html .= AB_MCP_Admin::pro_hint_html( sprintf( _n( 'With Pro, %d more change (design, plugins, settings) goes live with this button.', 'With Pro, %d more changes (design, plugins, settings) go live with this button.', $more, 'alphabridge-mcp' ), $more ) );
+		}
+		if ( $stay > 0 ) {
+			// Sentence 4 in the wording of Thomas (20.12.2026 13:34:08), its link kept.
+			/* translators: %d: changes of the copy that do not go live with this click and stay as they are on the live site. */
+			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( sprintf( _n( '%d change will not go live. See why under More settings → Takeover.', '%d changes will not go live. See why under More settings → Takeover.', $stay, 'alphabridge-mcp' ), $stay ) ) . '</a></p>';
+		}
+		if ( null !== $pro ) {
+			$html .= '<p class="ab-ready__small">' . esc_html__( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' ) . '</p>';
+		}
+		return $html;
 	}
 
 	/**
@@ -802,7 +871,7 @@ final class AB_MCP_Transfer_View {
 	private static function put_stop_text( array $click ) {
 		$cause = AB_MCP_Put_Live::plain( (string) $click['held'] );
 		/* translators: 1: changes put live, 2: changes of the question, 3: the sentence of the cause, or nothing. */
-		return trim( (string) preg_replace( '/\s+/', ' ', sprintf( __( 'Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo.', 'alphabridge-mcp' ), (int) $click['taken'], (int) $click['n'], $cause ) ) );
+		return trim( (string) preg_replace( '/\s+/', ' ', sprintf( __( 'Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo.', 'alphabridge-mcp' ), (int) $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ), $cause ) ) );
 	}
 
 	/**

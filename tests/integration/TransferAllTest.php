@@ -1027,11 +1027,13 @@ final class TransferAllTest extends TestCase {
 
 		// (9) The new image of the new post written again by a later run
 		// (Beh-C M3): its steps of creation and of its parent, one object,
-		// count once as later.
+		// count once as later. The run that wrote it again is younger than
+		// every run of the chain: only such a run is later (later_of(), A
+		// after Codex on 107682e2; $foreign ran before the post).
 		$image = \AB_MCP_Sync_Pairs::find_live( (string) \AB_MCP_Sync_Anchor::active()['source_id'], 'attachment', (string) self::attachment_a( '2026/10/herbst.jpg' ) );
 		self::assertIsArray( $image );
 		$pairs = AB_MCP_Sync_Schema::table( 'pairs' );
-		$wpdb->update( $pairs, array( 'last_run' => $foreign ), array( 'id' => (int) $image['id'] ) ); // phpcs:ignore WordPress.DB
+		$wpdb->update( $pairs, array( 'last_run' => max( $runs ) + 1 ), array( 'id' => (int) $image['id'] ) ); // phpcs:ignore WordPress.DB
 		$again = self::back_now();
 		$wpdb->update( $pairs, array( 'last_run' => $image['last_run'] ), array( 'id' => (int) $image['id'] ) ); // phpcs:ignore WordPress.DB
 		self::assertSame( 2, $again['later'], '(9) ' . wp_json_encode( self::counts( $again ) ) );

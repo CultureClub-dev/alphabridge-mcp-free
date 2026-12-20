@@ -47,7 +47,8 @@
  * of the chunks asked through the REST server of this process, its status); for the
  * orders of the pickup (T5): order (method, query, headers, body; answer: status, headers,
  * body or error of the question back, given by a stand-in that counts its calls; deny: a post
- * the account may not read; throw: make() throws; its status, data, headers, the calls, the
+ * the account may not read; throw: make() throws; packer: the spy of the unit suite registered as the
+ * packer of code; its status, data, headers, the calls, the
  * account after it and what it threw), order_allow, order_forbid, order_permit, order_made,
  * user_role (user, role) and write_access with off (the site mode Read). The process
  * loads only what WordPress and the plugin load and what an op needs. A step with "expect": "error"
@@ -674,6 +675,18 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 						return $value;
 					},
 					1,
+				);
+			}
+			if ( ! empty( $ab_it_step['packer'] ) ) {
+				// A packer of code on this site (the spy of the unit suite), as
+				// AlphaBridge MCP Pro registers its own: packages of code are
+				// made here (F1 of «Pro-Klick»).
+				require_once dirname( __DIR__, 2 ) . '/CodePackerSpy.php';
+				add_action(
+					'ab_mcp_sync_packers',
+					static function () {
+						AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerSpy::class );
+					}
 				);
 			}
 			if ( ! empty( $ab_it_step['throw'] ) ) {

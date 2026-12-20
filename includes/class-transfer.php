@@ -108,6 +108,15 @@ final class AB_MCP_Transfer {
 	const TAKEABLE = array( 'take_over', 'create' );
 
 	/**
+	 * The results of an entry of the report that show a change of the copy
+	 * (stayed(), Pz of «Pro-Klick»): changed, deleted or new there, also
+	 * against a change of this site, different without a pair, and
+	 * AlphaBridge itself in another version on each side (own_differs, a
+	 * difference found; A after Codex on ce0127a3).
+	 */
+	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs', 'own_differs' );
+
+	/**
 	 * The rows with the choice of the staging version whose contents come
 	 * with fetching (P2a of «Paaren», plan-paaren §6: the first 20).
 	 */
@@ -985,7 +994,11 @@ final class AB_MCP_Transfer {
 	 * (sentence 17 of P; B7 after Codex at the end of P); hidden, how many
 	 * of goal and set are not published on the copy (a draft, pending,
 	 * private or scheduled) and go live as they are there, unseen by the
-	 * visitors (B8 after Codex). Reads only.
+	 * visitors (B8 after Codex); stay, how many entries that are no piece
+	 * (no page, post or image) the copy changed (stayed()), which the click
+	 * of Free leaves as they are on the live site; more, how many of them
+	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
+	 * them live; not those locked). Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -1005,6 +1018,8 @@ final class AB_MCP_Transfer {
 				'rows'   => array(),
 				'wait'   => 0,
 				'hidden' => 0,
+				'stay'   => 0,
+				'more'   => 0,
 			),
 		);
 		$chosen = 0;
@@ -1020,6 +1035,10 @@ final class AB_MCP_Transfer {
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
+				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»).
+				$stays               = is_array( $entry ) && ! $own ? self::stayed( $entry ) : 0;
+				$out['put']['stay'] += $stays > 0 ? 1 : 0;
+				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
 				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
@@ -1059,6 +1078,32 @@ final class AB_MCP_Transfer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * How an entry that is no piece counts for the question of «Put this
+	 * state live» (unpaired(), Pz of «Pro-Klick»): 0 where the copy did not
+	 * change it (kept, the same, only on this site, nothing to do); 2 where
+	 * a takeover writes it (new or changed on the copy, a plugin or theme
+	 * switched or removed there, a conflict of a pair, waiting for an object
+	 * of the same takeover); 1 for every other change of the copy (locked,
+	 * an unclear pair, new on both sites, a unit that differs without a
+	 * pair). Locked and an unclear pair count only where their result shows
+	 * a change of the copy (COPY_CHANGED): a table of a plugin with the same
+	 * rows and schema on both sites (counted) is locked and no change (A
+	 * after Codex on 107682e2). Reads only.
+	 *
+	 * @param array $entry An entry of the report, no piece.
+	 * @return int
+	 */
+	private static function stayed( array $entry ) {
+		$action = (string) ( $entry['action'] ?? '' );
+		$result = $entry['result'] ?? null;
+		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === $result ) ) {
+			return 2;
+		}
+		$shown = in_array( $result, self::COPY_CHANGED, true );
+		return ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**
@@ -2504,11 +2549,13 @@ final class AB_MCP_Transfer {
 	 * @param string     $state     The state of its plan as the page showed it.
 	 * @param bool       $confirmed True only after the nonce of the form was checked.
 	 * @param int[]|null $steps     The seqs of the write steps to take back; null for every one.
+	 * @param array|null $accept    accept as the plan of $state took it, passed as given (F5 of «Pro-Klick»); null for none.
 	 * @return int|WP_Error The run of the way back.
 	 */
-	public static function begin_run_back( $run_id, $state, $confirmed, $steps = null ) {
+	public static function begin_run_back( $run_id, $state, $confirmed, $steps = null, $accept = null ) {
 		self::load();
-		$begun = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed ) );
+		$a     = array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ) + ( null === $accept ? array() : array( 'accept' => $accept ) );
+		$begun = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( $a, $state, $confirmed ) );
 		if ( is_wp_error( $begun ) ) {
 			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
 			/* translators: %d: run number. */

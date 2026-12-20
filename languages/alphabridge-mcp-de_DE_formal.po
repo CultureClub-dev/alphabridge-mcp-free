@@ -13147,3 +13147,48 @@ msgstr[1] "%d Änderungen kommen auf die Live-Website, bleiben aber unveröffent
 
 msgid "Why, and what to do, is under More settings → Takeover."
 msgstr "Warum und was zu tun ist, steht unter „Weitere Einstellungen“ → „Übernahme“."
+
+#, php-format
+msgid "%d design change"
+msgid_plural "%d design changes"
+msgstr[0] "%d Design-Änderung"
+msgstr[1] "%d Design-Änderungen"
+
+#, php-format
+msgid "%d plugin"
+msgid_plural "%d plugins"
+msgstr[0] "%d Plugin"
+msgstr[1] "%d Plugins"
+
+#, php-format
+msgid "%d setting"
+msgid_plural "%d settings"
+msgstr[0] "%d Einstellung"
+msgstr[1] "%d Einstellungen"
+
+#, php-format
+msgid "Also going live: %s."
+msgstr "Außerdem gehen live: %s."
+
+#, php-format
+msgid "New versions go live for: %s."
+msgstr "In neuer Version gehen live: %s."
+
+#, php-format
+msgid "Removed from the live site (kept in a backup): %s."
+msgstr "Von der Live-Website entfernt (in einer Sicherung aufbewahrt): %s."
+
+#, php-format
+msgid "With Pro, %d more change (design, plugins, settings) goes live with this button."
+msgid_plural "With Pro, %d more changes (design, plugins, settings) go live with this button."
+msgstr[0] "Mit Pro geht mit diesem Knopf %d weitere Änderung (Design, Plugins, Einstellungen) live."
+msgstr[1] "Mit Pro gehen mit diesem Knopf %d weitere Änderungen (Design, Plugins, Einstellungen) live."
+
+#, php-format
+msgid "%d change will not go live. See why under More settings → Takeover."
+msgid_plural "%d changes will not go live. See why under More settings → Takeover."
+msgstr[0] "%d Änderung geht nicht live. Warum, sehen Sie unter „Weitere Einstellungen“ → „Übernahme“."
+msgstr[1] "%d Änderungen gehen nicht live. Warum, sehen Sie unter „Weitere Einstellungen“ → „Übernahme“."
+
+msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
+msgstr "„Rückgängig“ setzt Dateien, Plugins und das Theme zurück. Manches Neue kann bleiben, etwa ein neuer Menüeintrag oder Einstellungen, die ein Plugin beim Einschalten angelegt hat."

@@ -1221,11 +1221,13 @@ class AB_MCP_Admin {
 	 * site has it or tries it right now. Every other value, an expired
 	 * licence and one that is not a string included, reads as the free
 	 * edition, as it does in the site's self-description. The one place of
-	 * this class that compares the edition.
+	 * this class that compares the edition; the question of «Put this state
+	 * live» asks it for Pz through pro_hint_html() (AB_MCP_Transfer_View, F2
+	 * of «Pro-Klick»).
 	 *
 	 * @return bool
 	 */
-	private static function pro_offered() {
+	public static function pro_offered() {
 		$edition = apply_filters( 'ab_mcp_site_edition', 'free' );
 		return ! ( is_string( $edition ) && in_array( $edition, array( 'pro', 'agency', 'trial' ), true ) );
 	}
@@ -5680,12 +5682,14 @@ class AB_MCP_Admin {
 	 * Inside the same bounds as pro_card_html(): only on this plugin's own
 	 * pages, nothing shown locked, no pop-up, no deadline, no counter,
 	 * nothing loaded from outside. No id: a place may hold it more than once
-	 * per page.
+	 * per page. Public for Pz of the question of «Put this state live»
+	 * (AB_MCP_Transfer_View, Thomas 19.12.2026: small hints about Pro as
+	 * this small card).
 	 *
 	 * @param string $line What Pro brings at this place: translated plain text, escaped here.
 	 * @return string HTML, escaped.
 	 */
-	private static function pro_hint_html( $line ) {
+	public static function pro_hint_html( $line ) {
 		if ( ! self::pro_offered() ) {
 			return '';
 		}

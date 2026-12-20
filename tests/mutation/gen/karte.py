@@ -263,8 +263,8 @@ e('person-confirmed', 'begin_for_person(): only behind the nonce', RV,
 e('person-state', 'begin_for_person(): only on the plan the page showed', RV,
   "\t\tif ( ! is_string( $state ) || ! hash_equals( (string) $plan['state'], $state ) ) {", "\t\tif ( false ) {", 'it', IT_NORMAL)
 e('person-steps', 'begin_for_person(): only the pair the form names', RV,
-  "\t\tif ( isset( $a['steps'] ) ) {\n\t\t\t$args['steps'] = $a['steps'];\n\t\t}\n\t\treturn self::begin( $plan, $args );",
-  "\t\treturn self::begin( $plan, $args );", 'it', IT_NORMAL)
+  "\t\tif ( isset( $a['steps'] ) ) {\n\t\t\t$args['steps'] = $a['steps'];\n\t\t}\n\t\tif ( isset( $a['accept'] ) ) {\n\t\t\t$args['accept'] = $a['accept'];\n\t\t}\n\t\treturn self::begin( $plan, $args );",
+  "\t\tif ( isset( $a['accept'] ) ) {\n\t\t\t$args['accept'] = $a['accept'];\n\t\t}\n\t\treturn self::begin( $plan, $args );", 'it', IT_NORMAL)
 e('latest-index', 'latest(): the index of a report done', RP,
   "\t\t$best['index'] = is_array( $index ) ? $index : null;", "\t\t$best['index'] = null;", 'it', IT_NORMAL)
 

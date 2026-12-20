@@ -211,7 +211,7 @@ final class SyncPickupContentsTest extends TestCase {
 			self::assertContains( array( 'term', (string) $b['term'] ), array_map( static fn( array $w ): array => array( $w['kind'], $w['ref'] ), $piece['with'] ), (string) wp_json_encode( $piece ) );
 			self::assertNull( $piece['refused'], (string) wp_json_encode( $piece['refused'] ) );
 			self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $piece['form'] );
-			self::assertSame( array( 'inventory', 'objects', 'media' ), array_values( array_unique( self::purposes( $fetcher ) ) ), 'Inventory, then the objects, then the media.' );
+			self::assertSame( array( 'inventory', 'env', 'objects', 'media' ), array_values( array_unique( self::purposes( $fetcher ) ) ), 'Inventory, the environment (E3 of «Pro-Klick»), then the objects, then the media.' );
 			$plan  = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $entrance['report']['report_id'], 'entry' => $piece['n'] ) ) );
 			$steps = array_map( static fn( array $o ): string => $o['kind'] . ' ' . $o['op'] . ' ' . ( $o['staging_ref'] ?? '' ), (array) ( $plan['objects'] ?? array() ) );
 			self::assertContains( 'term create ' . $b['term'], $steps, 'The category goes with the post: ' . implode( ', ', $steps ) );
