@@ -12,6 +12,14 @@
  *   lock of the list held: it removes nothing and says so (left_out_busy),
  *   never «removed»; the next click removes them, and the next time
  *   written leaves them removed.
+ * - The same for the acknowledgement of «Staging first» an AI request
+ *   writes in the gate (AB_MCP_Settings::update_token_fields()), and for a
+ *   connection made over OAuth (add_token()).
+ * - An acknowledgement while another holds the lock lets the call run and
+ *   is not noted: the next call is asked again.
+ * - A change of the role under the lock (the report of a staging copy)
+ *   takes the «no more» back on the list as stored
+ *   (AB_MCP_Staging_Gate::clear_never_marks()).
  *
  * @package AlphaBridge_MCP
  */
@@ -21,8 +29,12 @@ declare( strict_types = 1 );
 namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_Admin;
+use AB_MCP_Auth;
 use AB_MCP_IT_Sites;
 use AB_MCP_Settings;
+use AB_MCP_Staging_Gate;
+use AB_MCP_Sync_Copy;
+use AB_MCP_Sync_Order;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -35,6 +47,7 @@ final class TokensTouchTest extends TestCase {
 
 	protected function tearDown(): void {
 		remove_all_filters( 'pre_update_option_' . AB_MCP_Settings::OPT_TOKENS );
+		AB_MCP_Auth::verify_token( '' );
 		foreach ( array( 'alloptions', 'notoptions', AB_MCP_Settings::OPT_TOKENS, AB_MCP_Settings::OPT_OPTIONS ) as $key ) {
 			wp_cache_delete( $key, 'options' );
 		}
@@ -94,11 +107,82 @@ final class TokensTouchTest extends TestCase {
 	 * @return array<string,int> Hash => last_used, in stored order.
 	 */
 	private static function stored(): array {
+		return array_map( 'intval', array_column( self::rows(), 'last_used', 'hash' ) );
+	}
+
+	/**
+	 * The entries as the row holds them, past every cache.
+	 *
+	 * @return array<int,array> In stored order.
+	 */
+	private static function rows(): array {
 		$row = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Settings::OPT_TOKENS );
 		self::assertNotNull( $row, 'No row ab_mcp_tokens.' );
 		$list = unserialize( (string) $row['option_value'], array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- the row as WordPress stores it.
 		self::assertIsArray( $list );
-		return array_map( 'intval', array_column( $list, 'last_used', 'hash' ) );
+		return $list;
+	}
+
+	/**
+	 * The stored entry of a connection, past every cache.
+	 *
+	 * @param string $hash Token hash.
+	 * @return array
+	 */
+	private static function entry( string $hash ): array {
+		$entries = array_column( self::rows(), null, 'hash' );
+		self::assertArrayHasKey( $hash, $entries, 'The connection made here is not stored.' );
+		return $entries[ $hash ];
+	}
+
+	/**
+	 * An AI request of the connection made here begins: WordPress loads the
+	 * options, the token lets it in (verify_token()); its time was written a
+	 * minute ago, so the request writes none (touch_token()).
+	 *
+	 * @param string $live The token made here.
+	 * @return array<string,mixed> The options in the cache of the request.
+	 */
+	private static function ai_request( string $live ): array {
+		$tokens = AB_MCP_Settings::get_tokens();
+		foreach ( $tokens as $i => $entry ) {
+			if ( hash( 'sha256', $live ) === $entry['hash'] ) {
+				$tokens[ $i ]['last_used'] = time() - MINUTE_IN_SECONDS;
+			}
+		}
+		update_option( AB_MCP_Settings::OPT_TOKENS, $tokens );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( AB_MCP_Settings::OPT_TOKENS, 'options' );
+		self::assertSame( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'], AB_MCP_Auth::verify_token( $live ) );
+		self::assertCount( 4, AB_MCP_Settings::get_tokens() );
+		return self::cache();
+	}
+
+	/**
+	 * The options of this request as the cache holds them.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function cache(): array {
+		return array(
+			'alloptions'                => wp_cache_get( 'alloptions', 'options' ),
+			AB_MCP_Settings::OPT_TOKENS => wp_cache_get( AB_MCP_Settings::OPT_TOKENS, 'options' ),
+		);
+	}
+
+	/**
+	 * The request goes on with the options it loaded at its start.
+	 *
+	 * @param array<string,mixed> $request cache() of the request.
+	 */
+	private static function resume( array $request ): void {
+		foreach ( $request as $key => $value ) {
+			if ( false === $value ) {
+				wp_cache_delete( $key, 'options' );
+			} else {
+				wp_cache_set( $key, $value, 'options' );
+			}
+		}
 	}
 
 	/** «Remove old connections», clicked: the notice it went back with. */
@@ -146,23 +230,14 @@ final class TokensTouchTest extends TestCase {
 		wp_cache_delete( 'alloptions', 'options' );
 		wp_cache_delete( AB_MCP_Settings::OPT_TOKENS, 'options' );
 		self::assertCount( count( $gone ) + 1, AB_MCP_Settings::get_tokens() );
-		$request = array(
-			'alloptions'                => wp_cache_get( 'alloptions', 'options' ),
-			AB_MCP_Settings::OPT_TOKENS => wp_cache_get( AB_MCP_Settings::OPT_TOKENS, 'options' ),
-		);
+		$request = self::cache();
 
 		// The click, in another request.
 		self::assertSame( 'left_out_removed', self::click() );
 		self::assertSame( array( $hash ), array_keys( self::stored() ) );
 
 		// The AI request goes on and writes the time of its connection.
-		foreach ( $request as $key => $value ) {
-			if ( false === $value ) {
-				wp_cache_delete( $key, 'options' );
-			} else {
-				wp_cache_set( $key, $value, 'options' );
-			}
-		}
+		self::resume( $request );
 		AB_MCP_Settings::touch_token( $hash );
 
 		$stored = self::stored();
@@ -205,5 +280,90 @@ final class TokensTouchTest extends TestCase {
 		$stored = self::stored();
 		self::assertSame( array( $hash ), array_keys( $stored ) );
 		self::assertGreaterThan( 1, $stored[ $hash ] );
+	}
+
+	public function testTheAcknowledgementOfAnAiRequestThatReadTheListBeforeTheClickBringsNoRemovedConnectionBack(): void {
+		list( , $live ) = self::pushed();
+		$hash           = hash( 'sha256', $live );
+		$request        = self::ai_request( $live );
+
+		// The click, in another request.
+		self::assertSame( 'left_out_removed', self::click() );
+		self::assertSame( array( $hash ), array_keys( self::stored() ) );
+
+		// The AI request goes on: the person chose to go ahead on this site,
+		// and the gate notes it in the entry of the connection.
+		self::resume( $request );
+		self::assertTrue( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array( AB_MCP_Staging_Gate::PARAM => true ) ) );
+
+		self::assertSame( array( $hash ), array_keys( self::stored() ), 'The acknowledgement of the AI request brought removed connections back.' );
+		self::assertGreaterThan( 0, (int) ( self::entry( $hash )[ AB_MCP_Staging_Gate::FIELD_ACK ] ?? 0 ), 'The acknowledgement was not noted.' );
+	}
+
+	public function testAConnectionMadeOverOauthAfterTheClickBringsNoRemovedConnectionBack(): void {
+		list( , $live ) = self::pushed();
+		$hash           = hash( 'sha256', $live );
+
+		// The request of the token endpoint: the options WordPress loaded at its start.
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( AB_MCP_Settings::OPT_TOKENS, 'options' );
+		self::assertCount( 4, AB_MCP_Settings::get_tokens() );
+		$request = self::cache();
+
+		self::assertSame( 'left_out_removed', self::click() );
+
+		self::resume( $request );
+		$made = AB_MCP_Settings::add_token( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'], 'Claude · OAuth', 'full', 0, 'client-1' );
+
+		self::assertSame( array( $hash, hash( 'sha256', $made ) ), array_keys( self::stored() ), 'The new connection brought removed connections back.' );
+	}
+
+	public function testAnAcknowledgementWhileAnotherHoldsTheLockLetsTheCallRunAndIsAskedAgainNextTime(): void {
+		list( , $live ) = self::pushed();
+		$hash           = hash( 'sha256', $live );
+		self::ai_request( $live );
+
+		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+		self::assertNotNull( $lock );
+		try {
+			self::assertTrue( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array( AB_MCP_Staging_Gate::PARAM => true ) ), 'The person chose to go ahead: the call runs.' );
+		} finally {
+			AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Copy::OPTION_LOCK, $lock );
+		}
+		self::assertArrayNotHasKey( AB_MCP_Staging_Gate::FIELD_ACK, self::entry( $hash ), 'Noted while another held the lock.' );
+		self::assertCount( 4, self::stored(), 'Nothing else changed.' );
+
+		// Not noted, so the next call is asked again; then it is noted.
+		self::assertIsArray( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array() ) );
+		self::assertTrue( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array( AB_MCP_Staging_Gate::PARAM => true ) ) );
+		self::assertGreaterThan( 0, (int) ( self::entry( $hash )[ AB_MCP_Staging_Gate::FIELD_ACK ] ?? 0 ) );
+		self::assertTrue( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array() ), 'Noted: the next call runs.' );
+	}
+
+	public function testAChangeOfTheRoleUnderTheLockTakesTheNoMoreBackOnTheListAsStored(): void {
+		list( , $live ) = self::pushed();
+		$hash           = hash( 'sha256', $live );
+		self::assertTrue( AB_MCP_Settings::update_token_fields( $hash, array( AB_MCP_Staging_Gate::FIELD_NEVER => array( 'at' => time() ) ) ) );
+
+		// The report of a staging copy: the options WordPress loaded at its start.
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( AB_MCP_Settings::OPT_TOKENS, 'options' );
+		self::assertCount( 4, AB_MCP_Settings::get_tokens() );
+		$request = self::cache();
+
+		self::assertSame( 'left_out_removed', self::click() );
+
+		// It changes the role under the lock (AB_MCP_Staging::save_locked()).
+		self::resume( $request );
+		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+		self::assertNotNull( $lock );
+		try {
+			AB_MCP_Staging_Gate::on_role_changed();
+		} finally {
+			AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Copy::OPTION_LOCK, $lock );
+		}
+
+		self::assertSame( array( $hash ), array_keys( self::stored() ), 'The change of the role brought removed connections back.' );
+		self::assertArrayNotHasKey( AB_MCP_Staging_Gate::FIELD_NEVER, self::entry( $hash ), 'The «no more» stayed.' );
 	}
 }

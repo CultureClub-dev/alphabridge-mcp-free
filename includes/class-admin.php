@@ -1560,7 +1560,9 @@ class AB_MCP_Admin {
 	/**
 	 * The setting «Staging first» (AB_MCP_Staging_Gate): off, ask or
 	 * require. A change takes every «ask no more» of the connections back;
-	 * the notice says so only when there was one to take back.
+	 * the notice says so only when there was one to take back. Where
+	 * another holds the lock of the connections, nothing is saved, and the
+	 * notice of that lock says so.
 	 */
 	public function handle_staging_first() {
 		$this->guard();
@@ -1568,7 +1570,7 @@ class AB_MCP_Admin {
 		$value = isset( $_POST['staging_first'] ) ? sanitize_key( wp_unslash( $_POST['staging_first'] ) ) : '';
 		$saved = AB_MCP_Staging_Gate::set_setting( $value );
 		if ( is_wp_error( $saved ) ) {
-			$this->redirect( 'staging_first_unknown', AB_MCP_Staging_Gate::ANCHOR );
+			$this->redirect( 'ab_mcp_staging_busy' === $saved->get_error_code() ? 'staging_trust_staging_busy' : 'staging_first_unknown', AB_MCP_Staging_Gate::ANCHOR );
 		}
 		$this->redirect( is_int( $saved ) && $saved > 0 ? 'staging_first_reset' : 'staging_first_saved', AB_MCP_Staging_Gate::ANCHOR );
 	}
@@ -1578,7 +1580,10 @@ class AB_MCP_Admin {
 	 * it to work without staging for 24 hours (require), revoke that, or
 	 * ask it again (ask, after «no more»). The connection is a token entry
 	 * by its hash, or, for the abilities adapter, an account by its id; the
-	 * three actions are the same for both.
+	 * three actions are the same for both. A token entry is written under
+	 * the lock of the connections (AB_MCP_Settings::update_token_fields());
+	 * where another holds it, nothing is written, and the notice of that
+	 * lock says so.
 	 */
 	public function handle_staging_connection() {
 		$this->guard();
@@ -1597,16 +1602,16 @@ class AB_MCP_Admin {
 			);
 		if ( AB_MCP_Staging_Gate::known( $conn ) ) {
 			if ( 'release' === $do ) {
-				AB_MCP_Staging_Gate::release( $conn, get_current_user_id() );
-				$this->redirect( 'staging_released', AB_MCP_Staging_Gate::ANCHOR );
+				$done = false !== AB_MCP_Staging_Gate::release( $conn, get_current_user_id() );
+				$this->redirect( $done ? 'staging_released' : 'staging_trust_staging_busy', AB_MCP_Staging_Gate::ANCHOR );
 			}
 			if ( 'revoke' === $do ) {
-				AB_MCP_Staging_Gate::revoke( $conn, get_current_user_id() );
-				$this->redirect( 'staging_revoked', AB_MCP_Staging_Gate::ANCHOR );
+				$done = null !== AB_MCP_Staging_Gate::revoke( $conn, get_current_user_id() );
+				$this->redirect( $done ? 'staging_revoked' : 'staging_trust_staging_busy', AB_MCP_Staging_Gate::ANCHOR );
 			}
 			if ( 'ask_again' === $do ) {
-				AB_MCP_Staging_Gate::ask_again( $conn );
-				$this->redirect( 'staging_ask_again', AB_MCP_Staging_Gate::ANCHOR );
+				$done = AB_MCP_Staging_Gate::ask_again( $conn );
+				$this->redirect( $done ? 'staging_ask_again' : 'staging_trust_staging_busy', AB_MCP_Staging_Gate::ANCHOR );
 			}
 		}
 		$this->redirect( 'staging_connection_unknown', AB_MCP_Staging_Gate::ANCHOR );

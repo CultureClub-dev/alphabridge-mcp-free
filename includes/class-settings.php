@@ -972,17 +972,25 @@ class AB_MCP_Settings {
 	 * never writes that copy back over a change made since (GitHub-Codex
 	 * at 0c9a5d16: the connections removed came back). The lock is tried
 	 * once, never waited for (AB_MCP_Sync_Order::lock()); a call within
-	 * one that holds it is refused too, so nothing waits on another.
+	 * one that holds it is refused too, so nothing waits on another,
+	 * unless the caller says it holds it ($held: the body of
+	 * AB_MCP_Staging::save_locked(), AB_MCP_Staging_Gate::on_role_changed()).
+	 * Every writer of OPTION_TOKENS that runs in a request no person in
+	 * wp-admin started (the AI requests, OAuth) goes through here (the
+	 * steering, 20.12.2026); add_token(), rotate_token(), rename_token()
+	 * and delete_token() read the list fresh just before they write
+	 * (fresh_tokens()), without the lock.
 	 *
 	 * @param callable $change Gets the list as stored; gives the list to
 	 *                         write, or null where nothing is to change.
+	 * @param bool     $held   The caller holds the lock of locked().
 	 * @return array|null|false|WP_Error The list as written; null where
 	 *                                   nothing changed; false where it did
 	 *                                   not read back as written; the
 	 *                                   refusal of locked() where another
 	 *                                   holds the lock.
 	 */
-	private static function change_tokens( callable $change ) {
+	public static function change_tokens( callable $change, $held = false ) {
 		$body = static function () use ( $change ) {
 			self::forget_tokens();
 			$tokens = call_user_func( $change, self::get_tokens() );
@@ -993,7 +1001,20 @@ class AB_MCP_Settings {
 			self::forget_tokens();
 			return get_option( self::OPT_TOKENS, array() ) === $tokens ? $tokens : false;
 		};
-		return class_exists( 'AB_MCP_Staging' ) ? AB_MCP_Staging::locked( $body ) : call_user_func( $body );
+		return ! $held && class_exists( 'AB_MCP_Staging' ) ? AB_MCP_Staging::locked( $body ) : call_user_func( $body );
+	}
+
+	/**
+	 * The list of connections read past the cache, for a writer that
+	 * changes it right after (not through change_tokens()): so it writes
+	 * on the list as stored, not on the copy its request loaded at its
+	 * start.
+	 *
+	 * @return array
+	 */
+	private static function fresh_tokens() {
+		self::forget_tokens();
+		return self::get_tokens();
 	}
 
 	/**
@@ -1022,8 +1043,7 @@ class AB_MCP_Settings {
 	 * @return string The plaintext token.
 	 */
 	public static function add_token( $user_id, $label = '', $scope = 'full', $expires = 0, $client_id = '' ) {
-		$tokens = self::get_tokens();
-		$token  = AB_MCP_Auth::generate_token();
+		$token = AB_MCP_Auth::generate_token();
 
 		// Only the SHA-256 hash and a short prefix are stored. The token itself is
 		// shown to the admin exactly once, at creation — there is no reversible
@@ -1039,7 +1059,9 @@ class AB_MCP_Settings {
 			'last_used' => 0,
 			'client_id' => sanitize_text_field( (string) $client_id ),
 		);
-		// The mark of the address it is made at, and the push (applies_here()).
+		// On the list as stored, read just before the write; with the mark
+		// of the address it is made at, and the push (applies_here()).
+		$tokens   = self::fresh_tokens();
 		$tokens[] = self::marked( $entry );
 
 		update_option( self::OPT_TOKENS, $tokens );
@@ -1134,7 +1156,7 @@ class AB_MCP_Settings {
 	 * @return string
 	 */
 	public static function rotate_token( $hash ) {
-		$tokens = self::get_tokens();
+		$tokens = self::fresh_tokens();
 		$new    = '';
 		foreach ( $tokens as $i => $entry ) {
 			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
@@ -1215,32 +1237,36 @@ class AB_MCP_Settings {
 	 * entry. A field set to null is removed. The fields that identify the
 	 * entry (hash, user_id) are not written here.
 	 *
+	 * The acknowledgement runs in an AI request, so the fields are written
+	 * through change_tokens(): on the entry as stored, never on the copy
+	 * of the request, under the lock, tried once.
+	 *
 	 * @param string $hash   Token hash.
 	 * @param array  $fields Field => value.
-	 * @return bool Whether an entry with that hash exists.
+	 * @return bool Whether they were written: false where no entry has that
+	 *              hash, where another holds the lock, or where the list
+	 *              did not read back; nothing written then.
 	 */
 	public static function update_token_fields( $hash, array $fields ) {
 		unset( $fields['hash'], $fields['user_id'] );
-		$tokens = self::get_tokens();
-		$found  = false;
-		foreach ( $tokens as &$entry ) {
-			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
-				foreach ( $fields as $key => $value ) {
-					if ( null === $value ) {
-						unset( $entry[ $key ] );
-					} else {
-						$entry[ $key ] = $value;
+		$done = self::change_tokens(
+			static function ( array $tokens ) use ( $hash, $fields ) {
+				foreach ( $tokens as $i => $entry ) {
+					if ( is_array( $entry ) && ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
+						foreach ( $fields as $key => $value ) {
+							if ( null === $value ) {
+								unset( $tokens[ $i ][ $key ] );
+							} else {
+								$tokens[ $i ][ $key ] = $value;
+							}
+						}
+						return $tokens;
 					}
 				}
-				$found = true;
-				break;
+				return null;
 			}
-		}
-		unset( $entry );
-		if ( $found ) {
-			update_option( self::OPT_TOKENS, $tokens );
-		}
-		return $found;
+		);
+		return is_array( $done );
 	}
 
 	/**
@@ -1250,7 +1276,7 @@ class AB_MCP_Settings {
 	 * @param string $label New label.
 	 */
 	public static function rename_token( $hash, $label ) {
-		$tokens = self::get_tokens();
+		$tokens = self::fresh_tokens();
 		foreach ( $tokens as &$entry ) {
 			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
 				$entry['label'] = sanitize_text_field( $label );
@@ -1267,10 +1293,9 @@ class AB_MCP_Settings {
 	 * @param string $hash Token hash.
 	 */
 	public static function delete_token( $hash ) {
-		$tokens = self::get_tokens();
 		$tokens = array_values(
 			array_filter(
-				$tokens,
+				self::fresh_tokens(),
 				static function ( $entry ) use ( $hash ) {
 					return empty( $entry['hash'] ) || ! hash_equals( (string) $entry['hash'], (string) $hash );
 				}
