@@ -77,11 +77,19 @@ final class PutLiveTestEntrance {
 	/** @var array<string,callable|null> What a part does: function ( array $click, callable $keep ): string|\WP_Error; null: nothing (skip). */
 	public static $parts = array();
 
+	/** @var mixed What accept_back() answers for every run (F5). */
+	public static $accept = array();
+
+	/** @var int[] The runs accept_back() was asked for. */
+	public static $back = array();
+
 	/** Nothing listed, every part empty, nothing noted. */
 	public static function reset(): void {
 		self::$steps  = array();
 		self::$named  = array();
 		self::$listed = null;
+		self::$accept = array();
+		self::$back   = array();
 		self::$parts  = array(
 			'code'    => null,
 			'content' => null,
@@ -114,8 +122,29 @@ final class PutLiveTestEntrance {
 		return array();
 	}
 
-	public static function accept_back( $run_id ): array {
-		return array();
+	public static function accept_back( $run_id ) {
+		self::$back[] = (int) $run_id;
+		return self::$accept;
+	}
+}
+
+/**
+ * A writer of settings as Pro has one (F4 of «Pro-Klick», R2): an option by
+ * its name (ref_of()), its version on this site by the hash of its value
+ * (live_hash()); it writes nothing.
+ */
+final class PutLiveTestOptionWriter {
+
+	public static function ref_of( $raw ) {
+		$name = is_scalar( $raw ) ? (string) $raw : '';
+		return '' === $name ? null : $name;
+	}
+
+	public static function live_hash( $live_id, array $source ) {
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( (string) $live_id, 'options' );
+		$value = get_option( (string) $live_id, null );
+		return null === $value ? null : hash( 'sha256', (string) wp_json_encode( $value ) );
 	}
 }
 
@@ -1421,12 +1450,15 @@ final class PutLiveTest extends TestCase {
 	 * with n 2; $meanwhile runs on the copy while round 1 goes on (the
 	 * assistant works on). The answers of the click.
 	 */
-	private static function two_rounds( callable $meanwhile, array $kind = array() ): array {
+	private static function two_rounds( callable $meanwhile, array $kind = array(), ?array $listed = null ): array {
 		self::pair();
 		AB_MCP_Transfer::load();
 		self::fetch();
 		$b  = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
 		$b += self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) + $kind ), 'as' => 'kind' ) ) );
+		if ( null !== $listed ) {
+			self::entrance( $listed );
+		}
 		$click = self::asked();
 		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
 		$said  = self::put_live(
@@ -1915,6 +1947,258 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( '', \AB_MCP_IT_Code::fassung( 'a', 'plugin', 'ab-it-aktiv' ), 'Not made on the live site.' );
 		} finally {
 			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/* ------------------------- F4 and F5 of «Pro-Klick»: the binding, the way back */
+
+	/** The entry of the setting blogdescription as the report has it, for the list of the attrappe. */
+	private static function setting(): array {
+		return array(
+			'kind'    => 'option',
+			'subtype' => 'blogdescription',
+			'staging' => array( 'ref' => 'blogdescription' ),
+			'live'    => array( 'ref' => 'blogdescription' ),
+		);
+	}
+
+	/** What the attrappe lists: the entries $list by key, one setting counted. */
+	private static function listing_of( array $list ): array {
+		return self::listing(
+			array(),
+			array(
+				'list'   => $list,
+				'groups' => array( 'settings' => 1 ),
+				'new'    => array(),
+				'gone'   => array(),
+				'stay'   => 0,
+			)
+		);
+	}
+
+	/**
+	 * R2 and test (iii) of «Pro-Klick», F4 (live_of() for names as keys,
+	 * confirmed(), sentence 21 for what the entrance listed). Prüft, with a
+	 * writer of settings by name and an entrance that lists the setting
+	 * blogdescription: the question binds it by its name and the version of
+	 * its value on the live site; confirmed() says no outside a step of the
+	 * entrance and yes in the first step of the part code; then the live
+	 * site changes it; in each later step confirmed() says no, the entrance
+	 * does not write it, the value stays as the live site set it, and
+	 * sentence 21 names it (sentence 17 does not count it).
+	 * Sonst: red at 3efc92a4, the ref of a name reads as 0 (nothing bound of
+	 * the live site), there is no confirmed(), and sentence 17 counts it.
+	 */
+	public function testASettingTheLiveSiteChangedAfterTheQuestionStaysAndIsNamed(): void {
+		$writers = new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' );
+		$kept    = $writers->getValue();
+		$before  = get_option( 'blogdescription' );
+		try {
+			self::assertTrue( \AB_MCP_Sync_Writers::register( 'option', \AB_MCP_Sync_Writers::WHOLE, PutLiveTestOptionWriter::class ) );
+			self::new_pages( 1 );
+			$entry = self::setting();
+			self::entrance( self::listing_of( array( 'option|blogdescription' => $entry ) ) );
+			$said                               = array();
+			PutLiveTestEntrance::$parts['code'] = static function () use ( &$said, $entry ): string {
+				$said[] = AB_MCP_Put_Live::confirmed( $entry );
+				return 1 === count( $said ) ? 'step' : 'end';
+			};
+			$click = self::asked();
+			$bound = $click['pro']['list']['option|blogdescription']['bound'];
+			self::assertSame( 'blogdescription', $bound['ref'], 'Bound by its name.' );
+			self::assertSame( hash( 'sha256', (string) wp_json_encode( $before ) ), $bound['live'] );
+			self::assertFalse( AB_MCP_Put_Live::confirmed( $entry ), 'Not outside a step of the entrance.' );
+
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertSame( array( true ), $said, 'As the question confirmed it.' );
+			update_option( 'blogdescription', 'Live geändert' );
+			self::put_live( (string) $click['print'], null, false );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertGreaterThan( 1, count( $said ) );
+			self::assertNotContains( true, array_slice( $said, 1 ), 'Changed on the live site: no longer confirmed.' );
+			self::assertSame( 'Live geändert', get_option( 'blogdescription' ) );
+			self::assertSame( array( 'neu1' ), self::published() );
+			self::assertSame( array( 'blogdescription' ), $click['named'] );
+			$text = self::card();
+			self::assertStringContainsString( 'Not replaced: blogdescription. It was changed on the live site after you confirmed.', $text );
+			self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Sentence 17 does not count it.' );
+		} finally {
+			$writers->setValue( null, $kept );
+			update_option( 'blogdescription', $before );
+		}
+	}
+
+	/**
+	 * N3 (b) of «Pro-Klick», F4, B3 of the probe K1. Prüft, with a plugin
+	 * only the copy has, listed by the entrance as a unit: the question
+	 * binds both of its parts by part_hash() of the line of the copy (files
+	 * and activation, also where the live site lacks it: B3) and nothing of
+	 * the live site; confirmed() says yes in the step of the part code over
+	 * the report of the question; the copy then gets another version of the
+	 * plugin, and over the report of the fresh fetching confirmed() says no
+	 * in every later step; it waits (sentence 17), sentence 21 does not name
+	 * it.
+	 * Sonst: red at 3efc92a4, the list binds nothing of code.
+	 */
+	public function testTheListBindsBothPartsOfAUnitTheLiveSiteLacks(): void {
+		self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			$entry = array(
+				'kind'    => 'environment',
+				'subtype' => 'plugin',
+				'ref'     => 'ab-it-inaktiv',
+			);
+			self::entrance( self::listing_of( array( 'plugin|ab-it-inaktiv' => $entry ) ) );
+			$said = array();
+			$ask  = static function () use ( &$said, $entry ): string {
+				$said[] = AB_MCP_Put_Live::confirmed( $entry );
+				return 'end';
+			};
+			PutLiveTestEntrance::$parts['code']    = $ask;
+			PutLiveTestEntrance::$parts['content'] = $ask;
+			$click = self::asked();
+			$bound = $click['pro']['list']['plugin|ab-it-inaktiv']['bound'];
+			self::assertSame( array( 'files', 'activation' ), array_keys( (array) $bound['staging'] ), (string) wp_json_encode( $bound ) );
+			self::assertMatchesRegularExpression( '/^(sha256:)?[0-9a-f]{64}$/', (string) $bound['staging']['files'] );
+			self::assertMatchesRegularExpression( '/^(sha256:)?[0-9a-f]{64}$/', (string) $bound['staging']['activation'], 'The part activation of the line of the copy (B3).' );
+			self::assertSame( array( '', array() ), array( $bound['ref'], $bound['live'] ), 'Not on the live site.' );
+
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertSame( array( true ), $said );
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.1.0' );
+			self::put_live( (string) $click['print'], null, false );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertGreaterThan( 1, count( $said ) );
+			self::assertNotContains( true, array_slice( $said, 1 ), 'Another version on the copy: no longer confirmed.' );
+			self::assertSame( array(), $click['named'] );
+			self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/**
+	 * Test (v) of «Pro-Klick», N3 (a), F4 (T6: the compare of what goes
+	 * with a piece). Prüft, with an entrance: the child the question counted
+	 * gets a new featured image on the copy while round 1 goes on (what
+	 * goes with it, single.with, as a pattern does); it waits for the next
+	 * click, the new image with it, as without an entrance: the pieces are
+	 * bound once, by the question, for the round of the entrance as well.
+	 * Sonst: red where goes() leaves the compare of with out.
+	 */
+	public function testWithAnEntranceAPieceWhoseImageTheCopyChangedWaits(): void {
+		$said = self::two_rounds(
+			static function ( array $b ): void {
+				$image = self::upload_b( 'neubild.jpg', 'image/jpeg', self::jpeg( 300, 200, array( 200, 40, 40 ) ), array( 'post_title' => 'Neubild' ), 'Ein neues Bild' );
+				self::b( array( array( 'op' => 'update_meta', 'post' => (int) $b['kind'], 'key' => '_thumbnail_id', 'value' => (string) $image ) ) );
+			},
+			array(),
+			self::listing( array( 'option|blogdescription' ) )
+		);
+		self::assertNotSame( array(), PutLiveTestEntrance::$steps, 'The rounds of the entrance.' );
+		self::assertSame( array(), get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'title' => 'Neubild' ) ), 'The new image is not live.' );
+		self::assertSame( array( 'eltern' ), self::published(), 'The child waits for the next click.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+	}
+
+	/**
+	 * F5 of «Pro-Klick» (N5; T6 «accept im Zustand des Rückwegs»; B1 of the
+	 * probe K1). Prüft: the Undo asks accept_back() of the entrance for its
+	 * run and plans its way back with the answer as it is; one the core
+	 * refuses (not a list of numbers) leaves that run as it is, counted as
+	 * not undone in full (sentence 26), not tried again with other numbers,
+	 * while the run of the chain goes back. The begin of a way back takes
+	 * the numbers as well (begin_run_back() to begin_for_person()): refused
+	 * with what the core refuses, begun with the numbers of its steps.
+	 * Sonst: red at 3efc92a4, accept_back() is never asked and the Undo is
+	 * whole.
+	 */
+	public function testTheUndoPlansTheRunsOfTheEntranceWithAcceptBackAsItAnswers(): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'] ) ) );
+		PutLiveTestEntrance::$parts['code'] = self::take_piece( 'neu2' );
+		$click                              = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		$pro = array_keys( $click['pro']['runs'] );
+		self::assertCount( 1, $pro );
+		$run = (int) $pro[0];
+
+		PutLiveTestEntrance::$accept = array( 'x' );
+		self::undo_all( (string) $click['print'] );
+		self::assertContains( $run, PutLiveTestEntrance::$back, 'Asked for its run.' );
+		$e = self::click_now();
+		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertSame( 1, AB_MCP_Transfer_All::undo_said( $e['undo'] )['unread'], 'Its plan refused that accept.' );
+		self::assertSame( array( $run => 0 ), self::ways( array( $run ) ), 'Not tried again.' );
+		self::assertSame( array( 'neu2' ), self::published(), 'The chain went back, the run of the entrance stays.' );
+		$text = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+		self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
+
+		$seqs = array();
+		foreach ( (array) AB_MCP_Sync_Run::steps( $run ) as $step ) {
+			if ( 'write' === $step['op'] ) {
+				$seqs[] = (int) $step['seq'];
+			}
+		}
+		$plan = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run, 'accept' => $seqs ) ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$refused = AB_MCP_Transfer::begin_run_back( $run, (string) $plan['state'], true, null, array( 'x' ) );
+		self::assertInstanceOf( \WP_Error::class, $refused );
+		self::assertSame( 'ab_mcp_sync_revert_accept', $refused->get_error_code() );
+		$way = AB_MCP_Transfer::begin_run_back( $run, (string) $plan['state'], true, null, $seqs );
+		self::assertIsInt( $way, is_wp_error( $way ) ? $way->get_error_message() : '' );
+		AB_MCP_Transfer::go_on( $way );
+		self::assertSame( array(), self::published() );
+	}
+
+	/**
+	 * B2 of the probe K1 (decision of the steering 20.12.: a limit, G2, not
+	 * built; the sentence after «Undo» says it). Prüft: a new page the click
+	 * put live, to which a new menu item of the live site points (it stays
+	 * after the Undo, G2), stays published after the Undo, not in the trash;
+	 * the line after «Undo» says so with the way («1 change could not be
+	 * fully undone. More settings → Takeover shows which one and what to
+	 * do.»), never «Undone. Your live site is as it was before.».
+	 */
+	public function testAPageAMenuItemStillPointsToStaysAndTheUndoSaysSoWithTheWay(): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		self::assertSame( array( 'neu1' ), self::published() );
+		$page = get_page_by_path( 'neu1' );
+		self::assertInstanceOf( \WP_Post::class, $page );
+		$menu = wp_create_nav_menu( 'B2 ' . wp_generate_password( 8, false ) );
+		self::assertIsInt( $menu );
+		try {
+			$item = wp_update_nav_menu_item(
+				$menu,
+				0,
+				array(
+					'menu-item-object-id' => (int) $page->ID,
+					'menu-item-object'    => 'page',
+					'menu-item-type'      => 'post_type',
+					'menu-item-status'    => 'publish',
+					'menu-item-title'     => 'Neu 1',
+				)
+			);
+			self::assertIsInt( $item );
+			self::undo_all( (string) $click['print'] );
+			self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+			self::assertSame( array( 'neu1' ), self::published(), 'Published still: a menu item points to it.' );
+			$text = self::card();
+			self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+			self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
+		} finally {
+			wp_delete_nav_menu( $menu );
 		}
 	}
 }

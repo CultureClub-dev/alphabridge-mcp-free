@@ -97,7 +97,13 @@ final class AB_MCP_Put_Live {
 	 * AB_MCP_Sync_Pickup::begin() takes it (null for nothing);
 	 * listed( $in ), over the entrance of the person (AB_MCP_Transfer::
 	 * entrance()) of the question: list (what its click puts live, each by
-	 * its key kind|ref on staging; opaque here, the print binds it), groups
+	 * its key kind|ref on staging, a unit of code subtype|ref, as the entry
+	 * of the report it lists: kind, subtype, staging ref, live ref and
+	 * single.with, a unit kind environment, subtype and ref, and name where
+	 * sentence 21 names it otherwise; the question adds bound, what it binds
+	 * of it, pro_bound(), and the print binds the list; in step() the
+	 * entrance writes a thing only where confirmed() says it is still the
+	 * one confirmed, F4), groups
 	 * (GROUPS, how many of each go live), new and gone (the names of the
 	 * plugins and themes that go live in a new version, and that are
 	 * removed into a backup), stay (how many changes of the copy stay as
@@ -136,6 +142,12 @@ final class AB_MCP_Put_Live {
 
 	/** @var string|null The class of the entrance (admit()), null for none. */
 	private static $entrance = null;
+
+	/** @var array|null The list of the click whose step of the entrance goes on (confirmed()), null outside one. */
+	private static $asked = null;
+
+	/** @var array[] What context() read of a report, by report and source (one at a time). */
+	private static $context = array();
 
 	/* ------------------------------------------------------- the entrance */
 
@@ -398,7 +410,7 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ) );
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ) );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
@@ -1008,7 +1020,13 @@ final class AB_MCP_Put_Live {
 				'took'   => $e['took'] + (array) $e['pro']['took'],
 				'finish' => (bool) $finish,
 			);
-			$said  = $class::step( (string) $part, $click, $keep );
+			// confirmed() answers for the list of this click while its step goes on (F4).
+			self::$asked = $click['list'];
+			try {
+				$said = $class::step( (string) $part, $click, $keep );
+			} finally {
+				self::$asked = null;
+			}
 			$entries[ $at ]['pro']['begins'] = 0;
 		}
 		$e          = $entries[ $at ];
@@ -1091,6 +1109,29 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * accept for the way back of each run of the entrance of a click (F5 of
+	 * «Pro-Klick»): accept_back() of the entrance, by run, as it answers it
+	 * (a list); none where it answers none or no entrance is admitted (the
+	 * way back then plans without). Which numbers the core takes is the
+	 * entrance's to choose (B1 of the probe K1); a refusal is not tried
+	 * again with others.
+	 *
+	 * @param array $e The entry.
+	 * @return array<int,array>
+	 */
+	private static function pro_accept( array $e ) {
+		$class = self::$entrance;
+		$out   = array();
+		foreach ( null === $class ? array() : self::pro_runs( $e ) as $id ) {
+			$said = $class::accept_back( $id );
+			if ( is_array( $said ) && array() !== $said ) {
+				$out[ $id ] = $said;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The end of a click: phase done, what went live (done), what waits of
 	 * what the question counted (left: sentence 17, without what sentence
 	 * 21 names, with what the click wrote and the copy changed again, and
@@ -1117,16 +1158,49 @@ final class AB_MCP_Put_Live {
 		$kept       = array_diff_key( (array) $e['kept'], $e['took'] );
 		$pro        = is_array( $e['pro'] ) ? (array) $e['pro']['took'] : array();
 		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $pro, $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) ) + (int) $e['wait'];
-		// What the entrance listed beside the pieces and its runs did not write waits as well (N5).
-		$e['left'] += is_array( $e['pro'] ) ? count( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], $e['took'], $pro ) ) : 0;
 		$e['named'] = array();
 		foreach ( $kept as $live ) {
 			$post         = $live > 0 ? get_post( (int) $live ) : null;
 			$e['named'][] = $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : '#' . (int) $live;
 		}
+		if ( is_array( $e['pro'] ) ) {
+			// What the entrance listed beside the pieces and its runs did not
+			// write: changed on the live site since the question, it was not
+			// replaced (sentence 21, by its name); else it waits (sentence 17;
+			// N3 and N5 of «Pro-Klick», F4).
+			$source = null;
+			$now    = $in ?? self::entrance();
+			foreach ( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], $e['took'], $pro ) as $key => $one ) {
+				$bound = is_array( $one['bound'] ?? null ) ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
+				if ( is_array( $bound ) && 'live' === self::since( $one['bound'], $bound ) ) {
+					$e['named'][] = self::pro_name( (string) $key, $one );
+					continue;
+				}
+				++$e['left'];
+			}
+		}
 		$entries[ $at ] = $e;
 		self::save( $entries );
 		return empty( $e['stop'] ) ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
+	}
+
+	/**
+	 * How sentence 21 names a thing of the list of an entrance: its name
+	 * where the entrance gives one, else its ref on staging (the name of a
+	 * setting or of a unit, or the number of an object).
+	 *
+	 * @param string $key The key of the list.
+	 * @param array  $one The entry of the list.
+	 * @return string
+	 */
+	private static function pro_name( $key, array $one ) {
+		$name = $one['name'] ?? null;
+		if ( is_string( $name ) && '' !== $name ) {
+			return $name;
+		}
+		$cut = strpos( $key, '|' );
+		$ref = false === $cut ? $key : substr( $key, $cut + 1 );
+		return ctype_digit( $ref ) ? '#' . $ref : $ref;
 	}
 
 	/**
@@ -1378,6 +1452,10 @@ final class AB_MCP_Put_Live {
 			'hidden'    => (int) ( $put['hidden'] ?? 0 ),
 		);
 		$listed       = self::listed( $in );
+		foreach ( null === $listed ? array() : $listed['list'] as $key => $one ) {
+			// Each thing of the list with what the question binds of it (N3 of «Pro-Klick», F4).
+			$listed['list'][ $key ]['bound'] = self::pro_bound( (string) $key, $one, $in, $source );
+		}
 		$out['stay']  = null === $listed ? (int) ( $put['stay'] ?? 0 ) : $listed['stay'];
 		$out['more']  = null === $listed ? (int) ( $put['more'] ?? 0 ) : 0;
 		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true ) ) + self::pro_blank();
@@ -1409,9 +1487,12 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The fingerprint of the version of an object of set on the live site
-	 * now: the hash its writer reads (as Take all back compares it,
-	 * AB_MCP_Transfer_All::as_written()); '' where none reads.
+	 * The fingerprint of the version of an object of set, or of the list of
+	 * an entrance, on the live site now: the hash its writer reads (as Take
+	 * all back compares it, AB_MCP_Transfer_All::as_written()), of the
+	 * object its ref names as the writer takes it (AB_MCP_Sync_Engine::
+	 * live_of(): an id, or a name for a setting, a widget area or the CSS;
+	 * F4 of «Pro-Klick»); '' where none reads.
 	 *
 	 * @param array      $one    kind, subtype, live.
 	 * @param array|null $source The source of this site, read once.
@@ -1423,7 +1504,8 @@ final class AB_MCP_Put_Live {
 			$source  = is_wp_error( $partner ) ? array() : AB_MCP_Sync_Inventory::source( array( home_url(), (string) $partner ), AB_MCP_Sync_Inventory::BUDGET );
 		}
 		$writer = AB_MCP_Sync_Engine::writer( (string) ( $one['kind'] ?? '' ), (string) ( $one['subtype'] ?? '' ) );
-		$hash   = null === $writer || ! is_array( $source ) || array() === $source || ! method_exists( $writer, 'live_hash' ) ? null : $writer::live_hash( (int) ( $one['live'] ?? 0 ), $source );
+		$ref    = null === $writer ? null : AB_MCP_Sync_Engine::live_of( $writer, $one['live'] ?? 0 );
+		$hash   = ! AB_MCP_Sync_Engine::is_ref( $ref ) || ! is_array( $source ) || array() === $source || ! method_exists( $writer, 'live_hash' ) ? null : $writer::live_hash( $ref, $source );
 		return is_string( $hash ) ? $hash : '';
 	}
 
@@ -1440,18 +1522,11 @@ final class AB_MCP_Put_Live {
 	 * @return array[]|null
 	 */
 	private static function parts( $in ) {
-		$put    = is_array( $in ) && ! empty( $in['report']['done'] ) ? ( $in['unpaired']['put'] ?? null ) : null;
-		$active = AB_MCP_Sync_Anchor::active();
-		$found  = is_array( $put ) && is_array( $active ) ? AB_MCP_Sync_Report::find( (string) $in['report']['report_id'], (string) $active['source_id'] ) : null;
-		$lines  = is_array( $found ) ? AB_MCP_Sync_Report::packages( (array) $found['head']['packages'] ) : null;
-		if ( ! is_array( $lines ) ) {
+		$put      = is_array( $in ) && ! empty( $in['report']['done'] ) ? ( $in['unpaired']['put'] ?? null ) : null;
+		$context  = is_array( $put ) ? self::context( $in, false ) : null;
+		$versions = is_array( $context ) ? $context['versions'] : null;
+		if ( ! is_array( $versions ) ) {
 			return null;
-		}
-		$versions = array();
-		foreach ( (array) $lines['lines'] as $line ) {
-			if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) ) {
-				$versions[ self::key( (string) $line['kind'], AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ) ] = (string) $line['hash'];
-			}
 		}
 		$out = array();
 		foreach ( (array) $put['goal'] as $key => $one ) {
@@ -1469,25 +1544,210 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * What the report of an entrance holds to bind a thing by (parts(),
+	 * pro_bound()), read once a request for each report: versions, the hash
+	 * of each line of the staging site by key, as the report compared it;
+	 * with $env also env, the lines of the environment of both sites the
+	 * report compared (s, the staging site; l, this site), by kind and ref
+	 * (null where they do not read). Null where the report or its lines do
+	 * not read. Reads only.
+	 *
+	 * @param array|null $in  The entrance of the person.
+	 * @param bool       $env Whether the lines of the environment are read too.
+	 * @return array{versions:array<string,string>,env:array|null}|null
+	 */
+	private static function context( $in, $env ) {
+		$active = AB_MCP_Sync_Anchor::active();
+		if ( ! is_array( $in ) || empty( $in['report']['done'] ) || ! is_array( $active ) ) {
+			return null;
+		}
+		$id = (string) $in['report']['report_id'] . '|' . (string) $active['source_id'];
+		if ( ! isset( self::$context[ $id ] ) ) {
+			$found = AB_MCP_Sync_Report::find( (string) $in['report']['report_id'], (string) $active['source_id'] );
+			$lines = is_array( $found ) ? AB_MCP_Sync_Report::packages( (array) $found['head']['packages'] ) : null;
+			if ( ! is_array( $lines ) ) {
+				return null;
+			}
+			$versions = array();
+			foreach ( (array) $lines['lines'] as $line ) {
+				if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) ) {
+					$versions[ self::key( (string) $line['kind'], AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ) ] = (string) $line['hash'];
+				}
+			}
+			// One report at a time: the context of an older one goes.
+			self::$context = array(
+				$id => array(
+					'versions' => $versions,
+					'env'      => false,
+					'found'    => $found,
+				),
+			);
+		}
+		if ( $env && false === self::$context[ $id ]['env'] ) {
+			$found = self::$context[ $id ]['found'];
+			$s     = AB_MCP_Sync_Report::environment( (array) ( $found['head']['environment'] ?? array() ) );
+			$l     = is_wp_error( $s ) ? $s : AB_MCP_Sync_Report::live_environment( $found, microtime( true ) );
+			$by    = null;
+			if ( ! is_wp_error( $l ) && is_array( $l['lines'] ) ) {
+				$by = array(
+					's' => array(),
+					'l' => array(),
+				);
+				foreach ( array( 's' => $s['lines'], 'l' => $l['lines'] ) as $side => $all ) {
+					foreach ( (array) $all as $line ) {
+						if ( is_array( $line ) && isset( $line['env'], $line['ref'] ) && is_string( $line['env'] ) ) {
+							$by[ $side ][ $line['env'] ][ (string) $line['ref'] ] = $line;
+						}
+					}
+				}
+			}
+			self::$context[ $id ]['env'] = $by;
+		}
+		return array(
+			'versions' => self::$context[ $id ]['versions'],
+			'env'      => false === self::$context[ $id ]['env'] ? null : self::$context[ $id ]['env'],
+		);
+	}
+
+	/**
+	 * What the question binds of a thing the entrance lists (N3 of
+	 * «Pro-Klick», F4), as bound() binds a piece: for an object, its version
+	 * on staging and that of what goes with it (its single.with) in the
+	 * report, its object on this site (live_of(): an id or a name) and the
+	 * fingerprint of its version there; for a unit of code (kind
+	 * environment, or a kind of AB_MCP_Sync_Decision::UNIT_KINDS), each of
+	 * its parts (AB_MCP_Sync_Pairs::PARTS: files, activation) by the hash
+	 * part_hash() gives of the line of the copy (staging; also where the unit
+	 * is not on this site, B3 of the probe K1: the part activation of a
+	 * plugin the copy runs) and of this site (ref, its name, and live; '' and
+	 * none where it is not here), '' for a part that does not read. Null
+	 * where the report does not read. Reads only.
+	 *
+	 * @param string     $key    The key of the list.
+	 * @param array      $one    The entry of the list (or of a newer report).
+	 * @param array|null $in     The entrance of the report.
+	 * @param array|null $source The source of this site, read once.
+	 * @return array|null
+	 */
+	private static function pro_bound( $key, $one, $in, &$source ) {
+		$one  = is_array( $one ) ? $one : array();
+		$cut  = strpos( (string) $key, '|' );
+		$kind = (string) ( $one['kind'] ?? ( false === $cut ? '' : substr( (string) $key, 0, $cut ) ) );
+		$unit = 'environment' === $kind ? (string) ( $one['subtype'] ?? '' ) : ( in_array( $kind, AB_MCP_Sync_Decision::UNIT_KINDS, true ) ? $kind : '' );
+		$ref  = false === $cut ? '' : substr( (string) $key, $cut + 1 );
+		$context = self::context( $in, '' !== $unit );
+		if ( null === $context ) {
+			return null;
+		}
+		if ( '' !== $unit ) {
+			if ( null === $context['env'] ) {
+				return null;
+			}
+			$ref   = (string) ( $one['ref'] ?? $ref );
+			$s     = $context['env']['s'][ $unit ][ $ref ] ?? null;
+			$l     = $context['env']['l'][ $unit ][ $ref ] ?? null;
+			$parts = static function ( $line ) use ( $unit ): array {
+				$out = array();
+				foreach ( null === $line ? array() : ( AB_MCP_Sync_Pairs::PARTS[ $unit ] ?? array() ) as $part ) {
+					$hash         = AB_MCP_Sync_Decision::part_hash( $unit, $part, $line );
+					$out[ $part ] = is_string( $hash ) ? $hash : '';
+				}
+				return $out;
+			};
+			return array(
+				'staging' => $parts( $s ),
+				'with'    => array(),
+				'ref'     => null === $l ? '' : $ref,
+				'live'    => $parts( $l ),
+			);
+		}
+		$ref  = (string) ( $one['staging']['ref'] ?? $ref );
+		$with = array();
+		foreach ( (array) ( $one['single']['with'] ?? array() ) as $other ) {
+			if ( is_array( $other ) && isset( $other['kind'], $other['ref'] ) ) {
+				$at          = self::key( (string) $other['kind'], (string) $other['ref'] );
+				$with[ $at ] = (string) ( $context['versions'][ $at ] ?? '' );
+			}
+		}
+		ksort( $with );
+		return self::bound(
+			array(
+				'kind'    => $kind,
+				'subtype' => (string) ( $one['subtype'] ?? '' ),
+				'live'    => $one['live']['ref'] ?? 0,
+				'staging' => (string) ( $context['versions'][ self::key( $kind, $ref ) ] ?? '' ),
+				'with'    => $with,
+			),
+			$source
+		);
+	}
+
+	/**
+	 * Whether an entry of the report of the fetching a step of the entrance
+	 * goes over is still what the question of the click confirmed (N3 of
+	 * «Pro-Klick», F4; E1): the entrance asks it in step() for each thing
+	 * of its list before it writes it, and writes only where true. Its key
+	 * (kind|ref on staging; for a unit of code, kind environment, subtype|ref)
+	 * is in the list of the click whose step goes on, and the entry binds
+	 * now (pro_bound()) as the question bound it: on the live site neither
+	 * changed nor gone nor another (live_of(), also a name), on the copy the
+	 * same version and the same of what goes with it, for code each part.
+	 * False outside a step of the entrance, and where it does not read.
+	 *
+	 * @param array $entry The entry of the report (kind, subtype, staging ref, live ref, single.with; a unit: kind environment, subtype, ref).
+	 * @return bool
+	 */
+	public static function confirmed( $entry ) {
+		if ( ! is_array( $entry ) || ! is_array( self::$asked ) ) {
+			return false;
+		}
+		$key    = self::pro_key( $entry );
+		$was    = self::$asked[ $key ]['bound'] ?? null;
+		$source = null;
+		$now    = '' === $key || ! is_array( $was ) ? null : self::pro_bound( $key, $entry, self::entrance(), $source );
+		return is_array( $now ) && '' === self::since( $was, $now );
+	}
+
+	/**
+	 * The key of an entry of the report in the list of an entrance:
+	 * kind|ref on staging; a unit of code subtype|ref; '' for none.
+	 *
+	 * @param array $entry The entry.
+	 * @return string
+	 */
+	private static function pro_key( array $entry ) {
+		$kind = (string) ( $entry['kind'] ?? '' );
+		$ref  = 'environment' === $kind ? ( $entry['ref'] ?? null ) : ( $entry['staging']['ref'] ?? null );
+		if ( '' === $kind || ! is_scalar( $ref ) || '' === (string) $ref ) {
+			return '';
+		}
+		return self::key( 'environment' === $kind ? (string) ( $entry['subtype'] ?? '' ) : $kind, (string) $ref );
+	}
+
+	/**
 	 * What the question binds of a thing it counts (the steering 20.12.2026:
 	 * «Die Rückfrage bindet je gezähltes Stück seine Fassung»): its version
 	 * on staging and that of each object that goes with it (staging, with),
 	 * its object on this site (ref, 0 for none) and the fingerprint of its
 	 * version there (live, live_hash(); '' for none). since() compares
 	 * part by part, so a click that binds more parts (the seam for Pz)
-	 * needs no other compare.
+	 * needs no other compare. The object on this site as its writer takes
+	 * it (AB_MCP_Sync_Engine::live_of()): an id, as for every piece, or a
+	 * name (a setting, a widget area, the CSS; F4 of «Pro-Klick»); 0 for
+	 * none.
 	 *
-	 * @param array      $one    A part of parts().
+	 * @param array      $one    A part of parts() (or kind, subtype, live, staging and with of pro_bound()).
 	 * @param array|null $source The source of this site, read once.
 	 * @return array
 	 */
 	private static function bound( array $one, &$source ) {
-		$ref = (int) ( $one['live'] ?? 0 );
+		$ref = AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer( (string) ( $one['kind'] ?? '' ), (string) ( $one['subtype'] ?? '' ) ), $one['live'] ?? 0 );
+		$ref = AB_MCP_Sync_Engine::is_ref( $ref ) ? $ref : 0;
 		return array(
 			'staging' => (string) ( $one['staging'] ?? '' ),
 			'with'    => array_map( 'strval', (array) ( $one['with'] ?? array() ) ),
 			'ref'     => $ref,
-			'live'    => $ref > 0 ? self::live_hash( $one, $source ) : '',
+			'live'    => 0 !== $ref ? self::live_hash( array( 'live' => $ref ) + $one, $source ) : '',
 		);
 	}
 
@@ -1498,14 +1758,17 @@ final class AB_MCP_Put_Live {
 	 * (it is not replaced); copy where only a part of the copy is another:
 	 * its own version, or an object goes with it that is not the one bound
 	 * (each of a list such as with must be bound as it is now; one that
-	 * went live meanwhile goes with it no more).
+	 * went live meanwhile goes with it no more). A part may be a list of
+	 * hashes (the parts of a unit of code, pro_bound()): one of them that
+	 * does not read on this site is not read there either.
 	 *
 	 * @param array $was What the question bound.
 	 * @param array $now The same read now.
 	 * @return string '', live or copy.
 	 */
 	private static function since( array $was, array $now ) {
-		if ( (int) $now['ref'] > 0 && '' === (string) $now['live'] ) {
+		$live = $now['live'] ?? '';
+		if ( AB_MCP_Sync_Engine::is_ref( $now['ref'] ?? 0 ) && ( is_array( $live ) ? in_array( '', $live, true ) : '' === (string) $live ) ) {
 			return 'live';
 		}
 		$out = '';

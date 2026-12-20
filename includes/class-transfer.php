@@ -2535,11 +2535,13 @@ final class AB_MCP_Transfer {
 	 * @param string     $state     The state of its plan as the page showed it.
 	 * @param bool       $confirmed True only after the nonce of the form was checked.
 	 * @param int[]|null $steps     The seqs of the write steps to take back; null for every one.
+	 * @param array|null $accept    accept as the plan of $state took it, passed as given (F5 of «Pro-Klick»); null for none.
 	 * @return int|WP_Error The run of the way back.
 	 */
-	public static function begin_run_back( $run_id, $state, $confirmed, $steps = null ) {
+	public static function begin_run_back( $run_id, $state, $confirmed, $steps = null, $accept = null ) {
 		self::load();
-		$begun = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed ) );
+		$a     = array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ) + ( null === $accept ? array() : array( 'accept' => $accept ) );
+		$begun = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( $a, $state, $confirmed ) );
 		if ( is_wp_error( $begun ) ) {
 			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
 			/* translators: %d: run number. */
