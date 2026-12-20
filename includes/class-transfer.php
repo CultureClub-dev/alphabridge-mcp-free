@@ -975,11 +975,11 @@ final class AB_MCP_Transfer {
 	 * choose; P2b of «Paaren», E: also one that waits outside for an unclear
 	 * pair it refers to), and its row has decide (decision_of()). For «Put
 	 * this state live» (P, B) put, read in the same pass over the whole
-	 * report: goal, the key (kind|ref on staging) of every piece that
-	 * pieces counts; set,
-	 * every entry that is a conflict of an active pair (single.action
-	 * choose, result conflict), with its pair, kind, subtype, live ref and
-	 * key; rows, the pair and key of each row of rows changed on both by its
+	 * report: goal, every piece that pieces counts by its key (kind|ref on
+	 * staging), with what put_part() gives of it; set, every entry that
+	 * is a conflict of an active pair (single.action choose, result
+	 * conflict), with its pair, its key and the same (put_set()); rows,
+	 * the pair and key of each row of rows changed on both by its
 	 * entry; wait, how many entries of count (all, past the first PIECES as
 	 * well) wait for a button of their own, neither a piece nor in set
 	 * (sentence 17 of P; B7 after Codex at the end of P); hidden, how many
@@ -1026,8 +1026,8 @@ final class AB_MCP_Transfer {
 				$piece  = $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true );
 				if ( $piece ) {
 					++$out['pieces'];
-					$out['put']['goal'][]  = $key;
-					$out['put']['hidden'] += $hidden ? 1 : 0;
+					$out['put']['goal'][ $key ] = self::put_part( $entry );
+					$out['put']['hidden']      += $hidden ? 1 : 0;
 				}
 				$set = $out['put']['set'];
 				if ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) {
@@ -1062,9 +1062,33 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * What «Put this state live» binds of a piece or a conflict of the
+	 * report (unpaired(), the seam for Pz): kind, subtype, its ref on this
+	 * site (live, 0 for none) and the key (kind|ref on staging) of each
+	 * object that goes with it (with: single.with); AB_MCP_Put_Live adds
+	 * the versions (AB_MCP_Put_Live::parts()).
+	 *
+	 * @param array $entry The entry.
+	 * @return array
+	 */
+	private static function put_part( array $entry ) {
+		$with = array();
+		foreach ( (array) ( $entry['single']['with'] ?? array() ) as $one ) {
+			$with[] = (string) ( $one['kind'] ?? '' ) . '|' . (string) ( $one['ref'] ?? '' );
+		}
+		sort( $with );
+		return array(
+			'kind'    => (string) $entry['kind'],
+			'subtype' => (string) ( $entry['subtype'] ?? '' ),
+			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
+			'with'    => $with,
+		);
+	}
+
+	/**
 	 * The set of «Put this state live» (unpaired()) with an entry that is a
-	 * conflict: its pair, kind, subtype, live ref and key, where its pair is
-	 * active (as decision_of() asks it); else as it was.
+	 * conflict: its pair and key and what put_part() binds of it, where its
+	 * pair is active (as decision_of() asks it); else as it was.
 	 *
 	 * @param array[] $set   The set so far, by pair.
 	 * @param array   $entry The entry.
@@ -1078,12 +1102,9 @@ final class AB_MCP_Transfer {
 			return $set;
 		}
 		$set[ $id ] = array(
-			'pair'    => $id,
-			'kind'    => (string) $entry['kind'],
-			'subtype' => (string) ( $entry['subtype'] ?? '' ),
-			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
-			'key'     => (string) $key,
-		);
+			'pair' => $id,
+			'key'  => (string) $key,
+		) + self::put_part( $entry );
 		return $set;
 	}
 

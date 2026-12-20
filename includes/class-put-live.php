@@ -17,8 +17,9 @@
  * not published on the copy; B8 after Codex), set (every conflict of an
  * active pair of the whole report the question confirmed, by its pair,
  * with the fingerprint of its version on the live site then: the hash
- * its writer reads, as Take all back compares it), goal (the key of
- * every piece n counts and of each of set), print (of the question, over
+ * its writer reads, as Take all back compares it), goal (every piece n
+ * counts and each of set, by its key, with the version the question
+ * binds of it on both sites: bound()), print (of the question, over
  * report_id, n, m, set and the newest run of the site), rounds (each with
  * the report and the print of its chain, kept before its chain begins),
  * fetch (a fetching for the next round goes on), took (every object a run
@@ -63,6 +64,12 @@ final class AB_MCP_Put_Live {
 	 * «More settings» → «Takeover» only.
 	 */
 	const NAMES = array( 'Fetch the state from staging', 'Take over all', 'Take all back' );
+
+	/**
+	 * The parts of what the question binds of a thing it counts (bound())
+	 * that are of this site; every other part is of the copy (since()).
+	 */
+	const LIVE = array( 'ref', 'live' );
 
 	/* ----------------------------------------------------------- the step */
 
@@ -441,12 +448,13 @@ final class AB_MCP_Put_Live {
 	 * A round (A3, A4, H1, H2): what choose() gives over the fetched report,
 	 * without what this click wrote already (it waits: again), without what
 	 * the question did not count (goal; new on the copy since, it waits for
-	 * the next click: F1 of GitHub Codex on #206) and without every row
-	 * changed on both sites whose pair is not in set or whose version on
-	 * the live site is no longer the one of the question (it is not
-	 * replaced and waits: kept), its print computed again; where something
-	 * is left, its chain, kept in the entry before it begins, and its first
-	 * piece; else the click is done.
+	 * the next click: F1 of GitHub Codex on #206) and without what is no
+	 * longer as the question bound it (since(), before anything of it is
+	 * written): changed on the live site since, or not to be read there (it
+	 * is not replaced and waits: kept), or changed on the copy since, with
+	 * what goes with it (it waits for the next click, which counts it); its
+	 * print computed again; where something is left, its chain, kept in the
+	 * entry before it begins, and its first piece; else the click is done.
 	 *
 	 * @param array[]    $entries The entries.
 	 * @param int        $at      The entry of the click.
@@ -454,9 +462,10 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function round( array $entries, $at, $in ) {
-		$e   = self::took( $entries[ $at ] );
-		$all = is_array( $in ) && is_array( $in['all'] ?? null ) ? $in['all'] : null;
-		if ( null === $all ) {
+		$e     = self::took( $entries[ $at ] );
+		$all   = is_array( $in ) && is_array( $in['all'] ?? null ) ? $in['all'] : null;
+		$parts = null === $all ? null : self::parts( $in );
+		if ( null === $parts ) {
 			$entries[ $at ] = self::stopped( $e, '' );
 			self::save( $entries );
 			return '';
@@ -480,20 +489,26 @@ final class AB_MCP_Put_Live {
 				// waits for the next click (F1 of GitHub Codex on #206).
 				continue;
 			}
-			if ( isset( $one['choice'] ) ) {
-				$set = $e['set'][ 'p' . (int) ( $row['pair'] ?? 0 ) ] ?? null;
-				if ( ! is_array( $set ) || '' === (string) $set['hash'] || ! hash_equals( (string) $set['hash'], self::live_hash( $set, $source ) ) ) {
-					// Not in the question, or changed on the live site since
-					// (A3, F1 A): not replaced, it waits (sentence 21).
-					$e['kept'][ $key ] = is_array( $set ) ? (int) $set['live'] : self::live_of( (int) ( $row['pair'] ?? 0 ) );
-					continue;
-				}
+			$now   = self::bound( (array) ( $parts[ $key ] ?? array() ), $source );
+			$since = self::since( (array) $e['goal'][ $key ], $now );
+			if ( 'live' === $since ) {
+				// Changed on the live site since the question, also a conflict
+				// set back there (A3, F1 A, (2) of the local Codex on r3):
+				// not replaced, it waits (sentence 21).
+				$e['kept'][ $key ] = $now['ref'] > 0 ? $now['ref'] : (int) ( $e['goal'][ $key ]['ref'] ?? 0 );
+				continue;
+			}
+			if ( '' !== $since ) {
+				// Changed on the copy since the question, or what goes with
+				// it (its featured image, its status; (1) of the local Codex
+				// on r3): it waits for the next click, which counts it.
+				continue;
 			}
 			$goes[] = $one;
 		}
 		$entries[ $at ] = $e;
 		if ( array() === $goes ) {
-			return self::end( $entries, $at );
+			return self::end( $entries, $at, $in );
 		}
 		if ( count( $e['rounds'] ) >= max( 1, (int) $e['count']['n'] ) ) {
 			// The guard against a loop (A4): the click ends here (sentence 16).
@@ -551,13 +566,20 @@ final class AB_MCP_Put_Live {
 	 * 21 names, with what the click wrote and the copy changed again, and
 	 * with the rows that wait for their own button, wait; B7 after Codex)
 	 * and the titles of what the copy did not replace (named: sentence 21).
+	 * Sentence 13 only where nothing the question counted is open on any
+	 * page of the report (open()); else it stopped (sentence 16; (3) of the
+	 * local Codex on r3).
 	 *
-	 * @param array[] $entries The entries.
-	 * @param int     $at      The entry of the click.
+	 * @param array[]    $entries The entries.
+	 * @param int        $at      The entry of the click.
+	 * @param array|null $in      The entrance of the last fetching; null to read it.
 	 * @return string Sentence 13, or '' where it stopped.
 	 */
-	private static function end( array $entries, $at ) {
-		$e          = self::took( $entries[ $at ] );
+	private static function end( array $entries, $at, $in = null ) {
+		$e = self::took( $entries[ $at ] );
+		if ( empty( $e['stop'] ) && self::open( $e, $in ?? self::entrance() ) ) {
+			$e = self::stopped( $e, '' );
+		}
 		$e['phase'] = 'done';
 		$e['fetch'] = false;
 		$e['ended'] = time();
@@ -697,9 +719,9 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The question over the entrance: report_id, count (counted()), set with
-	 * the fingerprint of the version on the live site of each now, goal, and
-	 * the print over report_id, n, m, set and the newest run of the site.
-	 * Null without a done report.
+	 * the fingerprint of the version on the live site of each now, goal with
+	 * what it binds of each (bound()), and the print over report_id, n, m,
+	 * set and the newest run of the site. Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
 	 * @return array|null
@@ -709,14 +731,20 @@ final class AB_MCP_Put_Live {
 		if ( null === $count ) {
 			return null;
 		}
+		$parts = self::parts( $in );
+		if ( null === $parts ) {
+			return null;
+		}
 		$put    = $in['unpaired']['put'];
 		$source = null;
 		$set    = array();
-		$goal   = array_fill_keys( array_map( 'strval', (array) $put['goal'] ), true );
+		$goal   = array();
+		foreach ( $parts as $key => $one ) {
+			$goal[ $key ] = self::bound( $one, $source );
+		}
 		foreach ( (array) $put['set'] as $one ) {
-			$one                                 = (array) $one;
-			$set[ 'p' . (int) $one['pair'] ]     = $one + array( 'hash' => self::live_hash( $one, $source ) );
-			$goal[ (string) $one['key'] ]        = true;
+			$one                             = array_intersect_key( (array) $one, array_flip( array( 'pair', 'kind', 'subtype', 'live', 'key' ) ) );
+			$set[ 'p' . (int) $one['pair'] ] = $one + array( 'hash' => $goal[ (string) $one['key'] ]['live'] );
 		}
 		ksort( $set );
 		$out          = array(
@@ -753,14 +781,119 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The object on the live site of a pair, 0 for none.
+	 * What the question counts in an entrance, by key: every piece of goal
+	 * and each conflict of set over all pages of the report, as
+	 * AB_MCP_Transfer::put_part() gives it, with its version on staging
+	 * (staging) and that of each object that goes with it (with, by key):
+	 * the hashes of the staging lines of the report, which bind a plan to
+	 * what the report compared (AB_MCP_Sync_Push::plan()). Null where the
+	 * report or its lines do not read. Reads only.
 	 *
-	 * @param int $pair_id The pair.
-	 * @return int
+	 * @param array|null $in The entrance of the person.
+	 * @return array[]|null
 	 */
-	private static function live_of( $pair_id ) {
-		$pair = $pair_id > 0 ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
-		return is_array( $pair ) ? (int) $pair['live_ref'] : 0;
+	private static function parts( $in ) {
+		$put    = is_array( $in ) && ! empty( $in['report']['done'] ) ? ( $in['unpaired']['put'] ?? null ) : null;
+		$active = AB_MCP_Sync_Anchor::active();
+		$found  = is_array( $put ) && is_array( $active ) ? AB_MCP_Sync_Report::find( (string) $in['report']['report_id'], (string) $active['source_id'] ) : null;
+		$lines  = is_array( $found ) ? AB_MCP_Sync_Report::packages( (array) $found['head']['packages'] ) : null;
+		if ( ! is_array( $lines ) ) {
+			return null;
+		}
+		$versions = array();
+		foreach ( (array) $lines['lines'] as $line ) {
+			if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) ) {
+				$versions[ self::key( (string) $line['kind'], AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ) ] = (string) $line['hash'];
+			}
+		}
+		$out = array();
+		foreach ( (array) $put['goal'] as $key => $one ) {
+			$out[ (string) $key ] = (array) $one;
+		}
+		foreach ( (array) $put['set'] as $one ) {
+			$out[ (string) $one['key'] ] = (array) $one;
+		}
+		foreach ( $out as $key => $one ) {
+			$with                   = array_map( 'strval', (array) ( $one['with'] ?? array() ) );
+			$out[ $key ]['staging'] = (string) ( $versions[ $key ] ?? '' );
+			$out[ $key ]['with']    = array_combine( $with, array_map( static fn( string $one ): string => (string) ( $versions[ $one ] ?? '' ), $with ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * What the question binds of a thing it counts (the steering 20.12.2026:
+	 * «Die Rückfrage bindet je gezähltes Stück seine Fassung»): its version
+	 * on staging and that of each object that goes with it (staging, with),
+	 * its object on this site (ref, 0 for none) and the fingerprint of its
+	 * version there (live, live_hash(); '' for none). since() compares
+	 * part by part, so a click that binds more parts (the seam for Pz)
+	 * needs no other compare.
+	 *
+	 * @param array      $one    A part of parts().
+	 * @param array|null $source The source of this site, read once.
+	 * @return array
+	 */
+	private static function bound( array $one, &$source ) {
+		$ref = (int) ( $one['live'] ?? 0 );
+		return array(
+			'staging' => (string) ( $one['staging'] ?? '' ),
+			'with'    => array_map( 'strval', (array) ( $one['with'] ?? array() ) ),
+			'ref'     => $ref,
+			'live'    => $ref > 0 ? self::live_hash( $one, $source ) : '',
+		);
+	}
+
+	/**
+	 * Where a thing the question counted stands now ($now, bound()) against
+	 * what the question bound of it ($was): '' as bound; live where a part
+	 * of this site (LIVE) is another, or its version there does not read
+	 * (it is not replaced); copy where only a part of the copy is another:
+	 * its own version, or an object goes with it that is not the one bound
+	 * (each of a list such as with must be bound as it is now; one that
+	 * went live meanwhile goes with it no more).
+	 *
+	 * @param array $was What the question bound.
+	 * @param array $now The same read now.
+	 * @return string '', live or copy.
+	 */
+	private static function since( array $was, array $now ) {
+		if ( (int) $now['ref'] > 0 && '' === (string) $now['live'] ) {
+			return 'live';
+		}
+		$out = '';
+		foreach ( $now as $part => $value ) {
+			$held = is_array( $value ) ? array() === array_diff_assoc( $value, (array) ( $was[ $part ] ?? array() ) ) : (string) $value === (string) ( $was[ $part ] ?? '' );
+			if ( ! $held && in_array( $part, self::LIVE, true ) ) {
+				return 'live';
+			}
+			$out = $held ? $out : 'copy';
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether something the question counted is open: on any page of the
+	 * report of $in, not written by the click, not kept, and still as the
+	 * question bound it (since()), so that the click could still take it;
+	 * also where the report does not read (nothing says that none is).
+	 *
+	 * @param array      $e  The entry.
+	 * @param array|null $in The entrance of the last fetching.
+	 * @return bool
+	 */
+	private static function open( array $e, $in ) {
+		$parts  = self::parts( $in );
+		$source = null;
+		if ( null === $parts ) {
+			return true;
+		}
+		foreach ( $parts as $key => $one ) {
+			if ( isset( $e['goal'][ $key ] ) && ! isset( $e['took'][ $key ] ) && ! isset( $e['kept'][ $key ] ) && '' === self::since( (array) $e['goal'][ $key ], self::bound( $one, $source ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -1340,4 +1340,138 @@ final class PutLiveTest extends TestCase {
 		self::assertNotSame( (string) $click['report_id'], (string) AB_MCP_Transfer::view()['entrance']['report']['report_id'], 'Then the click fetched anew.' );
 		self::assertStringContainsString( '(2 changes)', self::card() );
 	}
+
+	/* ---------------------------------- after the local Codex on r3 (20.12.) */
+
+	/**
+	 * A parent and its child new on the copy (two rounds: the plan holds the
+	 * child back while its parent is missing on the live site), the question
+	 * with n 2; $meanwhile runs on the copy while round 1 goes on (the
+	 * assistant works on). The answers of the click.
+	 */
+	private static function two_rounds( callable $meanwhile, array $kind = array() ): array {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$b  = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+		$b += self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) + $kind ), 'as' => 'kind' ) ) );
+		$click = self::asked();
+		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
+		$said  = self::put_live(
+			(string) $click['print'],
+			static function () use ( $meanwhile, $b ): void {
+				self::assertCount( 1, self::click_now()['rounds'], 'Round 1 goes on.' );
+				$meanwhile( $b );
+			}
+		);
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		return $said;
+	}
+
+	/**
+	 * (1) of the local Codex on r3, the image. Prüft: the child the question
+	 * counted gets a new featured image on the copy while round 1 goes on;
+	 * its version is no longer the one of the question, so it does not go
+	 * live in this click, nor the new image with it; it waits for the next
+	 * click, counted on the card (sentence 2), and the click says sentence
+	 * 13 (nothing it counted is open).
+	 * Sonst: red at 4f0e1419, the child goes live in round 2 and brings the
+	 * image the question did not count along.
+	 */
+	public function testAPieceWhoseImageTheCopyChangedWaitsForTheNextClick(): void {
+		$said = self::two_rounds(
+			static function ( array $b ): void {
+				$image = self::upload_b( 'neubild.jpg', 'image/jpeg', self::jpeg( 300, 200, array( 200, 40, 40 ) ), array( 'post_title' => 'Neubild' ), 'Ein neues Bild' );
+				self::b( array( array( 'op' => 'update_meta', 'post' => (int) $b['kind'], 'key' => '_thumbnail_id', 'value' => (string) $image ) ) );
+			}
+		);
+		self::assertSame( array(), get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'title' => 'Neubild' ) ), 'The new image is not live.' );
+		self::assertSame( array( 'eltern' ), self::published(), 'The child waits for the next click.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		self::assertStringContainsString( '2 changes on the copy, not live yet.', self::card(), 'The child and its image, counted.' );
+	}
+
+	/**
+	 * (1) of the local Codex on r3, the status. Prüft: the child the question
+	 * counted as a draft (it goes live unpublished, sentence 27) is published
+	 * on the copy while round 1 goes on; it does not go live in this click,
+	 * in no status, waits for the next click and is counted on the card.
+	 * Sonst: red at 4f0e1419, the child goes live published in round 2.
+	 */
+	public function testAPieceTheCopyPublishedSinceWaitsForTheNextClick(): void {
+		$said = self::two_rounds(
+			static function ( array $b ): void {
+				self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['kind'], 'post_status' => 'publish' ) ) ) );
+			},
+			array( 'post_status' => 'draft' )
+		);
+		self::assertSame( array( 'eltern' ), self::published() );
+		self::assertSame( array(), get_posts( array( 'name' => 'kind', 'post_type' => 'page', 'post_status' => 'any' ) ), 'Not even as a draft.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		self::assertStringContainsString( '1 change on the copy, not live yet.', self::card() );
+	}
+
+	/**
+	 * (2) of the local Codex on r3, «13b». Prüft, with 21 conflicts (the 21st
+	 * waits for round 2, past CHOSEN): while round 1 goes on, the live page
+	 * of the 21st is set back to the version both sites had (the base of its
+	 * pair), so the next report shows it as changed on the copy only; the
+	 * copy does not replace that change of the live site after the question,
+	 * and sentence 21 names it.
+	 * Sonst: red at 4f0e1419, the round takes it as changed on the copy only
+	 * and the copy replaces the live page.
+	 */
+	public function testAConflictSetBackOnTheLiveSiteBeforeItsRoundStays(): void {
+		$both         = array_map( static fn( int $i ): string => sprintf( 'konflikt%02d', $i ), range( 1, 21 ) );
+		list( $here ) = self::both_changed( $both );
+		$click        = self::asked();
+		self::assertSame( 21, $click['count']['m'] );
+		$in    = AB_MCP_Transfer::view()['entrance'];
+		$later = null;
+		foreach ( $in['unpaired']['rows'] as $row ) {
+			$name  = (string) ( $row['identity']['post_name'] ?? '' );
+			$later = null === $later && ! empty( $row['decide']['later'] ) && in_array( $name, $both, true ) ? $name : $later;
+		}
+		self::assertIsString( $later, (string) wp_json_encode( $in['unpaired']['rows'] ) );
+		$back = static function () use ( $here, $later ): void {
+			self::assertSame( 'Hier anders: ' . $later . '.', get_post( $here[ $later ] )->post_content, 'Not yet written.' );
+			wp_update_post( wp_slash( array( 'ID' => $here[ $later ], 'post_content' => 'Gleich.' ) ) );
+		};
+		self::put_live( (string) $click['print'], $back );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		clean_post_cache( $here[ $later ] );
+		self::assertSame( 'Gleich.', get_post( $here[ $later ] )->post_content, 'The live page set back after the question stays.' );
+		foreach ( array_diff( $both, array( $later ) ) as $name ) {
+			self::assertSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
+		}
+		self::assertStringContainsString( 'This was changed on the live site after you confirmed, so the copy did not replace it: ' . ucfirst( $later ) . '.', self::card() );
+	}
+
+	/**
+	 * (3) of the local Codex on r3. Prüft: while round 1 goes on, 50 new pages
+	 * the question did not count come on the copy, before the child in the
+	 * order of the report, so the first page of the next report holds only
+	 * them and the child stands on page two; the click does not say sentence
+	 * 13 while the child it counted is open there: it stops (sentence 16).
+	 * Sonst: red at 4f0e1419, the click ends with sentence 13 although the
+	 * child is not live.
+	 */
+	public function testTheClickSaysLiveOnlyWhenNothingItCountedIsOpenOnAnyPage(): void {
+		$said = self::two_rounds(
+			static function (): void {
+				$steps = array();
+				for ( $i = 1; $i <= 50; $i++ ) {
+					$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', sprintf( 'a%02d', $i ), 'Davor.' ), 'as' => 'a' . $i );
+				}
+				self::b( $steps );
+			}
+		);
+		$click = self::click_now();
+		self::assertSame( array( 'eltern' ), self::published() );
+		self::assertNotSame( 'Live. Your visitors see it now.', end( $said ), 'The child it counted is open on page two.' );
+		self::assertNotEmpty( $click['stop'] );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. Click Put this state live to go on, or Undo to take them back.', self::card() );
+	}
 }
