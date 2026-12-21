@@ -1221,7 +1221,9 @@ final class AB_MCP_Put_Live {
 	 * The end of a click: phase done, what went live (done), what waits of
 	 * what the question counted (left: sentence 17, without what sentence
 	 * 21 names, with what the click wrote and the copy changed again, and
-	 * with the rows that wait for their own button, wait; B7 after Codex)
+	 * with the rows that wait for their own button, wait; B7 after Codex;
+	 * with a unit of the list the click made on the live site whose
+	 * activation there is not the one bound of the copy, «bau-undo-ende»)
 	 * and the titles of what the copy did not replace (named: sentence 21).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
@@ -1263,6 +1265,23 @@ final class AB_MCP_Put_Live {
 					continue;
 				}
 				++$e['left'];
+			}
+			// A unit of the list the click made on the live site (not there at
+			// the question, a run of its entrance wrote it) whose activation
+			// there is not the one the question bound of the copy waits as
+			// well: its switching did not happen (sentence 17; the steering
+			// 20.12.2026 16:2x, «bau-undo-ende»). Where the report or the
+			// activation of the copy does not read, nothing says so.
+			foreach ( array_intersect_key( (array) $e['pro']['list'], $pro ) as $key => $one ) {
+				$was  = is_array( $one['bound'] ?? null ) ? $one['bound'] : array();
+				$want = is_array( $was['staging'] ?? null ) ? (string) ( $was['staging']['activation'] ?? '' ) : '';
+				if ( '' === $want || '' !== (string) ( $was['ref'] ?? '' ) || '' === self::pro_unit( (string) $key, $one ) ) {
+					continue;
+				}
+				$bound = self::pro_bound( (string) $key, $one, $now, $source );
+				if ( is_array( $bound ) && $want !== (string) ( $bound['live']['activation'] ?? '' ) ) {
+					++$e['left'];
+				}
 			}
 		}
 		$entries[ $at ] = $e;

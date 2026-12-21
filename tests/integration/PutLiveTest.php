@@ -52,6 +52,7 @@ use AB_MCP_Sync_Schema;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_All;
 use AB_MCP_Transfer_View;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -2892,5 +2893,94 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ) );
 		self::assertSame( array(), self::published() );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/** The plugin ab-it-inaktiv switched on on $site, in a process of the site. */
+	private static function switch_on( string $site ): void {
+		$done = \AB_MCP_IT_Process::calls(
+			$site,
+			array(
+				'calls' => array(
+					array(
+						'call'   => 'activate_plugin',
+						'args'   => array( 'ab-it-inaktiv/ab-it-inaktiv.php' ),
+						'as'     => 'on',
+						'expect' => 'result',
+					),
+				),
+			)
+		);
+		self::assertNull( $done['results']['on'], (string) wp_json_encode( $done['results'] ) );
+	}
+
+	/** Whether the run on the live site switched the plugin on: both cases of Punkt 3. */
+	public static function switched(): array {
+		return array(
+			'not switched on' => array( false ),
+			'switched on'     => array( true ),
+		);
+	}
+
+	/**
+	 * Punkt 3 of «bau-undo-ende» (the steering 20.12.2026 16:2x, Nachtrag 8
+	 * of K5): a unit the click made on the live site whose activation there
+	 * is not the one the question bound of the copy (bound.staging.
+	 * activation) waits (sentence 17). Prüft, with the plugin ab-it-inaktiv
+	 * only on the copy and running there, listed by the entrance as a unit:
+	 * a run of the entrance in round 1 makes it on the live site (its runs()
+	 * say so), switched on there or not; the part code of round 2 does
+	 * nothing more. The click ends; not switched on, the plugin counts in
+	 * sentence 17 beside the unclear pairs; switched on as on the copy, it
+	 * does not.
+	 * Sonst: red at 025f84e3 (not switched on), sentence 17 counts the
+	 * unclear pairs only: a unit the click took never waits.
+	 */
+	#[DataProvider( 'switched' )]
+	public function testAUnitTheClickMadeWaitsWhereItIsNotSwitchedOnAsOnTheCopy( bool $on ): void {
+		$b = self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			self::switch_on( 'b' );
+			$entry = self::unit();
+			self::entrance(
+				self::listing_of(
+					array(
+						'plugin|ab-it-inaktiv'     => $entry,
+						'post|' . (int) $b['neu1'] => array( 'group' => 'design' ),
+					)
+				)
+			);
+			$take                               = self::take_piece( 'neu1' );
+			PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $on ) {
+				if ( 1 !== (int) $click['round'] ) {
+					return 'end';
+				}
+				$did = $take( $click, $keep );
+				if ( 'wrote' === $did ) {
+					// The run made the plugin on the live site as well.
+					\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+					if ( $on ) {
+						self::switch_on( 'a' );
+					}
+					$runs                                       = array_keys( (array) self::click_now()['pro']['runs'] );
+					PutLiveTestEntrance::$wrote[ max( $runs ) ] = array( 'plugin|ab-it-inaktiv' => true );
+				}
+				return $did;
+			};
+			$click = self::asked();
+			$bound = $click['pro']['list']['plugin|ab-it-inaktiv']['bound'];
+			self::assertSame( '', $bound['ref'], 'Not on the live site at the question.' );
+			self::assertNotSame( '', (string) ( $bound['staging']['activation'] ?? '' ), 'Its activation on the copy is bound.' );
+			self::put_live( (string) $click['print'] );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertEmpty( $click['stop'] );
+			self::assertArrayHasKey( 'plugin|ab-it-inaktiv', $click['pro']['took'] );
+			self::assertSame( ( $on ? 0 : 1 ) + self::UNCLEAR, (int) $click['left'] );
+			self::assertStringContainsString( ( ( $on ? 0 : 1 ) + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
 	}
 }
