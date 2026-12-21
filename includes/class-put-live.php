@@ -368,7 +368,8 @@ final class AB_MCP_Put_Live {
 	 * it undone and keeps it before anything else (H1: no round after it);
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
 	 * in the click (undo) after each; its end (undone, the time) once it
-	 * took every run back. The line of the card says where it stands; a
+	 * took every run back and a plan after its last way back has no run
+	 * left (anew, «bau-undo-ende»). The line of the card says where it stands; a
 	 * step for another click or state says so (stale()), and one this site
 	 * did not keep (unkept()) takes nothing back.
 	 *
@@ -417,7 +418,9 @@ final class AB_MCP_Put_Live {
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
-		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] ) {
+		// Its end only where its plan was made after the end of its last way
+		// back and has no run left (anew; the steering 20.12.2026).
+		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] && empty( $step[0]['anew'] ) ) {
 			$entries[ $at ]['undone'] = time();
 		}
 		self::save( $entries );

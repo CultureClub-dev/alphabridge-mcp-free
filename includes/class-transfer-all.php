@@ -1338,70 +1338,99 @@ final class AB_MCP_Transfer_All {
 			} elseif ( ! empty( $ways[ $id ] ) ) {
 				// The way back of a run of the Undo goes on; afterwards it reads anew.
 				$back['anew'] = ! empty( $back['anew'] ) || ! self::back_open( $back );
-				return self::undo_one( $back, $keep );
+				return self::undo_one( $back, $keep, $ids, (string) $seed, $accept );
 			} else {
 				// Another run is open: nothing is taken back (sentence 22).
 				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
 			}
 		}
 		if ( ! empty( $back['anew'] ) || ! self::back_open( $back ) ) {
-			$done = array();
-			foreach ( $back['runs'] as $one ) {
-				if ( '' !== (string) $one['is'] ) {
-					$done[ (int) $one['run'] ] = $one;
-				}
-			}
-			$calc = self::backs( array_values( array_diff( $ids, array_keys( $done ) ) ), (string) $seed, array_intersect_key( $accept, array_flip( $ids ) ) );
-			if ( $calc['open'] > 0 ) {
-				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
-			}
-			$runs  = array_values( $done );
-			$later = $calc['each'];
-			// No number of the preview goes into a run: its line counts what its way back did (undo_said()).
-			foreach ( $calc['runs'] as $one ) {
-				$runs[] = $one + array(
-					'way' => 0,
-					'is'  => '',
-				);
-				unset( $later[ (int) $one['run'] ] );
-			}
-			$back = array_merge(
-				$back,
-				array(
-					'runs'    => $runs,
-					'gone'    => (int) $calc['gone'],
-					'unread'  => (int) $calc['unread'],
-					'already' => (int) $calc['already'],
-					// A run whose every object a later run wrote is not in runs: its later still counts.
-					'later'   => array_sum( array_map( static fn( array $one ): int => (int) $one['later'], $later ) ),
-					'held'    => '',
-					'code'    => '',
-					'left'    => 0,
-					'moved'   => time(),
-					'anew'    => false,
-				)
-			);
-			$keep( $back );
+			$back = self::undo_plan( $back, $ids, (string) $seed, $accept, $keep );
 		}
-		return self::back_open( $back ) ? self::undo_one( $back, $keep ) : array( $back, null );
+		return self::back_open( $back ) ? self::undo_one( $back, $keep, $ids, (string) $seed, $accept ) : array( $back, null );
+	}
+
+	/**
+	 * The plan of the Undo of a click over its runs not yet taken back
+	 * (backs()): those taken back stay as they went, each other with the
+	 * state of its plan, kept with $keep; held (sentence 22) where a run of
+	 * the site is open, then nothing is planned.
+	 *
+	 * @param array    $back   The Undo.
+	 * @param int[]    $ids    The runs of the click, the youngest first (put_back()).
+	 * @param string   $seed   The print of the click.
+	 * @param array    $accept As put_back().
+	 * @param callable $keep   As put_back().
+	 * @return array The Undo.
+	 */
+	private static function undo_plan( array $back, array $ids, $seed, array $accept, callable $keep ) {
+		$done = array();
+		foreach ( $back['runs'] as $one ) {
+			if ( '' !== (string) $one['is'] ) {
+				$done[ (int) $one['run'] ] = $one;
+			}
+		}
+		$calc = self::backs( array_values( array_diff( $ids, array_keys( $done ) ) ), (string) $seed, array_intersect_key( $accept, array_flip( $ids ) ) );
+		if ( $calc['open'] > 0 ) {
+			return self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) );
+		}
+		$runs  = array_values( $done );
+		$later = $calc['each'];
+		// No number of the preview goes into a run: its line counts what its way back did (undo_said()).
+		foreach ( $calc['runs'] as $one ) {
+			$runs[] = $one + array(
+				'way' => 0,
+				'is'  => '',
+			);
+			unset( $later[ (int) $one['run'] ] );
+		}
+		$back = array_merge(
+			$back,
+			array(
+				'runs'    => $runs,
+				'gone'    => (int) $calc['gone'],
+				'unread'  => (int) $calc['unread'],
+				'already' => (int) $calc['already'],
+				// A run whose every object a later run wrote is not in runs: its later still counts.
+				'later'   => array_sum( array_map( static fn( array $one ): int => (int) $one['later'], $later ) ),
+				'held'    => '',
+				'code'    => '',
+				'left'    => 0,
+				'moved'   => time(),
+				'anew'    => false,
+			)
+		);
+		$keep( $back );
+		return $back;
 	}
 
 	/**
 	 * One run of the Undo of a click (back_one()); where its way back ended,
-	 * the next step plans the runs left anew (anew), each after the way
-	 * back of the younger one ended: a plan made before reads what that way
-	 * back changed no more (a font file whose faces go back only then; A
-	 * after Codex on 107682e2).
+	 * the runs left are planned anew (anew), each after the way back of the
+	 * younger one ended: a plan made before reads what that way back changed
+	 * no more (a font file whose faces go back only then; A after Codex on
+	 * 107682e2). That is the rule of its end as well (the steering
+	 * 20.12.2026, «bau-undo-ende»): where the way back of its last run
+	 * ended, the Undo plans anew at once, in the same step (undo_plan(),
+	 * nothing begun), so it ends only where that plan has no run left, and
+	 * an Undo without such a run ends in that step as before; a run the
+	 * fresh plan takes goes back from the next step on.
 	 *
-	 * @param array    $back The Undo.
-	 * @param callable $keep As put_back().
+	 * @param array    $back   The Undo.
+	 * @param callable $keep   As put_back().
+	 * @param int[]    $ids    The runs of the click, the youngest first (put_back()).
+	 * @param string   $seed   The print of the click.
+	 * @param array    $accept As put_back().
 	 * @return array{0:array,1:string|WP_Error|null}
 	 */
-	private static function undo_one( array $back, callable $keep ) {
+	private static function undo_one( array $back, callable $keep, array $ids, $seed, array $accept ) {
 		$ended = count( array_filter( (array) $back['runs'], static fn( $one ): bool => '' !== (string) ( $one['is'] ?? '' ) ) );
 		$step  = self::back_one( $back, $keep );
 		if ( count( array_filter( (array) $step[0]['runs'], static fn( $one ): bool => '' !== (string) ( $one['is'] ?? '' ) ) ) > $ended ) {
 			$step[0]['anew'] = true;
+			if ( null === $step[1] && ! self::back_open( $step[0] ) ) {
+				$step[0] = self::undo_plan( $step[0], $ids, (string) $seed, $accept, $keep );
+			}
 		}
 		return $step;
 	}
