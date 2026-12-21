@@ -52,6 +52,7 @@ use AB_MCP_Sync_Schema;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_All;
 use AB_MCP_Transfer_View;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -154,6 +155,75 @@ final class PutLiveTestOptionWriter {
 	}
 }
 
+/**
+ * The entrance of the way back of the code (AB_MCP_Sync_Revert::admit()) for
+ * the case of a new font (Punkt 1 of «bau-undo-ende»), an attrappe of the
+ * Pro part: a run of the code that made a font file on the live site goes
+ * back only once no font face of the live site names the file any more
+ * (the page $face stands for the faces: while it is published, the plan of
+ * the way back is refused, as Pro plans none); its step of the way back
+ * removes the file. Every other question is refused.
+ */
+final class PutLiveTestFontWayBack {
+
+	/** @var string The font file the run of the code made on the live site. */
+	public static $file = '';
+
+	/** @var int The page of the live site that stands for the faces that name the file. */
+	public static $face = 0;
+
+	/** @var int How often a plan was refused while a face named the file. */
+	public static $refused = 0;
+
+	/** Nothing named, nothing counted. */
+	public static function reset(): void {
+		self::$file    = '';
+		self::$face    = 0;
+		self::$refused = 0;
+	}
+
+	public static function back( $at, array $run, array $step, $forward, $accept ) {
+		unset( $accept );
+		if ( 'plan' === $at ) {
+			clean_post_cache( self::$face );
+			if ( 'publish' === get_post_status( self::$face ) ) {
+				++self::$refused;
+				return new \WP_Error( 'ab_mcp_sync_revert_code', 'A font face of this site still names the font file; its way back is planned once the faces went.' );
+			}
+			return array(
+				'object' => null,
+				'shown'  => array(
+					'seq'      => (int) $step['seq'],
+					'state'    => (string) $step['state'],
+					'kind'     => 'font',
+					'op'       => 'create',
+					'live_ref' => null,
+					'pair_id'  => $step['pair_id'],
+					'parts'    => array(),
+					'will'     => 'back',
+				),
+				'live'   => array(),
+				'item'   => array(
+					'forward_run' => (int) $forward['run_id'],
+					'forward_seq' => (int) $step['seq'],
+				),
+			);
+		}
+		if ( 'revert' !== $at ) {
+			return new \WP_Error( 'ab_mcp_sync_revert_code', 'The attrappe has no way for ' . $at . '.' );
+		}
+		$id    = (int) $run['run_id'];
+		$seq   = (int) $step['seq'];
+		$begun = AB_MCP_Sync_Run::update_step( $id, $seq, array( 'state' => 'begun' ), 'planned' );
+		if ( true !== $begun ) {
+			return $begun;
+		}
+		$gone = '' !== self::$file && ( ! file_exists( self::$file ) || unlink( self::$file ) );
+		$done = AB_MCP_Sync_Run::update_step( $id, $seq, array( 'state' => $gone ? 'done' : 'failed', 'result' => array( 'message' => $gone ? 'The font file is gone.' : 'The font file could not be removed.' ) ), 'begun' );
+		return true === $done ? array( 'next' => 'The font file is gone.' ) : $done;
+	}
+}
+
 final class PutLiveTest extends TestCase {
 
 	use SyncMediaHelpers {
@@ -172,6 +242,13 @@ final class PutLiveTest extends TestCase {
 	protected function tearDown(): void {
 		AB_MCP_Put_Live::admit( null );
 		PutLiveTestEntrance::reset();
+		if ( class_exists( 'AB_MCP_Sync_Revert', false ) ) {
+			\AB_MCP_Sync_Revert::admit( null );
+		}
+		if ( '' !== PutLiveTestFontWayBack::$file && file_exists( PutLiveTestFontWayBack::$file ) ) {
+			unlink( PutLiveTestFontWayBack::$file );
+		}
+		PutLiveTestFontWayBack::reset();
 		AB_MCP_Sync_Pickup::$clock = null;
 		AB_MCP_Sync_Pickup::cancel();
 		\AB_MCP_Test_Seam::restore_all();
@@ -2688,6 +2765,220 @@ final class PutLiveTest extends TestCase {
 			$click = self::asked();
 			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
 			self::assertSame( array( true, false ), $said );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/* --------------------- the end of the Undo as a rule («bau-undo-ende», 20.12.) */
+
+	/** The run of the chains of the click $id that wrote the page of B $staging. */
+	private static function run_of_page( string $id, int $staging ): int {
+		foreach ( self::click_runs( $id ) as $run ) {
+			foreach ( (array) ( AB_MCP_Sync_Run::get( $run )['plan']['objects'] ?? array() ) as $object ) {
+				if ( (string) $staging === (string) ( $object['staging_ref'] ?? '' ) ) {
+					return $run;
+				}
+			}
+		}
+		self::fail( 'No run of the click wrote ' . $staging );
+	}
+
+	/**
+	 * The run $run_id as Pro keeps a run of the code that made the font file
+	 * $name on the live site (as testAPluginTakenBackWholeSaysTheLiveSiteIsAsBefore
+	 * shapes one): its unit by the seq of its write step, no object.
+	 */
+	private static function as_font_run( int $run_id, string $name ): void {
+		$write = 0;
+		foreach ( (array) AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			$write = 'write' === $step['op'] && 0 === $write ? (int) $step['seq'] : $write;
+		}
+		self::assertGreaterThan( 0, $write );
+		$plan            = AB_MCP_Sync_Run::get( $run_id )['plan'];
+		$plan['objects'] = array();
+		$plan['code']    = array(
+			'env'      => array(),
+			'packages' => array(),
+			'units'    => array(
+				array(
+					'seq'     => $write,
+					'op'      => 'create',
+					'kind'    => 'font',
+					'ref'     => $name,
+					'pair_id' => null,
+				),
+			),
+		);
+		global $wpdb;
+		self::assertNotFalse( $wpdb->update( AB_MCP_Sync_Schema::table( 'runs' ), array( 'plan' => \AB_MCP_Sync_Canon::encode( $plan ) ), array( 'run_id' => $run_id ) ) ); // phpcs:ignore WordPress.DB
+		self::assertArrayHasKey( 'code', AB_MCP_Sync_Run::get( $run_id )['plan'] );
+	}
+
+	/**
+	 * Punkt 1 (a) of «bau-undo-ende» (the steering 20.12.2026: the Undo of a
+	 * click ends only where a fresh plan after the end of its last way back
+	 * has no run left, as anew in undo_one(); a rule, not a case of fonts).
+	 * Prüft the case of a new font: of the two runs of the click, the one of
+	 * neu1 stands for its family and faces, the one of neu2 is shaped as Pro
+	 * keeps the run of the code that made its font file, whose way back the
+	 * entrance of the code (PutLiveTestFontWayBack) plans only once no face
+	 * names the file (neu1 gone). «Undo»: the run of the contents is the only
+	 * one its first plan takes; after its way back the Undo plans anew in
+	 * the same step, takes the run of the code back in the next, and only
+	 * then ends: the font file is gone, neu1 in the trash, each run once,
+	 * nothing open.
+	 * Sonst: red at 025f84e3, the Undo ends with the way back of the run of
+	 * the contents, and the font file stays on the live site.
+	 */
+	public function testTheUndoOfANewFontEndsOnlyOnceAFreshPlanAfterItsLastWayBackHasNoRun(): void {
+		$b     = self::new_pages( 2 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		$faces = self::run_of_page( (string) $click['id'], (int) $b['neu1'] );
+		$font  = self::run_of_page( (string) $click['id'], (int) $b['neu2'] );
+		self::as_font_run( $font, 'ab-it-schrift.woff2' );
+		$dir = wp_get_font_dir()['path'];
+		self::assertTrue( wp_mkdir_p( $dir ) );
+		PutLiveTestFontWayBack::$file = $dir . '/ab-it-schrift.woff2';
+		PutLiveTestFontWayBack::$face = (int) get_page_by_path( 'neu1' )->ID;
+		self::assertNotFalse( file_put_contents( PutLiveTestFontWayBack::$file, 'wOF2 ab-it' ) );
+		\AB_MCP_Sync_Revert::admit( array( PutLiveTestFontWayBack::class, 'back' ) );
+
+		$said = self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), array_filter( $said, 'is_wp_error' ) );
+		$e = self::click_now();
+		self::assertGreaterThan( 0, PutLiveTestFontWayBack::$refused, 'The first plan took the run of the contents alone.' );
+		self::assertSame( array( $faces, $font ), array_map( 'intval', array_column( $e['undo']['runs'], 'run' ) ), 'The faces first, then the font file.' );
+		self::assertSame( array( 'back', 'back' ), array_column( $e['undo']['runs'], 'is' ) );
+		self::assertSame( array( $faces => 1, $font => 1 ), self::ways( array( $faces, $font ) ), 'Each run once.' );
+		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertFalse( AB_MCP_Transfer_All::undo_said( $e['undo'] )['open'] );
+		self::assertFileDoesNotExist( PutLiveTestFontWayBack::$file, 'The font file is gone.' );
+		self::assertNotContains( 'neu1', self::published(), 'The faces are gone.' );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ), 'A second Undo does nothing.' );
+		self::assertSame( array( $faces => 1, $font => 1 ), self::ways( array( $faces, $font ) ) );
+	}
+
+	/**
+	 * Punkt 1 (b) of «bau-undo-ende». Prüft: an Undo without such a run that
+	 * is planned only after the last way back (two new pages, two runs, each
+	 * planned at once) ends as before: one step a run, the end in the step of
+	 * its last way back, both pages in the trash, sentence 14.
+	 * Sonst: green at 025f84e3 as well (the case before the rule); red where
+	 * the fresh plan after the last way back cost a step of its own.
+	 */
+	public function testAnUndoWithoutARunPlannedLaterEndsInTheStepOfItsLastWayBack(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 2, $runs );
+
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		$e = self::click_now();
+		self::assertSame( array( 'back', '' ), array_column( $e['undo']['runs'], 'is' ), 'One run a step.' );
+		self::assertSame( 0, (int) $e['undone'] );
+		self::assertTrue( AB_MCP_Transfer_All::undo_said( $e['undo'] )['open'] );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		$e = self::click_now();
+		self::assertSame( array( 'back', 'back' ), array_column( $e['undo']['runs'], 'is' ) );
+		self::assertGreaterThan( 0, (int) $e['undone'], 'The end in the step of the last way back.' );
+		self::assertFalse( AB_MCP_Transfer_All::undo_said( $e['undo'] )['open'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ) );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/** The plugin ab-it-inaktiv switched on on $site, in a process of the site. */
+	private static function switch_on( string $site ): void {
+		$done = \AB_MCP_IT_Process::calls(
+			$site,
+			array(
+				'calls' => array(
+					array(
+						'call'   => 'activate_plugin',
+						'args'   => array( 'ab-it-inaktiv/ab-it-inaktiv.php' ),
+						'as'     => 'on',
+						'expect' => 'result',
+					),
+				),
+			)
+		);
+		self::assertNull( $done['results']['on'], (string) wp_json_encode( $done['results'] ) );
+	}
+
+	/** Whether the run on the live site switched the plugin on: both cases of Punkt 3. */
+	public static function switched(): array {
+		return array(
+			'not switched on' => array( false ),
+			'switched on'     => array( true ),
+		);
+	}
+
+	/**
+	 * Punkt 3 of «bau-undo-ende» (the steering 20.12.2026 16:2x, Nachtrag 8
+	 * of K5): a unit the click made on the live site whose activation there
+	 * is not the one the question bound of the copy (bound.staging.
+	 * activation) waits (sentence 17). Prüft, with the plugin ab-it-inaktiv
+	 * only on the copy and running there, listed by the entrance as a unit:
+	 * a run of the entrance in round 1 makes it on the live site (its runs()
+	 * say so), switched on there or not; the part code of round 2 does
+	 * nothing more. The click ends; not switched on, the plugin counts in
+	 * sentence 17 beside the unclear pairs; switched on as on the copy, it
+	 * does not.
+	 * Sonst: red at 025f84e3 (not switched on), sentence 17 counts the
+	 * unclear pairs only: a unit the click took never waits.
+	 */
+	#[DataProvider( 'switched' )]
+	public function testAUnitTheClickMadeWaitsWhereItIsNotSwitchedOnAsOnTheCopy( bool $on ): void {
+		$b = self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			self::switch_on( 'b' );
+			$entry = self::unit();
+			self::entrance(
+				self::listing_of(
+					array(
+						'plugin|ab-it-inaktiv'     => $entry,
+						'post|' . (int) $b['neu1'] => array( 'group' => 'design' ),
+					)
+				)
+			);
+			$take                               = self::take_piece( 'neu1' );
+			PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $on ) {
+				if ( 1 !== (int) $click['round'] ) {
+					return 'end';
+				}
+				$did = $take( $click, $keep );
+				if ( 'wrote' === $did ) {
+					// The run made the plugin on the live site as well.
+					\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+					if ( $on ) {
+						self::switch_on( 'a' );
+					}
+					$runs                                       = array_keys( (array) self::click_now()['pro']['runs'] );
+					PutLiveTestEntrance::$wrote[ max( $runs ) ] = array( 'plugin|ab-it-inaktiv' => true );
+				}
+				return $did;
+			};
+			$click = self::asked();
+			$bound = $click['pro']['list']['plugin|ab-it-inaktiv']['bound'];
+			self::assertSame( '', $bound['ref'], 'Not on the live site at the question.' );
+			self::assertNotSame( '', (string) ( $bound['staging']['activation'] ?? '' ), 'Its activation on the copy is bound.' );
+			self::put_live( (string) $click['print'] );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertEmpty( $click['stop'] );
+			self::assertArrayHasKey( 'plugin|ab-it-inaktiv', $click['pro']['took'] );
+			self::assertSame( ( $on ? 0 : 1 ) + self::UNCLEAR, (int) $click['left'] );
+			self::assertStringContainsString( ( ( $on ? 0 : 1 ) + self::UNCLEAR ) . ' changes did not go live.', self::card() );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}

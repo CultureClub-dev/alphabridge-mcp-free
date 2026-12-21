@@ -40,7 +40,7 @@
  * «Pro-Klick»); pro (null where no entrance listed anything): the part
  * of the entrance (see admit()) with the list its question confirmed
  * (list, by key; the print binds it), the groups and names its sentences
- * say (groups, new, gone), where the rounds stand (part: code, chain or
+ * say (groups, new, gone, on, off, theme), where the rounds stand (part: code, chain or
  * content; round, from: what was taken when it began; fetch: a fresh
  * fetching before the part; chain: the print of the chain of the round;
  * fresh: the click goes on after it stopped or rested), begins (the time
@@ -106,7 +106,9 @@ final class AB_MCP_Put_Live {
 	 * one confirmed, F4), groups
 	 * (GROUPS, how many of each go live), new and gone (the names of the
 	 * plugins and themes that go live in a new version, and that are
-	 * removed into a backup), stay (how many changes of the copy stay as
+	 * removed into a backup), on, off and theme (the names of the plugins
+	 * that are turned on and turned off, and of the theme that is switched
+	 * to; «bau-undo-ende», Punkt 2), stay (how many changes of the copy stay as
 	 * they are on the live site); null for nothing; step( $part, $click,
 	 * $keep ), one step of the part code or content (STEPS: skip, step,
 	 * wrote, end; a WP_Error stops the click with its sentence): $click
@@ -368,7 +370,8 @@ final class AB_MCP_Put_Live {
 	 * it undone and keeps it before anything else (H1: no round after it);
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
 	 * in the click (undo) after each; its end (undone, the time) once it
-	 * took every run back. The line of the card says where it stands; a
+	 * took every run back and a plan after its last way back has no run
+	 * left (anew, «bau-undo-ende»). The line of the card says where it stands; a
 	 * step for another click or state says so (stale()), and one this site
 	 * did not keep (unkept()) takes nothing back.
 	 *
@@ -417,7 +420,9 @@ final class AB_MCP_Put_Live {
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
-		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] ) {
+		// Its end only where its plan was made after the end of its last way
+		// back and has no run left (anew; the steering 20.12.2026).
+		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] && empty( $step[0]['anew'] ) ) {
 			$entries[ $at ]['undone'] = time();
 		}
 		self::save( $entries );
@@ -1216,7 +1221,9 @@ final class AB_MCP_Put_Live {
 	 * The end of a click: phase done, what went live (done), what waits of
 	 * what the question counted (left: sentence 17, without what sentence
 	 * 21 names, with what the click wrote and the copy changed again, and
-	 * with the rows that wait for their own button, wait; B7 after Codex)
+	 * with the rows that wait for their own button, wait; B7 after Codex;
+	 * with a unit of the list the click made on the live site whose
+	 * activation there is not the one bound of the copy, «bau-undo-ende»)
 	 * and the titles of what the copy did not replace (named: sentence 21).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
@@ -1258,6 +1265,23 @@ final class AB_MCP_Put_Live {
 					continue;
 				}
 				++$e['left'];
+			}
+			// A unit of the list the click made on the live site (not there at
+			// the question, a run of its entrance wrote it) whose activation
+			// there is not the one the question bound of the copy waits as
+			// well: its switching did not happen (sentence 17; the steering
+			// 20.12.2026 16:2x, «bau-undo-ende»). Where the report or the
+			// activation of the copy does not read, nothing says so.
+			foreach ( array_intersect_key( (array) $e['pro']['list'], $pro ) as $key => $one ) {
+				$was  = is_array( $one['bound'] ?? null ) ? $one['bound'] : array();
+				$want = is_array( $was['staging'] ?? null ) ? (string) ( $was['staging']['activation'] ?? '' ) : '';
+				if ( '' === $want || '' !== (string) ( $was['ref'] ?? '' ) || '' === self::pro_unit( (string) $key, $one ) ) {
+					continue;
+				}
+				$bound = self::pro_bound( (string) $key, $one, $now, $source );
+				if ( is_array( $bound ) && $want !== (string) ( $bound['live']['activation'] ?? '' ) ) {
+					++$e['left'];
+				}
 			}
 		}
 		$entries[ $at ] = $e;
@@ -1468,7 +1492,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * What the entrance lists for the question (listed() of SEAM, F2):
 	 * list by key (sorted, so the print reads the same twice), groups
-	 * (GROUPS, each 0 or more), new and gone (names, each a text), stay;
+	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
+	 * text), stay;
 	 * null without an entrance or where it lists nothing it reads.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -1497,6 +1522,9 @@ final class AB_MCP_Put_Live {
 			'groups' => $groups,
 			'new'    => $names( $said['new'] ?? null ),
 			'gone'   => $names( $said['gone'] ?? null ),
+			'on'     => $names( $said['on'] ?? null ),
+			'off'    => $names( $said['off'] ?? null ),
+			'theme'  => $names( $said['theme'] ?? null ),
 			'stay'   => max( 0, (int) ( $said['stay'] ?? 0 ) ),
 		);
 	}
@@ -2199,7 +2227,7 @@ final class AB_MCP_Put_Live {
 			// The sentences of the question on the rest of the copy (F2, Pz).
 			'stay'   => (int) $e['stay'],
 			'more'   => (int) $e['more'],
-			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone' ) ) ) : null,
+			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,
 			'left'   => (int) $e['left'],

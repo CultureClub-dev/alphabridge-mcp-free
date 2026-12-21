@@ -8,80 +8,84 @@
          failOnRisky="true"
          beStrictAboutOutputDuringTests="true">
     <!-- Two suites, one CI job each (.github/workflows/ci.yml, job
-         integration, matrix suite). Cut by subject and by the time of each
-         class in main run 44671051881 at 5227398 (step «Time of each class
-         of the integration suite», 38 classes, 3427.7 s): code, the code
-         swap, the protected store, aborts and the stand-ins, 12 classes,
-         1662.0 s; content, contents and runs, 26 classes, 1765.7 s. Each
-         list longest first. Every new class goes into exactly one of the
-         two lists; tests/CiIntegrationSuitesTest.php is red otherwise.
-         Without testsuite both run, every class (README.md). -->
+         integration, matrix suite). First cut in main run 44671051881 at
+         5227398. Cut again by the time of each class in main run
+         50649832145 at 025f84e3 (step «Time of each class of the
+         integration suite»: code 16 classes, 221.4 s; content 46 classes,
+         3413.4 s, near the time limit of the job after the code moved to
+         Pro): code, the code swap, the protected store, aborts, the
+         stand-ins, and runs, proposals, environment, packages, units,
+         manifest and the replacement of files, 27 classes, 1610.8 s;
+         content, contents, pickup, transfer and put live, 35 classes,
+         2024.1 s. Each list longest first. Every new class goes into exactly
+         one of the two lists; tests/CiIntegrationSuitesTest.php is red
+         otherwise. Without testsuite both run, every class (README.md). -->
     <testsuites>
         <testsuite name="code">
-            <file>CodeStageFreeTest.php</file>
-            <file>SyncCodeWithoutEntranceTest.php</file>
-            <file>StoreRemoverTest.php</file>
-            <file>ProtectedStoreTest.php</file>
-            <file>CodeFixturesTest.php</file>
-            <file>ReadDeadlineTest.php</file>
-            <file>StoreInputsTest.php</file>
-            <file>StoreTreesTest.php</file>
-            <file>AbortHelperTest.php</file>
-            <file>StoreBookingsTest.php</file>
-            <file>WporgStandInTest.php</file>
-            <file>TestFetcherIsolationTest.php</file>
-            <file>ChangeLockTest.php</file>
-            <file>SiteAddressJournalCloseTest.php</file>
-            <file>SyncPackersStoreTest.php</file>
-            <file>TokensTouchTest.php</file>
-        </testsuite>
-        <testsuite name="content">
             <file>SyncRunTest.php</file>
+            <file>SyncMediaReplaceTest.php</file>
             <file>SyncProposalTest.php</file>
             <file>SyncEnvTest.php</file>
-            <file>SyncContentTest.php</file>
             <file>SyncMediaTest.php</file>
-            <file>SyncMediaReplaceTest.php</file>
+            <file>SyncCodeWithoutEntranceTest.php</file>
             <file>SyncUnitPairsTest.php</file>
             <file>SyncPackageTest.php</file>
-            <file>StagingTransferTest.php</file>
-            <file>TransferAllTest.php</file>
-            <file>PutLiveTest.php</file>
-            <file>SyncAiRunTest.php</file>
-            <file>StagingWaysWithoutWriterTest.php</file>
-            <file>SyncReportTest.php</file>
-            <file>SyncSinglePieceTest.php</file>
-            <file>SyncPieceEntranceTest.php</file>
-            <file>SyncManifestTest.php</file>
+            <file>StoreRemoverTest.php</file>
             <file>SyncMediaReplaceSeamTest.php</file>
-            <file>SyncWayBackWithoutWriterTest.php</file>
-            <file>SyncPlanWithoutWriterTest.php</file>
-            <file>SyncLocksTest.php</file>
+            <file>SyncManifestTest.php</file>
+            <file>ProtectedStoreTest.php</file>
+            <file>CodeFixturesTest.php</file>
+            <file>ChangeLockTest.php</file>
             <file>SyncPackageSeriesTest.php</file>
+            <file>StoreTreesTest.php</file>
+            <file>StoreInputsTest.php</file>
+            <file>AbortHelperTest.php</file>
+            <file>SyncWritersLoadTimeTest.php</file>
+            <file>CodeStageFreeTest.php</file>
+            <file>SyncPackersStoreTest.php</file>
+            <file>ReadDeadlineTest.php</file>
+            <file>StoreBookingsTest.php</file>
+            <file>TokensTouchTest.php</file>
+            <file>WporgStandInTest.php</file>
+            <file>TestFetcherIsolationTest.php</file>
+            <file>SiteAddressJournalCloseTest.php</file>
+        </testsuite>
+        <testsuite name="content">
+            <file>PutLiveTest.php</file>
+            <file>SyncSinglePieceTest.php</file>
+            <file>SyncPickupDecideTest.php</file>
+            <file>TransferAllTest.php</file>
+            <file>SyncPieceEntranceTest.php</file>
+            <file>SyncAiRunTest.php</file>
+            <file>StagingTransferTest.php</file>
+            <file>SyncPickupTest.php</file>
+            <file>SyncContentTest.php</file>
+            <file>SyncWayBackWithoutWriterTest.php</file>
+            <file>SyncPickupChoiceTest.php</file>
+            <file>SyncReportTest.php</file>
+            <file>SyncPickupPairsTest.php</file>
+            <file>SyncPickupContentsTest.php</file>
+            <file>SyncPlanWithoutWriterTest.php</file>
+            <file>SyncCopyStatusTest.php</file>
             <file>SyncTrustTest.php</file>
             <file>SyncOrderTest.php</file>
-            <file>SyncPickupTest.php</file>
-            <file>SyncCopyStatusTest.php</file>
-            <file>SyncPickupContentsTest.php</file>
-            <file>SyncPickupPairsTest.php</file>
-            <file>SyncPickupChoiceTest.php</file>
-            <file>SyncPickupDecideTest.php</file>
             <file>SyncCopyTest.php</file>
+            <file>SyncLocksTest.php</file>
+            <file>RestorePointsBackTest.php</file>
+            <file>StagingWaysWithoutWriterTest.php</file>
+            <file>RestorePointsPointsTest.php</file>
             <file>SyncCoreReadsTest.php</file>
+            <file>RestorePointsRecordTest.php</file>
             <file>SyncCanonTest.php</file>
-            <file>SyncMediaListTest.php</file>
             <file>SyncSchemaTest.php</file>
             <file>TwoSitesSmokeTest.php</file>
             <file>SyncSafeTest.php</file>
+            <file>SyncMediaListTest.php</file>
             <file>SyncCoreReasonsTest.php</file>
             <file>SyncPairsTest.php</file>
             <file>SyncSchemasTest.php</file>
             <file>SyncHtmlRefsTest.php</file>
             <file>SyncRewriteTest.php</file>
-            <file>SyncWritersLoadTimeTest.php</file>
-            <file>RestorePointsRecordTest.php</file>
-            <file>RestorePointsPointsTest.php</file>
-            <file>RestorePointsBackTest.php</file>
         </testsuite>
     </testsuites>
     <!-- After each test the time limit of the command line again
