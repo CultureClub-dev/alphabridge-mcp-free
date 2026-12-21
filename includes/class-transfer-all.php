@@ -1439,9 +1439,11 @@ final class AB_MCP_Transfer_All {
 	 * that stay; findings, every other object that stays (a page changed
 	 * since, a menu item; with the way to «Takeover»), and a run whose way
 	 * back did not close as taken back where nothing of that explains it.
-	 * A run of the code (its units under code.units, objects empty: no
-	 * object in its result) counts by the end of its way back alone, so a
-	 * plugin taken back whole counts nothing. A run not taken back counts
+	 * A run of the code (its units under code.units, objects empty) counts
+	 * each unit by its name as an object (AB_MCP_Transfer::result_of(), by
+	 * its steps that write on this site): a plugin its way back left out (a
+	 * later run wrote it) as changed, one taken back whole as nothing. A
+	 * run not taken back counts
 	 * only as pending; later only for the runs not in the Undo (each of
 	 * their objects a later run wrote). Reads only.
 	 *

@@ -20,7 +20,8 @@
  *   «Undo».
  * - «Undo» in the line of the click of the person (D): its form with the
  *   nonce bound to the print, the mark while it goes on, its end from the
- *   numbers (sentences 12, 14, 15, 22, 23, 25, 26).
+ *   numbers (sentences 12, 14, 15, 22, 23, 25, 26); a run of the code
+ *   counts each unit by its name, over its steps that write on the site.
  *
  * The section «Takeover» with the fetching under «More settings»:
  * StagingPageTest (the page from top to bottom). On two WordPress sites:
@@ -55,6 +56,40 @@ require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 require_once __DIR__ . '/../includes/class-transfer-all.php';
 require_once __DIR__ . '/../includes/class-put-live.php';
 require_once __DIR__ . '/AnswerWayTest.php';
+
+/**
+ * A $wpdb that answers the rows of the runs and of their steps a test
+ * holds, as AB_MCP_Sync_Run reads them: one run (get()), the runs of the
+ * way back after a run (reverts_of()) and the steps of a run (steps()).
+ */
+final class PutLivePageRunsWpdb {
+	public $prefix     = 'wp_';
+	public $options    = 'wp_options';
+	public $last_error = '';
+	/** @var array<int,array> The rows of the runs by run_id. */
+	public $runs = array();
+	/** @var array<int,array[]> The rows of the steps by run_id. */
+	public $steps = array();
+
+	public function prepare( $query, ...$args ) {
+		return ( new \AbTestSyncWpdb() )->prepare( $query, ...$args );
+	}
+
+	public function get_row( $query, $output = null ) {
+		return 1 === preg_match( '/^SELECT \* FROM `[^`]+runs` WHERE run_id = (\d+)$/', (string) $query, $m ) ? ( $this->runs[ (int) $m[1] ] ?? null ) : null;
+	}
+
+	public function get_results( $query, $output = null ) {
+		if ( 1 === preg_match( '/^SELECT \* FROM `[^`]+steps` WHERE run_id = (\d+) ORDER BY seq ASC$/', (string) $query, $m ) ) {
+			return $this->steps[ (int) $m[1] ] ?? array();
+		}
+		if ( 1 === preg_match( "/^SELECT \\* FROM `[^`]+runs` WHERE type = 'revert' AND run_id > (\\d+) ORDER BY run_id ASC$/", (string) $query, $m ) ) {
+			$after = (int) $m[1];
+			return array_values( array_filter( $this->runs, static fn( array $row ): bool => 'revert' === $row['type'] && (int) $row['run_id'] > $after ) );
+		}
+		return array();
+	}
+}
 
 final class PutLivePageTest extends TestCase {
 	use SyncTrustSites;
@@ -696,6 +731,169 @@ final class PutLivePageTest extends TestCase {
 		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
 			self::assertStringNotContainsString( $name, $end( array( 'changed' => 1, 'gone' => 1, 'rest' => 1, 'unread' => 1 ) ), 'H3' );
 		}
+	}
+
+	/**
+	 * What undo_said() counts for the Undo of a click with one run of the
+	 * code, run 7, as Pro keeps it (its units under code.units, no
+	 * objects): the plugins alpha and beta, each staged (2, 4) and swapped
+	 * (3, 5); its way back, run 8, took back the steps $back, each done.
+	 * A stage changes nothing of the site (AB_MCP_Sync_Code_Stage); here
+	 * the way back has no step for it, as for a step without a way back of
+	 * its own.
+	 *
+	 * @param int[] $back The seqs of run 7 its way back took back.
+	 * @return array{0:array,1:array} undo_said() and the result of run 7.
+	 */
+	private static function undo_of_code( array $back ): array {
+		$unit  = static fn( int $seq, string $op, string $ref, int $n ): array => array(
+			'seq'          => $seq,
+			'op'           => $op,
+			'stage_seq'    => 'swap' === $op ? $seq - 1 : null,
+			'n'            => $n,
+			'kind'         => 'plugin',
+			'ref'          => $ref,
+			'unit_op'      => 'update',
+			'pair_id'      => null,
+			'pair_hash'    => null,
+			'staging_hash' => str_repeat( 'b', 64 ),
+			'version'      => array(
+				'staging' => '2.0.0',
+				'live'    => '1.0.0',
+			),
+			'runs'         => true,
+			'accept'       => false,
+		);
+		$step  = static fn( int $run, int $seq, string $op, array $parts = array() ): array => array(
+			'run_id'      => (string) $run,
+			'seq'         => (string) $seq,
+			'pair_id'     => null,
+			'op'          => $op,
+			'phase'       => '3',
+			'depends'     => null,
+			'state'       => 'done',
+			'parts'       => array() === $parts ? null : \AB_MCP_Sync_Canon::encode( $parts ),
+			'pair_before' => null,
+			'result'      => null,
+			'time'        => '1766150000',
+		);
+		$db    = new PutLivePageRunsWpdb();
+		$db->runs[7]  = array(
+			'run_id'     => '7',
+			'type'       => 'push',
+			'state'      => 'closed_done',
+			'keep_until' => '0',
+			'plan'       => \AB_MCP_Sync_Canon::encode(
+				array(
+					'report_id' => 'r1',
+					'objects'   => array(),
+					'code'      => array(
+						'env'      => array(),
+						'packages' => array(),
+						'units'    => array( $unit( 2, 'stage', 'alpha', 1 ), $unit( 3, 'swap', 'alpha', 1 ), $unit( 4, 'stage', 'beta', 2 ), $unit( 5, 'swap', 'beta', 2 ) ),
+					),
+				)
+			),
+		);
+		$db->steps[7] = array( $step( 7, 1, 'check' ), $step( 7, 2, 'write' ), $step( 7, 3, 'write' ), $step( 7, 4, 'write' ), $step( 7, 5, 'write' ) );
+		$db->runs[8]  = array(
+			'run_id'     => '8',
+			'type'       => 'revert',
+			'state'      => 'closed_reverted',
+			'keep_until' => '0',
+			'plan'       => \AB_MCP_Sync_Canon::encode( array( 'reverts' => array( 7 ) ) ),
+		);
+		$db->steps[8] = array();
+		foreach ( array_values( $back ) as $i => $seq ) {
+			$db->steps[8][] = $step(
+				8,
+				$i + 1,
+				'revert',
+				array(
+					'forward_run' => 7,
+					'forward_seq' => $seq,
+				)
+			);
+		}
+		$status          = new ReflectionProperty( \AB_MCP_Sync_Schema::class, 'status' );
+		$GLOBALS['wpdb'] = $db;
+		$status->setValue(
+			null,
+			array(
+				'available' => true,
+				'reason'    => null,
+			)
+		);
+		try {
+			$said = AB_MCP_Transfer_All::undo_said(
+				array(
+					'runs'   => array(
+						array(
+							'run' => 7,
+							'way' => 8,
+							'is'  => 'back',
+						),
+					),
+					'held'   => '',
+					'code'   => '',
+					'gone'   => 0,
+					'unread' => 0,
+					'later'  => 0,
+					'moved'  => 1766153600,
+				)
+			);
+			$result = \AB_MCP_Transfer::result( \AB_MCP_Sync_Run::get( 7 ) + array( 'kept' => true ) );
+		} finally {
+			$status->setValue( null, null );
+			$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		}
+		return array( $said, $result );
+	}
+
+	/** The end of the Undo of a click in its line, from what undo_said() counted. */
+	private static function undo_end_of( array $said ): string {
+		return self::text( self::undo_card( array_intersect_key( $said, self::undo() ) + array( 'can' => false, 'undone' => 1766153600 ), 'undone' ) );
+	}
+
+	/**
+	 * (a) of «bau-undo-code», the case of the named limit (c) at free#208
+	 * (Pro K4/K4b, accept_back()). Prüft the Undo of a click whose
+	 * run of the code wrote the plugins alpha and beta, while a later run
+	 * wrote alpha again: the way back takes back only beta and leaves alpha
+	 * out. undo_said() counts alpha as a change (changed 1, by the name of
+	 * its unit), and the line says sentence 15, not 14.
+	 * Sonst: red at 025f84e3, a run of the code has no objects, so its
+	 * result names nothing; the line says «Your live site is as it was
+	 * before», though alpha stays as the later run wrote it.
+	 */
+	public function testAPluginALaterRunWroteAgainIsNotSaidAsUndone(): void {
+		list( $said, $result ) = self::undo_of_code( array( 5 ) );
+		$text                  = self::undo_end_of( $said );
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
+		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
+		self::assertSame( array( 1, 0, 0, 0 ), array( $said['changed'], $said['rest'], $said['findings'], $said['pending'] ) );
+		self::assertSame( array( 'plugin alpha' ), array_values( array_unique( $result['written'] ) ), 'Alpha by the name of its unit, beta taken back.' );
+		self::assertSame( array( 'plugin beta' ), array_values( array_unique( $result['back'] ) ) );
+		self::assertSame( array( 'partly', null, array(), null, '', 0 ), array( $result['state'], $result['link'], $result['with'], $result['along'], $result['own_rest'], $result['images'] ), 'No live link, nothing made with it, no image.' );
+	}
+
+	/**
+	 * (b) of «bau-undo-code». Prüft the Undo of the same run of the code
+	 * whose way back took back both plugins: their swaps, not their stages,
+	 * which change nothing of the site and here have no step of the way
+	 * back of their own.
+	 * undo_said() counts no change, and the line says sentence 14.
+	 * Sonst: a stage, done and never taken back, would stay «written» after
+	 * the whole Undo, and the line would say sentence 15 for two plugins
+	 * that are as they were before.
+	 */
+	public function testPluginsTakenBackWholeAreSaidAsUndone(): void {
+		list( $said, $result ) = self::undo_of_code( array( 5, 3 ) );
+		$text                  = self::undo_end_of( $said );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+		self::assertStringNotContainsString( 'Undone, except for', $text );
+		self::assertSame( array( 0, 0, 0, 0 ), array( $said['changed'], $said['rest'], $said['findings'], $said['pending'] ) );
+		self::assertSame( array(), $result['written'] );
 	}
 
 	/**

@@ -117,6 +117,16 @@ final class AB_MCP_Transfer {
 	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs', 'own_differs' );
 
 	/**
+	 * The steps of a unit of the code that write on this site, by its op
+	 * in plan.code (units(); AB_MCP_Store_Inputs::CODE_STEPS): the swap of
+	 * a version, a plugin activated or deactivated, the theme chosen, a
+	 * unit removed into the backup of its run. Not the stage: it changes
+	 * nothing of the site (AB_MCP_Sync_Code_Stage), so it never counts as
+	 * a change that stays after its unit went back.
+	 */
+	const LIVE_STEPS = array( 'swap', 'activate', 'deactivate', 'theme_choice', 'remove' );
+
+	/**
 	 * The rows with the choice of the staging version whose contents come
 	 * with fetching (P2a of «Paaren», plan-paaren §6: the first 20).
 	 */
@@ -1717,6 +1727,12 @@ final class AB_MCP_Transfer {
 	 * images, so that a page or post that stays is never said as a new
 	 * image (Beh-A A3).
 	 * A step of the way back counts once it is done or unclear.
+	 * A run of the code (objects empty, its units under plan.code) reads
+	 * each unit as an object, by its steps that write on this site
+	 * (units()), every step by the name of its unit (plugin hello-dolly):
+	 * in written, back, part, rest, unclear and differs, so in state and
+	 * way_back; never a link, with, along, own_rest, stays or image. A run
+	 * without plan.code has no unit.
 	 *
 	 * @param array   $run     The run as closed.
 	 * @param array[] $steps   Its steps.
@@ -1732,6 +1748,7 @@ final class AB_MCP_Transfer {
 				$objects[ (int) $object['seq'] ] = $object;
 			}
 		}
+		$units = self::units( $run );
 		$back  = self::backs( $run, $reverts );
 		$piece = (int) ( $run['plan']['selection']['single_item'] ?? 0 );
 		$out   = array(
@@ -1755,8 +1772,16 @@ final class AB_MCP_Transfer {
 		$went = false;
 		foreach ( $steps as $step ) {
 			$object = $objects[ (int) ( $step['seq'] ?? 0 ) ] ?? null;
-			$as     = null === $object ? null : self::written_as( $step, $back );
+			$unit   = null === $object ? ( $units[ (int) ( $step['seq'] ?? 0 ) ] ?? null ) : null;
+			$as     = null === $object && null === $unit ? null : self::written_as( $step, $back );
 			if ( null === $as ) {
+				continue;
+			}
+			if ( null !== $unit ) {
+				// A unit of the code counts by its name alone: no live link, nothing made with it, no place left out, no image.
+				$went           = $went || isset( $back[ (int) $step['seq'] ] );
+				$out[ $as ][]   = $unit;
+				$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $unit ) ) : $out['written'];
 				continue;
 			}
 			$live = (int) ( $step['result']['live_ref'] ?? 0 );
@@ -1783,6 +1808,26 @@ final class AB_MCP_Transfer {
 			$out['state'] = array() === $out['written'] && array() === $out['part'] ? 'back' : 'partly';
 		}
 		$out['way_back'] = $kept && array() !== $out['written'];
+		return $out;
+	}
+
+	/**
+	 * The units of a run of the code by the seq of their steps that write
+	 * on this site (plan.code units, LIVE_STEPS; result_of()): each by its
+	 * kind and ref (plugin hello-dolly), the same name for every step of
+	 * one unit, so that it counts once (undo_said()). None for a run
+	 * without plan.code.
+	 *
+	 * @param array $run The run.
+	 * @return array<int,string>
+	 */
+	private static function units( array $run ) {
+		$out = array();
+		foreach ( (array) ( $run['plan']['code']['units'] ?? array() ) as $unit ) {
+			if ( is_array( $unit ) && isset( $unit['seq'] ) && in_array( $unit['op'] ?? null, self::LIVE_STEPS, true ) && is_string( $unit['kind'] ?? null ) && is_string( $unit['ref'] ?? null ) ) {
+				$out[ (int) $unit['seq'] ] = $unit['kind'] . ' ' . $unit['ref'];
+			}
+		}
 		return $out;
 	}
 
