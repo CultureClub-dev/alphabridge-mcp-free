@@ -778,7 +778,8 @@ final class AB_MCP_Transfer_View {
 	 * the plan r2 «Oberfläche» and r3, Thomas reads them before the merge):
 	 * with an entrance (pro) the groups that go live as well, the plugins
 	 * and themes that go live in a new version and those removed into a
-	 * backup, by name; without one, where Pro is offered, Pz with «Get Pro»
+	 * backup, the plugins turned on and off and the new theme, by name;
+	 * without one, where Pro is offered, Pz with «Get Pro»
 	 * (more); then how many changes stay as they are on the live site
 	 * (stay), as a link to «More settings» → «Takeover»; with an entrance,
 	 * last, what Undo puts back and what can stay.
@@ -817,6 +818,23 @@ final class AB_MCP_Transfer_View {
 			if ( array() !== $gone ) {
 				/* translators: %s: names of plugins and themes, comma-separated. */
 				$said[] = sprintf( __( 'Removed from the live site (kept in a backup): %s.', 'alphabridge-mcp' ), implode( ', ', $gone ) );
+			}
+			// Beside new and gone, the plugins turned on and off and the new
+			// theme (Thomas 20.12.2026 16:06:35, «bau-undo-ende»).
+			$on = array_map( 'strval', (array) ( $pro['on'] ?? array() ) );
+			if ( array() !== $on ) {
+				/* translators: %s: names of plugins, comma-separated. */
+				$said[] = sprintf( __( 'Turned on: %s.', 'alphabridge-mcp' ), implode( ', ', $on ) );
+			}
+			$off = array_map( 'strval', (array) ( $pro['off'] ?? array() ) );
+			if ( array() !== $off ) {
+				/* translators: %s: names of plugins, comma-separated. */
+				$said[] = sprintf( __( 'Turned off: %s.', 'alphabridge-mcp' ), implode( ', ', $off ) );
+			}
+			$theme = array_map( 'strval', (array) ( $pro['theme'] ?? array() ) );
+			if ( array() !== $theme ) {
+				/* translators: %s: the name of the theme the live site switches to. */
+				$said[] = sprintf( __( 'New theme: %s.', 'alphabridge-mcp' ), implode( ', ', $theme ) );
 			}
 			$html .= array() === $said ? '' : '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
 		} elseif ( $more > 0 && class_exists( 'AB_MCP_Admin' ) ) {

@@ -13179,6 +13179,18 @@ msgid "Removed from the live site (kept in a backup): %s."
 msgstr "Retirados del sitio de producción (guardados en una copia de seguridad): %s."
 
 #, php-format
+msgid "Turned on: %s."
+msgstr "Activados: %s."
+
+#, php-format
+msgid "Turned off: %s."
+msgstr "Desactivados: %s."
+
+#, php-format
+msgid "New theme: %s."
+msgstr "Tema nuevo: %s."
+
+#, php-format
 msgid "With Pro, %d more change (design, plugins, settings) goes live with this button."
 msgid_plural "With Pro, %d more changes (design, plugins, settings) go live with this button."
 msgstr[0] "Con Pro, %d cambio más (diseño, plugins, ajustes) pasa a producción con este botón."

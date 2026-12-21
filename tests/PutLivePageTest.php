@@ -394,6 +394,80 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Punkt 2 of «bau-undo-ende» (Thomas 20.12.2026 16:06:35 «sätze ok»):
+	 * three lists of listed() beside new and gone, on, off and theme. Prüft:
+	 * the question says «Turned on: %s.», «Turned off: %s.» and «New theme:
+	 * %s.» after new and gone, the names escaped; none of them where a list
+	 * is empty or missing (a click kept before them); listed() of the
+	 * entrance gives the three as it gives new and gone (texts; an empty
+	 * one and what is no text left out); shown() passes them to the card.
+	 * Sonst: red at 025f84e3, the three lists are dropped and no sentence
+	 * names them.
+	 */
+	public function testTheQuestionSaysWhatIsTurnedOnOrOffAndTheNewTheme(): void {
+		$asks = static fn( array $pro ): string => AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'phase' => 'confirm', 'n' => 2, 'm' => 0, 'pro' => $pro ) ) ) ) );
+		$pro  = array(
+			'groups' => array(
+				'design'   => 0,
+				'plugins'  => 3,
+				'settings' => 0,
+			),
+			'new'    => array( 'Akismet' ),
+			'gone'   => array( 'Hello Dolly' ),
+			'on'     => array( 'Akismet', 'Jetpack <i>' ),
+			'off'    => array( 'Classic Editor' ),
+			'theme'  => array( 'Astra' ),
+		);
+		$html = $asks( $pro );
+		self::assertStringContainsString( 'Also going live: 3 plugins. New versions go live for: Akismet. Removed from the live site (kept in a backup): Hello Dolly. Turned on: Akismet, Jetpack <i>. Turned off: Classic Editor. New theme: Astra. Undo puts', self::text( $html ) );
+		self::assertStringNotContainsString( 'Jetpack <i>', $html, 'Names escaped.' );
+		$text = self::text( $asks( array_replace( $pro, array( 'on' => array(), 'theme' => array() ) ) ) );
+		self::assertStringContainsString( 'Hello Dolly. Turned off: Classic Editor. Undo puts', $text, 'An empty list says nothing.' );
+		$text = self::text( $asks( array_diff_key( $pro, array_flip( array( 'on', 'off', 'theme' ) ) ) ) );
+		self::assertStringContainsString( 'Hello Dolly. Undo puts', $text, 'A click kept before the three lists.' );
+		foreach ( array( 'Turned on', 'Turned off', 'New theme' ) as $sentence ) {
+			self::assertStringNotContainsString( $sentence, $text );
+		}
+
+		// listed() of the entrance gives them as new and gone.
+		PutLivePageTestEntrance::$listed = array(
+			'list'  => array( 'plugin|akismet' => array( 'kind' => 'environment' ) ),
+			'new'   => array( 'Akismet' ),
+			'on'    => array( 'Akismet', '', array( 'Jetpack' ), 7 ),
+			'off'   => 'Classic Editor',
+			'theme' => array( 'Astra' ),
+		);
+		self::assertTrue( AB_MCP_Put_Live::admit( PutLivePageTestEntrance::class ) );
+		try {
+			$listed = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'listed' ) )->invoke( null, null );
+		} finally {
+			AB_MCP_Put_Live::admit( null );
+		}
+		self::assertSame( array( array( 'Akismet' ), array( 'Akismet', '7' ), array(), array( 'Astra' ) ), array( $listed['new'], $listed['on'] ?? null, $listed['off'] ?? null, $listed['theme'] ?? null ) );
+
+		// shown() passes them to the card.
+		$entry = array(
+			'id'     => 'c0ffee00c0ffee00',
+			'user'   => 3,
+			'begun'  => time() - 10,
+			'moved'  => time() - 5,
+			'phase'  => 'confirm',
+			'count'  => array(
+				'n' => 2,
+				'm' => 0,
+			),
+			'rounds' => array(),
+			'print'  => self::PRINT,
+			'pro'    => array_replace( $listed, array( 'list' => array() ) ) + ( new ReflectionMethod( AB_MCP_Put_Live::class, 'pro_blank' ) )->invoke( null ),
+		);
+		update_option( AB_MCP_Put_Live::OPTION, array( $entry ), false );
+		$click = AB_MCP_Put_Live::shown()['click'];
+		self::assertSame( array( 'Akismet', '7' ), $click['pro']['on'] ?? null );
+		self::assertSame( array(), $click['pro']['off'] ?? null );
+		self::assertSame( array( 'Astra' ), $click['pro']['theme'] ?? null );
+	}
+
+	/**
 	 * A after Codex on 107682e2 (Pz and the sentence of what stays). Prüft:
 	 * an entry that is no piece counts as a change of the copy only where
 	 * its result shows one: a locked table of a plugin with the same rows
@@ -879,5 +953,35 @@ final class PutLivePageTest extends TestCase {
 		$codes = array_values( array_column( $mine, 0 ) );
 		sort( $codes );
 		self::assertSame( array( 'ab_mcp_put_live_busy', 'ab_mcp_put_live_other', 'ab_mcp_put_live_stale', 'ab_mcp_put_live_unconfirmed', 'ab_mcp_put_live_unkept' ), $codes, (string) wp_json_encode( $mine ) );
+	}
+}
+
+/**
+ * An entrance of «Put this state live» (AB_MCP_Put_Live::SEAM) that lists
+ * what a case sets; every other method answers nothing.
+ */
+final class PutLivePageTestEntrance {
+
+	/** @var array|null What listed() answers. */
+	public static $listed = null;
+
+	public static function names( $report_id ) {
+		return null;
+	}
+
+	public static function listed( $in ) {
+		return self::$listed;
+	}
+
+	public static function step( $part, array $click, callable $keep ) {
+		return 'skip';
+	}
+
+	public static function runs( array $ids ): array {
+		return array();
+	}
+
+	public static function accept_back( $run_id ) {
+		return array();
 	}
 }

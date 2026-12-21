@@ -40,7 +40,7 @@
  * «Pro-Klick»); pro (null where no entrance listed anything): the part
  * of the entrance (see admit()) with the list its question confirmed
  * (list, by key; the print binds it), the groups and names its sentences
- * say (groups, new, gone), where the rounds stand (part: code, chain or
+ * say (groups, new, gone, on, off, theme), where the rounds stand (part: code, chain or
  * content; round, from: what was taken when it began; fetch: a fresh
  * fetching before the part; chain: the print of the chain of the round;
  * fresh: the click goes on after it stopped or rested), begins (the time
@@ -106,7 +106,9 @@ final class AB_MCP_Put_Live {
 	 * one confirmed, F4), groups
 	 * (GROUPS, how many of each go live), new and gone (the names of the
 	 * plugins and themes that go live in a new version, and that are
-	 * removed into a backup), stay (how many changes of the copy stay as
+	 * removed into a backup), on, off and theme (the names of the plugins
+	 * that are turned on and turned off, and of the theme that is switched
+	 * to; «bau-undo-ende», Punkt 2), stay (how many changes of the copy stay as
 	 * they are on the live site); null for nothing; step( $part, $click,
 	 * $keep ), one step of the part code or content (STEPS: skip, step,
 	 * wrote, end; a WP_Error stops the click with its sentence): $click
@@ -1471,7 +1473,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * What the entrance lists for the question (listed() of SEAM, F2):
 	 * list by key (sorted, so the print reads the same twice), groups
-	 * (GROUPS, each 0 or more), new and gone (names, each a text), stay;
+	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
+	 * text), stay;
 	 * null without an entrance or where it lists nothing it reads.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -1500,6 +1503,9 @@ final class AB_MCP_Put_Live {
 			'groups' => $groups,
 			'new'    => $names( $said['new'] ?? null ),
 			'gone'   => $names( $said['gone'] ?? null ),
+			'on'     => $names( $said['on'] ?? null ),
+			'off'    => $names( $said['off'] ?? null ),
+			'theme'  => $names( $said['theme'] ?? null ),
 			'stay'   => max( 0, (int) ( $said['stay'] ?? 0 ) ),
 		);
 	}
@@ -2202,7 +2208,7 @@ final class AB_MCP_Put_Live {
 			// The sentences of the question on the rest of the copy (F2, Pz).
 			'stay'   => (int) $e['stay'],
 			'more'   => (int) $e['more'],
-			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone' ) ) ) : null,
+			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,
 			'left'   => (int) $e['left'],
