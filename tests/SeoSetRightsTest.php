@@ -139,6 +139,12 @@ final class SeoSetRightsTest extends TestCase {
 		add_filter( 'auth_post_meta_rank_math_title_for_post', '__return_false' );
 		self::assertInstanceOf( \WP_Error::class, AB_MCP_Tools_Seo::set_seo( array( 'post_id' => 14, 'title' => 'Through the revision' ) ) );
 		self::assertSame( array(), $GLOBALS['ab_test_meta_updated'], 'Nothing is stored.' );
+		unset( $GLOBALS['ab_test_filters']['auth_post_meta_rank_math_title_for_post'] );
+
+		$GLOBALS['ab_test_meta'][12]['rank_math_title'] = array( 'There' );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'add_post_meta' === $cap ? array( 'do_not_allow' ) : $caps, 10, 4 );
+		self::assertIsArray( AB_MCP_Tools_Seo::set_seo( array( 'post_id' => 14, 'title' => 'Changed' ) ), 'The post has the field, so nothing is added.' );
+		self::assertSame( 'Changed', get_post_meta( 12, 'rank_math_title', true ), 'Written where WordPress writes it.' );
 	}
 
 	/**

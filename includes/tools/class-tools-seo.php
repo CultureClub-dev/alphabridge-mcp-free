@@ -246,6 +246,8 @@ class AB_MCP_Tools_Seo extends AB_MCP_Tools_Base {
 		if ( ! get_post( $id ) ) {
 			return new WP_Error( 'ab_mcp_not_found', __( 'Post not found: no post has this id. Look it up with wp_list_posts or wp_search.', 'alphabridge-mcp' ) );
 		}
+		// WordPress writes the meta of a revision to its post (update_post_meta()), so everything is asked for the post.
+		$id = (int) wp_is_post_revision( $id ) ?: $id;
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return AB_MCP_Guidance::role_refusal( __( 'Your account cannot edit this specific post. Connect with an account that may edit it, such as an editor or an administrator.', 'alphabridge-mcp' ) );
 		}
