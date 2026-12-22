@@ -221,6 +221,10 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Thre
 
 == Changelog ==
 
+= 4.10.2 =
+* Fix: on sites with Rank Math, `wp_seo_set` refused every account, administrators included. It now sets the SEO title, description and focus keyword for accounts that Rank Math allows to edit them. AlphaBridge MCP Pro has its own copy of this tool and follows with its next release.
+* New: the two sign-in documents are also available at addresses of the plugin itself (`oauth/authorization-server` and `oauth/protected-resource` under `alphabridge/v1`), for web servers that do not pass `/.well-known/` on to WordPress. The existing addresses and connections stay as they are.
+
 = 4.10.1 =
 * The main site now answers OAuth discovery requests for a site in a subfolder of the same domain (up to four levels deep, for example a staging copy) with that site's own metadata, fetched from it, so the subfolder site can connect to AI clients over OAuth when AlphaBridge on the main site is updated and the subfolder site lies in the main site's web directory and can be reached from it.
 
@@ -471,6 +475,9 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Thre
 * Initial development line: MCP endpoint, token auth, tool groups, security hardening (SSRF guards, path traversal guards, capability checks, rate limiting, audit log), 26 bundled translations.
 
 == Upgrade Notice ==
+
+= 4.10.2 =
+Fixes setting the SEO title, description and focus keyword on sites with Rank Math. Nothing changes in your settings.
 
 = 4.10.1 =
 Sites installed in a subfolder (up to four levels deep) of a domain where AlphaBridge also runs at the root, for example staging copies, can connect to AI clients over OAuth when AlphaBridge on the main site is updated and the subfolder site lies in its web directory and can be reached from it.
