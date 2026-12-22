@@ -4775,12 +4775,16 @@ final class PutLiveTest extends TestCase {
 	 * «Undo» with a step that fails and may be tried again (again in its
 	 * result). Prüft, with a page and two units of which one fails each time:
 	 * each click tries it once, never the page by itself; the line says «1
-	 * change could not be fully undone» and keeps «Undo»; what went back goes
-	 * back no second time; once the step goes, one click ends the Undo.
+	 * change could not be fully undone» and keeps «Undo», also where a try
+	 * gets nowhere; what went back goes back no second time; once the step
+	 * goes, one click ends the Undo, or, with $by_hand, where a person edited
+	 * the unit meanwhile, which stays and is said so.
 	 * Sonst: red at a9a1817a, the Undo is at its end after the first click;
 	 * planned again by itself, it would begin the same step without an end.
 	 */
-	public function testAStepThatMayBeTriedAgainIsTriedOnceAClick(): void {
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAStepThatMayBeTriedAgainIsTriedOnceAClick( bool $by_hand ): void {
 		list( , $run ) = self::click_with_units( PutLiveTestEntranceSince::class, 2 );
 		$tries         = 0;
 		$fails         = self::ends_as( array( 93 => array( 'failed', array( 'again' => true ) ) ) );
@@ -4798,6 +4802,19 @@ final class PutLiveTest extends TestCase {
 			self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
 			self::assertStringContainsString( '· Undo', $text );
 		}
+		if ( $by_hand ) {
+			file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand' );
+			self::undo_by_itself();
+			self::assertSame( 'by hand', self::units_now()[1] );
+			self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+			$text = self::card();
+			self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
+			self::assertStringNotContainsString( 'could not be fully undone', $text );
+			return;
+		}
+		PutLiveTestUnitWayBack::$does = static fn(): array => array( 'next' => 'Not yet.' );
+		self::undo_by_itself();
+		self::assertStringContainsString( '1 change could not be fully undone.', self::card(), 'Counted once, not beside its try before.' );
 		PutLiveTestUnitWayBack::$does = null;
 		self::undo_by_itself();
 		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
@@ -4806,10 +4823,11 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
-	 * Two runs whose ways back were closed as checked, planned again by one
+	 * Two runs with a step that may be tried again, planned again by one
 	 * click. Prüft: the second run waits for the next step of the page; a
 	 * person edits what is left of it before that: it stays as it is, and what
-	 * its first way back could not take back is still said.
+	 * its first way back could not take back (zwei, which no other run wrote)
+	 * is still said.
 	 * Sonst: the plan of the next step forgets the run, and the line says
 	 * nothing of it.
 	 */
@@ -4818,21 +4836,20 @@ final class PutLiveTest extends TestCase {
 		$next                = self::switched_in_a_second_run( $run, true );
 		$fails               = array( 'failed', array() );
 		$again               = array( 'failed', array( 'again' => true ) );
-		PutLiveTestUnitWayBack::$does = self::ends_as( array( 91 => $fails, 92 => $fails, 94 => $fails, 93 => $again, 95 => $again ) );
+		PutLiveTestUnitWayBack::$does = self::ends_as( array( 90 => $fails, 91 => $again, 92 => $again, 94 => $fails, 93 => $fails, 95 => $again ) );
 		self::undo_by_itself();
 		self::assertSame( array( $run => 1, $next => 1 ), self::ways( array( $run, $next ) ) );
 		self::assertStringContainsString( '3 changes could not be fully undone.', self::card() );
 		PutLiveTestUnitWayBack::$does = null;
 		self::assertFalse( self::sent_undo(), 'The click: the younger run goes back.' );
 		self::assertSame( array( $run => 1, $next => 2 ), self::ways( array( $run, $next ) ) );
-		file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand' );
+		self::assertTrue( AB_MCP_Transfer_All::undo_said( self::click_now()['undo'] )['open'], 'The other one waits.' );
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
 		self::undo_all( (string) $click['print'] );
-		self::assertSame( 'by hand', self::units_now()[1] );
+		self::assertSame( 'by hand', self::units_now()[0] );
 		self::assertSame( array( $run => 1, $next => 2 ), self::ways( array( $run, $next ) ) );
 		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
-		$text = self::card();
-		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
-		self::assertStringContainsString( '1 change could not be fully undone.', $text );
+		self::assertStringContainsString( '2 changes could not be fully undone.', self::card(), 'eins, whose step failed in the younger run, and zwei.' );
 	}
 
 	/**
