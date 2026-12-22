@@ -488,7 +488,7 @@ final class AB_MCP_Put_Live {
 			if ( self::wrote_nothing( $one ) ) {
 				continue;
 			}
-			$holds = 'undone' === $one['phase'] ? 0 === (int) $one['undone'] || (int) $one['undone'] >= (int) $entries[ $newest ]['begun'] : self::undoable( $one );
+			$holds = 'undone' === $one['phase'] ? 0 === (int) $one['undone'] || (int) $one['undone'] > (int) $entries[ $newest ]['begun'] : self::undoable( $one );
 			return $holds ? $i : $newest;
 		}
 		return $newest;

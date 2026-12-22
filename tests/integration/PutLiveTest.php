@@ -2063,6 +2063,9 @@ final class PutLiveTest extends TestCase {
 		list( $first, $here ) = self::a_click_before();
 		$click                = self::asked();
 		self::assertSame( 1, $click['count']['n'] );
+		$said = AB_MCP_Put_Live::undo( (string) $first['print'], true );
+		self::assertSame( 'ab_mcp_put_live_stale', is_wp_error( $said ) ? $said->get_error_code() : $said, 'Not while the second click goes on.' );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
 		$end( $click, $here );
 		$second = self::click_now();
 		self::assertSame( array( (string) $click['id'], $phase ), array( (string) $second['id'], $second['phase'] ) );
@@ -2070,6 +2073,7 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( '(2 changes) · Undo', self::text( $html ) );
 		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_put_live_undo"' ), 'One Undo.' );
 		self::assertStringContainsString( 'name="state" value="' . $first['print'] . '"', $html );
+		self::assertLessThanOrEqual( 1, substr_count( $html, 'did not go live' ), 'What waits is said once.' );
 		$extra = get_post( $here )->post_content;
 
 		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $first['print'], true ) );
@@ -2085,6 +2089,14 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( $extra, get_post( $here )->post_content );
 		$text = self::card();
 		self::assertMatchesRegularExpression( '/\(2 changes\) · undone at .* Undone\. Your live site is as it was before\./', $text );
+		if ( 'done' === $phase ) {
+			// Undone before a third click that wrote nothing: its line says no more of it.
+			$third = self::asked();
+			self::chains_refused( static fn(): bool => true, static fn() => self::put( 'go', (string) $third['print'] ) );
+			self::assertStringContainsString( 'Stopped after 0 of 3 changes.', self::card() );
+			self::assertSame( 0, substr_count( AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), 'ab_mcp_put_live_undo' ) );
+			self::assertStringNotContainsString( '(2 changes)', self::card() );
+		}
 	}
 
 	/**
