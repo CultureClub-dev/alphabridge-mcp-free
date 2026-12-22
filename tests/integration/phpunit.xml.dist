@@ -7,7 +7,7 @@
          failOnWarning="true"
          failOnRisky="true"
          beStrictAboutOutputDuringTests="true">
-    <!-- Two suites, one CI job each (.github/workflows/ci.yml, job
+    <!-- Three suites, one CI job each (.github/workflows/ci.yml, job
          integration, matrix suite). First cut in main run 44671051881 at
          5227398. Cut again by the time of each class in main run
          50649832145 at 025f84e3 (step «Time of each class of the
@@ -17,9 +17,11 @@
          stand-ins, and runs, proposals, environment, packages, units,
          manifest and the replacement of files, 27 classes, 1610.8 s;
          content, contents, pickup, transfer and put live, 35 classes,
-         2024.1 s. Each list longest first. Every new class goes into exactly
-         one of the two lists; tests/CiIntegrationSuitesTest.php is red
-         otherwise. Without testsuite both run, every class (README.md). -->
+         2024.1 s. Then PutLiveTest grew to 2190.9 s of 3800.6 s of content
+         (run 51173124232) and became the suite click. Each list longest
+         first. Every new class goes into exactly one of the lists;
+         tests/CiIntegrationSuitesTest.php is red otherwise. Without
+         testsuite all run, every class (README.md). -->
     <testsuites>
         <testsuite name="code">
             <file>SyncRunTest.php</file>
@@ -50,8 +52,10 @@
             <file>TestFetcherIsolationTest.php</file>
             <file>SiteAddressJournalCloseTest.php</file>
         </testsuite>
-        <testsuite name="content">
+        <testsuite name="click">
             <file>PutLiveTest.php</file>
+        </testsuite>
+        <testsuite name="content">
             <file>SyncSinglePieceTest.php</file>
             <file>SyncPickupDecideTest.php</file>
             <file>TransferAllTest.php</file>
