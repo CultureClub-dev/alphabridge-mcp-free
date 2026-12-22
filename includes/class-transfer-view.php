@@ -691,7 +691,7 @@ final class AB_MCP_Transfer_View {
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
 			$html .= self::put_stopped( $click ) . self::undo_form( $click, false );
 		}
-		return $html . self::put_line( $put['line'], $click, $ok );
+		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
 	}
 
 	/**
@@ -930,7 +930,7 @@ final class AB_MCP_Transfer_View {
 	 * settings» → «Takeover», sentence 21 with the titles; after an Undo
 	 * its end (undo_said()) instead of sentences 17 and 21.
 	 *
-	 * @param array|null $line  AB_MCP_Put_Live::shown() line.
+	 * @param array|null $line  AB_MCP_Put_Live::shown() line or back (the click whose Undo a newer one that wrote nothing leaves).
 	 * @param array|null $click AB_MCP_Put_Live::shown() click: the newest of the person.
 	 * @param bool       $ok    Whether the last step of the card went through (the mark only then).
 	 * @return string HTML, escaped.
@@ -940,7 +940,7 @@ final class AB_MCP_Transfer_View {
 			return '';
 		}
 		$undo = is_array( $line['undo'] ?? null ) ? $line['undo'] : null;
-		$mine = ! empty( $line['mine'] ) && is_array( $click ) && (string) $click['id'] === (string) $line['id'];
+		$mine = ! empty( $line['mine'] ) && is_array( $click ) && ( ! empty( $line['back'] ) || (string) $click['id'] === (string) $line['id'] );
 		/* translators: 1: date and time, 2: changes that went live. */
 		$html = '<div class="ab-ready__small ab-ready__line">' . esc_html( sprintf( _n( 'Put live %1$s (%2$d change)', 'Put live %1$s (%2$d changes)', (int) $line['done'], 'alphabridge-mcp' ), self::when( (int) $line['ended'] ), (int) $line['done'] ) );
 		if ( null !== $undo && (int) $undo['undone'] > 0 ) {

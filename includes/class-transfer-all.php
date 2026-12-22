@@ -362,7 +362,11 @@ final class AB_MCP_Transfer_All {
 				// with the same print (no run, a lock, a first request that
 				// died) does not swallow it (Beh-B B1). What a request that
 				// ended early left is cleared first, kept before it goes on (A1).
-				$chains[ $i ] = self::settle( self::assigned_kept( $chains, $i ), true );
+				$cleared = self::assigned_kept( $chains, $i );
+				if ( is_wp_error( $cleared ) ) {
+					return $cleared;
+				}
+				$chains[ $i ] = self::settle( $cleared, true );
 				$at           = self::open( $chains[ $i ] ) ? $i : null;
 				$ended        = null === $at ? $i : null;
 			}
@@ -404,7 +408,8 @@ final class AB_MCP_Transfer_All {
 			}
 			$chains = array_merge( array( $chain ), self::kept( $chains ) );
 			$at     = 0;
-			// The entry stands before the first piece begins ((ii)).
+			// The entry stands before the first piece begins ((ii)); not kept,
+			// that piece does not begin (one()).
 			self::save( $chains );
 		}
 		$chain = self::settle( $chains[ $at ], true );
@@ -427,8 +432,10 @@ final class AB_MCP_Transfer_All {
 	 * the person over $chosen (choose() with what P left out, its print
 	 * computed again over it), marked with the click (put), kept before its
 	 * first piece begins, as the first click of take() keeps its chain; the
-	 * same refusals while another chain or way back of all is open. Only
-	 * with the lock of the chains held by the caller (AB_MCP_Put_Live).
+	 * same refusals while another chain or way back of all is open; one of
+	 * this click still open ends (this site did not keep that it stopped).
+	 * Where this site does not keep the new one, nothing begins (unkept()).
+	 * Only with the lock of the chains held by the caller (AB_MCP_Put_Live).
 	 *
 	 * @param array  $chosen choose(), its goes as P takes them, its print over them.
 	 * @param string $put    The click.
@@ -436,8 +443,12 @@ final class AB_MCP_Transfer_All {
 	 */
 	public static function put_round( array $chosen, $put ) {
 		$chains = self::chains();
-		foreach ( $chains as $one ) {
+		foreach ( $chains as $i => $one ) {
 			$one = self::settle( $one );
+			if ( self::open( $one ) && (string) $put === (string) ( $one['put'] ?? '' ) ) {
+				$chains[ $i ]['moved'] = time() - self::FRESH;
+				continue;
+			}
 			if ( self::open( $one ) || self::back_open( $one['back'] ?? null ) ) {
 				return self::other_back( self::back_open( $one['back'] ?? null ) ? $one['back'] : $one );
 			}
@@ -458,8 +469,7 @@ final class AB_MCP_Transfer_All {
 				'said' => '',
 			);
 		}
-		self::save( array_merge( array( $chain ), self::kept( $chains ) ) );
-		return true;
+		return self::save( array_merge( array( $chain ), self::kept( $chains ) ) ) ? true : self::unkept();
 	}
 
 	/**
@@ -482,7 +492,14 @@ final class AB_MCP_Transfer_All {
 			if ( $me !== (int) $one['user'] || (string) $put !== (string) ( $one['put'] ?? '' ) || ! hash_equals( (string) $one['print'], (string) $print ) ) {
 				continue;
 			}
-			$chain  = self::settle( self::assigned_kept( $chains, $at ), true );
+			$chain = self::assigned_kept( $chains, $at );
+			if ( is_wp_error( $chain ) ) {
+				return array(
+					'answer' => $chain,
+					'chain'  => self::put_status( self::settle( $chains[ $at ] ), $me ),
+				);
+			}
+			$chain  = self::settle( $chain, true );
 			$answer = null;
 			$left   = array_values( array_filter( $chain['goes'], static fn( array $piece ): bool => '' === (string) $piece['is'] ) );
 			$own    = $finish && '' === (string) $chain['held'] && (int) ( $left[0]['run'] ?? 0 ) > 0;
@@ -557,9 +574,12 @@ final class AB_MCP_Transfer_All {
 	 * The order before anything is written on this site (P, A1): (1) the
 	 * piece holds begins, the time, kept; (2) its run is begun, which
 	 * writes nothing here; (3) its run stands in the piece, kept; (4) only
-	 * then it goes on. A piece with begins and without a run (a request
-	 * that ended between (1) and (3)) is cleared before this is called
-	 * (assigned()); one whose run could not be read waits for that.
+	 * then it goes on. Where this site does not keep (1) or (3) (save()),
+	 * nothing goes on: the run just begun is closed before it writes, and the
+	 * chain ends with that sentence (unkept()). A piece with begins and
+	 * without a run (a request that ended between (1) and (3)) is cleared
+	 * before this is called (assigned()); one whose run could not be read
+	 * waits for that.
 	 *
 	 * @param array   $chain  The chain, settled.
 	 * @param array[] $chains The chains, to keep the run of the piece.
@@ -582,10 +602,15 @@ final class AB_MCP_Transfer_All {
 				$chain['goes'][ $k ]['begins'] = self::now();
 				$chain['moved']                = time();
 				$chains[ $at ]                 = $chain;
-				self::save( $chains );
+				if ( ! self::save( $chains ) ) {
+					unset( $chain['goes'][ $k ]['begins'] );
+					$refused       = self::unkept();
+					$chain['held'] = $refused->get_error_message();
+					return array( $chain, $refused );
+				}
 				$begun          = isset( $piece['choice'] )
-					? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true )
-					: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
+					? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true, (string) $chain['print'] )
+					: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'] );
 				$chain['moved'] = time();
 				if ( is_wp_error( $begun ) || empty( $begun['created_now'] ) ) {
 					// No run of its own: the piece holds no begins.
@@ -616,7 +641,12 @@ final class AB_MCP_Transfer_All {
 				$run_id                     = (int) $begun['run_id'];
 				$chain['goes'][ $k ]['run'] = $run_id;
 				$chains[ $at ]              = $chain;
-				self::save( $chains );
+				if ( ! self::save( $chains ) ) {
+					$refused       = self::unkept( $run_id );
+					$chain         = self::settle( $chain, true );
+					$chain['held'] = $refused->get_error_message();
+					return array( $chain, $refused );
+				}
 			}
 			$answer         = AB_MCP_Transfer::go_on( $run_id );
 			$chain['moved'] = time();
@@ -707,13 +737,36 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
-	 * Keep the chains, not autoloaded.
+	 * Keep the chains, not autoloaded: whether they stand as given
+	 * (update_option() says false also where nothing changed, so then what
+	 * stands counts; as AB_MCP_Put_Live keeps its clicks).
 	 *
 	 * @param array[] $chains The chains, the newest first.
-	 * @return void
+	 * @return bool
 	 */
 	private static function save( array $chains ) {
-		update_option( self::OPTION, array_values( $chains ), false );
+		$chains = array_values( $chains );
+		if ( update_option( self::OPTION, $chains, false ) ) {
+			return true;
+		}
+		wp_cache_delete( self::OPTION, 'options' );
+		return get_option( self::OPTION, null ) === $chains;
+	}
+
+	/**
+	 * The refusal where this site did not keep the chains (save()), in the
+	 * words of AB_MCP_Put_Live: no run writes whose number does not stand in
+	 * its piece, as neither Take all back nor the Undo would know it, so the
+	 * run just begun or found is closed.
+	 *
+	 * @param int $run_id The run; 0 for none.
+	 * @return WP_Error
+	 */
+	private static function unkept( $run_id = 0 ) {
+		if ( (int) $run_id > 0 ) {
+			AB_MCP_Transfer::abort( (int) $run_id );
+		}
+		return AB_MCP_Put_Live::unkept();
 	}
 
 	/**
@@ -1286,6 +1339,7 @@ final class AB_MCP_Transfer_All {
 				continue;
 			}
 			$one = self::assigned_kept( $chains, $i );
+			$one = is_wp_error( $one ) ? $chains[ $i ] : $one;
 			foreach ( self::ran( $one ) as $id ) {
 				$ids[ $id ] = $id;
 			}
@@ -1879,17 +1933,21 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * assigned() for the chain at $i, kept where it changed, before anything
-	 * goes on with the run it entered (A1).
+	 * goes on with the run it entered (A1); not kept, that run is closed and
+	 * nothing goes on (unkept()).
 	 *
 	 * @param array[] $chains The chains; the one at $i as assigned() gives it.
 	 * @param int     $i      The place of the chain.
-	 * @return array The chain.
+	 * @return array|WP_Error The chain.
 	 */
 	private static function assigned_kept( array &$chains, $i ) {
 		$chain = self::assigned( $chains[ $i ] );
 		if ( $chain !== $chains[ $i ] ) {
+			$found        = array_diff( array_column( $chain['goes'], 'run' ), array_column( $chains[ $i ]['goes'], 'run' ) );
 			$chains[ $i ] = $chain;
-			self::save( $chains );
+			if ( ! self::save( $chains ) ) {
+				return self::unkept( (int) end( $found ) );
+			}
 		}
 		return $chain;
 	}
@@ -1897,9 +1955,11 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The run of a piece that holds begins (A1): the takeover of one piece
 	 * of the person of the chain (begun on the page, AB_MCP_Sync_AI_Run::
-	 * of_person()) whose plan names the report of the chain and the piece
+	 * of_person()) whose plan names the chain that began it (chain, its
+	 * print, one()), the report of the chain and the piece
 	 * (its single_item; with a choice as well), made at begins or later,
-	 * open or closed; 0 for none.
+	 * open or closed; 0 for none. One the person made in the row of the piece
+	 * names no chain and is never that run.
 	 *
 	 * @param array $chain The chain.
 	 * @param array $piece The piece.
@@ -1921,6 +1981,7 @@ final class AB_MCP_Transfer_All {
 	private static function ours( array $run, array $chain, array $piece ) {
 		return 'push' === $run['type'] && (int) $run['user_id'] === (int) $chain['user'] && AB_MCP_Sync_AI_Run::of_person( $run )
 			&& (int) $run['created'] >= (int) ( $piece['begins'] ?? PHP_INT_MAX )
+			&& (string) $chain['print'] === (string) ( $run['plan']['chain'] ?? '' )
 			&& (string) $chain['report_id'] === (string) ( $run['plan']['report_id'] ?? '' )
 			&& isset( $run['plan']['selection']['single_item'] ) && (int) $piece['n'] === (int) $run['plan']['selection']['single_item'];
 	}

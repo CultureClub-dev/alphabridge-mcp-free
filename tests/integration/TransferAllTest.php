@@ -771,6 +771,51 @@ final class TransferAllTest extends TestCase {
 	}
 
 	/**
+	 * B3 of the round on the click in Free. Prüft, with two pages changed
+	 * only on staging and a site that keeps no write of the chains, or none
+	 * that holds the number of a run: a click on «Take over all» writes
+	 * nothing on the live site and answers with the sentence and its way; no
+	 * run stays open, a run made is closed before it wrote. Once the site
+	 * keeps its options again, its form ends the chain, and a click after a
+	 * fetching takes both over.
+	 * Sonst: red at 9d023e60, the page is taken over by a run no «Take all
+	 * back» knows.
+	 */
+	public function testARunWhoseNumberIsNotKeptWritesNothing(): void {
+		list( $here ) = self::fetched_twice( array( 'eins', 'zwei' ) );
+		$all          = self::all_now();
+		$before       = array_map( array( self::class, 'as_it_is' ), $here );
+		$hook         = 'pre_update_option_' . AB_MCP_Transfer_All::OPTION;
+		foreach ( array(
+			array( static fn( $value, $old ) => $old, 0 ),
+			array( static fn( $value, $old ) => array_sum( array_column( (array) ( $value[0]['goes'] ?? array() ), 'run' ) ) > 0 ? $old : $value, 1 ),
+		) as list( $refuse, $made ) ) {
+			add_filter( $hook, $refuse, 10, 2 );
+			try {
+				$said = self::click( $all );
+			} finally {
+				remove_filter( $hook, $refuse, 10 );
+			}
+			self::assertInstanceOf( \WP_Error::class, $said, (string) wp_json_encode( $said ) );
+			self::assertSame( 'ab_mcp_put_live_unkept', $said->get_error_code() );
+			self::assertStringStartsWith( 'That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', $said->get_error_message() );
+			self::assertSame( $before, array_map( array( self::class, 'as_it_is' ), $here ), 'Nothing written.' );
+			self::assertSame( $made, self::runs() );
+			self::assertNull( AB_MCP_Sync_Run::open_run() );
+		}
+		self::assertSame( 'closed_aborted', self::last_run()['state'] );
+
+		// The site keeps its options again: the form of the chain finds the
+		// closed run and ends it; after a fetching both go.
+		self::assertSame( 'Taken over: 0 of 2.', self::click( $all ) );
+		self::fetch();
+		self::assertSame( 'Taken over: 2 of 2.', self::to_the_end( self::all_now() ) );
+		foreach ( array( 'eins', 'zwei' ) as $name ) {
+			self::assertSame( 'Auf Staging neu: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
+		}
+	}
+
+	/**
 	 * M2 of «alles übernehmen». Prüft: a chain whose last step is 601
 	 * seconds old is ended: the page carries no mark and says it rested,
 	 * «Take over all» stands there anew for the rest, and the form of the
