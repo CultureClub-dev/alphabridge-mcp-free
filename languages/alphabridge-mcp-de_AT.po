@@ -1966,9 +1966,12 @@ msgstr "Dein Konto darf auf dieser Website keinen Verbindungen zustimmen. Frag e
 msgid "Your account may not edit this key: edit_post_meta says no, usually because the plugin that registered the key restricts it. An account that may edit it can set it on the copy."
 msgstr "Das Konto dieser Verbindung darf diesen Schlüssel nicht bearbeiten: edit_post_meta verneint es, meist weil das Plugin, das den Schlüssel registriert hat, ihn einschränkt. Ein Konto, das ihn bearbeiten darf, kann ihn an der Kopie setzen."
 
+msgid "Rank Math does not let your role edit SEO titles and descriptions. An administrator can allow it under Rank Math → Role Manager (\"On-Page General Settings\"). If Role Manager is not listed there, switch it on in the Rank Math dashboard first."
+msgstr "Rank Math erlaubt der Rolle dieses Kontos nicht, SEO-Titel und -Beschreibungen zu bearbeiten. Ein Administrator kann es unter Rank Math → Role Manager erlauben („On-Page General Settings“). Steht Role Manager dort nicht, schalte ihn zuerst im Dashboard von Rank Math ein."
+
 #, php-format
-msgid "Your account may not edit the SEO field %s of this post: edit_post_meta says no, usually because the SEO plugin restricts it. Connect with an account that may edit it, such as an administrator."
-msgstr "Das Konto dieser Verbindung darf das SEO-Feld %s dieses Beitrags nicht bearbeiten: edit_post_meta verneint es, meist weil das SEO-Plugin es einschränkt. Dafür die App mit einem Konto verbinden, das es bearbeiten darf, etwa dem eines Administrators."
+msgid "The SEO field %s was not changed: a rule on this site keeps this tool from writing it. In the SEO panel of the post editor the person can still change it."
+msgstr "Das SEO-Feld %s wurde nicht geändert: Eine Regel auf dieser Website hält dieses Werkzeug davon ab, es zu schreiben. Im SEO-Bereich des Beitragseditors kann die Person es weiterhin ändern."
 
 msgid "Your connections"
 msgstr "Deine Verbindungen"

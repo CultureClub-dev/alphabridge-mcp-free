@@ -172,6 +172,17 @@ class AB_MCP_OAuth {
 	const WELL_KNOWN_CACHE_TTL    = 300;
 
 	/**
+	 * The REST routes (in self::ns()) under which this site serves its own two
+	 * well-known documents a second time, by well-known name
+	 * (register_routes()): for a site whose web server answers /.well-known/
+	 * itself, so that WordPress never sees the request.
+	 */
+	const WELL_KNOWN_ROUTES = array(
+		'oauth-authorization-server' => '/oauth/authorization-server',
+		'oauth-protected-resource'   => '/oauth/protected-resource',
+	);
+
+	/**
 	 * Address ranges a metadata document is never fetched from: this machine,
 	 * private and shared networks, link-local (cloud metadata services live at
 	 * 169.254.169.254), documentation, benchmarking, multicast and reserved
@@ -1948,11 +1959,30 @@ class AB_MCP_OAuth {
 	 * REST endpoints for registration and token exchange. Both are public by
 	 * OAuth specification (the "client" is not a WordPress user); abuse is
 	 * limited per IP, and neither grants anything without a consented code.
+	 * And the two well-known documents once more (WELL_KNOWN_ROUTES).
 	 */
 	public static function register_routes() {
 		if ( ! self::enabled() ) {
 			return;
 		}
+		register_rest_route(
+			self::ns(),
+			self::WELL_KNOWN_ROUTES['oauth-authorization-server'],
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_metadata' ),
+				'permission_callback' => '__return_true', // Public by RFC 8414: the document /.well-known/ serves, nothing else.
+			)
+		);
+		register_rest_route(
+			self::ns(),
+			self::WELL_KNOWN_ROUTES['oauth-protected-resource'],
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_resource_metadata' ),
+				'permission_callback' => '__return_true', // Public by RFC 9728: the document /.well-known/ serves, nothing else.
+			)
+		);
 		register_rest_route(
 			self::ns(),
 			'/oauth/register',
@@ -1980,6 +2010,24 @@ class AB_MCP_OAuth {
 				'permission_callback' => '__return_true', // Public by RFC 7009: the presented token IS the credential.
 			)
 		);
+	}
+
+	/**
+	 * GET /oauth/authorization-server: metadata().
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function rest_metadata() {
+		return self::rest_json( self::metadata(), 200 );
+	}
+
+	/**
+	 * GET /oauth/protected-resource: resource_metadata().
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function rest_resource_metadata() {
+		return self::rest_json( self::resource_metadata(), 200 );
 	}
 
 	/**

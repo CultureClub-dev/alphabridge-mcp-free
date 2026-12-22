@@ -30,6 +30,7 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/tools/class-tools-seo.php';
+require_once __DIR__ . '/meta-cap-stubs.php';
 
 final class FreeSinceFourEightTest extends TestCase {
 
