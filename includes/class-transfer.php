@@ -1727,7 +1727,10 @@ final class AB_MCP_Transfer {
 	 * images, so that a page or post that stays is never said as a new
 	 * image (Beh-A A3); left, what of written and part is still there, each
 	 * by its one key over every run (one_key()), its name in this run where
-	 * it has none.
+	 * it has none, and why: changed only where every step of it that stays
+	 * says so, its way back that a person changed it (stays()) or, where that
+	 * had no step for it, later of $run (the keys the way back was planned
+	 * without: AB_MCP_Transfer_All::undo_plan()); failed for anything else.
 	 * A step of the way back counts once it is done or unclear.
 	 * A run of the code (objects empty, its units under plan.code) reads
 	 * each unit as an object, by its steps that write on this site
@@ -1752,6 +1755,8 @@ final class AB_MCP_Transfer {
 		}
 		$units = self::units( $run );
 		$back  = self::backs( $run, $reverts );
+		$stays = self::stays( $run, $reverts );
+		$later = array_fill_keys( (array) ( $run['later'] ?? array() ), true );
 		$piece = (int) ( $run['plan']['selection']['single_item'] ?? 0 );
 		$out   = array(
 			'state'    => 'closed_done' === $run['state'] ? 'done' : 'closed',
@@ -1773,6 +1778,10 @@ final class AB_MCP_Transfer {
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
+		$keep = static function ( $key, $seq ) use ( &$out, $stays, $later ): void {
+			$why                 = $stays[ $seq ] ?? ( isset( $later[ $key ] ) ? 'changed' : 'failed' );
+			$out['left'][ $key ] = 'changed' === ( $out['left'][ $key ] ?? 'changed' ) ? $why : $out['left'][ $key ];
+		};
 		foreach ( $steps as $step ) {
 			$object = $objects[ (int) ( $step['seq'] ?? 0 ) ] ?? null;
 			$unit   = null === $object ? ( $units[ (int) ( $step['seq'] ?? 0 ) ] ?? null ) : null;
@@ -1785,12 +1794,16 @@ final class AB_MCP_Transfer {
 				$went           = $went || isset( $back[ (int) $step['seq'] ] );
 				$out[ $as ][]   = $unit;
 				$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $unit ) ) : $out['written'];
-				$out['left']   += in_array( $as, array( 'back', 'rest' ), true ) ? array() : array( self::one_key( $unit, 0, '' ) => true );
+				if ( ! in_array( $as, array( 'back', 'rest' ), true ) ) {
+					$keep( self::one_key( $unit, 0, '' ), (int) $step['seq'] );
+				}
 				continue;
 			}
 			$live = (int) ( $step['result']['live_ref'] ?? 0 );
 			$name = self::named( $object, $step, $live );
-			$out['left'] += in_array( $as, array( 'back', 'rest' ), true ) ? array() : array( self::one_key( null, (int) ( $step['pair_id'] ?? 0 ), 'run:' . (int) $run['run_id'] . ':' . $name ) => true );
+			if ( ! in_array( $as, array( 'back', 'rest' ), true ) ) {
+				$keep( self::one_key( null, (int) ( $step['pair_id'] ?? 0 ), 'run:' . (int) $run['run_id'] . ':' . $name ), (int) $step['seq'] );
+			}
 			foreach ( $mine === (int) ( $object['n'] ?? 0 ) ? (array) ( $step['result']['left_out'] ?? array() ) : array() as $site ) {
 				$out['stays'][] = (array) $site;
 			}
@@ -1868,6 +1881,26 @@ final class AB_MCP_Transfer {
 			}
 		}
 		return $back;
+	}
+
+	/**
+	 * Why a step of a run was not taken back (result_of()), by its seq, as
+	 * the last step of its ways back for it says: changed, a person changed
+	 * it since (stays of its result: AB_MCP_Sync_Revert::admit()); failed for
+	 * anything else. Nothing for a step no way back had one for.
+	 *
+	 * @param array   $run     The run.
+	 * @param array[] $reverts The steps of its ways back, the oldest first.
+	 * @return array<int,string>
+	 */
+	private static function stays( array $run, array $reverts ) {
+		$why = array();
+		foreach ( $reverts as $step ) {
+			if ( 'revert' === ( $step['op'] ?? null ) && isset( $step['parts']['forward_seq'] ) && (int) ( $step['parts']['forward_run'] ?? $run['run_id'] ) === (int) $run['run_id'] ) {
+				$why[ (int) $step['parts']['forward_seq'] ] = 'changed' === ( $step['result']['stays'] ?? null ) ? 'changed' : 'failed';
+			}
+		}
+		return $why;
 	}
 
 	/**

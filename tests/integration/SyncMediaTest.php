@@ -705,6 +705,14 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( 'Alt', self::row_a( $ids['drittes']['a'] )['post_title'], 'The row of the third went back before its file changed.' );
 		self::assertSame( array( 'Neu' ), self::meta_a( $ids['drittes']['a'], '_wp_attachment_image_alt' ), 'Then the way back stopped for it.' );
 		self::assertStringContainsString( 'changed the file 2026/10/drittes.jpg of the attachment', (string) json_encode( $steps[ $ids['drittes']['a'] ]['result'], JSON_UNESCAPED_SLASHES ) );
+		// Why each stays: a person changed the second, the fifth and the first of
+		// September since the run; the third a hook as it went back, the fourth
+		// names files another attachment names as well.
+		$stays = array();
+		foreach ( array( 'zweites' => $ids['zweites']['a'], 'drittes' => $ids['drittes']['a'], 'viertes' => $viertes['a'], 'fuenftes' => $fuenftes['a'], 'sechstes' => $sechstes['a'], 'herbst' => $herbst['herbst']['a'] ) as $name => $id ) {
+			$stays[ $name ] = $steps[ $id ]['result']['stays'] ?? null;
+		}
+		self::assertSame( array( 'zweites' => 'changed', 'drittes' => 'failed', 'viertes' => 'failed', 'fuenftes' => 'changed', 'sechstes' => null, 'herbst' => 'changed' ), $stays );
 		$viertes_parts = array_column( $steps[ $viertes['a'] ]['result']['parts'], null, 'part' );
 		foreach ( array( 'meta:_wp_attached_file', 'meta:_wp_attachment_metadata', 'meta:_wp_attachment_backup_sizes' ) as $key ) {
 			self::assertSame( 'left', $viertes_parts[ $key ]['state'] ?? null, $key . ': ' . json_encode( $viertes_parts ) );

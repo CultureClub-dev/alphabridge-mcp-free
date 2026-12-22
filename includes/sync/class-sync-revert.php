@@ -155,6 +155,15 @@ final class AB_MCP_Sync_Revert {
 	 * (array( class, method ), as code() calls it), takes the place; a
 	 * function, a Closure or anything else leaves it empty (Codex round 8.1, 3).
 	 *
+	 * A step of a way back that leaves what it was to take back names why in
+	 * its result, stays: changed, a person changed it on this site since;
+	 * unread, it did not read; failed, anything else (it could not be
+	 * switched on again, say). «Undo» of «Put this state live» says only
+	 * changed as edited on the live site; every other step that did not go
+	 * back, also one that names no reason, could not be fully undone
+	 * (AB_MCP_Transfer::result_of()). A failed step that a later way back may
+	 * try again is marked again in its result as well (takes_back()).
+	 *
 	 * @param array|null $entrance The entrance.
 	 */
 	public static function admit( $entrance ) {

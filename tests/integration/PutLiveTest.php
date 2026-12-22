@@ -4601,4 +4601,91 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
+
+	/* ------------------------- the Undo to its end: why something stays */
+
+	/** What a step of the way back of a unit ends as (PutLiveTestUnitWayBack::$does), by the seq of the step it takes back: its state and its result. */
+	private static function ends_as( array $steps ): callable {
+		return static function ( int $seq, int $run_id, int $step ) use ( $steps ) {
+			if ( ! isset( $steps[ $seq ] ) ) {
+				return null;
+			}
+			$ended = AB_MCP_Sync_Run::update_step( $run_id, $step, array( 'state' => $steps[ $seq ][0], 'result' => array( 'message' => 'It stays.' ) + $steps[ $seq ][1] ), 'planned' );
+			return true === $ended ? array( 'next' => 'It stays.' ) : $ended;
+		};
+	}
+
+	/** By what the steps of the way back of the unit eins (91, 92; 94 in a second run) end as: whether the line says a person edited it. */
+	public static function stays(): array {
+		$changed = array( 'stays' => 'changed' );
+		return array(
+			'failed'                                  => array( array( 91 => array( 'failed', array() ) ), false ),
+			'unclear, no reason named'                => array( array( 91 => array( 'unclear', array() ) ), false ),
+			'unclear, it did not read'                => array( array( 91 => array( 'unclear', array( 'stays' => 'unread' ) ) ), false ),
+			'unclear, a person changed it'            => array( array( 91 => array( 'unclear', $changed ) ), true ),
+			'failed, a person changed it'             => array( array( 91 => array( 'failed', $changed ), 92 => array( 'failed', $changed ) ), true ),
+			'one step changed, another failed'        => array( array( 92 => array( 'unclear', $changed ), 91 => array( 'failed', array() ) ), false ),
+			'the same, the other way round'           => array( array( 92 => array( 'failed', array() ), 91 => array( 'unclear', $changed ) ), false ),
+			'changed in one run, failed in the other' => array( array( 94 => array( 'unclear', $changed ), 91 => array( 'failed', array() ) ), false ),
+			'failed in one run, changed in the other' => array( array( 94 => array( 'failed', array() ), 91 => array( 'unclear', $changed ) ), false ),
+		);
+	}
+
+	/**
+	 * Why a unit stays after «Undo» (2e). Prüft: only a unit whose way back
+	 * says that a person changed it is «edited on the live site»; one whose
+	 * step failed, did not read or names no reason «could not be fully
+	 * undone», with the way to «Takeover», also where another step of the same
+	 * unit, in the same run or in another, says a person changed it; it counts
+	 * once, and the other unit goes back.
+	 * Sonst: red at ad9938d4, a plugin that could not be switched on again is
+	 * said as edited on the live site.
+	 */
+	#[DataProvider( 'stays' )]
+	public function testOnlyWhatAPersonChangedIsSaidAsEdited( array $steps, bool $edited ): void {
+		list( , $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		if ( isset( $steps[94] ) ) {
+			self::switched_in_a_second_run( $run );
+		}
+		PutLiveTestUnitWayBack::$does = self::ends_as( $steps );
+		self::undo_by_itself();
+		$text = self::card();
+		$said = array(
+			'Undone, except for 1 change: it was edited on the live site since then and stays as it is.' => $edited,
+			'1 change could not be fully undone. More settings → Takeover shows which one and what to do.' => ! $edited,
+			'as it was before' => false,
+			'2 changes could not' => false,
+		);
+		foreach ( $said as $sentence => $stands ) {
+			self::assertSame( $stands, str_contains( $text, $sentence ), $sentence . ' | ' . $text );
+		}
+		self::assertSame( PutLiveTestUnitWayBack::BEFORE, self::units_now()[1], 'The other unit went back.' );
+	}
+
+	/**
+	 * Why a page stays after «Undo» (2e). Prüft, with two pages the click
+	 * replaced: a person edited one on the live site since; the other this
+	 * account may not put back: the line says each with its own sentence.
+	 * Sonst: red at ad9938d4, «Undone, except for 2 changes: they were edited
+	 * on the live site».
+	 */
+	public function testAPageThatCouldNotBePutBackIsNotSaidAsEdited(): void {
+		list( $here ) = self::both_changed( array( 'eins', 'zwei' ) );
+		$click        = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		wp_update_post( wp_slash( array( 'ID' => $here['eins'], 'post_content' => 'Nach dem Klick.' ) ) );
+		$deny = static fn( array $caps, string $cap, int $user, array $args ): array => 'edit_post' === $cap && (int) ( $args[0] ?? 0 ) === $here['zwei'] ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		try {
+			self::undo_by_itself();
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+		}
+		self::assertSame( 'Nach dem Klick.', get_post( $here['eins'] )->post_content );
+		self::assertNotSame( 'Hier anders: zwei.', get_post( $here['zwei'] )->post_content, 'Not put back.' );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
+		self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+	}
 }

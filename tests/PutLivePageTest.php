@@ -820,10 +820,11 @@ final class PutLivePageTest extends TestCase {
 	 * the way back has no step for it, as for a step without a way back of
 	 * its own.
 	 *
-	 * @param int[] $back The seqs of run 7 its way back took back.
+	 * @param int[]         $back  The seqs of run 7 its way back took back.
+	 * @param string[]|null $later What the plan of the Undo left out of run 7, by key; null for an Undo an older version kept, which does not say.
 	 * @return array{0:array,1:array} undo_said() and the result of run 7.
 	 */
-	private static function undo_of_code( array $back ): array {
+	private static function undo_of_code( array $back, ?array $later = array() ): array {
 		$unit  = static fn( int $seq, string $op, string $ref, int $n ): array => array(
 			'seq'          => $seq,
 			'op'           => $op,
@@ -910,7 +911,7 @@ final class PutLivePageTest extends TestCase {
 							'run' => 7,
 							'way' => 8,
 							'is'  => 'back',
-						),
+						) + ( null === $later ? array() : array( 'later' => $later ) ),
 					),
 					'held'   => '',
 					'code'   => '',
@@ -939,13 +940,15 @@ final class PutLivePageTest extends TestCase {
 	 * run of the code wrote the plugins alpha and beta, while a later run
 	 * wrote alpha again: the way back takes back only beta and leaves alpha
 	 * out. undo_said() counts alpha as a change (changed 1, by the name of
-	 * its unit), and the line says sentence 15, not 14.
+	 * its unit), as the plan of the Undo left it out, and the line says
+	 * sentence 15, not 14. An Undo an older version kept does not say what
+	 * its plan left out: alpha could not be fully undone (sentence 26).
 	 * Sonst: red at 025f84e3, a run of the code has no objects, so its
 	 * result names nothing; the line says «Your live site is as it was
 	 * before», though alpha stays as the later run wrote it.
 	 */
 	public function testAPluginALaterRunWroteAgainIsNotSaidAsUndone(): void {
-		list( $said, $result ) = self::undo_of_code( array( 5 ) );
+		list( $said, $result ) = self::undo_of_code( array( 5 ), array( 'unit:plugin alpha' ) );
 		$text                  = self::undo_end_of( $said );
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
 		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
@@ -953,6 +956,9 @@ final class PutLivePageTest extends TestCase {
 		self::assertSame( array( 'plugin alpha' ), array_values( array_unique( $result['written'] ) ), 'Alpha by the name of its unit, beta taken back.' );
 		self::assertSame( array( 'plugin beta' ), array_values( array_unique( $result['back'] ) ) );
 		self::assertSame( array( 'partly', null, array(), null, '', 0 ), array( $result['state'], $result['link'], $result['with'], $result['along'], $result['own_rest'], $result['images'] ), 'No live link, nothing made with it, no image.' );
+		$said = self::undo_of_code( array( 5 ), null )[0];
+		self::assertSame( array( 0, 1 ), array( $said['changed'], $said['findings'] ), 'Not known why it stays.' );
+		self::assertStringContainsString( '1 change could not be fully undone.', self::undo_end_of( $said ) );
 	}
 
 	/**
