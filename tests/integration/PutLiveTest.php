@@ -2983,4 +2983,173 @@ final class PutLiveTest extends TestCase {
 			\AB_MCP_IT_Code::clear();
 		}
 	}
+
+	/* ------------------ what the card says at the end of a click («klick-ende») */
+
+	/** The newest click and its chain as they stand after the tab was closed ten minutes ago: both rest. */
+	private static function tab_closed(): void {
+		$old = time() - AB_MCP_Transfer_All::FRESH - 60;
+		self::keep_click( array( 'moved' => $old ) );
+		$chains = self::chains();
+		if ( isset( $chains[0] ) ) {
+			$chains[0]['moved'] = $old;
+			update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+		}
+	}
+
+	/** The next step of the open run $run of the click, as the person: its state. */
+	private static function next_step( int $run ): string {
+		$next = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => $run ) ) );
+		self::assertIsArray( $next, is_wp_error( $next ) ? $next->get_error_message() : '' );
+		return (string) $next['step']['state'];
+	}
+
+	/**
+	 * «klick-ende», Punkt 1 (a chain). Prüft, with two new pages, the first
+	 * live and the run of the second left open by a closed tab: before that
+	 * run wrote the card says «Stopped after 1 of 2 changes.», after its page
+	 * is written «Stopped after 2 of 2 changes.», while took and seen of the
+	 * click stay as they are (the run is not closed); then the click goes on
+	 * to its end, each page once: took holds two, the line says «(2
+	 * changes)».
+	 * Sonst: red at 8a30c71e, what the open run wrote is not counted.
+	 */
+	public function testAClickThatStoppedCountsWhatItsOpenRunWrote(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run = self::begin_piece( $k );
+		self::keep_piece( 0, $k, array( 'run' => $run ) );
+		self::assertSame( 'done', self::next_step( $run ), 'The check.' );
+		self::tab_closed();
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes.', self::card(), 'The open run wrote nothing yet.' );
+		self::assertSame( 'done', self::next_step( $run ), 'The page written.' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		$before = self::click_now();
+		self::assertStringContainsString( 'Stopped after 2 of 2 changes.', self::card() );
+		self::assertSame( $before, self::click_now(), 'The card keeps nothing.' );
+		self::assertCount( 1, $before['took'] );
+		self::assertArrayNotHasKey( $run, $before['seen'], 'An open run is not read as closed.' );
+
+		self::put_live( (string) $click['print'], null, false );
+		$e = self::click_now();
+		self::assertSame( 'done', $e['phase'], (string) wp_json_encode( array( $e['held'], $e['rounds'] ) ) );
+		self::assertCount( 2, $e['took'], 'Each page once.' );
+		self::assertArrayHasKey( $run, $e['seen'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::assertStringContainsString( '(2 changes)', self::card() );
+	}
+
+	/** A step of $run beside its own as a run of the code holds one: it writes, in $state. */
+	private static function code_step( int $run, int $seq, string $state ): void {
+		global $wpdb;
+		self::assertSame( 1, $wpdb->insert( AB_MCP_Sync_Schema::table( 'steps' ), array( 'run_id' => $run, 'seq' => $seq, 'op' => 'write', 'state' => $state, 'time' => time() ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The plan of the run $run_id as $plan. */
+	private static function keep_plan( int $run_id, array $plan ): void {
+		global $wpdb;
+		self::assertNotFalse( $wpdb->update( AB_MCP_Sync_Schema::table( 'runs' ), array( 'plan' => \AB_MCP_Sync_Canon::encode( $plan ) ), array( 'run_id' => $run_id ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * «klick-ende», Punkt 1 (a run of the code of the entrance). Prüft, with
+	 * an open run of the entrance shaped as Pro keeps one of the code (its
+	 * units under code.units, no object) that a closed tab left: with no
+	 * unit written the card says «Stopped after 0 of 4 changes.» (what is
+	 * only staged, still planned or not in the confirmed list counts not); with a
+	 * plugin swapped 1, with the theme chosen as well 2; took and seen stay
+	 * empty, the entrance is not asked for the open run. Then the click goes
+	 * on: once the run is closed, what runs() says counts, each once.
+	 * Sonst: red at 8a30c71e, «Stopped after 0 of 4 changes.» after a plugin
+	 * went live.
+	 */
+	public function testAClickThatStoppedCountsTheUnitsItsOpenRunWrote(): void {
+		$b    = self::new_pages( 1 );
+		$run  = 0;
+		$take = self::take_piece( 'neu1' );
+		self::entrance(
+			self::listing_of(
+				array(
+					'plugin|ab-it-inaktiv'      => self::unit(),
+					'plugin|ab-it-zwei'         => array( 'ref' => 'ab-it-zwei' ) + self::unit(),
+					'theme_choice|theme_choice' => array(
+						'kind'    => 'environment',
+						'subtype' => 'theme_choice',
+						'ref'     => 'theme_choice',
+					),
+				)
+			)
+		);
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run, $take ) {
+			if ( $run > 0 ) {
+				return $take( $click, $keep );
+			}
+			// The run begun and kept; the tab is closed before its first step.
+			$in    = self::entrance_now();
+			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu1' ) ];
+			$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
+			self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+			$run = (int) $begun['run_id'];
+			self::assertTrue( $keep( $run ) );
+			return 'step';
+		};
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::assertGreaterThan( 0, $run );
+		$plan = AB_MCP_Sync_Run::get( $run )['plan'];
+		$unit = static fn( int $seq, string $op, string $kind, string $ref, string $does ): array => array(
+			'seq'     => $seq,
+			'op'      => $op,
+			'unit_op' => $does,
+			'kind'    => $kind,
+			'ref'     => $ref,
+			'pair_id' => null,
+		);
+		self::keep_plan(
+			$run,
+			array(
+				'objects' => array(),
+				'code'    => array(
+					'env'      => array(),
+					'packages' => array(),
+					'units'    => array(
+						$unit( 91, 'stage', 'plugin', 'ab-it-inaktiv', 'update' ),
+						$unit( 92, 'swap', 'plugin', 'ab-it-inaktiv', 'update' ),
+						$unit( 93, 'theme_choice', 'theme', 'ab-it-thema', 'theme_choice' ),
+						$unit( 94, 'swap', 'plugin', 'ab-it-zwei', 'update' ),
+						$unit( 95, 'swap', 'plugin', 'ab-it-fremd', 'update' ),
+					),
+				),
+			) + $plan
+		);
+		self::tab_closed();
+		self::code_step( $run, 91, 'done' );
+		self::code_step( $run, 94, 'planned' );
+		self::code_step( $run, 95, 'done' );
+		self::assertStringContainsString( 'Stopped after 0 of 4 changes.', self::card(), 'No unit of the list written.' );
+		self::code_step( $run, 92, 'done' );
+		self::assertStringContainsString( 'Stopped after 1 of 4 changes.', self::card(), 'The plugin is live.' );
+		self::code_step( $run, 93, 'done' );
+		self::assertStringContainsString( 'Stopped after 2 of 4 changes.', self::card(), 'The theme as well.' );
+		$e = self::click_now();
+		self::assertSame( array( array(), array() ), array( $e['pro']['took'], $e['pro']['seen'] ), 'Not read as closed.' );
+
+		// On with the click: the run to its end, then what runs() says of it.
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d AND seq > 90', $run ) ); // phpcs:ignore WordPress.DB
+		self::keep_plan( $run, $plan );
+		PutLiveTestEntrance::$wrote[ $run ] = array(
+			'plugin|ab-it-inaktiv'      => true,
+			'theme_choice|theme_choice' => true,
+		);
+		self::put_live( (string) $click['print'], null, false );
+		$e = self::click_now();
+		self::assertSame( 'done', $e['phase'], (string) wp_json_encode( array( $e['held'], $e['pro'] ) ) );
+		self::assertEqualsCanonicalizing( array( 'plugin|ab-it-inaktiv', 'theme_choice|theme_choice', 'post|' . (int) $b['neu1'] ), array_keys( $e['pro']['took'] ), 'Each once.' );
+		self::assertSame( array( $run => true ), $e['pro']['seen'] );
+		self::assertStringContainsString( '(3 changes)', self::card() );
+	}
 }
