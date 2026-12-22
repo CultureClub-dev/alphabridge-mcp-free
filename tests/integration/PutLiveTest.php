@@ -4997,4 +4997,112 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Gleich.', get_post( $here )->post_content );
 		self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
 	}
+
+	/** The section «Takeover» under «More settings» as the page draws it now. */
+	private static function takeover(): string {
+		return AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+	}
+
+	/** The lock of the write boundary as another request holds it, or freed again. */
+	private static function write_lock( bool $held ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB
+		if ( $held ) {
+			$wpdb->query( $wpdb->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", \AB_MCP_Change_Lock::OPTION, (string) time() ) ); // phpcs:ignore WordPress.DB
+		}
+		foreach ( array( \AB_MCP_Change_Lock::OPTION, 'alloptions', 'notoptions' ) as $key ) {
+			wp_cache_delete( $key, 'options' );
+		}
+	}
+
+	/** «Yes» of $click whose first run is made and kept, and refused its first step, as another request holds the lock: that run, open. */
+	private static function stopped_with_an_open_run( array $click ): int {
+		$hook = 'update_option_' . AB_MCP_Transfer_All::OPTION;
+		$lock = static function ( $old, $value ): void {
+			self::write_lock( array_sum( array_column( (array) ( $value[0]['goes'] ?? array() ), 'run' ) ) > 0 );
+		};
+		add_action( $hook, $lock, 10, 2 );
+		try {
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		} finally {
+			remove_action( $hook, $lock, 10 );
+			self::write_lock( false );
+		}
+		self::assertSame( '', self::put() );
+		self::assertNotEmpty( self::click_now()['stop'] );
+		$open = AB_MCP_Sync_Run::open_run();
+		self::assertIsArray( $open );
+		self::assertSame( array( 'planned' ), array_values( array_unique( array_column( AB_MCP_Sync_Run::steps( (int) $open['run_id'] ), 'state' ) ) ), 'It wrote nothing.' );
+		return (int) $open['run_id'];
+	}
+
+	/**
+	 * After «Stopped» nothing goes on by itself (a chain this site did not
+	 * keep as stopped). Prüft, with two new pages, the first live or none,
+	 * where neither the time the next run begins nor the stop of its chain is
+	 * kept: no form of the page carries the mark, «Takeover» says why it
+	 * stopped, and the form of its chain, as a page shown before sends it,
+	 * goes on with nothing of the click; a click on «Put this state live» goes
+	 * on to the end.
+	 * Sonst: red at ea26bd85, the form under «Takeover» carries the mark and
+	 * puts the second page live under a card that says «Stopped».
+	 */
+	#[TestWith( array( 0 ) )]
+	#[TestWith( array( 1 ) )]
+	public function testNothingOfAStoppedClickGoesOnByItself( int $live ): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		if ( 1 === $live ) {
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::chains_refused( static fn(): bool => true, static fn() => self::put() );
+		} else {
+			$kept = 0;
+			self::chains_refused(
+				static function () use ( &$kept ): bool {
+					return ++$kept > 1;
+				},
+				static fn() => self::put( 'go', (string) $click['print'] )
+			);
+		}
+		self::assertCount( $live, self::published() );
+		$chain = self::chains()[0];
+		self::assertSame( '', (string) $chain['held'], 'The chain does not know that it stopped.' );
+		self::assertStringContainsString( 'Stopped after ' . $live . ' of 2 changes.', self::card() );
+		$html = self::takeover();
+		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
+		self::assertStringNotContainsString( 'Go on with taking over all', self::text( $html ) );
+		self::assertStringContainsString( 'Take over all stopped: That did not work: your live site could not save its progress.', self::text( $html ) );
+		self::assertStringNotContainsString( 'rested for ten minutes', self::text( $html ) );
+
+		$runs = self::runs();
+		$said = AB_MCP_Transfer_All::take( (string) $chain['report_id'], (string) $chain['print'], true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		if ( 1 === $live ) {
+			self::assertSame( $runs, self::runs() );
+			self::assertCount( 1, self::published(), 'Nothing more is live.' );
+		} else {
+			// The same choice as «Take over all» shows it: a click there begins a chain of its own.
+			self::assertArrayNotHasKey( 'put', self::chains()[0] );
+			self::assertSame( array(), self::click_runs( (string) $click['id'] ), 'Nothing of the click.' );
+			return;
+		}
+		self::assertSame( '', self::put() );
+		self::put_live( (string) $click['print'], null, false );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
+	/**
+	 * The same for the open run of a click that stopped. Prüft: its row under
+	 * «Takeover» offers «Go on with the takeover» without the mark.
+	 * Sonst: red at ea26bd85, the page goes on with it by itself.
+	 */
+	public function testTheOpenRunOfAStoppedClickDoesNotGoOnByItself(): void {
+		self::new_pages( 1 );
+		self::stopped_with_an_open_run( self::asked() );
+		self::assertStringContainsString( 'Stopped after 0 of 1 changes.', self::card() );
+		$html = self::takeover();
+		self::assertStringContainsString( 'Go on with the takeover', self::text( $html ) );
+		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
+	}
 }

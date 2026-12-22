@@ -1060,7 +1060,8 @@ final class AB_MCP_Transfer_View {
 	 * the same rule). While either is open, the open run of the person
 	 * carries no mark: one form with the mark on a page. While a click of
 	 * «Put this state live» of the person goes on, only its form in the
-	 * card carries it (P, E).
+	 * card carries it (P, E); the open run of a click never carries it, as
+	 * nothing goes on by itself under a card that says «Stopped».
 	 *
 	 * @param array $view AB_MCP_Transfer::view().
 	 * @param array $in   The entrance, its run as run_auto() gives it.
@@ -1068,10 +1069,11 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function chain_of( array $view, array &$in ) {
 		$chain = is_array( $view['chain'] ?? null ) ? $view['chain'] : null;
-		if ( ! empty( $view['put']['marks'] ) ) {
-			if ( is_array( $in['run'] ?? null ) ) {
-				$in['run']['auto'] = false;
-			}
+		$marks = ! empty( $view['put']['marks'] );
+		if ( is_array( $in['run'] ?? null ) && ( $marks || in_array( (int) $in['run']['run_id'], (array) ( $view['put']['click']['runs'] ?? array() ), true ) ) ) {
+			$in['run']['auto'] = false;
+		}
+		if ( $marks ) {
 			return array( $chain, false );
 		}
 		if ( null === $chain || ( ! $chain['open'] && empty( $chain['back']['open'] ) ) ) {

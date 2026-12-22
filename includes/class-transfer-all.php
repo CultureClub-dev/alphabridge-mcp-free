@@ -312,7 +312,8 @@ final class AB_MCP_Transfer_All {
 	 * choice changed since, Beh-B B1) reads the entrance anew
 	 * (AB_MCP_Transfer::entrance(), the reading of
 	 * the page) and begins the chain only where its print is the one the
-	 * page showed, and while no other chain is open; its entry is kept
+	 * page showed, and while no other chain is open (that of a click of «Put
+	 * this state live» that stopped is not, halted()); its entry is kept
 	 * before the first piece begins. Every POST then takes the next piece
 	 * of the entry with the state the page showed, or goes on with its open
 	 * run; the print is computed over the entry, never over what fetching
@@ -367,13 +368,13 @@ final class AB_MCP_Transfer_All {
 					return $cleared;
 				}
 				$chains[ $i ] = self::settle( $cleared, true );
-				$at           = self::open( $chains[ $i ] ) ? $i : null;
+				$at           = self::open( self::halted( $chains[ $i ] ) ) ? $i : null;
 				$ended        = null === $at ? $i : null;
 			}
 		}
 		if ( null === $at ) {
 			foreach ( $chains as $one ) {
-				$one = self::settle( $one );
+				$one = self::halted( self::settle( $one ) );
 				if ( self::open( $one ) ) {
 					/* translators: %s: date and time (UTC). */
 					return new WP_Error( 'ab_mcp_transfer_all_other', sprintf( __( 'Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ), gmdate( 'Y-m-d H:i', (int) $one['moved'] + self::FRESH ) ) );
@@ -449,7 +450,7 @@ final class AB_MCP_Transfer_All {
 				$chains[ $i ]['moved'] = time() - self::FRESH;
 				continue;
 			}
-			if ( self::open( $one ) || self::back_open( $one['back'] ?? null ) ) {
+			if ( self::open( self::halted( $one ) ) || self::back_open( $one['back'] ?? null ) ) {
 				return self::other_back( self::back_open( $one['back'] ?? null ) ? $one['back'] : $one );
 			}
 		}
@@ -933,6 +934,28 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
+	 * An open chain of a click of «Put this state live» (put) as that click
+	 * holds it: where the click goes on no more (AB_MCP_Put_Live::halt()) and
+	 * this site did not keep that its chain ended, with the cause of the
+	 * click as held, so that it is open no more. Only the click goes on with
+	 * it: neither the page by itself nor the form of «Take over all». Any
+	 * other chain as it is. Reads only, and what it gives is never kept.
+	 *
+	 * @param array $chain The chain, settled.
+	 * @return array
+	 */
+	private static function halted( array $chain ) {
+		$cause = '' === (string) ( $chain['put'] ?? '' ) || ! self::open( $chain ) ? null : AB_MCP_Put_Live::halt( (string) $chain['put'] );
+		if ( null === $cause ) {
+			return $chain;
+		}
+		return array(
+			'held'  => $cause,
+			'moved' => '' === $cause ? 0 : $chain['moved'],
+		) + $chain;
+	}
+
+	/**
 	 * Where a chain stands, for the page and the answer.
 	 *
 	 * @param array $chain   The chain, settled.
@@ -992,7 +1015,7 @@ final class AB_MCP_Transfer_All {
 		$open  = null;
 		$own   = array();
 		foreach ( self::chains() as $one ) {
-			$one  = self::settle( $one );
+			$one  = self::halted( self::settle( $one ) );
 			$open = null === $open && ( self::open( $one ) || self::back_open( $one['back'] ?? null ) ) ? $one : $open;
 			$own  = $me === (int) $one['user'] ? array_merge( $own, array( $one ) ) : $own;
 		}
@@ -1092,7 +1115,7 @@ final class AB_MCP_Transfer_All {
 				$at = $i;
 			}
 		}
-		if ( null === $at || self::open( self::settle( $chains[ $at ] ) ) ) {
+		if ( null === $at || self::open( self::halted( self::settle( $chains[ $at ] ) ) ) ) {
 			return self::back_changed();
 		}
 		$chain = $chains[ $at ];
@@ -1113,7 +1136,7 @@ final class AB_MCP_Transfer_All {
 		$ended = null !== $back && hash_equals( (string) $back['print'], $back_print ) && ! self::back_open( $back );
 		if ( null === $back || ! hash_equals( (string) $back['print'], $back_print ) || $ended ) {
 			foreach ( $chains as $one ) {
-				if ( self::open( self::settle( $one ) ) || self::back_open( $one['back'] ?? null ) ) {
+				if ( self::open( self::halted( self::settle( $one ) ) ) || self::back_open( $one['back'] ?? null ) ) {
 					return self::other_back( self::back_open( $one['back'] ?? null ) ? $one['back'] : $one );
 				}
 			}

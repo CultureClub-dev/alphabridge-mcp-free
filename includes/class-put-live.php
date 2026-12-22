@@ -319,6 +319,24 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * Why the click $put goes on no more (AB_MCP_Transfer_All::halted(), for
+	 * a chain of it): the sentence of the cause where it stopped, '' where
+	 * that has none, also of a click at its end or undone; null while it goes
+	 * on or rests, and where it is not kept. Reads only.
+	 *
+	 * @param string $put The click.
+	 * @return string|null
+	 */
+	public static function halt( $put ) {
+		foreach ( self::entries() as $one ) {
+			if ( (string) $put === (string) $one['id'] ) {
+				return ! empty( $one['stop'] ) || in_array( $one['phase'], array( 'done', 'undone' ), true ) ? (string) $one['held'] : null;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The step of step(), the lock held, for the person.
 	 *
 	 * @param string      $do      '', go or cancel.
@@ -502,6 +520,20 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * The runs of a click: those of its entrance and of its chains.
+	 *
+	 * @param array $e The entry.
+	 * @return int[]
+	 */
+	private static function runs_of( array $e ) {
+		$ids = self::pro_runs( $e );
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			$ids = array_merge( $ids, array_map( 'intval', (array) $chain['runs'] ) );
+		}
+		return $ids;
+	}
+
+	/**
 	 * Whether a click that does not go on wrote nothing on the live site: no
 	 * run of its chains or of its entrance has a write step that began. Where
 	 * a run may stand outside it (begins of its entrance) or steps do not
@@ -514,11 +546,7 @@ final class AB_MCP_Put_Live {
 		if ( 'undone' === $e['phase'] || self::runs( $e ) || (int) ( $e['pro']['begins'] ?? 0 ) > 0 ) {
 			return false;
 		}
-		$ids = self::pro_runs( $e );
-		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			$ids = array_merge( $ids, array_map( 'intval', (array) $chain['runs'] ) );
-		}
-		foreach ( $ids as $id ) {
+		foreach ( self::runs_of( $e ) as $id ) {
 			$steps = AB_MCP_Sync_Run::steps( $id );
 			if ( ! is_array( $steps ) ) {
 				return false;
@@ -1660,10 +1688,7 @@ final class AB_MCP_Put_Live {
 	 * @return int
 	 */
 	private static function goal_shown( array $e ) {
-		$ids = array_fill_keys( self::pro_runs( $e ), true );
-		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			$ids += array_fill_keys( array_map( 'intval', (array) $chain['runs'] ), true );
-		}
+		$ids = array_fill_keys( self::runs_of( $e ), true );
 		foreach ( array_keys( array_diff_key( $ids, (array) $e['seen'], (array) ( $e['pro']['seen'] ?? array() ) ) ) as $id ) {
 			$run        = AB_MCP_Sync_Run::get( (int) $id );
 			$e['took'] += is_array( $run ) ? (array) self::wrote( $run, true ) : array();
@@ -2495,6 +2520,8 @@ final class AB_MCP_Put_Live {
 			'ended'  => (int) $e['ended'] > 0 ? (int) $e['ended'] : (int) $e['begun'],
 			'moved'  => (int) $e['moved'],
 			'rounds' => count( (array) $e['rounds'] ),
+			// Its runs, whose open one goes on with the click only (AB_MCP_Transfer_View::chain_of()).
+			'runs'   => self::runs_of( $e ),
 			// What moves with each step, for the mark of the page.
 			'stand'  => 'put' . substr( (string) $e['id'], 0, 8 ) . ':' . $e['phase'] . ':' . count( (array) $e['rounds'] ) . ':' . $taken . ':' . $done . ':' . (int) $e['moved'] . ( $fetch ? ':' . AB_MCP_Sync_Pickup::footprint() : '' ),
 			'undo'   => self::undo_status( $e ),
