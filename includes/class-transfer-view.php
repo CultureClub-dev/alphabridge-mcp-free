@@ -997,8 +997,10 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * The end of an Undo (D), from its numbers (undo_said()): sentence 14
-	 * only where changed, later, gone, rest, unread and findings are 0 and
-	 * it was not held; else a sentence for each: 15 (changed and later), 23
+	 * only where changed, later, gone, rest, unread and findings are 0, it was
+	 * not held and it came to its end (undone: one whose first request ended
+	 * before it kept its plan has every number 0 as well, and nothing went
+	 * back; «Undo» goes on); else a sentence for each: 15 (changed and later), 23
 	 * (gone), 25 (rest), 26 (unread, findings, and the runs a held Undo did
 	 * not take back), and sentence 22 where another run of the site held it.
 	 *
@@ -1034,7 +1036,7 @@ final class AB_MCP_Transfer_View {
 			/* translators: %d: changes not undone in full. */
 			$said[] = sprintf( _n( '%d change could not be fully undone. More settings → Takeover shows which one and what to do.', '%d changes could not be fully undone. More settings → Takeover shows which ones and what to do.', $partly, 'alphabridge-mcp' ), $partly );
 		}
-		if ( array() === $said && ! $held && 0 === (int) $undo['pending'] ) {
+		if ( array() === $said && ! $held && 0 === (int) $undo['pending'] && (int) $undo['undone'] > 0 ) {
 			$said[] = __( 'Undone. Your live site is as it was before.', 'alphabridge-mcp' );
 		}
 		$html = '';

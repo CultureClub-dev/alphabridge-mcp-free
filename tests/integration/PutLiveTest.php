@@ -3696,6 +3696,29 @@ final class PutLiveTest extends TestCase {
 		self::assertStringNotContainsString( 'ab-it-inaktiv', (string) \AB_MCP_IT_Sites::option_row( $site, 'active_plugins' )['option_value'] );
 	}
 
+	/**
+	 * The end of a click, 4 (B4 after Codex). Prüft: the first request of
+	 * «Undo» ended hard (its time or memory) after it set the click undone
+	 * and before it kept its plan: the line says no end, neither sentence 14
+	 * nor its time, and offers «Undo»; clicked again, it takes the click
+	 * back and says sentence 14.
+	 * Sonst: red at 27f2f93d, «Undone. Your live site is as it was before.»
+	 * beside the button, with everything still live.
+	 */
+	public function testAnUndoWhoseFirstRequestEndedSaysNoEndAndGoesOn(): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::keep_click( array( 'phase' => 'undone', 'fetch' => false ) );
+		self::assertSame( array( 'neu1' ), self::published() );
+		$text = self::card();
+		self::assertStringEndsWith( '(1 change) · Undo', $text );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
 	/** The theme ab-it-inaktiv switched to on $site, in a process of the site. */
 	private static function switch_to_theme( string $site ): void {
 		\AB_MCP_IT_Process::calls(
