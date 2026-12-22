@@ -444,6 +444,12 @@ final class AB_MCP_Put_Live {
 				return self::unkept();
 			}
 		}
+		foreach ( $entries as $i => $one ) {
+			// A newer click that wrote nothing holds this Undo up with no run.
+			if ( $i < $at && (int) $e['user'] === (int) $one['user'] ) {
+				self::clear( $one );
+			}
+		}
 		// The Undo is kept before each run goes back (A2 after Codex).
 		$keep   = static function ( array $back ) use ( &$entries, $at ) {
 			$entries[ $at ]['undo']  = $back;
@@ -547,17 +553,49 @@ final class AB_MCP_Put_Live {
 			return false;
 		}
 		foreach ( self::runs_of( $e ) as $id ) {
-			$steps = AB_MCP_Sync_Run::steps( $id );
-			if ( ! is_array( $steps ) ) {
+			if ( ! self::unwritten( $id ) ) {
 				return false;
-			}
-			foreach ( $steps as $step ) {
-				if ( 'write' === ( $step['op'] ?? null ) && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
-					return false;
-				}
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Whether no write step of a run began; false where its steps do not
+	 * read. Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return bool
+	 */
+	private static function unwritten( $run_id ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		if ( ! is_array( $steps ) ) {
+			return false;
+		}
+		foreach ( $steps as $step ) {
+			if ( 'write' === ( $step['op'] ?? null ) && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Close the open run of the site where it is one of the click $e and
+	 * none of its write steps began (unwritten()): one a request that ended
+	 * left, or whose first step was refused. It wrote nothing, and while it
+	 * is open neither the click fetches anew nor an Undo takes anything back.
+	 * Never another run: one of another person, or begun by hand in its row,
+	 * is no run of a click. Not closed (its lock is held), it stays, and what
+	 * comes next stops at it as before.
+	 *
+	 * @param array $e The entry of a click of the person, which does not go on.
+	 * @return bool Whether one was closed.
+	 */
+	private static function clear( array $e ) {
+		$open = AB_MCP_Sync_Run::open_run();
+		$id   = is_array( $open ) ? (int) $open['run_id'] : 0;
+		return $id > 0 && in_array( $id, self::runs_of( $e ), true ) && self::unwritten( $id ) && ! is_wp_error( AB_MCP_Transfer::abort( $id ) );
 	}
 
 	/**
@@ -657,7 +695,8 @@ final class AB_MCP_Put_Live {
 	 * click of the person): its open chain, one piece; its chain at an end,
 	 * the fetching for the next round, then the round. A click that stopped
 	 * or rests goes on with a fresh fetching (H2): set and goal stay; an
-	 * open run of its chain goes to its end before (F3).
+	 * open run of its chain goes to its end before (F3), or is closed where
+	 * it wrote nothing and does not go on (clear()).
 	 *
 	 * @param array[]     $entries The entries.
 	 * @param int         $at      The entry of the click.
@@ -701,6 +740,10 @@ final class AB_MCP_Put_Live {
 			return self::chain_step( $entries, $at, true );
 		}
 		$e = self::took( $e );
+		if ( $fresh && self::clear( $e ) ) {
+			// Its round took nothing: it counts no more (A4), as one whose chain never began.
+			array_pop( $e['rounds'] );
+		}
 		if ( empty( $e['fetch'] ) ) {
 			if ( ! $fresh && is_array( $chain ) && ( '' !== (string) $chain['held'] || (int) $chain['closed'] > 0 ) ) {
 				// The chain stopped: so does the click (sentence 16).
@@ -938,6 +981,7 @@ final class AB_MCP_Put_Live {
 			return self::chain_step( $entries, $at, true );
 		}
 		$e = $entries[ $at ];
+		self::clear( $e );
 		if ( ! self::pro_turn( $e ) ) {
 			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
 			return self::end( $entries, $at );

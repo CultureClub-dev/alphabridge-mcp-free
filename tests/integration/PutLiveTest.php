@@ -5105,4 +5105,86 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Go on with the takeover', self::text( $html ) );
 		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
 	}
+
+	/** @return array<string,array{0:bool,1:bool}> Whether the number of the run stands in its piece, and whether «Undo» is clicked (else «Put this state live»). */
+	public static function empty_runs(): array {
+		return array(
+			'its first step refused, then the click'               => array( true, false ),
+			'its first step refused, then Undo'                    => array( true, true ),
+			'a request that ended, ten minutes later, the click'   => array( false, false ),
+			'a request that ended, ten minutes later, then «Undo»' => array( false, true ),
+		);
+	}
+
+	/**
+	 * An open run of a click that wrote nothing, after a click that went
+	 * live. Prüft: «Put this state live» goes on to its end, or «Undo» takes
+	 * the click before back; either closes that run, which wrote nothing.
+	 * Sonst: red at ea26bd85, both stop at that run: «Stopped after 0 of 1
+	 * changes.» again, and «Undo is on hold: another takeover is still open».
+	 */
+	#[DataProvider( 'empty_runs' )]
+	public function testAnEmptyOpenRunOfTheClickHoldsNothingUp( bool $kept, bool $undo ): void {
+		list( , $here ) = self::a_click_before();
+		$run            = self::stopped_with_an_open_run( self::asked() );
+		if ( ! $kept ) {
+			$chains                          = self::chains();
+			$chains[0]['held']               = '';
+			$chains[0]['goes'][0]['run']     = 0;
+			$chains[0]['goes'][0]['begins'] = (int) AB_MCP_Sync_Run::get( $run )['created'];
+			update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+			self::keep_click( array( 'stop' => false, 'held' => '' ) );
+			self::tab_closed();
+		}
+		if ( $undo ) {
+			self::undo_by_itself();
+			self::assertSame( array(), self::published() );
+			self::assertSame( 'Gleich.', get_post( $here )->post_content );
+			$text = self::card();
+			self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+			self::assertStringNotContainsString( 'on hold', $text );
+		} else {
+			self::assertSame( '', self::put() );
+			self::put_live( '', null, false );
+			self::assertSame( 'done', self::click_now()['phase'], (string) self::click_now()['held'] );
+			self::assertSame( 'Kopie.', get_post( $here )->post_content );
+		}
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+	}
+
+	/**
+	 * The other side of it. Prüft: a run the same person began by hand in the
+	 * row of the piece stays open, and «Undo» waits for it (sentence 22).
+	 * Sonst: a click closes what is not its own.
+	 */
+	public function testARunBegunByHandIsNeverClosedByTheClick(): void {
+		self::a_click_before();
+		$click = self::asked();
+		self::chains_refused( static fn(): bool => true, static fn() => self::put( 'go', (string) $click['print'] ) );
+		$in    = AB_MCP_Transfer::view()['entrance'];
+		$row   = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'extra' ) ];
+		$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $row['n'], (string) $row['form'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		self::sent_undo();
+		self::assertStringContainsString( 'Undo is on hold: another takeover is still open on this site.', self::card() );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( (int) $begun['run_id'] )['state'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
+	/**
+	 * And a run of the click that wrote. Prüft: a click that stopped with it
+	 * open does not close it when it is clicked again, and offers its own
+	 * «Undo», which does.
+	 * Sonst: the click goes on over what is half written.
+	 */
+	public function testAnOpenRunOfTheClickThatWroteIsNotClosedByIt(): void {
+		self::new_pages( 1 );
+		$run = self::stopped_with_an_open_run( self::asked() );
+		self::keep_step( $run, 2, 'done' );
+		self::assertSame( '', self::put() );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertStringContainsString( 'Stopped after 1 of 1 changes. A takeover is still open on this site: finish or abort it', self::card() );
+		self::undo_by_itself();
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+	}
 }
