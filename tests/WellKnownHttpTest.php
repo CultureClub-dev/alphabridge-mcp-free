@@ -230,9 +230,8 @@ final class WellKnownHttpTest extends TestCase {
 		$header = ab_test_wk_challenge( self::SUB, null )['headers']['www-authenticate'] ?? '';
 		self::assertSame( 1, preg_match( '/resource_metadata="([^"]+)"/', $header, $m ), $header );
 
-		// Its headers are those of WordPress' REST API (for a visitor no
-		// Cache-Control: no-store, CORS as WordPress sends it); the emulated
-		// REST server sends none.
+		// Its headers: Cache-Control: no-store of the route
+		// (WellKnownRouteTest), CORS as WordPress' REST API sends it.
 		$answer = $this->dispatched( $m[1], self::SUB );
 
 		self::assertSame( 200, $answer['status'], $answer['raw'] );
