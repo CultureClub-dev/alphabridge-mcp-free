@@ -408,10 +408,9 @@ final class AB_MCP_Transfer_All {
 			}
 			$chains = array_merge( array( $chain ), self::kept( $chains ) );
 			$at     = 0;
-			// The entry stands before the first piece begins ((ii)).
-			if ( ! self::save( $chains ) ) {
-				return self::unkept();
-			}
+			// The entry stands before the first piece begins ((ii)); not kept,
+			// that piece does not begin (one()).
+			self::save( $chains );
 		}
 		$chain = self::settle( $chains[ $at ], true );
 		if ( ! hash_equals( self::print_of( $chain ), $state ) ) {
