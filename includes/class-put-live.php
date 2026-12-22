@@ -389,8 +389,9 @@ final class AB_MCP_Put_Live {
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
 	 * in the click (undo) after each; its end (undone, the time) once it
 	 * took every run back and a plan after its last way back has no run
-	 * left (anew, «bau-undo-ende») and found none that does not read (unread:
-	 * the next click plans it again). The line of the card says where it stands; a
+	 * left (anew, «bau-undo-ende») and found none that does not read (unread)
+	 * and none whose way back left something to take back (again): the next
+	 * click plans these again. The line of the card says where it stands; a
 	 * step for another click or state says so (stale()), and one this site
 	 * did not keep (unkept()) takes nothing back.
 	 *
@@ -438,8 +439,9 @@ final class AB_MCP_Put_Live {
 		// Its end only where its plan was made after the end of its last way
 		// back and has no run left (anew; the steering 20.12.2026), also none
 		// that did not read: unread of the plan, never the one of undo_said(),
-		// which counts a run that went back and whose result does not read now.
-		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] && empty( $step[0]['anew'] ) && 0 === (int) ( $step[0]['unread'] ?? 0 ) ) {
+		// which counts a run that went back and whose result does not read now;
+		// and none a click may plan again (again; AB_MCP_Transfer_All::undo_plan()).
+		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] && empty( $step[0]['anew'] ) && 0 === (int) ( $step[0]['unread'] ?? 0 ) + (int) ( $step[0]['again'] ?? 0 ) ) {
 			$entries[ $at ]['undone'] = time();
 		}
 		self::save( $entries );

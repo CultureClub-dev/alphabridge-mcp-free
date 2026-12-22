@@ -1887,7 +1887,9 @@ final class AB_MCP_Transfer {
 	 * Why a step of a run was not taken back (result_of()), by its seq, as
 	 * the last step of its ways back for it says: changed, a person changed
 	 * it since (stays of its result: AB_MCP_Sync_Revert::admit()); failed for
-	 * anything else. Nothing for a step no way back had one for.
+	 * anything else. Nothing for a step no way back had one for, nor for one
+	 * a later way back may still take back (planned in one closed as checked,
+	 * or marked again): what the next plan says of it counts (later).
 	 *
 	 * @param array   $run     The run.
 	 * @param array[] $reverts The steps of its ways back, the oldest first.
@@ -1896,8 +1898,16 @@ final class AB_MCP_Transfer {
 	private static function stays( array $run, array $reverts ) {
 		$why = array();
 		foreach ( $reverts as $step ) {
-			if ( 'revert' === ( $step['op'] ?? null ) && isset( $step['parts']['forward_seq'] ) && (int) ( $step['parts']['forward_run'] ?? $run['run_id'] ) === (int) $run['run_id'] ) {
-				$why[ (int) $step['parts']['forward_seq'] ] = 'changed' === ( $step['result']['stays'] ?? null ) ? 'changed' : 'failed';
+			if ( 'revert' !== ( $step['op'] ?? null ) || ! isset( $step['parts']['forward_seq'] ) || (int) ( $step['parts']['forward_run'] ?? $run['run_id'] ) !== (int) $run['run_id'] ) {
+				continue;
+			}
+			$seq = (int) $step['parts']['forward_seq'];
+			if ( 'changed' === ( $step['result']['stays'] ?? null ) ) {
+				$why[ $seq ] = 'changed';
+			} elseif ( 'planned' === ( $step['state'] ?? null ) || true === ( $step['result']['again'] ?? null ) ) {
+				unset( $why[ $seq ] );
+			} else {
+				$why[ $seq ] = 'failed';
 			}
 		}
 		return $why;
