@@ -130,9 +130,11 @@ final class AB_MCP_Put_Live {
 	 * of the unit, also the one that switched it. The Undo leaves these steps
 	 * out, so the unit stays as it is, and its line counts it (sentence 15).
 	 * An empty array for none; it only reads, and is asked at each plan of the
-	 * Undo. Any other answer (it throws, a WP_Error, a single value, a key that
+	 * Undo and again before a way back an earlier request left open goes on.
+	 * Any other answer (it throws, a WP_Error, a single value, a key that
 	 * is no seq, a value that is no boolean) is none: the run stays as it is
-	 * and counts as not read (sentence 26).
+	 * and counts as not read (sentence 26), and a way back left open does not
+	 * go on.
 	 */
 	const SEAM = array( 'names', 'listed', 'step', 'runs', 'accept_back' );
 

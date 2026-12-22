@@ -4237,4 +4237,132 @@ final class PutLiveTest extends TestCase {
 			\AB_MCP_IT_Code::clear();
 		}
 	}
+
+	/* ------------------------- the Undo to its end: work by hand while a way back is open */
+
+	/**
+	 * click_with_units() with its run holding $count units of one step each
+	 * (e01 …, steps 101 …), each a file of the live site as the click wrote
+	 * it. A way back goes from the last to the first, so past the calls of
+	 * one request the first ones are left.
+	 *
+	 * @return array{0:array,1:int}
+	 */
+	private static function click_with_many_units( string $class, int $count ): array {
+		list( $click, $run ) = self::click_with_units( $class );
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d', $run ) ); // phpcs:ignore WordPress.DB
+		$plan  = AB_MCP_Sync_Run::get( $run )['plan'];
+		$one   = $plan['code']['units'][2];
+		$dir   = dirname( PutLiveTestUnitWayBack::$files[93] );
+		foreach ( array_unique( PutLiveTestUnitWayBack::$files ) as $file ) {
+			unlink( $file );
+		}
+		$plan['code']['units']         = array();
+		PutLiveTestUnitWayBack::$files = array();
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$name                                      = sprintf( 'e%02d', $i );
+			$plan['code']['units'][]                   = array( 'seq' => 100 + $i, 'ref' => $name ) + $one;
+			PutLiveTestUnitWayBack::$files[ 100 + $i ] = $dir . '/ab-it-einheit-' . $name . '.txt';
+			self::assertNotFalse( file_put_contents( PutLiveTestUnitWayBack::$files[ 100 + $i ], PutLiveTestUnitWayBack::WROTE ) );
+			self::code_step( $run, 100 + $i, 'done' );
+		}
+		self::keep_plan( $run, $plan );
+		return array( $click, $run );
+	}
+
+	/** How many units hold what they held before the click. */
+	private static function units_back(): int {
+		return count( array_filter( PutLiveTestUnitWayBack::$files, static fn( string $file ): bool => PutLiveTestUnitWayBack::BEFORE === file_get_contents( $file ) ) );
+	}
+
+	/**
+	 * Work by hand while a way back is open. Prüft, with 22 units in the one
+	 * run of the click: the first request of «Undo» ends with two of them
+	 * left; a person changes one of these on the live site; the next step
+	 * leaves it as it is, takes the other back with the same way back, and
+	 * the line says «Undone, except for 1 change». Where the entrance gives no
+	 * answer then, nothing more goes back, neither of the two, and the line
+	 * keeps «Undo»; with an answer again it goes on. What was left can still
+	 * be taken back: no step counts as taken back that was not.
+	 * Sonst: red at 0dabf6ed, the version before the click goes over the work
+	 * by hand.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testWorkByHandWhileAWayBackIsOpenStays( bool $unread ): void {
+		list( $click, $run ) = self::click_with_many_units( PutLiveTestEntranceSince::class, 22 );
+		$print               = (string) $click['print'];
+		AB_MCP_Put_Live::undo( $print, true );
+		self::assertSame( 20, self::units_back(), 'Two are left.' );
+		file_put_contents( PutLiveTestUnitWayBack::$files[101], 'by hand' );
+		if ( $unread ) {
+			PutLiveTestEntranceSince::$answer = static fn() => null;
+			AB_MCP_Put_Live::undo( $print, true );
+			self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::WROTE ), array( file_get_contents( PutLiveTestUnitWayBack::$files[101] ), file_get_contents( PutLiveTestUnitWayBack::$files[102] ) ), 'Not known what changed: nothing more goes back.' );
+			$text = self::card();
+			self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+			self::assertStringContainsString( '· Undo', $text );
+			PutLiveTestEntranceSince::$answer = null;
+		}
+		self::undo_all( $print );
+		self::assertSame( 'by hand', file_get_contents( PutLiveTestUnitWayBack::$files[101] ) );
+		self::assertSame( 21, self::units_back(), 'Every other one went back.' );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ), 'The same way back.' );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
+		self::assertStringNotContainsString( 'as it was before', $text );
+		$plan = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run ) ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::assertSame( array( 101 ), array_column( $plan['items'], 'forward_seq' ), 'It alone counts not as taken back.' );
+		$way = (int) self::click_now()['undo']['runs'][0]['way'];
+		self::assertSame( 1, substr_count( \AB_MCP_Sync_Engine::closed_note( AB_MCP_Sync_Run::get( $way ) ), ' of the way back stayed as it is (skipped).' ), 'The way back names it.' );
+	}
+
+	/**
+	 * Work by hand between the plan of the Undo and its way back. Prüft: a
+	 * request ended after the Undo was planned and before the way back of its
+	 * run was made; a person changes a unit since: the next step plans anew
+	 * and leaves it as it is, the other goes back. The same where the way back
+	 * was made and does not stand in the Undo yet.
+	 * Sonst: red at 0dabf6ed, the kept plan goes over the work by hand.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testWorkByHandAfterTheUndoWasPlannedStays( bool $made ): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		$plan = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run ) ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::keep_click(
+			array(
+				'phase' => 'undone',
+				'moved' => time(),
+				'undo'  => array(
+					'print'   => (string) $click['print'],
+					'begun'   => time(),
+					'moved'   => time(),
+					'held'    => '',
+					'code'    => '',
+					'runs'    => array( array( 'run' => $run, 'state' => (string) $plan['state'], 'way' => 0, 'is' => '', 'begins' => time() ) ),
+					'gone'    => 0,
+					'unread'  => 0,
+					'already' => 0,
+					'later'   => array(),
+					'left'    => 0,
+					'anew'    => false,
+				),
+			)
+		);
+		if ( $made ) {
+			self::assertIsInt( AB_MCP_Transfer::begin_run_back( $run, (string) $plan['state'], true ) );
+		}
+		self::assertTrue( AB_MCP_Transfer_All::undo_said( self::click_now()['undo'] )['open'] );
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
+	}
 }

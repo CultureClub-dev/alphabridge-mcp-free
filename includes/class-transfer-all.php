@@ -1302,9 +1302,11 @@ final class AB_MCP_Transfer_All {
 	 * the runs of the Undo; where $keep does not keep that, the step ends
 	 * there) and its chains end (no piece of them goes on);
 	 * then an open run: one of the click is aborted (AB_MCP_Transfer::
-	 * abort()), the way back of a run of the Undo goes on, any other holds
+	 * abort()), the way back of a run of the Undo goes on without what a
+	 * person changed since it was planned (leave_out()), any other holds
 	 * the Undo (code ab_mcp_sync_run_open, sentence 22) and nothing is taken
-	 * back; then, at its first step and after it rested or was held, the
+	 * back; then, in each step that finds no way back open (a request that
+	 * ended may have kept a plan, and a person changed something since), the
 	 * Undo reads its runs anew (backs()): those taken back stay as they
 	 * went, each other with the state of its plan; then one run a step
 	 * (back_one(), the function of «Take all back»). The runs of the
@@ -1384,7 +1386,7 @@ final class AB_MCP_Transfer_All {
 			$id   = (int) $open['run_id'];
 			$ways = array();
 			foreach ( $back['runs'] as $one ) {
-				$ways[ (int) ( $one['way'] ?? 0 ) ] = '' === (string) $one['is'];
+				$ways[ (int) ( $one['way'] ?? 0 ) ] = '' === (string) $one['is'] ? (int) $one['run'] : 0;
 			}
 			if ( in_array( $id, $ids, true ) ) {
 				// An open run of the click is aborted; what its steps wrote goes back with it.
@@ -1393,18 +1395,40 @@ final class AB_MCP_Transfer_All {
 					return array( self::undo_held( $back, $aborted->get_error_code(), count( $ids ) ), $aborted );
 				}
 			} elseif ( ! empty( $ways[ $id ] ) ) {
-				// The way back of a run of the Undo goes on; afterwards it reads anew.
-				$back['anew'] = ! empty( $back['anew'] ) || ! self::back_open( $back );
+				// The way back of a run of the Undo goes on; afterwards it reads
+				// anew (undo_one()). Where what a person changed since is not
+				// known or not left out, nothing goes on.
+				$left = self::leave_out( $ways[ $id ], $id, $changed );
+				if ( is_wp_error( $left ) ) {
+					return array( self::undo_held( $back, $left->get_error_code(), count( $ids ) ), null );
+				}
 				return self::undo_one( $back, $keep, $ids, (string) $seed, $accept, $changed );
 			} else {
 				// Another run is open: nothing is taken back (sentence 22).
 				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
 			}
 		}
-		if ( ! empty( $back['anew'] ) || ! self::back_open( $back ) ) {
-			$back = self::undo_plan( $back, $ids, (string) $seed, $accept, $keep, $changed );
-		}
+		$back = self::undo_plan( $back, $ids, (string) $seed, $accept, $keep, $changed );
 		return self::back_open( $back ) ? self::undo_one( $back, $keep, $ids, (string) $seed, $accept, $changed ) : array( $back, null );
+	}
+
+	/**
+	 * The open way back $way of $run without the steps whose unit a person
+	 * changed on the live site since it was planned ($changed, asked again):
+	 * each one not taken back yet is left out of it
+	 * (AB_MCP_Sync_Revert::leave_out()).
+	 *
+	 * @param int           $run     The run of the click.
+	 * @param int           $way     Its way back, open.
+	 * @param callable|null $changed As put_back().
+	 * @return true|WP_Error An error where $changed does not say or a step is not left out: the way back does not go on.
+	 */
+	private static function leave_out( $run, $way, $changed ) {
+		$since = null === $changed ? array() : $changed( (int) $run );
+		if ( null === $since ) {
+			return new WP_Error( 'ab_mcp_sync_revert_unread', '' );
+		}
+		return array() === $since ? true : AB_MCP_Sync_Revert::leave_out( (int) $way, $since );
 	}
 
 	/**

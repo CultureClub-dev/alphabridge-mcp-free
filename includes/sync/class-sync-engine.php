@@ -4533,7 +4533,8 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * What the close of a way back says: reverted, or with findings, naming
 	 * the steps of the way back that stayed as they are (unclear: the
-	 * interruption, a part changed since, an object that deviated; failed),
+	 * interruption, a part changed since, an object that deviated; failed;
+	 * skipped as a person changed it, AB_MCP_Sync_Revert::leave_out()),
 	 * those it closed without the writer of their kind, open (skipped and
 	 * marked unwritten by revert_boundary()), the rests and the steps the way
 	 * back left out (left_out_note(), with the way on); where it names only
@@ -4561,7 +4562,7 @@ final class AB_MCP_Sync_Engine {
 			if ( 'revert' !== $step['op'] ) {
 				continue;
 			}
-			if ( in_array( $step['state'], array( 'unclear', 'failed' ), true ) ) {
+			if ( in_array( $step['state'], array( 'unclear', 'failed' ), true ) || isset( $step['result']['stays'] ) ) {
 				/* translators: 1: step number, 2: its state, as the tools name it (unclear, failed). */
 				$stayed[] = sprintf( __( 'Step %1$d of the way back stayed as it is (%2$s).', 'alphabridge-mcp' ), (int) $step['seq'], (string) $step['state'] );
 			}
