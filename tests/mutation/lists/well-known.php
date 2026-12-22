@@ -4,9 +4,9 @@
  * one entry per clause of the decision (AB_MCP_OAuth::well_known_answer()),
  * of its executor (respond_well_known()) and the preview protection's clause,
  * of the relay's target and look at the disk (well_known_from_other_site(),
- * wordpress_on_disk()), of the routes of a site in a subfolder
- * (register_routes(), home_in_subfolder()) and of the address their 401
- * names (resource_metadata_url()), of the fetch and its answer, of
+ * wordpress_on_disk()), of the two routes of the documents
+ * (register_routes()) and of the address the 401 names
+ * (resource_metadata_url(), home_in_subfolder()), of the fetch and its answer, of
  * the cache, of the
  * lock (well_known_lock(), well_known_unlock()) and of the conditions of the
  * relay (relayable_server_metadata(), relayable_resource_metadata(),
@@ -492,8 +492,8 @@ return array(
 		'id'      => 'well-known/k1-enabled',
 		'clause'  => 'register_routes(): with OAuth sign-in off, no route of the documents either',
 		'file'    => $o,
-		'search'  => "\t\tif ( ! self::enabled() ) {\n\t\t\treturn;\n\t\t}\n\t\tif ( self::home_in_subfolder() ) {",
-		'replace' => "\t\tif ( self::home_in_subfolder() ) {",
+		'search'  => "\t\tif ( ! self::enabled() ) {\n\t\t\treturn;\n\t\t}\n\t\tregister_rest_route(",
+		'replace' => "\t\tregister_rest_route(",
 		'run'     => $route( 'testWithSignInOffASiteInASubfolderGetsNoRoute' ),
 		'expect'  => '/testWithSignInOffASiteInASubfolderGetsNoRoute/',
 	),
@@ -503,8 +503,8 @@ return array(
 		'file'    => $o,
 		'search'  => "return '' !== \$path && '/' !== \$path;",
 		'replace' => "return '/' !== \$path;",
-		'run'     => $route( 'testASiteAtTheRootGetsNoNewRoute' ),
-		'expect'  => '/testASiteAtTheRootGetsNoNewRoute.*root, core in \/wp/s',
+		'run'     => $route( 'testThe401NamesTheAddressOfItsSite' ),
+		'expect'  => '/testThe401NamesTheAddressOfItsSite with data set "root".*with data set "root, core in \/wp"/s',
 	),
 	array(
 		'id'      => 'well-known/k1-root-slash',
@@ -512,8 +512,8 @@ return array(
 		'file'    => $o,
 		'search'  => "return '' !== \$path && '/' !== \$path;",
 		'replace' => "return '' !== \$path;",
-		'run'     => $route( 'testASiteAtTheRootGetsNoNewRoute' ),
-		'expect'  => '/testASiteAtTheRootGetsNoNewRoute.*home with a \//s',
+		'run'     => $route( 'testThe401NamesTheAddressOfItsSite' ),
+		'expect'  => '/testThe401NamesTheAddressOfItsSite with data set "root, home with a \/"/',
 	),
 	array(
 		'id'      => 'well-known/rmu-root',

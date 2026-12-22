@@ -5,8 +5,8 @@
  *
  * - One decision: AB_MCP_OAuth::well_known_answer() is the only code under
  *   includes/ that matches a request against the two well-known names, the
- *   only place where the own documents become an answer (besides the two
- *   routes of a site in a subfolder, whose callbacks they are), and what the
+ *   only place where the own documents become an answer (besides the
+ *   callbacks of the two routes that serve them once more), and what the
  *   plugin's handler (serve_well_known()) and the preview protection's
  *   clause well_known carry out, through the one executor
  *   respond_well_known(). The older routing question well_known_document()
@@ -115,28 +115,30 @@ final class WellKnownGuardTest extends TestCase {
 		self::assertTrue( $line >= $answer[0] && $line <= $answer[1], 'Inside well_known_answer(): ' . $found[0] );
 	}
 
-	public function testTheDocumentMethodsAreCalledInWellKnownAnswerAndNamedAsRouteCallbacks(): void {
+	public function testTheDocumentMethodsAreCalledInWellKnownAnswerAndInTheCallbacksOfTheirRoutes(): void {
 		$file   = dirname( __DIR__ ) . '/' . self::OAUTH;
 		$answer = self::lines( AB_MCP_OAuth::class, 'well_known_answer' );
 		foreach ( array( 'metadata', 'resource_metadata' ) as $method ) {
 			$calls = array_filter( self::calls( $file, $method ), static fn( array $c ): bool => 'self::' === $c['on'] );
 			self::assertNotEmpty( $calls, $method );
-			foreach ( $calls as $call ) {
+			$callback = self::lines( AB_MCP_OAuth::class, 'rest_' . $method );
+			$around   = array_filter( $calls, static fn( array $c ): bool => $c['line'] >= $callback[0] && $c['line'] <= $callback[1] );
+			self::assertCount( 1, $around, "One call of self::$method() in rest_$method()." );
+			foreach ( array_diff_key( $calls, $around ) as $call ) {
 				self::assertTrue( $call['line'] >= $answer[0] && $call['line'] <= $answer[1], "self::$method() outside well_known_answer(), line {$call['line']}." );
 			}
 		}
-		// The other place: the two routes of a site in a subfolder, with the
-		// document functions themselves as callbacks, each named once, in
-		// register_routes() (the callables registered: WellKnownRouteTest).
+		// The other place: the callbacks of the two routes, each named once,
+		// in register_routes() (the callables registered: WellKnownRouteTest).
 		$routes = self::lines( AB_MCP_OAuth::class, 'register_routes' );
 		$named  = array();
 		foreach ( token_get_all( (string) file_get_contents( $file ) ) as $t ) {
-			if ( is_array( $t ) && T_CONSTANT_ENCAPSED_STRING === $t[0] && in_array( trim( $t[1], '\'"' ), array( 'metadata', 'resource_metadata' ), true ) ) {
+			if ( is_array( $t ) && T_CONSTANT_ENCAPSED_STRING === $t[0] && in_array( trim( $t[1], '\'"' ), array( 'metadata', 'resource_metadata', 'rest_metadata', 'rest_resource_metadata' ), true ) ) {
 				$named[] = trim( $t[1], '\'"' );
 				self::assertTrue( $t[2] >= $routes[0] && $t[2] <= $routes[1], "{$t[1]} outside register_routes(), line {$t[2]}." );
 			}
 		}
-		self::assertSame( array( 'metadata', 'resource_metadata' ), $named, 'Each named once, as the callback of its route.' );
+		self::assertSame( array( 'rest_metadata', 'rest_resource_metadata' ), $named, 'Each named once, as the callback of its route.' );
 		$send = self::calls( $file, 'send_json' );
 		$exec = self::lines( AB_MCP_OAuth::class, 'respond_well_known' );
 		self::assertCount( 1, array_filter( $send, static fn( array $c ): bool => 'self::' === $c['on'] ), 'One call of send_json().' );

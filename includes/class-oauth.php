@@ -254,11 +254,13 @@ class AB_MCP_OAuth {
 	const WELL_KNOWN_CACHE_TTL    = 300;
 
 	/**
-	 * The REST routes (in self::ns()) under which a site in a subfolder of its
-	 * host serves its own two well-known documents, by well-known name
-	 * (register_routes()). The site at the root fetches them there to relay
-	 * them (well_known_from_other_site()), so the subfolder needs no
-	 * /.well-known/ of its own that its web server lets through.
+	 * The REST routes (in self::ns()) under which every site serves its own
+	 * two well-known documents a second time, by well-known name
+	 * (register_routes()). For two cases: a site in a subfolder of its host,
+	 * where the site at the root fetches them to relay them
+	 * (well_known_from_other_site()), so the subfolder needs no /.well-known/
+	 * of its own; and a site whose web server answers /.well-known/ itself,
+	 * so that WordPress never sees the request.
 	 */
 	const WELL_KNOWN_ROUTES = array(
 		'oauth-authorization-server' => '/oauth/authorization-server',
@@ -382,7 +384,9 @@ class AB_MCP_OAuth {
 	 * whatever its web server does with /.well-known/ in the subfolder.
 	 * Otherwise, the URL is the issuer followed by
 	 * /.well-known/oauth-protected-resource and the path component of the
-	 * resource URL. Its query is omitted.
+	 * resource URL. Its query is omitted. Such a site serves the route too,
+	 * for a web server that answers /.well-known/ itself, but the 401 does
+	 * not name it: a client has to know the address.
 	 *
 	 * @return string
 	 */
@@ -2175,34 +2179,33 @@ class AB_MCP_OAuth {
 	/**
 	 * REST endpoints for registration, token exchange and revocation, public
 	 * by OAuth specification (the "client" is not a WordPress user); abuse is
-	 * limited per IP, and none grants anything without a consented code. A
-	 * site in a subfolder of its host also serves its two well-known
-	 * documents here (WELL_KNOWN_ROUTES), for the site at the root to relay.
+	 * limited per IP, and none grants anything without a consented code.
+	 * And the two well-known documents once more (WELL_KNOWN_ROUTES): for the
+	 * site at the root to relay those of a site in a subfolder, and for a
+	 * site whose web server answers /.well-known/ itself.
 	 */
 	public static function register_routes() {
 		if ( ! self::enabled() ) {
 			return;
 		}
-		if ( self::home_in_subfolder() ) {
-			register_rest_route(
-				self::ns(),
-				self::WELL_KNOWN_ROUTES['oauth-authorization-server'],
-				array(
-					'methods'             => 'GET',
-					'callback'            => array( __CLASS__, 'metadata' ),
-					'permission_callback' => '__return_true', // Public by RFC 8414: this site's own document, nothing else.
-				)
-			);
-			register_rest_route(
-				self::ns(),
-				self::WELL_KNOWN_ROUTES['oauth-protected-resource'],
-				array(
-					'methods'             => 'GET',
-					'callback'            => array( __CLASS__, 'resource_metadata' ),
-					'permission_callback' => '__return_true', // Public by RFC 9728: this site's own document, nothing else.
-				)
-			);
-		}
+		register_rest_route(
+			self::ns(),
+			self::WELL_KNOWN_ROUTES['oauth-authorization-server'],
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_metadata' ),
+				'permission_callback' => '__return_true', // Public by RFC 8414: this site's own document, nothing else.
+			)
+		);
+		register_rest_route(
+			self::ns(),
+			self::WELL_KNOWN_ROUTES['oauth-protected-resource'],
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_resource_metadata' ),
+				'permission_callback' => '__return_true', // Public by RFC 9728: this site's own document, nothing else.
+			)
+		);
 		register_rest_route(
 			self::ns(),
 			'/oauth/register',
@@ -2230,6 +2233,24 @@ class AB_MCP_OAuth {
 				'permission_callback' => '__return_true', // Public by RFC 7009: the presented token IS the credential.
 			)
 		);
+	}
+
+	/**
+	 * GET /oauth/authorization-server: metadata().
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function rest_metadata() {
+		return self::rest_json( self::metadata(), 200 );
+	}
+
+	/**
+	 * GET /oauth/protected-resource: resource_metadata().
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function rest_resource_metadata() {
+		return self::rest_json( self::resource_metadata(), 200 );
 	}
 
 	/**

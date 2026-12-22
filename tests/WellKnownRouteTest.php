@@ -1,13 +1,14 @@
 <?php
 /**
- * The two REST routes under which a site in a subfolder of its host serves
- * its own well-known documents (AB_MCP_OAuth::register_routes(),
- * WELL_KNOWN_ROUTES): the site at the root fetches them there to relay them,
- * so the subfolder needs no /.well-known/ of its own. A site at the root
- * gets no new route. Dispatched through the emulated REST server
- * (ab_test_rest_dispatch()), as WordPress serves a route. The 401 of a site
- * in a subfolder with pretty permalinks names the route of its resource
- * metadata (AB_MCP_OAuth::resource_metadata_url()).
+ * The two REST routes under which every site serves its own well-known
+ * documents a second time (AB_MCP_OAuth::register_routes(),
+ * WELL_KNOWN_ROUTES): for a site in a subfolder of its host, whose documents
+ * the site at the root fetches there to relay them, and for a site whose web
+ * server answers /.well-known/ itself. Dispatched through the emulated REST
+ * server (ab_test_rest_dispatch()), as WordPress serves a route. The 401 of a
+ * site in a subfolder with pretty permalinks names the route of its resource
+ * metadata (AB_MCP_OAuth::resource_metadata_url()); every other 401 names the
+ * address under /.well-known/.
  *
  * @package AlphaBridge_MCP
  */
@@ -31,6 +32,9 @@ final class WellKnownRouteTest extends TestCase {
 
 	private const SUB = 'https://example.test/staging/123';
 
+	/** What both routes send beside the document (Allow: WordPress' own). */
+	private const HEADERS = array( 'Cache-Control' => 'no-store', 'Pragma' => 'no-cache', 'Allow' => 'GET' );
+
 	protected function setUp(): void {
 		ab_test_reset();
 	}
@@ -48,20 +52,23 @@ final class WellKnownRouteTest extends TestCase {
 		return array(
 			'root'                   => array( 'https://example.test', null, 'https://example.test/wp-json/' ),
 			'root, plain permalinks' => array( 'https://example.test', null, 'https://example.test/?rest_route=/' ),
+			'root, REST prefix api'  => array( 'https://example.test', null, 'https://example.test/api/' ),
 			'root, core in /wp'      => array( 'https://example.test', 'https://example.test/wp', 'https://example.test/wp-json/' ),
 			'root, home with a /'    => array( 'https://example.test/', null, 'https://example.test/wp-json/' ),
 		);
 	}
 
 	/**
-	 * Prüft: a site at the root (pretty or plain permalinks, its core in /wp,
-	 * a home with a slash at the end) registers the three OAuth routes it
-	 * had, and no route of the well-known documents. Sonst: a site at the
-	 * root, the common case, would after the update offer two new public
-	 * routes and could sign clients in differently than before.
+	 * Prüft: a site at the root (pretty or plain permalinks, another REST
+	 * prefix, its core in /wp, a home with a slash at the end) serves under
+	 * each of the two routes, for a GET of anyone, exactly the document it
+	 * serves under /.well-known/, not to be stored, and fetches nothing for
+	 * it; the three OAuth routes it had stay beside them. Sonst: where the
+	 * web server answers /.well-known/ itself, a client that knows the routes
+	 * would find no sign-in, another site's, or a copy a cache kept.
 	 */
 	#[DataProvider( 'roots' )]
-	public function testASiteAtTheRootGetsNoNewRoute( string $home, ?string $site, string $rest ): void {
+	public function testASiteAtTheRootServesItsTwoDocumentsUnderTheRoutes( string $home, ?string $site, string $rest ): void {
 		$GLOBALS['ab_test_home']      = $home;
 		$GLOBALS['ab_test_rest_base'] = $rest;
 		if ( null !== $site ) {
@@ -70,7 +77,23 @@ final class WellKnownRouteTest extends TestCase {
 
 		AB_MCP_OAuth::register_routes();
 
-		self::assertSame( array( '/oauth/register', '/oauth/token', '/oauth/revoke' ), array_column( $GLOBALS['ab_test_routes'], 'route' ) );
+		self::assertSame( array( '/oauth/authorization-server', '/oauth/protected-resource', '/oauth/register', '/oauth/token', '/oauth/revoke' ), array_column( $GLOBALS['ab_test_routes'], 'route' ) );
+		self::assertSame( array( 'oauth-authorization-server', 'oauth-protected-resource' ), array_keys( AB_MCP_OAuth::WELL_KNOWN_ROUTES ) );
+		foreach ( AB_MCP_OAuth::WELL_KNOWN_ROUTES as $name => $route ) {
+			$request = new WP_REST_Request();
+			$request->set_method( 'GET' );
+			$request->set_route( '/alphabridge/v1' . $route );
+			$response  = ab_test_rest_dispatch( $request );
+			$wellknown = AB_MCP_OAuth::well_known_answer( '/.well-known/' . $name );
+
+			self::assertSame( 200, $response->get_status(), $route );
+			self::assertSame( 'document', $wellknown['kind'] );
+			self::assertSame( wp_json_encode( $wellknown['document'] ), wp_json_encode( $response->get_data() ), 'Byte for byte the document of /.well-known/' . $name );
+			self::assertSame( self::HEADERS, $response->get_headers(), $route );
+		}
+		self::assertSame( 'https://example.test', AB_MCP_OAuth::metadata()['issuer'] );
+		self::assertSame( $rest . 'alphabridge/v1/mcp', AB_MCP_OAuth::resource_metadata()['resource'] );
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing fetched.' );
 	}
 
 	/**
@@ -88,8 +111,8 @@ final class WellKnownRouteTest extends TestCase {
 	/**
 	 * Prüft: a site in a subfolder serves under each of the two routes, for a
 	 * GET of anyone, exactly its own document (its issuer, its resource),
-	 * from the document function itself, without fetching anything, and the
-	 * preview protection lets both routes through. Sonst: the site at the
+	 * not to be stored, without fetching anything, and the preview
+	 * protection lets both routes through. Sonst: the site at the
 	 * root would relay another site's sign-in, or none, and a client would
 	 * sign in at the wrong site or not at all.
 	 */
@@ -104,13 +127,17 @@ final class WellKnownRouteTest extends TestCase {
 			'/oauth/authorization-server' => array( AB_MCP_OAuth::class, 'metadata' ),
 			'/oauth/protected-resource'   => array( AB_MCP_OAuth::class, 'resource_metadata' ),
 		);
+		$callbacks = array(
+			'/oauth/authorization-server' => array( AB_MCP_OAuth::class, 'rest_metadata' ),
+			'/oauth/protected-resource'   => array( AB_MCP_OAuth::class, 'rest_resource_metadata' ),
+		);
 		foreach ( $routes as $route => $callable ) {
 			$entry = array_values( array_filter( $GLOBALS['ab_test_routes'], static fn( array $r ): bool => $route === $r['route'] ) );
 			self::assertCount( 1, $entry, $route );
 			self::assertSame( 'alphabridge/v1', $entry[0]['namespace'] );
 			self::assertSame( 'GET', $entry[0]['args']['methods'] );
 			self::assertSame( '__return_true', $entry[0]['args']['permission_callback'] );
-			self::assertSame( $callable, $entry[0]['args']['callback'], 'The document function itself, nothing around it.' );
+			self::assertSame( $callbacks[ $route ], $entry[0]['args']['callback'], 'The document function with no-store around it.' );
 
 			$request = new WP_REST_Request();
 			$request->set_method( 'GET' );
@@ -119,6 +146,7 @@ final class WellKnownRouteTest extends TestCase {
 
 			self::assertSame( 200, $response->get_status(), $route );
 			self::assertSame( $callable(), $response->get_data(), $route );
+			self::assertSame( self::HEADERS, $response->get_headers(), $route );
 			AB_MCP_Settings::set( AB_MCP_Preview_Protection::KEY, array( 'on' => true, 'hash' => 'test', 'site' => AB_MCP_Settings::this_site_mark() ) );
 			$had_wp = array_key_exists( 'wp', $GLOBALS );
 			$saved_wp = $GLOBALS['wp'] ?? null;
