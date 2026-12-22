@@ -2922,8 +2922,8 @@ final class AB_MCP_Sync_Engine {
 				}
 			}
 		}
-		// Stopped before the way back wrote: the object was changed since.
-		$since = null !== $stopped && null !== $seen;
+		// Stopped before the way back wrote: the object was changed since; not where a file of it does not read.
+		$since = null !== $stopped && null !== $seen && ! in_array( 'unreadable', (array) $files_seen, true );
 		$why   = array();
 		$held  = self::files_held( $journal, $live_id, $backup, $way, $stopped, $groups, $order, $out, $seen, $group_why, $files_seen );
 		if ( null !== $held ) {

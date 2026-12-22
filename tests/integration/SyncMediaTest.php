@@ -493,6 +493,31 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( array( array( 'trash_post', $verein ) ), $this->deletions, 'Nothing deleted; the new page into the trash.' );
 	}
 
+	public function testAFileThatDoesNotReadOnTheWayBackIsNotSaidAsChangedByAPerson(): void {
+		// Codex on 2f65527a: the file of the attachment does not read as the
+		// run is taken back. Nothing goes back, as before; but that is no
+		// change of a person, so the step does not say «changed».
+		self::pair();
+		$bytes = self::jpeg( 800, 600, array( 200, 80, 40 ) );
+		$a     = self::upload_a( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ), 'Logo' );
+		$b     = self::upload_b( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ), 'Logo' );
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $b, 'post_title' => 'Logo 2026' ) ) ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run     = self::begun( $planned['args'] );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		$file = (string) get_attached_file( $a );
+		chmod( $file, 0 );
+		try {
+			self::assertFalse( is_readable( $file ), 'An account that reads every file cannot run this case.' );
+			$back = self::back( (int) $run['run_id'] );
+		} finally {
+			chmod( $file, 0644 );
+		}
+		self::assertSame( 'Logo 2026', self::row_a( $a )['post_title'], 'Nothing goes back.' );
+		self::assertSame( array( 'failed' ), array_values( array_filter( array_map( static fn( $step ) => $step['result']['stays'] ?? null, $back['steps'] ) ) ), json_encode( $back ) );
+	}
+
 	public function testTheFirstFilesOfASiteWithoutMonthFoldersGoIntoItsUploadsAndOnlyWithTheRightToUploadAsTheyAreLaid(): void {
 		// Codex round 1 of branch 10, B8: a production site without an upload
 		// yet, the staging site without folders by month (the file bild.jpg,

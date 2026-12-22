@@ -1358,7 +1358,8 @@ final class AB_MCP_Transfer_All {
 		$chains = self::chains();
 		$ids    = array();
 		$ended  = false;
-		foreach ( $more as $id ) {
+		// What an earlier step read of the click stays: chains that do not read now end nothing.
+		foreach ( array_merge( $more, (array) ( $back['ids'] ?? array() ), array_column( (array) ( $back['runs'] ?? array() ), 'run' ) ) as $id ) {
 			$ids[ (int) $id ] = (int) $id;
 		}
 		unset( $ids[0] );
@@ -1534,10 +1535,23 @@ final class AB_MCP_Transfer_All {
 			$done[ $run ]['later'] = array_keys( array_fill_keys( (array) ( $done[ $run ]['later'] ?? array() ), true ) + $each['later'] );
 			unset( $later[ $run ] );
 		}
+		foreach ( $calc['past'] as $run ) {
+			// Taken back before, not by this Undo: in it only where that left something or does not read (undo_said()).
+			$result = self::undo_result( $run, array() );
+			if ( null === $result || array() !== (array) $result['left'] + (array) ( $result['rest'] ?? array() ) ) {
+				$done[ $run ] = array(
+					'run'   => $run,
+					'state' => '',
+					'way'   => 0,
+					'is'    => 'back',
+				);
+			}
+		}
 		$runs = array_merge( array_values( $done ), $new );
 		$back = array_merge(
 			$back,
 			array(
+				'ids'     => $ids,
 				'runs'    => $runs,
 				'gone'    => (int) $calc['gone'],
 				'unread'  => (int) $calc['unread'],
@@ -1762,7 +1776,13 @@ final class AB_MCP_Transfer_All {
 	 * @return array runs, whole, trash, changed, rest, later, gone, already, unread, open, until, print.
 	 */
 	private static function back_of( array $chain ) {
-		return array_diff_key( self::backs( self::ran( $chain ), (string) $chain['print'] ), array( 'each' => true ) );
+		return array_diff_key(
+			self::backs( self::ran( $chain ), (string) $chain['print'] ),
+			array(
+				'each' => true,
+				'past' => true,
+			)
+		);
 	}
 
 	/**
@@ -1786,7 +1806,7 @@ final class AB_MCP_Transfer_All {
 	 * @param string $seed   What the print begins with (the print of the chain or of the click).
 	 * @param array  $accept By run, accept for its way back, as given; none for a run without.
 	 * @param callable|null $changed As put_back(); null for «Take all back».
-	 * @return array back_of() with each.
+	 * @return array back_of() with each and past (the runs already counts).
 	 */
 	private static function backs( array $ids, $seed, array $accept = array(), $changed = null ) {
 		$out = array(
@@ -1803,6 +1823,7 @@ final class AB_MCP_Transfer_All {
 			'until'   => 0,
 			'print'   => '',
 			'each'    => array(),
+			'past'    => array(),
 		);
 		$run = array() === $ids ? null : AB_MCP_Sync_Run::open_run();
 		if ( is_array( $run ) || is_wp_error( $run ) ) {
@@ -1848,7 +1869,12 @@ final class AB_MCP_Transfer_All {
 			$later = is_wp_error( $plan ) ? array() : self::later_of( $id, $plan ) + $since;
 			$entry = is_wp_error( $plan ) ? $plan : self::entry_of( $id, $plan, $later, $with );
 			if ( is_wp_error( $entry ) ) {
-				$out[ 'ab_mcp_sync_revert_nothing' === $entry->get_error_code() ? 'already' : 'unread' ] += 1;
+				if ( 'ab_mcp_sync_revert_nothing' === $entry->get_error_code() ) {
+					++$out['already'];
+					$out['past'][] = (int) $id;
+				} else {
+					++$out['unread'];
+				}
 				continue;
 			}
 			$objects = array();

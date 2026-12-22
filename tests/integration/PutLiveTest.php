@@ -2982,6 +2982,93 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * After «Take all back» (Codex and the reading of the ways to fail on
+	 * 2f65527a). Prüft: a new page changed on the live site since stays when
+	 * its takeover is taken back under «Takeover»; the Undo of the click
+	 * finds that run taken back already, and the line names what it left.
+	 * Sonst: «Undone. Your live site is as it was before.», with the page live.
+	 */
+	public function testAnUndoAfterTakeAllBackNamesWhatThatLeft(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		$page  = get_page_by_path( 'neu1' );
+		self::assertInstanceOf( \WP_Post::class, $page );
+		wp_update_post( wp_slash( array( 'ID' => (int) $page->ID, 'post_content' => 'Auf Live geändert.' ) ) );
+		$print   = (string) AB_MCP_Transfer_All::put_chains( (string) $click['id'] )[0]['print'];
+		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
+		self::assertIsArray( $preview );
+		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Taken back/' );
+		self::assertSame( array( 'neu1' ), self::published(), 'Changed on the live site since: it stays.' );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( array( 'neu1' ), self::published() );
+		$text = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+		self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
+	}
+
+	/** @return array<string,array{0:bool}> */
+	public static function kept_undos(): array {
+		return array(
+			'its run is planned'    => array( true ),
+			'its run did not read' => array( false ),
+		);
+	}
+
+	/**
+	 * The option of the chains does not read for one request (Codex on
+	 * 2f65527a). Prüft: an Undo whose plan is kept and whose way back was not
+	 * begun is not at its end in such a request; the button stays and the
+	 * next one takes the page back. Sonst: undone, with the page live.
+	 *
+	 * @param bool $planned Whether the kept plan holds the run; else the run did not read then.
+	 */
+	#[DataProvider( 'kept_undos' )]
+	public function testAnUndoIsNotAtItsEndWhereItsChainsDoNotRead( bool $planned ): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		$run   = self::click_runs( (string) $click['id'] )[0];
+		$plan  = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run ) ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::keep_click(
+			array(
+				'phase' => 'undone',
+				'moved' => time(),
+				'undo'  => array(
+					'print'   => (string) $click['print'],
+					'begun'   => time(),
+					'moved'   => time(),
+					'held'    => '',
+					'code'    => '',
+					'ids'     => $planned ? array() : array( $run ),
+					'runs'    => $planned ? array( array( 'run' => $run, 'state' => (string) $plan['state'], 'way' => 0, 'is' => '' ) ) : array(),
+					'gone'    => 0,
+					'unread'  => $planned ? 0 : 1,
+					'already' => 0,
+					'later'   => array(),
+					'left'    => 0,
+					'anew'    => false,
+				),
+			)
+		);
+		add_filter( 'pre_option_' . AB_MCP_Transfer_All::OPTION, '__return_empty_array' );
+		AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		remove_filter( 'pre_option_' . AB_MCP_Transfer_All::OPTION, '__return_empty_array' );
+		if ( array() !== self::published() ) {
+			self::assertSame( 0, (int) self::click_now()['undone'], 'The page is still live: no end.' );
+		}
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), self::published() );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
 	 * A after Codex on ce0127a3 (the line after «Undo», a run of the code).
 	 * Prüft, with a run of the entrance (the attrappe) shaped as Pro keeps a
 	 * run of the code (its unit under code.units, objects empty;
