@@ -1839,6 +1839,59 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Not replaced: Bild von Hand. It was changed on the live site after you confirmed.', self::card() );
 	}
 
+	/* ------------------------------- a conflict the question did not count */
+
+	/** «Put this state live» clicked, one step of the fetching a request, until the report is made; $between; then on until the question stands: the click. */
+	private static function asked_after( callable $between ): array {
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		for ( $i = 0; $i < 60 && 'objects' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ); $i++ ) {
+			self::assertSame( '', self::put() );
+		}
+		self::assertSame( 'objects', AB_MCP_Sync_Pickup::state()['stage'], 'The report is made, its contents still come.' );
+		self::assertSame( 'check', self::click_now()['phase'] );
+		AB_MCP_Sync_Pickup::$clock = null;
+		$between();
+		return self::asked();
+	}
+
+	/**
+	 * B2 of the round on the click in Free. Prüft, with two pages changed on
+	 * the copy only: a person changes one on the live site after the report
+	 * was made and before the question, so the question counts no conflict (m
+	 * 0, no word of the live site) while it binds the new version there; the
+	 * report of round 2 shows the page as changed on both sites. It is not
+	 * replaced, and sentence 21 names it; the other goes live. A new click
+	 * then asks with the warning, and after «Yes» the copy replaces it.
+	 * Sonst: red at 9d023e60, the copy replaces the live page in round 2, and
+	 * no question warned of it.
+	 */
+	public function testAConflictTheQuestionDidNotCountIsNotReplaced(): void {
+		list( $here ) = self::both_changed( array(), null, array( 'erste', 'zweite' ) );
+		$click        = self::asked_after(
+			static function () use ( $here ): void {
+				wp_update_post( wp_slash( array( 'ID' => $here['zweite'], 'post_content' => 'Von Hand.' ) ) );
+			}
+		);
+		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
+		self::assertStringNotContainsString( 'also changed on the live site', self::card() );
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertSame( 'Von Hand.', get_post( $here['zweite'] )->post_content, 'Its live version stays.' );
+		self::assertSame( 'Kopie: erste.', get_post( $here['erste'] )->post_content );
+		self::assertStringContainsString( 'Not replaced: Zweite. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', self::card() );
+		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', self::card(), 'Not counted in sentence 17 as well.' );
+
+		$click = self::asked();
+		self::assertSame( array( 'n' => 1, 'm' => 1 ), $click['count'] );
+		self::assertStringContainsString( '1 of them was also changed on the live site. The version from the copy replaces it there.', self::card() );
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'Kopie: zweite.', get_post( $here['zweite'] )->post_content, 'The question warned of it.' );
+	}
+
 	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */
 
 	/** The attrappe admitted as the entrance, listing $listed. */

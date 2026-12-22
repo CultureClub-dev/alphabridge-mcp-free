@@ -638,7 +638,8 @@ final class AB_MCP_Put_Live {
 	 * the question did not count (goal; new on the copy since, it waits for
 	 * the next click: F1 of GitHub Codex on #206) and without what is no
 	 * longer as the question bound it (since(), before anything of it is
-	 * written): changed on the live site since, or not to be read there (it
+	 * written): changed on the live site since, or not to be read there, or
+	 * a conflict the question did not count as one (set) (it
 	 * is not replaced and waits: kept), or changed on the copy since, with
 	 * what goes with it (it waits for the next click, which counts it); its
 	 * print computed again; where something is left, its chain, kept in the
@@ -707,10 +708,15 @@ final class AB_MCP_Put_Live {
 			}
 			$now   = self::bound( (array) ( $parts[ $key ] ?? array() ), $source );
 			$since = self::since( (array) $e['goal'][ $key ], $now );
-			if ( 'live' === $since ) {
+			// A conflict goes only where the question counted this piece as one
+			// (set): one changed on the live site after the comparison and
+			// before the question is bound as it was then, but nothing warned
+			// the person that the copy replaces it.
+			$warned = ! isset( $one['choice'] ) || $key === (string) ( $e['set'][ 'p' . (int) ( $row['pair'] ?? 0 ) ]['key'] ?? '' );
+			if ( 'live' === $since || ! $warned ) {
 				// Changed on the live site since the question, also a conflict
-				// set back there (A3, F1 A, (2) of the local Codex on r3):
-				// not replaced, it waits (sentence 21).
+				// set back there (A3, F1 A, (2) of the local Codex on r3), or a
+				// conflict it did not count: not replaced, it waits (sentence 21).
 				$e['kept'][ $key ] = $now['ref'] > 0 ? $now['ref'] : (int) ( $e['goal'][ $key ]['ref'] ?? 0 );
 				continue;
 			}
