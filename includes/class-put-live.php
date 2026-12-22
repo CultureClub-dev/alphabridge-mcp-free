@@ -108,8 +108,9 @@ final class AB_MCP_Put_Live {
 	 * plugins and themes that go live in a new version, and that are
 	 * removed into a backup), on, off and theme (the names of the plugins
 	 * that are turned on and turned off, and of the theme that is switched
-	 * to; «bau-undo-ende», Punkt 2), stay (how many changes of the copy stay as
-	 * they are on the live site); null for nothing; step( $part, $click,
+	 * to; «bau-undo-ende», Punkt 2; each as name of its entry in list, by
+	 * which the end of the click finds it, announced()), stay (how many
+	 * changes of the copy stay as they are on the live site); null for nothing; step( $part, $click,
 	 * $keep ), one step of the part code or content (STEPS: skip, step,
 	 * wrote, end; a WP_Error stops the click with its sentence): $click
 	 * holds put, user, round, list, runs (by run, its part), took (what the
@@ -120,6 +121,18 @@ final class AB_MCP_Put_Live {
 	 * what each closed run of the entrance wrote beside the objects of its
 	 * plan (its units of code), by key; accept_back( $run_id ), the
 	 * numbers of the steps of a run whose way back needs accept (F5).
+	 *
+	 * One method more is voluntary, not in SEAM (an older entrance has none
+	 * and the Undo goes as without it; pro_changed()): changed_since(
+	 * $run_id ), array<int,true> by the seq of each write step of the closed
+	 * run whose unit is on the live site no longer as that run left it, as a
+	 * person changed its files since, and is not taken back; every such step
+	 * of the unit, also the one that switched it. The Undo leaves these steps
+	 * out, so the unit stays as it is, and its line counts it (sentence 15).
+	 * An empty array for none; it only reads, and is asked at each plan of the
+	 * Undo. Any other answer (it throws, a WP_Error, a single value, a key that
+	 * is no seq, a value that is no boolean) is none: the run stays as it is
+	 * and counts as not read (sentence 26).
 	 */
 	const SEAM = array( 'names', 'listed', 'step', 'runs', 'accept_back' );
 
@@ -416,7 +429,7 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ) );
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ) );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
@@ -1218,12 +1231,55 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * What of a run of the entrance of a click a person changed on the live
+	 * site since, as its voluntary method changed_since() names it (see
+	 * SEAM), asked where the Undo plans, as the way back of a run may take
+	 * long; none for a run of its chains. Null without an entrance or with
+	 * one that has no such method (an older one). One that has it and gives no
+	 * such answer, or does not end with one, says nothing of what a person
+	 * changed: null for that run, never none (backs() leaves it as it is).
+	 *
+	 * @param array $e The entry.
+	 * @return callable|null function ( int $run_id ): array|null, by the seq of the step.
+	 */
+	private static function pro_changed( array $e ) {
+		$class = self::$entrance;
+		if ( null === $class || ! method_exists( $class, 'changed_since' ) ) {
+			return null;
+		}
+		$runs = self::pro_runs( $e );
+		return static function ( $run_id ) use ( $class, $runs ): ?array {
+			if ( ! in_array( (int) $run_id, $runs, true ) ) {
+				return array();
+			}
+			try {
+				$said = $class::changed_since( (int) $run_id );
+			} catch ( \Throwable $error ) {
+				return null;
+			}
+			if ( ! is_array( $said ) ) {
+				return null;
+			}
+			foreach ( $said as $seq => $yes ) {
+				if ( ! is_int( $seq ) || $seq < 1 || ! is_bool( $yes ) ) {
+					return null;
+				}
+			}
+			return array_filter( $said );
+		};
+	}
+
+	/**
 	 * The end of a click: phase done, what went live (done), what waits of
 	 * what the question counted (left: sentence 17, without what sentence
 	 * 21 names, with what the click wrote and the copy changed again, and
 	 * with the rows that wait for their own button, wait; B7 after Codex;
-	 * with a unit of the list the click made on the live site whose
-	 * activation there is not the one bound of the copy, «bau-undo-ende»)
+	 * with a unit of the list the click made on the live site, or whose
+	 * switch the question announced (announced()), whose activation there is
+	 * not the one bound of the copy, «bau-undo-ende»; and with a plugin it
+	 * announced to be turned off and to go live in a new version, whose files
+	 * there are not those bound of the copy; and with a unit to be removed
+	 * that is still there)
 	 * and the titles of what the copy did not replace (named: sentence 21).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
@@ -1266,20 +1322,42 @@ final class AB_MCP_Put_Live {
 				}
 				++$e['left'];
 			}
-			// A unit of the list the click made on the live site (not there at
-			// the question, a run of its entrance wrote it) whose activation
-			// there is not the one the question bound of the copy waits as
-			// well: its switching did not happen (sentence 17; the steering
-			// 20.12.2026 16:2x, «bau-undo-ende»). Where the report or the
-			// activation of the copy does not read, nothing says so.
+			// A unit of the list a run of its entrance wrote whose activation on
+			// the live site is not the one the question bound of the copy waits
+			// as well, where the click made it there (not there at the question)
+			// or the question announced its switch: its switching did not happen
+			// (sentence 17; the steering 20.12.2026 16:2x, «bau-undo-ende»). One
+			// that was switched another way there before, of which the question
+			// said nothing, does not wait. Where the report or the activation of
+			// the copy does not read, nothing says so. A plugin the question
+			// announced to be turned off and to go live in a new version was
+			// taken with its first step, the switch: it waits as well where its
+			// files there are not the ones bound of the copy, both read; with
+			// its switch that failed too it waits once. So does a unit the copy
+			// no longer had at the question (it goes: gone) that is still there,
+			// as a plugin turned off whose removal was refused; where its files
+			// there were changed since the question, it is named instead
+			// (sentence 21), never both.
 			foreach ( array_intersect_key( (array) $e['pro']['list'], $pro ) as $key => $one ) {
-				$was  = is_array( $one['bound'] ?? null ) ? $one['bound'] : array();
-				$want = is_array( $was['staging'] ?? null ) ? (string) ( $was['staging']['activation'] ?? '' ) : '';
-				if ( '' === $want || '' !== (string) ( $was['ref'] ?? '' ) || '' === self::pro_unit( (string) $key, $one ) ) {
+				$was    = is_array( $one['bound'] ?? null ) ? $one['bound'] : array();
+				$want   = is_array( $was['staging'] ?? null ) ? $was['staging'] : array();
+				$unit   = self::pro_unit( (string) $key, $one );
+				$name   = self::pro_name( (string) $key, $one );
+				$switch = '' !== $unit && '' !== (string) ( $want['activation'] ?? '' ) && ( '' === (string) ( $was['ref'] ?? '' ) || self::announced( $e['pro'], (string) $key, $one ) );
+				$files  = 'plugin' === $unit && '' !== (string) ( $want['files'] ?? '' ) && in_array( $name, (array) ( $e['pro']['off'] ?? array() ), true ) && in_array( $name, (array) ( $e['pro']['new'] ?? array() ), true );
+				$goes   = '' !== $unit && array() === ( $was['staging'] ?? null ) && '' !== (string) ( $was['ref'] ?? '' );
+				$bound  = $switch || $files || $goes ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
+				$there  = is_array( $bound ) ? (string) ( $bound['live']['files'] ?? '' ) : '';
+				if ( $goes && '' !== (string) ( $bound['ref'] ?? '' ) ) {
+					$had = (string) ( $was['live']['files'] ?? '' );
+					if ( '' !== $had && '' !== $there && $had !== $there ) {
+						$e['named'][] = $name;
+					} else {
+						++$e['left'];
+					}
 					continue;
 				}
-				$bound = self::pro_bound( (string) $key, $one, $now, $source );
-				if ( is_array( $bound ) && $want !== (string) ( $bound['live']['activation'] ?? '' ) ) {
+				if ( is_array( $bound ) && ( ( $switch && (string) $want['activation'] !== (string) ( $bound['live']['activation'] ?? '' ) ) || ( $files && '' !== $there && (string) $want['files'] !== $there ) ) ) {
 					++$e['left'];
 				}
 			}
@@ -1287,6 +1365,29 @@ final class AB_MCP_Put_Live {
 		$entries[ $at ] = $e;
 		self::save( $entries );
 		return empty( $e['stop'] ) ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
+	}
+
+	/**
+	 * Whether the question announced the switch of a unit of the list of an
+	 * entrance, by the name it says it by (pro_name()): a plugin in on or
+	 * off, the theme that runs (theme_choice) in theme. The files of a theme
+	 * (theme) have no switch of their own.
+	 *
+	 * @param array  $pro The part of the entrance of the click (on, off, theme).
+	 * @param string $key The key of the list.
+	 * @param array  $one The entry of the list.
+	 * @return bool
+	 */
+	private static function announced( array $pro, $key, array $one ) {
+		$in    = array(
+			'plugin'       => array( 'on', 'off' ),
+			'theme_choice' => array( 'theme' ),
+		);
+		$names = array();
+		foreach ( $in[ self::pro_unit( $key, $one ) ] ?? array() as $list ) {
+			$names = array_merge( $names, array_values( (array) ( $pro[ $list ] ?? array() ) ) );
+		}
+		return in_array( self::pro_name( $key, $one ), $names, true );
 	}
 
 	/**
@@ -1392,10 +1493,31 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function written( $run_id ) {
 		$run = AB_MCP_Sync_Run::get( (int) $run_id );
-		if ( ! is_array( $run ) || ! in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
-			return null;
-		}
+		return is_array( $run ) && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ? self::wrote( $run ) : null;
+	}
+
+	/**
+	 * What the write steps of a run wrote so far, by key, whether it is
+	 * closed or not: the objects of its plan (written()), each with its first
+	 * step. With $whole, for the card (goal_shown()), what the run wrote
+	 * whole: each only once every write step the plan has for it is done, an
+	 * unclear one is not (a plugin turned off whose removal was refused is no
+	 * change that went live); and also the units of a run of the code
+	 * (plan.code units, by the seq of their steps): subtype|ref, the theme
+	 * that runs theme_choice|theme_choice, as the list of an entrance keys
+	 * them, their stages aside. Null where its steps do not read. Reads only.
+	 *
+	 * @param array $run   The run.
+	 * @param bool  $whole Whether only what is written whole counts, the units of the code too.
+	 * @return array<string,true>|null
+	 */
+	private static function wrote( array $run, $whole = false ) {
 		$of = array();
+		foreach ( $whole ? (array) ( $run['plan']['code']['units'] ?? array() ) : array() as $unit ) {
+			if ( is_array( $unit ) && isset( $unit['seq'], $unit['kind'], $unit['ref'] ) && 'stage' !== ( $unit['op'] ?? null ) ) {
+				$of[ (int) $unit['seq'] ] = 'theme_choice' === ( $unit['unit_op'] ?? null ) ? self::key( 'theme_choice', 'theme_choice' ) : self::key( (string) $unit['kind'], (string) $unit['ref'] );
+			}
+		}
 		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
 			if ( ! is_array( $object ) || ! isset( $object['seq'], $object['kind'], $object['staging_ref'] ) ) {
 				continue;
@@ -1409,19 +1531,23 @@ final class AB_MCP_Put_Live {
 				$of[ (int) $object['seq'] ] = self::key( (string) $object['kind'], $ref );
 			}
 		}
-		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		if ( ! is_array( $steps ) ) {
 			// Not read: read again with the next step, never as nothing written (B5 after Codex).
 			return null;
 		}
-		$out = array();
+		$out  = array();
+		$open = $of;
 		foreach ( $steps as $step ) {
 			$state = $step['state'] ?? null;
 			if ( 'write' === ( $step['op'] ?? null ) && isset( $of[ (int) ( $step['seq'] ?? 0 ) ] ) && ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
 				$out[ $of[ (int) $step['seq'] ] ] = true;
+				if ( 'done' === $state ) {
+					unset( $open[ (int) $step['seq'] ] );
+				}
 			}
 		}
-		return $out;
+		return $whole ? array_diff_key( $out, array_flip( $open ) ) : $out;
 	}
 
 	/**
@@ -1439,6 +1565,29 @@ final class AB_MCP_Put_Live {
 		}
 		$took = (array) $e['took'] + (array) $e['pro']['took'];
 		return min( (int) $e['count']['n'] + self::listed_more( $e ), count( array_intersect_key( $took, (array) $e['goal'] + (array) $e['pro']['list'] ) ) );
+	}
+
+	/**
+	 * How many of what the question counted went live so far, for the card
+	 * alone (sentences 9 and 16): goal_taken() with what the runs of the
+	 * click wrote that took() has not read yet, as the one a request that
+	 * ended left open (wrote(), only what is written whole; each key once).
+	 * took and seen stay as they are: they steer the rounds, and a run counts
+	 * there only once it is closed. Reads only.
+	 *
+	 * @param array $e The entry.
+	 * @return int
+	 */
+	private static function goal_shown( array $e ) {
+		$ids = array_fill_keys( self::pro_runs( $e ), true );
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			$ids += array_fill_keys( array_map( 'intval', (array) $chain['runs'] ), true );
+		}
+		foreach ( array_keys( array_diff_key( $ids, (array) $e['seen'], (array) ( $e['pro']['seen'] ?? array() ) ) ) as $id ) {
+			$run        = AB_MCP_Sync_Run::get( (int) $id );
+			$e['took'] += is_array( $run ) ? (array) self::wrote( $run, true ) : array();
+		}
+		return self::goal_taken( $e );
 	}
 
 	/**
@@ -2210,7 +2359,7 @@ final class AB_MCP_Put_Live {
 	private static function status( array $e ) {
 		$stopped = ! empty( $e['stop'] ) || ( 'take' === $e['phase'] && self::rests( $e ) );
 		$done    = 'done' === $e['phase'] ? (int) $e['done'] : self::went( $e );
-		$taken   = self::goal_taken( $e );
+		$taken   = self::goal_shown( $e );
 		$fetch   = 'check' === $e['phase'] || ! empty( $e['fetch'] );
 		return array(
 			'id'     => (string) $e['id'],

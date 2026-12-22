@@ -1258,7 +1258,9 @@ final class AB_MCP_Transfer_All {
 	 * entrance of the click ($more, N5 of «Pro-Klick») go back with them, by
 	 * age among them, the youngest first, each with the numbers of $accept
 	 * as given (F5 of «Pro-Klick»: the plan of its way back and its begin
-	 * take them; a refusal is not tried again).
+	 * take them; a refusal is not tried again), and without the steps
+	 * $changed names (what a person changed on the live site since: it stays
+	 * as it is and counts as later, sentence 15).
 	 *
 	 * @param string     $put  The click.
 	 * @param int        $user Its person.
@@ -1267,9 +1269,10 @@ final class AB_MCP_Transfer_All {
 	 * @param callable   $keep Keeps the Undo: function ( array $back ), a WP_Error where it was not kept (back_one()).
 	 * @param int[]      $more   The runs the entrance of the click made (AB_MCP_Put_Live), none without it.
 	 * @param array      $accept By run of $more, accept for its way back (AB_MCP_Put_Live: accept_back() of the entrance); none for a run without.
+	 * @param callable|null $changed The steps of a run whose unit was changed on the live site since, by seq: function ( int $run_id ): array|null, null where that does not read (AB_MCP_Put_Live: changed_since() of the entrance); null for none.
 	 * @return array{0:array,1:string|WP_Error|null} The Undo and the answer of the step.
 	 */
-	public static function put_back( $put, $user, $seed, $back, callable $keep, array $more = array(), array $accept = array() ) {
+	public static function put_back( $put, $user, $seed, $back, callable $keep, array $more = array(), array $accept = array(), $changed = null ) {
 		AB_MCP_Transfer::load();
 		$chains = self::chains();
 		$ids    = array();
@@ -1338,16 +1341,16 @@ final class AB_MCP_Transfer_All {
 			} elseif ( ! empty( $ways[ $id ] ) ) {
 				// The way back of a run of the Undo goes on; afterwards it reads anew.
 				$back['anew'] = ! empty( $back['anew'] ) || ! self::back_open( $back );
-				return self::undo_one( $back, $keep, $ids, (string) $seed, $accept );
+				return self::undo_one( $back, $keep, $ids, (string) $seed, $accept, $changed );
 			} else {
 				// Another run is open: nothing is taken back (sentence 22).
 				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
 			}
 		}
 		if ( ! empty( $back['anew'] ) || ! self::back_open( $back ) ) {
-			$back = self::undo_plan( $back, $ids, (string) $seed, $accept, $keep );
+			$back = self::undo_plan( $back, $ids, (string) $seed, $accept, $keep, $changed );
 		}
-		return self::back_open( $back ) ? self::undo_one( $back, $keep, $ids, (string) $seed, $accept ) : array( $back, null );
+		return self::back_open( $back ) ? self::undo_one( $back, $keep, $ids, (string) $seed, $accept, $changed ) : array( $back, null );
 	}
 
 	/**
@@ -1361,16 +1364,17 @@ final class AB_MCP_Transfer_All {
 	 * @param string   $seed   The print of the click.
 	 * @param array    $accept As put_back().
 	 * @param callable $keep   As put_back().
+	 * @param callable|null $changed As put_back().
 	 * @return array The Undo.
 	 */
-	private static function undo_plan( array $back, array $ids, $seed, array $accept, callable $keep ) {
+	private static function undo_plan( array $back, array $ids, $seed, array $accept, callable $keep, $changed = null ) {
 		$done = array();
 		foreach ( $back['runs'] as $one ) {
 			if ( '' !== (string) $one['is'] ) {
 				$done[ (int) $one['run'] ] = $one;
 			}
 		}
-		$calc = self::backs( array_values( array_diff( $ids, array_keys( $done ) ) ), (string) $seed, array_intersect_key( $accept, array_flip( $ids ) ) );
+		$calc = self::backs( array_values( array_diff( $ids, array_keys( $done ) ) ), (string) $seed, array_intersect_key( $accept, array_flip( $ids ) ), $changed );
 		if ( $calc['open'] > 0 ) {
 			return self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) );
 		}
@@ -1391,8 +1395,11 @@ final class AB_MCP_Transfer_All {
 				'gone'    => (int) $calc['gone'],
 				'unread'  => (int) $calc['unread'],
 				'already' => (int) $calc['already'],
-				// A run whose every object a later run wrote is not in runs: its later still counts.
-				'later'   => array_sum( array_map( static fn( array $one ): int => (int) $one['later'], $later ) ),
+				// A run whose every object a later run wrote, or a person changed
+				// since, is not in runs: which they are (one_key()) still counts,
+				// one of two runs once (a plugin made in one, switched on in the
+				// next; undo_said()).
+				'later'   => array_keys( array_replace( array(), ...array_column( $later, 'later' ) ) ),
 				'held'    => '',
 				'code'    => '',
 				'left'    => 0,
@@ -1421,15 +1428,16 @@ final class AB_MCP_Transfer_All {
 	 * @param int[]    $ids    The runs of the click, the youngest first (put_back()).
 	 * @param string   $seed   The print of the click.
 	 * @param array    $accept As put_back().
+	 * @param callable|null $changed As put_back().
 	 * @return array{0:array,1:string|WP_Error|null}
 	 */
-	private static function undo_one( array $back, callable $keep, array $ids, $seed, array $accept ) {
+	private static function undo_one( array $back, callable $keep, array $ids, $seed, array $accept, $changed = null ) {
 		$ended = count( array_filter( (array) $back['runs'], static fn( $one ): bool => '' !== (string) ( $one['is'] ?? '' ) ) );
 		$step  = self::back_one( $back, $keep );
 		if ( count( array_filter( (array) $step[0]['runs'], static fn( $one ): bool => '' !== (string) ( $one['is'] ?? '' ) ) ) > $ended ) {
 			$step[0]['anew'] = true;
 			if ( null === $step[1] && ! self::back_open( $step[0] ) ) {
-				$step[0] = self::undo_plan( $step[0], $ids, (string) $seed, $accept, $keep );
+				$step[0] = self::undo_plan( $step[0], $ids, (string) $seed, $accept, $keep, $changed );
 			}
 		}
 		return $step;
@@ -1464,17 +1472,24 @@ final class AB_MCP_Transfer_All {
 	 * the result of its run (AB_MCP_Transfer::result(), as back_said()):
 	 * changed, each object its way back left as it is now, whole or in the
 	 * parts that changed (part, written: also one a later run wrote, which
-	 * the way back leaves out), each once by its name; rest, the images
+	 * the way back leaves out), each once over all runs of the click by its
+	 * key (left of the result), also beside later; rest, the images
 	 * that stay; findings, every other object that stays (a page changed
 	 * since, a menu item; with the way to «Takeover»), and a run whose way
-	 * back did not close as taken back where nothing of that explains it.
+	 * back did not close as taken back where nothing of that explains it;
+	 * unread, beside the runs whose plan did not read, each run whose result
+	 * does not read now: what stayed of it is not known, so the Undo is not
+	 * said as whole (sentence 14).
 	 * A run of the code (its units under code.units, objects empty) counts
 	 * each unit by its name as an object (AB_MCP_Transfer::result_of(), by
 	 * its steps that write on this site): a plugin its way back left out (a
 	 * later run wrote it) as changed, one taken back whole as nothing. A
 	 * run not taken back counts
 	 * only as pending; later only for the runs not in the Undo (each of
-	 * their objects a later run wrote). Reads only.
+	 * their objects a later run wrote, or a person changed since), without
+	 * what counts as changed already (a plugin made in one run, which went
+	 * back without it, and switched on in the next); an Undo an older
+	 * version kept holds only how many. Reads only.
 	 *
 	 * @param array|null $back The Undo as kept.
 	 * @return array
@@ -1503,12 +1518,13 @@ final class AB_MCP_Transfer_All {
 		$out['code']   = (string) ( $back['code'] ?? '' );
 		$out['gone']   = (int) ( $back['gone'] ?? 0 );
 		$out['unread'] = (int) ( $back['unread'] ?? 0 );
-		$out['later']  = (int) ( $back['later'] ?? 0 );
 		$out['moved']  = (int) ( $back['moved'] ?? 0 );
+		$left          = array();
 		foreach ( (array) ( $back['runs'] ?? array() ) as $one ) {
 			$is      = (string) ( $one['is'] ?? '' );
 			$result  = '' === $is ? null : self::undo_result( (int) ( $one['run'] ?? 0 ) );
-			$changed = is_array( $result ) ? count( array_unique( array_merge( (array) ( $result['part'] ?? array() ), (array) ( $result['written'] ?? array() ) ) ) ) : 0;
+			$changed = is_array( $result ) ? count( (array) $result['left'] ) : 0;
+			$left   += is_array( $result ) ? (array) $result['left'] : array();
 			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) : 0;
 			$other   = is_array( $result ) ? max( 0, count( (array) ( $result['rest'] ?? array() ) ) - $rest ) : 0;
 
@@ -1516,10 +1532,13 @@ final class AB_MCP_Transfer_All {
 			$out['of']       += 1;
 			$out['done']     += '' === $is ? 0 : 1;
 			$out['pending']  += '' === $is ? 1 : 0;
-			$out['changed']  += $changed;
 			$out['rest']     += $rest;
-			$out['findings'] += $other + ( 'findings' === $is && 0 === $own ? 1 : 0 );
+			$out['unread']   += '' !== $is && null === $result ? 1 : 0;
+			$out['findings'] += $other + ( 'findings' === $is && null !== $result && 0 === $own ? 1 : 0 );
 		}
+		$later          = $back['later'] ?? 0;
+		$out['changed'] = count( $left );
+		$out['later']   = is_array( $later ) ? count( array_diff_key( array_fill_keys( $later, true ), $left ) ) : (int) $later;
 		// Held before it read its runs: every run of the click is left.
 		$out['pending'] += array() === (array) ( $back['runs'] ?? array() ) ? (int) ( $back['left'] ?? 0 ) : 0;
 		return $out;
@@ -1528,7 +1547,7 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The result of a run whose way back in the Undo ended (undo_said()),
 	 * as its row says it (AB_MCP_Transfer::result()); null where it does not
-	 * read (the run then counts by the end of its way back alone).
+	 * read (the run then counts as unread).
 	 *
 	 * @param int $run_id The run.
 	 * @return array|null
@@ -1596,17 +1615,25 @@ final class AB_MCP_Transfer_All {
 	 * (P, D): «Take all back» of a chain passes its runs, the Undo of «Put
 	 * this state live» the runs of every chain of its click; each counts
 	 * as back_of() says, its print over $seed and the runs. each, by run,
-	 * changed, rest and later of that run; the Undo reads only later of a
-	 * run that is not in runs (undo_said()). A run of $accept plans its way
-	 * back with that accept, and its entry holds it for the begin (F5 of
-	 * «Pro-Klick»).
+	 * changed and rest (how many) and later (which, by key) of that run; the
+	 * Undo reads only later of a run that is not in runs (undo_said()). A run
+	 * of $accept plans its way back with that accept, and its entry holds it
+	 * for the begin (F5 of «Pro-Klick»). The steps $changed names of a run
+	 * are left out as those of later_of() are, and count with them: a person
+	 * changed what they wrote on the live site since. Where the plan of such
+	 * a run finds no step at all although one is not taken back
+	 * (AB_MCP_Sync_Revert::reach()), they count too, never as taken back
+	 * already; where that does not read, or $changed gives null, the run
+	 * counts as unread and is not planned, as what a person changed is not
+	 * known.
 	 *
 	 * @param int[]  $ids    The runs, the youngest first.
 	 * @param string $seed   What the print begins with (the print of the chain or of the click).
 	 * @param array  $accept By run, accept for its way back, as given; none for a run without.
+	 * @param callable|null $changed As put_back(); null for «Take all back».
 	 * @return array back_of() with each.
 	 */
-	private static function backs( array $ids, $seed, array $accept = array() ) {
+	private static function backs( array $ids, $seed, array $accept = array(), $changed = null ) {
 		$out = array(
 			'runs'    => array(),
 			'whole'   => 0,
@@ -1643,7 +1670,27 @@ final class AB_MCP_Transfer_All {
 			}
 			$with  = isset( $accept[ $id ] ) ? array( 'accept' => $accept[ $id ] ) : array();
 			$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $id ) + $with );
-			$later = is_wp_error( $plan ) ? array() : self::later_of( $id, $plan );
+			$since = null === $changed ? array() : $changed( $id );
+			$units = array_column( array_filter( (array) ( $run['plan']['code']['units'] ?? array() ), 'is_array' ), null, 'seq' );
+			// A number that is no step of the plan of the run names nothing.
+			$since = null === $since ? null : array_intersect_key( $since, $units + array_column( array_filter( (array) ( $run['plan']['objects'] ?? array() ), 'is_array' ), null, 'seq' ) );
+			// What a step left out counts as: its unit of the code (also a stage of it), else its pair, else itself.
+			$as = static fn( int $seq, int $pair ) => AB_MCP_Transfer::one_key( isset( $units[ $seq ] ) ? (string) ( $units[ $seq ]['kind'] ?? '' ) . ' ' . (string) ( $units[ $seq ]['ref'] ?? '' ) : null, $pair, 'seq:' . $id . ':' . $seq );
+			// Where the plan finds no step, what of the run is not taken back yet: nothing, or unread where it does not read.
+			$left = array() !== $since && is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() ? ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'unread' ) : 'nothing';
+			if ( 'unread' === $left || ( null === $since && ( 'nothing' !== $left || ! is_wp_error( $plan ) ) ) ) {
+				++$out['unread'];
+				continue;
+			}
+			if ( 'nothing' !== $left ) {
+				$out['each'][ $id ] = array(
+					'changed' => 0,
+					'rest'    => 0,
+					'later'   => array_fill_keys( array_map( static fn( $seq ) => $as( (int) $seq, 0 ), array_keys( $since ) ), true ),
+				);
+				continue;
+			}
+			$later = is_wp_error( $plan ) ? array() : self::later_of( $id, $plan ) + $since;
 			$entry = is_wp_error( $plan ) ? $plan : self::entry_of( $id, $plan, $later, $with );
 			if ( is_wp_error( $entry ) ) {
 				$out[ 'ab_mcp_sync_revert_nothing' === $entry->get_error_code() ? 'already' : 'unread' ] += 1;
@@ -1657,8 +1704,9 @@ final class AB_MCP_Transfer_All {
 			);
 			foreach ( (array) $plan['shown'] as $item ) {
 				if ( isset( $later[ (int) $item['seq'] ] ) ) {
-					$again[ (int) $item['pair_id'] ]                = true;
-					$each['later'][ (int) $item['pair_id'] ] = true;
+					$key                   = $as( (int) $item['seq'], (int) ( $item['pair_id'] ?? 0 ) );
+					$again[ $key ]         = true;
+					$each['later'][ $key ] = true;
 					continue;
 				}
 				$key             = (int) ( $item['pair_id'] ?? 0 ) > 0 ? 'pair:' . (int) $item['pair_id'] : 'seq:' . (int) $item['seq'];
@@ -1672,7 +1720,6 @@ final class AB_MCP_Transfer_All {
 				$each['changed'] += 2 === $goes ? 1 : 0;
 				$each['rest']    += 3 === $goes ? 1 : 0;
 			}
-			$each['later']     = count( $each['later'] );
 			$out['each'][ $id ] = $each;
 			if ( null === $entry ) {
 				continue;

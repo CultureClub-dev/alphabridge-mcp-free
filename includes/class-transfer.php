@@ -1725,7 +1725,9 @@ final class AB_MCP_Transfer {
 	 * own_rest, the kind of the object of the row where it itself stays as
 	 * a rest of its way back (N5), else ''; images, the rests that are
 	 * images, so that a page or post that stays is never said as a new
-	 * image (Beh-A A3).
+	 * image (Beh-A A3); left, what of written and part is still there, each
+	 * by its one key over every run (one_key()), its name in this run where
+	 * it has none.
 	 * A step of the way back counts once it is done or unclear.
 	 * A run of the code (objects empty, its units under plan.code) reads
 	 * each unit as an object, by its steps that write on this site
@@ -1767,6 +1769,7 @@ final class AB_MCP_Transfer {
 			'along'    => null,
 			'own_rest' => '',
 			'images'   => 0,
+			'left'     => array(),
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
@@ -1782,10 +1785,12 @@ final class AB_MCP_Transfer {
 				$went           = $went || isset( $back[ (int) $step['seq'] ] );
 				$out[ $as ][]   = $unit;
 				$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $unit ) ) : $out['written'];
+				$out['left']   += in_array( $as, array( 'back', 'rest' ), true ) ? array() : array( self::one_key( $unit, 0, '' ) => true );
 				continue;
 			}
 			$live = (int) ( $step['result']['live_ref'] ?? 0 );
 			$name = self::named( $object, $step, $live );
+			$out['left'] += in_array( $as, array( 'back', 'rest' ), true ) ? array() : array( self::one_key( null, (int) ( $step['pair_id'] ?? 0 ), 'run:' . (int) $run['run_id'] . ':' . $name ) => true );
 			foreach ( $mine === (int) ( $object['n'] ?? 0 ) ? (array) ( $step['result']['left_out'] ?? array() ) : array() as $site ) {
 				$out['stays'][] = (array) $site;
 			}
@@ -1809,6 +1814,21 @@ final class AB_MCP_Transfer {
 		}
 		$out['way_back'] = $kept && array() !== $out['written'];
 		return $out;
+	}
+
+	/**
+	 * The one key of what a step wrote, the same in every run that wrote it,
+	 * so that the Undo of a click counts it once over its runs
+	 * (AB_MCP_Transfer_All::undo_said()): a unit of the code by its name
+	 * (units()), an object by its pair, else $else.
+	 *
+	 * @param string|null $unit The name of the unit, null for an object.
+	 * @param int         $pair The pair of the object, 0 for none.
+	 * @param string      $else The key of an object without a pair.
+	 * @return string|int
+	 */
+	public static function one_key( $unit, $pair, $else ) {
+		return null !== $unit ? 'unit:' . $unit : ( $pair > 0 ? (int) $pair : (string) $else );
 	}
 
 	/**

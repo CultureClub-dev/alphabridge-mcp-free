@@ -776,6 +776,10 @@ final class PutLivePageTest extends TestCase {
 
 		// Its end from the numbers.
 		$s14 = 'Undone. Your live site is as it was before.';
+		// Its first request ended before it kept anything (every number 0, no end): nothing is said, the button goes on.
+		$html = self::undo_card( AB_MCP_Transfer_All::undo_said( null ), 'undone' );
+		self::assertStringNotContainsString( 'Undone', self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
 		$end = static fn( array $undo ): string => self::text( self::undo_card( $undo + array( 'can' => false, 'undone' => 1766153600, 'of' => 3, 'done' => 3 ), 'undone' ) );
 		$text = $end( array() );
 		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d H:i', 1766150000 ) . ' (12 changes) · undone at ' . wp_date( 'Y-m-d H:i', 1766153600 ) . ' ' . $s14, $text );
