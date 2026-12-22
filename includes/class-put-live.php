@@ -564,8 +564,9 @@ final class AB_MCP_Put_Live {
 	 * «Yes, put live» (do=go): only with the print of the question that
 	 * stands and only where it is still the print of the state now (the
 	 * report, the numbers, the fingerprints of set and the newest run of
-	 * the site); else sentence 18 and nothing written. Then round 1 over
-	 * the confirmed report.
+	 * the site); else sentence 18 and nothing written. The «Yes» of another
+	 * question leaves the one that stands (stale()). Then round 1 over the
+	 * confirmed report.
 	 *
 	 * @param array[]  $entries The entries.
 	 * @param int|null $at      The newest entry of the person.
@@ -577,6 +578,11 @@ final class AB_MCP_Put_Live {
 		if ( null !== $e && in_array( $e['phase'], array( 'take', 'done' ), true ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ) {
 			// The same «Yes» again (a second tab): the click goes on by its form.
 			return '';
+		}
+		if ( null !== $e && 'confirm' === $e['phase'] && ! self::rests( $e ) && ! hash_equals( (string) $e['print'], $print ) ) {
+			// The «Yes» of a page that showed another question (a second tab):
+			// the one that stands stays.
+			return self::stale();
 		}
 		$stale = __( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.', 'alphabridge-mcp' );
 		$asked = null !== $e && 'confirm' === $e['phase'];

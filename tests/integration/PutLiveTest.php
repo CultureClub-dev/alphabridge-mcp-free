@@ -2106,6 +2106,29 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
 	}
 
+	/**
+	 * C1 of the round on the click in Free. Prüft, with one new page: the
+	 * question of a first tab is cancelled in a second, which asks anew; the
+	 * «Yes» of the first tab puts nothing live and says the page was out of
+	 * date, and the question of the second still stands: its «Yes» puts the
+	 * page live.
+	 * Sonst: red at 9d023e60, the old «Yes» removes the question that stands.
+	 */
+	public function testAnOldYesLeavesTheQuestionThatStands(): void {
+		self::new_pages( 1 );
+		$old = (string) self::asked()['print'];
+		self::assertSame( '', self::put( 'cancel', $old ) );
+		$new = (string) self::asked()['print'];
+		self::assertNotSame( $old, $new );
+		$said = self::put( 'go', $old );
+		self::assertSame( array( 'confirm', $new ), array( self::click_now()['phase'] ?? null, self::click_now()['print'] ?? null ) );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_stale', $said->get_error_code() );
+		self::assertSame( array(), self::published() );
+		self::put_live( $new );
+		self::assertSame( array( 'neu1' ), self::published() );
+	}
+
 	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */
 
 	/** The attrappe admitted as the entrance, listing $listed. */
