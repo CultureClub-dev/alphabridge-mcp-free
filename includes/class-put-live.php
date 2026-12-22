@@ -550,16 +550,25 @@ final class AB_MCP_Put_Live {
 	 * @return bool
 	 */
 	private static function wrote_nothing( array $e ) {
-		if ( 'undone' === $e['phase'] || self::runs( $e ) || (int) ( $e['pro']['begins'] ?? 0 ) > 0 ) {
-			return false;
-		}
+		return 'undone' !== $e['phase'] && ! self::runs( $e ) && (int) ( $e['pro']['begins'] ?? 0 ) < 1 && ! self::began( $e );
+	}
+
+	/**
+	 * Whether a run of a click has a write step that began, or steps that do
+	 * not read (unwritten()): also one that wrote a change in part, which no
+	 * number of the card counts yet. Reads only.
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function began( array $e ) {
 		$pro = self::pro_runs( $e );
 		foreach ( self::runs_of( $e ) as $id ) {
 			if ( ! self::unwritten( $id, ! in_array( $id, $pro, true ) ) ) {
-				return false;
+				return true;
 			}
 		}
-		return true;
+		return false;
 	}
 
 	/**
@@ -2565,6 +2574,8 @@ final class AB_MCP_Put_Live {
 			'more'   => (int) $e['more'],
 			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
+			// Whether it wrote on the live site, also what taken does not count yet (sentence 16).
+			'wrote'  => $taken > 0 || self::began( $e ),
 			'done'   => $done,
 			'left'   => (int) $e['left'],
 			'named'  => array_values( (array) $e['named'] ),

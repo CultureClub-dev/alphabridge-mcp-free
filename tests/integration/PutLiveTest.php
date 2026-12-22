@@ -3787,9 +3787,9 @@ final class PutLiveTest extends TestCase {
 	 * the copy removed, which ran on the live site, and the run of the click
 	 * that stopped: turned off, its removal still planned, then refused, then
 	 * unclear, the plugin is no change that went live: «Stopped after 0 of 2
-	 * changes.», with the way to go on, and «Undo» beside it. Once its last
-	 * step is done it counts, 1 of 2, and the sentence names the way back as
-	 * well. What steers the rounds stays
+	 * changes.», with the way to go on and the way back in the same sentence,
+	 * «To take back what went live, click Undo.», and «Undo» beside it. Once
+	 * its last step is done it counts, 1 of 2. What steers the rounds stays
 	 * as it was: read as closed (wrote() without $whole), an object counts by
 	 * its first step, also an unclear one.
 	 * Sonst: red at 27f2f93d, «Stopped after 1 of 2 changes.» for a plugin
@@ -3814,7 +3814,7 @@ final class PutLiveTest extends TestCase {
 			'unclear' => array( 'unclear', array( 'live_ref' => 7 ) ),
 		) as $case => list( $state, $result ) ) {
 			self::keep_step( $run, 92, $state, $result );
-			self::assertStringContainsString( 'Stopped after 0 of 2 changes. To go on, click Put this state live. Undo', self::card(), $case );
+			self::assertStringContainsString( 'Stopped after 0 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card(), $case );
 		}
 		self::keep_step( $run, 92, 'done' );
 		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card() );
