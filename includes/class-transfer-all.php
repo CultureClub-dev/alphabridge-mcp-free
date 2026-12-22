@@ -1519,10 +1519,14 @@ final class AB_MCP_Transfer_All {
 		foreach ( $next as $one ) {
 			$run   = (int) $one['run'];
 			$new[] = $one + array(
-				'way'   => 0,
-				'is'    => '',
-				'later' => array_keys( $later[ $run ]['later'] ),
-			) + ( isset( $done[ $run ] ) ? array( 'was' => array_diff_key( $done[ $run ], array( 'was' => true ) ) ) : array() );
+				'way' => 0,
+				'is'  => '',
+			) + array_filter(
+				array(
+					'later' => array_keys( $later[ $run ]['later'] ),
+					'was'   => array_diff_key( $done[ $run ] ?? array(), array( 'was' => true ) ),
+				)
+			);
 			unset( $later[ $run ], $done[ $run ] );
 		}
 		foreach ( array_intersect_key( $later, $done ) as $run => $each ) {
