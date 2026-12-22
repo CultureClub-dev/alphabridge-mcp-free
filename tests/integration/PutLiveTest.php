@@ -3334,13 +3334,14 @@ final class PutLiveTest extends TestCase {
 	 * the line says «Undone, except for 2 changes» (a unit once, whatever its
 	 * steps). The same where the plan of the way back itself finds no step for
 	 * them (ab_mcp_sync_revert_nothing): what is left out is never said as
-	 * taken back already; and where a second run of the click wrote one of
-	 * them too (a plugin made in one, switched on in the next).
+	 * taken back already; where a second run of the click wrote one of them
+	 * too (a plugin made in one, switched on in the next); and where a page
+	 * its chain put live goes back, also in the plan after that way back.
 	 * Sonst: red at 8a30c71e as above.
 	 */
 	#[DataProvider( 'silent' )]
-	public function testUndoOfARunWhoseEveryUnitWasChangedSaysSo( bool $silent, bool $two ): void {
-		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+	public function testUndoOfARunWhoseEveryUnitWasChangedSaysSo( bool $silent, bool $two, int $pages = 1 ): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class, $pages );
 		if ( $two ) {
 			global $wpdb;
 			$table = AB_MCP_Sync_Schema::table( 'runs' );
@@ -3362,19 +3363,20 @@ final class PutLiveTest extends TestCase {
 		$e = self::click_now();
 		self::assertSame( array( 'by hand', 'by hand as well' ), self::units_now() );
 		self::assertGreaterThan( 0, (int) $e['undone'] );
-		self::assertSame( array(), $e['undo']['runs'] );
+		self::assertCount( $pages - 1, $e['undo']['runs'] );
 		self::assertSame( array( $run => 0 ), self::ways( array( $run ) ) );
 		$text = self::card();
 		self::assertStringContainsString( 'Undone, except for 2 changes: they were edited on the live site since then and stay as they are.', $text );
 		self::assertStringNotContainsString( 'as it was before', $text );
 	}
 
-	/** Whether the plan of the way back finds no step for the units changed since, and whether a second run wrote one of them too. */
+	/** Whether the plan of the way back finds no step for the units changed since, whether a second run wrote one of them too, and how many pages the click put live. */
 	public static function silent(): array {
 		return array(
 			'every step left out'    => array( false, false ),
 			'the plan finds no step' => array( true, false ),
 			'in two runs'            => array( false, true ),
+			'beside a page'          => array( false, false, 2 ),
 		);
 	}
 
