@@ -1337,7 +1337,7 @@ final class AB_MCP_Transfer_All {
 	 * entrance of the click ($more, N5 of «Pro-Klick») go back with them, by
 	 * age among them, the youngest first, each with the numbers of $accept
 	 * as given (F5 of «Pro-Klick»: the plan of its way back and its begin
-	 * take them; a refusal is not tried again), and without the steps
+	 * take them; a refusal is not tried again with others), and without the steps
 	 * $changed names (what a person changed on the live site since: it stays
 	 * as it is and counts as later, sentence 15).
 	 *

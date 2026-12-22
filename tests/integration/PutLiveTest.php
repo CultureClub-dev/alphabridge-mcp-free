@@ -2717,8 +2717,9 @@ final class PutLiveTest extends TestCase {
 	 * probe K1). Prüft: the Undo asks accept_back() of the entrance for its
 	 * run and plans its way back with the answer as it is; one the core
 	 * refuses (not a list of numbers) leaves that run as it is, counted as
-	 * not undone in full (sentence 26), not tried again with other numbers,
-	 * while the run of the chain goes back. The begin of a way back takes
+	 * not undone in full (sentence 26), not tried again with other numbers in
+	 * this click, while the run of the chain goes back; «Undo» stays, as the
+	 * next click asks anew. The begin of a way back takes
 	 * the numbers as well (begin_run_back() to begin_for_person()): refused
 	 * with what the core refuses, begun with the numbers of its steps.
 	 * Sonst: red at 3efc92a4, accept_back() is never asked and the Undo is
@@ -2740,13 +2741,14 @@ final class PutLiveTest extends TestCase {
 		self::undo_all( (string) $click['print'] );
 		self::assertContains( $run, PutLiveTestEntrance::$back, 'Asked for its run.' );
 		$e = self::click_now();
-		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertSame( 0, (int) $e['undone'], 'Not at its end: a run is left.' );
 		self::assertSame( 1, AB_MCP_Transfer_All::undo_said( $e['undo'] )['unread'], 'Its plan refused that accept.' );
 		self::assertSame( array( $run => 0 ), self::ways( array( $run ) ), 'Not tried again.' );
 		self::assertSame( array( 'neu2' ), self::published(), 'The chain went back, the run of the entrance stays.' );
 		$text = self::card();
 		self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
 		self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
+		self::assertStringContainsString( '· Undo', $text );
 
 		$seqs = array();
 		foreach ( (array) AB_MCP_Sync_Run::steps( $run ) as $step ) {
@@ -4523,6 +4525,80 @@ final class PutLiveTest extends TestCase {
 		PutLiveTestUnitWayBack::$does = null;
 		self::assertSame( 2, self::undo_by_itself() );
 		self::assertSame( 43, self::units_back() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/* ------------------------- the Undo to its end: a run that does not read now */
+
+	/**
+	 * «Undo» while a run of the click does not read. Prüft, with a page and a
+	 * run of the entrance, while changed_since() throws, and while Pro is off:
+	 * the page goes back, the run stays, the card says «1 change could not be
+	 * fully undone» and keeps «Undo»; nothing goes on by itself, also not
+	 * where each further click finds the same; once it reads, one click takes
+	 * the run back, and the line says «Undone. Your live site is as it was
+	 * before.».
+	 * Sonst: red at 4a30f340, the Undo is at its end with the run live and
+	 * «Undo» gone.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testUndoStaysWhileARunOfTheClickDoesNotRead( bool $off ): void {
+		list( , $run ) = self::click_with_units( PutLiveTestEntranceSince::class, 2 );
+		if ( $off ) {
+			AB_MCP_Put_Live::admit( null );
+			\AB_MCP_Sync_Revert::admit( null );
+		} else {
+			PutLiveTestEntranceSince::$answer = static function () {
+				throw new \RuntimeException( 'No answer.' );
+			};
+		}
+		self::undo_by_itself();
+		self::assertSame( array( 'neu1' ), self::published(), 'The page of the chain went back.' );
+		foreach ( array( 'at once', 'a click later', 'and one more' ) as $case ) {
+			$text = self::card();
+			self::assertSame( 0, (int) self::click_now()['undone'], $case );
+			self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text, $case );
+			self::assertStringContainsString( '· Undo', $text, $case );
+			self::assertSame( array( PutLiveTestUnitWayBack::WROTE, PutLiveTestUnitWayBack::WROTE ), self::units_now(), $case );
+			self::assertSame( 1, self::undo_by_itself(), $case . ': one request, no further one by itself.' );
+		}
+		self::assertSame( array( $run => 0 ), self::ways( array( $run ) ) );
+		if ( $off ) {
+			self::assertTrue( AB_MCP_Put_Live::admit( PutLiveTestEntranceSince::class ) );
+			\AB_MCP_Sync_Revert::admit( array( PutLiveTestUnitWayBack::class, 'back' ) );
+		}
+		PutLiveTestEntranceSince::$answer = null;
+		self::undo_by_itself();
+		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * «Undo» whose run went back and whose result does not read then. Prüft:
+	 * that is no run left to take back: the Undo is at its end, a further
+	 * click makes no second way back, and the line says how it went once the
+	 * steps read.
+	 * Sonst: with unread of undo_said() in place of the one of the plan, the
+	 * Undo never ends.
+	 */
+	public function testAResultThatDoesNotReadIsNoRunLeftToTakeBack(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		$closed              = static fn(): bool => in_array( (string) ( AB_MCP_Sync_Run::reverts_of( $run )[0]['state'] ?? '' ), AB_MCP_Sync_Schema::CLOSED, true );
+		$said                = self::steps_unread(
+			$run,
+			$closed,
+			static function () use ( $click ): array {
+				self::undo_all( (string) $click['print'] );
+				return AB_MCP_Transfer_All::undo_said( self::click_now()['undo'] );
+			}
+		);
+		self::assertSame( 1, $said['unread'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 }
