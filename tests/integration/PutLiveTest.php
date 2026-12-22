@@ -3279,6 +3279,62 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( '(3 changes)', self::card() );
 	}
 
+	/** The step $seq of $run in $state now, with $result. */
+	private static function keep_step( int $run, int $seq, string $state, ?array $result = null ): void {
+		global $wpdb;
+		self::assertNotFalse( $wpdb->update( AB_MCP_Sync_Schema::table( 'steps' ), array( 'state' => $state, 'result' => null === $result ? null : \AB_MCP_Sync_Canon::encode( $result ) ), array( 'run_id' => $run, 'seq' => $seq ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * The end of a click, 1 (a unit written in part). Prüft, with a plugin
+	 * the copy removed, which ran on the live site, and the run of the click
+	 * that stopped: turned off, its removal still planned, then refused, then
+	 * unclear, the plugin is no change that went live: «Stopped after 0 of 2
+	 * changes.», with the way to go on and the way back in the same sentence,
+	 * «To take back what went live, click Undo.», and «Undo» beside it. Once
+	 * its last step is done it counts, 1 of 2. What steers the rounds stays
+	 * as it was: read as closed (wrote() without $whole), an object counts by
+	 * its first step, also an unclear one.
+	 * Sonst: red at 27f2f93d, «Stopped after 1 of 2 changes.» for a plugin
+	 * that is still there.
+	 */
+	public function testAUnitWrittenInPartIsNoChangeThatWentLiveYet(): void {
+		self::new_pages( 1 );
+		$unit = static fn( int $seq, string $op ): array => array(
+			'seq'     => $seq,
+			'op'      => $op,
+			'unit_op' => $op,
+			'kind'    => 'plugin',
+			'ref'     => 'ab-it-inaktiv',
+			'pair_id' => null,
+		);
+		list( , $run, $plan ) = self::click_with_an_open_run_of_code( array( 'plugin|ab-it-inaktiv' => self::unit() ), array( $unit( 91, 'deactivate' ), $unit( 92, 'remove' ) ) );
+		self::code_step( $run, 91, 'done' );
+		self::code_step( $run, 92, 'planned' );
+		foreach ( array(
+			'planned' => array( 'planned', null ),
+			'refused' => array( 'failed', array( 'message' => 'Refused.' ) ),
+			'unclear' => array( 'unclear', array( 'live_ref' => 7 ) ),
+		) as $case => list( $state, $result ) ) {
+			self::keep_step( $run, 92, $state, $result );
+			self::assertStringContainsString( 'Stopped after 0 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card(), $case );
+		}
+		self::keep_step( $run, 92, 'done' );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes.', self::card() );
+
+		// An object in two steps, the second unclear: whole for no card, written for the rounds.
+		$page = array( 'kind' => 'post', 'staging_ref' => (string) $plan['objects'][0]['staging_ref'] );
+		self::keep_plan( $run, array( 'objects' => array( array( 'seq' => 91 ) + $page, array( 'seq' => 92 ) + $page ) ) + $plan );
+		$wrote = new \ReflectionMethod( AB_MCP_Put_Live::class, 'wrote' );
+		$key   = 'post|' . $page['staging_ref'];
+		foreach ( array( 'planned' => null, 'unclear' => array( 'live_ref' => 7 ) ) as $state => $result ) {
+			self::keep_step( $run, 92, $state, $result );
+			self::assertSame( array( array(), array( $key => true ) ), array( $wrote->invoke( null, AB_MCP_Sync_Run::get( $run ), true ), $wrote->invoke( null, AB_MCP_Sync_Run::get( $run ) ) ), $state );
+		}
+		self::keep_step( $run, 91, 'planned' );
+		self::assertSame( array( array(), array( $key => true ) ), array( $wrote->invoke( null, AB_MCP_Sync_Run::get( $run ), true ), $wrote->invoke( null, AB_MCP_Sync_Run::get( $run ) ) ), 'Only an unclear one.' );
+	}
+
 	/**
 	 * A click whose one run is of the entrance ($class) and shaped as Pro
 	 * keeps a run of the code: the units eins (its files, step 91, its

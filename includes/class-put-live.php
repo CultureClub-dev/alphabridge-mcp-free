@@ -1483,19 +1483,22 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * What the write steps of a run wrote so far, by key, whether it is
-	 * closed or not: the objects of its plan (written()); with $units also
-	 * the units of a run of the code (plan.code units, by the seq of their
-	 * steps): subtype|ref, the theme that runs theme_choice|theme_choice, as
-	 * the list of an entrance keys them, none whose step only stages. Null
-	 * where its steps do not read. Reads only.
+	 * closed or not: the objects of its plan (written()), each with its first
+	 * step. With $whole, for the card (goal_shown()), what the run wrote
+	 * whole: each only once every write step the plan has for it is done, an
+	 * unclear one is not (a plugin turned off whose removal was refused is no
+	 * change that went live); and also the units of a run of the code
+	 * (plan.code units, by the seq of their steps): subtype|ref, the theme
+	 * that runs theme_choice|theme_choice, as the list of an entrance keys
+	 * them, their stages aside. Null where its steps do not read. Reads only.
 	 *
 	 * @param array $run   The run.
-	 * @param bool  $units Whether the units of the code count too.
+	 * @param bool  $whole Whether only what is written whole counts, the units of the code too.
 	 * @return array<string,true>|null
 	 */
-	private static function wrote( array $run, $units = false ) {
+	private static function wrote( array $run, $whole = false ) {
 		$of = array();
-		foreach ( $units ? (array) ( $run['plan']['code']['units'] ?? array() ) : array() as $unit ) {
+		foreach ( $whole ? (array) ( $run['plan']['code']['units'] ?? array() ) : array() as $unit ) {
 			if ( is_array( $unit ) && isset( $unit['seq'], $unit['kind'], $unit['ref'] ) && 'stage' !== ( $unit['op'] ?? null ) ) {
 				$of[ (int) $unit['seq'] ] = 'theme_choice' === ( $unit['unit_op'] ?? null ) ? self::key( 'theme_choice', 'theme_choice' ) : self::key( (string) $unit['kind'], (string) $unit['ref'] );
 			}
@@ -1518,14 +1521,18 @@ final class AB_MCP_Put_Live {
 			// Not read: read again with the next step, never as nothing written (B5 after Codex).
 			return null;
 		}
-		$out = array();
+		$out  = array();
+		$open = $of;
 		foreach ( $steps as $step ) {
 			$state = $step['state'] ?? null;
 			if ( 'write' === ( $step['op'] ?? null ) && isset( $of[ (int) ( $step['seq'] ?? 0 ) ] ) && ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
 				$out[ $of[ (int) $step['seq'] ] ] = true;
+				if ( 'done' === $state ) {
+					unset( $open[ (int) $step['seq'] ] );
+				}
 			}
 		}
-		return $out;
+		return $whole ? array_diff_key( $out, array_flip( $open ) ) : $out;
 	}
 
 	/**
@@ -1549,9 +1556,9 @@ final class AB_MCP_Put_Live {
 	 * How many of what the question counted went live so far, for the card
 	 * alone (sentences 9 and 16): goal_taken() with what the runs of the
 	 * click wrote that took() has not read yet, as the one a request that
-	 * ended left open (wrote(); each key once). took and seen stay as they
-	 * are: they steer the rounds, and a run counts there only once it is
-	 * closed. Reads only.
+	 * ended left open (wrote(), only what is written whole; each key once).
+	 * took and seen stay as they are: they steer the rounds, and a run counts
+	 * there only once it is closed. Reads only.
 	 *
 	 * @param array $e The entry.
 	 * @return int
