@@ -577,7 +577,10 @@ final class AB_MCP_Put_Live {
 	 * itself (that of a chain), one that failed without a journal (parts)
 	 * never began either: the write that sets a step begun sets its journal
 	 * with it (AB_MCP_Sync_Engine), and nothing takes that away again. That
-	 * it failed alone says nothing. Reads only.
+	 * it failed alone says nothing. Nor did one write that only staged the
+	 * files of a unit of code, away from the site: only where the step says so
+	 * itself, in its result (staged) or its journal (the op of its unit); its
+	 * swap is a step of its own. Reads only.
 	 *
 	 * @param int  $run_id  The run.
 	 * @param bool $journal Whether a missing journal counts.
@@ -589,8 +592,10 @@ final class AB_MCP_Put_Live {
 			return false;
 		}
 		foreach ( $steps as $step ) {
-			$never = $journal && 'failed' === ( $step['state'] ?? null ) && null === ( $step['parts'] ?? null ) && ! isset( $step['unread'] );
-			if ( 'write' === ( $step['op'] ?? null ) && ! $never && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
+			$never  = $journal && 'failed' === ( $step['state'] ?? null ) && null === ( $step['parts'] ?? null );
+			$staged = isset( $step['result']['staged']['kind'], $step['result']['staged']['ref'] ) || 'stage' === ( $step['parts']['unit']['op'] ?? null );
+			$known  = ( $never || $staged ) && ! isset( $step['unread'] );
+			if ( 'write' === ( $step['op'] ?? null ) && ! $known && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
 				return false;
 			}
 		}

@@ -3665,7 +3665,7 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
-	 * A click with one new page and an entrance that lists $list, stopped by
+	 * A click with the one page $slug and an entrance that lists $list, stopped by
 	 * a closed tab after its entrance began a run and before a step of it,
 	 * the run shaped as Pro keeps one of the code: $units under code.units,
 	 * no object. The click, the run and the plan it began with; its part code
@@ -3673,17 +3673,17 @@ final class PutLiveTest extends TestCase {
 	 *
 	 * @return array{0:array,1:int,2:array}
 	 */
-	private static function click_with_an_open_run_of_code( array $list, array $units ): array {
+	private static function click_with_an_open_run_of_code( array $list, array $units, string $slug = 'neu1' ): array {
 		$run  = 0;
-		$take = self::take_piece( 'neu1' );
+		$take = self::take_piece( $slug );
 		self::entrance( self::listing_of( $list ) );
-		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run, $take ) {
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run, $take, $slug ) {
 			if ( $run > 0 ) {
 				return $take( $click, $keep );
 			}
 			// The run begun and kept; the tab is closed before its first step.
 			$in    = self::entrance_now();
-			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu1' ) ];
+			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, $slug ) ];
 			$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
 			self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
 			$run = (int) $begun['run_id'];
@@ -5244,6 +5244,61 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( array(), self::published() );
 			self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
 		}
+	}
+
+	/**
+	 * A click whose run only staged the files of a plugin, away from the live
+	 * site, after a click that went live. Prüft, with the steps as Pro keeps
+	 * them: where each step says itself that it staged (its result, or its
+	 * journal where the stage was refused after it) and no swap began, the
+	 * «Undo» of the click before stays and takes it back whole; where a swap
+	 * was made or begun, or nothing at the step says that it only staged, the
+	 * click counts as one that wrote and offers its own.
+	 * Sonst: red at e7588c64 for the staged ones, the «Undo» of the click
+	 * before is gone although the live site is as that click left it.
+	 */
+	public function testAClickThatOnlyStagedLeavesTheUndoOfTheClickBefore(): void {
+		list( $first, $here ) = self::a_click_before();
+		$unit                 = static fn( int $seq, string $op ): array => array(
+			'seq'     => $seq,
+			'op'      => $op,
+			'unit_op' => 'update',
+			'kind'    => 'plugin',
+			'ref'     => 'ab-it-inaktiv',
+			'pair_id' => null,
+		);
+		list( $click, $run ) = self::click_with_an_open_run_of_code( array( 'plugin|ab-it-inaktiv' => self::unit() ), array( $unit( 91, 'stage' ), $unit( 92, 'swap' ) ), 'extra' );
+		$journal             = static fn( string $op ): array => array( 'unit' => array( 'kind' => 'plugin', 'ref' => 'ab-it-inaktiv', 'op' => $op ) );
+		$ready               = array( 'message' => 'Staged.', 'staged' => array( 'kind' => 'plugin', 'ref' => 'ab-it-inaktiv' ) );
+		$no                  = array( 'message' => 'Refused.' );
+		global $wpdb;
+		$steps = AB_MCP_Sync_Schema::table( 'steps' );
+		foreach ( array(
+			'staged and swapped'                    => array( true, array( 'done', $ready, $journal( 'stage' ) ), array( 'done', $no, $journal( 'swap' ) ) ),
+			'staged, its swap unclear'              => array( true, array( 'done', $ready, $journal( 'stage' ) ), array( 'unclear', $no, $journal( 'swap' ) ) ),
+			'staged, its swap failed'               => array( true, array( 'done', $ready, $journal( 'stage' ) ), array( 'failed', $no, $journal( 'swap' ) ) ),
+			'refused, nothing says what it was'     => array( true, array( 'failed', $no, null ), array( 'skipped', $no, null ) ),
+			'its result does not read'              => array( true, array( 'done', '{', $journal( 'stage' ) ), array( 'planned', null, null ) ),
+			'here already, so nothing staged'       => array( false, array( 'done', $ready, null ), array( 'skipped', $no, null ) ),
+			'its stage refused after it was staged' => array( false, array( 'failed', $no, $journal( 'stage' ) ), array( 'skipped', $no, null ) ),
+			'staged, its swap still planned'        => array( false, array( 'done', $ready, $journal( 'stage' ) ), array( 'planned', null, null ) ),
+		) as $case => list( $wrote, $stage, $swap ) ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM `$steps` WHERE run_id = %d AND seq > 90", $run ) ); // phpcs:ignore WordPress.DB
+			foreach ( array( 91 => $stage, 92 => $swap ) as $seq => list( $state, $result, $parts ) ) {
+				self::code_step( $run, $seq, $state );
+				$kept = array_map( static fn( $one ) => is_array( $one ) ? \AB_MCP_Sync_Canon::encode( $one ) : $one, array( 'result' => $result, 'parts' => $parts ) );
+				self::assertNotFalse( $wpdb->update( $steps, $kept, array( 'run_id' => $run, 'seq' => $seq ) ) ); // phpcs:ignore WordPress.DB
+			}
+			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+			self::assertSame( 1, preg_match_all( '/name="state" value="([^"]*)"/', $html, $of ), $case );
+			self::assertSame( (string) ( $wrote ? $click : $first )['print'], $of[1][0], $case . ': ' . self::text( $html ) );
+			self::assertSame( $wrote, str_contains( self::text( $html ), 'To take back what went live, click Undo.' ), $case );
+		}
+		self::undo_by_itself();
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'], 'It held the «Undo» up no more.' );
+		self::assertSame( array(), self::published(), 'What the first click put live went back.' );
+		self::assertSame( 'Gleich.', get_post( $here )->post_content );
+		self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
 	}
 
 	/** «Take all back» of the chain of the click $id, to its end. */
