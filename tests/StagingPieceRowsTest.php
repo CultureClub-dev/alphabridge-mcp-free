@@ -1055,7 +1055,9 @@ final class StagingPieceRowsTest extends TestCase {
 	/**
 	 * Behebung L4. Prüft: a way back whose step is unclear (the object went
 	 * back only in part) goes into the result: the row says so with the
-	 * way, never «Taken over.».
+	 * way, never «Taken over.»; it is left (for the Undo of a click), by its
+	 * pair, the one key it has in every run that wrote it, until it is taken
+	 * back whole.
 	 * Sonst: the row says the piece is taken over whole while a part of it
 	 * went back.
 	 */
@@ -1066,6 +1068,11 @@ final class StagingPieceRowsTest extends TestCase {
 			array( 'seq' => 1, 'op' => 'check', 'state' => 'done', 'parts' => null, 'result' => null ),
 			array( 'seq' => 2, 'op' => 'revert', 'state' => 'unclear', 'parts' => array( 'forward_run' => 7, 'forward_seq' => 3 ), 'result' => array( 'live_ref' => '40', 'message' => 'The post 40 went back only in part.' ) ),
 		);
+		$steps  = array_map( static fn( array $step ): array => array( 'pair_id' => 10 + $step['seq'] ) + $step, $steps );
+		$left   = static fn( array $run, array $reverts ): array => array_keys( AB_MCP_Transfer::result_of( $run, $steps, $reverts, true )['left'] );
+		self::assertSame( array( 12, 13 ), $left( $run, $reverts ), 'The image and the page, whose way back is unclear.' );
+		self::assertSame( array( 12, 13 ), $left( array( 'run_id' => 9 ) + $run, array() ), 'The same in another run.' );
+		self::assertSame( array( 12 ), $left( $run, array( $reverts[0], array( 'state' => 'done' ) + $reverts[1] ) ), 'The page taken back whole.' );
 		$result = AB_MCP_Transfer::result_of( $run, $steps, $reverts, true );
 		$row    = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => $result ) ) ) ) ) ), 4 );
 		self::assertStringNotContainsString( 'Taken over.', $row );

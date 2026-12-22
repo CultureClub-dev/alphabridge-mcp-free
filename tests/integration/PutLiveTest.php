@@ -53,6 +53,7 @@ use AB_MCP_Transfer;
 use AB_MCP_Transfer_All;
 use AB_MCP_Transfer_View;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -3388,8 +3389,8 @@ final class PutLiveTest extends TestCase {
 		return array( $click, $runs[0] );
 	}
 
-	/** A second run of the click, after $run and closed, that only switched eins on (step 94), as the round after the one that made a plugin: the run. */
-	private static function switched_in_a_second_run( int $run ): int {
+	/** A second run of the click, after $run and closed, that switched eins on (step 94), as the round after the one that made a plugin, and with $more made drei (step 95): the run. */
+	private static function switched_in_a_second_run( int $run, bool $more = false ): int {
 		global $wpdb;
 		$table = AB_MCP_Sync_Schema::table( 'runs' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE run_id = %d", $run ), ARRAY_A ); // phpcs:ignore WordPress.DB
@@ -3397,10 +3398,15 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 1, $wpdb->insert( $table, $row ) ); // phpcs:ignore WordPress.DB
 		$next                  = (int) $wpdb->insert_id;
 		$plan                  = AB_MCP_Sync_Run::get( $next )['plan'];
-		$plan['code']['units'] = array( array( 'seq' => 94 ) + $plan['code']['units'][1] );
+		$plan['code']['units'] = array_merge( array( array( 'seq' => 94 ) + $plan['code']['units'][1] ), $more ? array( array( 'seq' => 95, 'ref' => 'drei' ) + $plan['code']['units'][2] ) : array() );
 		self::keep_plan( $next, $plan );
 		self::code_step( $next, 94, 'done' );
 		PutLiveTestUnitWayBack::$files[94] = PutLiveTestUnitWayBack::$files[91];
+		if ( $more ) {
+			self::code_step( $next, 95, 'done' );
+			PutLiveTestUnitWayBack::$files[95] = str_replace( 'zwei', 'drei', PutLiveTestUnitWayBack::$files[93] );
+			self::assertNotFalse( file_put_contents( PutLiveTestUnitWayBack::$files[95], PutLiveTestUnitWayBack::WROTE ) );
+		}
 		self::keep_click( array( 'pro' => array( 'runs' => array( $next => 'code' ) ) ) );
 		return $next;
 	}
@@ -3504,20 +3510,22 @@ final class PutLiveTest extends TestCase {
 	 * The end of a click, 2 (one unit in two runs). Prüft: one run of the
 	 * click made the units eins and zwei, the next switched eins on; a person
 	 * changed eins since. «Undo» takes zwei back alone: the first run goes
-	 * back without eins, the second not at all, and the line counts eins
-	 * once. An Undo an older version kept (how many, not which) keeps its
-	 * number.
+	 * back without eins, the second not at all, or, where it made another
+	 * unit too, also without eins; the line counts eins once. An Undo an
+	 * older version kept (how many, not which) keeps its number.
 	 * Sonst: red at 27f2f93d, «Undone, except for 2 changes», once for what
 	 * the first run left and once for the second.
 	 */
-	public function testAUnitTwoRunsWroteCountsOnceWhereOneOfThemGoesBackInPart(): void {
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAUnitTwoRunsWroteCountsOnceWhereTheyGoBackInPart( bool $more ): void {
 		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
-		$next                = self::switched_in_a_second_run( $run );
+		$next                = self::switched_in_a_second_run( $run, $more );
 		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
 		self::undo_all( (string) $click['print'] );
 		$undo = self::click_now()['undo'];
 		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
-		self::assertSame( array( $run => 1, $next => 0 ), self::ways( array( $run, $next ) ) );
+		self::assertSame( array( $run => 1, $next => $more ? 1 : 0 ), self::ways( array( $run, $next ) ) );
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
 		self::assertSame( array( 1, 2 ), array_values( array_intersect_key( AB_MCP_Transfer_All::undo_said( array( 'later' => 2 ) + $undo ), array( 'changed' => 1, 'later' => 1 ) ) ) );
 	}
@@ -3552,6 +3560,9 @@ final class PutLiveTest extends TestCase {
 		$text = self::steps_unread( $run, static fn(): bool => true, static fn() => self::card() );
 		self::assertStringContainsString( $partly, $text, '(b)' );
 		self::assertStringNotContainsString( 'as it was before', $text, '(b)' );
+		$undo = array_replace_recursive( self::click_now()['undo'], array( 'runs' => array( array( 'is' => 'findings' ) ) ) );
+		$said = self::steps_unread( $run, static fn(): bool => true, static fn() => AB_MCP_Transfer_All::undo_said( $undo ) );
+		self::assertSame( array( 1, 0 ), array( $said['unread'], $said['findings'] ), 'One run, one change.' );
 		self::assertStringContainsString( 'Undone, except for 1 change: ', self::card(), 'They read again.' );
 	}
 
@@ -3600,6 +3611,15 @@ final class PutLiveTest extends TestCase {
 			self::assertStringNotContainsString( 'as it was before', $text, $case );
 			self::undo_anew();
 		}
+		// Not even where the plan finds no step for what is left: never taken back already.
+		file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand' );
+		PutLiveTestUnitWayBack::$silent = true;
+		self::undo_all( (string) $click['print'] );
+		$undo = self::click_now()['undo'];
+		self::assertSame( array( 1, 0 ), array( (int) $undo['unread'], (int) $undo['already'] ) );
+		self::undo_anew();
+		file_put_contents( PutLiveTestUnitWayBack::$files[93], PutLiveTestUnitWayBack::WROTE );
+		PutLiveTestUnitWayBack::$silent   = false;
 		PutLiveTestEntranceSince::$answer = null;
 		self::undo_all( (string) $click['print'] );
 		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
@@ -3610,7 +3630,7 @@ final class PutLiveTest extends TestCase {
 	 * The end of a click, 2 (taken back before). Prüft: a run whose way back
 	 * went whole before the Undo counts as taken back already, also where the
 	 * entrance names its units: they are not as the click wrote them, but as
-	 * they were before it.
+	 * they were before it; and where its answer is none: nothing is left.
 	 */
 	public function testUndoOfARunTakenBackBeforeNamesNoUnitAsChanged(): void {
 		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
@@ -3619,9 +3639,13 @@ final class PutLiveTest extends TestCase {
 		self::assertIsString( AB_MCP_Transfer::take_run_back( $run, (string) $plan['state'], true ) );
 		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
 		self::assertCount( 4, PutLiveTestUnitWayBack::changed(), 'The entrance would name each.' );
-		self::undo_all( (string) $click['print'] );
-		self::assertSame( 1, (int) self::click_now()['undo']['already'] );
-		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+		foreach ( array( null, static fn() => null ) as $answer ) {
+			PutLiveTestEntranceSince::$answer = $answer;
+			self::undo_all( (string) $click['print'] );
+			self::assertSame( 1, (int) self::click_now()['undo']['already'] );
+			self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+			self::undo_anew();
+		}
 	}
 
 	/**
