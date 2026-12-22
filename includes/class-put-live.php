@@ -108,8 +108,9 @@ final class AB_MCP_Put_Live {
 	 * plugins and themes that go live in a new version, and that are
 	 * removed into a backup), on, off and theme (the names of the plugins
 	 * that are turned on and turned off, and of the theme that is switched
-	 * to; «bau-undo-ende», Punkt 2), stay (how many changes of the copy stay as
-	 * they are on the live site); null for nothing; step( $part, $click,
+	 * to; «bau-undo-ende», Punkt 2; each as name of its entry in list, by
+	 * which the end of the click finds it, announced()), stay (how many
+	 * changes of the copy stay as they are on the live site); null for nothing; step( $part, $click,
 	 * $keep ), one step of the part code or content (STEPS: skip, step,
 	 * wrote, end; a WP_Error stops the click with its sentence): $click
 	 * holds put, user, round, list, runs (by run, its part), took (what the
@@ -1254,8 +1255,9 @@ final class AB_MCP_Put_Live {
 	 * what the question counted (left: sentence 17, without what sentence
 	 * 21 names, with what the click wrote and the copy changed again, and
 	 * with the rows that wait for their own button, wait; B7 after Codex;
-	 * with a unit of the list the click made on the live site whose
-	 * activation there is not the one bound of the copy, «bau-undo-ende»)
+	 * with a unit of the list the click made on the live site, or whose
+	 * switch the question announced (announced()), whose activation there is
+	 * not the one bound of the copy, «bau-undo-ende»)
 	 * and the titles of what the copy did not replace (named: sentence 21).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
@@ -1298,16 +1300,18 @@ final class AB_MCP_Put_Live {
 				}
 				++$e['left'];
 			}
-			// A unit of the list the click made on the live site (not there at
-			// the question, a run of its entrance wrote it) whose activation
-			// there is not the one the question bound of the copy waits as
-			// well: its switching did not happen (sentence 17; the steering
-			// 20.12.2026 16:2x, «bau-undo-ende»). Where the report or the
-			// activation of the copy does not read, nothing says so.
+			// A unit of the list a run of its entrance wrote whose activation on
+			// the live site is not the one the question bound of the copy waits
+			// as well, where the click made it there (not there at the question)
+			// or the question announced its switch: its switching did not happen
+			// (sentence 17; the steering 20.12.2026 16:2x, «bau-undo-ende»). One
+			// that was switched another way there before, of which the question
+			// said nothing, does not wait. Where the report or the activation of
+			// the copy does not read, nothing says so.
 			foreach ( array_intersect_key( (array) $e['pro']['list'], $pro ) as $key => $one ) {
 				$was  = is_array( $one['bound'] ?? null ) ? $one['bound'] : array();
 				$want = is_array( $was['staging'] ?? null ) ? (string) ( $was['staging']['activation'] ?? '' ) : '';
-				if ( '' === $want || '' !== (string) ( $was['ref'] ?? '' ) || '' === self::pro_unit( (string) $key, $one ) ) {
+				if ( '' === $want || ( '' !== (string) ( $was['ref'] ?? '' ) && ! self::announced( $e['pro'], (string) $key, $one ) ) || '' === self::pro_unit( (string) $key, $one ) ) {
 					continue;
 				}
 				$bound = self::pro_bound( (string) $key, $one, $now, $source );
@@ -1319,6 +1323,29 @@ final class AB_MCP_Put_Live {
 		$entries[ $at ] = $e;
 		self::save( $entries );
 		return empty( $e['stop'] ) ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
+	}
+
+	/**
+	 * Whether the question announced the switch of a unit of the list of an
+	 * entrance, by the name it says it by (pro_name()): a plugin in on or
+	 * off, the theme that runs (theme_choice) in theme. The files of a theme
+	 * (theme) have no switch of their own.
+	 *
+	 * @param array  $pro The part of the entrance of the click (on, off, theme).
+	 * @param string $key The key of the list.
+	 * @param array  $one The entry of the list.
+	 * @return bool
+	 */
+	private static function announced( array $pro, $key, array $one ) {
+		$in    = array(
+			'plugin'       => array( 'on', 'off' ),
+			'theme_choice' => array( 'theme' ),
+		);
+		$names = array();
+		foreach ( $in[ self::pro_unit( $key, $one ) ] ?? array() as $list ) {
+			$names = array_merge( $names, array_values( (array) ( $pro[ $list ] ?? array() ) ) );
+		}
+		return in_array( self::pro_name( $key, $one ), $names, true );
 	}
 
 	/**

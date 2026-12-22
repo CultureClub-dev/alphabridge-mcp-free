@@ -3415,4 +3415,111 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( array( 'run', 'state', 'way', 'is', 'begins' ) ), array_map( 'array_keys', $e['undo']['runs'] ) );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
+
+	/** The theme ab-it-inaktiv switched to on $site, in a process of the site. */
+	private static function switch_to_theme( string $site ): void {
+		\AB_MCP_IT_Process::calls(
+			$site,
+			array(
+				'calls' => array(
+					array(
+						'call' => 'switch_theme',
+						'args' => array( 'ab-it-inaktiv' ),
+						'as'   => 'theme',
+					),
+				),
+			)
+		);
+		self::assertSame( 'ab-it-inaktiv', \AB_MCP_IT_Sites::option_row( $site, 'stylesheet' )['option_value'] );
+	}
+
+	/** The cases of units that were on the live site before the click: list, names of the question, what runs on staging and what the run of the entrance does on the live site, how many wait. */
+	public static function switches(): array {
+		$plugin = array( 'plugin|ab-it-inaktiv' );
+		$theme  = array( 'theme|ab-it-inaktiv' );
+		$choice = array( 'theme_choice|theme_choice' );
+		$name   = array( 'ab-it-inaktiv' );
+		return array(
+			'plugin, turned on announced, failed'        => array( $plugin, array( 'on' => $name ), array( 'b on' ), array(), 1 ),
+			'plugin, turned on announced, done'          => array( $plugin, array( 'on' => $name ), array( 'b on' ), array( 'a on' ), 0 ),
+			'plugin, turned off announced, failed'       => array( $plugin, array( 'off' => $name ), array( 'a on' ), array(), 1 ),
+			'plugin, not announced, switched otherwise'  => array( $plugin, array(), array( 'b on' ), array(), 0 ),
+			'plugin, only a theme of its name announced' => array( $plugin, array( 'theme' => $name ), array( 'b on' ), array(), 0 ),
+			'theme, its files only'                      => array( $theme, array(), array( 'b theme' ), array(), 0 ),
+			'theme, its files and the switch, failed'    => array( array_merge( $theme, $choice ), array( 'theme' => $name ), array( 'b theme' ), array(), 1 ),
+			'theme, its files and the switch, done'      => array( array_merge( $theme, $choice ), array( 'theme' => $name ), array( 'b theme' ), array( 'a theme' ), 0 ),
+			'theme, the switch not announced'            => array( $choice, array(), array( 'b theme' ), array(), 0 ),
+		);
+	}
+
+	/**
+	 * The end of a click, 3 (sentence 17). Prüft, with a plugin and a theme
+	 * on both sites, older on the live site: a run of the entrance writes
+	 * the new version there (its runs() say so). Where the question announced
+	 * the switch (on, off, theme) and the live site does not run it as the
+	 * copy did at the question, that one change waits; switched as announced,
+	 * nothing waits. A unit the question announced no switch of never waits,
+	 * however the two sites differ, and the files of a theme never do: its
+	 * switch is theme_choice.
+	 * Sonst: red at 8a30c71e for the announced switches that failed: the
+	 * line says «Live. Your visitors see it now.» alone.
+	 */
+	#[DataProvider( 'switches' )]
+	public function testAnAnnouncedSwitchThatFailedWaits( array $keys, array $names, array $before, array $run, int $waits ): void {
+		$b  = self::new_pages( 1 );
+		$do = static function ( array $what ): void {
+			foreach ( $what as $one ) {
+				list( $site, $is ) = explode( ' ', $one );
+				'on' === $is ? self::switch_on( $site ) : self::switch_to_theme( $site );
+			}
+		};
+		\AB_MCP_IT_Code::clear();
+		try {
+			foreach ( array( 'plugin', 'theme' ) as $type ) {
+				\AB_MCP_IT_Code::put( 'a', $type, 'ab-it-inaktiv', '1.0.0' );
+				\AB_MCP_IT_Code::put( 'b', $type, 'ab-it-inaktiv', '1.1.0' );
+			}
+			$do( $before );
+			$list = array( 'post|' . (int) $b['neu1'] => array( 'group' => 'design' ) );
+			foreach ( $keys as $key ) {
+				list( $kind, $ref ) = explode( '|', $key );
+				$list[ $key ]       = array(
+					'kind'    => 'environment',
+					'subtype' => $kind,
+					'ref'     => $ref,
+					'name'    => 'ab-it-inaktiv',
+				);
+			}
+			self::entrance( array_replace( self::listing_of( $list ), $names ) );
+			$take                               = self::take_piece( 'neu1' );
+			PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $do, $run, $keys ) {
+				if ( 1 !== (int) $click['round'] ) {
+					return 'end';
+				}
+				$did = $take( $click, $keep );
+				if ( 'wrote' === $did ) {
+					foreach ( array( 'plugin', 'theme' ) as $type ) {
+						\AB_MCP_IT_Code::put( 'a', $type, 'ab-it-inaktiv', '1.1.0' );
+					}
+					$do( $run );
+					PutLiveTestEntrance::$wrote[ max( array_keys( (array) self::click_now()['pro']['runs'] ) ) ] = array_fill_keys( $keys, true );
+				}
+				return $did;
+			};
+			$click = self::asked();
+			foreach ( $keys as $key ) {
+				self::assertNotSame( '', $click['pro']['list'][ $key ]['bound']['ref'], 'On the live site at the question: ' . $key );
+			}
+			self::put_live( (string) $click['print'] );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertEmpty( $click['stop'] );
+			self::assertSame( array(), array_diff( $keys, array_keys( $click['pro']['took'] ) ) );
+			self::assertSame( $waits + self::UNCLEAR, (int) $click['left'] );
+			self::assertSame( array(), $click['named'] );
+			self::assertStringContainsString( ( $waits + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
 }
