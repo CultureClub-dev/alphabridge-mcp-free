@@ -521,6 +521,7 @@ final class PutLiveTest extends TestCase {
 		self::assertCount( 3, $runs, 'One run each.' );
 		foreach ( $runs as $run ) {
 			self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run )['state'] );
+			self::assertSame( (string) $all['print'], AB_MCP_Sync_Run::get( $run )['plan']['chain'] ?? null, 'Each names its chain, the conflicts as well.' );
 		}
 		self::assertSame( 'Kopie: konflikt.', get_post( $here['konflikt'] )->post_content );
 		self::assertSame( 'Kopie: zweiter.', get_post( $here['zweiter'] )->post_content );
@@ -891,7 +892,7 @@ final class PutLiveTest extends TestCase {
 	private static function begin_piece( int $k ): int {
 		$chain = self::chains()[0];
 		$piece = $chain['goes'][ $k ];
-		$begun = AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
+		$begun = AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'] );
 		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_code() . ': ' . $begun->get_error_message() : '' );
 		self::assertTrue( (bool) $begun['created_now'] );
 		return (int) $begun['run_id'];
@@ -2127,6 +2128,34 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array(), self::published() );
 		self::put_live( $new );
 		self::assertSame( array( 'neu1' ), self::published() );
+	}
+
+	/**
+	 * B1 of the round on the click in Free. Prüft, with two new pages: a
+	 * request ended after the second piece held begins, before its run was
+	 * made, and within LOCK_TTL the same person takes that page over by hand
+	 * in its row, over the same report: that run is not one of the click, and
+	 * «Undo» leaves it and the page.
+	 * Sonst: red at 9d023e60, the run of the row is entered in the piece and
+	 * the Undo takes the page back.
+	 */
+	public function testARunMadeByHandRightAfterAPieceBeganIsNotTheClicks(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$mine  = self::published();
+		$k     = self::next_piece();
+		$chain = self::chains()[0];
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$hand = 0;
+		self::assertIsString( AB_MCP_Transfer::take_over( (string) $chain['report_id'], (int) $chain['goes'][ $k ]['n'], (string) $chain['goes'][ $k ]['state'], true, $hand ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $hand )['state'] );
+		self::put_live( (string) $click['print'], null, false );
+		self::assertNotContains( $hand, self::click_runs( (string) $click['id'] ), 'The run of the row is not one of the click.' );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), AB_MCP_Sync_Run::reverts_of( $hand ), 'The Undo leaves the run of the row.' );
+		self::assertSame( array_values( array_diff( array( 'neu1', 'neu2' ), $mine ) ), self::published(), 'The page taken over by hand stays live.' );
 	}
 
 	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */

@@ -610,8 +610,8 @@ final class AB_MCP_Transfer_All {
 					return array( $chain, $refused );
 				}
 				$begun          = isset( $piece['choice'] )
-					? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true )
-					: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
+					? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true, (string) $chain['print'] )
+					: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'] );
 				$chain['moved'] = time();
 				if ( is_wp_error( $begun ) || empty( $begun['created_now'] ) ) {
 					// No run of its own: the piece holds no begins.
@@ -1956,9 +1956,11 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The run of a piece that holds begins (A1): the takeover of one piece
 	 * of the person of the chain (begun on the page, AB_MCP_Sync_AI_Run::
-	 * of_person()) whose plan names the report of the chain and the piece
+	 * of_person()) whose plan names the chain that began it (chain, its
+	 * print, one()), the report of the chain and the piece
 	 * (its single_item; with a choice as well), made at begins or later,
-	 * open or closed; 0 for none.
+	 * open or closed; 0 for none. One the person made in the row of the piece
+	 * names no chain and is never that run.
 	 *
 	 * @param array $chain The chain.
 	 * @param array $piece The piece.
@@ -1980,6 +1982,7 @@ final class AB_MCP_Transfer_All {
 	private static function ours( array $run, array $chain, array $piece ) {
 		return 'push' === $run['type'] && (int) $run['user_id'] === (int) $chain['user'] && AB_MCP_Sync_AI_Run::of_person( $run )
 			&& (int) $run['created'] >= (int) ( $piece['begins'] ?? PHP_INT_MAX )
+			&& (string) $chain['print'] === (string) ( $run['plan']['chain'] ?? '' )
 			&& (string) $chain['report_id'] === (string) ( $run['plan']['report_id'] ?? '' )
 			&& isset( $run['plan']['selection']['single_item'] ) && (int) $piece['n'] === (int) $run['plan']['selection']['single_item'];
 	}

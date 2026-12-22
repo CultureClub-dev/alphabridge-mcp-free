@@ -2801,7 +2801,7 @@ final class AB_MCP_Sync_Push {
 	 * pair. A pair active since an earlier click (an abort, a Take back) is
 	 * not aligned twice.
 	 *
-	 * @param array  $a         report_id, entry; choice (staging), where chosen.
+	 * @param array  $a         report_id, entry; choice (staging), where chosen; chain, the print of the chain of «Take over all» that begins it.
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked in wp-admin.
 	 * @return array|WP_Error As begin() returns it.
@@ -2831,8 +2831,11 @@ final class AB_MCP_Sync_Push {
 				return $plan;
 			}
 		}
-		// The run keeps the state of the form that began it (goes_on_with()).
-		return self::begin( array( 'person_form' => $state ) + $plan );
+		// The run keeps the state of the form that began it (goes_on_with()),
+		// and the chain, so that a request that ended finds its own run, never
+		// one of a row (AB_MCP_Transfer_All::ours()).
+		$chain = (string) ( $a['chain'] ?? '' );
+		return self::begin( array( 'person_form' => $state ) + ( '' === $chain ? array() : array( 'chain' => $chain ) ) + $plan );
 	}
 
 	/**
