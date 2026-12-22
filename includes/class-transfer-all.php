@@ -1396,9 +1396,10 @@ final class AB_MCP_Transfer_All {
 				'unread'  => (int) $calc['unread'],
 				'already' => (int) $calc['already'],
 				// A run whose every object a later run wrote, or a person changed
-				// since, is not in runs: its later still counts, one object of
-				// two such runs once (a plugin made in one, switched on in the next).
-				'later'   => count( array_replace( array(), ...array_column( $later, 'later' ) ) ),
+				// since, is not in runs: which they are (one_key()) still counts,
+				// one of two runs once (a plugin made in one, switched on in the
+				// next; undo_said()).
+				'later'   => array_keys( array_replace( array(), ...array_column( $later, 'later' ) ) ),
 				'held'    => '',
 				'code'    => '',
 				'left'    => 0,
@@ -1471,7 +1472,8 @@ final class AB_MCP_Transfer_All {
 	 * the result of its run (AB_MCP_Transfer::result(), as back_said()):
 	 * changed, each object its way back left as it is now, whole or in the
 	 * parts that changed (part, written: also one a later run wrote, which
-	 * the way back leaves out), each once by its name; rest, the images
+	 * the way back leaves out), each once over all runs of the click by its
+	 * key (left of the result), also beside later; rest, the images
 	 * that stay; findings, every other object that stays (a page changed
 	 * since, a menu item; with the way to «Takeover»), and a run whose way
 	 * back did not close as taken back where nothing of that explains it.
@@ -1481,7 +1483,10 @@ final class AB_MCP_Transfer_All {
 	 * later run wrote it) as changed, one taken back whole as nothing. A
 	 * run not taken back counts
 	 * only as pending; later only for the runs not in the Undo (each of
-	 * their objects a later run wrote). Reads only.
+	 * their objects a later run wrote, or a person changed since), without
+	 * what counts as changed already (a plugin made in one run, which went
+	 * back without it, and switched on in the next); an Undo an older
+	 * version kept holds only how many. Reads only.
 	 *
 	 * @param array|null $back The Undo as kept.
 	 * @return array
@@ -1510,12 +1515,13 @@ final class AB_MCP_Transfer_All {
 		$out['code']   = (string) ( $back['code'] ?? '' );
 		$out['gone']   = (int) ( $back['gone'] ?? 0 );
 		$out['unread'] = (int) ( $back['unread'] ?? 0 );
-		$out['later']  = (int) ( $back['later'] ?? 0 );
 		$out['moved']  = (int) ( $back['moved'] ?? 0 );
+		$left          = array();
 		foreach ( (array) ( $back['runs'] ?? array() ) as $one ) {
 			$is      = (string) ( $one['is'] ?? '' );
 			$result  = '' === $is ? null : self::undo_result( (int) ( $one['run'] ?? 0 ) );
-			$changed = is_array( $result ) ? count( array_unique( array_merge( (array) ( $result['part'] ?? array() ), (array) ( $result['written'] ?? array() ) ) ) ) : 0;
+			$changed = is_array( $result ) ? count( (array) $result['left'] ) : 0;
+			$left   += is_array( $result ) ? (array) $result['left'] : array();
 			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) : 0;
 			$other   = is_array( $result ) ? max( 0, count( (array) ( $result['rest'] ?? array() ) ) - $rest ) : 0;
 
@@ -1523,10 +1529,12 @@ final class AB_MCP_Transfer_All {
 			$out['of']       += 1;
 			$out['done']     += '' === $is ? 0 : 1;
 			$out['pending']  += '' === $is ? 1 : 0;
-			$out['changed']  += $changed;
 			$out['rest']     += $rest;
 			$out['findings'] += $other + ( 'findings' === $is && 0 === $own ? 1 : 0 );
 		}
+		$later          = $back['later'] ?? 0;
+		$out['changed'] = count( $left );
+		$out['later']   = is_array( $later ) ? count( array_diff_key( array_fill_keys( $later, true ), $left ) ) : (int) $later;
 		// Held before it read its runs: every run of the click is left.
 		$out['pending'] += array() === (array) ( $back['runs'] ?? array() ) ? (int) ( $back['left'] ?? 0 ) : 0;
 		return $out;
@@ -1658,8 +1666,8 @@ final class AB_MCP_Transfer_All {
 			$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $id ) + $with );
 			$since = null === $changed ? array() : $changed( $id );
 			$units = array_column( array_filter( (array) ( $run['plan']['code']['units'] ?? array() ), 'is_array' ), null, 'seq' );
-			// What a step left out counts as: its unit of the code, else its pair, else itself.
-			$as = static fn( int $seq, int $pair ) => isset( $units[ $seq ] ) ? 'unit:' . (string) ( $units[ $seq ]['kind'] ?? '' ) . '|' . (string) ( $units[ $seq ]['ref'] ?? '' ) : ( $pair > 0 ? $pair : 'seq:' . $id . ':' . $seq );
+			// What a step left out counts as: its unit of the code (also a stage of it), else its pair, else itself.
+			$as = static fn( int $seq, int $pair ) => AB_MCP_Transfer::one_key( isset( $units[ $seq ] ) ? (string) ( $units[ $seq ]['kind'] ?? '' ) . ' ' . (string) ( $units[ $seq ]['ref'] ?? '' ) : null, $pair, 'seq:' . $id . ':' . $seq );
 			if ( array() !== $since && is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() && 'nothing' !== ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'nothing' ) ) {
 				$out['each'][ $id ] = array(
 					'changed' => 0,

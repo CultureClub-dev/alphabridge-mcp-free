@@ -3245,10 +3245,10 @@ final class PutLiveTest extends TestCase {
 
 	/**
 	 * A click whose one run is of the entrance ($class) and shaped as Pro
-	 * keeps a run of the code: the units eins (its files, step 91, and its
-	 * switching, step 92) and zwei (step 93), each a file of the live site as
-	 * the click wrote it; beside it $pages - 1 pages its chain put live: the
-	 * click and the run of the entrance.
+	 * keeps a run of the code: the units eins (its files, step 91, its
+	 * switching, step 92, and its stage, step 90) and zwei (step 93), each a
+	 * file of the live site as the click wrote it; beside it $pages - 1 pages
+	 * its chain put live: the click and the run of the entrance.
 	 *
 	 * @return array{0:array,1:int}
 	 */
@@ -3279,7 +3279,7 @@ final class PutLiveTest extends TestCase {
 				'code'    => array(
 					'env'      => array(),
 					'packages' => array(),
-					'units'    => array( $unit( 91, 'swap', 'eins' ), $unit( 92, 'activate', 'eins' ), $unit( 93, 'swap', 'zwei' ) ),
+					'units'    => array( $unit( 91, 'swap', 'eins' ), $unit( 92, 'activate', 'eins' ), $unit( 93, 'swap', 'zwei' ), $unit( 90, 'stage', 'eins' ) ),
 				),
 			) + AB_MCP_Sync_Run::get( $runs[0] )['plan']
 		);
@@ -3287,13 +3287,30 @@ final class PutLiveTest extends TestCase {
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d', $runs[0] ) ); // phpcs:ignore WordPress.DB
 		$dir = wp_upload_dir()['basedir'];
 		self::assertTrue( wp_mkdir_p( $dir ) );
-		foreach ( array( 91 => 'eins', 92 => 'eins', 93 => 'zwei' ) as $seq => $name ) {
+		foreach ( array( 90 => 'eins', 91 => 'eins', 92 => 'eins', 93 => 'zwei' ) as $seq => $name ) {
 			self::code_step( $runs[0], $seq, 'done' );
 			PutLiveTestUnitWayBack::$files[ $seq ] = $dir . '/ab-it-einheit-' . $name . '.txt';
 			self::assertNotFalse( file_put_contents( PutLiveTestUnitWayBack::$files[ $seq ], PutLiveTestUnitWayBack::WROTE ) );
 		}
 		\AB_MCP_Sync_Revert::admit( array( PutLiveTestUnitWayBack::class, 'back' ) );
 		return array( $click, $runs[0] );
+	}
+
+	/** A second run of the click, after $run and closed, that only switched eins on (step 94), as the round after the one that made a plugin: the run. */
+	private static function switched_in_a_second_run( int $run ): int {
+		global $wpdb;
+		$table = AB_MCP_Sync_Schema::table( 'runs' );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE run_id = %d", $run ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		unset( $row['run_id'] );
+		self::assertSame( 1, $wpdb->insert( $table, $row ) ); // phpcs:ignore WordPress.DB
+		$next                  = (int) $wpdb->insert_id;
+		$plan                  = AB_MCP_Sync_Run::get( $next )['plan'];
+		$plan['code']['units'] = array( array( 'seq' => 94 ) + $plan['code']['units'][1] );
+		self::keep_plan( $next, $plan );
+		self::code_step( $next, 94, 'done' );
+		PutLiveTestUnitWayBack::$files[94] = PutLiveTestUnitWayBack::$files[91];
+		self::keep_click( array( 'pro' => array( 'runs' => array( $next => 'code' ) ) ) );
+		return $next;
 	}
 
 	/** What the units hold now: eins, zwei. */
@@ -3343,18 +3360,7 @@ final class PutLiveTest extends TestCase {
 	public function testUndoOfARunWhoseEveryUnitWasChangedSaysSo( bool $silent, bool $two, int $pages = 1 ): void {
 		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class, $pages );
 		if ( $two ) {
-			global $wpdb;
-			$table = AB_MCP_Sync_Schema::table( 'runs' );
-			$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE run_id = %d", $run ), ARRAY_A ); // phpcs:ignore WordPress.DB
-			unset( $row['run_id'] );
-			self::assertSame( 1, $wpdb->insert( $table, $row ) ); // phpcs:ignore WordPress.DB
-			$next                  = (int) $wpdb->insert_id;
-			$plan                  = AB_MCP_Sync_Run::get( $next )['plan'];
-			$plan['code']['units'] = array( array( 'seq' => 94 ) + $plan['code']['units'][1] );
-			self::keep_plan( $next, $plan );
-			self::code_step( $next, 94, 'done' );
-			PutLiveTestUnitWayBack::$files[94] = PutLiveTestUnitWayBack::$files[91];
-			self::keep_click( array( 'pro' => array( 'runs' => array( $next => 'code' ) ) ) );
+			self::switched_in_a_second_run( $run );
 		}
 		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
 		file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand as well' );
@@ -3381,6 +3387,28 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * The end of a click, 2 (one unit in two runs). Prüft: one run of the
+	 * click made the units eins and zwei, the next switched eins on; a person
+	 * changed eins since. «Undo» takes zwei back alone: the first run goes
+	 * back without eins, the second not at all, and the line counts eins
+	 * once. An Undo an older version kept (how many, not which) keeps its
+	 * number.
+	 * Sonst: red at 27f2f93d, «Undone, except for 2 changes», once for what
+	 * the first run left and once for the second.
+	 */
+	public function testAUnitTwoRunsWroteCountsOnceWhereOneOfThemGoesBackInPart(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		$next                = self::switched_in_a_second_run( $run );
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		self::undo_all( (string) $click['print'] );
+		$undo = self::click_now()['undo'];
+		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertSame( array( $run => 1, $next => 0 ), self::ways( array( $run, $next ) ) );
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
+		self::assertSame( array( 1, 2 ), array_values( array_intersect_key( AB_MCP_Transfer_All::undo_said( array( 'later' => 2 ) + $undo ), array( 'changed' => 1, 'later' => 1 ) ) ) );
+	}
+
+	/**
 	 * The end of a click, 2 (taken back before). Prüft: a run whose way back
 	 * went whole before the Undo counts as taken back already, also where the
 	 * entrance names its units: they are not as the click wrote them, but as
@@ -3392,7 +3420,7 @@ final class PutLiveTest extends TestCase {
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		self::assertIsString( AB_MCP_Transfer::take_run_back( $run, (string) $plan['state'], true ) );
 		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
-		self::assertCount( 3, PutLiveTestUnitWayBack::changed(), 'The entrance would name each.' );
+		self::assertCount( 4, PutLiveTestUnitWayBack::changed(), 'The entrance would name each.' );
 		self::undo_all( (string) $click['print'] );
 		self::assertSame( 1, (int) self::click_now()['undo']['already'] );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
