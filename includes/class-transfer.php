@@ -2701,16 +2701,18 @@ final class AB_MCP_Transfer {
 	 * @param int    $entry     The entry of the piece.
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @param string $chain     The print of the chain of «Take over all» that begins it, kept in the plan of the run; '' for the button of its row.
 	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
 	 */
-	public static function begin_piece( $report_id, $entry, $state, $confirmed ) {
+	public static function begin_piece( $report_id, $entry, $state, $confirmed, $chain = '' ) {
 		self::load();
 		$begun = AB_MCP_Staging_Gate::as_person(
-			static function () use ( $report_id, $entry, $state, $confirmed ) {
+			static function () use ( $report_id, $entry, $state, $confirmed, $chain ) {
 				return AB_MCP_Sync_Push::begin_for_person(
 					array(
 						'report_id' => (string) $report_id,
 						'entry'     => (int) $entry,
+						'chain'     => (string) $chain,
 					),
 					$state,
 					$confirmed
@@ -2759,22 +2761,24 @@ final class AB_MCP_Transfer {
 	 * @param string $choice    The choice: staging.
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @param string $chain     As begin_piece().
 	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
 	 */
-	public static function begin_decided( $report_id, $entry, $choice, $state, $confirmed ) {
+	public static function begin_decided( $report_id, $entry, $choice, $state, $confirmed, $chain = '' ) {
 		self::load();
 		$begun = AB_MCP_Sync_Pickup::idle_for(
 			(string) $report_id,
-			static function () use ( $report_id, $entry, $choice, $state, $confirmed ) {
+			static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain ) {
 				return AB_MCP_Staging_Gate::as_person(
-					static function () use ( $report_id, $entry, $choice, $state, $confirmed ) {
+					static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain ) {
 						return AB_MCP_Sync_Run::under_lock(
-							static function () use ( $report_id, $entry, $choice, $state, $confirmed ) {
+							static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain ) {
 								return AB_MCP_Sync_Push::begin_for_person(
 									array(
 										'report_id' => (string) $report_id,
 										'entry'     => (int) $entry,
 										'choice'    => (string) $choice,
+										'chain'     => (string) $chain,
 									),
 									$state,
 									$confirmed

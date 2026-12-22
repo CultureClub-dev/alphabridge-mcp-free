@@ -332,9 +332,11 @@ final class AB_MCP_Put_Live {
 				return new WP_Error( 'ab_mcp_put_live_other', __( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) );
 			}
 		}
-		$at = null;
+		$at    = null;
+		$undos = false;
 		foreach ( $entries as $i => $one ) {
-			$at = null === $at && $me === (int) $one['user'] ? $i : $at;
+			$at    = null === $at && $me === (int) $one['user'] ? $i : $at;
+			$undos = $undos || ( $me === (int) $one['user'] && 'undone' === $one['phase'] && self::runs( $one ) );
 		}
 		$e = null === $at ? null : $entries[ $at ];
 		if ( 'cancel' === $do ) {
@@ -350,9 +352,9 @@ final class AB_MCP_Put_Live {
 		if ( 'go' === $do ) {
 			return self::yes( $entries, $at, $print );
 		}
-		if ( null !== $e && 'undone' === $e['phase'] && self::runs( $e ) ) {
-			// While its Undo goes on, the click begins no round and no new
-			// click begins (H1).
+		if ( $undos ) {
+			// While an Undo of the person goes on, no click begins a round and
+			// no new click begins (H1), also that of an older click (undo_at()).
 			return '';
 		}
 		if ( null !== $e && 'take' === $e['phase'] ) {
@@ -378,7 +380,8 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The step of undo(), the lock held, for the person (D): only the
-	 * newest click of the person with $print, in phase take (stopped,
+	 * newest click of the person, or the one before where that wrote nothing
+	 * (undo_at()), with $print, in phase take (stopped,
 	 * resting or going on), done or undone, with a run; the first step sets
 	 * it undone and keeps it before anything else (H1: no round after it);
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
@@ -392,13 +395,9 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function undo_locked( $print ) {
-		$me      = (int) get_current_user_id();
 		$entries = self::entries();
-		$at      = null;
-		foreach ( $entries as $i => $one ) {
-			$at = null === $at && $me === (int) $one['user'] ? $i : $at;
-		}
-		$e = null === $at ? null : $entries[ $at ];
+		$at      = self::undo_at( $entries, (int) get_current_user_id() );
+		$e       = null === $at ? null : $entries[ $at ];
 		if ( null !== $e && is_array( $e['pro'] ) ) {
 			// A run of the entrance a request left outside the click is entered first (N2).
 			$e              = self::pro_found( $e );
@@ -468,6 +467,65 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * The place of the click of the person whose Undo holds: her newest; but
+	 * where that does not go on and wrote nothing on the live site
+	 * (wrote_nothing()), the newest before it that wrote something, as long as
+	 * it can be undone or its Undo began, and did not end before the newest
+	 * click was made. So a click that came to nothing takes no Undo away, and
+	 * one that wrote something leaves only its own. Null for no click.
+	 *
+	 * @param array[] $entries The entries, the newest first.
+	 * @param int     $me      The person.
+	 * @return int|null
+	 */
+	private static function undo_at( array $entries, $me ) {
+		$newest = null;
+		foreach ( $entries as $i => $one ) {
+			if ( $me !== (int) $one['user'] ) {
+				continue;
+			}
+			$newest = $newest ?? $i;
+			if ( self::wrote_nothing( $one ) ) {
+				continue;
+			}
+			$holds = 'undone' === $one['phase'] ? 0 === (int) $one['undone'] || (int) $one['undone'] > (int) $entries[ $newest ]['begun'] : self::undoable( $one );
+			return $holds ? $i : $newest;
+		}
+		return $newest;
+	}
+
+	/**
+	 * Whether a click that does not go on wrote nothing on the live site: no
+	 * run of its chains or of its entrance has a write step that began. Where
+	 * a run may stand outside it (begins of its entrance) or steps do not
+	 * read, nothing says so. Reads only.
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function wrote_nothing( array $e ) {
+		if ( 'undone' === $e['phase'] || self::runs( $e ) || (int) ( $e['pro']['begins'] ?? 0 ) > 0 ) {
+			return false;
+		}
+		$ids = self::pro_runs( $e );
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			$ids = array_merge( $ids, array_map( 'intval', (array) $chain['runs'] ) );
+		}
+		foreach ( $ids as $id ) {
+			$steps = AB_MCP_Sync_Run::steps( $id );
+			if ( ! is_array( $steps ) ) {
+				return false;
+			}
+			foreach ( $steps as $step ) {
+				if ( 'write' === ( $step['op'] ?? null ) && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * The fetching for the question (phase check): begun with the click,
 	 * then on with each step; once it is done, the question. A refusal of
 	 * the fetching ends the click without a run, with its sentence.
@@ -506,8 +564,9 @@ final class AB_MCP_Put_Live {
 	 * «Yes, put live» (do=go): only with the print of the question that
 	 * stands and only where it is still the print of the state now (the
 	 * report, the numbers, the fingerprints of set and the newest run of
-	 * the site); else sentence 18 and nothing written. Then round 1 over
-	 * the confirmed report.
+	 * the site); else sentence 18 and nothing written. The «Yes» of another
+	 * question leaves the one that stands (stale()). Then round 1 over the
+	 * confirmed report.
 	 *
 	 * @param array[]  $entries The entries.
 	 * @param int|null $at      The newest entry of the person.
@@ -519,6 +578,11 @@ final class AB_MCP_Put_Live {
 		if ( null !== $e && in_array( $e['phase'], array( 'take', 'done' ), true ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ) {
 			// The same «Yes» again (a second tab): the click goes on by its form.
 			return '';
+		}
+		if ( null !== $e && 'confirm' === $e['phase'] && ! self::rests( $e ) && ! hash_equals( (string) $e['print'], $print ) ) {
+			// The «Yes» of a page that showed another question (a second tab):
+			// the one that stands stays.
+			return self::stale();
 		}
 		$stale = __( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.', 'alphabridge-mcp' );
 		$asked = null !== $e && 'confirm' === $e['phase'];
@@ -638,7 +702,8 @@ final class AB_MCP_Put_Live {
 	 * the question did not count (goal; new on the copy since, it waits for
 	 * the next click: F1 of GitHub Codex on #206) and without what is no
 	 * longer as the question bound it (since(), before anything of it is
-	 * written): changed on the live site since, or not to be read there (it
+	 * written): changed on the live site since, or not to be read there, or
+	 * a conflict the question did not count as one (set) (it
 	 * is not replaced and waits: kept), or changed on the copy since, with
 	 * what goes with it (it waits for the next click, which counts it); its
 	 * print computed again; where something is left, its chain, kept in the
@@ -707,10 +772,15 @@ final class AB_MCP_Put_Live {
 			}
 			$now   = self::bound( (array) ( $parts[ $key ] ?? array() ), $source );
 			$since = self::since( (array) $e['goal'][ $key ], $now );
-			if ( 'live' === $since ) {
+			// A conflict goes only where the question counted this piece as one
+			// (set): one changed on the live site after the comparison and
+			// before the question is bound as it was then, but nothing warned
+			// the person that the copy replaces it.
+			$warned = ! isset( $one['choice'] ) || $key === (string) ( $e['set'][ 'p' . (int) ( $row['pair'] ?? 0 ) ]['key'] ?? '' );
+			if ( 'live' === $since || ! $warned ) {
 				// Changed on the live site since the question, also a conflict
-				// set back there (A3, F1 A, (2) of the local Codex on r3):
-				// not replaced, it waits (sentence 21).
+				// set back there (A3, F1 A, (2) of the local Codex on r3), or a
+				// conflict it did not count: not replaced, it waits (sentence 21).
 				$e['kept'][ $key ] = $now['ref'] > 0 ? $now['ref'] : (int) ( $e['goal'][ $key ]['ref'] ?? 0 );
 				continue;
 			}
@@ -778,11 +848,15 @@ final class AB_MCP_Put_Live {
 	 * @return string
 	 */
 	private static function chain_step( array $entries, $at, $finish = false ) {
-		$e     = $entries[ $at ];
-		$round = end( $e['rounds'] );
-		AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'], $finish );
-		$e['moved']     = time();
-		$entries[ $at ] = self::took( $e );
+		$e          = $entries[ $at ];
+		$round      = end( $e['rounds'] );
+		$step       = AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'], $finish );
+		$answer     = $step['answer'] ?? null;
+		$e['moved'] = time();
+		$e          = self::took( $e );
+		// A chain this site did not keep does not say itself that it stopped:
+		// the click stops here, never step after step (sentence 16).
+		$entries[ $at ] = is_wp_error( $answer ) && 'ab_mcp_put_live_unkept' === $answer->get_error_code() ? self::stopped( $e, $answer->get_error_message() ) : $e;
 		self::save( $entries );
 		return '';
 	}
@@ -2239,12 +2313,13 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The refusal where this site did not keep the entries (save()): the
-	 * step wrote nothing on it (A2 after Codex at the end of P).
+	 * The refusal where this site did not keep the entries (save()), or the
+	 * chains (AB_MCP_Transfer_All::unkept()): the step wrote nothing on it
+	 * (A2 after Codex at the end of P).
 	 *
 	 * @return WP_Error
 	 */
-	private static function unkept() {
+	public static function unkept() {
 		// The line for the person, then the line for the host.
 		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', 'alphabridge-mcp' ) . ' ' . __( 'For your host: the database of this site refused a write to its options table.', 'alphabridge-mcp' ) );
 	}
@@ -2315,10 +2390,13 @@ final class AB_MCP_Put_Live {
 	 * carries the mark, no other form does); click, the newest click of the
 	 * person where it stands, else null; line, that click where it put
 	 * something live, else the newest click of the site that did, with
-	 * mine. Reads only.
+	 * mine; back, beside a line of a click that wrote nothing, the click
+	 * before it whose Undo holds (undo_at()), null for none. That one carries
+	 * back also where it is line, as the newest has none; the Undo of the
+	 * newest is not offered beside it. Reads only.
 	 *
 	 * @param array|null $in The entrance of the person.
-	 * @return array{n:int|null,other:bool,marks:bool,click:array|null,line:array|null}
+	 * @return array{n:int|null,other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
 	 */
 	public static function shown( $in = null ) {
 		require_once __DIR__ . '/sync/class-sync-pickup.php';
@@ -2329,16 +2407,24 @@ final class AB_MCP_Put_Live {
 			'marks' => false,
 			'click' => null,
 			'line'  => null,
+			'back'  => null,
 		);
 		$me    = (int) get_current_user_id();
 		$lined = static fn( array $one ): bool => in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) );
 		$mine  = null;
-		foreach ( self::entries() as $one ) {
+		$all   = self::entries();
+		$undo  = self::undo_at( $all, $me );
+		foreach ( $all as $i => $one ) {
 			$out['other'] = $out['other'] || ( $me !== (int) $one['user'] && self::runs( $one ) );
 			if ( null === $out['click'] && $me === (int) $one['user'] ) {
 				$out['click'] = self::status( $one );
 				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take', 'undone' ), true );
-				$mine         = $lined( $one ) ? $out['click'] + array( 'mine' => true ) : null;
+				$undo         = $undo === $i ? null : $undo;
+				if ( null !== $undo && is_array( $out['click']['undo'] ) ) {
+					// It wrote nothing: the Undo is that of the click before it.
+					$out['click']['undo']['can'] = false;
+				}
+				$mine = $lined( $one ) ? $out['click'] + array( 'mine' => true ) : null;
 			}
 			if ( null === $out['line'] && $lined( $one ) ) {
 				$out['line'] = self::status( $one ) + array( 'mine' => $me === (int) $one['user'] );
@@ -2347,6 +2433,23 @@ final class AB_MCP_Put_Live {
 		// A later click of another person does not take the line of the
 		// newest click of the person, nor its Undo (B2 after Codex).
 		$out['line'] = $mine ?? $out['line'];
+		if ( null !== $undo ) {
+			$back = self::status( $all[ $undo ] ) + array(
+				'mine' => true,
+				'back' => true,
+			);
+			if ( null === $mine ) {
+				$out['line'] = $back;
+			} else {
+				// Beside the line of the newest click only when it went live and
+				// its Undo: what waits now, the newest says.
+				$out['back'] = array(
+					'stop'  => false,
+					'left'  => 0,
+					'named' => array(),
+				) + $back;
+			}
+		}
 		return $out;
 	}
 
