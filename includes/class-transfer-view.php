@@ -881,15 +881,20 @@ final class AB_MCP_Transfer_View {
 	 * Sentence 16 of a click that stopped or rests: how far it went, the
 	 * sentence of the cause, or where it names a button of «More settings»
 	 * the way to «More settings» → «Takeover» (AB_MCP_Put_Live::plain(),
-	 * P2-B1), and the way.
+	 * P2-B1), and the way. Where nothing it counts went live it advises no
+	 * «Undo»: the one on the card is then that of an earlier click.
 	 *
 	 * @param array $click AB_MCP_Put_Live::shown() click or line.
 	 * @return string Plain text.
 	 */
 	private static function put_stop_text( array $click ) {
 		$cause = AB_MCP_Put_Live::plain( (string) $click['held'] );
-		/* translators: 1: changes put live, 2: changes of the question, 3: the sentence of the cause, or nothing. */
-		return trim( (string) preg_replace( '/\s+/', ' ', sprintf( __( 'Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo.', 'alphabridge-mcp' ), (int) $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ), $cause ) ) );
+		$said  = (int) $click['taken'] > 0
+			/* translators: 1: changes put live, 2: changes of the question, 3: the sentence of the cause, or nothing. */
+			? __( 'Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo.', 'alphabridge-mcp' )
+			/* translators: 1: changes put live, 2: changes of the question, 3: the sentence of the cause, or nothing. */
+			: __( 'Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live.', 'alphabridge-mcp' );
+		return trim( (string) preg_replace( '/\s+/', ' ', sprintf( $said, (int) $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ), $cause ) ) );
 	}
 
 	/**

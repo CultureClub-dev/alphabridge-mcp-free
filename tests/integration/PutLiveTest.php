@@ -1053,6 +1053,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( $as, self::as_is( $id ), (string) $id );
 		}
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d' ), self::card(), 'The time of a click undone before its end.' );
 	}
 
 	/**
@@ -3786,9 +3787,9 @@ final class PutLiveTest extends TestCase {
 	 * the copy removed, which ran on the live site, and the run of the click
 	 * that stopped: turned off, its removal still planned, then refused, then
 	 * unclear, the plugin is no change that went live: «Stopped after 0 of 2
-	 * changes.», with the way to go on and the way back in the same sentence,
-	 * «To take back what went live, click Undo.», and «Undo» beside it. Once
-	 * its last step is done it counts, 1 of 2. What steers the rounds stays
+	 * changes.», with the way to go on, and «Undo» beside it. Once its last
+	 * step is done it counts, 1 of 2, and the sentence names the way back as
+	 * well. What steers the rounds stays
 	 * as it was: read as closed (wrote() without $whole), an object counts by
 	 * its first step, also an unclear one.
 	 * Sonst: red at 27f2f93d, «Stopped after 1 of 2 changes.» for a plugin
@@ -3813,10 +3814,10 @@ final class PutLiveTest extends TestCase {
 			'unclear' => array( 'unclear', array( 'live_ref' => 7 ) ),
 		) as $case => list( $state, $result ) ) {
 			self::keep_step( $run, 92, $state, $result );
-			self::assertStringContainsString( 'Stopped after 0 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card(), $case );
+			self::assertStringContainsString( 'Stopped after 0 of 2 changes. To go on, click Put this state live. Undo', self::card(), $case );
 		}
 		self::keep_step( $run, 92, 'done' );
-		self::assertStringContainsString( 'Stopped after 1 of 2 changes.', self::card() );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card() );
 
 		// An object in two steps, the second unclear: whole for no card, written for the rounds.
 		$page = array( 'kind' => 'post', 'staging_ref' => (string) $plan['objects'][0]['staging_ref'] );
@@ -4971,5 +4972,29 @@ final class PutLiveTest extends TestCase {
 		self::undo_by_itself();
 		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/* ------------------------- «Undo» and a stop belong to the right click */
+
+	/**
+	 * A click that stopped before it wrote, after one that went live. Prüft,
+	 * over the form of the card: its sentence advises no «Undo», as the only
+	 * one is that of the click before it; that one stands in its own line,
+	 * with its time and its number, and takes back only what that click put
+	 * live.
+	 * Sonst: red at ea26bd85, «Stopped after 0 of 1 changes. … To take back
+	 * what went live, click Undo.», which takes the click before it back.
+	 */
+	public function testAClickThatStoppedBeforeItWroteAdvisesNoUndo(): void {
+		list( $first, $here ) = self::a_click_before();
+		$click                = self::asked();
+		self::chains_refused( static fn(): bool => true, static fn() => self::put( 'go', (string) $click['print'] ) );
+		$text = self::card();
+		self::assertMatchesRegularExpression( '/Stopped after 0 of 1 changes\. .*To go on, click Put this state live\. Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo/', $text );
+		self::assertStringNotContainsString( 'click Undo', $text );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published(), 'What the first click put live went back.' );
+		self::assertSame( 'Gleich.', get_post( $here )->post_content );
+		self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
 	}
 }

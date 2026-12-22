@@ -13072,6 +13072,10 @@ msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state l
 msgstr "Detenido tras %1$d de %2$d cambios. %3$s Para continuar, haz clic en Publicar este estado. Para revertir lo que ya se publicó, haz clic en Deshacer."
 
 #, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live."
+msgstr "Detenido tras %1$d de %2$d cambios. %3$s Para continuar, haz clic en Publicar este estado."
+
+#, php-format
 msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
 msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
 msgstr[0] "%d cambio no se publicó. Por qué y qué hacer está en Más ajustes → Traspaso."

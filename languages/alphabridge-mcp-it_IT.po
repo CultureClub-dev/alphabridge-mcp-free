@@ -13072,6 +13072,10 @@ msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state l
 msgstr "Fermato dopo %1$d di %2$d modifiche. %3$s Per continuare, fai clic su Metti online questo stato. Per annullare ciò che è già online, fai clic su Ripristina."
 
 #, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live."
+msgstr "Fermato dopo %1$d di %2$d modifiche. %3$s Per continuare, fai clic su Metti online questo stato."
+
+#, php-format
 msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
 msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
 msgstr[0] "%d modifica non è andata online. Perché, e cosa fare, è in Altre impostazioni → Trasferimento."

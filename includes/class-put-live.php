@@ -2491,7 +2491,8 @@ final class AB_MCP_Put_Live {
 			'done'   => $done,
 			'left'   => (int) $e['left'],
 			'named'  => array_values( (array) $e['named'] ),
-			'ended'  => (int) $e['ended'],
+			// The time of its line: one undone before its end has none, so when it began.
+			'ended'  => (int) $e['ended'] > 0 ? (int) $e['ended'] : (int) $e['begun'],
 			'moved'  => (int) $e['moved'],
 			'rounds' => count( (array) $e['rounds'] ),
 			// What moves with each step, for the mark of the page.

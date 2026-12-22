@@ -230,8 +230,8 @@ final class PutLivePageTest extends TestCase {
 	 * goes on; sentence 4 and 9 with the mark while the person's click goes
 	 * on; the line with sentence 10, sentence 17 linked to «More settings»
 	 * → «Takeover», sentence 21 with the titles; sentence 16 with a cause
-	 * only where it names none of the three buttons; nowhere the name of
-	 * one of them.
+	 * only where it names none of the three buttons, and the advice to click
+	 * «Undo» only where something went live; nowhere the name of one of them.
 	 * Sonst: red at bcf8a95e (no «Put this state live»).
 	 */
 	public function testTheCardPutsThisStateLiveAndNamesNoButtonOfMoreSettings(): void {
@@ -288,6 +288,12 @@ final class PutLivePageTest extends TestCase {
 		$plain = 'The staging site did not answer in time.';
 		$html  = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain ) ) ) ) );
 		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $plain . ' To go on, click Put this state live. To take back what went live, click Undo.', self::text( $html ) );
+		$seen[] = $html;
+		// Nothing went live: no advice to «Undo», also not while it goes on.
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain, 'taken' => 0 ) ) ) ) );
+		self::assertStringContainsString( 'Stopped after 0 of 12 changes. ' . $plain . ' To go on, click Put this state live.', self::text( $html ) );
+		self::assertStringNotContainsString( 'click Undo', self::text( $html ) );
+		self::assertStringNotContainsString( 'click Undo', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click( array( 'taken' => 0 ) ) ) ) ) ) );
 		$seen[] = $html;
 		// The answer of a step that names one: not in the card.
 		self::assertStringNotContainsString( 'use Take all back', self::text( AB_MCP_Transfer_View::put_html( self::view(), 'Nothing was written: use Take all back.', false ) ) );
