@@ -193,6 +193,9 @@ final class PutLiveTestUnitWayBack {
 	/** @var bool Whether the plan names no step of a unit that was changed since. */
 	public static $silent = false;
 
+	/** @var callable|null What a step of the way back does instead: function ( int $seq, int $run_id, int $step ): array|\WP_Error|null; null puts the unit back. */
+	public static $does = null;
+
 	/** Nothing named; the files gone. */
 	public static function reset(): void {
 		foreach ( array_unique( self::$files ) as $file ) {
@@ -202,6 +205,7 @@ final class PutLiveTestUnitWayBack {
 		}
 		self::$files                      = array();
 		self::$silent                     = false;
+		self::$does                       = null;
 		PutLiveTestEntranceSince::$asked  = array();
 		PutLiveTestEntranceSince::$answer = null;
 	}
@@ -237,7 +241,11 @@ final class PutLiveTestUnitWayBack {
 				),
 			);
 		}
-		$id    = (int) $run['run_id'];
+		$id   = (int) $run['run_id'];
+		$said = null === self::$does ? null : ( self::$does )( $seq, $id, (int) $step['seq'] );
+		if ( null !== $said ) {
+			return $said;
+		}
 		$begun = AB_MCP_Sync_Run::update_step( $id, (int) $step['seq'], array( 'state' => 'begun' ), 'planned' );
 		if ( true !== $begun ) {
 			return $begun;
@@ -363,7 +371,8 @@ final class PutLiveTest extends TestCase {
 		}
 		PutLiveTestFontWayBack::reset();
 		PutLiveTestUnitWayBack::reset();
-		AB_MCP_Sync_Pickup::$clock = null;
+		\AB_MCP_Sync_Engine::$clock = null;
+		AB_MCP_Sync_Pickup::$clock  = null;
 		AB_MCP_Sync_Pickup::cancel();
 		\AB_MCP_Test_Seam::restore_all();
 		$this->media_tear_down();
@@ -4364,5 +4373,156 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
 		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
+	}
+
+	/* ------------------------- the Undo to its end: past the calls of one request */
+
+	/**
+	 * The form of «Undo» on the card as the page shows it now, sent to its
+	 * handler: whether it carried the mark (the page sends it by itself);
+	 * null where the card has no such form.
+	 */
+	private static function sent_undo(): ?bool {
+		if ( 1 !== preg_match( '#<form[^>]*class="ab-ready__undo".*?</form>#s', AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), $form ) ) {
+			return null;
+		}
+		self::assertGreaterThan( 0, preg_match_all( '/ name="([^"]+)" value="([^"]*)"/', $form[0], $fields ) );
+		$gone = static function ( $location ) {
+			throw new \RuntimeException( (string) $location );
+		};
+		$die    = static fn() => static function ( $message ) {
+			throw new \LogicException( is_wp_error( $message ) ? $message->get_error_message() : (string) $message );
+		};
+		$before = $_SERVER['REQUEST_METHOD'] ?? null;
+		add_filter( 'wp_die_handler', $die );
+		add_filter( 'wp_redirect', $gone );
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array_combine( $fields[1], array_map( 'html_entity_decode', $fields[2] ) );
+		$_REQUEST                  = $_POST;
+		try {
+			( new \AB_MCP_Admin() )->handle_put_live_undo();
+			self::fail( 'The handler ended without a redirect.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertStringContainsString( 'ab_notice=put_live', $e->getMessage() );
+		} finally {
+			remove_filter( 'wp_die_handler', $die );
+			remove_filter( 'wp_redirect', $gone );
+			$_POST    = array();
+			$_REQUEST = array();
+			unset( $_SERVER['REQUEST_METHOD'] );
+			if ( null !== $before ) {
+				$_SERVER['REQUEST_METHOD'] = $before;
+			}
+		}
+		return false !== strpos( $form[0], ' data-ab-auto="undo' );
+	}
+
+	/** One click of the person on «Undo», then every step the page sends by itself: how many requests. */
+	private static function undo_by_itself(): int {
+		self::assertNotNull( self::sent_undo(), 'The card offers «Undo».' );
+		for ( $i = 1; $i < 40; $i++ ) {
+			if ( false === strpos( AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), ' data-ab-auto="undo' ) ) {
+				return $i;
+			}
+			self::assertTrue( self::sent_undo() );
+		}
+		self::fail( 'The Undo did not end.' );
+	}
+
+	/**
+	 * «Undo» of one run with more steps than one request takes. Prüft, with
+	 * 21, 45 and 120 units, over the form of the card and its handler: one
+	 * click of the person, then the page goes on by itself with the same way
+	 * back, as after a tab was closed; until its end the card says nothing of
+	 * a change that could not be undone, and another administrator sees no
+	 * «Undo»; at its end every unit holds what it held before the click, and
+	 * the line says «Undone. Your live site is as it was before.».
+	 * Sonst: red at 4a30f340, after 20 steps the Undo stands as stopped, «1
+	 * change could not be fully undone».
+	 */
+	#[TestWith( array( 21, 2 ) )]
+	#[TestWith( array( 45, 3 ) )]
+	#[TestWith( array( 120, 6 ) )]
+	public function testUndoGoesOnByItselfPastTheCallsOfOneRequest( int $count, int $requests ): void {
+		list( , $run ) = self::click_with_many_units( PutLiveTestEntranceSince::class, $count );
+		self::assertFalse( self::sent_undo(), 'The click of the person.' );
+		self::assertSame( 20, self::units_back() );
+		$text = self::card();
+		self::assertStringContainsString( '· Undo', $text );
+		self::assertStringNotContainsString( 'could not be', $text );
+		self::assertStringNotContainsString( 'as it was before', $text );
+		$me    = get_current_user_id();
+		$other = wp_insert_user( array( 'user_login' => 'ab-it-andere', 'user_pass' => wp_generate_password(), 'user_email' => 'andere@example.test', 'role' => 'administrator' ) );
+		self::assertIsInt( $other );
+		try {
+			wp_set_current_user( $other );
+			self::assertNull( self::sent_undo(), 'Another person has no «Undo» of it.' );
+			self::assertStringNotContainsString( 'could not be', self::card() );
+		} finally {
+			wp_set_current_user( $me );
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			wp_delete_user( $other );
+		}
+		// The tab was closed for a while; the page opened again goes on.
+		self::keep_click( array( 'moved' => time() - 500, 'undo' => array( 'moved' => time() - 500 ) ) );
+		self::assertSame( $requests - 1, self::undo_by_itself() );
+		self::assertSame( $count, self::units_back() );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ), 'One way back.' );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * «Undo» whose steps are slow. Prüft, with five units of 15 seconds each:
+	 * a request begins no step its time does not carry (AB_MCP_Transfer::
+	 * carries_step()), so two a request, and the page goes on by itself to
+	 * the end.
+	 * Sonst: red at 4a30f340, all five in one request.
+	 */
+	public function testUndoBeginsNoStepTheTimeOfItsRequestDoesNotCarry(): void {
+		self::click_with_many_units( PutLiveTestEntranceSince::class, 5 );
+		$at                          = 1000.0;
+		\AB_MCP_Sync_Engine::$clock  = static function () use ( &$at ): float {
+			return $at;
+		};
+		PutLiveTestUnitWayBack::$does = static function () use ( &$at ) {
+			$at += 15;
+			return null;
+		};
+		self::assertFalse( self::sent_undo() );
+		self::assertSame( 2, self::units_back() );
+		self::undo_by_itself();
+		self::assertSame( 5, self::units_back() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * «Undo» with a step that gets nowhere. Prüft, with 43 units of which the
+	 * 22nd to go back answers and stays planned: the request that takes others
+	 * back goes on by itself, the next one, which gets nowhere, ends it: no
+	 * mark, «1 change could not be fully undone» and «Undo»; a click tries once
+	 * more, and once the step goes, one click takes the 22 left back, again by
+	 * itself.
+	 * Sonst: it goes round without an end, each request the one before.
+	 */
+	public function testUndoThatGetsNowhereStopsByItself(): void {
+		self::click_with_many_units( PutLiveTestEntranceSince::class, 43 );
+		$tries                        = 0;
+		PutLiveTestUnitWayBack::$does = static function ( int $seq ) use ( &$tries ) {
+			$tries += 122 === $seq ? 1 : 0;
+			return 122 === $seq ? array( 'next' => 'Not yet.' ) : null;
+		};
+		self::assertSame( 3, self::undo_by_itself(), 'The click, one that takes one more back, and one that gets nowhere.' );
+		self::assertSame( 21, self::units_back() );
+		$text = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+		self::assertStringContainsString( '· Undo', $text );
+		$before = $tries;
+		self::assertSame( 1, self::undo_by_itself(), 'A click of the person tries once.' );
+		self::assertGreaterThan( $before, $tries );
+		PutLiveTestUnitWayBack::$does = null;
+		self::assertSame( 2, self::undo_by_itself() );
+		self::assertSame( 43, self::units_back() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 }

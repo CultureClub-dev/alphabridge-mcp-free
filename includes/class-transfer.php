@@ -2839,7 +2839,8 @@ final class AB_MCP_Transfer {
 	 * Go on with a run this person began here: the takeover of one piece
 	 * (go_on_piece()), or a way back (its run belongs to the person, as_owner()):
 	 * action=next of the tool until it is closed, at most
-	 * NEXT_CALLS calls. A way back that left steps out closes with
+	 * NEXT_CALLS calls, a further one only while the time of this request
+	 * carries a step (carries_step()). A way back that left steps out closes with
 	 * findings, and the sentence ends with the steps it left out and the
 	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering),
 	 * after those it closed without their writer, open (closed_note()).
@@ -2853,14 +2854,16 @@ final class AB_MCP_Transfer {
 		if ( is_array( $run ) && self::piece( $run ) ) {
 			return self::go_on_piece( (int) $run_id );
 		}
-		$answer = null;
-		$next   = static fn() => AB_MCP_Sync_Revert::call(
+		$time    = AB_MCP_Sync_Resources::time_for_call();
+		$started = AB_MCP_Sync_Engine::now();
+		$answer  = null;
+		$next    = static fn() => AB_MCP_Sync_Revert::call(
 			array(
 				'action' => 'next',
 				'run_id' => (int) $run_id,
 			)
 		);
-		for ( $i = 0; $i < self::NEXT_CALLS; $i++ ) {
+		for ( $i = 0; $i < self::NEXT_CALLS && ( 0 === $i || self::carries_step( $time, $started ) ); $i++ ) {
 			$answer = self::as_owner( $run, $next );
 			if ( is_wp_error( $answer ) ) {
 				return $answer;

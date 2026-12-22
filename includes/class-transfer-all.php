@@ -1187,6 +1187,10 @@ final class AB_MCP_Transfer_All {
 	 * begin_run_back()), which writes nothing here; (3) way, its run, stands
 	 * in it, kept; (4) only then it goes on (AB_MCP_Transfer::go_on()). A
 	 * run whose way back stands in it and is not closed goes on with it.
+	 * Where the calls or the time of this request ended before that way back
+	 * did, the way back of all stays open and the next request goes on with
+	 * it, but only where fewer of its steps are left than before; else it
+	 * ends here, held (no request repeats the one before without an end).
 	 * $keep keeps the way back each time ((1), (3)); where it gives a
 	 * WP_Error back (the Undo, whose click this site did not keep; A2 after
 	 * Codex at the end of P), nothing goes on and that is the answer.
@@ -1232,11 +1236,19 @@ final class AB_MCP_Transfer_All {
 					return array( $back, $kept );
 				}
 			}
+			$before        = self::steps_left( $way );
 			$answer        = AB_MCP_Transfer::go_on( $way );
 			$back['moved'] = time();
 			$closed        = AB_MCP_Sync_Run::get( $way );
 			if ( is_array( $closed ) && in_array( (string) $closed['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
 				$back['runs'][ $k ]['is'] = 'closed_reverted' === $closed['state'] ? 'back' : 'findings';
+				return array( $back, null );
+			}
+			$left = is_array( $closed ) && ! is_wp_error( $answer ) ? self::steps_left( $way ) : null;
+			if ( null !== $before && null !== $left && $left < $before ) {
+				// It got on, only this request ended: the next one goes on with it.
+				$back['held'] = '';
+				$back['code'] = '';
 				return array( $back, null );
 			}
 			// Its way back stays open: the way back of all ends here (M3).
@@ -1245,6 +1257,18 @@ final class AB_MCP_Transfer_All {
 			return array( $back, $answer );
 		}
 		return array( $back, null );
+	}
+
+	/**
+	 * How many steps of a way back are left (planned); null where they do
+	 * not read.
+	 *
+	 * @param int $way The way back.
+	 * @return int|null
+	 */
+	private static function steps_left( $way ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $way );
+		return is_array( $steps ) ? count( array_filter( $steps, static fn( $step ): bool => 'planned' === ( $step['state'] ?? null ) ) ) : null;
 	}
 
 	/**
