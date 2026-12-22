@@ -546,7 +546,8 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * Where a chain of a click of «Put this state live» stands: status()
-	 * without what Take all back takes, with its runs (ran()).
+	 * without what Take all back takes, with its runs (ran()) and those of
+	 * them it took back whole (whole()).
 	 *
 	 * @param array $chain The chain, settled.
 	 * @param int   $me    The person.
@@ -555,7 +556,10 @@ final class AB_MCP_Transfer_All {
 	private static function put_status( array $chain, $me ) {
 		$out = self::status( $chain, $me, false );
 		unset( $out['back'] );
-		return $out + array( 'runs' => self::ran( $chain ) );
+		return $out + array(
+			'runs'  => self::ran( $chain ),
+			'whole' => array_keys( self::whole( $chain ) ),
+		);
 	}
 
 	/**
@@ -816,12 +820,7 @@ final class AB_MCP_Transfer_All {
 		$keep = false;
 		$out  = array();
 		foreach ( $chains as $i => $one ) {
-			$back = array();
-			foreach ( (array) ( $one['back']['runs'] ?? array() ) as $way ) {
-				if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
-					$back[ (int) ( $way['run'] ?? 0 ) ] = true;
-				}
-			}
+			$back = self::whole( $one );
 			foreach ( self::ran( $one ) as $id ) {
 				if ( isset( $back[ $id ] ) ) {
 					continue;
@@ -832,6 +831,23 @@ final class AB_MCP_Transfer_All {
 					$out[ $i ] = true;
 					break;
 				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The runs of a chain that its «Take all back» took back whole: each
+	 * closed as taken back, without a step left out of its plan.
+	 *
+	 * @param array $chain The chain.
+	 * @return array<int,true> By run.
+	 */
+	private static function whole( array $chain ) {
+		$out = array();
+		foreach ( (array) ( $chain['back']['runs'] ?? array() ) as $way ) {
+			if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
+				$out[ (int) ( $way['run'] ?? 0 ) ] = true;
 			}
 		}
 		return $out;

@@ -475,9 +475,10 @@ final class AB_MCP_Put_Live {
 	/**
 	 * Whether a click can be undone: in phase take (also while it goes on:
 	 * the Undo ends it, H1) or done, with a run of its chains (as long as a
-	 * chain of it is kept, a backup of its runs is) or of its entrance whose
-	 * backup is kept (pro_kept()). The card offers the button only where it
-	 * does not go on (undo_status()).
+	 * chain of it is kept, a backup of its runs is) that «Take all back» did
+	 * not take back whole, or of its entrance whose backup is kept
+	 * (pro_kept()). The card offers the button only where it does not go on
+	 * (undo_status()).
 	 *
 	 * @param array $e The entry.
 	 * @return bool
@@ -490,7 +491,7 @@ final class AB_MCP_Put_Live {
 			return true;
 		}
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			if ( array() !== (array) $chain['runs'] ) {
+			if ( array() !== array_diff( (array) $chain['runs'], (array) $chain['whole'] ) ) {
 				return true;
 			}
 		}
@@ -552,8 +553,9 @@ final class AB_MCP_Put_Live {
 		if ( 'undone' === $e['phase'] || self::runs( $e ) || (int) ( $e['pro']['begins'] ?? 0 ) > 0 ) {
 			return false;
 		}
+		$pro = self::pro_runs( $e );
 		foreach ( self::runs_of( $e ) as $id ) {
-			if ( ! self::unwritten( $id ) ) {
+			if ( ! self::unwritten( $id, ! in_array( $id, $pro, true ) ) ) {
 				return false;
 			}
 		}
@@ -562,18 +564,24 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * Whether no write step of a run began; false where its steps do not
-	 * read. Reads only.
+	 * read. With $journal, for a run whose write steps this plugin takes
+	 * itself (that of a chain), one that failed without a journal (parts)
+	 * never began either: the write that sets a step begun sets its journal
+	 * with it (AB_MCP_Sync_Engine), and nothing takes that away again. That
+	 * it failed alone says nothing. Reads only.
 	 *
-	 * @param int $run_id The run.
+	 * @param int  $run_id  The run.
+	 * @param bool $journal Whether a missing journal counts.
 	 * @return bool
 	 */
-	private static function unwritten( $run_id ) {
+	private static function unwritten( $run_id, $journal = false ) {
 		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
 		if ( ! is_array( $steps ) ) {
 			return false;
 		}
 		foreach ( $steps as $step ) {
-			if ( 'write' === ( $step['op'] ?? null ) && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
+			$never = $journal && 'failed' === ( $step['state'] ?? null ) && null === ( $step['parts'] ?? null ) && ! isset( $step['unread'] );
+			if ( 'write' === ( $step['op'] ?? null ) && ! $never && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
 				return false;
 			}
 		}

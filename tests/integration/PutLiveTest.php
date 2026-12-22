@@ -5188,6 +5188,89 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
 	}
 
+	/** @return array<string,array{0:bool}> */
+	public static function failed_steps(): array {
+		return array(
+			'before it began'   => array( true ),
+			'after it had begun' => array( false ),
+		);
+	}
+
+	/**
+	 * A click whose one write step failed. Prüft: where that step never began
+	 * (its journal, which the begin writes with it, is missing: its pair did
+	 * not read) the click wrote nothing and «Undo» of the click before it
+	 * stays; where it had begun (the live page changed after the check)
+	 * nothing says so, and it is gone, as before.
+	 * Sonst: red at ea26bd85 for the first, the card offers no such «Undo».
+	 */
+	#[DataProvider( 'failed_steps' )]
+	public function testAStepThatNeverBeganLeavesTheUndoOfTheClickBefore( bool $never ): void {
+		list( $first, $here ) = self::a_click_before();
+		$click                = self::asked();
+		global $wpdb;
+		$steps = AB_MCP_Sync_Schema::table( 'steps' );
+		$pairs = AB_MCP_Sync_Schema::table( 'pairs' );
+		$at    = 0;
+		$fail  = static function ( $sql ) use ( $steps, $pairs, $never, $here, &$at, $wpdb ) {
+			if ( 0 === $at && str_starts_with( (string) $sql, "UPDATE `$steps`" ) && str_contains( (string) $sql, "state = 'done'" ) ) {
+				$at = 1; // The check is done; the write step is next.
+			} elseif ( 1 === $at && $never && str_starts_with( (string) $sql, "SELECT * FROM $pairs WHERE id = " ) ) {
+				$at = 2;
+				return 'SELECT * FROM `ab_it_no_such_table`';
+			} elseif ( 1 === $at && ! $never ) {
+				$at = 2;
+				wp_update_post( wp_slash( array( 'ID' => $here, 'post_content' => 'Von Hand.' ) ) );
+			}
+			return $sql;
+		};
+		$quiet = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		try {
+			self::put_live( (string) $click['print'] );
+		} finally {
+			remove_filter( 'query', $fail );
+			$wpdb->suppress_errors( $quiet );
+		}
+		self::assertSame( 2, $at );
+		$run  = self::click_runs( (string) self::click_now()['id'] )[0];
+		$step = AB_MCP_Sync_Run::step( $run, 2 );
+		self::assertSame( array( 'failed', $never ), array( $step['state'], null === $step['parts'] ), (string) wp_json_encode( $step ) );
+		self::assertSame( $never ? 1 : 0, preg_match( '/\(2 changes\) · Undo/', self::card() ), self::card() );
+		if ( $never ) {
+			self::undo_by_itself();
+			self::assertSame( array(), self::published() );
+			self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
+		}
+	}
+
+	/** «Take all back» of the chain of the click $id, to its end. */
+	private static function all_back( string $id ): void {
+		$print   = (string) AB_MCP_Transfer_All::put_chains( $id )[0]['print'];
+		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
+		self::assertIsArray( $preview );
+		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Taken back/' );
+	}
+
+	/**
+	 * A click «Take all back» took back whole. Prüft: its line offers no
+	 * «Undo» more, neither at once nor beside a later click that wrote
+	 * nothing, and a form shown before is out of date.
+	 * Sonst: red at ea26bd85, «Undo» again, which finds nothing to take back.
+	 */
+	public function testAClickTakenBackWholeOffersNoUndo(): void {
+		list( $first ) = self::a_click_before();
+		self::fetch();
+		self::all_back( (string) $first['id'] );
+		self::assertSame( array(), self::published() );
+		self::assertNull( self::sent_undo(), 'At once.' );
+		self::asked();
+		self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 1 ) );
+		self::assertNull( self::sent_undo(), 'Beside a question that rests.' );
+		$said = AB_MCP_Put_Live::undo( (string) $first['print'], true );
+		self::assertSame( 'ab_mcp_put_live_stale', is_wp_error( $said ) ? $said->get_error_code() : $said );
+	}
+
 	/** @return array<string,array{0:string}> When the other request holds the lock. */
 	public static function busy(): array {
 		return array(
