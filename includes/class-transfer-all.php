@@ -1672,6 +1672,8 @@ final class AB_MCP_Transfer_All {
 			$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $id ) + $with );
 			$since = null === $changed ? array() : $changed( $id );
 			$units = array_column( array_filter( (array) ( $run['plan']['code']['units'] ?? array() ), 'is_array' ), null, 'seq' );
+			// A number that is no step of the plan of the run names nothing.
+			$since = null === $since ? null : array_intersect_key( $since, $units + array_column( array_filter( (array) ( $run['plan']['objects'] ?? array() ), 'is_array' ), null, 'seq' ) );
 			// What a step left out counts as: its unit of the code (also a stage of it), else its pair, else itself.
 			$as = static fn( int $seq, int $pair ) => AB_MCP_Transfer::one_key( isset( $units[ $seq ] ) ? (string) ( $units[ $seq ]['kind'] ?? '' ) . ' ' . (string) ( $units[ $seq ]['ref'] ?? '' ) : null, $pair, 'seq:' . $id . ':' . $seq );
 			// Where the plan finds no step, what of the run is not taken back yet: nothing, or unread where it does not read.

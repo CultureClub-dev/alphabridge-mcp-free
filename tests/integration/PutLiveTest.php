@@ -153,8 +153,8 @@ final class PutLiveTestEntranceSince extends PutLiveTestEntrance {
 		if ( null !== self::$answer ) {
 			return ( self::$answer )();
 		}
-		// Only true names a step.
-		return PutLiveTestUnitWayBack::changed() + array_fill_keys( array_keys( PutLiveTestUnitWayBack::$files ), false );
+		// Only true names a step, and only one of the run: 999 is none.
+		return PutLiveTestUnitWayBack::changed() + array_fill_keys( array_keys( PutLiveTestUnitWayBack::$files ), false ) + array( 999 => true );
 	}
 }
 
