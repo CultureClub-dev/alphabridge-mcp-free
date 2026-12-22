@@ -42,30 +42,34 @@ class AB_MCP_Meta_Right {
 	 * not denied by name in the account or by a filter.
 	 *
 	 * Not recognisable: a plugin that only wants to lock a key by calling it
-	 * protected (is_protected_meta), or that removes the capability instead of
-	 * setting it to false. Both look like the default.
+	 * protected (is_protected_meta), that removes the capability instead of
+	 * setting it to false, or that demands exactly the capability WordPress
+	 * demands by default. All three look like the default.
 	 *
-	 * @param int    $post_id Post id.
+	 * @param int    $post_id Post id; a revision is answered for its post, where WordPress writes its meta (update_post_meta()).
 	 * @param string $key     Meta key.
 	 * @param string $op      What is to be done with it: edit, add or delete.
 	 * @return string YES, UNRULED or NO.
 	 */
 	public static function ask( int $post_id, string $key, string $op = 'edit' ): string {
-		$cap = "{$op}_post_meta";
+		$cap     = "{$op}_post_meta";
+		$post_id = (int) wp_is_post_revision( $post_id ) ?: $post_id;
 		if ( current_user_can( $cap, $post_id, $key ) ) {
 			return self::YES;
 		}
 		if ( ! current_user_can( 'edit_post', $post_id ) || ! is_protected_meta( $key, 'post' )
-			|| self::has_rule( $key, (string) get_post_type( $post_id ) ) ) {
+			|| self::has_rule( $key, (string) get_object_subtype( 'post', $post_id ) ) ) {
 			return self::NO;
 		}
 		$user   = wp_get_current_user();
 		$needed = (array) map_meta_cap( $cap, $user->ID, $post_id, $key );
-		$has    = (array) apply_filters( 'user_has_cap', $user->allcaps, $needed, array( $cap, $user->ID, $post_id, $key ), $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress' own filter, asked as WP_User::has_cap() asks it.
+		if ( in_array( 'do_not_allow', $needed, true ) ) {
+			return self::NO;
+		}
+		$has = (array) apply_filters( 'user_has_cap', $user->allcaps, $needed, array( $cap, $user->ID, $post_id, $key ), $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress' own filter, asked as WP_User::has_cap() asks it.
 
 		$has['exist'] = true;
-		unset( $has['do_not_allow'] );
-		$missing = array_filter(
+		$missing      = array_filter(
 			$needed,
 			static function ( $name ) use ( $has ) {
 				return empty( $has[ $name ] );
@@ -80,7 +84,7 @@ class AB_MCP_Meta_Right {
 	 * map_meta_cap() asks.
 	 *
 	 * @param string $key       Meta key.
-	 * @param string $post_type Post type.
+	 * @param string $post_type The subtype WordPress asks for (get_object_subtype()): the post type, unless a plugin sets another.
 	 * @return bool
 	 */
 	public static function has_rule( string $key, string $post_type ): bool {

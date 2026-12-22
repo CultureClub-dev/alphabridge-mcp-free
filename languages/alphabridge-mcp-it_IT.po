@@ -1970,8 +1970,8 @@ msgid "Rank Math does not let your role edit SEO titles and descriptions. An adm
 msgstr "Rank Math non consente al tuo ruolo di modificare titoli e descrizioni SEO. Un amministratore può consentirlo in Rank Math → Role Manager (“On-Page General Settings”). Se Role Manager non compare lì, attivalo prima nella bacheca di Rank Math."
 
 #, php-format
-msgid "The SEO field %s was not changed: a rule on this site keeps this tool from writing it, even for an administrator. In the SEO panel of the post editor the person can still change it."
-msgstr "Il campo SEO %s non è stato modificato: una regola di questo sito impedisce a questo strumento di scriverlo, anche per un amministratore. Nel pannello SEO dell'editor dell'articolo la persona può comunque modificarlo."
+msgid "The SEO field %s was not changed: a rule on this site keeps this tool from writing it. In the SEO panel of the post editor the person can still change it."
+msgstr "Il campo SEO %s non è stato modificato: una regola di questo sito impedisce a questo strumento di scriverlo. Nel pannello SEO dell'editor dell'articolo la persona può comunque modificarlo."
 
 msgid "Your connections"
 msgstr "Le tue connessioni"

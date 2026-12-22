@@ -222,7 +222,7 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Thre
 == Changelog ==
 
 = 4.10.2 =
-* Fix: on sites with Rank Math, `wp_seo_set` refused every account, administrators included. It now sets the SEO title, description and focus keyword for accounts that Rank Math allows to edit them. AlphaBridge MCP Pro has its own copy of this tool and follows with its next release.
+* Fix: on sites with Rank Math set up, `wp_seo_set` refused every account, administrators included. It now sets the SEO title, description and focus keyword for accounts that Rank Math allows to edit them. AlphaBridge MCP Pro has its own copy of this tool and follows with its next release.
 * New: the two sign-in documents are also available at addresses of the plugin itself (`oauth/authorization-server` and `oauth/protected-resource` under `alphabridge/v1`), for web servers that do not pass `/.well-known/` on to WordPress. The existing addresses and connections stay as they are.
 
 = 4.10.1 =

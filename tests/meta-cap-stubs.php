@@ -21,6 +21,9 @@ if ( ! function_exists( 'map_meta_cap' ) ) {
 		$post = get_post( (int) ( $args[0] ?? 0 ) );
 		switch ( $cap ) {
 			case 'edit_post':
+				if ( $post && 'revision' === $post->post_type ) {
+					$post = get_post( (int) $post->post_parent );
+				}
 				if ( ! $post ) {
 					$caps[] = 'do_not_allow';
 				} else {
@@ -31,7 +34,7 @@ if ( ! function_exists( 'map_meta_cap' ) ) {
 			case 'delete_post_meta':
 			case 'add_post_meta':
 				$object_id      = (int) $args[0];
-				$object_subtype = (string) get_post_type( $object_id );
+				$object_subtype = (string) get_object_subtype( 'post', $object_id );
 				if ( empty( $object_subtype ) ) {
 					$caps[] = 'do_not_allow';
 					break;
@@ -90,6 +93,19 @@ function ab_test_caps_user( int $id, array $allcaps ): AbTestCapsUser {
 	$GLOBALS['ab_test_current_user']   = $id;
 	$GLOBALS['ab_test_can']            = static fn( string $cap, array $args ): bool => $user->has_cap( $cap, ...$args );
 	return $user;
+}
+
+/** The part of WordPress' get_object_subtype() for posts, with its filter. */
+if ( ! function_exists( 'get_object_subtype' ) ) {
+	function get_object_subtype( $object_type, $object_id ) {
+		return apply_filters( "get_object_subtype_{$object_type}", (string) get_post_type( (int) $object_id ), (int) $object_id );
+	}
+}
+
+if ( ! function_exists( 'metadata_exists' ) ) {
+	function metadata_exists( $meta_type, $object_id, $meta_key ) {
+		return 'post' === $meta_type && isset( $GLOBALS['ab_test_meta'][ (int) $object_id ][ $meta_key ] );
+	}
 }
 
 /** What Rank Math does with its own keys once it is set up (includes/class-common.php, hide_rank_math_meta()). */

@@ -40,7 +40,7 @@ final class SeoSetRightsTest extends TestCase {
 
 	private const HANDOVER          = ' Pass this on to the person you are working for in a friendly way, with the steps and the link, and try again once it is done; do not look for a way around it.';
 	private const RANK_MATH_SAYS_NO = 'Rank Math does not let your role edit SEO titles and descriptions. An administrator can allow it under Rank Math → Role Manager ("On-Page General Settings"). If Role Manager is not listed there, switch it on in the Rank Math dashboard first. Direct link: https://example.test/wp-admin/admin.php?page=rank-math' . self::HANDOVER;
-	private const RULE_SAYS_NO      = 'The SEO field rank_math_title was not changed: a rule on this site keeps this tool from writing it, even for an administrator. In the SEO panel of the post editor the person can still change it. Direct link: https://example.test/wp-admin/post.php?post=12&action=edit' . self::HANDOVER;
+	private const RULE_SAYS_NO      = 'The SEO field rank_math_title was not changed: a rule on this site keeps this tool from writing it. In the SEO panel of the post editor the person can still change it. Direct link: https://example.test/wp-admin/post.php?post=12&action=edit' . self::HANDOVER;
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -101,6 +101,43 @@ final class SeoSetRightsTest extends TestCase {
 		self::assertSame( 'ab_mcp_forbidden_meta', $rule->get_error_code() );
 		self::assertSame( self::RULE_SAYS_NO, $rule->get_error_message(), 'It names the field, and the panel that still writes it.' );
 
+		self::assertSame( array(), $GLOBALS['ab_test_meta_updated'], 'Nothing is stored.' );
+	}
+
+	/**
+	 * Checks: a field the post does not have yet is created, so a plugin that
+	 * forbids to add it is asked as well; the field the post has is changed.
+	 * Otherwise the first value of a field would be written against a veto.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testAVetoOnAddingAFieldCountsWhileThePostHasNone(): void {
+		define( 'RANK_MATH_VERSION', '1.0.285' );
+		ab_test_rank_math_set_up();
+		ab_test_caps_user( 1, self::ADMIN );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'add_post_meta' === $cap ? array( 'do_not_allow' ) : $caps, 10, 4 );
+		$none = AB_MCP_Tools_Seo::set_seo( array( 'post_id' => 12, 'title' => 'First' ) );
+		self::assertInstanceOf( \WP_Error::class, $none );
+		self::assertSame( self::RULE_SAYS_NO, $none->get_error_message() );
+		self::assertSame( array(), $GLOBALS['ab_test_meta_updated'], 'Nothing is stored.' );
+
+		$GLOBALS['ab_test_meta'][12]['rank_math_title'] = array( 'There' );
+		self::assertIsArray( AB_MCP_Tools_Seo::set_seo( array( 'post_id' => 12, 'title' => 'Changed' ) ) );
+		self::assertSame( 'Changed', get_post_meta( 12, 'rank_math_title', true ) );
+	}
+
+	/**
+	 * Checks: the id of a revision does not lead past the rule for its post.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testARevisionDoesNotLeadPastTheRuleOfItsPost(): void {
+		define( 'RANK_MATH_VERSION', '1.0.285' );
+		ab_test_rank_math_set_up();
+		ab_test_caps_user( 1, self::ADMIN );
+		ab_test_add_post( 14, array( 'post_type' => 'revision', 'post_parent' => 12 ) );
+		add_filter( 'auth_post_meta_rank_math_title_for_post', '__return_false' );
+		self::assertInstanceOf( \WP_Error::class, AB_MCP_Tools_Seo::set_seo( array( 'post_id' => 14, 'title' => 'Through the revision' ) ) );
 		self::assertSame( array(), $GLOBALS['ab_test_meta_updated'], 'Nothing is stored.' );
 	}
 

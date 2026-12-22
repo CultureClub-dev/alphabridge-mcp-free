@@ -204,6 +204,11 @@ class AB_MCP_Tools_Seo extends AB_MCP_Tools_Base {
 		if ( AB_MCP_Meta_Right::YES === $right ) {
 			return null;
 		}
+		if ( AB_MCP_Meta_Right::UNRULED === $right && ! metadata_exists( 'post', $post_id, $meta_key )
+			&& AB_MCP_Meta_Right::NO === AB_MCP_Meta_Right::ask( $post_id, $meta_key, 'add' ) ) {
+			// The post has no such field yet, so writing it adds one.
+			$right = AB_MCP_Meta_Right::NO;
+		}
 		if ( AB_MCP_Meta_Right::UNRULED === $right && in_array( $meta_key, self::keys( 'rankmath' ), true ) ) {
 			// The link goes to Rank Math's dashboard: the page of its Role
 			// Manager exists only while that module is on.
@@ -219,7 +224,7 @@ class AB_MCP_Tools_Seo extends AB_MCP_Tools_Base {
 		return AB_MCP_Guidance::role_refusal(
 			sprintf(
 				/* translators: %s: meta key of the SEO field. */
-				__( 'The SEO field %s was not changed: a rule on this site keeps this tool from writing it, even for an administrator. In the SEO panel of the post editor the person can still change it.', 'alphabridge-mcp' ),
+				__( 'The SEO field %s was not changed: a rule on this site keeps this tool from writing it. In the SEO panel of the post editor the person can still change it.', 'alphabridge-mcp' ),
 				$meta_key
 			),
 			array(

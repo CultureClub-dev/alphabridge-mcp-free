@@ -125,6 +125,56 @@ final class MetaRightTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Checks: the meta of a revision is the meta of its post, for WordPress
+	 * writes it there (update_post_meta(), delete_post_meta()), so the rule
+	 * for the type of the post decides, and so does a veto on its id.
+	 * Otherwise the id of a revision would lead past the rule.
+	 */
+	#[DataProvider( 'ops' )]
+	public function testARevisionIsAnsweredForThePostItBelongsTo( string $op ): void {
+		ab_test_add_post( 14, array( 'post_type' => 'revision', 'post_parent' => 12 ) );
+		self::assertSame( AB_MCP_Meta_Right::UNRULED, AB_MCP_Meta_Right::ask( 14, self::KEY, $op ), 'No rule: as for the post.' );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap, $user, $args ) => 12 === (int) ( $args[0] ?? 0 ) && "{$op}_post_meta" === $cap ? array( 'do_not_allow' ) : $caps, 10, 4 );
+		self::assertSame( AB_MCP_Meta_Right::NO, AB_MCP_Meta_Right::ask( 14, self::KEY, $op ), 'A veto on the post.' );
+		unset( $GLOBALS['ab_test_filters']['map_meta_cap'] );
+		add_filter( 'auth_post_meta_' . self::KEY . '_for_post', '__return_false' );
+		self::assertSame( AB_MCP_Meta_Right::NO, AB_MCP_Meta_Right::ask( 14, self::KEY, $op ), 'A rule for the type of the post.' );
+	}
+
+	/**
+	 * Checks: a rule is looked for under the subtype WordPress uses, which a
+	 * plugin may set for one post (get_object_subtype_post).
+	 * Otherwise a rule WordPress applies would count as none.
+	 */
+	#[DataProvider( 'ops' )]
+	public function testARuleForASubtypeOfAPluginWins( string $op ): void {
+		add_filter( 'get_object_subtype_post', static fn( $subtype, $id ) => 12 === (int) $id ? 'event' : $subtype, 10, 2 );
+		add_filter( 'auth_post_meta_' . self::KEY . '_for_event', '__return_false' );
+		self::assertSame( AB_MCP_Meta_Right::NO, AB_MCP_Meta_Right::ask( 12, self::KEY, $op ) );
+		self::assertSame( AB_MCP_Meta_Right::UNRULED, AB_MCP_Meta_Right::ask( 13, self::KEY, $op ), 'The rule is not for this post.' );
+	}
+
+	/**
+	 * Checks: with do_not_allow the answer is no at once, and user_has_cap is
+	 * not asked again, as WordPress does not ask it for a network administrator.
+	 */
+	public function testDoNotAllowEndsTheQuestion(): void {
+		$GLOBALS['ab_test_multisite']    = true;
+		$GLOBALS['ab_test_super_admins'] = array( 2 );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'edit_post_meta' === $cap ? array_merge( $caps, array( 'do_not_allow' ) ) : $caps, 10, 4 );
+		$asked = 0;
+		add_filter(
+			'user_has_cap',
+			static function ( array $all, array $caps, array $args ) use ( &$asked ) {
+				$asked += 'edit_post_meta' === $args[0] ? 1 : 0;
+				return $all;
+			}
+		);
+		self::assertSame( AB_MCP_Meta_Right::NO, AB_MCP_Meta_Right::ask( 12, self::KEY ) );
+		self::assertSame( 0, $asked );
+	}
+
 	public function testDoNotAllowCannotBeHeld(): void {
 		ab_test_caps_user( 2, self::EDITOR + array( 'do_not_allow' => true ) );
 		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'edit_post_meta' === $cap ? array_merge( $caps, array( 'do_not_allow' ) ) : $caps, 10, 4 );
