@@ -741,12 +741,15 @@ final class PutLivePageTest extends TestCase {
 	 * person whose newest click it is, in one form whose nonce is bound to
 	 * the print of the click, without a question; none for another person;
 	 * with the only mark of the page while the Undo goes on; beside sentence
-	 * 16 of a click that stopped; after its end sentence 12 with the time and
+	 * 16 of a click that stopped, which no longer stands once its Undo is at
+	 * its end, as it names «Undo»; after its end sentence 12 with the time and
 	 * the line of the end from the numbers: sentence 14 only where all are
 	 * 0, else for each number its sentence (15 for changed and later, 23,
 	 * 25, 26 for unread, findings and what a held Undo did not take back),
 	 * sentence 22 where another run held it; sentences 17 and 21 no more.
-	 * Sonst: red at f2095abd (no Undo in the line).
+	 * Sonst: red at f2095abd (no Undo in the line); at a9a1817a the line of a
+	 * click that stopped still says «To take back what went live, click Undo.»
+	 * under «undone at …».
 	 */
 	public function testTheLineOffersUndoAndSaysItsEndFromTheNumbers(): void {
 		$html = self::undo_card( array() );
@@ -773,6 +776,13 @@ final class PutLivePageTest extends TestCase {
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'undo' => self::undo() ) ) ) ) );
 		self::assertStringContainsString( 'Stopped after 3 of 12 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::text( $html ) );
 		self::assertSame( 1, self::xpath( $html )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
+		foreach ( array( 'at its end' => 1766153600, 'stopped before it' => 0 ) as $case => $undone ) {
+			$line = self::click( array( 'phase' => 'undone', 'stop' => true, 'done' => 3, 'ended' => 1766150000, 'undo' => self::undo( array( 'can' => 0 === $undone, 'undone' => $undone, 'findings' => 0 === $undone ? 1 : 0 ) ) ) );
+			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) ) ) );
+			self::assertSame( 0 === $undone, str_contains( $text, 'Stopped after 3 of 12 changes.' ), $case . ': ' . $text );
+			self::assertSame( 0 === $undone, str_contains( $text, 'click Undo' ), $case . ': ' . $text );
+			self::assertSame( 0 !== $undone, str_contains( $text, 'Undone. Your live site is as it was before.' ), $case . ': ' . $text );
+		}
 
 		// Its end from the numbers.
 		$s14 = 'Undone. Your live site is as it was before.';

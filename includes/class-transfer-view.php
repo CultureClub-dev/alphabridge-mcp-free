@@ -926,7 +926,8 @@ final class AB_MCP_Transfer_View {
 	 * its time and what went live, then for the person whose newest click
 	 * it is «Undo» (sentence 11; D), while it goes on with the mark, and
 	 * once it took every run back sentence 12 with its time; sentence 16
-	 * where the guard stopped it, sentence 17 with the link to «More
+	 * where the guard stopped it, until its Undo is at its end (it names
+	 * «Undo»), sentence 17 with the link to «More
 	 * settings» → «Takeover», sentence 21 with the titles; after an Undo
 	 * its end (undo_said()) instead of sentences 17 and 21.
 	 *
@@ -950,7 +951,7 @@ final class AB_MCP_Transfer_View {
 			$html .= ' · ' . self::undo_form( $line, $undo['open'] && $ok );
 		}
 		$html .= '</div>';
-		if ( $line['stop'] ) {
+		if ( $line['stop'] && ( null === $undo || 0 === (int) $undo['undone'] ) ) {
 			$html .= self::put_stopped( $line );
 		}
 		if ( 'undone' === $line['phase'] ) {
