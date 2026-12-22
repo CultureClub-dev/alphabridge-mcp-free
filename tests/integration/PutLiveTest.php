@@ -66,7 +66,7 @@ require_once __DIR__ . '/SyncPickupTest.php';
  * what each of its parts does, set by each case; every step and every
  * question for names noted. The proof at the real Pro is K3 there.
  */
-final class PutLiveTestEntrance {
+class PutLiveTestEntrance {
 
 	/** @var array[] Each step: part, round, finish, and the chains of the click then (how many, whether the newest is open). */
 	public static $steps = array();
@@ -132,6 +132,94 @@ final class PutLiveTestEntrance {
 	public static function accept_back( $run_id ) {
 		self::$back[] = (int) $run_id;
 		return self::$accept;
+	}
+}
+
+/**
+ * The attrappe with the voluntary method changed_since(), as a
+ * newer Pro has it: what a person changed on the live site
+ * since the run wrote it, by the seqs of its steps (PutLiveTestUnitWayBack).
+ */
+final class PutLiveTestEntranceSince extends PutLiveTestEntrance {
+
+	/** @var int[] The runs changed_since() was asked for. */
+	public static $asked = array();
+
+	public static function changed_since( $run_id ) {
+		self::$asked[] = (int) $run_id;
+		return PutLiveTestUnitWayBack::changed();
+	}
+}
+
+/**
+ * The entrance of the way back of the code for the units of these cases,
+ * an attrappe of the Pro part: each unit is a file
+ * of the live site ($files), its step of the way back puts back what the
+ * file held before the click, whatever it holds now, as the way back of a
+ * plugin the person let the copy win does.
+ */
+final class PutLiveTestUnitWayBack {
+
+	const BEFORE = 'before the click';
+	const WROTE  = 'as the click wrote it';
+
+	/** @var array<int,string> The file of the unit each step writes, by seq. */
+	public static $files = array();
+
+	/** @var bool Whether the plan names no step of a unit that was changed since. */
+	public static $silent = false;
+
+	/** Nothing named; the files gone. */
+	public static function reset(): void {
+		foreach ( array_unique( self::$files ) as $file ) {
+			if ( file_exists( $file ) ) {
+				unlink( $file );
+			}
+		}
+		self::$files                      = array();
+		self::$silent                     = false;
+		PutLiveTestEntranceSince::$asked = array();
+	}
+
+	/** The steps whose file holds another thing than the click wrote, by seq. */
+	public static function changed(): array {
+		return array_fill_keys( array_keys( array_filter( self::$files, static fn( string $file ): bool => self::WROTE !== file_get_contents( $file ) ) ), true );
+	}
+
+	public static function back( $at, array $run, array $step, $forward, $accept ) {
+		unset( $accept );
+		$seq = (int) ( 'plan' === $at ? $step['seq'] : ( $step['parts']['forward_seq'] ?? 0 ) );
+		if ( ! isset( self::$files[ $seq ] ) || ! in_array( $at, array( 'plan', 'revert' ), true ) ) {
+			return new \WP_Error( 'ab_mcp_sync_revert_code', 'The attrappe has no way for ' . $at . ' of ' . $seq . '.' );
+		}
+		if ( 'plan' === $at ) {
+			return self::$silent && isset( self::changed()[ $seq ] ) ? null : array(
+				'object' => null,
+				'shown'  => array(
+					'seq'      => $seq,
+					'state'    => (string) $step['state'],
+					'kind'     => 'plugin',
+					'op'       => 'swap',
+					'live_ref' => null,
+					'pair_id'  => null,
+					'parts'    => array(),
+					'will'     => 'back',
+				),
+				'live'   => array(),
+				'item'   => array(
+					'forward_run' => (int) $forward['run_id'],
+					'forward_seq' => $seq,
+				),
+			);
+		}
+		$id    = (int) $run['run_id'];
+		$begun = AB_MCP_Sync_Run::update_step( $id, (int) $step['seq'], array( 'state' => 'begun' ), 'planned' );
+		if ( true !== $begun ) {
+			return $begun;
+		}
+		file_put_contents( self::$files[ $seq ], self::BEFORE );
+		$done = AB_MCP_Sync_Run::update_step( $id, (int) $step['seq'], array( 'state' => 'done', 'result' => array( 'message' => 'The unit is back.' ) ), 'begun' );
+		return true === $done ? array( 'next' => 'The unit is back.' ) : $done;
 	}
 }
 
@@ -249,6 +337,7 @@ final class PutLiveTest extends TestCase {
 			unlink( PutLiveTestFontWayBack::$file );
 		}
 		PutLiveTestFontWayBack::reset();
+		PutLiveTestUnitWayBack::reset();
 		AB_MCP_Sync_Pickup::$clock = null;
 		AB_MCP_Sync_Pickup::cancel();
 		\AB_MCP_Test_Seam::restore_all();
@@ -2984,7 +3073,7 @@ final class PutLiveTest extends TestCase {
 		}
 	}
 
-	/* ------------------ what the card says at the end of a click («klick-ende») */
+	/* ------------------ what the card says at the end of a click */
 
 	/** The newest click and its chain as they stand after the tab was closed ten minutes ago: both rest. */
 	private static function tab_closed(): void {
@@ -3005,7 +3094,7 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
-	 * «klick-ende», Punkt 1 (a chain). Prüft, with two new pages, the first
+	 * The end of a click, 1 (a chain). Prüft, with two new pages, the first
 	 * live and the run of the second left open by a closed tab: before that
 	 * run wrote the card says «Stopped after 1 of 2 changes.», after its page
 	 * is written «Stopped after 2 of 2 changes.», while took and seen of the
@@ -3055,7 +3144,7 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
-	 * «klick-ende», Punkt 1 (a run of the code of the entrance). Prüft, with
+	 * The end of a click, 1 (a run of the code of the entrance). Prüft, with
 	 * an open run of the entrance shaped as Pro keeps one of the code (its
 	 * units under code.units, no object) that a closed tab left: with no
 	 * unit written the card says «Stopped after 0 of 4 changes.» (what is
@@ -3151,5 +3240,179 @@ final class PutLiveTest extends TestCase {
 		self::assertEqualsCanonicalizing( array( 'plugin|ab-it-inaktiv', 'theme_choice|theme_choice', 'post|' . (int) $b['neu1'] ), array_keys( $e['pro']['took'] ), 'Each once.' );
 		self::assertSame( array( $run => true ), $e['pro']['seen'] );
 		self::assertStringContainsString( '(3 changes)', self::card() );
+	}
+
+	/**
+	 * A click whose one run is of the entrance ($class) and shaped as Pro
+	 * keeps a run of the code: the units eins (its files, step 91, and its
+	 * switching, step 92) and zwei (step 93), each a file of the live site as
+	 * the click wrote it: the click and its run.
+	 *
+	 * @return array{0:array,1:int}
+	 */
+	private static function click_with_units( string $class ): array {
+		$b = self::new_pages( 1 );
+		PutLiveTestEntrance::reset();
+		PutLiveTestEntrance::$listed = self::listing( array( 'post|' . (int) $b['neu1'] ) );
+		self::assertTrue( AB_MCP_Put_Live::admit( $class ) );
+		PutLiveTestEntrance::$parts['code'] = self::take_piece( 'neu1' );
+		$click                              = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		$runs = array_map( 'intval', array_keys( (array) $click['pro']['runs'] ) );
+		self::assertCount( 1, $runs );
+		$unit = static fn( int $seq, string $op, string $ref ): array => array(
+			'seq'     => $seq,
+			'op'      => $op,
+			'unit_op' => 'update',
+			'kind'    => 'plugin',
+			'ref'     => $ref,
+			'pair_id' => null,
+		);
+		self::keep_plan(
+			$runs[0],
+			array(
+				'objects' => array(),
+				'code'    => array(
+					'env'      => array(),
+					'packages' => array(),
+					'units'    => array( $unit( 91, 'swap', 'eins' ), $unit( 92, 'activate', 'eins' ), $unit( 93, 'swap', 'zwei' ) ),
+				),
+			) + AB_MCP_Sync_Run::get( $runs[0] )['plan']
+		);
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d', $runs[0] ) ); // phpcs:ignore WordPress.DB
+		$dir = wp_upload_dir()['basedir'];
+		self::assertTrue( wp_mkdir_p( $dir ) );
+		foreach ( array( 91 => 'eins', 92 => 'eins', 93 => 'zwei' ) as $seq => $name ) {
+			self::code_step( $runs[0], $seq, 'done' );
+			PutLiveTestUnitWayBack::$files[ $seq ] = $dir . '/ab-it-einheit-' . $name . '.txt';
+			self::assertNotFalse( file_put_contents( PutLiveTestUnitWayBack::$files[ $seq ], PutLiveTestUnitWayBack::WROTE ) );
+		}
+		\AB_MCP_Sync_Revert::admit( array( PutLiveTestUnitWayBack::class, 'back' ) );
+		return array( $click, $runs[0] );
+	}
+
+	/** What the units hold now: eins, zwei. */
+	private static function units_now(): array {
+		return array( file_get_contents( PutLiveTestUnitWayBack::$files[91] ), file_get_contents( PutLiveTestUnitWayBack::$files[93] ) );
+	}
+
+	/**
+	 * The end of a click, 2 (one unit). Prüft, with an entrance that has
+	 * changed_since(): of two units the click wrote, a person changed one on
+	 * the live site since: «Undo» leaves it as it is, with every step of it,
+	 * and takes the other back; the line says «Undone, except for 1 change: it
+	 * was edited on the live site since then and stays as it is.».
+	 * Sonst: red at 8a30c71e, the work by hand is replaced by the version
+	 * before the click, and the line says «Undone. Your live site is as it was
+	 * before.».
+	 */
+	public function testUndoLeavesAUnitChangedByHandSinceTheClick(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		self::undo_all( (string) $click['print'] );
+		$e = self::click_now();
+		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertSame( array( array( 93 ) ), array_column( $e['undo']['runs'], 'steps' ), 'Planned without the steps named.' );
+		self::assertSame( array( $run ), array_values( array_unique( PutLiveTestEntranceSince::$asked ) ), 'Asked for its run only.' );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
+		self::assertStringNotContainsString( 'as it was before', $text );
+	}
+
+	/**
+	 * The end of a click, 2 (every unit). Prüft: where a person changed both
+	 * units since, no way back begins, both stay, the Undo is at its end, and
+	 * the line says «Undone, except for 2 changes» (a unit once, whatever its
+	 * steps). The same where the plan of the way back itself finds no step for
+	 * them (ab_mcp_sync_revert_nothing): what is left out is never said as
+	 * taken back already; and where a second run of the click wrote one of
+	 * them too (a plugin made in one, switched on in the next).
+	 * Sonst: red at 8a30c71e as above.
+	 */
+	#[DataProvider( 'silent' )]
+	public function testUndoOfARunWhoseEveryUnitWasChangedSaysSo( bool $silent, bool $two ): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		if ( $two ) {
+			global $wpdb;
+			$table = AB_MCP_Sync_Schema::table( 'runs' );
+			$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE run_id = %d", $run ), ARRAY_A ); // phpcs:ignore WordPress.DB
+			unset( $row['run_id'] );
+			self::assertSame( 1, $wpdb->insert( $table, $row ) ); // phpcs:ignore WordPress.DB
+			$next                  = (int) $wpdb->insert_id;
+			$plan                  = AB_MCP_Sync_Run::get( $next )['plan'];
+			$plan['code']['units'] = array( array( 'seq' => 94 ) + $plan['code']['units'][1] );
+			self::keep_plan( $next, $plan );
+			self::code_step( $next, 94, 'done' );
+			PutLiveTestUnitWayBack::$files[94] = PutLiveTestUnitWayBack::$files[91];
+			self::keep_click( array( 'pro' => array( 'runs' => array( $next => 'code' ) ) ) );
+		}
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand as well' );
+		PutLiveTestUnitWayBack::$silent = $silent;
+		self::undo_all( (string) $click['print'] );
+		$e = self::click_now();
+		self::assertSame( array( 'by hand', 'by hand as well' ), self::units_now() );
+		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertSame( array(), $e['undo']['runs'] );
+		self::assertSame( array( $run => 0 ), self::ways( array( $run ) ) );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone, except for 2 changes: they were edited on the live site since then and stay as they are.', $text );
+		self::assertStringNotContainsString( 'as it was before', $text );
+	}
+
+	/** Whether the plan of the way back finds no step for the units changed since, and whether a second run wrote one of them too. */
+	public static function silent(): array {
+		return array(
+			'every step left out'    => array( false, false ),
+			'the plan finds no step' => array( true, false ),
+			'in two runs'            => array( false, true ),
+		);
+	}
+
+	/**
+	 * The end of a click, 2 (taken back before). Prüft: a run whose way back
+	 * went whole before the Undo counts as taken back already, also where the
+	 * entrance names its units: they are not as the click wrote them, but as
+	 * they were before it.
+	 */
+	public function testUndoOfARunTakenBackBeforeNamesNoUnitAsChanged(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		$plan = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run ) ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::assertIsString( AB_MCP_Transfer::take_run_back( $run, (string) $plan['state'], true ) );
+		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertCount( 3, PutLiveTestUnitWayBack::changed(), 'The entrance would name each.' );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( 1, (int) self::click_now()['undo']['already'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * The end of a click, 2 (an older Pro). Prüft: with an entrance without
+	 * changed_since() the Undo is as before: the run is planned whole, with
+	 * the state of its whole plan and no steps, both units go back, sentence
+	 * 14; and where the method names nothing, the plan of the Undo is the same,
+	 * byte for byte, its print as well.
+	 */
+	public function testWithoutChangedSinceTheUndoIsAsBefore(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntrance::class );
+		$backs = new \ReflectionMethod( AB_MCP_Transfer_All::class, 'backs' );
+		$one   = \AB_MCP_Staging_Gate::as_person( static fn() => $backs->invoke( null, array( $run ), 'seed' ) );
+		$none  = \AB_MCP_Staging_Gate::as_person( static fn() => $backs->invoke( null, array( $run ), 'seed', array(), static fn(): array => array() ) );
+		$plan  = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run ) ) );
+		self::assertSame( array( array( 'run' => $run, 'state' => (string) $plan['state'] ) ), $one['runs'] );
+		self::assertSame( hash( 'sha256', (string) wp_json_encode( array( 'seed', $one['runs'] ) ) ), $one['print'] );
+		self::assertSame( $one, $none );
+
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		self::undo_all( (string) $click['print'] );
+		$e = self::click_now();
+		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertSame( array( array( 'run', 'state', 'way', 'is', 'begins' ) ), array_map( 'array_keys', $e['undo']['runs'] ) );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 }

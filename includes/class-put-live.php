@@ -120,6 +120,16 @@ final class AB_MCP_Put_Live {
 	 * what each closed run of the entrance wrote beside the objects of its
 	 * plan (its units of code), by key; accept_back( $run_id ), the
 	 * numbers of the steps of a run whose way back needs accept (F5).
+	 *
+	 * One method more is voluntary, not in SEAM (an older entrance has none
+	 * and the Undo goes as without it; pro_changed()): changed_since(
+	 * $run_id ), array<int,true> by the seq of each write step of the closed
+	 * run whose unit is on the live site no longer as that run left it, as a
+	 * person changed its files since, and is not taken back; every such step
+	 * of the unit, also the one that switched it. The Undo leaves these steps
+	 * out, so the unit stays as it is, and its line counts it (sentence 15).
+	 * An empty array for none; it only reads, and is asked at each plan of the
+	 * Undo.
 	 */
 	const SEAM = array( 'names', 'listed', 'step', 'runs', 'accept_back' );
 
@@ -416,7 +426,7 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ) );
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ) );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
@@ -1215,6 +1225,28 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * What of a run of the entrance of a click a person changed on the live
+	 * site since, as its voluntary method changed_since() names it (see
+	 * SEAM), asked where the Undo plans, as the way back of a run may take
+	 * long; none for a run of its chains. Null without an entrance or with
+	 * one that has no such method.
+	 *
+	 * @param array $e The entry.
+	 * @return callable|null function ( int $run_id ): array, by the seq of the step.
+	 */
+	private static function pro_changed( array $e ) {
+		$class = self::$entrance;
+		if ( null === $class || ! method_exists( $class, 'changed_since' ) ) {
+			return null;
+		}
+		$runs = self::pro_runs( $e );
+		return static function ( $run_id ) use ( $class, $runs ): array {
+			$said = in_array( (int) $run_id, $runs, true ) ? $class::changed_since( (int) $run_id ) : array();
+			return is_array( $said ) ? array_filter( $said, static fn( $yes ): bool => true === $yes ) : array();
+		};
 	}
 
 	/**
