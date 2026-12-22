@@ -3713,7 +3713,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'ab-it-inaktiv', \AB_MCP_IT_Sites::option_row( $site, 'stylesheet' )['option_value'] );
 	}
 
-	/** The cases of units that were on the live site before the click: list, names of the question, what runs on staging and what the run of the entrance does on the live site, how many wait, whether that run brings the new version there. */
+	/** The cases of units that were on the live site before the click: list, names of the question, what runs on staging and what the run of the entrance does on the live site, how many wait, whether that run brings the new version there, what sentence 21 names. */
 	public static function switches(): array {
 		$plugin = array( 'plugin|ab-it-inaktiv' );
 		$theme  = array( 'theme|ab-it-inaktiv' );
@@ -3727,6 +3727,9 @@ final class PutLiveTest extends TestCase {
 			'plugin, off and new announced, neither'     => array( $plugin, array( 'off' => $name, 'new' => $name ), array( 'a on' ), array(), 1, false ),
 			'plugin, off and new announced, done'        => array( $plugin, array( 'off' => $name, 'new' => $name ), array( 'a on' ), array( 'a off' ), 0 ),
 			'plugin, only off announced, done'           => array( $plugin, array( 'off' => $name ), array( 'a on' ), array( 'a off' ), 0, false ),
+			'plugin, removal announced, only off'        => array( $plugin, array( 'off' => $name, 'gone' => $name ), array( 'a on', 'b gone' ), array( 'a off' ), 1, false ),
+			'plugin, removal announced, done'            => array( $plugin, array( 'off' => $name, 'gone' => $name ), array( 'a on', 'b gone' ), array( 'a gone' ), 0, false ),
+			'plugin, removal announced, changed since'   => array( $plugin, array( 'off' => $name, 'gone' => $name ), array( 'a on', 'b gone' ), array( 'a off', 'a changed' ), 0, false, $name ),
 			'plugin, not announced, switched otherwise'  => array( $plugin, array(), array( 'b on' ), array(), 0 ),
 			'plugin, only a theme of its name announced' => array( $plugin, array( 'theme' => $name ), array( 'b on' ), array(), 0 ),
 			'theme, its files only'                      => array( $theme, array(), array( 'b theme' ), array(), 0 ),
@@ -3745,21 +3748,25 @@ final class PutLiveTest extends TestCase {
 	 * nothing waits. A unit the question announced no switch of never waits,
 	 * however the two sites differ, and the files of a theme never do: its
 	 * switch is theme_choice. A plugin to be turned off and to go live in a
-	 * new version waits, once, also where only its version did not come.
+	 * new version waits, once, also where only its version did not come; one
+	 * to be removed waits where it was only turned off, and is named instead
+	 * (sentence 21) where its files there were changed since the question.
 	 * Sonst: red at 8a30c71e for the announced switches that failed, at
-	 * 27f2f93d for the version that did not come: the line says «Live. Your
-	 * visitors see it now.» alone.
+	 * 27f2f93d for the version that did not come and the removal that did not
+	 * happen: the line says «Live. Your visitors see it now.» alone.
 	 */
 	#[DataProvider( 'switches' )]
-	public function testAnAnnouncedSwitchThatFailedWaits( array $keys, array $names, array $before, array $run, int $waits, bool $new = true ): void {
+	public function testAnAnnouncedSwitchThatFailedWaits( array $keys, array $names, array $before, array $run, int $waits, bool $new = true, array $named = array() ): void {
 		$b  = self::new_pages( 1 );
 		$do = static function ( array $what ): void {
 			foreach ( $what as $one ) {
 				list( $site, $is ) = explode( ' ', $one );
 				array(
-					'on'    => static fn() => self::switch_on( $site ),
-					'off'   => static fn() => self::switch_off( $site ),
-					'theme' => static fn() => self::switch_to_theme( $site ),
+					'on'      => static fn() => self::switch_on( $site ),
+					'off'     => static fn() => self::switch_off( $site ),
+					'theme'   => static fn() => self::switch_to_theme( $site ),
+					'gone'    => static fn() => \AB_MCP_IT_Code::remove( $site, 'plugin', 'ab-it-inaktiv' ),
+					'changed' => static fn() => \AB_MCP_IT_Code::put( $site, 'plugin', 'ab-it-inaktiv', '1.1.0' ),
 				)[ $is ]();
 			}
 		};
@@ -3806,9 +3813,9 @@ final class PutLiveTest extends TestCase {
 			self::assertEmpty( $click['stop'] );
 			self::assertSame( array(), array_diff( $keys, array_keys( $click['pro']['took'] ) ) );
 			self::assertSame( $waits + self::UNCLEAR, (int) $click['left'] );
-			self::assertSame( array(), $click['named'] );
+			self::assertSame( $named, $click['named'] );
 			self::assertStringContainsString( ( $waits + self::UNCLEAR ) . ' changes did not go live.', self::card() );
-			self::assertStringNotContainsString( 'changed on the live site after you confirmed', self::card() );
+			self::assertSame( array() !== $named, str_contains( self::card(), 'It was changed on the live site after you confirmed.' ) );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}

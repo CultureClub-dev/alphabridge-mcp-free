@@ -1278,7 +1278,8 @@ final class AB_MCP_Put_Live {
 	 * switch the question announced (announced()), whose activation there is
 	 * not the one bound of the copy, «bau-undo-ende»; and with a plugin it
 	 * announced to be turned off and to go live in a new version, whose files
-	 * there are not those bound of the copy)
+	 * there are not those bound of the copy; and with a unit to be removed
+	 * that is still there)
 	 * and the titles of what the copy did not replace (named: sentence 21).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
@@ -1332,7 +1333,11 @@ final class AB_MCP_Put_Live {
 			// announced to be turned off and to go live in a new version was
 			// taken with its first step, the switch: it waits as well where its
 			// files there are not the ones bound of the copy, both read; with
-			// its switch that failed too it waits once.
+			// its switch that failed too it waits once. So does a unit the copy
+			// no longer had at the question (it goes: gone) that is still there,
+			// as a plugin turned off whose removal was refused; where its files
+			// there were changed since the question, it is named instead
+			// (sentence 21), never both.
 			foreach ( array_intersect_key( (array) $e['pro']['list'], $pro ) as $key => $one ) {
 				$was    = is_array( $one['bound'] ?? null ) ? $one['bound'] : array();
 				$want   = is_array( $was['staging'] ?? null ) ? $was['staging'] : array();
@@ -1340,8 +1345,18 @@ final class AB_MCP_Put_Live {
 				$name   = self::pro_name( (string) $key, $one );
 				$switch = '' !== $unit && '' !== (string) ( $want['activation'] ?? '' ) && ( '' === (string) ( $was['ref'] ?? '' ) || self::announced( $e['pro'], (string) $key, $one ) );
 				$files  = 'plugin' === $unit && '' !== (string) ( $want['files'] ?? '' ) && in_array( $name, (array) ( $e['pro']['off'] ?? array() ), true ) && in_array( $name, (array) ( $e['pro']['new'] ?? array() ), true );
-				$bound  = $switch || $files ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
+				$goes   = '' !== $unit && array() === ( $was['staging'] ?? null ) && '' !== (string) ( $was['ref'] ?? '' );
+				$bound  = $switch || $files || $goes ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
 				$there  = is_array( $bound ) ? (string) ( $bound['live']['files'] ?? '' ) : '';
+				if ( $goes && '' !== (string) ( $bound['ref'] ?? '' ) ) {
+					$had = (string) ( $was['live']['files'] ?? '' );
+					if ( '' !== $had && '' !== $there && $had !== $there ) {
+						$e['named'][] = $name;
+					} else {
+						++$e['left'];
+					}
+					continue;
+				}
 				if ( is_array( $bound ) && ( ( $switch && (string) $want['activation'] !== (string) ( $bound['live']['activation'] ?? '' ) ) || ( $files && '' !== $there && (string) $want['files'] !== $there ) ) ) {
 					++$e['left'];
 				}
