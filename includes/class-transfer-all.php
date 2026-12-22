@@ -1501,17 +1501,18 @@ final class AB_MCP_Transfer_All {
 		}
 		$plan = static fn( array $runs ): array => self::backs( array_values( array_intersect( $ids, $runs ) ), (string) $seed, array_intersect_key( $accept, array_flip( $ids ) ), $changed );
 		$calc = $plan( array_diff( $ids, array_keys( $done ) ) );
-		if ( $calc['open'] > 0 ) {
+		$more = $plan( array_keys( $part, true, true ) );
+		if ( $calc['open'] + $more['open'] > 0 ) {
 			return self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) );
 		}
-		$more  = $plan( array_keys( $part, true, true ) );
 		$later = $calc['each'] + $more['each'];
 		$again = (int) $more['unread'];
 		$next  = array_merge( $calc['runs'], $more['runs'] );
 		usort( $next, static fn( $a, $b ): int => (int) $b['run'] <=> (int) $a['run'] );
 		if ( array() === $next ) {
+			// Where a run began meanwhile (open), nothing is planned and nothing said.
 			$rest   = $plan( array_keys( $part, false, true ) );
-			$again += count( $rest['runs'] ) + (int) $rest['unread'];
+			$again += count( $rest['runs'] ) + (int) $rest['unread'] + (int) $rest['open'];
 		}
 		$new = array();
 		// No number of the preview goes into a run: its line counts what its way back did (undo_said()).

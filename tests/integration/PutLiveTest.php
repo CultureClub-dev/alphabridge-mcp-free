@@ -4834,4 +4834,38 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
 		self::assertStringContainsString( '1 change could not be fully undone.', $text );
 	}
+
+	/**
+	 * A run another takeover began right after the last way back of the Undo
+	 * closed. Prüft: whether something is left to take back cannot be planned
+	 * then, so the Undo is not at its end and keeps «Undo»; the next click
+	 * takes the rest back.
+	 * Sonst: the Undo is at its end, and what may be tried again stays live.
+	 */
+	public function testARunBegunMeanwhileIsNoEndOfTheUndo(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		PutLiveTestUnitWayBack::$does = self::ends_as( array( 93 => array( 'failed', array( 'again' => true ) ) ) );
+		$table = AB_MCP_Sync_Schema::table( 'runs' );
+		$asked = 0;
+		$begun = static function ( $sql ) use ( $table, $run, &$asked ) {
+			if ( ! str_starts_with( (string) $sql, "SELECT * FROM `$table` WHERE open_one = 1" ) || ! in_array( (string) ( AB_MCP_Sync_Run::reverts_of( $run )[0]['state'] ?? '' ), AB_MCP_Sync_Schema::CLOSED, true ) ) {
+				return $sql;
+			}
+			++$asked;
+			return "SELECT * FROM `$table` WHERE run_id = $run";
+		};
+		add_filter( 'query', $begun );
+		try {
+			AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		} finally {
+			remove_filter( 'query', $begun );
+		}
+		self::assertGreaterThan( 0, $asked );
+		self::assertSame( 0, (int) self::click_now()['undone'] );
+		self::assertStringContainsString( '· Undo', self::card() );
+		PutLiveTestUnitWayBack::$does = null;
+		self::undo_by_itself();
+		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
 }
