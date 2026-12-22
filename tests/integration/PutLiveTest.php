@@ -147,7 +147,8 @@ final class PutLiveTestEntranceSince extends PutLiveTestEntrance {
 
 	public static function changed_since( $run_id ) {
 		self::$asked[] = (int) $run_id;
-		return PutLiveTestUnitWayBack::changed();
+		// Only true names a step.
+		return PutLiveTestUnitWayBack::changed() + array_fill_keys( array_keys( PutLiveTestUnitWayBack::$files ), false );
 	}
 }
 
@@ -3246,12 +3247,13 @@ final class PutLiveTest extends TestCase {
 	 * A click whose one run is of the entrance ($class) and shaped as Pro
 	 * keeps a run of the code: the units eins (its files, step 91, and its
 	 * switching, step 92) and zwei (step 93), each a file of the live site as
-	 * the click wrote it: the click and its run.
+	 * the click wrote it; beside it $pages - 1 pages its chain put live: the
+	 * click and the run of the entrance.
 	 *
 	 * @return array{0:array,1:int}
 	 */
-	private static function click_with_units( string $class ): array {
-		$b = self::new_pages( 1 );
+	private static function click_with_units( string $class, int $pages = 1 ): array {
+		$b = self::new_pages( $pages );
 		PutLiveTestEntrance::reset();
 		PutLiveTestEntrance::$listed = self::listing( array( 'post|' . (int) $b['neu1'] ) );
 		self::assertTrue( AB_MCP_Put_Live::admit( $class ) );
@@ -3303,18 +3305,21 @@ final class PutLiveTest extends TestCase {
 	 * The end of a click, 2 (one unit). Prüft, with an entrance that has
 	 * changed_since(): of two units the click wrote, a person changed one on
 	 * the live site since: «Undo» leaves it as it is, with every step of it,
-	 * and takes the other back; the line says «Undone, except for 1 change: it
+	 * and takes the other back, as the page its chain put live (of whose run
+	 * the method is not asked); the line says «Undone, except for 1 change: it
 	 * was edited on the live site since then and stays as it is.».
 	 * Sonst: red at 8a30c71e, the work by hand is replaced by the version
 	 * before the click, and the line says «Undone. Your live site is as it was
 	 * before.».
 	 */
 	public function testUndoLeavesAUnitChangedByHandSinceTheClick(): void {
-		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class, 2 );
 		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
 		self::undo_all( (string) $click['print'] );
 		$e = self::click_now();
 		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertCount( 2, $e['undo']['runs'] );
+		self::assertNotContains( 'neu2', self::published(), 'The page of the chain went back.' );
 		self::assertGreaterThan( 0, (int) $e['undone'] );
 		self::assertSame( array( array( 93 ) ), array_column( $e['undo']['runs'], 'steps' ), 'Planned without the steps named.' );
 		self::assertSame( array( $run ), array_values( array_unique( PutLiveTestEntranceSince::$asked ) ), 'Asked for its run only.' );
@@ -3407,6 +3412,12 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( array( 'run' => $run, 'state' => (string) $plan['state'] ) ), $one['runs'] );
 		self::assertSame( hash( 'sha256', (string) wp_json_encode( array( 'seed', $one['runs'] ) ) ), $one['print'] );
 		self::assertSame( $one, $none );
+		// A plan that finds no step counts as already, as before.
+		PutLiveTestUnitWayBack::$silent = true;
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand' );
+		self::assertSame( array( 1, array() ), array_values( array_intersect_key( \AB_MCP_Staging_Gate::as_person( static fn() => $backs->invoke( null, array( $run ), 'seed' ) ), array( 'already' => 1, 'each' => 1 ) ) ) );
+		PutLiveTestUnitWayBack::$silent = false;
 
 		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
 		self::undo_all( (string) $click['print'] );

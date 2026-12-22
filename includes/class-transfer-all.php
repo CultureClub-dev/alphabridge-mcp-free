@@ -1656,12 +1656,11 @@ final class AB_MCP_Transfer_All {
 			}
 			$with  = isset( $accept[ $id ] ) ? array( 'accept' => $accept[ $id ] ) : array();
 			$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $id ) + $with );
-			$none  = is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code();
-			$since = null === $changed || ( is_wp_error( $plan ) && ! $none ) ? array() : $changed( $id );
+			$since = null === $changed ? array() : $changed( $id );
 			$units = array_column( array_filter( (array) ( $run['plan']['code']['units'] ?? array() ), 'is_array' ), null, 'seq' );
 			// What a step left out counts as: its unit of the code, else its pair, else itself.
 			$as = static fn( int $seq, int $pair ) => isset( $units[ $seq ] ) ? 'unit:' . (string) ( $units[ $seq ]['kind'] ?? '' ) . '|' . (string) ( $units[ $seq ]['ref'] ?? '' ) : ( $pair > 0 ? $pair : 'seq:' . $id . ':' . $seq );
-			if ( $none && array() !== $since && 'nothing' !== ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'nothing' ) ) {
+			if ( array() !== $since && is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() && 'nothing' !== ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'nothing' ) ) {
 				$out['each'][ $id ] = array(
 					'changed' => 0,
 					'rest'    => 0,
@@ -1669,7 +1668,7 @@ final class AB_MCP_Transfer_All {
 				);
 				continue;
 			}
-			$later = is_wp_error( $plan ) ? array() : self::later_of( $id, $plan ) + array_intersect_key( $since, array_column( (array) $plan['shown'], null, 'seq' ) );
+			$later = is_wp_error( $plan ) ? array() : self::later_of( $id, $plan ) + $since;
 			$entry = is_wp_error( $plan ) ? $plan : self::entry_of( $id, $plan, $later, $with );
 			if ( is_wp_error( $entry ) ) {
 				$out[ 'ab_mcp_sync_revert_nothing' === $entry->get_error_code() ? 'already' : 'unread' ] += 1;
