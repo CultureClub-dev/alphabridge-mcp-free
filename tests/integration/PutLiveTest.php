@@ -1985,6 +1985,127 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
 	}
 
+	/* ------------- a click that wrote nothing leaves the Undo of the one before */
+
+	/** The click $id as the option keeps it now. */
+	private static function click_of( string $id ): array {
+		wp_cache_delete( AB_MCP_Put_Live::OPTION, 'options' );
+		return (array) ( array_column( (array) get_option( AB_MCP_Put_Live::OPTION, array() ), null, 'id' )[ $id ] ?? array() );
+	}
+
+	/** Two new pages put live by a first click, then a page both sites have changed on the copy: the first click, the id of that page on A. */
+	private static function a_click_before(): array {
+		self::pair();
+		$here  = wp_insert_post( wp_slash( self::args( 'page', 'extra', 'Gleich.' ) ), true );
+		$there = self::on_b( self::args( 'page', 'extra', 'Gleich.' ) );
+		self::assertIsInt( $here );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu1', 'Neu 1.' ), 'as' => 'neu1' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu2', 'Neu 2.' ), 'as' => 'neu2' ),
+			)
+		);
+		self::put_live( (string) self::asked()['print'] );
+		$first = self::click_now();
+		self::assertSame( 'done', $first['phase'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $there, 'post_content' => 'Kopie.' ) ) ) );
+		return array( $first, $here );
+	}
+
+	/** How a second click ends that wrote nothing: function ( array $click, int $here ), and the phase it is left in. */
+	public static function without_a_write(): array {
+		$run = static fn( array $goes ): bool => array_sum( array_column( $goes, 'run' ) ) > 0;
+		return array(
+			'nothing left to take'         => array(
+				static function ( array $click, int $here ): void {
+					wp_update_post( wp_slash( array( 'ID' => $here, 'post_content' => 'Von Hand.' ) ) );
+					self::put_live( (string) $click['print'] );
+				},
+				'done',
+			),
+			'stopped before a run'         => array(
+				static function ( array $click ): void {
+					self::chains_refused( static fn(): bool => true, static fn() => self::put( 'go', (string) $click['print'] ) );
+				},
+				'take',
+			),
+			'its run closed before a step' => array(
+				static function ( array $click ) use ( $run ): void {
+					self::chains_refused( $run, static fn() => self::put( 'go', (string) $click['print'] ) );
+					self::assertCount( 1, self::click_runs( (string) $click['id'] ) );
+				},
+				'take',
+			),
+			'its question rests'           => array(
+				static function (): void {
+					self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 1 ) );
+				},
+				'confirm',
+			),
+		);
+	}
+
+	/**
+	 * B6 of the round on the click in Free. Prüft, after a click that put two
+	 * pages live, with a second click that wrote nothing (four ways it ends):
+	 * the card still offers «Undo» of the first, once, and no other; it takes
+	 * the first back whole. While it goes on, «Put this state live» begins
+	 * nothing (H1).
+	 * Sonst: red at 9d023e60, the card offers no Undo of the first click, and
+	 * a form that shows it is refused as out of date.
+	 */
+	#[DataProvider( 'without_a_write' )]
+	public function testAClickThatWroteNothingLeavesTheUndoOfTheOneBefore( callable $end, string $phase ): void {
+		list( $first, $here ) = self::a_click_before();
+		$click                = self::asked();
+		self::assertSame( 1, $click['count']['n'] );
+		$end( $click, $here );
+		$second = self::click_now();
+		self::assertSame( array( (string) $click['id'], $phase ), array( (string) $second['id'], $second['phase'] ) );
+		$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		self::assertStringContainsString( '(2 changes) · Undo', self::text( $html ) );
+		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_put_live_undo"' ), 'One Undo.' );
+		self::assertStringContainsString( 'name="state" value="' . $first['print'] . '"', $html );
+		$extra = get_post( $here )->post_content;
+
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $first['print'], true ) );
+		self::assertSame( 'undone', self::click_of( (string) $first['id'] )['phase'] );
+		self::assertCount( 1, self::published(), 'The first step took one page back.' );
+		$runs = self::runs();
+		self::assertSame( '', self::put() );
+		self::assertSame( array( (string) $second['id'], $phase, $runs ), array( (string) self::click_now()['id'], self::click_now()['phase'], self::runs() ), 'Nothing begins while the Undo goes on.' );
+		for ( $i = 0; $i < 10 && 0 === (int) self::click_of( (string) $first['id'] )['undone']; $i++ ) {
+			self::assertSame( '', AB_MCP_Put_Live::undo( (string) $first['print'], true ) );
+		}
+		self::assertSame( array(), self::published() );
+		self::assertSame( $extra, get_post( $here )->post_content );
+		$text = self::card();
+		self::assertMatchesRegularExpression( '/\(2 changes\) · undone at .* Undone\. Your live site is as it was before\./', $text );
+	}
+
+	/**
+	 * The other side of B6: Prüft, that a second click that wrote something
+	 * leaves only its own «Undo», as before: the form of the first is out of
+	 * date and takes nothing back.
+	 * Sonst: the Undo of the first click takes back what lies under the second.
+	 */
+	public function testAClickThatWroteSomethingTakesTheUndoOfTheOneBefore(): void {
+		list( $first ) = self::a_click_before();
+		$click         = self::asked();
+		self::put_live( (string) $click['print'] );
+		$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		self::assertStringContainsString( '(1 change) · Undo', self::text( $html ) );
+		self::assertStringNotContainsString( '(2 changes)', self::text( $html ) );
+		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_put_live_undo"' ) );
+		$said = AB_MCP_Put_Live::undo( (string) $first['print'], true );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_stale', $said->get_error_code() );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
 	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */
 
 	/** The attrappe admitted as the entrance, listing $listed. */
