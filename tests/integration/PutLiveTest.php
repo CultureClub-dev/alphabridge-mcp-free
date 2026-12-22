@@ -5054,6 +5054,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		if ( 1 === $live ) {
 			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertStringContainsString( 'Taking over all: 1 of 2 done.', self::text( self::takeover() ), 'It goes on.' );
 			self::chains_refused( static fn(): bool => true, static fn() => self::put() );
 		} else {
 			$kept = 0;
