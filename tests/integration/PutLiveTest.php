@@ -3313,6 +3313,28 @@ final class PutLiveTest extends TestCase {
 		return $next;
 	}
 
+	/** The newest click as before its «Undo», where that took nothing back. */
+	private static function undo_anew(): void {
+		self::keep_click( array( 'phase' => 'done', 'undo' => null, 'undone' => 0 ) );
+	}
+
+	/** What $fn gives while the steps of $run do not read once $from() says so: the database answers with an error. */
+	private static function steps_unread( int $run, callable $from, callable $fn ) {
+		global $wpdb;
+		$break = static function ( $query ) use ( $run, $from ) {
+			$steps = str_starts_with( (string) $query, 'SELECT * FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = ' . $run . ' ORDER BY' );
+			return $steps && $from() ? 'SELECT ab_it_unread' : $query;
+		};
+		$quiet = $wpdb->suppress_errors( true );
+		add_filter( 'query', $break );
+		try {
+			return $fn();
+		} finally {
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $quiet );
+		}
+	}
+
 	/** What the units hold now: eins, zwei. */
 	private static function units_now(): array {
 		return array( file_get_contents( PutLiveTestUnitWayBack::$files[91] ), file_get_contents( PutLiveTestUnitWayBack::$files[93] ) );
@@ -3406,6 +3428,39 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( $run => 1, $next => 0 ), self::ways( array( $run, $next ) ) );
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
 		self::assertSame( array( 1, 2 ), array_values( array_intersect_key( AB_MCP_Transfer_All::undo_said( array( 'later' => 2 ) + $undo ), array( 'changed' => 1, 'later' => 1 ) ) ) );
+	}
+
+	/**
+	 * The end of a click, 2 (what does not read). Prüft: where the steps of
+	 * a run do not read, the line never says that all is as before: (a) where
+	 * the plan of the way back finds no step and the steps do not read when
+	 * it is asked whether one is left; (b) after an Undo that left a unit
+	 * changed by hand, while the card reads the result of its run. Both say
+	 * sentence 26 with its way; (b) sentence 15 again once they read.
+	 * Sonst: red at 27f2f93d, «Undone. Your live site is as it was before.»
+	 * in both.
+	 */
+	public function testWhatDoesNotReadIsNeverSaidAsUndoneWhole(): void {
+		$partly              = '1 change could not be fully undone. More settings → Takeover shows which one and what to do.';
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		file_put_contents( PutLiveTestUnitWayBack::$files[93], 'by hand' );
+		PutLiveTestUnitWayBack::$silent = true;
+		self::steps_unread( $run, static fn(): bool => array() !== PutLiveTestEntranceSince::$asked, static fn() => self::undo_all( (string) $click['print'] ) );
+		$undo = self::click_now()['undo'];
+		self::assertSame( array( array(), 1, 0 ), array( $undo['runs'], (int) $undo['unread'], (int) $undo['already'] ), '(a)' );
+		self::assertStringContainsString( $partly, self::card(), '(a)' );
+		self::assertStringNotContainsString( 'as it was before', self::card(), '(a)' );
+
+		PutLiveTestUnitWayBack::$silent = false;
+		self::undo_anew();
+		file_put_contents( PutLiveTestUnitWayBack::$files[93], PutLiveTestUnitWayBack::WROTE );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		$text = self::steps_unread( $run, static fn(): bool => true, static fn() => self::card() );
+		self::assertStringContainsString( $partly, $text, '(b)' );
+		self::assertStringNotContainsString( 'as it was before', $text, '(b)' );
+		self::assertStringContainsString( 'Undone, except for 1 change: ', self::card(), 'They read again.' );
 	}
 
 	/**

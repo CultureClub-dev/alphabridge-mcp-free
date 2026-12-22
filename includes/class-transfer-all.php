@@ -1476,7 +1476,10 @@ final class AB_MCP_Transfer_All {
 	 * key (left of the result), also beside later; rest, the images
 	 * that stay; findings, every other object that stays (a page changed
 	 * since, a menu item; with the way to «Takeover»), and a run whose way
-	 * back did not close as taken back where nothing of that explains it.
+	 * back did not close as taken back where nothing of that explains it;
+	 * unread, beside the runs whose plan did not read, each run whose result
+	 * does not read now: what stayed of it is not known, so the Undo is not
+	 * said as whole (sentence 14).
 	 * A run of the code (its units under code.units, objects empty) counts
 	 * each unit by its name as an object (AB_MCP_Transfer::result_of(), by
 	 * its steps that write on this site): a plugin its way back left out (a
@@ -1530,7 +1533,8 @@ final class AB_MCP_Transfer_All {
 			$out['done']     += '' === $is ? 0 : 1;
 			$out['pending']  += '' === $is ? 1 : 0;
 			$out['rest']     += $rest;
-			$out['findings'] += $other + ( 'findings' === $is && 0 === $own ? 1 : 0 );
+			$out['unread']   += '' !== $is && null === $result ? 1 : 0;
+			$out['findings'] += $other + ( 'findings' === $is && null !== $result && 0 === $own ? 1 : 0 );
 		}
 		$later          = $back['later'] ?? 0;
 		$out['changed'] = count( $left );
@@ -1543,7 +1547,7 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The result of a run whose way back in the Undo ended (undo_said()),
 	 * as its row says it (AB_MCP_Transfer::result()); null where it does not
-	 * read (the run then counts by the end of its way back alone).
+	 * read (the run then counts as unread).
 	 *
 	 * @param int $run_id The run.
 	 * @return array|null
@@ -1619,7 +1623,7 @@ final class AB_MCP_Transfer_All {
 	 * changed what they wrote on the live site since. Where the plan of such
 	 * a run finds no step at all although one is not taken back
 	 * (AB_MCP_Sync_Revert::reach()), they count too, never as taken back
-	 * already.
+	 * already; where that does not read, the run counts as unread.
 	 *
 	 * @param int[]  $ids    The runs, the youngest first.
 	 * @param string $seed   What the print begins with (the print of the chain or of the click).
@@ -1668,7 +1672,13 @@ final class AB_MCP_Transfer_All {
 			$units = array_column( array_filter( (array) ( $run['plan']['code']['units'] ?? array() ), 'is_array' ), null, 'seq' );
 			// What a step left out counts as: its unit of the code (also a stage of it), else its pair, else itself.
 			$as = static fn( int $seq, int $pair ) => AB_MCP_Transfer::one_key( isset( $units[ $seq ] ) ? (string) ( $units[ $seq ]['kind'] ?? '' ) . ' ' . (string) ( $units[ $seq ]['ref'] ?? '' ) : null, $pair, 'seq:' . $id . ':' . $seq );
-			if ( array() !== $since && is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() && 'nothing' !== ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'nothing' ) ) {
+			// Where the plan finds no step, what of the run is not taken back yet: nothing, or unread where it does not read.
+			$left = array() !== $since && is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() ? ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'unread' ) : 'nothing';
+			if ( 'unread' === $left ) {
+				++$out['unread'];
+				continue;
+			}
+			if ( 'nothing' !== $left ) {
 				$out['each'][ $id ] = array(
 					'changed' => 0,
 					'rest'    => 0,
