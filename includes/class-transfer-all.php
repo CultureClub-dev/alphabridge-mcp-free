@@ -1269,7 +1269,7 @@ final class AB_MCP_Transfer_All {
 	 * @param callable   $keep Keeps the Undo: function ( array $back ), a WP_Error where it was not kept (back_one()).
 	 * @param int[]      $more   The runs the entrance of the click made (AB_MCP_Put_Live), none without it.
 	 * @param array      $accept By run of $more, accept for its way back (AB_MCP_Put_Live: accept_back() of the entrance); none for a run without.
-	 * @param callable|null $changed The steps of a run whose unit was changed on the live site since, by seq: function ( int $run_id ): array (AB_MCP_Put_Live: changed_since() of the entrance); null for none.
+	 * @param callable|null $changed The steps of a run whose unit was changed on the live site since, by seq: function ( int $run_id ): array|null, null where that does not read (AB_MCP_Put_Live: changed_since() of the entrance); null for none.
 	 * @return array{0:array,1:string|WP_Error|null} The Undo and the answer of the step.
 	 */
 	public static function put_back( $put, $user, $seed, $back, callable $keep, array $more = array(), array $accept = array(), $changed = null ) {
@@ -1623,7 +1623,9 @@ final class AB_MCP_Transfer_All {
 	 * changed what they wrote on the live site since. Where the plan of such
 	 * a run finds no step at all although one is not taken back
 	 * (AB_MCP_Sync_Revert::reach()), they count too, never as taken back
-	 * already; where that does not read, the run counts as unread.
+	 * already; where that does not read, or $changed gives null, the run
+	 * counts as unread and is not planned, as what a person changed is not
+	 * known.
 	 *
 	 * @param int[]  $ids    The runs, the youngest first.
 	 * @param string $seed   What the print begins with (the print of the chain or of the click).
@@ -1674,7 +1676,7 @@ final class AB_MCP_Transfer_All {
 			$as = static fn( int $seq, int $pair ) => AB_MCP_Transfer::one_key( isset( $units[ $seq ] ) ? (string) ( $units[ $seq ]['kind'] ?? '' ) . ' ' . (string) ( $units[ $seq ]['ref'] ?? '' ) : null, $pair, 'seq:' . $id . ':' . $seq );
 			// Where the plan finds no step, what of the run is not taken back yet: nothing, or unread where it does not read.
 			$left = array() !== $since && is_wp_error( $plan ) && 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() ? ( AB_MCP_Sync_Revert::reach( $run )['back'] ?? 'unread' ) : 'nothing';
-			if ( 'unread' === $left ) {
+			if ( 'unread' === $left || ( null === $since && ( 'nothing' !== $left || ! is_wp_error( $plan ) ) ) ) {
 				++$out['unread'];
 				continue;
 			}

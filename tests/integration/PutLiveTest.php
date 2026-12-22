@@ -145,10 +145,32 @@ final class PutLiveTestEntranceSince extends PutLiveTestEntrance {
 	/** @var int[] The runs changed_since() was asked for. */
 	public static $asked = array();
 
+	/** @var callable|null What changed_since() answers instead: function (): mixed; null for what the units hold now. */
+	public static $answer = null;
+
 	public static function changed_since( $run_id ) {
 		self::$asked[] = (int) $run_id;
+		if ( null !== self::$answer ) {
+			return ( self::$answer )();
+		}
 		// Only true names a step.
 		return PutLiveTestUnitWayBack::changed() + array_fill_keys( array_keys( PutLiveTestUnitWayBack::$files ), false );
+	}
+}
+
+/** The attrappe with a changed_since() no caller outside it reaches. */
+final class PutLiveTestEntranceSincePrivate extends PutLiveTestEntrance {
+
+	private static function changed_since( $run_id ) {
+		return PutLiveTestUnitWayBack::changed();
+	}
+}
+
+/** The attrappe with a changed_since() that is no static method. */
+final class PutLiveTestEntranceSinceOfAnObject extends PutLiveTestEntrance {
+
+	public function changed_since( $run_id ) {
+		return PutLiveTestUnitWayBack::changed();
 	}
 }
 
@@ -179,7 +201,8 @@ final class PutLiveTestUnitWayBack {
 		}
 		self::$files                      = array();
 		self::$silent                     = false;
-		PutLiveTestEntranceSince::$asked = array();
+		PutLiveTestEntranceSince::$asked  = array();
+		PutLiveTestEntranceSince::$answer = null;
 	}
 
 	/** The steps whose file holds another thing than the click wrote, by seq. */
@@ -3461,6 +3484,57 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( $partly, $text, '(b)' );
 		self::assertStringNotContainsString( 'as it was before', $text, '(b)' );
 		self::assertStringContainsString( 'Undone, except for 1 change: ', self::card(), 'They read again.' );
+	}
+
+	/**
+	 * The end of a click, 2 (an answer of changed_since() that is none).
+	 * Prüft: with an entrance that has the method, and it throws, no caller
+	 * reaches it, it is no static one, or it answers a WP_Error, a single
+	 * value, a list of numbers, or a map with a key or a value that is none:
+	 * the Undo ends without an error, the run stays as it is, and the line
+	 * says sentence 26, never that all is as before. With a right answer it
+	 * goes back afterwards.
+	 * Sonst: red at 27f2f93d, both units go back over the work by hand, or
+	 * the request ends with the error.
+	 */
+	public function testAnAnswerOfChangedSinceThatIsNoneLeavesTheRunAsItIs(): void {
+		list( $click, $run ) = self::click_with_units( PutLiveTestEntranceSince::class );
+		file_put_contents( PutLiveTestUnitWayBack::$files[91], 'by hand' );
+		$cases = array(
+			'private'    => array( PutLiveTestEntranceSincePrivate::class, null ),
+			'not static' => array( PutLiveTestEntranceSinceOfAnObject::class, null ),
+		);
+		foreach ( array(
+			'throws'            => static function () {
+				throw new \RuntimeException( 'No answer.' );
+			},
+			'WP_Error'          => static fn() => new \WP_Error( 'ab_it', 'No answer.' ),
+			'null'              => static fn() => null,
+			'a single value'    => static fn() => true,
+			'a list of numbers' => static fn() => array( 91, 92 ),
+			'a list of yes'     => static fn() => array( true, true ),
+			'a name as key'     => static fn() => array( 91 => true, 'eins' => true ),
+			'1 for yes'         => static fn() => array( 91 => 1, 92 => 1 ),
+		) as $case => $answer ) {
+			$cases[ $case ] = array( PutLiveTestEntranceSince::class, $answer );
+		}
+		foreach ( $cases as $case => list( $class, $answer ) ) {
+			AB_MCP_Put_Live::admit( null );
+			self::assertTrue( AB_MCP_Put_Live::admit( $class ), $case );
+			PutLiveTestEntranceSince::$answer = $answer;
+			self::undo_all( (string) $click['print'] );
+			$undo = self::click_now()['undo'];
+			self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::WROTE ), self::units_now(), $case );
+			self::assertSame( array( array(), 1, 0 ), array( $undo['runs'], (int) $undo['unread'], (int) $undo['already'] ), $case );
+			$text = self::card();
+			self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text, $case );
+			self::assertStringNotContainsString( 'as it was before', $text, $case );
+			self::undo_anew();
+		}
+		PutLiveTestEntranceSince::$answer = null;
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array( 'by hand', PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
 	}
 
 	/**

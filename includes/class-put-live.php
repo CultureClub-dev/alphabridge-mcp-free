@@ -130,7 +130,9 @@ final class AB_MCP_Put_Live {
 	 * of the unit, also the one that switched it. The Undo leaves these steps
 	 * out, so the unit stays as it is, and its line counts it (sentence 15).
 	 * An empty array for none; it only reads, and is asked at each plan of the
-	 * Undo.
+	 * Undo. Any other answer (it throws, a WP_Error, a single value, a key that
+	 * is no seq, a value that is no boolean) is none: the run stays as it is
+	 * and counts as not read (sentence 26).
 	 */
 	const SEAM = array( 'names', 'listed', 'step', 'runs', 'accept_back' );
 
@@ -1233,10 +1235,12 @@ final class AB_MCP_Put_Live {
 	 * site since, as its voluntary method changed_since() names it (see
 	 * SEAM), asked where the Undo plans, as the way back of a run may take
 	 * long; none for a run of its chains. Null without an entrance or with
-	 * one that has no such method.
+	 * one that has no such method (an older one). One that has it and gives no
+	 * such answer, or does not end with one, says nothing of what a person
+	 * changed: null for that run, never none (backs() leaves it as it is).
 	 *
 	 * @param array $e The entry.
-	 * @return callable|null function ( int $run_id ): array, by the seq of the step.
+	 * @return callable|null function ( int $run_id ): array|null, by the seq of the step.
 	 */
 	private static function pro_changed( array $e ) {
 		$class = self::$entrance;
@@ -1244,9 +1248,24 @@ final class AB_MCP_Put_Live {
 			return null;
 		}
 		$runs = self::pro_runs( $e );
-		return static function ( $run_id ) use ( $class, $runs ): array {
-			$said = in_array( (int) $run_id, $runs, true ) ? $class::changed_since( (int) $run_id ) : array();
-			return is_array( $said ) ? array_filter( $said, static fn( $yes ): bool => true === $yes ) : array();
+		return static function ( $run_id ) use ( $class, $runs ): ?array {
+			if ( ! in_array( (int) $run_id, $runs, true ) ) {
+				return array();
+			}
+			try {
+				$said = $class::changed_since( (int) $run_id );
+			} catch ( \Throwable $error ) {
+				return null;
+			}
+			if ( ! is_array( $said ) ) {
+				return null;
+			}
+			foreach ( $said as $seq => $yes ) {
+				if ( ! is_int( $seq ) || $seq < 1 || ! is_bool( $yes ) ) {
+					return null;
+				}
+			}
+			return array_filter( $said );
 		};
 	}
 
