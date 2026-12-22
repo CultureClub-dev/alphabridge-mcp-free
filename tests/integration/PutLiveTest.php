@@ -4473,10 +4473,11 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * The form of «Undo» on the card as the page shows it now, sent to its
 	 * handler: whether it carried the mark (the page sends it by itself);
-	 * null where the card has no such form.
+	 * null where the card has no such form. $html: the page it stands on,
+	 * where that is not the card.
 	 */
-	private static function sent_undo(): ?bool {
-		if ( 1 !== preg_match( '#<form[^>]*class="ab-ready__undo".*?</form>#s', AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), $form ) ) {
+	private static function sent_undo( ?string $html = null ): ?bool {
+		if ( 1 !== preg_match( '#<form[^>]*class="ab-ready__undo".*?</form>#s', $html ?? AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), $form ) ) {
 			return null;
 		}
 		self::assertGreaterThan( 0, preg_match_all( '/ name="([^"]+)" value="([^"]*)"/', $form[0], $fields ) );
@@ -5371,5 +5372,57 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array(), self::published() );
 		self::assertSame( array(), array_diff( self::ways( $runs ), array( 0, 1 ) ), 'Each run back once.' );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/* ------------------------------------------ «Undo» without a report */
+
+	/** The card of the click on the page «Staging» a day later, when the last report holds no more: its HTML, '' for none; $step: the page a step of the card opens. */
+	private static function a_day_later( bool $step = false ): string {
+		\AB_MCP_Sync_Report::$clock = static fn(): int => time() + DAY_IN_SECONDS + MINUTE_IN_SECONDS;
+		$_GET                       = $step ? array( 'ab_notice' => 'put_live' ) : array();
+		try {
+			$transfer = AB_MCP_Transfer::view();
+			self::assertTrue( $transfer['anchored'] );
+			self::assertNull( $transfer['report'], 'No report holds.' );
+			$html = (string) ( new \ReflectionMethod( \AB_MCP_Admin::class, 'transfer_pickup_html' ) )->invokeArgs( new \AB_MCP_Admin(), array( &$transfer ) );
+			return 1 === preg_match( '#<section class="ab-card ab-ready".*?</section>#s', $html, $card ) ? $card[0] : '';
+		} finally {
+			\AB_MCP_Sync_Report::$clock = null;
+			$_GET                       = array();
+		}
+	}
+
+	/**
+	 * «Undo» a day after the click, when no report holds and the copy need not
+	 * answer. Prüft, over the page and its form: the line of the click stands
+	 * with «Undo» as long as its backup is kept, without a word on the copy
+	 * and without a button for a new click; «Undo» goes to its end there, the
+	 * page that follows its last step says so, and opened again it is gone.
+	 * Sonst: red at e7588c64, the page shows nothing of the click.
+	 */
+	public function testUndoStaysOnThePageWithoutAReport(): void {
+		self::new_pages( 2 );
+		self::put_live( (string) self::asked()['print'] );
+		$html = self::a_day_later();
+		self::assertMatchesRegularExpression( '/^Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo$/', self::text( $html ) );
+		self::assertStringContainsString( 'id="ab-ready-title"', $html, 'The page comes back to it after a step.' );
+
+		$chains = self::chains();
+		update_option( AB_MCP_Transfer_All::OPTION, array(), false );
+		self::assertSame( '', self::a_day_later(), 'Without its backup.' );
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+
+		self::assertFalse( self::sent_undo( $html ), 'The click of the person.' );
+		for ( $i = 0; $i < 10; $i++ ) {
+			$html = self::a_day_later( true );
+			self::assertStringNotContainsString( 'Put this state live', self::text( $html ) );
+			self::assertStringNotContainsString( 'Your staging copy is ready', self::text( $html ) );
+			if ( null === self::sent_undo( $html ) ) {
+				break;
+			}
+		}
+		self::assertSame( array(), self::published() );
+		self::assertMatchesRegularExpression( '/\(2 changes\) · undone at .* Undone\. Your live site is as it was before\.$/', self::text( $html ) );
+		self::assertSame( '', self::a_day_later() );
 	}
 }

@@ -695,6 +695,30 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The card where nothing says that the copy is ready (no report holds, or
+	 * its fetching is not done): of put_html() only the lines whose «Undo» the
+	 * person can click or that goes on, and right after its last step the one
+	 * it ended. Without what names the button «Put this state live», which
+	 * stands only on the whole card. All text escaped.
+	 *
+	 * @param array $view    AB_MCP_Transfer::view(), with put.
+	 * @param bool  $ok      Whether the last step of the card went through.
+	 * @param bool  $stepped Whether a step of the card opened the page.
+	 * @return string HTML, escaped; '' for none.
+	 */
+	public static function put_undo_html( array $view, $ok = true, $stepped = false ) {
+		$put  = is_array( $view['put'] ?? null ) ? $view['put'] : array();
+		$html = '';
+		foreach ( array( $put['line'] ?? null, $put['back'] ?? null ) as $line ) {
+			$undo = is_array( $line ) && ! empty( $line['mine'] ) ? $line['undo'] ?? null : null;
+			if ( is_array( $undo ) && ( $undo['can'] || $undo['open'] || ( $stepped && (int) $undo['undone'] > 0 ) ) ) {
+				$html .= self::put_line( array( 'stop' => false, 'left' => 0, 'named' => array() ) + $line, $put['click'] ?? null, $ok );
+			}
+		}
+		return $html;
+	}
+
+	/**
 	 * Whether put_html() shows the button «Put this state live»: not without
 	 * put, not while the question stands, not while a click of another
 	 * person goes on. The sentence on what the button puts live and the

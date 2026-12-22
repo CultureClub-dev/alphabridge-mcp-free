@@ -1034,6 +1034,45 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * The card without a done report, where only «Undo» is left. Prüft: the
+	 * line of the newest click, or of the one before it whose «Undo» holds,
+	 * alone: neither the sentence of its stop nor what waits, which name the
+	 * button for a new click; nothing for another person; the end of an «Undo»
+	 * only on the page its last step opens.
+	 * Sonst: red at e7588c64, no card.
+	 */
+	public function testWithoutADoneReportTheCardHoldsOnlyUndo(): void {
+		$card = static function ( array $put, bool $stepped = false ): string {
+			$m = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
+			return (string) $m->invoke( new AB_MCP_Admin(), self::view( $put, array( 'report' => null ) ), array( 'partner_url' => 'https://staging.example.com' ), '', true, $stepped );
+		};
+		$line = self::click(
+			array(
+				'phase' => 'done',
+				'stop'  => true,
+				'left'  => 4,
+				'named' => array( 'About' ),
+				'ended' => 1766150000,
+				'undo'  => self::undo(),
+			)
+		);
+		$html = $card( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) );
+		self::assertMatchesRegularExpression( '/^Put live \S+ \S+ \(3 changes\) · Undo$/', self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//form' )->length, $html );
+		self::assertSame( '', $card( array( 'click' => null, 'line' => $line + array( 'mine' => false ) ) ), 'Of another person.' );
+
+		$none = self::click( array( 'id' => 'beef', 'phase' => 'done', 'done' => 0, 'ended' => 1766160000, 'undo' => self::undo( array( 'can' => false ) ) ) );
+		$back = array( 'mine' => true, 'back' => true ) + $line;
+		$html = $card( array( 'click' => $none, 'line' => $none + array( 'mine' => true ), 'back' => $back ) );
+		self::assertMatchesRegularExpression( '/^Put live \S+ \S+ \(3 changes\) · Undo$/', self::text( $html ), 'The click before one that wrote nothing.' );
+
+		$line = array( 'phase' => 'undone', 'undo' => self::undo( array( 'can' => false, 'undone' => 1766153600, 'of' => 2, 'done' => 2 ) ) ) + $line;
+		$put  = array( 'click' => $line, 'line' => $line + array( 'mine' => true ) );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::text( $card( $put, true ) ) );
+		self::assertSame( '', $card( $put ) );
+	}
+
+	/**
 	 * P2-B1 of Prüfstelle 2 of P. Prüft a fetching of the click that fails
 	 * with a sentence naming «Fetch the state from staging» (the staging
 	 * site no longer knows the fetch), while no report is done: the card
