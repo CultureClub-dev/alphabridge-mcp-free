@@ -752,7 +752,9 @@ final class PutLivePageTest extends TestCase {
 	 * the line of the end from the numbers: sentence 14 only where all are
 	 * 0, else for each number its sentence (15 for changed and later, 23,
 	 * 25, 26 for unread, findings and what a held Undo did not take back),
-	 * sentence 22 where another run held it; sentences 17 and 21 no more.
+	 * sentence 22 where another run held it, or that something else is being
+	 * changed right now, then without 26 for what is left; sentences 17 and
+	 * 21 no more.
 	 * Sonst: red at f2095abd (no Undo in the line); at a9a1817a the line of a
 	 * click that stopped still says «To take back what went live, click Undo.»
 	 * under «undone at …».
@@ -818,6 +820,9 @@ final class PutLivePageTest extends TestCase {
 		}
 		self::assertStringNotContainsString( 'could not be undone', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ) ), 'Sentence 22, not 26, where another run holds it.' );
 		self::assertStringContainsString( '· Undo', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2, 'can' => true ) ), 'A held Undo keeps its button.' );
+		$busy = $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_busy', 'pending' => 2, 'done' => 1, 'can' => true ) );
+		self::assertStringContainsString( '· Undo Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment.', $busy );
+		self::assertStringNotContainsString( 'could not be fully undone', $busy, 'Nothing failed.' );
 		// Held before it read its runs (a run of the click that abort() did not close): every run is left (sentence 26).
 		$held = AB_MCP_Transfer_All::undo_said( array( 'held' => 'held', 'code' => 'ab_mcp_sync_run_state', 'runs' => array(), 'left' => 3, 'moved' => time() ) );
 		self::assertSame( array( false, true, 3 ), array( $held['open'], $held['held'], $held['pending'] ) );

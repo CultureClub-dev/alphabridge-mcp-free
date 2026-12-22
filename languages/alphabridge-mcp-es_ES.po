@@ -13119,6 +13119,9 @@ msgstr[1] "Deshecho, salvo %d cambios: se editaron desde entonces en el sitio de
 msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
 msgstr "Deshacer está en espera: todavía hay otro traspaso abierto en este sitio. Continúalo o interrúmpelo en Más ajustes → Traspaso. Luego haz clic de nuevo en Deshacer."
 
+msgid "Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment."
+msgstr "Deshacer está en espera: ahora mismo se está cambiando otra cosa en el sitio de producción. Haz clic de nuevo en Deshacer en un momento."
+
 #, php-format
 msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."
 msgid_plural "%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed."

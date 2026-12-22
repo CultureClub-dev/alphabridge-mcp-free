@@ -13119,6 +13119,9 @@ msgstr[1] "Anulado, exceto %d alterações: foram editadas entretanto no site de
 msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
 msgstr "Anular está em espera: ainda há outra assunção aberta neste site. Continue-a ou interrompa-a em Mais definições → Assunção. Depois clique de novo em Anular."
 
+msgid "Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment."
+msgstr "Anular está em espera: neste momento está a ser alterada outra coisa no site de produção. Clique de novo em Anular daqui a pouco."
+
 #, php-format
 msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."
 msgid_plural "%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed."

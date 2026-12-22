@@ -5187,4 +5187,105 @@ final class PutLiveTest extends TestCase {
 		self::undo_by_itself();
 		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
 	}
+
+	/** @return array<string,array{0:string}> When the other request holds the lock. */
+	public static function busy(): array {
+		return array(
+			'as a way back is to begin'      => array( 'begin' ),
+			'as a way back begun is to go on' => array( 'way' ),
+			'as an open run is to be closed' => array( 'open' ),
+		);
+	}
+
+	/** A click with two pages live, and with $when open the run of a third left open; «Undo» clicked while another request holds the lock from $when on. */
+	private static function undo_while_busy( string $when ): array {
+		self::new_pages( 'open' === $when ? 3 : 2 );
+		$click = self::asked();
+		if ( 'open' === $when ) {
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertSame( '', self::put() );
+			$k = self::next_piece();
+			self::keep_piece( 0, $k, array( 'begins' => time() ) );
+			self::keep_piece( 0, $k, array( 'run' => self::begin_piece( $k ) ) );
+			self::tab_closed();
+		} else {
+			self::put_live( (string) $click['print'] );
+		}
+		$hook = 'update_option_' . AB_MCP_Put_Live::OPTION;
+		$lock = static function ( $old, $value ): void {
+			if ( array_sum( array_column( (array) ( $value[0]['undo']['runs'] ?? array() ), 'way' ) ) > 0 ) {
+				self::write_lock( true );
+			}
+		};
+		if ( 'way' === $when ) {
+			add_action( $hook, $lock, 10, 2 );
+		} else {
+			self::write_lock( true );
+		}
+		self::assertFalse( self::sent_undo(), 'The click of the person.' );
+		remove_action( $hook, $lock, 10 );
+		return self::click_runs( (string) $click['id'] );
+	}
+
+	/** The newest click, its Undo busy for $seconds more. */
+	private static function busy_since( int $seconds ): void {
+		self::keep_click( array( 'undo' => array( 'busy' => (int) self::click_now()['undo']['busy'] - $seconds ) ) );
+	}
+
+	/**
+	 * «Undo» while another request writes on the live site. Prüft, over the
+	 * form of the card, with the lock of the write boundary held as a way
+	 * back is to begin, as one begun is to go on, and as an open run of the
+	 * click is to be closed: the Undo shows that it goes on (the mark) and
+	 * says nothing of a change that could not be undone; once the lock is
+	 * free it runs to its end without a click, each run back once.
+	 * Sonst: red at ea26bd85, it stops, «2 changes could not be fully undone».
+	 */
+	#[DataProvider( 'busy' )]
+	public function testUndoWaitsWhileAnotherRequestWrites( string $when ): void {
+		$runs = self::undo_while_busy( $when );
+		self::busy_since( 50 );
+		for ( $i = 0; $i < 2; $i++ ) {
+			$text = self::card();
+			self::assertStringNotContainsString( 'could not be', $text );
+			self::assertStringNotContainsString( 'on hold', $text );
+			self::assertTrue( self::sent_undo(), 'The page goes on by itself.' );
+		}
+		self::assertCount( 2, self::published(), 'Nothing went back so far.' );
+		self::write_lock( false );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published() );
+		self::assertSame( array(), array_diff( self::ways( $runs ), array( 0, 1 ) ), 'Each run back once.' );
+		self::assertArrayNotHasKey( 'busy', self::click_now()['undo'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * The same where the other request goes on. Prüft: a minute after the
+	 * first busy try the Undo stops, without the mark, with «Undo is on hold:
+	 * something else is being changed …» and its button, and never «could not
+	 * be fully undone»; a click tries for another minute, and once the lock is
+	 * free it runs to its end, each run back once.
+	 * Sonst: the page goes round without an end, or a click finds the minute
+	 * used up.
+	 */
+	#[DataProvider( 'busy' )]
+	public function testUndoStopsAMinuteAfterTheFirstBusyTry( string $when ): void {
+		$runs = self::undo_while_busy( $when );
+		self::busy_since( 61 );
+		self::assertTrue( self::sent_undo() );
+		$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment.', $text );
+		self::assertStringNotContainsString( 'could not be', $text );
+		self::assertStringContainsString( '· Undo', $text );
+		self::assertCount( 2, self::published() );
+		self::assertFalse( self::sent_undo(), 'A click of the person, no mark.' );
+		self::assertTrue( self::sent_undo(), 'And it waits anew.' );
+		self::write_lock( false );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published() );
+		self::assertSame( array(), array_diff( self::ways( $runs ), array( 0, 1 ) ), 'Each run back once.' );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
 }

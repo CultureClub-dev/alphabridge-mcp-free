@@ -1008,23 +1008,29 @@ final class AB_MCP_Transfer_View {
 	 * before it kept its plan has every number 0 as well, and nothing went
 	 * back; «Undo» goes on); else a sentence for each: 15 (changed and later), 23
 	 * (gone), 25 (rest), 26 (unread, findings, and the runs a held Undo did
-	 * not take back), and sentence 22 where another run of the site held it.
+	 * not take back), and sentence 22 where another run of the site held it,
+	 * or that something else was being changed on the live site: then nothing
+	 * failed, and the runs left are not said as such.
 	 *
 	 * @param array $undo AB_MCP_Put_Live::shown() undo.
 	 * @return string HTML, escaped.
 	 */
 	private static function undo_end( array $undo ) {
 		$open    = 'ab_mcp_sync_run_open' === (string) $undo['code'];
+		$busy    = 'ab_mcp_sync_run_busy' === (string) $undo['code'];
 		$held    = ! empty( $undo['held'] );
 		if ( ! $held && (int) $undo['pending'] > 0 ) {
 			// It rested before its end: «Undo» goes on, nothing is said yet.
 			return '';
 		}
 		$changed = (int) $undo['changed'] + (int) $undo['later'];
-		$partly  = (int) $undo['unread'] + (int) $undo['findings'] + ( $held && ! $open ? (int) $undo['pending'] : 0 );
+		$partly  = (int) $undo['unread'] + (int) $undo['findings'] + ( $held && ! $open && ! $busy ? (int) $undo['pending'] : 0 );
 		$said    = array();
 		if ( $held && $open ) {
 			$said[] = __( 'Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again.', 'alphabridge-mcp' );
+		}
+		if ( $held && $busy ) {
+			$said[] = __( 'Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment.', 'alphabridge-mcp' );
 		}
 		if ( $changed > 0 ) {
 			/* translators: %d: changes changed on the live site since the click. */
