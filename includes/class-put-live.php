@@ -784,11 +784,15 @@ final class AB_MCP_Put_Live {
 	 * @return string
 	 */
 	private static function chain_step( array $entries, $at, $finish = false ) {
-		$e     = $entries[ $at ];
-		$round = end( $e['rounds'] );
-		AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'], $finish );
-		$e['moved']     = time();
-		$entries[ $at ] = self::took( $e );
+		$e          = $entries[ $at ];
+		$round      = end( $e['rounds'] );
+		$step       = AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'], $finish );
+		$answer     = $step['answer'] ?? null;
+		$e['moved'] = time();
+		$e          = self::took( $e );
+		// A chain this site did not keep does not say itself that it stopped:
+		// the click stops here, never step after step (sentence 16).
+		$entries[ $at ] = is_wp_error( $answer ) && 'ab_mcp_put_live_unkept' === $answer->get_error_code() ? self::stopped( $e, $answer->get_error_message() ) : $e;
 		self::save( $entries );
 		return '';
 	}
@@ -2245,12 +2249,13 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The refusal where this site did not keep the entries (save()): the
-	 * step wrote nothing on it (A2 after Codex at the end of P).
+	 * The refusal where this site did not keep the entries (save()), or the
+	 * chains (AB_MCP_Transfer_All::unkept()): the step wrote nothing on it
+	 * (A2 after Codex at the end of P).
 	 *
 	 * @return WP_Error
 	 */
-	private static function unkept() {
+	public static function unkept() {
 		// The line for the person, then the line for the host.
 		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', 'alphabridge-mcp' ) . ' ' . __( 'For your host: the database of this site refused a write to its options table.', 'alphabridge-mcp' ) );
 	}

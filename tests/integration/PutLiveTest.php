@@ -1892,6 +1892,99 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Kopie: zweite.', get_post( $here['zweite'] )->post_content, 'The question warned of it.' );
 	}
 
+	/* -------------------------- no run writes whose number the site did not keep */
+
+	/** What $fn answers while this site keeps no write of the option of the chains $refused says yes to (the pieces of its newest chain). */
+	private static function chains_refused( callable $refused, callable $fn ) {
+		$hook   = 'pre_update_option_' . AB_MCP_Transfer_All::OPTION;
+		$refuse = static fn( $value, $old ) => $refused( (array) ( $value[0]['goes'] ?? array() ) ) ? $old : $value;
+		add_filter( $hook, $refuse, 10, 2 );
+		try {
+			return $fn();
+		} finally {
+			remove_filter( $hook, $refuse, 10 );
+		}
+	}
+
+	/** Which write of the chains the site does not keep, and how many runs are made then. */
+	public static function unkept(): array {
+		$run    = static fn( array $goes ): bool => array_sum( array_column( $goes, 'run' ) ) > 0;
+		$begins = static fn( array $goes ): bool => ! $run( $goes ) && array() !== array_column( $goes, 'begins' );
+		return array(
+			'the chain'                     => array( static fn( array $goes ): bool => true, 0 ),
+			'the time its first run begins' => array( $begins, 0 ),
+			'the number of its first run'   => array( $run, 1 ),
+		);
+	}
+
+	/**
+	 * B3 of the round on the click in Free. Prüft, with two new pages and a
+	 * site that keeps the clicks but not a write of the chains (the chain of
+	 * the round, the time its first run begins, or the number of that run):
+	 * «Yes» puts nothing live, no run stays open, a run made is closed before
+	 * it wrote, and the click stops with the sentence and its way (sentence
+	 * 28), not once more by itself. Once the site keeps its options again,
+	 * the click goes on, both pages go live, and «Undo» takes all back.
+	 * Sonst: red at 9d023e60, the page goes live by a run the click does not
+	 * know, or the page of the card sends one step after the other.
+	 */
+	#[DataProvider( 'unkept' )]
+	public function testARunWhoseNumberIsNotKeptWritesNothing( callable $refused, int $made ): void {
+		self::new_pages( 2 );
+		$before = self::live_now();
+		$click  = self::asked();
+		$runs   = self::runs();
+		self::assertSame( '', self::chains_refused( $refused, static fn() => self::put( 'go', (string) $click['print'] ) ) );
+		self::assertSame( array(), self::published(), 'Nothing live.' );
+		self::assertSame( $runs + $made, self::runs() );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run stays open.' );
+		$e = self::click_now();
+		self::assertNotEmpty( $e['stop'], 'It does not go on by itself.' );
+		self::assertStringContainsString( 'Stopped after 0 of 2 changes. That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', self::card() );
+
+		self::assertSame( '', self::put() );
+		self::put_live( (string) $click['print'], null, false );
+		$e = self::click_now();
+		self::assertSame( 'done', $e['phase'], (string) wp_json_encode( array( $e['held'], $e['rounds'], self::chains() ) ) );
+		self::assertEmpty( $e['stop'], (string) $e['held'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), self::published() );
+		foreach ( $before as $id => $as ) {
+			self::assertSame( $as, self::as_is( $id ), (string) $id );
+		}
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * The same for a run a request that ended left (begins, A1). Prüft, with
+	 * two new pages: the run of the second was made and does not stand in its
+	 * piece; the next step finds it, and where this site does not keep that,
+	 * the run closes and writes nothing, the click stops. Then it goes on and
+	 * puts the page live.
+	 * Sonst: red at 9d023e60, the step goes on with the run and writes.
+	 */
+	public function testARunFoundByItsBeginIsNotGoneOnWithWhereItIsNotKept(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$left = self::published();
+		self::assertCount( 1, $left );
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run = self::begin_piece( $k );
+		self::assertSame( '', self::chains_refused( static fn( array $goes ): bool => $run === (int) ( $goes[ $k ]['run'] ?? 0 ), static fn() => self::put() ) );
+		self::assertSame( $left, self::published(), 'Nothing written.' );
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertNotEmpty( self::click_now()['stop'] );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. That did not work: your live site could not save its progress.', self::card() );
+
+		self::assertSame( '', self::put() );
+		self::put_live( (string) $click['print'], null, false );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
 	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */
 
 	/** The attrappe admitted as the entrance, listing $listed. */
