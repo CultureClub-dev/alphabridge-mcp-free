@@ -1776,6 +1776,69 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo.', self::card() );
 	}
 
+	/* ----------------------------------------- what goes with a piece (its image) */
+
+	/** Two posts, each with its featured image, the same on both sites and paired; then all four changed on the copy: the ids of A by name. */
+	private static function posts_with_their_images(): array {
+		self::pair();
+		$here  = array();
+		$steps = array();
+		foreach ( array( 1, 2 ) as $i ) {
+			$jpeg                    = self::jpeg( 400, 300, array( 40 * $i, 120, 200 ) );
+			$here[ 'bild' . $i ]     = self::upload_a( 'bild' . $i . '.jpg', 'image/jpeg', $jpeg, array( 'post_title' => 'Bild ' . $i ), 'Ein Bild' );
+			$there                   = self::upload_b( 'bild' . $i . '.jpg', 'image/jpeg', $jpeg, array( 'post_title' => 'Bild ' . $i ), 'Ein Bild' );
+			$here[ 'beitrag' . $i ] = wp_insert_post( wp_slash( self::args( 'post', 'beitrag' . $i, 'Gleich.', array( 'meta_input' => array( '_thumbnail_id' => $here[ 'bild' . $i ] ) ) ) ), true );
+			self::assertIsInt( $here[ 'beitrag' . $i ] );
+			$post    = self::on_b( self::args( 'post', 'beitrag' . $i, 'Gleich.', array( 'meta_input' => array( '_thumbnail_id' => $there ) ) ) );
+			$steps[] = array( 'op' => 'update_post', 'args' => array( 'ID' => $post, 'post_content' => 'Kopie: beitrag' . $i . '.' ) );
+			$steps[] = array( 'op' => 'update_post', 'args' => array( 'ID' => $there, 'post_title' => 'Kopie: Bild ' . $i ) );
+		}
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::b( $steps );
+		return $here;
+	}
+
+	/**
+	 * What goes with a piece is bound as the piece is. Prüft, with two posts
+	 * and their featured images on both sites, all changed on the copy: an
+	 * image is changed on the live site after the question, before «Yes», or
+	 * after it, before its turn in the round; it stays as it is there, the
+	 * other three go live, and sentence 21 names it.
+	 * Sonst: the image of the copy replaces what was changed on the live site.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testTheImageOfAPostChangedOnTheLiveSiteAfterTheQuestionStays( bool $yes ): void {
+		$here  = self::posts_with_their_images();
+		$click = self::asked();
+		self::assertSame( array( 'n' => 4, 'm' => 0 ), $click['count'], (string) wp_json_encode( $click['goal'] ) );
+		$hand   = 0;
+		$change = static function () use ( $here, &$hand ): void {
+			// The image the round has not written yet.
+			$hand = 'Bild 1' === get_post( $here['bild1'] )->post_title ? 1 : 2;
+			self::assertSame( 'Bild ' . $hand, get_post( $here[ 'bild' . $hand ] )->post_title, 'Not yet written.' );
+			wp_update_post( wp_slash( array( 'ID' => $here[ 'bild' . $hand ], 'post_title' => 'Bild von Hand' ) ) );
+		};
+		if ( ! $yes ) {
+			$change();
+		}
+		self::put_live( (string) $click['print'], $yes ? $change : null );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		$want = array(
+			'bild1'    => 'Kopie: Bild 1',
+			'bild2'    => 'Kopie: Bild 2',
+			'beitrag1' => 'Kopie: beitrag1.',
+			'beitrag2' => 'Kopie: beitrag2.',
+		);
+		foreach ( array( 'bild' . $hand => 'Bild von Hand' ) + $want as $name => $text ) {
+			$post = get_post( $here[ $name ] );
+			self::assertSame( $text, 'attachment' === $post->post_type ? $post->post_title : $post->post_content, $name );
+		}
+		self::assertStringContainsString( 'Not replaced: Bild von Hand. It was changed on the live site after you confirmed.', self::card() );
+	}
+
 	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */
 
 	/** The attrappe admitted as the entrance, listing $listed. */
