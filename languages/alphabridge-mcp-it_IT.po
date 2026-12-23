@@ -13119,8 +13119,8 @@ msgstr[1] "Annullato, tranne %d modifiche: sono state modificate nel frattempo s
 msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
 msgstr "Il ripristino è in sospeso: su questo sito è ancora aperto un altro trasferimento. Continualo o interrompilo in Altre impostazioni → Trasferimento. Poi fai di nuovo clic su Ripristina."
 
-msgid "Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment."
-msgstr "Il ripristino è in sospeso: in questo momento si sta modificando altro sul sito di produzione. Fai di nuovo clic su Ripristina tra un attimo."
+msgid "Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment."
+msgstr "Il ripristino è in sospeso: AlphaBridge è ancora occupato con altro su questo sito. Fai di nuovo clic su Ripristina tra un attimo."
 
 #, php-format
 msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."

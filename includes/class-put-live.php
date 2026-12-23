@@ -444,11 +444,12 @@ final class AB_MCP_Put_Live {
 				return self::unkept();
 			}
 		}
+		$busy = '';
 		foreach ( $entries as $i => $one ) {
-			// A newer click that wrote nothing holds this Undo up with no run.
-			if ( $i < $at && (int) $e['user'] === (int) $one['user'] ) {
-				self::clear( $one );
-			}
+			// A newer click that wrote nothing holds this Undo up with no run;
+			// where only a lock keeps it open, the Undo waits for that.
+			$said = $i < $at && (int) $e['user'] === (int) $one['user'] ? self::clear( $one ) : false;
+			$busy = is_wp_error( $said ) && in_array( $said->get_error_code(), AB_MCP_Transfer_All::LOCKED, true ) ? (string) $said->get_error_code() : $busy;
 		}
 		// The Undo is kept before each run goes back (A2 after Codex).
 		$keep   = static function ( array $back ) use ( &$entries, $at ) {
@@ -456,7 +457,7 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ) );
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ), $busy );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
@@ -550,25 +551,16 @@ final class AB_MCP_Put_Live {
 	 * @return bool
 	 */
 	private static function wrote_nothing( array $e ) {
-		return 'undone' !== $e['phase'] && ! self::runs( $e ) && (int) ( $e['pro']['begins'] ?? 0 ) < 1 && ! self::began( $e );
-	}
-
-	/**
-	 * Whether a run of a click has a write step that began, or steps that do
-	 * not read (unwritten()): also one that wrote a change in part, which no
-	 * number of the card counts yet. Reads only.
-	 *
-	 * @param array $e The entry.
-	 * @return bool
-	 */
-	private static function began( array $e ) {
+		if ( 'undone' === $e['phase'] || self::runs( $e ) || (int) ( $e['pro']['begins'] ?? 0 ) > 0 ) {
+			return false;
+		}
 		$pro = self::pro_runs( $e );
 		foreach ( self::runs_of( $e ) as $id ) {
 			if ( ! self::unwritten( $id, ! in_array( $id, $pro, true ) ) ) {
-				return true;
+				return false;
 			}
 		}
-		return false;
+		return true;
 	}
 
 	/**
@@ -608,16 +600,26 @@ final class AB_MCP_Put_Live {
 	 * left, or whose first step was refused. It wrote nothing, and while it
 	 * is open neither the click fetches anew nor an Undo takes anything back.
 	 * Never another run: one of another person, or begun by hand in its row,
-	 * is no run of a click. Not closed (its lock is held), it stays, and what
-	 * comes next stops at it as before.
+	 * is no run of a click. Whether it wrote is read under the lock of the
+	 * write boundary that closes it, so no step of another request comes
+	 * between. Not closed (that lock is held), it stays, and what comes next
+	 * stops at it as before; only the Undo waits for the lock.
 	 *
 	 * @param array $e The entry of a click of the person, which does not go on.
-	 * @return bool Whether one was closed.
+	 * @return bool|WP_Error Whether one was closed; why not, where it was refused.
 	 */
 	private static function clear( array $e ) {
 		$open = AB_MCP_Sync_Run::open_run();
 		$id   = is_array( $open ) ? (int) $open['run_id'] : 0;
-		return $id > 0 && in_array( $id, self::runs_of( $e ), true ) && self::unwritten( $id ) && ! is_wp_error( AB_MCP_Transfer::abort( $id ) );
+		if ( $id < 1 || ! in_array( $id, self::runs_of( $e ), true ) ) {
+			return false;
+		}
+		$said = AB_MCP_Sync_Run::under_lock(
+			static fn() => self::unwritten( $id ) ? AB_MCP_Transfer::abort( $id ) : false,
+			/* translators: %d: run number. */
+			sprintf( __( 'Run %d is not aborted.', 'alphabridge-mcp' ), $id )
+		);
+		return is_wp_error( $said ) ? $said : false !== $said;
 	}
 
 	/**
@@ -762,7 +764,7 @@ final class AB_MCP_Put_Live {
 			return self::chain_step( $entries, $at, true );
 		}
 		$e = self::took( $e );
-		if ( $fresh && self::clear( $e ) ) {
+		if ( $fresh && true === self::clear( $e ) ) {
 			// Its round took nothing: it counts no more (A4), as one whose chain never began.
 			array_pop( $e['rounds'] );
 		}
@@ -2579,8 +2581,6 @@ final class AB_MCP_Put_Live {
 			'more'   => (int) $e['more'],
 			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
-			// Whether it wrote on the live site, also what taken does not count yet (sentence 16).
-			'wrote'  => $taken > 0 || self::began( $e ),
 			'done'   => $done,
 			'left'   => (int) $e['left'],
 			'named'  => array_values( (array) $e['named'] ),

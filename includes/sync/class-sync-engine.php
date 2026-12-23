@@ -2843,8 +2843,10 @@ final class AB_MCP_Sync_Engine {
 	 * decides after the checks of the files and of the group and before the
 	 * first part, and a no holds the object whole. stays, where not all went
 	 * back: changed only where each part that stays was changed since the
-	 * step (decide(), or the files or the group of the object before the way
-	 * back wrote), unread where one did not read, failed for anything else.
+	 * step and before the way back wrote (decide(), or the files or the group
+	 * of the object), unread where one did not read, failed for anything else,
+	 * also for a part only putting another one back changed (a hook of this
+	 * site; GitHub Codex on free#215).
 	 *
 	 * @param array      $journal Journal of the step that wrote.
 	 * @param int|string $live_id The object.
@@ -2869,6 +2871,7 @@ final class AB_MCP_Sync_Engine {
 		$w       = self::writer_of( $journal );
 		$seen    = $w::current( $live_id );
 		$seen    = is_array( $seen ) ? $seen : null;
+		$first   = $seen;
 		$stopped = null;
 		// The files of the object (an attachment; Codex round 1 of branch 10,
 		// A3): one changed since the last reading of the step (a hook as it
@@ -3043,6 +3046,11 @@ final class AB_MCP_Sync_Engine {
 				$one['value_before'] = $w::before_value( $name, $backup, $seen, $live_id );
 				$one['value_rules']  = $w::VALUE_RULES;
 				$why[ $i ]           = $decided['stays'] ?? 'failed';
+				if ( 'changed' === $why[ $i ] && ! $since ) {
+					// Changed before the way back wrote, or only by it?
+					$was       = self::decide( $parts[ $i ], null === $first ? null : $w::part_hash( $first, $name ), (string) $w::part_hash( $backup, $name ) );
+					$why[ $i ] = 'changed' === ( $was['stays'] ?? '' ) ? 'changed' : 'failed';
+				}
 			}
 			$out[ $i ] = $one;
 		}

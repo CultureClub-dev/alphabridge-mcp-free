@@ -89,11 +89,20 @@ final class AB_MCP_Transfer_All {
 	const FRESH = 600;
 
 	/**
-	 * Seconds after the first try that met the lock of the write boundary
-	 * held by another request (ab_mcp_sync_run_busy) that the Undo of «Put
-	 * this state live» goes on trying by itself (put_back()).
+	 * Seconds after the first try that met a lock held by another request
+	 * (LOCKED) that the Undo of «Put this state live» goes on trying by itself
+	 * (put_back()).
 	 */
 	const BUSY = 60;
+
+	/**
+	 * The refusals of a lock another request holds and gives back at its end:
+	 * that of the write boundary (a step of a run, or an activation or an
+	 * update of the code) and that of the fetching, which the page «Staging»
+	 * begins by itself where no report holds. Nothing failed there (put_back(),
+	 * AB_MCP_Transfer_View::undo_end()).
+	 */
+	const LOCKED = array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_pickup_lock' );
 
 	/**
 	 * Refusals of a takeover that do not concern its piece: they end the
@@ -1389,9 +1398,8 @@ final class AB_MCP_Transfer_All {
 	 * $changed names (what a person changed on the live site since: it stays
 	 * as it is and counts as later, sentence 15).
 	 *
-	 * Where another request writes on the live site right now (code
-	 * ab_mcp_sync_run_busy: a step, or an activation or an update of the
-	 * code), nothing failed: the Undo stays open and the next step tries
+	 * Where another request writes on the live site or fetches right now (a
+	 * code of LOCKED), nothing failed: the Undo stays open and the next step tries
 	 * again, for BUSY seconds since the first such try (busy, the time, in the
 	 * Undo as kept); then it is held with that code until the next click,
 	 * which begins that time anew, as any other step ends it.
@@ -1404,15 +1412,16 @@ final class AB_MCP_Transfer_All {
 	 * @param int[]      $more   The runs the entrance of the click made (AB_MCP_Put_Live), none without it.
 	 * @param array      $accept By run of $more, accept for its way back (AB_MCP_Put_Live: accept_back() of the entrance); none for a run without.
 	 * @param callable|null $changed The steps of a run whose unit was changed on the live site since, by seq: function ( int $run_id ): array|null, null where that does not read (AB_MCP_Put_Live: changed_since() of the entrance); null for none.
+	 * @param string     $busy The code of LOCKED that kept the caller from closing an open run of the person that holds the Undo up, '' for none.
 	 * @return array{0:array,1:string|WP_Error|null} The Undo and the answer of the step.
 	 */
-	public static function put_back( $put, $user, $seed, $back, callable $keep, array $more = array(), array $accept = array(), $changed = null ) {
+	public static function put_back( $put, $user, $seed, $back, callable $keep, array $more = array(), array $accept = array(), $changed = null, $busy = '' ) {
 		// The page sends only an open Undo by itself; any other step is a click.
 		$click = ! self::back_open( $back );
 		$since = $click ? 0 : (int) ( $back['busy'] ?? 0 );
 		$back  = is_array( $back ) ? array_diff_key( $back, array( 'busy' => true ) ) : null;
-		$step  = self::undo_step( $put, $user, $seed, $back, $keep, $more, $accept, $changed, $click );
-		if ( 'ab_mcp_sync_run_busy' === ( $step[0]['code'] ?? '' ) ) {
+		$step  = self::undo_step( $put, $user, $seed, $back, $keep, $more, $accept, $changed, $click, $busy );
+		if ( in_array( $step[0]['code'] ?? '', self::LOCKED, true ) ) {
 			$since = $since > 0 ? $since : time();
 			if ( time() - $since < self::BUSY ) {
 				$step[0] = array_merge(
@@ -1440,9 +1449,10 @@ final class AB_MCP_Transfer_All {
 	 * @param array         $accept  As put_back().
 	 * @param callable|null $changed As put_back().
 	 * @param bool          $click   Whether the person clicked «Undo» for this step.
+	 * @param string        $busy    As put_back().
 	 * @return array{0:array,1:string|WP_Error|null}
 	 */
-	private static function undo_step( $put, $user, $seed, $back, callable $keep, array $more, array $accept, $changed, $click ) {
+	private static function undo_step( $put, $user, $seed, $back, callable $keep, array $more, array $accept, $changed, $click, $busy ) {
 		AB_MCP_Transfer::load();
 		$chains = self::chains();
 		$ids    = array();
@@ -1520,8 +1530,9 @@ final class AB_MCP_Transfer_All {
 				}
 				return self::undo_one( $back, $keep, $ids, (string) $seed, $accept, $changed );
 			} else {
-				// Another run is open: nothing is taken back (sentence 22).
-				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
+				// Another run is open: nothing is taken back (sentence 22), or only
+				// a lock kept the caller from closing it.
+				return array( self::undo_held( $back, '' === $busy ? 'ab_mcp_sync_run_open' : $busy, count( $ids ) ), null );
 			}
 		}
 		$back = self::undo_plan( $back, $ids, (string) $seed, $accept, $keep, $changed, $click );
@@ -1713,7 +1724,7 @@ final class AB_MCP_Transfer_All {
 	 * Where the Undo of a click stands, for its line (P, D): open (it goes
 	 * on), of (its runs), done (taken back), pending (not yet), held and
 	 * code (why it stopped: ab_mcp_sync_run_open for sentence 22,
-	 * ab_mcp_sync_run_busy where the live site was busy, put_back()), and the
+	 * one of LOCKED where another request held a lock, put_back()), and the
 	 * numbers of its end: changed and later (sentence 15), gone (23), rest
 	 * (25), unread and findings (26; findings of a run that changed or rest
 	 * do not explain). The numbers of its runs have one source, what their

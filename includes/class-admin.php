@@ -3445,6 +3445,11 @@ class AB_MCP_Admin {
 		$put = isset( $_GET['ab_notice'] ) && 'put_live' === sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) && is_array( $transfer['outcome'] ?? null ) ? $transfer['outcome'] : null;
 		if ( null !== $put ) {
 			$transfer['outcome'] = null;
+			// Where only the small card says the end of an «Undo», once, no
+			// fetching begins by itself on this page (transfer_fetch_html()).
+			if ( is_array( $transfer['put'] ?? null ) ) {
+				$transfer['put']['ended'] = ! self::whole_card( $transfer, (string) $put['text'] ) && AB_MCP_Transfer_View::put_ended( $transfer );
+			}
 		}
 		return $this->copy_ready_html( $transfer, $pair, null === $put ? '' : (string) $put['text'], null === $put || ! empty( $put['ok'] ), null !== $put ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' );
 	}
@@ -3499,14 +3504,10 @@ class AB_MCP_Admin {
 	 * @return string HTML, escaped.
 	 */
 	private function copy_ready_html( array $transfer, $pair, $said = '', $ok = true, $stepped = false ) {
-		$report = $transfer['report'] ?? null;
-		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
-		$phase  = (string) ( $put['click']['phase'] ?? '' );
-		$goes   = null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'confirm', 'take' ), true ) || '' !== AB_MCP_Put_Live::plain( $said ) );
 		if ( empty( $transfer['anchored'] ) || ! is_array( $pair ) ) {
 			return '';
 		}
-		if ( ! $goes && ( ! is_array( $report ) || empty( $report['done'] ) || ! self::pair_fetched() ) ) {
+		if ( ! self::whole_card( $transfer, $said ) ) {
 			$undo = AB_MCP_Transfer_View::put_undo_html( $transfer, $ok, $stepped );
 			return '' === $undo ? '' : '<section class="ab-card ab-ready" id="ab-ready-title">' . $undo . '</section>';
 		}
@@ -3524,6 +3525,26 @@ class AB_MCP_Admin {
 			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
 		}
 		return $html . '</section>';
+	}
+
+	/**
+	 * Whether the card stands whole (copy_ready_html()): the copy is ready, or
+	 * a click of «Put this state live» holds it (one that goes on or stopped,
+	 * or its question, not one that rests; that of another person; the answer
+	 * of the last step).
+	 *
+	 * @param array  $transfer AB_MCP_Transfer::view() of the page.
+	 * @param string $said     The answer of the last step, '' for none.
+	 * @return bool
+	 */
+	private static function whole_card( array $transfer, $said ) {
+		$report = $transfer['report'] ?? null;
+		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
+		$phase  = (string) ( $put['click']['phase'] ?? '' );
+		if ( null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'take' ), true ) || ( 'confirm' === $phase && ! $put['click']['rests'] ) || '' !== AB_MCP_Put_Live::plain( $said ) ) ) {
+			return true;
+		}
+		return is_array( $report ) && ! empty( $report['done'] ) && self::pair_fetched();
 	}
 
 	/**

@@ -81,6 +81,7 @@ use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
 use AB_MCP_Transfer;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use WP_Error;
@@ -4402,7 +4403,10 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'unclear', $pair['state'] );
 	}
 
-	public function testTermsAHookChangedAsTheRowWentBackAreLeftNotWrittenOver(): void {
+	/** @param bool $by_hand Whether a person changed the terms before the way back began. */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testTermsAHookChangedAsTheRowWentBackAreLeftNotWrittenOver( bool $by_hand ): void {
 		// N3: a post in News here, taken over with Other. On the way back a
 		// hook of this site reacting to the row put back sets a third
 		// category. The terms are decided afresh after the row went back: they
@@ -4410,6 +4414,8 @@ final class SyncRunTest extends TestCase {
 		// and the object is unclear. Before, the terms were decided on the
 		// state read before the row went back (Other, the step's own): News
 		// was written over the hook's category and the way back said restored.
+		// Why they stay (stays): changed only where a person had changed them
+		// before the way back began, else it failed at its own hook.
 		self::pair();
 		$news_a  = wp_insert_term( 'News', 'category' );
 		$other_a = wp_insert_term( 'Other', 'category' );
@@ -4434,6 +4440,9 @@ final class SyncRunTest extends TestCase {
 		// The hook reacts to the row put back (wp_update_post() fires
 		// wp_insert_post) and sets the third category once.
 		$third_id = (int) $third_a['term_id'];
+		if ( $by_hand ) {
+			wp_set_object_terms( $story_a, array( (int) $other_a['term_id'], (int) $news_a['term_id'] ), 'category', false );
+		}
 		$hand     = static function ( $post_id, $post, $update ) use ( $story_a, $third_id, &$hand ) {
 			if ( $update && (int) $post_id === $story_a ) {
 				remove_action( 'wp_insert_post', $hand, 10 );
@@ -4448,6 +4457,7 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'closed_findings', $back['state'], json_encode( $step['result'] ) );
 		$outcome = array_column( $step['result']['parts'], 'state', 'part' );
 		$notes   = array_column( $step['result']['parts'], 'note', 'part' );
+		self::assertSame( $by_hand ? 'changed' : 'failed', $step['result']['stays'] );
 		self::assertSame( 'restored', $outcome['row'] );
 		self::assertSame( 'left', $outcome['terms:category'], 'Decided afresh after the row went back: the hook\'s category, not the step\'s own.' );
 		self::assertStringContainsString( 'changed since the step wrote it', (string) ( $notes['terms:category'] ?? '' ) );

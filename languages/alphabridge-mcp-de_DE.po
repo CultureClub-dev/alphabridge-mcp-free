@@ -13119,8 +13119,8 @@ msgstr[1] "Rückgängig gemacht, außer %d Änderungen: Diese wurden seither auf
 msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
 msgstr "Rückgängig ist angehalten: Auf dieser Website ist noch eine andere Übernahme offen. Setze sie unter „Weitere Einstellungen“ → „Übernahme“ fort oder brich sie ab. Klicke dann nochmals „Rückgängig“."
 
-msgid "Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment."
-msgstr "Rückgängig ist angehalten: Auf der Live-Website wird gerade etwas anderes geändert. Klicke gleich nochmals „Rückgängig“."
+msgid "Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment."
+msgstr "Rückgängig ist angehalten: AlphaBridge ist auf dieser Website noch mit etwas anderem beschäftigt. Klicke gleich nochmals „Rückgängig“."
 
 #, php-format
 msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."

@@ -5328,6 +5328,78 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'ab_mcp_put_live_stale', is_wp_error( $said ) ? $said->get_error_code() : $said );
 	}
 
+	/**
+	 * The same for a click that stopped with one of two pages live. Prüft: its
+	 * sentence advises «Undo» as long as it is offered beside it, and no more
+	 * once «Take all back» took back what it put live.
+	 * Sonst: red at c8ed8d86, «To take back what went live, click Undo.»
+	 * without such a button.
+	 */
+	public function testAStoppedClickTakenBackWholeAdvisesNoUndo(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::tab_closed();
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card() );
+		self::all_back( (string) $click['id'] );
+		self::assertSame( array(), self::published() );
+		$text = self::card();
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live.', $text );
+		self::assertStringNotContainsString( 'Undo', $text );
+	}
+
+	/**
+	 * An empty open run of a later click, closed by the «Undo» of the click
+	 * before. Prüft: while another request holds the lock of the write
+	 * boundary the Undo waits, as for its own runs, then runs to its end.
+	 * Sonst: red at c8ed8d86, «Undo is on hold: another takeover is still
+	 * open», though nothing holds it but that lock.
+	 */
+	public function testUndoWaitsToCloseTheEmptyRunOfALaterClick(): void {
+		self::a_click_before();
+		$run = self::stopped_with_an_open_run( self::asked() );
+		self::write_lock( true );
+		self::assertFalse( self::sent_undo(), 'The click of the person.' );
+		$text = self::card();
+		self::assertStringNotContainsString( 'on hold', $text );
+		self::assertTrue( self::sent_undo(), 'The page goes on by itself.' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::write_lock( false );
+		self::undo_by_itself();
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * The same run where another request writes a step of it right before the
+	 * «Undo» gets the lock. Prüft: it is not closed, and nothing goes back
+	 * under what it wrote.
+	 * Sonst: red at c8ed8d86, closed as aborted, as it was read before the
+	 * lock was taken.
+	 */
+	public function testARunThatWroteMeanwhileIsNotClosedAsEmpty(): void {
+		self::a_click_before();
+		$run   = self::stopped_with_an_open_run( self::asked() );
+		$wrote = false;
+		$write = static function ( $sql ) use ( $run, &$wrote ) {
+			if ( ! $wrote && str_contains( (string) $sql, "'" . \AB_MCP_Change_Lock::OPTION . "'" ) && 1 === preg_match( '/^\s*INSERT/i', (string) $sql ) ) {
+				$wrote = true;
+				self::keep_step( $run, 2, 'done' );
+			}
+			return $sql;
+		};
+		add_filter( 'query', $write );
+		try {
+			self::sent_undo();
+		} finally {
+			remove_filter( 'query', $write );
+		}
+		self::assertTrue( $wrote );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
 	/** @return array<string,array{0:string}> When the other request holds the lock. */
 	public static function busy(): array {
 		return array(
@@ -5403,7 +5475,7 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * The same where the other request goes on. Prüft: a minute after the
 	 * first busy try the Undo stops, without the mark, with «Undo is on hold:
-	 * something else is being changed …» and its button, and never «could not
+	 * AlphaBridge is still busy …» and its button, and never «could not
 	 * be fully undone»; a click tries for another minute, and once the lock is
 	 * free it runs to its end, each run back once.
 	 * Sonst: the page goes round without an end, or a click finds the minute
@@ -5416,7 +5488,7 @@ final class PutLiveTest extends TestCase {
 		self::assertTrue( self::sent_undo() );
 		$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
 		$text = self::text( $html );
-		self::assertStringContainsString( 'Undo is on hold: something else is being changed on the live site right now. Click Undo again in a moment.', $text );
+		self::assertStringContainsString( 'Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment.', $text );
 		self::assertStringNotContainsString( 'could not be', $text );
 		self::assertStringContainsString( '· Undo', $text );
 		self::assertCount( 2, self::published() );
@@ -5431,15 +5503,16 @@ final class PutLiveTest extends TestCase {
 
 	/* ------------------------------------------ «Undo» without a report */
 
-	/** The card of the click on the page «Staging» a day later, when the last report holds no more: its HTML, '' for none; $step: the page a step of the card opens. */
-	private static function a_day_later( bool $step = false ): string {
+	/** The card of the click on the page «Staging» a day later, when the last report holds no more: its HTML, '' for none; $step: the page a step of the card opens; $fetch: the form of the fetching below it. */
+	private static function a_day_later( bool $step = false, ?string &$fetch = null ): string {
 		\AB_MCP_Sync_Report::$clock = static fn(): int => time() + DAY_IN_SECONDS + MINUTE_IN_SECONDS;
 		$_GET                       = $step ? array( 'ab_notice' => 'put_live' ) : array();
 		try {
 			$transfer = AB_MCP_Transfer::view();
 			self::assertTrue( $transfer['anchored'] );
 			self::assertNull( $transfer['report'], 'No report holds.' );
-			$html = (string) ( new \ReflectionMethod( \AB_MCP_Admin::class, 'transfer_pickup_html' ) )->invokeArgs( new \AB_MCP_Admin(), array( &$transfer ) );
+			$html  = (string) ( new \ReflectionMethod( \AB_MCP_Admin::class, 'transfer_pickup_html' ) )->invokeArgs( new \AB_MCP_Admin(), array( &$transfer ) );
+			$fetch = (string) ( new \ReflectionMethod( \AB_MCP_Admin::class, 'transfer_fetch_html' ) )->invokeArgs( new \AB_MCP_Admin(), array( &$transfer ) );
 			return 1 === preg_match( '#<section class="ab-card ab-ready".*?</section>#s', $html, $card ) ? $card[0] : '';
 		} finally {
 			\AB_MCP_Sync_Report::$clock = null;
@@ -5453,12 +5526,16 @@ final class PutLiveTest extends TestCase {
 	 * with «Undo» as long as its backup is kept, without a word on the copy
 	 * and without a button for a new click; «Undo» goes to its end there, the
 	 * page that follows its last step says so, and opened again it is gone.
-	 * Sonst: red at e7588c64, the page shows nothing of the click.
+	 * The page fetches by itself as before, only not that one, which would be
+	 * gone after a second.
+	 * Sonst: red at e7588c64, the page shows nothing of the click; at c8ed8d86
+	 * the page that says the end fetches by itself.
 	 */
 	public function testUndoStaysOnThePageWithoutAReport(): void {
 		self::new_pages( 2 );
 		self::put_live( (string) self::asked()['print'] );
-		$html = self::a_day_later();
+		$html = self::a_day_later( false, $fetch );
+		self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'It fetches by itself.' );
 		self::assertMatchesRegularExpression( '/^Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo$/', self::text( $html ) );
 		self::assertStringContainsString( 'id="ab-ready-title"', $html, 'The page comes back to it after a step.' );
 
@@ -5469,7 +5546,8 @@ final class PutLiveTest extends TestCase {
 
 		self::assertFalse( self::sent_undo( $html ), 'The click of the person.' );
 		for ( $i = 0; $i < 10; $i++ ) {
-			$html = self::a_day_later( true );
+			$html = self::a_day_later( true, $fetch );
+			self::assertStringNotContainsString( ' data-ab-auto="', $fetch, 'It fetches beside no «Undo», nor beside its end.' );
 			self::assertStringNotContainsString( 'Put this state live', self::text( $html ) );
 			self::assertStringNotContainsString( 'Your staging copy is ready', self::text( $html ) );
 			if ( null === self::sent_undo( $html ) ) {
@@ -5478,6 +5556,45 @@ final class PutLiveTest extends TestCase {
 		}
 		self::assertSame( array(), self::published() );
 		self::assertMatchesRegularExpression( '/\(2 changes\) · undone at .* Undone\. Your live site is as it was before\.$/', self::text( $html ) );
-		self::assertSame( '', self::a_day_later() );
+		self::assertSame( '', self::a_day_later( false, $fetch ) );
+		self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'Opened again it does.' );
+		AB_MCP_Transfer::keep_outcome( new \WP_Error( 'ab_it', 'Not reached.' ) );
+		self::a_day_later( true, $fetch );
+		self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'And after the answer of another step.' );
+	}
+
+	/**
+	 * «Undo» a day after the click, while the page still fetches. Prüft, with
+	 * the lock of the fetching held: the Undo shows that it goes on and says
+	 * nothing of a change that could not be undone; after a minute it stops
+	 * with «Undo is on hold: AlphaBridge is still busy …» and its button; once
+	 * the fetching is done a click runs it to its end.
+	 * Sonst: red at c8ed8d86, «2 changes could not be fully undone».
+	 */
+	public function testUndoWaitsWhileTheStateIsFetched(): void {
+		self::new_pages( 2 );
+		self::put_live( (string) self::asked()['print'] );
+		$lock = \AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, AB_MCP_Sync_Pickup::LOCK_TTL );
+		self::assertIsString( $lock );
+		try {
+			self::assertFalse( self::sent_undo( self::a_day_later() ), 'The click of the person.' );
+			$html = self::a_day_later( true );
+			self::assertMatchesRegularExpression( '/\(2 changes\) · Undo/', self::text( $html ) );
+			self::assertStringNotContainsString( 'could not be', self::text( $html ) );
+			self::assertStringNotContainsString( 'on hold', self::text( $html ) );
+			self::busy_since( 61 );
+			self::assertTrue( self::sent_undo( $html ), 'The page goes on by itself.' );
+			$html = self::a_day_later( true, $fetch );
+			self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'On hold, it fetches as before.' );
+			self::assertStringContainsString( '· Undo Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment.', self::text( $html ) );
+			self::assertStringNotContainsString( 'could not be', self::text( $html ) );
+			self::assertCount( 2, self::published() );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, (string) $lock );
+		}
+		self::assertFalse( self::sent_undo( $html ), 'A click of the person, no mark.' );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 }
