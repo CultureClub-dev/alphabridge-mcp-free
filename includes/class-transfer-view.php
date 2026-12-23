@@ -185,6 +185,263 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The names WordPress gives the settings of EVERYDAY and FIELDS
+	 * (AB_MCP_Sync_Option_Schema) on its own pages, in its own words
+	 * (translated by WordPress, option_word()); one without a word here stands
+	 * by its option.
+	 */
+	const OPTION_WORDS = array(
+		'site_icon'                    => 'Site Icon',
+		'date_format'                  => 'Date Format',
+		'time_format'                  => 'Time Format',
+		'start_of_week'                => 'Week Starts On',
+		'timezone_string'              => 'Timezone',
+		'gmt_offset'                   => 'Timezone',
+		'show_on_front'                => 'Your homepage displays',
+		'page_on_front'                => 'Your homepage displays',
+		'page_for_posts'               => 'Your homepage displays',
+		'posts_per_page'               => 'Number of recent posts shown on archive pages',
+		'posts_per_rss'                => 'Number of recent items shown in syndication feeds',
+		'rss_use_excerpt'              => 'For each post in a feed, include',
+		'blog_charset'                 => 'Encoding for pages and feeds',
+		'permalink_structure'          => 'Permalink structure',
+		'category_base'                => 'Category base',
+		'tag_base'                     => 'Tag base',
+		'wp_page_for_privacy_policy'   => 'Privacy Policy',
+		'uploads_use_yearmonth_folders' => 'Organize my uploads into month- and year-based folders',
+		'use_smilies'                  => 'Formatting',
+		'use_balanceTags'              => 'Formatting',
+		'default_email_category'       => 'Default Mail Category',
+		'ping_sites'                   => 'Update Services',
+		'default_category'             => 'Default Post Category',
+		'default_post_format'          => 'Default Post Format',
+		'thumbnail_size_w'             => 'Thumbnail size',
+		'thumbnail_size_h'             => 'Thumbnail size',
+		'thumbnail_crop'               => 'Thumbnail size',
+		'medium_size_w'                => 'Medium size',
+		'medium_size_h'                => 'Medium size',
+		'large_size_w'                 => 'Large size',
+		'large_size_h'                 => 'Large size',
+		'default_comment_status'       => 'Default post settings',
+		'default_ping_status'          => 'Default post settings',
+		'default_pingback_flag'        => 'Default post settings',
+		'require_name_email'           => 'Other comment settings',
+		'comment_registration'         => 'Other comment settings',
+		'close_comments_for_old_posts' => 'Other comment settings',
+		'close_comments_days_old'      => 'Other comment settings',
+		'show_comments_cookies_opt_in' => 'Other comment settings',
+		'thread_comments'              => 'Other comment settings',
+		'thread_comments_depth'        => 'Other comment settings',
+		'page_comments'                => 'Comment Pagination',
+		'comments_per_page'            => 'Comment Pagination',
+		'default_comments_page'        => 'Comment Pagination',
+		'comment_order'                => 'Comment Pagination',
+		'comments_notify'              => 'Email me whenever',
+		'moderation_notify'            => 'Email me whenever',
+		'wp_notes_notify'              => 'Email me whenever',
+		'comment_moderation'           => 'Before a comment appears',
+		'comment_previously_approved'  => 'Before a comment appears',
+		'comment_max_links'            => 'Comment Moderation',
+		'moderation_keys'              => 'Comment Moderation',
+		'disallowed_keys'              => 'Disallowed Comment Keys',
+		'show_avatars'                 => 'Avatar Display',
+		'avatar_rating'                => 'Maximum Rating',
+		'avatar_default'               => 'Default Avatar',
+	);
+
+	/** How many changes a sentence names before it counts the rest (changes_text()). */
+	const NAMED = 5;
+
+	/**
+	 * A change of the copy as the card names it: its kind in a word and its
+	 * name as a person knows it (its title on this site, else what the report
+	 * calls it). '' for what has no word here (a table, the server): the
+	 * sentence counts it only.
+	 *
+	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()).
+	 * @return string Plain text.
+	 */
+	public static function change_word( array $one ) {
+		$kind    = (string) $one['kind'];
+		$subtype = (string) $one['subtype'];
+		$live    = (int) $one['live'];
+		$name    = 'attachment' === $kind ? wp_basename( (string) $one['name'] ) : (string) $one['name'];
+		if ( in_array( $kind, array( 'post', 'attachment' ), true ) ) {
+			$post = $live > 0 ? get_post( $live ) : null;
+			$name = $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : $name;
+		} elseif ( in_array( $kind, array( 'term', 'menu' ), true ) ) {
+			$term = $live > 0 ? get_term( $live ) : null;
+			$name = $term instanceof WP_Term ? (string) $term->name : $name;
+		} elseif ( 'menu_item' === $kind ) {
+			$post = $live > 0 ? get_post( $live ) : null;
+			$item = $post instanceof WP_Post ? wp_setup_nav_menu_item( clone $post ) : null;
+			$name = is_object( $item ) ? (string) $item->title : '';
+		} elseif ( 'widget_area' === $kind ) {
+			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ (string) $one['ref'] ]['name'] ?? '' );
+		} elseif ( 'option' === $kind ) {
+			$name = self::option_word( (string) $one['ref'] );
+		} elseif ( 'plugin' === $kind ) {
+			$name = self::plugin_name( (string) $one['ref'] );
+		} elseif ( in_array( $kind, array( 'theme', 'theme_choice' ), true ) ) {
+			$name  = 'theme' === $kind ? (string) $one['ref'] : $name;
+			$theme = '' === $name ? null : wp_get_theme( $name );
+			$name  = null !== $theme && $theme->exists() ? (string) $theme->get( 'Name' ) : $name;
+		}
+		$name = trim( (string) preg_replace( '/\s+/u', ' ', wp_html_excerpt( $name, 60, '…' ) ) );
+		if ( 'custom_css' === $kind || ( 'menu_item' === $kind && '' === $name ) ) {
+			return self::kind( $kind );
+		}
+		if ( 'option' === $kind && 'blogname' === $one['ref'] ) {
+			return _x( 'site title', 'a change on the copy', 'alphabridge-mcp' );
+		}
+		if ( 'option' === $kind && 'blogdescription' === $one['ref'] ) {
+			return _x( 'tagline', 'a change on the copy', 'alphabridge-mcp' );
+		}
+		$name = '' === $name ? ( ctype_digit( (string) $one['ref'] ) ? '#' : '' ) . (string) $one['ref'] : $name;
+		if ( '' === $name ) {
+			return '';
+		}
+		$words = array(
+			/* translators: %s: the title of a page. */
+			'post:page'             => _x( 'page “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the title of a post. */
+			'post:post'             => _x( 'post “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the title of an image. */
+			'attachment'            => _x( 'image “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a menu. */
+			'menu'                  => _x( 'menu “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the label of a menu item. */
+			'menu_item'             => _x( 'menu item “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a widget area. */
+			'widget_area'           => _x( 'widgets in “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a category. */
+			'term:category'         => _x( 'category “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a template of a block theme. */
+			'post:wp_template'      => _x( 'template “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a template part of a block theme. */
+			'post:wp_template_part' => _x( 'template part “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a pattern. */
+			'post:wp_block'         => _x( 'pattern “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a navigation menu of a block theme. */
+			'post:wp_navigation'    => _x( 'navigation “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a plugin. */
+			'plugin'                => _x( 'plugin “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a theme. */
+			'theme'                 => _x( 'theme “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a theme. */
+			'theme_choice'          => _x( 'theme “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a setting, as WordPress shows it. */
+			'option'                => _x( 'setting “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+		);
+		$word  = $words[ in_array( $kind, array( 'post', 'term' ), true ) ? $kind . ':' . $subtype : $kind ] ?? null;
+		if ( null !== $word ) {
+			return sprintf( $word, $name );
+		}
+		// Any other post type or taxonomy, by the word its site registers.
+		$type  = 'post' === $kind ? get_post_type_object( $subtype ) : ( 'term' === $kind ? get_taxonomy( $subtype ) : null );
+		$label = is_object( $type ) ? (string) ( $type->labels->singular_name ?? '' ) : '';
+		if ( '' === $label || 'wp_global_styles' === $subtype ) {
+			return $label;
+		}
+		/* translators: 1: what it is, as WordPress or a plugin names it (Tag, Product, …), 2: its name. */
+		return sprintf( _x( '%1$s “%2$s”', 'a change on the copy', 'alphabridge-mcp' ), $label, $name );
+	}
+
+	/**
+	 * The name of a setting as WordPress shows it on its page, in the
+	 * language WordPress has it in; the name of the option where it has none.
+	 *
+	 * @param string $option The option.
+	 * @return string
+	 */
+	private static function option_word( $option ) {
+		// phpcs:ignore WordPress.WP.I18n -- a text of WordPress itself, in its own text domain.
+		return isset( self::OPTION_WORDS[ $option ] ) ? translate( self::OPTION_WORDS[ $option ], 'default' ) : $option;
+	}
+
+	/**
+	 * The name of a plugin by its ref (its folder or file), from its head on
+	 * this site; the ref where it is not here.
+	 *
+	 * @param string $ref The ref.
+	 * @return string
+	 */
+	private static function plugin_name( $ref ) {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		foreach ( get_plugins() as $file => $head ) {
+			if ( in_array( $ref, array( (string) $file, dirname( (string) $file ) ), true ) && '' !== (string) ( $head['Name'] ?? '' ) ) {
+				return (string) $head['Name'];
+			}
+		}
+		return $ref;
+	}
+
+	/**
+	 * How many changes are still only on the copy, the first of them by kind
+	 * and name (at most NAMED, each word once), and the way to why; where
+	 * none has a word here, the sentence of the line of a click that counts
+	 * them only.
+	 *
+	 * @param int     $n     How many.
+	 * @param array[] $names What they are (put names of AB_MCP_Transfer::unpaired()).
+	 * @return string Plain text.
+	 */
+	public static function changes_text( $n, array $names ) {
+		$words = array();
+		foreach ( $names as $one ) {
+			$word = count( $words ) < min( self::NAMED, (int) $n ) ? self::change_word( $one ) : '';
+			if ( '' !== $word ) {
+				$words[ $word ] = true;
+			}
+		}
+		if ( array() === $words ) {
+			return self::left_text( $n );
+		}
+		$list = implode( ', ', array_map( 'strval', array_keys( $words ) ) );
+		$more = (int) $n - count( $words );
+		/* translators: %d: how many more changes there are than those named before it. */
+		$list .= $more > 0 ? ' ' . sprintf( _x( 'and %d more', 'changes on the copy', 'alphabridge-mcp' ), $more ) : '';
+		/* translators: 1: changes that did not go live, 2: the first of them by kind and name, e.g. menu “Main menu”, widgets in “Footer”, tagline. */
+		return sprintf( _n( '%1$d change is still only on the copy: %2$s.', '%1$d changes are still only on the copy: %2$s.', (int) $n, 'alphabridge-mcp' ), (int) $n, $list ) . ' ' . AB_MCP_Put_Live::elsewhere();
+	}
+
+	/**
+	 * Sentence 17: how many changes did not go live, and the way to why.
+	 *
+	 * @param int $n How many.
+	 * @return string Plain text.
+	 */
+	private static function left_text( $n ) {
+		/* translators: %d: changes that did not go live. */
+		return sprintf( _n( '%d change did not go live. Why, and what to do, is under More settings → Takeover.', '%d changes did not go live. Why, and what to do, is under More settings → Takeover.', (int) $n, 'alphabridge-mcp' ), (int) $n );
+	}
+
+	/**
+	 * What a click says that changed nothing a visitor sees, while changes of
+	 * the copy stay there.
+	 *
+	 * @param int     $n     How many stay.
+	 * @param array[] $names As changes_text().
+	 * @return string Plain text.
+	 */
+	public static function nothing_text( $n, array $names ) {
+		return __( 'Nothing changed for your visitors.', 'alphabridge-mcp' ) . ' ' . self::changes_text( $n, $names );
+	}
+
+	/**
+	 * How many changes went or go live without being published (sentence 27).
+	 *
+	 * @param int $n How many.
+	 * @return string Plain text.
+	 */
+	public static function hidden_text( $n ) {
+		/* translators: %d: changes not published on the copy. */
+		return sprintf( _n( '%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', '%d changes go to the live site but stay unpublished, as on the copy. Your visitors do not see them.', (int) $n, 'alphabridge-mcp' ), (int) $n );
+	}
+
+	/**
 	 * The word of the state of a part of an object (its journal, its way
 	 * back, a file of an attachment); an unknown state as it is.
 	 *
@@ -693,6 +950,11 @@ final class AB_MCP_Transfer_View {
 		if ( self::put_asks( $click ) ) {
 			return $html . self::put_question( $click );
 		}
+		// What stays on the copy is said once: by the answer above, else by the line of the click below.
+		$told = (int) strpos( $said, AB_MCP_Put_Live::elsewhere() ) > 0;
+		if ( $told && is_array( $put['line'] ) ) {
+			$put['line']['left'] = 0;
+		}
 		$goes = self::put_goes( $click );
 		if ( ! self::put_button( $view ) ) {
 			$html .= '<p class="ab-direct__status">' . esc_html__( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) . '</p>';
@@ -703,8 +965,7 @@ final class AB_MCP_Transfer_View {
 			}
 			$html .= self::put_form( $goes ? $click : null, $goes && $put['marks'] && $ok );
 			if ( ! $goes && null !== $put['n'] ) {
-				/* translators: %d: changes on the copy not on the live site yet. */
-				$html .= '<p class="ab-ready__small">' . esc_html( $put['n'] > 0 ? sprintf( _n( '%d change on the copy, not live yet.', '%d changes on the copy, not live yet.', (int) $put['n'], 'alphabridge-mcp' ), (int) $put['n'] ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' ) ) . '</p>';
+				$html .= self::put_state( $put, $told );
 			}
 		}
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
@@ -712,6 +973,35 @@ final class AB_MCP_Transfer_View {
 			$html .= self::put_stopped( $click, '' !== $undo ) . $undo;
 		}
 		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
+	}
+
+	/**
+	 * What the copy has that is not live yet, under the button (sentences 2
+	 * and 3): how many changes the click puts live; without one, what stays
+	 * on the copy all the same (rest), so that «No new pages, posts or media»
+	 * never stands beside a menu or a setting changed there; nothing where
+	 * the card tells it already.
+	 *
+	 * @param array $put  AB_MCP_Put_Live::shown().
+	 * @param bool  $told Whether the answer of the step above says it.
+	 * @return string HTML, escaped; '' for none.
+	 */
+	private static function put_state( array $put, $told ) {
+		$line = is_array( $put['line'] ) && 'done' === $put['line']['phase'] ? $put['line'] : array();
+		$rest = is_array( $put['rest'] ?? null ) ? $put['rest'] : array( 'n' => 0 );
+		if ( $put['n'] > 0 ) {
+			/* translators: %d: changes on the copy not on the live site yet. */
+			$text = sprintf( _n( '%d change on the copy, not live yet.', '%d changes on the copy, not live yet.', (int) $put['n'], 'alphabridge-mcp' ), (int) $put['n'] );
+		} elseif ( $rest['n'] > 0 ) {
+			if ( $told || (int) ( $line['left'] ?? 0 ) > 0 ) {
+				return '';
+			}
+			// After a click that went live, only what is still on the copy.
+			$text = (int) ( $line['done'] ?? 0 ) > 0 ? self::changes_text( $rest['n'], $rest['names'] ) : self::nothing_text( $rest['n'], $rest['names'] );
+		} else {
+			$text = __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
+		}
+		return '<p class="ab-ready__small">' . self::put_said( $text ) . '</p>';
 	}
 
 	/**
@@ -812,22 +1102,25 @@ final class AB_MCP_Transfer_View {
 		$hidden = min( (int) $click['n'], (int) ( $click['h'] ?? 0 ) );
 		$seen   = (int) $click['n'] - $hidden;
 		$said   = array();
+		$both   = '';
 		// Without a piece, a question of the entrance alone says nothing of pieces (F2).
 		if ( $seen > 0 || ( 0 === $hidden && ! is_array( $click['pro'] ?? null ) ) ) {
 			/* translators: %d: changes from the copy. */
 			$said[] = sprintf( _n( '%d change from the copy becomes visible to your visitors.', '%d changes from the copy become visible to your visitors.', $seen, 'alphabridge-mcp' ), $seen );
 		}
 		if ( $hidden > 0 ) {
-			/* translators: %d: changes not published on the copy. */
-			$said[] = sprintf( _n( '%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', '%d changes go to the live site but stay unpublished, as on the copy. Your visitors do not see them.', $hidden, 'alphabridge-mcp' ), $hidden );
+			$said[] = self::hidden_text( $hidden );
 		}
 		if ( (int) $click['m'] > 0 ) {
 			/* translators: %d: changes also changed on the live site. */
-			$said[] = sprintf( _n( '%d of them was also changed on the live site. The version from the copy replaces it there.', '%d of them were also changed on the live site. The versions from the copy replace them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
+			$both = sprintf( _n( '%d of them was also changed on the live site. The version from the copy replaces it there.', '%d of them were also changed on the live site. The versions from the copy replace them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
+		}
+		if ( '' !== $both && ! is_array( $click['pro'] ?? null ) ) {
+			$said[] = $both;
 		}
 		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p>' . esc_html( implode( ' ', $said ) );
-		$html .= '</p>' . self::put_more( $click ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
+		$html .= '</p>' . self::put_more( $click, $both ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_put_live"><input type="hidden" name="state" value="' . esc_attr( $print ) . '">';
 		$html .= '<p><button class="ab-btn" name="do" value="go">' . esc_html__( 'Yes, put live', 'alphabridge-mcp' ) . '</button> <button class="ab-btn ab-btn--ghost" name="do" value="cancel">' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html . '</div>';
@@ -844,12 +1137,13 @@ final class AB_MCP_Transfer_View {
 	 * (stay), as a link to «More settings» → «Takeover»; with an entrance,
 	 * last, what Undo puts back and what can stay.
 	 *
-	 * @param array $click AB_MCP_Put_Live::shown() click.
+	 * @param array  $click AB_MCP_Put_Live::shown() click.
+	 * @param string $both  Sentence 7, which with an entrance stands after its groups; '' for none.
 	 * @return string HTML, escaped.
 	 */
-	private static function put_more( array $click ) {
+	private static function put_more( array $click, $both = '' ) {
 		$pro  = is_array( $click['pro'] ?? null ) ? $click['pro'] : null;
-		$stay = (int) ( $click['stay'] ?? 0 );
+		$stay = (int) ( $click['stay'] ?? 0 ) + (int) ( $click['wait'] ?? 0 );
 		$more = (int) ( $click['more'] ?? 0 );
 		$html = '';
 		if ( null !== $pro ) {
@@ -868,6 +1162,10 @@ final class AB_MCP_Transfer_View {
 			if ( array() !== $groups ) {
 				/* translators: %s: what else goes live, e.g. «3 design changes, 2 plugins». */
 				$said[] = sprintf( __( 'Also going live: %s.', 'alphabridge-mcp' ), implode( ', ', $groups ) );
+			}
+			if ( '' !== $both ) {
+				// Of all that goes live, so after the groups (sentence 7).
+				$said[] = $both;
 			}
 			$new = array_map( 'strval', (array) ( $pro['new'] ?? array() ) );
 			if ( array() !== $new ) {
@@ -1027,8 +1325,7 @@ final class AB_MCP_Transfer_View {
 			return $html . ( null === $undo || $undo['open'] ? '' : self::undo_end( $undo ) );
 		}
 		if ( (int) $line['left'] > 0 ) {
-			/* translators: %d: changes that did not go live. */
-			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( sprintf( _n( '%d change did not go live. Why, and what to do, is under More settings → Takeover.', '%d changes did not go live. Why, and what to do, is under More settings → Takeover.', (int) $line['left'], 'alphabridge-mcp' ), (int) $line['left'] ) ) . '</a></p>';
+			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( self::left_text( (int) $line['left'] ) ) . '</a></p>';
 		}
 		$named = array_values( array_filter( array_map( 'strval', (array) $line['named'] ) ) );
 		if ( array() !== $named ) {

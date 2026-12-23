@@ -67,6 +67,9 @@ final class PutLiveCopyTest extends TestCase {
 
 	private const LIVE = 'Live. Your visitors see it now.';
 
+	/** @var string What the click answered before its question, or where it asked none (asked()). */
+	private static $answer = '';
+
 	protected function setUp(): void {
 		self::leave_copy();
 		$this->media_set_up();
@@ -195,6 +198,7 @@ final class PutLiveCopyTest extends TestCase {
 		}
 		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
 		self::assertContains( self::click()['phase'] ?? null, array( 'confirm', null ), $said );
+		self::$answer = $said;
 		return self::click();
 	}
 
@@ -636,8 +640,9 @@ final class PutLiveCopyTest extends TestCase {
 	 * permalinks of the live site would break.
 	 */
 	public function testWhatFreeDoesNotWriteIsPairedStaysOnTheCopyAndIsNotCounted(): void {
-		$page = self::page_a( 'angebot' );
-		$menu = wp_create_nav_menu( 'Haupt' );
+		$page  = self::page_a( 'angebot' );
+		$block = wp_insert_post( array( 'post_type' => 'wp_block', 'post_status' => 'publish', 'post_title' => 'Gruss', 'post_name' => 'gruss', 'post_content' => 'Willkommen.' ) );
+		$menu  = wp_create_nav_menu( 'Haupt' );
 		$item = static fn( string $title ): array => array(
 			'menu-item-title'  => $title,
 			'menu-item-url'    => 'https://example.org/kontakt',
@@ -695,10 +700,81 @@ final class PutLiveCopyTest extends TestCase {
 		}
 		self::assertContains( "post $page $page active", $counted );
 		self::assertSame( count( $counted ), AB_MCP_Sync_Pickup::state()['same'] );
-		self::assertSame( array(), array_intersect( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), array_column( AB_MCP_Transfer::view()['pairs']['pairs'], 'kind' ) ) );
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( array(), array_intersect( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), array_column( $view['pairs']['pairs'], 'kind' ) ) );
+		$posts = array_column( array_filter( $view['pairs']['pairs'], static fn( array $one ): bool => 'post' === $one['kind'] ), 'live_ref' );
+		self::assertNotNull( self::pair_of( 'post', $block ) );
+		self::assertSame( array( true, false ), array( in_array( (string) $page, $posts, true ), in_array( (string) $block, $posts, true ) ), 'The page stands in the list, the pattern does not.' );
+		self::assertSame( 0, $view['report']['takeable'], 'The menu item, the widgets and the tagline are none Free takes over.' );
 		self::asked();
+		$way = 'Why, and what to do, is under More settings → Takeover.';
+		$all = 'Nothing changed for your visitors. 5 changes are still only on the copy: menu item “Kontakt”, tagline, widgets in “sidebar-1”, setting “Permalink structure” and 1 more. ' . $way;
+		self::assertSame( $all, self::$answer, 'What no person changed (its server, the roles under its table prefix) does not count; the must-use plugin that makes the copy is only counted.' );
+		self::assertStringContainsString( $all, self::of( PutLiveTest::class, 'card' ), 'The card says it also without the answer.' );
 		self::yes();
 		self::assertSame( $was, $live() );
+	}
+
+	/**
+	 * Prüft, a click that brings only a draft of the copy: it says that its
+	 * visitors do not see it, that nothing changed for them, and what is
+	 * still only on the copy, as many as the question said stay; the line
+	 * then says the same number. The next click, with a page visitors see,
+	 * says «Live. Your visitors see it now.», and «Undo» takes it back.
+	 * Sonst: red at dcfc8c83, «Live. Your visitors see it now.» after the
+	 * draft, and no word of the tagline afterwards.
+	 */
+	public function testLiveIsSaidOnlyWhereAVisitorSeesSomething(): void {
+		$page = self::page_a( 'angebot' );
+		self::a_copy();
+		$draft = self::args( 'page', 'entwurf', 'Noch nicht fertig.' );
+		self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => array( 'post_status' => 'draft' ) + $draft ),
+				array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Seit 1950, jetzt neu' ),
+			)
+		);
+		self::fetched();
+		self::asked();
+		$text = self::of( PutLiveTest::class, 'card' );
+		self::assertStringContainsString( '1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', $text );
+		self::assertStringContainsString( '2 changes will not go live.', $text, 'The tagline and the must-use plugin that makes the copy.' );
+		self::assertSame(
+			"1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.\n"
+			. 'Nothing changed for your visitors. 2 changes are still only on the copy: tagline and 1 more. Why, and what to do, is under More settings → Takeover.',
+			self::yes()
+		);
+		$text = self::of( PutLiveTest::class, 'card' );
+		self::assertStringContainsString( '2 changes did not go live.', $text );
+		self::assertStringNotContainsString( 'No new pages, posts or media', $text );
+
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::fetched();
+		self::asked();
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		self::undone();
+		self::assertSame( 'Wie am Anfang.', self::text_a( $page ) );
+	}
+
+	/**
+	 * Prüft, the tables of this plugin are none a plugin of the site brought:
+	 * each site keeps its own (the restore points, the takeover).
+	 * Sonst: red at dcfc8c83, two changes more on every copy.
+	 */
+	public function testTheTablesOfThisPluginAreNoChangeOfACopy(): void {
+		global $wpdb;
+		$made = array( 'ab_mcp_it_eigen', 'it_laden' );
+		foreach ( $made as $table ) {
+			$wpdb->query( "CREATE TABLE IF NOT EXISTS `{$wpdb->prefix}$table` ( id int )" ); // phpcs:ignore WordPress.DB
+		}
+		try {
+			self::assertSame( array( 'it_laden' ), \AB_MCP_Sync_Env::tables() );
+		} finally {
+			foreach ( $made as $table ) {
+				$wpdb->query( "DROP TABLE `{$wpdb->prefix}$table`" ); // phpcs:ignore WordPress.DB
+			}
+		}
 	}
 
 	/**

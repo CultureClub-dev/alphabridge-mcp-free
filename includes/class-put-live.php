@@ -14,8 +14,9 @@
  * confirm: the question stands; take: the rounds; done; undone), stop and
  * held (where it stopped and the sentence of the cause, '' for none),
  * report_id, count (n and m of the question), hidden (how many of n are
- * not published on the copy; B8 after Codex), set (every conflict of an
- * active pair of the whole report the question confirmed, by its pair,
+ * not published on the copy; B8 after Codex) and unseen (the keys of those
+ * the live site does not show either), set (every conflict of an active
+ * pair of the whole report the question confirmed, by its pair,
  * with the fingerprint of its version on the live site then: the hash
  * its writer reads, as Take all back compares it), goal (every piece n
  * counts and each of set, by its key, with the version the question
@@ -80,6 +81,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-put-live-theme.php';
+require_once __DIR__ . '/class-transfer-view.php';
 
 /**
  * Class AB_MCP_Put_Live
@@ -122,8 +124,9 @@ final class AB_MCP_Put_Live {
 	 * removed into a backup), on, off and theme (the names of the plugins
 	 * that are turned on and turned off, and of the theme that is switched
 	 * to; «bau-undo-ende», Punkt 2; each as name of its entry in list, by
-	 * which the end of the click finds it, announced()), stay (how many
-	 * changes of the copy stay as they are on the live site); null for nothing; step( $part, $click,
+	 * which the end of the click finds it, announced()), both (BOTH), stay
+	 * (how many changes of the copy stay as they are on the live site; not
+	 * the pieces); null for nothing; step( $part, $click,
 	 * $keep ), one step of the part code or content (STEPS: skip, step,
 	 * wrote, end; a WP_Error stops the click with its sentence): $click
 	 * holds put, user, round, list, runs (by run, its part), took (what the
@@ -161,6 +164,14 @@ final class AB_MCP_Put_Live {
 	 * the part is at its end and wrote nothing.
 	 */
 	const STEPS = array( 'skip', 'step', 'wrote', 'end' );
+
+	/**
+	 * The key of listed() of the entrance under which it says how many things
+	 * of its list this site changed as well: the question counts them with
+	 * its own (sentence 7). An entrance lists such a thing only over a Free
+	 * with this constant.
+	 */
+	const BOTH = 'both';
 
 	/** The groups of listed() the question names («Also going live: …»). */
 	const GROUPS = array( 'design', 'plugins', 'settings' );
@@ -681,12 +692,17 @@ final class AB_MCP_Put_Live {
 			self::save( $entries );
 			return '';
 		}
-		$question = self::question( self::entrance( $entries[ $at ] ) );
+		$in       = self::entrance( $entries[ $at ] );
+		$question = self::question( $in );
 		// Nothing to ask where neither a piece nor the entrance has something (F2).
 		if ( null === $question || ( 0 === (int) $question['count']['n'] && null === $question['pro'] ) ) {
 			unset( $entries[ $at ] );
 			self::save( $entries );
-			return null === $question ? AB_MCP_Sync_Pickup::said( 'report' ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
+			if ( null === $question ) {
+				return AB_MCP_Sync_Pickup::said( 'report' );
+			}
+			$rest = $question['stay'] + $question['wait'];
+			return $rest > 0 ? AB_MCP_Transfer_View::nothing_text( $rest, self::rest_names( $in, array() ) ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
 		}
 		$entries[ $at ] = array_merge( $entries[ $at ], $question, array( 'phase' => 'confirm' ) );
 		self::save( $entries );
@@ -1540,12 +1556,17 @@ final class AB_MCP_Put_Live {
 	 * Before it ends it tries once more what it can have lifted (retry()).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
-	 * local Codex on r3).
+	 * local Codex on r3), and only where something went live that a visitor
+	 * sees: where all of it is unpublished, as on the copy, the sentence of
+	 * the question on it (unseen), and where nothing a visitor sees went live
+	 * and something stays on the copy, that nothing changed for them, with
+	 * what stays: what did not go (left) and what the question said stays
+	 * (stay), as the line of the click counts them (status()).
 	 *
 	 * @param array[]    $entries The entries.
 	 * @param int        $at      The entry of the click.
 	 * @param array|null $in      The entrance of the last fetching; null to read it.
-	 * @return string|WP_Error Sentence 13 and check_said(), a line each, or '' where it stopped or goes on (retry()).
+	 * @return string|WP_Error What it says, a line each, or '' where it stopped or goes on (retry()).
 	 */
 	private static function end( array $entries, $at, $in = null ) {
 		$e     = self::took( $entries[ $at ] );
@@ -1554,8 +1575,9 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ] = $again;
 			return is_array( $again['pro'] ) ? self::pro_round( $entries, $at ) : ( self::save( $entries ) ? '' : self::unkept() );
 		}
-		if ( empty( $e['stop'] ) && self::open( $e, $in ?? self::entrance( $e ) ) ) {
-			$e = self::stopped( $e, '' );
+		if ( empty( $e['stop'] ) ) {
+			$in = $in ?? self::entrance( $e );
+			$e  = self::open( $e, $in ) ? self::stopped( $e, '' ) : $e;
 		}
 		$e['phase'] = 'done';
 		$e['fetch'] = false;
@@ -1563,7 +1585,8 @@ final class AB_MCP_Put_Live {
 		$e['done']  = self::went( $e );
 		$kept       = array_diff_key( (array) $e['kept'], $e['took'] );
 		$pro        = is_array( $e['pro'] ) ? (array) $e['pro']['took'] : array();
-		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $pro, $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) ) + (int) $e['wait'];
+		$open       = array_diff_key( (array) $e['goal'], $e['took'], $pro, $kept ) + array_intersect_key( (array) $e['again'], $e['goal'] );
+		$e['left']  = count( $open ) + (int) $e['wait'];
 		$e['named'] = array();
 		foreach ( $kept as $live ) {
 			$post         = $live > 0 ? get_post( (int) $live ) : null;
@@ -1594,7 +1617,10 @@ final class AB_MCP_Put_Live {
 			// whose sentence says why: its items, an area with its navigation.
 			$menus = array_keys( array_filter( $stays, static fn( $key ): bool => 0 === ( $e['pro']['list'][ $key ]['live']['ref'] ?? 0 ), ARRAY_FILTER_USE_KEY ) );
 			foreach ( $rest as $key ) {
-				$e['left'] += array() === array_intersect( self::context( $now, false )['menus'][ $key ] ?? array(), $menus ) ? 1 : 0;
+				if ( array() === array_intersect( self::context( $now, false )['menus'][ $key ] ?? array(), $menus ) ) {
+					++$e['left'];
+					$open[ $key ] = true;
+				}
 			}
 			// A unit of the list a run of its entrance wrote whose activation on
 			// the live site is not the one the question bound of the copy waits
@@ -1638,8 +1664,38 @@ final class AB_MCP_Put_Live {
 		}
 		$entries[ $at ] = $e;
 		self::save( $entries );
-		// Nothing went live: nothing says it did.
-		return empty( $e['stop'] ) && (int) $e['done'] > 0 ? implode( "\n", array_merge( array( __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) ), self::check_said( $e ) ) ) : '';
+		if ( ! empty( $e['stop'] ) ) {
+			return '';
+		}
+		$wrote = $e['took'] + $pro;
+		$seen  = array_diff_key( $wrote, (array) $e['unseen'] );
+		$said  = array();
+		if ( (int) $e['done'] > 0 && array() !== $wrote ) {
+			$said = array_merge( array( array() !== $seen ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : AB_MCP_Transfer_View::hidden_text( count( $wrote ) ) ), self::check_said( $e ) );
+		}
+		$rest = $e['left'] + (int) $e['stay'];
+		if ( array() === $seen && $rest > 0 ) {
+			$said[] = AB_MCP_Transfer_View::nothing_text( $rest, self::rest_names( $in, $open ) );
+		}
+		return implode( "\n", $said );
+	}
+
+	/**
+	 * What is still only on the copy, for the sentence that names it
+	 * (AB_MCP_Transfer_View::changes_text()): what a click counted and did not
+	 * bring ($open), then what no click of this site brings: what waits for
+	 * its own button or stays, without what an entrance lists.
+	 *
+	 * @param array|null $in   The entrance of the person.
+	 * @param array      $open What did not go, by key.
+	 * @return array[]
+	 */
+	private static function rest_names( $in, array $open ) {
+		$put    = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
+		$names  = (array) ( $put['names'] ?? array() );
+		$counts = (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['set'] ?? array() ), null, 'key' );
+		$listed = array() === $names ? null : self::listed( $in );
+		return array_values( array_intersect_key( $names, $open ) + array_diff_key( $names, $counts, null === $listed ? array() : $listed['list'] ) );
 	}
 
 	/**
@@ -2125,6 +2181,7 @@ final class AB_MCP_Put_Live {
 			'on'     => $names( $said['on'] ?? null ),
 			'off'    => $names( $said['off'] ?? null ),
 			'theme'  => $names( $said['theme'] ?? null ),
+			self::BOTH => max( 0, (int) ( $said[ self::BOTH ] ?? 0 ) ),
 			'stay'   => max( 0, (int) ( $said['stay'] ?? 0 ) ),
 		);
 	}
@@ -2170,8 +2227,11 @@ final class AB_MCP_Put_Live {
 			// Of n, how many are not published on the copy and go live as
 			// they are there, unseen by the visitors (B8 after Codex).
 			'hidden'    => (int) ( $put['hidden'] ?? 0 ),
+			'unseen'    => (array) ( $put['unseen'] ?? array() ),
 		);
 		$listed       = self::listed( $in );
+		// What the entrance lists that this site changed as well, beside the pieces (BOTH).
+		$out['count']['m'] += null === $listed ? 0 : $listed[ self::BOTH ];
 		foreach ( null === $listed ? array() : $listed['list'] as $key => $one ) {
 			// Each thing of the list with what the question binds of it (N3 of «Pro-Klick», F4).
 			$listed['list'][ $key ]['bound'] = self::pro_bound( (string) $key, $one, $in, $source );
@@ -2790,6 +2850,7 @@ final class AB_MCP_Put_Live {
 			'fatals'    => false,
 			'wait'      => 0,
 			'hidden'    => 0,
+			'unseen'    => array(),
 			'done'      => 0,
 			'left'      => 0,
 			'named'     => array(),
@@ -2910,7 +2971,9 @@ final class AB_MCP_Put_Live {
 	/**
 	 * What the card «Your staging copy is ready» shows of «Put this state
 	 * live» (E): n, the changes of the copy not live yet as the last done
-	 * report counts them (sentence 2 or 3; null without one); other,
+	 * report counts them (sentence 2 or 3; null without one; where it has no
+	 * piece, what an entrance lists) and rest, where that is none, what is
+	 * changed on the copy and stays there (n and names, rest_names()); other,
 	 * whether a click of another person goes on (sentence 19); marks,
 	 * whether the click of the person goes on and does not rest (its form
 	 * carries the mark, no other form does); click, the newest click of the
@@ -2922,19 +2985,29 @@ final class AB_MCP_Put_Live {
 	 * newest is not offered beside it. Reads only.
 	 *
 	 * @param array|null $in The entrance of the person.
-	 * @return array{n:int|null,other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
+	 * @return array{n:int|null,rest:array|null,other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
 	 */
 	public static function shown( $in = null ) {
 		require_once __DIR__ . '/sync/class-sync-pickup.php';
 		$count = self::counted( $in );
 		$out   = array(
 			'n'     => null === $count ? null : (int) $count['n'],
+			'rest'  => null,
 			'other' => false,
 			'marks' => false,
 			'click' => null,
 			'line'  => null,
 			'back'  => null,
 		);
+		$put   = 0 === $out['n'] ? $in['unpaired']['put'] : array();
+		if ( (int) ( $put['stay'] ?? 0 ) + (int) ( $put['wait'] ?? 0 ) > 0 ) {
+			$listed      = self::listed( $in );
+			$out['n']    = null === $listed ? 0 : count( $listed['list'] );
+			$out['rest'] = array(
+				'n'     => ( null === $listed ? (int) $put['stay'] : $listed['stay'] ) + (int) $put['wait'],
+				'names' => self::rest_names( $in, array() ),
+			);
+		}
 		$me    = (int) get_current_user_id();
 		$lined = static fn( array $one ): bool => in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) );
 		$mine  = null;
@@ -3004,11 +3077,13 @@ final class AB_MCP_Put_Live {
 			'h'      => (int) $e['hidden'],
 			// The sentences of the question on the rest of the copy (F2, Pz).
 			'stay'   => (int) $e['stay'],
+			'wait'   => (int) $e['wait'],
 			'more'   => (int) $e['more'],
 			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,
-			'left'   => (int) $e['left'],
+			// With what the question said stays: the same number before and after.
+			'left'   => (int) $e['left'] + ( 'done' === $e['phase'] ? (int) $e['stay'] : 0 ),
 			'named'  => array_values( (array) $e['named'] ),
 			'behind' => array_values( (array) ( $e['behind'] ?? array() ) ),
 			// The time of its line: one undone before its end has none, so when it began.

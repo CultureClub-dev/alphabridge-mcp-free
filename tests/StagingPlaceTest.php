@@ -145,6 +145,35 @@ final class StagingPlaceTest extends TestCase {
 		}
 	}
 
+	/** @return array<string,array{0:array,1:string}> What the proof found, the sentence beside the button. */
+	public static function stores(): array {
+		$found = static fn( string $reason, array $findings = array() ): array => array(
+			'available' => false,
+			'reason'    => $reason,
+			'findings'  => $findings,
+			'message'   => 'Its own sentence.',
+		);
+		$folder = 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.';
+		return array(
+			'not writable'         => array( $found( 'none', array( 'outside' => 'not_writable', 'uploads' => 'served' ) ), $folder ),
+			'of another'           => array( $found( 'none', array( 'outside' => 'foreign', 'uploads' => 'served' ) ), $folder ),
+			'inside the web root'  => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'served' ) ), 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.' ),
+			'no document root'     => array( $found( 'no_document_root', array( 'outside' => 'not_writable' ) ), 'Its own sentence.' ),
+			'no id'                => array( $found( 'no_id' ), 'Its own sentence.' ),
+			'moved in the request' => array( $found( 'moved' ), 'Its own sentence.' ),
+		);
+	}
+
+	/**
+	 * Prüft, a live site without a protected store says beside the button
+	 * the one thing the person can do where it helps, and nobody to ask.
+	 * Sonst: the folder is advised where it would lie in the web.
+	 */
+	#[DataProvider( 'stores' )]
+	public function testWithoutAProtectedStoreTheButtonSaysWhatThePersonCanDo( array $store, string $sentence ): void {
+		self::assertSame( $sentence, self::admin( 'store_way', $store ) );
+	}
+
 	public function testThePlaceReadsWhereTheSiteStands(): void {
 		$this->on( 'live' );
 		self::assertSame( 'none', self::admin( 'place_lage' )['state'], 'A fresh site: L0.' );

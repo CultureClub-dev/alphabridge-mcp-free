@@ -779,8 +779,7 @@ final class AB_MCP_Transfer {
 		$after_p = isset( $args['pairs_after'] ) ? max( 0, (int) $args['pairs_after'] ) : 0;
 		$shown_p = $anchored ? AB_MCP_Sync_Shown::shown(
 			static function () use ( $source, $after_p ) {
-				// Without those the fetching made for AlphaBridge Pro, where it is not there to write them.
-				return AB_MCP_Sync_Pairs::page_source_shown( $source, $after_p, self::PAIRS, array_values( array_diff( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), array_keys( AB_MCP_Sync_Writers::all() ) ) ) );
+				return AB_MCP_Sync_Pairs::page_source_shown( $source, $after_p, self::PAIRS, self::pairs_without() );
 			},
 			static function ( array $page ) {
 				$prints = array();
@@ -1016,8 +1015,12 @@ final class AB_MCP_Transfer {
 	 * (no page, post or image) the copy changed (stayed()), which the click
 	 * of Free leaves as they are on the live site; more, how many of them
 	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
-	 * them live; not those locked); needs and stays, images_of()
-	 * (entrance_read()). Reads only.
+	 * them live; not those locked); names, what each entry counted in goal,
+	 * set, wait and stay is (named_by()), by its key, that of the list of an
+	 * entrance (name_key()), for the sentence that names what is still only
+	 * on the copy; unseen, the keys of those hidden counts that the live site
+	 * does not show now; needs and stays, images_of() (entrance_read()).
+	 * Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -1040,6 +1043,8 @@ final class AB_MCP_Transfer {
 				'hidden' => 0,
 				'stay'   => 0,
 				'more'   => 0,
+				'names'  => array(),
+				'unseen' => array(),
 			),
 		);
 		$chosen = 0;
@@ -1073,8 +1078,17 @@ final class AB_MCP_Transfer {
 					$out['put']['set']     = self::put_set( $set, $entry, $key );
 					$out['put']['hidden'] += $hidden && count( $out['put']['set'] ) > count( $set ) ? 1 : 0;
 				}
-				if ( ! $piece && in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && count( $out['put']['set'] ) === count( $set ) ) {
+				$into = count( $out['put']['set'] ) > count( $set );
+				$wait = ! $piece && ! $into && in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true );
+				if ( $wait ) {
 					++$out['put']['wait'];
+				}
+				if ( $hidden && ( $piece || $into ) && 'publish' !== get_post_status( (int) ( $entry['live']['ref'] ?? 0 ) ) ) {
+					// One the live site shows and the copy unpublished goes from the visitors: they see that.
+					$out['put']['unseen'][ $key ] = true;
+				}
+				if ( $piece || $into || $wait || $stays > 0 ) {
+					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry );
 				}
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
@@ -1214,6 +1228,69 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * The pairs the fetching made for AlphaBridge Pro, which the list of the
+	 * page leaves out where no writer of theirs is here: by kind the subtypes
+	 * it keeps, none for a kind left out whole. A category and a tag stay, as
+	 * the sentence of the pairs counts them (AB_MCP_Sync_Pickup::PAIRS_TERMS).
+	 *
+	 * @return array<string,string[]>
+	 */
+	private static function pairs_without() {
+		$writers = AB_MCP_Sync_Writers::all();
+		$out     = array_fill_keys( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), array() );
+		$out    += array(
+			'post' => array_keys( $writers['post'] ?? array() ),
+			'term' => array_merge( AB_MCP_Sync_Pickup::PAIRS_TERMS, array_keys( $writers['term'] ?? array() ) ),
+		);
+		foreach ( $out as $kind => $keeps ) {
+			if ( isset( $writers[ $kind ] ) && ( array() === $keeps || isset( $writers[ $kind ][ AB_MCP_Sync_Writers::WHOLE ] ) ) ) {
+				unset( $out[ $kind ] );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The key of an entry among the names of unpaired(): key_of(), a unit of
+	 * the code subtype|ref, as the list of an entrance keys it
+	 * (AB_MCP_Put_Live::SEAM); its number where the copy gives it no ref.
+	 *
+	 * @param array $entry The entry.
+	 * @return string
+	 */
+	private static function name_key( array $entry ) {
+		if ( 'environment' === ( $entry['kind'] ?? null ) ) {
+			return (string) ( $entry['subtype'] ?? '' ) . '|' . (string) ( $entry['ref'] ?? '' );
+		}
+		return isset( $entry['staging']['ref'] ) ? self::key_of( $entry ) : '#' . (int) ( $entry['n'] ?? 0 );
+	}
+
+	/**
+	 * What AB_MCP_Transfer_View::change_word() names an entry by: its kind
+	 * (a unit of the code its subtype), its subtype, its ref on this site ('0'
+	 * for none), on the copy, and what the report calls it (slug, file, the
+	 * theme that runs there).
+	 *
+	 * @param array $entry The entry.
+	 * @return string[]
+	 */
+	private static function named_by( array $entry ) {
+		$unit     = 'environment' === ( $entry['kind'] ?? null );
+		$identity = $unit ? array( 'slug' => $entry['staging']['stylesheet'] ?? '' ) : self::identity_of( $entry );
+		$name     = '';
+		foreach ( array( 'post_name', 'slug', 'file' ) as $field ) {
+			$name = '' === $name && is_string( $identity[ $field ] ?? null ) ? $identity[ $field ] : $name;
+		}
+		return array(
+			'kind'    => (string) ( $unit ? $entry['subtype'] ?? '' : $entry['kind'] ?? '' ),
+			'subtype' => $unit ? '' : (string) ( $entry['subtype'] ?? '' ),
+			'live'    => (string) ( $entry['live']['ref'] ?? '0' ),
+			'ref'     => (string) ( $unit ? $entry['ref'] ?? '' : $entry['staging']['ref'] ?? '' ),
+			'name'    => $name,
+		);
+	}
+
+	/**
 	 * Whether the click of «Put this state live» can take a piece over from
 	 * this report: the report lets it go, or it is a conflict of its pair that
 	 * waits for the choice alone (AB_MCP_Sync_Push::decidable()), which the
@@ -1308,12 +1385,21 @@ final class AB_MCP_Transfer {
 	 * pair). Locked and an unclear pair count only where their result shows
 	 * a change of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
-	 * after Codex on 107682e2). Reads only.
+	 * after Codex on 107682e2). 0 as well for what changes without a person
+	 * (the first lines below; the steering, 23.12.2026). Reads only.
 	 *
 	 * @param array $entry An entry of the report, no piece.
 	 * @return int
 	 */
 	private static function stayed( array $entry ) {
+		// What changes without a person is no change of the copy: a value of its
+		// server, a table (a plugin writes its own as it runs), an option that
+		// is no setting of WordPress with a field of its own.
+		$unit = (string) ( $entry['subtype'] ?? '' );
+		if ( in_array( $unit, array( 'host', 'table' ), true )
+			|| ( 'option' === ( $entry['kind'] ?? null ) && ! in_array( (string) ( $entry['staging']['ref'] ?? '' ), array_merge( AB_MCP_Sync_Option_Schema::EVERYDAY, AB_MCP_Sync_Option_Schema::FIELDS ), true ) ) ) {
+			return 0;
+		}
 		$action = (string) ( $entry['action'] ?? '' );
 		$result = $entry['result'] ?? null;
 		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === $result ) ) {
@@ -2303,6 +2389,8 @@ final class AB_MCP_Transfer {
 	public static function report_view( array $report ) {
 		$index   = is_array( $report['index'] ) ? $report['index'] : null;
 		$actions = null !== $index && isset( $index['counts']['actions'] ) && is_array( $index['counts']['actions'] ) ? $index['counts']['actions'] : array();
+		// Only what a step here writes can be taken over (takes of the index; a report made before it has none).
+		$actions = array_merge( $actions, null !== $index && is_array( $index['takes'] ?? null ) ? $index['takes'] : array() );
 		$take    = 0;
 		foreach ( self::TAKEABLE as $action ) {
 			$take += (int) ( $actions[ $action ] ?? 0 );

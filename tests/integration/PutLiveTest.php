@@ -396,6 +396,11 @@ final class PutLiveTest extends TestCase {
 	 */
 	private const UNCLEAR = 3;
 
+	/** Sentence 17 where $n wait of the click: with the unclear pairs of every case, and what its question said stays on the copy. */
+	private static function waits( int $n = 0 ): string {
+		return ( $n + self::UNCLEAR + (int) self::click_now()['stay'] ) . ' changes did not go live.';
+	}
+
 	protected function tearDown(): void {
 		AB_MCP_Put_Live::admit( null );
 		PutLiveTestEntrance::reset();
@@ -747,7 +752,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
 		$text = self::card();
 		self::assertMatchesRegularExpression( '/Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(72 changes\)/', $text );
-		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Of the click nothing waits, only the unclear pairs of every case (B7).' );
+		self::assertStringContainsString( self::waits(), $text, 'Of the click nothing waits, only the unclear pairs of every case (B7).' );
 	}
 
 	/**
@@ -783,7 +788,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
 		$text = self::card();
 		self::assertStringContainsString( '(3 changes)', $text );
-		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Of the click nothing waits, only the unclear pairs of every case (B7).' );
+		self::assertStringContainsString( self::waits(), $text, 'Of the click nothing waits, only the unclear pairs of every case (B7).' );
 	}
 
 	/**
@@ -851,7 +856,7 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
 		self::assertStringContainsString( ucfirst( $later ), $text );
 		self::assertStringContainsString( 'Nur-kopie', $text );
-		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Sentence 17 counts neither of the two, only the unclear pairs of every case (B7).' );
+		self::assertStringContainsString( self::waits(), $text, 'Sentence 17 counts neither of the two, only the unclear pairs of every case (B7).' );
 	}
 
 	/* ----------------------------------------- R4 to R6: one Undo (D, H1) */
@@ -1328,7 +1333,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
 		self::assertGreaterThanOrEqual( 2, count( $click['rounds'] ) );
 		self::assertSame( 'Bild', get_post( $live[0]->ID )->post_title, 'Not written twice.' );
-		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live. Why, and what to do, is under More settings → Takeover.', self::card(), 'The image and the unclear pairs of every case (B7).' );
+		self::assertStringContainsString( self::waits( 1 ) . ' Why, and what to do, is under More settings → Takeover.', self::card(), 'The image and the unclear pairs of every case (B7).' );
 		$runs = self::click_runs( (string) $click['id'] );
 		self::assertCount( 3, $runs );
 
@@ -1542,7 +1547,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'] );
 		self::assertSame( array( 'neu' ), self::published() );
-		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live. Why, and what to do, is under More settings → Takeover.', self::card(), 'The unclear pair and those of every case.' );
+		self::assertStringContainsString( self::waits( 1 ) . ' Why, and what to do, is under More settings → Takeover.', self::card(), 'The unclear pair and those of every case.' );
 	}
 
 	/**
@@ -2960,7 +2965,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Von Hand.', get_post( $here['zweite'] )->post_content, 'Its live version stays.' );
 		self::assertSame( 'Kopie: erste.', get_post( $here['erste'] )->post_content );
 		self::assertStringContainsString( 'Not replaced: Zweite. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', self::card() );
-		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', self::card(), 'Not counted in sentence 17 as well.' );
+		self::assertStringContainsString( self::waits(), self::card(), 'Not counted in sentence 17 as well.' );
 
 		$click = self::asked();
 		self::assertSame( array( 'n' => 1, 'm' => 1 ), $click['count'] );
@@ -3343,7 +3348,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
 		self::assertSame( array( 'option|blogdescription', 'post|' . (int) $b['neu2'] ), array_keys( $click['pro']['list'] ) );
-		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. 5 changes will not go live. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
+		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. ' . ( 5 + self::UNCLEAR ) . ' changes will not go live. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
 		self::assertStringNotContainsString( 'With Pro,', self::card() );
 		self::assertSame( array(), PutLiveTestEntrance::$steps, 'No part before «Yes».' );
 
@@ -3373,7 +3378,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
 		$text = self::card();
 		self::assertMatchesRegularExpression( '/Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo/', $text );
-		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', $text, 'The setting the entrance listed and did not write waits.' );
+		self::assertStringContainsString( self::waits( 1 ), $text, 'The setting the entrance listed and did not write waits.' );
 
 		// «Undo»: the youngest first (the chain), then the run of the entrance,
 		// whose way back a request left begun and outside the Undo.
@@ -3416,6 +3421,7 @@ final class PutLiveTest extends TestCase {
 					'groups' => array( 'settings' => 1 ),
 					'new'    => array(),
 					'gone'   => array(),
+					'both'   => 1,
 					'stay'   => 0,
 				)
 			)
@@ -3427,8 +3433,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		self::assertSame( 0, $click['count']['n'] );
 		$text = self::card();
-		self::assertStringContainsString( 'Put this state live? Also going live: 1 setting. Undo puts', $text, 'No sentence 6 without a piece.' );
-		self::assertStringNotContainsString( 'will not go live', $text );
+		self::assertStringContainsString( 'Put this state live? Also going live: 1 setting. 1 of them was also changed on the live site. The version from the copy replaces it there. ' . self::UNCLEAR . ' changes will not go live. See why under More settings → Takeover. Undo puts', $text, 'No sentence 6 without a piece.' );
 		$report = (string) self::entrance_now()['report']['report_id'];
 
 		self::put_live( (string) $click['print'] );
@@ -3438,7 +3443,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array(), AB_MCP_Transfer_All::put_chains( (string) $click['id'] ), 'The chain is left out.' );
 		self::assertSame( $report, (string) self::entrance_now()['report']['report_id'], 'Nothing written, nothing fetched anew.' );
 		self::assertSame( 1, (int) $click['pro']['round'] );
-		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+		self::assertStringContainsString( self::waits( 1 ), self::card() );
 	}
 
 	/**
@@ -3607,12 +3612,12 @@ final class PutLiveTest extends TestCase {
 			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
 			$text = self::text( $html );
 			self::assertStringContainsString( sprintf( 'With Pro, %d more change%s (design, plugins, settings) go%s live with this button. Get Pro', $click['more'], 1 === $click['more'] ? '' : 's', 1 === $click['more'] ? 'es' : '' ), $text );
-			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] ), $text );
-			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes will not go live', $html );
+			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] + $click['wait'] ), $text );
+			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . ( $click['stay'] + $click['wait'] ) . ' changes will not go live', $html );
 			\AB_MCP_IT_Edition::pro();
 			$text = self::card();
 			self::assertStringNotContainsString( 'With Pro,', $text );
-			self::assertStringContainsString( $click['stay'] . ' changes will not go live.', $text );
+			self::assertStringContainsString( ( $click['stay'] + $click['wait'] ) . ' changes will not go live.', $text );
 			\AB_MCP_IT_Edition::reset();
 			self::put_live( (string) $click['print'] );
 			self::assertSame( 'done', self::click_now()['phase'] );
@@ -3696,7 +3701,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( array( 'blogdescription' ), $click['named'] );
 			$text = self::card();
 			self::assertStringContainsString( 'Not replaced: blogdescription. It was changed on the live site after you confirmed.', $text );
-			self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Sentence 17 does not count it.' );
+			self::assertStringContainsString( self::waits(), $text, 'Sentence 17 does not count it.' );
 		} finally {
 			$writers->setValue( null, $kept );
 			update_option( 'blogdescription', $before );
@@ -3749,7 +3754,7 @@ final class PutLiveTest extends TestCase {
 			self::assertGreaterThan( 1, count( $said ) );
 			self::assertNotContains( true, array_slice( $said, 1 ), 'Another version on the copy: no longer confirmed.' );
 			self::assertSame( array(), $click['named'] );
-			self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+			self::assertStringContainsString( self::waits( 1 ), self::card() );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}
@@ -4263,7 +4268,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
 			self::assertGreaterThan( 1, count( $said ) );
 			self::assertNotContains( true, array_slice( $said, 1 ), 'Gone from the copy: no longer confirmed.' );
-			self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+			self::assertStringContainsString( self::waits( 1 ), self::card() );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}
@@ -4297,7 +4302,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
 			self::assertSame( array(), $click['named'], 'Not named as changed on the live site.' );
 			self::assertStringNotContainsString( 'Not replaced', self::card() );
-			self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+			self::assertStringContainsString( self::waits( 1 ), self::card() );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}
@@ -4651,7 +4656,7 @@ final class PutLiveTest extends TestCase {
 			self::assertEmpty( $click['stop'] );
 			self::assertArrayHasKey( 'plugin|ab-it-inaktiv', $click['pro']['took'] );
 			self::assertSame( ( $on ? 0 : 1 ) + self::UNCLEAR, (int) $click['left'] );
-			self::assertStringContainsString( ( ( $on ? 0 : 1 ) + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+			self::assertStringContainsString( self::waits( $on ? 0 : 1 ), self::card() );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}
@@ -5396,7 +5401,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( array(), array_diff( $keys, array_keys( $click['pro']['took'] ) ) );
 			self::assertSame( $waits + self::UNCLEAR, (int) $click['left'] );
 			self::assertSame( $named, $click['named'] );
-			self::assertStringContainsString( ( $waits + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+			self::assertStringContainsString( self::waits( $waits ), self::card() );
 			self::assertSame( array() !== $named, str_contains( self::card(), 'It was changed on the live site after you confirmed.' ) );
 		} finally {
 			\AB_MCP_IT_Code::clear();
@@ -6785,7 +6790,7 @@ final class PutLiveTest extends TestCase {
 		return $out;
 	}
 
-	/** The pairs of the widget areas and of the menus (by slug) of both sites, as wp_site_pairs makes them where they are equal. */
+	/** The pairs of the widget areas and of the menus (by slug) of both sites, as wp_site_pairs makes them where they are equal, beside those the fetching made. */
 	private static function areas_and_menus_paired(): void {
 		$active = \AB_MCP_Sync_Anchor::active();
 		$source = \AB_MCP_Sync_Inventory::source( array( home_url(), (string) \AB_MCP_Sync_Anchor::partner() ) );
@@ -6803,7 +6808,8 @@ final class PutLiveTest extends TestCase {
 			$menu = 'menu' === $line['kind'] ? wp_get_nav_menu_object( (string) $line['identity']['slug'] ) : null;
 			$ref  = 'menu' === $line['kind'] ? ( $menu ? (string) $menu->term_id : '' ) : (string) $line['ref'];
 			$here = '' === $ref ? null : \AB_MCP_Sync_Db_Kinds::for_pair( $line['kind'] )->canonical( array( 'ref' => $ref, 'source' => $source ) );
-			if ( ! is_array( $here ) ) {
+			if ( ! is_array( $here ) || is_array( \AB_MCP_Sync_Pairs::find_live( (string) $active['source_id'], $line['kind'], $ref ) ) ) {
+				// Not here, or the fetching paired it, as it was the same.
 				continue;
 			}
 			$pair = \AB_MCP_Sync_Pairs::create(

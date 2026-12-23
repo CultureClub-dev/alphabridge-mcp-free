@@ -3634,6 +3634,27 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * What the person does beside «Make a staging copy» where this site has
+	 * no protected store: a folder beside WordPress, where one there would
+	 * lie outside the web; where it would lie in the web too, the rule of the
+	 * hosting for it. Every other reason keeps its own sentence
+	 * (AB_MCP_Protected_Store::message()).
+	 *
+	 * @param array $store AB_MCP_Protected_Store::proof(), not available.
+	 * @return string Plain text.
+	 */
+	private static function store_way( array $store ) {
+		$beside = 'none' === ( $store['reason'] ?? null ) ? (string) ( $store['findings']['outside'] ?? '' ) : '';
+		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {
+			return __( 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		if ( 'docroot' === $beside ) {
+			return __( 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		return (string) ( $store['message'] ?? '' );
+	}
+
+	/**
 	 * The place of the button, per state of place_lage() (part K4a): one
 	 * sentence and its way. The button «Make a staging copy» only where it is
 	 * a step of a live site (none, expired; beside a staging site that
@@ -3748,7 +3769,7 @@ class AB_MCP_Admin {
 			// Before the copy is made: without the protected store nothing of
 			// it can be fetched, and this site notes no state for it.
 			$store = class_exists( 'AB_MCP_Protected_Store' ) ? AB_MCP_Protected_Store::proof() : array( 'available' => true );
-			$html .= $store['available'] ? '' : '<p class="ab-note ab-place__store">' . esc_html( (string) $store['message'] ) . '</p>';
+			$html .= $store['available'] ? '' : '<p class="ab-note ab-place__store">' . esc_html( self::store_way( $store ) ) . '</p>';
 			$html .= self::copy_form_html();
 		}
 		if ( 'staging_copy' === $lage['state'] ) {

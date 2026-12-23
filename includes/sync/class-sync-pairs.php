@@ -501,7 +501,7 @@ final class AB_MCP_Sync_Pairs {
 	 * @param string $source_id Source.
 	 * @param int    $after     The last id of the page before (0: from the start).
 	 * @param int    $limit     At most this many (1 to PER_PAGE).
-	 * @param string[] $without Kinds whose pairs the fetching made and no run used yet are left out (nothing here writes them).
+	 * @param array<string,string[]> $without Kinds whose pairs the fetching made and no run used yet are left out (nothing here writes them): all of them, or for post and term those of another subtype on this site than the ones named.
 	 * @return array{pairs:array[],next:int|null}|WP_Error Each pair with snapshot_hash.
 	 */
 	public static function page_source_shown( $source_id, $after = 0, $limit = self::PER_PAGE, array $without = array() ) {
@@ -586,8 +586,15 @@ final class AB_MCP_Sync_Pairs {
 		}
 		global $wpdb;
 		$limit = max( 1, min( self::PER_PAGE, (int) $limit ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- one %s for each kind.
-		$but = array() === $without ? '' : $wpdb->prepare( " AND NOT ( base_origin = 'clone' AND last_run IS NULL AND kind IN ( " . implode( ', ', array_fill( 0, count( $without ), '%s' ) ) . ' ) )', $without );
+		$but   = '';
+		$other = array(
+			'post' => "EXISTS ( SELECT 1 FROM {$wpdb->posts} o WHERE o.ID = CAST( live_ref AS UNSIGNED ) AND o.post_type NOT IN ",
+			'term' => "EXISTS ( SELECT 1 FROM {$wpdb->term_taxonomy} o WHERE o.term_id = CAST( live_ref AS UNSIGNED ) AND o.taxonomy NOT IN ",
+		);
+		foreach ( $without as $kind => $keeps ) {
+			$of   = array() === $keeps || ! isset( $other[ $kind ] ) ? '' : ' AND ' . $other[ $kind ] . '( ' . implode( ', ', array_fill( 0, count( $keeps ), '%s' ) ) . ' ) )';
+			$but .= $wpdb->prepare( " AND NOT ( base_origin = 'clone' AND last_run IS NULL AND kind = %s" . $of . ' )', array_merge( array( $kind ), array_values( $keeps ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders -- one %s for each name.
+		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours; the values are prepared.
 		$sql  = 'SELECT * FROM ' . AB_MCP_Sync_Schema::table( 'pairs' ) . ' WHERE ' . self::exact( 'source_id', $source_id ) . $but . $wpdb->prepare( ' AND id > %d ORDER BY id ASC LIMIT %d', max( 0, (int) $after ), $limit + 1 );
 		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from prepared parts above.

@@ -295,6 +295,27 @@ final class AB_MCP_Sync_Option_Schema {
 	);
 
 	/**
+	 * Of CORE beside EVERYDAY, what has a field on a settings screen of
+	 * WordPress too (some on certain sites only): it never goes live by
+	 * itself, and changed on the copy it counts among what stays there
+	 * (AB_MCP_Transfer::unpaired()). The others, and every option of a
+	 * plugin, change without a person, so no sentence counts them; nor
+	 * default_link_category, whose field shows only with the old link
+	 * manager and whose number 2 can be another term on each site.
+	 */
+	const FIELDS = array(
+		'permalink_structure',
+		'category_base',
+		'tag_base',
+		'uploads_use_yearmonth_folders',
+		'default_email_category',
+		'ping_sites',
+		'use_smilies',
+		'use_balanceTags',
+		'blog_charset',
+	);
+
+	/**
 	 * What the takeover does with one stored option row.
 	 *
 	 * @param string      $name The name exactly as the row has it.
