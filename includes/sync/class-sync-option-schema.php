@@ -228,6 +228,94 @@ final class AB_MCP_Sync_Option_Schema {
 	);
 
 	/**
+	 * Of CORE, what a person sets in everyday work, on the settings screens
+	 * or at a post: only these get a pair by the fetching
+	 * (AB_MCP_Sync_Pickup::takes()), so only these go live with a click. A
+	 * list of what may, never of what may not: a tool that copies a site
+	 * sets others by itself (WP Staging empties permalink_structure on the
+	 * copy; live, every page would then show the front page).
+	 */
+	const EVERYDAY = array(
+		// General.
+		'blogname',
+		'blogdescription',
+		'site_icon',
+		'date_format',
+		'time_format',
+		'start_of_week',
+		'timezone_string',
+		'gmt_offset',
+		// Reading.
+		'show_on_front',
+		'page_on_front',
+		'page_for_posts',
+		'sticky_posts',
+		'posts_per_page',
+		'posts_per_rss',
+		'rss_use_excerpt',
+		// Writing.
+		'default_category',
+		'default_post_format',
+		// Media.
+		'thumbnail_size_w',
+		'thumbnail_size_h',
+		'thumbnail_crop',
+		'medium_size_w',
+		'medium_size_h',
+		'large_size_w',
+		'large_size_h',
+		// Privacy.
+		'wp_page_for_privacy_policy',
+		// Discussion.
+		'default_comment_status',
+		'default_ping_status',
+		'default_pingback_flag',
+		'require_name_email',
+		'comment_registration',
+		'comments_notify',
+		'moderation_notify',
+		'wp_notes_notify',
+		'comment_moderation',
+		'comment_previously_approved',
+		'comment_max_links',
+		'moderation_keys',
+		'disallowed_keys',
+		'close_comments_for_old_posts',
+		'close_comments_days_old',
+		'thread_comments',
+		'thread_comments_depth',
+		'page_comments',
+		'comments_per_page',
+		'default_comments_page',
+		'comment_order',
+		'show_comments_cookies_opt_in',
+		'show_avatars',
+		'avatar_rating',
+		'avatar_default',
+	);
+
+	/**
+	 * Of CORE beside EVERYDAY, what has a field on a settings screen of
+	 * WordPress too (some on certain sites only): it never goes live by
+	 * itself, and changed on the copy it counts among what stays there
+	 * (AB_MCP_Transfer::unpaired()). The others, and every option of a
+	 * plugin, change without a person, so no sentence counts them; nor
+	 * default_link_category, whose field shows only with the old link
+	 * manager and whose number 2 can be another term on each site.
+	 */
+	const FIELDS = array(
+		'permalink_structure',
+		'category_base',
+		'tag_base',
+		'uploads_use_yearmonth_folders',
+		'default_email_category',
+		'ping_sites',
+		'use_smilies',
+		'use_balanceTags',
+		'blog_charset',
+	);
+
+	/**
 	 * What the takeover does with one stored option row.
 	 *
 	 * @param string      $name The name exactly as the row has it.

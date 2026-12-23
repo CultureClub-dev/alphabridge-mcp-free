@@ -56,6 +56,7 @@
         <testsuite name="click">
             <file>PutLiveTest.php</file>
             <file>PutLiveNewPostTest.php</file>
+            <file>PutLiveCopyTest.php</file>
             <file>PutLiveFieldsTest.php</file>
         </testsuite>
         <testsuite name="content">

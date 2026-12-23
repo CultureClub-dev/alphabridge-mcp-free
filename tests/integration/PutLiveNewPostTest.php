@@ -332,7 +332,7 @@ final class PutLiveNewPostTest extends TestCase {
 		$card = self::put( 'card' );
 		self::assertStringNotContainsString( self::LIVE, $card );
 		self::assertStringContainsString( '(0 changes)', $card );
-		self::assertStringContainsString( ' did not go live. Why, and what to do, is under More settings → Takeover.', $card );
+		self::assertStringContainsString( ' still only on the copy: ', $card );
 		self::assertStringContainsString( '1 was not taken over: ' . AB_MCP_Transfer_Held::text(), self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 		self::put( 'undo_all', $print );
 		$card = self::put( 'card' );

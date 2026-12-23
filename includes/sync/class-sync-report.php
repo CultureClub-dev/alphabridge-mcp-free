@@ -625,6 +625,16 @@ final class AB_MCP_Sync_Report {
 			$guarded
 		);
 		unset( $live['lines'] );
+		require_once __DIR__ . '/class-sync-engine.php';
+		$takes = array(
+			'take_over' => 0,
+			'create'    => 0,
+		);
+		foreach ( $report['entries'] as $entry ) {
+			if ( isset( $takes[ $entry['action'] ] ) && null !== AB_MCP_Sync_Writers::of( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) ) ) {
+				++$takes[ $entry['action'] ];
+			}
+		}
 		// The environment after the objects, numbered on (one cursor).
 		$n = count( $report['entries'] );
 		foreach ( $environment['entries'] as $entry ) {
@@ -682,6 +692,10 @@ final class AB_MCP_Sync_Report {
 				'held'       => $staging['held'],
 				'incomplete' => $incomplete,
 			),
+			// Of the actions that take over, how many a step here writes
+			// (AB_MCP_Sync_Writers): without AlphaBridge Pro no menu, no
+			// setting and no pattern. For the page only.
+			'takes'       => $takes,
 			'total'       => count( $report['entries'] ),
 		);
 		$index['report_hash'] = self::report_hash( $head, $index );

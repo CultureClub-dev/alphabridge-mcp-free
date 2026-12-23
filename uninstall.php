@@ -171,6 +171,12 @@ $ab_mcp_options = array(
 	'ab_mcp_sync_copy_lock',
 	'ab_mcp_sync_copy_try',
 	'ab_mcp_sync_copy_mark',
+	// The state of this site a staging copy began from (AB_MCP_Sync_Start):
+	// the noting under way, the copy it holds for, the lock. The state
+	// itself lies in the protected store.
+	'ab_mcp_sync_start_taking',
+	'ab_mcp_sync_start',
+	'ab_mcp_sync_start_lock',
 	// The pickup of the production site (T5): its state, its open order, its lock.
 	'ab_mcp_sync_pickup',
 	'ab_mcp_sync_pairs_apart',

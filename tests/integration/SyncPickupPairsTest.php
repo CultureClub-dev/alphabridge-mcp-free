@@ -340,7 +340,8 @@ final class SyncPickupPairsTest extends TestCase {
 			'another language here since the report'   => array( array( 'now' => array( 'identity' => $language ) ), null ),
 			'more than one language on both sites'     => array( array( 's' => array( 'identity' => $unsure ), 'l' => array( 'identity' => $unsure ), 'now' => array( 'identity' => $unsure ) ), null ),
 			'a line of another canon'                  => array( array( 's' => array( 'canon' => 'canon/0' ) ), null ),
-			'a template'                               => array( array( 'entry' => array( 'subtype' => 'wp_template' ) ), null ),
+			'a template'                               => array( array( 'entry' => array( 'subtype' => 'wp_template' ) ), 'active' ),
+			'a type of a plugin'                       => array( array( 'entry' => array( 'subtype' => 'product' ) ), null ),
 			'with candidates'                          => array( array( 'entry' => array( 'candidates' => array( 'staging' => array(), 'live' => array() ) ) ), null ),
 			'discarded on the page'                    => array( array( 'apart' => true ), null ),
 		);

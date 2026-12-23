@@ -155,7 +155,6 @@ final class PutLivePageTest extends TestCase {
 				'm'      => 2,
 				'taken'  => 3,
 				'done'   => 3,
-				'left'   => 0,
 				'named'  => array(),
 				'ended'  => 0,
 				'moved'  => time() - 5,
@@ -223,13 +222,126 @@ final class PutLivePageTest extends TestCase {
 	/* ------------------------------------------------------- R7: the card */
 
 	/**
+	 * Prüft, a copy without a new page, post or image on which other things
+	 * are changed: the card names what stays there, at most five by kind and
+	 * name and the rest by its number, with the way as a link; never «No new
+	 * pages, posts or media …» beside it. After a click that went live it
+	 * does not say that nothing changed for the visitors. The card holds one
+	 * number for it: that of the answer of the step, else the one under the
+	 * button; the line of the click has none. The question counts what waits
+	 * for a button of its own too.
+	 * Sonst: red at dcfc8c83, «No new pages, posts or media on the copy yet.»;
+	 * red at a30e2c72, «2 changes …» in the answer and «1 change on the copy,
+	 * not live yet.» under the button.
+	 */
+	public function testTheCardSaysWhatStaysOnTheCopy(): void {
+		$one   = static fn( string $kind, string $ref, string $subtype = '', string $name = '' ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => '0', 'ref' => $ref, 'name' => $name );
+		$names = array( $one( 'menu', '3', 'nav_menu', 'haupt' ), $one( 'table', 'shop' ), $one( 'option', 'blogdescription' ), $one( 'custom_css', 'astra' ), $one( 'term', '4', 'category', 'a<b>c' ), $one( 'menu_item', '5' ), $one( 'menu_item', '6' ), $one( 'post', '7', 'wp_block', 'gruss' ) );
+		$rest  = static fn( int $n, array $names ): array => array( 'n' => 0, 'rest' => array( 'n' => $n, 'names' => $names ) );
+		$card  = static fn( array $put, string $said = '' ): string => self::text( AB_MCP_Transfer_View::put_html( self::view( $put ), $said ) );
+		$way   = 'Why, and what to do, is under More settings → Takeover.';
+		$six   = '8 changes are still only on the copy: menu “haupt”, tagline, additional CSS, category “ac”, menu item and 3 more. ' . $way;
+
+		$html = AB_MCP_Transfer_View::put_html( self::view( $rest( 8, $names ) ) );
+		self::assertStringContainsString( 'Nothing changed for your visitors. ' . $six, self::text( $html ) );
+		self::assertStringNotContainsString( 'No new pages', $html );
+		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "Why, and what to do")]' )->item( 0 )->getAttribute( 'href' ) );
+		self::assertStringContainsString( '1 change is still only on the copy: tagline. ' . $way, $card( $rest( 1, array( $names[2] ) ) ) );
+		self::assertStringContainsString( 'Nothing changed for your visitors. 1 change did not go live. ' . $way, $card( $rest( 1, array( $names[1] ) ) ), 'One without a word is counted.' );
+
+		$done = self::click( array( 'phase' => 'done', 'done' => 3, 'ended' => 1766150000 ) );
+		$text = $card( array( 'click' => $done, 'line' => $done + array( 'mine' => true ) ) + $rest( 8, $names ) );
+		self::assertStringContainsString( $six, $text );
+		self::assertStringNotContainsString( 'Nothing changed', $text );
+		$line = array( 'click' => $done, 'line' => $done + array( 'mine' => true ) );
+		self::assertSame( array( 1, 0 ), array( substr_count( $text, $way ), substr_count( $text, 'No new pages' ) ) );
+		$text = $card( $line + $rest( 8, $names ), AB_MCP_Transfer_View::nothing_text( 8, $names ) );
+		self::assertStringStartsWith( 'Nothing changed for your visitors. ' . $six, $text );
+		self::assertSame( 1, substr_count( $text, $way ) );
+		$text = $card( $line + array( 'n' => 1 ), AB_MCP_Transfer_View::nothing_text( 2, $names ) );
+		self::assertStringContainsString( '2 changes are still only on the copy', $text );
+		self::assertStringNotContainsString( 'not live yet', $text, 'One number, that of the answer.' );
+		self::assertStringContainsString( '1 change on the copy, not live yet.', $card( $line + array( 'n' => 1 ), 'Live. Your visitors see it now.' ) );
+		self::assertStringNotContainsString( 'on the copy', $card( $line + array( 'n' => null ) ), 'No number where the report holds no more.' );
+
+		$asks = self::click( array( 'phase' => 'confirm', 'stay' => 5, 'wait' => 1 ) );
+		self::assertStringContainsString( '6 changes will not go live.', $card( array( 'click' => $asks ) ) );
+	}
+
+	/**
+	 * Prüft, what is still only on the copy, its number and its names, out of
+	 * the newest report of the person: what a click could bring, what waits
+	 * and what stays. The click that read that report takes from it what it
+	 * wrote since, and adds what it counted, did not bring and the report does
+	 * not name; a piece it could not bring that waits as an unclear pair now
+	 * counts once. A click over an older report changes nothing. After «Undo»
+	 * there is no number until the next fetching. With an entrance its list
+	 * counts; what it leaves out on purpose (quiet) is in no number and no
+	 * name, also not in the number of the question; one without quiet says
+	 * itself how many stay.
+	 * Sonst: red at a30e2c72, the click kept a number of its own.
+	 */
+	public function testWhatIsStillOnlyOnTheCopyComesFromTheNewestReport(): void {
+		$remains = new ReflectionMethod( \AB_MCP_Put_Live::class, 'remains' );
+		$name    = static fn( string $key ): array => array( 'ref' => $key );
+		$in      = array(
+			'report'   => array( 'done' => true, 'report_id' => 'r2', 'created' => 1000 ),
+			'unpaired' => array(
+				'put' => array(
+					'goal'  => array( 'post|1' => array(), 'post|2' => array() ),
+					'set'   => array( 7 => array( 'key' => 'post|3' ) ),
+					'wait'  => 1,
+					'stay'  => 1,
+					'names' => array_map( $name, array( 'post|1' => '1', 'post|2' => '2', 'post|3' => '3', 'post|4' => '4', 'option|blogname' => 'blogname' ) ),
+				),
+			),
+		);
+		$click = static fn( array $over = array() ): array => $over + array( 'phase' => 'done', 'stop' => false, 'moved' => 900, 'read' => array( 'r2', 1, 0 ), 'took' => array( 'post|9' => true ), 'open' => array(), 'pro' => null );
+		$is    = static function ( array $entries, ?array $over = null ) use ( $remains, $in ): ?array {
+			$out = $remains->invoke( null, null === $over ? $in : array_replace_recursive( $in, $over ), $entries );
+			return null === $out ? null : array( $out['n'], $out['goes'], implode( ' ', array_column( $out['names'], 'ref' ) ) );
+		};
+		self::assertSame( array( 5, 3, '1 2 3 4 blogname' ), $is( array() ) );
+		self::assertNull( $is( array(), array( 'report' => array( 'done' => false ) ) ) );
+		self::assertSame( array( 5, 3, '1 2 3 4 blogname' ), $is( array( $click( array( 'took' => array( 'post|1' => true ) ) ) ) ), 'Written before this report and there again: changed on the copy since.' );
+		self::assertSame( array( 4, 2, '2 3 4 blogname' ), $is( array( $click( array( 'took' => array( 'post|9' => true, 'post|1' => true ) ) ) ) ), 'Written since this report.' );
+		self::assertSame( array( 6, 2, '1 2 3 4 blogname' ), $is( array( $click( array( 'open' => array( 'post|2' => true, 'post|4' => true, 'plugin|a' => true ) ) ) ) ), 'Only what the report does not name comes on top.' );
+		self::assertSame( array( 5, 3, '1 2 3 4 blogname' ), $is( array( $click( array( 'read' => array( 'r1', 0, 0 ), 'took' => array( 'post|1' => true ), 'open' => array( 'plugin|a' => true ) ) ) ) ), 'A click over an older report.' );
+		self::assertNull( $is( array( $click( array( 'phase' => 'undone', 'moved' => 1001 ) ) ) ) );
+		self::assertNull( $is( array( $click( array( 'phase' => 'undone', 'moved' => 1000 ) ) ) ) );
+		self::assertSame( array( 5, 3, '1 2 3 4 blogname' ), $is( array( $click( array( 'phase' => 'undone', 'read' => array( 'r1', 0, 0 ) ) ) ) ), 'Fetched after the Undo.' );
+
+		// With an entrance: the empty global styles post|5 are in the report.
+		$more   = array( 'unpaired' => array( 'put' => array( 'stay' => 2, 'names' => array( 'post|5' => array( 'ref' => '5' ) ) ) ) );
+		$listed = new ReflectionMethod( \AB_MCP_Put_Live::class, 'listed' );
+		self::assertSame( array( 6, 3, '1 2 3 4 blogname 5' ), $is( array(), $more ) );
+		self::assertTrue( AB_MCP_Put_Live::admit( PutLivePageTestEntrance::class ) );
+		try {
+			foreach ( array(
+				array( array( 'option|blogname' => array() ), 5, 4, 0 ),
+				array( array(), 5, 3, 1 ),
+			) as $one ) {
+				PutLivePageTestEntrance::$listed = array( 'list' => $one[0], 'quiet' => array( 'post|5' ), 'stay' => 9 );
+				$out                             = $is( array(), $more );
+				self::assertSame( array( $one[1], $one[2], $one[1] ), array( $out[0], $out[1], count( explode( ' ', $out[2] ) ) ), 'As many names as the number says.' );
+				self::assertStringNotContainsString( '5', $out[2] );
+				self::assertSame( $one[3], $listed->invoke( null, array_replace_recursive( $in, $more ) )['stay'], 'As the question says it.' );
+			}
+			PutLivePageTestEntrance::$listed = array( 'list' => array(), 'stay' => 9 );
+			self::assertSame( 13, $is( array(), $more )[0] );
+		} finally {
+			AB_MCP_Put_Live::admit( null );
+			PutLivePageTestEntrance::$listed = null;
+		}
+	}
+
+	/**
 	 * R7 (E, H3). Prüft the part of the card: the button with sentence 2
 	 * (one and many) or 3; the question with sentences 5 to 7, sentence 7
 	 * only with m > 0, its two buttons in one form whose nonce is bound to
 	 * the print; sentence 19 and no button while another person's click
 	 * goes on; sentence 4 and 9 with the mark while the person's click goes
-	 * on; the line with sentence 10, sentence 17 linked to «More settings»
-	 * → «Takeover», sentence 21 with the titles; sentence 16 with a cause
+	 * on; the line with sentence 10, sentence 21 with the titles; sentence 16 with a cause
 	 * only where it names none of the three buttons, and the advice to click
 	 * «Undo» only where that of the click is offered; nowhere the name of one of
 	 * them.
@@ -311,7 +423,6 @@ final class PutLivePageTest extends TestCase {
 				'phase' => 'done',
 				'done'  => 12,
 				'ended' => 1766150000,
-				'left'  => 2,
 				'named' => array( 'About us', 'Contact' ),
 				'behind' => array( array( 'widget_area', 'Footer <1>' ), array( 'widget_area', 'Blog' ), array( 'menu', 'Main' ) ),
 			)
@@ -319,8 +430,6 @@ final class PutLivePageTest extends TestCase {
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) ) );
 		$text = self::text( $html );
 		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d H:i', 1766150000 ) . ' (12 changes)', $text );
-		self::assertStringContainsString( '2 changes did not go live. Why, and what to do, is under More settings → Takeover.', $text );
-		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "did not go live")]' )->item( 0 )->getAttribute( 'href' ) );
 		self::assertStringContainsString( 'Not replaced: About us and Contact. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
 		// Each widget area and menu that stayed at a theme switch by itself.
 		$stays = array_map( static fn( $p ): string => (string) $p->textContent, iterator_to_array( self::xpath( $html )->query( '//p[contains(., "did not go live with the click")]' ) ) );
@@ -419,6 +528,11 @@ final class PutLivePageTest extends TestCase {
 				)
 			)
 		);
+
+		// What both sites changed, of all that goes live: after the groups of the entrance, else as before.
+		$both = '1 of them was also changed on the live site. The version from the copy replaces it there.';
+		self::assertStringContainsString( 'visible to your visitors. Also going live: 1 design change, 1 plugin. ' . $both . ' Undo puts', self::text( $asks( array( 'm' => 1, 'pro' => $one ) ) ) );
+		self::assertStringContainsString( '2 changes from the copy become visible to your visitors. ' . $both . ' Yes, put live', self::text( $asks( array( 'm' => 1 ) ) ) );
 
 		// Without an entrance: Pz with «Get Pro» where Pro is offered.
 		$html = $asks(
@@ -529,20 +643,24 @@ final class PutLivePageTest extends TestCase {
 	/**
 	 * A after Codex on 107682e2 (Pz and the sentence of what stays). Prüft:
 	 * an entry that is no piece counts as a change of the copy only where
-	 * its result shows one: a locked table of a plugin with the same rows
-	 * and schema on both sites (counted) counts nothing, nor one read on one
-	 * side only or only on the live site, nor an unclear pair; locked and
-	 * differing, or only on the copy, it stays (1); what a takeover writes
-	 * would go with Pro (2).
+	 * its result shows one: a locked unit with nothing changed (counted)
+	 * counts nothing, nor one read on one side only or only on the live
+	 * site, nor an unclear pair; locked and differing, or only on the copy,
+	 * it stays (1), as does what one site deleted and the other changed (the
+	 * live site keeps its own); what a takeover writes would go with Pro (2). What
+	 * changes without a person never counts (the steering, 23.12.2026): a
+	 * table, a value of the server, the other files of the uploads (a page
+	 * builder writes its styles there anew), an option of a plugin or one of
+	 * WordPress without a field on its settings screens.
 	 * Sonst: red at 107682e2, the unchanged table counts as a change that
-	 * stays.
+	 * stays; red at dcfc8c83, a shop's own tables count on every copy.
 	 */
 	public function testOnlyAChangeTheCopyShowsCountsAsStaying(): void {
 		$stayed = new ReflectionMethod( \AB_MCP_Transfer::class, 'stayed' );
 		$entry  = static fn( string $action, ?string $result ): array => array(
 			'kind'    => 'environment',
-			'subtype' => 'table',
-			'ref'     => 'wp_ab_it_tabelle',
+			'subtype' => 'mu_plugin',
+			'ref'     => 'ab-it.php',
 			'action'  => $action,
 			'result'  => $result,
 		);
@@ -556,11 +674,39 @@ final class PutLivePageTest extends TestCase {
 			array( 'locked', 'only_staging', 1 ),
 			array( 'locked', 'changed_on_staging', 1 ),
 			array( 'none', 'equal', 0 ),
+			array( 'keep', 'only_live', 0 ),
+			array( 'keep', 'changed_live', 0 ),
+			array( 'keep', 'deleted_on_staging', 0 ),
+			array( 'keep', 'deleted_against_changed_live', 1 ),
+			array( 'keep', 'deleted_live_changed_staging', 1 ),
 			array( 'create', 'only_staging', 2 ),
 			array( 'choose', 'conflict', 2 ),
 		) as $one ) {
 			self::assertSame( $one[2], $stayed->invoke( null, $entry( $one[0], $one[1] ) ), $one[0] . ' ' . (string) $one[1] );
 		}
+		$option = static fn( string $name ): array => array(
+			'kind'    => 'option',
+			'subtype' => '',
+			'staging' => array( 'ref' => $name ),
+			'action'  => 'take_over',
+			'result'  => 'changed_on_staging',
+		);
+		self::assertSame(
+			array( 0, 0, 0, 0, 0, 0, 2, 2 ),
+			array_map(
+				static fn( array $one ): int => $stayed->invoke( null, $one ),
+				array(
+					array( 'subtype' => 'table' ) + $entry( 'locked', 'differs' ),
+					array( 'subtype' => 'files' ) + $entry( 'locked', 'differs' ),
+					array( 'subtype' => 'host' ) + $entry( 'locked', 'differs' ),
+					$option( 'woocommerce_version' ),
+					$option( 'auto_update_core_major' ),
+					$option( 'default_link_category' ),
+					$option( 'permalink_structure' ),
+					$option( 'blogdescription' ),
+				)
+			)
+		);
 	}
 
 	/**
@@ -752,7 +898,6 @@ final class PutLivePageTest extends TestCase {
 				'phase' => $phase,
 				'done'  => 12,
 				'ended' => 1766150000,
-				'left'  => 2,
 				'named' => array( 'About us' ),
 				'undo'  => self::undo( $undo ),
 			)
@@ -1068,7 +1213,6 @@ final class PutLivePageTest extends TestCase {
 			array(
 				'phase' => 'done',
 				'stop'  => true,
-				'left'  => 4,
 				'named' => array( 'About' ),
 				'ended' => 1766150000,
 				'undo'  => self::undo(),

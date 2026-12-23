@@ -59,6 +59,7 @@ final class StagingPlaceTest extends TestCase {
 
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-grant.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
 		ab_test_reset();
 		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
@@ -102,6 +103,8 @@ final class StagingPlaceTest extends TestCase {
 		$until = 1893456000; // 2030-01-01 00:00 UTC.
 		return array(
 			'L0 none'            => array( self::lage( 'none' ), 'Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address.', 'button|#ab-staging-trust' ),
+			'taking'             => array( self::lage( 'taking' ) + array( 'objects' => 1200 ), 'Do not make the copy yet. AlphaBridge first notes what this site looks like now (1200 items so far), so that your changes on the copy can go live later. This page goes on by itself.', 'go_on' ),
+			'stopped'            => array( self::lage( 'stopped' ) + array( 'objects' => 0 ), 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'go_on' ),
 			'L1 waiting'         => array( self::lage( 'waiting', '', $until ), 'Ready until 2030-01-01 00:00. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address.', '#ab-staging' ),
 			'L3 expired'         => array( self::lage( 'expired' ), 'No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy.', 'button|#ab-staging-trust' ),
 			'unread'             => array( self::lage( 'unread' ), 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', '#ab-staging' ),
@@ -130,12 +133,95 @@ final class StagingPlaceTest extends TestCase {
 			// Since O1 (H3): the one box before the big button, everywhere it stands.
 			self::assertMatchesRegularExpression( '#<input type="checkbox" class="ab-place__consent" name="copy_consent" value="1" required>.*<button class="ab-btn ab-btn--big ab-place__go">Make a staging copy</button>#s', $html );
 			self::assertStringContainsString( 'href="' . ( explode( '|', $way )[1] ?? '#ab-staging' ) . '"', $html, 'Other ways beside it.' );
+		} elseif ( 'go_on' === $way ) {
+			self::assertStringContainsString( '<button class="ab-btn" name="step" value="go_on">Go on</button>', $html );
+			self::assertStringNotContainsString( 'copy_consent', $html );
+			self::assertSame( 'taking' === $lage['state'], str_contains( $html, 'data-ab-auto="start:' ), 'It goes on by itself only where no step was refused.' );
 		} elseif ( '' !== $way ) {
 			self::assertStringContainsString( 'href="' . $way . '"', $html, 'Its way.' );
 			self::assertStringNotContainsString( 'ab_mcp_staging_copy', $html, 'No button where it is not the next step.' );
 		}
 		if ( str_starts_with( $lage['state'], 'copy_' ) || 'same_db' === $lage['state'] || str_starts_with( $lage['state'], 'staging_' ) ) {
 			self::assertStringNotContainsString( 'Make a staging copy', $html, 'A copy never says «Make a staging copy».' );
+		}
+	}
+
+	/** @return array<string,array{0:array,1:string}> What the proof found, the sentence beside the button. */
+	public static function stores(): array {
+		$found = static fn( string $reason, array $findings = array() ): array => array(
+			'available' => false,
+			'reason'    => $reason,
+			'findings'  => $findings,
+			'message'   => 'Its own sentence.',
+		);
+		$folder = 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.';
+		return array(
+			'not writable'         => array( $found( 'none', array( 'outside' => 'not_writable', 'uploads' => 'served' ) ), $folder ),
+			'of another'           => array( $found( 'none', array( 'outside' => 'foreign', 'uploads' => 'served' ) ), $folder ),
+			'inside the web root'  => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'served' ) ), 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.' ),
+			'no document root'     => array( $found( 'no_document_root', array( 'outside' => 'not_writable' ) ), 'Its own sentence.' ),
+			'no id'                => array( $found( 'no_id' ), 'Its own sentence.' ),
+			'moved in the request' => array( $found( 'moved' ), 'Its own sentence.' ),
+		);
+	}
+
+	/**
+	 * Prüft, a live site without a protected store says beside the button
+	 * the one thing the person can do where it helps, and nobody to ask.
+	 * Sonst: the folder is advised where it would lie in the web.
+	 */
+	#[DataProvider( 'stores' )]
+	public function testWithoutAProtectedStoreTheButtonSaysWhatThePersonCanDo( array $store, string $sentence ): void {
+		self::assertSame( $sentence, self::admin( 'store_way', $store ) );
+	}
+
+	/**
+	 * Prüft, the filter of WP Staging: exactly three routes of ours pass its
+	 * login, with their methods and only on a staging site; every other route
+	 * keeps the answer it had, true or false. Where WordPress serves another
+	 * route than the one the filter is asked about, or names none, nothing
+	 * passes.
+	 * Sonst: red at its commit before, none passes; or one more is readable
+	 * without a login; red at be7f8c7b, a route of ours in the address lets
+	 * the one in rest_route through, which WordPress serves.
+	 */
+	public function testOnlyThreeRoutesOfOursPassTheLoginOfWpStagingAndOnlyOnACopy(): void {
+		$ours   = array( '/alphabridge/v1/staging-order GET', '/alphabridge/v1/staging-package GET', '/alphabridge/v1/mcp POST', '/alphabridge/v1/mcp GET' );
+		$others = array( '/alphabridge/v1/staging-order POST', '/alphabridge/v1/staging-package DELETE', '/alphabridge/v1/mcp DELETE', '/alphabridge/v1/staging-order/ GET', '/ALPHABRIDGE/v1/staging-order GET', '/alphabridge/v1/staging-order-of GET', '/alphabridge/v1/staging-key GET', '/alphabridge/v1/staging-pair GET', '/alphabridge/v1/staging-copy POST', '/alphabridge/v1/mcp/abc POST', '/alphabridge/v1/oauth/token POST', '/alphabridge/v1 GET', '/wp/v2/posts GET', '/batch/v1 POST', '/ GET', ' GET' );
+		$passed = static function ( array $asked, bool $was ): array {
+			$out = array();
+			foreach ( $asked as $one ) {
+				list( $route, $_SERVER['REQUEST_METHOD'] ) = explode( ' ', $one );
+				$GLOBALS['wp']                             = (object) array( 'query_vars' => array( 'rest_route' => $route ) );
+				$out[ $one ]                               = \AB_MCP_Sync_Copy::behind_login( $was, $route );
+			}
+			return $out;
+		};
+		$kept   = $GLOBALS['wp'] ?? null;
+		try {
+			self::assertSame( array_fill_keys( $ours, false ), $passed( $ours, false ), 'Not on a site without a role.' );
+			$this->paired();
+			$this->on( 'staging' );
+			self::assertSame( array_fill_keys( $ours, true ), $passed( $ours, false ) );
+			self::assertSame( array_fill_keys( $others, false ), $passed( $others, false ) );
+			self::assertSame( array_fill_keys( $others, true ), $passed( $others, true ), 'What WP Staging lets through stays let through.' );
+			self::assertFalse( \AB_MCP_Sync_Copy::behind_login( false, array( $ours[0] ) ) );
+			$_SERVER['REQUEST_METHOD'] = 'GET';
+			$served                    = static function ( $wp ): bool {
+				$GLOBALS['wp'] = $wp;
+				return \AB_MCP_Sync_Copy::behind_login( false, '/alphabridge/v1/staging-order' );
+			};
+			$serves = static fn( array $vars ): object => (object) array( 'query_vars' => $vars );
+			self::assertSame(
+				array( true, true, false, false, false, false, false ),
+				array_map( $served, array( $serves( array( 'rest_route' => '/alphabridge/v1/staging-order' ) ), $serves( array( 'rest_route' => '/alphabridge/v1/staging-order/' ) ), $serves( array( 'rest_route' => '/wp/v2/users' ) ), $serves( array( 'rest_route' => '/alphabridge/v1/mcp' ) ), $serves( array( 'rest_route' => array( '/alphabridge/v1/staging-order' ) ) ), $serves( array() ), null ) ),
+				'Only the route WordPress serves.'
+			);
+			$this->on( 'live' );
+			self::assertSame( array_fill_keys( $ours, false ), $passed( $ours, false ), 'Never on the live site.' );
+		} finally {
+			unset( $_SERVER['REQUEST_METHOD'] );
+			$GLOBALS['wp'] = $kept;
 		}
 	}
 

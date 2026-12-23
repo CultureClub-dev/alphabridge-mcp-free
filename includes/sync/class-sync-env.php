@@ -2215,8 +2215,9 @@ final class AB_MCP_Sync_Env {
 
 	/**
 	 * The names (without the prefix) of the tables with the prefix of this
-	 * site that are neither of the core ($wpdb->tables()) nor of the takeover
-	 * (AB_MCP_Sync_Schema::TABLES), by strcmp(); null where SHOW TABLES fails.
+	 * site that are neither of the core ($wpdb->tables()) nor of this plugin
+	 * (every one that begins with ab_mcp_: the takeover, the restore points;
+	 * each site keeps its own), by strcmp(); null where SHOW TABLES fails.
 	 *
 	 * @return string[]|null
 	 */
@@ -2233,13 +2234,10 @@ final class AB_MCP_Sync_Env {
 		foreach ( (array) $wpdb->tables( 'all', true ) as $table ) {
 			$known[ (string) $table ] = true;
 		}
-		foreach ( AB_MCP_Sync_Schema::TABLES as $table ) {
-			$known[ $wpdb->prefix . $table ] = true;
-		}
 		$out = array();
 		foreach ( $found as $table ) {
 			$table = (string) $table;
-			if ( isset( $known[ $table ] ) || 0 !== strpos( $table, $wpdb->prefix ) || strlen( $table ) === strlen( $wpdb->prefix ) ) {
+			if ( isset( $known[ $table ] ) || 0 !== strpos( $table, $wpdb->prefix ) || strlen( $table ) === strlen( $wpdb->prefix ) || 0 === strpos( $table, $wpdb->prefix . 'ab_mcp_' ) ) {
 				continue;
 			}
 			$out[] = (string) substr( $table, strlen( $wpdb->prefix ) );

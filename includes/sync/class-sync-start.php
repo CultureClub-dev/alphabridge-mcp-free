@@ -1,0 +1,584 @@
+<?php
+/**
+ * The state of this site a staging copy began from («klick-anfangsstand»):
+ * «Make a staging copy» notes it before it gives the copy its secret
+ * (AB_MCP_Sync_Copy::prepare()), so every copy that reports with that secret
+ * was made after it. The first fetching then knows of each object what it was
+ * when both sites were one: only the copy changed it, only this site did, or
+ * both (AB_MCP_Sync_Pickup, stage pairs). Without it, work done on the copy
+ * before the first fetching has no common base, and nothing of it goes live.
+ *
+ * What it keeps, per object: its kind, subtype, language and ref (number or
+ * key), the hash and the canon of its canonical form; of a type others name
+ * by its name (NAMED) the SHA-256 of its identity, of a widget area the ids
+ * of its widgets. Never a content, a name or a title; of an object whose name
+ * is the name of a credential only the SHA-256 of its ref, as in the
+ * inventory (B9).
+ *
+ * How it is read. With the inventory of this site and the one reader of its
+ * parts (AB_MCP_Sync_Proposal::read_on()), step by step, as a report reads
+ * it: into a group of the area reports (LABEL), up to BUDGET seconds a call;
+ * the row OPTION_TAKING holds where it stands, so the next call goes on.
+ * Read to its end, the lines go short into a group of the area base of the
+ * protected store, which keeps them past a day (AB_MCP_Protected_Store::KEEP),
+ * and the group of the reading goes.
+ *
+ * For whom it holds. The secret of the click names its group. Only where a
+ * copy reported with that secret, the row OPTION binds it to the source of
+ * that copy (bind()); a copy connected with a pairing code has none, and the
+ * next click takes it from the copy that stands only once the new copy
+ * reported. Used up by the stage pairs of the first fetching (used()).
+ *
+ * Nothing here is refused to the person: where this site has no protected
+ * store, or its reading stops at the same place TRIES times, the copy is
+ * prepared without it (without()) and is then as one made without the button.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class AB_MCP_Sync_Start
+ */
+final class AB_MCP_Sync_Start {
+
+	/** The format of its files, and of those of the reading. */
+	const FORMAT = 'ab-sync-start/1';
+
+	/** The label of both groups. */
+	const LABEL = 'start';
+
+	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal). */
+	const OPTION_TAKING = 'ab_mcp_sync_start_taking';
+
+	/** The state the staging copy of the pair began from: gid, source_id. */
+	const OPTION = 'ab_mcp_sync_start';
+
+	/** One request at a time reads. */
+	const OPTION_LOCK = 'ab_mcp_sync_start_lock';
+
+	/** Seconds of the lock; longer than one request may take. */
+	const LOCK_TTL = 90;
+
+	/** Seconds one request reads before the page says that it goes on. */
+	const BUDGET = 20;
+
+	/** Seconds of one step at most, so its part is kept early. */
+	const STEP = 5;
+
+	/** Calls that begin at the same place at most: the click and three times «Go on». */
+	const TRIES = 4;
+
+	/** The types others name by their name and theme, not by their number: one of another name or theme is another object (the additional CSS has the name of its theme as its ref). */
+	const NAMED = array( 'wp_template', 'wp_template_part', 'wp_global_styles' );
+
+	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
+	public static $clock = null;
+
+	/**
+	 * Note the state of this site, or go on with it, for BUDGET seconds.
+	 *
+	 * @param int    $user_id Who prepares the copy.
+	 * @param string $origin  This site (AB_MCP_Sync_Copy::own()).
+	 * @param bool   $anew    A new click on the button: from the start.
+	 * @return array{gid:string,done:bool}|WP_Error gid: its group once it is whole, else ''.
+	 */
+	public static function take( $user_id, $origin, $anew ) {
+		self::load();
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			// Another tab reads: this one looks again.
+			return array(
+				'gid'  => '',
+				'done' => false,
+			);
+		}
+		try {
+			$row = $anew ? null : self::taking( $user_id, $origin );
+			if ( null === $row ) {
+				self::leave();
+				$gid = AB_MCP_Protected_Store::open( 'reports', array( 'label' => self::LABEL ) );
+				if ( is_wp_error( $gid ) ) {
+					return $gid;
+				}
+				$row = array(
+					'gid'     => $gid,
+					'user_id' => (int) $user_id,
+					'origin'  => bin2hex( $origin ),
+					'at'      => time(),
+					'objects' => 0,
+					'parts'   => 0,
+					'base'    => '',
+					'from'    => -1,
+					'tries'   => 0,
+					'code'    => '',
+				);
+			}
+			if ( '' !== $row['base'] ) {
+				// Whole already; only the secret was not stored yet.
+				return array(
+					'gid'  => $row['base'],
+					'done' => true,
+				);
+			}
+			// By the parts kept, not the objects read: the index of a very large site takes parts of its own first.
+			$row['tries'] = $row['from'] === $row['parts'] ? $row['tries'] + 1 : 1;
+			$row['from']  = $row['parts'];
+			self::note( $row );
+			$stuck = new WP_Error( 'ab_mcp_sync_start_stuck' );
+			if ( $row['tries'] > self::TRIES ) {
+				return $stuck;
+			}
+			$done = self::read( $row );
+			if ( is_wp_error( $done ) ) {
+				$row['code'] = (string) $done->get_error_code();
+				self::note( $row );
+				return $row['from'] === $row['parts'] && self::TRIES === $row['tries'] ? $stuck : $done;
+			}
+			return array(
+				'gid'  => $row['base'],
+				'done' => $done,
+			);
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+	}
+
+	/**
+	 * The parts of the inventory of this site until it is read to its end or
+	 * the time of this request is over; then the short lines (keep()).
+	 *
+	 * @param array $row The row of OPTION_TAKING (changed).
+	 * @return bool|WP_Error Whether it is whole.
+	 */
+	private static function read( array &$row ) {
+		$until = self::now() + self::BUDGET;
+		$again = new WP_Error( 'ab_mcp_sync_start_again' );
+		$files = AB_MCP_Protected_Store::files( 'reports', $row['gid'] );
+		$parts = is_wp_error( $files ) ? $files : AB_MCP_Sync_Proposal::parts( $row['gid'], $files, self::FORMAT, $again );
+		if ( is_wp_error( $parts ) ) {
+			return $parts;
+		}
+		$found = array(
+			'gid'    => $row['gid'],
+			'parts'  => $parts,
+			'alone'  => true,
+			'budget' => self::STEP,
+		);
+		while ( array() === $found['parts'] || null !== end( $found['parts'] )['cursor'] ) {
+			if ( self::now() >= $until ) {
+				return false;
+			}
+			$found = AB_MCP_Sync_Proposal::read_on( $found, self::FORMAT, $again );
+			if ( is_wp_error( $found ) ) {
+				return $found;
+			}
+			$row['objects'] = (int) array_sum( array_column( $found['parts'], 'objects' ) );
+			$row['parts']   = count( $found['parts'] );
+			$row['code']    = '';
+			self::note( $row );
+		}
+		$gid = self::keep( $found, $again );
+		if ( is_wp_error( $gid ) ) {
+			return $gid;
+		}
+		$row['base'] = $gid;
+		self::note( $row );
+		AB_MCP_Protected_Store::remove( 'reports', $row['gid'] );
+		return true;
+	}
+
+	/**
+	 * The lines of the reading, short, in a group of the area base: files of
+	 * lines, then the head that says how many there are; a group without its
+	 * head is none.
+	 *
+	 * @param array    $found The group of the reading, read to its end.
+	 * @param WP_Error $again The refusal where its files are not as one call after the other wrote them.
+	 * @return string|WP_Error The group.
+	 */
+	private static function keep( array $found, WP_Error $again ) {
+		$live = AB_MCP_Sync_Proposal::live( $found, $again );
+		if ( is_wp_error( $live ) ) {
+			return $live;
+		}
+		$files = array( '' );
+		foreach ( $live['lines'] as $line ) {
+			$one = self::short( $line );
+			if ( '' === $one ) {
+				continue;
+			}
+			if ( strlen( end( $files ) ) + strlen( $one ) >= AB_MCP_Sync_Proposal::SLICE ) {
+				$files[] = '';
+			}
+			$files[ count( $files ) - 1 ] .= $one . "\n";
+		}
+		$head = AB_MCP_Sync_Canon::encode(
+			array(
+				'b9'     => array_map( 'strval', array_keys( $live['b9_refs'] ) ),
+				'files'  => count( $files ),
+				'format' => self::FORMAT,
+			)
+		);
+		unset( $live );
+		$gid = AB_MCP_Protected_Store::open( 'base', array( 'label' => self::LABEL ) );
+		if ( is_wp_error( $gid ) ) {
+			return $gid;
+		}
+		foreach ( array_merge( $files, array( $head ) ) as $i => $text ) {
+			$last = count( $files ) === $i;
+			$put  = AB_MCP_Protected_Store::put( 'base', $gid, AB_MCP_Sync_Proposal::name( $last ? 'h' : 'd', $last ? null : $i + 1, hash( 'sha256', $text ) ), $text );
+			if ( is_wp_error( $put ) ) {
+				AB_MCP_Protected_Store::remove( 'base', $gid );
+				return $put;
+			}
+		}
+		return $gid;
+	}
+
+	/**
+	 * One object as the state keeps it: kind, subtype, ref, hash (null where
+	 * its form was not read whole), canon, language, the SHA-256 of its
+	 * identity (NAMED only, else null), the ids of its widgets (a widget
+	 * area, else null); a held one (a credential) by its kind and the
+	 * SHA-256 of its ref, as the inventory reduced it.
+	 *
+	 * @param array $line A line of the inventory (AB_MCP_Sync_Export::line()).
+	 * @return string '' for an auto-draft, which no person made, and for what
+	 *                was in the trash already: restored on the copy it is new
+	 *                there, and only what went from this site since counts as
+	 *                deleted here.
+	 */
+	private static function short( array $line ) {
+		if ( in_array( $line['post_status'] ?? '', array( 'auto-draft', 'trash' ), true ) ) {
+			return '';
+		}
+		if ( isset( $line['held'] ) || ! isset( $line['ref'] ) ) {
+			return AB_MCP_Sync_Canon::encode( array( (string) $line['kind'], null, (string) ( $line['ref_sha256'] ?? '' ) ) );
+		}
+		$is = self::is( $line );
+		return AB_MCP_Sync_Canon::encode(
+			array(
+				$is['kind'],
+				$is['subtype'],
+				AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ),
+				! empty( $line['complete'] ) && is_string( $line['hash'] ?? null ) ? $line['hash'] : null,
+				(string) ( $line['canon'] ?? '' ),
+				$is['language'],
+				$is['name'],
+				is_array( $line['instances'] ?? null ) ? array_values( $line['instances'] ) : null,
+			)
+		);
+	}
+
+	/**
+	 * What an object is, beside its ref: the same on both sites and in the
+	 * state, or it is another object that has the ref now.
+	 *
+	 * @param array $line A line of an inventory.
+	 * @return array{kind:string,subtype:string,language:string,name:string|null}
+	 */
+	public static function is( array $line ) {
+		$identity = is_array( $line['identity'] ?? null ) ? $line['identity'] : array();
+		$subtype  = (string) ( $identity['post_type'] ?? ( $identity['taxonomy'] ?? '' ) );
+		return array(
+			'kind'     => (string) ( $line['kind'] ?? '' ),
+			'subtype'  => $subtype,
+			'language' => (string) ( $identity['language'] ?? '' ),
+			'name'     => in_array( $subtype, self::NAMED, true ) ? hash( 'sha256', AB_MCP_Sync_Canon::encode( $identity ) ) : null,
+		);
+	}
+
+	/**
+	 * Where the noting of this person stands at this address; null for none,
+	 * for one of another person or of another address (a copy carries the row
+	 * along), and for one whose group is past its day.
+	 *
+	 * @param int    $user_id The person.
+	 * @param string $origin  This site.
+	 * @return array{gid:string,user_id:int,origin:string,at:int,objects:int,parts:int,base:string,from:int,tries:int,code:string}|null
+	 */
+	public static function taking( $user_id, $origin ) {
+		$row = self::row( self::OPTION_TAKING );
+		if ( ! isset( $row['gid'], $row['user_id'], $row['origin'], $row['at'], $row['objects'], $row['parts'], $row['base'], $row['from'], $row['tries'], $row['code'] ) ) {
+			return null;
+		}
+		return (int) $user_id === $row['user_id'] && '' !== $origin && bin2hex( $origin ) === $row['origin'] && time() - (int) $row['at'] < AB_MCP_Protected_Store::KEEP['reports'] ? $row : null;
+	}
+
+	/**
+	 * Whether the copy is prepared all the same where its state could not be
+	 * noted: this site has no protected store or the store takes nothing, or
+	 * the reading stopped at the same place TRIES times (the one place that
+	 * decides it). Everything else is a stop: the person goes on with one
+	 * click.
+	 *
+	 * @param WP_Error $why What take() refused with.
+	 * @return bool
+	 */
+	public static function without( WP_Error $why ) {
+		$code = (string) $why->get_error_code();
+		return 'ab_mcp_sync_start_stuck' === $code || 0 === strpos( $code, 'ab_mcp_store_' );
+	}
+
+	/**
+	 * The noting ends: its row goes, and what it read, also what one read
+	 * whose row went without it (AB_MCP_Sync_Copy::withdraw()); a site has
+	 * one noting at a time. The group of the state itself is that of the
+	 * secret now, or nobody's (clean()).
+	 */
+	public static function leave() {
+		$groups = AB_MCP_Protected_Store::groups( 'reports' );
+		foreach ( is_wp_error( $groups ) ? array() : $groups as $group ) {
+			if ( self::LABEL === $group['label'] ) {
+				AB_MCP_Protected_Store::remove( 'reports', $group['gid'] );
+			}
+		}
+		delete_option( self::OPTION_TAKING );
+	}
+
+	/**
+	 * A copy reported with the secret that names $gid: that state is the one
+	 * it began from. '' where the click noted none: then the one of the copy
+	 * before holds for nobody. One row, and nothing in the protected store:
+	 * the copy waits for its answer, and a store that checks itself first may
+	 * take longer than it waits (it would throw the key away this site just
+	 * confirmed). What nobody names any more goes with the next preparation
+	 * and with used() (clean()).
+	 *
+	 * @param string $gid       The group, or ''.
+	 * @param string $source_id The source of the copy.
+	 */
+	public static function bind( $gid, $source_id ) {
+		if ( '' === $gid ) {
+			delete_option( self::OPTION );
+		} else {
+			update_option(
+				self::OPTION,
+				array(
+					'gid'       => (string) $gid,
+					'source_id' => (string) $source_id,
+				),
+				false
+			);
+		}
+	}
+
+	/**
+	 * Remove the states nobody names any more: every group of the area but
+	 * that of the copy that stands, that of the secret now waiting and that of
+	 * a noting not left yet. Where one of the three does not read, none goes:
+	 * not read is not nobody's.
+	 */
+	public static function clean() {
+		$bound  = self::row( self::OPTION );
+		$taking = self::row( self::OPTION_TAKING );
+		$waits  = AB_MCP_Sync_Copy::waiting_start();
+		if ( null === $bound || null === $taking || null === $waits ) {
+			return;
+		}
+		$kept   = array( $bound['gid'] ?? '', $taking['base'] ?? '', $waits );
+		$groups = AB_MCP_Protected_Store::groups( 'base' );
+		foreach ( is_wp_error( $groups ) ? array() : $groups as $group ) {
+			if ( ! in_array( $group['gid'], $kept, true ) ) {
+				AB_MCP_Protected_Store::remove( 'base', $group['gid'] );
+			}
+		}
+	}
+
+	/**
+	 * The group of the state of the copy with this source: '' where it has
+	 * none. A row that does not read is no answer: whoever asks stops and
+	 * asks again, for without its state a page deleted on this site would
+	 * come back from the copy. Reads the row only.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return string|WP_Error
+	 */
+	public static function group( $source_id ) {
+		$bound = self::row( self::OPTION );
+		if ( null === $bound ) {
+			return new WP_Error( 'ab_mcp_sync_start_unread' );
+		}
+		return is_string( $bound['gid'] ?? null ) && '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? $bound['gid'] : '';
+	}
+
+	/**
+	 * The state the copy with this source began from, by kind NUL ref, in
+	 * the order it was noted (is() with ref, hash and instances; hash null
+	 * where its form was not read whole or is of another version of the
+	 * canonical form). Empty where there is none for it, also where the store
+	 * keeps its group no longer; one that does not read whole is an error, as
+	 * in group().
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return array<string,array{kind:string,subtype:string,language:string,name:string|null,ref:string,hash:string|null,instances:array|null}>|WP_Error
+	 */
+	public static function of( $source_id ) {
+		$gid = self::group( $source_id );
+		if ( is_wp_error( $gid ) || '' === $gid ) {
+			return is_wp_error( $gid ) ? $gid : array();
+		}
+		$files = AB_MCP_Protected_Store::files( 'base', $gid );
+		if ( is_wp_error( $files ) ) {
+			return 'ab_mcp_store_no_group' === $files->get_error_code() ? array() : $files;
+		}
+		$unread = new WP_Error( 'ab_mcp_sync_start_unread' );
+		$parts  = array();
+		$head   = null;
+		foreach ( array_keys( $files ) as $name ) {
+			$parsed = AB_MCP_Sync_Proposal::parse_name( (string) $name );
+			$text   = null === $parsed ? $unread : AB_MCP_Protected_Store::get( 'base', $gid, $parsed['name'], $parsed['sha'] );
+			if ( ! is_string( $text ) ) {
+				return $text;
+			}
+			if ( 'h' === $parsed['prefix'] ) {
+				$head = json_decode( $text, true );
+			} else {
+				$parts[ $parsed['seq'] ] = $text;
+			}
+		}
+		if ( ! is_array( $head ) || self::FORMAT !== ( $head['format'] ?? null ) || count( $parts ) !== ( $head['files'] ?? null ) ) {
+			return $unread;
+		}
+		ksort( $parts );
+		$out = array();
+		foreach ( $parts as $text ) {
+			foreach ( explode( "\n", $text ) as $one ) {
+				$line = '' === $one ? null : json_decode( $one, true );
+				if ( ! is_array( $line ) || 8 !== count( $line ) ) {
+					continue;
+				}
+				$out[ $line[0] . "\0" . $line[2] ] = array(
+					'kind'      => (string) $line[0],
+					'subtype'   => (string) $line[1],
+					'language'  => (string) $line[5],
+					'name'      => $line[6],
+					'ref'       => (string) $line[2],
+					'hash'      => is_string( $line[3] ) && AB_MCP_Sync_Canon::VERSION === $line[4] ? $line[3] : null,
+					'instances' => $line[7],
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a line of the state is the common base of the object with its
+	 * ref on both sites: the one place that decides it. Its kind gets
+	 * pairs (AB_MCP_Sync_Pickup::takes()) and its form was read whole; the copy has the object, not in
+	 * the trash, and it is still the same one (is()); on this site it is the
+	 * same too, or gone or in the trash since: then its pair says that it
+	 * was deleted here, and nothing brings it back. A template in the trash
+	 * has another slug, so there its name does not count.
+	 *
+	 * @param array      $was  A line of of().
+	 * @param array|null $copy The line of the copy with its kind and ref.
+	 * @param array|null $live That of this site.
+	 * @return bool
+	 */
+	public static function counts( array $was, $copy, $live ) {
+		if ( null === $was['hash'] || ! AB_MCP_Sync_Pickup::takes( $was['kind'], $was['subtype'], $was['ref'] ) ) {
+			return false;
+		}
+		if ( ! is_array( $copy ) || in_array( $copy['post_status'] ?? '', array( 'trash', 'auto-draft' ), true ) ) {
+			return false;
+		}
+		$then = array_intersect_key( $was, array_flip( array( 'kind', 'subtype', 'language', 'name' ) ) );
+		if ( self::is( $copy ) !== $then ) {
+			return false;
+		}
+		if ( ! is_array( $live ) ) {
+			return true;
+		}
+		$now = self::is( $live );
+		if ( 'trash' === ( $live['post_status'] ?? '' ) ) {
+			$now['name']  = null;
+			$then['name'] = null;
+		}
+		return $now === $then;
+	}
+
+	/**
+	 * Whether an object of the state is the same on both sites now: by the
+	 * hash of its form, which names what it refers to by its number, and
+	 * where that is not the hash of the state, by the names as well
+	 * (AB_MCP_Sync_Proposal::mapped_same()). What was there when the copy was
+	 * made has the same number on both sites; what each site made since can
+	 * have the same number and be another object: a new image on each, both
+	 * the featured image of one page. The names alone are not enough either
+	 * (AB_MCP_Sync_Proposal::alike(), the rule for two sites that number
+	 * apart): they would call a front page changed on the copy the same where
+	 * the two pages swapped their addresses. Whatever is not proven the same
+	 * counts as changed on both, and the question names it.
+	 *
+	 * @param array|null $copy Its line of the copy.
+	 * @param array|null $live Its line of this site.
+	 * @param array      $was  Its line of the state, a line of of().
+	 * @return bool
+	 */
+	public static function alike( $copy, $live, array $was ) {
+		return is_string( $copy['hash'] ?? null ) && is_string( $live['hash'] ?? null )
+			&& ! empty( $copy['complete'] ) && ! empty( $live['complete'] )
+			&& hash_equals( $live['hash'], $copy['hash'] )
+			&& ( hash_equals( (string) ( $was['hash'] ?? '' ), $live['hash'] ) || AB_MCP_Sync_Proposal::mapped_same( $copy, $live ) );
+	}
+
+	/**
+	 * The first fetching of the copy with this source paired what it could:
+	 * its state is used up.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 */
+	public static function used( $source_id ) {
+		$gid = self::group( $source_id );
+		if ( is_string( $gid ) && '' !== $gid ) {
+			delete_option( self::OPTION );
+			self::clean();
+		}
+	}
+
+	/**
+	 * Keep where the noting stands.
+	 *
+	 * @param array $row The row of OPTION_TAKING.
+	 */
+	private static function note( array $row ) {
+		update_option( self::OPTION_TAKING, $row, false );
+	}
+
+	/**
+	 * A row of this class, past every cache: empty for none, null where the
+	 * database does not say.
+	 *
+	 * @param string $name Option name.
+	 * @return array|null
+	 */
+	private static function row( $name ) {
+		$row = AB_MCP_Sync_Order::row_read( $name );
+		if ( false === $row ) {
+			return null;
+		}
+		$row = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		return is_array( $row ) ? $row : array();
+	}
+
+	/**
+	 * The classes of the inventory and its reader.
+	 */
+	private static function load() {
+		require_once dirname( __DIR__ ) . '/class-transfer.php';
+		AB_MCP_Transfer::load();
+		require_once __DIR__ . '/class-sync-export.php';
+	}
+
+	/**
+	 * Seconds, from the clock of the budget.
+	 *
+	 * @return float
+	 */
+	private static function now() {
+		return null === self::$clock ? microtime( true ) : (float) call_user_func( self::$clock );
+	}
+}
