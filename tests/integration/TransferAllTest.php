@@ -35,6 +35,8 @@ use AB_MCP_Sync_Schema;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_All;
 use AB_MCP_Transfer_View;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -47,8 +49,10 @@ final class TransferAllTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		\AB_MCP_Sync_Engine::$clock = null;
-		AB_MCP_Sync_Pickup::$clock  = null;
+		\AB_MCP_Sync_Engine::$clock     = null;
+		\AB_MCP_Sync_Resources::$probe  = null;
+		AB_MCP_Sync_Pickup::$clock      = null;
+		remove_all_filters( 'pre_update_option_' . AB_MCP_Transfer_All::OPTION );
 		AB_MCP_Sync_Pickup::cancel();
 		\AB_MCP_Test_Seam::restore_all();
 		$this->media_tear_down();
@@ -1286,5 +1290,273 @@ final class TransferAllTest extends TestCase {
 		self::assertCount( 1, (array) AB_MCP_Sync_Run::reverts_of( $run ) );
 		self::assertNull( get_page_by_path( 'erster', OBJECT, 'post' ) );
 		self::assertStringNotContainsString( 'Take all back stopped', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+	}
+
+	/* ------------------------------- one piece stays, the rest goes on */
+
+	/**
+	 * A fetched report with two new pages on staging, the first of the chain
+	 * with a page template the live site does not have (a rule the check
+	 * before the first write finds) and $content: the choice and the names,
+	 * the locked one first.
+	 *
+	 * @return array{0:array,1:string,2:string}
+	 */
+	private static function a_locked_page_first( string $content = 'Neu.' ): array {
+		$ids = array();
+		foreach ( array( 'neu1', 'neu2' ) as $name ) {
+			$ids[ $name ] = self::on_b( self::args( 'page', $name, 'Neu.' ) );
+		}
+		foreach ( array( array( 'neu1', 'neu2' ), array( 'neu2', 'neu1' ) ) as list( $locked, $plain ) ) {
+			self::b(
+				array(
+					array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $locked ], 'post_content' => $content ) ),
+					array( 'op' => 'update_meta', 'post' => $ids[ $locked ], 'key' => '_wp_page_template', 'value' => 'eigene' ),
+					array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $plain ], 'post_content' => 'Neu.' ) ),
+					array( 'op' => 'update_meta', 'post' => $ids[ $plain ], 'key' => '_wp_page_template', 'value' => 'default' ),
+				)
+			);
+			self::fetch();
+			$all = self::all_now();
+			if ( self::n_of( AB_MCP_Transfer::view()['entrance'], $locked ) === (int) $all['goes'][0]['n'] ) {
+				return array( $all, $locked, $plain );
+			}
+		}
+		self::fail( 'No order with the locked page first.' );
+	}
+
+	/**
+	 * «klick-rest-geht-live», Teil 2. Prüft: a page whose template the live
+	 * site does not have goes before a plain one: its run closes at the check
+	 * before the first write, it waits with the lock as its reason, the plain
+	 * one goes live, and what Take all back shows and takes counts the plain
+	 * one alone, never the run that wrote nothing.
+	 * Sonst: red at c0552d1b, the chain stops at the first page.
+	 */
+	public function testALockedPieceStaysAndTheRestGoesOn(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		list( $all, $locked, $plain ) = self::a_locked_page_first();
+		self::assertSame( 'Taken over: 1 of 2.', self::to_the_end( $all ) );
+		$goes = self::chains()[0]['goes'];
+		self::assertSame( array( 'waits', 'done' ), array_column( $goes, 'is' ) );
+		self::assertSame( 'ab_mcp_sync_locked', $goes[0]['code'] );
+		self::assertSame( 2, self::runs() );
+		self::assertNull( get_page_by_path( $locked, OBJECT, 'page' ) );
+		self::assertInstanceOf( \WP_Post::class, get_page_by_path( $plain, OBJECT, 'page' ) );
+		$back = self::back_now();
+		self::assertSame( array( 'whole' => 1, 'trash' => 1 ), array_filter( self::counts( $back ) ), (string) wp_json_encode( $back ) );
+		self::assertIsString( AB_MCP_Transfer_All::back( (string) $all['print'], (string) $back['print'], true ) );
+		self::assertNull( get_page_by_path( $plain, OBJECT, 'page' ) );
+	}
+
+	/** $do( the number of the run, 0 for none ) once: as the chain keeps the run of its first piece, before that run goes on; where not $begun as it keeps that the piece begins. */
+	private static function at_first_run( bool $begun, callable $do ): void {
+		$done = false;
+		add_filter(
+			'pre_update_option_' . AB_MCP_Transfer_All::OPTION,
+			static function ( $value ) use ( $begun, $do, &$done ) {
+				$run = (int) ( $value[0]['goes'][0]['run'] ?? 0 );
+				if ( ! $done && ( $run > 0 || ( ! $begun && ! empty( $value[0]['goes'][0]['begins'] ) ) ) ) {
+					$done = true;
+					$do( $run );
+				}
+				return $value;
+			}
+		);
+	}
+
+	/** What is no rule of the piece alone, by cause: whether the run of the first page was made. */
+	public static function stops(): array {
+		return array(
+			'closed by hand'                => array( 'abort', true ),
+			'no means in the run'           => array( 'means', true ),
+			'no means before the run'       => array( 'means', false ),
+			'a package after a finding'     => array( 'package', true ),
+			'one of two findings is no lock' => array( 'mixed', true ),
+		);
+	}
+
+	/**
+	 * «klick-rest-geht-live», Teil 2. Prüft, for each cause that is no rule
+	 * of the piece alone, with the page of the missing template first: the
+	 * chain stops at it as before, and the plain page behind it is not live.
+	 * Sonst: the chain goes on past missing means, a package that does not
+	 * read once a finding is kept, a run a person closed, or a finding that
+	 * could not be read beside a lock.
+	 */
+	#[DataProvider( 'stops' )]
+	public function testWhatIsNoRuleOfThePieceStopsTheChain( string $cause, bool $begun ): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		$content = 'Neu.';
+		if ( in_array( $cause, array( 'mixed', 'package' ), true ) ) {
+			$image   = self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 200, 90, 9 ) ) );
+			$content = self::with_image( $image, 'neu.jpg' );
+		}
+		list( $all, , $plain ) = self::a_locked_page_first( $content );
+		$file                  = self::uploads_root( 'a' ) . '/2026/10/neu.jpg';
+		$means                 = array( 'free' => 1 ) + \AB_MCP_Sync_Resources::measure();
+		$do                    = static function ( int $run ) use ( $cause, $file, $means ): void {
+			if ( 'abort' === $cause ) {
+				self::assertNotInstanceOf( \WP_Error::class, AB_MCP_Transfer::abort( $run ) );
+			} elseif ( 'means' === $cause ) {
+				\AB_MCP_Sync_Resources::$probe = static fn(): array => $means;
+			} else {
+				wp_mkdir_p( dirname( $file ) );
+				file_put_contents( $file, 'Eine andere Datei.' );
+				chmod( $file, 'mixed' === $cause ? 0 : 0644 );
+			}
+		};
+		if ( 'package' === $cause ) {
+			// One object a call; once the first finding is kept, the package is no more the one of the run.
+			$at                         = 1000.0;
+			\AB_MCP_Sync_Engine::$clock = static function () use ( &$at ): float {
+				$at += 1000;
+				return $at;
+			};
+			$gone = static function ( $sql ) use ( &$gone ) {
+				global $wpdb;
+				if ( 0 === strpos( (string) $sql, 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '`' ) && false !== strpos( (string) $sql, 'cursor' ) ) {
+					remove_filter( 'query', $gone );
+					$wpdb->query( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET report_hash = REPEAT( "0", 64 )' ); // phpcs:ignore WordPress.DB
+				}
+				return $sql;
+			};
+			add_filter( 'query', $gone );
+		}
+		self::at_first_run( $begun, $do );
+		$said = array();
+		for ( $i = 0; $i < 6; $i++ ) {
+			$one    = self::click( $all );
+			$said[] = is_wp_error( $one ) ? $one->get_error_code() . ': ' . $one->get_error_message() : $one;
+		}
+		$chain = self::chains()[0];
+		self::assertSame( array( $begun ? 1 : 0, null ), array( self::runs(), get_page_by_path( $plain, OBJECT, 'page' ) ), implode( "\n", $said ) );
+		self::assertSame( array( $begun ? 'closed' : '', '' ), array_slice( array_column( $chain['goes'], 'is' ), 0, 2 ), (string) wp_json_encode( $chain ) );
+		if ( ! $begun ) {
+			self::assertNotSame( '', $chain['held'] );
+			return;
+		}
+		self::assertSame( 'closed_aborted', self::last_run()['state'] );
+		if ( in_array( $cause, array( 'mixed', 'package' ), true ) ) {
+			$check = array_values( array_filter( AB_MCP_Sync_Run::steps( (int) self::last_run()['run_id'] ), static fn( array $step ): bool => 'check' === $step['op'] ) )[0]['result'];
+			self::assertSame( 'mixed' === $cause ? array( null, 'post:page_template' ) : array( 'attachment:replace_file' ), array_map( static fn( array $one ) => $one['lock'] ?? null, $check['findings'] ), (string) wp_json_encode( $check ) );
+		}
+	}
+
+	/**
+	 * «klick-rest-geht-live», Teil 2, c. Prüft, with two pages changed only
+	 * on staging: the first does not read on the live site when its takeover
+	 * begins, which the plan says as «gone»; the chain stops there.
+	 * Sonst: a failed reading counts as a page that is gone, and the chain
+	 * goes on.
+	 */
+	public function testAPageThatDoesNotReadBeforeItsRunStopsTheChain(): void {
+		global $wpdb;
+		list( $here ) = self::fetched_twice( array( 'eins', 'zwei' ) );
+		$all          = self::all_now();
+		$first        = self::n_of( AB_MCP_Transfer::view()['entrance'], 'eins' ) === (int) $all['goes'][0]['n'] ? 'eins' : 'zwei';
+		$quiet        = $wpdb->suppress_errors( true );
+		$armed        = false;
+		$hit          = 0;
+		$arm          = static function ( $value ) use ( &$armed ) {
+			$armed = true;
+			return $value;
+		};
+		$break        = static function ( $sql ) use ( &$armed, &$hit, $here, $first, $wpdb ) {
+			$one = $armed && 1 === preg_match( '/^SELECT .* FROM `?' . $wpdb->posts . '`? .*\b' . $here[ $first ] . '\b/s', (string) $sql );
+			$hit += $one ? 1 : 0;
+			return $one ? 'SELECT ab_it_unread' : $sql;
+		};
+		add_filter( 'pre_update_option_' . AB_MCP_Transfer_All::OPTION, $arm );
+		add_filter( 'query', $break );
+		try {
+			$said = self::click( $all );
+		} finally {
+			remove_filter( 'query', $break );
+			remove_filter( 'pre_update_option_' . AB_MCP_Transfer_All::OPTION, $arm );
+			$wpdb->suppress_errors( $quiet );
+			wp_cache_flush();
+		}
+		self::assertGreaterThan( 0, $hit );
+		$chain = self::chains()[0];
+		self::assertSame( array( '', '' ), array_column( $chain['goes'], 'is' ), (string) wp_json_encode( array( $said, $chain ) ) );
+		self::assertNotSame( '', $chain['held'] );
+		self::assertSame( 0, self::runs() );
+	}
+
+	/** The block of an image of B in its contents. */
+	private static function with_image( int $id, string $file ): string {
+		return '<!-- wp:image {"id":' . $id . '} --><figure class="wp-block-image"><img src="' . \AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/' . $file . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
+	}
+
+	/**
+	 * «klick-rest-geht-live», Teil 4, a. Prüft, with an image on both sites
+	 * cropped on staging (a new file name) whose new file the live site holds
+	 * as another one: the image stays, and so do the page that names it in
+	 * its contents, without a run; the page that has it as its featured image
+	 * and the plain one go live. No address of the live site names a file
+	 * that is not there. The same where the page is a conflict, which stands
+	 * before the image in the report.
+	 * Sonst: the page goes live with an empty place for its image.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAPageWhoseImageStaysIsNotTakenOver( bool $conflict ): void {
+		self::pair();
+		$jpeg  = self::jpeg( 400, 300, array( 40, 120, 200 ) );
+		$image = self::upload_a( 'fest.jpg', 'image/jpeg', $jpeg, array( 'post_title' => 'Fest' ), 'Ein Fest' );
+		$there = self::upload_b( 'fest.jpg', 'image/jpeg', $jpeg, array( 'post_title' => 'Fest' ), 'Ein Fest' );
+		$here  = array();
+		$steps = array();
+		foreach ( array( 'im-text', 'als-titelbild', 'schlicht' ) as $name ) {
+			$here[ $name ] = wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.' ) ), true );
+			$steps[]       = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Gleich.' ), 'as' => $name );
+		}
+		$b = self::b( $steps );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		if ( $conflict ) {
+			wp_update_post( wp_slash( array( 'ID' => $here['im-text'], 'post_content' => 'Hier anders.' ) ) );
+		}
+		$before = get_post( $here['im-text'] )->post_content;
+		$later  = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
+		self::b(
+			array(
+				array( 'op' => 'edit_image', 'post' => $there, 'suffix' => '1700000000', 'image' => array( 'w' => 200, 'h' => 300, 'rgb' => array( 30, 30, 120 ) ) ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['im-text'], 'post_content' => self::with_image( $there, 'fest-e1700000000.jpg' ) ) ),
+				array( 'op' => 'raw_post', 'post' => (int) $b['im-text'], 'set' => array( 'post_modified_gmt' => $later, 'post_modified' => $later ) ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['als-titelbild'], 'post_content' => 'Mit Titelbild.' ) ),
+				array( 'op' => 'update_meta', 'post' => (int) $b['als-titelbild'], 'key' => '_thumbnail_id', 'value' => (string) $there ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['schlicht'], 'post_content' => 'Schlicht neu.' ) ),
+			)
+		);
+		self::fetch();
+		$all = self::all_now();
+		self::assertCount( 4, $all['goes'] );
+		$other = self::uploads_root( 'a' ) . '/2026/10/fest-e1700000000.jpg';
+		file_put_contents( $other, self::jpeg( 90, 90, array( 1, 2, 3 ) ) );
+		self::assertSame( 'Taken over: 2 of 4.', self::to_the_end( $all ), (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		$goes = array_column( self::chains()[0]['goes'], null, 'n' );
+		$in   = AB_MCP_Transfer::view()['entrance'];
+		$page = $goes[ self::n_of( $in, 'im-text' ) ];
+		self::assertSame( array( 'waits', 0 ), array( $page['is'], (int) $page['run'] ) );
+		self::assertSame( array( $before, 'Mit Titelbild.', 'Schlicht neu.' ), array_map( static fn( int $id ): string => get_post( $id )->post_content, array_values( $here ) ) );
+		self::assertSame( 'fest.jpg', basename( (string) get_attached_file( $image ) ) );
+		self::assertSame( 3, self::runs() );
+
+		// The other file gone: after a fetching the image goes first, then the
+		// conflict; the page changed only on staging with the next fetching, as
+		// its plan names the image as it was before.
+		unlink( $other );
+		self::fetch();
+		self::assertSame( $conflict ? 'Taken over: 2 of 2.' : 'Taken over: 1 of 2.', self::to_the_end( self::all_now() ) );
+		if ( ! $conflict ) {
+			self::fetch();
+			self::assertSame( 'Taken over: 1 of 1.', self::to_the_end( self::all_now() ) );
+		}
+		self::assertSame( 'fest-e1700000000.jpg', basename( (string) get_attached_file( $image ) ) );
+		self::assertStringContainsString( home_url( '/' . self::UPLOADS . '/2026/10/fest-e1700000000.jpg' ), get_post( $here['im-text'] )->post_content );
 	}
 }

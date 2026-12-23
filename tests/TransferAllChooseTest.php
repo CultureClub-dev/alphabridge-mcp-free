@@ -858,4 +858,113 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertStringNotContainsString( 'Take over all 3', $text, $case );
 		}
 	}
+
+	/* ------------------------------------ an image its contents name (needs) */
+
+	/**
+	 * «klick-rest-geht-live», Teil 4, a. Prüft, with an image changed on
+	 * staging, a conflict before it and two pages that name it (needs): the
+	 * image goes first, each of them holds its entry; where the image has no
+	 * button, none of them goes, and they wait under single; where it was
+	 * taken over for this report already, they go without needs.
+	 * Sonst: the conflict goes before its image, or a page without it.
+	 */
+	public function testWhatNamesAnImageGoesAfterItOrNotAtAll(): void {
+		$image = self::piece( 5, array( 'kind' => 'attachment', 'subtype' => '', 'ref' => '55', 'action' => 'take_over' ) );
+		$needs = array(
+			'pieces'   => 2,
+			'same'     => 0,
+			'live'     => 0,
+			'count'    => 1,
+			'rows'     => array( self::row( 1, self::button( 0, 0, true ) ) ),
+			'put'      => array(
+				'rows'  => array( 1 => array( 'pair' => 9, 'key' => 'post|201' ) ),
+				'needs' => array( 'post|201' => array( 5 ), 'post|107' => array( 5 ) ),
+			),
+		);
+		$goes  = static fn( array $first ): array => array_map( static fn( array $one ): array => array( $one['n'], $one['needs'] ?? array() ), self::entrance( array( $first, self::piece( 6 ), self::piece( 7 ) ), array(), array( 'unpaired' => $needs ) )['all']['goes'] );
+		self::assertSame( array( array( 5, array() ), array( 1, array( 5 ) ), array( 6, array() ), array( 7, array( 5 ) ) ), $goes( $image ) );
+		$held = array( 'verdict' => 'locked', 'form' => null ) + $image;
+		self::assertSame( array( array( 6, array() ) ), $goes( $held ) );
+		self::assertSame( array( 'single' => 2, 'locked' => 1 ), array_filter( self::entrance( array( $held, self::piece( 6 ), self::piece( 7 ) ), array(), array( 'unpaired' => $needs ) )['all']['waits'] ) );
+		self::assertSame( array( array( 1, array() ), array( 6, array() ), array( 7, array() ) ), $goes( array( 'form' => null, 'result' => self::taken() ) + $image ) );
+	}
+
+	/**
+	 * The same, from the report. Prüft AB_MCP_Transfer::images_named(),
+	 * image_differs() and needs(): an image in the contents counts, also one
+	 * a pattern that comes along names; the featured image, the parent of an
+	 * image and what an image names do not; an image counts while staging
+	 * changed it or it was not read there, not where it is the same or
+	 * changed alike.
+	 * Sonst: a page stands on the live site with an empty place for an image.
+	 */
+	public function testAPieceNeedsTheImagesOfItsContentsThatDiffer(): void {
+		$call  = static fn( string $name, ...$args ) => ( new \ReflectionMethod( \AB_MCP_Transfer::class, $name ) )->invoke( null, ...$args );
+		$site  = static fn( string $at, int $id, string $kind = 'attachment' ): array => array( 'at' => $at, 'space' => 'post', 'id' => $id, 'kind' => $kind, 'pair' => 1 );
+		$entry = static fn( string $kind, array ...$bound ): array => array( 'kind' => $kind, 'single' => array( 'bound' => $bound ) );
+		$named = $call( 'images_named', $entry( 'post', $site( 'post_content', 5 ), $site( 'meta:_thumbnail_id', 6 ), $site( 'post_content', 7, 'post' ), $site( 'post_parent', 8 ) ) );
+		self::assertSame( array( 'attachment|5' ), $named );
+		self::assertSame( array(), $call( 'images_named', $entry( 'attachment', $site( 'post_content', 5 ) ) ) );
+		$image = static fn( string $staging, string $result = 'x' ): array => array( 'kind' => 'attachment', 'result' => $result, 'sides' => array( 'staging' => $staging ), 'pair' => array( 'id' => 1 ) );
+		self::assertSame( array( true, true, false, false, false ), array_map( static fn( array $one ): bool => $call( 'image_differs', $one ), array( $image( 'changed' ), $image( 'not_compared' ), $image( 'unchanged' ), $image( 'changed', 'changed_alike' ), array( 'pair' => null ) + $image( 'changed' ) ) ) );
+		self::assertSame(
+			array( 'post|1' => array( 40 ), 'post|2' => array( 41 ) ),
+			$call( 'needs', array( 'post|1' => array( 'with' => array() ), 'post|2' => array( 'with' => array( 'post|9' ) ), 'post|3' => array( 'with' => array() ) ), array( 'attachment|5' => 40, 'attachment|6' => 41 ), array( 'post|1' => array( 'attachment|5' ), 'post|9' => array( 'attachment|6' ), 'post|3' => array( 'attachment|7' ) ) )
+		);
+	}
+
+	/* ------------------------ only a rule of the piece leaves it behind */
+
+	/** A run the check before the first write closed over its one object, with its steps. */
+	private static function checked( array $over = array(), array $check = array(), string $write = 'planned' ): array {
+		return array(
+			array_replace( array( 'run_id' => 3, 'state' => 'closed_aborted', 'plan' => array( 'objects' => array( array( 'seq' => 2, 'n' => 4 ) ) ) ), $over ),
+			array(
+				array( 'seq' => 1, 'op' => 'check', 'state' => 'failed', 'result' => array_replace( array( 'whole' => true, 'findings' => array( array( 'seq' => 2, 'lock' => 'post:page_template' ) ) ), $check ) ),
+				array( 'seq' => 2, 'op' => 'write', 'state' => $write, 'result' => null ),
+				array( 'seq' => 3, 'op' => 'verify', 'state' => 'planned', 'result' => null ),
+			),
+		);
+	}
+
+	/**
+	 * «klick-rest-geht-live», Teil 2. Prüft AB_MCP_Transfer_Held::findings():
+	 * the findings where the check went over all, each is a lock of the list
+	 * and no write step began; else null: a check not whole, no finding, one
+	 * without a lock, with a lock not of the list, a write step begun, done
+	 * or skipped, a step that does not read, steps other than those of the
+	 * plan. And that before a run only what concerns the piece counts.
+	 * Sonst: the chain goes on past what is no rule of the piece alone.
+	 */
+	public function testOnlyARuleOfThePieceLeavesItBehind(): void {
+		$rule = array( 'seq' => 2, 'lock' => 'post:page_template' );
+		$of   = static fn( array $of ) => \AB_MCP_Transfer_Held::findings( ...$of );
+		self::assertSame( array( $rule ), $of( self::checked() ) );
+		$unread              = self::checked();
+		$unread[1][2]        += array( 'unread' => array( 'result' ) );
+		$none                = self::checked();
+		$none[1]             = array( $none[1][0] );
+		foreach ( array(
+			'not whole'       => self::checked( array(), array( 'whole' => null ) ),
+			'no finding'      => self::checked( array(), array( 'findings' => array() ) ),
+			'no lock'         => self::checked( array(), array( 'findings' => array( $rule, array( 'seq' => 2, 'code' => 'ab_mcp_sync_rows_unread' ) ) ) ),
+			'another lock'    => self::checked( array(), array( 'findings' => array( array( 'seq' => 2, 'lock' => '*:unreadable_value' ) ) ) ),
+			'begun'           => self::checked( array(), array(), 'begun' ),
+			'done'            => self::checked( array(), array(), 'done' ),
+			'skipped'         => self::checked( array(), array(), 'skipped' ),
+			'unread'          => $unread,
+			'no write step'   => $none,
+			'another plan'    => self::checked( array( 'plan' => array( 'objects' => array( array( 'seq' => 2 ), array( 'seq' => 3 ) ) ) ) ),
+			'a plan unread'   => self::checked( array( 'plan' => null ) ),
+		) as $case => $one ) {
+			self::assertNull( $of( $one ), $case );
+		}
+		$lock = static fn( string $key ): \WP_Error => new \WP_Error( 'ab_mcp_sync_locked', '', array( 'lock' => array( 'key' => $key ) ) );
+		self::assertTrue( \AB_MCP_Transfer_Held::refused( new \WP_Error( 'ab_mcp_sync_push_changed', '' ) ) );
+		self::assertTrue( \AB_MCP_Transfer_Held::refused( $lock( 'post:slug_collision' ) ) );
+		foreach ( array( $lock( 'post:lock_unread' ), new \WP_Error( 'ab_mcp_sync_locked', '' ), new \WP_Error( 'ab_mcp_sync_report_expired', '' ), new \WP_Error( 'ab_mcp_sync_push_packages', '' ), new \WP_Error( 'ab_mcp_sync_decide_idle', '' ), new \WP_Error( 'ab_mcp_sync_run_resources', '' ), new \WP_Error( 'ab_mcp_sync_rows_unread', '' ) ) as $refused ) {
+			self::assertFalse( \AB_MCP_Transfer_Held::refused( $refused ), $refused->get_error_code() );
+		}
+	}
 }

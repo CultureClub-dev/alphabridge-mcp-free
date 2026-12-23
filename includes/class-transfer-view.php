@@ -30,6 +30,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-transfer-held.php';
+
 /**
  * Class AB_MCP_Transfer_View
  */
@@ -2174,7 +2176,7 @@ final class AB_MCP_Transfer_View {
 			return sprintf( _n( 'Decide the image "%s" first (it is in this list), then fetch the state from staging again.', 'Decide the images %s first (they are in this list), then fetch the state from staging again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
 		}
 		if ( array() === $names ) {
-			return __( 'This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand.', 'alphabridge-mcp' );
+			return AB_MCP_Transfer_Held::text();
 		}
 		return $pieces
 			/* translators: %s: the pages, posts or images it needs first, by name, separated by commas. */

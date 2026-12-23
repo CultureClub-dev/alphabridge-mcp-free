@@ -1008,7 +1008,9 @@ final class AB_MCP_Transfer {
 	 * (no page, post or image) the copy changed (stayed()), which the click
 	 * of Free leaves as they are on the live site; more, how many of them
 	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
-	 * them live; not those locked). Reads only.
+	 * them live; not those locked); needs, by the key of a piece of goal or
+	 * set, the entries of the images it must not go before (needs()). Reads
+	 * only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -1030,9 +1032,12 @@ final class AB_MCP_Transfer {
 				'hidden' => 0,
 				'stay'   => 0,
 				'more'   => 0,
+				'needs'  => array(),
 			),
 		);
 		$chosen = 0;
+		$images = array();
+		$names  = array();
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
@@ -1049,6 +1054,13 @@ final class AB_MCP_Transfer {
 				$stays               = is_array( $entry ) && ! $own ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				$out['put']['more'] += 2 === $stays ? 1 : 0;
+				if ( is_array( $entry ) ) {
+					$this_key = (string) ( $entry['kind'] ?? '' ) . '|' . (string) ( $entry['staging']['ref'] ?? '' );
+					if ( self::image_differs( $entry ) ) {
+						$images[ $this_key ] = (int) $entry['n'];
+					}
+					$names[ $this_key ] = self::images_named( $entry );
+				}
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
 				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
@@ -1085,6 +1097,63 @@ final class AB_MCP_Transfer {
 						);
 					}
 				}
+			}
+		}
+		$out['put']['needs'] = self::needs( $out['put']['goal'] + array_column( $out['put']['set'], null, 'key' ), $images, $names );
+		return $out;
+	}
+
+	/**
+	 * The images each piece must not go before (needs of unpaired()): those
+	 * of $images it names in what it holds, or that what it brings along
+	 * names (a pattern).
+	 *
+	 * @param array[]             $parts  put_part() by key.
+	 * @param array<string,int>   $images The entry of each image that differs (image_differs()), by key.
+	 * @param array<string,array> $names  images_named() by key.
+	 * @return array<string,int[]> By the key of the piece; none for one that names none.
+	 */
+	private static function needs( array $parts, array $images, array $names ) {
+		$out = array();
+		foreach ( $parts as $key => $one ) {
+			$named = array();
+			foreach ( array_merge( array( (string) $key ), $one['with'] ) as $part ) {
+				$named += array_flip( $names[ $part ] ?? array() );
+			}
+			$out[ $key ] = array_values( array_intersect_key( $images, $named ) );
+		}
+		return array_filter( $out );
+	}
+
+	/**
+	 * Whether an entry is an image on both sites whose version on staging is
+	 * not the one here, or may not be: changed there, or not read. While it
+	 * is, an address in the contents of a page can name a file that is not
+	 * here (needs of unpaired()).
+	 *
+	 * @param array $entry The entry.
+	 * @return bool
+	 */
+	private static function image_differs( array $entry ) {
+		return 'attachment' === ( $entry['kind'] ?? null )
+			&& isset( $entry['pair']['id'] )
+			&& 'changed_alike' !== ( $entry['result'] ?? null )
+			&& in_array( $entry['sides']['staging'] ?? null, array( 'changed', 'not_compared' ), true );
+	}
+
+	/**
+	 * The images on both sites an entry names in what it holds, by key: not
+	 * its featured image, which WordPress shows by its number as it is here,
+	 * and not the parent of an image; none for an image itself.
+	 *
+	 * @param array $entry The entry.
+	 * @return string[]
+	 */
+	private static function images_named( array $entry ) {
+		$out = array();
+		foreach ( 'attachment' === ( $entry['kind'] ?? null ) ? array() : (array) ( $entry['single']['bound'] ?? array() ) as $site ) {
+			if ( 'attachment' === ( $site['kind'] ?? null ) && ! in_array( $site['at'] ?? '', array( 'meta:_thumbnail_id', 'post_parent' ), true ) ) {
+				$out[] = 'attachment|' . (string) $site['id'];
 			}
 		}
 		return $out;

@@ -492,7 +492,7 @@ final class AB_MCP_Put_Live {
 			return true;
 		}
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			if ( array() !== array_diff( (array) $chain['runs'], (array) $chain['whole'] ) ) {
+			if ( array() !== array_diff( (array) $chain['wrote'], (array) $chain['whole'] ) ) {
 				return true;
 			}
 		}
