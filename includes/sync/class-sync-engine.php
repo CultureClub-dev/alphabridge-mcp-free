@@ -1569,6 +1569,9 @@ final class AB_MCP_Sync_Engine {
 				$made = self::pair_for_new( $run, $item, $live_id, $prepared, 'residual' );
 				if ( is_array( $made ) ) {
 					$pair_id = (int) $made['id'];
+				} else {
+					// Without its pair no comparison knows the object: an error of the database, a chain stops at it.
+					$stops = true;
 				}
 				$rest = self::rest( $item, $live_id );
 			} elseif ( null !== $pair_id && array() !== self::made_in( $w, $journal, $live_id ) ) {
@@ -1592,16 +1595,8 @@ final class AB_MCP_Sync_Engine {
 			if ( null !== $rest ) {
 				$result['rest'] = $rest;
 			}
-			if ( null !== $live_id && self::splits( $journal ) && in_array( AB_MCP_Sync_Rows::post( $live_id )['post_status'] ?? null, array( 'draft', 'pending' ), true ) ) {
-				// The new post or page stays an unpublished draft: nothing of
-				// it is live, so the result names no object here; where the
-				// draft lies says rest. held: only the piece itself is the
-				// cause, so a chain goes on (AB_MCP_Transfer_Held::of()).
-				$result['live_ref'] = null;
-				$result['draft']    = array(
-					'live_ref' => (string) $live_id,
-					'held'     => ! $stops,
-				);
+			if ( null !== $live_id && self::splits( $journal ) ) {
+				$result = self::if_live( $result, $live_id, ! $stops );
 			}
 			$result = self::with_files( $result, $journal, $w );
 			$ended  = self::end_step( $run_id, $seq, array( 'state' => $outcome['state'], 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
@@ -1642,6 +1637,7 @@ final class AB_MCP_Sync_Engine {
 			if ( null !== $rest ) {
 				$result['rest'] = $rest;
 			}
+			$result = self::splits( $journal ) ? self::if_live( $result, $live_id, false ) : $result;
 			$result = self::with_files( $result, $journal, $w );
 			$ended  = self::end_step( $run_id, $seq, array( 'state' => 'unclear', 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
 			return is_wp_error( $ended ) ? $ended : array( 'next' => $message );
@@ -1963,7 +1959,7 @@ final class AB_MCP_Sync_Engine {
 				// With the state read right before it, for the last read and the
 				// comparison of the writer (AB_MCP_Sync_Write; Codex round 3 of
 				// branch 11, A6).
-				$id     = null === $draft ? $w::write_row( $prepared, $live_id, $pre_all ) : AB_MCP_Sync_Rows::heard( static fn() => $w::write_row( $draft, null ), $stops );
+				$id     = null === $draft ? $w::write_row( $prepared, $live_id, $pre_all ) : AB_MCP_Sync_Rows::heard( static fn() => $w::write_draft( $draft ), $stops );
 				$nested = self::nested( $journal, $name );
 				if ( is_wp_error( $id ) ) {
 					$error   = $id;
@@ -4781,9 +4777,36 @@ final class AB_MCP_Sync_Engine {
 	/* ------------------------------------------------------------ helpers */
 
 	/**
+	 * The result of an unclear step that made a new post or page (splits()):
+	 * as given only where its row reads as published or scheduled. Else
+	 * nothing of it is live, so the result names no object here; where it
+	 * lies says rest, and draft its number. held: only the piece itself is
+	 * the cause, so a chain goes on (AB_MCP_Transfer_Held::of()); never
+	 * where the row does not read or is gone.
+	 *
+	 * @param array $result  The result, with live_ref.
+	 * @param int   $live_id The post here.
+	 * @param bool  $held    Whether only the piece itself is the cause.
+	 * @return array
+	 */
+	private static function if_live( array $result, $live_id, $held ) {
+		$row = AB_MCP_Sync_Rows::post( $live_id );
+		if ( is_array( $row ) && in_array( $row['post_status'], array( 'publish', 'future' ), true ) ) {
+			return $result;
+		}
+		$result['live_ref'] = null;
+		$result['draft']    = array(
+			'live_ref' => (string) $live_id,
+			'held'     => $held && is_array( $row ),
+		);
+		return $result;
+	}
+
+	/**
 	 * The pair of a new object the run made; an active one with what its
 	 * step left out in base_extra (left_of(), T2-P3), a residual one (the
-	 * step did not end done) without.
+	 * step did not end done) without. Written once, in its state: a residual
+	 * one never stands as active in between.
 	 *
 	 * @param array  $run      Run.
 	 * @param array  $item     Item.
@@ -4796,12 +4819,13 @@ final class AB_MCP_Sync_Engine {
 		$w    = self::writer( $item['kind'], $item['subtype'] );
 		$hash = null === $w ? null : $w::live_hash( $live_id, self::context( $run )['source'] );
 		$list = 'active' === $state ? self::left_of( $prepared ) : array();
-		$made = AB_MCP_Sync_Pairs::create(
+		return AB_MCP_Sync_Pairs::create(
 			array(
 				'source_id'    => (string) $run['source_id'],
 				'kind'         => (string) $item['kind'],
 				'live_ref'     => (string) $live_id,
 				'staging_ref'  => (string) $item['staging_ref'],
+				'state'        => (string) $state,
 				'canon'        => AB_MCP_Sync_Canon::VERSION,
 				'base_live'    => null === $hash ? str_repeat( '0', 64 ) : $hash,
 				// An attachment made unattached until its parent step (branch 10):
@@ -4813,10 +4837,6 @@ final class AB_MCP_Sync_Engine {
 				'last_run'     => (int) $run['run_id'],
 			) + ( array() === $list ? array() : array( 'base_extra' => $list ) )
 		);
-		if ( is_array( $made ) && 'residual' === $state ) {
-			AB_MCP_Sync_Pairs::set_state( (int) $made['id'], 'residual', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $made['id'] ) ) );
-		}
-		return $made;
 	}
 
 	/**

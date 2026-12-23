@@ -75,8 +75,8 @@ e('b2-exchange', 'order(): menus that take each other\'s positions are locked (B
 # state the engine expects, the call.
 # Item 4 of round 4: what the call needs read before the comparison.
 e('a4-with-row-first', 'write_parts(): what the row call writes besides the row read before the read right before the call (item 4 of round 4)', EN,
-  "\t\t\t\t$named   = $w::with_row( $prepared, $live_id, $backup );\n\t\t\t\t$pre_all = null === $live_id ? null : $w::current( $live_id );\n\t\t\t\tif ( is_wp_error( $pre_all ) ) {\n\t\t\t\t\treturn self::unread( $journal, $i, $pre_all, $live_id, $backup );\n\t\t\t\t}\n",
-  "\t\t\t\t$pre_all = null === $live_id ? null : $w::current( $live_id );\n\t\t\t\tif ( is_wp_error( $pre_all ) ) {\n\t\t\t\t\treturn self::unread( $journal, $i, $pre_all, $live_id, $backup );\n\t\t\t\t}\n\t\t\t\t$named   = $w::with_row( $prepared, $live_id, $pre_all );\n", 'itr', 'testAnOptionFilterAsTheRowCallIsPreparedIsReadBeforeTheCallAndItsChangeIsAnotherHands')
+  "\t\t\t\t$named   = $w::with_row( $prepared, $live_id, $backup );\n\t\t\t\t$pre_all = null === $live_id ? null : $w::current( $live_id );\n\t\t\t\tif ( is_wp_error( $pre_all ) ) {\n\t\t\t\t\t$stops = true;\n\t\t\t\t\treturn self::unread( $journal, $i, $pre_all, $live_id, $backup );\n\t\t\t\t}\n",
+  "\t\t\t\t$pre_all = null === $live_id ? null : $w::current( $live_id );\n\t\t\t\tif ( is_wp_error( $pre_all ) ) {\n\t\t\t\t\t$stops = true;\n\t\t\t\t\treturn self::unread( $journal, $i, $pre_all, $live_id, $backup );\n\t\t\t\t}\n\t\t\t\t$named   = $w::with_row( $prepared, $live_id, $pre_all );\n", 'itr', 'testAnOptionFilterAsTheRowCallIsPreparedIsReadBeforeTheCallAndItsChangeIsAnotherHands')
 e('a4-terms-helper', 'write_part(): the terms of a post through the helper, after the journal is saved (item 4 of round 4)', PW,
   "\t\t\treturn AB_MCP_Sync_Write::forward( self::class, $live_id, $pre, static fn() => true, static fn() => self::write_terms( $live_id, $taxonomy, $terms ) );",
   "\t\t\treturn self::write_terms( $live_id, $taxonomy, $terms );", 'itr', 'testAHookAsTheJournalIsSavedBeforeTheCallOfTheTermsIsSeenAndNothingIsWritten')

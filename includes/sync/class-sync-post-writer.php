@@ -1313,6 +1313,29 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
+	 * Make the draft of such a post (draft_of()): write_row(), its status
+	 * held at draft to the last filter of the row (wp_insert_post_data), so
+	 * that none of this site publishes it before the rest of it is there.
+	 * Only for the row of this one call, known by the data it was given;
+	 * a post a plugin makes meanwhile is its own.
+	 *
+	 * @param array $draft draft_of().
+	 * @return int|WP_Error The id of the post written.
+	 */
+	public static function write_draft( array $draft ) {
+		$given = wp_slash( $draft['postarr'] );
+		$hold  = static function ( $data, $sent = null, $raw = null ) use ( $given ) {
+			return is_array( $data ) && $raw === $given ? array( 'post_status' => 'draft' ) + $data : $data;
+		};
+		add_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX, 3 );
+		try {
+			return static::write_row( $draft, null );
+		} finally {
+			remove_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX );
+		}
+	}
+
+	/**
 	 * Whether a part is written by the row call, with no call of its own: the
 	 * template through page_template (decision 17, B7), where the target has
 	 * one; its removal goes through the meta API.

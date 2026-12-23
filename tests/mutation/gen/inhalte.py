@@ -153,8 +153,8 @@ e('post-journal-differing', 'journal_parts(): the meta parts of a post here are 
 C_A1 = 'testAHookThatChangesAKeyEqualOnBothSidesWithTheRowDeviatesTheObjectAndTheWayBackLeavesIt'
 e('engine-row-besides', 'write_parts(): what the row call changed besides the parts of the journal (a key equal on both sides) deviates the object before the next call (Codex round 1, A1)', EN,
   "\t\t\t\t\tif ( null !== $changed_besides ) {", "\t\t\t\t\tif ( false ) {", 'it', C_A1)
-e('engine-row-besides-all', 'changed_besides(): every part read before and after the row call, planned or not (part_names())', EN,
-  "\t\tforeach ( self::part_names( is_array( $before ) ? $before : array(), $after ) as $name ) {", "\t\tforeach ( array_keys( $journaled ) as $name ) {", 'it', C_A1)
+e('engine-row-besides-all', 'changed_besides(): every part read before and after the row call, planned or not (names_in())', EN,
+  "\t\tforeach ( self::names_in( $journal, is_array( $before ) ? $before : array(), $after ) as $name ) {", "\t\tforeach ( array_keys( $journaled ) as $name ) {", 'it', C_A1)
 C_A2P = 'testTheRightsOfAKeyOfSeveralRowsAreTheOperationsTheWriteMakes'
 e('post-meta-ops-one-row', 'meta_ops(): edit alone only where one row stays one row; a key of several rows is removed and added anew (Codex round 1, A2)', PW,
   "\t\tif ( 1 === count( $to ) && 1 === count( $from ) ) {\n\t\t\treturn array( 'edit' );", "\t\tif ( array() !== $to && array() !== $from ) {\n\t\t\treturn array( 'edit' );", 'unit', C_A2P)

@@ -136,7 +136,9 @@ final class AB_MCP_Transfer_Held {
 	 * @return array{is:string,fatal:bool,unsure:bool} is; fatal, whether a new
 	 *               fatal error is among its findings, whatever is; unsure,
 	 *               whether the check did not run whole (ordinary new lines of
-	 *               the log are read, so they alone say nothing of that).
+	 *               the log are read, so they alone say nothing of that), also
+	 *               where the run left a draft (draft()), as the click goes on
+	 *               over it.
 	 */
 	public static function came_to( array $run, $steps = null ) {
 		$out = array(
@@ -150,7 +152,9 @@ final class AB_MCP_Transfer_Held {
 		$steps = $steps ?? AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$check = null;
 		$whole = is_array( $steps );
+		$draft = false;
 		foreach ( $whole ? $steps : array() as $step ) {
+			$draft = $draft || ( is_array( $step ) && self::draft( $step ) > 0 );
 			$whole = $whole && is_array( $step ) && ! isset( $step['unread'] ) && 'done' === ( $step['state'] ?? null ) && 'revert' !== ( $step['op'] ?? null );
 			$check = 'verify' === ( $step['op'] ?? null ) && is_array( $step['result'] ?? null ) ? $step['result'] : $check;
 		}
@@ -165,19 +169,22 @@ final class AB_MCP_Transfer_Held {
 				$wrong[] = $key;
 			}
 		}
+		$unsure       = array() !== array_diff( $keys, array( 'log_lines' ) );
 		$out['fatal'] = in_array( 'log_fatal', $wrong, true );
 		if ( ! $whole || array() === $found || isset( $check['stage'] ) || (int) ( $check['writes'] ?? 0 ) < 1 || (int) ( $check['written'] ?? 0 ) !== (int) $check['writes'] || array() !== array_diff( $wrong, array( 'log_fatal' ) ) ) {
+			$out['unsure'] = $draft && $unsure;
 			return $out;
 		}
 		$out['is']     = $out['fatal'] ? 'fatal' : 'unchecked';
-		$out['unsure'] = array() !== array_diff( $keys, array( 'log_lines' ) );
+		$out['unsure'] = $unsure;
 		return $out;
 	}
 
 	/**
-	 * The new post or page a write step left as an unpublished draft
-	 * (AB_MCP_Sync_Engine::boundary()), the one place that reads it: it is on
-	 * this site and not live, so no count of what went live has it.
+	 * The new post or page a write step left as an unpublished draft, or
+	 * otherwise not surely live (AB_MCP_Sync_Engine::if_live()), the one
+	 * place that reads it: it is on this site and does not count as live, so
+	 * no count of what went live has it.
 	 *
 	 * @param array $step The step.
 	 * @return int Its number here, 0 for none.

@@ -1009,7 +1009,10 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The pieces of the chain not begun that a closed run wrote along: a
 	 * step of their object that wrote (done, or unclear with its number
-	 * here; AB_MCP_Transfer::result_of()), not only named in its plan.
+	 * here; AB_MCP_Transfer::result_of()), not only named in its plan. What
+	 * came with a post its run left as a draft is there for that draft alone
+	 * (its image): it is not taken again, and it counts as nothing that went
+	 * live (drafted, status()).
 	 *
 	 * @param array $chain The chain.
 	 * @param array $run   The closed run.
@@ -1024,7 +1027,9 @@ final class AB_MCP_Transfer_All {
 		}
 		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$wrote = array();
+		$draft = false;
 		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$draft = $draft || AB_MCP_Transfer_Held::draft( $step ) > 0;
 			$state = $step['state'] ?? null;
 			if ( 'write' === ( $step['op'] ?? null ) && isset( $of[ (int) ( $step['seq'] ?? 0 ) ] ) && ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
 				$wrote[ $of[ (int) $step['seq'] ] ] = true;
@@ -1033,6 +1038,9 @@ final class AB_MCP_Transfer_All {
 		foreach ( $chain['goes'] as $k => $piece ) {
 			if ( '' === (string) $piece['is'] && (int) $piece['run'] < 1 && isset( $wrote[ (int) $piece['n'] ] ) ) {
 				$chain['goes'][ $k ]['is'] = 'arrived';
+				if ( $draft ) {
+					$chain['goes'][ $k ]['drafted'] = true;
+				}
 			}
 		}
 		return $chain;
@@ -1083,7 +1091,8 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
-	 * Where a chain stands, for the page and the answer.
+	 * Where a chain stands, for the page and the answer. What only came with
+	 * a draft (drafted, arrivals()) is not done: no visitor sees it.
 	 *
 	 * @param array $chain   The chain, settled.
 	 * @param int   $me      The person who reads.
@@ -1113,7 +1122,7 @@ final class AB_MCP_Transfer_All {
 			$is            = (string) $piece['is'];
 			$one           = 1 + (int) ( $piece['along'] ?? 0 );
 			$out['of']    += $one;
-			$out['done']  += in_array( $is, array( 'done', 'arrived' ), true ) ? $one : 0;
+			$out['done']  += in_array( $is, array( 'done', 'arrived' ), true ) && empty( $piece['drafted'] ) ? $one : 0;
 			$out['live']  += 'closed' === $is && ! empty( $piece['live'] ) ? $one : 0;
 			$out['waits'] += 'waits' === $is ? 1 : 0;
 			$out['left']  += '' === $is ? 1 : 0;
@@ -1838,10 +1847,11 @@ final class AB_MCP_Transfer_All {
 	 * parts that changed, because a person changed it since or a later run
 	 * wrote it (left of the result, by its key: changed), each once over all
 	 * runs of the click, also beside later; rest, the images
-	 * that stay; findings, every other object that stays: what the way back
+	 * that stay and that no draft their run left needs; findings, every
+	 * other object that stays: what the way back
 	 * could not take back for any other reason, or for one that is not known,
 	 * as in an Undo an older version kept (left, else than changed; it wins
-	 * over changed in another run), a rest that is no image (a page changed
+	 * over changed in another run), a rest that is no such image (a page changed
 	 * since, a menu item; with the way to «Takeover»), and a run whose way
 	 * back did not close as taken back where nothing of that explains it;
 	 * unread, beside the runs whose plan did not read, each run whose result
@@ -1891,7 +1901,7 @@ final class AB_MCP_Transfer_All {
 			$is      = (string) ( $one['is'] ?? '' );
 			$result  = '' === $is ? null : self::undo_result( (int) ( $one['run'] ?? 0 ), (array) ( $one['later'] ?? array() ) );
 			$stays   = is_array( $result ) ? (array) $result['left'] : array();
-			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) : 0;
+			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) - (int) ( $result['used'] ?? 0 ) : 0;
 			$other   = is_array( $result ) ? max( 0, count( (array) ( $result['rest'] ?? array() ) ) - $rest ) : 0;
 			foreach ( $stays as $key => $why ) {
 				$left[ $key ] = 'changed' === ( $left[ $key ] ?? 'changed' ) ? $why : $left[ $key ];

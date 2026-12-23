@@ -1949,7 +1949,8 @@ final class AB_MCP_Transfer {
 	 * own_rest, the kind of the object of the row where it itself stays as
 	 * a rest of its way back (N5), else ''; images, the rests that are
 	 * images, so that a page or post that stays is never said as a new
-	 * image (Beh-A A3); left, what of written and part is still there, each
+	 * image (Beh-A A3); used, those of them a draft the run left needs, so
+	 * that the Undo never says that nothing uses them; left, what of written and part is still there, each
 	 * by its one key over every run (one_key()), its name in this run where
 	 * it has none, and why: changed only where every step of it that stays
 	 * says so, its way back that a person changed it (stays()) or, where that
@@ -1998,10 +1999,16 @@ final class AB_MCP_Transfer {
 			'along'    => null,
 			'own_rest' => '',
 			'images'   => 0,
+			'used'     => 0,
 			'left'     => array(),
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
+		// The steps a draft the run left needs, those of its images among them.
+		$needs = array();
+		foreach ( $steps as $step ) {
+			$needs = AB_MCP_Transfer_Held::draft( $step ) > 0 ? array_merge( $needs, (array) ( $step['depends'] ?? array() ) ) : $needs;
+		}
 		$keep = static function ( $key, $seq ) use ( &$out, $stays, $later ): void {
 			$why                 = $stays[ $seq ] ?? ( isset( $later[ $key ] ) ? 'changed' : 'failed' );
 			$out['left'][ $key ] = 'changed' === ( $out['left'][ $key ] ?? 'changed' ) ? $why : $out['left'][ $key ];
@@ -2034,7 +2041,9 @@ final class AB_MCP_Transfer {
 			$went            = $went || isset( $back[ (int) $step['seq'] ] );
 			$out[ $as ][]    = $name;
 			$out['own_rest'] = '' === $out['own_rest'] && 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) ? (string) $object['kind'] : $out['own_rest'];
-			$out['images']  += 'rest' === $as && 'attachment' === (string) $object['kind'] ? 1 : 0;
+			$image           = 'rest' === $as && 'attachment' === (string) $object['kind'];
+			$out['images']  += $image ? 1 : 0;
+			$out['used']    += $image && in_array( (int) $step['seq'], $needs, true ) ? 1 : 0;
 			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
 			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;

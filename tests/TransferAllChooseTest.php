@@ -1043,11 +1043,13 @@ final class TransferAllChooseTest extends TestCase {
 	 * draft(): a run that left its new post as a draft for a cause of the
 	 * piece only leaves it behind, also with a step skipped as it waits for
 	 * it and with a finding that could not be checked; it never counts as
-	 * taken over. Null, and so the chain stops: a cause outside the piece
+	 * taken over, and came_to() says all the same that its check did not run
+	 * whole. Null, and so the chain stops: a cause outside the piece
 	 * (held false), a step unclear without a draft, a damage or a fatal
 	 * error beside it, a check not to its end, a step that does not read, a
 	 * way back, no draft.
-	 * Sonst: the click goes on over an error of the database or a damage.
+	 * Sonst: the click goes on over an error of the database or a damage, or
+	 * without a word over a check that never ran.
 	 */
 	public function testOnlyADraftLeftForACauseOfThePieceLeavesItBehind(): void {
 		$step = self::found( 'step', 'wrong' );
@@ -1064,6 +1066,10 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertSame( $left, \AB_MCP_Transfer_Held::drafts( $one[1] ) );
 			self::assertFalse( \AB_MCP_Transfer_Held::done( ...$one ) );
 		}
+		$unsure = static fn( string $key, array $result = array() ): array => \AB_MCP_Transfer_Held::came_to( ...$run( $result, array( 'findings' => array( $step, self::found( $key ) ) ) ) );
+		self::assertSame( array( 'is' => 'closed', 'fatal' => false, 'unsure' => true ), $unsure( 'probe' ) );
+		self::assertFalse( $unsure( 'log_lines' )['unsure'], 'New lines alone are read.' );
+		self::assertFalse( $unsure( 'probe', array( 'live_ref' => '40', 'draft' => null ) )['unsure'], 'No draft: the click stops at it.' );
 		foreach ( array(
 			'not held'         => $run( array( 'draft' => array( 'live_ref' => '40', 'held' => false ) ) ),
 			'no draft'         => $run( array( 'live_ref' => '40', 'draft' => null ) ),

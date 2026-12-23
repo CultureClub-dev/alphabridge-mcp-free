@@ -158,11 +158,126 @@ final class PutLiveNewPostTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a filter of the live site that publishes every new post as its
+	 * row is written (wp_insert_post_data, as late as a filter can say): the
+	 * new post is a draft all the same until all of it stands, and one a
+	 * plugin makes meanwhile is as its plugin made it.
+	 * Sonst: red at 981c87bc, public at once with its row alone, and the
+	 * click stops.
+	 */
+	public function testAFilterThatPublishesEveryNewPostWaitsToo(): void {
+		list( , $print ) = self::posts( array( 'neu1' ) );
+		$beside = 0;
+		$this->hook( 'wp_insert_post_data', static fn( $data, $sent, $raw, $update ) => $update ? $data : array( 'post_status' => 'publish' ) + $data, PHP_INT_MAX );
+		$this->hook(
+			'wp_insert_post_empty_content',
+			static function ( $empty, $sent ) use ( &$beside ) {
+				if ( 'Neu1' === $sent['post_title'] && 0 === $beside ) {
+					$beside = -1;
+					$beside = (int) wp_insert_post( self::args( 'post', 'daneben', 'Daneben.' ) );
+				}
+				return $empty;
+			}
+		);
+		$said = self::put( 'put_live', $print );
+		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu1' ), 0 ) );
+		self::assertSame( array( 'publish', self::WHOLE ), self::here( 'neu1' ) );
+		self::assertSame( array( 'publish' ), array_column( $this->seen( 'Daneben' ), 0 ), 'Only this one row.' );
+		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
+	}
+
+	/**
+	 * Prüft, with two new posts of which a filter of the live site makes the
+	 * first private as it is published: no visitor sees it, so it does not
+	 * count as live, and the second goes live.
+	 * Sonst: red at 981c87bc, it counts as taken over and the click stops.
+	 */
+	public function testAPostThatEndsPrivateDoesNotCountAsLive(): void {
+		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
+		$this->hook( 'wp_insert_post_data', static fn( $data ) => 'publish' === $data['post_status'] && 'Neu1' === $data['post_title'] ? array( 'post_status' => 'private' ) + $data : $data );
+		$said  = self::put( 'put_live', $print );
+		$click = self::put( 'click_now' );
+		self::assertSame( array( 'draft', 'private' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
+		self::assertArrayNotHasKey( 'post|' . $b['neu1'], $click['took'] );
+		self::assertArrayHasKey( 'post|' . $b['neu1'], $click['refused'] );
+		self::assertArrayHasKey( 'post|' . $b['neu2'], $click['took'] );
+		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( $click ) );
+	}
+
+	/**
+	 * Prüft, with two new posts of which the second stays a draft, on a live
+	 * site that cannot call itself once the first is live: the card says
+	 * under «Live. …» that the check could not run.
+	 * Sonst: red at 981c87bc, «Live. …» alone, over a check that never ran.
+	 */
+	public function testADraftThatStaysDoesNotHideThatTheCheckCouldNotRun(): void {
+		list( , $print ) = self::posts( array( 'neu1', 'neu2' ) );
+		$second = false;
+		$this->hook(
+			'save_post_post',
+			static function ( $id, $post ) use ( &$second ): void {
+				if ( 'Neu2' === $post->post_title ) {
+					$second = true;
+					update_post_meta( $id, 'farbe', 'blau' );
+				}
+			}
+		);
+		$said = self::put(
+			'answering',
+			static function () use ( &$second ) {
+				return $second ? new \WP_Error( 'http_request_failed', 'Connection refused' ) : null;
+			},
+			static fn(): array => self::put( 'put_live', $print )
+		);
+		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu2' ), 0 ), 'Never public.' );
+		self::assertSame( self::LIVE . "\n" . ( new \ReflectionClassConstant( PutLiveTest::class, 'UNCHECKED' ) )->getValue(), end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
+	}
+
+	/**
+	 * Prüft, with two new posts of the first of which a field is refused at
+	 * the draft: where the database refuses to note the pair of the draft,
+	 * the click stops, as at every error of the database.
+	 * Sonst: red at 981c87bc, the click goes on, and the next comparison
+	 * knows nothing of the draft.
+	 */
+	public function testADraftWhosePairIsNotNotedStopsTheClick(): void {
+		list( , $print ) = self::posts( array( 'neu1', 'neu2' ) );
+		global $wpdb;
+		$pairs = 'INSERT INTO `' . \AB_MCP_Sync_Schema::table( 'pairs' ) . '`';
+		$this->refuses_the_field();
+		$times = 0;
+		$this->hook(
+			'query',
+			function ( $sql ) use ( $pairs, &$times ) {
+				// Once: the pair of the first post, never those of the images.
+				return 0 === strpos( (string) $sql, $pairs ) && array() !== $this->seen( 'Neu1' ) && 1 === ++$times ? 'UPDATE `keine_tabelle` SET a = 1' : $sql;
+			}
+		);
+		$shown = $wpdb->suppress_errors( true );
+		$said  = self::put( 'put_live', $print );
+		$wpdb->suppress_errors( $shown );
+		$click = self::put( 'click_now' );
+		self::assertNotSame( self::LIVE, end( $said ) );
+		self::assertTrue( $click['stop'], (string) wp_json_encode( $click ) );
+		self::assertSame( array( 1, 'draft' ), array( $times, self::here( 'neu1' )[0] ) );
+		self::assertSame( array(), $this->seen( 'Neu2' ), 'The next one is not begun.' );
+	}
+
+	/** A right of the live site that says no to the field form of Neu1, once the post is there. */
+	private function refuses_the_field(): void {
+		$this->hook(
+			'map_meta_cap',
+			static fn( $caps, $cap, $user, $args ) => 'add_post_meta' === $cap && 'form' === ( $args[1] ?? '' ) && 'Neu1' === ( get_post( $args[0] )->post_title ?? '' ) ? array( 'do_not_allow' ) : $caps
+		);
+	}
+
+	/**
 	 * Prüft, with two new posts and a plugin of the live site that writes
 	 * another value into a field of the first as it is saved: the first is
 	 * never public, a draft stays; it does not count as live, «Takeover» says
-	 * so with the sentence of what stays, and the second goes live; «Undo»
-	 * takes the second back and says that one is left.
+	 * so with the sentence of what stays, and the second goes live, which
+	 * alone counts, with its image; «Undo» takes the second back and says
+	 * that one is left.
 	 * Sonst: red at ef403c32, the first is public without its fields and the
 	 * click stops.
 	 */
@@ -185,6 +300,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertArrayHasKey( 'post|' . $b['neu1'], $click['refused'] );
 		self::assertArrayNotHasKey( 'post|' . $b['neu1'], $click['took'] );
 		self::assertArrayHasKey( 'post|' . $b['neu2'], $click['took'] );
+		self::assertSame( 2, $click['done'] );
 		$text = self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
 		self::assertStringContainsString( '1 was not taken over: ' . AB_MCP_Transfer_Held::text(), $text );
 		$second = self::put( 'post_a', 'neu2' );
@@ -192,6 +308,42 @@ final class PutLiveNewPostTest extends TestCase {
 		clean_post_cache( $second );
 		self::assertSame( array( 'draft', 'trash' ), array( self::here( 'neu1' )[0], get_post_status( $second ) ) );
 		self::assertStringContainsString( 'could not be fully undone', self::put( 'card' ) );
+	}
+
+	/**
+	 * Prüft, with one new post alone, which stays a draft as its image is
+	 * there: nothing went live, so nothing says «Live. …», no change counts,
+	 * and the card and «Takeover» say that one did not go live and why; its
+	 * image is not taken again; after «Undo» both are left, the image not as
+	 * one nothing uses.
+	 * Sonst: red at 981c87bc, «Live. Your visitors see it now.» over an image
+	 * in the media library.
+	 */
+	public function testNothingIsLiveWhereOnlyTheImageOfADraftArrived(): void {
+		list( $b, $print ) = self::posts( array( 'neu1' ) );
+		$this->hook(
+			'save_post_post',
+			static function ( $id ): void {
+				update_post_meta( $id, 'farbe', 'blau' );
+			}
+		);
+		$said  = self::put( 'put_live', $print );
+		$click = self::put( 'click_now' );
+		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
+		self::assertGreaterThan( 0, self::put( 'post_a', 'neu1-bild' ), 'Its image is there.' );
+		self::assertSame( '', implode( '', $said ), (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'done', false, 0 ), array( $click['phase'], $click['stop'], $click['done'] ) );
+		self::assertArrayHasKey( 'post|' . $b['neu1'], $click['refused'] );
+		self::assertCount( 1, self::put( 'click_runs', (string) $click['id'] ), 'The image goes in no run of its own.' );
+		$card = self::put( 'card' );
+		self::assertStringNotContainsString( self::LIVE, $card );
+		self::assertStringContainsString( '(0 changes)', $card );
+		self::assertStringContainsString( ' did not go live. Why, and what to do, is under More settings → Takeover.', $card );
+		self::assertStringContainsString( '1 was not taken over: ' . AB_MCP_Transfer_Held::text(), self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::put( 'undo_all', $print );
+		$card = self::put( 'card' );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
 	}
 
 	/**
@@ -218,16 +370,20 @@ final class PutLiveNewPostTest extends TestCase {
 	/**
 	 * Prüft, another post of the live site takes the address while the draft
 	 * is written (past WordPress, which keeps it for the draft): the new post stays a draft, is not published under «…-2»,
-	 * and the next one goes live.
-	 * Sonst: public under an address nobody chose.
+	 * and the next one goes live; after «Undo» only the image of the next
+	 * one is one nothing uses, that of the draft is not.
+	 * Sonst: public under an address nobody chose; or the card sends the
+	 * person to delete the image of the draft (red at 981c87bc).
 	 */
 	public function testAnAddressTakenMeanwhileLeavesADraft(): void {
 		list( , $print ) = self::posts( array( 'neu1', 'neu2' ) );
 		$taken = 0;
+		$first = 0;
 		$this->hook(
 			'added_post_meta',
-			static function ( $mid, $id, $key ) use ( &$taken ): void {
+			static function ( $mid, $id, $key ) use ( &$taken, &$first ): void {
 				if ( 'form' === $key && 0 === $taken && 'Neu1' === get_post( $id )->post_title ) {
+					$first = (int) $id;
 					$taken = -1;
 					$taken = (int) wp_insert_post( self::args( 'post', 'hand', 'Von Hand.' ) );
 					// WordPress itself gives nobody the address the draft holds: a writer past it does.
@@ -240,6 +396,11 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
 		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu2' ), 0 ) );
 		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
+		self::put( 'undo_all', $print );
+		self::assertSame( array( 'draft', self::WHOLE ), array( get_post_status( $first ), self::stands( $first ) ), 'With its image.' );
+		$card = self::put( 'card' );
+		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more.', $card );
+		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
 	}
 
 	/**
@@ -263,17 +424,26 @@ final class PutLiveNewPostTest extends TestCase {
 	}
 
 	/**
-	 * Prüft, the database refuses the last write, the one that publishes: a
-	 * draft with all of it stays, nothing counts as live, and the click
-	 * stops, as at every error of the database.
-	 * Sonst: the click goes on over a database that refuses, or counts it.
+	 * Prüft, the database refuses the last write, the one that publishes, and
+	 * from then on also to read the row: a draft with all of it stays,
+	 * nothing counts as live, and the click stops, as at every error of the
+	 * database.
+	 * Sonst: the click goes on over a database that refuses, or counts it
+	 * (red at 981c87bc where the row does not read).
 	 */
-	public function testThePublishingTheDatabaseRefusesLeavesADraftAndStops(): void {
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testThePublishingTheDatabaseRefusesLeavesADraftAndStops( bool $unread ): void {
 		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
 		global $wpdb;
+		$refused = false;
 		$this->hook(
 			'query',
-			static fn( $sql ) => 0 === strpos( (string) $sql, "UPDATE `{$wpdb->posts}`" ) && false !== strpos( (string) $sql, "`post_status` = 'publish'" ) ? 'UPDATE `keine_tabelle` SET a = 1' : $sql
+			static function ( $sql ) use ( $wpdb, $unread, &$refused ) {
+				$last    = 0 === strpos( (string) $sql, "UPDATE `{$wpdb->posts}`" ) && false !== strpos( (string) $sql, "`post_status` = 'publish'" );
+				$refused = $refused || $last;
+				return $last || ( $unread && $refused && 0 === strpos( (string) $sql, 'SELECT ID, post_author, ' ) ) ? 'UPDATE `keine_tabelle` SET a = 1' : $sql;
+			}
 		);
 		$shown = $wpdb->suppress_errors( true );
 		$said  = self::put( 'put_live', $print );
@@ -330,13 +500,11 @@ final class PutLiveNewPostTest extends TestCase {
 	 * Sonst: the fields before it are written, or the click stops.
 	 */
 	public function testAFieldRefusedAtTheDraftIsAskedBeforeAnyIsWritten(): void {
-		list( , $print ) = self::posts( array( 'neu1', 'neu2' ) );
-		$this->hook(
-			'map_meta_cap',
-			static fn( $caps, $cap, $user, $args ) => 'add_post_meta' === $cap && 'form' === ( $args[1] ?? '' ) && 'Neu1' === ( get_post( $args[0] )->post_title ?? '' ) ? array( 'do_not_allow' ) : $caps
-		);
+		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
+		$this->refuses_the_field();
 		$said = self::put( 'put_live', $print );
 		self::assertSame( array( 'draft', array( 'uncategorized', false, '' ) ), self::here( 'neu1' ) );
+		self::assertSame( 'residual', \AB_MCP_Sync_Pairs::find_staging( (string) \AB_MCP_Sync_Run::get( self::put( 'click_runs', (string) self::put( 'click_now' )['id'] )[0] )['source_id'], 'post', (string) $b['neu1'] )['state'] ?? null, 'Its pair is a rest.' );
 		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu2' ), 0 ) );
 		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
 	}
