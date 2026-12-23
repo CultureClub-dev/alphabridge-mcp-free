@@ -499,22 +499,27 @@ final class AB_MCP_Sync_Start {
 
 	/**
 	 * Whether an object of the state is the same on both sites now: by the
-	 * hash of its form alone. Since the copy was made both sites number their
-	 * objects alike, so the form names what it refers to by the same number.
-	 * The rule for two sites that number apart (AB_MCP_Sync_Proposal::alike(),
-	 * by the names of what it refers to) would call a front page changed on
-	 * the copy the same where the two pages swapped their addresses. What
-	 * both sites changed alike with new objects of their own numbers counts
-	 * as changed on both: the question names it.
+	 * hash of its form, which names what it refers to by its number, and
+	 * where that is not the hash of the state, by the names as well
+	 * (AB_MCP_Sync_Proposal::mapped_same()). What was there when the copy was
+	 * made has the same number on both sites; what each site made since can
+	 * have the same number and be another object: a new image on each, both
+	 * the featured image of one page. The names alone are not enough either
+	 * (AB_MCP_Sync_Proposal::alike(), the rule for two sites that number
+	 * apart): they would call a front page changed on the copy the same where
+	 * the two pages swapped their addresses. Whatever is not proven the same
+	 * counts as changed on both, and the question names it.
 	 *
 	 * @param array|null $copy Its line of the copy.
 	 * @param array|null $live Its line of this site.
+	 * @param array      $was  Its line of the state, a line of of().
 	 * @return bool
 	 */
-	public static function alike( $copy, $live ) {
+	public static function alike( $copy, $live, array $was ) {
 		return is_string( $copy['hash'] ?? null ) && is_string( $live['hash'] ?? null )
 			&& ! empty( $copy['complete'] ) && ! empty( $live['complete'] )
-			&& hash_equals( $live['hash'], $copy['hash'] );
+			&& hash_equals( $live['hash'], $copy['hash'] )
+			&& ( hash_equals( (string) ( $was['hash'] ?? '' ), $live['hash'] ) || AB_MCP_Sync_Proposal::mapped_same( $copy, $live ) );
 	}
 
 	/**

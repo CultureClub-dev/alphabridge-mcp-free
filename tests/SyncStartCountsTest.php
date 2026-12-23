@@ -89,10 +89,28 @@ final class SyncStartCountsTest extends TestCase {
 			'places'   => array(),
 		);
 		self::assertTrue( AB_MCP_Sync_Proposal::alike( $front( 8 ), $front( 7 ) ), 'The case: the same by the name.' );
-		self::assertFalse( AB_MCP_Sync_Start::alike( $front( 8 ), $front( 7 ) ) );
-		self::assertTrue( AB_MCP_Sync_Start::alike( $front( 7 ), $front( 7 ) ) );
-		self::assertFalse( AB_MCP_Sync_Start::alike( array( 'complete' => false ) + $front( 7 ), $front( 7 ) ), 'Not read whole.' );
-		self::assertFalse( AB_MCP_Sync_Start::alike( $front( 7 ), null ), 'Gone here.' );
+		self::assertFalse( AB_MCP_Sync_Start::alike( $front( 8 ), $front( 7 ), $front( 7 ) ) );
+		self::assertTrue( AB_MCP_Sync_Start::alike( $front( 7 ), $front( 7 ), $front( 7 ) ) );
+		self::assertFalse( AB_MCP_Sync_Start::alike( array( 'complete' => false ) + $front( 7 ), $front( 7 ), $front( 7 ) ), 'Not read whole.' );
+		self::assertFalse( AB_MCP_Sync_Start::alike( $front( 7 ), null, $front( 7 ) ), 'Gone here.' );
+	}
+
+	/**
+	 * Prüft: a page both sites gave a new image, each its own under the same
+	 * new number: the same by the number and not by the name, so not the
+	 * same. Unchanged on both sites since the copy was made, a page is the
+	 * same without a form by the names; and so is one both sites changed to
+	 * the same by the number and by the names.
+	 * Sonst: the image of the copy stays there without a word; or a page
+	 * nobody touched counts as changed on both.
+	 */
+	public function testTheSameNewNumberIsNoProofOfTheSameObject(): void {
+		$page = static fn( string $hash, ?string $mapped ): array => array( 'kind' => 'post', 'ref' => '4', 'hash' => hash( 'sha256', $hash ), 'mapped' => $mapped, 'complete' => true );
+		$was  = $page( 'image none', null );
+		self::assertFalse( AB_MCP_Sync_Start::alike( $page( 'image 9', 'dort.jpg' ), $page( 'image 9', 'hier.jpg' ), $was ) );
+		self::assertTrue( AB_MCP_Sync_Start::alike( $page( 'image none', null ), $page( 'image none', null ), $was ) );
+		self::assertTrue( AB_MCP_Sync_Start::alike( $page( 'image 9', 'neu.jpg' ), $page( 'image 9', 'neu.jpg' ), $was ) );
+		self::assertFalse( AB_MCP_Sync_Start::alike( $page( 'image 9', null ), $page( 'image 9', null ), $was ), 'Nothing says that they are.' );
 	}
 
 	/**

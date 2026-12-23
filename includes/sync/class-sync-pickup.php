@@ -1260,7 +1260,7 @@ final class AB_MCP_Sync_Pickup {
 			$parted = isset( $apart[ self::apart_key( $source, $kind, $sref, $lref ) ] );
 			if ( null !== $was ) {
 				$how   = $parted ? null : 'active';
-				$alike = AB_MCP_Sync_Start::alike( $s, $l );
+				$alike = AB_MCP_Sync_Start::alike( $s, $l, $was );
 			} elseif ( self::by_state( $lines, $kind, $sref, $lref ) ) {
 				continue;
 			} else {

@@ -385,6 +385,37 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a new image on each site, both with the same new number and
+	 * each the featured image of the same page: the page is changed on both
+	 * sites. The question names it; after «Yes» the live site shows the image
+	 * of the copy, and «Undo» brings that of the live site back.
+	 * Sonst: red at b9a9286e, the page passes for the same on both sites, the
+	 * image of the copy stays there without a word, and a later click
+	 * replaces that of the live site without a question.
+	 */
+	public function testTwoNewImagesWithTheSameNumberAreAChangeOnBothSites(): void {
+		$page = self::page_a( 'angebot' );
+		self::a_copy();
+		$here  = self::upload_a( 'hier.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Hier' );
+		$there = self::upload_b( 'dort.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 200, 90, 20 ) ), array(), 'Dort' );
+		self::assertSame( $here, $there, 'The case: one number, two images.' );
+		set_post_thumbnail( $page, $here );
+		self::b( array( array( 'op' => 'update_meta', 'post' => $page, 'key' => '_thumbnail_id', 'value' => (string) $there ) ) );
+		$shows = static function () use ( $page ): string {
+			wp_cache_flush();
+			return basename( (string) get_attached_file( (int) get_post_thumbnail_id( $page ) ) );
+		};
+		self::fetched();
+		$click = self::asked();
+		self::assertSame( 1, $click['count']['m'] ?? null, 'The question names the page as changed on both sites. ' . self::$answer );
+		self::assertSame( 'hier.jpg', $shows(), 'Without «Yes» nothing changes.' );
+		self::yes();
+		self::assertSame( 'dort.jpg', $shows() );
+		self::undone();
+		self::assertSame( 'hier.jpg', $shows(), '«Undo» brings it back.' );
+	}
+
+	/**
 	 * Prüft, the button clicked once more while the copy of the first click
 	 * stands and no new one has reported, after a page was changed on both
 	 * sites: what the second click noted never counts for the first copy, so
