@@ -13370,3 +13370,60 @@ msgstr "opção «%s»"
 msgctxt "a change on the copy"
 msgid "%1$s “%2$s”"
 msgstr "%1$s «%2$s»"
+
+msgid "This did not go live completely: on the live site it is a draft your visitors do not see. Open the draft, compare it with the copy and publish it."
+msgstr "Isto não foi publicado por completo: no site de produção é um rascunho que os seus visitantes não veem. Abra o rascunho, compare-o com a cópia e publique-o."
+
+#, php-format
+msgid "New on your live site: %s."
+msgstr "Novo no seu site de produção: %s."
+
+#, php-format
+msgid "Also changed on the live site: %s. The version from the copy replaces them there."
+msgstr "Também alterado no site de produção: %s. A versão da cópia substitui-os aí."
+
+msgid "Stayed on the copy"
+msgstr "Ficou na cópia"
+
+msgid "The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site."
+msgstr "O clique não assume as definições dos plugins nem os dados que os plugins guardam para si, por exemplo as entradas de um formulário. Assim, os dados do seu site de produção ficam intactos. O que definiu num plugin na cópia, defina-o no mesmo plugin no site de produção."
+
+msgid "This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew."
+msgstr "Isto foi eliminado no site de produção, por isso o clique não o traz de volta. Se o quiser aí de novo, restaure-o a partir do lixo do site de produção ou crie-o aí de novo."
+
+msgid "This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself."
+msgstr "Isto foi removido na cópia. O clique não elimina conteúdos no site de produção, por isso continua aí. Se já não precisar dele, remova-o diretamente aí."
+
+msgid "Something was removed from it on the copy. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
+msgstr "Na cópia foi removido algo daí. O clique não elimina conteúdos no site de produção, por isso aí tudo fica como está. Remova o mesmo no site de produção e depois clique de novo em Publicar este estado."
+
+#, php-format
+msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
+msgstr "Na cópia foi removido daí: %s. O clique não elimina conteúdos no site de produção, por isso aí tudo fica como está. Remova o mesmo no site de produção e depois clique de novo em Publicar este estado."
+
+#, php-format
+msgid "This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s."
+msgstr "Esta definição é feita em cada site separadamente, por isso nunca é publicada sozinha. Se também a quiser no site de produção, defina-a aí em %s."
+
+msgid "AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site."
+msgstr "O AlphaBridge Pro publica estas alterações com o mesmo clique. Sem o Pro, faça-as diretamente no site de produção."
+
+msgid "This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts."
+msgstr "Isto é diferente na cópia e no site de produção, e nada mostra onde foi alterado. Decida qual é a versão que conta."
+
+msgid "The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize."
+msgstr "O clique não assume as definições do seu tema. Se alterou alguma na cópia, defina-a no site de produção, em Apresentação → Personalizar."
+
+msgid "Please make this change directly on the live site."
+msgstr "Faça, por favor, esta alteração diretamente no site de produção."
+
+#, php-format
+msgctxt "a page of wp-admin"
+msgid "%1$s → %2$s"
+msgstr "%1$s → %2$s"
+
+#, php-format
+msgid "Deleted on the live site but still used on the copy: %s. On the copy, replace it or take it out, then click Put this state live again."
+msgid_plural "Deleted on the live site but still used on the copy: %s. On the copy, replace them or take them out, then click Put this state live again."
+msgstr[0] "Eliminada no site de produção, mas ainda usada na cópia: %s. Na cópia, substitua-a ou retire-a e depois clique de novo em Publicar este estado."
+msgstr[1] "Eliminadas no site de produção, mas ainda usadas na cópia: %s. Na cópia, substitua-as ou retire-as e depois clique de novo em Publicar este estado."
