@@ -178,9 +178,12 @@ final class StagingPlaceTest extends TestCase {
 	/**
 	 * Prüft, the filter of WP Staging: exactly three routes of ours pass its
 	 * login, with their methods and only on a staging site; every other route
-	 * keeps the answer it had, true or false.
+	 * keeps the answer it had, true or false. Where WordPress serves another
+	 * route than the one the filter is asked about, or names none, nothing
+	 * passes.
 	 * Sonst: red at its commit before, none passes; or one more is readable
-	 * without a login.
+	 * without a login; red at be7f8c7b, a route of ours in the address lets
+	 * the one in rest_route through, which WordPress serves.
 	 */
 	public function testOnlyThreeRoutesOfOursPassTheLoginOfWpStagingAndOnlyOnACopy(): void {
 		$ours   = array( '/alphabridge/v1/staging-order GET', '/alphabridge/v1/staging-package GET', '/alphabridge/v1/mcp POST', '/alphabridge/v1/mcp GET' );
@@ -189,10 +192,12 @@ final class StagingPlaceTest extends TestCase {
 			$out = array();
 			foreach ( $asked as $one ) {
 				list( $route, $_SERVER['REQUEST_METHOD'] ) = explode( ' ', $one );
+				$GLOBALS['wp']                             = (object) array( 'query_vars' => array( 'rest_route' => $route ) );
 				$out[ $one ]                               = \AB_MCP_Sync_Copy::behind_login( $was, $route );
 			}
 			return $out;
 		};
+		$kept   = $GLOBALS['wp'] ?? null;
 		try {
 			self::assertSame( array_fill_keys( $ours, false ), $passed( $ours, false ), 'Not on a site without a role.' );
 			$this->paired();
@@ -201,10 +206,22 @@ final class StagingPlaceTest extends TestCase {
 			self::assertSame( array_fill_keys( $others, false ), $passed( $others, false ) );
 			self::assertSame( array_fill_keys( $others, true ), $passed( $others, true ), 'What WP Staging lets through stays let through.' );
 			self::assertFalse( \AB_MCP_Sync_Copy::behind_login( false, array( $ours[0] ) ) );
+			$_SERVER['REQUEST_METHOD'] = 'GET';
+			$served                    = static function ( $wp ): bool {
+				$GLOBALS['wp'] = $wp;
+				return \AB_MCP_Sync_Copy::behind_login( false, '/alphabridge/v1/staging-order' );
+			};
+			$serves = static fn( array $vars ): object => (object) array( 'query_vars' => $vars );
+			self::assertSame(
+				array( true, true, false, false, false, false, false ),
+				array_map( $served, array( $serves( array( 'rest_route' => '/alphabridge/v1/staging-order' ) ), $serves( array( 'rest_route' => '/alphabridge/v1/staging-order/' ) ), $serves( array( 'rest_route' => '/wp/v2/users' ) ), $serves( array( 'rest_route' => '/alphabridge/v1/mcp' ) ), $serves( array( 'rest_route' => array( '/alphabridge/v1/staging-order' ) ) ), $serves( array() ), null ) ),
+				'Only the route WordPress serves.'
+			);
 			$this->on( 'live' );
 			self::assertSame( array_fill_keys( $ours, false ), $passed( $ours, false ), 'Never on the live site.' );
 		} finally {
 			unset( $_SERVER['REQUEST_METHOD'] );
+			$GLOBALS['wp'] = $kept;
 		}
 	}
 

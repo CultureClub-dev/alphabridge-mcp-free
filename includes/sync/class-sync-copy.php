@@ -515,7 +515,10 @@ final class AB_MCP_Sync_Copy {
 	 * a route WordPress does not know), and the endpoint of the AI, which asks
 	 * for its key (401). No other route: not the pages of the sign-in, not
 	 * the endpoint with the key in its address, not the key or the pair of
-	 * this site.
+	 * this site. The methods are no limit: WordPress lets a request name
+	 * another one (_method, X-HTTP-Method-Override), which behind_login()
+	 * does not see. Nothing hangs on them, as each route checks who asks
+	 * whatever the method.
 	 */
 	const BEHIND_LOGIN = array(
 		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Order::ROUTE => array( 'GET' ),
@@ -527,9 +530,11 @@ final class AB_MCP_Sync_Copy {
 	 * The filter wpstg.frontend.allowRestRequestWithoutLogin of WP Staging:
 	 * whether a route of the REST API is served without a login on a copy it
 	 * made. True for the routes of BEHIND_LOGIN, spelled exactly so, on a
-	 * staging site only; every other route, and every route of a live site,
-	 * keeps the answer it had. It lifts the login of WP Staging alone, never a
-	 * check of ours.
+	 * staging site only, and only where it is the route WordPress serves, as
+	 * rest_api_loaded() hands it on: a rest_route in the query goes before the
+	 * path, so a route read from the address could be another. Every other
+	 * route, and every route of a live site, keeps the answer it had. It lifts
+	 * the login of WP Staging alone, never a check of ours.
 	 *
 	 * @param mixed $allowed The answer so far.
 	 * @param mixed $route   The route, as WordPress asks for it.
@@ -538,7 +543,9 @@ final class AB_MCP_Sync_Copy {
 	public static function behind_login( $allowed, $route = '' ) {
 		$methods = is_string( $route ) ? self::BEHIND_LOGIN[ $route ] ?? array() : array();
 		$method  = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared only.
-		return in_array( $method, $methods, true ) && AB_MCP_Staging::ROLE_STAGING === self::role() ? true : $allowed;
+		$served  = $GLOBALS['wp']->query_vars['rest_route'] ?? null;
+		$is      = is_string( $served ) && untrailingslashit( $served ) === $route;
+		return $is && in_array( $method, $methods, true ) && AB_MCP_Staging::ROLE_STAGING === self::role() ? true : $allowed;
 	}
 
 	/**
