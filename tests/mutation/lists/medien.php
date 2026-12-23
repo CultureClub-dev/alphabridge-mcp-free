@@ -658,7 +658,7 @@ return array(
 		'id'      => 'medien/writer-same-bytes',
 		'clause'  => 'state_here() of files_plan(): a file at the path is the same only byte for byte',
 		'file'    => $aw,
-		'search'  => "\t\t\t\$state = is_string( \$sha ) && hash_equals( (string) \$file['sha256'], \$sha ) && (int) @filesize( \$root . '/' . \$file['path'] ) === (int) \$file['size'] ? 'present' : 'other';",
+		'search'  => "\t\t\t\$state = hash_equals( (string) \$file['sha256'], \$sha ) && (int) @filesize( \$root . '/' . \$file['path'] ) === (int) \$file['size'] ? 'present' : 'other';",
 		'replace' => "\t\t\t\$state = 'present';",
 		'run'     => $it( 'SyncMediaTest', 'testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten' ),
 		'expect'  => '/testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten/',
