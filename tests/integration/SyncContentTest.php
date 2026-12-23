@@ -319,12 +319,18 @@ final class SyncContentTest extends TestCase {
 		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) );
 		$offer = get_page_by_path( 'offer' );
 		self::assertSame( array( 'x' ), self::meta_a( 'post', (int) $offer->ID, 'note' ) );
-		// The right refused at the new post.
+		// The right refused at the new post, taken away after the check asked
+		// it there (at the draft, before its first field is written): only
+		// the question right before the call finds that.
 		self::on_b( self::page( 'deal', 'A deal.', array( 'meta_input' => array( 'note' => 'y' ) ) ) );
+		$asked = 0;
 		add_filter(
 			'map_meta_cap',
-			static function ( $caps, $cap, $user_id, $args ) {
-				return 'add_post_meta' === $cap && 'note' === ( $args[1] ?? null ) ? array( 'do_not_allow' ) : $caps;
+			static function ( $caps, $cap, $user_id, $args ) use ( &$asked ) {
+				if ( 'add_post_meta' !== $cap || 'note' !== ( $args[1] ?? null ) || (int) ( $args[0] ?? 0 ) < 1 ) {
+					return $caps;
+				}
+				return ++$asked > 1 ? array( 'do_not_allow' ) : $caps;
 			},
 			10,
 			4
@@ -335,6 +341,7 @@ final class SyncContentTest extends TestCase {
 		$step = self::writes( self::run_status( (int) $run['run_id'] ) )[0];
 		self::assertSame( 'unclear', $step['state'], json_encode( $step ) );
 		self::assertStringContainsString( 'add_post_meta refused', (string) json_encode( $step['parts'] ) );
+		self::assertGreaterThan( 1, $asked, 'Asked at the check and again right before the call.' );
 		$deal = get_page_by_path( 'deal' );
 		self::assertIsObject( $deal, 'The page was made and stays.' );
 		self::assertSame( array(), self::meta_a( 'post', (int) $deal->ID, 'note' ) );
