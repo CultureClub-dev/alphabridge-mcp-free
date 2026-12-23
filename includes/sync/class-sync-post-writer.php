@@ -1496,6 +1496,7 @@ class AB_MCP_Sync_Post_Writer {
 		$parent = (int) $prepared['postarr']['post_parent'];
 		$id     = null === $live_id ? 0 : (int) $live_id;
 		$drafts = array( 'draft', 'pending', 'auto-draft' );
+		$at     = compact( 'slug', 'id', 'status', 'type', 'parent' );
 		if ( 'pending' === $status && '' !== $slug ) {
 			$pto = get_post_type_object( $type );
 			$may = null === $live_id ? ( is_object( $pto ) && current_user_can( $pto->cap->publish_posts ) ) : current_user_can( 'publish_post', $id );
@@ -1524,7 +1525,7 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		if ( 0 !== $trashed ) {
 			/* translators: 1: post ID, 2: a slug. */
-			return self::locked( 'post:slug_collision', sprintf( __( 'The post %1$d of this site lies in the trash with the slug %2$s, and WordPress would rename it (__trashed).', 'alphabridge-mcp' ), $trashed, $slug ), array( 'slug' => $slug ) );
+			return self::locked( 'post:slug_collision', sprintf( __( 'The post %1$d of this site lies in the trash with the slug %2$s, and WordPress would rename it (__trashed).', 'alphabridge-mcp' ), $trashed, $slug ), $at );
 		}
 		if ( in_array( $status, $drafts, true ) ) {
 			// WordPress keeps the slug of a draft as it is (wp_unique_post_slug()).
@@ -1533,9 +1534,23 @@ class AB_MCP_Sync_Post_Writer {
 		$unique = wp_unique_post_slug( $slug, $id, $status, $type, $parent );
 		if ( (string) $unique !== $slug ) {
 			/* translators: 1: the slug WordPress would store, 2: the slug of the staging site. */
-			return self::locked( 'post:slug_collision', sprintf( __( 'WordPress would store the slug %1$s for %2$s.', 'alphabridge-mcp' ), (string) $unique, $slug ), array( 'slug' => $slug ) );
+			return self::locked( 'post:slug_collision', sprintf( __( 'WordPress would store the slug %1$s for %2$s.', 'alphabridge-mcp' ), (string) $unique, $slug ), $at );
 		}
 		return null;
+	}
+
+	/**
+	 * Whether the slug slug_refusal() found taken is free by now, asked as
+	 * there. Reads only.
+	 *
+	 * @param array $at The facts of that lock (slug, id, status, type, parent).
+	 * @return bool|null Null where the rows could not be read.
+	 */
+	public static function slug_free( array $at ) {
+		$at     += array_fill_keys( array( 'id', 'status', 'type', 'parent' ), '' );
+		$trashed = self::trashed_holder( $at['slug'], (int) $at['id'] );
+		$unique  = AB_MCP_Sync_Rows::heard( static fn() => wp_unique_post_slug( (string) $at['slug'], (int) $at['id'], (string) $at['status'], (string) $at['type'], (int) $at['parent'] ), $unread );
+		return null === $trashed || $unread ? null : 0 === $trashed && (string) $unique === (string) $at['slug'];
 	}
 
 	/**

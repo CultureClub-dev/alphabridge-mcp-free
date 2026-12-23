@@ -1040,7 +1040,7 @@ final class TransferAllChooseTest extends TestCase {
 	 */
 	public function testAPageWhoseImageStaysHasNoButtonAndSaysWhy(): void {
 		$image = self::piece( 5, array( 'kind' => 'attachment', 'subtype' => '', 'ref' => '55', 'action' => 'take_over' ) );
-		$of    = static function ( array $image, array $stays, array $page = array() ): array {
+		$of    = static function ( array $image, array $stays, array $page = array(), array $taken = array() ): array {
 			$put = array(
 				'rows'  => array( 1 => array( 'pair' => 9, 'key' => 'post|201' ) ),
 				'needs' => array( 'post|201' => array( 'attachment|55' => 5 ), 'post|107' => array( 'attachment|55' => 5 ) ),
@@ -1049,7 +1049,7 @@ final class TransferAllChooseTest extends TestCase {
 				'set'   => array(),
 			);
 			$in  = self::entrance( array( $image, self::piece( 6 ), self::piece( 7, $page ) ), array(), array( 'unpaired' => array( 'pieces' => 3, 'same' => 0, 'live' => 0, 'count' => 1, 'rows' => array( self::row( 1, self::button( 0, 0, true ) ) ), 'put' => $put ) ) );
-			$out = ( new \ReflectionMethod( \AB_MCP_Transfer::class, 'left_rows' ) )->invoke( null, $in, array() );
+			$out = ( new \ReflectionMethod( \AB_MCP_Transfer::class, 'left_rows' ) )->invoke( null, $in, $taken );
 			return array( $out['unpaired']['rows'][0]['decide'], $out['pieces'][2], $out['pieces'][1], array_filter( AB_MCP_Transfer_All::choose( $out )['waits'] ) );
 		};
 		$held  = array( 'verdict' => 'locked', 'form' => null ) + $image;
@@ -1064,5 +1064,6 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertSame( array( true, null, true, null ), array( $row['refused']['image'], $row['refused']['why'] ?? null, $page['refused']['image'], $page['refused']['why'] ?? null ) );
 		$own = array( 'form' => null, 'verdict' => 'waits', 'held' => array( array( 'kind' => 'post', 'case' => 5 ) ) );
 		self::assertSame( self::piece( 7, $own ), $of( $held, array( 'post|107' ), $own )[1] );
+		self::assertSame( self::piece( 7 ), $of( $held, array( 'post|107' ), array(), array( 5 => array( 'state' => 'closed_done' ) ) )[1], 'Its image was taken over for this report.' );
 	}
 }

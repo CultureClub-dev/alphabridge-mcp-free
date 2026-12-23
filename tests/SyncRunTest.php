@@ -3083,7 +3083,16 @@ final class SyncRunTest extends TestCase {
 		$GLOBALS['ab_test_unique_slugs'] = array( 'hello' => 'hello-2' );
 		$taken = AB_MCP_Sync_Post_Writer::precheck( $new( array() ), null, $ctx['now'] );
 		self::assertSame( 'post:slug_collision', self::lock_of( $taken ) );
-		self::assertSame( array( 'slug' => 'hello' ), $taken->get_error_data()['facts'], 'The address that is not free.' );
+		$facts = $taken->get_error_data()['facts'];
+		self::assertSame( 'hello', $facts['slug'], 'The address that is not free.' );
+		$there = array_map( 'strval', $facts );
+		self::assertFalse( AB_MCP_Sync_Post_Writer::slug_free( $there ) );
+		$GLOBALS['ab_test_unique_slugs'] = array();
+		self::assertTrue( AB_MCP_Sync_Post_Writer::slug_free( $there ), 'Free by now.' );
+		$GLOBALS['wpdb']->trashed = 77;
+		self::assertFalse( AB_MCP_Sync_Post_Writer::slug_free( $there ), 'In the trash.' );
+		$GLOBALS['wpdb']->trashed        = null;
+		$GLOBALS['ab_test_unique_slugs'] = array( 'hello' => 'hello-2' );
 		self::assertStringContainsString( 'WordPress would store the slug hello-2 for hello', $taken->get_error_message() );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $new( array( 'post_status' => 'draft', 'post_date_gmt' => '0000-00-00 00:00:00' ) ), null, $ctx['now'] ), 'WordPress keeps the slug of a draft as it is.' );
 		unset( $GLOBALS['ab_test_unique_slugs'] );

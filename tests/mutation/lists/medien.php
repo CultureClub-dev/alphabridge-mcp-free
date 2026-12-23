@@ -721,7 +721,7 @@ return array(
 		'id'      => 'medien/writer-present-own-strict',
 		'clause'  => 'files_plan(): a file the list of this attachment here names asked only whether its content is what its name says (Codex round 2, B)',
 		'file'    => $aw,
-		'search'  => "\t\t\$own   = null === \$live_id ? array() : AB_MCP_Sync_Media::paths_of( (int) \$live_id );",
+		'search'  => "\t\t\$own   = null === \$live_id ? array() : AB_MCP_Sync_Rows::heard( static fn() => AB_MCP_Sync_Media::paths_of( (int) \$live_id ), \$unread );",
 		'replace' => "\t\t\$own   = array();",
 		'run'     => $it( 'SyncMediaTest', 'testAWebpSizeAndAnImportOfOldWithAbsolutePathsLockNoAttachmentBesideThem' ),
 		'expect'  => '/testAWebpSizeAndAnImportOfOldWithAbsolutePathsLockNoAttachmentBesideThem/',

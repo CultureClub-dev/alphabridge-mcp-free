@@ -1805,8 +1805,9 @@ final class PutLiveTest extends TestCase {
 	 * template the live site does not have (its run finds that) and one that
 	 * names an image the copy does not have (the report holds it back): the plain one goes live, the
 	 * click ends with sentence 13 and counts the two among those that did
-	 * not go live, and the locked one was tried once; a click that goes on
-	 * after it stopped tries it again; «Undo» takes back what went live and
+	 * not go live, and the locked one was tried once more at the end, as the
+	 * click may have brought the template, and no further; a click that goes
+	 * on after it stopped tries it again; «Undo» takes back what went live and
 	 * says nothing of the run that wrote nothing.
 	 * Sonst: red at c0552d1b, «Stopped after …»; or each round tries the
 	 * locked page again.
@@ -1823,7 +1824,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
 		self::assertSame( array( 'done', false, 1, 2 + self::UNCLEAR ), array( $click['phase'], $click['stop'], $click['done'], $click['left'] ) );
 		self::assertSame( array( 'post|' . $b['neu1'] => array( 'lock' => 'post:page_template', 'facts' => array() ) ), $click['refused'] );
-		self::assertSame( 2, self::runs(), 'The locked one was tried once.' );
+		self::assertSame( 3, self::runs(), 'The locked one once, and once more at the end.' );
 
 		// The live site has the template now: a click that goes on after it stopped tries the page again.
 		$has = static fn( array $templates ): array => $templates + array( 'eigene' => 'Eigene' );
@@ -1841,9 +1842,119 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * F1 of the Behebung: what the click itself lifts. Prüft, with two pages
+	 * on both sites, the copy gives the address of the one to the other: the
+	 * page that gets it comes first and finds it taken, the other goes live
+	 * and frees it, and the same click takes the first one then.
+	 * Sonst: red at 2c0415e2, the click ends with 1 of 2, and no page of the
+	 * live site has the address any more.
+	 */
+	public function testAnAddressTheClickItselfFreesIsTakenInTheSameClick(): void {
+		self::pair();
+		$here = array();
+		$b    = array();
+		foreach ( array( 'alt', 'kontakt' ) as $name ) {
+			$here[ $name ] = wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.' ) ), true );
+			$b[ $name ]    = self::on_b( self::args( 'page', $name, 'Gleich.' ) );
+		}
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['kontakt'], 'post_name' => 'kontakt-alt' ) ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['alt'], 'post_name' => 'kontakt' ) ),
+			)
+		);
+		$click = self::asked();
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'kontakt', 'kontakt-alt' ), array( get_post( $here['alt'] )->post_name, get_post( $here['kontakt'] )->post_name ), (string) wp_json_encode( $click ) );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		self::assertSame( array( 2, self::UNCLEAR, array(), 3 ), array( $click['done'], $click['left'], $click['refused'], self::runs() ) );
+	}
+
+	/**
+	 * The same with an entrance. Prüft: a page whose template comes with the
+	 * part content of the first round, after its run found it missing, goes
+	 * live in the same click.
+	 * Sonst: it stays until the person clicks again, and nothing says so.
+	 */
+	public function testATemplateThatComesInTheClickLetsItsPageGo(): void {
+		$b = self::new_pages( 2 );
+		self::lock_on_b( (int) $b['neu1'] );
+		self::entrance( self::listing( array( 'option|blogdescription' ) ) );
+		$has                                    = static fn( array $templates ): array => $templates + array( 'eigene' => 'Eigene' );
+		PutLiveTestEntrance::$parts['content'] = static function () use ( $has ): string {
+			add_filter( 'theme_page_templates', $has );
+			return 'skip';
+		};
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		remove_filter( 'theme_page_templates', $has );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published(), (string) wp_json_encode( self::click_now() ) );
+		self::assertSame( array( 'done', false ), array( self::click_now()['phase'], self::click_now()['stop'] ) );
+	}
+
+	/**
+	 * The round of that second try is none too many. Prüft, with a new page
+	 * and one below it with a template the live site does not have, which
+	 * goes in the second round at the earliest: the click ends with
+	 * sentence 13, with an entrance as well.
+	 * Sonst: the guard against a loop ends it with «Stopped after 1 of 2».
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testTheSecondTryOfAClickIsNoRoundTooMany( bool $entrance ): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		$over = self::on_b( self::args( 'page', 'oben', 'Neu.' ) );
+		self::on_b( self::args( 'page', 'unten', 'Neu.', array( 'post_parent' => $over, 'meta_input' => array( '_wp_page_template' => 'eigene' ) ) ) );
+		if ( $entrance ) {
+			self::entrance( self::listing( array( 'option|blogdescription' ) ) );
+		}
+		$click = self::asked();
+		self::assertSame( 2, $click['count']['n'] );
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'Live. Your visitors see it now.', false, 1 ), array( end( $said ), $click['stop'], $click['done'] ), (string) wp_json_encode( $click ) );
+		self::assertSame( 3, self::runs(), 'The upper one, and the lower one twice.' );
+	}
+
+	/** A file of the uploads of B past what a package carries. */
+	private static function grow_on_b( string $name ): void {
+		$file = fopen( self::uploads_root( 'b' ) . '/2026/10/' . $name, 'r+' );
+		ftruncate( $file, 49 * 1048576 );
+		fclose( $file );
+	}
+
+	/**
+	 * F2 of the Behebung: a file that does not come along. Prüft, with a new
+	 * image of 49 MiB on the copy, more than a package carries, a page that
+	 * names it and a plain page: the plain one goes live, the click ends with
+	 * sentence 13 and counts the two among those that did not go live.
+	 * Sonst: red at 2c0415e2, «Stopped after …. To go on, click Put this
+	 * state live», after every click.
+	 */
+	public function testAFileThatDoesNotComeAlongDoesNotStopTheClick(): void {
+		$b     = self::new_pages( 2 );
+		$image = self::upload_b( 'gross.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ) );
+		self::grow_on_b( 'gross.jpg' );
+		$url = \AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/gross.jpg';
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['neu1'], 'post_content' => '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="' . $url . '" alt="" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->' ) ) ) );
+		$click = self::asked();
+		self::assertSame( 3, $click['count']['n'] );
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'neu2' ), self::published(), (string) wp_json_encode( $click ) );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
+		self::assertSame( array( false, 1, 2 + self::UNCLEAR ), array( $click['stop'], $click['done'], $click['left'] ) );
+	}
+
+	/**
 	 * The same where nothing else is there. Prüft: a click whose only page is
-	 * locked ends without «Live.» and offers no Undo.
-	 * Sonst: it says the visitors see it now.
+	 * locked ends without «Live.» and offers no Undo; the reason its row then
+	 * has keeps the next click from nothing: with the template there it goes.
+	 * Sonst: it says the visitors see it now, or the page stays for ever.
 	 */
 	public function testAClickThatTookNothingDoesNotSayLive(): void {
 		$b = self::new_pages( 1 );
@@ -1854,8 +1965,17 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array(), self::published() );
 		self::assertSame( array( 'done', false, 0 ), array( $click['phase'], $click['stop'], $click['done'] ) );
 		self::assertSame( '', end( $said ) );
+		self::assertSame( 1, self::runs(), 'It wrote nothing, so nothing it did can have lifted the lock.' );
 		self::assertStringNotContainsString( 'Your visitors see it now', self::card() );
 		self::assertFalse( \AB_MCP_Put_Live::shown( null )['click']['undo']['can'] ?? false );
+
+		// The live site has the template now: the next click takes the page.
+		$has = static fn( array $templates ): array => $templates + array( 'eigene' => 'Eigene' );
+		add_filter( 'theme_page_templates', $has );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		remove_filter( 'theme_page_templates', $has );
+		self::assertSame( array( 'neu1' ), self::published(), (string) wp_json_encode( self::click_now() ) );
 	}
 
 	/**
@@ -1864,7 +1984,9 @@ final class PutLiveTest extends TestCase {
 	 * whose own fetching made a new report, its row says which address is not
 	 * free, without a button; so it does after a fetching of the person and
 	 * while the question of the next click stands; once the copy changed the
-	 * page, the row has its button again. The next click tries it again
+	 * page, the row has its button again. Once the address is free it says
+	 * no longer that it is not, and has its button; where that does not
+	 * read, it says the general sentence. The next click tries it again
 	 * though the copy is the same: with the address free it goes live.
 	 * Sonst: after the next fetching the row offers «Take over», which is
 	 * refused again; or the reason stands over a page that is another.
@@ -1893,7 +2015,15 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		self::put_live( (string) $click['print'] );
 		self::assertSame( $says, $row() );
+		$unread = static fn( $sql ) => false !== strpos( (string) $sql, "post_status = 'trash' AND ID !=" ) ? 'SELECT ab_it_unread' : $sql;
+		$quiet  = $GLOBALS['wpdb']->suppress_errors( true );
+		add_filter( 'query', $unread );
+		$there = $row();
+		remove_filter( 'query', $unread );
+		$GLOBALS['wpdb']->suppress_errors( $quiet );
+		self::assertStringStartsWith( 'Neu1 Page · new This page does not go live with the click, because it contains something', $there );
 		wp_delete_attachment( $image, true );
+		self::assertStringEndsWith( ' Take over', $row() );
 		$click = self::asked();
 		self::put_live( (string) $click['print'] );
 		self::assertSame( array( 'neu1', 'neu2' ), self::published(), (string) wp_json_encode( self::click_now() ) );
@@ -1901,37 +2031,42 @@ final class PutLiveTest extends TestCase {
 
 	/**
 	 * «klick-rest-geht-live», Teil 3, e and B5. Prüft, with 20 conflicts and
-	 * 50 new pages whose runs find a lock before one more of each: both go
-	 * live, as no piece that cannot go takes a place among the
+	 * 50 new pages whose author the live site does not have, which the plan
+	 * finds for the conflicts and the run for the pages, before one more of
+	 * each: both go live, as no piece that cannot go takes a place among the
 	 * first 20 conflicts or the first 50 pages, neither for the contents the
 	 * fetching brings nor for the choice.
 	 * Sonst: red at c0552d1b, «Stopped after 0 of 72 changes», after every
-	 * click.
+	 * click; without a page that goes first, the click ends before it
+	 * fetched the 21st conflict.
 	 */
-	public function testWhatCannotGoHidesNothingBehindIt(): void {
+	#[TestWith( array( 50 ) )]
+	#[TestWith( array( 0 ) )]
+	public function testWhatCannotGoHidesNothingBehindIt( int $pages ): void {
 		$locked = array_map( static fn( int $i ): string => sprintf( 'a%02d', $i ), range( 1, 20 ) );
 		list( $here, $b ) = self::both_changed(
 			array_merge( $locked, array( 'zz-beide' ) ),
-			static function (): array {
+			0 === $pages ? null : static function () use ( $pages ): array {
 				$steps = array();
-				for ( $i = 1; $i <= 50; $i++ ) {
-					$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', sprintf( 'n%02d', $i ), 'Neu.', array( 'meta_input' => array( '_wp_page_template' => 'eigene' ) ) ), 'as' => 'n' . $i );
+				for ( $i = 1; $i <= $pages; $i++ ) {
+					$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', sprintf( 'n%02d', $i ), 'Neu.', array( 'post_author' => 987654 ) ), 'as' => 'n' . $i );
 				}
 				$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', 'zz-neu', 'Neu.' ), 'as' => 'zz-neu' );
 				return self::b( $steps );
 			}
 		);
-		self::lock_on_b( ...array_map( static fn( string $name ): int => (int) $b[ $name ], $locked ) );
+		self::b( array_map( static fn( string $name ): array => array( 'op' => 'raw_post', 'post' => (int) $b[ $name ], 'set' => array( 'post_author' => 987654 ) ), $locked ) );
 		$click = self::asked();
-		self::assertSame( array( 'n' => 72, 'm' => 21 ), $click['count'] );
+		$new   = 0 === $pages ? 0 : $pages + 1;
+		self::assertSame( array( 'n' => 21 + $new, 'm' => 21 ), $click['count'] );
 		$said  = self::put_live( (string) $click['print'] );
 		$click = self::click_now();
 		self::assertSame( 'Kopie: zz-beide.', get_post( $here['zz-beide'] )->post_content, (string) wp_json_encode( array( $click['stop'], $click['held'], $click['rounds'] ) ) );
-		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'zz-neu', OBJECT, 'page' ) );
+		self::assertSame( $new > 0, get_page_by_path( 'zz-neu', OBJECT, 'page' ) instanceof \WP_Post );
 		self::assertSame( 'Hier anders: a01.', get_post( $here['a01'] )->post_content );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
-		self::assertSame( array( 2, 70 + self::UNCLEAR ), array( $click['done'], $click['left'] ) );
-		self::assertSame( 72, self::runs(), 'Each locked one once.' );
+		self::assertSame( array( 1 + (int) ( $new > 0 ), 20 + $pages + self::UNCLEAR ), array( $click['done'], $click['left'] ) );
+		self::assertSame( 1 + $new, self::runs(), 'Each locked page once, no conflict its plan refused.' );
 	}
 
 	/**
@@ -1941,13 +2076,15 @@ final class PutLiveTest extends TestCase {
 	 * its page stay, the plain page goes live, the click ends with sentence
 	 * 13; the live page names no file that is not there.
 	 * The same where the image stays as a person changed it on the live site
-	 * after the question ($hand).
+	 * after the question ($hand), and where the new file is past the limit of
+	 * a package and does not come along ($big; F2 of the Behebung).
 	 * Sonst: the page goes live with an empty place for its image, or the
 	 * click stops.
 	 */
 	#[TestWith( array( false ) )]
 	#[TestWith( array( true ) )]
-	public function testAPageWhoseImageStaysIsLeftAndTheRestGoesLive( bool $hand ): void {
+	#[TestWith( array( false, true ) )]
+	public function testAPageWhoseImageStaysIsLeftAndTheRestGoesLive( bool $hand, bool $big = false ): void {
 		$jpeg = self::jpeg( 400, 300, array( 40, 120, 200 ) );
 		self::pair();
 		$image = self::upload_a( 'fest.jpg', 'image/jpeg', $jpeg, array( 'post_title' => 'Fest' ), 'Ein Fest' );
@@ -1968,7 +2105,9 @@ final class PutLiveTest extends TestCase {
 				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['schlicht'], 'post_content' => 'Schlicht neu.' ) ),
 			)
 		);
-		if ( ! $hand ) {
+		if ( $big ) {
+			self::grow_on_b( 'fest-e1700000000.jpg' );
+		} elseif ( ! $hand ) {
 			file_put_contents( self::uploads_root( 'a' ) . '/2026/10/fest-e1700000000.jpg', self::jpeg( 90, 90, array( 1, 2, 3 ) ) );
 		}
 		$click = self::asked();
@@ -1982,7 +2121,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'fest.jpg', basename( (string) get_attached_file( $image ) ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
 		self::assertSame( $hand ? array( 1, 1 + self::UNCLEAR, array( 'Von Hand' ) ) : array( 1, 2 + self::UNCLEAR, array() ), array( $click['done'], $click['left'], $click['named'] ) );
-		self::assertSame( $hand ? array() : array( 'attachment|' . $there ), array_keys( $click['refused'] ) );
+		self::assertSame( $hand || $big ? array() : array( 'attachment|' . $there ), array_keys( $click['refused'] ) );
 	}
 
 	/* ----------------------------------------- what goes with a piece (its image) */

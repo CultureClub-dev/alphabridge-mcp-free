@@ -1146,7 +1146,8 @@ final class AB_MCP_Transfer {
 	 * stays, for one of these or as the report holds it back (stays): its
 	 * button would take it without the image. Where the file of that image
 	 * did not come along, the sentence for that (image). A row the report
-	 * holds back itself keeps its own. Only for the page: a click tries each
+	 * holds back itself keeps its own; an address free by now is no reason
+	 * (AB_MCP_Transfer_Held::now()). Only for the page: a click tries each
 	 * again. Reads only.
 	 *
 	 * @param array   $out   The entrance, with its rows and put.
@@ -1157,7 +1158,7 @@ final class AB_MCP_Transfer {
 		$put  = (array) $out['unpaired']['put'];
 		$left = AB_MCP_Put_Live::left( $out );
 		$bare = array_column( array_filter( $out['pieces'], static fn( array $one ): bool => isset( $one['refused']['file'] ) ), 'n' );
-		$own  = static fn( $key, $n ) => isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null );
+		$own  = static fn( $key, $n ) => AB_MCP_Transfer_Held::now( isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null ) );
 		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
 			$why   = $own( $key, $n );
 			$needs = array_filter( $offered && null === $why ? (array) ( $put['needs'][ $key ] ?? array() ) : array(), static fn( $i ): bool => 'closed_done' !== ( $taken[ $i ]['state'] ?? null ) );

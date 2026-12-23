@@ -999,7 +999,11 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$lay   = 0;
 		$mimes = get_allowed_mime_types( wp_get_current_user() );
 		$free  = current_user_can( 'unfiltered_upload' );
-		$own   = null === $live_id ? array() : AB_MCP_Sync_Media::paths_of( (int) $live_id );
+		$own   = null === $live_id ? array() : AB_MCP_Sync_Rows::heard( static fn() => AB_MCP_Sync_Media::paths_of( (int) $live_id ), $unread );
+		if ( null === $own && $unread ) {
+			// Whether a file that differs is its own is not known: never said as another one.
+			return AB_MCP_Sync_Post_Writer::unread( __( 'The file list of the attachment on this site does not read whole, so its files cannot be compared as the step writes.', 'alphabridge-mcp' ) );
+		}
 		$own   = is_array( $own ) ? array_flip( array_map( 'strval', $own ) ) : array();
 		foreach ( $prepared['files'] as $file ) {
 			$state = self::state_here( $root, $file, $own, $prepared['replaces'] );

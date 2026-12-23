@@ -1368,7 +1368,9 @@ final class TransferAllTest extends TestCase {
 	 * live site by an image: both stay, the note of the chain and the row of
 	 * each say which address is not free and what to do, the new one that it
 	 * is not on the live site yet; the message after the button of a row says
-	 * the same. After a new address on staging and a fetching it goes. And a
+	 * the same. After a new address on staging and a fetching it goes, and
+	 * neither the note nor the row says that an address free by now is not
+	 * (Behebung; where that does not read, the general sentence). And a
 	 * page changed on both sites whose author the live site does not have
 	 * says the general sentence before any click, and has no button.
 	 * Sonst: the row says to fetch again, which brings the same refusal.
@@ -1376,7 +1378,7 @@ final class TransferAllTest extends TestCase {
 	public function testAPageWhoseAddressIsNotFreeSaysWhichAndWhatToDo(): void {
 		$b = self::fetched_twice( array( 'alt' ), array( 'beide' ) )[1];
 		foreach ( array( 'belegt', 'besetzt' ) as $slug ) {
-			self::upload_a( 'bild-' . $slug . '.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ), array( 'post_name' => $slug ) );
+			$image = self::upload_a( 'bild-' . $slug . '.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ), array( 'post_name' => $slug ) );
 		}
 		$new = self::on_b( self::args( 'page', 'belegt', 'Neu.' ) );
 		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['alt'], 'post_name' => 'besetzt' ) ), array( 'op' => 'raw_post', 'post' => (int) $b['beide'], 'set' => array( 'post_author' => 987654 ) ) ) );
@@ -1407,6 +1409,24 @@ final class TransferAllTest extends TestCase {
 		self::fetch();
 		self::assertSame( 'Taken over: 1 of 2.', self::to_the_end( self::all_now() ) );
 		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'frei', OBJECT, 'page' ) );
+
+		// The address of the other: whether it is free does not read, then it is.
+		$page   = static fn(): string => self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		$unread = static fn( $sql ) => false !== strpos( (string) $sql, "post_type IN ( 'page', 'attachment' )" ) ? 'SELECT ab_it_unread' : $sql;
+		$quiet  = $GLOBALS['wpdb']->suppress_errors( true );
+		add_filter( 'query', $unread );
+		$note = $page();
+		remove_filter( 'query', $unread );
+		$GLOBALS['wpdb']->suppress_errors( $quiet );
+		self::assertSame( array( 0, 3 ), array( substr_count( $note, $says['besetzt'] ), substr_count( $note, self::STAYS ) ) );
+		self::assertSame( 2, substr_count( $page(), $says['besetzt'] ) );
+		wp_delete_attachment( $image, true );
+		$note = $page();
+		self::assertStringNotContainsString( $says['besetzt'], $note );
+		self::assertStringContainsString( '1 was not taken over: This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', $note );
+		self::fetch();
+		self::assertSame( 'Taken over: 1 of 1.', self::to_the_end( self::all_now() ) );
+		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'besetzt', OBJECT, 'page' ) );
 	}
 
 	/** $do( the number of the run, 0 for none ) once: as the chain keeps the run of its first piece, before that run goes on; where not $begun as it keeps that the piece begins. */

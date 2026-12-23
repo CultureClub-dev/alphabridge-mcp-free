@@ -27,8 +27,10 @@
  * the copy did not replace because it was changed on the live site after
  * the question or was not in it, by key: its live object), again (what
  * the click wrote and the copy changed again, which waits), refused (the
- * pieces whose run found a rule of their own, by key, each with its lock:
- * the click leaves them, left_of()), done (the changes that went live),
+ * pieces whose run or plan found a rule of their own, by key, each with
+ * its lock: the click leaves them, left_of()), retried (after which round
+ * it tried those of AGAIN once more, 0 before, retry()), done (the changes
+ * that went live),
  * wait (the rows of the last fetched report
  * that wait for their own button: unclear pairs and rows changed on both
  * sites outside set, which sentence 17 counts as well; B7 after Codex at
@@ -170,6 +172,9 @@ final class AB_MCP_Put_Live {
 
 	/** @var array[] What context() read of a report, by report and source (one at a time). */
 	private static $context = array();
+
+	/** The locks something else of the same click can lift: another piece frees the address, a part of the entrance brings the template (retry()). */
+	const AGAIN = array( 'post:slug_collision', 'post:page_template' );
 
 	/** @var array|null While a step of a click fetches, what that click leaves (fetch(), leaves()); else null. */
 	private static $fetching = null;
@@ -781,8 +786,8 @@ final class AB_MCP_Put_Live {
 				self::save( $entries );
 				return '';
 			}
-			if ( ! $fresh && is_array( $round ) && self::settled( $e ) <= (int) ( $round['took'] ?? 0 ) ) {
-				// A round that took nothing the question counted, and left nothing more behind, ends the click.
+			if ( ! $fresh && is_array( $round ) && self::settled( $e ) <= (int) ( $round['took'] ?? 0 ) && count( $e['rounds'] ) !== (int) $e['retried'] ) {
+				// A round that took nothing the question counted, and left nothing more behind, ends the click; not right after retry().
 				$entries[ $at ] = $e;
 				return self::end( $entries, $at );
 			}
@@ -823,6 +828,7 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function round( array $entries, $at, $in ) {
+		$left                   = count( (array) $entries[ $at ]['refused'] );
 		list( $e, $all, $goes ) = self::goes( $entries[ $at ], $in );
 		if ( null === $all ) {
 			$entries[ $at ] = self::stopped( $e, '' );
@@ -830,10 +836,15 @@ final class AB_MCP_Put_Live {
 			return '';
 		}
 		$entries[ $at ] = $e;
+		if ( array() === $goes && count( (array) $e['refused'] ) > $left ) {
+			// What its plan refused made room for the next ones: they come with a fresh fetching.
+			$entries[ $at ]['fetch'] = false;
+			return self::save( $entries ) ? '' : self::unkept();
+		}
 		if ( array() === $goes ) {
 			return self::end( $entries, $at, $in );
 		}
-		if ( count( $e['rounds'] ) >= max( 1, (int) $e['count']['n'] ) ) {
+		if ( count( $e['rounds'] ) - (int) $e['retried'] >= max( 1, (int) $e['count']['n'] ) ) {
 			// The guard against a loop (A4): the click ends here (sentence 16).
 			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
 			return self::end( $entries, $at );
@@ -864,6 +875,12 @@ final class AB_MCP_Put_Live {
 		$e['wait'] = (int) ( $in['unpaired']['put']['wait'] ?? $e['wait'] );
 		$source    = null;
 		$goes      = array();
+		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
+			// A conflict its plan refuses for a rule of its own has no run: left here, so that the next one takes its place.
+			if ( is_array( $row['decide']['refused']['why'] ?? null ) ) {
+				$e['refused'] += array( (string) $rows[ (int) $row['n'] ]['key'] => $row['decide']['refused']['why'] );
+			}
+		}
 		foreach ( (array) $all['goes'] as $one ) {
 			$n   = (int) $one['n'];
 			$row = isset( $one['choice'] ) ? (array) ( $rows[ $n ] ?? array() ) : array();
@@ -1031,7 +1048,7 @@ final class AB_MCP_Put_Live {
 	 * @return bool
 	 */
 	private static function pro_turn( array $e ) {
-		return (int) $e['pro']['round'] < max( 1, (int) $e['count']['n'] ) + self::PRO_ROUNDS;
+		return (int) $e['pro']['round'] - (int) $e['retried'] < max( 1, (int) $e['count']['n'] ) + self::PRO_ROUNDS;
 	}
 
 	/**
@@ -1466,6 +1483,7 @@ final class AB_MCP_Put_Live {
 	 * there are not those bound of the copy; and with a unit to be removed
 	 * that is still there)
 	 * and the titles of what the copy did not replace (named: sentence 21).
+	 * Before it ends it tries once more what it can have lifted (retry()).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
 	 * local Codex on r3).
@@ -1473,10 +1491,15 @@ final class AB_MCP_Put_Live {
 	 * @param array[]    $entries The entries.
 	 * @param int        $at      The entry of the click.
 	 * @param array|null $in      The entrance of the last fetching; null to read it.
-	 * @return string Sentence 13, or '' where it stopped.
+	 * @return string|WP_Error Sentence 13, or '' where it stopped or goes on (retry()).
 	 */
 	private static function end( array $entries, $at, $in = null ) {
-		$e = self::took( $entries[ $at ] );
+		$e     = self::took( $entries[ $at ] );
+		$again = empty( $e['stop'] ) ? self::retry( $e ) : null;
+		if ( null !== $again ) {
+			$entries[ $at ] = $again;
+			return is_array( $again['pro'] ) ? self::pro_round( $entries, $at ) : ( self::save( $entries ) ? '' : self::unkept() );
+		}
 		if ( empty( $e['stop'] ) && self::open( $e, $in ?? self::entrance( $e ) ) ) {
 			$e = self::stopped( $e, '' );
 		}
@@ -1683,6 +1706,31 @@ final class AB_MCP_Put_Live {
 			);
 		}
 		return array();
+	}
+
+	/**
+	 * The entry of a click that would end, so that it tries once more what
+	 * it left for a lock of AGAIN, over a fresh fetching: since then it can
+	 * have lifted it itself. Once a click, and only where it wrote something;
+	 * the guard against a loop (A4) counts the rounds from here. Else null.
+	 *
+	 * @param array $e The entry.
+	 * @return array|null
+	 */
+	private static function retry( array $e ) {
+		$left = array_filter( (array) $e['refused'], static fn( array $one ): bool => ! in_array( $one['lock'], self::AGAIN, true ) );
+		if ( (int) $e['retried'] > 0 || count( $left ) === count( (array) $e['refused'] ) || array() === (array) $e['took'] + (array) ( $e['pro']['took'] ?? array() ) ) {
+			return null;
+		}
+		return array_merge(
+			$e,
+			array(
+				'refused' => $left,
+				'retried' => is_array( $e['pro'] ) ? (int) $e['pro']['round'] : count( $e['rounds'] ),
+				'fetch'   => false,
+				'moved'   => time(),
+			)
+		);
 	}
 
 	/**
@@ -2350,7 +2398,8 @@ final class AB_MCP_Put_Live {
 	 * Whether something the question counted is open: on any page of the
 	 * report of $in, not written by the click, not kept, and still as the
 	 * question bound it (since()), so that the click could still take it; not
-	 * what the report holds back, the click left or an image holds up;
+	 * what the report holds back, the click left, an image holds up or a
+	 * file that did not come along;
 	 * also where the report does not read (nothing says that none is).
 	 *
 	 * @param array      $e  The entry.
@@ -2365,10 +2414,17 @@ final class AB_MCP_Put_Live {
 		}
 		// What this click does not bring here: an image not counted, changed on
 		// the live site, or changed again on the copy.
-		$other = static fn( string $image ): bool => ! isset( $e['goal'][ $image ] ) || isset( $e['kept'][ $image ] ) || isset( $e['again'][ $image ] );
+		// A file that did not come along, and what names it, does not come with another click either.
+		$bare = array();
+		foreach ( (array) $in['pieces'] as $one ) {
+			if ( in_array( $one['refused']['code'] ?? '', array( 'ab_mcp_sync_media_missing', 'ab_mcp_sync_push_nothing', 'ab_mcp_sync_push_piece' ), true ) ) {
+				$bare[ self::key( (string) $one['kind'], (string) $one['ref'] ) ] = true;
+			}
+		}
+		$other = static fn( string $image ): bool => ! isset( $e['goal'][ $image ] ) || isset( $e['kept'][ $image ] ) || isset( $e['again'][ $image ] ) || isset( $bare[ $image ] );
 		$put   = (array) $in['unpaired']['put'];
 		foreach ( $parts as $key => $one ) {
-			if ( empty( $one['goes'] ) || isset( $e['refused'][ $key ] ) || isset( $put['stays'][ $key ] ) || array() !== array_filter( array_keys( (array) ( $put['needs'][ $key ] ?? array() ) ), $other ) ) {
+			if ( empty( $one['goes'] ) || isset( $e['refused'][ $key ] ) || isset( $bare[ $key ] ) || isset( $put['stays'][ $key ] ) || array() !== array_filter( array_keys( (array) ( $put['needs'][ $key ] ?? array() ) ), $other ) ) {
 				// It cannot go from here, by a rule of its own or for an image it names: it did not go live, but nothing of it is open.
 				continue;
 			}
@@ -2482,6 +2538,7 @@ final class AB_MCP_Put_Live {
 			'kept'      => array(),
 			'again'     => array(),
 			'refused'   => array(),
+			'retried'   => 0,
 			'wait'      => 0,
 			'hidden'    => 0,
 			'done'      => 0,

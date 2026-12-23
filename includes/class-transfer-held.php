@@ -169,6 +169,22 @@ final class AB_MCP_Transfer_Held {
 	}
 
 	/**
+	 * A reason as it stands when it is shown: an address that is free by now
+	 * is none any more; where that does not read, it names nothing, so that
+	 * text() gives the general sentence. Reads only.
+	 *
+	 * @param array|null $why why().
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function now( $why ) {
+		if ( ! isset( $why['facts']['slug'] ) ) {
+			return $why;
+		}
+		$free = AB_MCP_Sync_Post_Writer::slug_free( $why['facts'] );
+		return true === $free ? null : ( null === $free ? array( 'facts' => array() ) + $why : $why );
+	}
+
+	/**
 	 * The reason of an entry of a run in its findings: the key of the lock,
 	 * its own before that of what goes with it, and the facts the sentence
 	 * names, only where its own finding is the only one: with another beside

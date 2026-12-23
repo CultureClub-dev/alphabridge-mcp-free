@@ -1555,6 +1555,7 @@ final class SyncMediaTest extends TestCase {
 			'the setting of uploads' => array( 'image', "option_name = 'upload_path'", 'ab_mcp_sync_files_unread' ),
 			'the file at its path'   => array( 'image', 'file', 'ab_mcp_sync_files_unread' ),
 			'the folder of uploads'  => array( 'image', 'folder', 'ab_mcp_sync_files_unread' ),
+			'the files it has here'  => array( 'replaced', 'paths_of', 'ab_mcp_sync_rows_unread' ),
 		);
 	}
 
@@ -1584,7 +1585,14 @@ final class SyncMediaTest extends TestCase {
 			self::paired( self::staged() );
 			$over['meta_input'] = array( '_thumbnail_id' => $there );
 		}
-		if ( 'image' === $what ) {
+		if ( 'replaced' === $what ) {
+			$jpeg = self::jpeg( 120, 90, array( 9, 90, 200 ) );
+			self::upload_a( 'neu.jpg', 'image/jpeg', $jpeg );
+			self::upload_b( 'neu.jpg', 'image/jpeg', $jpeg );
+			self::paired( self::staged() );
+			file_put_contents( self::uploads_root( 'b' ) . '/2026/10/neu.jpg', self::jpeg( 120, 90, array( 200, 90, 9 ) ) );
+			$name = 'attachment:2026/10/neu.jpg';
+		} elseif ( 'image' === $what ) {
 			self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 200, 90, 9 ) ) );
 			$name = 'attachment:2026/10/neu.jpg';
 		} else {
@@ -1604,7 +1612,9 @@ final class SyncMediaTest extends TestCase {
 		}
 		wp_cache_flush();
 		$quiet  = $wpdb->suppress_errors( true );
-		$filter = static fn( $sql ) => ! in_array( $break, array( 'file', 'folder' ), true ) && false !== strpos( (string) $sql, $break ) ? 'SELECT ab_it_unread' : $sql;
+		$filter = static fn( $sql ) => 'paths_of' === $break
+			? ( in_array( $break, array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true ) ? 'SELECT ab_it_unread' : $sql )
+			: ( ! in_array( $break, array( 'file', 'folder' ), true ) && false !== strpos( (string) $sql, $break ) ? 'SELECT ab_it_unread' : $sql );
 		add_filter( 'query', $filter );
 		try {
 			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
@@ -1623,6 +1633,20 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( 'closed_aborted', $answer['state'] );
 		$found = $answer['step']['result']['findings'][0] ?? array( 'message' => $answer['step']['result']['message'] ?? null );
 		self::assertSame( array( $code, null ), array( $found['code'] ?? null, $found['lock'] ?? null ), (string) wp_json_encode( $found ) );
+	}
+
+	/**
+	 * Prüft: a file list of the image here that never reads (an object lies in
+	 * its meta), no query refused, is no error of the reading: its files are
+	 * compared as those of no list, as before.
+	 * Sonst: one broken image stops every click.
+	 */
+	public function testABrokenFileListHereIsNoErrorOfTheReading(): void {
+		self::pair();
+		$id = self::upload_a( 'bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ) );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => 'O:8:"stdClass":0:{}' ), array( 'post_id' => $id, 'meta_key' => '_wp_attachment_metadata' ) );
+		self::assertNull( \AB_MCP_Sync_Media::paths_of( $id ) );
+		self::assertIsArray( \AB_MCP_Sync_Attachment_Writer::files_plan( array( 'files' => array(), 'replaces' => array() ), $id ) );
 	}
 
 	/**

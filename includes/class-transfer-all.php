@@ -952,6 +952,7 @@ final class AB_MCP_Transfer_All {
 				$chain['goes'][ $k ]['is']   = 'waits';
 				$chain['goes'][ $k ]['code'] = 'ab_mcp_sync_locked';
 				$chain['goes'][ $k ]['said'] = AB_MCP_Transfer_Held::said( $run );
+				$chain['goes'][ $k ]['why']  = AB_MCP_Transfer_Held::why( $run );
 			}
 			$chain                     = $arrive ? self::arrivals( $chain, $run ) : $chain;
 		}
@@ -1069,6 +1070,11 @@ final class AB_MCP_Transfer_All {
 			$out['left']  += '' === $is ? 1 : 0;
 			$out['closed'] = 'closed' === $is ? (int) $piece['run'] : $out['closed'];
 			$out['run']    = '' === $is && (int) $piece['run'] > 0 ? (int) $piece['run'] : $out['run'];
+			$now           = AB_MCP_Transfer_Held::now( $piece['why'] ?? null );
+			if ( $now !== ( $piece['why'] ?? null ) ) {
+				// Its address is free by now (what holds it is none any more), or that does not read.
+				$piece['said'] = null === $now ? __( 'This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' ) : AB_MCP_Transfer_Held::text();
+			}
 			if ( 'waits' === $is && '' !== (string) $piece['said'] && ! in_array( (string) $piece['said'], $out['said'], true ) ) {
 				$out['said'][] = (string) $piece['said'];
 			}
