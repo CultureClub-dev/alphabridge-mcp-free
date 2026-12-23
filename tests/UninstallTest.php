@@ -519,6 +519,24 @@ final class UninstallTest extends TestCase {
 	}
 
 	/**
+	 * A request that deletes Pro and then this plugin: WordPress loads the main
+	 * file of Pro to uninstall it, so the constants are set, and its file is
+	 * gone. Pro is not there any more, so nothing stays behind.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testEverythingGoesWhereTheSameRequestDeletedProBefore(): void {
+		self::lay( WP_PLUGIN_DIR, array( 'alphabridge-mcp-pro-1/alphabridge-mcp-pro.php' => self::PRO_HEAD . "define( 'AB_MCP_PRO_FILE', __FILE__ );\ndefine( 'AB_MCP_PRO_VERSION', '4.22.0' );\n" ) );
+		require WP_PLUGIN_DIR . '/alphabridge-mcp-pro-1/alphabridge-mcp-pro.php';
+		self::removeTree( WP_PLUGIN_DIR . '/alphabridge-mcp-pro-1' );
+		update_option( AB_MCP_Settings::OPT_TOKENS, array( 'from' => 'this test' ) );
+
+		$this->runUninstall();
+
+		self::assertFalse( self::stored( AB_MCP_Settings::OPT_TOKENS ) );
+	}
+
+	/**
 	 * A Pro that does not run, or something that does not read and so may be
 	 * Pro: what lies in the folder of the plugins, what in that of the
 	 * must-use plugins, and what of it does not read (its path; its mode, or

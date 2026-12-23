@@ -19,7 +19,8 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 // Pro is there, whatever its folder is called (a zip uploaded beside a folder
 // that is there lies in alphabridge-mcp-pro-1):
 // 1. where it runs in this request: WordPress loads every active plugin
-//    before a request can delete one, and its main file sets these constants;
+//    before a request can delete one, and its main file sets these constants
+//    (so does deleting Pro, and then its file is gone: that is no Pro);
 // 2. where its file stands at the usual path, whatever is in it;
 // 3. for a Pro that does not run (inactive, or active on another site of the
 //    network only): where a .php file in the folder of the plugins or of the
@@ -30,7 +31,8 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 // folder, a main file, a link to nowhere) may be Pro. Each file is read once;
 // a second reading (get_file_data()) that fails would find no header.
 $ab_mcp_pro_there = static function () {
-	if ( defined( 'AB_MCP_PRO_FILE' ) || defined( 'AB_MCP_PRO_VERSION' ) || file_exists( WP_PLUGIN_DIR . '/alphabridge-mcp-pro/alphabridge-mcp-pro.php' ) ) {
+	$runs = defined( 'AB_MCP_PRO_FILE' ) ? file_exists( AB_MCP_PRO_FILE ) : defined( 'AB_MCP_PRO_VERSION' );
+	if ( $runs || file_exists( WP_PLUGIN_DIR . '/alphabridge-mcp-pro/alphabridge-mcp-pro.php' ) ) {
 		return true;
 	}
 	$dirs = array( array( WP_PLUGIN_DIR, true ) );
