@@ -965,14 +965,18 @@ final class AB_MCP_Sync_Engine {
 		// The findings of the calls before, kept with the cursor (B3).
 		$findings = isset( $result['findings'] ) && is_array( $result['findings'] ) ? $result['findings'] : array();
 		$count    = count( $items );
-		for ( $i = $at; $i < $count; $i++ ) {
-			if ( $i > $at && self::now() - $started > self::$work ) {
+		// Once more after the last object without a finding: the request that follows has a call of its own where no time is left.
+		for ( $i = $at; $i <= $count; $i++ ) {
+			if ( $i > $at && self::now() - $started > self::$work && ( $i < $count || array() === $findings ) ) {
 				$result['cursor']   = $i;
 				$result['findings'] = $findings;
 				AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'result' => $result ), 'planned' );
 				AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
 				/* translators: 1: objects checked so far, 2: all objects of the check. */
 				return array( 'next' => sprintf( _n( 'The check went over %1$d of %2$d object within the budget of this call.', 'The check went over %1$d of %2$d objects within the budget of this call.', $count, 'alphabridge-mcp' ), $i, $count ) . ' Call action=next again to go on with it.' );
+			}
+			if ( $i === $count ) {
+				break;
 			}
 			$item    = $items[ $i ];
 			$finding = self::check_item( $item, $lines, $ctx );
@@ -991,6 +995,11 @@ final class AB_MCP_Sync_Engine {
 			return self::abort_at( $run, $step, sprintf( _n( 'The check before the first write found %d deviation from the plan; nothing was written and the run is closed. Make a new report (wp_site_diff) and plan again.', 'The check before the first write found %d deviations from the plan; nothing was written and the run is closed. Make a new report (wp_site_diff) and plan again.', count( $findings ), 'alphabridge-mcp' ), count( $findings ) ), $result );
 		}
 		unset( $result['cursor'] );
+		// What a visitor gets before the first write: a 503 the site answered
+		// already (a maintenance mode) is not of this run (answer_class()).
+		// Asked once for the runs of a chain of the page.
+		$known  = class_exists( 'AB_MCP_Transfer_All' ) ? AB_MCP_Transfer_All::visitor( (int) $run['run_id'] ) : array();
+		$result = array_merge( $result, array() !== $known ? $known : array( 'visitor_status' => self::probe( home_url( '/' ), 5 )['status'] ) );
 		/* translators: %d: number of objects checked. */
 		$result['message'] = sprintf( _n( 'Checked %d object: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', 'Checked %d objects: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', $count, 'alphabridge-mcp' ), $count );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
@@ -3322,6 +3331,12 @@ final class AB_MCP_Sync_Engine {
 	 * check always goes on; closed_done only once every part ran and passed,
 	 * else closed_findings.
 	 *
+	 * Each finding has a key of its own (key) and a class, given where it is
+	 * found, never read from its sentence: wrong, the live site is not as the
+	 * run was to leave it or answers with an error; unchecked, what was
+	 * written stands and only this part of the check could not tell. The one
+	 * reader of the class is AB_MCP_Transfer_Held::came_to().
+	 *
 	 * @param array $run     Run.
 	 * @param array $step    Step.
 	 * @param array $ctx     context().
@@ -3344,7 +3359,9 @@ final class AB_MCP_Sync_Engine {
 		);
 		$writes = array();
 		$last   = array();
+		$before = null;
 		foreach ( $steps as $one ) {
+			$before = 'check' === $one['op'] && isset( $one['result']['visitor_status'] ) ? (int) $one['result']['visitor_status'] : $before;
 			$counts = self::code_counts( $run, $one );
 			if ( is_string( $counts ) ) {
 				// counts() of the entrance gave no bool: a finding of the
@@ -3353,6 +3370,8 @@ final class AB_MCP_Sync_Engine {
 				// 1; its confirmation, B1).
 				$finding = array(
 					'seq'     => (int) $one['seq'],
+					'key'     => 'code',
+					'class'   => 'wrong',
 					'message' => $counts,
 				);
 				$had     = array_filter( $result['findings'], static fn( $f ) => (int) $f['seq'] === $finding['seq'] && $f['message'] === $finding['message'] );
@@ -3437,6 +3456,8 @@ final class AB_MCP_Sync_Engine {
 				if ( null !== $finding ) {
 					$result['findings'][] = array(
 						'seq'     => (int) $result['sample']['seq'],
+						'key'     => 'sample',
+						'class'   => self::answer_class( $answer['status'], $before, true ),
 						'message' => $finding,
 					);
 				}
@@ -3449,6 +3470,7 @@ final class AB_MCP_Sync_Engine {
 				return $save( $result, __( 'The hashes and the sample were checked within the budget of this call; the PHP probe and the log follow.', 'alphabridge-mcp' ) . ' Call action=next again.' );
 			}
 			$worked = true;
+			$probe  = null;
 			if ( class_exists( 'AB_MCP_Php_Probe' ) ) {
 				$probe           = AB_MCP_Php_Probe::run( array(), true, array( 'until' => microtime( true ) + max( 1.0, (float) $left() ) ) );
 				$result['probe'] = is_array( $probe ) && isset( $probe['result'] ) ? (string) $probe['result'] : 'unreachable';
@@ -3458,6 +3480,8 @@ final class AB_MCP_Sync_Engine {
 			if ( 'passed' !== $result['probe'] ) {
 				$result['findings'][] = array(
 					'seq'     => 0,
+					'key'     => 'probe',
+					'class'   => self::probe_class( $result['probe'], is_array( $probe ) ? (array) ( $probe['targets'] ?? array() ) : array(), $before ),
 					/* translators: %s: the result of the PHP probe, as the tools name it (partial, unreachable, unavailable). */
 					'message' => 'fatal' === $result['probe'] ? __( 'The PHP probe of the site found a fatal error after the run.', 'alphabridge-mcp' ) : sprintf( __( 'The PHP probe of the site did not pass whole after the run (%s): open the site and wp-admin in the browser; wp_site_health shows the probe.', 'alphabridge-mcp' ), $result['probe'] ),
 				);
@@ -3482,11 +3506,14 @@ final class AB_MCP_Sync_Engine {
 				$marked = 'lines';
 			}
 		}
-		$path = self::error_log_path();
+		$path  = self::error_log_path();
+		$had   = count( $result['findings'] );
+		$since = null;
 		if ( null !== $path ) {
 			if ( 'lines' === $marked || ! $marked || null === $mark ) {
 				$result['findings'][] = array(
 					'seq'     => 0,
+					'key'     => 'log_unmarked',
 					'message' => __( 'The error log of the site is readable now but was not marked at the check before the run (a run begun before this build, or the log made since), so new lines since the run began cannot be told: read it by hand (wp_get_error_log).', 'alphabridge-mcp' ),
 				);
 			} else {
@@ -3494,33 +3521,46 @@ final class AB_MCP_Sync_Engine {
 				if ( null === $since ) {
 					$result['findings'][] = array(
 						'seq'     => 0,
+						'key'     => 'log_unread',
 						'message' => __( 'The error log of the site could not be read after the run, so new lines since the run began cannot be told: read it by hand (wp_get_error_log).', 'alphabridge-mcp' ),
 					);
 				} elseif ( $since['rotated'] ) {
 					$result['findings'][] = array(
 						'seq'     => 0,
+						'key'     => 'log_rotated',
 						/* translators: %d: number of lines in the error log. */
 						'message' => sprintf( _n( 'The error log of the site is smaller than at the check before the run (rotated or emptied in between); it holds %d line now, which cannot be told from lines the run added: read it by hand (wp_get_error_log).', 'The error log of the site is smaller than at the check before the run (rotated or emptied in between); it holds %d lines now, which cannot be told from lines the run added: read it by hand (wp_get_error_log).', (int) $since['lines'], 'alphabridge-mcp' ), (int) $since['lines'] ),
 					);
 				} elseif ( $since['failed'] ) {
 					$result['findings'][] = array(
 						'seq'     => 0,
+						'key'     => 'log_failed',
 						/* translators: %d: number of lines counted. */
 						'message' => sprintf( _n( 'The error log of the site could not be read to its end after the run (a read failed; %d line counted up to there): read it by hand (wp_get_error_log).', 'The error log of the site could not be read to its end after the run (a read failed; %d lines counted up to there): read it by hand (wp_get_error_log).', (int) $since['lines'], 'alphabridge-mcp' ), (int) $since['lines'] ),
 					);
 				} elseif ( $since['capped'] ) {
 					$result['findings'][] = array(
 						'seq'     => 0,
+						'key'     => 'log_capped',
 						/* translators: 1: the cap in MiB, 2: number of lines counted. */
 						'message' => sprintf( _n( 'The error log of the site grew by more than %1$d MiB since the check before the run (%2$d line counted up to there, not to its end): read it by hand (wp_get_error_log).', 'The error log of the site grew by more than %1$d MiB since the check before the run (%2$d lines counted up to there, not to its end): read it by hand (wp_get_error_log).', (int) $since['lines'], 'alphabridge-mcp' ), (int) ( self::LOG_BYTES / 1048576 ), (int) $since['lines'] ),
 					);
 				} elseif ( $since['lines'] > 0 ) {
 					$result['findings'][] = array(
 						'seq'     => 0,
+						'key'     => 'log_lines',
 						/* translators: %d: number of new lines. */
 						'message' => sprintf( _n( 'The error log of the site has %d new line since the check before the run (wp_get_error_log shows it).', 'The error log of the site has %d new lines since the check before the run (wp_get_error_log shows them).', (int) $since['lines'], 'alphabridge-mcp' ), (int) $since['lines'] ),
 					);
 				}
+			}
+		}
+		if ( isset( $result['findings'][ $had ] ) ) {
+			// Of all it says of the log only a new line that is a fatal error is wrong (in a rotated one it may be old); nothing of the line is kept.
+			$result['findings'][ $had ]['class'] = 'unchecked';
+			if ( null !== $since && $since['fatal'] && ! $since['rotated'] ) {
+				$result['findings'][ $had ]['key']   = 'log_fatal';
+				$result['findings'][ $had ]['class'] = 'wrong';
 			}
 		}
 		unset( $result['cursor'], $result['stage'] );
@@ -3626,6 +3666,46 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The class of an answer the check of the run did not expect
+	 * (run_verify()): from 500 on it is wrong, a 503 only where the site did
+	 * not answer a visitor with one before the run; so is 404 or 410 for the
+	 * object just published, and anything that is no status. No answer, a
+	 * refusal, a redirect, a page without the title are unchecked.
+	 *
+	 * @param int|null $status The status answered; null for no answer.
+	 * @param int|null $before What a visitor got before the run; null where that is not known.
+	 * @param bool     $page   Whether the address is that of the object the run published.
+	 * @return string wrong or unchecked.
+	 */
+	public static function answer_class( $status, $before, $page ) {
+		if ( null === $status || ( 503 === (int) $status && 503 === $before ) ) {
+			return 'unchecked';
+		}
+		return (int) $status < 200 || (int) $status >= 500 || ( $page && in_array( (int) $status, array( 404, 410 ), true ) ) ? 'wrong' : 'unchecked';
+	}
+
+	/**
+	 * The class of a PHP probe that did not pass whole (run_verify()):
+	 * unchecked only for a result that says no more than that, and only where
+	 * no target of it answered with an error (answer_class()). What a visitor
+	 * got before excuses a 503 only where a visitor comes, the front page and
+	 * the REST address, never of admin-post.php or the dashboard.
+	 *
+	 * @param string     $result  The result of the probe.
+	 * @param array[]    $targets Its rows (AB_MCP_Php_Probe::run()).
+	 * @param int|null   $before  As answer_class().
+	 * @return string wrong or unchecked.
+	 */
+	public static function probe_class( $result, array $targets, $before ) {
+		foreach ( $targets as $row ) {
+			if ( isset( $row['http_status'] ) && 'wrong' === self::answer_class( $row['http_status'], in_array( $row['target'] ?? null, array( 'home', 'mcp' ), true ) ? $before : null, false ) ) {
+				return 'wrong';
+			}
+		}
+		return in_array( $result, array( 'partial', 'unreachable', 'unavailable' ), true ) ? 'unchecked' : 'wrong';
+	}
+
+	/**
 	 * What the check of the run finds of one write step (run_verify()): a
 	 * step not done by its state; a step of the contents against its target
 	 * (the object hashed now, where no later step of the run wrote it
@@ -3647,6 +3727,8 @@ final class AB_MCP_Sync_Engine {
 				0,
 				array(
 					'seq'     => (int) $one['seq'],
+					'key'     => 'step',
+					'class'   => 'wrong',
 					'message' => is_array( $one['result'] ) && isset( $one['result']['message'] )
 						/* translators: 1: step number, 2: its state, as the tools name it (failed, unclear, …), 3: the message of the step as its journal holds it (one or more whole sentences). */
 						? sprintf( __( 'Step %1$d is %2$s. %3$s', 'alphabridge-mcp' ), (int) $one['seq'], $one['state'], $one['result']['message'] )
@@ -3660,12 +3742,12 @@ final class AB_MCP_Sync_Engine {
 		// over (Z8b branch 5, the decision of the lead of 13.11. on 1a-2).
 		if ( ! is_array( $run['plan'] ) ) {
 			/* translators: %d: step number. */
-			return array( 0, array( 'seq' => $one['seq'], 'message' => sprintf( __( 'The plan of this run does not read back, so step %d is judged neither as a step of the code nor as an object, and nothing of it counts as taken over. Check the site as it is in wp-admin; where the run is still open, abort it (wp_site_push action=abort).', 'alphabridge-mcp' ), $one['seq'] ) ) );
+			return array( 0, array( 'seq' => $one['seq'], 'key' => 'plan', 'class' => 'wrong', 'message' => sprintf( __( 'The plan of this run does not read back, so step %d is judged neither as a step of the code nor as an object, and nothing of it counts as taken over. Check the site as it is in wp-admin; where the run is still open, abort it (wp_site_push action=abort).', 'alphabridge-mcp' ), $one['seq'] ) ) );
 		}
 		$unit = self::code_item( $run['plan'], $one['seq'] );
 		if ( null !== $unit ) {
 			$found = is_wp_error( $unit ) ? $unit->get_error_message() : ( is_string( $unit ) ? $unit : call_user_func( array( self::$code, 'finding' ), $one, $unit, $until ) );
-			return false === $found ? null : array( 0, null === $found ? null : array( 'seq' => $one['seq'], 'message' => $found ) );
+			return false === $found ? null : array( 0, null === $found ? null : array( 'seq' => $one['seq'], 'key' => 'code', 'class' => 'wrong', 'message' => $found ) );
 		}
 		$target  = isset( $one['parts']['object']['target'] ) ? (string) $one['parts']['object']['target'] : '';
 		$w       = self::writer_of( (array) $one['parts'] );
@@ -3682,6 +3764,8 @@ final class AB_MCP_Sync_Engine {
 			$live_id,
 			array(
 				'seq'     => (int) $one['seq'],
+				'key'     => 'hash',
+				'class'   => 'wrong',
 				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 				'message' => sprintf( __( 'The %1$s %2$s no longer hashes to the target of step %3$d (changed since it was written, or not readable whole).', 'alphabridge-mcp' ), $one['parts']['object']['kind'] ?? 'post', $live_id, (int) $one['seq'] ),
 			),
@@ -3706,6 +3790,8 @@ final class AB_MCP_Sync_Engine {
 			0,
 			array(
 				'seq'     => (int) $one['seq'],
+				'key'     => 'out',
+				'class'   => 'wrong',
 				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 				'message' => sprintf( __( 'The %1$s %2$s, which step %3$d took out, is there again or cannot be read. Check it in wp-admin.', 'alphabridge-mcp' ), $one['parts']['object']['kind'] ?? 'post', (string) $live_id, (int) $one['seq'] ),
 			),
@@ -5429,12 +5515,14 @@ final class AB_MCP_Sync_Engine {
 	 * counted up to there, not to the end; Codex round 22 of branch 8:
 	 * before, it passed as the end of the file, and «no new line» could
 	 * follow a read that failed at once); a file that cannot be opened or
-	 * sought gives null.
+	 * sought gives null. fatal says whether one of these lines is a fatal
+	 * error as PHP writes it (its time, then PHP Fatal error: or PHP Parse
+	 * error:, at the start of the line); nothing else of a line is kept.
 	 *
 	 * @param string $path The log.
 	 * @param int    $from The mark: bytes the log had at the check.
 	 * @param int    $max  Bytes to read at most.
-	 * @return array{lines:int,capped:bool,rotated:bool,failed:bool,bytes:int}|null Null where the log cannot be read.
+	 * @return array{lines:int,fatal:bool,capped:bool,rotated:bool,failed:bool,bytes:int}|null Null where the log cannot be read.
 	 */
 	public static function error_log_lines_since( $path, $from, $max ) {
 		$size = is_file( $path ) && is_readable( $path ) ? @filesize( $path ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
@@ -5452,6 +5540,8 @@ final class AB_MCP_Sync_Engine {
 			return null;
 		}
 		$lines  = 0;
+		$fatal  = false;
+		$head   = '';
 		$read   = 0;
 		$capped = false;
 		$failed = false;
@@ -5472,6 +5562,11 @@ final class AB_MCP_Sync_Engine {
 				}
 				$read  += strlen( $chunk );
 				$lines += substr_count( $chunk, "\n" );
+				// The whole lines so far; of the last one, which the next chunk ends, its head.
+				$text  = $head . $chunk;
+				$end   = strrpos( $text, "\n" );
+				$fatal = $fatal || ( false !== $end && 1 === preg_match( '/^\[[^\]\n]{1,64}\] PHP (?:Fatal|Parse) error:/m', substr( $text, 0, $end ) ) );
+				$head  = substr( $text, false === $end ? 0 : $end + 1, 256 );
 			}
 			// Read up to the cap with more of the log behind it: not counted to its end.
 			$capped = $read >= (int) $max && $from + $read < (int) $size;
@@ -5480,6 +5575,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		return array(
 			'lines'   => $lines,
+			'fatal'   => $fatal,
 			'capped'  => $capped,
 			'rotated' => $rotated,
 			'failed'  => $failed,
@@ -5490,10 +5586,11 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The answer of a published object's address: its status and body.
 	 *
-	 * @param string $url Address.
+	 * @param string $url     Address.
+	 * @param int    $timeout Seconds.
 	 * @return array{status:int|null,body:string}
 	 */
-	private static function probe( $url ) {
+	private static function probe( $url, $timeout = 10 ) {
 		if ( null !== self::$probe ) {
 			$answer = call_user_func( self::$probe, (string) $url );
 			if ( is_array( $answer ) ) {
@@ -5510,7 +5607,7 @@ final class AB_MCP_Sync_Engine {
 		$answer = wp_remote_get(
 			(string) $url,
 			array(
-				'timeout'     => 10,
+				'timeout'     => $timeout,
 				'redirection' => 0,
 				'sslverify'   => false,
 			)

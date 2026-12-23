@@ -94,6 +94,7 @@ use AB_MCP_Sync_Schema;
 use AB_MCP_Sync_Writers;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_View;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -1064,23 +1065,26 @@ final class SyncPieceEntranceTest extends TestCase {
 	 * to names that run, and the page loaded from it shows its steps.
 	 * Sonst: the sentence points to steps the page does not show.
 	 */
-	public function testAClickWhoseRunClosesWithFindingsGoesBackToThePageWithItsSteps(): void {
+	#[TestWith( array( 500 ) )]
+	#[TestWith( array( 200 ) )]
+	public function testAClickWhoseRunClosesWithFindingsGoesBackToThePageWithItsSteps( int $status ): void {
 		self::pair();
 		self::paired( self::staged() );
 		self::herbstfest();
 		$made      = self::fetched( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
 		$report_id = (string) $made['report']['report_id'];
-		AB_MCP_Sync_Engine::$probe = static fn( string $url ): array => array( 'status' => 200, 'body' => '<title>An old page from a cache</title>' );
+		// An error of the page, or an old page from a cache: that alone says nothing against the piece («klick-pruefung-unklar», 5).
+		AB_MCP_Sync_Engine::$probe = static fn( string $url ): array => array( 'status' => $status, 'body' => '<title>An old page from a cache</title>' );
 		$took = self::took( self::form_of( $report_id, $made['n'], self::shown( $report_id, $made['n'] ) ) );
 		self::assertSame( 'redirect', $took[0], $took[1] );
 		$run    = self::last_run();
 		$run_id = (int) $run['run_id'];
 		$kept   = get_transient( AB_MCP_Transfer::OUTCOME . get_current_user_id() );
 		self::assertSame( 'closed_findings', $run['state'], (string) ( $kept['text'] ?? '' ) );
-		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is closed (closed_findings): what its steps wrote stays as written. Its steps below say what was done and why.', $run_id ), (string) $kept['text'] );
+		self::assertStringStartsWith( sprintf( 500 === $status ? 'The takeover (run %d) is closed (closed_findings): what its steps wrote stays as written. Its steps below say what was done and why.' : 'The takeover (run %d) is done: the piece is on this site.', $run_id ), (string) $kept['text'] );
 		// The image went with it before the run closed: named, with the way.
 		self::attachment_a( '2026/10/herbst.jpg' );
-		self::assertStringContainsString( ' Made on this site with the piece before the run closed: attachment 2026/10/herbst.jpg; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again.', (string) $kept['text'] );
+		self::assertStringContainsString( 500 === $status ? ' Made on this site with the piece before the run closed: attachment 2026/10/herbst.jpg; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again.' : ' Taken over with it, new on this site: attachment 2026/10/herbst.jpg.', (string) $kept['text'] );
 		parse_str( (string) wp_parse_url( $took[1], PHP_URL_QUERY ), $query );
 		self::assertSame( (string) $run_id, $query['run'] ?? null, 'The address names the run: ' . $took[1] );
 		$view = AB_MCP_Transfer::view( array( 'run' => (int) $query['run'] ) );

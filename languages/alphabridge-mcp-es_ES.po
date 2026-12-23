@@ -12821,6 +12821,10 @@ msgstr "Puntos de restauración"
 msgid "%1$d of %2$d used."
 msgstr "%1$d de %2$d usados."
 
+#, php-format
+msgid "%d restore points."
+msgstr "%d puntos de restauración."
+
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Vuelve a un punto de restauración para deshacer los cambios hechos en esta copia desde entonces."
 
@@ -12863,6 +12867,10 @@ msgstr "Guardar este estado"
 #, php-format
 msgid "All %d restore points are used. Remove one with ✕ to save a new one."
 msgstr "Los %d puntos de restauración están usados. Elimina uno con ✕ para guardar uno nuevo."
+
+#, php-format
+msgid "Without Pro there is room for %1$d restore points. To save a new one, remove restore points with ✕ until only %2$d are left."
+msgstr "Sin Pro hay espacio para %1$d puntos de restauración. Para guardar uno nuevo, elimina puntos de restauración con ✕ hasta que solo queden %2$d."
 
 #, php-format
 msgid "%1$d restore point expired after %2$d days."
@@ -13081,6 +13089,15 @@ msgstr[1] "Publicado %1$s (%2$d cambios)"
 
 msgid "Live. Your visitors see it now."
 msgstr "Publicado. Tus visitantes ya lo ven."
+
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right. If something is wrong, click Undo to take back what went live."
+msgstr "La comprobación automática posterior no se ha podido ejecutar en este sitio. Abre tu sitio una vez, por favor, y mira si todo está bien. Si algo no está bien, haz clic en Deshacer para revertir lo que ya se publicó."
+
+msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
+msgstr "Tu sitio de producción ha informado de un error crítico mientras se publicaban los cambios. Ábrelo y comprueba que funciona. Puede que el error no tenga nada que ver con estos cambios."
+
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live."
+msgstr "Tu sitio de producción ha informado de más errores críticos mientras se publicaban los cambios. Ábrelo y comprueba que funciona. Si no funciona, haz clic en Deshacer para revertir lo que ya se publicó."
 
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."

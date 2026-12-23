@@ -5,7 +5,9 @@
  * decides it. Only a rule of the piece itself leaves it: a fixed list, never
  * a sentence. What did not read, a missing right, missing means, a package,
  * a run closed by hand or one that wrote stops as before. And why it stays,
- * for its person (text()): the one place that chooses the sentence.
+ * for its person (text()): the one place that chooses the sentence. And
+ * whether a run that wrote counts as done (done()), so that the chain, the
+ * click and the row of the piece say the same.
  *
  * @package AlphaBridge_MCP
  */
@@ -94,6 +96,75 @@ final class AB_MCP_Transfer_Held {
 			return in_array( ( (array) $refused->get_error_data() )['lock']['key'] ?? null, self::LOCKS, true );
 		}
 		return in_array( $code, self::PIECE, true );
+	}
+
+	/**
+	 * Whether a closed run took its piece over, the one place that reads it:
+	 * closed as done; or written whole, where its check afterwards only could
+	 * not tell something (came_to()); or found a new fatal error in the log
+	 * beside that, where its click stopped for one, after this run or one
+	 * before, and the person let it go on (AB_MCP_Put_Live::told()). Reads only.
+	 *
+	 * @param array        $run   The run (AB_MCP_Sync_Run::get()).
+	 * @param array[]|null $steps Its steps; null to read them.
+	 * @return bool
+	 */
+	public static function done( array $run, $steps = null ) {
+		$is = self::came_to( $run, $steps )['is'];
+		return in_array( $is, array( 'done', 'unchecked' ), true ) || ( 'fatal' === $is && AB_MCP_Put_Live::told( (int) $run['run_id'] ) );
+	}
+
+	/**
+	 * What a closed run came to, by the class each finding of its check has
+	 * (AB_MCP_Sync_Engine::run_verify()), never by a sentence: done, closed
+	 * without a finding; unchecked, every finding is of that class; fatal,
+	 * the same but for the new fatal error in the log; closed, anything else.
+	 * Only done where the check came to its end, counted a write step or
+	 * more, each of them written, and every step of the run is done; a
+	 * finding without a class, one that does not read, a way back: closed.
+	 * Reads only.
+	 *
+	 * @param array        $run   The run.
+	 * @param array[]|null $steps Its steps; null to read them.
+	 * @return array{is:string,fatal:bool,unsure:bool} is; fatal, whether a new
+	 *               fatal error is among its findings, whatever is; unsure,
+	 *               whether the check did not run whole (ordinary new lines of
+	 *               the log are read, so they alone say nothing of that).
+	 */
+	public static function came_to( array $run, $steps = null ) {
+		$out = array(
+			'is'     => 'closed_done' === ( $run['state'] ?? null ) ? 'done' : 'closed',
+			'fatal'  => false,
+			'unsure' => false,
+		);
+		if ( 'closed_findings' !== ( $run['state'] ?? null ) ) {
+			return $out;
+		}
+		$steps = $steps ?? AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		$check = null;
+		$whole = is_array( $steps );
+		foreach ( $whole ? $steps : array() as $step ) {
+			$whole = $whole && is_array( $step ) && ! isset( $step['unread'] ) && 'done' === ( $step['state'] ?? null ) && 'revert' !== ( $step['op'] ?? null );
+			$check = 'verify' === ( $step['op'] ?? null ) && is_array( $step['result'] ?? null ) ? $step['result'] : $check;
+		}
+		$found = is_array( $check['findings'] ?? null ) ? $check['findings'] : array();
+		$keys  = array();
+		$wrong = array();
+		foreach ( $found as $one ) {
+			$key = is_array( $one ) ? (string) ( $one['key'] ?? '' ) : '';
+			if ( 'unchecked' === ( is_array( $one ) ? ( $one['class'] ?? null ) : null ) ) {
+				$keys[] = $key;
+			} else {
+				$wrong[] = $key;
+			}
+		}
+		$out['fatal'] = in_array( 'log_fatal', $wrong, true );
+		if ( ! $whole || array() === $found || isset( $check['stage'] ) || (int) ( $check['writes'] ?? 0 ) < 1 || (int) ( $check['written'] ?? 0 ) !== (int) $check['writes'] || array() !== array_diff( $wrong, array( 'log_fatal' ) ) ) {
+			return $out;
+		}
+		$out['is']     = $out['fatal'] ? 'fatal' : 'unchecked';
+		$out['unsure'] = array() !== array_diff( $keys, array( 'log_lines' ) );
+		return $out;
 	}
 
 	/**

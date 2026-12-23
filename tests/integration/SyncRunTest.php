@@ -1594,6 +1594,7 @@ final class SyncRunTest extends TestCase {
 			$messages = array_column( $closed['step']['result']['findings'], 'message' );
 			self::assertCount( 1, $messages, json_encode( $messages ) );
 			self::assertStringContainsString( 'has 3 new lines since the check', $messages[0] );
+			self::assertSame( array( 'log_lines' => 'unchecked' ), array_column( $closed['step']['result']['findings'], 'class', 'key' ) );
 			// 2. The log rotated (smaller than at the check): a finding, said so.
 			$planned = self::planned( array( 'about' ) );
 			$run     = (int) self::begun( $planned['args'] )['run_id'];
@@ -1605,6 +1606,7 @@ final class SyncRunTest extends TestCase {
 			$messages = array_column( $closed['step']['result']['findings'], 'message' );
 			self::assertCount( 1, $messages, json_encode( $messages ) );
 			self::assertStringContainsString( 'smaller than at the check before the run (rotated or emptied in between); it holds 1 line now', $messages[0] );
+			self::assertSame( array( 'log_rotated' => 'unchecked' ), array_column( $closed['step']['result']['findings'], 'class', 'key' ) );
 		} finally {
 			if ( file_exists( $log ) ) {
 				unlink( $log );
@@ -1618,10 +1620,13 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 0, $check['step']['result']['error_log_bytes'], 'No log yet: marked at 0.' );
 		self::assertSame( 'done', self::next( $run )['step']['state'] );
 		try {
-			file_put_contents( $log, "[07-Nov-2026 10:03:00 UTC] PHP Warning: made since\n" );
+			file_put_contents( $log, "[07-Nov-2026 10:03:00 UTC] PHP Fatal error:  made since\n" );
 			$closed = self::finish( $run );
 			self::assertSame( 'closed_findings', $closed['state'] );
 			self::assertStringContainsString( 'has 1 new line since the check', array_column( $closed['step']['result']['findings'], 'message' )[0] );
+			// A fatal error: only its key and class say so, nothing of the line («klick-pruefung-unklar», 3).
+			self::assertSame( array( 'log_fatal' => 'wrong' ), array_column( $closed['step']['result']['findings'], 'class', 'key' ) );
+			self::assertStringNotContainsString( 'made since', (string) json_encode( $closed ) );
 		} finally {
 			if ( file_exists( $log ) ) {
 				unlink( $log );
@@ -3045,6 +3050,40 @@ final class SyncRunTest extends TestCase {
 		delete_option( 'nav_menu_options' );
 	}
 
+	/**
+	 * «klick-pruefung-unklar», 4. Prüft: the check before the first write
+	 * asks for the front page as a visitor gets it, once, after its objects,
+	 * in a call of its own where no time is left, and keeps the status alone.
+	 * Sonst: a maintenance mode before the run counts as a damage of the run,
+	 * or the request goes past the time of the call.
+	 */
+	public function testTheCheckBeforeTheFirstWriteKeepsWhatAVisitorGets(): void {
+		self::pair();
+		self::pages_on_a( array( 'about' => 'About us.' ) );
+		$b = self::pages_on_b( array( 'about' => 'About us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['about'], 'about', 'About us, on staging.' );
+		$run   = self::begun( self::planned( array( 'about' ) )['args'] );
+		$asked = array();
+		AB_MCP_Sync_Engine::$probe = static function ( string $url ) use ( &$asked ): array {
+			$asked[] = $url;
+			return array(
+				'status' => 503,
+				'body'   => 'We are back soon.',
+			);
+		};
+		AB_MCP_Sync_Engine::$clock = static function (): float {
+			static $t = 1000.0;
+			$t += 60;
+			return $t;
+		};
+		$one = self::next( (int) $run['run_id'] );
+		self::assertSame( array( 'planned', 1, array() ), array( $one['step']['state'], $one['step']['result']['cursor'], $asked ), (string) json_encode( $one ) );
+		$two = self::next( (int) $run['run_id'] );
+		self::assertSame( array( 'done', 503, array( home_url( '/' ) ) ), array( $two['step']['state'], $two['step']['result']['visitor_status'], $asked ) );
+		self::assertStringNotContainsString( 'back soon', (string) json_encode( $two ) );
+	}
+
 	public function testTheCheckBeforeTheFirstWriteKeepsItsFindingsAcrossCalls(): void {
 		// A deviation found in one call of the check, then its time runs out:
 		// the next call carries it on and the run is aborted, not passed (B3).
@@ -3099,6 +3138,7 @@ final class SyncRunTest extends TestCase {
 		$findings = $closed['step']['result']['findings'];
 		self::assertCount( 1, $findings, json_encode( $findings ) );
 		self::assertStringContainsString( 'did not show the title', $findings[0]['message'] );
+		self::assertSame( array( 'sample', 'unchecked' ), array( $findings[0]['key'], $findings[0]['class'] ) );
 		self::assertSame( 'passed', $closed['step']['result']['probe'], 'The PHP probe passed whole.' );
 		self::assertGreaterThan( 0, AB_MCP_Sync_Run::get( (int) $run['run_id'] )['forward_closed_at'], 'Every write step was written: a qualified close all the same.' );
 		// The way back, then the run again with the budget running out after

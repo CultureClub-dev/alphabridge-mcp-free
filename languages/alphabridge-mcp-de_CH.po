@@ -12821,6 +12821,10 @@ msgstr "Speicherpunkte"
 msgid "%1$d of %2$d used."
 msgstr "%1$d von %2$d belegt."
 
+#, php-format
+msgid "%d restore points."
+msgstr "%d Speicherpunkte."
+
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Gehen Sie zu einem Speicherpunkt zurück, um zurückzunehmen, was seither auf dieser Kopie geändert wurde."
 
@@ -12863,6 +12867,10 @@ msgstr "Diesen Stand sichern"
 #, php-format
 msgid "All %d restore points are used. Remove one with ✕ to save a new one."
 msgstr "Alle %d Speicherpunkte sind belegt. Entfernen Sie einen mit ✕, um einen neuen zu sichern."
+
+#, php-format
+msgid "Without Pro there is room for %1$d restore points. To save a new one, remove restore points with ✕ until only %2$d are left."
+msgstr "Ohne Pro haben %1$d Speicherpunkte Platz. Um einen neuen zu sichern, entfernen Sie Speicherpunkte mit ✕, bis nur noch %2$d übrig sind."
 
 #, php-format
 msgid "%1$d restore point expired after %2$d days."
@@ -13081,6 +13089,15 @@ msgstr[1] "Live gestellt %1$s (%2$d Änderungen)"
 
 msgid "Live. Your visitors see it now."
 msgstr "Live. Ihre Besucher sehen es jetzt."
+
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right. If something is wrong, click Undo to take back what went live."
+msgstr "Die automatische Prüfung danach konnte auf dieser Website nicht laufen. Öffnen Sie Ihre Website bitte einmal und sehen Sie nach, ob alles stimmt. Stimmt etwas nicht, klicken Sie «Rückgängig», um zurückzunehmen, was schon live ist."
+
+msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
+msgstr "Ihre Live-Website hat einen kritischen Fehler gemeldet, während die Änderungen live gingen. Öffnen Sie sie und prüfen Sie, ob sie läuft. Der Fehler muss nichts mit diesen Änderungen zu tun haben."
+
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live."
+msgstr "Ihre Live-Website hat weitere kritische Fehler gemeldet, während die Änderungen live gingen. Öffnen Sie sie und prüfen Sie, ob sie läuft. Läuft sie nicht, klicken Sie «Rückgängig», um zurückzunehmen, was schon live ist."
 
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."

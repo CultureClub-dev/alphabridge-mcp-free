@@ -816,6 +816,65 @@ final class RestorePointsPointsTest extends TestCase {
 	}
 
 	/**
+	 * A point lives until it leaves OPTION: its time is over, a page changes
+	 * before anything tidies up, then Pro comes. The change was recorded for
+	 * it, so the point stays, without an end, and «Back to» gives the page
+	 * as it stood at the point.
+	 */
+	public function testAChangeAfterTheTimeOfAPointThatStillStandsGoesBackOnceProIsThere(): void {
+		global $wpdb;
+		$id    = self::page();
+		$at    = self::rows( $id );
+		$point = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $point );
+		$number                      = (int) $point['number'];
+		$raw                         = unserialize( self::raw( AB_MCP_Restore_Points::OPTION ) );
+		$raw['points'][0]['expires'] = time() - 1;
+		$wpdb->update( $wpdb->options, array( 'option_value' => serialize( $raw ) ), array( 'option_name' => AB_MCP_Restore_Points::OPTION ) );
+		AB_MCP_Restore_Points::forget();
+		sleep( 1 );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'After its time' ), true ) );
+		self::assertSame( 1, self::rows_in( 'marks' ), 'the change is recorded for the point' );
+		self::with_pro(
+			static function () use ( $number ) {
+				AB_MCP_Restore_Points::clean_on_admin();
+				self::assertSame( 0, AB_MCP_Restore_Points::read_state()['points'][ $number ]['expires'] ?? null, 'it stays, without an end' );
+				$done = AB_MCP_Restore_Points::back_to( $number, self::admin() );
+				self::assertIsArray( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+				self::assertSame( array( 1, 0, 0 ), array( $done['written'], $done['trash'], $done['kept'] ) );
+			}
+		);
+		self::assertSame( $at, self::rows( $id ), 'the page as it stood at the point' );
+	}
+
+	/**
+	 * The licence ended: a point set with Pro gets its 7 days with the next
+	 * call of wp-admin, and «Back to» goes with it as before.
+	 */
+	public function testBackToAPointOfProAfterTheLicenceEnded(): void {
+		$id    = self::page();
+		$at    = self::rows( $id );
+		$point = self::with_pro(
+			static function () {
+				return AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+			}
+		);
+		self::assertIsArray( $point );
+		self::assertSame( 0, $point['expires'], 'set without an end' );
+		$number = (int) $point['number'];
+		sleep( 1 );
+		$from = time();
+		AB_MCP_Restore_Points::clean_on_admin();
+		$expires = AB_MCP_Restore_Points::read_state()['points'][ $number ]['expires'] ?? 0;
+		self::assertGreaterThanOrEqual( $from + 7 * DAY_IN_SECONDS, $expires, '7 days from the moment it is noticed' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'After the licence' ), true ) );
+		$done = AB_MCP_Restore_Points::back_to( $number, self::admin() );
+		self::assertIsArray( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+		self::assertSame( array( 1, 0, 0 ), array( $done['written'], $done['trash'], $done['kept'] ) );
+		self::assertSame( $at, self::rows( $id ), 'the page as it stood at the point' );
+	}
+
+	/**
 	 * :2439: a change in a transaction of the caller notes its point as
 	 * incomplete; another request saved a second point after the
 	 * transaction began. The note reads OPTION as it stands now, under its
@@ -1111,6 +1170,29 @@ final class RestorePointsPointsTest extends TestCase {
 		);
 		self::assertIsInt( $id );
 		return $id;
+	}
+
+	/**
+	 * Run something with the two filters Pro gives (10 points, no end).
+	 *
+	 * @param callable $run What to run.
+	 * @return mixed What it returns.
+	 */
+	private static function with_pro( callable $run ) {
+		$most = static function () {
+			return 10;
+		};
+		$days = static function () {
+			return 0;
+		};
+		add_filter( 'ab_mcp_restore_points_max', $most );
+		add_filter( 'ab_mcp_restore_point_days', $days );
+		try {
+			return $run();
+		} finally {
+			remove_filter( 'ab_mcp_restore_points_max', $most );
+			remove_filter( 'ab_mcp_restore_point_days', $days );
+		}
 	}
 
 	private static function rows_in( string $table ): int {

@@ -969,6 +969,75 @@ final class TransferAllChooseTest extends TestCase {
 		}
 	}
 
+	/** A run of one object closed with findings, with its steps: the result of its check of the run and the states of its steps replaced. */
+	private static function verified( array $check = array(), array $states = array(), string $state = 'closed_findings' ): array {
+		$steps = array(
+			array( 'seq' => 1, 'op' => 'check', 'state' => 'done', 'result' => null ),
+			array( 'seq' => 2, 'op' => 'write', 'state' => 'done', 'result' => array( 'live_ref' => '40' ) ),
+			array( 'seq' => 3, 'op' => 'post', 'state' => 'done', 'result' => null ),
+			array( 'seq' => 4, 'op' => 'verify', 'state' => 'done', 'result' => array_replace( array( 'writes' => 1, 'written' => 1, 'findings' => array( self::found( 'sample' ) ) ), $check ) ),
+		);
+		foreach ( $states as $i => $one ) {
+			$steps[ $i ]['state'] = $one;
+		}
+		return array( array( 'run_id' => 3, 'state' => $state, 'plan' => array( 'objects' => array( array( 'seq' => 2, 'n' => 4 ) ) ) ), $steps );
+	}
+
+	/** A finding of the check of a run. */
+	private static function found( string $key, ?string $class = 'unchecked' ): array {
+		return array( 'seq' => 0, 'key' => $key ) + ( null === $class ? array() : array( 'class' => $class ) ) + array( 'message' => 'The class is not read from this: wrong, unchecked.' );
+	}
+
+	/**
+	 * «klick-pruefung-unklar», 1. Prüft AB_MCP_Transfer_Held::came_to(): a
+	 * run whose check came to its end, with each step done and every finding
+	 * unchecked, took its piece over; with the fatal error in the log beside
+	 * them it is that alone; with anything else, without a class, not to its
+	 * end, not written whole or taken back it stopped. It is unsure only
+	 * where a part of the check did not run: new lines alone are read.
+	 * Sonst: a damage counts as taken over and the click goes on over it.
+	 */
+	public function testOnlyWhatCouldNotBeCheckedCountsAsTakenOver(): void {
+		$is     = static fn( array $of ): array => array_values( \AB_MCP_Transfer_Held::came_to( ...$of ) );
+		$lines  = self::found( 'log_lines' );
+		$fatal  = self::found( 'log_fatal', 'wrong' );
+		$with   = static fn( array ...$found ): array => self::verified( array( 'findings' => $found ) );
+		$unread = self::verified();
+		$unread[1][1] += array( 'unread' => array( 'result' ) );
+		$back          = self::verified();
+		$back[1][]     = array( 'seq' => 5, 'op' => 'revert', 'state' => 'done', 'result' => null );
+		self::assertSame( array( 'done', false, false ), $is( self::verified( array( 'findings' => array() ), array(), 'closed_done' ) ) );
+		self::assertSame( array( 'unchecked', false, true ), $is( self::verified() ) );
+		self::assertSame( array( 'unchecked', false, false ), $is( $with( $lines ) ), 'Its check did run.' );
+		self::assertSame( array( 'unchecked', false, true ), $is( $with( self::found( 'probe' ), $lines ) ) );
+		self::assertSame( array( 'fatal', true, false ), $is( $with( $fatal ) ) );
+		self::assertSame( array( 'fatal', true, true ), $is( $with( self::found( 'probe' ), $fatal ) ) );
+		self::assertSame( array( 'closed', true, false ), $is( $with( self::found( 'sample', 'wrong' ), $fatal ) ), 'The crash is said also beside another cause.' );
+		foreach ( array(
+			'wrong'            => $with( self::found( 'hash', 'wrong' ) ),
+			'wrong beside'     => $with( self::found( 'sample' ), self::found( 'hash', 'wrong' ) ),
+			'no class'         => $with( self::found( 'sample', null ) ),
+			'another class'    => $with( self::found( 'sample', 'odd' ) ),
+			'no finding'       => $with(),
+			'none that reads'  => self::verified( array( 'findings' => array( 'text' ) ) ),
+			'not to its end'   => self::verified( array( 'stage' => 'log' ) ),
+			'nothing written'  => self::verified( array( 'writes' => 0, 'written' => 0 ) ),
+			'one not written'  => self::verified( array( 'writes' => 2 ) ),
+			'a step failed'    => self::verified( array(), array( 1 => 'failed' ) ),
+			'caches skipped'   => self::verified( array(), array( 2 => 'skipped' ) ),
+			'check not done'   => self::verified( array(), array( 3 => 'planned' ) ),
+			'a step unread'    => $unread,
+			'on its way back'  => $back,
+			'aborted'          => self::verified( array(), array(), 'closed_aborted' ),
+			'closed as checked' => self::verified( array(), array(), 'closed_checked' ),
+			'no steps'         => array( self::verified()[0], array() ),
+		) as $case => $one ) {
+			self::assertSame( array( 'closed', false, false ), $is( $one ), $case );
+			self::assertFalse( \AB_MCP_Transfer_Held::done( ...$one ), $case );
+		}
+		self::assertTrue( \AB_MCP_Transfer_Held::done( ...self::verified() ) );
+	}
+
 	/** The findings of a check, each its key ('' for one that is no lock) and the state of the write step; whether the piece alone stays. */
 	public static function findings_of_a_check(): array {
 		$out = array();
@@ -1065,5 +1134,22 @@ final class TransferAllChooseTest extends TestCase {
 		$own = array( 'form' => null, 'verdict' => 'waits', 'held' => array( array( 'kind' => 'post', 'case' => 5 ) ) );
 		self::assertSame( self::piece( 7, $own ), $of( $held, array( 'post|107' ), $own )[1] );
 		self::assertSame( self::piece( 7 ), $of( $held, array( 'post|107' ), array(), array( 5 => array( 'state' => 'closed_done' ) ) )[1], 'Its image was taken over for this report.' );
+
+		// The same where only its check could not tell («klick-pruefung-unklar»); not where it stopped.
+		require_once __DIR__ . '/PutLivePageTest.php';
+		$db     = new PutLivePageRunsWpdb();
+		$status = new \ReflectionProperty( \AB_MCP_Sync_Schema::class, 'status' );
+		foreach ( array( 'unchecked', 'wrong' ) as $class ) {
+			$db->steps[3] = array_map( static fn( array $step ): array => array_replace( $step, array( 'run_id' => '3', 'pair_id' => null, 'phase' => '3', 'depends' => null, 'parts' => null, 'time' => '0', 'result' => \AB_MCP_Sync_Canon::encode( (array) $step['result'] ) ) ), self::verified( array( 'findings' => array( self::found( 'sample', $class ) ) ) )[1] );
+			$GLOBALS['wpdb'] = $db;
+			$status->setValue( null, array( 'available' => true, 'reason' => null ) );
+			try {
+				$page = $of( $held, array( 'post|107' ), array(), array( 5 => array( 'run_id' => 3, 'state' => 'closed_findings' ) ) )[1];
+			} finally {
+				$status->setValue( null, null );
+				$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+			}
+			self::assertSame( 'unchecked' === $class, self::piece( 7 ) === $page, $class );
+		}
 	}
 }

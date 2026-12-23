@@ -7,8 +7,8 @@
          failOnWarning="true"
          failOnRisky="true"
          beStrictAboutOutputDuringTests="true">
-    <!-- Three suites, one CI job each (.github/workflows/ci.yml, job
-         integration, matrix suite). First cut in main run 44671051881 at
+    <!-- Three suites, one CI job each, click two (.github/workflows/ci.yml,
+         job integration, matrix suite). First cut in main run 44671051881 at
          5227398. Cut again by the time of each class in main run
          50649832145 at 025f84e3 (step «Time of each class of the
          integration suite»: code 16 classes, 221.4 s; content 46 classes,

@@ -422,6 +422,14 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'team.jpg', $row, 'What stays written, by name.' );
 		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+
+		// What only could not be checked is taken over, as the click counts it («klick-pruefung-unklar», 5).
+		$steps   = self::taken( 'closed_done' )[1];
+		$steps[] = array( 'seq' => 4, 'op' => 'verify', 'state' => 'done', 'parts' => null, 'result' => array( 'writes' => 2, 'written' => 2, 'findings' => array( array( 'seq' => 0, 'key' => 'probe', 'class' => 'unchecked', 'message' => 'x' ) ) ) );
+		$piece   = self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) );
+		$row     = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ) ) ) ), 4 );
+		self::assertStringContainsString( 'Taken over', $row );
+		self::assertStringNotContainsString( 'stopped before its end', $row );
 	}
 
 	/* ---------------------------------------------------------------- B-5 */

@@ -1161,7 +1161,7 @@ final class AB_MCP_Transfer {
 		$own  = static fn( $key, $n ) => AB_MCP_Transfer_Held::now( isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null ) );
 		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
 			$why   = $own( $key, $n );
-			$needs = array_filter( $offered && null === $why ? (array) ( $put['needs'][ $key ] ?? array() ) : array(), static fn( $i ): bool => 'closed_done' !== ( $taken[ $i ]['state'] ?? null ) );
+			$needs = array_filter( $offered && null === $why ? (array) ( $put['needs'][ $key ] ?? array() ) : array(), static fn( $i ): bool => ! isset( $taken[ $i ] ) || ! AB_MCP_Transfer_Held::done( $taken[ $i ] ) );
 			foreach ( $needs as $image => $i ) {
 				$why = isset( $put['stays'][ $key ] ) || null !== $own( $image, $i ) ? array() : $why;
 			}
@@ -1983,7 +1983,7 @@ final class AB_MCP_Transfer {
 		$later = array_fill_keys( (array) ( $run['later'] ?? array() ), true );
 		$piece = (int) ( $run['plan']['selection']['single_item'] ?? 0 );
 		$out   = array(
-			'state'    => 'closed_done' === $run['state'] ? 'done' : 'closed',
+			'state'    => AB_MCP_Transfer_Held::done( $run, $steps ) ? 'done' : 'closed',
 			'run_id'   => (int) $run['run_id'],
 			'link'     => null,
 			'with'     => array(),
@@ -3237,15 +3237,15 @@ final class AB_MCP_Transfer {
 	 * @return string
 	 */
 	private static function piece_said( array $run ) {
-		$id   = (int) $run['run_id'];
-		$said = 'closed_done' === $run['state']
+		$id    = (int) $run['run_id'];
+		$steps = AB_MCP_Sync_Run::steps( $id );
+		$steps = is_array( $steps ) ? $steps : array();
+		$said  = AB_MCP_Transfer_Held::done( $run, $steps )
 			/* translators: %d: run number. */
 			? sprintf( __( 'The takeover (run %d) is done: the piece is on this site.', 'alphabridge-mcp' ), $id )
 			/* translators: 1: run number, 2: its state, as the tools name it (closed_aborted, closed_findings). */
 			: sprintf( __( 'The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why.', 'alphabridge-mcp' ), $id, (string) $run['state'] );
 		$left  = array();
-		$steps = AB_MCP_Sync_Run::steps( $id );
-		$steps = is_array( $steps ) ? $steps : array();
 		$said .= self::went_with( $run, $steps );
 		foreach ( $steps as $step ) {
 			$outs = 'write' === $step['op'] && is_array( $step['result'] ) && is_array( $step['result']['left_out'] ?? null ) ? $step['result']['left_out'] : array();
@@ -3302,7 +3302,7 @@ final class AB_MCP_Transfer {
 		if ( array() === $names ) {
 			return '';
 		}
-		return ' ' . ( 'closed_done' === $run['state']
+		return ' ' . ( AB_MCP_Transfer_Held::done( $run, $steps )
 			/* translators: %s: the objects made new on this site with the piece, by name (attachment 2026/10/bild.jpg, category news), separated by commas. */
 			? sprintf( __( 'Taken over with it, new on this site: %s.', 'alphabridge-mcp' ), implode( ', ', $names ) )
 			/* translators: %s: the objects made on this site with the piece, by name (attachment 2026/10/bild.jpg, category news), separated by commas. */
