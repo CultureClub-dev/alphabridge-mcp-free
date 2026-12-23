@@ -968,7 +968,8 @@ final class AB_MCP_Transfer_All {
 	 * The pieces whose run closed since the entry was kept, read at their
 	 * run, never at the entry (the handlers of a row do not know the chain):
 	 * done where it took the piece over (AB_MCP_Transfer_Held::done()); waits where its check found only rules of the
-	 * piece itself, nothing written (AB_MCP_Transfer_Held::of()), so that the
+	 * piece itself, nothing written, or it left only a draft of it
+	 * (AB_MCP_Transfer_Held::of()), so that the
 	 * chain goes on; closed otherwise, with live where all of it is written
 	 * and only a new fatal error in the log stops here. With $arrive, the pieces its steps
 	 * wrote along arrive (N5 (2)).
@@ -995,6 +996,10 @@ final class AB_MCP_Transfer_All {
 				$chain['goes'][ $k ]['code'] = 'ab_mcp_sync_locked';
 				$chain['goes'][ $k ]['said'] = AB_MCP_Transfer_Held::said( $run );
 				$chain['goes'][ $k ]['why']  = AB_MCP_Transfer_Held::why( $run );
+				if ( 'closed_findings' === $run['state'] ) {
+					// It left a draft, and what went with it: its way back takes it too (ran()).
+					$chain['goes'][ $k ]['wrote'] = true;
+				}
 			}
 			$chain                     = $arrive ? self::arrivals( $chain, $run ) : $chain;
 		}
@@ -2210,7 +2215,8 @@ final class AB_MCP_Transfer_All {
 	 * The runs a chain kept in its entry, the youngest first, never another;
 	 * for a piece with begins and without a run (a request that ended before
 	 * its run stood in it, A1) the run assigned() would enter. The run of a
-	 * piece that waits wrote nothing: only with $all. Reads only.
+	 * piece that waits wrote nothing, but where it left a draft (wrote): only
+	 * with $all. Reads only.
 	 *
 	 * @param array $chain The chain.
 	 * @param bool  $all   Whether also those of the pieces that wait.
@@ -2219,7 +2225,7 @@ final class AB_MCP_Transfer_All {
 	private static function ran( array $chain, $all = false ) {
 		$ids = array();
 		foreach ( $chain['goes'] as $piece ) {
-			if ( ! $all && 'waits' === (string) ( $piece['is'] ?? '' ) ) {
+			if ( ! $all && 'waits' === (string) ( $piece['is'] ?? '' ) && empty( $piece['wrote'] ) ) {
 				continue;
 			}
 			$id = (int) ( $piece['run'] ?? 0 );

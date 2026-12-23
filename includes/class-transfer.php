@@ -2023,7 +2023,7 @@ final class AB_MCP_Transfer {
 				}
 				continue;
 			}
-			$live = (int) ( $step['result']['live_ref'] ?? 0 );
+			$live = (int) ( $step['result']['live_ref'] ?? AB_MCP_Transfer_Held::draft( $step ) );
 			$name = self::named( $object, $step, $live );
 			if ( ! in_array( $as, array( 'back', 'rest' ), true ) ) {
 				$keep( self::one_key( null, (int) ( $step['pair_id'] ?? 0 ), 'run:' . (int) $run['run_id'] . ':' . $name ), (int) $step['seq'] );
@@ -2142,7 +2142,8 @@ final class AB_MCP_Transfer {
 	 * none (no write, or not written); as its way back took it (backs());
 	 * written once done; unclear after it was written (its pair not made,
 	 * it is on this site; Behebung L3), as a rest where its result names
-	 * one, differs where it deviated from its target over its pair (a
+	 * one (also a draft it left, AB_MCP_Transfer_Held::draft()), differs
+	 * where it deviated from its target over its pair (a
 	 * filter; its journal marks it deviated; Behebung K4).
 	 *
 	 * @param array             $step The step.
@@ -2151,7 +2152,7 @@ final class AB_MCP_Transfer {
 	 */
 	private static function written_as( array $step, array $back ) {
 		$state = $step['state'] ?? null;
-		if ( 'write' !== ( $step['op'] ?? null ) || ! ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
+		if ( 'write' !== ( $step['op'] ?? null ) || ! ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? AB_MCP_Transfer_Held::draft( $step ) ) > 0 ) ) ) {
 			return null;
 		}
 		if ( isset( $back[ (int) ( $step['seq'] ?? 0 ) ] ) ) {

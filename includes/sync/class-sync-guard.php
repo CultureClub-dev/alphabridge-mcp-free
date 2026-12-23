@@ -168,7 +168,7 @@ final class AB_MCP_Sync_Guard {
 		self::mark();
 		update_option( self::OPTION, $record, true );
 		$read = get_option( self::OPTION );
-		if ( ! is_array( $read ) || (int) $read['run_id'] !== (int) $run_id || (int) $read['seq'] !== (int) $seq ) {
+		if ( ! is_array( $read ) || (int) $read['run_id'] !== (int) $run_id || (int) $read['seq'] !== (int) $seq || ( $read['posts'] ?? null ) !== $record['posts'] ) {
 			self::$owner = false;
 			return new WP_Error( self::CODE . '_write', __( 'The lock of the write boundary could not be written to the options of this site, so the step writes nothing. Ask the host to check that the database accepts writes to the options, then call again.', 'alphabridge-mcp' ) );
 		}
