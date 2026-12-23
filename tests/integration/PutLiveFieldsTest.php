@@ -335,6 +335,33 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 	}
 
+	/**
+	 * Prüft, the counters of page views of four plugins: they rise on the live
+	 * site while the post changes on the copy. The question does not say that
+	 * both sites changed it, and after the click and «Undo» the live site has
+	 * its own count. views with a text goes along like any field; where only
+	 * one site has a number in it the text of the live site stays, or the post
+	 * stays on the copy with its reason.
+	 * Sonst: red at 5d16fe59, every post a visitor opened counts as changed on
+	 * both sites, and the click sets its count back.
+	 */
+	public function testACounterOfPageViewsStaysThatOfTheLiveSite(): void {
+		$counted = array( '_eael_post_view_count', '_ultp_post_views_count', 'tpg-post-view-count', 'views' );
+		self::posts( array(), array( 'alt' => array_fill_keys( $counted, '3' ), 'alt2' => array( 'views' => 'Seesicht' ), 'alt3' => array( 'views' => 'Seesicht' ), 'alt4' => array( 'views' => '3' ) ), array( 'alt' => array( 'views' => '5' ), 'alt2' => array( 'views' => 'Bergsicht' ), 'alt3' => array( 'views' => '2' ), 'alt4' => array( 'views' => 'Drei' ) ) );
+		foreach ( $counted as $key ) {
+			update_post_meta( self::put( 'post_a', 'alt' ), $key, '17' );
+		}
+		self::assertSame( 0, (int) ( self::put( 'asked' )['count']['m'] ?? 0 ), 'No post is said to be changed on both sites.' );
+		list( $said, $click, $print ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'Neu.', '17', '17', '17', '17' ), self::text_and( 'alt', ...$counted ) );
+		self::assertSame( array( array( 'Neu.', 'Bergsicht' ), array( 'Neu.', 'Seesicht' ), array( 'Gleich.', '3' ) ), array( self::text_and( 'alt2', 'views' ), self::text_and( 'alt3', 'views' ), self::text_and( 'alt4', 'views' ) ) );
+		self::assertSame( array( '*:meta_without_rule views' ), array_values( array_map( static fn( array $why ): string => $why['lock'] . ' ' . ( $why['facts']['field'] ?? '' ), $click['refused'] ?? array() ) ) );
+		update_post_meta( self::put( 'post_a', 'alt' ), 'views', '18' );
+		self::put( 'undo_all', $print );
+		self::assertSame( array( array( 'Gleich.', '18' ), array( 'Gleich.', 'Seesicht' ) ), array( self::text_and( 'alt', 'views' ), self::text_and( 'alt2', 'views' ) ) );
+	}
+
 	/** The text of the post of A with this name, and these of its fields. */
 	private static function text_and( string $name, string ...$keys ): array {
 		return array_merge( array( get_post( self::put( 'post_a', $name ) )->post_content ), array_slice( self::here( $name, ...$keys ), 1 ) );

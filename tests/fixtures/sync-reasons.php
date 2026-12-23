@@ -819,53 +819,73 @@ return array(
 		),
 		'post_meta:rank_math_og_content_image' => array(
 			'why'  => 'The numbers of the images in the content as Rank Math 1.0.285 notes them when the page is shown (includes/opengraph/class-image.php, set_content_image()); it makes them anew once the content differs from the one noted. On another site they are other images.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'rank_math_og_content_image'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'rank_math_og_content_image'" ) ),
 			'plan' => 'klick-nummern (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:yoast-structured-data-blocks-images-cache' => array(
 			'why'  => 'The numbers of the images in the FAQ and how-to blocks as Yoast SEO 29.1 notes them when the page is shown (src/integrations/blocks/structured-data-blocks.php, maybe_save_used_caches()); it looks up what is not noted. On another site they are other images.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'yoast-structured-data-blocks-images-cache'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'yoast-structured-data-blocks-images-cache'" ) ),
 			'plan' => 'klick-nummern (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:rank_math_analytic_object_id' => array(
 			'why'  => 'The row of the post in the table of the statistics of Rank Math 1.0.285 on this site (includes/modules/analytics/class-watcher.php), which writes that row by it; on another site it is the row of another post.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'rank_math_analytic_object_id'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'rank_math_analytic_object_id'" ) ),
 			'plan' => 'klick-nummern (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:rank_math_internal_links_processed' => array(
 			'why'  => 'That Rank Math 1.0.285 counted the links of the post into the tables of this site (includes/modules/links/class-links.php, process()), which it writes at every save. On another site the links are counted there; written with a post from the other site, or read as another hand\'s change, it held back older posts.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'rank_math_internal_links_processed'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'rank_math_internal_links_processed'" ) ),
 			'plan' => 'klick-felder-ohne-regel (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:_uag_page_assets' => array(
 			'why'  => 'The CSS and the list of the assets of the blocks of the page, as Spectra 2.20.9 makes them as the page is shown (classes/class-uagb-post-assets.php); its own save deletes them.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'_uag_page_assets'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_uag_page_assets'" ) ),
 			'plan' => 'klick-felder-ohne-regel (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:_uag_css_file_name' => array(
 			'why'  => 'The name of the CSS file Spectra 2.20.9 writes from _uag_page_assets on this site (classes/class-uagb-post-assets.php); its own save deletes it.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'_uag_css_file_name'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_uag_css_file_name'" ) ),
 			'plan' => 'klick-felder-ohne-regel (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:_uag_js_file_name' => array(
 			'why'  => 'The name of the JavaScript file Spectra 2.20.9 writes from _uag_page_assets on this site (classes/class-uagb-post-assets.php); its own save deletes it.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'_uag_js_file_name'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_uag_js_file_name'" ) ),
 			'plan' => 'klick-felder-ohne-regel (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:_uagb_toc_options' => array(
 			'why'  => 'The headings Spectra 2.20.9 found for the table of contents as the page was shown (blocks-config/table-of-content/class-uagb-table-of-content.php); its own save deletes them.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'_uagb_toc_options'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_uagb_toc_options'" ) ),
 			'plan' => 'klick-felder-ohne-regel (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:_uagb_previous_block_counts' => array(
 			'why'  => 'How often each block of Spectra 2.20.9 stood in the post at its last save, which it writes into every post for the statistics of this site (classes/analytics/class-uagb-incremental-block-tracker.php). Among its names is uagb/register-password, which reads as a credential, so every post of the site was held back.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'_uagb_previous_block_counts'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_uagb_previous_block_counts'" ) ),
 			'plan' => 'klick-felder-ohne-regel (Zwischenspeicher und Zeilen eines Plugins, je Site)',
 		),
 		'post_meta:_acf_changed' => array(
 			'why'  => 'That a field changed in the editor, which the editor of Advanced Custom Fields 6.8.13.1 sends with a post so that WordPress makes a revision (includes/revisions.php); ACF deletes it at its next save, so also as the draft of the click is published.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 72, "'_acf_changed'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_acf_changed'" ) ),
 			'plan' => 'klick-acf (Merker des Editors, je Site)',
+		),
+		'post_meta:_eael_post_view_count' => array(
+			'why'  => 'How often the post was opened on this site, as Essential Addons for Elementor 6.8.14 counts it at every view (includes/Traits/Helper.php, eael_post_view_count()).',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_eael_post_view_count'" ) ),
+			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 23.12.2026)',
+		),
+		'post_meta:_ultp_post_views_count' => array(
+			'why'  => 'How often the post was opened on this site, as PostX 5.2.8 counts it at every view (classes/Initialization.php, increase_post_view_count()).',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'_ultp_post_views_count'" ) ),
+			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 23.12.2026)',
+		),
+		'post_meta:tpg-post-view-count' => array(
+			'why'  => 'How often the post was opened on this site, as The Post Grid 7.9.12 counts it (app/Helpers/Fns.php, update_post_views_count(); once a day for a visitor).',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'tpg-post-view-count'" ) ),
+			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 23.12.2026)',
+		),
+		'post_meta_number:views' => array(
+			'why'  => 'How often the post was opened on this site, as WP-PostViews 2.0.1 counts it (includes/class-wp-postviews-counter.php, increment()). A field with contents may have the name as well: left out only where the value is a whole number.',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 85, "'views'" ) ),
+			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 23.12.2026)',
 		),
 		'post_meta_prefix:_wp_trash_meta_'       => array(
 			'why'  => 'What the trash keeps to restore a post: its status, the time, the status of its comments.',

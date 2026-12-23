@@ -636,7 +636,7 @@ class AB_MCP_Sync_Post_Writer {
 		foreach ( $line['content']['meta'] as $pair ) {
 			$key   = self::bytes( $pair[0] );
 			$value = self::bytes( $pair[1] );
-			if ( '' === $key || AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
+			if ( '' === $key || AB_MCP_Sync_Exclusions::post_meta( $key, $value ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
 				continue;
 			}
 			$mine = isset( $acf[ $key ] ) && AB_MCP_Sync_Acf::goes( $fields[ $key ] ?? null, array( $value ) ) && AB_MCP_Sync_Acf_Right::person();
@@ -793,7 +793,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * whose pair has no such list, not even an empty one, was one of an
 	 * earlier version, which did not name them: no proof. And one the
 	 * staging site has but leaves out by its name, as a credential (b9 of
-	 * its line), was not taken away there.
+	 * its line), was not taken away there; nor is one it may leave out as a
+	 * counter (AB_MCP_Sync_Exclusions::counts()).
 	 *
 	 * @param array    $prepared target_of().
 	 * @param array    $line     The line of the staging site (b9).
@@ -830,7 +831,7 @@ class AB_MCP_Sync_Post_Writer {
 		$named  = $pair['base_extra']['live_only'] ?? null;
 		$proven = is_array( $pair ) && 'active' === $pair['state'] && ( 'clone' === $pair['base_origin'] || ( 'push' === $pair['base_origin'] && is_array( $named ) ) )
 			&& hash_equals( (string) $pair['base_live'], (string) ( $item['live_hash'] ?? '' ) );
-		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
+		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => AB_MCP_Sync_Exclusions::counts( $key ) || in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
 
 		$prepared['proven'] = $proven;
 		// A field of ACF taken away with both its rows: its reference goes first,
@@ -924,6 +925,10 @@ class AB_MCP_Sync_Post_Writer {
 				continue;
 			}
 			if ( is_array( $current ) ) {
+				if ( AB_MCP_Sync_Exclusions::counts( $key ) && array() === self::meta_values( $current, $key ) && array() !== self::meta_values_now( (int) $live_id, $key ) ) {
+					// A number here, which nothing reads (current()), would stay beside the text of the copy.
+					return self::locked( '*:meta_without_rule', sprintf( 'Meta key %s: a text on the staging site, a whole number on this site, which reads as a counter of page views.', $key ), self::field_facts( $key, array() ) );
+				}
 				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ), ! empty( $prepared['proven'] ), $prepared['acf'][ $key ] ?? null );
 				if ( true !== $may ) {
 					/* translators: 1: meta key, 2: the capability of WordPress refused (edit_post_meta, …). */
@@ -2529,7 +2534,7 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		$rows = array();
 		foreach ( $meta as $one ) {
-			if ( AB_MCP_Sync_Exclusions::post_meta( $one['key'] ) ) {
+			if ( AB_MCP_Sync_Exclusions::post_meta( $one['key'], $one['value'] ) ) {
 				continue;
 			}
 			$rows[] = array(

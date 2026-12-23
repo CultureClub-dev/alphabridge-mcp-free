@@ -172,7 +172,7 @@ return array(
 		'id'      => 'inhalte/post-target-skip',
 		'clause'  => 'target_of(): what the comparison leaves out, and a credential, is no part of the target',
 		'file'    => $pw,
-		'search'  => "\t\t\tif ( '' === \$key || AB_MCP_Sync_Exclusions::post_meta( \$key ) || AB_MCP_Sync_Credentials::names_credential( \$key, \$extra ) ) {",
+		'search'  => "\t\t\tif ( '' === \$key || AB_MCP_Sync_Exclusions::post_meta( \$key, \$value ) || AB_MCP_Sync_Credentials::names_credential( \$key, \$extra ) ) {",
 		'replace' => "\t\t\tif ( '' === \$key ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock' ),
 		'expect'  => '/testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock/',

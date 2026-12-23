@@ -196,7 +196,7 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 		);
 		$out = array();
 		foreach ( $rows as $row ) {
-			if ( $post && AB_MCP_Sync_Exclusions::post_meta( $row['key'] ) ) {
+			if ( $post && AB_MCP_Sync_Exclusions::post_meta( $row['key'], $row['value'] ) ) {
 				continue;
 			}
 			$at   = 'meta:' . $row['key'];
@@ -651,7 +651,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		$extra = AB_MCP_Redactor::extra_keys();
 		$rows  = array();
 		foreach ( $meta as $one ) {
-			if ( AB_MCP_Sync_Exclusions::post_meta( $one['key'] ) || AB_MCP_Sync_Credentials::names_credential( $one['key'], $extra ) ) {
+			if ( AB_MCP_Sync_Exclusions::post_meta( $one['key'], $one['value'] ) || AB_MCP_Sync_Credentials::names_credential( $one['key'], $extra ) ) {
 				continue;
 			}
 			$rows[] = array( (string) $one['key'], (string) $one['value'] );

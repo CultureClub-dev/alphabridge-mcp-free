@@ -422,6 +422,10 @@ final class SyncKindsTest extends TestCase {
 			'post_meta:_uagb_toc_options' => array( 'post_meta', '_uagb_toc_options' ),
 			'post_meta:_uagb_previous_block_counts' => array( 'post_meta', '_uagb_previous_block_counts' ),
 			'post_meta:_acf_changed' => array( 'post_meta', '_acf_changed' ),
+			'post_meta:_eael_post_view_count' => array( 'post_meta', '_eael_post_view_count' ),
+			'post_meta:_ultp_post_views_count' => array( 'post_meta', '_ultp_post_views_count' ),
+			'post_meta:tpg-post-view-count' => array( 'post_meta', 'tpg-post-view-count' ),
+			'post_meta_number:views' => array( 'post_meta_number', 'views' ),
 			'post_meta_prefix:_wp_trash_meta_' => array( 'post_meta', '_wp_trash_meta_comments_status' ),
 			'post_meta_prefix:_oembed_'        => array( 'post_meta', '_oembed_time_0123456789abcdef0123456789abcdef' ),
 			'post_meta_prefix:_ab_mcp_'        => array( 'post_meta', '_ab_mcp_sha256' ),
@@ -450,6 +454,10 @@ final class SyncKindsTest extends TestCase {
 				break;
 			case 'post_meta':
 				self::assertTrue( AB_MCP_Sync_Exclusions::post_meta( $name ) );
+				break;
+			case 'post_meta_number':
+				self::assertSame( array( true, true ), array_map( static fn( $value ) => AB_MCP_Sync_Exclusions::post_meta( $name, $value ), array( '0', '1234' ) ) );
+				self::assertSame( array_fill( 0, 7, false ), array_map( static fn( $value ) => AB_MCP_Sync_Exclusions::post_meta( $name, $value ), array( null, '', 'Seesicht', '1.5', '-1', '3 ', "3\n" ) ), 'Not a whole number: a field like any other.' );
 				break;
 			case 'column':
 				self::assertTrue( AB_MCP_Sync_Exclusions::column( strtok( $name, '.' ), substr( $name, strpos( $name, '.' ) + 1 ) ) );
@@ -502,6 +510,7 @@ final class SyncKindsTest extends TestCase {
 			'option_prefix'    => AB_MCP_Sync_Exclusions::OPTION_PREFIXES,
 			'option_suffix'    => AB_MCP_Sync_Exclusions::OPTION_SUFFIXES,
 			'post_meta'        => AB_MCP_Sync_Exclusions::POST_META_KEYS,
+			'post_meta_number' => AB_MCP_Sync_Exclusions::POST_META_NUMBERS,
 			'post_meta_prefix' => AB_MCP_Sync_Exclusions::POST_META_PREFIXES,
 		) as $list => $names ) {
 			foreach ( $names as $name ) {

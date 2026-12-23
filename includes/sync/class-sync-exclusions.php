@@ -67,9 +67,22 @@ final class AB_MCP_Sync_Exclusions {
 	 * statistics of the site (Spectra; the last at every save of any post,
 	 * with a name in it that reads as a credential), and that the editor
 	 * changed a field, until the post is saved the next time (Advanced
-	 * Custom Fields, which deletes the note as the post is published).
+	 * Custom Fields, which deletes the note as the post is published); and
+	 * the counters of page views, which the plugin writes at every view, so
+	 * the live site keeps its own: _eael_post_view_count (Essential Addons for
+	 * Elementor 6.8.14, includes/Traits/Helper.php, eael_post_view_count()),
+	 * _ultp_post_views_count (PostX 5.2.8, classes/Initialization.php,
+	 * increase_post_view_count()), tpg-post-view-count (The Post Grid 7.9.12,
+	 * app/Helpers/Fns.php, update_post_views_count()).
 	 */
-	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id', 'rank_math_internal_links_processed', '_uag_page_assets', '_uag_css_file_name', '_uag_js_file_name', '_uagb_toc_options', '_uagb_previous_block_counts', '_acf_changed' );
+	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id', 'rank_math_internal_links_processed', '_uag_page_assets', '_uag_css_file_name', '_uag_js_file_name', '_uagb_toc_options', '_uagb_previous_block_counts', '_acf_changed', '_eael_post_view_count', '_ultp_post_views_count', 'tpg-post-view-count' );
+
+	/**
+	 * Counters of page views under a name others give a field with contents,
+	 * left out only where the value is a whole number: views (WP-PostViews
+	 * 2.0.1, includes/class-wp-postviews-counter.php, increment()).
+	 */
+	const POST_META_NUMBERS = array( 'views' );
 
 	/**
 	 * Post meta keys that begin so: the state the trash keeps, oEmbed caches
@@ -106,12 +119,21 @@ final class AB_MCP_Sync_Exclusions {
 	}
 
 	/**
-	 * @param string $key Meta key of a post, exactly as stored.
+	 * @param string      $key   Meta key of a post, exactly as stored.
+	 * @param string|null $value Its value, exactly as stored; null where only the key is known.
 	 * @return bool Whether it is never compared or written.
 	 */
-	public static function post_meta( $key ) {
+	public static function post_meta( $key, $value = null ) {
 		$key = (string) $key;
-		return in_array( $key, self::POST_META_KEYS, true ) || self::starts( $key, self::POST_META_PREFIXES );
+		return in_array( $key, self::POST_META_KEYS, true ) || self::starts( $key, self::POST_META_PREFIXES ) || ( self::counts( $key ) && 1 === preg_match( '/^[0-9]+\z/', (string) $value ) );
+	}
+
+	/**
+	 * @param string $key Meta key of a post, exactly as stored.
+	 * @return bool Whether it is left out where its value is a whole number.
+	 */
+	public static function counts( $key ) {
+		return in_array( (string) $key, self::POST_META_NUMBERS, true );
 	}
 
 	/**
