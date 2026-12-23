@@ -345,12 +345,18 @@ final class AB_MCP_Sync_Start {
 	 * the copy waits for its answer, and a store that checks itself first may
 	 * take longer than it waits (it would throw the key away this site just
 	 * confirmed). What nobody names any more goes with the next preparation
-	 * and with used() (clean()).
+	 * and with used() (clean()). A row that names this copy already stays: its
+	 * report came again.
 	 *
 	 * @param string $gid       The group, or ''.
 	 * @param string $source_id The source of the copy.
+	 * @return bool Whether the row reads back so.
 	 */
 	public static function bind( $gid, $source_id ) {
+		$bound = self::row( self::OPTION );
+		if ( null !== $bound && $source_id === ( $bound['source_id'] ?? null ) ) {
+			return true;
+		}
 		if ( '' === $gid ) {
 			delete_option( self::OPTION );
 		} else {
@@ -363,6 +369,8 @@ final class AB_MCP_Sync_Start {
 				false
 			);
 		}
+		$bound = self::row( self::OPTION );
+		return null !== $bound && ( '' === $gid ? array() === $bound : $source_id === ( $bound['source_id'] ?? null ) );
 	}
 
 	/**

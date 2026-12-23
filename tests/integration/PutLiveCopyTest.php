@@ -681,6 +681,48 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, the request of a copy that reports ends, or its write is
+	 * refused, right before the state is bound to the copy: the same report
+	 * sent again, as the copy sends it, binds it and only then gets ok.
+	 * Sonst: red at 1fa77ca8, the copy is connected without the state it
+	 * began from, and nothing changed on it before the first fetching goes
+	 * live.
+	 */
+	#[TestWith( array( 'cut off' ) )]
+	#[TestWith( array( 'refused' ) )]
+	public function testAReportThatEndsBeforeTheStateIsBoundBindsItWhenItIsRepeated( string $how ): void {
+		global $wpdb;
+		self::button();
+		$gid    = self::prepared()[2];
+		$copy   = self::of( SyncCopyTest::class, 'keypair' );
+		$header = self::of( SyncCopyTest::class, 'claim', self::of( SyncCopyTest::class, 'key' ), $copy );
+		$stops  = static function ( $sql ) use ( $how, $wpdb ) {
+			if ( ! preg_match( '/^\s*(INSERT|UPDATE).*' . AB_MCP_Sync_Start::OPTION . "'/s", (string) $sql ) ) {
+				return $sql;
+			}
+			if ( 'cut off' === $how ) {
+				throw new \RuntimeException( 'cut off' );
+			}
+			return "UPDATE {$wpdb->options} SET no_such_column = 1 WHERE 0 = 1";
+		};
+		$shown = $wpdb->suppress_errors( true );
+		add_filter( 'query', $stops );
+		try {
+			$first = self::of( SyncCopyTest::class, 'report', $header )[1]['result'] ?? null;
+		} catch ( \RuntimeException $e ) {
+			$first = null;
+		} finally {
+			remove_filter( 'query', $stops );
+			$wpdb->suppress_errors( $shown );
+		}
+		wp_cache_flush();
+		self::assertNull( $first, 'No ok without the state.' );
+		self::assertNull( self::row_a( AB_MCP_Sync_Start::OPTION ), 'The case.' );
+		self::assertSame( 'ok', self::of( SyncCopyTest::class, 'report', $header )[1]['result'] ?? null );
+		self::assertSame( array( 'gid' => $gid, 'source_id' => $copy['source_id'] ), self::row_a( AB_MCP_Sync_Start::OPTION ) );
+	}
+
+	/**
 	 * Prüft, a page changed on both sites after the copy was made: the
 	 * question of the click names it, as for every pair, and «Undo» brings
 	 * the version of the live site back.

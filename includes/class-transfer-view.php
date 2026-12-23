@@ -615,14 +615,15 @@ final class AB_MCP_Transfer_View {
 	 * The form with which «Make a staging copy» goes on while it notes the
 	 * state of this site («klick-anfangsstand»): «Go on», and where no step
 	 * was refused the mark the page goes on by itself with; the stand is the
-	 * objects noted so far.
+	 * parts kept and the objects noted so far (the index of a very large site
+	 * takes parts of its own first, so the objects alone would stand still).
 	 *
-	 * @param array $lage AB_MCP_Sync_Copy::state(): taking or stopped, with objects.
+	 * @param array $lage AB_MCP_Sync_Copy::state(): taking or stopped, with objects and parts.
 	 * @return string HTML, escaped.
 	 */
 	public static function start_html( array $lage ) {
 		$auto = 'taking' === $lage['state'];
-		$html = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-place__form" data-ab-auto-key="' . esc_attr( self::auto_key( 'start' ) ) . '"' . ( $auto ? self::auto_attrs( 'start:' . (int) $lage['objects'], 0, false ) . ' data-ab-auto-free' : '' ) . '>';
+		$html = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-place__form" data-ab-auto-key="' . esc_attr( self::auto_key( 'start' ) ) . '"' . ( $auto ? self::auto_attrs( 'start:' . (int) $lage['parts'] . ':' . (int) $lage['objects'], 0, false ) . ' data-ab-auto-free' : '' ) . '>';
 		$html .= wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_staging_copy">';
 		$html .= '<p><button class="ab-btn" name="step" value="go_on">' . esc_html__( 'Go on', 'alphabridge-mcp' ) . '</button></p>';
 		return $html . ( $auto ? self::auto_line( __( 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'alphabridge-mcp' ) ) : '' ) . '</form>';
