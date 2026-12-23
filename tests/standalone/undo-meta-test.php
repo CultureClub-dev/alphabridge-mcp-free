@@ -63,7 +63,9 @@ function current_user_can( $cap, ...$args ) {
 	$one  = $cap . ( $args ? ':' . (string) $args[0] : '' );
 	return ! isset( $GLOBALS['ab_deny'][ $full ] ) && ! isset( $GLOBALS['ab_deny'][ $one ] ) && ! isset( $GLOBALS['ab_deny'][ $cap ] );
 }
-function wp_get_current_user() { return (object) array( 'user_login' => 'editor' ); }
+function wp_get_current_user() { return (object) array( 'ID' => 7, 'user_login' => 'editor', 'allcaps' => array( 'edit_posts' => true ) ); }
+/* As WordPress: a protected key without a rule asks for a capability no role has (AB_MCP_Meta_Right reads it). */
+function map_meta_cap( $cap, $user_id, ...$args ) { return is_protected_meta( $args[1] ?? '', 'post' ) ? array( 'edit_posts', $cap ) : array( 'edit_posts' ); }
 
 /* ---- options: the undo index ---- */
 $GLOBALS['ab_opts'] = array();
@@ -304,6 +306,8 @@ function add_post_meta( $id, $key, $value, $unique = false ) { ab_add_row( 'post
 
 function get_post( $id ) { return $GLOBALS['ab_posts'][ (int) $id ] ?? null; }
 function get_post_type( $id ) { $p = get_post( $id ); return $p ? $p->post_type : false; }
+function get_object_subtype( $type, $id ) { return (string) get_post_type( $id ); }
+function metadata_exists( $type, $id, $key ) { return array() !== ab_rows( $type, $id, $key ); }
 function get_post_type_object( $t ) { return (object) array( 'cap' => (object) array( 'publish_posts' => 'publish_posts', 'edit_others_posts' => 'edit_others_posts' ) ); }
 function get_post_status_object( $s ) { return (object) array( 'name' => $s, 'public' => 'publish' === $s, 'private' => 'private' === $s, 'publicly_queryable' => false ); }
 function get_post_stati( $args = array(), $output = 'names' ) { $k = array( 'publish', 'draft', 'pending', 'private', 'future', 'trash', 'auto-draft', 'inherit' ); if ( ! empty( $args['date_floating'] ) ) { $k = array( 'draft', 'pending', 'auto-draft' ); } return array_combine( $k, $k ); }

@@ -14,6 +14,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-tools-base.php';
+require_once dirname( __DIR__ ) . '/class-meta-right.php';
 
 /**
  * Class AB_MCP_Tools_Seo
@@ -183,6 +184,58 @@ class AB_MCP_Tools_Seo extends AB_MCP_Tools_Base {
 	}
 
 	/**
+	 * The refusal for writing one SEO field of a post the account may edit,
+	 * or null when it may.
+	 *
+	 * WordPress' answer to edit_post_meta counts (Yoast SEO grants it to
+	 * whoever may edit the post), with one exception: once Rank Math is set
+	 * up, it calls its own keys protected and registers no rule for them, so
+	 * WordPress' default refuses every account, administrators included
+	 * (AB_MCP_Meta_Right::UNRULED). For its three fields Rank Math's own
+	 * right decides then, as in its panel in the editor. Any rule for a field
+	 * still wins, and no other key is affected.
+	 *
+	 * @param int    $post_id  Post id.
+	 * @param string $meta_key Meta key of the SEO field.
+	 * @return WP_Error|null
+	 */
+	public static function field_refusal( $post_id, $meta_key ) {
+		$right = AB_MCP_Meta_Right::ask( $post_id, $meta_key );
+		if ( AB_MCP_Meta_Right::YES === $right ) {
+			return null;
+		}
+		if ( AB_MCP_Meta_Right::UNRULED === $right && ! metadata_exists( 'post', $post_id, $meta_key )
+			&& AB_MCP_Meta_Right::NO === AB_MCP_Meta_Right::ask( $post_id, $meta_key, 'add' ) ) {
+			// The post has no such field yet, so writing it adds one.
+			$right = AB_MCP_Meta_Right::NO;
+		}
+		if ( AB_MCP_Meta_Right::UNRULED === $right && in_array( $meta_key, self::keys( 'rankmath' ), true ) ) {
+			// The link goes to Rank Math's dashboard: the page of its Role
+			// Manager exists only while that module is on.
+			return current_user_can( 'rank_math_onpage_general' ) ? null : AB_MCP_Guidance::role_refusal(
+				__( 'Rank Math does not let your role edit SEO titles and descriptions. An administrator can allow it under Rank Math → Role Manager ("On-Page General Settings"). If Role Manager is not listed there, switch it on in the Rank Math dashboard first.', 'alphabridge-mcp' ),
+				array(
+					'code'  => 'ab_mcp_forbidden_meta',
+					'steps' => '',
+					'url'   => admin_url( 'admin.php?page=rank-math' ),
+				)
+			);
+		}
+		return AB_MCP_Guidance::role_refusal(
+			sprintf(
+				/* translators: %s: meta key of the SEO field. */
+				__( 'The SEO field %s was not changed: a rule on this site keeps this tool from writing it. In the SEO panel of the post editor the person can still change it.', 'alphabridge-mcp' ),
+				$meta_key
+			),
+			array(
+				'code'  => 'ab_mcp_forbidden_meta',
+				'steps' => '',
+				'url'   => admin_url( 'post.php?post=' . (int) $post_id . '&action=edit' ),
+			)
+		);
+	}
+
+	/**
 	 * Set SEO fields.
 	 *
 	 * @param array $a Args.
@@ -229,15 +282,9 @@ class AB_MCP_Tools_Seo extends AB_MCP_Tools_Base {
 			'focus_keyword' => $keys['focus'],
 		);
 		foreach ( $fields as $arg => $meta_key ) {
-			if ( array_key_exists( $arg, $a ) && ! current_user_can( 'edit_post_meta', $id, $meta_key ) ) {
-				return AB_MCP_Guidance::role_refusal(
-					sprintf(
-						/* translators: %s: meta key of the SEO field. */
-						__( 'Your account may not edit the SEO field %s of this post: edit_post_meta says no, usually because the SEO plugin restricts it. Connect with an account that may edit it, such as an administrator.', 'alphabridge-mcp' ),
-						$meta_key
-					),
-					array( 'code' => 'ab_mcp_forbidden_meta' )
-				);
+			$refusal = array_key_exists( $arg, $a ) ? self::field_refusal( $id, $meta_key ) : null;
+			if ( $refusal ) {
+				return $refusal;
 			}
 		}
 

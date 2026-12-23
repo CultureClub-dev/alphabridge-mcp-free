@@ -32,6 +32,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../includes/tools/class-tools-seo.php';
 // Since 4.14.0 wp_seo_set writes through the meta undo (AB_MCP_Undo_Meta).
 require_once __DIR__ . '/undo-stubs.php';
+require_once __DIR__ . '/meta-cap-stubs.php';
 
 final class FreeSinceFourEightTest extends TestCase {
 
