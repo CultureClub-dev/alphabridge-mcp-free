@@ -9,7 +9,9 @@
  * THE PLACES. Each reference of an entry has a place (at, as the inventory
  * writes it) and a class: E the parent of a post or page, I a number in the
  * contents, the title, the excerpt or a field, B the featured image, Z the
- * assignment to a term, A the parent of an attachment (weak). An at the
+ * assignment to a term, or the field of a plugin that names one of the terms
+ * (its primary category), which stays out where its term does, A the parent
+ * of an attachment (weak). An at the
  * table does not know, or none, is I: a reference in the contents is never
  * left out, a number left standing would name another object on the live
  * site (class_of()).
@@ -63,6 +65,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-sync-field-refs.php';
+
 /**
  * Class AB_MCP_Sync_Single
  */
@@ -110,7 +114,8 @@ final class AB_MCP_Sync_Single {
 
 	/**
 	 * The class of a place: B only at meta:_thumbnail_id, Z only at
-	 * term:<taxonomy>, E and A only at post_parent (A where the reference is
+	 * term:<taxonomy> and at a field that names a term
+	 * (AB_MCP_Sync_Field_Refs::target()), E and A only at post_parent (A where the reference is
 	 * weak, the parent of an attachment); any other or empty place is I.
 	 *
 	 * @param string $at       The place, as the inventory writes it.
@@ -122,7 +127,7 @@ final class AB_MCP_Sync_Single {
 		if ( 'meta:_thumbnail_id' === $at ) {
 			return 'B';
 		}
-		if ( 1 === preg_match( '/^term:[a-z0-9_-]+\z/', $at ) ) {
+		if ( 1 === preg_match( '/^term:[a-z0-9_-]+\z/', $at ) || ( 0 === strpos( $at, 'meta:' ) && 'term' === ( AB_MCP_Sync_Field_Refs::target( substr( $at, 5 ) )['space'] ?? null ) ) ) {
 			return 'Z';
 		}
 		if ( 'post_parent' === $at ) {

@@ -627,6 +627,40 @@ final class SyncManifestTest extends TestCase {
 		}
 	}
 
+	/**
+	 * «klick-nummern». Prüft: the field series of a package of the inventory,
+	 * its place in the series, signed and read back as it is. Refused (the
+	 * field series): in a package of another purpose, with a key more or
+	 * less, an after that is no package_id, a last that is not true or false.
+	 * Sonst: the production site believes a place nobody can have.
+	 */
+	public function testThePlaceInTheSeriesGoesInTheManifestOfAPackageOfTheInventoryOnly(): void {
+		$this->paired();
+		$this->anchored();
+		$inventory = array(
+			'purpose'     => 'inventory',
+			'report_hash' => null,
+		);
+		$id        = str_repeat( 'a', 32 );
+		foreach ( array( array( 'after' => null, 'last' => true ), array( 'after' => $id, 'last' => false ) ) as $series ) {
+			$read = $this->verify( $this->signed( $inventory + compact( 'series' ) ), array( 'purpose' => 'inventory' ) );
+			self::assertIsArray( $read, is_object( $read ) ? $read->get_error_message() : '' );
+			self::assertSame( $series, $read['manifest']['series'] );
+		}
+		$m   = self::data( $this->signed( $inventory ) );
+		$bad = array(
+			'another purpose' => array( array_merge( self::data( $this->signed() ), array( 'series' => array( 'after' => null, 'last' => true ) ) ), array( 'purpose' => 'objects', 'report_hash' => self::REPORT ) ),
+		);
+		foreach ( array( 'a key more' => array( 'after' => null, 'last' => true, 'n' => 1 ), 'no after' => array( 'last' => true ), 'no last' => array( 'after' => null ), 'no package_id' => array( 'after' => 'a1', 'last' => true ), 'an empty one' => array( 'after' => '', 'last' => true ), 'last is a number' => array( 'after' => null, 'last' => 1 ), 'last alone' => true ) as $why => $series ) {
+			$bad[ $why ] = array( $m + compact( 'series' ), array( 'purpose' => 'inventory' ) );
+		}
+		foreach ( $bad as $why => $case ) {
+			$refused = $this->verify( $this->resigned( AB_MCP_Sync_Canon::encode( $case[0] ) ), $case[1] );
+			self::assertInstanceOf( WP_Error::class, $refused, $why );
+			self::assertSame( array( 'ab_mcp_sync_manifest_shape', 'series' ), array( $refused->get_error_code(), $refused->get_error_data()['field'] ?? null ), $why . ': ' . $refused->get_error_message() );
+		}
+	}
+
 	#[DataProvider( 'badFields' )]
 	public function testEveryFieldIsAsTheFormatHasItWhateverTheSignature( callable $change, string $code, ?string $field ): void {
 		$this->paired();

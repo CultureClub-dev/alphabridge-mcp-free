@@ -798,6 +798,7 @@ final class SyncRunTest extends TestCase {
 			'op'       => $op,
 			'live_ref' => 'update' === $op ? '34' : null,
 			'as_draft' => $draft,
+			'numbers'  => array( 'whole' => true, 'at' => array() ),
 		);
 	}
 

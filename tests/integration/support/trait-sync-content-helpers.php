@@ -216,8 +216,8 @@ trait SyncContentHelpers {
 		self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 2 * DAY_IN_SECONDS ) ) );
 	}
 
-	/** B packs its inventory and A takes it over: the package ids. */
-	private static function staged(): array {
+	/** B packs its inventory, at most $objects objects a package, and A takes it over: the package ids. */
+	private static function staged( ?int $objects = null ): array {
 		self::clear_b();
 		$ids    = array();
 		$cursor = null;
@@ -229,6 +229,9 @@ trait SyncContentHelpers {
 			);
 			if ( null !== $cursor ) {
 				$step['cursor'] = $cursor;
+			}
+			if ( null !== $objects ) {
+				$step['objects'] = $objects;
 			}
 			$package = self::b( array( $step ) )['package'];
 			$cursor  = $package['cursor'];
@@ -369,9 +372,9 @@ trait SyncContentHelpers {
 		self::fail( "No entry for $name." );
 	}
 
-	/** The report, the objects package and the arguments of a plan for these entries. */
-	private static function planned( array $names, array $extra = array() ): array {
-		$report = self::report( self::staged() );
+	/** The report (of these packages, else of a new inventory), the objects package and the arguments of a plan for these entries. */
+	private static function planned( array $names, array $extra = array(), ?array $ids = null ): array {
+		$report = self::report( $ids ?? self::staged() );
 		$select = array();
 		$refs   = array();
 		foreach ( $names as $name ) {

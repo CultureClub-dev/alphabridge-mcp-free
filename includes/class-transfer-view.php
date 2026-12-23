@@ -2103,7 +2103,8 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * A place of a piece in words: its name where the report names it, the
-	 * featured image, the taxonomy of a term by its name here, else the place
+	 * featured image, the taxonomy of a term by its name here, also for the
+	 * field of a plugin that names one of its terms, else the place
 	 * as the report names it.
 	 *
 	 * @param array $site The place (at, name).
@@ -2120,6 +2121,8 @@ final class AB_MCP_Transfer_View {
 		if ( 'post_parent' === $at ) {
 			return __( 'the page it belongs to', 'alphabridge-mcp' );
 		}
+		$of = 0 === strpos( $at, 'meta:' ) ? AB_MCP_Sync_Field_Refs::target( substr( $at, 5 ) ) : null;
+		$at = 'term' === ( $of['space'] ?? null ) ? 'term:' . $of['type'] : $at;
 		$taxonomy = 0 === strpos( $at, 'term:' ) && function_exists( 'get_taxonomy' ) ? get_taxonomy( substr( $at, 5 ) ) : false;
 		return is_object( $taxonomy ) && isset( $taxonomy->labels->singular_name ) ? (string) $taxonomy->labels->singular_name : ( 0 === strpos( $at, 'term:' ) ? substr( $at, 5 ) : $at );
 	}
