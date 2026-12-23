@@ -13079,6 +13079,15 @@ msgstr[1] "Publicado %1$s (%2$d cambios)"
 msgid "Live. Your visitors see it now."
 msgstr "Publicado. Tus visitantes ya lo ven."
 
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right."
+msgstr "La comprobación automática posterior no se ha podido ejecutar en este sitio. Abre tu sitio una vez, por favor, y mira si todo está bien."
+
+msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
+msgstr "Tu sitio de producción ha informado de un error crítico mientras se publicaban los cambios. Ábrelo y comprueba que funciona. Puede que el error no tenga nada que ver con estos cambios."
+
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works."
+msgstr "Tu sitio de producción ha informado de más errores críticos mientras se publicaban los cambios. Ábrelo y comprueba que funciona."
+
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
 msgstr "Detenido tras %1$d de %2$d cambios. %3$s Para continuar, haz clic en Publicar este estado. Para revertir lo que ya se publicó, haz clic en Deshacer."

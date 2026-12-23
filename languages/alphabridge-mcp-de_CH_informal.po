@@ -13079,6 +13079,15 @@ msgstr[1] "Live gestellt %1$s (%2$d Änderungen)"
 msgid "Live. Your visitors see it now."
 msgstr "Live. Deine Besucher sehen es jetzt."
 
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right."
+msgstr "Die automatische Kontrolle danach konnte auf dieser Website nicht laufen. Öffne deine Website bitte einmal und sieh nach, ob alles stimmt."
+
+msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
+msgstr "Deine Live-Website hat einen kritischen Fehler gemeldet, während die Änderungen live gingen. Öffne sie und prüfe, ob sie läuft. Der Fehler muss nichts mit diesen Änderungen zu tun haben."
+
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works."
+msgstr "Deine Live-Website hat weitere kritische Fehler gemeldet, während die Änderungen live gingen. Öffne sie und prüfe, ob sie läuft."
+
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
 msgstr "Angehalten nach %1$d von %2$d Änderungen. %3$s Zum Weitermachen klicke «Diesen Stand live stellen». Um zurückzunehmen, was schon live ist, klicke «Rückgängig»."

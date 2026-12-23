@@ -672,7 +672,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$click = is_array( $put['click'] ) ? $put['click'] : null;
 		$said  = AB_MCP_Put_Live::plain( (string) $said );
-		$html  = '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . self::put_said( $said ) . '</p>';
+		$html  = '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . implode( '</p><p class="ab-direct__status ab-ready__said">', array_map( array( self::class, 'put_said' ), explode( "\n", $said ) ) ) . '</p>';
 		if ( self::put_asks( $click ) ) {
 			return $html . self::put_question( $click );
 		}

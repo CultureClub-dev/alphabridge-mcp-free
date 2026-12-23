@@ -1841,6 +1841,338 @@ final class PutLiveTest extends TestCase {
 		self::assertStringNotContainsString( 'can no longer be undone', $text );
 	}
 
+	/* --------------------- «klick-pruefung-unklar»: live, but not checked */
+
+	/** The sentence at the end of a click whose check could not run. */
+	private const UNCHECKED = 'The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right.';
+
+	/** The cause of a click that stopped at a new fatal error in the log. */
+	private const FATAL = 'Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes.';
+
+	/** The sentence at its end where more came after it went on. */
+	private const FATALS = 'Your live site reported more critical errors while the changes were going live. Open it and check that it works.';
+
+	/** What the live site answers itself while $fn runs: $answer for each address of it, null to ask it. */
+	private static function answering( callable $answer, callable $fn ) {
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST ) . ':' . (string) wp_parse_url( home_url(), PHP_URL_PORT );
+		$http = static fn( $pre, $args, $url ) => str_contains( (string) $url, '//' . $host . '/' ) ? ( $answer( (string) $url ) ?? $pre ) : $pre;
+		add_filter( 'pre_http_request', $http, 10, 3 );
+		try {
+			return $fn();
+		} finally {
+			remove_filter( 'pre_http_request', $http, 10 );
+			if ( is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
+				unlink( WP_CONTENT_DIR . '/debug.log' );
+			}
+		}
+	}
+
+	/** A line of the error log of the live site, as PHP writes it. */
+	private static function logs( string $line ): void {
+		file_put_contents( WP_CONTENT_DIR . '/debug.log', '[' . gmdate( 'd-M-Y H:i:s' ) . ' UTC] ' . $line . "\n", FILE_APPEND );
+	}
+
+	/** An entrance that lists a unit of its own and writes nothing of it, so that the rounds go its way. */
+	private static function with_an_entrance( bool $yes ): void {
+		if ( $yes ) {
+			self::entrance( self::listing( array( 'theme|eins' ) ) );
+		}
+	}
+
+	/**
+	 * Prüft, with three new pages, with and without an entrance: a live site
+	 * that cannot call itself, and one whose log gains an ordinary line with
+	 * each request, get all three with one click; the first is told so once,
+	 * under «Live. …», the second is not, as its check did run.
+	 * Sonst: red at 616f6e32, «Stopped after 1 of 3 changes» after each piece,
+	 * without a cause, and none of them counted.
+	 */
+	#[TestWith( array( 'blocked', false ) )]
+	#[TestWith( array( 'blocked', true ) )]
+	#[TestWith( array( 'a line', false ) )]
+	#[TestWith( array( 'a line', true ) )]
+	public function testWhatCannotBeCheckedDoesNotStopTheClick( string $what, bool $entrance ): void {
+		self::new_pages( 3 );
+		self::with_an_entrance( $entrance );
+		$said = self::answering(
+			static function () use ( $what ) {
+				if ( 'blocked' === $what ) {
+					return new \WP_Error( 'http_request_failed', 'Connection refused' );
+				}
+				self::logs( 'PHP Deprecated:  An old call in /srv/plugin.php on line 3' );
+				return null;
+			},
+			static fn(): array => self::put_live( (string) self::asked()['print'] )
+		);
+		$click = self::click_now();
+		self::assertSame( array( 'neu1', 'neu2', 'neu3' ), self::published(), (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'done', false, 3 ), array( $click['phase'], $click['stop'], $click['done'] ) );
+		self::assertSame( 'Live. Your visitors see it now.' . ( 'blocked' === $what ? "\n" . self::UNCHECKED : '' ), end( $said ) );
+		$line = static fn( string $text ): string => '<p class="ab-direct__status ab-ready__said">' . $text . '</p>';
+		self::assertStringStartsWith( $line( 'Live. Your visitors see it now.' ) . ( 'blocked' === $what ? $line( self::UNCHECKED ) : '' ) . '<form', AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view(), end( $said ) ) );
+		foreach ( self::click_runs( (string) $click['id'] ) as $run ) {
+			self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $run )['state'], 'The run itself says what it found.' );
+		}
+	}
+
+	/** An answer of the live site with a status, as WordPress gives it. */
+	private static function answered( int $code ): array {
+		return array(
+			'headers'  => array(),
+			'body'     => '',
+			'response' => array(
+				'code'    => $code,
+				'message' => '',
+			),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	}
+
+	/** What the row of each piece of the runs of the click says, the oldest first. */
+	private static function rows_say( string $id ): array {
+		return array_reverse( array_map( static fn( int $run ): string => AB_MCP_Transfer::result( AB_MCP_Sync_Run::get( $run ) )['state'], self::click_runs( $id ) ) );
+	}
+
+	/** What the live site does while two pages go live, and whether the click stops after the first of them. */
+	public static function checks(): array {
+		$sample = static fn( string $url ): bool => ! str_contains( $url, 'wp_scrape_key' ) && untrailingslashit( $url ) !== untrailingslashit( home_url() );
+		$live   = static fn(): bool => array() !== self::published();
+		$log    = WP_CONTENT_DIR . '/debug.log';
+		return array(
+			'503 for visitors before'         => array( static fn() => self::answered( 503 ), false ),
+			'503 only after the first write'  => array( static fn() => $live() ? self::answered( 503 ) : null, true ),
+			'500 where it was 503 before'     => array( static fn() => self::answered( $live() ? 500 : 503 ), true ),
+			'404 of the page'                 => array( static fn( string $url ) => $sample( $url ) ? self::answered( 404 ) : null, true ),
+			'429 of the page'                 => array( static fn( string $url ) => $sample( $url ) ? self::answered( 429 ) : null, false ),
+			'500 of one target of the probe'  => array( static fn( string $url ) => str_contains( $url, 'admin-post.php' ) ? self::answered( 500 ) : null, true ),
+			'a log emptied'                   => array(
+				static function () use ( $live, $log ) {
+					// Smaller than its mark, with an old fatal error that may be from before.
+					$live() ? file_put_contents( $log, "[01-Nov-2026 10:00:00 UTC] PHP Fatal error:  old\n" ) : file_put_contents( $log, str_repeat( "[01-Nov-2026 10:00:00 UTC] PHP Notice:  x\n", 9 ) );
+					return null;
+				},
+				false,
+			),
+			'a log past what is read of it'   => array(
+				static function () use ( $live, $log ) {
+					if ( $live() ) {
+						$file = fopen( $log, 'cb' );
+						ftruncate( $file, 20 * 1048576 * count( self::published() ) );
+						fclose( $file );
+					}
+					return null;
+				},
+				false,
+			),
+		);
+	}
+
+	/**
+	 * Prüft, with two new pages: what only could not be checked lets the
+	 * click go on to its end, and it says so once; an answer from 500 on, a
+	 * 503 the site did not give before, and the page itself not found stop
+	 * it after the first. The row of each piece says what the click counts.
+	 * Sonst: a damaged live site gets the next pages as well, or a maintenance
+	 * mode stops the click at every one.
+	 */
+	#[DataProvider( 'checks' )]
+	public function testOnlyADamageStopsTheClick( callable $answer, bool $stops ): void {
+		self::new_pages( 2 );
+		if ( str_contains( (string) $this->dataName(), 'emptied' ) ) {
+			// There at the mark of the first run already.
+			file_put_contents( WP_CONTENT_DIR . '/debug.log', str_repeat( "[01-Nov-2026 10:00:00 UTC] PHP Notice:  x\n", 9 ) );
+		}
+		$said  = self::answering( $answer, static fn(): array => self::put_live( (string) self::asked()['print'] ) );
+		$click = self::click_now();
+		$found = array_map( static fn( int $run ) => array_column( AB_MCP_Sync_Run::steps( $run ), 'result', 'op' )['verify'] ?? null, self::click_runs( (string) $click['id'] ) );
+		self::assertSame( $stops ? array( 'neu1' ) : array( 'neu1', 'neu2' ), self::published(), (string) wp_json_encode( $found ) );
+		self::assertSame( array( $stops ? 'take' : 'done', $stops, '' ), array( $click['phase'], $click['stop'], $click['held'] ), (string) wp_json_encode( $found ) );
+		self::assertSame( $stops ? '' : "Live. Your visitors see it now.\n" . self::UNCHECKED, end( $said ), (string) wp_json_encode( $found ) );
+		self::assertSame( $stops ? array( 'closed' ) : array( 'done', 'done' ), self::rows_say( (string) $click['id'] ) );
+	}
+
+	/**
+	 * Prüft, with two new pages, the first changed on the live site while it
+	 * is written, or between that and the check: the click stops, also where
+	 * the site cannot call itself, so that the rest of the check says nothing.
+	 * Sonst: what is not live as planned counts as only not checked.
+	 */
+	#[TestWith( array( 'step' ) )]
+	#[TestWith( array( 'hash' ) )]
+	public function testAPageThatIsNotAsWrittenStopsTheClick( string $key ): void {
+		self::new_pages( 2 );
+		$change = static function ( $id ) use ( $key ): void {
+			$run = AB_MCP_Sync_Run::open_run();
+			if ( 'hash' === $key && ( ! is_array( $run ) || 'done' !== array_column( AB_MCP_Sync_Run::steps( (int) $run['run_id'] ), 'state', 'op' )['write'] ) ) {
+				return;
+			}
+			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_content' => 'Anders.' ), array( 'ID' => (int) $id ) ); // phpcs:ignore WordPress.DB
+		};
+		add_action( 'clean_post_cache', $change );
+		try {
+			self::answering( static fn() => new \WP_Error( 'http_request_failed', '' ), static fn(): array => self::put_live( (string) self::asked()['print'] ) );
+		} finally {
+			remove_action( 'clean_post_cache', $change );
+		}
+		$click = self::click_now();
+		self::assertSame( array( true, '', array( 'neu1' ) ), array( $click['stop'], $click['held'], self::published() ) );
+		$found = array_column( array_column( AB_MCP_Sync_Run::steps( self::click_runs( (string) $click['id'] )[0] ), 'result', 'op' )['verify']['findings'], 'class', 'key' );
+		self::assertSame( array( 'wrong', 'unchecked' ), array( $found[ $key ] ?? null, $found['probe'] ?? null ), (string) wp_json_encode( $found ) );
+		self::assertSame( array( 'closed' ), self::rows_say( (string) $click['id'] ) );
+	}
+
+	/**
+	 * Prüft, with three new pages, with and without an entrance: a new fatal
+	 * error in the log after the first stops the click with that cause; it
+	 * goes on with the next click and stops for that no more, also where the
+	 * third brings another, which the card says at the end; every page
+	 * counts, and nothing of what the line says stands in the runs or the click.
+	 * Sonst: a crash passes without a word, or each one stops the click again.
+	 */
+	#[TestWith( array( false, false ) )]
+	#[TestWith( array( true, false ) )]
+	#[TestWith( array( true, true ) )]
+	public function testANewFatalErrorStopsTheClickOnce( bool $more, bool $entrance ): void {
+		self::new_pages( 3 );
+		self::with_an_entrance( $entrance );
+		$at   = array( 1 );
+		$http = static function () use ( &$at ) {
+			if ( in_array( count( self::published() ), $at, true ) ) {
+				$at = array_diff( $at, array( count( self::published() ) ) );
+				self::logs( 'PHP Fatal error:  Uncaught Error: geheim in /srv/plugin.php:3' );
+			}
+			return null;
+		};
+		self::answering(
+			$http,
+			static function () use ( &$at, $more ): void {
+				self::put_live( (string) self::asked()['print'] );
+				$click = self::click_now();
+				self::assertSame( array( 'take', true, self::FATAL ), array( $click['phase'], $click['stop'], $click['held'] ) );
+				self::assertSame( array( 'neu1' ), self::published() );
+				$card = self::card();
+				self::assertMatchesRegularExpression( '/Stopped after 1 of [34] changes\. ' . preg_quote( self::FATAL, '/' ) . ' To go on, click Put this state live\. To take back what went live, click Undo\./', $card );
+				self::assertSame( array( 'closed' ), self::rows_say( (string) $click['id'] ) );
+
+				$at     = $more ? array( 3 ) : array();
+				$said   = array( self::put() );
+				$said   = array_merge( $said, self::put_live( (string) $click['print'], null, false ) );
+				$click  = self::click_now();
+				$states = array_map( static fn( int $run ): string => AB_MCP_Sync_Run::get( $run )['state'], self::click_runs( (string) $click['id'] ) );
+				self::assertSame( array( 'neu1', 'neu2', 'neu3' ), self::published(), (string) wp_json_encode( $click ) );
+				self::assertSame( array( 'done', false, '', 3 ), array( $click['phase'], $click['stop'], $click['held'], $click['done'] ) );
+				self::assertSame( 'Live. Your visitors see it now.' . ( $more ? "\n" . self::FATALS : '' ), end( $said ) );
+				self::assertSame( $more ? 'closed_findings' : 'closed_done', $states[0] );
+				self::assertSame( 'done', self::rows_say( (string) $click['id'] )[2] );
+				self::assertStringContainsString( '(3 changes)', self::card() );
+				$kept = wp_json_encode( array( $click, self::chains(), array_map( array( AB_MCP_Sync_Run::class, 'steps' ), self::click_runs( (string) $click['id'] ) ) ) );
+				self::assertStringNotContainsString( 'geheim', (string) $kept );
+			}
+		);
+	}
+
+	/** The steps of the page until the first page is live (an entrance is asked before the chain). */
+	private static function put_until_published(): void {
+		for ( $i = 0; $i < 20 && array() === self::published(); $i++ ) {
+			self::put();
+		}
+		self::assertSame( array( 'neu1' ), self::published() );
+	}
+
+	/** Puts live with a new fatal error in the log at each number of pages published in $at. */
+	private static function with_fatals( array $at, callable $fn ): void {
+		self::answering(
+			static function () use ( &$at ) {
+				$now = count( self::published() );
+				if ( in_array( $now, $at, true ) ) {
+					$at = array_diff( $at, array( $now ) );
+					self::logs( 'PHP Fatal error:  Allowed memory size exhausted' );
+				}
+				return null;
+			},
+			$fn
+		);
+	}
+
+	/**
+	 * Prüft, with three new pages, two of them by runs of an entrance that
+	 * asks AB_MCP_Transfer_Held::done() for each: the first run finds a new
+	 * fatal error, and the click stops with that cause, not with the sentence
+	 * of the entrance; it goes on, the second finds one as well and counts
+	 * as done for the entrance too, and the card says so at the end.
+	 * Sonst: with Pro each such run stops the click, or the first passes.
+	 */
+	public function testAFatalErrorInARunOfTheEntranceStopsTheClickOnce(): void {
+		self::new_pages( 3 );
+		self::with_an_entrance( true );
+		$slugs                              = array( 'neu1', 'neu2' );
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$slugs ) {
+			if ( array() === $slugs ) {
+				return 'skip';
+			}
+			$in    = self::entrance_now();
+			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, (string) array_shift( $slugs ) ) ];
+			$run   = (int) AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true )['run_id'];
+			self::assertTrue( $keep( $run ) );
+			AB_MCP_Transfer::go_on( $run );
+			return \AB_MCP_Transfer_Held::done( AB_MCP_Sync_Run::get( $run ) ) ? 'wrote' : new \WP_Error( 'not_done', 'The entrance stopped.' );
+		};
+		self::with_fatals(
+			array( 1, 2 ),
+			static function (): void {
+				self::put_live( (string) self::asked()['print'] );
+				$click = self::click_now();
+				self::assertSame( array( true, self::FATAL, array( 'neu1' ) ), array( $click['stop'], $click['held'], self::published() ) );
+				self::put();
+				$said  = self::put_live( (string) $click['print'], null, false );
+				$click = self::click_now();
+				self::assertSame( array( 'done', false, 3, array( 'neu1', 'neu2', 'neu3' ) ), array( $click['phase'], $click['stop'], $click['done'], self::published() ), (string) wp_json_encode( $click ) );
+				self::assertSame( "Live. Your visitors see it now.\n" . self::FATALS, end( $said ) );
+			}
+		);
+	}
+
+	/**
+	 * Prüft, with three new pages: the run of the second, begun by the click
+	 * before its request ended, goes to its end in its row under «Takeover»
+	 * and finds a new fatal error there; the next step of the click stops
+	 * with that cause before it writes or fetches more, also where the click
+	 * had stopped and the person lets it go on, with and without an entrance.
+	 * Sonst: the first crash of the click passes, as another request read it.
+	 */
+	#[TestWith( array( false, false ) )]
+	#[TestWith( array( true, false ) )]
+	#[TestWith( array( true, true ) )]
+	public function testAFatalErrorFoundInAnotherTabStopsTheClickToo( bool $stopped, bool $entrance ): void {
+		self::new_pages( 3 );
+		self::with_an_entrance( $entrance );
+		self::with_fatals(
+			array( 2 ),
+			static function () use ( $stopped ): void {
+				$click = self::asked();
+				self::put( 'go', (string) $click['print'] );
+				self::put_until_published();
+				$k = self::next_piece();
+				self::keep_piece( 0, $k, array( 'begins' => time() ) );
+				$run = self::begin_piece( $k );
+				self::keep_piece( 0, $k, array( 'run' => $run ) );
+				self::assertIsString( AB_MCP_Transfer::go_on( $run ) );
+				if ( $stopped ) {
+					self::keep_click( array( 'stop' => true ) );
+				}
+				self::assertSame( '', self::put() );
+				$click = self::click_now();
+				self::assertSame( array( true, self::FATAL, $run, array( 'neu1', 'neu2' ) ), array( $click['stop'], $click['held'], $click['fatal'], self::published() ) );
+				self::assertSame( array( false, 1 ), array( $click['fetch'], (int) ( $click['pro']['round'] ?? 1 ) ), 'Nothing more begun.' );
+				self::put();
+				self::put_live( (string) $click['print'], null, false );
+				$click = self::click_now();
+				self::assertSame( array( 'done', 3, false ), array( $click['phase'], $click['done'], $click['fatals'] ) );
+			}
+		);
+	}
+
 	/**
 	 * F1 of the Behebung: what the click itself lifts. Prüft, with two pages
 	 * on both sites, the copy gives the address of the one to the other: the

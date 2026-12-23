@@ -13079,6 +13079,15 @@ msgstr[1] "Mis en ligne %1$s (%2$d modifications)"
 msgid "Live. Your visitors see it now."
 msgstr "En ligne. Vos visiteurs le voient maintenant."
 
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right."
+msgstr "Le contrôle automatique prévu ensuite n’a pas pu s’exécuter sur ce site. Veuillez ouvrir votre site une fois et vérifier que tout est correct."
+
+msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
+msgstr "Votre site de production a signalé une erreur critique pendant la mise en ligne des modifications. Ouvrez-le et vérifiez qu’il fonctionne. L’erreur n’a peut-être aucun rapport avec ces modifications."
+
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works."
+msgstr "Votre site de production a signalé d’autres erreurs critiques pendant la mise en ligne des modifications. Ouvrez-le et vérifiez qu’il fonctionne."
+
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
 msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, cliquez sur Mettre cet état en ligne. Pour reprendre ce qui est déjà en ligne, cliquez sur Revenir en arrière."

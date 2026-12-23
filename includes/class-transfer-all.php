@@ -565,6 +565,22 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
+	 * The click of «Put this state live» whose chain holds a run in a piece;
+	 * '' for none. Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return string
+	 */
+	public static function put_of( $run_id ) {
+		foreach ( self::chains() as $one ) {
+			if ( in_array( (int) $run_id, array_map( 'intval', array_column( $one['goes'], 'run' ) ), true ) ) {
+				return (string) ( $one['put'] ?? '' );
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Where a chain of a click of «Put this state live» stands: status()
 	 * without what Take all back takes, with its runs (ran()), those of a
 	 * piece that waits aside (wrote), and those of them it took back whole
@@ -929,9 +945,10 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The pieces whose run closed since the entry was kept, read at their
 	 * run, never at the entry (the handlers of a row do not know the chain):
-	 * done where it closed done; waits where its check found only rules of the
+	 * done where it took the piece over (AB_MCP_Transfer_Held::done()); waits where its check found only rules of the
 	 * piece itself, nothing written (AB_MCP_Transfer_Held::of()), so that the
-	 * chain goes on; closed otherwise. With $arrive, the pieces its steps
+	 * chain goes on; closed otherwise, with live where all of it is written
+	 * and only a new fatal error in the log stops here. With $arrive, the pieces its steps
 	 * wrote along arrive (N5 (2)).
 	 *
 	 * @param array $chain  The chain.
@@ -947,7 +964,10 @@ final class AB_MCP_Transfer_All {
 			if ( ! is_array( $run ) || ! in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
 				continue;
 			}
-			$chain['goes'][ $k ]['is'] = 'closed_done' === $run['state'] ? 'done' : 'closed';
+			$chain['goes'][ $k ]['is'] = AB_MCP_Transfer_Held::done( $run ) ? 'done' : 'closed';
+			if ( 'closed' === $chain['goes'][ $k ]['is'] ) {
+				$chain['goes'][ $k ]['live'] = 'fatal' === AB_MCP_Transfer_Held::came_to( $run )['is'];
+			}
 			if ( 'closed' === $chain['goes'][ $k ]['is'] && null !== AB_MCP_Transfer_Held::of( $run ) ) {
 				$chain['goes'][ $k ]['is']   = 'waits';
 				$chain['goes'][ $k ]['code'] = 'ab_mcp_sync_locked';
@@ -1041,7 +1061,7 @@ final class AB_MCP_Transfer_All {
 	 * @param array $chain   The chain, settled.
 	 * @param int   $me      The person who reads.
 	 * @param bool  $preview Whether its Take all back shows what it takes (back_status()).
-	 * @return array print, report_id, mine, open, done, of, left, waits, said, held, closed, run, begun, moved, back (back_status()).
+	 * @return array print, report_id, mine, open, done, live (what its closed piece put live all the same, settle()), of, left, waits, said, held, closed, run, begun, moved, back (back_status()).
 	 */
 	private static function status( array $chain, $me, $preview = true ) {
 		$out = array(
@@ -1050,6 +1070,7 @@ final class AB_MCP_Transfer_All {
 			'mine'      => (int) $me === (int) $chain['user'],
 			'open'      => self::open( $chain ),
 			'done'      => 0,
+			'live'      => 0,
 			'of'        => 0,
 			'left'      => 0,
 			'waits'     => 0,
@@ -1066,6 +1087,7 @@ final class AB_MCP_Transfer_All {
 			$one           = 1 + (int) ( $piece['along'] ?? 0 );
 			$out['of']    += $one;
 			$out['done']  += in_array( $is, array( 'done', 'arrived' ), true ) ? $one : 0;
+			$out['live']  += 'closed' === $is && ! empty( $piece['live'] ) ? $one : 0;
 			$out['waits'] += 'waits' === $is ? 1 : 0;
 			$out['left']  += '' === $is ? 1 : 0;
 			$out['closed'] = 'closed' === $is ? (int) $piece['run'] : $out['closed'];

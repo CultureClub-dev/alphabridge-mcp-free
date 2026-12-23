@@ -29,8 +29,11 @@
  * the click wrote and the copy changed again, which waits), refused (the
  * pieces whose run or plan found a rule of their own, by key, each with
  * its lock: the click leaves them, left_of()), retried (after which round
- * it tried those of AGAIN once more, 0 before, retry()), done (the changes
- * that went live),
+ * it tried those of AGAIN once more, 0 before, retry()), unsure (whether
+ * the check of a run of it could not run whole: said once at the end),
+ * fatal (the run after which it stopped for a new fatal error in the log of
+ * this site, 0 for none; it stops for that once, judged()) and fatals
+ * (whether a later run found more), done (the changes that went live),
  * wait (the rows of the last fetched report
  * that wait for their own button: unclear pairs and rows changed on both
  * sites outside set, which sentence 17 counts as well; B7 after Codex at
@@ -121,7 +124,9 @@ final class AB_MCP_Put_Live {
 	 * click wrote, by key) and finish (go on only with an open run of the
 	 * click); it calls $keep( $run_id ) for a run it began, after it was
 	 * begun and before its first step writes, and goes on only where that
-	 * gave true (else it answers the WP_Error $keep gave); runs( $run_ids ),
+	 * gave true (else it answers the WP_Error $keep gave); whether a run it
+	 * closed counts as done, so that the part goes on, it asks
+	 * AB_MCP_Transfer_Held::done(), as the chain does; runs( $run_ids ),
 	 * what each closed run of the entrance wrote beside the objects of its
 	 * plan (its units of code), by key; accept_back( $run_id ), the
 	 * numbers of the steps of a run whose way back needs accept (F5).
@@ -775,6 +780,12 @@ final class AB_MCP_Put_Live {
 			return self::chain_step( $entries, $at, true );
 		}
 		$e = self::took( $e );
+		if ( ! empty( $e['stop'] ) ) {
+			// A run of it closed meanwhile found a new fatal error (judged()).
+			$entries[ $at ] = $e;
+			self::save( $entries );
+			return '';
+		}
 		if ( $fresh && true === self::clear( $e ) ) {
 			// Its round took nothing: it counts no more (A4), as one whose chain never began.
 			array_pop( $e['rounds'] );
@@ -1013,6 +1024,11 @@ final class AB_MCP_Put_Live {
 		$e['moved']     = time();
 		$e              = self::pro_found( self::took( $e ) );
 		$entries[ $at ] = $e;
+		if ( ! empty( $e['stop'] ) ) {
+			// As in take().
+			self::save( $entries );
+			return '';
+		}
 		if ( empty( $e['pro']['fresh'] ) ) {
 			return self::pro_go( $entries, $at, $fetcher );
 		}
@@ -1267,7 +1283,8 @@ final class AB_MCP_Put_Live {
 		$e          = $entries[ $at ];
 		$e['moved'] = time();
 		if ( is_wp_error( $said ) ) {
-			$entries[ $at ] = self::stopped( self::took( $e ), $said->get_error_message() );
+			$e              = self::took( $e );
+			$entries[ $at ] = ! empty( $e['stop'] ) ? $e : self::stopped( $e, $said->get_error_message() );
 			self::save( $entries );
 			return 'stop';
 		}
@@ -1491,7 +1508,7 @@ final class AB_MCP_Put_Live {
 	 * @param array[]    $entries The entries.
 	 * @param int        $at      The entry of the click.
 	 * @param array|null $in      The entrance of the last fetching; null to read it.
-	 * @return string|WP_Error Sentence 13, or '' where it stopped or goes on (retry()).
+	 * @return string|WP_Error Sentence 13 and check_said(), a line each, or '' where it stopped or goes on (retry()).
 	 */
 	private static function end( array $entries, $at, $in = null ) {
 		$e     = self::took( $entries[ $at ] );
@@ -1573,7 +1590,26 @@ final class AB_MCP_Put_Live {
 		$entries[ $at ] = $e;
 		self::save( $entries );
 		// Nothing went live: nothing says it did.
-		return empty( $e['stop'] ) && (int) $e['done'] > 0 ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
+		return empty( $e['stop'] ) && (int) $e['done'] > 0 ? implode( "\n", array_merge( array( __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) ), self::check_said( $e ) ) ) : '';
+	}
+
+	/**
+	 * What the person does herself after a click that went live, each a
+	 * sentence of its own under sentence 13: its check could not run (whole),
+	 * and more fatal errors came after the one it stopped for.
+	 *
+	 * @param array $e The entry.
+	 * @return string[]
+	 */
+	private static function check_said( array $e ) {
+		$said = array();
+		if ( ! empty( $e['unsure'] ) ) {
+			$said[] = __( 'The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right.', 'alphabridge-mcp' );
+		}
+		if ( ! empty( $e['fatals'] ) ) {
+			$said[] = __( 'Your live site reported more critical errors while the changes were going live. Open it and check that it works.', 'alphabridge-mcp' );
+		}
+		return $said;
 	}
 
 	/**
@@ -1639,7 +1675,9 @@ final class AB_MCP_Put_Live {
 	 * run is closed (seen): each object a write step wrote (done, or
 	 * unclear with its object here), by its key on staging, as the chains
 	 * read their arrivals; and refused, the piece of a run whose check found
-	 * only rules of the piece itself (left_of()): the click leaves it.
+	 * only rules of the piece itself (left_of()): the click leaves it; and
+	 * what the check of each run found afterwards (judged(), which can stop
+	 * the click).
 	 *
 	 * @param array $e The entry.
 	 * @return array
@@ -1655,10 +1693,57 @@ final class AB_MCP_Put_Live {
 					$e['seen'][ (int) $id ] = true;
 					$e['took']             += $keys;
 					$e['refused']          += self::left_of( (int) $id );
+					$e                      = self::judged( $e, (int) $id );
 				}
 			}
 		}
 		return is_array( $e['pro'] ) ? self::pro_took( $e ) : $e;
+	}
+
+	/**
+	 * The entry with what the check of a closed run of the click found
+	 * (AB_MCP_Transfer_Held::came_to()): unsure; and the first new fatal
+	 * error in the log of this site, at which the click stops with that
+	 * cause, once: where the person lets it go on, a later one is only noted.
+	 *
+	 * @param array $e      The entry.
+	 * @param int   $run_id The run.
+	 * @return array
+	 */
+	private static function judged( array $e, $run_id ) {
+		$run         = AB_MCP_Sync_Run::get( (int) $run_id );
+		$came        = is_array( $run ) ? AB_MCP_Transfer_Held::came_to( $run ) : array(
+			'fatal'  => false,
+			'unsure' => false,
+		);
+		$e['unsure'] = $e['unsure'] || $came['unsure'];
+		if ( ! $came['fatal'] ) {
+			return $e;
+		}
+		if ( (int) $e['fatal'] > 0 ) {
+			$e['fatals'] = true;
+			return $e;
+		}
+		$e['fatal'] = (int) $run_id;
+		return self::stopped( $e, __( 'Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * Whether the click of a run stopped before for a fatal error in the log,
+	 * after another run, and the person let it go on: the same cause does not
+	 * stop it again (AB_MCP_Transfer_Held::done()). Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return bool
+	 */
+	public static function told( $run_id ) {
+		$put = AB_MCP_Transfer_All::put_of( (int) $run_id );
+		foreach ( self::entries() as $e ) {
+			if ( (int) $e['fatal'] > 0 && (int) $e['fatal'] !== (int) $run_id && ( (string) $e['id'] === $put || isset( $e['pro']['runs'][ (int) $run_id ] ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1771,6 +1856,7 @@ final class AB_MCP_Put_Live {
 			}
 			$e['pro']['seen'][ $id ] = true;
 			$e['pro']['took']       += $keys;
+			$e                       = self::judged( $e, $id );
 		}
 		return $e;
 	}
@@ -1903,7 +1989,7 @@ final class AB_MCP_Put_Live {
 	private static function went( array $e ) {
 		$done = is_array( $e['pro'] ) ? count( (array) $e['pro']['took'] ) : 0;
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			$done += (int) $chain['done'];
+			$done += (int) $chain['done'] + (int) $chain['live'];
 		}
 		return $done;
 	}
@@ -2539,6 +2625,9 @@ final class AB_MCP_Put_Live {
 			'again'     => array(),
 			'refused'   => array(),
 			'retried'   => 0,
+			'unsure'    => false,
+			'fatal'     => 0,
+			'fatals'    => false,
 			'wait'      => 0,
 			'hidden'    => 0,
 			'done'      => 0,
