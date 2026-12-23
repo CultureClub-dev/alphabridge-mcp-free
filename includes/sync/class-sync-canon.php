@@ -196,6 +196,69 @@ final class AB_MCP_Sync_Canon {
 		return array_values( array_unique( $out ) );
 	}
 
+	/**
+	 * The rule for the mail addresses at the domain of a staging copy: a
+	 * copy plugin that rewrites the address of the site rewrites "@domain"
+	 * as well, so the copy says info@staging.example.com where its live site
+	 * says info@example.com. Read on the copy and written on the live site,
+	 * "@" with the domain of the copy is "@" with that of the live site
+	 * (mail_cuts()), so that no takeover brings the address of the copy to
+	 * the live site. Only in that direction: a context of the live site
+	 * holds no such rule, not even an empty one, so its forms, their hashes
+	 * and the print of its index stay what they are.
+	 *
+	 * The domain of a site is its host without "www.", without port and
+	 * folder. None where the two are the same (a copy in a folder of the
+	 * same address) or one is unknown.
+	 *
+	 * @param string $copy Address of the staging copy.
+	 * @param string $live Address of its live site.
+	 * @return array{pattern:string,with:string}|null What a context holds as mail.
+	 */
+	public static function mail_rule( $copy, $live ) {
+		$domains = array();
+		foreach ( array( $copy, $live ) as $address ) {
+			if ( ! preg_match( '#^https?://([^/?\#@:\s\[\]]+)(?::[0-9]+)?(?:/|\z)#i', trim( (string) $address ), $m ) ) {
+				return null;
+			}
+			$domains[] = (string) preg_replace( '/^www\./', '', strtolower( $m[1] ) );
+		}
+		if ( $domains[0] === $domains[1] ) {
+			return null;
+		}
+		return array(
+			// The whole domain: not one that goes on ("….com.au", "….com-x").
+			'pattern' => '#(?<=@)' . preg_quote( $domains[0], '#' ) . '(?!\.?[A-Za-z0-9_-])#i',
+			'with'    => $domains[1],
+		);
+	}
+
+	/**
+	 * Where a text names the domain of the staging copy in a mail address,
+	 * and what stands there on the live site: the one place both the form of
+	 * the copy (text()) and the write on the live site
+	 * (AB_MCP_Sync_Refs::rewrite_text()) ask.
+	 *
+	 * @param string $text Text.
+	 * @param array  $ctx  Context, or AB_MCP_Sync_Refs::plan(); without the
+	 *                     rule (mail_rule()) nothing is found.
+	 * @return array<int,array{at:int,len:int,with:string}>
+	 */
+	public static function mail_cuts( $text, array $ctx ) {
+		if ( empty( $ctx['mail'] ) || ! preg_match_all( $ctx['mail']['pattern'], (string) $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $m[0] as $hit ) {
+			$out[] = array(
+				'at'   => (int) $hit[1],
+				'len'  => strlen( $hit[0] ),
+				'with' => $ctx['mail']['with'],
+			);
+		}
+		return $out;
+	}
+
 	/* ------------------------------------------------------- accumulator */
 
 	/**
@@ -465,7 +528,9 @@ final class AB_MCP_Sync_Canon {
 	 * parse_str() reads them, and the ids the rewrite rules of the site take
 	 * from a path)
 	 * are references, noted in $acc; one in a form that is not rewritten
-	 * locks the object.
+	 * locks the object. A mail address at the domain of the staging copy
+	 * reads as that of the live site, as plain text (mail_cuts(); only in a
+	 * context of the copy).
 	 *
 	 * @param string     $text  Text.
 	 * @param array      $ctx   Context.
@@ -537,6 +602,7 @@ final class AB_MCP_Sync_Canon {
 				'marker' => $marker,
 			);
 		}
+		$cuts = array_merge( $cuts, self::mail_cuts( $text, $ctx ) );
 		if ( array() === $cuts ) {
 			return $text;
 		}
@@ -547,19 +613,31 @@ final class AB_MCP_Sync_Canon {
 			}
 		);
 		$parts = array();
+		$plain = '';
 		$pos   = 0;
 		foreach ( $cuts as $cut ) {
 			if ( $cut['at'] < $pos ) {
 				continue;
 			}
-			if ( $cut['at'] > $pos ) {
-				$parts[] = substr( $text, $pos, $cut['at'] - $pos );
+			$plain .= substr( $text, $pos, $cut['at'] - $pos );
+			$pos    = $cut['at'] + $cut['len'];
+			// A domain of mail_cuts() goes on the plain text, no part of its own.
+			if ( isset( $cut['with'] ) ) {
+				$plain .= $cut['with'];
+				continue;
+			}
+			if ( '' !== $plain ) {
+				$parts[] = $plain;
+				$plain   = '';
 			}
 			$parts[] = $cut['marker'];
-			$pos     = $cut['at'] + $cut['len'];
 		}
-		if ( $pos < strlen( $text ) ) {
-			$parts[] = substr( $text, $pos );
+		$plain .= substr( $text, $pos );
+		if ( array() === $parts ) {
+			return $plain;
+		}
+		if ( '' !== $plain ) {
+			$parts[] = $plain;
 		}
 		return array( '~s' => $parts );
 	}

@@ -459,7 +459,12 @@ final class AB_MCP_Sync_Refs {
 	 *                         there ); user => array( user id here => user
 	 *                         id there ).
 	 * @param array       $addresses address here => address there (home =>
-	 *                               home, siteurl => siteurl).
+	 *                               home, siteurl => siteurl). Here is the
+	 *                               staging copy, there the live site, for
+	 *                               the mail addresses at the domain of the
+	 *                               copy as well (AB_MCP_Sync_Canon::
+	 *                               mail_rule(), of the first pair that has
+	 *                               one).
 	 * @param array|null  $routes    The rewrite rules of the site whose
 	 *                               content is rewritten (AB_MCP_Sync_Urls::
 	 *                               routes() there); null, the default,
@@ -470,7 +475,9 @@ final class AB_MCP_Sync_Refs {
 	public static function plan( array $map, array $addresses, $routes = null ) {
 		$subs  = array();
 		$pairs = array();
+		$mail  = null;
 		foreach ( $addresses as $from => $to ) {
+			$mail = $mail ?? AB_MCP_Sync_Canon::mail_rule( $from, $to );
 			$from = rtrim( trim( (string) $from ), '/' );
 			$to   = rtrim( trim( (string) $to ), '/' );
 			if ( '' === $from || '' === $to ) {
@@ -502,6 +509,7 @@ final class AB_MCP_Sync_Refs {
 		$ctx['subs']    = $subs;
 		$ctx['map']     = $map;
 		$ctx['missing'] = array();
+		$ctx['mail']    = $mail;
 		return $ctx;
 	}
 
@@ -538,7 +546,8 @@ final class AB_MCP_Sync_Refs {
 	}
 
 	/**
-	 * A text with its addresses replaced and the given cuts rewritten.
+	 * A text with its addresses, and the mail addresses at the domain of the
+	 * staging copy, replaced and the given cuts rewritten.
 	 *
 	 * @param string $text    Text.
 	 * @param array  $plan    plan(), with 'missing' collected.
@@ -558,6 +567,7 @@ final class AB_MCP_Sync_Refs {
 				$all[] = array( 'at' => $cut['at'], 'len' => $cut['len'], 'with' => $plan['subs'][ $hit ] );
 			}
 		}
+		$all = array_merge( $all, AB_MCP_Sync_Canon::mail_cuts( $text, $plan ) );
 		// The ids the sites' addresses name (AB_MCP_Sync_Urls), in their safe
 		// forms; every other form writes nothing. Stored JSON is written whole
 		// (json_rewrite()), nothing inside it one by one.
@@ -1350,6 +1360,9 @@ final class AB_MCP_Sync_Refs {
 				if ( ! is_array( $value ) ) {
 					return $value;
 				}
+				// Of these objects rewrite_ref() writes the id only, so their
+				// mail addresses are read as they are.
+				unset( $ctx['mail'] );
 				$out = array();
 				foreach ( $value as $i => $item ) {
 					if ( is_array( $item ) && isset( $item['id'] ) ) {
