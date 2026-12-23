@@ -3445,8 +3445,13 @@ class AB_MCP_Admin {
 		$put = isset( $_GET['ab_notice'] ) && 'put_live' === sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) && is_array( $transfer['outcome'] ?? null ) ? $transfer['outcome'] : null;
 		if ( null !== $put ) {
 			$transfer['outcome'] = null;
+			// Where only the small card says the end of an «Undo», once, no
+			// fetching begins by itself on this page (transfer_fetch_html()).
+			if ( is_array( $transfer['put'] ?? null ) ) {
+				$transfer['put']['ended'] = ! self::whole_card( $transfer, (string) $put['text'] ) && AB_MCP_Transfer_View::put_ended( $transfer );
+			}
 		}
-		return $this->copy_ready_html( $transfer, $pair, null === $put ? '' : (string) $put['text'], null === $put || ! empty( $put['ok'] ) ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' );
+		return $this->copy_ready_html( $transfer, $pair, null === $put ? '' : (string) $put['text'], null === $put || ! empty( $put['ok'] ), null !== $put ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' );
 	}
 
 	/**
@@ -3476,12 +3481,9 @@ class AB_MCP_Admin {
 	 * sentences of fetching and replacing say where it stands; they stay
 	 * below this card after it too. The address of the copy, and «Open the
 	 * copy» in a new tab (opening it without signing in again comes with
-	 * the branch E). '' in any other state. Beside «Open the copy» «Put
+	 * the branch E). Beside «Open the copy» «Put
 	 * this state live» (P, E; AB_MCP_Transfer_View::put_html()), also while
-	 * its click fetches (then the fetch of the pair is not done), while its
-	 * Undo, the newest of the person, has not ended (B1 after Codex at the
-	 * end of P; after its end a fetching is read as any other, (2) of the
-	 * closed confirmation),
+	 * its click fetches (then the fetch of the pair is not done),
 	 * with the answer of its last step (B6; also one that names a button of
 	 * «More settings», then with the way there, P2-B1) and while that of another
 	 * person goes on; under it, only where the button stands
@@ -3489,20 +3491,25 @@ class AB_MCP_Admin {
 	 * button and, where Pro is offered, what the AI puts live with Pro (F3
 	 * of Prüfstelle 2) and «Get Pro».
 	 *
+	 * In any other state the card says nothing of the copy and holds only the
+	 * line of the click with its «Undo», where the person has one to click or
+	 * one that goes on (AB_MCP_Transfer_View::put_undo_html()): a report holds
+	 * a day, a backup longer.
+	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
 	 * @param string     $said     The answer of the last step of «Put this state live», '' for none.
 	 * @param bool       $ok       Whether that step went through.
+	 * @param bool       $stepped  Whether a step of the card opened the page.
 	 * @return string HTML, escaped.
 	 */
-	private function copy_ready_html( array $transfer, $pair, $said = '', $ok = true ) {
-		$report = $transfer['report'] ?? null;
-		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
-		$phase  = (string) ( $put['click']['phase'] ?? '' );
-		// An Undo holds the card only until its end; a fetching after it is read as any other ((2) of the closed confirmation after Codex).
-		$goes = null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'confirm', 'take' ), true ) || ( 'undone' === $phase && 0 === (int) ( $put['click']['undo']['undone'] ?? 0 ) ) || '' !== AB_MCP_Put_Live::plain( $said ) );
-		if ( empty( $transfer['anchored'] ) || ! is_array( $pair ) || ( ! $goes && ( ! is_array( $report ) || empty( $report['done'] ) || ! self::pair_fetched() ) ) ) {
+	private function copy_ready_html( array $transfer, $pair, $said = '', $ok = true, $stepped = false ) {
+		if ( empty( $transfer['anchored'] ) || ! is_array( $pair ) ) {
 			return '';
+		}
+		if ( ! self::whole_card( $transfer, $said ) ) {
+			$undo = AB_MCP_Transfer_View::put_undo_html( $transfer, $ok, $stepped );
+			return '' === $undo ? '' : '<section class="ab-card ab-ready" id="ab-ready-title">' . $undo . '</section>';
 		}
 		$address = (string) $pair['partner_url'];
 		$html    = '<section class="ab-card ab-ready" aria-labelledby="ab-ready-title">';
@@ -3518,6 +3525,26 @@ class AB_MCP_Admin {
 			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
 		}
 		return $html . '</section>';
+	}
+
+	/**
+	 * Whether the card stands whole (copy_ready_html()): the copy is ready, or
+	 * a click of «Put this state live» holds it (one that goes on or stopped,
+	 * or its question, not one that rests; that of another person; the answer
+	 * of the last step).
+	 *
+	 * @param array  $transfer AB_MCP_Transfer::view() of the page.
+	 * @param string $said     The answer of the last step, '' for none.
+	 * @return bool
+	 */
+	private static function whole_card( array $transfer, $said ) {
+		$report = $transfer['report'] ?? null;
+		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
+		$phase  = (string) ( $put['click']['phase'] ?? '' );
+		if ( null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'take' ), true ) || ( 'confirm' === $phase && ! $put['click']['rests'] ) || '' !== AB_MCP_Put_Live::plain( $said ) ) ) {
+			return true;
+		}
+		return is_array( $report ) && ! empty( $report['done'] ) && self::pair_fetched();
 	}
 
 	/**

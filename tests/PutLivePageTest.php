@@ -230,8 +230,9 @@ final class PutLivePageTest extends TestCase {
 	 * goes on; sentence 4 and 9 with the mark while the person's click goes
 	 * on; the line with sentence 10, sentence 17 linked to «More settings»
 	 * → «Takeover», sentence 21 with the titles; sentence 16 with a cause
-	 * only where it names none of the three buttons; nowhere the name of
-	 * one of them.
+	 * only where it names none of the three buttons, and the advice to click
+	 * «Undo» only where that of the click is offered; nowhere the name of one of
+	 * them.
 	 * Sonst: red at bcf8a95e (no «Put this state live»).
 	 */
 	public function testTheCardPutsThisStateLiveAndNamesNoButtonOfMoreSettings(): void {
@@ -281,13 +282,25 @@ final class PutLivePageTest extends TestCase {
 		// Sentence 16: the cause only where it names none of the buttons, else the way to it (P2-B1).
 		foreach ( $names as $name ) {
 			$held = 'Run 17 is still open: use ' . $name . ' again.';
-			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $held ) ) ) ) ) );
+			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $held, 'undo' => self::undo() ) ) ) ) ) );
 			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Why, and what to do, is under More settings → Takeover. To go on, click Put this state live. To take back what went live, click Undo.', $text, $name );
 			self::assertStringNotContainsString( $held, $text, $name );
 		}
 		$plain = 'The staging site did not answer in time.';
-		$html  = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain ) ) ) ) );
+		$html  = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain, 'undo' => self::undo() ) ) ) ) );
 		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $plain . ' To go on, click Put this state live. To take back what went live, click Undo.', self::text( $html ) );
+		$seen[] = $html;
+		// The «Undo» of the click is not offered: no advice to it, also not while it goes on, nor for another person.
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain, 'taken' => 0 ) ) ) ) );
+		self::assertStringContainsString( 'Stopped after 0 of 12 changes. ' . $plain . ' To go on, click Put this state live.', self::text( $html ) );
+		self::assertStringNotContainsString( 'click Undo', self::text( $html ) );
+		self::assertStringNotContainsString( 'click Undo', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click( array( 'undo' => self::undo( array( 'can' => false ) ) ) ) ) ) ) ) );
+		$ended = self::click( array( 'phase' => 'done', 'stop' => true, 'held' => $plain, 'ended' => 1766150000, 'undo' => self::undo() ) );
+		foreach ( array( true, false ) as $mine ) {
+			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $mine ? $ended : null, 'line' => $ended + array( 'mine' => $mine ) ) ) ) );
+			self::assertStringContainsString( 'Stopped after 3 of 12 changes.', $text );
+			self::assertSame( array( $mine, $mine ), array( str_contains( $text, 'click Undo' ), str_contains( $text, '· Undo' ) ) );
+		}
 		$seen[] = $html;
 		// The answer of a step that names one: not in the card.
 		self::assertStringNotContainsString( 'use Take all back', self::text( AB_MCP_Transfer_View::put_html( self::view(), 'Nothing was written: use Take all back.', false ) ) );
@@ -746,7 +759,9 @@ final class PutLivePageTest extends TestCase {
 	 * the line of the end from the numbers: sentence 14 only where all are
 	 * 0, else for each number its sentence (15 for changed and later, 23,
 	 * 25, 26 for unread, findings and what a held Undo did not take back),
-	 * sentence 22 where another run held it; sentences 17 and 21 no more.
+	 * sentence 22 where another run held it, or that something else is being
+	 * changed right now, then without 26 for what is left; sentences 17 and
+	 * 21 no more.
 	 * Sonst: red at f2095abd (no Undo in the line); at a9a1817a the line of a
 	 * click that stopped still says «To take back what went live, click Undo.»
 	 * under «undone at …».
@@ -812,6 +827,9 @@ final class PutLivePageTest extends TestCase {
 		}
 		self::assertStringNotContainsString( 'could not be undone', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ) ), 'Sentence 22, not 26, where another run holds it.' );
 		self::assertStringContainsString( '· Undo', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2, 'can' => true ) ), 'A held Undo keeps its button.' );
+		$busy = $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_busy', 'pending' => 2, 'done' => 1, 'can' => true ) );
+		self::assertStringContainsString( '· Undo Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment.', $busy );
+		self::assertStringNotContainsString( 'could not be fully undone', $busy, 'Nothing failed.' );
 		// Held before it read its runs (a run of the click that abort() did not close): every run is left (sentence 26).
 		$held = AB_MCP_Transfer_All::undo_said( array( 'held' => 'held', 'code' => 'ab_mcp_sync_run_state', 'runs' => array(), 'left' => 3, 'moved' => time() ) );
 		self::assertSame( array( false, true, 3 ), array( $held['open'], $held['held'], $held['pending'] ) );
@@ -1023,6 +1041,49 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * The card without a done report, where only «Undo» is left. Prüft: the
+	 * line of the newest click, or of the one before it whose «Undo» holds,
+	 * alone: neither the sentence of its stop nor what waits, which name the
+	 * button for a new click; nothing for another person; the end of an «Undo»
+	 * only on the page its last step opens.
+	 * Sonst: red at e7588c64, no card.
+	 */
+	public function testWithoutADoneReportTheCardHoldsOnlyUndo(): void {
+		$card = static function ( array $put, bool $stepped = false ): string {
+			$m = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
+			return (string) $m->invoke( new AB_MCP_Admin(), self::view( $put, array( 'report' => null ) ), array( 'partner_url' => 'https://staging.example.com' ), '', true, $stepped );
+		};
+		$line = self::click(
+			array(
+				'phase' => 'done',
+				'stop'  => true,
+				'left'  => 4,
+				'named' => array( 'About' ),
+				'ended' => 1766150000,
+				'undo'  => self::undo(),
+			)
+		);
+		$html = $card( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) );
+		self::assertMatchesRegularExpression( '/^Put live \S+ \S+ \(3 changes\) · Undo$/', self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//form' )->length, $html );
+		self::assertSame( '', $card( array( 'click' => null, 'line' => $line + array( 'mine' => false ) ) ), 'Of another person.' );
+
+		$none = self::click( array( 'id' => 'beef', 'phase' => 'done', 'done' => 0, 'ended' => 1766160000, 'undo' => self::undo( array( 'can' => false ) ) ) );
+		$back = array( 'mine' => true, 'back' => true ) + $line;
+		$html = $card( array( 'click' => $none, 'line' => $none + array( 'mine' => true ), 'back' => $back ) );
+		self::assertMatchesRegularExpression( '/^Put live \S+ \S+ \(3 changes\) · Undo$/', self::text( $html ), 'The click before one that wrote nothing.' );
+
+		$asks = self::click( array( 'id' => 'beef', 'phase' => 'confirm', 'rests' => true ) );
+		self::assertSame( $html, $card( array( 'click' => $asks, 'line' => $back ) ), 'Beside a question that rests as well: no button for a new click.' );
+		self::assertSame( '', $card( array( 'click' => $asks ) ) );
+
+		$line = array( 'phase' => 'undone', 'undo' => self::undo( array( 'can' => false, 'undone' => 1766153600, 'of' => 2, 'done' => 2 ) ) ) + $line;
+		$put  = array( 'click' => $line, 'line' => $line + array( 'mine' => true ) );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::text( $card( $put, true ) ) );
+		self::assertSame( '', $card( $put ) );
+	}
+
+	/**
 	 * P2-B1 of Prüfstelle 2 of P. Prüft a fetching of the click that fails
 	 * with a sentence naming «Fetch the state from staging» (the staging
 	 * site no longer knows the fetch), while no report is done: the card
@@ -1043,7 +1104,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "Why, and what to do")]' )->item( 0 )?->getAttribute( 'href' ), $html );
 		self::assertStringNotContainsString( 'Fetch the state from staging', self::text( $html ), 'H3' );
 
-		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $said ) ) ) ) );
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $said, 'undo' => self::undo() ) ) ) ) );
 		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $where . ' To go on, click Put this state live. To take back what went live, click Undo.', self::text( $html ) );
 		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "Why, and what to do")]' )->item( 0 )?->getAttribute( 'href' ), $html );
 		self::assertStringNotContainsString( 'Fetch the state from staging', self::text( $html ), 'H3' );

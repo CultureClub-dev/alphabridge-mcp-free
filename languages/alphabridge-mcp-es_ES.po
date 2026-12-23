@@ -13072,6 +13072,10 @@ msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state l
 msgstr "Detenido tras %1$d de %2$d cambios. %3$s Para continuar, haz clic en Publicar este estado. Para revertir lo que ya se publicó, haz clic en Deshacer."
 
 #, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live."
+msgstr "Detenido tras %1$d de %2$d cambios. %3$s Para continuar, haz clic en Publicar este estado."
+
+#, php-format
 msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
 msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
 msgstr[0] "%d cambio no se publicó. Por qué y qué hacer está en Más ajustes → Traspaso."
@@ -13114,6 +13118,9 @@ msgstr[1] "Deshecho, salvo %d cambios: se editaron desde entonces en el sitio de
 
 msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
 msgstr "Deshacer está en espera: todavía hay otro traspaso abierto en este sitio. Continúalo o interrúmpelo en Más ajustes → Traspaso. Luego haz clic de nuevo en Deshacer."
+
+msgid "Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment."
+msgstr "Deshacer está en espera: AlphaBridge sigue ocupado con otra cosa en este sitio. Haz clic de nuevo en Deshacer en un momento."
 
 #, php-format
 msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."

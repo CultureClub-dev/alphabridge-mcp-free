@@ -13072,6 +13072,10 @@ msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state l
 msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, cliquez sur Mettre cet état en ligne. Pour reprendre ce qui est déjà en ligne, cliquez sur Revenir en arrière."
 
 #, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live."
+msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, cliquez sur Mettre cet état en ligne."
+
+#, php-format
 msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
 msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
 msgstr[0] "%d modification n’a pas été mise en ligne. Pourquoi, et que faire : sous Autres réglages → Reprise."
@@ -13114,6 +13118,9 @@ msgstr[1] "Annulé, sauf %d modifications : elles ont été modifiées depuis su
 
 msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
 msgstr "L’annulation est en attente : une autre reprise est encore ouverte sur ce site. Poursuivez-la ou interrompez-la sous Autres réglages → Reprise. Puis cliquez à nouveau sur Revenir en arrière."
+
+msgid "Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment."
+msgstr "L’annulation est en attente : AlphaBridge est encore occupé par autre chose sur ce site. Cliquez à nouveau sur Revenir en arrière dans un instant."
 
 #, php-format
 msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."
