@@ -1568,7 +1568,8 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'] );
 		self::assertSame( array( 'neu' ), self::published() );
-		self::assertStringContainsString( self::waits( 1 ), self::card(), 'The unclear pair and those of every case.' );
+		self::assertSame( self::UNCLEAR + 1, (int) $click['stay'] - 1, 'The question says already that it stays, beside the site title.' );
+		self::assertStringContainsString( self::waits(), self::card(), 'The unclear pair and those of every case.' );
 	}
 
 	/**
