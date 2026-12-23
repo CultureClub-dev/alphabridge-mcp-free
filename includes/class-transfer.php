@@ -1377,13 +1377,15 @@ final class AB_MCP_Transfer {
 	/**
 	 * How an entry that is no piece counts for the question of «Put this
 	 * state live» (unpaired(), Pz of «Pro-Klick»): 0 where the copy did not
-	 * change it (kept, the same, only on this site, nothing to do); 2 where
+	 * change it (changed on this site only, the same, only on this site, nothing to do); 2 where
 	 * a takeover writes it (new or changed on the copy, a plugin or theme
 	 * switched or removed there, a conflict of a pair, waiting for an object
 	 * of the same takeover); 1 for every other change of the copy (locked,
 	 * an unclear pair, new on both sites, a unit that differs without a
-	 * pair). Locked and an unclear pair count only where their result shows
-	 * a change of the copy (COPY_CHANGED): a table of a plugin with the same
+	 * pair, one deleted on one site and changed on the other, of which the
+	 * live site keeps its own). Locked, an unclear pair and what is kept
+	 * count only where their result shows a change of the copy
+	 * (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
 	 * after Codex on 107682e2). 0 as well for what changes without a person
 	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
@@ -1408,7 +1410,7 @@ final class AB_MCP_Transfer {
 			return 2;
 		}
 		$shown = in_array( $result, self::COPY_CHANGED, true );
-		return ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+		return ( in_array( $action, array( 'locked', 'choose', 'keep' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**

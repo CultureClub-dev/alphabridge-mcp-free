@@ -646,7 +646,8 @@ final class PutLivePageTest extends TestCase {
 	 * its result shows one: a locked unit with nothing changed (counted)
 	 * counts nothing, nor one read on one side only or only on the live
 	 * site, nor an unclear pair; locked and differing, or only on the copy,
-	 * it stays (1); what a takeover writes would go with Pro (2). What
+	 * it stays (1), as does what one site deleted and the other changed (the
+	 * live site keeps its own); what a takeover writes would go with Pro (2). What
 	 * changes without a person never counts (the steering, 23.12.2026): a
 	 * table, a value of the server, the other files of the uploads (a page
 	 * builder writes its styles there anew), an option of a plugin or one of
@@ -673,6 +674,10 @@ final class PutLivePageTest extends TestCase {
 			array( 'locked', 'only_staging', 1 ),
 			array( 'locked', 'changed_on_staging', 1 ),
 			array( 'none', 'equal', 0 ),
+			array( 'keep', 'only_live', 0 ),
+			array( 'keep', 'changed_on_live', 0 ),
+			array( 'keep', 'deleted_against_changed_live', 1 ),
+			array( 'keep', 'deleted_live_changed_staging', 1 ),
 			array( 'create', 'only_staging', 2 ),
 			array( 'choose', 'conflict', 2 ),
 		) as $one ) {
