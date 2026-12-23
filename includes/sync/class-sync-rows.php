@@ -583,7 +583,7 @@ final class AB_MCP_Sync_Rows {
 	 *
 	 * @param string $space post or term.
 	 * @param int[]  $ids   Ids.
-	 * @return array<int,true>|null
+	 * @return array<int,array>|null id => id and, of a post, post_type and post_status.
 	 */
 	public static function there( $space, array $ids ) {
 		global $wpdb;
@@ -594,10 +594,10 @@ final class AB_MCP_Sync_Rows {
 		if ( ! self::has( array( 'term' === $space ? 'term_taxonomy' : 'posts' ) ) ) {
 			return null;
 		}
-		list( $table, $column ) = 'term' === $space ? array( $wpdb->term_taxonomy, 'term_id' ) : array( $wpdb->posts, 'ID' );
-		$in                     = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
-		$rows                   = self::select( $wpdb->prepare( "SELECT {$column} AS id FROM {$table} WHERE {$column} IN ( {$in} )", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- table and column from $wpdb and a fixed list, one %d for each id.
-		return null === $rows ? null : array_fill_keys( array_map( 'intval', array_column( $rows, 'id' ) ), true );
+		list( $table, $column, $more ) = 'term' === $space ? array( $wpdb->term_taxonomy, 'term_id', '' ) : array( $wpdb->posts, 'ID', ', post_type, post_status' );
+		$in                            = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+		$rows                          = self::select( $wpdb->prepare( "SELECT {$column} AS id{$more} FROM {$table} WHERE {$column} IN ( {$in} )", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- table and columns from $wpdb and a fixed list, one %d for each id.
+		return null === $rows ? null : array_column( $rows, null, 'id' );
 	}
 
 	/**

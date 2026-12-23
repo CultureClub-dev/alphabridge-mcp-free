@@ -221,12 +221,12 @@ final class AB_MCP_Sync_Field_Refs {
 	/**
 	 * Whether a value of a field nobody knows stays behind: a number in it
 	 * is, on the copy, the id of an object that has another number here, or
-	 * none yet, or none any more. By its active pair where it has one, whose
-	 * object must still be here, else by a look at the object with that number
-	 * here: the same kind and address (an image its file, a term its taxonomy
-	 * and slug) is the same old object. Where the list of the plan is not
-	 * whole, a number neither says is the same stays, and it is open what it
-	 * names.
+	 * none yet, or none any more. By its active pair where it has one, also
+	 * where the inventory does not hold the object, which must still be here
+	 * (is_target()); else by a look at the object with that number here: the
+	 * same kind and address (an image its file, a term its taxonomy and slug)
+	 * is the same old object. Where the list of the plan is not whole, a
+	 * number neither says is the same stays, and it is open what it names.
 	 *
 	 * @param string $raw  As stored on the copy, never unpacked before.
 	 * @param array  $hits hits(), as the plan kept it; none for a plan without it.
@@ -239,7 +239,7 @@ final class AB_MCP_Sync_Field_Refs {
 		$here    = array();
 		foreach ( array_keys( self::KINDS ) as $space ) {
 			// The pair of an object this site deleted since stays active.
-			$here[ $space ] = AB_MCP_Sync_Rows::there( $space, array_filter( $numbers, static fn( $n ) => $n === ( $map[ $space ][ $n ] ?? null ) ) );
+			$here[ $space ] = AB_MCP_Sync_Rows::there( $space, array_intersect_key( $map[ $space ] ?? array(), array_flip( $numbers ) ) );
 			if ( null === $here[ $space ] ) {
 				return null;
 			}
@@ -250,10 +250,12 @@ final class AB_MCP_Sync_Field_Refs {
 			foreach ( array_keys( self::KINDS ) as $space ) {
 				$hit  = $hits['at'][ $space ][ $n ] ?? null;
 				$live = $map[ $space ][ $n ] ?? null;
-				if ( null === $hit && ( null === $live || ! empty( $hits['whole'] ) ) ) {
+				$row  = null === $live ? null : ( $here[ $space ][ $live ] ?? null );
+				// Nothing there, or an item of a menu, which no field names (KINDS).
+				if ( null === $hit && ( null === $live || 'nav_menu_item' === ( $row['post_type'] ?? null ) ) ) {
 					continue;
 				}
-				$is = null !== $live ? isset( $here[ $space ][ $n ] ) : self::same( $space, $n, $hit );
+				$is = null !== $live ? $live === $n && null !== $row && self::is_target( $row ) : self::same( $space, $n, $hit );
 				if ( null === $is ) {
 					return null;
 				}
@@ -275,6 +277,21 @@ final class AB_MCP_Sync_Field_Refs {
 			$out = array_merge( $out, $other );
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether an object here is one a number may name: a term, or a post in a
+	 * status its writer writes. In any other (the trash, an auto-draft, one
+	 * nobody knows) it is none.
+	 *
+	 * @param array $row Its row (AB_MCP_Sync_Rows::there()).
+	 * @return bool
+	 */
+	private static function is_target( array $row ) {
+		if ( ! isset( $row['post_type'] ) ) {
+			return true;
+		}
+		return in_array( $row['post_status'], AB_MCP_Sync_Attachment_Writer::TYPE === $row['post_type'] ? AB_MCP_Sync_Attachment_Writer::STATUSES : AB_MCP_Sync_Post_Writer::STATUSES, true );
 	}
 
 	/**

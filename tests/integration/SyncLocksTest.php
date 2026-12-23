@@ -390,8 +390,9 @@ final class SyncLocksTest extends TestCase {
 
 	/**
 	 * «klick-nummern». Prüft what a number in a field nobody knows is asked,
-	 * in this order: its active pair, whose object must be here still, asked
-	 * once for all numbers of a value; the object with that number here, by
+	 * in this order: its active pair, whose object must be here still, in a
+	 * status its writer writes, asked once for all numbers of a value; the
+	 * object with that number here, by
 	 * its type and address, an image by its file, a term by its taxonomy and
 	 * slug; one without a name is never the same; with a list that is not
 	 * whole a number nothing says is the same stays; a row that does not read
@@ -421,6 +422,21 @@ final class SyncLocksTest extends TestCase {
 		self::assertSame( 0, $stays( $term, array( 'category', 'anders' ), 'term', $pairs( array( $term ), 'term' ) ) );
 		self::assertSame( 1, $stays( 987654, array( 'category', 'eins' ), 'term', $pairs( array( 987654 ), 'term' ) ) );
 		self::assertSame( 1, $stays( 987654, null, 'post', $pairs( array( 987654 ) ), false ) );
+		// A pair counts by itself, also where the inventory does not hold its object; that of an item of a menu names nothing a field holds.
+		self::assertSame( 1, $stays( 987654, null, 'post', array( 'post' => array( 987654 => $page ) ) ) );
+		self::assertSame( 0, $stays( $page, null, 'post', $pairs( array( $page ) ) ) );
+		$item = (int) wp_update_nav_menu_item( (int) wp_create_nav_menu( 'Haupt' ), 0, array( 'menu-item-title' => 'Eins', 'menu-item-url' => 'https://example.org/', 'menu-item-status' => 'publish' ) );
+		self::assertSame( 0, $stays( 987654, null, 'post', array( 'post' => array( 987654 => $item ) ) ) );
+		// Its object here counts in a status its writer writes, and in no other.
+		foreach ( array( 'publish' => 0, 'draft' => 0, 'private' => 0, 'pending' => 0, 'future' => 0, 'trash' => 1, 'auto-draft' => 1, 'inherit' => 1, 'unbekannt' => 1 ) as $status => $expected ) {
+			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => $status ), array( 'ID' => $page ) );
+			self::assertSame( $expected, $stays( $page, array( 'page', $name ), 'post', $pairs( array( $page ) ) ), $status );
+		}
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => 'publish' ), array( 'ID' => $page ) );
+		foreach ( array( 'private' => 0, 'trash' => 1, 'publish' => 1, 'inherit' => 0 ) as $status => $expected ) {
+			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => $status ), array( 'ID' => $image ) );
+			self::assertSame( $expected, $stays( $image, array( 'attachment', '2026/10/eins.jpg' ), 'post', $pairs( array( $image ) ) ), 'An image: ' . $status );
+		}
 		$named = array_fill_keys( array( $page, $image, 987654, 987655 ), array( 'type' => 'attachment', 'name' => 'a' ) );
 		$asked = $GLOBALS['wpdb']->num_queries;
 		self::assertSame( array( 987654, 987655 ), array_column( AB_MCP_Sync_Field_Refs::stays( implode( ',', array_keys( $named ) ), array( 'whole' => true, 'at' => array( 'post' => $named ) ), $pairs( array_keys( $named ) ) ), 'id' ) );
@@ -431,7 +447,7 @@ final class SyncLocksTest extends TestCase {
 		$draft = self::post( 'Entwurf.' );
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_name' => '' ), array( 'ID' => $draft ) );
 		self::assertSame( 1, $stays( $draft, array( 'page', '' ) ), 'No address says they are the same.' );
-		$unread = static fn( $sql ) => 1 === preg_match( '/^SELECT ID(,| AS id) /', (string) $sql ) ? 'SELECT ab_it_unread' : $sql;
+		$unread = static fn( $sql ) => 1 === preg_match( '/^SELECT ID(,| AS id)/', (string) $sql ) ? 'SELECT ab_it_unread' : $sql;
 		$quiet  = $GLOBALS['wpdb']->suppress_errors( true );
 		add_filter( 'query', $unread );
 		$got = array( $stays( $page, array( 'page', $name ) ), $stays( $page, array( 'page', $name ), 'post', $pairs( array( $page ) ) ) );

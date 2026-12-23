@@ -2066,9 +2066,12 @@ final class PutLiveTest extends TestCase {
 	 * images both sites had under the same number, paired, one of them deleted
 	 * on the live site: a new page whose field nobody knows holds the number
 	 * of the deleted one, alone, in a list or packed, stays; the one with the
-	 * number of the other goes live.
+	 * number of the other goes live. The same with a page in the trash of the
+	 * live site; and with one that has another number there and was deleted on
+	 * the copy, so that its inventory does not hold it: its pair still says it.
 	 * Sonst: red at 264c047f: the pair of the deleted image says it is the
-	 * same, and the field names an image that is not there.
+	 * same, and the field names an image that is not there; red at 685ff841:
+	 * the numbers of the two pages go live.
 	 */
 	public function testANumberOfAnImageTheLiveSiteDeletedStaysOnTheCopy(): void {
 		self::pair();
@@ -2076,11 +2079,16 @@ final class PutLiveTest extends TestCase {
 			$jpeg = self::jpeg( 30, 20, array( $id % 200, 9, 9 ) );
 			self::assertSame( array( $id, $id ), array( self::upload_a( $name . '.jpg', 'image/jpeg', $jpeg, array( 'import_id' => $id ) ), self::upload_b( $name . '.jpg', 'image/jpeg', $jpeg, array( 'import_id' => $id ) ) ) );
 		}
+		foreach ( array( 'papierkorb' => array( 5103, 5103 ), 'andere' => array( 5204, 5104 ) ) as $name => list( $here, $there ) ) {
+			self::assertSame( $here, wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.', array( 'import_id' => $here ) ) ), true ) );
+			self::assertSame( $there, self::on_b( self::args( 'page', $name, 'Gleich.', array( 'import_id' => $there ) ) ) );
+		}
 		AB_MCP_Transfer::load();
 		self::fetch();
 		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( 5102, true ) );
-		$steps = array();
-		foreach ( array( 'neu1' => '5101', 'neu2' => '5102', 'neu3' => '5101,5102', 'neu4' => array( 5102 ) ) as $name => $value ) {
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( 5103 ) );
+		$steps = array( array( 'op' => 'delete_post', 'post' => 5104, 'as' => 'gone' ) );
+		foreach ( array( 'neu1' => '5101', 'neu2' => '5102', 'neu3' => '5101,5102', 'neu4' => array( 5102 ), 'neu5' => '5103', 'neu6' => '5104' ) as $name => $value ) {
 			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Neu.', array( 'meta_input' => array( 'galerie' => $value ) ) ), 'as' => $name );
 		}
 		$b = self::b( $steps );
@@ -2091,7 +2099,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		$click = self::click_now();
 		self::assertSame( array( 'neu1' ), self::published(), (string) wp_json_encode( $click['refused'] ) );
-		foreach ( array( 'neu2', 'neu3', 'neu4' ) as $name ) {
+		foreach ( array( 'neu2', 'neu3', 'neu4', 'neu5', 'neu6' ) as $name ) {
 			self::assertSame( array( 'lock' => '*:possible_reference', 'facts' => array( 'field' => 'galerie', 'space' => 'post' ) ), $click['refused'][ 'post|' . $b[ $name ] ] ?? null, $name );
 		}
 	}

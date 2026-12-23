@@ -126,7 +126,7 @@ Beitrag oder Bild liegen, wenn eine Zahl auf der Kopie ein Objekt nennt, das hie
 
 - Zahlen in anderer Schreibweise (`5|7`, `5.0`), Nummern als Schlüssel, Nummern in Blöcken fremder Bibliotheken,
   Nummern von Benutzern und von Einträgen eines Menüs, Felder an Kategorien und Schlagwörtern.
-- Ein Objekt, das die Kopie dem Konto nicht zeigt: Seine Nummer steht nicht im Inventar.
+- Ein Objekt ohne Paar, das die Kopie dem Konto nicht zeigt (fehlende Rechte): Seine Nummer steht nicht im Inventar.
 
 Unnötig liegen bleibt ein Beitrag, wenn eine gewöhnliche Zahl zufällig die Nummer eines neuen Objekts ist (auf
 jungen Websites möglich), oder die eines alten Objekts ohne Paar, das auf der Kopie umbenannt wurde oder keine
@@ -136,8 +136,13 @@ Manifest), bleibt jede Zahl liegen, die kein Paar auflöst; der Assistent erfäh
 
 Als gleich gilt ein Objekt ohne Paar schon mit gleicher Art und Adresse, ein Bild mit gleichem Dateinamen: Luden beide
 Seiten nach dem Kopieren je ein anderes Bild unter demselben Namen und derselben Nummer hoch, geht die Nummer live. Beim
-Paar wird nur geprüft, ob sein Objekt hier noch da ist. Nicht aufgefangen sind ausserdem:
+Paar wird nur geprüft, ob sein Objekt hier noch da ist, in einem Status, den sein Schreiber selbst schreibt
+(`STATUSES`). Nicht aufgefangen sind ausserdem:
 
+- Hat ein Feld zwei Werte und ist nur bei einem nicht lesbar, was seine Zahl hier meint, kann die Ablehnung des anderen
+  den Lesefehler verdecken: Das Feld bleibt so oder so liegen, die übrigen Stücke gehen weiter.
+- Fehlen Pakete und nennt ein Feld auch eine Zahl mit einem Paar, liest der Assistent den allgemeinen Hinweis statt den
+  auf die fehlenden Pakete.
 - Ein Lesefehler auf der Kopie beim Packen, der ein Objekt auslässt: Die Serie gilt trotzdem als ganz.
 - Eine Liste mit vielen tausend Nummern in einem Feld: Je nach Einstellung von PHP wird keine davon erkannt.
 - Der Vergleich (nicht das Schreiben) kann zwei verschiedene Punktzahlen für gleich halten, wenn unter beiden Zahlen
