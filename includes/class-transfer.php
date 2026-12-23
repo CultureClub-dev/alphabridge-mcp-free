@@ -1383,9 +1383,9 @@ final class AB_MCP_Transfer {
 	 * of the same takeover); 1 for every other change of the copy (locked,
 	 * an unclear pair, new on both sites, a unit that differs without a
 	 * pair, one deleted on one site and changed on the other, of which the
-	 * live site keeps its own). Locked, an unclear pair and what is kept
-	 * count only where their result shows a change of the copy
-	 * (COPY_CHANGED): a table of a plugin with the same
+	 * live site keeps its own; not a file of the uploads a plugin took away).
+	 * Locked and an unclear pair count only where their result shows a change
+	 * of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
 	 * after Codex on 107682e2). 0 as well for what changes without a person
 	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
@@ -1410,7 +1410,8 @@ final class AB_MCP_Transfer {
 			return 2;
 		}
 		$shown = in_array( $result, self::COPY_CHANGED, true );
-		return ( in_array( $action, array( 'locked', 'choose', 'keep' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+		$kept  = 'keep' === $action && in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true );
+		return $kept || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**
