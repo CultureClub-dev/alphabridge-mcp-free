@@ -651,6 +651,8 @@ Grenzen:
 
 - Wird genau dieser Beitrag auf der Kopie geändert, wird die Adresse mit ersetzt; «Undo» bringt sie zurück. Hat Live
   ihn seit dem Kopieren geändert, nennt ihn die Frage als auf beiden Seiten geändert.
+- Steht auf Live eine Adresse mit der Domain der Kopie und ersetzt jemand auf der Kopie vor dem ersten Holen genau nur
+  diese Domain durch die von Live, liest sich das wie eine unveränderte Seite und geht nicht live.
 - Eine Mailadresse, die mit Umlauten statt mit `xn--` geschrieben ist, bleibt auf beiden Seiten stehen; geschrieben
   wird die Domain von Live immer mit `xn--`.
 - Eine längere Domain, die nach dem Punkt mit einem nicht lateinischen Zeichen weitergeht, wird im vorderen Teil
@@ -660,8 +662,9 @@ Grenzen:
 - Hat die Domain der Kopie zwei Bindestriche hintereinander und steht sie im Feld eines Plugins in der Schreibweise der
   Blockattribute, hält der Klick an; verloren geht nichts.
 - JSON in einer Schreibweise, die kein Erzeuger des Kerns schreibt (etwa eingerückt), serialisierte Werte innerhalb von
-  JSON oder einem Blockattribut, die Kategorien im Block `core/latest-posts` (`term_objects`) und die Schlüssel von
-  Arrays bleiben auf beiden Seiten stehen.
+  Objekten und Listen in JSON oder einem Blockattribut, die Kategorien im Block `core/latest-posts` (`term_objects`) und
+  die Schlüssel von Arrays bleiben auf beiden Seiten stehen. Ein einzelner JSON-Text, der selbst einen serialisierten
+  Wert enthält, wird wie gewöhnlicher Text behandelt.
 - Steht die eigene Domain auf Live in Grossbuchstaben und schreibt das Plugin sie um, gilt der Beitrag als geändert und
   kommt mit kleingeschriebener Domain.
 
