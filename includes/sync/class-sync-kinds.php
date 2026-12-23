@@ -421,6 +421,11 @@ final class AB_MCP_Sync_Kinds {
 			'stage'  => 'Z8',
 			'reason' => 'A reference of the object (its parent, a term, an id in its content, a template part it names by theme and slug) has no counterpart on this site: pair or create the target first.',
 		),
+		// The same rule at a meta field, on its own for the sentence that names the field.
+		'post:field_unmapped'          => array(
+			'stage'  => 'Z8',
+			'reason' => 'A reference of the object (its parent, a term, an id in its content, a template part it names by theme and slug) has no counterpart on this site: pair or create the target first.',
+		),
 		'post:theme_mismatch'          => array(
 			'stage'  => 'Z8',
 			'reason' => 'A template, a template part or the global styles belong to a theme (the term of wp_theme) that is not the active theme of this site by that very name, or to none: WordPress finds them by the name of the active theme only, and a theme is never rewritten into another. Activate the same theme on both sites (a change of the theme is a phase of the code, Z8b), or take the object over by hand in the site editor.',

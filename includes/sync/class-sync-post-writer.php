@@ -562,8 +562,12 @@ class AB_MCP_Sync_Post_Writer {
 		// The author by login.
 		$author = 0;
 		if ( (int) $row['post_author'] > 0 ) {
-			$login = self::login_of( $line, 'post_author' );
-			$user  = null === $login ? null : self::user_by_login( $login, $ctx );
+			$login  = self::login_of( $line, 'post_author' );
+			$unread = false;
+			$user   = null === $login ? null : self::user_by_login( $login, $ctx, $unread );
+			if ( $unread ) {
+				return self::unread( sprintf( 'The account %s of this site could not be read.', $login ) );
+			}
 			if ( null === $user ) {
 				return self::locked(
 					'post:author_unknown',
@@ -632,7 +636,7 @@ class AB_MCP_Sync_Post_Writer {
 				}
 				if ( null === $mapped || isset( $meta[ $key ] ) ) {
 					/* translators: %s: post ID of the image on the staging site. */
-					return self::locked( 'post:reference_unmapped', sprintf( __( 'The featured image %s of the staging site.', 'alphabridge-mcp' ), $value ) );
+					return self::locked( 'post:field_unmapped', sprintf( __( 'The featured image %s of the staging site.', 'alphabridge-mcp' ), $value ), self::field_facts( $key, null === $mapped && (int) $value > 0 ? array( array( 'space' => 'post' ) ) : array() ) );
 				}
 				$meta[ $key ][] = (string) (int) $mapped;
 				continue;
@@ -643,7 +647,7 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			$missing = self::unresolved( $plan['missing'], $pending );
 			if ( array() !== $missing ) {
-				return self::locked( 'post:reference_unmapped', self::missing_text( $missing ) );
+				return self::locked( 'post:field_unmapped', self::missing_text( $missing ), self::field_facts( $key, $missing ) );
 			}
 			$meta[ $key ][] = $written;
 		}
@@ -817,7 +821,11 @@ class AB_MCP_Sync_Post_Writer {
 		// names has to be one.
 		if ( in_array( '_thumbnail_id', $keys, true ) && isset( $prepared['meta']['_thumbnail_id'][0] ) && empty( $prepared['thumbnail_pending'] ) ) {
 			$image = (int) $prepared['meta']['_thumbnail_id'][0];
-			if ( 'attachment' !== AB_MCP_Sync_Rows::post_type_of( $image ) || '' === (string) wp_get_attachment_image( $image, 'thumbnail' ) ) {
+			$shows = self::shows_image( $image );
+			if ( null === $shows ) {
+				return self::unread( sprintf( 'The attachment %d of this site could not be read.', $image ) );
+			}
+			if ( ! $shows ) {
 				/* translators: %d: attachment ID. */
 				return self::locked( 'post:thumbnail', sprintf( __( 'The attachment %d of this site the featured image names is no image WordPress shows.', 'alphabridge-mcp' ), $image ) );
 			}
@@ -841,7 +849,11 @@ class AB_MCP_Sync_Post_Writer {
 		// of a block theme the same run creates first is pending (branch 9b;
 		// the boundary asks it with the template made).
 		if ( isset( $prepared['postarr']['page_template'] ) && 'default' !== $prepared['postarr']['page_template'] && empty( $prepared['template_pending'] ) ) {
-			if ( ! self::template_offered( (string) $prepared['postarr']['page_template'], $type ) ) {
+			$offered = AB_MCP_Sync_Rows::heard( static fn() => self::template_offered( (string) $prepared['postarr']['page_template'], $type ), $unread );
+			if ( ! $offered && $unread ) {
+				return self::unread( 'The templates of the theme of this site could not be read.' );
+			}
+			if ( ! $offered ) {
 				/* translators: 1: page template, 2: post type. */
 				return self::locked( 'post:page_template', sprintf( __( 'The template %1$s for a %2$s.', 'alphabridge-mcp' ), $prepared['postarr']['page_template'], $type ) );
 			}
@@ -917,11 +929,21 @@ class AB_MCP_Sync_Post_Writer {
 		// A page of the top level that would be published or scheduled while
 		// a menu adds pages by itself (decision 21): the choice «as draft».
 		// A page whose parent the run creates before it is not of the top
-		// level (pending; the boundary checks it with the parent mapped).
-		$top = 0 === (int) $prepared['postarr']['post_parent'] && empty( $prepared['pending'] );
-		if ( 'page' === $type && $top && in_array( $status, array( 'publish', 'future' ), true ) && self::menu_adds_pages() ) {
-			/* translators: %s: a post status. */
-			return self::locked( 'post:menu_automatic', sprintf( __( 'The page would be %s at the top level.', 'alphabridge-mcp' ), $status ) );
+		// level (pending; the boundary checks it with the parent mapped). Nor
+		// one published here that stays published: the automatic returns where
+		// the status before was publish (_wp_auto_add_pages_to_menu(),
+		// wp-includes/nav-menu.php), so no menu changes.
+		$top   = 0 === (int) $prepared['postarr']['post_parent'] && empty( $prepared['pending'] );
+		$stays = 'publish' === $status && null !== $live && 'publish' === $live['post_status'];
+		if ( 'page' === $type && $top && ! $stays && in_array( $status, array( 'publish', 'future' ), true ) ) {
+			$adds = self::menu_adds();
+			if ( null === $adds ) {
+				return self::unread( 'Whether a menu of this site adds new pages by itself (the option nav_menu_options) could not be read.' );
+			}
+			if ( $adds ) {
+				/* translators: %s: a post status. */
+				return self::locked( 'post:menu_automatic', sprintf( __( 'The page would be %s at the top level.', 'alphabridge-mcp' ), $status ) );
+			}
 		}
 		// The slug (branch 9): what WordPress would store for it, as
 		// wp_insert_post() makes it (slug_refusal()); with a pending parent
@@ -1474,12 +1496,13 @@ class AB_MCP_Sync_Post_Writer {
 		$parent = (int) $prepared['postarr']['post_parent'];
 		$id     = null === $live_id ? 0 : (int) $live_id;
 		$drafts = array( 'draft', 'pending', 'auto-draft' );
+		$at     = compact( 'slug', 'id', 'status', 'type', 'parent' );
 		if ( 'pending' === $status && '' !== $slug ) {
 			$pto = get_post_type_object( $type );
 			$may = null === $live_id ? ( is_object( $pto ) && current_user_can( $pto->cap->publish_posts ) ) : current_user_can( 'publish_post', $id );
 			if ( ! $may ) {
 				/* translators: %s: a slug. */
-				return self::locked( 'post:slug_collision', sprintf( __( 'WordPress drops the slug %s of a pending post this account may not publish.', 'alphabridge-mcp' ), $slug ) );
+				return self::rights( sprintf( __( 'WordPress drops the slug %s of a pending post this account may not publish.', 'alphabridge-mcp' ), $slug ) );
 			}
 		}
 		if ( '' === $slug ) {
@@ -1497,9 +1520,12 @@ class AB_MCP_Sync_Post_Writer {
 		// slug that does not go to the trash, a draft as well (Codex round 1
 		// on branch 9, C: the check was skipped for drafts).
 		$trashed = self::trashed_holder( $slug, $id );
-		if ( null === $trashed || 0 !== $trashed ) {
+		if ( null === $trashed ) {
+			return self::unread( __( 'The posts of this site could not be read for the slug.', 'alphabridge-mcp' ) );
+		}
+		if ( 0 !== $trashed ) {
 			/* translators: 1: post ID, 2: a slug. */
-			return self::locked( 'post:slug_collision', null === $trashed ? __( 'The posts of this site could not be read for the slug.', 'alphabridge-mcp' ) : sprintf( __( 'The post %1$d of this site lies in the trash with the slug %2$s, and WordPress would rename it (__trashed).', 'alphabridge-mcp' ), $trashed, $slug ) );
+			return self::locked( 'post:slug_collision', sprintf( __( 'The post %1$d of this site lies in the trash with the slug %2$s, and WordPress would rename it (__trashed).', 'alphabridge-mcp' ), $trashed, $slug ), $at );
 		}
 		if ( in_array( $status, $drafts, true ) ) {
 			// WordPress keeps the slug of a draft as it is (wp_unique_post_slug()).
@@ -1508,9 +1534,23 @@ class AB_MCP_Sync_Post_Writer {
 		$unique = wp_unique_post_slug( $slug, $id, $status, $type, $parent );
 		if ( (string) $unique !== $slug ) {
 			/* translators: 1: the slug WordPress would store, 2: the slug of the staging site. */
-			return self::locked( 'post:slug_collision', sprintf( __( 'WordPress would store the slug %1$s for %2$s.', 'alphabridge-mcp' ), (string) $unique, $slug ) );
+			return self::locked( 'post:slug_collision', sprintf( __( 'WordPress would store the slug %1$s for %2$s.', 'alphabridge-mcp' ), (string) $unique, $slug ), $at );
 		}
 		return null;
+	}
+
+	/**
+	 * Whether the slug slug_refusal() found taken is free by now, asked as
+	 * there. Reads only.
+	 *
+	 * @param array $at The facts of that lock (slug, id, status, type, parent).
+	 * @return bool|null Null where the rows could not be read.
+	 */
+	public static function slug_free( array $at ) {
+		$at     += array_fill_keys( array( 'id', 'status', 'type', 'parent' ), '' );
+		$trashed = self::trashed_holder( $at['slug'], (int) $at['id'] );
+		$unique  = AB_MCP_Sync_Rows::heard( static fn() => wp_unique_post_slug( (string) $at['slug'], (int) $at['id'], (string) $at['status'], (string) $at['type'], (int) $at['parent'] ), $unread );
+		return null === $trashed || $unread ? null : 0 === $trashed && (string) $unique === (string) $at['slug'];
 	}
 
 	/**
@@ -1748,7 +1788,7 @@ class AB_MCP_Sync_Post_Writer {
 			$here = self::part_here( $theme, (string) $ref['slug'] );
 			if ( null === $here ) {
 				/* translators: %s: template part (theme//slug). */
-				return self::locked( 'post:reference_unmapped', sprintf( __( 'The template part %s, whose rows could not be read.', 'alphabridge-mcp' ), $name ) );
+				return self::unread( sprintf( __( 'The template part %s, whose rows could not be read.', 'alphabridge-mcp' ), $name ) );
 			}
 			if ( true === $here ) {
 				continue;
@@ -3198,36 +3238,66 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
-	 * @param string $login Login.
-	 * @param array  $ctx   Context, with users (login => id) as a cache.
+	 * @param string $login  Login.
+	 * @param array  $ctx    Context, with users (login => id) as a cache.
+	 * @param bool   $unread Set: whether the database refused to say it, so that null says nothing.
 	 * @return int|null
 	 */
-	public static function user_by_login( $login, array $ctx ) {
+	public static function user_by_login( $login, array $ctx, &$unread = false ) {
+		$unread = false;
 		if ( isset( $ctx['users'][ $login ] ) ) {
 			return (int) $ctx['users'][ $login ];
 		}
-		$user = get_user_by( 'login', $login );
-		return is_object( $user ) && isset( $user->ID ) && (int) $user->ID > 0 ? (int) $user->ID : null;
+		$user = AB_MCP_Sync_Rows::heard( static fn() => get_user_by( 'login', $login ), $unread );
+		if ( is_object( $user ) && isset( $user->ID ) && (int) $user->ID > 0 ) {
+			$unread = false;
+			return (int) $user->ID;
+		}
+		return null;
+	}
+
+	/**
+	 * Whether WordPress shows an attachment of this site as an image, as
+	 * set_post_thumbnail() asks it; null where the database refused to say it.
+	 * For the kind attachment as well (the poster of a video).
+	 *
+	 * @param int $id The attachment here.
+	 * @return bool|null
+	 */
+	public static function shows_image( $id ) {
+		$type = AB_MCP_Sync_Rows::post_type_of( (int) $id );
+		if ( null === $type || 'attachment' !== $type ) {
+			return null === $type ? null : false;
+		}
+		$image = AB_MCP_Sync_Rows::heard( static fn() => (string) wp_get_attachment_image( (int) $id, 'thumbnail' ), $unread );
+		return '' === $image && $unread ? null : '' !== $image;
 	}
 
 	/**
 	 * Whether a menu of this site adds pages of the top level by itself
 	 * (_wp_auto_add_pages_to_menu(): the option nav_menu_options, read from
-	 * its row).
+	 * its row); one that does not read counts as yes (menu_adds()).
 	 *
 	 * @return bool
 	 */
 	public static function menu_adds_pages() {
+		return false !== self::menu_adds();
+	}
+
+	/**
+	 * As menu_adds_pages(), null where its row or its value does not read, so
+	 * that the check before the first write says that and no rule.
+	 *
+	 * @return bool|null
+	 */
+	private static function menu_adds() {
 		$row = AB_MCP_Sync_Rows::option( 'nav_menu_options' );
 		if ( ! is_array( $row ) ) {
-			// Not there: no automatic; not readable: fail closed.
-			return null === $row;
+			// Not there: no automatic.
+			return null === $row ? null : false;
 		}
 		$read = AB_MCP_Sync_Canon::unserialized( $row['value'] );
-		if ( ! $read['ok'] ) {
-			return true;
-		}
-		return is_array( $read['value'] ) && ! empty( $read['value']['auto_add'] );
+		return $read['ok'] ? is_array( $read['value'] ) && ! empty( $read['value']['auto_add'] ) : null;
 	}
 
 	/**
@@ -3615,9 +3685,10 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param string $detail What was found, a whole sentence (or several) in
 	 *                       the language of the site, set in as it is. The
 	 *                       callers of locked() hand it over the same way.
+	 * @param array  $facts  locked().
 	 * @return WP_Error
 	 */
-	private static function refusal( array $lock, $detail ) {
+	private static function refusal( array $lock, $detail, array $facts = array() ) {
 		$reason = AB_MCP_Sync_Said::text( $lock['reason'] );
 		// The stage of the lock stays in the data and is no word of the
 		// sentence the answer shows (the steering 14.12. 07:56); what a step
@@ -3627,7 +3698,7 @@ class AB_MCP_Sync_Post_Writer {
 		$shown = sprintf( __( 'Not written (%1$s): %2$s %3$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], $reason, (string) $detail );
 		/* translators: 1: the key of the lock (post:…), 2: the stage that brings it (Z8d, …), 3: its reason, a whole sentence in the language of the site, 4: what was found, a whole sentence in the language of the site (The option blogname is not on this site.). */
 		self::$stored[ $shown ] = sprintf( __( 'Not written (%1$s, from %2$s): %3$s %4$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], $lock['stage'], $reason, (string) $detail );
-		return new WP_Error( 'ab_mcp_sync_locked', $shown, array( 'lock' => $lock + array( 'at' => (string) $detail ) ) );
+		return new WP_Error( 'ab_mcp_sync_locked', $shown, array( 'lock' => $lock + array( 'at' => (string) $detail ) ) + ( array() === $facts ? array() : array( 'facts' => $facts ) ) );
 	}
 
 	/**
@@ -3646,11 +3717,16 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * A refusal with the lock of its stage (AB_MCP_Sync_Kinds::LOCKS).
 	 *
+	 * A lock is a rule of the object itself: what could not be read (unread())
+	 * and what the account may not do (rights()) is none, since the click of a
+	 * person leaves a locked piece and goes on with the others.
+	 *
 	 * @param string $key    Lock key (post:…).
 	 * @param string $detail What was found, a whole sentence in the language of the site.
+	 * @param array  $facts  What the sentence for a person names, each a text: slug, the address not free here; field and space (field_facts()).
 	 * @return WP_Error
 	 */
-	public static function locked( $key, $detail ) {
+	public static function locked( $key, $detail, array $facts = array() ) {
 		$parts = explode( ':', $key, 2 );
 		$lock  = AB_MCP_Sync_Kinds::lock( $parts[0], isset( $parts[1] ) ? $parts[1] : '' );
 		if ( null === $lock ) {
@@ -3660,7 +3736,36 @@ class AB_MCP_Sync_Post_Writer {
 				'reason' => 'Not carried to its end in this version.',
 			);
 		}
-		return self::refusal( $lock, $detail );
+		return self::refusal( $lock, $detail, $facts );
+	}
+
+	/**
+	 * The refusal where this site could not read what the check asks: no lock
+	 * (locked()), nothing is decided on it. For the journal and the assistant.
+	 *
+	 * @param string $detail What did not read, a whole sentence.
+	 * @param string $code ab_mcp_sync_rows_unread, or ab_mcp_sync_files_unread for the files of an attachment.
+	 * @return WP_Error
+	 */
+	public static function unread( $detail, $code = 'ab_mcp_sync_rows_unread' ) {
+		return new WP_Error( (string) $code, (string) $detail . ' So nothing is decided on it and nothing is written. Plan the run again (wp_site_push action=plan); if it stays, check the database error log and the rights of the uploads folder.' );
+	}
+
+	/**
+	 * The facts of a lock at a meta field (locked()): its key, and what it
+	 * names that has no counterpart here: post for a page, a post or an image
+	 * alone, else term, or '' for nothing.
+	 *
+	 * @param string  $key     Meta key.
+	 * @param array[] $missing The references without a counterpart (unresolved()).
+	 * @return array{field:string,space:string}
+	 */
+	public static function field_facts( $key, array $missing ) {
+		$spaces = array_values( array_unique( array_map( static fn( $one ): string => (string) ( $one['space'] ?? '' ), $missing ) ) );
+		return array(
+			'field' => (string) $key,
+			'space' => array() === $spaces ? '' : ( array( 'post' ) === $spaces ? 'post' : 'term' ),
+		);
 	}
 
 	/**

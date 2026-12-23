@@ -886,7 +886,11 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'post:author_unknown', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_author' => '2' ), array(), array(), array( 'refs' => array( array( 'space' => 'user', 'id' => 2, 'login' => 'nobody', 'at' => 'post_author', 'strength' => 'strong' ) ) ) ), self::item(), $ctx ) ) );
 		self::assertSame( 'post:author_unknown', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_author' => '2' ) ), self::item(), $ctx ) ), 'An author without a login in the refs.' );
 		// The featured image by the pair of its attachment (decision 28; branch 9).
-		self::assertSame( 'post:reference_unmapped', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_thumbnail_id', '5' ) ) ), self::item(), $ctx ) ), 'An attachment without a pair.' );
+		$field = AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_thumbnail_id', '5' ) ) ), self::item(), $ctx );
+		self::assertSame( 'post:field_unmapped', self::lock_of( $field ), 'An attachment without a pair.' );
+		self::assertSame( array( 'field' => '_thumbnail_id', 'space' => 'post' ), $field->get_error_data()['facts'] );
+		self::assertSame( array( 'field' => '_thumbnail_id', 'space' => '' ), AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_thumbnail_id', '0' ) ) ), self::item(), $ctx )->get_error_data()['facts'], 'An empty featured image points to nothing.' );
+		self::assertSame( array( 'post', 'term', 'term' ), array_map( static fn( array $spaces ): string => AB_MCP_Sync_Post_Writer::field_facts( 'x', array_map( static fn( string $space ): array => array( 'space' => $space ), $spaces ) )['space'], array( array( 'post', 'post' ), array( 'term' ), array( 'post', 'term' ) ) ), 'Only a page, a post or an image alone is said as such.' );
 		$image = AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_thumbnail_id', '7' ) ) ), self::item(), $ctx );
 		self::assertSame( array( '_thumbnail_id' => array( '70' ) ), $image['meta'], 'The id of the attachment here.' );
 		self::assertSame( 'post:meta_rule', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( 'note', 'b:1;' ) ) ), self::item(), $ctx ) ), 'A serialized scalar is not written through the API as it is.' );
@@ -3079,6 +3083,16 @@ final class SyncRunTest extends TestCase {
 		$GLOBALS['ab_test_unique_slugs'] = array( 'hello' => 'hello-2' );
 		$taken = AB_MCP_Sync_Post_Writer::precheck( $new( array() ), null, $ctx['now'] );
 		self::assertSame( 'post:slug_collision', self::lock_of( $taken ) );
+		$facts = $taken->get_error_data()['facts'];
+		self::assertSame( 'hello', $facts['slug'], 'The address that is not free.' );
+		$there = array_map( 'strval', $facts );
+		self::assertFalse( AB_MCP_Sync_Post_Writer::slug_free( $there ) );
+		$GLOBALS['ab_test_unique_slugs'] = array();
+		self::assertTrue( AB_MCP_Sync_Post_Writer::slug_free( $there ), 'Free by now.' );
+		$GLOBALS['wpdb']->trashed = 77;
+		self::assertFalse( AB_MCP_Sync_Post_Writer::slug_free( $there ), 'In the trash.' );
+		$GLOBALS['wpdb']->trashed        = null;
+		$GLOBALS['ab_test_unique_slugs'] = array( 'hello' => 'hello-2' );
 		self::assertStringContainsString( 'WordPress would store the slug hello-2 for hello', $taken->get_error_message() );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $new( array( 'post_status' => 'draft', 'post_date_gmt' => '0000-00-00 00:00:00' ) ), null, $ctx['now'] ), 'WordPress keeps the slug of a draft as it is.' );
 		unset( $GLOBALS['ab_test_unique_slugs'] );
@@ -3096,12 +3110,14 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'post:sanitizer', self::lock_of( $spaced ) );
 		self::assertStringContainsString( 'WordPress would store hello-world', $spaced->get_error_message() );
 		// A published post without a slug gets one from its title; a draft keeps none.
-		self::assertSame( 'post:slug_collision', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $new( array( 'post_name' => '' ) ), null, $ctx['now'] ) ) );
+		$none = AB_MCP_Sync_Post_Writer::precheck( $new( array( 'post_name' => '' ) ), null, $ctx['now'] );
+		self::assertSame( 'post:slug_collision', self::lock_of( $none ) );
+		self::assertArrayNotHasKey( 'facts', $none->get_error_data(), 'No address: none is named as taken.' );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $new( array( 'post_name' => '', 'post_status' => 'draft', 'post_date_gmt' => '0000-00-00 00:00:00' ) ), null, $ctx['now'] ) );
 		// A pending post of an account that may not publish it loses its slug.
 		$GLOBALS['ab_test_can'] = static fn( string $cap, array $args ): bool => 'publish_posts' !== $cap;
 		$pending = AB_MCP_Sync_Post_Writer::precheck( $new( array( 'post_status' => 'pending', 'post_date_gmt' => '0000-00-00 00:00:00' ) ), null, $ctx['now'] );
-		self::assertSame( 'post:slug_collision', self::lock_of( $pending ) );
+		self::assertSame( 'ab_mcp_sync_rights', $pending->get_error_code(), 'What the account may not do is no lock of the piece.' );
 		self::assertStringContainsString( 'WordPress drops the slug hello of a pending post', $pending->get_error_message() );
 	}
 

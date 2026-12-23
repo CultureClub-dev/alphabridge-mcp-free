@@ -303,6 +303,7 @@ final class SyncKindsTest extends TestCase {
 			'post:author_unknown'          => array( array( 'post' ), 'author_unknown', 'Z8' ),
 			'post:status_date'             => array( array( 'post' ), 'status_date', 'Z8' ),
 			'post:reference_unmapped'      => array( array( 'post' ), 'reference_unmapped', 'Z8' ),
+			'post:field_unmapped'          => array( array( 'post' ), 'field_unmapped', 'Z8' ),
 			'post:page_template'           => array( array( 'post' ), 'page_template', 'Z8' ),
 			'post:theme_mismatch'          => array( array( 'post' ), 'theme_mismatch', 'Z8' ),
 			'post:navigation_fallback'     => array( array( 'post' ), 'navigation_fallback', 'Z8' ),

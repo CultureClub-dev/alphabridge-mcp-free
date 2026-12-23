@@ -488,6 +488,10 @@ return array(
 			'core' => array( array( 'wp-includes/blocks/template-part.php', 27, "if ( isset( \$attributes['slug'] ) && get_stylesheet() === \$theme ) {" ) ),
 			'plan' => 'Entscheid 12 und 16; Zweigtabelle Zeile 541',
 		),
+		'post:field_unmapped'          => array(
+			'why'  => 'As post:reference_unmapped, at a meta field (the featured image as well): a key of its own, since the sentence for a person names the field.',
+			'plan' => 'Entscheid 12 und 16; klick-rest-geht-live',
+		),
 		'post:theme_mismatch'          => array(
 			'why'  => 'Templates, template parts and global styles are found by the name of the active theme only (the term of wp_theme), and a new template is made unique among the templates of the active theme; one of another theme would not show here, and no theme is rewritten into another (decision 25: identity type, theme and slug).',
 			'core' => array( array( 'wp-includes/theme-templates.php', 63, '$theme = get_stylesheet();' ) ),

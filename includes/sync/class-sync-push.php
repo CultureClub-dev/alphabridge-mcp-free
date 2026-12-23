@@ -1446,7 +1446,11 @@ final class AB_MCP_Sync_Push {
 			return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) changed since the report (or the report did not read it whole), so what the report says of it no longer holds and it is not written over. Make a new report (wp_site_diff), which compares it as it is now, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
 		}
 		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
-		if ( is_wp_error( $pair ) || null === $pair ) {
+		if ( is_wp_error( $pair ) ) {
+			// Not read: never said as a pair that is gone.
+			return $pair;
+		}
+		if ( null === $pair ) {
 			/* translators: 1: pair number, 2: entry number of the report. */
 			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is no longer there. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n ) );
 		}
@@ -2444,7 +2448,8 @@ final class AB_MCP_Sync_Push {
 			}
 			$prepared = $w::target_of( $line, $item, $ctx );
 			if ( is_wp_error( $prepared ) ) {
-				return $prepared;
+				// With the entry it refuses, so that its reason is said of no other.
+				return new WP_Error( $prepared->get_error_code(), $prepared->get_error_message(), array( 'n' => (int) ( $item['n'] ?? 0 ) ) + (array) $prepared->get_error_data() );
 			}
 			$current = $w::current( AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) );
 			if ( is_wp_error( $current ) ) {

@@ -1,0 +1,296 @@
+<?php
+/**
+ * What of a chain of «Take over all» or of a click of «Put this state live»
+ * only leaves its piece behind, and what stops the whole: the one place that
+ * decides it. Only a rule of the piece itself leaves it: a fixed list, never
+ * a sentence. What did not read, a missing right, missing means, a package,
+ * a run closed by hand or one that wrote stops as before. And why it stays,
+ * for its person (text()): the one place that chooses the sentence.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class AB_MCP_Transfer_Held
+ */
+final class AB_MCP_Transfer_Held {
+
+	/**
+	 * The locks (AB_MCP_Sync_Post_Writer::locked()) that are a rule of the
+	 * piece itself, found before the first write: nothing of it is written
+	 * and nothing else hangs on it, so the others go on. A lock that is not
+	 * here stops: among them *:unreadable_value, post:content_missing and
+	 * attachment:missing_file (the same for «not there» and «not read»), and
+	 * what holds for the whole site.
+	 */
+	const LOCKS = array(
+		'*:meta_without_rule',
+		'*:possible_reference',
+		'*:credential_field',
+		'*:unread_credential',
+		'*:script',
+		'*:html_outside_kses',
+		'*:php_object',
+		'*:reference_spelling',
+		'*:unread_reference',
+		'post:create_with_object_meta',
+		'post:reference_unmapped',
+		'post:field_unmapped',
+		'post:taxonomy_rule',
+		'post:sanitizer',
+		'post:slug_collision',
+		'post:password_protected',
+		'post:page_template',
+		'post:builder',
+		'post:builder_unknown',
+		'post:status_rule',
+		'post:status_date',
+		'post:menu_automatic',
+		'post:author_unknown',
+		'post:thumbnail',
+		'post:meta_rule',
+		'post:meta_spelling',
+		'post:term_order',
+		'attachment:replace_file',
+		'attachment:shared_path',
+		'attachment:file_type',
+		'attachment:file_too_large',
+		'attachment:unsafe_path',
+		'attachment:uploads_by_code',
+	);
+
+	/**
+	 * The refusals before a run begins that concern its piece alone: it is
+	 * not as the page showed it or the report compared it, or it is no piece
+	 * the click takes. Every other stops the chain.
+	 */
+	const PIECE = array(
+		'ab_mcp_sync_push_shown',
+		'ab_mcp_sync_push_changed',
+		'ab_mcp_sync_push_gone',
+		'ab_mcp_sync_push_pair',
+		'ab_mcp_sync_push_compared',
+		'ab_mcp_sync_push_undecidable',
+		'ab_mcp_sync_push_kept',
+		'ab_mcp_sync_push_piece',
+		'ab_mcp_sync_push_kind',
+		'ab_mcp_sync_push_writer',
+		'ab_mcp_sync_push_nothing',
+		'ab_mcp_sync_objects_changed',
+	);
+
+	/**
+	 * Whether a refusal before the run of a piece begins concerns that piece
+	 * alone.
+	 *
+	 * @param WP_Error $refused The refusal (its code and data as the plan gave them).
+	 * @return bool
+	 */
+	public static function refused( WP_Error $refused ) {
+		$code = (string) $refused->get_error_code();
+		if ( 'ab_mcp_sync_locked' === $code ) {
+			return in_array( ( (array) $refused->get_error_data() )['lock']['key'] ?? null, self::LOCKS, true );
+		}
+		return in_array( $code, self::PIECE, true );
+	}
+
+	/**
+	 * Why the piece of a closed run only stays behind: the findings of its
+	 * check before the first write (AB_MCP_Sync_Engine::finding(): lock,
+	 * facts, kind, staging_ref); null where the run says anything else, so
+	 * that the chain stops at it. Reads only.
+	 *
+	 * @param array $run The run (AB_MCP_Sync_Run::get()).
+	 * @return array[]|null
+	 */
+	public static function of( array $run ) {
+		if ( 'closed_aborted' !== ( $run['state'] ?? null ) ) {
+			return null;
+		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		return is_array( $steps ) ? self::findings( $run, $steps ) : null;
+	}
+
+	/**
+	 * The findings of of(), only where all of it holds: the check went over
+	 * every object of the plan (whole, which only its end sets) and failed;
+	 * each finding is a lock of LOCKS; and no write step began, the steps
+	 * being exactly those the plan has.
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $steps Its steps (AB_MCP_Sync_Run::steps()).
+	 * @return array[]|null
+	 */
+	public static function findings( array $run, array $steps ) {
+		$found = null;
+		$seqs  = array();
+		foreach ( $steps as $step ) {
+			if ( ! is_array( $step ) || isset( $step['unread'] ) ) {
+				return null;
+			}
+			$op = $step['op'] ?? null;
+			if ( 'write' === $op ) {
+				if ( 'planned' !== ( $step['state'] ?? null ) ) {
+					return null;
+				}
+				$seqs[] = (int) $step['seq'];
+			} elseif ( 'check' === $op ) {
+				$result = is_array( $step['result'] ?? null ) ? $step['result'] : array();
+				$found  = 'failed' === ( $step['state'] ?? null ) && true === ( $result['whole'] ?? null ) && is_array( $result['findings'] ?? null ) ? $result['findings'] : null;
+			}
+		}
+		$plan = array_map( 'intval', array_column( (array) ( $run['plan']['objects'] ?? array() ), 'seq' ) );
+		sort( $plan );
+		sort( $seqs );
+		if ( null === $found || array() === $found || array() === $plan || $plan !== $seqs ) {
+			return null;
+		}
+		foreach ( $found as $one ) {
+			if ( ! is_array( $one ) || ! in_array( $one['lock'] ?? null, self::LOCKS, true ) ) {
+				return null;
+			}
+		}
+		return array_values( $found );
+	}
+
+	/**
+	 * Why an entry of a closed run stays behind (reason()); null where the run
+	 * says no such reason (of()). Reads only.
+	 *
+	 * @param array $run The run.
+	 * @param int   $n   The entry; 0 for the piece of the run.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function why( array $run, $n = 0 ) {
+		$found = self::of( $run );
+		return null === $found ? null : self::reason( $run, $found, $n );
+	}
+
+	/**
+	 * A reason as it stands when it is shown: an address that is free by now
+	 * is none any more; where that does not read, it names nothing, so that
+	 * text() gives the general sentence. Reads only.
+	 *
+	 * @param array|null $why why().
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function now( $why ) {
+		if ( ! isset( $why['facts']['slug'] ) ) {
+			return $why;
+		}
+		$free = AB_MCP_Sync_Post_Writer::slug_free( $why['facts'] );
+		return true === $free ? null : ( null === $free ? array( 'facts' => array() ) + $why : $why );
+	}
+
+	/**
+	 * The reason of an entry of a run in its findings: the key of the lock,
+	 * its own before that of what goes with it, and the facts the sentence
+	 * names, only where its own finding is the only one: with another beside
+	 * it, what the sentence asks for is not enough. Null for what only went
+	 * with the piece and has no finding of its own.
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $found Its findings (of()).
+	 * @param int     $n     The entry; 0 for the piece of the run.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	private static function reason( array $run, array $found, $n = 0 ) {
+		$piece = self::piece( $run );
+		$seqs  = array_column( (array) $run['plan']['objects'], 'seq', 'n' );
+		$seq   = (int) ( $seqs[ $n > 0 ? (int) $n : (int) ( $piece['n'] ?? 0 ) ] ?? 0 );
+		$own   = array_values( array_filter( $found, static fn( array $one ): bool => (int) ( $one['seq'] ?? 0 ) === $seq ) );
+		if ( array() === $own && $n > 0 && (int) ( $piece['n'] ?? 0 ) !== (int) $n ) {
+			return null;
+		}
+		return array(
+			'lock'  => (string) ( $own[0] ?? $found[0] )['lock'],
+			'facts' => 1 === count( $found ) ? (array) ( $own[0]['facts'] ?? array() ) : array(),
+		);
+	}
+
+	/**
+	 * The object of a run that is its piece (selection single_item); null
+	 * where its plan names none.
+	 *
+	 * @param array $run The run.
+	 * @return array|null
+	 */
+	public static function piece( array $run ) {
+		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
+			if ( is_array( $object ) && (int) ( $object['n'] ?? 0 ) === (int) ( $run['plan']['selection']['single_item'] ?? -1 ) ) {
+				return $object;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Why the plan refused the piece before a run, as why() gives it: a lock
+	 * of LOCKS, with its facts where the plan refused the entry itself
+	 * (AB_MCP_Sync_Push::effect()); null for any other refusal.
+	 *
+	 * @param WP_Error $refused The refusal.
+	 * @param int      $n       The entry.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function why_refused( WP_Error $refused, $n ) {
+		if ( 'ab_mcp_sync_locked' !== $refused->get_error_code() || ! self::refused( $refused ) ) {
+			return null;
+		}
+		$data = (array) $refused->get_error_data();
+		return array(
+			'lock'  => (string) $data['lock']['key'],
+			'facts' => (int) ( $data['n'] ?? 0 ) === (int) $n ? (array) ( $data['facts'] ?? array() ) : array(),
+		);
+	}
+
+	/**
+	 * The sentence of the piece of a closed run that stays behind (why()), by
+	 * its title on the staging site as the packages of the run hold it.
+	 * Reads only.
+	 *
+	 * @param array $run The run.
+	 * @return string
+	 */
+	public static function said( array $run ) {
+		$why   = (array) self::why( $run );
+		$piece = self::piece( $run );
+		$lines = null === $piece || array() === (array) ( $why['facts'] ?? array() ) ? null : AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Engine::lines( $run ) );
+		$title = is_array( $lines ) ? ( $lines['lines'][ $piece['kind'] . "\0" . $piece['staging_ref'] ]['content']['row']['post_title'] ?? null ) : null;
+		return self::text( $why, null === $title ? '' : (string) AB_MCP_Sync_Post_Writer::bytes( $title ), 'create' === ( $piece['op'] ?? null ) );
+	}
+
+	/**
+	 * The sentence of a piece that stays behind, for its person: its address
+	 * is not free on this site; its field would name a page or an image that
+	 * is not here, only for a piece that is here already; else, also where
+	 * nothing says which, the general one.
+	 *
+	 * @param array  $why  why(); none for a piece an image of which stays.
+	 * @param string $name Its name; '' where it is not known.
+	 * @param bool   $new  Whether nothing of it is on this site.
+	 * @return string
+	 */
+	public static function text( array $why = array(), $name = '', $new = false ) {
+		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
+		$facts = (array) ( $why['facts'] ?? array() );
+		if ( 'post:slug_collision' === $lock && isset( $facts['slug'] ) ) {
+			return sprintf(
+				$new
+					/* translators: 1: the name of the page, post or image, 2: its address (slug). */
+					? __( '"%1$s" is not on the live site yet. Its address "%2$s" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' )
+					/* translators: 1: the name of the page, post or image, 2: its address (slug). */
+					: __( '"%1$s" was not changed on the live site. Its address "%2$s" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' ),
+				$name,
+				$facts['slug']
+			);
+		}
+		if ( 'post:field_unmapped' === $lock && 'post' === ( $facts['space'] ?? null ) && isset( $facts['field'] ) && ! $new ) {
+			/* translators: 1: the name of the page, post or image, 2: the name of the field. */
+			return sprintf( __( '"%1$s" was not changed on the live site. Its field "%2$s" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $facts['field'] );
+		}
+		return __( 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.', 'alphabridge-mcp' );
+	}
+}

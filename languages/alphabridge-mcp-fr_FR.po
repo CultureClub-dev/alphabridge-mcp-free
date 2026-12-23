@@ -11536,8 +11536,20 @@ msgstr "Une image de cette page n’a pas suivi, la page ne peut donc pas encore
 msgid "This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over."
 msgstr "Cette page ne peut pas être reprise depuis cet état. Utilisez Récupérer l’état depuis le staging ci-dessus, puis reprenez-la."
 
-msgid "This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand."
-msgstr "Cette page contient quelque chose qu’un clic ne reprend pas. Demandez à votre assistant IA ce que c’est, ou reprenez-le à la main."
+#, php-format
+msgid "\"%1$s\" is not on the live site yet. Its address \"%2$s\" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again."
+msgstr "« %1$s » n’est pas encore sur le site de production. Son adresse « %2$s » n’y est pas libre, peut-être parce qu’une image ou un élément de la corbeille l’a déjà. Veuillez lui donner une autre adresse sur la copie, puis cliquer à nouveau sur Mettre cet état en ligne."
+
+#, php-format
+msgid "\"%1$s\" was not changed on the live site. Its address \"%2$s\" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again."
+msgstr "« %1$s » n’a pas été modifié sur le site de production. Son adresse « %2$s » n’y est pas libre, peut-être parce qu’une image ou un élément de la corbeille l’a déjà. Veuillez lui donner une autre adresse sur la copie, puis cliquer à nouveau sur Mettre cet état en ligne."
+
+#, php-format
+msgid "\"%1$s\" was not changed on the live site. Its field \"%2$s\" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site."
+msgstr "« %1$s » n’a pas été modifié sur le site de production. Son champ « %2$s » pourrait y pointer vers une mauvaise image ou une mauvaise page, c’est pourquoi tout est resté tel quel. Veuillez faire cette modification directement sur le site de production."
+
+msgid "This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site."
+msgstr "Cette page n’est pas mise en ligne avec le clic, car elle contient quelque chose qu’un clic ne reprend pas. Les autres modifications ne sont pas concernées. Veuillez ajouter ou modifier cette page directement sur le site de production."
 
 #, php-format
 msgid "Take over %s above first, then use Fetch the state from staging above."

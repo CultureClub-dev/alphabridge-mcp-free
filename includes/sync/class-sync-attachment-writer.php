@@ -458,8 +458,12 @@ final class AB_MCP_Sync_Attachment_Writer {
 		list( $parent, $later ) = $parent;
 		$author                 = 0;
 		if ( (int) $row['post_author'] > 0 ) {
-			$login = AB_MCP_Sync_Post_Writer::login_of( $line, 'post_author' );
-			$user  = null === $login ? null : AB_MCP_Sync_Post_Writer::user_by_login( $login, $ctx );
+			$login  = AB_MCP_Sync_Post_Writer::login_of( $line, 'post_author' );
+			$unread = false;
+			$user   = null === $login ? null : AB_MCP_Sync_Post_Writer::user_by_login( $login, $ctx, $unread );
+			if ( $unread ) {
+				return AB_MCP_Sync_Post_Writer::unread( sprintf( 'The account %s of this site could not be read.', $login ) );
+			}
 			if ( null === $user ) {
 				return AB_MCP_Sync_Post_Writer::locked(
 					'post:author_unknown',
@@ -517,7 +521,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				}
 				if ( null === $mapped || isset( $meta[ $key ] ) ) {
 					/* translators: %s: the id of the image on the staging site. */
-					return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( __( 'The image %s of the staging site the attachment shows (_thumbnail_id) has no counterpart on this site.', 'alphabridge-mcp' ), $value ) );
+					return AB_MCP_Sync_Post_Writer::locked( 'post:field_unmapped', sprintf( __( 'The image %s of the staging site the attachment shows (_thumbnail_id) has no counterpart on this site.', 'alphabridge-mcp' ), $value ), AB_MCP_Sync_Post_Writer::field_facts( $key, null === $mapped && (int) $value > 0 ? array( array( 'space' => 'post' ) ) : array() ) );
 				}
 				$meta[ $key ][] = (string) (int) $mapped;
 				continue;
@@ -529,7 +533,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			$missing = AB_MCP_Sync_Post_Writer::unresolved( $plan['missing'], $pending );
 			if ( array() !== $missing ) {
 				/* translators: %s: the references, as the tools name them (post 12, term 4, …). */
-				return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( __( 'The attachment holds references without a counterpart on this site: %s.', 'alphabridge-mcp' ), self::missing_refs( $missing ) ) );
+				return AB_MCP_Sync_Post_Writer::locked( 'post:field_unmapped', sprintf( __( 'The attachment holds references without a counterpart on this site: %s.', 'alphabridge-mcp' ), self::missing_refs( $missing ) ), AB_MCP_Sync_Post_Writer::field_facts( $key, $missing ) );
 			}
 			$meta[ $key ][] = $written;
 		}
@@ -546,8 +550,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 		}
 		$uploads = AB_MCP_Sync_Media::uploads();
 		if ( '' !== $uploads['problem'] ) {
-			/* translators: %s: the cause, as the code names it (multisite, filter:…, upload_path, uploads). */
-			return AB_MCP_Sync_Post_Writer::locked( 'by_code' === $uploads['problem'] ? 'attachment:uploads_by_code' : 'attachment:unsafe_path', sprintf( __( 'The uploads of this site cannot be used for the files of the attachment (%s).', 'alphabridge-mcp' ), $uploads['cause'] ) );
+			return self::uploads_refusal( $uploads );
 		}
 		$attached = isset( $meta['_wp_attached_file'][0] ) && is_string( $meta['_wp_attached_file'][0] ) ? $meta['_wp_attached_file'][0] : '';
 		$listed   = AB_MCP_Sync_Media::paths(
@@ -822,7 +825,11 @@ final class AB_MCP_Sync_Attachment_Writer {
 		// image WordPress shows only (as for the featured image of a post).
 		if ( in_array( '_thumbnail_id', $keys, true ) && isset( $prepared['meta']['_thumbnail_id'][0] ) && '0' !== (string) $prepared['meta']['_thumbnail_id'][0] ) {
 			$image = (int) $prepared['meta']['_thumbnail_id'][0];
-			if ( self::TYPE !== AB_MCP_Sync_Rows::post_type_of( $image ) || '' === (string) wp_get_attachment_image( $image, 'thumbnail' ) ) {
+			$shows = AB_MCP_Sync_Post_Writer::shows_image( $image );
+			if ( null === $shows ) {
+				return AB_MCP_Sync_Post_Writer::unread( sprintf( 'The attachment %d of this site could not be read.', $image ) );
+			}
+			if ( ! $shows ) {
 				/* translators: %d: attachment id on this site. */
 				return AB_MCP_Sync_Post_Writer::locked( 'post:thumbnail', sprintf( __( 'The attachment %d of this site that the attachment shows is no image WordPress shows.', 'alphabridge-mcp' ), $image ) );
 			}
@@ -903,8 +910,12 @@ final class AB_MCP_Sync_Attachment_Writer {
 	private static function state_here( $root, array $file, array $own, array $replaces ) {
 		$state = AB_MCP_Sync_Media::target_state( $root, $file['path'] );
 		if ( 'file' === $state ) {
-			$sha   = @hash_file( 'sha256', $root . '/' . $file['path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed read is answered.
-			$state = is_string( $sha ) && hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other'; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$sha = @hash_file( 'sha256', $root . '/' . $file['path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed read is answered.
+			if ( ! is_string( $sha ) ) {
+				// Not read: whether it is another file is not known.
+				return AB_MCP_Sync_Post_Writer::unread( sprintf( 'The file %s of this site could not be read.', $file['path'] ), 'ab_mcp_sync_files_unread' );
+			}
+			$state = hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other'; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			$state = 'other' === $state && isset( $own[ $file['path'] ] ) ? 'replace' : $state;
 		}
 		if ( 'replace' === $state && ! in_array( $file['path'], $replaces, true ) ) {
@@ -915,11 +926,31 @@ final class AB_MCP_Sync_Attachment_Writer {
 			/* translators: %s: the path of a file under the uploads. */
 			return new WP_Error( 'ab_mcp_sync_media_unplanned', sprintf( __( 'Not written (media:not_planned): the file %s of this site would be replaced, but the confirmed plan of this run does not name it in replaces (the file changed since the plan, or the plan was made by a version of AlphaBridge that did not replace media files), so nothing of the attachment was written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $file['path'] ) );
 		}
+		if ( 'other' === $state && ! is_link( $root . '/' . $file['path'] ) && false === @filetype( $root . '/' . $file['path'] ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- what does not say what it is was not read.
+			return AB_MCP_Sync_Post_Writer::unread( sprintf( 'What lies at %s on this site could not be read.', $file['path'] ), 'ab_mcp_sync_files_unread' );
+		}
 		if ( 'other' === $state ) {
 			/* translators: %s: the path of a file under the uploads. */
 			return AB_MCP_Sync_Post_Writer::locked( 'attachment:replace_file', sprintf( __( 'This site has another file at %s (or a link, or a folder), which is never written over.', 'alphabridge-mcp' ), $file['path'] ) );
 		}
 		return $state;
+	}
+
+	/**
+	 * Why the uploads of this site take no file of a run: another code leads
+	 * them elsewhere, or their setting names no plain folder (a lock); or that
+	 * setting did not read (no lock, AB_MCP_Sync_Post_Writer::unread()).
+	 *
+	 * @param array $uploads AB_MCP_Sync_Media::uploads(), with a problem.
+	 * @return WP_Error
+	 */
+	private static function uploads_refusal( array $uploads ) {
+		/* translators: %s: the cause, as the code names it (multisite, filter:…, upload_path, uploads). */
+		$said = sprintf( __( 'The uploads of this site cannot be used for the files of the attachment (%s).', 'alphabridge-mcp' ), $uploads['cause'] );
+		if ( 'unreadable' === $uploads['problem'] ) {
+			return AB_MCP_Sync_Post_Writer::unread( $said, 'ab_mcp_sync_files_unread' );
+		}
+		return AB_MCP_Sync_Post_Writer::locked( 'by_code' === $uploads['problem'] ? 'attachment:uploads_by_code' : 'attachment:unsafe_path', $said );
 	}
 
 	/**
@@ -947,8 +978,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 	public static function files_plan( array $prepared, $live_id ) {
 		$uploads = AB_MCP_Sync_Media::uploads();
 		if ( '' !== $uploads['problem'] ) {
-			/* translators: %s: the cause, as the code names it (multisite, filter:…, upload_path, uploads). */
-			return AB_MCP_Sync_Post_Writer::locked( 'by_code' === $uploads['problem'] ? 'attachment:uploads_by_code' : 'attachment:unsafe_path', sprintf( __( 'The uploads of this site cannot be used for the files of the attachment (%s).', 'alphabridge-mcp' ), $uploads['cause'] ) );
+			return self::uploads_refusal( $uploads );
 		}
 		$dir  = rtrim( (string) $uploads['dir'], '/' );
 		$root = realpath( $dir );
@@ -958,17 +988,22 @@ final class AB_MCP_Sync_Attachment_Writer {
 			// under a folder that is there and no link.
 			$parent = realpath( dirname( $dir ) );
 			if ( false === $parent || ! is_dir( $parent ) || is_link( $dir ) || file_exists( $dir ) ) {
-				return AB_MCP_Sync_Post_Writer::locked( 'attachment:unsafe_path', __( 'The uploads folder of this site is not there, and neither is the folder it would be made in.', 'alphabridge-mcp' ) );
+				// Not there, or only not reached now: which, nothing here says.
+				return AB_MCP_Sync_Post_Writer::unread( __( 'The uploads folder of this site is not there, and neither is the folder it would be made in.', 'alphabridge-mcp' ), 'ab_mcp_sync_files_unread' );
 			}
 			$root = $parent . '/' . basename( $dir );
 		} elseif ( ! is_dir( $root ) ) {
-			return AB_MCP_Sync_Post_Writer::locked( 'attachment:unsafe_path', __( 'The uploads folder of this site is no folder.', 'alphabridge-mcp' ) );
+			return AB_MCP_Sync_Post_Writer::unread( __( 'The uploads folder of this site is no folder.', 'alphabridge-mcp' ), 'ab_mcp_sync_files_unread' );
 		}
 		$out   = array();
 		$lay   = 0;
 		$mimes = get_allowed_mime_types( wp_get_current_user() );
 		$free  = current_user_can( 'unfiltered_upload' );
-		$own   = null === $live_id ? array() : AB_MCP_Sync_Media::paths_of( (int) $live_id );
+		$own   = null === $live_id ? array() : AB_MCP_Sync_Rows::heard( static fn() => AB_MCP_Sync_Media::paths_of( (int) $live_id ), $unread );
+		if ( null === $own && $unread ) {
+			// Whether a file that differs is its own is not known: never said as another one.
+			return AB_MCP_Sync_Post_Writer::unread( __( 'The file list of the attachment on this site does not read whole, so its files cannot be compared as the step writes.', 'alphabridge-mcp' ) );
+		}
 		$own   = is_array( $own ) ? array_flip( array_map( 'strval', $own ) ) : array();
 		foreach ( $prepared['files'] as $file ) {
 			$state = self::state_here( $root, $file, $own, $prepared['replaces'] );
@@ -1068,13 +1103,16 @@ final class AB_MCP_Sync_Attachment_Writer {
 				$whose = __( 'By its content, the file %s of this site the attachment would name is of another type than its name and the attachment say, or of a type this account may not upload (it lies here, but no list of this attachment names it: it counts as a file the step lays).', 'alphabridge-mcp' );
 			}
 			if ( ! empty( $check['proper_filename'] ) || ( ( empty( $check['type'] ) || empty( $check['ext'] ) || ( $main && (string) $check['type'] !== (string) $prepared['postarr']['post_mime_type'] ) ) && ! $free ) ) {
+				if ( ! is_string( @hash_file( 'sha256', $root . '/' . $entry['path'] ) ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a file that reads no more has no type.
+					return AB_MCP_Sync_Post_Writer::unread( sprintf( 'The file %s of this site could not be read.', $entry['path'] ), 'ab_mcp_sync_files_unread' );
+				}
 				return AB_MCP_Sync_Post_Writer::locked( 'attachment:file_type', sprintf( $whose, $entry['path'] ) );
 			}
 		}
 		// Another attachment of this site that names a path of the list.
 		$named = AB_MCP_Sync_Media::named_by( array_column( $prepared['files'], 'path' ), null === $live_id ? 0 : (int) $live_id, self::SHARED_MAX );
 		if ( null === $named ) {
-			return AB_MCP_Sync_Post_Writer::locked( 'attachment:shared_path', __( 'The file lists of the other attachments of this site could not be read whole.', 'alphabridge-mcp' ) );
+			return AB_MCP_Sync_Post_Writer::unread( __( 'The file lists of the other attachments of this site could not be read whole.', 'alphabridge-mcp' ), 'ab_mcp_sync_files_unread' );
 		}
 		foreach ( $named as $path => $ids ) {
 			/* translators: 1: the path of a file under the uploads, 2: attachment id on this site. */
