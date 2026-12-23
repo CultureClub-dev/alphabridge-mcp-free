@@ -432,12 +432,13 @@ function get_bloginfo( $what = '' ) {
 }
 
 /**
- * Minimal stand-in for WP_User: the plugin reads ->ID, and the consent
- * screen ->user_login.
+ * Minimal stand-in for WP_User: the plugin reads ->ID, the consent screen
+ * ->user_login, and AB_MCP_Meta_Right ->allcaps.
  */
 class WP_User {
 	public $ID;
 	public $user_login;
+	public $allcaps = array();
 
 	public function __construct( int $id ) {
 		$this->ID         = $id;

@@ -46,6 +46,7 @@
             <file>CodeStageFreeTest.php</file>
             <file>SyncPackersStoreTest.php</file>
             <file>ReadDeadlineTest.php</file>
+            <file>SeoSetRightsTest.php</file>
             <file>StoreBookingsTest.php</file>
             <file>TokensTouchTest.php</file>
             <file>WporgStandInTest.php</file>
