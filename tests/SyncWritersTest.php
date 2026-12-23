@@ -393,11 +393,12 @@ final class SyncWritersTest extends TestCase {
 	 * Prüft: (the counted list, T7) every call of
 	 * AB_MCP_Sync_Engine::writer() in the files of includes/sync, read
 	 * token by token, by its file, the function it stands in and its second
-	 * argument, the subtype (tokens without white space): the fifteen of
+	 * argument, the subtype (tokens without white space): those of
 	 * this list and no other (a step remove, Z8b limit 10: boundary_out()
 	 * and font_out() with the subtype of the entry; written() asks for case
 	 * 11 of the partial takeover whether a target created in the run has a
-	 * writer; a line without a subtype answers as the others, and where it
+	 * writer; css_entry() of the copy whether anything here writes the
+	 * additional CSS, a kind without subtypes, before it makes its empty entry; a line without a subtype answers as the others, and where it
 	 * gets no writer the reference holds the entry back). Four give a substitute where the line names no
 	 * subtype: writer_of() through subtype_in() (''), check_item() and
 	 * planned_parents() (null), verdict() (''). '' and null answer from the
@@ -415,6 +416,7 @@ final class SyncWritersTest extends TestCase {
 		$hint  = "\nA call of AB_MCP_Sync_Engine::writer() was added, removed or changed: enter it here and check its subtype (a line without one answers from the whole kind where the kind is registered whole, and gets no writer where it is registered by subtype, as post; a substitute other than '' or null gives it the writer of that subtype).\n" . var_export( $calls, true );
 		self::assertSame(
 			array(
+				array( 'class-sync-copy.php', 'css_entry', "''" ),
 				array( 'class-sync-engine.php', 'writer_of', 'self::subtype_in($journal)' ),
 				array( 'class-sync-engine.php', 'check_item', "\$item['subtype']??null" ),
 				array( 'class-sync-engine.php', 'planned_parents', "\$one['subtype']??null" ),
@@ -434,7 +436,7 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-single.php', 'written', '(string)$subtype' ),
 			),
 			$calls,
-			'the sixteen calls, each in its function with the subtype it asks' . $hint
+			'the seventeen calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );
