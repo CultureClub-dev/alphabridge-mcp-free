@@ -228,8 +228,8 @@ final class PutLivePageTest extends TestCase {
 	 * pages, posts or media …» beside it. After a click that went live it
 	 * does not say that nothing changed for the visitors. The card holds one
 	 * number for it: that of the answer of the step, else the one under the
-	 * button; the line of the click has none. The question counts what waits
-	 * for a button of its own too.
+	 * button; the line of the click has none. The question says the number it
+	 * was given (AB_MCP_Put_Live::remains()).
 	 * Sonst: red at dcfc8c83, «No new pages, posts or media on the copy yet.»;
 	 * red at a30e2c72, «2 changes …» in the answer and «1 change on the copy,
 	 * not live yet.» under the button.
@@ -264,7 +264,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( '1 change on the copy, not live yet.', $card( $line + array( 'n' => 1 ), 'Live. Your visitors see it now.' ) );
 		self::assertStringNotContainsString( 'on the copy', $card( $line + array( 'n' => null ) ), 'No number where the report holds no more.' );
 
-		$asks = self::click( array( 'phase' => 'confirm', 'stay' => 5, 'wait' => 1 ) );
+		$asks = self::click( array( 'phase' => 'confirm', 'stay' => 6 ) );
 		self::assertStringContainsString( '6 changes will not go live.', $card( array( 'click' => $asks ) ) );
 	}
 
@@ -278,8 +278,10 @@ final class PutLivePageTest extends TestCase {
 	 * there is no number until the next fetching. With an entrance its list
 	 * counts; what it leaves out on purpose (quiet) is in no number and no
 	 * name, also not in the number of the question; one without quiet says
-	 * itself how many stay.
-	 * Sonst: red at a30e2c72, the click kept a number of its own.
+	 * itself how many stay. What a click leaves there (stay, stays) is the
+	 * same without what a click can bring, with what the click tried and left.
+	 * Sonst: red at a30e2c72, the click kept a number of its own; red at
+	 * 4084c871, the question added its number itself, and nothing said which.
 	 */
 	public function testWhatIsStillOnlyOnTheCopyComesFromTheNewestReport(): void {
 		$remains = new ReflectionMethod( \AB_MCP_Put_Live::class, 'remains' );
@@ -301,6 +303,13 @@ final class PutLivePageTest extends TestCase {
 			$out = $remains->invoke( null, null === $over ? $in : array_replace_recursive( $in, $over ), $entries );
 			return null === $out ? null : array( $out['n'], $out['goes'], implode( ' ', array_column( $out['names'], 'ref' ) ) );
 		};
+		$stays = static function ( array $entries, array $over = array() ) use ( $remains, $in ): array {
+			$out = $remains->invoke( null, array_replace_recursive( $in, $over ), $entries );
+			return array( $out['stay'], implode( ' ', array_column( $out['stays'], 'ref' ) ) );
+		};
+		self::assertSame( array( 2, '4 blogname' ), $stays( array() ), 'What waits and what stays; nothing a click can bring.' );
+		self::assertSame( array( 2, '4 blogname' ), $stays( array( $click( array( 'took' => array( 'post|9' => true, 'post|1' => true ) ) ) ) ) );
+		self::assertSame( array( 4, '2 4 blogname' ), $stays( array( $click( array( 'open' => array( 'post|2' => true, 'plugin|a' => true ) ) ) ) ), 'With what the click tried and left.' );
 		self::assertSame( array( 5, 3, '1 2 3 4 blogname' ), $is( array() ) );
 		self::assertNull( $is( array(), array( 'report' => array( 'done' => false ) ) ) );
 		self::assertSame( array( 5, 3, '1 2 3 4 blogname' ), $is( array( $click( array( 'took' => array( 'post|1' => true ) ) ) ) ), 'Written before this report and there again: changed on the copy since.' );
@@ -326,7 +335,10 @@ final class PutLivePageTest extends TestCase {
 				self::assertSame( array( $one[1], $one[2], $one[1] ), array( $out[0], $out[1], count( explode( ' ', $out[2] ) ) ), 'As many names as the number says.' );
 				self::assertStringNotContainsString( '5', $out[2] );
 				self::assertSame( $one[3], $listed->invoke( null, array_replace_recursive( $in, $more ) )['stay'], 'As the question says it.' );
+				self::assertSame( 1 + $one[3], $stays( array(), $more )[0] );
 			}
+			$with = array( 'unpaired' => array( 'put' => array( 'names' => array( 'post|4' => array( 'why' => 'pro' ), 'option|blogname' => array( 'why' => 'setting' ) ) ) ) );
+			self::assertSame( array( '', 'setting' ), array_column( $remains->invoke( null, array_replace_recursive( $in, $with ), array() )['stays'], 'why' ), 'What Pro leaves there does not go with Pro.' );
 			PutLivePageTestEntrance::$listed = array( 'list' => array(), 'stay' => 9 );
 			self::assertSame( 13, $is( array(), $more )[0] );
 		} finally {
@@ -707,6 +719,98 @@ final class PutLivePageTest extends TestCase {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Why a change stays on the copy, one word for each reason, the first
+	 * that holds. Prüft, each case the report can give: deleted on the live
+	 * site; removed on the copy, only contents; a widget area whose removed
+	 * widget is known; a setting each website has for itself, also what a
+	 * takeover could write, and the language of the site; what goes with Pro,
+	 * not what waits for something else; different without a common state only
+	 * where the person can decide it on the page; a setting of the theme;
+	 * anything else.
+	 * Sonst: a person is told to do what does not help, or to remove on the
+	 * live site what was never removed.
+	 */
+	public function testEachReasonAChangeStaysOnTheCopy(): void {
+		$entry = static fn( string $kind, string $action, ?string $result, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => '', 'action' => $action, 'result' => $result );
+		$unit  = static fn( string $subtype, string $action, string $result, string $ref = 'x' ): array => array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => $action, 'result' => $result );
+		$page  = array( 'subtype' => 'page' );
+		$set   = static fn( string $name ): array => array( 'staging' => array( 'ref' => $name ) );
+		$both  = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
+		foreach ( array(
+			'a page deleted there'          => array( 'gone', $entry( 'post', 'keep', 'deleted_live_changed_staging', $page ), 1 ),
+			'a plugin deleted there'        => array( '', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
+			'a page removed'                => array( 'removed', $entry( 'post', 'locked', 'deleted_on_staging', $page ), 1 ),
+			'an image removed, changed there' => array( 'removed', $entry( 'attachment', 'keep', 'deleted_against_changed_live' ), 1 ),
+			'a menu removed'                => array( 'removed', $entry( 'menu', 'locked', 'deleted_on_staging' ), 1 ),
+			'a category removed'            => array( '', $entry( 'term', 'locked', 'deleted_on_staging', array( 'subtype' => 'category' ) ), 1 ),
+			'a plugin removed'              => array( 'pro', $unit( 'plugin', 'remove', 'deleted_on_staging' ), 2 ),
+			'widgets of unknown before'     => array( '', $entry( 'widget_area', 'locked', 'changed_on_staging', array( 'staging' => array( 'ref' => 'sidebar-1', 'instances' => array( 'block-2' ) ) ) ), 1 ),
+			'the permalinks'                => array( 'setting', $entry( 'option', 'pair', 'new_both', $set( 'permalink_structure' ) + array( 'proposal' => 'differs' ) ), 1 ),
+			'the permalinks with a pair'    => array( 'setting', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'permalink_structure' ) ), 2 ),
+			'the language of the site'      => array( 'setting', $unit( 'core', 'none', 'differs', 'locale' ), 1 ),
+			'the version of WordPress'      => array( '', $unit( 'core', 'none', 'differs', 'wordpress' ), 1 ),
+			'the tagline'                   => array( 'pro', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'blogdescription' ) ), 2 ),
+			'a menu item that waits'        => array( '', $entry( 'menu_item', 'waits', 'changed_on_staging' ), 2 ),
+			'an unclear menu'               => array( '', $entry( 'menu', 'choose', 'unclear', $both ), 1 ),
+			'an unclear page'               => array( 'unclear', $entry( 'post', 'choose', 'unclear', $page + $both ), 0 ),
+			'one without a button'          => array( '', $entry( 'post', 'choose', 'unclear', $page + array( 'single' => array( 'action' => 'choose', 'held' => array( array( 'case' => 4 ) ) ) ) + $both ), 0 ),
+			'a page new on both'            => array( '', $entry( 'post', 'pair', 'new_both', $page + array( 'proposal' => 'differs' ) ), 0 ),
+			'a setting of the theme'        => array( 'theme', $entry( 'theme_mod', 'locked', 'changed_on_staging' ), 1 ),
+			'a locked template'             => array( '', $entry( 'post', 'locked', 'changed_on_staging', array( 'subtype' => 'wp_template' ) ), 1 ),
+		) as $case => $one ) {
+			self::assertSame( $one[0], \AB_MCP_Transfer::why_stays( $one[1], $one[2] ), $case );
+		}
+	}
+
+	/**
+	 * Prüft, a menu something was removed from on the copy: it is one change
+	 * with the names of what was removed, however many of its items changed
+	 * there as well; a menu removed whole is one too. An item deleted on the
+	 * live site keeps its own line, as one whose menu the report does not
+	 * have, and what is no menu.
+	 * Sonst: the items count beside their menu, and the person is told to
+	 * remove each on its own.
+	 */
+	public function testAMenuCountsOnceWithWhatWasRemovedFromIt(): void {
+		$named = static fn( string $kind, string $ref, string $why ): array => array( 'kind' => $kind, 'subtype' => '', 'live' => $ref, 'ref' => $ref, 'name' => '', 'why' => $why );
+		$entry = static fn( string $kind, string $ref, string $result, array $live = array(), array $staging = array() ): array => array( 'kind' => $kind, 'subtype' => '', 'result' => $result, 'live' => array( 'ref' => $ref ) + $live, 'staging' => array( 'ref' => $ref ) + $staging );
+		$of    = static fn( int $menu ): array => array( 'identity' => array( 'menus' => array( $menu ) ) );
+		$locks = array(
+			'menu_item|11' => $entry( 'menu_item', '11', 'deleted_on_staging', $of( 3 ) ),
+			'menu_item|12' => $entry( 'menu_item', '12', 'changed_on_staging', $of( 3 ), $of( 3 ) ),
+			'menu_item|13' => $entry( 'menu_item', '13', 'only_staging', array(), $of( 3 ) ),
+			'menu_item|14' => $entry( 'menu_item', '14', 'deleted_live_changed_staging', array(), $of( 3 ) ),
+			'menu|3'       => $entry( 'menu', '3', 'equal' ),
+			'menu_item|21' => $entry( 'menu_item', '21', 'deleted_on_staging', $of( 4 ) ),
+			'menu|4'       => $entry( 'menu', '4', 'deleted_on_staging' ),
+			'menu_item|31' => $entry( 'menu_item', '31', 'deleted_on_staging', $of( 5 ) ),
+		);
+		$put = ( new ReflectionMethod( \AB_MCP_Transfer::class, 'in_menus' ) )->invoke(
+			null,
+			array(
+				'stay'  => 8,
+				'names' => array(
+					'menu_item|11'    => $named( 'menu_item', '11', 'removed' ),
+					'option|blogname' => $named( 'option', 'blogname', 'pro' ),
+					'menu_item|12'    => $named( 'menu_item', '12', '' ),
+					'menu_item|13'    => $named( 'menu_item', '13', '' ),
+					'menu_item|14'    => $named( 'menu_item', '14', 'gone' ),
+					'menu|4'          => $named( 'menu', '4', 'removed' ),
+					'menu_item|21'    => $named( 'menu_item', '21', 'removed' ),
+					'menu_item|31'    => $named( 'menu_item', '31', 'removed' ),
+				),
+			),
+			$locks
+		);
+		self::assertSame(
+			array( 'menu|3' => 'part', 'option|blogname' => 'pro', 'menu_item|14' => 'gone', 'menu|4' => 'removed', 'menu_item|31' => 'removed' ),
+			array_map( static fn( array $one ): string => $one['why'], $put['names'] )
+		);
+		self::assertSame( array( 'menu_item|11' ), array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['ref'], $put['names']['menu|3']['parts'] ) );
+		self::assertSame( array( 5, '3' ), array( $put['stay'], $put['names']['menu|3']['live'] ) );
 	}
 
 	/**

@@ -1136,7 +1136,7 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function put_more( array $click, $both = '' ) {
 		$pro  = is_array( $click['pro'] ?? null ) ? $click['pro'] : null;
-		$stay = (int) ( $click['stay'] ?? 0 ) + (int) ( $click['wait'] ?? 0 );
+		$stay = (int) ( $click['stay'] ?? 0 );
 		$more = (int) ( $click['more'] ?? 0 );
 		$html = '';
 		if ( null !== $pro ) {

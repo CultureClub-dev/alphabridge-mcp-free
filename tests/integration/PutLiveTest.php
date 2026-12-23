@@ -406,15 +406,20 @@ final class PutLiveTest extends TestCase {
 	 */
 	private const UNCLEAR = 3;
 
+	/** What the question of the click said stays, beside the unclear pairs of every case. */
+	private static function stayed(): int {
+		return max( 0, (int) self::click_now()['stay'] - self::UNCLEAR );
+	}
+
 	/** What the card says is still only on the copy where $n wait of the click: with the unclear pairs of every case, and what its question said stays. */
 	private static function waits( int $n = 0 ): string {
-		return ( $n + self::UNCLEAR + (int) self::click_now()['stay'] ) . ' changes are still only on the copy: ';
+		return ( $n + self::UNCLEAR + self::stayed() ) . ' changes are still only on the copy: ';
 	}
 
 	/** The number of the card for that, without what the question of the click said stays. */
 	private static function left_now(): int {
 		$put = AB_MCP_Transfer::view()['put'];
-		return (int) ( $put['rest']['n'] ?? $put['n'] ) - (int) self::click_now()['stay'];
+		return (int) ( $put['rest']['n'] ?? $put['n'] ) - self::stayed();
 	}
 
 	protected function tearDown(): void {
@@ -3623,17 +3628,17 @@ final class PutLiveTest extends TestCase {
 			$click = self::asked();
 			self::assertSame( 1, $click['count']['n'] );
 			self::assertNull( $click['pro'] );
-			self::assertGreaterThanOrEqual( 2, $click['stay'], 'Both plugins stay.' );
+			self::assertGreaterThanOrEqual( 2 + self::UNCLEAR, $click['stay'], 'Both plugins stay.' );
 			self::assertGreaterThanOrEqual( 1, $click['more'], 'The plugin only the copy has would go with Pro.' );
 			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
 			$text = self::text( $html );
 			self::assertStringContainsString( sprintf( 'With Pro, %d more change%s (design, plugins, settings) go%s live with this button. Get Pro', $click['more'], 1 === $click['more'] ? '' : 's', 1 === $click['more'] ? 'es' : '' ), $text );
-			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] + $click['wait'] ), $text );
-			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . ( $click['stay'] + $click['wait'] ) . ' changes will not go live', $html );
+			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] ), $text );
+			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes will not go live', $html );
 			\AB_MCP_IT_Edition::pro();
 			$text = self::card();
 			self::assertStringNotContainsString( 'With Pro,', $text );
-			self::assertStringContainsString( ( $click['stay'] + $click['wait'] ) . ' changes will not go live.', $text );
+			self::assertStringContainsString( $click['stay'] . ' changes will not go live.', $text );
 			\AB_MCP_IT_Edition::reset();
 			self::put_live( (string) $click['print'] );
 			self::assertSame( 'done', self::click_now()['phase'] );

@@ -116,6 +116,9 @@ final class AB_MCP_Transfer {
 	 */
 	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs', 'own_differs' );
 
+	/** The results of an entry removed on the copy, unchanged and changed on this site since. */
+	const REMOVED = array( 'deleted_on_staging', 'deleted_against_changed_live' );
+
 	/**
 	 * The steps of a unit of the code that write on this site, by its op
 	 * in plan.code (units(); AB_MCP_Store_Inputs::CODE_STEPS): the swap of
@@ -1020,7 +1023,9 @@ final class AB_MCP_Transfer {
 	 * them live; not those locked); names, what each entry counted in goal,
 	 * set, wait and stay is (named_by()), by its key, that of the list of an
 	 * entrance (name_key()), for the sentence that names what is still only
-	 * on the copy; unseen, the keys of those hidden counts that the live site
+	 * on the copy, each with why a click leaves it there (why(), why_stays());
+	 * what a menu holds that stays as a whole counts with that menu alone
+	 * (in_menus()); unseen, the keys of those hidden counts that the live site
 	 * does not show now; needs and stays, images_of() (entrance_read()).
 	 * Reads only.
 	 *
@@ -1050,6 +1055,7 @@ final class AB_MCP_Transfer {
 			),
 		);
 		$chosen = 0;
+		$menus  = array();
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
@@ -1091,7 +1097,10 @@ final class AB_MCP_Transfer {
 					$out['put']['unseen'][ $key ] = true;
 				}
 				if ( $piece || $into || $wait || $stays > 0 ) {
-					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry );
+					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $into ? 'row' : self::why_stays( $entry, $stays ) );
+				}
+				if ( is_array( $entry ) && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) {
+					$menus[ self::name_key( $entry ) ] = $entry;
 				}
 				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
@@ -1114,7 +1123,110 @@ final class AB_MCP_Transfer {
 				}
 			}
 		}
+		$out['put'] = self::in_menus( $out['put'], $menus );
 		return $out;
+	}
+
+	/**
+	 * Why a change of the copy stays there when a click goes, by what the
+	 * report says of it alone, the first that holds: gone, deleted on this
+	 * site since; removed, removed on the copy (contents only: a click deletes
+	 * none); part, something was removed from it there, so it stays whole (a
+	 * widget area here, where its widgets before and now are known; a menu:
+	 * in_menus()); setting, one each website has for itself; pro, a takeover
+	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
+	 * nothing says which site changed it, and the person can decide it on the
+	 * page (AB_MCP_Sync_Push::decidable()); theme, a setting of the theme; ''
+	 * for every other. Reads only.
+	 *
+	 * @param array $entry The entry, no piece the click takes.
+	 * @param int   $stays stayed() of it.
+	 * @return string
+	 */
+	public static function why_stays( array $entry, $stays ) {
+		$kind    = (string) ( $entry['kind'] ?? '' );
+		$result  = $entry['result'] ?? null;
+		$action  = $entry['action'] ?? null;
+		$content = AB_MCP_Sync_Push::own_piece( $entry ) || in_array( $kind, array( 'menu', 'menu_item', 'widget_area' ), true );
+		if ( 'deleted_live_changed_staging' === $result && 'environment' !== $kind ) {
+			return 'gone';
+		}
+		if ( $content && in_array( $result, self::REMOVED, true ) ) {
+			return 'removed';
+		}
+		if ( 'widget_area' === $kind && 'locked' === $action && self::lost_widgets( $entry ) ) {
+			return 'part';
+		}
+		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
+			return 'setting';
+		}
+		if ( 2 === $stays && 'waits' !== $action ) {
+			return 'pro';
+		}
+		if ( 'unclear' === $result && AB_MCP_Sync_Push::decidable( $entry ) ) {
+			return 'unclear';
+		}
+		return 'theme_mod' === $kind ? 'theme' : '';
+	}
+
+	/**
+	 * Whether a widget that was in an area when its pair was made is not in
+	 * it on the copy now; false where the widgets of either are not known
+	 * (the lock widget_area:remove_instance stands then as well, and proves
+	 * nothing).
+	 *
+	 * @param array $entry The entry of the area.
+	 * @return bool
+	 */
+	private static function lost_widgets( array $entry ) {
+		$now  = $entry['staging']['instances'] ?? null;
+		$pair = is_array( $now ) && isset( $entry['pair']['id'] ) ? AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] ) : null;
+		$was  = is_array( $pair ) ? ( $pair['base_extra']['instances']['staging'] ?? null ) : null;
+		return is_array( $was ) && array() !== array_diff( array_map( 'strval', $was ), array_map( 'strval', $now ) );
+	}
+
+	/**
+	 * put of unpaired() with each menu something was removed from on the copy
+	 * as one change: nothing of it goes, so what it holds counts with it
+	 * alone, and parts names what was removed. An item deleted on this site
+	 * keeps its own line (it has another way), as one whose menu the report
+	 * does not have.
+	 *
+	 * @param array   $put   put of unpaired(), its names with why.
+	 * @param array[] $locks The entries with the lock menu:remove_item by name_key(): the menus and what they hold.
+	 * @return array
+	 */
+	private static function in_menus( array $put, array $locks ) {
+		$menus = array();
+		foreach ( $locks as $key => $entry ) {
+			foreach ( 'menu' === $entry['kind'] ? array( 'live', 'staging' ) : array() as $side ) {
+				$menus[ $side . '|' . (string) ( $entry[ $side ]['ref'] ?? '' ) ] = $key;
+			}
+		}
+		$names = array();
+		foreach ( $put['names'] as $key => $one ) {
+			$entry = 'gone' === $one['why'] ? null : ( $locks[ $key ] ?? null );
+			$home  = 'menu' === ( $entry['kind'] ?? null ) ? $key : null;
+			foreach ( array( 'live', 'staging' ) as $side ) {
+				foreach ( (array) ( $entry[ $side ]['identity']['menus'] ?? array() ) as $menu ) {
+					$home = $home ?? $menus[ $side . '|' . $menu ] ?? null;
+				}
+			}
+			if ( null === $home ) {
+				$names[ $key ] = $one;
+				continue;
+			}
+			$put['stay']   -= isset( $names[ $home ] ) ? 1 : 0;
+			$names[ $home ] = $names[ $home ] ?? self::named_by( $locks[ $home ] ) + array(
+				'why'   => in_array( $locks[ $home ]['result'], self::REMOVED, true ) ? 'removed' : 'part',
+				'parts' => array(),
+			);
+			if ( $key !== $home && 'removed' === $one['why'] ) {
+				$names[ $home ]['parts'][] = $one;
+			}
+		}
+		$put['names'] = $names;
+		return $put;
 	}
 
 	/**
