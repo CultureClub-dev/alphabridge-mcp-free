@@ -63,6 +63,7 @@ def e(id_, clause, file, search, replace, run, expect):
 # The tests.
 NORMAL = 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles'
 CHANGED = 'testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile'
+RULE = 'testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt'
 LOCKS = 'testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten'
 PACKAGE = 'testAPackageOfMediaWhoseFilesDoNotReadWholeIsNotUsed'
 RACE = 'testAPathTakenAsTheFilesAreLaidKeepsTheFilesLaidBeforeAsTheRunsOwnAndMakesNoAttachment'
@@ -262,8 +263,8 @@ e('writer-parent-unmapped', 'target_of(): a parent without a pair the run does n
   "\t\t\tif ( false ) {\n\t\t\t\t/* translators: %d: post id on the staging site. */\n\t\t\t\treturn AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( ", 'it', LOCKS)
 e('writer-interim-target', 'target_of(): the target of an attachment made unattached has no parent', AW,
   "\t\t\t$target['row']['post_parent'] = '0';\n", "", 'it', NORMAL)
-e('writer-own-meta-new', 'target_of(): the own keys of a new attachment by their rule', AW,
-  "\t\t\tif ( $create && ! in_array( $key, self::OWN_META, true ) && ", "\t\t\tif ( $create && ", 'it', NORMAL)
+e('writer-own-meta-new', 'target_of(): the own keys of a new attachment by their rule, not by one of a plugin', AW,
+  "\t\t\tif ( $create && ! in_array( $key, self::OWN_META, true ) && ", "\t\t\tif ( $create && ", 'it', RULE)
 e('writer-file-with-row', 'target_of(): the file of a new attachment with its row', AW,
   "\t\t\t$postarr['file'] = $attached;\n", "", 'it', NORMAL)
 e('writer-create-right', 'precheck(): a new attachment needs upload_files', AW,
@@ -272,7 +273,7 @@ e('writer-file-meta-right', 'precheck(): a change of the keys that name files ne
   "\t\t\tif ( in_array( $key, self::FILE_META, true ) && null !== $live_id && ! current_user_can( 'upload_files' ) ) {", "\t\t\tif ( false ) {", 'it', EDIT)
 e('writer-own-meta-rule', 'precheck(): the own keys are no keys of map_meta_cap', AW,
   "\t\t\tif ( in_array( $key, self::OWN_META, true ) || '_thumbnail_id' === $key ) {\n\t\t\t\tcontinue;",
-  "\t\t\tif ( '_thumbnail_id' === $key ) {\n\t\t\t\tcontinue;", 'it', CHANGED)
+  "\t\t\tif ( '_thumbnail_id' === $key ) {\n\t\t\t\tcontinue;", 'it', RULE)
 e('writer-files-plan', 'precheck(): the files of the target checked', AW,
   "\t\t$plan = self::files_plan( $prepared, $live_id );\n\t\treturn is_wp_error( $plan ) ? $plan : true;",
   "\t\treturn true;", 'it', LOCKS)

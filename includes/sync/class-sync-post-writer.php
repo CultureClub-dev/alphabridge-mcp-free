@@ -24,17 +24,18 @@
  * styles keeps the rule of the site editor (post:css_markup); and its meta by the field rule of decision 28
  * (branch 9): of a post here, each key whose values differ between the
  * target and this site, with the right of its operation through
- * map_meta_cap at the post (edit_, add_ or delete_post_meta; a key the map
- * refuses locks the post, *:meta_without_rule, «Feldregel folgt mit Z8d»),
+ * map_meta_cap at the post (edit_, add_ or delete_post_meta; a protected
+ * key nobody made a rule for goes with the right at the post, ops_right();
+ * a key the map refuses otherwise locks the post, meta_lock()),
  * a key equal on both sides untouched; the core keys with an API of their
  * own with edit_post (the template through page_template of the row, the
  * featured image through set_post_thumbnail() by the pair of its
  * attachment); a key of a page builder only for an account with
  * unfiltered_html; a key whose name is the name of a credential never (B9).
- * A new post takes the keys whose right follows the right at the post
- * itself (not protected, no authorization filter of their own; asked at the
- * post right before each call); any other locks it before it is made
- * (post:create_with_object_meta, Z8d). Refused with their lock before
+ * A new post or page is asked key by key at its draft; a new object of
+ * another kind takes the keys whose right follows the right at the post
+ * itself (new_meta_allowed(); asked at the post right before each call); any
+ * other locks it before it is made (post:create_with_object_meta, Z8d). Refused with their lock before
  * anything is written (AB_MCP_Sync_Kinds::LOCKS): another core type, a
  * status that is no target, a type the table locks (a changeset, decision
  * 30), what the canonical form of either side locks (a page builder that is
@@ -99,6 +100,7 @@ require_once __DIR__ . '/class-sync-single.php';
 require_once dirname( __DIR__ ) . '/tools/class-tools-content.php';
 require_once dirname( __DIR__ ) . '/builders/class-builders.php';
 require_once dirname( __DIR__ ) . '/class-redactor.php';
+require_once dirname( __DIR__ ) . '/class-meta-right.php';
 
 /**
  * The calls to WordPress of the way into the trash (T2-P4, decision 3C of
@@ -181,7 +183,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * the core registers no right for): asked with edit_post, written by the
 	 * meta writer like any other key. Never taken from an input, and none in
 	 * this class, so a protected key stays locked here
-	 * (post:create_with_object_meta, *:meta_without_rule).
+	 * (post:create_with_object_meta, *:meta_refused, *:meta_without_rule).
 	 */
 	const POST_RIGHT_META = array();
 
@@ -620,13 +622,14 @@ class AB_MCP_Sync_Post_Writer {
 		$extra             = AB_MCP_Redactor::extra_keys();
 		$thumbnail_pending = false;
 		$numbers           = array();
+		$acf               = 'create' === $item['op'] ? self::acf_keys( $line['content']['meta'] ) : array();
 		foreach ( $line['content']['meta'] as $pair ) {
 			$key   = self::bytes( $pair[0] );
 			$value = self::bytes( $pair[1] );
 			if ( '' === $key || AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
 				continue;
 			}
-			if ( 'create' === $item['op'] && ! self::new_meta_allowed( $key, $type ) ) {
+			if ( 'create' === $item['op'] && ( isset( $acf[ $key ] ) || ! self::new_meta_allowed( $key, $type ) ) ) {
 				/* translators: %s: meta key. */
 				return self::locked( 'post:create_with_object_meta', sprintf( __( 'Meta key %s (protected, or a plugin answers its right at the object only).', 'alphabridge-mcp' ), $key ) );
 			}
@@ -725,7 +728,7 @@ class AB_MCP_Sync_Post_Writer {
 		if ( ! empty( $item['as_draft'] ) && isset( $target['row'] ) && is_array( $target['row'] ) ) {
 			$target['row']['post_status'] = 'draft';
 		}
-		return array(
+		$prepared = array(
 			'type'             => $type,
 			'status'           => $status,
 			'postarr'          => $postarr,
@@ -748,6 +751,71 @@ class AB_MCP_Sync_Post_Writer {
 			'left_out'         => $left,
 			'numbers'          => $numbers,
 		);
+		return in_array( $type, self::TYPES, true ) ? self::keeping( $prepared, $line, $item, $ctx ) : $prepared;
+	}
+
+	/**
+	 * The target of a step that writes over a post, page or attachment, with
+	 * the fields only this site has and that stay: the one place that decides
+	 * whether a field goes here because the staging site does not have it
+	 * («klick-felder-ohne-regel»; for the click and the AI alike, whether
+	 * WordPress protects the field or not).
+	 *
+	 * It goes only where it is proven that it was taken away there: the pair
+	 * is active, its bases come from a state both sites had in common (a
+	 * takeover, or a copy found the same; never a confirmation, which also
+	 * pairs what differs, chosen_pair() of the push among them), and this
+	 * site is as at that base (base_live). Any other field only this site
+	 * has may be one a plugin wrote here since (a counter of visitors): it
+	 * stays, and the rest of the post is written. So does one the pair names
+	 * (base_extra live_only): one that stayed here before, as this site wrote
+	 * it with the new post (with_site()) or for want of that proof. The base
+	 * holds it since, so nothing else would tell it from one taken away. The
+	 * name holds until the staging site has the field itself. A takeover
+	 * whose pair has no such list, not even an empty one, was one of an
+	 * earlier version, which did not name them: no proof. And one the
+	 * staging site has but leaves out by its name, as a credential (b9 of
+	 * its line), was not taken away there.
+	 *
+	 * @param array    $prepared target_of().
+	 * @param array    $line     The line of the staging site (b9).
+	 * @param array    $item     The item of the plan (op, pair_id, live_ref, live_hash).
+	 * @param array    $ctx      The context of the run (source).
+	 * @param string   $of       The kind whose form is read (post, attachment).
+	 * @param string[] $own      The keys the kind writes in a way of its own, never kept.
+	 * @return array|WP_Error With site (the keys that stay, or none: the pair gets the list either way), and proven where there were any to ask about.
+	 */
+	public static function keeping( array $prepared, array $line, array $item, array $ctx, $of = 'post', array $own = self::CORE_META ) {
+		$prepared['site'] = array();
+		if ( 'update' !== $item['op'] || ! isset( $item['pair_id'] ) ) {
+			return $prepared;
+		}
+		$live_id = (int) $item['live_ref'];
+		$current = self::current( $live_id );
+		if ( ! is_array( $current ) ) {
+			// Not read: its error; gone: the check of the post refuses (precheck()).
+			return null === $current ? $prepared : $current;
+		}
+		$only = array();
+		foreach ( self::differing( $prepared, $current ) as $key ) {
+			if ( array() === self::targets( $prepared, $key ) && ! in_array( $key, $own, true ) ) {
+				$only[] = $key;
+			}
+		}
+		if ( array() === $only ) {
+			return $prepared;
+		}
+		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		if ( is_wp_error( $pair ) ) {
+			return $pair;
+		}
+		$named  = $pair['base_extra']['live_only'] ?? null;
+		$proven = is_array( $pair ) && 'active' === $pair['state'] && ( 'clone' === $pair['base_origin'] || ( 'push' === $pair['base_origin'] && is_array( $named ) ) )
+			&& hash_equals( (string) $pair['base_live'], (string) ( $item['live_hash'] ?? '' ) );
+		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
+
+		$prepared['proven'] = $proven;
+		return array() === $keep ? $prepared : self::with_site( $prepared, $keep, $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $of );
 	}
 
 	/**
@@ -814,8 +882,8 @@ class AB_MCP_Sync_Post_Writer {
 		// key equal on both sides is no part and stays untouched), with the
 		// right of its operation through map_meta_cap at the post (edit_,
 		// add_ or delete_post_meta: the authorization filters of registered
-		// meta and the lock of protected keys apply there); a key the map
-		// refuses locks the post («Feldregel folgt mit Z8d»). The core keys
+		// meta apply there; ops_right()); a key the map refuses locks the
+		// post. The core keys
 		// with an API of their own go with edit_post (asked above). A key of a
 		// page builder needs unfiltered_html besides, as the free meta writer
 		// asks it (AB_MCP_Builders::markup_meta_refusal()). Of a new post, every
@@ -833,10 +901,10 @@ class AB_MCP_Sync_Post_Writer {
 				continue;
 			}
 			if ( is_array( $current ) ) {
-				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ) );
+				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
 				if ( true !== $may ) {
 					/* translators: 1: meta key, 2: the capability of WordPress refused (edit_post_meta, …). */
-					return self::locked( '*:meta_without_rule', sprintf( __( 'Meta key %1$s of the post on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ) );
+					return self::locked( self::meta_lock( (int) $live_id, $key, $may ), sprintf( __( 'Meta key %1$s of the post on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ), self::field_facts( $key, array() ) );
 				}
 			}
 			if ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {
@@ -1089,6 +1157,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * author is another account. A meta key: nothing more for the core key
 	 * the row writes (_wp_page_template; CORE_META); a key of a page builder
 	 * unfiltered_html (AB_MCP_Builders::markup_meta_refusal(), as forward);
+	 * none for a key named like a credential by the rules of now (B9);
 	 * else edit_post_meta where rows are written over (both sides hold
 	 * rows), add_post_meta where the backup holds more rows than the post
 	 * now, delete_post_meta where it holds fewer, each through map_meta_cap.
@@ -1150,6 +1219,13 @@ class AB_MCP_Sync_Post_Writer {
 				// right is the post's, go with edit_post, asked above.
 				return true;
 			}
+			// Its name counts as the name of a credential by the rules of now
+			// (B9), though not as the run wrote it: never written, on this way
+			// either.
+			if ( AB_MCP_Sync_Credentials::names_credential( $key, AB_MCP_Redactor::extra_keys() ) ) {
+				/* translators: %s: the part, as the journal names it. */
+				return sprintf( __( 'The part %s is of a name this version does not write. Check the object in wp-admin.', 'alphabridge-mcp' ), $part );
+			}
 			// A key of a page builder needs unfiltered_html besides, as the
 			// forward write asks it (precheck()) and the free undo of meta
 			// (AB_MCP_Undo_Meta): the account may have lost it since the run
@@ -1161,15 +1237,15 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			$was = count( self::meta_values( $backup, $key ) );
 			$has = count( self::meta_values( $now, $key ) );
-			if ( $was > 0 && $has > 0 && ! current_user_can( 'edit_post_meta', $id, $key ) ) {
+			if ( $was > 0 && $has > 0 && true !== self::ops_right( 'post', $id, $key, array( 'edit' ) ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not edit the meta key %s of the post on this site (edit_post_meta).', 'alphabridge-mcp' ), $key );
 			}
-			if ( $was > $has && ! current_user_can( 'add_post_meta', $id, $key ) ) {
+			if ( $was > $has && true !== self::ops_right( 'post', $id, $key, array( 'add' ) ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not add the meta key %s to the post on this site (add_post_meta).', 'alphabridge-mcp' ), $key );
 			}
-			if ( $has > $was && ! current_user_can( 'delete_post_meta', $id, $key ) ) {
+			if ( $has > $was && true !== self::ops_right( 'post', $id, $key, array( 'delete' ) ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not remove the meta key %s of the post on this site (delete_post_meta).', 'alphabridge-mcp' ), $key );
 			}
@@ -1366,7 +1442,7 @@ class AB_MCP_Sync_Post_Writer {
 		$out   = array();
 		$extra = AB_MCP_Redactor::extra_keys();
 		foreach ( array_unique( $keys ) as $key ) {
-			if ( AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
+			if ( AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) || in_array( $key, $prepared['site'] ?? array(), true ) ) {
 				continue;
 			}
 			if ( self::targets( $prepared, $key ) !== self::meta_values( $current, $key ) ) {
@@ -1395,16 +1471,41 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * The right to bring the rows of a key from these values to those, at
 	 * the post, through map_meta_cap (decision 28): the right of every
-	 * operation write_meta() makes for it (meta_ops()), no other.
+	 * operation write_meta() makes for it (meta_ops()), no other. To remove a
+	 * key only this site has, without the proof that it was taken away on the
+	 * staging site (keeping()), WordPress itself has to say yes: the right at
+	 * the post is not enough then (ops_right()).
 	 *
 	 * @param int      $live_id Post.
 	 * @param string   $key     Key.
 	 * @param string[] $to      The values to store.
 	 * @param string[] $from    The values stored now.
+	 * @param bool     $proven  Whether it is proven that the staging site gave the key up (keeping()).
 	 * @return true|string The first capability refused (ops_right()).
 	 */
-	public static function meta_right( $live_id, $key, array $to, array $from ) {
+	public static function meta_right( $live_id, $key, array $to, array $from, $proven = false ) {
+		if ( ! $proven && array() === $to && array() !== $from && AB_MCP_Meta_Right::YES !== AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, 'delete' ) ) {
+			return 'delete_post_meta';
+		}
 		return self::ops_right( 'post', $live_id, $key, self::meta_ops( $to, $from ) );
+	}
+
+	/**
+	 * The lock of a key whose right the site refuses (meta_right()):
+	 * *:meta_refused where a rule, a filter or an explicit no refuses it
+	 * (AB_MCP_Meta_Right::NO; the right to the post itself was asked before),
+	 * so that the person is told so (AB_MCP_Transfer_Held::text());
+	 * *:meta_without_rule for anything else, as the right of Rank Math the
+	 * account does not have.
+	 *
+	 * @param int    $live_id Post.
+	 * @param string $key     Key.
+	 * @param string $cap     The capability refused, as meta_right() names it.
+	 * @return string The key of the lock.
+	 */
+	public static function meta_lock( $live_id, $key, $cap ) {
+		return 1 === preg_match( '/^(add|delete|edit)_post_meta\z/', (string) $cap, $op ) && AB_MCP_Meta_Right::NO === AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, $op[1] )
+			? '*:meta_refused' : '*:meta_without_rule';
 	}
 
 	/**
@@ -1463,7 +1564,12 @@ class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * Whether the account may make each of these operations on a key at the
-	 * object, through map_meta_cap ({op}_{type}_meta, with the key).
+	 * object, through map_meta_cap ({op}_{type}_meta, with the key). A key
+	 * of a post WordPress refuses only by its default for protected keys,
+	 * with no rule of anyone (AB_MCP_Meta_Right::UNRULED), goes with the
+	 * right at the post, by the click and by the AI alike; any rule and any
+	 * explicit no wins (NO). For its own keys Rank Math has a right, which is
+	 * asked besides (rank_math_right()). A key of a term as WordPress says.
 	 *
 	 * @param string   $type    The meta type: post, or term.
 	 * @param int      $live_id The object.
@@ -1475,26 +1581,80 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function ops_right( $type, $live_id, $key, array $ops ) {
 		foreach ( $ops as $op ) {
-			$cap = $op . '_' . ( 'term' === $type ? 'term' : 'post' ) . '_meta';
-			if ( ! current_user_can( $cap, (int) $live_id, $key ) ) {
-				return $cap;
+			if ( 'term' === $type ) {
+				if ( ! current_user_can( $op . '_term_meta', (int) $live_id, $key ) ) {
+					return $op . '_term_meta';
+				}
+				continue;
+			}
+			$right = AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, (string) $op );
+			if ( AB_MCP_Meta_Right::NO === $right ) {
+				return $op . '_post_meta';
+			}
+			if ( AB_MCP_Meta_Right::UNRULED === $right && true !== self::rank_math_right( $key ) ) {
+				return self::rank_math_right( $key );
 			}
 		}
 		return true;
 	}
 
 	/**
-	 * Whether a meta key of a new post may be written before the post exists
-	 * (decision 28: the right of a new object can be asked without it only
-	 * where it follows the right at the post itself): a core key with an API
-	 * of its own, or a key that is not protected and has no authorization
-	 * filter of its own (register_meta() with an auth_callback, or a filter
-	 * auth_post_meta_<key>). A key registered without an auth_callback
-	 * counts as one without (branch 9b): register_meta() then hooks
-	 * __return_true for a key that is not protected (wp-includes/meta.php:
-	 * 1511-1531), so map_meta_cap gives the right of the post itself
-	 * (wp-includes/capabilities.php:425-440), as for the pattern sync status
-	 * of a reusable block (wp_create_initial_post_meta()); auth_follows_post().
+	 * Rank Math's own right for its keys, which it calls protected once it is
+	 * set up, without a rule for them (as wp_seo_set asks it,
+	 * AB_MCP_Tools_Seo::field_refusal()).
+	 *
+	 * @param string $key Key.
+	 * @return true|string The right refused.
+	 */
+	private static function rank_math_right( $key ) {
+		return 0 !== strpos( (string) $key, 'rank_math_' ) || ! is_protected_meta( $key, 'post' ) || current_user_can( 'rank_math_onpage_general' ) ? true : 'rank_math_onpage_general';
+	}
+
+	/**
+	 * The fields of Advanced Custom Fields among these keys, where the ACF of
+	 * this site lets no other tool write them (since 6.8.11), so that no post
+	 * is made for them: a name ACF itself knows here, asked as it asks it at
+	 * map_meta_cap; and the key beside one of the same name with an
+	 * underscore that names a field (field_…), which ACF finds only at a post
+	 * that has both.
+	 *
+	 * @param array[] $rows The meta of the line: key and value.
+	 * @return array<string,true>
+	 */
+	public static function acf_keys( array $rows ) {
+		$out = array();
+		foreach ( function_exists( 'acf_map_post_meta_caps' ) && has_filter( 'map_meta_cap', 'acf_map_post_meta_caps' ) ? $rows : array() as $row ) {
+			$key = self::bytes( $row[0] );
+			if ( in_array( 'do_not_allow', (array) acf_map_post_meta_caps( array(), 'add_post_meta', get_current_user_id(), array( 0, $key ) ), true ) ) {
+				$out[ $key ] = true;
+			}
+			if ( '_' === substr( $key, 0, 1 ) && 0 === strpos( self::bytes( $row[1] ), 'field_' ) ) {
+				$out[ substr( $key, 1 ) ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a meta key of a new object may go with it, as far as that shows
+	 * before the object exists. A post or page of this class (TYPES) is
+	 * asked key by key as soon as it is there: one that goes live is a draft
+	 * until then, and every key is asked at it before the first is written
+	 * (AB_MCP_Sync_Engine::write_parts()). So only a key of Rank Math without
+	 * its right is refused here, one whose rule says no to everyone
+	 * (__return_false; no draft is to be left for it), and the fields of ACF
+	 * (acf_keys()). Any other object is asked only as each key is written, so
+	 * a rule of the key, which answers at the object only, is refused here
+	 * (decision 28): register_meta() with an auth_callback, or a filter
+	 * auth_post_meta_<key>.
+	 * A key registered without an auth_callback counts as one without
+	 * (branch 9b): register_meta() then hooks __return_true for a key that is
+	 * not protected (wp-includes/meta.php:1511-1531), so map_meta_cap gives
+	 * the right of the post itself (wp-includes/capabilities.php:425-440), as
+	 * for the pattern sync status of a reusable block
+	 * (wp_create_initial_post_meta()); auth_follows_post(). A protected key
+	 * without any rule goes with an attachment, by the right at it
+	 * (ops_right()); of any other type it is refused.
 	 *
 	 * @param string $key  Key.
 	 * @param string $type Post type.
@@ -1505,8 +1665,14 @@ class AB_MCP_Sync_Post_Writer {
 		if ( self::post_right( $key ) ) {
 			return true;
 		}
-		if ( is_protected_meta( $key, 'post' ) ) {
+		if ( true !== self::rank_math_right( $key ) ) {
 			return false;
+		}
+		if ( in_array( $type, self::TYPES, true ) ) {
+			return ! AB_MCP_Meta_Right::has_rule( $key, $type, '__return_false' );
+		}
+		if ( is_protected_meta( $key, 'post' ) ) {
+			return 'attachment' === $type && ! AB_MCP_Meta_Right::has_rule( $key, 'attachment' );
 		}
 		return self::auth_follows_post( "auth_post_meta_{$key}_for_{$type}" ) && self::auth_follows_post( "auth_post_meta_{$key}" );
 	}
@@ -1954,7 +2120,7 @@ class AB_MCP_Sync_Post_Writer {
 					if ( self::post_right( $key ) ) {
 						return true;
 					}
-					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from );
+					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from, ! empty( $prepared['proven'] ) );
 					return true === $may ? true : new WP_Error(
 						'ab_mcp_sync_rights',
 						/* translators: 1: meta key, 2: the capability of WordPress refused at the post (edit_post_meta, …). */
@@ -2571,6 +2737,52 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/* ----------------------------------------------------------- writing */
+
+	/**
+	 * Whether a part of the journal of a new post that changed with its row,
+	 * other than the row call was to write it, is a field the step may write
+	 * itself, so that what a plugin of this site wrote there may stay or be
+	 * written over (AB_MCP_Sync_Engine::write_parts()): asked from the value
+	 * it holds now, as the write asks it (write_part()).
+	 *
+	 * @param string $part     The part.
+	 * @param int    $live_id  The post here.
+	 * @param array  $prepared target_of().
+	 * @param array  $now      current() read after the row.
+	 * @return bool
+	 */
+	public static function site_field( $part, $live_id, array $prepared, array $now ) {
+		$key = 0 === strpos( (string) $part, 'meta:' ) ? substr( (string) $part, 5 ) : '';
+		return '' !== $key && ( self::post_right( $key ) || true === self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $now, $key ) ) );
+	}
+
+	/**
+	 * The target of a post with fields only this site has and that stay: those
+	 * it wrote into a new post itself as its row was made
+	 * (AB_MCP_Sync_Engine::write_parts()), and those of a post here a step
+	 * does not take away (keeping()). No step writes them, the whole of the
+	 * post is compared with them, and its pair names them (live_only).
+	 *
+	 * @param array    $prepared target_of().
+	 * @param string[] $keys     Their meta keys.
+	 * @param int      $live_id  The post here.
+	 * @param array    $source   AB_MCP_Sync_Inventory::source().
+	 * @param string   $of       The kind whose form is read (post, attachment).
+	 * @return array|WP_Error An error where the post here does not read whole, or is one no step may write now (a lock).
+	 */
+	public static function with_site( array $prepared, array $keys, $live_id, array $source, $of = 'post' ) {
+		$read = self::live_read( (int) $live_id, $source, $of );
+		$held = is_array( $read ) && ! empty( $read['complete'] ) ? self::read_lock( $read, __( 'The object is the post of this site.', 'alphabridge-mcp' ) ) : self::unread( sprintf( 'The post %d of this site could not be read whole.', (int) $live_id ) );
+		if ( null !== $held ) {
+			return $held;
+		}
+		foreach ( $keys as $key ) {
+			$prepared['target_form'] = self::form_place( $prepared['target_form'], 'meta:' . $key, null, null, $read['form'] );
+		}
+		$prepared['site']        = $keys;
+		$prepared['target_hash'] = AB_MCP_Sync_Canon::hash( $prepared['target_form'] );
+		return $prepared;
+	}
 
 	/**
 	 * The parts the row call writes besides the row, from the fields of its

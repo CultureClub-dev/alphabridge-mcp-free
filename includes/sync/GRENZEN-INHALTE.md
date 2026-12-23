@@ -71,12 +71,58 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   Rückweg (`restore_meta()`, Zeile um Zeile roh) fragt seine eigenen
   Operationen (`restore_ops()`): `edit` für Zeilen beidseits, `add` für
   Zeilen, die der Schritt entfernte, `delete` für Zeilen, die er anlegte.
-  Verweigert, sperrt der Post vor jeder Mutation mit `*:meta_without_rule`
-  (Z8d, «Feldregel folgt mit Z8d»); das gilt für geschützte Schlüssel ohne
-  Regel ihres Plugins. Gibt eine Regel der Site das Recht
-  (`register_meta()` mit `auth_callback`, Filter `auth_post_meta_<key>`),
-  geht der Schlüssel hin und zurück. Grund: Entscheid 28 wörtlich; die
-  Metadaten-API fragt selbst kein Recht.
+  Verweigert, sperrt der Post vor jeder Mutation: mit `*:meta_refused`, wo
+  eine Regel, ein Filter oder ein ausdrückliches Nein der Site verweigert
+  (`meta_lock()`; die Karte nennt dann das Feld), sonst mit
+  `*:meta_without_rule` (etwa ohne das eigene Recht von Rank Math).
+  Grund: Entscheid 28 wörtlich; die Metadaten-API fragt selbst kein Recht.
+- Seit `klick-felder-ohne-regel` (Entscheid der Steuerung 22.12.2026, für
+  Klick und KI): Verweigert WordPress einen geschützten Schlüssel nur, weil
+  niemand eine Regel dafür gemacht hat (`AB_MCP_Meta_Right::UNRULED`),
+  genügt das Recht am Post; vorwärts, am neuen Post und auf dem Rückweg
+  (`ops_right()`). Eine Regel (`register_meta()` mit `auth_callback`, Filter
+  `auth_post_meta_<key>`), ein Filter und ein ausdrückliches Nein gewinnen
+  weiter. Schlüssel von Rank Math verlangen dazu dessen Recht
+  `rank_math_onpage_general`, wenn es eingerichtet ist. Terme bleiben, wie
+  sie waren.
+- Ein Feld, das es nur auf Live gibt (Entscheid der Steuerung 23.12.2026;
+  Beiträge, Seiten und Anhänge, Klick und KI, geschützt und ungeschützt
+  gleich; die eine Stelle ist `AB_MCP_Sync_Post_Writer::keeping()`): Es
+  verschwindet nur mit dem Nachweis, dass es auf der Kopie entfernt wurde.
+  Das Paar ist aktiv, seine Basis stammt aus einem gemeinsamen Stand (`push`
+  oder `clone`), und Live ist seither unverändert (`base_live`). Ein mit
+  `wp_site_pairs` bestätigtes oder im selben Klick neu gesetztes Paar
+  (`proposal`) genügt nicht. Ohne Nachweis bleibt das Feld stehen, und der
+  Rest des Beitrags geht mit. Vorher löschte die Übernahme ein
+  ungeschütztes Feld, das ein Plugin auf Live erst später schrieb (etwa
+  einen Besucherzähler), sobald der Beitrag auch auf der Kopie geändert war.
+- Was so stehen blieb, und was ein Plugin auf Live beim Anlegen selbst
+  schrieb, merkt sich das Paar mit Namen (`base_extra`, `live_only`), sonst
+  sähe es beim nächsten Mal aus wie auf der Kopie entfernt. Der Name gilt,
+  solange die Kopie das Feld nicht hat; der erste Schritt, der es von dort
+  schreibt, streicht ihn, und danach verschwindet es mit Nachweis wie jedes
+  andere. Er gilt auch nicht mehr, wenn es das Feld auf Live nicht mehr
+  gibt, und nicht für eine neu erstellte Kopie, die eigene Paare bekommt.
+  «Undo» gibt dem Paar die Namen von vorher zurück. Jede Übernahme schreibt
+  die Liste, auch leer. Fehlt sie an einem Paar aus einer Übernahme
+  (`push`), stammt es aus einer früheren Fassung, die sich nichts merkte:
+  kein Nachweis, das Feld bleibt.
+  **Grenze:** Hat die Person das Feld auf der Kopie selbst entfernt und hat
+  sich Live inzwischen geändert, bleibt es auf Live stehen, ohne eigenen
+  Satz; es bleibt dann auch bei jedem späteren Mal.
+  **Grenze, vor allem auf dem Weg der KI:** Ein mit `wp_site_pairs`
+  bestätigtes Paar gibt den Nachweis erst, nachdem ein erster Lauf den
+  Beitrag geschrieben hat, auch wenn beide Seiten bei der Bestätigung gleich
+  waren. Ein vorher auf der Kopie entferntes Feld bleibt darum auf Live,
+  auch später. Beim Klick entstehen gleiche Paare beim Abholen (`clone`).
+- Zählt nur die Kopie den Namen eines Felds zu den Zugangsangaben
+  (`ab_mcp_redact_keys` dort), fehlt es in dem, was sie abgibt, ohne dass
+  es jemand entfernt hat: Es bleibt auf Live (`b9` der Zeile).
+- «Nur auf Live bleibt stehen» gilt für Felder von Plugins. Was WordPress
+  selbst zum Beitrag oder Bild zählt und der Schreiber über einen eigenen
+  Weg schreibt (`CORE_META`, `OWN_META`), geht wie der Text: Beitragsbild,
+  Seitenvorlage und Alternativtext. Dort gewinnt die Kopie, auch wenn sie
+  leer ist.
 - Ein Schlüssel eines Page-Builders (`AB_MCP_Builders::markup_meta_refusal()`)
   braucht zusätzlich `unfiltered_html`, wie der Free-Meta-Schreiber, vorwärts
   (`precheck()`) und auf dem Rückweg (`restore_right()`, vor dem rohen
@@ -92,12 +138,35 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   `restore_right()` gibt es nicht (`put_back()`).
 - Ein Schlüssel mit dem Namen eines Zugangsdatums (B9) und ein Schlüssel
   der Gruppe B (`_edit_lock`, `_wp_old_slug`, …) ist nie Teil: nie
-  gepackt, nie verglichen, nie geschrieben, auf keiner Seite.
-- Neue Posts: Vor dem Anlegen gehen nur Schlüssel, deren Recht dem Recht
-  am eigenen neuen Post folgt (nicht geschützt, ohne eigene
-  `auth_post_meta_<key>`- oder `…_for_<type>`-Regel; `new_meta_allowed()`)
-  und die Kern-Schlüssel mit eigener API; jeder andere sperrt den Post vor
-  dem Anlegen (`post:create_with_object_meta`, Z8d). Unmittelbar vor jedem
+  gepackt, nie verglichen, nie geschrieben, auf keiner Seite. Auf dem
+  Rückweg zählen die Zugangsangaben von jetzt (`restore_right()`): Heisst
+  ein Schlüssel erst seit dem Lauf so, bleibt der Teil `left`.
+  **Grenze:** Ein Schlüssel aus `CORE_META` oder `OWN_META` geht trotzdem
+  zurück.
+- Neue Beiträge und Seiten: Ihr Entwurf wird vor dem ersten Feld nach jedem
+  Schlüssel gefragt (`precheck()`), darum sperren vor dem Anlegen nur
+  Felder von ACF, wo ACF sie jedem anderen Werkzeug verweigert
+  (`acf_keys()`), Schlüssel von Rank Math ohne dessen Recht und Schlüssel,
+  deren Regel jedem nein sagt: `__return_false`, das `register_meta()` für
+  einen geschützten Schlüssel ohne eigene Rechteprüfung einhängt. Geht der
+  Beitrag nicht live (Entwurf, ausstehend, privat), fragt der Schritt erst
+  vor jedem Feld; ein Nein hält dann den Klick an, wie jede Abweichung.
+  **Grenze:** Sagt eine Regel mit eigener Prüfung erst am Entwurf nein,
+  bleibt der Entwurf auf Live liegen, und der Beitrag wird nicht mehr
+  angeboten.
+- Was ein Plugin auf Live in derselben Anfrage in einen neuen Beitrag
+  schreibt, während seine Zeile entsteht, ist keine fremde Hand
+  (`write_parts()`): Ein Feld, das die Kopie nicht hat, bleibt und gehört
+  zum Sollwert; gleicher Wert gilt als erledigt; anderer Wert bekommt den
+  der Kopie. **Grenze:** Schreibt das Plugin sein Feld beim Veröffentlichen
+  nochmals anders, ist der Beitrag vollständig öffentlich, gilt aber als
+  abgewichen, und der Klick hält an. Vorhandene Beiträge bleiben streng.
+- Neue Objekte anderer Art: Vor dem Anlegen gehen nur Schlüssel, deren Recht
+  dem Recht am eigenen neuen Post folgt (nicht geschützt, ohne eigene
+  `auth_post_meta_<key>`- oder `…_for_<type>`-Regel; `new_meta_allowed()`),
+  bei Anhängen auch geschützte ohne jede Regel, und die Kern-Schlüssel mit
+  eigener API; jeder andere sperrt den Post vor dem Anlegen
+  (`post:create_with_object_meta`, Z8d). Unmittelbar vor jedem
   Meta-Aufruf fragt `write_part()` das Recht am inzwischen angelegten Post;
   verweigert, wird der Aufruf nicht gemacht, das Objekt weicht ab, bleibt
   als Rest (`residual`) und steht in der Antwort (Entscheid 28, «Fehler

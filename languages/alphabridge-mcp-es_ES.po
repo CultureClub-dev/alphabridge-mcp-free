@@ -8987,6 +8987,9 @@ msgstr "El permiso sobre una clave meta de una entrada nueva que solo el objeto 
 msgid "A meta key map_meta_cap refuses and that differs between the sides waits for its field rule."
 msgstr "Una clave meta que map_meta_cap rechaza y que difiere entre los lados espera su regla de campo."
 
+msgid "A rule of this site protects this field."
+msgstr "Una regla de este sitio protege este campo."
+
 msgid "A document of a page builder other than the six released block libraries."
 msgstr "Un documento de un constructor de páginas distinto de las seis bibliotecas de bloques publicadas."
 
@@ -11550,6 +11553,9 @@ msgstr "«%1$s» no se ha cambiado en el sitio de producción. Su dirección «%
 #, php-format
 msgid "\"%1$s\" was not changed on the live site. Its field \"%2$s\" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site."
 msgstr "«%1$s» no se ha cambiado en el sitio de producción. Su campo «%2$s» podría apuntar allí a una imagen o una página equivocada, por eso todo se ha quedado como estaba. Haz este cambio directamente en el sitio de producción, por favor."
+
+msgid "\"%1$s\" was not changed on the live site. A plugin there protects the field \"%2$s\", so everything stayed as it is. Please make this change directly on the live site."
+msgstr "«%1$s» no se ha cambiado en el sitio de producción. Allí un plugin protege el campo «%2$s», por eso todo se ha quedado como estaba. Haz este cambio directamente en el sitio de producción, por favor."
 
 msgid "This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site."
 msgstr "Esta página no se publica con el clic, porque contiene algo que un clic no traspasa. Los demás cambios no se ven afectados. Añade o cambia esta página directamente en el sitio de producción, por favor."
