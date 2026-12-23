@@ -5982,15 +5982,6 @@ return array(
 		'expect'  => '/testGlobalStylesAreReadAsCss/',
 	),
 	array(
-		'id'      => 'kanon/refs-rewrite-json-inside',
-		'clause'  => 'rewrite_text(): nothing inside a span of JSON one by one',
-		'file'    => $r,
-		'search'  => "\t\t\t\$all = array_filter( \$all, static fn( \$cut ) => \$cut['at'] < \$span['at'] || \$cut['at'] >= \$span['at'] + \$span['len'] );",
-		'replace' => "\t\t\t\$all = \$all;",
-		'run'     => $it_reads,
-		'expect'  => '/absolute in the context as the core writes it/',
-	),
-	array(
 		'id'      => 'kanon/canon-json-span',
 		'clause'  => 'Canon::text(): a span of JSON in its canonical form',
 		'file'    => $c,

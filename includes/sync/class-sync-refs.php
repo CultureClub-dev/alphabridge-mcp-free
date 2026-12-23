@@ -606,14 +606,13 @@ final class AB_MCP_Sync_Refs {
 				$all[] = array( 'at' => $cut['at'], 'len' => $cut['len'], 'with' => (string) $id );
 			}
 		}
-		foreach ( $json as $span ) {
-			$all = array_filter( $all, static fn( $cut ) => $cut['at'] < $span['at'] || $cut['at'] >= $span['at'] + $span['len'] );
-		}
 		$all = array_merge( $all, $json );
 		if ( array() === $all ) {
 			return $text;
 		}
-		// Of two that overlap the one AB_MCP_Sync_Canon::text() takes.
+		// Of two that overlap the one AB_MCP_Sync_Canon::text() takes: the
+		// first, at one place the longer. So a span of $json goes whole, and
+		// nothing inside it one by one.
 		usort(
 			$all,
 			static function ( $a, $b ) {
