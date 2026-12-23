@@ -1640,9 +1640,8 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The piece of a closed run that only stays behind
-	 * (AB_MCP_Transfer_Held::of()), by its key: lock, the key of the lock its
-	 * check found, and facts, what that names (AB_MCP_Sync_Post_Writer::
-	 * locked()), of the piece itself where it is one of them; none for any
+	 * (AB_MCP_Transfer_Held::why()), by its key: lock, the key of the lock its
+	 * check found, and facts, what the sentence of it names; none for any
 	 * other run. Reads only.
 	 *
 	 * @param int $run_id The run.
@@ -1650,17 +1649,38 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function left_of( $run_id ) {
 		$run   = AB_MCP_Sync_Run::get( (int) $run_id );
-		$found = is_array( $run ) ? AB_MCP_Transfer_Held::of( $run ) : null;
-		foreach ( null === $found ? array() : (array) $run['plan']['objects'] as $object ) {
-			if ( (int) ( $object['n'] ?? 0 ) === (int) ( $run['plan']['selection']['single_item'] ?? -1 ) ) {
-				$own = array_values( array_filter( $found, static fn( array $one ): bool => (int) ( $one['seq'] ?? 0 ) === (int) $object['seq'] ) );
-				return array(
-					self::key( (string) $object['kind'], (string) $object['staging_ref'] ) => array(
-						'lock'  => (string) ( $own[0] ?? $found[0] )['lock'],
-						'facts' => (array) ( $own[0]['facts'] ?? array() ),
-					),
-				);
+		$why   = is_array( $run ) ? AB_MCP_Transfer_Held::why( $run ) : null;
+		$piece = null === $why ? null : AB_MCP_Transfer_Held::piece( $run );
+		return null === $piece ? array() : array( self::key( (string) $piece['kind'], (string) $piece['staging_ref'] ) => $why );
+	}
+
+	/**
+	 * What the newest click of the person left behind for a rule of the piece
+	 * itself (refused), by key, only while the copy still holds what the
+	 * click bound of it (goal): its version, and that of what goes with it.
+	 * A click that only asks yet has tried nothing: the one before counts.
+	 * Reads only.
+	 *
+	 * @param array $in The entrance of the person, with its report.
+	 * @return array<string,array{lock:string,facts:array}>
+	 */
+	public static function left( array $in ) {
+		foreach ( self::entries() as $e ) {
+			if ( (int) get_current_user_id() !== (int) $e['user'] || in_array( $e['phase'], array( 'check', 'confirm' ), true ) ) {
+				continue;
 			}
+			$parts = array() === (array) $e['refused'] ? array() : (array) self::parts( $in );
+			return array_filter(
+				(array) $e['refused'],
+				static fn( $key ): bool => isset( $parts[ $key ], $e['goal'][ $key ] ) && '' === self::since(
+					(array) $e['goal'][ $key ],
+					array(
+						'staging' => $parts[ $key ]['staging'],
+						'with'    => $parts[ $key ]['with'],
+					)
+				),
+				ARRAY_FILTER_USE_KEY
+			);
 		}
 		return array();
 	}

@@ -1859,6 +1859,47 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * «klick-rest-geht-live», the reason after a new fetching. Prüft, with a
+	 * new page whose address an image of the live site has: after the click,
+	 * whose own fetching made a new report, its row says which address is not
+	 * free, without a button; so it does after a fetching of the person and
+	 * while the question of the next click stands; once the copy changed the
+	 * page, the row has its button again. The next click tries it again
+	 * though the copy is the same: with the address free it goes live.
+	 * Sonst: after the next fetching the row offers «Take over», which is
+	 * refused again; or the reason stands over a page that is another.
+	 */
+	public function testWhatTheClickLeftSaysWhyUntilTheCopyChangesIt(): void {
+		$b = self::new_pages( 2 );
+		$image = self::upload_a( 'bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ), array( 'post_name' => 'neu1' ) );
+		$row   = static function (): string {
+			$view = AB_MCP_Transfer::view();
+			self::assertSame( 1, preg_match( '/data-entry="' . self::n_of( $view['entrance'], 'neu1' ) . '">(.*?)<\/li>/s', AB_MCP_Transfer_View::html( $view ), $row ) );
+			return self::text( $row[1] );
+		};
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertSame( array( 'neu2' ), self::published(), (string) wp_json_encode( self::click_now() ) );
+		$says = 'Neu1 Page · new "Neu1" is not on the live site yet. Its address "neu1" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
+		self::assertSame( $says, $row() );
+		self::fetch();
+		self::assertSame( $says, $row() );
+		$click = self::asked();
+		self::assertSame( $says, $row() );
+		self::put( 'cancel', (string) $click['print'] );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['neu1'], 'post_content' => 'Anders.' ) ) ) );
+		self::fetch();
+		self::assertStringEndsWith( ' Take over', $row() );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertSame( $says, $row() );
+		wp_delete_attachment( $image, true );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published(), (string) wp_json_encode( self::click_now() ) );
+	}
+
+	/**
 	 * «klick-rest-geht-live», Teil 3, e and B5. Prüft, with 20 conflicts and
 	 * 50 new pages whose runs find a lock before one more of each: both go
 	 * live, as no piece that cannot go takes a place among the

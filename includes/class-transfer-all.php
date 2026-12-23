@@ -951,7 +951,7 @@ final class AB_MCP_Transfer_All {
 			if ( 'closed' === $chain['goes'][ $k ]['is'] && null !== AB_MCP_Transfer_Held::of( $run ) ) {
 				$chain['goes'][ $k ]['is']   = 'waits';
 				$chain['goes'][ $k ]['code'] = 'ab_mcp_sync_locked';
-				$chain['goes'][ $k ]['said'] = AB_MCP_Transfer_Held::text();
+				$chain['goes'][ $k ]['said'] = AB_MCP_Transfer_Held::said( $run );
 			}
 			$chain                     = $arrive ? self::arrivals( $chain, $run ) : $chain;
 		}

@@ -1294,6 +1294,16 @@ final class TransferAllTest extends TestCase {
 
 	/* ------------------------------- one piece stays, the rest goes on */
 
+	/** The general sentence of a piece that stays behind. */
+	private const STAYS = 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.';
+
+	/** The row of the page $slug under «Takeover» now, its text with that of its buttons. */
+	private static function row_now( string $slug ): string {
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( 1, preg_match( '/data-entry="' . self::n_of( $view['entrance'], $slug ) . '">(.*?)<\/li>/s', AB_MCP_Transfer_View::html( $view ), $row ) );
+		return self::text( $row[1] );
+	}
+
 	/**
 	 * A fetched report with two new pages on staging, the first of the chain
 	 * with a page template the live site does not have (a rule the check
@@ -1344,10 +1354,59 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( 2, self::runs() );
 		self::assertNull( get_page_by_path( $locked, OBJECT, 'page' ) );
 		self::assertInstanceOf( \WP_Post::class, get_page_by_path( $plain, OBJECT, 'page' ) );
+		self::assertSame( ucfirst( $locked ) . ' Page · new ' . self::STAYS, self::row_now( $locked ) );
+		self::assertStringContainsString( '1 was not taken over: ' . self::STAYS, self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 		$back = self::back_now();
 		self::assertSame( array( 'whole' => 1, 'trash' => 1 ), array_filter( self::counts( $back ) ), (string) wp_json_encode( $back ) );
 		self::assertIsString( AB_MCP_Transfer_All::back( (string) $all['print'], (string) $back['print'], true ) );
 		self::assertNull( get_page_by_path( $plain, OBJECT, 'page' ) );
+	}
+
+	/**
+	 * «klick-rest-geht-live», sentence 5. Prüft, with a new page and one on
+	 * both sites that gets a new address on staging, each address held on the
+	 * live site by an image: both stay, the note of the chain and the row of
+	 * each say which address is not free and what to do, the new one that it
+	 * is not on the live site yet; the message after the button of a row says
+	 * the same. After a new address on staging and a fetching it goes. And a
+	 * page changed on both sites whose author the live site does not have
+	 * says the general sentence before any click, and has no button.
+	 * Sonst: the row says to fetch again, which brings the same refusal.
+	 */
+	public function testAPageWhoseAddressIsNotFreeSaysWhichAndWhatToDo(): void {
+		$b = self::fetched_twice( array( 'alt' ), array( 'beide' ) )[1];
+		foreach ( array( 'belegt', 'besetzt' ) as $slug ) {
+			self::upload_a( 'bild-' . $slug . '.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ), array( 'post_name' => $slug ) );
+		}
+		$new = self::on_b( self::args( 'page', 'belegt', 'Neu.' ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['alt'], 'post_name' => 'besetzt' ) ), array( 'op' => 'raw_post', 'post' => (int) $b['beide'], 'set' => array( 'post_author' => 987654 ) ) ) );
+		self::fetch();
+		self::assertStringEndsWith( ' Page ' . self::STAYS, ' ' . self::row_now( 'beide' ) );
+		self::assertSame( 1, self::all_now()['waits']['locked'] );
+		self::assertSame( 'Taken over: 0 of 2.', self::to_the_end( self::all_now() ), (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		$way  = ' is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
+		$says = array(
+			'besetzt' => '"Alt" was not changed on the live site. Its address "besetzt"' . $way,
+			'belegt'  => '"Belegt" is not on the live site yet. Its address "belegt"' . $way,
+		);
+		self::assertSame( array( 'Alt Page · changed ' . $says['besetzt'], 'Belegt Page · new ' . $says['belegt'] ), array( self::row_now( 'besetzt' ), self::row_now( 'belegt' ) ) );
+		$note = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertStringContainsString( '2 were not taken over: ', $note );
+		self::assertSame( array( 2, 2, 1 ), array( substr_count( $note, $says['besetzt'] ), substr_count( $note, $says['belegt'] ), substr_count( $note, self::STAYS ) ), 'The general one only in the row of the page changed on both.' );
+
+		self::fetch();
+		$report = AB_MCP_Transfer::view()['entrance']['report']['report_id'];
+		$n      = self::n_of( AB_MCP_Transfer::view()['entrance'], 'belegt' );
+		$run_id = 0;
+		self::assertIsString( AB_MCP_Transfer::take_over( $report, $n, self::form( $report, $n ), true, $run_id ) );
+		$view            = AB_MCP_Transfer::view( array( 'run' => $run_id ) );
+		$view['outcome'] = array( 'ok' => true, 'text' => 'Closed.' );
+		self::assertSame( 3, substr_count( self::text( AB_MCP_Transfer_View::html( $view ) ), $says['belegt'] ), 'The message, the note of the chain before and the row.' );
+
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $new, 'post_name' => 'frei' ) ) ) );
+		self::fetch();
+		self::assertSame( 'Taken over: 1 of 2.', self::to_the_end( self::all_now() ) );
+		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'frei', OBJECT, 'page' ) );
 	}
 
 	/** $do( the number of the run, 0 for none ) once: as the chain keeps the run of its first piece, before that run goes on; where not $begun as it keeps that the piece begins. */
@@ -1545,6 +1604,8 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( array( $before, 'Mit Titelbild.', 'Schlicht neu.' ), array_map( static fn( int $id ): string => get_post( $id )->post_content, array_values( $here ) ) );
 		self::assertSame( 'fest.jpg', basename( (string) get_attached_file( $image ) ) );
 		self::assertSame( 3, self::runs() );
+		self::assertSame( 'Im-text Page ' . ( $conflict ? '' : '· changed ' ) . self::STAYS, self::row_now( 'im-text' ) );
+		self::assertSame( array( $all['waits']['single'], 1 ), array( $in['all']['waits']['single'], $in['all']['waits']['locked'] ), 'Not among those with a button of their own.' );
 
 		// The other file gone: after a fetching the image goes first, then the
 		// conflict; the page changed only on staging with the next fetching, as

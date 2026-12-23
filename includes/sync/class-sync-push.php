@@ -2448,7 +2448,8 @@ final class AB_MCP_Sync_Push {
 			}
 			$prepared = $w::target_of( $line, $item, $ctx );
 			if ( is_wp_error( $prepared ) ) {
-				return $prepared;
+				// With the entry it refuses, so that its reason is said of no other.
+				return new WP_Error( $prepared->get_error_code(), $prepared->get_error_message(), array( 'n' => (int) ( $item['n'] ?? 0 ) ) + (array) $prepared->get_error_data() );
 			}
 			$current = $w::current( AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) );
 			if ( is_wp_error( $current ) ) {

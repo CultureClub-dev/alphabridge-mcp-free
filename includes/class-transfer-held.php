@@ -4,7 +4,8 @@
  * only leaves its piece behind, and what stops the whole: the one place that
  * decides it. Only a rule of the piece itself leaves it: a fixed list, never
  * a sentence. What did not read, a missing right, missing means, a package,
- * a run closed by hand or one that wrote stops as before.
+ * a run closed by hand or one that wrote stops as before. And why it stays,
+ * for its person (text()): the one place that chooses the sentence.
  *
  * @package AlphaBridge_MCP
  */
@@ -155,11 +156,125 @@ final class AB_MCP_Transfer_Held {
 	}
 
 	/**
-	 * The sentence of a piece that stays behind, for its person.
+	 * Why an entry of a closed run stays behind (reason()); null where the run
+	 * says no such reason (of()). Reads only.
 	 *
+	 * @param array $run The run.
+	 * @param int   $n   The entry; 0 for the piece of the run.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function why( array $run, $n = 0 ) {
+		$found = self::of( $run );
+		return null === $found ? null : self::reason( $run, $found, $n );
+	}
+
+	/**
+	 * The reason of an entry of a run in its findings: the key of the lock,
+	 * its own before that of what goes with it, and the facts the sentence
+	 * names, only where its own finding is the only one: with another beside
+	 * it, what the sentence asks for is not enough. Null for what only went
+	 * with the piece and has no finding of its own.
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $found Its findings (of()).
+	 * @param int     $n     The entry; 0 for the piece of the run.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	private static function reason( array $run, array $found, $n = 0 ) {
+		$piece = self::piece( $run );
+		$seqs  = array_column( (array) $run['plan']['objects'], 'seq', 'n' );
+		$seq   = (int) ( $seqs[ $n > 0 ? (int) $n : (int) ( $piece['n'] ?? 0 ) ] ?? 0 );
+		$own   = array_values( array_filter( $found, static fn( array $one ): bool => (int) ( $one['seq'] ?? 0 ) === $seq ) );
+		if ( array() === $own && $n > 0 && (int) ( $piece['n'] ?? 0 ) !== (int) $n ) {
+			return null;
+		}
+		return array(
+			'lock'  => (string) ( $own[0] ?? $found[0] )['lock'],
+			'facts' => 1 === count( $found ) ? (array) ( $own[0]['facts'] ?? array() ) : array(),
+		);
+	}
+
+	/**
+	 * The object of a run that is its piece (selection single_item); null
+	 * where its plan names none.
+	 *
+	 * @param array $run The run.
+	 * @return array|null
+	 */
+	public static function piece( array $run ) {
+		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
+			if ( is_array( $object ) && (int) ( $object['n'] ?? 0 ) === (int) ( $run['plan']['selection']['single_item'] ?? -1 ) ) {
+				return $object;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Why the plan refused the piece before a run, as why() gives it: a lock
+	 * of LOCKS, with its facts where the plan refused the entry itself
+	 * (AB_MCP_Sync_Push::effect()); null for any other refusal.
+	 *
+	 * @param WP_Error $refused The refusal.
+	 * @param int      $n       The entry.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function why_refused( WP_Error $refused, $n ) {
+		if ( 'ab_mcp_sync_locked' !== $refused->get_error_code() || ! self::refused( $refused ) ) {
+			return null;
+		}
+		$data = (array) $refused->get_error_data();
+		return array(
+			'lock'  => (string) $data['lock']['key'],
+			'facts' => (int) ( $data['n'] ?? 0 ) === (int) $n ? (array) ( $data['facts'] ?? array() ) : array(),
+		);
+	}
+
+	/**
+	 * The sentence of the piece of a closed run that stays behind (why()), by
+	 * its title on the staging site as the packages of the run hold it.
+	 * Reads only.
+	 *
+	 * @param array $run The run.
 	 * @return string
 	 */
-	public static function text() {
-		return __( 'This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand.', 'alphabridge-mcp' );
+	public static function said( array $run ) {
+		$why   = (array) self::why( $run );
+		$piece = self::piece( $run );
+		$lines = null === $piece || array() === (array) ( $why['facts'] ?? array() ) ? null : AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Engine::lines( $run ) );
+		$title = is_array( $lines ) ? ( $lines['lines'][ $piece['kind'] . "\0" . $piece['staging_ref'] ]['content']['row']['post_title'] ?? null ) : null;
+		return self::text( $why, null === $title ? '' : (string) AB_MCP_Sync_Post_Writer::bytes( $title ), 'create' === ( $piece['op'] ?? null ) );
+	}
+
+	/**
+	 * The sentence of a piece that stays behind, for its person: its address
+	 * is not free on this site; its field would name a page or an image that
+	 * is not here, only for a piece that is here already; else, also where
+	 * nothing says which, the general one.
+	 *
+	 * @param array  $why  why(); none for a piece an image of which stays.
+	 * @param string $name Its name; '' where it is not known.
+	 * @param bool   $new  Whether nothing of it is on this site.
+	 * @return string
+	 */
+	public static function text( array $why = array(), $name = '', $new = false ) {
+		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
+		$facts = (array) ( $why['facts'] ?? array() );
+		if ( 'post:slug_collision' === $lock && isset( $facts['slug'] ) ) {
+			return sprintf(
+				$new
+					/* translators: 1: the name of the page, post or image, 2: its address (slug). */
+					? __( '"%1$s" is not on the live site yet. Its address "%2$s" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' )
+					/* translators: 1: the name of the page, post or image, 2: its address (slug). */
+					: __( '"%1$s" was not changed on the live site. Its address "%2$s" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' ),
+				$name,
+				$facts['slug']
+			);
+		}
+		if ( 'post:field_unmapped' === $lock && 'post' === ( $facts['space'] ?? null ) && isset( $facts['field'] ) && ! $new ) {
+			/* translators: 1: the name of the page, post or image, 2: the name of the field. */
+			return sprintf( __( '"%1$s" was not changed on the live site. Its field "%2$s" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $facts['field'] );
+		}
+		return __( 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.', 'alphabridge-mcp' );
 	}
 }

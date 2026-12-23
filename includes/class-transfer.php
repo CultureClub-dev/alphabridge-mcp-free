@@ -915,6 +915,7 @@ final class AB_MCP_Transfer {
 		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves );
 		if ( null !== $out['unpaired'] ) {
 			$out['unpaired']['put'] += $images;
+			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
 		// What «Take over all» takes and what waits («alles übernehmen»):
 		// the same reading for the page and the click.
@@ -1137,6 +1138,69 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * The rows of the page a click leaves behind, each with its reason in
+	 * place of its button (refused.why, for AB_MCP_Transfer_Held::text()):
+	 * what its last takeover for this report found (taken()), else what the
+	 * newest click of the person found, while the copy holds what that click
+	 * bound (AB_MCP_Put_Live::left()); and a page that names an image that
+	 * stays, for one of these or as the report holds it back (stays): its
+	 * button would take it without the image. Where the file of that image
+	 * did not come along, the sentence for that (image). A row the report
+	 * holds back itself keeps its own. Only for the page: a click tries each
+	 * again. Reads only.
+	 *
+	 * @param array   $out   The entrance, with its rows and put.
+	 * @param array[] $taken The last closed takeover by entry (taken()).
+	 * @return array
+	 */
+	private static function left_rows( array $out, array $taken ) {
+		$put  = (array) $out['unpaired']['put'];
+		$left = AB_MCP_Put_Live::left( $out );
+		$bare = array_column( array_filter( $out['pieces'], static fn( array $one ): bool => isset( $one['refused']['file'] ) ), 'n' );
+		$own  = static fn( $key, $n ) => isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null );
+		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
+			$why   = $own( $key, $n );
+			$needs = array_filter( $offered && null === $why ? (array) ( $put['needs'][ $key ] ?? array() ) : array(), static fn( $i ): bool => 'closed_done' !== ( $taken[ $i ]['state'] ?? null ) );
+			foreach ( $needs as $image => $i ) {
+				$why = isset( $put['stays'][ $key ] ) || null !== $own( $image, $i ) ? array() : $why;
+			}
+			if ( null === $why && array() === array_intersect( $needs, $bare ) ) {
+				return null;
+			}
+			return array(
+				'code' => null === $why ? 'ab_mcp_sync_media_missing' : 'ab_mcp_sync_locked',
+				'text' => '',
+			) + ( null === $why ? array( 'image' => true ) : array( 'why' => $why ) );
+		};
+		foreach ( $out['pieces'] as $i => $piece ) {
+			$refused = 'goes' === $piece['verdict'] ? $said( $piece['kind'] . '|' . $piece['ref'], (int) $piece['n'], null !== $piece['form'] ) : null;
+			if ( null !== $refused ) {
+				$out['pieces'][ $i ] = array_replace(
+					$piece,
+					array(
+						'form'    => null,
+						'plan'    => null,
+						'refused' => $refused,
+					)
+				);
+			}
+		}
+		foreach ( $out['unpaired']['rows'] as $i => $row ) {
+			$decide  = (array) $row['decide'];
+			$way     = empty( $decide['gone'] ) && ( 'form' === ( $decide['way'] ?? null ) || is_array( $decide['refused'] ?? null ) ) ? $decide['way'] : '';
+			$refused = '' === $way ? null : $said( (string) ( $put['rows'][ (int) $row['n'] ]['key'] ?? '' ), (int) $row['n'], 'form' === $way );
+			if ( null !== $refused ) {
+				$out['unpaired']['rows'][ $i ]['decide'] = array(
+					'way'     => 'refused',
+					'refused' => $refused,
+					'effect'  => $decide['effect'] ?? array(),
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The key of an entry: its kind and its ref on staging, as goal of
 	 * unpaired() has them.
 	 *
@@ -1324,8 +1388,9 @@ final class AB_MCP_Transfer {
 	 * pair keeps its own button), and with, what the report names as going
 	 * with it (single.with), only for the first CHOSEN such rows, whose contents fetching
 	 * brings (later for the others); refused, the refusal of that plan, with
-	 * image where an image did not come along and way where the contents
-	 * are not here.
+	 * image where an image did not come along, way where the contents
+	 * are not here and why where a rule of the piece itself holds it
+	 * (AB_MCP_Transfer_Held::why_refused()).
 	 *
 	 * @param array      $found  AB_MCP_Sync_Report::find(), done.
 	 * @param array      $entry  The entry.
@@ -1388,6 +1453,7 @@ final class AB_MCP_Transfer {
 				'refused' => self::said( $plan ) + array(
 					'image' => 'ab_mcp_sync_push_piece' === $code && in_array( 'attachment', array_column( $locked, 'kind' ), true ),
 					'way'   => in_array( $code, array_merge( AB_MCP_Sync_Pickup::NO_CONTENTS, array( 'ab_mcp_sync_objects_changed' ) ), true ) ? true : null,
+					'why'   => AB_MCP_Transfer_Held::why_refused( $plan, $n ),
 				),
 				'gone'    => 'ab_mcp_sync_push_compared' === $code,
 			);
