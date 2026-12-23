@@ -6684,10 +6684,26 @@ final class PutLiveTest extends TestCase {
 		foreach ( $wp_widget_factory->widgets as $widget ) {
 			$widget->_register();
 		}
+		if ( in_array( 'ab-it-pack.php', (array) get_option( 'active_plugins' ), true ) ) {
+			( new \WP_Widget( 'pack', 'Pack' ) )->_register();
+		}
+	}
+
+	/** On A a plugin with a widget of its own (pack), switched on or off in a process of the site. */
+	private static function pack( bool $on ): void {
+		$file = \AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/plugins/ab-it-pack.php';
+		self::assertNotFalse( file_put_contents( $file, "<?php\n/* Plugin Name: AB IT Pack */\nadd_action( 'widgets_init', static function () {\n\tregister_widget( new WP_Widget( 'pack', 'Pack' ) );\n} );\n" ) );
+		\AB_MCP_IT_Process::calls( 'a', array( 'calls' => array( array( 'call' => $on ? 'activate_plugin' : 'deactivate_plugins', 'args' => array( 'ab-it-pack.php' ) ) ) ) );
+		self::assertSame( $on, str_contains( (string) \AB_MCP_IT_Sites::option_row( 'a', 'active_plugins' )['option_value'], 'ab-it-pack.php' ) );
+		wp_cache_flush();
 	}
 
 	/** This process as it was before loads(). */
 	private static function unloads(): void {
+		$pack = \AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/plugins/ab-it-pack.php';
+		if ( file_exists( $pack ) ) {
+			unlink( $pack );
+		}
 		self::$found  = array();
 		self::$locked = array();
 		if ( null !== self::$had ) {
@@ -6926,16 +6942,16 @@ final class PutLiveTest extends TestCase {
 		return \AB_MCP_Sync_Pairs::find_live( (string) \AB_MCP_Sync_Anchor::active()['source_id'], 'widget_area', $area );
 	}
 
-	/** The switch from Twenty Seventeen of the cases below: widgets in two areas, of which WordPress makes one, and two menus. */
-	private static function seventeen_to_twentyone( ?callable $during = null, bool $visit = true, ?callable $before = null ): array {
+	/** The switch from Twenty Seventeen of the cases below: widgets in two areas, of which WordPress makes one, and two menus; $third: those of the third area, which WordPress makes inactive. */
+	private static function seventeen_to_twentyone( ?callable $during = null, bool $visit = true, ?callable $before = null, array $third = array() ): array {
 		return self::asked_with_a_switch(
 			'twentyseventeen',
 			'twentytwentyone',
-			array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 2 ), 'sidebar-2' => array( 3 ), 'sidebar-3' => array() ),
+			array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 2 ), 'sidebar-2' => array( 3 ), 'sidebar-3' => $third ),
 			array( 'Haupt' => 'top', 'Zweit' => 'social' ),
 			array(
-				array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => self::texts( array( 12, 13, 19 ) ) ),
-				array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'text-12', 'text-13', 'text-19' ), 'array_version' => 3 ) ),
+				array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => self::texts( array_merge( array( 12, 13 ), array_map( static fn( int $n ): int => $n + 10, $third ), array( 19 ) ) ) ),
+				array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array_map( static fn( int $n ): string => 'text-' . ( $n + 10 ), $third ), 'sidebar-1' => array( 'text-12', 'text-13', 'text-19' ), 'array_version' => 3 ) ),
 				array( 'op' => 'theme_mod', 'name' => 'nav_menu_locations', 'value' => array( 'primary' => '$haupt', 'footer' => '$haupt' ) ),
 			),
 			$during,
@@ -7449,9 +7465,10 @@ final class PutLiveTest extends TestCase {
 	 * of A with the theme that runs there. The way back of its page switches
 	 * the theme back, as the step of Pro does; $after: what is done right then,
 	 * before any other request. With $dies a request ends after that switch, at
-	 * the hook of this name; $made: the runs of the contents wrote.
+	 * the hook of this name; $made: the runs of the contents wrote; $rest: what
+	 * the way back does after the switch, in the same request of the page.
 	 */
-	private static function undone_with_the_switch( ?callable $after = null, string $dies = '', bool $made = false ): array {
+	private static function undone_with_the_switch( ?callable $after = null, string $dies = '', bool $made = false, ?callable $rest = null ): array {
 		$click = self::click_now();
 		$print = (string) $click['print'];
 		if ( ! $made ) {
@@ -7459,9 +7476,12 @@ final class PutLiveTest extends TestCase {
 			$click['pro']['runs'] = array_filter( $click['pro']['runs'], static fn( string $part ): bool => 'code' === $part );
 			update_option( AB_MCP_Put_Live::OPTION, array( $click ) + get_option( AB_MCP_Put_Live::OPTION ), false );
 		}
-		$back  = static function () use ( $after ): void {
+		$back  = static function () use ( $after, $rest ): void {
 			if ( 'twentytwentyone' === \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] ) {
 				self::theme( 'a', 'twentyseventeen', null === $after ? array() : $after() );
+				if ( null !== $rest ) {
+					$rest();
+				}
 				wp_cache_flush();
 			}
 		};
@@ -7585,6 +7605,89 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( array( $first, array() ), array( $areas['sidebar-1'], $areas['sidebar-2'] ) );
 		}
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
+	}
+
+	/**
+	 * A widget someone adds on the live site after the click takes none of the
+	 * others away at its «Undo». Prüft, with a widget in each of the three
+	 * areas of Twenty Seventeen, of which WordPress makes the third one
+	 * inactive as it switches: each is back in its area, the new one stays,
+	 * and the card says so. With one taken away besides, only that one stays
+	 * away; the one WordPress made inactive is back in its area, and the line
+	 * counts the change.
+	 * Sonst: red at 276f0f61, the widget of the third area is gone from the
+	 * website, although WordPress alone puts it back.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAWidgetAddedAfterTheClickTakesNoOtherAwayAtItsUndo( bool $taken ): void {
+		$click = self::seventeen_to_twentyone( null, true, null, array( 4 ) );
+		self::put_live( (string) $click['print'] );
+		wp_cache_flush();
+		$off = get_option( 'sidebars_widgets' )['wp_inactive_widgets'];
+		self::assertSame( array( 'text-2', 'text-3' ), get_option( 'sidebars_widgets' )['sidebar-1'] );
+		self::assertContains( 'text-4', $off );
+		update_option( 'widget_text', self::texts( array( 2, 3, 4, 5 ) ) );
+		self::left_so( $taken ? array( 'sidebar-1' => array( 'text-2', 'text-5' ), 'wp_inactive_widgets' => array_merge( $off, array( 'text-3' ) ) ) : array( 'sidebar-1' => array( 'text-2', 'text-3', 'text-5' ) ) );
+		$click = self::undone_with_the_switch();
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		wp_cache_flush();
+		$areas = get_option( 'sidebars_widgets' );
+		self::assertSame(
+			array( array( 'text-2', 'text-5' ), $taken ? array() : array( 'text-3' ), array( 'text-4' ), $taken ? array( 'text-3' ) : array() ),
+			array( $areas['sidebar-1'], $areas['sidebar-2'], $areas['sidebar-3'], array_values( array_intersect( $areas['wp_inactive_widgets'], array( 'text-2', 'text-3', 'text-4', 'text-5' ) ) ) )
+		);
+		self::assertStringContainsString( $taken ? 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.' : 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * «Undo» puts the widgets back also where the same click switched off a
+	 * plugin whose widgets are in an area. Prüft, with one widget of it beside
+	 * another and one alone in an area; the way back switches the theme back
+	 * and then the plugin on again, with a request between the two that moves
+	 * the widgets, and without: theme, widgets of each area and menu positions
+	 * are as before the click, and the card does not say that someone edited
+	 * the live site.
+	 * Sonst: red at 276f0f61, the widgets stay in one area, those of the
+	 * plugin are gone, and the card blames the live site.
+	 */
+	#[TestWith( array( true ) )]
+	#[TestWith( array( false ) )]
+	public function testUndoPutsTheWidgetsBackWhereTheClickSwitchedAPluginOff( bool $visit ): void {
+		$click  = self::seventeen_to_twentyone(
+			null,
+			true,
+			static function (): void {
+				self::pack( true );
+				update_option( 'widget_pack', array( 2 => array(), 3 => array(), '_multiwidget' => 1 ) );
+				self::left_so( array( 'sidebar-1' => array( 'text-2', 'pack-2' ), 'sidebar-3' => array( 'pack-3' ) ) );
+			}
+		);
+		$before = self::moved_rows();
+		$code   = PutLiveTestEntrance::$parts['code'];
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $code ) {
+			self::pack( false );
+			return $code( $click, $keep );
+		};
+		self::put_live( (string) $click['print'] );
+		wp_cache_flush();
+		self::assertSame( array( 'text-2', 'text-3' ), get_option( 'sidebars_widgets' )['sidebar-1'] );
+		$click = self::undone_with_the_switch(
+			null,
+			'',
+			false,
+			static function () use ( $visit ): void {
+				if ( $visit ) {
+					self::visited();
+				}
+				self::pack( true );
+			}
+		);
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		self::assertSame( $before, self::moved_rows() );
+		$card = self::card();
+		self::assertStringNotContainsString( 'edited on the live site', $card );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $card );
 	}
 
 	/**

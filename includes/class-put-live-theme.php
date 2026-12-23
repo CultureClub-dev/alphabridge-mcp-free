@@ -39,9 +39,13 @@
  * each step of the Undo the click keeps what that switch can move (leaving()),
  * and once WordPress moved it, the widgets of each area and the menu positions
  * go back to what they were right before the click switched (returned()), each
- * only where nothing but the click and the two switches changed them. Else
- * they stay as they are, and the line of the Undo counts them. What the
- * database does not take counts as not undone; it is not tried again.
+ * only where nothing but the click and the two switches changed them. A widget
+ * someone added since is no change of the others: it stays in its area. Else
+ * they stay as WordPress moves them, which puts back what it made inactive
+ * and nobody moved since, and the line of the Undo counts them. The inactive
+ * widgets do not count: a plugin the click or its Undo turns on or off changes
+ * them too. What the database does not take counts as not undone; it is not
+ * tried again.
  *
  * Not seen: a change made while the request runs in which WordPress moves
  * widgets and menus, which WordPress itself overwrites, as with a switch in
@@ -358,11 +362,13 @@ final class AB_MCP_Put_Live_Theme {
 	 * Before a step of the Undo, while the theme of the copy runs: what the
 	 * switch back can move on this site now (back), and whether the widgets of
 	 * each area (areas) and the menu positions (menus; also those the settings
-	 * of the old theme hold) are as the click left them (whole). The last one
-	 * before the switch back counts. A click kept without the old theme (from)
-	 * has nothing to put back. Where someone changed the widgets since, the
-	 * settings of the old theme forget where they were before the click:
-	 * WordPress would put one that was taken away back there.
+	 * of the old theme hold) are as the click left them (whole), but for a
+	 * widget someone added. The last one before the switch back counts. A click
+	 * kept without the old theme (from) has nothing to put back. Where someone
+	 * changed the widgets since, the settings of the old theme forget those
+	 * that are not where the click left them: WordPress would put one that was
+	 * taken away back to where it was before the click. It puts back the
+	 * others, as with a switch in wp-admin.
 	 *
 	 * @param array $e The entry of the click.
 	 * @return array The entry.
@@ -375,14 +381,24 @@ final class AB_MCP_Put_Live_Theme {
 		$now  = self::movable( $was['from'] );
 		$made = $was['made'] ?? self::computed( $was );
 		if ( null !== $now ) {
+			$left         = self::left( $now['areas'], $made['areas'], array_keys( $e['pro']['runs'] ) );
 			$now['whole'] = array(
-				'areas' => self::as_left( $now['areas'], $made['areas'], array_keys( $e['pro']['runs'] ) ),
+				'areas' => self::same( self::seen( $left ), self::seen( $now['areas'], array_merge( self::ids( $was['areas'] ), self::ids( $left ) ) ) ),
 				'menus' => self::same( $now['old'], $made['positions'] ) && self::same( $now['new'], $was['old'] ),
 			);
-			if ( ! $now['whole']['areas'] && false !== $now['mod'] ) {
-				$name = 'theme_mods_' . $was['from'];
-				AB_MCP_Theme_Switch_State::put( $name, array_diff_key( (array) AB_MCP_Theme_Switch_State::stored_option( $name ), array( 'sidebars_widgets' => true ) ) );
-				$now['mod'] = false;
+			$known = $now['mod']['data'] ?? null;
+			if ( ! $now['whole']['areas'] && is_array( $known ) ) {
+				$there = array();
+				foreach ( $left as $area => $list ) {
+					$there[ $area ] = array_intersect( $list, $now['areas'][ $area ] ?? array() );
+				}
+				$away = array_diff( self::ids( $left ), self::ids( $there ) );
+				$keep = array_map( static fn( $list ) => is_array( $list ) ? array_values( array_diff( $list, $away ) ) : $list, $known );
+				if ( $keep !== $known ) {
+					$name               = 'theme_mods_' . $was['from'];
+					$now['mod']['data'] = $keep;
+					AB_MCP_Theme_Switch_State::put( $name, array_replace( (array) AB_MCP_Theme_Switch_State::stored_option( $name ), array( 'sidebars_widgets' => $now['mod'] ) ) );
+				}
 			}
 		}
 		$e['pro']['moved'] = array(
@@ -411,8 +427,15 @@ final class AB_MCP_Put_Live_Theme {
 	 * or back already (a request that ended before the rest), and no widget of
 	 * before was deleted since; else it stays and counts (left). What is not
 	 * there once written counts as not undone (failed). A widget the click made
-	 * stays in its area. The settings of the theme of the copy forget what the
-	 * switch back put there, so the next click starts as this one did.
+	 * or someone added since stays in its area. The settings of the theme of
+	 * the copy forget what the switch back put there, so the next click starts
+	 * as this one did.
+	 *
+	 * The way back switches the theme first and then the plugins, so WordPress
+	 * may have moved the widgets with other plugins on than this request has.
+	 * So of the areas only the widgets count that were there before the switch
+	 * back and whose plugin is on now; those of the others go back with the
+	 * rest.
 	 *
 	 * @param array $e The entry of the click.
 	 * @return array The entry.
@@ -434,17 +457,19 @@ final class AB_MCP_Put_Live_Theme {
 		$areas  = $placed();
 		$known  = self::ids( $was['made']['areas'] );
 		$goal   = $was['areas'];
+		$count  = array_intersect( self::ids( $back['areas'] ), array_map( 'strval', array_keys( $GLOBALS['wp_registered_widgets'] ) ) );
 		foreach ( $areas as $area => $list ) {
 			$more = array_diff( $list, self::ids( $was['areas'] ), $known );
 			if ( array() !== $more ) {
 				$goal[ $area ] = array_merge( $goal[ $area ] ?? array(), $more );
 			}
 		}
-		if ( $back['whole']['areas'] && ! self::deleted( $was ) && ( self::same( $areas, $made['areas'] ) || self::same( $areas, $goal ) ) ) {
+		$is_back = self::same( self::seen( $areas ), self::seen( $goal ) );
+		if ( $back['whole']['areas'] && ! self::deleted( $was ) && ( $is_back || self::same( self::seen( $areas, $count ), self::seen( $made['areas'], $count ) ) ) ) {
 			wp_set_sidebars_widgets( $goal );
 			$new['sidebars_widgets'] = $was['mod'];
 			$failed                 += self::same( $placed(), $goal ) ? 0 : 1;
-		} elseif ( ! self::same( $areas, $goal ) ) {
+		} elseif ( ! $is_back ) {
 			++$left;
 		}
 		$now = self::positions( $was['from'] );
@@ -486,24 +511,38 @@ final class AB_MCP_Put_Live_Theme {
 	}
 
 	/**
-	 * Whether the widgets of each area are as the click left them: as the
-	 * switch put them, or as a run of the click wrote the area, by its pair
-	 * (one with a widget the run made is not put back by the way back).
+	 * The widgets of each area as the click left them: as the switch put them,
+	 * or, where another list is there now, as a run of the click wrote the
+	 * area, by its pair (one with a widget the run made is not put back by the
+	 * way back).
 	 *
 	 * @param array $areas The widgets of each area now.
 	 * @param array $made  Those the switch made.
 	 * @param int[] $runs  The runs of the click.
-	 * @return bool
+	 * @return array<string,string[]>
 	 */
-	private static function as_left( array $areas, array $made, array $runs ) {
+	private static function left( array $areas, array $made, array $runs ) {
 		foreach ( $areas + $made as $area => $unused ) {
 			$list = $areas[ $area ] ?? array();
 			$pair = ( $made[ $area ] ?? array() ) === $list ? null : AB_MCP_Sync_Pairs::find_live( self::source_id(), 'widget_area', (string) $area );
-			if ( ( $made[ $area ] ?? array() ) !== $list && ( ! is_array( $pair ) || ! in_array( $pair['last_run'], $runs, true ) || ( $pair['base_extra']['instances']['live'] ?? null ) !== $list ) ) {
-				return false;
+			$live = is_array( $pair ) && in_array( $pair['last_run'], $runs, true ) ? ( $pair['base_extra']['instances']['live'] ?? null ) : null;
+			if ( is_array( $live ) ) {
+				$made[ $area ] = array_map( 'strval', $live );
 			}
 		}
-		return true;
+		return $made;
+	}
+
+	/**
+	 * The areas without the inactive widgets.
+	 *
+	 * @param array         $areas Areas and their widgets.
+	 * @param string[]|null $ids   Only these widgets; null for all.
+	 * @return array<string,string[]>
+	 */
+	private static function seen( array $areas, $ids = null ) {
+		unset( $areas[ self::INACTIVE ] );
+		return null === $ids ? $areas : array_map( static fn( array $list ): array => array_values( array_intersect( $list, $ids ) ), $areas );
 	}
 
 	/**

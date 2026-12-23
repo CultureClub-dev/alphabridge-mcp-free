@@ -1146,6 +1146,21 @@ Ablehnung entsteht, nennt sie den Weg.
   Bereichs zurück auf die, die das Paar als Grundlage hält, gilt der Bereich
   als unberührt, und die Reihenfolge der Kopie gewinnt. Kein Widget geht
   verloren (`AB_MCP_Put_Live_Theme::settle()`).
+- Bricht die Anfrage mitten im Schritt des Theme-Wechsels ab, nachdem die
+  Theme-Wahl geschrieben und bevor der Schritt beendet ist, gilt er nicht als
+  erledigt, und der Klick rechnet nicht nach. Die Bereiche und Menüs bleiben,
+  wie WordPress sie verschob, und die Karte sagt von ihnen, sie seien nach der
+  Bestätigung auf der Live-Site geändert worden, obwohl das niemand tat.
+  «Undo» geht.
+- «Undo» eines Klicks mit Theme-Wechsel: Die Verteilung der Widgets ist eine
+  Zeile und geht als Ganzes zurück. Ein Widget, das jemand nach dem Klick
+  hinzufügte, hindert das nicht; es bleibt in seinem Bereich, dort zuletzt.
+  Nahm jemand eines weg, verschob es oder holte eines aus den inaktiven, bleibt
+  die Verteilung, wie WordPress sie beim Rückwechsel ordnet: Was der Wechsel
+  stilllegte und niemand anfasste, holt WordPress zurück; was er in einen
+  Bereich zusammenlegte, bleibt dort. Dasselbe gilt, wenn jemand ein Widget
+  löschte, das vor dem Klick da war, auch ein inaktives
+  (`AB_MCP_Put_Live_Theme::leaving()`, `returned()`).
 
 ## Aufbewahrung (Entscheid 20)
 
