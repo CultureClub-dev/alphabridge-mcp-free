@@ -1262,9 +1262,11 @@ Ablehnung entsteht, nennt sie den Weg.
   ist und nur dieser Teil der Prüfung nichts sagen konnte. `wrong` sind
   Schreibschritt, Plan, Abdruck, Entferntes, Code-Einheit, `fatal`, jede
   Antwort ab 500 (auch eines Einzelziels der PHP-Probe), 404 und 410 der
-  veröffentlichten Seite und ein neuer Fatal Error im Fehlerlog. Ein 503 ist
-  nur `wrong`, wenn die Startseite einem Besucher vor dem ersten Schreiben
-  nicht schon 503 gab (`visitor_status` im Prüfschritt, höchstens 5 s). Der
+  veröffentlichten Seite und ein neuer Fatal Error im Fehlerlog. Ein 503 der
+  Startseite und der veröffentlichten Seite ist nur `wrong`, wenn die
+  Startseite einem Besucher vor dem ersten Schreiben nicht schon 503 gab
+  (`visitor_status` im Prüfschritt, höchstens 5 s); an den übrigen Zielen der
+  PHP-Probe (Verbindung, `admin-post.php`, Dashboard) ist er immer `wrong`. Der
   Lauf schliesst in beiden Fällen `closed_findings`; ob ihn der Klick «Diesen
   Stand live stellen» und die Zeile unter «Übernahme» als erledigt zählen,
   entscheidet allein `AB_MCP_Transfer_Held::done()`.

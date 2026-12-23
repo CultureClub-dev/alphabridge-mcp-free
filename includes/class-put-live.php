@@ -1729,9 +1729,11 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * Whether the click of a run stopped before for a fatal error in the log,
-	 * after another run, and the person let it go on: the same cause does not
-	 * stop it again (AB_MCP_Transfer_Held::done()). Reads only.
+	 * Whether the click of a run stopped for a fatal error in the log, and the
+	 * person let it go on: the same cause does not stop it again after a later
+	 * run, and the run it stopped after counts as well, also where the click
+	 * stops once more after a later one (AB_MCP_Transfer_Held::done()). Reads
+	 * only.
 	 *
 	 * @param int $run_id The run.
 	 * @return bool
@@ -1739,7 +1741,9 @@ final class AB_MCP_Put_Live {
 	public static function told( $run_id ) {
 		$put = AB_MCP_Transfer_All::put_of( (int) $run_id );
 		foreach ( self::entries() as $e ) {
-			if ( (int) $e['fatal'] > 0 && (int) $e['fatal'] !== (int) $run_id && ( (string) $e['id'] === $put || isset( $e['pro']['runs'][ (int) $run_id ] ) ) ) {
+			$seen = $e['seen'] + (array) ( $e['pro']['seen'] ?? array() ) + array( 0 => true );
+			$on   = (int) $e['fatal'] !== (int) $run_id || empty( $e['stop'] ) || max( array_keys( $seen ) ) > (int) $run_id;
+			if ( (int) $e['fatal'] > 0 && $on && ( (string) $e['id'] === $put || isset( $e['pro']['runs'][ (int) $run_id ] ) ) ) {
 				return true;
 			}
 		}

@@ -102,8 +102,8 @@ final class AB_MCP_Transfer_Held {
 	 * Whether a closed run took its piece over, the one place that reads it:
 	 * closed as done; or written whole, where its check afterwards only could
 	 * not tell something (came_to()); or found a new fatal error in the log
-	 * beside that, where its click stopped for one already and the person let
-	 * it go on (AB_MCP_Put_Live::told()). Reads only.
+	 * beside that, where its click stopped for one, after this run or one
+	 * before, and the person let it go on (AB_MCP_Put_Live::told()). Reads only.
 	 *
 	 * @param array        $run   The run (AB_MCP_Sync_Run::get()).
 	 * @param array[]|null $steps Its steps; null to read them.

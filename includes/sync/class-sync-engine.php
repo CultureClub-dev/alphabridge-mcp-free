@@ -3685,7 +3685,8 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The class of a PHP probe that did not pass whole (run_verify()):
 	 * unchecked only for a result that says no more than that, and only where
-	 * no target of it answered with an error (answer_class()).
+	 * no target of it answered with an error (answer_class()). What a visitor
+	 * got before is of the front page: it excuses a 503 of that target alone.
 	 *
 	 * @param string     $result  The result of the probe.
 	 * @param array[]    $targets Its rows (AB_MCP_Php_Probe::run()).
@@ -3694,7 +3695,7 @@ final class AB_MCP_Sync_Engine {
 	 */
 	public static function probe_class( $result, array $targets, $before ) {
 		foreach ( $targets as $row ) {
-			if ( isset( $row['http_status'] ) && 'wrong' === self::answer_class( $row['http_status'], $before, false ) ) {
+			if ( isset( $row['http_status'] ) && 'wrong' === self::answer_class( $row['http_status'], 'home' === ( $row['target'] ?? null ) ? $before : null, false ) ) {
 				return 'wrong';
 			}
 		}

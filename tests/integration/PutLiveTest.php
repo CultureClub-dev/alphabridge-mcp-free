@@ -1938,9 +1938,11 @@ final class PutLiveTest extends TestCase {
 	public static function checks(): array {
 		$sample = static fn( string $url ): bool => ! str_contains( $url, 'wp_scrape_key' ) && untrailingslashit( $url ) !== untrailingslashit( home_url() );
 		$live   = static fn(): bool => array() !== self::published();
+		$pages  = static fn( string $url ): bool => ! str_contains( $url, '/wp-admin/' ) && ! str_contains( $url, 'rest_route' ) && ! str_contains( $url, '/wp-json/' );
 		$log    = WP_CONTENT_DIR . '/debug.log';
 		return array(
-			'503 for visitors before'         => array( static fn() => self::answered( 503 ), false ),
+			'503 for visitors before'         => array( static fn( string $url ) => $pages( $url ) ? self::answered( 503 ) : null, false ),
+			'503 of the dashboard after it'   => array( static fn( string $url ) => $pages( $url ) || ( $live() && str_contains( $url, '/wp-admin/index.php' ) ) ? self::answered( 503 ) : null, true ),
 			'503 only after the first write'  => array( static fn() => $live() ? self::answered( 503 ) : null, true ),
 			'500 where it was 503 before'     => array( static fn() => self::answered( $live() ? 500 : 503 ), true ),
 			'404 of the page'                 => array( static fn( string $url ) => $sample( $url ) ? self::answered( 404 ) : null, true ),
@@ -1971,8 +1973,8 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * Prüft, with two new pages: what only could not be checked lets the
 	 * click go on to its end, and it says so once; an answer from 500 on, a
-	 * 503 the site did not give before, and the page itself not found stop
-	 * it after the first. The row of each piece says what the click counts.
+	 * 503 visitors did not get before or of the dashboard, and the page itself
+	 * not found stop it after the first. The row of each piece says what the click counts.
 	 * Sonst: a damaged live site gets the next pages as well, or a maintenance
 	 * mode stops the click at every one.
 	 */
@@ -2027,8 +2029,10 @@ final class PutLiveTest extends TestCase {
 	 * error in the log after the first stops the click with that cause; it
 	 * goes on with the next click and stops for that no more, also where the
 	 * third brings another, which the card says at the end; every page
-	 * counts, and nothing of what the line says stands in the runs or the click.
-	 * Sonst: a crash passes without a word, or each one stops the click again.
+	 * counts, the row of the first says so once the click went on, and nothing
+	 * of what the line says stands in the runs or the click.
+	 * Sonst: a crash passes without a word, or each one stops the click again,
+	 * or a page that is live stays «stopped before its end».
 	 */
 	#[TestWith( array( false, false ) )]
 	#[TestWith( array( true, false ) )]
@@ -2055,8 +2059,8 @@ final class PutLiveTest extends TestCase {
 				self::assertMatchesRegularExpression( '/Stopped after 1 of [34] changes\. ' . preg_quote( self::FATAL, '/' ) . ' To go on, click Put this state live\. To take back what went live, click Undo\./', $card );
 				self::assertSame( array( 'closed' ), self::rows_say( (string) $click['id'] ) );
 
-				$at     = $more ? array( 3 ) : array();
-				$said   = array( self::put() );
+				$at   = $more ? array( 3 ) : array();
+				$said = array( self::put() );
 				$said   = array_merge( $said, self::put_live( (string) $click['print'], null, false ) );
 				$click  = self::click_now();
 				$states = array_map( static fn( int $run ): string => AB_MCP_Sync_Run::get( $run )['state'], self::click_runs( (string) $click['id'] ) );
@@ -2064,10 +2068,42 @@ final class PutLiveTest extends TestCase {
 				self::assertSame( array( 'done', false, '', 3 ), array( $click['phase'], $click['stop'], $click['held'], $click['done'] ) );
 				self::assertSame( 'Live. Your visitors see it now.' . ( $more ? "\n" . self::FATALS : '' ), end( $said ) );
 				self::assertSame( $more ? 'closed_findings' : 'closed_done', $states[0] );
-				self::assertSame( 'done', self::rows_say( (string) $click['id'] )[2] );
+				self::assertSame( array( 'done', 'done', 'done' ), self::rows_say( (string) $click['id'] ) );
 				self::assertStringContainsString( '(3 changes)', self::card() );
 				$kept = wp_json_encode( array( $click, self::chains(), array_map( array( AB_MCP_Sync_Run::class, 'steps' ), self::click_runs( (string) $click['id'] ) ) ) );
 				self::assertStringNotContainsString( 'geheim', (string) $kept );
+			}
+		);
+	}
+
+	/**
+	 * Prüft: a page after which the click stopped for a new fatal error counts
+	 * as taken over once the click goes on, on the card and in its row: with
+	 * no page after it, and with one at whose damage the click stops again.
+	 * Sonst: the row of a page that is live says «stopped before its end».
+	 */
+	#[TestWith( array( 1 ) )]
+	#[TestWith( array( 3 ) )]
+	public function testAPageTheClickWentOnFromCountsAsTakenOver( int $pages ): void {
+		self::new_pages( $pages );
+		$logged = false;
+		self::answering(
+			static function () use ( &$logged ) {
+				if ( ! $logged && 1 === count( self::published() ) ) {
+					$logged = true;
+					self::logs( 'PHP Fatal error:  Uncaught Error: geheim in /srv/plugin.php:3' );
+				}
+				return 2 === count( self::published() ) ? self::answered( 500 ) : null;
+			},
+			static function () use ( $pages ): void {
+				self::put_live( (string) self::asked()['print'] );
+				$click = self::click_now();
+				self::assertSame( array( true, self::FATAL, array( 'closed' ) ), array( $click['stop'], $click['held'], self::rows_say( (string) $click['id'] ) ) );
+				self::put();
+				self::put_live( (string) $click['print'], null, false );
+				$click = self::click_now();
+				self::assertSame( 1 === $pages ? array( false, 'done', 1 ) : array( true, 'take', 0 ), array( $click['stop'], $click['phase'], $click['done'] ), (string) wp_json_encode( $click ) );
+				self::assertSame( 1 === $pages ? array( 'done' ) : array( 'done', 'closed' ), self::rows_say( (string) $click['id'] ) );
 			}
 		);
 	}
