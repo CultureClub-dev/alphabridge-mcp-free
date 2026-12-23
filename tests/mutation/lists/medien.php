@@ -593,12 +593,12 @@ return array(
 	),
 	array(
 		'id'      => 'medien/writer-own-meta-new',
-		'clause'  => 'target_of(): the own keys of a new attachment by their rule',
+		'clause'  => 'target_of(): the own keys of a new attachment by their rule, not by one of a plugin',
 		'file'    => $aw,
 		'search'  => "\t\t\tif ( \$create && ! in_array( \$key, self::OWN_META, true ) && ",
 		'replace' => "\t\t\tif ( \$create && ",
-		'run'     => $it( 'SyncMediaTest', 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles' ),
-		'expect'  => '/testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles/',
+		'run'     => $it( 'SyncMediaTest', 'testANewImageGoesOverThoughAPluginHasARuleForItsAlternativeText' ),
+		'expect'  => '/testANewImageGoesOverThoughAPluginHasARuleForItsAlternativeText/',
 	),
 	array(
 		'id'      => 'medien/writer-file-with-row',

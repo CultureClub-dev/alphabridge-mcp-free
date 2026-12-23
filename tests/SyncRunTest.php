@@ -1040,6 +1040,14 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( '*:meta_refused', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $changed, 12, $ctx['now'] ) ), 'A key that differs asks edit_post_meta.' );
 		$denied = array( 'delete_post_meta:note', 'delete_post_meta:other' );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] ), 'The right to remove is asked for a key only this site has.' );
+		// Also with the proof that the staging site gave the key up
+		// (keeping()), ahead and right before the call.
+		$prepared['proven'] = true;
+		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] ), 'With the proof and the right the key goes.' );
+		$denied = array( 'delete_post_meta:color' );
+		self::assertSame( '*:meta_refused', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] ) ), 'The proof is no right.' );
+		$refused = AB_MCP_Sync_Post_Writer::write_part( 12, 'meta:color', $prepared, AB_MCP_Sync_Post_Writer::current( 12 ) );
+		self::assertSame( 'ab_mcp_sync_rights', is_wp_error( $refused ) ? $refused->get_error_code() : $refused, 'Not removed.' );
 	}
 
 	/**

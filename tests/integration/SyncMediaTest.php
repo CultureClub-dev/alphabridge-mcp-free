@@ -438,6 +438,28 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( array(), $this->deletions );
 	}
 
+	public function testANewImageGoesOverThoughAPluginHasARuleForItsAlternativeText(): void {
+		// The alternative text belongs to the image as its title does: it goes
+		// with the right to the attachment, whatever rule a plugin made for
+		// the key; the rule of any other key locks a new attachment before it
+		// is made.
+		self::pair();
+		self::paired( self::staged() );
+		self::upload_b( 'garten.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 40, 120, 60 ) ), array( 'post_title' => 'Garten' ), 'Ein Garten mit Bäumen' );
+		$rule = static fn( $may, $key, $id ) => current_user_can( 'edit_post', $id );
+		add_filter( 'auth_post_meta__wp_attachment_image_alt', $rule, 10, 3 );
+		try {
+			$run    = self::begun( self::planned( array( 'attachment:2026/10/garten.jpg' ) )['args'] );
+			$closed = self::finish( (int) $run['run_id'] );
+			self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) );
+		} finally {
+			remove_filter( 'auth_post_meta__wp_attachment_image_alt', $rule );
+		}
+		$made = self::writes( self::run_status( (int) $run['run_id'] ) );
+		self::assertCount( 1, $made );
+		self::assertSame( array( 'Ein Garten mit Bäumen' ), self::meta_a( (int) $made[0]['result']['live_ref'], '_wp_attachment_image_alt' ) );
+	}
+
 	public function testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile(): void {
 		// The logo both sites have gets a new title, alternative text and
 		// description on staging and hangs under a new page there: the page

@@ -63,6 +63,7 @@ def e(id_, clause, file, search, replace, run, expect):
 # The tests.
 NORMAL = 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles'
 CHANGED = 'testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile'
+RULE = 'testANewImageGoesOverThoughAPluginHasARuleForItsAlternativeText'
 LOCKS = 'testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten'
 PACKAGE = 'testAPackageOfMediaWhoseFilesDoNotReadWholeIsNotUsed'
 RACE = 'testAPathTakenAsTheFilesAreLaidKeepsTheFilesLaidBeforeAsTheRunsOwnAndMakesNoAttachment'
@@ -262,8 +263,8 @@ e('writer-parent-unmapped', 'target_of(): a parent without a pair the run does n
   "\t\t\tif ( false ) {\n\t\t\t\t/* translators: %d: post id on the staging site. */\n\t\t\t\treturn AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( ", 'it', LOCKS)
 e('writer-interim-target', 'target_of(): the target of an attachment made unattached has no parent', AW,
   "\t\t\t$target['row']['post_parent'] = '0';\n", "", 'it', NORMAL)
-e('writer-own-meta-new', 'target_of(): the own keys of a new attachment by their rule', AW,
-  "\t\t\tif ( $create && ! in_array( $key, self::OWN_META, true ) && ", "\t\t\tif ( $create && ", 'it', NORMAL)
+e('writer-own-meta-new', 'target_of(): the own keys of a new attachment by their rule, not by one of a plugin', AW,
+  "\t\t\tif ( $create && ! in_array( $key, self::OWN_META, true ) && ", "\t\t\tif ( $create && ", 'it', RULE)
 e('writer-file-with-row', 'target_of(): the file of a new attachment with its row', AW,
   "\t\t\t$postarr['file'] = $attached;\n", "", 'it', NORMAL)
 e('writer-create-right', 'precheck(): a new attachment needs upload_files', AW,
