@@ -118,6 +118,21 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   die Schlüssel, die der Schritt schreibt (die abweichenden, dazu
   `_wp_page_template`, den die Zeile immer mitschreibt).
 
+## Nummern in den Feldern von Plugins
+
+Regeln und Listen: `AB_MCP_Sync_Field_Refs`. Bekannte Felder werden umgerechnet, bei allen anderen bleibt ein
+Beitrag oder Bild liegen, wenn eine Zahl auf der Kopie ein Objekt nennt, das hier ein anderes ist
+(`*:possible_reference`). Nicht erkannt werden:
+
+- Zahlen in anderer Schreibweise (`5|7`, `5.0`), Nummern als Schlüssel, Nummern in Blöcken fremder Bibliotheken,
+  Nummern von Benutzern und von Einträgen eines Menüs, Felder an Kategorien und Schlagwörtern.
+- Ein Objekt, das die Kopie dem Konto nicht zeigt: Seine Nummer steht nicht im Inventar.
+
+Unnötig liegen bleibt ein Beitrag, wenn eine gewöhnliche Zahl zufällig die Nummer eines neuen Objekts ist (auf
+jungen Websites möglich), oder die eines alten Objekts ohne Paar, das auf der Kopie umbenannt wurde oder keine
+Adresse hat (ein Entwurf ohne Kurzname in der Adresse). Ohne die Angabe «Serie zu Ende» (Pakete, die ein Assistent übergibt) und
+ab rund 4'000 Objekten einer Art gilt die Liste als unvollständig: Dann bleibt jede Zahl liegen, die kein Paar auflöst.
+
 ## Post: Beitragsbild
 
 - `_thumbnail_id` geht über `set_post_thumbnail()` und

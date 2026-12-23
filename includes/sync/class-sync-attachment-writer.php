@@ -492,8 +492,9 @@ final class AB_MCP_Sync_Attachment_Writer {
 		}
 		// The meta: the own keys with their rule, the poster of an audio or a
 		// video by its pair, any other by the rule of the kind post.
-		$meta  = array();
-		$extra = AB_MCP_Redactor::extra_keys();
+		$meta    = array();
+		$extra   = AB_MCP_Redactor::extra_keys();
+		$numbers = array();
 		foreach ( $line['content']['meta'] as $pair ) {
 			$key   = AB_MCP_Sync_Post_Writer::bytes( $pair[0] );
 			$value = AB_MCP_Sync_Post_Writer::bytes( $pair[1] );
@@ -524,6 +525,18 @@ final class AB_MCP_Sync_Attachment_Writer {
 					return AB_MCP_Sync_Post_Writer::locked( 'post:field_unmapped', sprintf( __( 'The image %s of the staging site the attachment shows (_thumbnail_id) has no counterpart on this site.', 'alphabridge-mcp' ), $value ), AB_MCP_Sync_Post_Writer::field_facts( $key, null === $mapped && (int) $value > 0 ? array( array( 'space' => 'post' ) ) : array() ) );
 				}
 				$meta[ $key ][] = (string) (int) $mapped;
+				continue;
+			}
+			// A field that names a term a run of one piece leaves out stays out with it.
+			if ( AB_MCP_Sync_Post_Writer::left_out( $single, 'meta:' . $key, 'term', $value, $meta, $key ) ) {
+				continue;
+			}
+			$number = AB_MCP_Sync_Post_Writer::number_of( $key, $value, $line, $item, $ctx, $numbers );
+			if ( is_wp_error( $number ) ) {
+				return $number;
+			}
+			if ( null !== $number ) {
+				$meta[ $key ][] = $number;
 				continue;
 			}
 			$written = AB_MCP_Sync_Post_Writer::meta_value( $value, $plan, $changed );
@@ -605,6 +618,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$columns['menu_order']  = (string) $columns['menu_order'];
 		// At a place a run of one piece leaves out, the form of this site there.
 		list( $target, $left )  = AB_MCP_Sync_Post_Writer::piece_form( $line['form'], $ctx['map'], $single, $terms, self::TYPE );
+		$target                 = AB_MCP_Sync_Post_Writer::numbers_here( $target, $numbers );
 		$staging                = null;
 		if ( $later && isset( $target['row'] ) && is_array( $target['row'] ) ) {
 			// Unattached until the parent step: the target of this step, and
@@ -637,6 +651,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'template_pending' => false,
 			'planned'          => array(),
 			'left_out'         => $left,
+			'numbers'          => $numbers,
 		) + self::live_of_plan( $create, $item, $ctx );
 	}
 
@@ -800,6 +815,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 		// The meta (decision 28): of an attachment here, each key whose values
 		// differ; of a new one, every key of the target.
 		$keys = is_array( $current ) ? AB_MCP_Sync_Post_Writer::differing( $prepared, $current ) : array_keys( $prepared['meta'] );
+		$held = AB_MCP_Sync_Post_Writer::numbers_refusal( $prepared, $keys );
+		if ( null !== $held ) {
+			return $held;
+		}
 		foreach ( $keys as $key ) {
 			$key = (string) $key;
 			if ( in_array( $key, self::FILE_META, true ) && null !== $live_id && ! current_user_can( 'upload_files' ) ) {

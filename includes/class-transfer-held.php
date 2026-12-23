@@ -358,7 +358,7 @@ final class AB_MCP_Transfer_Held {
 				$facts['slug']
 			);
 		}
-		if ( 'post:field_unmapped' === $lock && 'post' === ( $facts['space'] ?? null ) && isset( $facts['field'] ) && ! $new ) {
+		if ( in_array( $lock, array( 'post:field_unmapped', '*:possible_reference' ), true ) && 'post' === ( $facts['space'] ?? null ) && isset( $facts['field'] ) && ! $new ) {
 			/* translators: 1: the name of the page, post or image, 2: the name of the field. */
 			return sprintf( __( '"%1$s" was not changed on the live site. Its field "%2$s" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $facts['field'] );
 		}

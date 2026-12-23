@@ -70,6 +70,7 @@ require_once __DIR__ . '/class-sync-engine.php';
 require_once __DIR__ . '/class-sync-report.php';
 require_once __DIR__ . '/class-sync-resources.php';
 require_once __DIR__ . '/class-sync-media.php';
+require_once __DIR__ . '/class-sync-field-refs.php';
 require_once __DIR__ . '/class-sync-ai-run.php';
 
 /**
@@ -538,6 +539,9 @@ final class AB_MCP_Sync_Push {
 				$hashes[ (string) $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = (string) $line['hash'];
 			}
 		}
+		// All of them by their numbers, for the numbers in the fields nobody
+		// knows (item_of()).
+		$numbered = AB_MCP_Sync_Field_Refs::objects( $staging['lines'], AB_MCP_Sync_Report::whole( $found['head'], $staging ) );
 		// The objects of the staging site.
 		$lines = self::lines_of( $selection, $report_hash, $entries );
 		if ( is_wp_error( $lines ) ) {
@@ -566,7 +570,7 @@ final class AB_MCP_Sync_Push {
 				}
 				continue;
 			}
-			$item = self::item_of( $verdict['item'] + array( 'source_id' => $source ), $n, $hashes, $lines );
+			$item = self::item_of( $verdict['item'] + array( 'source_id' => $source ), $n, $hashes, $lines, $numbered );
 			if ( is_wp_error( $item ) ) {
 				return $item;
 			}
@@ -1202,9 +1206,10 @@ final class AB_MCP_Sync_Push {
 	 * @param int   $n      Its entry number.
 	 * @param array $hashes The hashes of the staging lines of the report, by kind and ref.
 	 * @param array $lines  The objects of the staging site (lines_of()).
+	 * @param array $numbered All objects of the staging site by their numbers (AB_MCP_Sync_Field_Refs::objects()).
 	 * @return array|WP_Error
 	 */
-	private static function item_of( array $item, $n, array $hashes, array $lines ) {
+	private static function item_of( array $item, $n, array $hashes, array $lines, array $numbered ) {
 		if ( 'remove' === $item['op'] ) {
 			return $item + array(
 				'staging_hash' => '',
@@ -1224,6 +1229,11 @@ final class AB_MCP_Sync_Push {
 		}
 		$item['size'] = isset( $line['size'] ) ? (int) $line['size'] : 0;
 		$item['refs'] = array();
+		// What the numbers in its fields name on the staging site: the step
+		// asks this site for them (AB_MCP_Sync_Post_Writer::number_of()).
+		if ( in_array( $item['kind'], AB_MCP_Sync_Field_Refs::KINDS['post'], true ) && isset( $line['content']['meta'] ) && is_array( $line['content']['meta'] ) ) {
+			$item['numbers'] = AB_MCP_Sync_Field_Refs::hits( $line['content']['meta'], $numbered );
+		}
 		// What its writer adds to the item of its kind by the rule
 		// plan_item() (D4 of the seam): an attachment its files, their
 		// bytes and its weak parent (branch 10), a menu the positions it
@@ -1271,7 +1281,7 @@ final class AB_MCP_Sync_Push {
 			'size'         => 0,
 			'attach_of'    => $of,
 			'seq'          => $seq,
-		) + ( isset( $item['single'] ) ? array( 'single' => $item['single'] ) : array() );
+		) + array_intersect_key( $item, array_flip( array( 'single', 'numbers' ) ) );
 	}
 
 	/**

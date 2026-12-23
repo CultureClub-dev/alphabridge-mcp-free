@@ -119,10 +119,11 @@ final class AB_MCP_Sync_Report {
 	 * wp_site_diff: begin a report from packages, go on with one, or give a
 	 * page of one that is done.
 	 *
-	 * @param array $a packages (to begin) or report_id (to go on or page); cursor.
+	 * @param array $a     packages (to begin) or report_id (to go on or page); cursor.
+	 * @param bool  $ended Whether the packages are their series to its end, which only the one that fetched them knows (AB_MCP_Sync_Pickup); never said by the tool.
 	 * @return array|WP_Error
 	 */
-	public static function call( array $a ) {
+	public static function call( array $a, $ended = false ) {
 		$source = self::precheck();
 		if ( is_wp_error( $source ) ) {
 			return $source;
@@ -194,7 +195,7 @@ final class AB_MCP_Sync_Report {
 				'live'    => AB_MCP_Sync_Manifest::wordpress(),
 				'staging' => $staging['wordpress'],
 			),
-		);
+		) + ( true === $ended ? array( 'ended' => true ) : array() );
 		$put  = AB_MCP_Sync_Proposal::put( $gid, 'h', null, $head, self::FORMAT );
 		if ( is_wp_error( $put ) ) {
 			AB_MCP_Protected_Store::remove( 'reports', $gid );
@@ -765,6 +766,36 @@ final class AB_MCP_Sync_Report {
 		}
 		foreach ( $staging['complete'] as $key => $whole ) {
 			if ( 0 === strpos( $key, $kind . "\0" ) && ! $whole ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the lines of the inventory are every post, image and term of
+	 * the staging site: its series was fetched to its end (call()), or each
+	 * of the kinds is complete. complete() alone says no from some 4000
+	 * objects of a kind on, which come in several packages. A type the table
+	 * locks, whose objects no account may read there, does not count.
+	 *
+	 * @param array $head    The head of the report.
+	 * @param array $staging AB_MCP_Sync_Proposal::compose().
+	 * @return bool
+	 */
+	public static function whole( array $head, array $staging ) {
+		if ( true === ( $head['ended'] ?? null ) ) {
+			return true;
+		}
+		$kinds = array( 'post', 'attachment', 'term' );
+		foreach ( $kinds as $of ) {
+			if ( ! AB_MCP_Sync_Proposal::complete( $staging, $of, '' ) ) {
+				return false;
+			}
+		}
+		foreach ( $staging['complete'] as $key => $whole ) {
+			list( $kind, $subtype ) = explode( "\0", $key, 2 );
+			if ( ! $whole && in_array( $kind, $kinds, true ) && array() === self::type_lock( $kind, $subtype ) ) {
 				return false;
 			}
 		}

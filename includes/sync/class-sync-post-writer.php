@@ -88,6 +88,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-sync-rows.php';
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-refs.php';
+require_once __DIR__ . '/class-sync-field-refs.php';
 require_once __DIR__ . '/class-sync-kinds.php';
 require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-db-kinds.php';
@@ -609,6 +610,7 @@ class AB_MCP_Sync_Post_Writer {
 		$meta              = array();
 		$extra             = AB_MCP_Redactor::extra_keys();
 		$thumbnail_pending = false;
+		$numbers           = array();
 		foreach ( $line['content']['meta'] as $pair ) {
 			$key   = self::bytes( $pair[0] );
 			$value = self::bytes( $pair[1] );
@@ -639,6 +641,18 @@ class AB_MCP_Sync_Post_Writer {
 					return self::locked( 'post:field_unmapped', sprintf( __( 'The featured image %s of the staging site.', 'alphabridge-mcp' ), $value ), self::field_facts( $key, null === $mapped && (int) $value > 0 ? array( array( 'space' => 'post' ) ) : array() ) );
 				}
 				$meta[ $key ][] = (string) (int) $mapped;
+				continue;
+			}
+			// A field that names a term a run of one piece leaves out stays out with it.
+			if ( self::left_out( $single, 'meta:' . $key, 'term', $value, $meta, $key ) ) {
+				continue;
+			}
+			$number = self::number_of( $key, $value, $line, $item, $ctx, $numbers );
+			if ( is_wp_error( $number ) ) {
+				return $number;
+			}
+			if ( null !== $number ) {
+				$meta[ $key ][] = $number;
 				continue;
 			}
 			$written = self::meta_value( $value, $plan, $changed );
@@ -698,6 +712,7 @@ class AB_MCP_Sync_Post_Writer {
 		// The target: the staging form in this site's ID space, with the choice;
 		// at a place a run of one piece leaves out, the form of this site there.
 		list( $target, $left ) = self::piece_form( $line['form'], $ctx['map'], $single, $terms, $type );
+		$target = self::numbers_here( $target, $numbers );
 		if ( ! empty( $item['as_draft'] ) && isset( $target['row'] ) && is_array( $target['row'] ) ) {
 			$target['row']['post_status'] = 'draft';
 		}
@@ -722,6 +737,7 @@ class AB_MCP_Sync_Post_Writer {
 			// navigation block without a menu of its own (fallback_shown()).
 			'planned'          => 'wp_navigation' === $type && isset( $ctx['planned'] ) && is_array( $ctx['planned'] ) ? $ctx['planned'] : array(),
 			'left_out'         => $left,
+			'numbers'          => $numbers,
 		);
 	}
 
@@ -798,6 +814,10 @@ class AB_MCP_Sync_Post_Writer {
 		// follows the right at the post the step makes, asked at it again
 		// right before each call, write_part()).
 		$keys = is_array( $current ) ? self::differing( $prepared, $current ) : array_keys( $prepared['meta'] );
+		$held = self::numbers_refusal( $prepared, $keys );
+		if ( null !== $held ) {
+			return $held;
+		}
 		foreach ( $keys as $key ) {
 			$key = (string) $key;
 			if ( self::post_right( $key ) ) {
@@ -3171,6 +3191,111 @@ class AB_MCP_Sync_Post_Writer {
 			return $read['value'];
 		}
 		return AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed );
+	}
+
+	/**
+	 * A meta value of the staging site by the numbers in it, for the writers
+	 * of posts and attachments: of a field that names one object by its id
+	 * (AB_MCP_Sync_Field_Refs::target()) the value to write, the id of its
+	 * counterpart here; of any other field null, its value goes as it is.
+	 * What must not be written is noted in $numbers and only refuses where
+	 * the step would write the key (numbers_refusal()), so a value both sites
+	 * hold alike keeps nothing back: a number whose target is gone on the
+	 * staging site, or is of another type; a number of a field nobody knows
+	 * that could name another object here (AB_MCP_Sync_Field_Refs::stays()).
+	 *
+	 * @param string $key     Meta key.
+	 * @param string $value   As stored on the staging site.
+	 * @param array  $line    The line of the package (refs).
+	 * @param array  $item    The item of the plan (numbers, AB_MCP_Sync_Field_Refs::hits()).
+	 * @param array  $ctx     target_of() (map, pending).
+	 * @param array  $numbers Key => refusal and, for a field that names an object, as => value there => its node of the form here (changed).
+	 * @return string|WP_Error|null
+	 */
+	public static function number_of( $key, $value, array $line, array $item, array $ctx, array &$numbers ) {
+		$map    = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
+		$target = AB_MCP_Sync_Field_Refs::target( $key );
+		if ( null === $target ) {
+			$stays = AB_MCP_Sync_Field_Refs::unknown( $key ) ? AB_MCP_Sync_Field_Refs::stays( $value, isset( $item['numbers'] ) && is_array( $item['numbers'] ) ? $item['numbers'] : array(), $map ) : array();
+			if ( null === $stays ) {
+				$numbers[ $key ]['refusal'] = self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
+			} elseif ( array() !== $stays ) {
+				$numbers[ $key ]['refusal'] = self::locked( '*:possible_reference', self::missing_text( $stays ), self::field_facts( $key, $stays ) );
+			}
+			return null;
+		}
+		$id = AB_MCP_Sync_Field_Refs::id( $value );
+		if ( null === $id ) {
+			/* translators: %s: where the lock lies in the object, as the canonical form names it (meta:…, post_content). */
+			return self::locked( '*:reference_spelling', sprintf( __( 'The object of the staging site, at %s.', 'alphabridge-mcp' ), 'meta:' . $key ) );
+		}
+		if ( 0 === $id ) {
+			return $value;
+		}
+		$space   = $target['space'];
+		$mapped  = isset( $map[ $space ][ $id ] ) ? (int) $map[ $space ][ $id ] : null;
+		$missing = array( array( 'space' => $space, 'id' => $id ) );
+		$refusal = self::locked( 'post:field_unmapped', self::missing_text( $missing ), self::field_facts( $key, $missing ) );
+		$unread  = sprintf( 'What the number in the meta key %s names on this site could not be read.', $key );
+		$there   = array() !== array_filter(
+			isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array(),
+			static fn( $ref ) => 'meta:' . $key === ( $ref['at'] ?? null ) && $space === ( $ref['space'] ?? null ) && $id === (int) ( $ref['id'] ?? 0 )
+		);
+		if ( ! $there ) {
+			// It names nothing on the staging site: never written, and what
+			// this site holds there stays as it reads it.
+			$same = $mapped ?? $id;
+			$here = AB_MCP_Sync_Field_Refs::here( $target, $same );
+			if ( null === $here ) {
+				return self::unread( $unread );
+			}
+			$numbers[ $key ]['refusal']      = $refusal;
+			$numbers[ $key ]['as'][ $value ] = $here ? AB_MCP_Sync_Canon::ref( $space, $same ) : (string) $same;
+			return (string) $same;
+		}
+		if ( null === $mapped ) {
+			// One the same run makes before: the boundary maps it.
+			return isset( $ctx['pending'][ $space ][ $id ] ) ? '0' : $refusal;
+		}
+		$here = AB_MCP_Sync_Field_Refs::here( $target, $mapped );
+		if ( null === $here ) {
+			return self::unread( $unread );
+		}
+		return $here ? (string) $mapped : $refusal;
+	}
+
+	/**
+	 * The target form with the numbers of number_of() that name nothing on
+	 * the staging site as the form of this site has them.
+	 *
+	 * @param array $target  Target form.
+	 * @param array $numbers number_of().
+	 * @return array
+	 */
+	public static function numbers_here( array $target, array $numbers ) {
+		foreach ( isset( $target['meta'] ) && is_array( $target['meta'] ) ? $target['meta'] : array() as $i => $node ) {
+			if ( isset( $node[0], $node[1] ) && is_string( $node[0] ) && is_string( $node[1] ) && isset( $numbers[ $node[0] ]['as'][ $node[1] ] ) ) {
+				$target['meta'][ $i ][1] = $numbers[ $node[0] ]['as'][ $node[1] ];
+			}
+		}
+		return $target;
+	}
+
+	/**
+	 * The refusal of the first key a step writes whose number must not go
+	 * (number_of()), for the checks before the first part.
+	 *
+	 * @param array    $prepared target_of().
+	 * @param string[] $keys     The keys the step writes.
+	 * @return WP_Error|null
+	 */
+	public static function numbers_refusal( array $prepared, array $keys ) {
+		foreach ( $keys as $key ) {
+			if ( isset( $prepared['numbers'][ $key ]['refusal'] ) ) {
+				return $prepared['numbers'][ $key ]['refusal'];
+			}
+		}
+		return null;
 	}
 
 	/**

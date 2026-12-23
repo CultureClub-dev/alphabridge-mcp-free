@@ -1312,6 +1312,18 @@ final class SyncReportTest extends TestCase {
 		self::assertFalse( AB_MCP_Sync_Report::complete( $staging, 'term', null ), 'A kind no package read whole.' );
 	}
 
+	public function testTheInventoryIsWholeWhereItsSeriesEndedOrEachKindIsComplete(): void {
+		// «klick-nummern»: a kind in several packages never reads as complete;
+		// a type whose objects no account may read there does not count.
+		$all  = array( 'whole' => array( 'post' => true, 'attachment' => true, 'term' => true ), 'complete' => array( "post\0page" => true, "post\0customize_changeset" => false ) );
+		$part = array( 'whole' => array( 'post' => true, 'term' => true ) ) + $all;
+		self::assertTrue( AB_MCP_Sync_Report::whole( array(), $all ) );
+		self::assertFalse( AB_MCP_Sync_Report::whole( array(), $part ), 'The images are in another package.' );
+		self::assertTrue( AB_MCP_Sync_Report::whole( array( 'ended' => true ), $part ) );
+		self::assertFalse( AB_MCP_Sync_Report::whole( array( 'ended' => 1 ), $part ) );
+		self::assertFalse( AB_MCP_Sync_Report::whole( array(), array( 'complete' => array( "post\0page" => false ) ) + $all ), 'A page the account may not read there.' );
+	}
+
 	public function testTheReportHashBindsTheHeadAndTheEntriesNotTheConnection(): void {
 		$head  = array( 'canon' => 'canon/1', 'connection' => 'c1', 'created' => 1, 'expires' => 2, 'format' => AB_MCP_Sync_Report::FORMAT, 'packages' => array( 'p' ), 'print' => 'x', 'source_id' => 's', 'wordpress' => array( 'live' => '7.1.3', 'staging' => '7.1.3' ) );
 		$index = array( 'counts' => array( 'entries' => 1 ), 'parts' => array( array( 'name' => 'e', 'sha' => self::h( 'e1' ), 'first' => 1, 'count' => 1 ) ) );
