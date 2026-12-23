@@ -27,9 +27,9 @@
  * of the click wrote, by key), seen (the runs read for it), kept (what
  * the copy did not replace because it was changed on the live site after
  * the question or was not in it, by key: its live object), read (the
- * report it read last, and how much took of the click and of its entrance
- * held then: what it wrote after that stands in this report all the same,
- * remains()), again (what
+ * report it read last, with «Undo» the newest there was, and how much took of
+ * the click and of its entrance held then: what it wrote after that stands in
+ * this report all the same, remains()), again (what
  * the click wrote and the copy changed again, which waits), refused (the
  * pieces whose run or plan found a rule of their own, by key, each with
  * its lock: the click leaves them, left_of()), retried (after which round
@@ -481,6 +481,9 @@ final class AB_MCP_Put_Live {
 			return '';
 		}
 		if ( 'undone' !== $e['phase'] ) {
+			// The newest report does not know what goes back now (remains()).
+			$last      = AB_MCP_Sync_Report::mine();
+			$e['read'] = is_string( $last ) ? array( $last, 0, 0 ) : $e['read'];
 			// After this no round of the click begins (H1).
 			$e['phase']     = 'undone';
 			$e['fetch']     = false;
@@ -1735,7 +1738,7 @@ final class AB_MCP_Put_Live {
 		$ended = false;
 		foreach ( $entries as $e ) {
 			$read = (string) $in['report']['report_id'] === (string) $e['read'][0];
-			if ( 'undone' === $e['phase'] && ( $made < (int) $e['moved'] || ( $read && $made === (int) $e['moved'] ) ) ) {
+			if ( 'undone' === $e['phase'] && ( $read || $made < (int) $e['moved'] ) ) {
 				return null;
 			}
 			if ( $read && in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
