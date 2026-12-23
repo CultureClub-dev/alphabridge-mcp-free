@@ -610,9 +610,10 @@ final class PutLiveFieldsTest extends TestCase {
 	 * long as every step of the click and of its way back is there, reads and
 	 * is done: not where the result of either step of the post does not read,
 	 * nor where a person closed the step that wrote it as checked, nor where
-	 * a step is missing; what stayed is not known then.
+	 * a step is missing; what stayed is not known then. A way back before it
+	 * that took nothing back changes nothing of that.
 	 * Sonst: red at f0ca99db for the step of the click that does not read, at
-	 * 4fb2303a for the other three.
+	 * 4fb2303a for the other three, at 39e43d53 for the way back before.
 	 */
 	public function testAnImageIsUnusedOnlyWhereEveryStepOfTheClickAndItsWayBackIsDone(): void {
 		global $wpdb;
@@ -648,6 +649,23 @@ final class PutLiveFieldsTest extends TestCase {
 			self::assertSame( 1, $wpdb->update( $table, array_intersect_key( $was, $set ), array_intersect_key( $set, $where ) + $where ), $why );
 			self::assertStringContainsString( $whole, self::put( 'card' ), $why );
 		}
+
+		// A way back before that one that took nothing back: no writer here laid the pieces back then.
+		$runs = \AB_MCP_Sync_Schema::table( 'runs' );
+		$way  = (int) $back[0]['run_id'];
+		$old  = array(
+			$runs  => $wpdb->get_results( "SELECT * FROM `$runs` WHERE run_id = $way", ARRAY_A ),
+			$table => $wpdb->get_results( "SELECT * FROM `$table` WHERE run_id = $way", ARRAY_A ),
+		);
+		foreach ( $old as $in => $rows ) {
+			self::assertSame( count( $rows ), $wpdb->update( $in, array( 'run_id' => $way + 1 ), array( 'run_id' => $way ) ) );
+			foreach ( $rows as $row ) {
+				$row = 'revert' === ( $row['op'] ?? '' ) ? array( 'state' => 'skipped', 'result' => '{"unwritten":{"kind":"post","subtype":"post"}}' ) + $row : $row;
+				self::assertSame( 1, $wpdb->insert( $in, $row ) );
+			}
+		}
+		self::assertCount( 2, \AB_MCP_Sync_Run::reverts_of( $forth['run_id'] ) );
+		self::assertStringContainsString( $whole, self::put( 'card' ), 'What the later one took back is back.' );
 	}
 
 	/**

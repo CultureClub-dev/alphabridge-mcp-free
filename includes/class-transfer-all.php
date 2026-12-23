@@ -1932,12 +1932,13 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * Whether it is proven that nothing of these runs stays on this site but
 	 * new images: only then nothing uses an image any more. Proven where each
-	 * run went back but for its images, and each step of it and of its ways
-	 * back is there (numbered from 1 without a gap), reads and is done.
-	 * Whatever else stays may use an image (a draft, a post a plugin changed
-	 * as it was published, one a person edited since, also one of another
-	 * round), and what a step in any other state left is not known. Reads
-	 * only.
+	 * run went back but for its images, each step of it and of its ways back
+	 * is there (numbered from 1 without a gap) and reads, and each of the run
+	 * and each that counts as taken back (AB_MCP_Sync_Revert::takes_back();
+	 * not one a later way back made up for) is done. Whatever else stays may
+	 * use an image (a draft, a post a plugin changed as it was published, one
+	 * a person edited since, also one of another round), and what a step in
+	 * any other state left is not known. Reads only.
 	 *
 	 * @param int[] $ids Runs of a click.
 	 * @return bool
@@ -1949,10 +1950,15 @@ final class AB_MCP_Transfer_All {
 			if ( ! is_array( $backs ) || count( (array) $result['left'] ) + count( (array) $result['rest'] ) > (int) $result['images'] ) {
 				return false;
 			}
-			foreach ( array_merge( array( $id ), array_column( $backs, 'run_id' ) ) as $run_id ) {
-				$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
-				if ( ! is_array( $steps ) || array() !== array_column( $steps, 'unread' ) || array_fill( 1, max( 1, count( $steps ) ), 'done' ) !== array_column( $steps, 'state', 'seq' ) ) {
+			foreach ( array_merge( array( array( 'run_id' => $id ) ), $backs ) as $i => $way ) {
+				$steps = AB_MCP_Sync_Run::steps( (int) $way['run_id'] );
+				if ( ! is_array( $steps ) || array() !== array_column( $steps, 'unread' ) || range( 1, max( 1, count( $steps ) ) ) !== array_keys( array_column( $steps, null, 'seq' ) ) ) {
 					return false;
+				}
+				foreach ( $steps as $step ) {
+					if ( 'done' !== $step['state'] && ( 0 === $i || AB_MCP_Sync_Revert::takes_back( $way, $step ) ) ) {
+						return false;
+					}
 				}
 			}
 		}
