@@ -854,7 +854,7 @@ final class AB_MCP_Transfer {
 	 * manage_options, a token). Reads only.
 	 *
 	 * @param string $source The source of the confirmed key, '' for none.
-	 * @param array  $args   pieces_after (the page of the pieces).
+	 * @param array  $args   pieces_after (the page of the pieces); leaves, for a click of «Put this state live», what it leaves by key (placed()).
 	 * @return array|null
 	 */
 	public static function entrance( $source, array $args = array() ) {
@@ -869,7 +869,7 @@ final class AB_MCP_Transfer {
 	 * The entrance of the person, the switch open (entrance()).
 	 *
 	 * @param string $source The source of the confirmed key.
-	 * @param array  $args   pieces_after.
+	 * @param array  $args   As entrance().
 	 * @return array
 	 */
 	private static function entrance_read( $source, array $args ) {
@@ -902,14 +902,20 @@ final class AB_MCP_Transfer {
 		}
 		$out['packages'] = self::packages_said( (string) $found['index']['report_hash'] );
 		$taken           = self::taken( (string) $found['gid'] );
-		$page            = self::pieces( $found, $after, $taken );
+		$leaves          = is_array( $args['leaves'] ?? null ) ? $args['leaves'] : null;
+		$images          = self::images_of( $found, (array) $leaves );
+		$leaves          = null === $leaves ? null : $leaves + (array) ( $images['stays'] ?? array() );
+		$page            = self::pieces( $found, $after, $taken, $leaves );
 		if ( is_wp_error( $page ) ) {
 			$out['said'] = self::said( $page );
 			return $out;
 		}
 		$out['pieces']   = self::titled( $found, $page['pieces'] );
 		$out['next']     = $page['next'];
-		$out['unpaired'] = self::unpaired( $found, $taken, $out['run'] );
+		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves );
+		if ( null !== $out['unpaired'] ) {
+			$out['unpaired']['put'] += $images;
+		}
 		// What «Take over all» takes and what waits («alles übernehmen»):
 		// the same reading for the page and the click.
 		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
@@ -1008,16 +1014,16 @@ final class AB_MCP_Transfer {
 	 * (no page, post or image) the copy changed (stayed()), which the click
 	 * of Free leaves as they are on the live site; more, how many of them
 	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
-	 * them live; not those locked); needs, by the key of a piece of goal or
-	 * set, the entries of the images it must not go before (needs()). Reads
-	 * only.
+	 * them live; not those locked); needs and stays, images_of()
+	 * (entrance_read()). Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
 	 * @param array|null $run   The open run of a piece of the person (progress()).
+	 * @param array|null $leaves As placed(): a row that takes no place is counted and not listed.
 	 * @return array|null
 	 */
-	private static function unpaired( array $found, array $taken = array(), $run = null ) {
+	private static function unpaired( array $found, array $taken = array(), $run = null, $leaves = null ) {
 		$out    = array(
 			'same'   => 0,
 			'live'   => 0,
@@ -1032,12 +1038,9 @@ final class AB_MCP_Transfer {
 				'hidden' => 0,
 				'stay'   => 0,
 				'more'   => 0,
-				'needs'  => array(),
 			),
 		);
 		$chosen = 0;
-		$images = array();
-		$names  = array();
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
@@ -1054,15 +1057,8 @@ final class AB_MCP_Transfer {
 				$stays               = is_array( $entry ) && ! $own ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				$out['put']['more'] += 2 === $stays ? 1 : 0;
-				if ( is_array( $entry ) ) {
-					$this_key = (string) ( $entry['kind'] ?? '' ) . '|' . (string) ( $entry['staging']['ref'] ?? '' );
-					if ( self::image_differs( $entry ) ) {
-						$images[ $this_key ] = (int) $entry['n'];
-					}
-					$names[ $this_key ] = self::images_named( $entry );
-				}
 				// Every piece of the whole report, as pieces() lists it.
-				$key    = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
+				$key    = $own ? self::key_of( $entry ) : '';
 				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
 				$piece  = $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true );
 				if ( $piece ) {
@@ -1080,7 +1076,7 @@ final class AB_MCP_Transfer {
 				}
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
-				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] <= self::PIECES ) {
+				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] && count( $out['rows'] ) < self::PIECES && self::placed( $entry, $leaves ) ) {
 					$out['rows'][] = array(
 						'n'        => (int) $entry['n'],
 						'kind'     => (string) $entry['kind'],
@@ -1099,8 +1095,84 @@ final class AB_MCP_Transfer {
 				}
 			}
 		}
-		$out['put']['needs'] = self::needs( $out['put']['goal'] + array_column( $out['put']['set'], null, 'key' ), $images, $names );
 		return $out;
+	}
+
+	/**
+	 * The images the pieces of a report name, in a reading of its own before
+	 * they are listed: needs (needs()), and stays, the pieces a click cannot
+	 * take as one of those images does not go: it cannot (can_go()), or the
+	 * click left it. Null where a part does not read. Reads only.
+	 *
+	 * @param array $found  AB_MCP_Sync_Report::find(), done.
+	 * @param array $leaves What the click leaves, by key (AB_MCP_Put_Live::leaves()).
+	 * @return array{needs:array<string,array<string,int>>,stays:array<string,true>}|null
+	 */
+	private static function images_of( array $found, array $leaves = array() ) {
+		$parts  = array();
+		$images = array();
+		$names  = array();
+		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return null;
+			}
+			foreach ( array_filter( $list, 'is_array' ) as $entry ) {
+				$key           = self::key_of( $entry );
+				$names[ $key ] = self::images_named( $entry );
+				if ( self::image_differs( $entry ) ) {
+					$images[ $key ] = (int) $entry['n'];
+					$leaves        += self::can_go( $entry ) ? array() : array( $key => true );
+				}
+				if ( AB_MCP_Sync_Push::own_piece( $entry ) && isset( $entry['single'] ) ) {
+					$parts[ $key ] = self::put_part( $entry );
+				}
+			}
+		}
+		$needs = self::needs( $parts, $images, $names );
+		return array(
+			'needs' => $needs,
+			'stays' => array_map( '__return_true', array_filter( $needs, static fn( array $of ): bool => array() !== array_intersect_key( $of, $leaves ) ) ),
+		);
+	}
+
+	/**
+	 * The key of an entry: its kind and its ref on staging, as goal of
+	 * unpaired() has them.
+	 *
+	 * @param array $entry The entry.
+	 * @return string
+	 */
+	private static function key_of( array $entry ) {
+		return (string) ( $entry['kind'] ?? '' ) . '|' . (string) ( $entry['staging']['ref'] ?? '' );
+	}
+
+	/**
+	 * Whether the click of «Put this state live» can take a piece over from
+	 * this report: the report lets it go, or it is a conflict of its pair that
+	 * waits for the choice alone (AB_MCP_Sync_Push::decidable()), which the
+	 * click makes.
+	 *
+	 * @param array $entry The entry.
+	 * @return bool
+	 */
+	private static function can_go( array $entry ) {
+		return 'goes' === ( $entry['single']['verdict'] ?? null ) || ( 'conflict' === ( $entry['result'] ?? null ) && AB_MCP_Sync_Push::decidable( $entry ) );
+	}
+
+	/**
+	 * Whether an entry takes one of the places of the first page (PIECES) and
+	 * of the choices (CHOSEN): on the page each does, as it is listed there;
+	 * for a click ($leaves, what it leaves by key) only what can go, so that
+	 * what stays never hides what goes. The one rule for the pieces, the rows
+	 * on both sites and the contents a fetching brings.
+	 *
+	 * @param array      $entry  The entry.
+	 * @param array|null $leaves AB_MCP_Put_Live::leaves() with stays of images_of(); null for the page.
+	 * @return bool
+	 */
+	private static function placed( array $entry, $leaves ) {
+		return null === $leaves || ( self::can_go( $entry ) && ! isset( $leaves[ self::key_of( $entry ) ] ) );
 	}
 
 	/**
@@ -1111,7 +1183,7 @@ final class AB_MCP_Transfer {
 	 * @param array[]             $parts  put_part() by key.
 	 * @param array<string,int>   $images The entry of each image that differs (image_differs()), by key.
 	 * @param array<string,array> $names  images_named() by key.
-	 * @return array<string,int[]> By the key of the piece; none for one that names none.
+	 * @return array<string,array<string,int>> By the key of the piece the entries by the key of the image; none for one that names none.
 	 */
 	private static function needs( array $parts, array $images, array $names ) {
 		$out = array();
@@ -1120,7 +1192,7 @@ final class AB_MCP_Transfer {
 			foreach ( array_merge( array( (string) $key ), $one['with'] ) as $part ) {
 				$named += array_flip( $names[ $part ] ?? array() );
 			}
-			$out[ $key ] = array_values( array_intersect_key( $images, $named ) );
+			$out[ $key ] = array_intersect_key( $images, $named );
 		}
 		return array_filter( $out );
 	}
@@ -1188,9 +1260,10 @@ final class AB_MCP_Transfer {
 	/**
 	 * What «Put this state live» binds of a piece or a conflict of the
 	 * report (unpaired(), the seam for Pz): kind, subtype, its ref on this
-	 * site (live, 0 for none) and the key (kind|ref on staging) of each
-	 * object that goes with it (with: single.with); AB_MCP_Put_Live adds
-	 * the versions (AB_MCP_Put_Live::parts()).
+	 * site (live, 0 for none), the key (kind|ref on staging) of each
+	 * object that goes with it (with: single.with) and whether the click can
+	 * take it (goes: can_go()); AB_MCP_Put_Live adds the versions
+	 * (AB_MCP_Put_Live::parts()).
 	 *
 	 * @param array $entry The entry.
 	 * @return array
@@ -1206,6 +1279,7 @@ final class AB_MCP_Transfer {
 			'subtype' => (string) ( $entry['subtype'] ?? '' ),
 			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
 			'with'    => $with,
+			'goes'    => self::can_go( $entry ),
 		);
 	}
 
@@ -1468,9 +1542,10 @@ final class AB_MCP_Transfer {
 	 * @param array   $found AB_MCP_Sync_Report::find(), done.
 	 * @param int     $after The last entry of the page before.
 	 * @param array[] $taken The last closed takeover of each piece (taken()).
+	 * @param array|null $leaves As placed(): a piece that takes no place is not listed.
 	 * @return array{pieces:array[],next:int|null}|WP_Error
 	 */
-	private static function pieces( array $found, $after, array $taken = array() ) {
+	private static function pieces( array $found, $after, array $taken = array(), $leaves = null ) {
 		$out = array(
 			'pieces' => array(),
 			'next'   => null,
@@ -1484,7 +1559,7 @@ final class AB_MCP_Transfer {
 				return $list;
 			}
 			foreach ( $list as $entry ) {
-				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
+				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) || ! self::placed( $entry, $leaves ) ) {
 					continue;
 				}
 				if ( count( $out['pieces'] ) >= self::PIECES ) {
@@ -1502,46 +1577,59 @@ final class AB_MCP_Transfer {
 	 * pickup): kind and staging ref of each piece of that page (as pieces()
 	 * lists them) that goes, and of everything that goes with it
 	 * (single.with: images, terms, patterns); the attachments among them
-	 * once more for the media. Reads only; with the switch of the person
+	 * once more for the media; while a click of «Put this state live» goes
+	 * on, those of the first page of what it can take as well
+	 * (AB_MCP_Put_Live::leaves()). Reads only; with the switch of the person
 	 * open, as the entrance.
 	 *
 	 * @param string $report_id The report of the person, done.
 	 * @return array{objects:array[],media:array[]}|WP_Error
 	 */
 	public static function piece_refs( $report_id ) {
+		self::load();
 		$anchor = AB_MCP_Sync_Anchor::active();
 		$found  = AB_MCP_Sync_Report::find( $report_id, null === $anchor ? '' : (string) $anchor['source_id'] );
 		if ( is_wp_error( $found ) ) {
 			return $found;
 		}
+		// What the page lists; while a click of the person goes on, what that
+		// click takes as well (placed()), so that neither lacks its contents.
+		$leaves = AB_MCP_Put_Live::leaves();
+		$ways   = array( null );
+		if ( null !== $leaves ) {
+			$ways[] = $leaves + (array) ( self::images_of( $found, $leaves )['stays'] ?? array() );
+		}
 		$refs   = array();
-		$listed = 0;
-		$chosen = 0;
+		$listed = array( 0, 0 );
+		$chosen = array( 0, 0 );
 		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return $list;
 			}
 			foreach ( $list as $entry ) {
-				// The first rows with the choice of the staging version (P2a of
-				// «Paaren», H5): their contents come with fetching as well.
-				if ( is_array( $entry ) && $chosen < self::CHOSEN && AB_MCP_Sync_Push::decidable( $entry ) ) {
-					++$chosen;
+				foreach ( is_array( $entry ) ? $ways : array() as $w => $way ) {
+					if ( ! self::placed( $entry, $way ) ) {
+						continue;
+					}
+					// The first rows with the choice of the staging version (P2a of
+					// «Paaren», H5): their contents come with fetching as well.
+					if ( $chosen[ $w ] < self::CHOSEN && AB_MCP_Sync_Push::decidable( $entry ) ) {
+						++$chosen[ $w ];
+						$refs = self::refs_with( $refs, $entry );
+						continue;
+					}
+					if ( ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
+						continue;
+					}
+					if ( ++$listed[ $w ] > self::PIECES || 'goes' !== ( $entry['single']['verdict'] ?? null ) || ! isset( $entry['staging']['ref'] ) ) {
+						continue;
+					}
 					$refs = self::refs_with( $refs, $entry );
-					continue;
 				}
-				if ( ! is_array( $entry ) || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
-					continue;
-				}
-				if ( ++$listed > self::PIECES ) {
-					continue;
-				}
-				if ( 'goes' !== ( $entry['single']['verdict'] ?? null ) || ! isset( $entry['staging']['ref'] ) ) {
-					continue;
-				}
-				$refs = self::refs_with( $refs, $entry );
 			}
-			if ( $listed > self::PIECES && $chosen >= self::CHOSEN ) {
+			$last = count( $ways ) - 1;
+			if ( min( $listed[0], $listed[ $last ] ) > self::PIECES && min( $chosen[0], $chosen[ $last ] ) >= self::CHOSEN ) {
 				break;
 			}
 		}

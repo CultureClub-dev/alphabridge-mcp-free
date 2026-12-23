@@ -26,8 +26,10 @@
  * of the click wrote, by key), seen (the runs read for it), kept (what
  * the copy did not replace because it was changed on the live site after
  * the question or was not in it, by key: its live object), again (what
- * the click wrote and the copy changed again, which waits), done (the
- * changes that went live), wait (the rows of the last fetched report
+ * the click wrote and the copy changed again, which waits), refused (the
+ * pieces whose run found a rule of their own, by key, each with its lock:
+ * the click leaves them, left_of()), done (the changes that went live),
+ * wait (the rows of the last fetched report
  * that wait for their own button: unclear pairs and rows changed on both
  * sites outside set, which sentence 17 counts as well; B7 after Codex at
  * the end of P), left and named (what waits at the end: the number of
@@ -168,6 +170,9 @@ final class AB_MCP_Put_Live {
 
 	/** @var array[] What context() read of a report, by report and source (one at a time). */
 	private static $context = array();
+
+	/** @var array|null While a step of a click fetches, what that click leaves (fetch(), leaves()); else null. */
+	private static $fetching = null;
 
 	/* ------------------------------------------------------- the entrance */
 
@@ -634,7 +639,7 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function check( array $entries, $at, $fetcher, $begin ) {
-		$said = $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
+		$said = self::fetch( $entries[ $at ], $begin, $fetcher );
 		if ( is_wp_error( $said ) ) {
 			unset( $entries[ $at ] );
 			self::save( $entries );
@@ -645,7 +650,7 @@ final class AB_MCP_Put_Live {
 			self::save( $entries );
 			return '';
 		}
-		$question = self::question( self::entrance() );
+		$question = self::question( self::entrance( $entries[ $at ] ) );
 		// Nothing to ask where neither a piece nor the entrance has something (F2).
 		if ( null === $question || ( 0 === (int) $question['count']['n'] && null === $question['pro'] ) ) {
 			unset( $entries[ $at ] );
@@ -683,7 +688,7 @@ final class AB_MCP_Put_Live {
 		}
 		$stale = __( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.', 'alphabridge-mcp' );
 		$asked = null !== $e && 'confirm' === $e['phase'];
-		$now   = $asked && ! self::rests( $e ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ? self::entrance() : null;
+		$now   = $asked && ! self::rests( $e ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ? self::entrance( $e ) : null;
 		$again = null === $now ? null : self::question( $now );
 		if ( null === $again || ! hash_equals( (string) $e['print'], (string) $again['print'] ) ) {
 			if ( $asked ) {
@@ -734,9 +739,10 @@ final class AB_MCP_Put_Live {
 		$e     = $entries[ $at ];
 		$fresh = ! empty( $e['stop'] ) || self::rests( $e );
 		if ( $fresh ) {
-			$e['stop']  = false;
-			$e['held']  = '';
-			$e['fetch'] = false;
+			$e['stop']    = false;
+			$e['held']    = '';
+			$e['fetch']   = false;
+			$e['refused'] = array();
 		}
 		$e['moved'] = time();
 		$round      = end( $e['rounds'] );
@@ -775,15 +781,15 @@ final class AB_MCP_Put_Live {
 				self::save( $entries );
 				return '';
 			}
-			if ( ! $fresh && is_array( $round ) && self::goal_taken( $e ) <= (int) ( $round['took'] ?? 0 ) ) {
-				// A round that took nothing the question counted ends the click.
+			if ( ! $fresh && is_array( $round ) && self::settled( $e ) <= (int) ( $round['took'] ?? 0 ) ) {
+				// A round that took nothing the question counted, and left nothing more behind, ends the click.
 				$entries[ $at ] = $e;
 				return self::end( $entries, $at );
 			}
 			$e['fetch'] = true;
-			$said       = AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() );
+			$said       = self::fetch( $e, true, $fetcher );
 		} else {
-			$said = AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
+			$said = self::fetch( $e, false, $fetcher );
 		}
 		if ( is_wp_error( $said ) ) {
 			$entries[ $at ] = self::stopped( $e, $said->get_error_message() );
@@ -795,7 +801,7 @@ final class AB_MCP_Put_Live {
 			self::save( $entries );
 			return '';
 		}
-		return self::round( $entries, $at, self::entrance() );
+		return self::round( $entries, $at, self::entrance( $e ) );
 	}
 
 	/**
@@ -867,9 +873,10 @@ final class AB_MCP_Put_Live {
 				$e['again'][ $key ] = true;
 				continue;
 			}
-			if ( ! isset( $e['goal'][ $key ] ) ) {
+			if ( ! isset( $e['goal'][ $key ] ) || isset( $e['refused'][ $key ] ) ) {
 				// Not counted by the question (new on the copy since): it
-				// waits for the next click (F1 of GitHub Codex on #206).
+				// waits for the next click (F1 of GitHub Codex on #206). Or a
+				// rule of its own holds it, as its run found: not tried again.
 				continue;
 			}
 			$now   = self::bound( (array) ( $parts[ $key ] ?? array() ), $source );
@@ -917,7 +924,7 @@ final class AB_MCP_Put_Live {
 		$e['rounds'][]   = array(
 			'report_id' => (string) $chosen['report_id'],
 			'print'     => (string) $chosen['print'],
-			'took'      => self::goal_taken( $e ),
+			'took'      => self::settled( $e ),
 		);
 		$e['fetch']      = false;
 		$e['moved']      = time();
@@ -983,6 +990,7 @@ final class AB_MCP_Put_Live {
 			$e['stop']         = false;
 			$e['held']         = '';
 			$e['fetch']        = false;
+			$e['refused']      = array();
 			$e['pro']['fresh'] = true;
 		}
 		$e['moved']     = time();
@@ -1041,7 +1049,7 @@ final class AB_MCP_Put_Live {
 			array(
 				'part'  => 'code',
 				'round' => (int) $e['pro']['round'] + 1,
-				'from'  => self::goal_taken( $e ),
+				'from'  => self::settled( $e ),
 				'fetch' => true,
 				'chain' => '',
 			)
@@ -1078,7 +1086,7 @@ final class AB_MCP_Put_Live {
 				$begin             = empty( $e['fetch'] );
 				$e['fetch']        = true;
 				$e['pro']['fetch'] = false;
-				$said              = $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
+				$said              = self::fetch( $e, $begin, $fetcher );
 				$fetched           = true;
 				if ( is_wp_error( $said ) ) {
 					$entries[ $at ] = self::stopped( $e, $said->get_error_message() );
@@ -1089,14 +1097,14 @@ final class AB_MCP_Put_Live {
 					break;
 				}
 				$entries[ $at ]['fetch'] = false;
-				$in                      = self::entrance();
+				$in                      = self::entrance( $e );
 				continue;
 			}
 			$part = (string) $e['pro']['part'];
 			if ( 'chain' === $part ) {
 				$chain = self::pro_chain( $e );
 				if ( '' === (string) $e['pro']['chain'] ) {
-					list( $e, $all, $goes ) = self::goes( $e, $in ?? self::entrance() );
+					list( $e, $all, $goes ) = self::goes( $e, $in ?? self::entrance( $e ) );
 					if ( null === $all ) {
 						$entries[ $at ] = self::stopped( $e, '' );
 						break;
@@ -1168,7 +1176,7 @@ final class AB_MCP_Put_Live {
 	private static function pro_next( array $entries, $at ) {
 		$e              = self::took( $entries[ $at ] );
 		$entries[ $at ] = $e;
-		if ( self::goal_taken( $e ) <= (int) $e['pro']['from'] ) {
+		if ( self::settled( $e ) <= (int) $e['pro']['from'] ) {
 			return self::end( $entries, $at );
 		}
 		if ( ! self::pro_turn( $e ) ) {
@@ -1469,7 +1477,7 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function end( array $entries, $at, $in = null ) {
 		$e = self::took( $entries[ $at ] );
-		if ( empty( $e['stop'] ) && self::open( $e, $in ?? self::entrance() ) ) {
+		if ( empty( $e['stop'] ) && self::open( $e, $in ?? self::entrance( $e ) ) ) {
 			$e = self::stopped( $e, '' );
 		}
 		$e['phase'] = 'done';
@@ -1490,7 +1498,7 @@ final class AB_MCP_Put_Live {
 			// replaced (sentence 21, by its name); else it waits (sentence 17;
 			// N3 and N5 of «Pro-Klick», F4).
 			$source = null;
-			$now    = $in ?? self::entrance();
+			$now    = $in ?? self::entrance( $e );
 			foreach ( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], $e['took'], $pro ) as $key => $one ) {
 				$bound = is_array( $one['bound'] ?? null ) ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
 				if ( is_array( $bound ) && 'live' === self::since( $one['bound'], $bound ) ) {
@@ -1541,7 +1549,8 @@ final class AB_MCP_Put_Live {
 		}
 		$entries[ $at ] = $e;
 		self::save( $entries );
-		return empty( $e['stop'] ) ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
+		// Nothing went live: nothing says it did.
+		return empty( $e['stop'] ) && (int) $e['done'] > 0 ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
 	}
 
 	/**
@@ -1606,7 +1615,8 @@ final class AB_MCP_Put_Live {
 	 * The entry with what the runs of its chains wrote (took), read once a
 	 * run is closed (seen): each object a write step wrote (done, or
 	 * unclear with its object here), by its key on staging, as the chains
-	 * read their arrivals.
+	 * read their arrivals; and refused, the piece of a run whose check found
+	 * only rules of the piece itself (left_of()): the click leaves it.
 	 *
 	 * @param array $e The entry.
 	 * @return array
@@ -1621,10 +1631,49 @@ final class AB_MCP_Put_Live {
 				if ( null !== $keys ) {
 					$e['seen'][ (int) $id ] = true;
 					$e['took']             += $keys;
+					$e['refused']          += self::left_of( (int) $id );
 				}
 			}
 		}
 		return is_array( $e['pro'] ) ? self::pro_took( $e ) : $e;
+	}
+
+	/**
+	 * The piece of a closed run that only stays behind
+	 * (AB_MCP_Transfer_Held::of()), by its key: lock, the key of the lock its
+	 * check found, and facts, what that names (AB_MCP_Sync_Post_Writer::
+	 * locked()), of the piece itself where it is one of them; none for any
+	 * other run. Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return array<string,array{lock:string,facts:array}>
+	 */
+	private static function left_of( $run_id ) {
+		$run   = AB_MCP_Sync_Run::get( (int) $run_id );
+		$found = is_array( $run ) ? AB_MCP_Transfer_Held::of( $run ) : null;
+		foreach ( null === $found ? array() : (array) $run['plan']['objects'] as $object ) {
+			if ( (int) ( $object['n'] ?? 0 ) === (int) ( $run['plan']['selection']['single_item'] ?? -1 ) ) {
+				$own = array_values( array_filter( $found, static fn( array $one ): bool => (int) ( $one['seq'] ?? 0 ) === (int) $object['seq'] ) );
+				return array(
+					self::key( (string) $object['kind'], (string) $object['staging_ref'] ) => array(
+						'lock'  => (string) ( $own[0] ?? $found[0] )['lock'],
+						'facts' => (array) ( $own[0]['facts'] ?? array() ),
+					),
+				);
+			}
+		}
+		return array();
+	}
+
+	/**
+	 * How far the click came with what the question counted: what it took and
+	 * what it left for good (refused). A round that moves neither ends it.
+	 *
+	 * @param array $e The entry.
+	 * @return int
+	 */
+	private static function settled( array $e ) {
+		return self::goal_taken( $e ) + count( (array) $e['refused'] );
 	}
 
 	/**
@@ -2280,7 +2329,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * Whether something the question counted is open: on any page of the
 	 * report of $in, not written by the click, not kept, and still as the
-	 * question bound it (since()), so that the click could still take it;
+	 * question bound it (since()), so that the click could still take it; not
+	 * what the report holds back, the click left or an image holds up;
 	 * also where the report does not read (nothing says that none is).
 	 *
 	 * @param array      $e  The entry.
@@ -2293,7 +2343,15 @@ final class AB_MCP_Put_Live {
 		if ( null === $parts ) {
 			return true;
 		}
+		// What this click does not bring here: an image not counted, changed on
+		// the live site, or changed again on the copy.
+		$other = static fn( string $image ): bool => ! isset( $e['goal'][ $image ] ) || isset( $e['kept'][ $image ] ) || isset( $e['again'][ $image ] );
+		$put   = (array) $in['unpaired']['put'];
 		foreach ( $parts as $key => $one ) {
+			if ( empty( $one['goes'] ) || isset( $e['refused'][ $key ] ) || isset( $put['stays'][ $key ] ) || array() !== array_filter( array_keys( (array) ( $put['needs'][ $key ] ?? array() ) ), $other ) ) {
+				// It cannot go from here, by a rule of its own or for an image it names: it did not go live, but nothing of it is open.
+				continue;
+			}
 			if ( isset( $e['goal'][ $key ] ) && ! isset( $e['took'][ $key ] ) && ! isset( $e['pro']['took'][ $key ] ) && ! isset( $e['kept'][ $key ] ) && '' === self::since( (array) $e['goal'][ $key ], self::bound( $one, $source ) ) ) {
 				return true;
 			}
@@ -2302,13 +2360,53 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The entrance of the person with the confirmed key.
+	 * The entrance of the person with the confirmed key, as the click reads
+	 * it: only what can go takes a place there, and nothing it left
+	 * (refused).
 	 *
+	 * @param array $e The entry of the click; none where only the report is read.
 	 * @return array|null
 	 */
-	private static function entrance() {
+	private static function entrance( array $e = array() ) {
 		$active = AB_MCP_Sync_Anchor::active();
-		return is_array( $active ) ? AB_MCP_Transfer::entrance( (string) $active['source_id'] ) : null;
+		return is_array( $active ) ? AB_MCP_Transfer::entrance( (string) $active['source_id'], array( 'leaves' => (array) ( $e['refused'] ?? array() ) ) ) : null;
+	}
+
+	/**
+	 * A step of a fetching for the click: it brings the contents of what the
+	 * click can take next (leaves()).
+	 *
+	 * @param array       $e       The entry.
+	 * @param bool        $begin   Whether the fetching begins.
+	 * @param object|null $fetcher See step().
+	 * @return mixed As AB_MCP_Sync_Pickup::begin() and go_on().
+	 */
+	private static function fetch( array $e, $begin, $fetcher ) {
+		self::$fetching = (array) $e['refused'];
+		try {
+			return $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
+		} finally {
+			self::$fetching = null;
+		}
+	}
+
+	/**
+	 * What the click of the person that fetches now leaves, by key: a piece
+	 * whose run found a rule of its own (refused); null where none does. Also
+	 * where the page goes on with that fetching by its own button. Reads only.
+	 *
+	 * @return array<string,array>|null
+	 */
+	public static function leaves() {
+		if ( null !== self::$fetching ) {
+			return self::$fetching;
+		}
+		foreach ( self::entries() as $one ) {
+			if ( (int) get_current_user_id() === (int) $one['user'] ) {
+				return in_array( $one['phase'], array( 'check', 'take' ), true ) && self::runs( $one ) ? (array) $one['refused'] : null;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -2363,6 +2461,7 @@ final class AB_MCP_Put_Live {
 			'seen'      => array(),
 			'kept'      => array(),
 			'again'     => array(),
+			'refused'   => array(),
 			'wait'      => 0,
 			'hidden'    => 0,
 			'done'      => 0,

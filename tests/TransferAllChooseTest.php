@@ -909,7 +909,7 @@ final class TransferAllChooseTest extends TestCase {
 		$image = static fn( string $staging, string $result = 'x' ): array => array( 'kind' => 'attachment', 'result' => $result, 'sides' => array( 'staging' => $staging ), 'pair' => array( 'id' => 1 ) );
 		self::assertSame( array( true, true, false, false, false ), array_map( static fn( array $one ): bool => $call( 'image_differs', $one ), array( $image( 'changed' ), $image( 'not_compared' ), $image( 'unchanged' ), $image( 'changed', 'changed_alike' ), array( 'pair' => null ) + $image( 'changed' ) ) ) );
 		self::assertSame(
-			array( 'post|1' => array( 40 ), 'post|2' => array( 41 ) ),
+			array( 'post|1' => array( 'attachment|5' => 40 ), 'post|2' => array( 'attachment|6' => 41 ) ),
 			$call( 'needs', array( 'post|1' => array( 'with' => array() ), 'post|2' => array( 'with' => array( 'post|9' ) ), 'post|3' => array( 'with' => array() ) ), array( 'attachment|5' => 40, 'attachment|6' => 41 ), array( 'post|1' => array( 'attachment|5' ), 'post|9' => array( 'attachment|6' ), 'post|3' => array( 'attachment|7' ) ) )
 		);
 	}
