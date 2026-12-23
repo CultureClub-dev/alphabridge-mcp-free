@@ -7155,10 +7155,10 @@ final class PutLiveTest extends TestCase {
 	 * «Undo» of a click that switched to Twenty Twenty-One, each step a request
 	 * of A with the theme that runs there. The way back of its page switches
 	 * the theme back, as the step of Pro does; $after: what is done right then,
-	 * before any other request. With $dies the request ends after that switch,
-	 * before the click is kept; $made: the runs of the contents wrote.
+	 * before any other request. With $dies a request ends after that switch, at
+	 * the hook of this name; $made: the runs of the contents wrote.
 	 */
-	private static function undone_with_the_switch( ?callable $after = null, bool $dies = false, bool $made = false ): array {
+	private static function undone_with_the_switch( ?callable $after = null, string $dies = '', bool $made = false ): array {
 		$click = self::click_now();
 		$print = (string) $click['print'];
 		if ( ! $made ) {
@@ -7172,16 +7172,17 @@ final class PutLiveTest extends TestCase {
 				wp_cache_flush();
 			}
 		};
+		$hook  = $dies;
 		$die   = static function ( $value ) use ( &$dies ) {
-			if ( $dies && 'twentyseventeen' === \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] ) {
-				$dies = false;
+			if ( '' !== $dies && 'twentyseventeen' === \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] ) {
+				$dies = '';
 				throw new \RuntimeException( 'The request ended.' );
 			}
 			return $value;
 		};
 		add_action( 'wp_trash_post', $back );
 		add_action( 'before_delete_post', $back );
-		add_filter( 'pre_update_option_' . AB_MCP_Put_Live::OPTION, $die );
+		add_filter( $hook, $die );
 		try {
 			for ( $i = 0; $i < 20 && 0 === (int) ( self::click_now()['undone'] ?? 0 ); $i++ ) {
 				self::visited();
@@ -7197,8 +7198,9 @@ final class PutLiveTest extends TestCase {
 		} finally {
 			remove_action( 'wp_trash_post', $back );
 			remove_action( 'before_delete_post', $back );
-			remove_filter( 'pre_update_option_' . AB_MCP_Put_Live::OPTION, $die );
+			remove_filter( $hook, $die );
 		}
+		self::assertSame( '', $dies, 'The request ended there.' );
 		self::assertSame( 'twentyseventeen', \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] );
 		return self::click_now();
 	}
@@ -7206,16 +7208,22 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * «Undo» of a click that switched the theme puts the widgets and menus
 	 * back. Prüft, with widgets of two areas WordPress made one and two menus
-	 * it moved: theme, widgets of each area, menu positions and pairs are row
-	 * for row as before the click, also where the request ended right after
-	 * the theme was switched back (the next one finishes it); the card says
-	 * so, and a second click takes all along again.
-	 * Sonst: red at e73861ca, the widgets stay in one area.
+	 * it moved, and a widget of a plugin that is turned off, which WordPress
+	 * takes out of its area as it switches: theme, widgets of each area, menu
+	 * positions and pairs are row for row as before the click, also where the
+	 * request ended right after the theme was switched back, or once the
+	 * widgets were back and before the settings of the theme left forgot them
+	 * (the next one finishes it); the card says so, and a second click takes
+	 * all along again.
+	 * Sonst: red at e73861ca, the widgets stay in one area; at 4d0224fc
+	 * the settings of the theme left keep them all in one, and WordPress turns
+	 * a widget taken off since on again at the next switch.
 	 */
-	#[TestWith( array( false ) )]
-	#[TestWith( array( true ) )]
-	public function testUndoPutsTheWidgetsAndMenusOfAThemeSwitchBack( bool $dies ): void {
-		$click  = self::seventeen_to_twentyone();
+	#[TestWith( array( '' ) )]
+	#[TestWith( array( 'pre_update_option_ab_mcp_put_live' ) )]
+	#[TestWith( array( 'update_option_sidebars_widgets' ) )]
+	public function testUndoPutsTheWidgetsAndMenusOfAThemeSwitchBack( string $dies ): void {
+		$click  = self::seventeen_to_twentyone( null, true, static fn() => update_option( 'sidebars_widgets', array( 'sidebar-3' => array( 'fremd-3' ) ) + get_option( 'sidebars_widgets' ) ) );
 		$before = self::moved_rows();
 		$keys   = array_keys( $click['pro']['list'] );
 		self::put_live( (string) $click['print'] );
@@ -7225,7 +7233,7 @@ final class PutLiveTest extends TestCase {
 		self::assertGreaterThan( 0, (int) $click['undone'], (string) wp_json_encode( array( $click['undo'], $click['pro']['moved'] ) ) );
 		self::assertSame( $before, self::moved_rows() );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
-		if ( $dies ) {
+		if ( '' !== $dies ) {
 			return;
 		}
 		$click = self::asked();
@@ -7243,6 +7251,7 @@ final class PutLiveTest extends TestCase {
 			'a widget taken away'                => array( static fn() => update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array( 'text-3' ) ) + $lists ), null, 'sidebars_widgets' ),
 			'the widgets in another order as it switched back' => array( null, static fn(): array => array( array( 'call' => 'update_option', 'args' => array( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'text-3', 'text-2' ) ) + $lists ) ) ), 'sidebars_widgets', array( 'text-3', 'text-2' ) ),
 			'a menu at another position'         => array( static fn() => set_theme_mod( 'nav_menu_locations', array( 'primary' => (int) wp_get_nav_menu_object( 'Zweit' )->term_id ) ), null, 'menus twentyseventeen' ),
+			'another menu at a position of the old theme' => array( static fn() => update_option( 'theme_mods_twentyseventeen', array( 'nav_menu_locations' => array( 'top' => (int) wp_get_nav_menu_object( 'Haupt' )->term_id, 'social' => wp_create_nav_menu( 'Dritt' ) ) ) + get_option( 'theme_mods_twentyseventeen' ) ), null, 'menus twentyseventeen' ),
 			'a widget deleted as it switched back' => array(
 				null,
 				static fn(): array => array(
@@ -7257,11 +7266,12 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * What someone changed on the live site after the click stays at its
 	 * «Undo». Prüft, with a widget taken away or a menu put at another
-	 * position after the click, and with a widget deleted or moved right after
-	 * the theme was switched back: that one stays as WordPress moved it and the
-	 * line counts it, the other goes back.
+	 * position after the click, also at one of the theme of before, and with a
+	 * widget deleted or moved right after the theme was switched back: that one
+	 * stays as WordPress moved it and the line counts it, the other goes back.
 	 * Sonst: the Undo, or WordPress from what the old theme remembers, brings
-	 * back what the person took away.
+	 * back what the person took away; at 4d0224fc the menu at a position of
+	 * the theme of before is replaced and not counted.
 	 */
 	#[DataProvider( 'changed_after_the_click' )]
 	public function testUndoLeavesWhatWasChangedAfterTheClick( ?callable $then, ?callable $after, string $stays, array $first = array( 'text-2' ) ): void {
@@ -7309,10 +7319,88 @@ final class PutLiveTest extends TestCase {
 		};
 		self::put_live( (string) $click['print'] );
 		self::assertSame( array( 'text-2', 'text-3', 'text-19' ), get_option( 'sidebars_widgets' )['sidebar-1'] );
-		$click = self::undone_with_the_switch( null, false, true );
+		$click = self::undone_with_the_switch( null, '', true );
 		self::assertGreaterThan( 0, (int) $click['undone'] );
 		wp_cache_flush();
 		self::assertSame( array( array( 'text-2', 'text-19' ), array( 'text-3' ) ), array( get_option( 'sidebars_widgets' )['sidebar-1'], get_option( 'sidebars_widgets' )['sidebar-2'] ) );
 		self::assertSame( 'residual', self::pair_of_area( 'sidebar-1' )['state'] );
+	}
+
+	/** The click until its run switched the theme and no further: the click, as a closed tab leaves it. */
+	private static function until_it_switched(): array {
+		$print = (string) self::seventeen_to_twentyone()['print'];
+		self::assertSame( '', self::put( 'go', $print ) );
+		for ( $i = 0; $i < 60 && 'twentytwentyone' !== get_option( 'stylesheet' ); $i++ ) {
+			self::put();
+			wp_cache_flush();
+		}
+		self::tab_closed();
+		$click = self::click_now();
+		self::assertArrayNotHasKey( 'made', $click['pro']['moved'], 'It did not work out yet what the switch moved.' );
+		return $click;
+	}
+
+	/**
+	 * A widget deleted after a click that ended right after its switch does
+	 * not come back. Prüft, with a widget of the second area deleted with its
+	 * settings, then «Undo»: it is in no area, the other one stays as
+	 * WordPress moved it, and the line counts it.
+	 * Sonst: red at 4d0224fc, the area names a widget that is not there, and
+	 * the card says all is as before.
+	 */
+	public function testAWidgetDeletedAfterAClickThatEndedAtItsSwitchStaysDeleted(): void {
+		self::until_it_switched();
+		update_option( 'widget_text', self::texts( array( 2 ) ) );
+		update_option( 'sidebars_widgets', array( 'sidebar-1' => array( 'text-2' ) ) + get_option( 'sidebars_widgets' ) );
+		$click = self::undone_with_the_switch();
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		wp_cache_flush();
+		$areas = get_option( 'sidebars_widgets' );
+		self::assertSame( array( array( 'text-2' ), array() ), array( $areas['sidebar-1'], $areas['sidebar-2'] ) );
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
+	}
+
+	/**
+	 * What the database did not take is not said to be back. Prüft, where the
+	 * row of the widgets, or the settings of the theme with the menu
+	 * positions, is not written: the Undo ends and the card says that one
+	 * change could not be fully undone, not that all is as before.
+	 * Sonst: red at 4d0224fc.
+	 */
+	#[TestWith( array( 'sidebars_widgets' ) )]
+	#[TestWith( array( 'theme_mods_twentytwentyone' ) )]
+	public function testWhatWasNotWrittenIsNotSaidToBeUndone( string $row ): void {
+		self::put_live( (string) self::seventeen_to_twentyone()['print'] );
+		$keeps = static fn( $value, $old ) => $old;
+		add_filter( 'pre_update_option_' . $row, $keeps, 10, 2 );
+		try {
+			$click = self::undone_with_the_switch();
+		} finally {
+			remove_filter( 'pre_update_option_' . $row, $keeps, 10 );
+		}
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		$card = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone.', $card );
+		self::assertStringNotContainsString( 'as it was before', $card );
+		self::assertStringNotContainsString( 'edited on the live site', $card );
+	}
+
+	/**
+	 * A click kept by an older version, which did not note the theme of
+	 * before. Prüft: its «Undo» goes the way it went then, to its end and
+	 * without a warning of PHP.
+	 */
+	public function testAnOlderClickWithoutTheThemeOfBeforeIsUndoneWithoutAWarning(): void {
+		self::put_live( (string) self::seventeen_to_twentyone()['print'] );
+		$click = self::click_now();
+		unset( $click['pro']['moved']['from'], $click['pro']['moved']['made'] );
+		update_option( AB_MCP_Put_Live::OPTION, array( $click ) + get_option( AB_MCP_Put_Live::OPTION ), false );
+		set_error_handler( static fn( $no, $text ) => 0 === ( error_reporting() & $no ) ? false : throw new \ErrorException( $text ), E_WARNING | E_DEPRECATED );
+		try {
+			$click = self::undone_with_the_switch();
+		} finally {
+			restore_error_handler();
+		}
+		self::assertGreaterThan( 0, (int) $click['undone'] );
 	}
 }

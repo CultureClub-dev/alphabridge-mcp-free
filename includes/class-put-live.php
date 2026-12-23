@@ -3048,7 +3048,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * AB_MCP_Transfer_All::undo_said() of the Undo of a click: open also while
 	 * the widgets and menus of its theme switch are due, and with those that
-	 * stay among the changed (AB_MCP_Put_Live_Theme::returned()).
+	 * stay among the changed, and those the database did not take among the
+	 * findings (AB_MCP_Put_Live_Theme::returned()).
 	 *
 	 * @param array $e The entry.
 	 * @return array
@@ -3056,7 +3057,8 @@ final class AB_MCP_Put_Live {
 	private static function undo_said( array $e ) {
 		$said             = AB_MCP_Transfer_All::undo_said( $e['undo'] );
 		$said['open']     = $said['open'] || ( ! $said['held'] && ! self::rests( $e ) && AB_MCP_Put_Live_Theme::returning( $e ) );
-		$said['changed'] += (int) ( $e['pro']['moved']['left'] ?? 0 );
+		$said['changed']  += (int) ( $e['pro']['moved']['left'] ?? 0 );
+		$said['findings'] += (int) ( $e['pro']['moved']['failed'] ?? 0 );
 		return $said;
 	}
 

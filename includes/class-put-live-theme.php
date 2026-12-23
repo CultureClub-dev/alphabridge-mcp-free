@@ -40,12 +40,16 @@
  * and once WordPress moved it, the widgets of each area and the menu positions
  * go back to what they were right before the click switched (returned()), each
  * only where nothing but the click and the two switches changed them. Else
- * they stay as they are, and the line of the Undo counts them.
+ * they stay as they are, and the line of the Undo counts them. What the
+ * database does not take counts as not undone; it is not tried again.
  *
  * Not seen: a change made while the request runs in which WordPress moves
  * widgets and menus, which WordPress itself overwrites, as with a switch in
  * wp-admin. A theme or plugin that moves widgets or positions of its own
- * when it is turned on: they stay as they are on this site.
+ * when it is turned on: they stay as they are on this site. In the Undo: a
+ * widget made new under the number of one deleted since the click; what is
+ * changed in the settings of the theme of the copy between the switch back
+ * and the next request.
  *
  * @package AlphaBridge_MCP
  */
@@ -67,6 +71,9 @@ final class AB_MCP_Put_Live_Theme {
 
 	/** The area of the widgets that are in none; it never goes along. */
 	const INACTIVE = 'wp_inactive_widgets';
+
+	/** For the hash of the settings of a widget that has none (settings()). */
+	const NONE = 'none';
 
 	/* ----------------------------------------------- what a switch can move */
 
@@ -350,18 +357,19 @@ final class AB_MCP_Put_Live_Theme {
 	/**
 	 * Before a step of the Undo, while the theme of the copy runs: what the
 	 * switch back can move on this site now (back), and whether the widgets of
-	 * each area (areas) and the menu positions (menus) are as the click left
-	 * them (whole). The last one before the switch back counts. Where someone
-	 * changed the widgets since, the settings of the old theme forget where
-	 * they were before the click: WordPress would put one that was taken away
-	 * back there.
+	 * each area (areas) and the menu positions (menus; also those the settings
+	 * of the old theme hold) are as the click left them (whole). The last one
+	 * before the switch back counts. A click kept without the old theme (from)
+	 * has nothing to put back. Where someone changed the widgets since, the
+	 * settings of the old theme forget where they were before the click:
+	 * WordPress would put one that was taken away back there.
 	 *
 	 * @param array $e The entry of the click.
 	 * @return array The entry.
 	 */
 	public static function leaving( array $e ) {
 		$was = $e['pro']['moved'] ?? null;
-		if ( ! is_array( $was ) || ! self::moved( $was['to'] ) ) {
+		if ( ! is_array( $was ) || ! isset( $was['from'] ) || ! self::moved( $was['to'] ) ) {
 			return $e;
 		}
 		$now  = self::movable( $was['from'] );
@@ -369,7 +377,7 @@ final class AB_MCP_Put_Live_Theme {
 		if ( null !== $now ) {
 			$now['whole'] = array(
 				'areas' => self::as_left( $now['areas'], $made['areas'], array_keys( $e['pro']['runs'] ) ),
-				'menus' => self::same( $now['old'], $made['positions'] ),
+				'menus' => self::same( $now['old'], $made['positions'] ) && self::same( $now['new'], $was['old'] ),
 			);
 			if ( ! $now['whole']['areas'] && false !== $now['mod'] ) {
 				$name = 'theme_mods_' . $was['from'];
@@ -399,10 +407,12 @@ final class AB_MCP_Put_Live_Theme {
 	 * Once the Undo switched the theme back and WordPress moved widgets and
 	 * menus: the widgets of each area and the menu positions as they were
 	 * right before the click switched, each only where it was as the click
-	 * left it before the switch back and is now exactly what that makes of it;
-	 * else it stays and counts (left). A widget the click made stays in its
-	 * area. The settings of the theme of the copy forget what the switch back
-	 * put there, so the next click starts as this one did.
+	 * left it before the switch back and is now exactly what that makes of it,
+	 * or back already (a request that ended before the rest), and no widget of
+	 * before was deleted since; else it stays and counts (left). What is not
+	 * there once written counts as not undone (failed). A widget the click made
+	 * stays in its area. The settings of the theme of the copy forget what the
+	 * switch back put there, so the next click starts as this one did.
 	 *
 	 * @param array $e The entry of the click.
 	 * @return array The entry.
@@ -412,48 +422,67 @@ final class AB_MCP_Put_Live_Theme {
 		if ( ! self::returning( $e ) || ! self::moved( $was['from'] ) ) {
 			return $e;
 		}
-		$back  = $was['back'];
-		$made  = self::computed( $back );
-		$mods  = AB_MCP_Theme_Switch_State::stored_option( 'theme_mods_' . $was['to'] );
-		$mods  = is_array( $mods ) ? $mods : array();
-		$new   = $mods;
-		$left  = 0;
-		$areas = (array) self::areas( AB_MCP_Theme_Switch_State::stored_option( 'sidebars_widgets' ) );
-		$known = self::ids( $was['made']['areas'] );
-		$goal  = $was['areas'];
+		$back   = $was['back'];
+		$made   = self::computed( $back );
+		$name   = 'theme_mods_' . $was['to'];
+		$mods   = AB_MCP_Theme_Switch_State::stored_option( $name );
+		$mods   = is_array( $mods ) ? $mods : array();
+		$new    = $mods;
+		$left   = 0;
+		$failed = 0;
+		$placed = static fn(): array => (array) self::areas( AB_MCP_Theme_Switch_State::stored_option( 'sidebars_widgets' ) );
+		$areas  = $placed();
+		$known  = self::ids( $was['made']['areas'] );
+		$goal   = $was['areas'];
 		foreach ( $areas as $area => $list ) {
 			$more = array_diff( $list, self::ids( $was['areas'] ), $known );
 			if ( array() !== $more ) {
 				$goal[ $area ] = array_merge( $goal[ $area ] ?? array(), $more );
 			}
 		}
-		// A widget deleted since is in neither list: someone did that.
-		if ( $back['whole']['areas'] && self::same( $areas, $made['areas'] ) && array() === array_diff( $known, self::ids( $areas ) ) ) {
+		if ( $back['whole']['areas'] && ! self::deleted( $was ) && ( self::same( $areas, $made['areas'] ) || self::same( $areas, $goal ) ) ) {
 			wp_set_sidebars_widgets( $goal );
 			$new['sidebars_widgets'] = $was['mod'];
+			$failed                 += self::same( $placed(), $goal ) ? 0 : 1;
 		} elseif ( ! self::same( $areas, $goal ) ) {
 			++$left;
 		}
 		$now = self::positions( $was['from'] );
-		if ( $back['whole']['menus'] && self::same( $now, $made['positions'] ) ) {
+		if ( $back['whole']['menus'] && ( self::same( $now, $made['positions'] ) || self::same( $now, $was['old'] ) ) ) {
 			set_theme_mod( 'nav_menu_locations', $was['old'] );
 			$new['nav_menu_locations'] = $was['new'];
+			$failed                   += self::same( self::positions( $was['from'] ), $was['old'] ) ? 0 : 1;
 		} elseif ( ! self::same( $now, $was['old'] ) ) {
 			++$left;
 		}
-		foreach ( array( 'sidebars_widgets' => false, 'nav_menu_locations' => array() ) as $name => $none ) {
-			if ( $none === ( $new[ $name ] ?? $none ) ) {
-				unset( $new[ $name ] );
+		foreach ( array( 'sidebars_widgets' => false, 'nav_menu_locations' => array() ) as $mod => $none ) {
+			if ( $none === ( $new[ $mod ] ?? $none ) ) {
+				unset( $new[ $mod ] );
 			}
 		}
 		if ( $new !== $mods ) {
-			AB_MCP_Theme_Switch_State::put( 'theme_mods_' . $was['to'], $new );
+			AB_MCP_Theme_Switch_State::put( $name, $new );
+			$failed += AB_MCP_Theme_Switch_State::stored_option( $name ) === $new ? 0 : 1;
 		}
 		$e['pro']['moved'] = array(
-			'back' => null,
-			'left' => $left,
+			'back'   => null,
+			'left'   => $left,
+			'failed' => $failed,
 		) + $was;
 		return $e;
+	}
+
+	/**
+	 * Whether a widget that was in an area right before the click switched is
+	 * not there any more, by its settings: the areas do not tell it, for
+	 * WordPress takes a widget of a plugin that is turned off out of them as it
+	 * switches, and its settings stay.
+	 *
+	 * @param array $was before().
+	 * @return bool
+	 */
+	private static function deleted( array $was ) {
+		return in_array( self::NONE, array_diff_assoc( self::settings( self::ids( $was['areas'] ) ), $was['widgets'] ), true );
 	}
 
 	/**
@@ -730,7 +759,8 @@ final class AB_MCP_Put_Live_Theme {
 	}
 
 	/**
-	 * The hash of the settings of each widget, as its row holds them.
+	 * The hash of the settings of each widget, as its row holds them; NONE
+	 * where it holds none.
 	 *
 	 * @param string[] $ids Widgets.
 	 * @return array<string,string>
@@ -741,7 +771,8 @@ final class AB_MCP_Put_Live_Theme {
 		foreach ( $ids as $id ) {
 			$base          = self::base( $id );
 			$rows[ $base ] = $rows[ $base ] ?? AB_MCP_Theme_Switch_State::stored_option( 'widget_' . $base );
-			$out[ $id ]    = hash( 'sha256', (string) maybe_serialize( $rows[ $base ][ (int) substr( $id, strlen( $base ) + 1 ) ] ?? null ) );
+			$settings      = $rows[ $base ][ (int) substr( $id, strlen( $base ) + 1 ) ] ?? null;
+			$out[ $id ]    = null === $settings ? self::NONE : hash( 'sha256', (string) maybe_serialize( $settings ) );
 		}
 		return $out;
 	}
