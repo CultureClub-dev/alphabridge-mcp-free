@@ -324,6 +324,31 @@ final class PutLiveNewPostTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, the click that left a draft of the first of two new posts rests
+	 * before the second, and the person comes back and goes on with it: at
+	 * its end the list still names the draft, with the way to it.
+	 * Sonst: red at 81dab75d, the draft lies on the live site and nobody says so.
+	 */
+	public function testADraftIsNamedAlsoWhereTheClickPausedAfterIt(): void {
+		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
+		$this->changes_another_field( 'Neu1' );
+		$pause = static function () use ( $b ): void {
+			for ( $i = 0; $i < 20 && ! isset( self::put( 'click_now' )['refused'][ 'post|' . $b['neu1'] ] ); $i++ ) {
+				self::put( 'put' );
+			}
+			self::assertArrayNotHasKey( 'post|' . $b['neu2'], self::put( 'click_now' )['took'], 'The second is still to come.' );
+			self::put( 'keep_click', array( 'moved' => time() - \AB_MCP_Transfer_All::FRESH - 60 ) );
+		};
+		self::put( 'put_live', $print, $pause );
+		$click = self::put( 'click_now' );
+		self::assertSame( array( 'done', false ), array( $click['phase'], $click['stop'] ), (string) wp_json_encode( $click['held'] ) );
+		self::assertArrayHasKey( 'post|' . $b['neu2'], $click['took'] );
+		$draft = self::put( 'post_a', 'neu1' );
+		self::assertSame( 'draft', get_post_status( $draft ) );
+		self::assertStringContainsString( '>' . self::L9 . '</p><ul><li><a href="' . esc_url( admin_url( 'post.php?post=' . $draft . '&action=edit' ) ) . '">', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+	}
+
+	/**
 	 * Prüft, with one new post alone, which stays a draft as its image is
 	 * there: nothing went live, so nothing says «Live. …», no change counts,
 	 * and the card and «Takeover» say that one did not go live and why; its

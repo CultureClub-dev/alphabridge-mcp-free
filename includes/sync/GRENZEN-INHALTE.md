@@ -679,8 +679,8 @@ Grenzen:
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf.
 - Eine neue Seite, die bei der Rückfrage noch festgehalten war, geht in diesem Klick nicht live, auch wenn sie es
   unterwegs könnte; erst die nächste Rückfrage nennt sie. Die Zahl der Rückfrage zählt sie schon mit.
-- Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, und nur, solange er
-  auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
+- Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause
+  dieses Klicks, und nur, solange er auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
 
 ## Mailadressen mit der Domain der Kopie (Zweig «klick-mailadressen»)
 

@@ -812,6 +812,7 @@ final class AB_MCP_Put_Live {
 			$e['stop']    = false;
 			$e['held']    = '';
 			$e['fetch']   = false;
+			$e['drafts']  = self::drafts( $e );
 			$e['refused'] = array();
 		}
 		$e['moved'] = time();
@@ -1109,6 +1110,7 @@ final class AB_MCP_Put_Live {
 			$e['stop']         = false;
 			$e['held']         = '';
 			$e['fetch']        = false;
+			$e['drafts']       = self::drafts( $e );
 			$e['refused']      = array();
 			$e['pro']['fresh'] = true;
 		}
@@ -1775,7 +1777,7 @@ final class AB_MCP_Put_Live {
 			if ( $read && in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 				$gone += array_slice( (array) $e['took'], (int) $e['read'][1], null, true ) + array_slice( (array) ( $e['pro']['took'] ?? array() ), (int) $e['read'][2], null, true );
 				$open += (array) $e['open'];
-				foreach ( array_intersect_key( (array) ( $e['refused'] ?? array() ), (array) $e['open'] ) as $key => $why ) {
+				foreach ( array_intersect_key( self::drafts( $e + array( 'refused' => array(), 'drafts' => array() ) ), (array) $e['open'] ) as $key => $why ) {
 					$id     = AB_MCP_Transfer_Held::draft_here( $why );
 					$draft += $id > 0 ? array(
 						$key => array(
@@ -2061,6 +2063,18 @@ final class AB_MCP_Put_Live {
 				'moved'   => time(),
 			)
 		);
+	}
+
+	/**
+	 * The findings of the click that it left a draft here (AB_MCP_Transfer_Held::
+	 * DRAFT), kept as it goes on after a pause: it tries each piece again then
+	 * (refused is empty), but reads no run a second time (seen).
+	 *
+	 * @param array $e The entry.
+	 * @return array<string,array> By key.
+	 */
+	private static function drafts( array $e ) {
+		return array_filter( (array) $e['refused'], static fn( array $one ): bool => AB_MCP_Transfer_Held::DRAFT === ( $one['lock'] ?? null ) ) + (array) $e['drafts'];
 	}
 
 	/**
@@ -3037,6 +3051,7 @@ final class AB_MCP_Put_Live {
 			'kept'      => array(),
 			'again'     => array(),
 			'refused'   => array(),
+			'drafts'    => array(),
 			'retried'   => 0,
 			'unsure'    => false,
 			'fatal'     => 0,
