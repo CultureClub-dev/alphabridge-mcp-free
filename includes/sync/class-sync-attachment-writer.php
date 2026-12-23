@@ -495,13 +495,14 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$meta    = array();
 		$extra   = AB_MCP_Redactor::extra_keys();
 		$numbers = array();
+		$acf     = $create ? AB_MCP_Sync_Post_Writer::acf_keys( $line['content']['meta'] ) : array();
 		foreach ( $line['content']['meta'] as $pair ) {
 			$key   = AB_MCP_Sync_Post_Writer::bytes( $pair[0] );
 			$value = AB_MCP_Sync_Post_Writer::bytes( $pair[1] );
 			if ( '' === $key || AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
 				continue;
 			}
-			if ( $create && ! in_array( $key, self::OWN_META, true ) && ! AB_MCP_Sync_Post_Writer::new_meta_allowed( $key, self::TYPE ) ) {
+			if ( $create && ! in_array( $key, self::OWN_META, true ) && ( isset( $acf[ $key ] ) || ! AB_MCP_Sync_Post_Writer::new_meta_allowed( $key, self::TYPE ) ) ) {
 				/* translators: %s: a meta key. */
 				return AB_MCP_Sync_Post_Writer::locked( 'post:create_with_object_meta', sprintf( __( 'The new attachment carries the meta key %s, which is protected, or whose right a plugin answers at the object only.', 'alphabridge-mcp' ), $key ) );
 			}

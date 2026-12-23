@@ -214,15 +214,7 @@ final class PutLiveNewPostTest extends TestCase {
 	public function testADraftThatStaysDoesNotHideThatTheCheckCouldNotRun(): void {
 		list( , $print ) = self::posts( array( 'neu1', 'neu2' ) );
 		$second = false;
-		$this->hook(
-			'save_post_post',
-			static function ( $id, $post ) use ( &$second ): void {
-				if ( 'Neu2' === $post->post_title ) {
-					$second = true;
-					update_post_meta( $id, 'farbe', 'blau' );
-				}
-			}
-		);
+		$this->changes_another_field( 'Neu2', $second );
 		$said = self::put(
 			'answering',
 			static function () use ( &$second ) {
@@ -264,6 +256,19 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertSame( array(), $this->seen( 'Neu2' ), 'The next one is not begun.' );
 	}
 
+	/** A plugin of the live site that changes the field form of $title as the step writes its field farbe; $did, set as it does. */
+	private function changes_another_field( string $title, bool &$did = false ): void {
+		$this->hook(
+			'added_post_meta',
+			static function ( $mid, $id, $key ) use ( $title, &$did ): void {
+				if ( 'farbe' === $key && $title === get_post( $id )->post_title ) {
+					$did = true;
+					update_post_meta( $id, 'form', 'eckig' );
+				}
+			}
+		);
+	}
+
 	/** A right of the live site that says no to the field form of Neu1, once the post is there. */
 	private function refuses_the_field(): void {
 		$this->hook(
@@ -273,9 +278,9 @@ final class PutLiveNewPostTest extends TestCase {
 	}
 
 	/**
-	 * Prüft, with two new posts and a plugin of the live site that writes
-	 * another value into a field of the first as it is saved: the first is
-	 * never public, a draft stays; it does not count as live, «Takeover» says
+	 * Prüft, with two new posts and a plugin of the live site that changes a
+	 * field of the first as the step writes another one: the first is never
+	 * public, a draft stays; it does not count as live, «Takeover» says
 	 * so with the sentence of what stays, and the second goes live, which
 	 * alone counts, with its image; «Undo» takes the second back and says
 	 * that one is left.
@@ -284,14 +289,7 @@ final class PutLiveNewPostTest extends TestCase {
 	 */
 	public function testAPluginThatWritesAFieldLeavesADraftAndTheRestGoesLive(): void {
 		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
-		$this->hook(
-			'save_post_post',
-			static function ( $id, $post ): void {
-				if ( 'Neu1' === $post->post_title ) {
-					update_post_meta( $id, 'farbe', 'blau' );
-				}
-			}
-		);
+		$this->changes_another_field( 'Neu1' );
 		$said  = self::put( 'put_live', $print );
 		$click = self::put( 'click_now' );
 		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
@@ -322,12 +320,7 @@ final class PutLiveNewPostTest extends TestCase {
 	 */
 	public function testNothingIsLiveWhereOnlyTheImageOfADraftArrived(): void {
 		list( $b, $print ) = self::posts( array( 'neu1' ) );
-		$this->hook(
-			'save_post_post',
-			static function ( $id ): void {
-				update_post_meta( $id, 'farbe', 'blau' );
-			}
-		);
+		$this->changes_another_field( 'Neu1' );
 		$said  = self::put( 'put_live', $print );
 		$click = self::put( 'click_now' );
 		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
@@ -357,14 +350,7 @@ final class PutLiveNewPostTest extends TestCase {
 	 */
 	public function testAnImageADraftOfALaterRoundUsesIsNotSaidToBeUnused(): void {
 		list( , $print ) = self::posts( array( 'neu1', 'neu2' ), array(), true );
-		$this->hook(
-			'save_post_post',
-			static function ( $id, $post ): void {
-				if ( 'Neu2' === $post->post_title ) {
-					update_post_meta( $id, 'form', 'eckig' );
-				}
-			}
-		);
+		$this->changes_another_field( 'Neu2' );
 		$said = self::put( 'put_live', $print );
 		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
 		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu1' ), 0 ) );

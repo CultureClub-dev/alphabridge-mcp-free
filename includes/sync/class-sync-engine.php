@@ -1895,10 +1895,19 @@ final class AB_MCP_Sync_Engine {
 	 * as a draft. So whatever deviates before that leaves a draft no visitor
 	 * sees.
 	 *
+	 * What a plugin of this site writes into a new post or page as its row is
+	 * made (between the call and the read right after it, under the lock) is
+	 * no other hand's: «Undo» takes the whole post back, so no change of
+	 * anyone is lost. A field the staging post does not have stays and
+	 * belongs to the target from then on (with_site()); one that reads as its
+	 * target already is not written again, where the step may write it; any
+	 * other gets the value of the staging post in its turn, like every
+	 * field. Whatever a later call changes is another hand's, as ever.
+	 *
 	 * @param int        $run_id   Run.
 	 * @param int        $seq      Step.
 	 * @param array      $journal  Journal (parts planned).
-	 * @param array      $prepared target_of().
+	 * @param array      $prepared target_of(); changed: with the fields this site wrote into a new post itself (with_site()).
 	 * @param array|null $current  current() before (the backup); null for a new object.
 	 * @param int|null   $live_id  Post here, null for a new one.
 	 * @param string     $w        The write side of the kind (writer()).
@@ -1906,7 +1915,7 @@ final class AB_MCP_Sync_Engine {
 	 * @param bool|null  $stops    Set: whether the cause of a deviation lies outside the piece (the database, a read, a right for every piece).
 	 * @return array{state:string,message:string,journal:array,live_id:int|null}
 	 */
-	private static function write_parts( $run_id, $seq, array $journal, array $prepared, $current, $live_id, $w, array $source, &$stops ) {
+	private static function write_parts( $run_id, $seq, array $journal, array &$prepared, $current, $live_id, $w, array $source, &$stops ) {
 		// A checkpoint of the journal; its result is checked at every use:
 		// where it cannot be saved, the boundary stops before any further
 		// mutation (unsaved(); GitHub Codex round 9 on free#137, P2: before,
@@ -1923,6 +1932,7 @@ final class AB_MCP_Sync_Engine {
 		$files_seen = method_exists( $w, 'files_state' ) ? ( isset( $journal['files_seen'] ) && is_array( $journal['files_seen'] ) ? $journal['files_seen'] : $w::files_state( $journal ) ) : null;
 		// A new post or page as the draft it is before its last part.
 		$draft = self::splits( $journal ) ? $w::draft_of( $prepared ) : null;
+		$new   = null === $current && in_array( $prepared['type'] ?? '', AB_MCP_Sync_Post_Writer::TYPES, true );
 		foreach ( $journal['parts'] as $i => $part ) {
 			$name        = (string) $part['part'];
 			$target      = (string) $part['target'];
@@ -1985,7 +1995,7 @@ final class AB_MCP_Sync_Engine {
 				// now is another hand's, never the step's own.
 				foreach ( $journal['parts'] as $k => $other ) {
 					$expected               = $refused ? null : ( $k === $i ? (string) $other['target'] : ( isset( $named[ $other['part'] ] ) ? (string) $named[ $other['part'] ] : null ) );
-					$journal['parts'][ $k ] = self::seen_after( $other, $post_all, $expected, ! $refused && $k !== $i, $w );
+					$journal['parts'][ $k ] = self::seen_after( $other, $post_all, $expected, ! $refused && $k !== $i, $w, $new ? static fn() => $w::site_field( (string) $other['part'], $live_id, $prepared ) : null );
 				}
 				// The whole state read before and after the row call, not only
 				// the parts of the journal (branch 9, Codex round 1, A1: a key
@@ -1997,7 +2007,18 @@ final class AB_MCP_Sync_Engine {
 				// (with_row()), is another hand's: the object deviated, before
 				// the journal is saved again.
 				if ( is_array( $post_all ) && ! $refused ) {
-					$changed_besides = self::changed_besides( $journal, is_array( $pre_all ) ? $pre_all : null, $post_all, $named, $w );
+					$site            = array();
+					$changed_besides = self::changed_besides( $journal, is_array( $pre_all ) ? $pre_all : null, $post_all, $named, $w, $new, $site );
+					if ( null === $changed_besides && array() !== $site ) {
+						$with = $w::with_site( $prepared, $site, $live_id, $source );
+						if ( null === $with ) {
+							$changed_besides = 'meta:' . $site[0];
+						} else {
+							$prepared          = $with;
+							$draft             = null === $draft ? null : $w::draft_of( $prepared );
+							$journal['object'] = self::aimed( $journal['object'], $prepared );
+						}
+					}
 					if ( null !== $changed_besides ) {
 						/* translators: %s: name of the part, as the tools name it (meta:…, terms:…). */
 						return self::deviated( $journal, $i, sprintf( __( 'The row call changed the part %s besides it, which the step does not write (a hook of this site reacting to the row).', 'alphabridge-mcp' ), $changed_besides ), $live_id, $backup );
@@ -2029,23 +2050,33 @@ final class AB_MCP_Sync_Engine {
 				}
 				$journal['parts'][ $i ] = self::seen_before( $journal['parts'][ $i ], $pre_all, $backup, $w );
 				$pre_call               = $pre_all;
+				if ( isset( $journal['parts'][ $i ]['site'] ) && hash_equals( $target, (string) $journal['parts'][ $i ]['pre'] ) ) {
+					// This site wrote it with the row as its target already: done, no call, not the step's own.
+					$journal['parts'][ $i ]['post']  = $journal['parts'][ $i ]['pre'];
+					$journal['parts'][ $i ]['after'] = $journal['parts'][ $i ]['pre'];
+				}
+				$stands = null !== $journal['parts'][ $i ]['post'];
 				// Written ahead of the call (decision 18; Codex round 7, F1):
 				// a request that ends inside it leaves the part without a read
 				// back, never with the read back of the row before. For the
 				// display of the state reached only: a part never read back
 				// is never put back (decide()).
-				$saved = $save( $journal );
+				$saved = $stands ? true : $save( $journal );
 				if ( true !== $saved ) {
 					$stops = true;
 					return self::unsaved( $journal, $i, $saved, 'before', $live_id, $backup );
 				}
-				$call                   = static fn() => $w::write_part( $live_id, $name, $prepared, is_array( $pre_all ) ? $pre_all : null );
-				$done                   = null === $draft ? $call() : AB_MCP_Sync_Rows::heard( $call, $stops );
-				$nested                 = self::nested( $journal, $name );
-				$error                  = is_wp_error( $done ) ? $done : null;
-				$refused                = AB_MCP_Sync_Write::refused( $error );
-				$post_all               = $w::current( $live_id );
-				$journal['parts'][ $i ] = self::seen_after( $journal['parts'][ $i ], is_array( $post_all ) ? $post_all : null, $refused ? null : $target, false, $w );
+				if ( $stands ) {
+					$post_all = $pre_all;
+				} else {
+					$call                   = static fn() => $w::write_part( $live_id, $name, $prepared, is_array( $pre_all ) ? $pre_all : null );
+					$done                   = null === $draft ? $call() : AB_MCP_Sync_Rows::heard( $call, $stops );
+					$nested                 = self::nested( $journal, $name );
+					$error                  = is_wp_error( $done ) ? $done : null;
+					$refused                = AB_MCP_Sync_Write::refused( $error );
+					$post_all               = $w::current( $live_id );
+					$journal['parts'][ $i ] = self::seen_after( $journal['parts'][ $i ], is_array( $post_all ) ? $post_all : null, $refused ? null : $target, false, $w );
+				}
 			}
 			if ( array() !== $nested ) {
 				// A write to the row the step's own call wrote, by another
@@ -2462,6 +2493,7 @@ final class AB_MCP_Sync_Engine {
 		$part['pre']  = $pre;
 		$part['post'] = null;
 		$holds_own    = ! empty( $part['own'] ) && isset( $part['own_after'] ) && null !== $part['own_after'] && null !== $pre && hash_equals( (string) $part['own_after'], $pre );
+		$holds_own    = $holds_own || ( isset( $part['site'] ) && null !== $pre && hash_equals( (string) $part['site'], $pre ) );
 		if ( null !== $pre && null !== $was && ! hash_equals( $was, $pre ) && ! $holds_own && empty( $part['foreign'] ) ) {
 			$part['foreign'] = true;
 			$part['note']    = __( 'Changed since the backup of the step by another hand (a hook of this site, or a writer on a way the lock does not refuse) before the step\'s call: not the step\'s own, never put back.', 'alphabridge-mcp' );
@@ -2477,15 +2509,18 @@ final class AB_MCP_Sync_Engine {
 	 * the row call writes besides the row ($by_row), only where it reads
 	 * what with_row() names; a change with the row that reads otherwise is
 	 * another hand's (a hook of this site), marked foreign, never ownership.
+	 * A field of a new post a plugin of this site wrote with the row ($site)
+	 * is neither: site, its hash then (write_parts()).
 	 *
 	 * @param array       $part     Part of the journal, after seen_before().
 	 * @param array|null  $state    current() read back after the call; null where there is no post or it could not be read.
 	 * @param string|null $expected What the call was to write for this part: the target for the part's own call, what with_row() names for the row call, null where the row call was not to write it.
 	 * @param bool        $by_row   Whether the call was the row call and this part another one.
 	 * @param string      $w        The write side of the kind (writer()).
+	 * @param callable|null $site   Whether a change with the row that $expected does not name may be one of this site to a new post (site_field()); null where never.
 	 * @return array The part.
 	 */
-	private static function seen_after( array $part, $state, $expected, $by_row, $w ) {
+	private static function seen_after( array $part, $state, $expected, $by_row, $w, $site = null ) {
 		$name = (string) $part['part'];
 		if ( ! is_array( $state ) ) {
 			// Not read back (the read failed, or the post is gone): never the
@@ -2510,6 +2545,10 @@ final class AB_MCP_Sync_Engine {
 				$part['state'] = hash_equals( (string) $part['target'], (string) $post ) ? 'read' : 'written';
 				$part['note']  = __( 'Written with the row by the core (wp_insert_post()).', 'alphabridge-mcp' );
 			}
+			return $part;
+		}
+		if ( $by_row && null === $expected && null !== $site && empty( $part['foreign'] ) && $site() ) {
+			$part['site'] = $post;
 			return $part;
 		}
 		if ( $by_row ) {
@@ -5378,16 +5417,21 @@ final class AB_MCP_Sync_Engine {
 	 * The first part, outside the parts of the journal, that a call changed
 	 * between two reads of the whole state (part_names(): every key and
 	 * taxonomy, planned or not), other than what the row call was to write
-	 * besides the row ($named, with_row()); null where none.
+	 * besides the row ($named, with_row()); null where none. A field a plugin
+	 * wrote into a new post with its row ($new, write_parts()) is none, but
+	 * the featured image and the template (CORE_META): its key goes into
+	 * $site.
 	 *
 	 * @param array      $journal Journal.
 	 * @param array|null $before  current() before the call; null for no object yet.
 	 * @param array      $after   current() after the call.
 	 * @param array      $named   part => hash the call was to write besides its own part.
 	 * @param string     $w       The write side of the kind (writer()).
+	 * @param bool       $new     Whether it is a new post or page.
+	 * @param string[]   $site    Set: the keys this site wrote into it itself.
 	 * @return string|null
 	 */
-	private static function changed_besides( array $journal, $before, array $after, array $named, $w ) {
+	private static function changed_besides( array $journal, $before, array $after, array $named, $w, $new, array &$site ) {
 		$journaled = array();
 		foreach ( $journal['parts'] as $part ) {
 			$journaled[ (string) $part['part'] ] = true;
@@ -5401,6 +5445,10 @@ final class AB_MCP_Sync_Engine {
 				continue;
 			}
 			if ( isset( $named[ $name ] ) && null !== $now && hash_equals( (string) $named[ $name ], (string) $now ) ) {
+				continue;
+			}
+			if ( $new && 0 === strpos( $name, 'meta:' ) && ! in_array( substr( $name, 5 ), AB_MCP_Sync_Post_Writer::CORE_META, true ) ) {
+				$site[] = substr( $name, 5 );
 				continue;
 			}
 			return $name;

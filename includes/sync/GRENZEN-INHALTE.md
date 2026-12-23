@@ -71,12 +71,17 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   Rückweg (`restore_meta()`, Zeile um Zeile roh) fragt seine eigenen
   Operationen (`restore_ops()`): `edit` für Zeilen beidseits, `add` für
   Zeilen, die der Schritt entfernte, `delete` für Zeilen, die er anlegte.
-  Verweigert, sperrt der Post vor jeder Mutation mit `*:meta_without_rule`
-  (Z8d, «Feldregel folgt mit Z8d»); das gilt für geschützte Schlüssel ohne
-  Regel ihres Plugins. Gibt eine Regel der Site das Recht
-  (`register_meta()` mit `auth_callback`, Filter `auth_post_meta_<key>`),
-  geht der Schlüssel hin und zurück. Grund: Entscheid 28 wörtlich; die
-  Metadaten-API fragt selbst kein Recht.
+  Verweigert, sperrt der Post vor jeder Mutation mit `*:meta_without_rule`.
+  Grund: Entscheid 28 wörtlich; die Metadaten-API fragt selbst kein Recht.
+- Seit `klick-felder-ohne-regel` (Entscheid der Steuerung 22.12.2026, für
+  Klick und KI): Verweigert WordPress einen geschützten Schlüssel nur, weil
+  niemand eine Regel dafür gemacht hat (`AB_MCP_Meta_Right::UNRULED`),
+  genügt das Recht am Post; vorwärts, am neuen Post und auf dem Rückweg
+  (`ops_right()`). Eine Regel (`register_meta()` mit `auth_callback`, Filter
+  `auth_post_meta_<key>`), ein Filter und ein ausdrückliches Nein gewinnen
+  weiter. Schlüssel von Rank Math verlangen dazu dessen Recht
+  `rank_math_onpage_general`, wenn es eingerichtet ist. Terme bleiben, wie
+  sie waren.
 - Ein Schlüssel eines Page-Builders (`AB_MCP_Builders::markup_meta_refusal()`)
   braucht zusätzlich `unfiltered_html`, wie der Free-Meta-Schreiber, vorwärts
   (`precheck()`) und auf dem Rückweg (`restore_right()`, vor dem rohen
@@ -93,11 +98,25 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
 - Ein Schlüssel mit dem Namen eines Zugangsdatums (B9) und ein Schlüssel
   der Gruppe B (`_edit_lock`, `_wp_old_slug`, …) ist nie Teil: nie
   gepackt, nie verglichen, nie geschrieben, auf keiner Seite.
-- Neue Posts: Vor dem Anlegen gehen nur Schlüssel, deren Recht dem Recht
-  am eigenen neuen Post folgt (nicht geschützt, ohne eigene
-  `auth_post_meta_<key>`- oder `…_for_<type>`-Regel; `new_meta_allowed()`)
-  und die Kern-Schlüssel mit eigener API; jeder andere sperrt den Post vor
-  dem Anlegen (`post:create_with_object_meta`, Z8d). Unmittelbar vor jedem
+- Neue Beiträge und Seiten: Ihr Entwurf wird vor dem ersten Feld nach jedem
+  Schlüssel gefragt (`precheck()`), darum sperren vor dem Anlegen nur
+  Felder von ACF, wo ACF sie jedem anderen Werkzeug verweigert
+  (`acf_keys()`), und Schlüssel von Rank Math ohne dessen Recht. Geht der
+  Beitrag nicht live (Entwurf, ausstehend, privat), fragt der Schritt erst
+  vor jedem Feld; ein Nein hält dann den Klick an, wie jede Abweichung.
+- Was ein Plugin auf Live in derselben Anfrage in einen neuen Beitrag
+  schreibt, während seine Zeile entsteht, ist keine fremde Hand
+  (`write_parts()`): Ein Feld, das die Kopie nicht hat, bleibt und gehört
+  zum Sollwert; gleicher Wert gilt als erledigt; anderer Wert bekommt den
+  der Kopie. **Grenze:** Schreibt das Plugin sein Feld beim Veröffentlichen
+  nochmals anders, ist der Beitrag vollständig öffentlich, gilt aber als
+  abgewichen, und der Klick hält an. Vorhandene Beiträge bleiben streng.
+- Neue Objekte anderer Art: Vor dem Anlegen gehen nur Schlüssel, deren Recht
+  dem Recht am eigenen neuen Post folgt (nicht geschützt, ohne eigene
+  `auth_post_meta_<key>`- oder `…_for_<type>`-Regel; `new_meta_allowed()`),
+  bei Anhängen auch geschützte ohne jede Regel, und die Kern-Schlüssel mit
+  eigener API; jeder andere sperrt den Post vor dem Anlegen
+  (`post:create_with_object_meta`, Z8d). Unmittelbar vor jedem
   Meta-Aufruf fragt `write_part()` das Recht am inzwischen angelegten Post;
   verweigert, wird der Aufruf nicht gemacht, das Objekt weicht ab, bleibt
   als Rest (`residual`) und steht in der Antwort (Entscheid 28, «Fehler

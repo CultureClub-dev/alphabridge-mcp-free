@@ -674,17 +674,35 @@ final class SyncRunTest extends TestCase {
 		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_wp_page_template', 'page' ), 'The core key with an API of its own.' );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_thumbnail_id', 'post' ), 'The featured image through set_post_thumbnail().' );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'note', 'page' ) );
-		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_my_plugin', 'page' ), 'A protected key: map_meta_cap refuses it without a rule of its owner.' );
+		// «klick-felder-ohne-regel»: a post or page is asked at its draft, so a
+		// protected key and one with a rule of its own go with it; an image
+		// takes a protected key without a rule; any other type neither.
+		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_my_plugin', 'page' ) );
+		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_my_plugin', 'attachment' ), 'Protected, nobody made a rule for it.' );
+		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_my_plugin', 'wp_block' ), 'A protected key of another type.' );
 		$rule = static function ( $allowed ) {
 			return $allowed;
 		};
 		add_filter( 'auth_post_meta_rating', $rule );
-		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'page' ), 'A key with a rule of its own answers at the object only.' );
+		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'page' ), 'Its draft answers.' );
+		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'attachment' ), 'A key with a rule of its own answers at the object only.' );
 		remove_filter( 'auth_post_meta_rating', $rule );
-		add_filter( 'auth_post_meta_rating_for_page', $rule );
-		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'page' ), 'Also by the subtype (register_post_meta() with an auth_callback).' );
-		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'post' ) );
-		remove_filter( 'auth_post_meta_rating_for_page', $rule );
+		add_filter( 'auth_post_meta_rating_for_attachment', $rule );
+		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'attachment' ), 'Also by the subtype (register_post_meta() with an auth_callback).' );
+		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rating', 'wp_block' ) );
+		remove_filter( 'auth_post_meta_rating_for_attachment', $rule );
+		add_filter( 'auth_post_meta__my_plugin', $rule );
+		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( '_my_plugin', 'attachment' ), 'A protected key with a rule.' );
+		remove_filter( 'auth_post_meta__my_plugin', $rule );
+		// Rank Math, once set up, calls its keys protected and has a right for them.
+		$own = static fn( $is, $key ) => 0 === strpos( (string) $key, 'rank_math_' ) ? true : $is;
+		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rank_math_title', 'post' ), 'Not set up.' );
+		add_filter( 'is_protected_meta', $own, 10, 2 );
+		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'rank_math_onpage_general' !== $cap;
+		self::assertFalse( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rank_math_title', 'post' ) );
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		self::assertTrue( AB_MCP_Sync_Post_Writer::new_meta_allowed( 'rank_math_title', 'post' ) );
+		remove_filter( 'is_protected_meta', $own );
 		// Branch 9b: a key registered without an auth_callback, for which
 		// register_meta() hooks __return_true (the pattern sync status of a
 		// reusable block, wp_create_initial_post_meta()), follows the right at
@@ -897,7 +915,14 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'post:meta_rule', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( 'note', 'b:1;' ) ) ), self::item(), $ctx ) ), 'A serialized scalar is not written through the API as it is.' );
 		self::assertSame( 'post:meta_rule', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( 'note', 'a:1:{i:0;d:0.10000000000000001;}' ) ) ), self::item(), $ctx ) ), 'A serialized value serialize() would not give back byte for byte.' );
 		self::assertIsArray( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( 'note', 'a:1:{i:0;s:1:"x";}' ) ) ), self::item(), $ctx ), 'A serialized array that serializes back to its bytes.' );
-		self::assertSame( 'post:create_with_object_meta', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_my_plugin', 'abc' ) ) ), self::item( 'create' ), $ctx ) ), 'A new post with a protected key (decision 28).' );
+		self::assertIsArray( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_my_plugin', 'abc' ) ) ), self::item( 'create' ), $ctx ), 'A new post with a protected key: its draft answers.' );
+		$own = static fn( $is, $key ) => 0 === strpos( (string) $key, 'rank_math_' ) ? true : $is;
+		$can = $GLOBALS['ab_test_can'];
+		add_filter( 'is_protected_meta', $own, 10, 2 );
+		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'rank_math_onpage_general' !== $cap;
+		self::assertSame( 'post:create_with_object_meta', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( 'rank_math_title', 'abc' ) ) ), self::item( 'create' ), $ctx ) ), 'A new post with a field of Rank Math, without its right.' );
+		$GLOBALS['ab_test_can'] = $can;
+		remove_filter( 'is_protected_meta', $own );
 		self::assertIsArray( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( 'note', 'abc' ) ) ), self::item( 'create' ), $ctx ), 'A new post with a plain key: the right follows the right at the post (decision 28; branch 9).' );
 		self::assertIsArray( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_wp_page_template', 'full.php' ) ) ), self::item( 'create' ), $ctx ), 'The core key goes with a new post.' );
 		self::assertSame( array(), AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array( array( '_edit_lock', '1:1' ), array( 'api_key', 'x' ) ) ), self::item(), $ctx )['meta'], 'What the comparison leaves out is never a part of the target.' );
@@ -1015,6 +1040,39 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( '*:meta_without_rule', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $changed, 12, $ctx['now'] ) ), 'A key that differs asks edit_post_meta.' );
 		$denied = array( 'delete_post_meta:note', 'delete_post_meta:other' );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] ), 'The right to remove is asked for a key only this site has.' );
+	}
+
+	/**
+	 * Prüft, for an administrator of WordPress' own rules: a protected key
+	 * nobody made a rule for is written over and added with the right at the
+	 * post; one only this site has is not removed; an explicit no wins; the
+	 * way back puts back and removes what the run wrote.
+	 * Sonst: red at 62a228ea, or the click removes what a plugin of the live
+	 * site keeps at the post.
+	 */
+	public function testAProtectedKeyWithoutARuleIsWrittenButNotRemovedWhereOnlyThisSiteHasIt(): void {
+		require_once __DIR__ . '/meta-cap-stubs.php';
+		$before = array( $GLOBALS['ab_test_can'], $GLOBALS['ab_test_current_user'] ?? 0, $GLOBALS['ab_test_posts'][12] ?? null );
+		$GLOBALS['wpdb']              = self::post_rows( 'News' );
+		$GLOBALS['ab_test_posts'][12] = (object) array( 'ID' => 12, 'post_type' => 'post', 'post_author' => 7, 'post_status' => 'publish' );
+		ab_test_caps_user( 7, array( 'edit_posts' => true ) );
+		$no = static fn(): bool => false;
+		add_filter( 'auth_post_meta__regel', $no );
+		try {
+			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array( 'neu' ), array( 'alt' ) ) );
+			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array( 'neu' ), array() ) );
+			self::assertSame( 'delete_post_meta', AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array(), array( 'alt' ) ), 'Only this site has it.' );
+			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, 'plain', array(), array( 'alt' ) ), 'WordPress itself says yes.' );
+			self::assertSame( 'edit_post_meta', AB_MCP_Sync_Post_Writer::meta_right( 12, '_regel', array( 'neu' ), array( 'alt' ) ) );
+			$state = static fn( array $values ): array => array( 'row' => array( 'post_type' => 'post' ), 'meta' => array_map( static fn( $value, $i ): array => array( 'meta_id' => $i + 1, 'key' => '_paket', 'value' => $value ), $values, array_keys( $values ) ), 'terms' => array() );
+			foreach ( array( array( array( 'alt' ), array( 'neu' ) ), array( array(), array( 'neu' ) ), array( array( 'alt' ), array() ) ) as list( $was, $now ) ) {
+				self::assertTrue( AB_MCP_Sync_Post_Writer::restore_right( 'meta:_paket', 12, $state( $was ), $state( $now ) ) );
+			}
+		} finally {
+			remove_filter( 'auth_post_meta__regel', $no );
+			list( $GLOBALS['ab_test_can'], $GLOBALS['ab_test_current_user'], $post ) = $before;
+			$GLOBALS['ab_test_posts'][12] = $post;
+		}
 	}
 
 	public function testTheRightToSetTheTermsIsAskedForEveryTaxonomyTheStepTouchesByIdBySlugAndForOneOnlyThisSiteHas(): void {
