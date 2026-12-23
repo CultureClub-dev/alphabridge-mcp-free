@@ -1822,7 +1822,7 @@ final class SyncRunTest extends TestCase {
 	 * «klick-pruefung-unklar», 1 and 4. Prüft the class of an answer the
 	 * check did not expect (answer_class()) and of a probe that did not pass
 	 * whole (probe_class()): wrong from 500 on, but for a 503 the site gave a
-	 * visitor before, of the probe only at its front page; 404 and 410 for the page alone; what is no status; a
+	 * visitor before, of the probe only where a visitor comes; 404 and 410 for the page alone; what is no status; a
 	 * fatal probe, a result it does not know, and any with a target that
 	 * answered with an error; else unchecked.
 	 * Sonst: a damage passes as only not checked, or the click stops at a refusal.
@@ -1843,9 +1843,11 @@ final class SyncRunTest extends TestCase {
 			self::assertSame( 'unchecked', AB_MCP_Sync_Engine::probe_class( $result, $rows( null, 200, 302, 403, 404 ), 200 ), $result );
 			self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( $result, $rows( 200, 500 ), 200 ), $result );
 		}
-		self::assertSame( 'unchecked', AB_MCP_Sync_Engine::probe_class( 'partial', $rows( 503, 200, 302, 200 ), 503 ) );
-		self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'partial', $rows( 503, 200, 302, 200 ), 200 ) );
-		foreach ( array( $rows( 503, 503 ), $rows( 503, 200, 503 ), $rows( 503, 200, 302, 503 ) ) as $other ) {
+		foreach ( array( $rows( 503, 200, 302, 200 ), $rows( 503, 503, 302, 200 ) ) as $public ) {
+			self::assertSame( 'unchecked', AB_MCP_Sync_Engine::probe_class( 'partial', $public, 503 ) );
+			self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'partial', $public, 200 ) );
+		}
+		foreach ( array( $rows( 503, 503, 503 ), $rows( 503, 503, 302, 503 ) ) as $other ) {
 			self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'partial', $other, 503 ) );
 		}
 		self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'fatal', $rows( 200 ), 200 ) );

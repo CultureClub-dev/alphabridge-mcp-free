@@ -1938,11 +1938,13 @@ final class PutLiveTest extends TestCase {
 	public static function checks(): array {
 		$sample = static fn( string $url ): bool => ! str_contains( $url, 'wp_scrape_key' ) && untrailingslashit( $url ) !== untrailingslashit( home_url() );
 		$live   = static fn(): bool => array() !== self::published();
-		$pages  = static fn( string $url ): bool => ! str_contains( $url, '/wp-admin/' ) && ! str_contains( $url, 'rest_route' ) && ! str_contains( $url, '/wp-json/' );
+		$public = static fn( string $url ): bool => ! str_contains( $url, '/wp-admin/' );
+		$pages  = static fn( string $url ): bool => $public( $url ) && ! str_contains( $url, 'rest_route' ) && ! str_contains( $url, '/wp-json/' );
 		$log    = WP_CONTENT_DIR . '/debug.log';
 		return array(
 			'503 for visitors before'         => array( static fn( string $url ) => $pages( $url ) ? self::answered( 503 ) : null, false ),
-			'503 of the dashboard after it'   => array( static fn( string $url ) => $pages( $url ) || ( $live() && str_contains( $url, '/wp-admin/index.php' ) ) ? self::answered( 503 ) : null, true ),
+			'503 of the REST address as well' => array( static fn( string $url ) => $public( $url ) ? self::answered( 503 ) : null, false ),
+			'503 of the dashboard after it'   => array( static fn( string $url ) => $public( $url ) || ( $live() && str_contains( $url, '/wp-admin/index.php' ) ) ? self::answered( 503 ) : null, true ),
 			'503 only after the first write'  => array( static fn() => $live() ? self::answered( 503 ) : null, true ),
 			'500 where it was 503 before'     => array( static fn() => self::answered( $live() ? 500 : 503 ), true ),
 			'404 of the page'                 => array( static fn( string $url ) => $sample( $url ) ? self::answered( 404 ) : null, true ),
