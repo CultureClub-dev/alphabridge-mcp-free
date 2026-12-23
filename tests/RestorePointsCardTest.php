@@ -23,8 +23,10 @@
  *   page asks; with it only that point falls.
  * - R3 (Naht 1): without filters 3 points and 7 days; with the two filters
  *   (10 and 0) ten points that stay until removed (sentence 7). Without the
- *   filter again the points stay, and only «Save this state» is closed.
- *   Sentence 17 only where pro_offered().
+ *   filters again all ten stay, «Save this state» is closed, and each gets
+ *   an end 7 days from then; it loses it where the filters come back.
+ *   Nothing of this while the copy goes back. Sentence 17 only where
+ *   pro_offered().
  * - R5 on the card (part 1d): where the images of the live points come to
  *   more than the limit less 8 MB, the card says sentence 35; a point with
  *   a note or an open mark says sentence 46 with the time of the change
@@ -202,6 +204,45 @@ final class RestorePointsCardTest extends TestCase {
 			$out[ (int) $point['number'] ] = $point;
 		}
 		return $out;
+	}
+
+	/** Pro on this copy, or its end: the two filters it gives (10 points, no end). */
+	private function pro( bool $on ): void {
+		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_points_max'], $GLOBALS['ab_test_filters']['ab_mcp_restore_point_days'] );
+		if ( $on ) {
+			add_filter( 'ab_mcp_restore_points_max', static fn() => 10 );
+			add_filter( 'ab_mcp_restore_point_days', static fn() => 0 );
+		}
+		$this->fresh();
+	}
+
+	/** A copy with that many points, all set with Pro there. */
+	private function with_pro_points( int $count ): void {
+		$this->staging();
+		$this->pro( true );
+		$this->card();
+		for ( $i = 2; $i <= $count; $i++ ) {
+			self::assertSame( 'rp_saved', $this->save() );
+		}
+		self::assertSame( $count, $this->ends()[0] ?? 0, 'Every point without an end.' );
+	}
+
+	/** Time passes: every point as it stands that many seconds later. */
+	private function later( int $seconds ): void {
+		$points = $this->db->state()['points'];
+		foreach ( $points as &$point ) {
+			$point['time'] -= $seconds;
+			if ( 0 !== $point['expires'] ) {
+				$point['expires'] -= $seconds;
+			}
+		}
+		unset( $point );
+		$this->store( array( 'points' => $points ) );
+	}
+
+	/** How many stored points have which end: seconds => points, 0 for none. */
+	private function ends(): array {
+		return array_count_values( array_column( $this->points(), 'expires' ) );
 	}
 
 	/** A writing tool that notes what it saw of the points and the point lock. */
@@ -435,15 +476,93 @@ final class RestorePointsCardTest extends TestCase {
 		}
 		self::assertSame( 10, substr_count( self::text( $this->card() ), 'kept until you remove it' ), 'Sentence 7.' );
 
-		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_points_max'] );
-		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_point_days'] );
-		$this->fresh();
+		$this->pro( false );
 		$html = $this->card();
-		self::assertCount( 10, $this->points(), 'Without the filter the points stay.' );
-		self::assertSame( 10, substr_count( self::text( $html ), 'kept until you remove it' ), 'With their end.' );
+		self::assertCount( 10, $this->points(), 'Without the filters the points stay.' );
+		self::assertSame( 10, substr_count( self::text( $html ), '7 days left' ), 'Each with an end from now on.' );
 		self::assertStringContainsString( ' disabled>Save this state', $html, 'Only «Save this state» is closed.' );
 		self::assertSame( 'rp_full', $this->save() );
 		self::assertSame( 'rp_removed', $this->remove( 4, true ), '✕ works.' );
+	}
+
+	/** B 1: with Pro a point of the free edition stays until a person removes it, and that is stored. */
+	public function testWhereProComesAPointOfTheFreeEditionLosesItsEnd(): void {
+		$this->staging();
+		$this->card();
+		self::assertGreaterThan( time(), $this->points()[1]['expires'] );
+		$this->pro( true );
+		$text = self::text( $this->card() );
+		self::assertStringContainsString( 'kept until you remove it', $text );
+		self::assertStringNotContainsString( 'days left', $text );
+		self::assertSame( array( 0 => 1 ), $this->ends(), 'Stored too.' );
+		$this->later( 30 * DAY_IN_SECONDS );
+		$this->card();
+		self::assertCount( 1, $this->points(), 'It stays.' );
+	}
+
+	/** B 2 and B 4: where Pro ends, all ten stay 7 days from then on, whatever their age; then they fall. */
+	public function testWhereProEndsAllTenPointsStaySevenDaysFromThenOn(): void {
+		$this->with_pro_points( 10 );
+		$this->later( 60 * DAY_IN_SECONDS );
+		$this->pro( false );
+		$from = time();
+		self::assertSame( 'rp_full', $this->save(), 'More than the free edition holds: no new one.' );
+		self::assertCount( 10, $this->points() );
+		foreach ( $this->points() as $point ) {
+			self::assertGreaterThanOrEqual( $from + 7 * DAY_IN_SECONDS, $point['expires'], 'From the moment it is noticed, stored by the refused click too.' );
+			self::assertLessThanOrEqual( time() + 7 * DAY_IN_SECONDS, $point['expires'] );
+		}
+		$html = $this->card();
+		self::assertSame( 10, substr_count( self::text( $html ), '7 days left' ), 'Each row says it.' );
+		self::assertSame( 10, substr_count( $html, 'value="ab_mcp_restore_point_back"' ), '«Back to» on each.' );
+
+		$this->later( 6 * DAY_IN_SECONDS );
+		self::assertSame( 10, substr_count( self::text( $this->card() ), 'expires tomorrow' ), 'After 6 days all ten stand.' );
+		$this->later( DAY_IN_SECONDS );
+		$text = self::text( $this->card() );
+		self::assertSame( array(), $this->points(), 'After 7 days they fall.' );
+		self::assertStringContainsString( '10 restore points expired after 7 days.', $text, 'Not «after 67 days».' );
+	}
+
+	/** B 3: where Pro comes back, the points lose their end again, also one that is over while they still stand. */
+	public function testWhereProComesBackThePointsLoseTheirEndAgain(): void {
+		$this->with_pro_points( 4 );
+		foreach ( array( 3, 8 ) as $days ) {
+			$this->pro( false );
+			self::assertSame( 4, substr_count( self::text( $this->card() ), '7 days left' ) );
+			$this->later( $days * DAY_IN_SECONDS );
+			$this->pro( true );
+			self::assertSame( 4, substr_count( self::text( $this->card() ), 'kept until you remove it' ), $days . ' days later.' );
+			self::assertSame( array( 0 => 4 ), $this->ends(), 'None fell.' );
+			self::assertNull( $this->db->state()['expired'] ?? null );
+		}
+	}
+
+	/** B 5: while the copy goes back, no end changes and no point falls; after it both happen. */
+	public function testWhileGoingBackNoEndChangesAndNoPointFalls(): void {
+		$this->with_pro_points( 2 );
+		$points               = array_values( $this->points() );
+		$points[0]['expires'] = time() - 1;
+		$going                = array(
+			'run'   => 'r1',
+			'until' => time() + 120,
+			'point' => 2,
+			'time'  => $points[1]['time'],
+		);
+		$this->store( array( 'points' => $points, 'going' => $going ) );
+		$before = $this->db->row;
+		foreach ( array( false, true ) as $pro ) {
+			$this->pro( $pro );
+			$this->card();
+			self::assertSame( 'rp_busy', $this->save() );
+			self::assertInstanceOf( WP_Error::class, $this->tool() );
+			self::assertSame( $before, $this->db->row, $pro ? 'With Pro.' : 'Without Pro.' );
+		}
+		$this->pro( false );
+		$going['until'] = time() - 1;
+		$this->store( array( 'going' => $going ) );
+		self::assertStringContainsString( '7 days left', self::text( $this->card() ) );
+		self::assertSame( array( 2 ), array_keys( $this->points() ), 'Its time over: the one falls, the other gets its end.' );
 	}
 
 	public function testAFilterThatIsNoWholeNumberFallsBack(): void {

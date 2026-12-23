@@ -86,6 +86,15 @@
  * later), for the check of «Back to» (S1-2). MARK says whether any point
  * stands.
  *
+ * HOW LONG A POINT LIVES: until it leaves OPTION. Until then every change
+ * is recorded for it and «Back to» goes with it, also where its time is
+ * over; only drop_expired() lets it fall for that. The ends follow the
+ * edition that holds now (follow_edition()): with Pro none, after Pro
+ * days() days from the moment this plugin notices. No point falls because
+ * there are more than max_points(); only no new one is set. Both under the
+ * short lock, in this order, and neither while the copy goes back
+ * (settle()).
+ *
  * WHERE POINTS HOLD (applies()): outside a network, on a site whose role
  * staging is confirmed here and which has a pair, with the two tables,
  * every table of the content and these two InnoDB, on a database server
@@ -1037,17 +1046,16 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * The live, complete points saved in or after a second.
+	 * The complete points saved in or after a second.
 	 *
 	 * @param array $points By number, as read_state() gives them.
 	 * @param int   $since  Second.
 	 * @return array By number.
 	 */
 	private static function saved_since( array $points, $since ) {
-		$now = time();
 		$out = array();
 		foreach ( $points as $number => $point ) {
-			if ( 0 === $point['incomplete'] && $point['time'] >= $since && ( 0 === $point['expires'] || $point['expires'] > $now ) ) {
+			if ( 0 === $point['incomplete'] && $point['time'] >= $since ) {
 				$out[ $number ] = $point;
 			}
 		}
@@ -1618,7 +1626,9 @@ final class AB_MCP_Restore_Points {
 	/* ------------------------------------------------------------ points */
 
 	/**
-	 * The points that live now, by number, from OPTION read past every
+	 * The points that live now, by number: all that stand in OPTION, also
+	 * one whose time is over and that has not fallen yet, so that none is
+	 * short of an image where Pro takes its end away. Read past every
 	 * cache at each call: a point another request saved since is never
 	 * missed (GitHub-Codex on #203; before, a request kept them for five
 	 * seconds). Where it cannot be read, the points read before in this
@@ -1627,7 +1637,6 @@ final class AB_MCP_Restore_Points {
 	 * @return array<int,array{number:int,max_id:int,auto_drafts:int[],incomplete:int}>
 	 */
 	public static function live_points() {
-		$now  = time();
 		$read = self::read_points();
 		if ( null !== $read ) {
 			self::$points = $read;
@@ -1637,13 +1646,7 @@ final class AB_MCP_Restore_Points {
 			self::$unread = true;
 			return array();
 		}
-		$out = array();
-		foreach ( self::$points as $number => $point ) {
-			if ( 0 === $point['expires'] || $point['expires'] > $now ) {
-				$out[ $number ] = $point;
-			}
-		}
-		return $out;
+		return self::$points;
 	}
 
 	/**
@@ -1798,8 +1801,49 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * What the edition and the time do to the points, for tidy() and
+	 * set_locked(): first the ends follow the edition, then the points
+	 * whose time is over fall. Neither while the copy goes back.
+	 *
+	 * @param array $state As read_state() gives it; changed.
+	 * @return bool Whether anything changed.
+	 */
+	private static function settle( array &$state ) {
+		if ( null !== self::going( $state ) ) {
+			return false;
+		}
+		$changed = self::follow_edition( $state );
+		return self::drop_expired( $state ) || $changed;
+	}
+
+	/**
+	 * Let the ends of the points follow the edition that holds now: where
+	 * points stay until a person removes them (days() is 0), a point with
+	 * an end loses it, also one whose time is over and that still stands;
+	 * else a point without an end gets one, days() days from now and not
+	 * from the day it was set: where Pro ends, every point stays that long.
+	 *
+	 * @param array $state As read_state() gives it; changed.
+	 * @return bool Whether an end changed.
+	 */
+	private static function follow_edition( array &$state ) {
+		$days    = self::days();
+		$end     = 0 === $days ? 0 : time() + $days * DAY_IN_SECONDS;
+		$changed = false;
+		foreach ( $state['points'] as $number => $point ) {
+			if ( ( 0 === $days ) !== ( 0 === $point['expires'] ) ) {
+				$state['points'][ $number ]['expires'] = $end;
+				$changed                               = true;
+			}
+		}
+		return $changed;
+	}
+
+	/**
 	 * Take the points whose time is over out of a state, with the note of
-	 * the card (line 16): how many, after how many days.
+	 * the card (line 16): how many, after how many days, at most days(): a
+	 * point set with Pro got its end only when Pro ended. The one place
+	 * where a point falls for its time, right after follow_edition().
 	 *
 	 * @param array $state As read_state() gives it; changed.
 	 * @return bool Whether one fell.
@@ -1821,15 +1865,16 @@ final class AB_MCP_Restore_Points {
 		$state['expired'] = array(
 			'count' => $fell + ( null !== $state['expired'] ? $state['expired']['count'] : 0 ),
 			'at'    => $now,
-			'days'  => $days,
+			'days'  => min( $days, self::days() ),
 		);
 		$state['clean']   = true;
 		return true;
 	}
 
 	/**
-	 * Store a state whose points fell, and MARK after it: '2' where none is
-	 * left (marks and images to remove), else as it was.
+	 * Store a state whose points fell or whose ends changed, and MARK after
+	 * it: '2' where none is left (marks and images to remove), else as it
+	 * was.
 	 *
 	 * @param array $state As read_state() gives it.
 	 * @return bool Whether it was written.
@@ -2035,7 +2080,8 @@ final class AB_MCP_Restore_Points {
 
 	/**
 	 * How many points may live (Naht 1): 3 in the free edition; a filter
-	 * may give another whole number from 1. Read when a point is set.
+	 * may give another whole number from 1. Read when a point is set and by
+	 * the card.
 	 *
 	 * @return int
 	 */
@@ -2054,7 +2100,9 @@ final class AB_MCP_Restore_Points {
 	/**
 	 * How many days a point lives (Naht 1): 7 in the free edition; a filter
 	 * may give another whole number from 0, 0 for «until you remove it».
-	 * Read when a point is set; the point keeps its end as a time.
+	 * Read when a point is set and at each tidying, where the ends of the
+	 * points that stand follow it (follow_edition()); never when a change
+	 * is recorded.
 	 *
 	 * @return int
 	 */
@@ -2174,9 +2222,9 @@ final class AB_MCP_Restore_Points {
 					// G 6: no point while the copy goes back.
 					return 'busy';
 				}
-				$fell = self::drop_expired( $state );
+				$changed = self::settle( $state );
 				if ( count( $state['points'] ) >= self::max_points() ) {
-					if ( $fell ) {
+					if ( $changed ) {
 						self::store_fallen( $state );
 					}
 					return 'full';
@@ -2270,8 +2318,9 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * The points as the card shows them: those whose time is over fall
-	 * (with the note of line 16), the others stay.
+	 * The points as the card shows them: their ends follow the edition,
+	 * those whose time is over fall (with the note of line 16), the others
+	 * stay (settle()). Written only where something changed.
 	 *
 	 * @return array|null As read_state() gives it; null where it could not be read.
 	 */
@@ -2281,7 +2330,7 @@ final class AB_MCP_Restore_Points {
 			return null;
 		}
 		$probe = $state;
-		if ( ! self::drop_expired( $probe ) ) {
+		if ( ! self::settle( $probe ) ) {
 			return $state;
 		}
 		$done = self::under_option_lock(
@@ -2290,7 +2339,7 @@ final class AB_MCP_Restore_Points {
 				if ( null === $state ) {
 					return null;
 				}
-				if ( self::drop_expired( $state ) && ! self::store_fallen( $state ) ) {
+				if ( self::settle( $state ) && ! self::store_fallen( $state ) ) {
 					return null;
 				}
 				return $state;
@@ -3283,7 +3332,7 @@ final class AB_MCP_Restore_Points {
 					return array( 'why' => 'unread' );
 				}
 				$point = isset( $state['points'][ $number ] ) ? $state['points'][ $number ] : null;
-				if ( null === $point || ( 0 !== $point['expires'] && $point['expires'] <= time() ) ) {
+				if ( null === $point ) {
 					return array( 'why' => 'stale' );
 				}
 				if ( null !== self::going( $state ) ) {
@@ -3562,7 +3611,7 @@ final class AB_MCP_Restore_Points {
 		self::$row_read = isset( $row[0]['option_value'] ) ? (string) $row[0]['option_value'] : '';
 		$state          = self::decode_state( self::$row_read );
 		$point          = isset( $state['points'][ $number ] ) ? $state['points'][ $number ] : null;
-		if ( null === $point || ( 0 !== $point['expires'] && $point['expires'] <= time() ) ) {
+		if ( null === $point ) {
 			return $database;
 		}
 		if ( 0 !== $point['incomplete'] ) {
