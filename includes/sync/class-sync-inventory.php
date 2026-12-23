@@ -54,9 +54,15 @@ final class AB_MCP_Sync_Inventory {
 	 *                                 the call before kept it (run(): index;
 	 *                                 AB_MCP_Sync_Identity::stored()), null to
 	 *                                 begin one.
+	 * @param array|null    $mail      On the staging copy, for what its live
+	 *                                 site is to read: AB_MCP_Sync_Canon::
+	 *                                 mail_rule() from this site to the live
+	 *                                 one. Null, the default, on the live
+	 *                                 site: its context then holds nothing of
+	 *                                 it.
 	 * @return array ctx, deadline, objects.
 	 */
-	public static function source( array $addresses, $budget = self::BUDGET, $users = null, $objects = null, $index = null ) {
+	public static function source( array $addresses, $budget = self::BUDGET, $users = null, $objects = null, $index = null, $mail = null ) {
 		// The rewrite rules of this site route its paths, and its own
 		// addresses, both from its rows (AB_MCP_Sync_Urls). What cannot be
 		// read locks where it counts.
@@ -69,6 +75,9 @@ final class AB_MCP_Sync_Inventory {
 		);
 		// The tags read in UTF-8 only where the site writes in it.
 		$ctx['utf8'] = AB_MCP_Sync_Rows::utf8();
+		if ( null !== $mail ) {
+			$ctx['mail'] = $mail;
+		}
 		self::$made  = 0;
 		self::$ctx   = $ctx;
 		AB_MCP_Sync_Identity::reset( $ctx, $index );

@@ -264,8 +264,7 @@ final class AB_MCP_Sync_Export {
 			}
 			unset( $slice );
 		}
-		$pair   = AB_MCP_Staging::record()['pair'];
-		$source = AB_MCP_Sync_Inventory::source( array( home_url(), $pair['partner_url'] ), AB_MCP_Sync_Inventory::BUDGET, null, null === $objects ? self::OBJECTS : (int) $objects, $text );
+		$source = self::source( null === $objects ? self::OBJECTS : (int) $objects, $text );
 		unset( $text );
 		$read = AB_MCP_Sync_Inventory::run( $source, $from );
 		if ( is_wp_error( $read ) ) {
@@ -407,8 +406,7 @@ final class AB_MCP_Sync_Export {
 		} catch ( Throwable $e ) {
 			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
 		}
-		$pair   = AB_MCP_Staging::record()['pair'];
-		$source = AB_MCP_Sync_Inventory::source( array( home_url(), $pair['partner_url'] ), AB_MCP_Sync_Inventory::BUDGET, null, null, null );
+		$source = self::source();
 		$read   = array();
 		$gone   = array();
 		foreach ( $by_kind as $kind_name => $list ) {
@@ -552,8 +550,7 @@ final class AB_MCP_Sync_Export {
 		// 10, A7: a stored path such as password=….jpg): one a credential holds
 		// (B9, a field of one, a lock of the check) is left out, counted and
 		// named as withheld (needs credential), none of its files packed.
-		$pair   = AB_MCP_Staging::record()['pair'];
-		$source = AB_MCP_Sync_Inventory::source( array( home_url(), $pair['partner_url'] ), AB_MCP_Sync_Inventory::BUDGET, null, null, null );
+		$source = self::source();
 		$kind   = AB_MCP_Sync_Db_Kinds::for_pair( 'attachment' );
 		if ( null === $kind ) {
 			return new WP_Error( 'ab_mcp_sync_export_kind', __( 'The takeover knows no kind attachment in this version, so no package of media is made. Update AlphaBridge MCP on both sites to the same version, then call again.', 'alphabridge-mcp' ) );
@@ -1832,6 +1829,22 @@ final class AB_MCP_Sync_Export {
 	}
 
 	/* ------------------------------------------------------------ private */
+
+	/**
+	 * What every package reads this staging site with, the inventory and the
+	 * objects alike (the engine compares their hashes): the addresses of
+	 * both sites, and the mail addresses at the domain of this site as those
+	 * of the live site. Only after refusal(): this is the staging site of
+	 * the pair.
+	 *
+	 * @param int|null    $objects See AB_MCP_Sync_Inventory::source().
+	 * @param string|null $index   See there.
+	 * @return array
+	 */
+	private static function source( $objects = null, $index = null ) {
+		$live = AB_MCP_Staging::record()['pair']['partner_url'];
+		return AB_MCP_Sync_Inventory::source( array( home_url(), $live ), AB_MCP_Sync_Inventory::BUDGET, null, $objects, $index, AB_MCP_Sync_Canon::mail_rule( home_url(), $live ) );
+	}
 
 	/**
 	 * Why this site makes or gives out no package: a network, an account

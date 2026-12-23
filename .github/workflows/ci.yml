@@ -216,13 +216,15 @@ jobs:
     # cut at 70 at ea26bd85 (run 51181766277). PutLiveTest alone had 36.5 of
     # the 63.3 min of its classes and is the suite click since then.
     # Two jobs for click: its job took 48.4 min for 130 tests at 9476c4e0
-    # (run 51266230613), and 193 are listed now. One runs the tests whose
-    # name begins with testA, one every other, so each test runs once.
+    # (run 51266230613). Four since 9b71e09c, where the two took 55 and 48
+    # min for 168 and 141 tests (run 51380567863), against 38 of code, the
+    # next longest. Each runs the tests whose name its filter takes, and each
+    # name is in exactly one of them (tests/CiIntegrationSuitesTest.php).
     timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        suite: [code, click --filter /::testA/, click --exclude-filter /::testA/, content]
+        suite: [code, 'click --filter /::testA[A-Oa-z]/', 'click --filter /::testA[P-Z]/', 'click --filter /::test[B-T]/', 'click --filter /::test[U-Z]/', content]
     env:
       AB_IT_WP_CORE: ${{ github.workspace }}/wp-core
       AB_IT_DB_HOST: 127.0.0.1:3306

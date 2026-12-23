@@ -1230,7 +1230,11 @@ final class AB_MCP_Sync_Pickup {
 	 * with both as they are as its bases, else with that state as the base
 	 * of both; of an image whose file the copy does not have (left_out())
 	 * the copy as it is, so that what the copying tool left out is no change
-	 * of a person. An object of that state is
+	 * of a person. Nor is it one where this site names a mail address at the
+	 * domain of the copy (that of the agency which keeps the copy on its own
+	 * site): the copy sends it as one of this site
+	 * (AB_MCP_Sync_Canon::mail_rule()), so its hash is another though nobody
+	 * changed anything (as_sent()). An object of that state is
 	 * never paired by its name with one of another ref: on the copy it may be
 	 * gone and its name taken.
 	 *
@@ -1248,6 +1252,10 @@ final class AB_MCP_Sync_Pickup {
 			'same' => 0,
 			'open' => 0,
 		);
+		$sent  = self::as_sent( $entries, $lines );
+		if ( is_wp_error( $sent ) ) {
+			return $sent;
+		}
 		foreach ( $entries as $entry ) {
 			$kind = (string) $entry['kind'];
 			$sref = (string) $entry['staging']['ref'];
@@ -1262,7 +1270,7 @@ final class AB_MCP_Sync_Pickup {
 			$parted = isset( $apart[ self::apart_key( $source, $kind, $sref, $lref ) ] );
 			if ( null !== $was ) {
 				$how   = $parted ? null : 'active';
-				$alike = AB_MCP_Sync_Start::alike( $s, $l, $was );
+				$alike = AB_MCP_Sync_Start::alike( $s, $l, $was ) || ( $sent[ $kind . "\0" . $lref ]['hash'] ?? null ) === ( $s['hash'] ?? '' );
 			} elseif ( self::by_state( $lines, $kind, $sref, $lref ) ) {
 				continue;
 			} else {
@@ -1320,6 +1328,33 @@ final class AB_MCP_Sync_Pickup {
 			$count = self::one_more( $count, $says );
 		}
 		return $count;
+	}
+
+	/**
+	 * Of the lines of the state that are another on the copy now, and on this
+	 * site still those of the state, the objects of this site read as the
+	 * copy sends what it has of them unchanged: the same hash as there says
+	 * that nobody changed anything (pairs_made()).
+	 *
+	 * @param array[] $entries The entries of the part.
+	 * @param array   $lines   pairs_lines().
+	 * @return array|WP_Error AB_MCP_Sync_Proposal::live_lines_now().
+	 */
+	private static function as_sent( array $entries, array $lines ) {
+		$objects = array();
+		foreach ( $entries as $entry ) {
+			$ref = (string) $entry['live']['ref'];
+			$s   = $lines['s'][ $entry['kind'] . "\0" . $ref ] ?? null;
+			$l   = $lines['l'][ $entry['kind'] . "\0" . $ref ] ?? null;
+			if ( isset( $entry['was'] ) && ! empty( $s['complete'] ) && ! empty( $l['complete'] )
+				&& $entry['was']['hash'] === ( $l['hash'] ?? null ) && $l['hash'] !== ( $s['hash'] ?? null ) ) {
+				$objects[] = array(
+					'kind' => (string) $entry['kind'],
+					'ref'  => $ref,
+				);
+			}
+		}
+		return array() === $objects ? array() : AB_MCP_Sync_Proposal::live_lines_now( $objects, true );
 	}
 
 	/**
