@@ -13394,9 +13394,6 @@ msgstr "Esto se eliminó en el sitio de producción, por eso el clic no lo recup
 msgid "This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself."
 msgstr "Esto se quitó en la copia. El clic no elimina contenidos en el sitio de producción, por eso sigue allí. Si ya no lo necesitas, quítalo directamente allí."
 
-msgid "Something was removed from it on the copy. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
-msgstr "En la copia se quitó algo de ahí. El clic no elimina contenidos en el sitio de producción, por eso allí todo queda como está. Quita lo mismo en el sitio de producción y luego haz clic de nuevo en Publicar este estado."
-
 #, php-format
 msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
 msgstr "En la copia se quitó de ahí: %s. El clic no elimina contenidos en el sitio de producción, por eso allí todo queda como está. Quita lo mismo en el sitio de producción y luego haz clic de nuevo en Publicar este estado."

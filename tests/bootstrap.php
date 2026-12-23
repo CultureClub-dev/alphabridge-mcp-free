@@ -704,6 +704,11 @@ function get_post( $post = null ) {
 	return $GLOBALS['ab_test_posts'][ (int) $post ] ?? null;
 }
 
+// As WordPress: none for who may not edit it.
+function get_edit_post_link( $post = 0, $context = 'display' ) {
+	return null !== get_post( $post ) && current_user_can( 'edit_post', (int) $post ) ? admin_url( 'post.php?post=' . (int) $post . '&action=edit' ) : null;
+}
+
 class WP_Error {
 	private $code;
 	private $message;

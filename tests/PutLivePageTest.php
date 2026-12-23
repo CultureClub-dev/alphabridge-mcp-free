@@ -779,8 +779,8 @@ final class PutLivePageTest extends TestCase {
 	/**
 	 * Why a change stays on the copy, one word for each reason, the first
 	 * that holds. Prüft, each case the report can give: deleted on the live
-	 * site; removed on the copy, only contents; a widget area whose removed
-	 * widget is known; a setting each website has for itself, also what a
+	 * site; removed on the copy, only contents, never a widget area; a setting
+	 * each website has for itself, also what a
 	 * takeover could write, and the language of the site; what goes with Pro,
 	 * not what waits for something else; different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
@@ -800,9 +800,10 @@ final class PutLivePageTest extends TestCase {
 			'a page removed'                => array( 'removed', $entry( 'post', 'locked', 'deleted_on_staging', $page ), 1 ),
 			'an image removed, changed there' => array( 'removed', $entry( 'attachment', 'keep', 'deleted_against_changed_live' ), 1 ),
 			'a menu removed'                => array( 'removed', $entry( 'menu', 'locked', 'deleted_on_staging' ), 1 ),
+			'an area another theme took away' => array( '', $entry( 'widget_area', 'locked', 'deleted_on_staging' ), 1 ),
 			'a category removed'            => array( '', $entry( 'term', 'locked', 'deleted_on_staging', array( 'subtype' => 'category' ) ), 1 ),
 			'a plugin removed'              => array( 'pro', $unit( 'plugin', 'remove', 'deleted_on_staging' ), 2 ),
-			'widgets of unknown before'     => array( '', $entry( 'widget_area', 'locked', 'changed_on_staging', array( 'staging' => array( 'ref' => 'sidebar-1', 'instances' => array( 'block-2' ) ) ) ), 1 ),
+			'an area with a widget replaced' => array( '', $entry( 'widget_area', 'locked', 'changed_on_staging', array( 'pair' => array( 'id' => 5 ), 'staging' => array( 'ref' => 'sidebar-1', 'instances' => array( 'block-3' ) ) ) ), 1 ),
 			'the permalinks'                => array( 'setting', $entry( 'option', 'pair', 'new_both', $set( 'permalink_structure' ) + array( 'proposal' => 'differs' ) ), 1 ),
 			'the permalinks with a pair'    => array( 'setting', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'permalink_structure' ) ), 2 ),
 			'the language of the site'      => array( 'setting', $unit( 'core', 'none', 'differs', 'locale' ), 1 ),
@@ -823,7 +824,8 @@ final class PutLivePageTest extends TestCase {
 	/**
 	 * Prüft, a menu something was removed from on the copy: it is one change
 	 * with the names of what was removed, however many of its items changed
-	 * there as well; a menu removed whole is one too. An item deleted on the
+	 * there as well; a menu removed whole is one too. Where nothing proves
+	 * that anything of it was removed, nothing says so. An item deleted on the
 	 * live site keeps its own line, as one whose menu the report does not
 	 * have, and what is no menu.
 	 * Sonst: the items count beside their menu, and the person is told to
@@ -842,11 +844,13 @@ final class PutLivePageTest extends TestCase {
 			'menu_item|21' => $entry( 'menu_item', '21', 'deleted_on_staging', $of( 4 ) ),
 			'menu|4'       => $entry( 'menu', '4', 'deleted_on_staging' ),
 			'menu_item|31' => $entry( 'menu_item', '31', 'deleted_on_staging', $of( 5 ) ),
+			'menu|6'       => $entry( 'menu', '6', 'equal' ),
+			'menu_item|61' => $entry( 'menu_item', '61', 'changed_on_staging', $of( 6 ), $of( 6 ) ),
 		);
 		$put = ( new ReflectionMethod( \AB_MCP_Transfer::class, 'in_menus' ) )->invoke(
 			null,
 			array(
-				'stay'  => 8,
+				'stay'  => 9,
 				'names' => array(
 					'menu_item|11'    => $named( 'menu_item', '11', 'removed' ),
 					'option|blogname' => $named( 'option', 'blogname', 'pro' ),
@@ -856,16 +860,17 @@ final class PutLivePageTest extends TestCase {
 					'menu|4'          => $named( 'menu', '4', 'removed' ),
 					'menu_item|21'    => $named( 'menu_item', '21', 'removed' ),
 					'menu_item|31'    => $named( 'menu_item', '31', 'removed' ),
+					'menu_item|61'    => $named( 'menu_item', '61', '' ),
 				),
 			),
 			$locks
 		);
 		self::assertSame(
-			array( 'menu|3' => 'part', 'option|blogname' => 'pro', 'menu_item|14' => 'gone', 'menu|4' => 'removed', 'menu_item|31' => 'removed' ),
+			array( 'menu|3' => 'part', 'option|blogname' => 'pro', 'menu_item|14' => 'gone', 'menu|4' => 'removed', 'menu_item|31' => 'removed', 'menu|6' => '' ),
 			array_map( static fn( array $one ): string => $one['why'], $put['names'] )
 		);
 		self::assertSame( array( 'menu_item|11' ), array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['ref'], $put['names']['menu|3']['parts'] ) );
-		self::assertSame( array( 5, '3' ), array( $put['stay'], $put['names']['menu|3']['live'] ) );
+		self::assertSame( array( 6, '3' ), array( $put['stay'], $put['names']['menu|3']['live'] ) );
 	}
 
 	/**

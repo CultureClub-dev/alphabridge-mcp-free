@@ -1648,24 +1648,38 @@ final class AB_MCP_Transfer_View {
 				$text  = '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
 				if ( 'part' === $why ) {
 					// Its sentence says «it»: first what it is.
-					$html .= '<li class="ab-staging-transfer__piece"><p><strong>' . esc_html( implode( ', ', $words ) ) . '</strong></p>' . $text . '</li>';
+					$html .= '<li class="ab-staging-transfer__piece"><p><strong>' . esc_html( self::words_list( $words, count( $all ) ) ) . '</strong></p>' . $text . '</li>';
 					continue;
 				}
-				$more  = count( $all ) - count( $words );
-				$items = array_map( 'esc_html', $words );
-				if ( 'draft' === $why ) {
-					// Its sentence says «Open the draft».
-					$items = array_map( static fn( array $one ): string => '<a href="' . esc_url( (string) get_edit_post_link( (int) $one['live'], 'raw' ) ) . '">' . esc_html( self::change_word( $one ) ) . '</a>', array_slice( $all, 0, self::STAYED ) );
-					$more  = count( $all ) - count( $items );
-				}
+				// What the person opens or removes herself: each by itself, with the way to this very one.
+				$items = in_array( $why, array( 'draft', 'removed' ), true ) ? array_values( array_filter( array_map( array( __CLASS__, 'stays_link' ), array_slice( $all, 0, self::STAYED ) ) ) ) : array_map( 'esc_html', $words );
+				$more  = count( $all ) - count( $items );
 				if ( $more > 0 && 'theme' !== $why ) {
 					/* translators: %d: how many. */
-					$items[] = esc_html( array() === $words ? sprintf( _n( '%d other item', '%d other items', $more, 'alphabridge-mcp' ), $more ) : self::more_text( $more ) );
+					$items[] = esc_html( array() === $items ? sprintf( _n( '%d other item', '%d other items', $more, 'alphabridge-mcp' ), $more ) : self::more_text( $more ) );
 				}
 				$html .= '<li class="ab-staging-transfer__piece">' . $text . ( array() === $items ? '' : '<ul><li>' . implode( '</li><li>', $items ) . '</li></ul>' ) . '</li>';
 			}
 		}
 		return $html . '</ul><p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * What stays, by kind and name, as the way to this very one on this site:
+	 * two images or pages can have the same name. A menu item, which has no
+	 * page of its own, after the name of its menu.
+	 *
+	 * @param array $one What it is (named_by() of AB_MCP_Transfer).
+	 * @return string HTML, escaped; '' for what has no word.
+	 */
+	private static function stays_link( array $one ) {
+		$word = self::change_word( $one );
+		if ( 'menu_item' === $one['kind'] ) {
+			$menus = array_map( static fn( $menu ): array => array( 'kind' => 'menu', 'subtype' => '', 'live' => (string) $menu, 'ref' => (string) $menu, 'name' => '' ), (array) ( $one['menus'] ?? array() ) );
+			$word  = implode( ', ', array_merge( self::words_of( $menus, self::REMOVED ), array( $word ) ) );
+		}
+		$url = '' !== $word && in_array( $one['kind'], array( 'post', 'attachment' ), true ) ? (string) get_edit_post_link( (int) $one['live'], 'raw' ) : '';
+		return '' === $url ? esc_html( $word ) : '<a href="' . esc_url( $url ) . '">' . esc_html( $word ) . '</a>';
 	}
 
 	/**
@@ -1687,11 +1701,8 @@ final class AB_MCP_Transfer_View {
 				return __( 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
 			case 'part':
 				$parts = (array) ( $one['parts'] ?? array() );
-				$words = self::words_of( $parts, self::REMOVED );
-				return array() === $words
-					? __( 'Something was removed from it on the copy. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' )
-					/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
-					: sprintf( __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' ), self::words_list( $words, count( $parts ) ) );
+				/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
+				return sprintf( __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' ), self::words_list( self::words_of( $parts, self::REMOVED ), count( $parts ) ) );
 			case 'setting':
 				/* translators: %s: where in wp-admin, e.g. Settings → Permalinks. */
 				return sprintf( __( 'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s.', 'alphabridge-mcp' ), self::setting_page( (string) $one['ref'] ) );

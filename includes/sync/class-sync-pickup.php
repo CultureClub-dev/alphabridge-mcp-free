@@ -946,6 +946,11 @@ final class AB_MCP_Sync_Pickup {
 			return null;
 		}
 		$state['paired'] = 'done';
+		// Of what was removed on the copy before its first fetching only what this report still proves is kept.
+		$found = AB_MCP_Sync_Report::find( $state['report_id'], self::source() );
+		if ( is_array( $found ) ) {
+			AB_MCP_Sync_Start::still( self::source(), (array) ( $found['index']['removed'] ?? array() ) );
+		}
 		return self::contents_of( $state );
 	}
 
@@ -1170,9 +1175,8 @@ final class AB_MCP_Sync_Pickup {
 			);
 			return null;
 		}
-		// What was removed on the copy before now gets no pair: kept here, or the report never says it.
-		$whole = static fn( string $kind, string $subtype ): bool => AB_MCP_Sync_Report::complete( $lines['whole'], $kind, $subtype );
-		AB_MCP_Sync_Start::used( $source, AB_MCP_Sync_Start::removed( $lines, $whole ) );
+		// What was removed on the copy before now gets no pair: kept here, or no later report could say it.
+		AB_MCP_Sync_Start::used( $source, (array) ( $found['index']['removed'] ?? array() ) );
 		return self::pairs_end( $state );
 	}
 
@@ -1476,14 +1480,11 @@ final class AB_MCP_Sync_Pickup {
 	 * The lines of both sites as the report compared them (A of «Paaren»):
 	 * staging from the packages of the report, live from its inventory;
 	 * each side by kind NUL ref; beside them the state the copy began from
-	 * (start: AB_MCP_Sync_Start::of()), and of the copy the lines held for a
-	 * credential (held: kind NUL SHA-256 of the ref) and which kinds were
-	 * read whole (whole, for AB_MCP_Sync_Report::complete()). Read once per
-	 * request and report.
+	 * (start: AB_MCP_Sync_Start::of()). Read once per request and report.
 	 *
 	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
 	 * @param string $source The source of the confirmed key.
-	 * @return array{s:array,l:array,start:array,held:array<string,true>,whole:array}|WP_Error
+	 * @return array{s:array,l:array,start:array}|WP_Error
 	 */
 	private static function pairs_lines( array $found, $source ) {
 		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] ) {
@@ -1506,15 +1507,11 @@ final class AB_MCP_Sync_Pickup {
 			's'      => array(),
 			'l'      => array(),
 			'start'  => $start,
-			'held'   => array(),
-			'whole'  => array_intersect_key( $staging, array_flip( array( 'complete', 'whole' ) ) ),
 		);
 		foreach ( array( 's' => $staging['lines'], 'l' => $live['lines'] ) as $side => $list ) {
 			foreach ( $list as $line ) {
 				if ( is_array( $line ) && isset( $line['kind'], $line['ref'] ) ) {
 					$out[ $side ][ (string) $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line;
-				} elseif ( 's' === $side && is_array( $line ) && isset( $line['kind'], $line['ref_sha256'] ) ) {
-					$out['held'][ (string) $line['kind'] . "\0" . (string) $line['ref_sha256'] ] = true;
 				}
 			}
 		}

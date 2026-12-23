@@ -1092,17 +1092,20 @@ final class AB_MCP_Transfer {
 		);
 		$chosen = 0;
 		$menus  = array();
-		$lost   = AB_MCP_Sync_Start::removed_on( (string) ( $found['head']['source_id'] ?? '' ) );
+		$gone   = (array) ( $found['index']['removed'] ?? array() );
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return null;
 			}
 			foreach ( $list as $entry ) {
-				$gone = is_array( $entry ) && AB_MCP_Sync_Start::lost( $lost, $entry );
-				// Removed on the copy before its first fetching: no pair says it, so the report calls it only on this site.
-				$entry  = $gone ? array( 'result' => 'deleted_on_staging', 'action' => 'locked' ) + $entry : $entry;
-				$own    = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry );
+				// Removed on the copy, as the report proves it (AB_MCP_Sync_Start::removed()); before the first fetching
+				// no pair says it, so the entry calls it only on this site. A content it does not prove says nothing.
+				$result  = is_array( $entry ) ? $entry['result'] ?? null : null;
+				$removed = in_array( $result, array( 'only_live', ...self::REMOVED ), true ) && isset( $gone[ (string) $entry['kind'] . '|' . (string) ( $entry['live']['ref'] ?? '' ) ] );
+				$silent  = ! $removed && in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
+				$entry   = $removed && 'only_live' === $result ? array( 'result' => 'deleted_on_staging', 'action' => 'locked' ) + $entry : $entry;
+				$own     = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry );
 				$action = $own ? (string) ( $entry['action'] ?? '' ) : '';
 				$action = $own && 'choose' === ( $entry['single']['action'] ?? null ) ? 'choose' : $action;
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
@@ -1110,7 +1113,7 @@ final class AB_MCP_Transfer {
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
 				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes.
-				$stays               = is_array( $entry ) && ( ! $own || in_array( $entry['result'] ?? null, array( 'deleted_live_changed_staging', ...self::REMOVED ), true ) ) ? self::stayed( $entry ) : 0;
+				$stays               = is_array( $entry ) && ! $silent && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
@@ -1139,7 +1142,7 @@ final class AB_MCP_Transfer {
 				if ( $piece || $into || $wait || $stays > 0 ) {
 					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $into ? 'row' : self::why_stays( $entry, $stays ) );
 				}
-				if ( $gone || ( is_array( $entry ) && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
+				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;
 				}
 				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
@@ -1180,9 +1183,9 @@ final class AB_MCP_Transfer {
 	 * Why a change of the copy stays there when a click goes, by what the
 	 * report says of it alone, the first that holds: gone, deleted on this
 	 * site since; removed, removed on the copy (contents only: a click deletes
-	 * none); part, something was removed from it there, so it stays whole (a
-	 * widget area here, where its widgets before and now are known; a menu:
-	 * in_menus()); setting, one each website has for itself; pro, a takeover
+	 * none; asked only of what is proven removed); part, something was removed
+	 * from it there, so it stays whole (a menu: in_menus()); setting, one each
+	 * website has for itself; pro, a takeover
 	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
 	 * nothing says which site changed it, and the person can decide it on the
 	 * page (AB_MCP_Sync_Push::decidable()); theme, a setting of the theme; ''
@@ -1193,18 +1196,14 @@ final class AB_MCP_Transfer {
 	 * @return string
 	 */
 	public static function why_stays( array $entry, $stays ) {
-		$kind    = (string) ( $entry['kind'] ?? '' );
-		$result  = $entry['result'] ?? null;
-		$action  = $entry['action'] ?? null;
-		$content = AB_MCP_Sync_Push::own_piece( $entry ) || in_array( $kind, array( 'menu', 'menu_item', 'widget_area' ), true );
+		$kind   = (string) ( $entry['kind'] ?? '' );
+		$result = $entry['result'] ?? null;
+		$action = $entry['action'] ?? null;
 		if ( 'deleted_live_changed_staging' === $result && 'environment' !== $kind ) {
 			return 'gone';
 		}
-		if ( $content && in_array( $result, self::REMOVED, true ) ) {
+		if ( in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) ) {
 			return 'removed';
-		}
-		if ( 'widget_area' === $kind && 'locked' === $action && self::lost_widgets( $entry ) ) {
-			return 'part';
 		}
 		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
 			return 'setting';
@@ -1219,27 +1218,12 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * Whether a widget that was in an area when its pair was made is not in
-	 * it on the copy now; false where the widgets of either are not known
-	 * (the lock widget_area:remove_instance stands then as well, and proves
-	 * nothing).
-	 *
-	 * @param array $entry The entry of the area.
-	 * @return bool
-	 */
-	private static function lost_widgets( array $entry ) {
-		$now  = $entry['staging']['instances'] ?? null;
-		$pair = is_array( $now ) && isset( $entry['pair']['id'] ) ? AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] ) : null;
-		$was  = is_array( $pair ) ? ( $pair['base_extra']['instances']['staging'] ?? null ) : null;
-		return is_array( $was ) && array() !== array_diff( array_map( 'strval', $was ), array_map( 'strval', $now ) );
-	}
-
-	/**
 	 * put of unpaired() with each menu something was removed from on the copy
 	 * as one change: nothing of it goes, so what it holds counts with it
-	 * alone, and parts names what was removed. An item deleted on this site
-	 * keeps its own line (it has another way), as one whose menu the report
-	 * does not have.
+	 * alone, and parts names what was removed; where none of it is proven
+	 * removed, nothing is said of it. An item deleted on this site keeps its
+	 * own line (it has another way), as one whose menu the report does not
+	 * have.
 	 *
 	 * @param array   $put   put of unpaired(), its names with why.
 	 * @param array[] $locks The entries with the lock menu:remove_item by name_key(): the menus and what they hold; with them what was removed before the first fetching.
@@ -1265,12 +1249,14 @@ final class AB_MCP_Transfer {
 				$names[ $key ] = $one;
 				continue;
 			}
+			$whole          = in_array( $locks[ $home ]['result'], self::REMOVED, true );
 			$put['stay']   -= isset( $names[ $home ] ) ? 1 : 0;
 			$names[ $home ] = $names[ $home ] ?? self::named_by( $locks[ $home ] ) + array(
-				'why'   => in_array( $locks[ $home ]['result'], self::REMOVED, true ) ? 'removed' : 'part',
+				'why'   => $whole ? 'removed' : '',
 				'parts' => array(),
 			);
 			if ( $key !== $home && 'removed' === $one['why'] ) {
+				$names[ $home ]['why']     = $whole ? 'removed' : 'part';
 				$names[ $home ]['parts'][] = $one;
 			}
 		}
@@ -1433,10 +1419,10 @@ final class AB_MCP_Transfer {
 	 * What AB_MCP_Transfer_View::change_word() names an entry by: its kind
 	 * (a unit of the code its subtype), its subtype, its ref on this site ('0'
 	 * for none), on the copy, and what the report calls it (slug, file, the
-	 * theme that runs there).
+	 * theme that runs there); of a menu item its menus on this site as well.
 	 *
 	 * @param array $entry The entry.
-	 * @return string[]
+	 * @return array
 	 */
 	private static function named_by( array $entry ) {
 		$unit     = 'environment' === ( $entry['kind'] ?? null );
@@ -1451,7 +1437,7 @@ final class AB_MCP_Transfer {
 			'live'    => (string) ( $entry['live']['ref'] ?? '0' ),
 			'ref'     => (string) ( $unit ? $entry['ref'] ?? '' : $entry['staging']['ref'] ?? '' ),
 			'name'    => $name,
-		);
+		) + ( 'menu_item' === ( $entry['kind'] ?? null ) ? array( 'menus' => (array) ( $entry['live']['identity']['menus'] ?? array() ) ) : array() );
 	}
 
 	/**

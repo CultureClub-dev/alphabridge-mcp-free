@@ -542,50 +542,117 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * What was removed on the copy between the button and its first
-	 * fetching, and so gets no pair that says it: of the lines of the state
-	 * the contents (CONTENTS) that were read whole and are the same object on
-	 * this site still, not in the trash, where the copy has the object in its
-	 * trash or has it no more. It has it no more only where its kind was read
-	 * whole there and no line has its number: none held for a credential (by
-	 * the SHA-256 of its ref), none of another kind of the same numbers
-	 * (AB_MCP_Sync_Proposal::SPACES). Whatever is not proven so counts as
-	 * there: the page tells the person to remove it on this site too.
+	 * Whether an object is one of the contents a person removes on a site
+	 * (CONTENTS): never a widget area, which another theme on the copy takes
+	 * away without a person, nor anything a template or a plugin keeps.
 	 *
-	 * @param array    $lines AB_MCP_Sync_Pickup::pairs_lines(): start, s, l and held.
-	 * @param callable $whole function( kind, subtype ): bool, whether the copy was read whole (AB_MCP_Sync_Report::complete()).
-	 * @return array<string,string> kind|ref => the SHA-256 of its identity on this site.
+	 * @param string $kind    Pair kind.
+	 * @param string $subtype Subtype.
+	 * @return bool
 	 */
-	public static function removed( array $lines, callable $whole ) {
-		$out = array();
-		foreach ( $lines['start'] as $key => $was ) {
-			$live = $lines['l'][ $key ] ?? null;
-			$copy = $lines['s'][ $key ] ?? null;
-			$is   = array_intersect_key( $was, array_flip( array( 'kind', 'subtype', 'language', 'name' ) ) );
-			if ( null === $was['hash'] || ! array_key_exists( $was['kind'], self::CONTENTS ) || ! in_array( $was['subtype'], self::CONTENTS[ $was['kind'] ] ?? array( $was['subtype'] ), true )
-				|| ! is_array( $live ) || empty( $live['complete'] ) || 'trash' === ( $live['post_status'] ?? '' ) || self::is( $live ) !== $is ) {
-				continue;
-			}
-			$gone = is_array( $copy ) ? 'trash' === ( $copy['post_status'] ?? '' ) && self::is( $copy ) === $is : $whole( $was['kind'], $was['subtype'] );
-			foreach ( $gone && ! is_array( $copy ) ? AB_MCP_Sync_Proposal::SPACES : array() as $kinds ) {
-				foreach ( in_array( $was['kind'], $kinds, true ) ? $kinds : array() as $kind ) {
-					$gone = $gone && ! isset( $lines['s'][ $kind . "\0" . $was['ref'] ] ) && ! isset( $lines['held'][ $kind . "\0" . hash( 'sha256', AB_MCP_Sync_Canon::encode( $was['ref'] ) ) ] );
-				}
-			}
-			if ( $gone ) {
-				$out[ $was['kind'] . '|' . $was['ref'] ] = hash( 'sha256', AB_MCP_Sync_Canon::encode( $live['identity'] ) );
+	public static function content( $kind, $subtype ) {
+		return array_key_exists( $kind, self::CONTENTS ) && in_array( $subtype, self::CONTENTS[ $kind ] ?? array( $subtype ), true );
+	}
+
+	/**
+	 * What the copy with this source had once, by kind NUL ref on this site:
+	 * the lines of the state it began from, or once that is used up what of
+	 * them was removed there (removed_on()), and the object of every active
+	 * pair; each with its ref on the copy, its hash on this site then, and
+	 * whether a pair says it. A state that does not read says nothing.
+	 *
+	 * @param string  $source_id The source of the confirmed key.
+	 * @param array[] $pairs     The pairs of the source.
+	 * @return array<string,array{ref:string,hash:string|null,paired:bool}>
+	 */
+	public static function had( $source_id, array $pairs ) {
+		$out   = array();
+		$state = self::of( $source_id );
+		foreach ( is_wp_error( $state ) ? array() : $state as $key => $one ) {
+			$out[ $key ] = array( 'ref' => $one['ref'], 'hash' => $one['hash'], 'paired' => false );
+		}
+		foreach ( self::removed_on( $source_id ) as $key => $hash ) {
+			$out[ str_replace( '|', "\0", $key ) ] = array( 'ref' => explode( '|', $key, 2 )[1], 'hash' => $hash, 'paired' => false );
+		}
+		foreach ( $pairs as $pair ) {
+			if ( 'active' === $pair['state'] ) {
+				$out[ $pair['kind'] . "\0" . $pair['live_ref'] ] = array( 'ref' => (string) $pair['staging_ref'], 'hash' => (string) $pair['base_live'], 'paired' => true );
 			}
 		}
 		return $out;
 	}
 
 	/**
+	 * What a person removed on the copy and this site still has: the one
+	 * place that says it, worked out with each report
+	 * (AB_MCP_Sync_Report::finish()), which the page reads. The page tells the
+	 * person to remove it on this site too, so whatever is not proven counts
+	 * as there, and nobody says anything of it. Of had() the contents
+	 * (content()) this site has now, read whole and not in the trash, and as
+	 * they were then: without a pair, and an image always, for another one may
+	 * have its number by now. A page or a menu with a pair is the same one
+	 * still, also where it was changed here since. And the copy has it in its
+	 * trash, or has it no more: no line there has its number, be it of another
+	 * kind of the same numbers (AB_MCP_Sync_Proposal::SPACES) or held for a
+	 * credential, its kind and every subtype of these numbers was read whole
+	 * (a page may be a post now that the account may not read), and without a
+	 * pair the package names its subtype (else the copying tool left out all
+	 * of it). Not of these subtypes: a changeset of the Customizer, withheld
+	 * from every account on each copy whose Customizer was used, and nothing a
+	 * person can turn a page into.
+	 *
+	 * @param array   $had     had().
+	 * @param array   $staging AB_MCP_Sync_Proposal::compose(): lines, complete and whole.
+	 * @param array[] $live    The lines of this site.
+	 * @return array<string,string> kind|ref on this site => its hash there.
+	 */
+	public static function removed( array $had, array $staging, array $live ) {
+		$space = array();
+		foreach ( AB_MCP_Sync_Proposal::SPACES as $name => $kinds ) {
+			$space += array_fill_keys( $kinds, $name );
+		}
+		$unread = array();
+		foreach ( $staging['complete'] as $key => $whole ) {
+			list( $kind, $subtype ) = explode( "\0", $key, 2 );
+			if ( ! $whole && isset( $space[ $kind ] ) && 'customize_changeset' !== $subtype ) {
+				$unread[ $space[ $kind ] ] = true;
+			}
+		}
+		$out = array();
+		$at  = array();
+		foreach ( $live as $line ) {
+			$is   = self::is( $line );
+			$kind = $is['kind'];
+			$ref  = is_scalar( $line['ref'] ?? null ) ? (string) $line['ref'] : '';
+			$one  = $had[ $kind . "\0" . $ref ] ?? null;
+			if ( null === $one || ! self::content( $kind, $is['subtype'] ) || empty( $line['complete'] ) || ! is_string( $line['hash'] ?? null ) || 'trash' === ( $line['post_status'] ?? '' )
+				|| ( $line['hash'] !== $one['hash'] && ( ! $one['paired'] || 'attachment' === $kind ) ) ) {
+				continue;
+			}
+			$key         = $kind . '|' . $ref;
+			$named       = $one['paired'] || isset( $staging['complete'][ $kind . "\0" . $is['subtype'] ] );
+			$out[ $key ] = $named && ! isset( $unread[ $space[ $kind ] ] ) && AB_MCP_Sync_Report::complete( $staging, $kind, $is['subtype'] ) ? $line['hash'] : '';
+			// Its number on the copy, as a line names it and as a held one does.
+			$at[ $space[ $kind ] . "\0" . $one['ref'] ] = array( $key, $is, $line['hash'] );
+			$at[ $space[ $kind ] . "\0" . hash( 'sha256', AB_MCP_Sync_Canon::encode( $one['ref'] ) ) ] = array( $key, null, '' );
+		}
+		foreach ( array() === $at ? array() : $staging['lines'] as $line ) {
+			$kind = (string) ( $line['kind'] ?? '' );
+			$hit  = isset( $space[ $kind ] ) ? $at[ $space[ $kind ] . "\0" . (string) ( $line['ref'] ?? $line['ref_sha256'] ?? '' ) ] ?? null : null;
+			if ( null !== $hit ) {
+				$out[ $hit[0] ] = 'trash' === ( $line['post_status'] ?? '' ) && self::is( $line ) === $hit[1] ? $hit[2] : '';
+			}
+		}
+		return array_filter( $out );
+	}
+
+	/**
 	 * What was removed on the copy with this source before its first
-	 * fetching (removed(), kept by used()); empty for none, also where the
-	 * row does not read. Reads the row only.
+	 * fetching, as the newest report still proves it (used(), still());
+	 * empty for none, also where the row does not read. Reads the row only.
 	 *
 	 * @param string $source_id The source of the confirmed key.
-	 * @return array<string,string>
+	 * @return array<string,string> As removed().
 	 */
 	public static function removed_on( $source_id ) {
 		$bound = self::row( self::OPTION );
@@ -593,23 +660,25 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * Whether an entry of the report is one of these: only this site has the
-	 * object now, and it is the same one (its number, kind and identity).
+	 * Of removed_on() only what a newer report proves again: what is on the
+	 * copy again, or was changed on this site, never comes back to it.
 	 *
-	 * @param array<string,string> $removed removed_on().
-	 * @param array                $entry   The entry.
-	 * @return bool
+	 * @param string               $source_id The source of the confirmed key.
+	 * @param array<string,string> $removed   removed() of the report.
 	 */
-	public static function lost( array $removed, array $entry ) {
-		$print = $removed[ (string) ( $entry['kind'] ?? '' ) . '|' . (string) ( $entry['live']['ref'] ?? '' ) ] ?? null;
-		return is_string( $print ) && 'only_live' === ( $entry['result'] ?? null ) && is_array( $entry['live']['identity'] ?? null )
-			&& hash_equals( $print, hash( 'sha256', AB_MCP_Sync_Canon::encode( $entry['live']['identity'] ) ) );
+	public static function still( $source_id, array $removed ) {
+		$had = self::removed_on( $source_id );
+		$now = array_intersect_key( $had, $removed );
+		if ( count( $now ) < count( $had ) ) {
+			self::note_removed( $source_id, $now );
+		}
 	}
 
 	/**
 	 * The first fetching of the copy with this source paired what it could:
 	 * its state is used up. What it says of the time before stays in its row
-	 * (removed()), until the next copy reports (bind()).
+	 * (removed()), as long as each report proves it again (still()) and until
+	 * the next copy reports (bind()).
 	 *
 	 * @param string               $source_id The source of the confirmed key.
 	 * @param array<string,string> $removed   removed().
@@ -619,19 +688,30 @@ final class AB_MCP_Sync_Start {
 		if ( ! is_string( $gid ) || '' === $gid ) {
 			return;
 		}
+		self::note_removed( $source_id, $removed );
+		self::clean();
+	}
+
+	/**
+	 * The row of the copy with this source, once its state is used up: what
+	 * was removed on it, no row for nothing.
+	 *
+	 * @param string               $source_id The source.
+	 * @param array<string,string> $removed   removed().
+	 */
+	private static function note_removed( $source_id, array $removed ) {
 		if ( array() === $removed ) {
 			delete_option( self::OPTION );
-		} else {
-			update_option(
-				self::OPTION,
-				array(
-					'source_id' => (string) $source_id,
-					'removed'   => $removed,
-				),
-				false
-			);
+			return;
 		}
-		self::clean();
+		update_option(
+			self::OPTION,
+			array(
+				'source_id' => (string) $source_id,
+				'removed'   => $removed,
+			),
+			false
+		);
 	}
 
 	/**

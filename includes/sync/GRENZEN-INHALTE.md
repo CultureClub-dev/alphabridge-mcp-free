@@ -641,24 +641,35 @@ Eine Auswahl, drei Leser: `AB_MCP_Transfer::unpaired()` gibt jedem Stück seinen
 die Liste «Stayed on the copy». Die Rückfrage nennt mit Namen, was auf Live neu entsteht und was dort ersetzt wird;
 ihr Ja gilt für genau diese Stücke.
 
-Was auf der Kopie vor dem ersten Holen entfernt wurde, hat kein Paar. `AB_MCP_Sync_Start::removed()` hält es aus dem
-Abdruck fest, bevor er verbraucht ist: nur Seite, Beitrag, Bild, Menü und Menüeintrag, nur Art, Nummer und die Prüfsumme
-der Identität. Als entfernt gilt nur, was nachweislich fehlt oder auf der Kopie im Papierkorb liegt. Eine nicht ganz
-gelesene Art, eine zurückgehaltene, gesperrte oder unlesbare Zeile und etwas anderes unter derselben Nummer gelten als
-vorhanden. Genannt wird es, solange der neueste Bericht dasselbe Stück nur auf Live zeigt.
+Ob ein Stück auf der Kopie entfernt wurde, sagt eine Stelle: `AB_MCP_Sync_Start::removed()`, gerechnet am Ende jedes
+Berichts, für Stücke mit und ohne Paar. Der Satz dazu rät, es auf Live selbst zu entfernen, darum gilt: im Zweifel
+schweigen. Genannt werden nur Seite, Beitrag, Bild, Menü und Menüeintrag, die auf der Kopie nachweislich fehlen oder dort
+im Papierkorb liegen und auf Live noch dieselben sind. Eine nicht ganz gelesene Art, eine zurückgehaltene, gesperrte oder
+unlesbare Zeile und etwas anderes unter derselben Nummer gelten als vorhanden. Seiten, Beiträge, Bilder und
+Menüeinträge teilen sich ihre Nummern: Hält der Export auch nur ein Stück irgendeiner Beitragsart zurück, gilt keines
+von ihnen als entfernt (ausser bei den Zwischenständen des Customizers, die er immer zurückhält). Was vor dem ersten
+Holen entfernt wurde, hat kein Paar; davon bleiben Art, Nummer und Prüfsumme aus dem Abdruck, und jedes Holen streicht,
+was es nicht mehr belegt.
 
 Grenzen:
 
 - Ohne Abdruck (Verbindung mit dem Code, Live ohne geschützte Ablage) sagt niemand, was vor dem ersten Holen entfernt
   wurde; es zählt als nur auf Live geändert.
-- Wer eine Seite, die auf der Kopie vor dem ersten Holen entfernt wurde, auf Live umbenennt, liest nichts mehr davon:
-  Mit der neuen Adresse ist ihre Identität eine andere. Dasselbe gilt für einen Menüeintrag, der auf Live den Platz
-  oder das Ziel wechselt.
+- Ändert jemand auf Live ein Stück, das auf der Kopie vor dem ersten Holen entfernt wurde, liest niemand mehr davon. Bei
+  Bildern gilt das auch mit Paar: Unter derselben Nummer kann ein anderes Bild liegen.
+- Lässt ein Kopierwerkzeug eine ganze Beitragsart weg, gilt nichts davon als entfernt; darum liest auch niemand davon, wer
+  vor dem ersten Holen den letzten Beitrag löscht. Lässt es nur einzelne Seiten oder Menüeinträge weg, nennt die Liste
+  sie als «auf der Kopie entfernt», obwohl niemand sie entfernt hat, und der Satz rät, sie auf Live zu entfernen, wenn
+  man sie nicht mehr braucht.
 - Ein Bild im Papierkorb der Kopie (nur mit `MEDIA_TRASH`) gilt als vorhanden.
 - Wer auf der Kopie das letzte Bild oder das letzte Menü entfernt, liest nichts davon: Ohne ein Stück dieser Art sagt
   das Paket nicht, dass sie ganz gelesen wurde. Dasselbe gilt für eine Art, die sich auf einer sehr grossen Website über
   mehr als ein Paket verteilt (je 4000 Stücke). Beides gilt auch für Stücke mit Paar.
-- Ein vor dem ersten Holen entferntes Widget nennt niemand. Danach nennt die Liste den Bereich, nicht das Widget.
+- Ein Widget-Bereich gilt nie als entfernt, und ein daraus entferntes Widget nennt niemand: Ein anderes Theme auf der
+  Kopie nimmt Bereiche weg und verschiebt Widgets, ohne dass jemand etwas entfernt. Die Liste nennt den Bereich und sagt,
+  dass man die Änderung auf Live selbst macht.
+- Bei einem Menü sagt die Liste, was daraus entfernt wurde; entfernt die Person dasselbe auf Live, ist die Sperre beim
+  nächsten Klick weg. Den Rest des Menüs überträgt nur AlphaBridge Pro.
 - Ein vor dem ersten Holen entfernter Menüeintrag steht allein in der Liste, sein Menü nicht: Es ist nicht gesperrt.
 - Eine Seite, auf beiden Sites neu und verschieden, hat keinen Knopf; die Liste sagt dort, dass man sie auf Live selbst
   ändert.

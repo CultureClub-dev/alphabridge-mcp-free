@@ -299,7 +299,6 @@ final class StagingPieceRowsTest extends TestCase {
 			'option|tag_base'            => $one( 'setting', 'option', 'tag_base' ),
 			'core|locale'                => $one( 'setting', 'core', 'locale' ),
 			'menu|3'                     => $one( 'part', 'menu', '3', 'nav_menu', 'haupt' ) + array( 'parts' => array( $one( '', 'post', '1', 'page', 'a<b>c' ), $one( '', 'post', '2', 'page', 'b' ), $one( '', 'post', '3', 'page', 'c' ), $one( '', 'post', '4', 'page', 'd' ), $one( '', 'post', '5', 'page', 'e' ) ) ),
-			'widget_area|sidebar-1'      => $one( 'part', 'widget_area', 'sidebar-1' ),
 			'#7'                         => $one( 'removed', 'post', '', 'page', 'weg' ),
 			'post|8'                     => $one( 'gone', 'post', '8', 'page', 'dort-weg' ),
 		);
@@ -321,7 +320,6 @@ final class StagingPieceRowsTest extends TestCase {
 				'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew. | page “dort-weg”',
 				'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself. | page “weg”',
 				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.',
-				'widgets in “sidebar-1” | Something was removed from it on the copy. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
 				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
@@ -341,6 +339,39 @@ final class StagingPieceRowsTest extends TestCase {
 		$html = $page( array() );
 		self::assertStringNotContainsString( 'Stayed on the copy', $html );
 		self::assertStringNotContainsString( 'settings of plugins', $html );
+	}
+
+	/**
+	 * What was removed on the copy the person removes on the live site
+	 * herself. Prüft: two images of the same name are two lines, each with the
+	 * way to its own; a page she may not edit stands without one; a menu item
+	 * is named with its menu; after ten the rest is counted. Eleven menus
+	 * something was removed from: ten by name, and that there is one more.
+	 * Sonst: red at e4ee57be, she removes the wrong one of two images, for
+	 * good, or the link of the other menu, and never learns of the eleventh.
+	 */
+	public function testWhatWasRemovedLeadsToThisVeryOne(): void {
+		$one  = static fn( string $kind, string $live, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => 'post' === $kind ? 'page' : '', 'live' => $live, 'ref' => '', 'name' => '', 'why' => 'removed' );
+		$list = static function ( array $stays ): array {
+			$x = self::xpath( AB_MCP_Transfer_View::stays_html( $stays, array() ) );
+			return array_map( static fn( $li ): string => $li->textContent . rtrim( ' ' . (string) $x->query( './a/@href', $li )->item( 0 )?->textContent ), iterator_to_array( $x->query( '//li/ul/li' ) ) );
+		};
+		foreach ( array( 71, 72, 73 ) as $id ) {
+			ab_test_add_post( $id );
+		}
+		$GLOBALS['ab_test_can'] = static fn( string $cap, array $args ): bool => 'edit_post' === $cap && 73 !== ( $args[0] ?? 0 );
+		$way = static fn( int $id ): string => ' https://example.test/wp-admin/post.php?post=' . $id . '&action=edit';
+		self::assertSame(
+			array( 'image “logo”' . $way( 71 ), 'image “logo”' . $way( 72 ), 'page “Team”', 'menu “#3”, menu item' ),
+			$list( array( 'a' => $one( 'attachment', '71', array( 'name' => 'logo' ) ), 'b' => $one( 'attachment', '72', array( 'name' => 'logo' ) ), 'c' => $one( 'post', '73', array( 'name' => 'Team' ) ), 'd' => $one( 'menu_item', '9', array( 'menus' => array( 3 ) ) ) ) )
+		);
+		$many = $list( array_fill( 0, 12, $one( 'attachment', '71', array( 'name' => 'logo' ) ) ) );
+		self::assertSame( array( 11, 'and 2 more' ), array( count( $many ), end( $many ) ) );
+		$menus = array();
+		for ( $i = 1; $i < 12; $i++ ) {
+			$menus[ 'menu|' . $i ] = array( 'why' => 'part', 'name' => 'm' . $i, 'parts' => array( $one( 'post', '73', array( 'name' => 'Team' ) ) ) ) + $one( 'menu', '0' );
+		}
+		self::assertStringEndsWith( 'menu “m10” and 1 more', (string) self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) )->query( '//strong' )->item( 0 )?->textContent );
 	}
 
 	/* ---------------------------------------------------------------- B-8 */

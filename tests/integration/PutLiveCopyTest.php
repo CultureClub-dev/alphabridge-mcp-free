@@ -997,7 +997,8 @@ final class PutLiveCopyTest extends TestCase {
 	 * the live site, and a new post with a new category: the question counts
 	 * what stays, the list under «Takeover» names the same changes, each under
 	 * its reason, and after the click the card counts and the list names them
-	 * again. The menu is one change with what was removed from it; the
+	 * again. The menu is one change with what was removed from it, until the
+	 * person removes the same on the live site; the
 	 * category stays, as nothing writes one without AlphaBridge Pro, and the
 	 * question does not name it as new.
 	 * Sonst: red at 4084c871, the card and the question give a number and send
@@ -1048,6 +1049,13 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringContainsString( '6 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );
 		self::assertSame( $stays, self::stayed(), 'After the click.' );
 		self::assertCount( 6, AB_MCP_Transfer::view()['put']['stays'] );
+
+		// Followed: the menu stays no longer as a whole, only the item renamed on the copy does, which goes with AlphaBridge Pro.
+		wp_delete_post( $one, true );
+		self::fetched();
+		$said = self::stayed();
+		self::assertStringNotContainsString( 'Remove the same', implode( ' ', array_keys( $said ) ) );
+		self::assertContains( 'menu item “Anfahrt”', $said['AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.'] ?? array() );
 	}
 
 	/**
@@ -1086,8 +1094,9 @@ final class PutLiveCopyTest extends TestCase {
 	 * the trash there, an image, an item of a menu and a whole menu with its
 	 * item deleted there: the card counts them and the list says that they
 	 * were removed there and stay, the menu once, also after a second
-	 * fetching; the state itself is used up. A page made on the live site
-	 * since is none of them. One restored on the copy, and one deleted on the
+	 * fetching and beside a changeset of the Customizer there; the state
+	 * itself is used up; each page and image is the way to this very one here.
+	 * A page made on the live site since is none of them. One restored on the copy, and one deleted on the
 	 * live site too, are named no more.
 	 * Sonst: red at 85019040, nobody says that they stay on the live site;
 	 * they count as made there since.
@@ -1112,15 +1121,21 @@ final class PutLiveCopyTest extends TestCase {
 				array( 'op' => 'delete_post', 'post' => $image ),
 				array( 'op' => 'delete_post', 'post' => $one ),
 				array( 'op' => 'delete_nav_menu', 'menu' => $foot ),
+				// The Customizer opened there: its changeset is withheld from every account, and no page can be one.
+				array( 'op' => 'insert_post', 'args' => array( 'post_type' => 'customize_changeset', 'post_status' => 'draft', 'post_name' => 'f2a6b3a4-1c8d-4b8a-9a3e-1d2c3b4a5f6e', 'post_content' => '{}' ) ),
 			)
 		);
 		self::page_a( 'hier' );
-		$named = array( 'page “Weg”', 'page “Papierkorb”', 'image “haus”', 'menu item “Kontakt”', 'menu “Fuss”' );
+		$named = array( 'page “Weg”', 'page “Papierkorb”', 'image “haus”', 'menu “Haupt”, menu item “Kontakt”', 'menu “Fuss”' );
 		foreach ( array( 'the first fetching', 'the second' ) as $when ) {
 			self::fetched();
 			self::assertStringContainsString( '6 changes ', self::of( PutLiveTest::class, 'card' ), 'With the must-use plugin that makes the copy, ' . $when );
 			self::assertEqualsCanonicalizing( $named, self::stayed()[ self::L4 ] ?? null, $when );
 			self::assertSame( 1, AB_MCP_Transfer::view()['entrance']['unpaired']['live'] ?? null, 'The page made here, ' . $when );
+		}
+		$html = \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+		foreach ( array( $gone, $trash, $image ) as $id ) {
+			self::assertStringContainsString( '<a href="' . esc_url( admin_url( 'post.php?post=' . $id . '&action=edit' ) ) . '">', $html, 'The way to this very one.' );
 		}
 		self::assertSame( array( 'source_id', 'removed' ), array_keys( (array) self::row_a( AB_MCP_Sync_Start::OPTION ) ) );
 		self::assertSame( array(), self::kept_states()[0] );
@@ -1129,6 +1144,53 @@ final class PutLiveCopyTest extends TestCase {
 		wp_delete_post( $gone, true );
 		self::fetched();
 		self::assertEqualsCanonicalizing( array_slice( $named, 2 ), self::stayed()[ self::L4 ] ?? null );
+	}
+
+	/** The sentence of a change nothing more is known of. */
+	private const GENERAL = 'Please make this change directly on the live site.';
+
+	/**
+	 * Prüft, on a copy without any post, as a tool that leaves them out makes
+	 * it, a page put in the trash there and an image deleted there that the
+	 * live site changed since: only the page is named as removed. Restored on
+	 * the copy under another address, it is named no more, and nothing keeps
+	 * it for a later fetching. Another theme there takes a widget area away,
+	 * and a widget is replaced in another one: neither is called removed, nor
+	 * is the person told to remove anything on the live site.
+	 * Sonst: red at e4ee57be, she removes on the live site what nobody
+	 * removed on the copy: every post, another image, a page that is there,
+	 * her footer.
+	 */
+	public function testNothingNobodyRemovedOnTheCopyIsNamedAsRemoved(): void {
+		$team  = self::page_a( 'team' );
+		$image = self::upload_a( 'haus.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Haus' );
+		self::upload_a( 'bleibt.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 200, 90, 20 ) ), array(), 'Bleibt' );
+		self::assertIsInt( wp_insert_post( wp_slash( self::args( 'post', 'beitrag', 'Wie am Anfang.' ) ), true ) );
+		update_option( 'widget_block', array( 2 => array( 'content' => 'Montag' ), 3 => array( 'content' => 'Dienstag' ), 4 => array( 'content' => 'Mittwoch' ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array( 'block-3' ), 'sidebar-1' => array( 'block-2' ), 'sidebar-2' => array( 'block-4' ), 'array_version' => 3 ) );
+		self::a_copy();
+		$steps = array( array( 'op' => 'trash_post', 'post' => $team ), array( 'op' => 'delete_post', 'post' => $image ) );
+		foreach ( get_posts( array( 'post_type' => 'post', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $post ) {
+			$steps[] = array( 'op' => 'delete_post', 'post' => $post );
+		}
+		self::b( $steps );
+		wp_update_post( array( 'ID' => $image, 'post_title' => 'Kampagne' ) );
+		self::fetched();
+		self::assertSame( array( 'page “Team”' ), self::stayed()[ self::L4 ] ?? null );
+		self::assertSame( array( "post|$team" ), array_keys( AB_MCP_Sync_Start::removed_on( AB_MCP_Sync_Anchor::active()['source_id'] ) ) );
+
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $team, 'post_status' => 'publish', 'post_name' => 'unser-team' ) ),
+				array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array( 'block-2', 'block-4' ), 'sidebar-1' => array( 'block-3' ), 'array_version' => 3 ) ),
+			)
+		);
+		self::fetched();
+		$said = self::stayed();
+		self::assertArrayNotHasKey( self::L4, $said );
+		self::assertSame( array( 'widgets in “sidebar-1”', 'widgets in “sidebar-2”' ), array_values( array_intersect( $said[ self::GENERAL ] ?? array(), array( 'widgets in “sidebar-1”', 'widgets in “sidebar-2”' ) ) ), (string) wp_json_encode( $said ) );
+		self::assertStringNotContainsString( 'Remove the same', implode( ' ', array_keys( $said ) ) );
+		self::assertSame( array(), AB_MCP_Sync_Start::removed_on( AB_MCP_Sync_Anchor::active()['source_id'] ) );
 	}
 
 	/**
