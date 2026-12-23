@@ -8987,6 +8987,9 @@ msgstr "Die Berechtigung für einen Meta-Schlüssel eines neuen Beitrags, die nu
 msgid "A meta key map_meta_cap refuses and that differs between the sides waits for its field rule."
 msgstr "Ein Meta-Schlüssel, den map_meta_cap abweist und der sich zwischen den Seiten unterscheidet, wartet auf seine Feldregel."
 
+msgid "A rule of this site protects this field."
+msgstr "Eine Regel dieser Website schützt dieses Feld."
+
 msgid "A document of a page builder other than the six released block libraries."
 msgstr "Ein Dokument eines Page-Builders ausser den sechs freigegebenen Blockbibliotheken."
 
@@ -11550,6 +11553,9 @@ msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Die Adresse «%2$s�
 #, php-format
 msgid "\"%1$s\" was not changed on the live site. Its field \"%2$s\" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site."
 msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Das Feld «%2$s» könnte dort auf ein falsches Bild oder eine falsche Seite zeigen, darum blieb alles, wie es ist. Machen Sie diese Änderung bitte direkt auf der Live-Website."
+
+msgid "\"%1$s\" was not changed on the live site. A plugin there protects the field \"%2$s\", so everything stayed as it is. Please make this change directly on the live site."
+msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Ein Plugin schützt dort das Feld «%2$s», darum blieb alles, wie es ist. Machen Sie diese Änderung bitte direkt auf der Live-Website."
 
 msgid "This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site."
 msgstr "Diese Seite geht mit dem Klick nicht live, weil sie etwas enthält, das ein Klick nicht übernimmt. Die anderen Änderungen sind davon nicht betroffen. Legen Sie diese Seite bitte direkt auf der Live-Website an oder ändern Sie sie dort."
