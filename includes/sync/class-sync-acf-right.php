@@ -11,8 +11,10 @@
  * person ACF itself lets manage its field groups, and only for a field whose
  * reference its caller has read (AB_MCP_Sync_Acf). Whether ACF alone says no
  * is found by asking WordPress the same question twice, as it is and without
- * the hook of ACF: the capabilities demanded with it have to be those without
- * it and one do_not_allow more, and without it WordPress has to say yes. A
+ * the answer of ACF to this very question (what a filter asks within, for
+ * another field, ACF answers as ever): the capabilities demanded with it have
+ * to be those without it and one do_not_allow more, and without it WordPress
+ * has to say yes. A
  * filter of another plugin is no reason for a no, its own no is one. Not
  * recognisable: a filter that says no exactly where ACF does.
  *
@@ -60,15 +62,17 @@ final class AB_MCP_Sync_Acf_Right {
 		if ( 0 !== strpos( (string) $ref, 'field_' ) || ! in_array( get_post_type( $post_id ), AB_MCP_Sync_Acf::TYPES, true ) || ! self::person() || ! current_user_can( 'edit_post', $post_id ) ) {
 			return false;
 		}
+		$key    = (string) $key;
 		$cap    = $op . '_post_meta';
 		$user   = get_current_user_id();
 		$with   = map_meta_cap( $cap, $user, $post_id, $key );
+		$asked  = array( $cap, $user, array( $post_id, $key ) );
 		$hooks  = $GLOBALS['wp_filter']['map_meta_cap'];
 		$others = clone $hooks;
-		$others->remove_filter( 'map_meta_cap', self::HOOK, has_filter( 'map_meta_cap', self::HOOK ) );
+		$others->callbacks[ has_filter( 'map_meta_cap', self::HOOK ) ][ self::HOOK ]['function'] = static fn( $caps, ...$rest ) => $asked === $rest ? $caps : acf_map_post_meta_caps( $caps, ...$rest );
 		try {
-			// A copy for these two questions, never the hooks themselves: taken
-			// out and put back, the function would stand behind the others.
+			// A copy for these two questions, never the hooks themselves, with a
+			// stand-in for the function of ACF at its place among the others.
 			$GLOBALS['wp_filter']['map_meta_cap'] = $others; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back in finally.
 
 			$without = map_meta_cap( $cap, $user, $post_id, $key );

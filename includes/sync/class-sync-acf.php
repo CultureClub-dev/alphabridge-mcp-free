@@ -14,6 +14,11 @@
  * on one, the type changed) never pass for the same, and the writer sees it
  * before it writes (apart()).
  *
+ * The two rows are one thing: the writer judges the value wherever one of
+ * them changes, writes and removes both or neither
+ * (AB_MCP_Sync_Post_Writer::acf_refusal()), and the way back puts both back
+ * or neither (pairs()).
+ *
  * Read in Advanced Custom Fields 6.8.13.1 and 6.8.10.
  *
  * @package AlphaBridge_MCP
@@ -109,7 +114,78 @@ final class AB_MCP_Sync_Acf {
 	 */
 	public static function mark( array $fields, $key ) {
 		$field = '_' === substr( (string) $key, 0, 1 ) ? ( $fields[ substr( (string) $key, 1 ) ] ?? null ) : null;
-		return null === $field || 'unknown' === $field[1] ? null : array( '~acf' => $field );
+		return null === $field || 'unknown' === $field[1] ? null : array( '~acf' => array( $field[0], $field[1] ) );
+	}
+
+	/**
+	 * The fields a canonical form holds, by their marks: name => the key of
+	 * the field and its kind; of one that names an image, a file or a post
+	 * also whether its value is a reference there. So the journal of a step
+	 * keeps how its target reads (AB_MCP_Sync_Engine::aimed()), and «Undo»
+	 * reads the post alike (source()) whatever became since of ACF, of the
+	 * field group or of what a field names.
+	 *
+	 * @param array $form Canonical form of a post.
+	 * @return array<string,array>
+	 */
+	public static function read( array $form ) {
+		$out  = array();
+		$refs = array();
+		foreach ( isset( $form['meta'] ) && is_array( $form['meta'] ) ? $form['meta'] : array() as $node ) {
+			if ( isset( $node[1]['~acf'] ) && is_array( $node[1]['~acf'] ) && is_string( $node[0] ) ) {
+				$out[ substr( $node[0], 1 ) ] = array_values( $node[1]['~acf'] );
+			} elseif ( isset( $node[1]['~ref'] ) && is_string( $node[0] ) ) {
+				$refs[ $node[0] ] = true;
+			}
+		}
+		foreach ( $out as $name => $field ) {
+			if ( null !== self::target( $field[1] ?? '' ) ) {
+				$out[ $name ][2] = isset( $refs[ $name ] );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The source a post is read with, for a comparison with the target of the
+	 * step that wrote it: its fields as that step read them (read()), and as
+	 * this site reads them now for a journal that does not say.
+	 *
+	 * @param array $source AB_MCP_Sync_Inventory::source().
+	 * @param array $object The object of the journal of the step.
+	 * @return array
+	 */
+	public static function source( array $source, array $object ) {
+		return isset( $object['acf'] ) && is_array( $object['acf'] ) ? array( 'acf' => $object['acf'] ) + $source : $source;
+	}
+
+	/**
+	 * The parts of a journal that go back only together: the value of each
+	 * field its step read, or found at the post before, and the reference
+	 * beside it.
+	 *
+	 * @param array $object The object of the journal (acf, acf_was).
+	 * @return array[]
+	 */
+	public static function pairs( array $object ) {
+		$names = array_keys( (array) ( $object['acf'] ?? array() ) + (array) ( $object['acf_was'] ?? array() ) );
+		return array_map( static fn( $name ) => array( 'meta:' . $name, 'meta:_' . $name ), $names );
+	}
+
+	/**
+	 * The field a value goes back as, for the right to it on the way back: only
+	 * the pair of name and field its step read, the one of its target where
+	 * the post had no reference before, else the one it had, if that is the
+	 * reference that goes back beside it.
+	 *
+	 * @param array       $object The object of the journal (acf, acf_was).
+	 * @param string      $name   The meta key of the value.
+	 * @param string|null $ref    The reference beside it in the backup, null for none.
+	 * @return string The key of the field, '' for none.
+	 */
+	public static function back( array $object, $name, $ref ) {
+		$field = $object[ null === $ref ? 'acf' : 'acf_was' ][ $name ] ?? null;
+		return self::goes( $field, array() ) && ( null === $ref || $ref === $field[0] ) ? (string) $field[0] : '';
 	}
 
 	/**
@@ -121,13 +197,8 @@ final class AB_MCP_Sync_Acf {
 	 * @return array{0:string,1:bool}|null Its name, and whether one of the two reads the number of an image, a file or a post in it.
 	 */
 	public static function apart( array $form, array $fields ) {
-		$there = array();
-		foreach ( isset( $form['meta'] ) && is_array( $form['meta'] ) ? $form['meta'] : array() as $node ) {
-			if ( isset( $node[1]['~acf'] ) && is_array( $node[1]['~acf'] ) && is_string( $node[0] ) ) {
-				$there[ substr( $node[0], 1 ) ] = array_values( $node[1]['~acf'] );
-			}
-		}
-		$here = array_filter( $fields, static fn( $field ) => 'unknown' !== $field[1] );
+		$there = array_map( static fn( $field ) => array_slice( $field, 0, 2 ), self::read( $form ) );
+		$here  = array_filter( $fields, static fn( $field ) => 'unknown' !== $field[1] );
 		foreach ( $there + $here as $name => $field ) {
 			$name  = (string) $name;
 			$sides = array( $there[ $name ] ?? null, $here[ $name ] ?? null );
@@ -140,15 +211,15 @@ final class AB_MCP_Sync_Acf {
 
 	/**
 	 * What the number in a field of a kind names (AB_MCP_Sync_Field_Refs::
-	 * target()), or null.
+	 * here()), or null.
 	 *
 	 * @param string $kind Kind.
-	 * @return array{space:string,type:string}|null
+	 * @return array{space:string,types:string[]}|null
 	 */
 	public static function target( $kind ) {
 		return in_array( $kind, array( 'attachment', 'post' ), true ) ? array(
 			'space' => 'post',
-			'type'  => 'post' === $kind ? '' : $kind,
+			'types' => 'post' === $kind ? array( 'post', 'page', 'attachment' ) : array( 'attachment' ),
 		) : null;
 	}
 

@@ -113,14 +113,14 @@ final class AB_MCP_Sync_Field_Refs {
 	/**
 	 * Whether an id is, on this site, an object that fits the field.
 	 *
-	 * @param array $target target(), or AB_MCP_Sync_Acf::target(), whose type '' is any post, page or attachment outside the trash.
+	 * @param array $target target(), or AB_MCP_Sync_Acf::target(), which names the types a post outside the trash may be of (types).
 	 * @param int   $id     Id.
 	 * @return bool|null Null where its row could not be read.
 	 */
 	public static function here( array $target, $id ) {
-		if ( 'post' === $target['space'] && '' === $target['type'] ) {
+		if ( isset( $target['types'] ) ) {
 			$rows = AB_MCP_Sync_Rows::there( 'post', array( (int) $id ) );
-			return null === $rows ? null : isset( $rows[ $id ] ) && in_array( $rows[ $id ]['post_type'], array( 'post', 'page', 'attachment' ), true ) && ! in_array( $rows[ $id ]['post_status'], array( 'trash', 'auto-draft' ), true );
+			return null === $rows ? null : isset( $rows[ $id ] ) && in_array( $rows[ $id ]['post_type'], $target['types'], true ) && ! in_array( $rows[ $id ]['post_status'], array( 'trash', 'auto-draft' ), true );
 		}
 		if ( 'post' === $target['space'] ) {
 			$type = AB_MCP_Sync_Rows::post_type_of( (int) $id );

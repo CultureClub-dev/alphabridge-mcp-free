@@ -430,50 +430,171 @@ final class PutLiveAcfTest extends TestCase {
 
 	/**
 	 * Prüft, «Undo» of a click that changed a field, set one a page did not
-	 * have, took one away and made a new page: with ACF as it was, with ACF
-	 * switched off since, and with the field group deleted since. The old
-	 * values and references are back, and the new page is in the trash.
-	 * Sonst: the new page stays public, or a value stays without its
-	 * reference.
+	 * have, took one away and made a new page, to which a plugin of the live
+	 * site added a field of its own: with ACF as it was, with ACF switched off
+	 * since, with the field group deleted since, and with the old image and
+	 * the page its fields name gone since. The old values and references are
+	 * back, and the new page is in the trash. Where a person chose another
+	 * image since, the value and its reference both stay, and so does the new
+	 * page she changed.
+	 * Sonst: the new page stays public, a value stays without its reference,
+	 * or the work of a person goes.
 	 */
 	#[TestWith( array( 'as it was' ) )]
 	#[TestWith( array( 'off' ) )]
 	#[TestWith( array( 'group gone' ) )]
+	#[TestWith( array( 'targets gone' ) )]
 	public function testUndoBringsTheFieldsOfAcfBackWhateverBecameOfAcf( string $since ): void {
 		$acf = array(
-			'field_bild' => array( 'type' => 'image', 'name' => 'bild' ),
-			'field_text' => array( 'type' => 'text', 'name' => 'text' ),
-			'field_weg'  => array( 'type' => 'text', 'name' => 'weg' ),
+			'field_bild'  => array( 'type' => 'image', 'name' => 'bild' ),
+			'field_text'  => array( 'type' => 'text', 'name' => 'text' ),
+			'field_weg'   => array( 'type' => 'text', 'name' => 'weg' ),
+			'field_alt'   => array( 'type' => 'image', 'name' => 'alt' ),
+			'field_mehr'  => array( 'type' => 'post_object', 'name' => 'mehr' ),
+			'field_intro' => array( 'type' => 'textarea', 'name' => 'intro' ),
 		);
 		self::acf_a( $acf );
-		$page = self::page( 'team', self::field( 'text', 'Alt' ) + self::field( 'weg', 'Bleibt' ) );
+		$old   = self::image( 'a', 'alt.jpg', array( 20, 20, 20 ) );
+		$goal  = self::page( 'ziel', array() );
+		$page  = self::page( 'team', self::field( 'text', 'Alt' ) + self::field( 'weg', 'Bleibt' ) );
+		$later = self::page( 'spaeter', self::field( 'text', 'Alt' ) );
 		self::copied( $acf );
 		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
 		$steps = array();
-		foreach ( self::field( 'bild', (string) $image ) + array( 'text' => 'Neu' ) as $key => $value ) {
-			$steps[] = array( 'op' => 'update_meta', 'post' => $page, 'key' => $key, 'value' => $value );
+		foreach ( array( $page, $later ) as $id ) {
+			foreach ( self::field( 'bild', (string) $image ) + array( 'text' => 'Neu' ) as $key => $value ) {
+				$steps[] = array( 'op' => 'update_meta', 'post' => $id, 'key' => $key, 'value' => $value );
+			}
 		}
 		foreach ( array( 'weg', '_weg' ) as $key ) {
 			$steps[] = array( 'op' => 'delete_meta', 'post' => $page, 'key' => $key );
 		}
 		self::b( $steps );
-		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => self::field( 'bild', (string) $image ) + self::field( 'text', 'Neu [gallery ids="' . $image . '"]' ) ) ) );
+		$names = self::field( 'alt', (string) $old ) + self::field( 'mehr', (string) $goal );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $names + self::field( 'bild', (string) $image ) + self::field( 'text', 'Neu [gallery ids="' . $image . '"]' ) ) ) );
+		self::on_b( self::args( 'page', 'neu2', 'Neu.', array( 'meta_input' => $names ) ) );
 		$keys = array( 'bild', '_bild', 'text', '_text', 'weg', '_weg' );
 		$now  = static fn(): array => array_map( static fn( string $key ): string => self::field_a( $page, $key ), $keys );
 		$was  = $now();
-		self::assertSame( self::LIVE, self::copy( 'first_click' ) );
+		$own  = static function ( $id, $post ) {
+			if ( 0 === strpos( $post->post_title, 'Neu' ) ) {
+				update_post_meta( $id, 'intro', 'Von der Live-Site.' );
+				update_post_meta( $id, '_intro', 'field_intro' );
+			}
+		};
+		add_action( 'save_post_page', $own, 10, 2 );
+		try {
+			self::assertSame( self::LIVE, self::copy( 'first_click' ) );
+		} finally {
+			remove_action( 'save_post_page', $own );
+		}
 		self::assertSame( array(), self::refused() );
 		self::assertSame( array( 'field_bild', 'Neu', 'field_text', '', '' ), array_slice( $now(), 1 ) );
-		self::assertSame( 'dort.jpg', self::image_a( self::found( 'neu' ), 'bild' ) );
+		$new  = self::found( 'neu' );
+		$kept = self::found( 'neu2' );
+		self::assertSame( array( 'dort.jpg', 'alt.jpg', 'Von der Live-Site.', 'Von der Live-Site.' ), array( self::image_a( $new, 'bild' ), self::image_a( $new, 'alt' ), self::field_a( $new, 'intro' ), self::field_a( $kept, 'intro' ) ) );
+
+		// What a person does on the live site since.
+		$other = (string) self::image( 'a', 'andere.jpg', array( 9, 90, 9 ) );
+		update_post_meta( $later, 'bild', $other );
+		update_post_meta( $kept, 'alt', $other );
 		if ( 'off' === $since ) {
 			self::acf_off();
 		} elseif ( 'group gone' === $since ) {
 			self::acf_a( array() );
+		} elseif ( 'targets gone' === $since ) {
+			self::assertNotFalse( wp_delete_attachment( $old, true ) );
+			self::assertNotFalse( wp_trash_post( $goal ) );
 		}
 		self::copy( 'undone' );
 		self::assertSame( $was, $now() );
 		self::assertFalse( metadata_exists( 'post', $page, 'bild' ) );
-		self::assertSame( 0, self::found( 'neu' ) );
+		self::assertSame( array( 0, $kept, $other ), array( self::found( 'neu' ), self::found( 'neu2' ), self::field_a( $kept, 'alt' ) ), 'The new page is in the trash, the one she changed is not.' );
+		self::assertSame( array( $other, 'field_bild', 'Alt' ), array( self::field_a( $later, 'bild' ), self::field_a( $later, '_bild' ), self::field_a( $later, 'text' ) ), 'The image a person chose since keeps its reference.' );
+	}
+
+	/**
+	 * Prüft, the value of a field and its reference are judged as one thing,
+	 * whichever of the two changed. Only the reference changed: to an image
+	 * field, where the copy deleted the image of that number, or to a type the
+	 * takeover does not bring; an image that is in the trash of the live site;
+	 * a value of the copy beside a reference only the live site has, changed
+	 * or the same. Each page stays as it is, its text too. A field that became
+	 * another one of the same name goes live, and «Undo» brings the old one
+	 * back.
+	 * Sonst: a number shows an image nobody chose, or a page is written half
+	 * and then does not read as its target.
+	 */
+	public function testAFieldGoesLiveOnlyWithBothItsRowsFromOneSite(): void {
+		$acf = array(
+			'field_zahl'  => array( 'type' => 'number', 'name' => 'bild' ),
+			'field_bild'  => array( 'type' => 'image', 'name' => 'bild' ),
+			'field_lose'  => array( 'type' => 'text', 'name' => 'team' ),
+			'field_team'  => array( 'type' => 'relationship', 'name' => 'team' ),
+			'field_kurz'  => array( 'type' => 'text', 'name' => 'titel' ),
+			'field_lang'  => array( 'type' => 'textarea', 'name' => 'titel' ),
+			'field_intro' => array( 'type' => 'textarea', 'name' => 'intro' ),
+		);
+		self::acf_a( $acf );
+		$gone  = (string) self::image( 'a', 'weg.jpg', array( 20, 20, 20 ) );
+		$trash = (string) self::image( 'a', 'korb.jpg', array( 40, 20, 20 ) );
+		$was   = array(
+			'bild-weg' => array( 'bild' => $gone, '_bild' => 'field_zahl' ),
+			'art'      => array( 'team' => 'Fünf', '_team' => 'field_lose' ),
+			'korb'     => self::field( 'bild', '' ),
+			'fremd'    => array(),
+			'gleich'   => array( 'intro' => 'Gleich' ),
+			'titel'    => array( 'titel' => 'Alt', '_titel' => 'field_kurz' ),
+		);
+		$ids   = array();
+		foreach ( $was as $name => $meta ) {
+			$ids[ $name ] = self::page( $name, $meta );
+		}
+		self::copied( $acf );
+		// On the live site: an image in its trash, and a field a plugin gave two pages there.
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_status' => 'trash' ), array( 'ID' => (int) $trash ) );
+		clean_post_cache( (int) $trash );
+		foreach ( array( 'fremd' => 'Live', 'gleich' => 'Gleich' ) as $name => $value ) {
+			$was[ $name ] = self::field( 'intro', $value );
+			foreach ( $was[ $name ] as $key => $one ) {
+				update_post_meta( $ids[ $name ], $key, $one );
+			}
+		}
+		self::b( array( array( 'op' => 'delete_post', 'post' => (int) $gone ) ) );
+		self::copy( 'edited', array_fill_keys( $ids, 'Neu.' ) );
+		foreach ( array(
+			'bild-weg' => array( '_bild' => 'field_bild' ),
+			'art'      => array( '_team' => 'field_team' ),
+			'korb'     => array( 'bild' => $trash ),
+			'fremd'    => array( 'intro' => 'Von der Kopie' ),
+			'titel'    => array( 'titel' => 'Neu', '_titel' => 'field_lang' ),
+		) as $name => $meta ) {
+			self::set_b( $ids[ $name ], $meta );
+		}
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		$now = static function ( string $name ) use ( $ids, $was ): array {
+			return array( 'text' => self::copy( 'text_a', $ids[ $name ] ) ) + array_combine( array_keys( $was[ $name ] ), array_map( static fn( string $key ): string => self::field_a( $ids[ $name ], $key ), array_keys( $was[ $name ] ) ) );
+		};
+		self::assertSame( array( 'text' => 'Neu.', 'titel' => 'Neu', '_titel' => 'field_lang' ), $now( 'titel' ) );
+		foreach ( array( 'bild-weg', 'art', 'korb', 'fremd', 'gleich' ) as $name ) {
+			self::assertSame( array( 'text' => 'Wie am Anfang.' ) + $was[ $name ], $now( $name ), $name );
+		}
+		$want = array(
+			$ids['bild-weg'] => 'post:field_unmapped bild',
+			$ids['art']      => '*:meta_refused team',
+			$ids['korb']     => 'post:field_unmapped bild',
+			$ids['fremd']    => '*:meta_refused intro',
+			$ids['gleich']   => '*:meta_refused intro',
+		);
+		$got  = self::refused();
+		ksort( $want );
+		ksort( $got );
+		self::assertSame( $want, $got );
+		self::copy( 'undone' );
+		self::assertSame( array( 'text' => 'Wie am Anfang.' ) + $was['titel'], $now( 'titel' ) );
 	}
 
 	/**
@@ -549,6 +670,38 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( $before, $GLOBALS['wp_filter']['map_meta_cap'] );
 		self::assertSame( $order, $before->callbacks );
 		remove_filter( 'map_meta_cap', $throw, 20 );
+
+		// A filter that asks within for another field, or for another operation: ACF answers it as ever.
+		update_post_meta( $page, 'anderes', 'Alt' );
+		update_post_meta( $page, '_anderes', 'field_anderes' );
+		$inner = array();
+		$asks  = static function ( $caps, $cap, $user, $args ) use ( &$inner, $page, $image ) {
+			if ( array( 'edit_post_meta', array( $page, 'text' ) ) === array( $cap, $args ) ) {
+				$inner[] = array( current_user_can( 'edit_post_meta', $page, 'anderes' ), current_user_can( 'delete_post_meta', $page, 'text' ), current_user_can( 'edit_post_meta', $image, 'text' ) );
+			}
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $asks, 20, 4 );
+		self::assertTrue( $may() );
+		remove_filter( 'map_meta_cap', $asks, 20 );
+		self::assertGreaterThan( 1, count( $inner ) );
+		self::assertSame( array( array( false, false, false ) ), array_values( array_unique( $inner, SORT_REGULAR ) ) );
+
+		// On the way back only for the pair of name and field the click read, by the reference that goes back with it.
+		$state = static fn( array $meta ): array => array( 'row' => array( 'post_type' => 'page' ), 'terms' => array(), 'meta' => array_map( static fn( string $key, string $value ): array => array( 'key' => $key, 'value' => $value ), array_keys( $meta ), $meta ) );
+		$back  = static fn( array $was, array $read ) => \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Post_Writer::restore_right( 'meta:text', $page, $state( $was ), $state( self::field( 'text', 'Neu' ) ) + $read ) );
+		$read  = array( 'text' => array( 'field_text', 'content' ) );
+		self::assertTrue( $back( self::field( 'text', 'Alt' ), array( 'acf' => $read, 'acf_was' => $read ) ) );
+		self::assertTrue( $back( array(), array( 'acf' => $read ) ), 'A field the click set.' );
+		foreach ( array(
+			'nothing read'      => array( self::field( 'text', 'Alt' ), array() ),
+			'none before'       => array( self::field( 'text', 'Alt' ), array( 'acf' => $read, 'acf_was' => array() ) ),
+			'another field'     => array( self::field( 'text', 'Alt' ), array( 'acf' => $read, 'acf_was' => array( 'text' => array( 'field_anderes', 'content' ) ) ) ),
+			'one of no reading' => array( self::field( 'text', 'Alt' ), array( 'acf' => $read, 'acf_was' => array( 'text' => array( 'field_text', 'unknown' ) ) ) ),
+			'another name'      => array( self::field( 'text', 'Alt' ), array( 'acf' => array( 'anderes' => $read['text'] ), 'acf_was' => array( 'anderes' => $read['text'] ) ) ),
+		) as $case => list( $was, $with ) ) {
+			self::assertIsString( $back( $was, $with ), $case );
+		}
 
 		// Hooked at rank 0, which is a hook as well; under another name it is none this knows.
 		remove_filter( 'map_meta_cap', 'acf_map_post_meta_caps' );

@@ -184,13 +184,13 @@ final class SyncSafeCallsTest extends TestCase {
 			'acf_get_field' => array( 1, 'field(): the type and name of a field by its key, as the ACF of this site knows it; no stored value of a post.' ),
 		),
 		'class-sync-acf-right.php' => array(
-			'->remove_filter'                  => array( 1, 'may(): the function of ACF taken out of a copy of the hooks at map_meta_cap for one question, never of the hooks themselves; no stored value.' ),
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'person(): only a person at the click, never an assistant.' ),
 			'acf_get_setting'                  => array( 1, 'person(): the capability ACF lets a person manage its field groups with.' ),
 			'acf_is_pro'                       => array( 1, 'person(): only the free edition of ACF, the one measured.' ),
-			'current_user_can'                 => array( 3, 'person() and may(): that capability, the right to the post, and what WordPress says to the operation without the hook of ACF.' ),
+			'acf_map_post_meta_caps'           => array( 1, 'may(): the answer of ACF to any other question a filter asks within the second one; the capabilities it demands, no stored value.' ),
+			'current_user_can'                 => array( 3, 'person() and may(): that capability, the right to the post, and what WordPress says to the operation without the answer of ACF to it.' ),
 			'get_post_type'                    => array( 1, 'may(): only a post or page, never an attachment.' ),
-			'map_meta_cap'                     => array( 2, 'may(): the capabilities WordPress demands with the hook of ACF and without it, compared; no stored value.' ),
+			'map_meta_cap'                     => array( 2, 'may(): the capabilities WordPress demands with the answer of ACF and without it, compared; no stored value.' ),
 		),
 		'class-sync-db-kinds.php' => array(
 			'__' => array( 1, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),

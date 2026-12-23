@@ -268,10 +268,13 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 		if ( AB_MCP_Sync_Acf::is_content( $fields, $key, $raw ) ) {
 			return AB_MCP_Sync_Refs::content( $raw, $ctx, $acc, 'post', 'meta:' . $key );
 		}
-		$target = AB_MCP_Sync_Acf::target( $fields[ $key ][1] ?? '' );
-		if ( null !== $target && null === AB_MCP_Sync_Field_Refs::id( $raw ) ) {
+		$field  = $fields[ $key ] ?? array();
+		$target = AB_MCP_Sync_Acf::target( $field[1] ?? '' );
+		$id     = null === $target ? null : AB_MCP_Sync_Field_Refs::id( $raw );
+		if ( null !== $target && ( null === $id || isset( $field[2] ) ) ) {
 			// Not one plain number: no reference, and never written (AB_MCP_Sync_Post_Writer::number_of()).
-			return null;
+			// As a step read it: a reference where it was one then, also where what it names is gone.
+			return empty( $id ) || empty( $field[2] ) ? null : self::id_ref( $target['space'], $raw, $acc, 'meta:' . $key );
 		}
 		$space = '_thumbnail_id' === $key ? 'post' : AB_MCP_Sync_Field_Refs::space( $key, $raw, $acc, $target );
 		return null === $space ? null : self::id_ref( $space, $raw, $acc, 'meta:' . $key );
@@ -505,8 +508,8 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		}
 		self::type_lock( $acc, AB_MCP_Sync_Kinds::post_type( $row['post_type'] ) );
 		AB_MCP_Sync_Builder_Lock::note( $acc, $row, $meta );
-		// The fields of ACF as this site reads them now; first as the step of a run read them (AB_MCP_Sync_Engine::take_out()).
-		$fields = ( $source['acf'] ?? array() ) + AB_MCP_Sync_Acf::fields( $meta, $row['post_type'] );
+		// The fields of ACF as this site reads them now, or as the step of a run read them (AB_MCP_Sync_Acf::source()).
+		$fields = $source['acf'] ?? AB_MCP_Sync_Acf::fields( $meta, $row['post_type'] );
 		$form   = array(
 			'row'   => self::row_form( $row, $ctx, $acc ),
 			'meta'  => self::meta_form(

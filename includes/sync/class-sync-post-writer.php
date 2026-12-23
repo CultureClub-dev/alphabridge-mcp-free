@@ -823,9 +823,7 @@ class AB_MCP_Sync_Post_Writer {
 		if ( array() === $only ) {
 			return $prepared;
 		}
-		// A field of ACF taken away: its reference goes first, so it is read here, for the right to the value (meta_right()).
-		$prepared['acf'] = ( $prepared['acf'] ?? array() ) + AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? $of );
-		$pair            = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
 		if ( is_wp_error( $pair ) ) {
 			return $pair;
 		}
@@ -835,6 +833,11 @@ class AB_MCP_Sync_Post_Writer {
 		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
 
 		$prepared['proven'] = $proven;
+		// A field of ACF taken away with both its rows: its reference goes first,
+		// so it is read here, for the right to the value (meta_right()). A
+		// reference that stays never gives a right to a value of the copy.
+		$goes            = array_diff( $only, $keep );
+		$prepared['acf'] = ( $prepared['acf'] ?? array() ) + array_filter( AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? $of ), static fn( $name ) => array() === array_diff( array( $name, '_' . $name ), $goes ), ARRAY_FILTER_USE_KEY );
 		return array() === $keep ? $prepared : self::with_site( $prepared, $keep, $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $of );
 	}
 
@@ -1222,7 +1225,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param string $part    Part (row, meta:<key>, terms:<taxonomy>).
 	 * @param int    $live_id Post.
 	 * @param array  $backup  current() of the backup.
-	 * @param array  $now     current() as read right before the part's turn; first, where given: as read before the first part (the reference of a field of ACF the run made goes before its value).
+	 * @param array  $now     current() as read right before the part's turn; acf and acf_was, where the journal of the step holds them (AB_MCP_Sync_Engine::aimed()).
 	 * @return true|string
 	 */
 	public static function restore_right( $part, $live_id, array $backup, array $now ) {
@@ -1286,8 +1289,8 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			$was = count( self::meta_values( $backup, $key ) );
 			$has = count( self::meta_values( $now, $key ) );
-			// What went live as a field of ACF goes back as one, by the reference beside it alone, also where its field group is gone by now.
-			$acf = self::meta_values( $backup, '_' . $key )[0] ?? ( self::meta_values( $now['first'] ?? $now, '_' . $key )[0] ?? '' );
+			// What went live as a field of ACF goes back as one, also where its field group is gone by now.
+			$acf = AB_MCP_Sync_Acf::back( $now, $key, self::meta_values( $backup, '_' . $key )[0] ?? null );
 			if ( $was > 0 && $has > 0 && true !== self::ops_right( 'post', $id, $key, array( 'edit' ), $acf ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not edit the meta key %s of the post on this site (edit_post_meta).', 'alphabridge-mcp' ), $key );
@@ -3740,11 +3743,15 @@ class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * The refusal of a post for a field of ACF its step would write but not
-	 * as it is there, for the checks before the first part: one of a kind the
-	 * takeover does not bring (AB_MCP_Sync_Acf::goes()), one of whose two rows
-	 * only one would go (the value and the reference belong together), or a
-	 * block of ACF in a content the step changes, whose numbers nobody
-	 * rewrites. A field that is the same on both sites holds nothing.
+	 * as it is there, for the checks before the first part. The value and the
+	 * reference are one thing: where the step writes one of them, the value is
+	 * judged, also one that is the same on both sites (a kind the takeover does
+	 * not bring, AB_MCP_Sync_Acf::goes(); a number that must not go,
+	 * number_of()); and no value stands beside a reference it was not read by,
+	 * one of the copy beside one only this site has or the other way round,
+	 * nor stays one of the two where the other goes. Then a block of ACF in a
+	 * content the step changes, whose numbers nobody rewrites. A field that is
+	 * the same on both sites holds nothing.
 	 *
 	 * @param array      $prepared target_of().
 	 * @param string[]   $keys     The keys the step writes.
@@ -3754,18 +3761,23 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return WP_Error|null
 	 */
 	private static function acf_refusal( array $prepared, array $keys, $live_id, $live, $current ) {
-		$fields = $prepared['acf'] ?? array();
-		foreach ( $keys as $key ) {
-			$key  = (string) $key;
-			$name = isset( $fields[ $key ] ) ? $key : substr( $key, 1 );
-			if ( ! isset( $fields[ $name ] ) ) {
-				continue;
+		$here = is_array( $current ) ? AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ) : array();
+		foreach ( ( $prepared['acf'] ?? array() ) + $here as $name => $field ) {
+			$name = (string) $name;
+			$to   = self::targets( $prepared, $name );
+			$from = is_array( $current ) ? self::meta_values( $current, $name ) : array();
+			$goes = array_intersect( array( $name, '_' . $name ), $keys );
+			// Where each row comes from: this site, the copy, or taken away; '' for a row neither site has.
+			list( $value, $ref ) = array_map(
+				static fn( $row ) => in_array( $row, $prepared['site'] ?? array(), true ) ? 'here' : ( array() !== self::targets( $prepared, $row ) ? 'copy' : ( in_array( $row, $goes, true ) ? 'gone' : '' ) ),
+				array( $name, '_' . $name )
+			);
+			$torn = '' !== $value && '' !== $ref && $value !== $ref && ( 'here' !== $value || array() !== $goes );
+			$fits = ! $torn && ( array() === $goes || '' === $value || AB_MCP_Sync_Acf::goes( $field, $to ) );
+			if ( $fits && array() !== $goes && isset( $prepared['numbers'][ $name ]['refusal'] ) ) {
+				return $prepared['numbers'][ $name ]['refusal'];
 			}
-			$to   = self::targets( $prepared, $key );
-			$from = is_array( $current ) ? self::meta_values( $current, $key ) : array();
-			$with = $name === $key ? '_' . $key : $name;
-			$half = array() === $to && is_array( $current ) && array() !== self::meta_values( $current, $with ) && ( array() !== self::targets( $prepared, $with ) || in_array( $with, $prepared['site'] ?? array(), true ) );
-			if ( ! $half && ( $name !== $key || AB_MCP_Sync_Acf::goes( $fields[ $key ], $to ) ) ) {
+			if ( $fits || ( array() === $goes && 'unknown' === $field[1] ) ) {
 				continue;
 			}
 			return self::locked(
