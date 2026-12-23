@@ -606,26 +606,48 @@ final class PutLiveFieldsTest extends TestCase {
 
 	/**
 	 * Prüft, the same post without the plugin: «Undo» takes it back whole,
-	 * and the image that stays is one nothing uses; once the result of the
-	 * step that wrote the post does not read any more, the card no longer
-	 * says so, for what the step left is not known.
-	 * Sonst: red at f0ca99db, a step that does not read counts for nothing.
+	 * and the image that stays is one nothing uses. The card says so only as
+	 * long as every step of the click and of its way back is there, reads and
+	 * is done: not where the result of either step of the post does not read,
+	 * nor where a person closed the step that wrote it as checked, nor where
+	 * a step is missing; what stayed is not known then.
+	 * Sonst: red at f0ca99db for the step of the click that does not read, at
+	 * 4fb2303a for the other three.
 	 */
-	public function testAnImageIsUnusedOnlyWhereEveryStepOfTheClickReads(): void {
+	public function testAnImageIsUnusedOnlyWhereEveryStepOfTheClickAndItsWayBackIsDone(): void {
 		global $wpdb;
 		self::posts( array() );
 		self::with_image( 'neu1', array() );
 		list( $said, $click, $print ) = self::click();
 		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
 		self::put( 'undo_all', $print );
-		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more.', self::put( 'card' ) );
+		$whole = '1 new image stays on the live site, but nothing uses it any more.';
+		self::assertStringContainsString( $whole, self::put( 'card' ) );
 		$runs = self::put( 'click_runs', (string) $click['id'] );
 		self::assertCount( 1, $runs );
-		$seq = max( array_column( array_filter( \AB_MCP_Sync_Run::steps( $runs[0] ), static fn( array $step ): bool => 'write' === $step['op'] ), 'seq' ) );
-		self::assertSame( 1, $wpdb->update( \AB_MCP_Sync_Schema::table( 'steps' ), array( 'result' => '{kaputt' ), array( 'run_id' => $runs[0], 'seq' => $seq ) ) );
-		$card = self::put( 'card' );
-		self::assertStringNotContainsString( 'nothing uses', $card );
-		self::assertStringContainsString( 'could not be fully undone.', $card );
+		$there = max( array_column( array_filter( \AB_MCP_Sync_Run::steps( $runs[0] ), static fn( array $step ): bool => 'write' === $step['op'] ), 'seq' ) );
+		$back  = \AB_MCP_Sync_Run::reverts_of( $runs[0] );
+		self::assertCount( 1, $back );
+		$gone  = array_values( array_filter( \AB_MCP_Sync_Run::steps( (int) $back[0]['run_id'] ), static fn( array $step ): bool => $there === (int) ( $step['parts']['forward_seq'] ?? 0 ) ) );
+		$table = \AB_MCP_Sync_Schema::table( 'steps' );
+		$forth = array(
+			'run_id' => $runs[0],
+			'seq'    => $there,
+		);
+		foreach ( array(
+			'The step does not read.'             => array( $forth, array( 'result' => '{kaputt' ) ),
+			'The step was closed as checked.'     => array( $forth, array( 'state' => 'unclear', 'result' => '{"closed_checked_by":1}' ) ),
+			'The step is missing.'                => array( $forth, array( 'run_id' => 999999 ) ),
+			'The step of the way back is unread.' => array( array( 'run_id' => (int) $back[0]['run_id'], 'seq' => (int) $gone[0]['seq'] ), array( 'result' => '{kaputt' ) ),
+		) as $why => list( $where, $set ) ) {
+			$was = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE run_id = %d AND seq = %d", $where['run_id'], $where['seq'] ), ARRAY_A );
+			self::assertSame( 1, $wpdb->update( $table, $set, $where ), $why );
+			$card = self::put( 'card' );
+			self::assertStringNotContainsString( 'nothing uses', $card, $why );
+			self::assertStringContainsString( 'could not be fully undone.', $card, $why );
+			self::assertSame( 1, $wpdb->update( $table, array_intersect_key( $was, $set ), array_intersect_key( $set, $where ) + $where ), $why );
+			self::assertStringContainsString( $whole, self::put( 'card' ), $why );
+		}
 	}
 
 	/**
