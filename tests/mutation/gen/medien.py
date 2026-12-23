@@ -63,7 +63,7 @@ def e(id_, clause, file, search, replace, run, expect):
 # The tests.
 NORMAL = 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles'
 CHANGED = 'testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile'
-RULE = 'testANewImageGoesOverThoughAPluginHasARuleForItsAlternativeText'
+RULE = 'testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt'
 LOCKS = 'testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten'
 PACKAGE = 'testAPackageOfMediaWhoseFilesDoNotReadWholeIsNotUsed'
 RACE = 'testAPathTakenAsTheFilesAreLaidKeepsTheFilesLaidBeforeAsTheRunsOwnAndMakesNoAttachment'
@@ -273,7 +273,7 @@ e('writer-file-meta-right', 'precheck(): a change of the keys that name files ne
   "\t\t\tif ( in_array( $key, self::FILE_META, true ) && null !== $live_id && ! current_user_can( 'upload_files' ) ) {", "\t\t\tif ( false ) {", 'it', EDIT)
 e('writer-own-meta-rule', 'precheck(): the own keys are no keys of map_meta_cap', AW,
   "\t\t\tif ( in_array( $key, self::OWN_META, true ) || '_thumbnail_id' === $key ) {\n\t\t\t\tcontinue;",
-  "\t\t\tif ( '_thumbnail_id' === $key ) {\n\t\t\t\tcontinue;", 'it', CHANGED)
+  "\t\t\tif ( '_thumbnail_id' === $key ) {\n\t\t\t\tcontinue;", 'it', RULE)
 e('writer-files-plan', 'precheck(): the files of the target checked', AW,
   "\t\t$plan = self::files_plan( $prepared, $live_id );\n\t\treturn is_wp_error( $plan ) ? $plan : true;",
   "\t\treturn true;", 'it', LOCKS)
