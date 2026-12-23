@@ -1133,6 +1133,34 @@ Ablehnung entsteht, nennt sie den Weg.
   der bestätigten Anlage (Anlage, Schritte, Statusabfragen, Wiederholungen),
   `duration` ist `closed − created`. Vorschau-Aufrufe vor der Anlage zählen
   nicht.
+- «Put this state live» und die Menüpositionen: Der Klick gibt ein Menü nur
+  frei, wenn jede Position, die es bekommt, noch das Menü hat, das die
+  Rückfrage dort fand (`AB_MCP_Put_Live::confirmed()`). Vergibt jemand die
+  Position auf der Live-Site in den Sekunden zwischen dieser Prüfung und dem
+  Schreiben an ein anderes Menü, gewinnt der Klick: Der Plan hält den Inhaber
+  nicht fest, und der Menü-Schreiber liest ihn erst, wenn er beginnt. Das gilt
+  auch ohne Theme-Wechsel. Der Rückweg des Laufs gibt die Position dem
+  verdrängten Menü zurück.
+- «Put this state live» mit Theme-Wechsel: Ändert jemand auf der Live-Site
+  zwischen der Rückfrage und dem Wechsel die Reihenfolge der Widgets eines
+  Bereichs zurück auf die, die das Paar als Grundlage hält, gilt der Bereich
+  als unberührt, und die Reihenfolge der Kopie gewinnt. Kein Widget geht
+  verloren (`AB_MCP_Put_Live_Theme::settle()`).
+- Bricht die Anfrage mitten im Schritt des Theme-Wechsels ab, nachdem die
+  Theme-Wahl geschrieben und bevor der Schritt beendet ist, gilt er nicht als
+  erledigt, und der Klick rechnet nicht nach. Die Bereiche und Menüs bleiben,
+  wie WordPress sie verschob, und die Karte sagt von ihnen, sie seien nach der
+  Bestätigung auf der Live-Site geändert worden, obwohl das niemand tat.
+  «Undo» geht.
+- «Undo» eines Klicks mit Theme-Wechsel: Die Verteilung der Widgets ist eine
+  Zeile und geht als Ganzes zurück. Ein Widget, das jemand nach dem Klick
+  hinzufügte, hindert das nicht; es bleibt in seinem Bereich, dort zuletzt.
+  Nahm jemand eines weg, verschob es oder holte eines aus den inaktiven, bleibt
+  die Verteilung, wie WordPress sie beim Rückwechsel ordnet: Was der Wechsel
+  stilllegte und niemand anfasste, holt WordPress zurück; was er in einen
+  Bereich zusammenlegte, bleibt dort. Dasselbe gilt, wenn jemand ein Widget
+  löschte, das vor dem Klick da war, auch ein inaktives
+  (`AB_MCP_Put_Live_Theme::leaving()`, `returned()`).
 
 ## Aufbewahrung (Entscheid 20)
 
