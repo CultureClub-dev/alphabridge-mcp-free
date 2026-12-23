@@ -1079,8 +1079,8 @@ final class AB_MCP_Transfer {
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
-				// of the pages, posts and images those deleted here, which no click brings back.
-				$stays               = is_array( $entry ) && ( ! $own || 'deleted_live_changed_staging' === ( $entry['result'] ?? null ) ) ? self::stayed( $entry ) : 0;
+				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes.
+				$stays               = is_array( $entry ) && ( ! $own || in_array( $entry['result'] ?? null, array( 'deleted_live_changed_staging', ...self::REMOVED ), true ) ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
@@ -1525,7 +1525,7 @@ final class AB_MCP_Transfer {
 	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
 	 * this same rule instead of a copy of its own. Reads only.
 	 *
-	 * @param array $entry An entry of the report, no piece, or one deleted on this site and changed on the copy.
+	 * @param array $entry An entry of the report, no piece, or one deleted on one of the sites.
 	 * @return int
 	 */
 	public static function stayed( array $entry ) {

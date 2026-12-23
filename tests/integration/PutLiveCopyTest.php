@@ -975,6 +975,9 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringContainsString( '5 changes on the copy, not live yet.', self::of( PutLiveTest::class, 'card' ), 'The page is one of them again.' );
 	}
 
+	/** The sentence of what was removed on the copy. */
+	private const L4 = 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.';
+
 	/** The list «Stayed on the copy» of the page: by its sentence what it holds for, a line each. */
 	private static function stayed(): array {
 		$doc = new \DOMDocument();
@@ -1045,6 +1048,37 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringContainsString( '6 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );
 		self::assertSame( $stays, self::stayed(), 'After the click.' );
 		self::assertCount( 6, AB_MCP_Transfer::view()['put']['stays'] );
+	}
+
+	/**
+	 * Prüft, after the first fetching a page deleted on the copy, one put in
+	 * the trash there and changed on the live site, and an image deleted
+	 * there, nothing else: the card counts them, the list under «Takeover»
+	 * says that they were removed there and stay, and none of them counts as
+	 * changed only on the live site.
+	 * Sonst: red at 85019040, «No new pages, posts or media on the copy yet.»
+	 * (here only the must-use plugin that makes the copy counts).
+	 */
+	public function testWhatWasRemovedOnTheCopySinceItsPairIsNamed(): void {
+		$page  = self::page_a( 'alt' );
+		$both  = self::page_a( 'team' );
+		$image = self::upload_a( 'haus.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Haus' );
+		// Without an image left there nothing says that the images were read (AB_MCP_Sync_Proposal::complete()).
+		self::upload_a( 'bleibt.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 200, 90, 20 ) ), array(), 'Bleibt' );
+		self::a_copy();
+		self::fetched();
+		self::b(
+			array(
+				array( 'op' => 'delete_post', 'post' => $page ),
+				array( 'op' => 'trash_post', 'post' => $both ),
+				array( 'op' => 'delete_post', 'post' => $image ),
+			)
+		);
+		wp_update_post( array( 'ID' => $both, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		self::fetched();
+		self::assertStringContainsString( '4 changes ', self::of( PutLiveTest::class, 'card' ), 'With the must-use plugin that makes the copy.' );
+		self::assertEqualsCanonicalizing( array( 'page “Alt”', 'page “Team”', 'image “haus”' ), self::stayed()[ self::L4 ] ?? null );
+		self::assertSame( 0, AB_MCP_Transfer::view()['entrance']['unpaired']['live'] ?? null );
 	}
 
 	/**
