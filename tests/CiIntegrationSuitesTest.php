@@ -1,13 +1,13 @@
 <?php
 /**
- * The integration suite runs in four CI jobs, by the testsuites of
- * tests/integration/phpunit.xml.dist (gratis/ci-grenzen), click in two. A class in no list
+ * The integration suite runs in CI jobs by the testsuites of
+ * tests/integration/phpunit.xml.dist (gratis/ci-grenzen), click in several. A class in no list
  * would run in no job, a class in two of them twice; so: every test class under
  * tests/integration is in exactly one of the lists of SUITES, no list
  * names a file that is gone or takes a whole directory, and the matrix of the
  * job integration in .github/workflows/ci.yml names exactly these suites,
- * each job running its own, the two of click what a filter takes and what
- * the same filter leaves.
+ * each job running its own, those of click each what its filter takes: every
+ * test of click is taken by exactly one of the filters in that file.
  *
  * @package AlphaBridge_MCP
  */
@@ -97,13 +97,46 @@ final class CiIntegrationSuitesTest extends TestCase {
 		}
 	}
 
-	public function testTheJobIntegrationRunsEachSuiteInAJobOfItsOwn(): void {
+	/** The job integration of ci.yml. */
+	private static function job(): string {
 		$yml = (string) file_get_contents( self::root() . '/.github/workflows/ci.yml' );
 		self::assertSame( 1, preg_match( '#^  integration:\n(.*?)(?=^  [a-z-]+:$)#ms', $yml, $job ), 'No job integration in ci.yml.' );
-		self::assertSame( 1, preg_match_all( '#^      matrix:\n        suite: \[([^\]]*)\]$#m', $job[1], $matrix ), 'The job integration has no matrix suite.' );
-		$halves = array( 'click --filter /::testA/', 'click --exclude-filter /::testA/' );
-		self::assertSame( array( 'code', ...$halves, 'content' ), array_map( 'trim', explode( ',', $matrix[1][0] ) ) );
-		self::assertSame( 2, substr_count( $job[1], self::RUN ), 'The suite and the check that it ran every test.' );
-		self::assertSame( 2, substr_count( $job[1], self::RUN . ' --testsuite ${{ matrix.suite }}' ), 'Each job runs and checks its own suite, not every class.' );
+		return $job[1];
+	}
+
+	/**
+	 * The entries of its matrix suite, without their quotes.
+	 *
+	 * @return string[]
+	 */
+	private static function matrix(): array {
+		self::assertSame( 1, preg_match_all( '#^      matrix:\n        suite: \[(.*)\]$#m', self::job(), $matrix ), 'The job integration has no matrix suite.' );
+		return array_map( static fn( string $one ): string => trim( $one, " '" ), explode( ',', $matrix[1][0] ) );
+	}
+
+	public function testTheJobIntegrationRunsEachSuiteInAJobOfItsOwn(): void {
+		self::assertSame( array( 'code', 'content' ), array_values( preg_grep( '/^click /', self::matrix(), PREG_GREP_INVERT ) ) );
+		self::assertSame( 2, substr_count( self::job(), self::RUN ), 'The suite and the check that it ran every test.' );
+		self::assertSame( 2, substr_count( self::job(), self::RUN . ' --testsuite ${{ matrix.suite }}' ), 'Each job runs and checks its own suite, not every class.' );
+	}
+
+	public function testEveryTestOfClickRunsInExactlyOneOfItsJobs(): void {
+		$filters = array();
+		foreach ( preg_grep( '/^click /', self::matrix() ) as $job ) {
+			self::assertSame( 1, preg_match( '~^click --filter (/\S+/)\z~', $job, $filter ), "$job is no job of click with a filter." );
+			$filters[] = $filter[1];
+		}
+		$seen = 0;
+		foreach ( self::suites()['click'] as $child ) {
+			$class = substr( $child, 5, -4 );
+			preg_match_all( '/^\s*public function (test\w+)/m', (string) file_get_contents( self::root() . "/tests/integration/$class.php" ), $names );
+			self::assertNotEmpty( $names[1], "$class has no test." );
+			foreach ( $names[1] as $name ) {
+				$by = array_filter( $filters, static fn( string $filter ): bool => 1 === preg_match( $filter, "$class::$name" ) );
+				self::assertCount( 1, $by, "$class::$name runs in " . count( $by ) . ' of the jobs of click in ci.yml; it belongs in exactly one.' );
+				++$seen;
+			}
+		}
+		self::assertGreaterThan( 200, $seen, 'The search finds the tests.' );
 	}
 }

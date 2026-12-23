@@ -459,7 +459,12 @@ final class AB_MCP_Sync_Refs {
 	 *                         there ); user => array( user id here => user
 	 *                         id there ).
 	 * @param array       $addresses address here => address there (home =>
-	 *                               home, siteurl => siteurl).
+	 *                               home, siteurl => siteurl). Here is the
+	 *                               staging copy, there the live site, for
+	 *                               the mail addresses at the domain of the
+	 *                               copy as well (AB_MCP_Sync_Canon::
+	 *                               mail_rule(), of the first pair that has
+	 *                               one).
 	 * @param array|null  $routes    The rewrite rules of the site whose
 	 *                               content is rewritten (AB_MCP_Sync_Urls::
 	 *                               routes() there); null, the default,
@@ -470,7 +475,9 @@ final class AB_MCP_Sync_Refs {
 	public static function plan( array $map, array $addresses, $routes = null ) {
 		$subs  = array();
 		$pairs = array();
+		$mail  = null;
 		foreach ( $addresses as $from => $to ) {
+			$mail = $mail ?? AB_MCP_Sync_Canon::mail_rule( $from, $to );
 			$from = rtrim( trim( (string) $from ), '/' );
 			$to   = rtrim( trim( (string) $to ), '/' );
 			if ( '' === $from || '' === $to ) {
@@ -502,6 +509,7 @@ final class AB_MCP_Sync_Refs {
 		$ctx['subs']    = $subs;
 		$ctx['map']     = $map;
 		$ctx['missing'] = array();
+		$ctx['mail']    = $mail;
 		return $ctx;
 	}
 
@@ -538,7 +546,8 @@ final class AB_MCP_Sync_Refs {
 	}
 
 	/**
-	 * A text with its addresses replaced and the given cuts rewritten.
+	 * A text with its addresses, and the mail addresses at the domain of the
+	 * staging copy, replaced and the given cuts rewritten.
 	 *
 	 * @param string $text    Text.
 	 * @param array  $plan    plan(), with 'missing' collected.
@@ -558,6 +567,7 @@ final class AB_MCP_Sync_Refs {
 				$all[] = array( 'at' => $cut['at'], 'len' => $cut['len'], 'with' => $plan['subs'][ $hit ] );
 			}
 		}
+		$all = array_merge( $all, AB_MCP_Sync_Canon::mail_cuts( $text, $plan ) );
 		// The ids the sites' addresses name (AB_MCP_Sync_Urls), in their safe
 		// forms; every other form writes nothing. Stored JSON is written whole
 		// (json_rewrite()), nothing inside it one by one.
@@ -596,32 +606,30 @@ final class AB_MCP_Sync_Refs {
 				$all[] = array( 'at' => $cut['at'], 'len' => $cut['len'], 'with' => (string) $id );
 			}
 		}
-		foreach ( $json as $span ) {
-			$all = array_filter( $all, static fn( $cut ) => $cut['at'] < $span['at'] || $cut['at'] >= $span['at'] + $span['len'] );
-		}
 		$all = array_merge( $all, $json );
 		if ( array() === $all ) {
 			return $text;
 		}
+		// Of two that overlap the one AB_MCP_Sync_Canon::text() takes: the
+		// first, at one place the longer. So a span of $json goes whole, and
+		// nothing inside it one by one.
 		usort(
 			$all,
 			static function ( $a, $b ) {
-				return $b['at'] <=> $a['at'];
+				return array( $a['at'], $b['len'] ) <=> array( $b['at'], $a['len'] );
 			}
 		);
-		$pos = PHP_INT_MAX;
+		$out = '';
+		$pos = 0;
 		foreach ( $all as $cut ) {
-			if ( $cut['at'] + $cut['len'] > $pos ) {
+			if ( $cut['at'] < $pos ) {
 				continue;
 			}
-			$old = substr( $text, $cut['at'], $cut['len'] );
-			if ( $old !== $cut['with'] ) {
-				$text    = substr_replace( $text, $cut['with'], $cut['at'], $cut['len'] );
-				$changed = true;
-			}
-			$pos = $cut['at'];
+			$changed = $changed || substr( $text, $cut['at'], $cut['len'] ) !== $cut['with'];
+			$out    .= substr( $text, $pos, $cut['at'] - $pos ) . $cut['with'];
+			$pos     = $cut['at'] + $cut['len'];
 		}
-		return $text;
+		return $out . substr( $text, $pos );
 	}
 
 	/**
@@ -1233,7 +1241,9 @@ final class AB_MCP_Sync_Refs {
 	 * A text of the attributes of a block or of stored JSON: by
 	 * AB_MCP_Sync_Canon::text(), the value of a key css as CSS
 	 * (AB_MCP_Sync_Css), never a whole address; else a whole address by its
-	 * key or its beginning (is_address()).
+	 * key or its beginning (is_address()). In a serialized value the mail
+	 * addresses stay as they are, here and in leaf_rewrite(): nothing packs it
+	 * again, and with another length it would not unpack.
 	 *
 	 * @param string $value Text.
 	 * @param string $path  Its path.
@@ -1244,6 +1254,9 @@ final class AB_MCP_Sync_Refs {
 	 */
 	private static function leaf_canon( $value, $path, array $ctx, array &$acc, $at ) {
 		$css = self::is_css( $path );
+		if ( is_serialized( $value ) ) {
+			unset( $ctx['mail'] );
+		}
 		return AB_MCP_Sync_Canon::text( $value, $css ? array( 'css' => true ) + $ctx : $ctx, array(), $acc, $at . '.' . $path, ! $css && self::is_address( $path, $value ) );
 	}
 
@@ -1257,8 +1270,14 @@ final class AB_MCP_Sync_Refs {
 	 * @return string
 	 */
 	private static function leaf_rewrite( $value, $path, array &$plan, &$changed ) {
-		$css = self::is_css( (string) $path );
-		return self::rewrite_text( $value, $plan, array(), $changed, ! $css && self::is_address( (string) $path, $value ), $css );
+		$css  = self::is_css( (string) $path );
+		$mail = $plan['mail'] ?? null;
+		if ( is_serialized( $value ) ) {
+			$plan['mail'] = null;
+		}
+		$out          = self::rewrite_text( $value, $plan, array(), $changed, ! $css && self::is_address( (string) $path, $value ), $css );
+		$plan['mail'] = $mail;
+		return $out;
 	}
 
 	/**
@@ -1350,6 +1369,9 @@ final class AB_MCP_Sync_Refs {
 				if ( ! is_array( $value ) ) {
 					return $value;
 				}
+				// Of these objects rewrite_ref() writes the id only, so their
+				// mail addresses are read as they are.
+				unset( $ctx['mail'] );
 				$out = array();
 				foreach ( $value as $i => $item ) {
 					if ( is_array( $item ) && isset( $item['id'] ) ) {

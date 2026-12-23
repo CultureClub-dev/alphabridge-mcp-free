@@ -238,8 +238,8 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Staging::role'   => array( 1, 'refusal(): only the confirmed staging site makes and gives out packages.' ),
 			'AB_MCP_Staging::bind'   => array( 2, 'binding() and refusal(): the random value of the role and pair a package is bound to.' ),
 			'AB_MCP_Staging::new_bind' => array( 1, 'refusal(): that value, made where the record has none.' ),
-			'AB_MCP_Staging::record' => array( 5, 'refusal(), make(), make_objects(), make_media() and binding(): the pair, whose production site a package is for, and the confirmations a package is bound to.' ),
-			'home_url'               => array( 5, 'make(), make_objects(), make_media(), binding() and relay_refusal(): the own address, for the inventory (make_media(): the attachments read as the package of objects reads them, Codex round 1 of branch 10, A7), the binding and whether it is public.' ),
+			'AB_MCP_Staging::record' => array( 3, 'refusal(), source() (of make(), make_objects() and make_media()) and binding(): the pair, whose production site a package is for, and the confirmations a package is bound to.' ),
+			'home_url'               => array( 4, 'source() (make(), make_objects() and make_media(): the attachments read as the package of objects reads them, Codex round 1 of branch 10, A7): the own address and its domain, for the inventory; binding() and relay_refusal(): for the binding and whether it is public.' ),
 		),
 		// The import (Z8, branch 5; Codex, round 1 of branch 7, A2): the
 		// connection a package is bound to, as a proposal and a report.
@@ -259,7 +259,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'_n' => array( 1, 'step(): the progress of the environment of this site in a proposal of units (Z8b branch 2b): the same texts where a count decides the form, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes.' ),
 			'__' => array( 13, 'the refusals and errors the tools wp_site_* pass on and the result of a page of the proposal in next, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 to 3).' ),
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'connection(): the connection of the call (the hash of its token, or its account), which a proposal and a confirmation are bound to (decision 15); no value the proposal compares.' ),
-			'home_url'                        => array( 2, 'inventory_source(): the own address, for the inventory of this site with the addresses of both sites neutral, as the export reads its own; and with it alone, for the state of this site before its staging copy is made (AB_MCP_Sync_Start).' ),
+			'home_url'                        => array( 3, 'inventory_source(): the own address, for the inventory of this site with the addresses of both sites neutral, as the export reads its own; and with it alone, for the state of this site before its staging copy is made (AB_MCP_Sync_Start); live_lines_now(): its domain, for the mail addresses as the copy sends them.' ),
 		),
 		// The report (Z8, branch 6, part 2): the way of a refusal of the whole
 		// call (decision 32), a text of the plugin and the address of its page.
