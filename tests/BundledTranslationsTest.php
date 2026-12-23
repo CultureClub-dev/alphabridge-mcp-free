@@ -361,7 +361,10 @@ final class BundledTranslationsTest extends TestCase {
 		'fr' => array( 'Actions', 'Assistant', 'Widgets', "tool group\x04Widgets", "kind of an object\x04menu", "kind of an object\x04option" ),
 		// «%d plugin»: Italian, Spanish and Portuguese write plugin as English
 		// does (the count of plugins in the question of «Put this state live»).
-		'it' => array( 'Database', "tool group\x04Database", 'Media', "tool group\x04Media", 'Token', 'Password', "%d plugin\0%d plugins" ),
+		// menu, template, pattern and plugin: WordPress writes them so in
+		// Italian, and Italian quotes them as English does (the changes the
+		// card names).
+		'it' => array( 'Database', "tool group\x04Database", 'Media', "tool group\x04Media", 'Token', 'Password', "%d plugin\0%d plugins", "a change on the copy\x04menu “%s”", "a change on the copy\x04template “%s”", "a change on the copy\x04pattern “%s”", "a change on the copy\x04plugin “%s”", "a change on the copy\x04%1\$s “%2\$s”" ),
 		'es' => array( 'Token', 'Widgets', "tool group\x04Widgets", "%d plugin\0%d plugins" ),
 		'pt' => array( 'Token', 'Widgets', "tool group\x04Widgets", "%d plugin\0%d plugins" ),
 	);

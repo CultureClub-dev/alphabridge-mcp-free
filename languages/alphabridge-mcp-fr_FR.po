@@ -9921,8 +9921,8 @@ msgstr "Le mode d’un dossier de l’arborescence n’a pas pu être défini da
 msgid "The new unit is in the site. Take it out again into its place in the store and check that the target is missing:"
 msgstr "La nouvelle unité est dans le site. Retirez-la de nouveau vers sa place dans le dépôt et vérifiez que la cible est absente :"
 
-msgid "The protected store has the areas out, in, reports, backups and stage. Use one of them."
-msgstr "Le dépôt protégé a les zones out, in, reports, backups et stage. Utilisez l’une d’elles."
+msgid "The protected store has the areas out, in, reports, base, backups and stage. Use one of them."
+msgstr "Le dépôt protégé a les zones out, in, reports, base, backups et stage. Utilisez l’une d’elles."
 
 msgid "The request of the self-check failed. Call it again."
 msgstr "La requête de l’autovérification a échoué. Appelez à nouveau."
@@ -13257,3 +13257,116 @@ msgstr[1] "%d modifications ne seront pas mises en ligne. Pourquoi : sous Autres
 
 msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
 msgstr "Revenir en arrière remet en place les fichiers, les extensions et le thème. Certaines nouveautés peuvent rester, comme un nouveau lien de menu ou des réglages qu’une extension a créés à son activation."
+
+msgid "This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again."
+msgstr "Ce site n’a pas encore de dossier protégé, rien ne peut donc être repris d’une copie. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, créez un dossier nommé ab-mcp-store à côté du dossier où se trouve WordPress (pas à l’intérieur) et donnez-lui les droits d’écriture. Cliquez ensuite à nouveau sur Créer une copie de staging."
+
+msgid "Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again."
+msgstr "Rien ne peut encore être repris d’une copie sur ce site : il manque sur le serveur un emplacement que les visiteurs ne peuvent pas lire. Ce que vous pouvez faire : dans les réglages de votre hébergement, bloquez l’accès depuis le web aux dossiers dont le nom commence par ab-mcp-store. Cliquez ensuite à nouveau sur Créer une copie de staging."
+
+#, php-format
+msgid "Do not make the copy yet. AlphaBridge first notes what this site looks like now (%s items so far), so that your changes on the copy can go live later. This page goes on by itself."
+msgstr "Ne faites pas encore la copie. AlphaBridge note d’abord à quoi ressemble ce site maintenant (%s éléments jusqu’ici), pour que vos modifications sur la copie puissent ensuite être mises en ligne. Cette page continue d’elle-même."
+
+msgid "Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped."
+msgstr "Ne faites pas encore la copie : AlphaBridge n’a pas fini de noter l’état actuel de ce site. Cliquez sur Continuer, et cela reprend là où cela s’est arrêté."
+
+msgid "Go on"
+msgstr "Continuer"
+
+msgid "Nothing changed for your visitors."
+msgstr "Rien n’a changé pour vos visiteurs."
+
+#, php-format
+msgid "%1$d change is still only on the copy: %2$s."
+msgid_plural "%1$d changes are still only on the copy: %2$s."
+msgstr[0] "%1$d modification est encore uniquement sur la copie : %2$s."
+msgstr[1] "%1$d modifications sont encore uniquement sur la copie : %2$s."
+
+#, php-format
+msgctxt "changes on the copy"
+msgid "and %d more"
+msgstr "et %d de plus"
+
+msgctxt "a change on the copy"
+msgid "site title"
+msgstr "titre du site"
+
+msgctxt "a change on the copy"
+msgid "tagline"
+msgstr "slogan"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "page “%s”"
+msgstr "page « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "post “%s”"
+msgstr "article « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "image “%s”"
+msgstr "image « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "menu “%s”"
+msgstr "menu « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "menu item “%s”"
+msgstr "élément de menu « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "widgets in “%s”"
+msgstr "widgets dans « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "category “%s”"
+msgstr "catégorie « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "template “%s”"
+msgstr "modèle « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "template part “%s”"
+msgstr "élément de modèle « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "pattern “%s”"
+msgstr "composition « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "navigation “%s”"
+msgstr "navigation « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "plugin “%s”"
+msgstr "extension « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "theme “%s”"
+msgstr "thème « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "setting “%s”"
+msgstr "réglage « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "%1$s “%2$s”"
+msgstr "%1$s « %2$s »"
