@@ -1448,6 +1448,14 @@ function _n( $single, $plural, $number, $domain = '' ) {
 	return 1 === (int) $number ? (string) $single : (string) $plural;
 }
 
+if ( ! function_exists( 'wp_html_excerpt' ) ) {
+	function wp_html_excerpt( $text, $count, $more = null ) {
+		$text = wp_strip_all_tags( (string) $text, true );
+		$cut  = mb_substr( $text, 0, (int) $count );
+		return $cut === $text ? $text : trim( $cut ) . (string) $more;
+	}
+}
+
 function get_locale() {
 	return (string) ( $GLOBALS['ab_test_locale'] ?? 'en_US' );
 }

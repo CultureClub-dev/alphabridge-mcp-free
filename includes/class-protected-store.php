@@ -67,7 +67,8 @@
  * new id (a conditional UPDATE, so two requests agree again) and a folder of
  * its own, and the other folder is left as it is.
  *
- * What (decisions 7 and 20): four areas, out and in (packages), reports and
+ * What (decisions 7 and 20): five areas, out and in (packages), reports, base
+ * (the state of this site a staging copy began from, AB_MCP_Sync_Start) and
  * backups. A group is one package, one report or the backups of one run: a
  * sidecar <area>/<G>.json and a folder <area>/<G>/ with its files, where G is
  * derived from the group's id and the installation's id
@@ -380,7 +381,7 @@ final class AB_MCP_Protected_Store {
 	const LOCK_FILE = 'store.lock';
 
 	/** The areas of groups: packages, reports, backups and the stage of trees (Z8b, E4). */
-	const AREAS = array( 'out', 'in', 'reports', 'backups', 'stage' );
+	const AREAS = array( 'out', 'in', 'reports', 'base', 'backups', 'stage' );
 
 	/** The areas whose groups hold trees (E4): the stage of a run and the old versions. */
 	const TREE_AREAS = array( 'stage', 'backups' );
@@ -433,6 +434,9 @@ final class AB_MCP_Protected_Store {
 		'out'     => 86400,
 		'in'      => 86400,
 		'reports' => 86400,
+		// The state a staging copy began from (AB_MCP_Sync_Start): until its
+		// first fetching used it up or a new one replaced it; 180 days at most.
+		'base'    => 15552000,
 		'stage'   => 86400,
 		'marks'   => 86400,
 	);
@@ -452,8 +456,8 @@ final class AB_MCP_Protected_Store {
 	 * more), 'run' (a whole number of 1 or more), 'label' (the rule of
 	 * open()), 'text' (a string), 'bool'. The run of a group: open() writes
 	 * run_id in every area, 0 where no run is given, a group without a run.
-	 * An area whose row says 'count' knows such groups: out and reports (a
-	 * package, a report of no run), in (a package bound to its run later,
+	 * An area whose row says 'count' knows such groups: out, reports and base
+	 * (a package, a report of no run, the state of a copy), in (a package bound to its run later,
 	 * AB_MCP_Sync_Push::bind_package()). An area whose row says 'run' knows
 	 * groups of a run only, so 0 is 'unknown' there: backups (a backup
 	 * belongs to its run, AB_MCP_Sync_Backup::group()) and stage (the stage
@@ -463,6 +467,7 @@ final class AB_MCP_Protected_Store {
 		'out'     => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'in'      => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'reports' => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
+		'base'    => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'backups' => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'run', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'stage'   => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'run', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 	);
@@ -5236,7 +5241,7 @@ final class AB_MCP_Protected_Store {
 	 * @return WP_Error|null
 	 */
 	private static function bad_area( $area ) {
-		return in_array( $area, self::AREAS, true ) ? null : new WP_Error( 'ab_mcp_store_area', __( 'The protected store has the areas out, in, reports, backups and stage. Use one of them.', 'alphabridge-mcp' ) );
+		return in_array( $area, self::AREAS, true ) ? null : new WP_Error( 'ab_mcp_store_area', __( 'The protected store has the areas out, in, reports, base, backups and stage. Use one of them.', 'alphabridge-mcp' ) );
 	}
 
 	/**

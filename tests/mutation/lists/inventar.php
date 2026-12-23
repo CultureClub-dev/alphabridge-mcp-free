@@ -2020,10 +2020,10 @@ return array(
 	),
 	array(
 		'id'      => 'inventar/tables-own',
-		'clause'  => 'tables(): no table of the takeover',
+		'clause'  => 'tables(): no table of this plugin',
 		'file'    => $en,
-		'search'  => "\t\tforeach ( AB_MCP_Sync_Schema::TABLES as \$table ) {\n\t\t\t\$known[ \$wpdb->prefix . \$table ] = true;",
-		'replace' => "\t\tforeach ( array() as \$table ) {\n\t\t\t\$known[ \$wpdb->prefix . \$table ] = true;",
+		'search'  => " || 0 === strpos( \$table, \$wpdb->prefix . 'ab_mcp_' ) ) {",
+		'replace' => " ) {",
 		'run'     => $it( 'SyncEnvTest', 'testTheDropInsAndTheTablesAreThoseOfWordPress' ),
 		'expect'  => '/testTheDropInsAndTheTablesAreThoseOfWordPress/',
 	),

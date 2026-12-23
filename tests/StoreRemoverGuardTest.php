@@ -444,7 +444,7 @@ final class StoreRemoverGuardTest extends TestCase {
 			}
 		}
 		ksort( $areas );
-		self::assertSame( array( '$area', "'in'", "'out'", "'reports'" ), array_keys( $areas ), 'The areas remove() is called with.' );
+		self::assertSame( array( '$area', "'base'", "'in'", "'out'", "'reports'" ), array_keys( $areas ), 'The areas remove() is called with.' );
 		self::assertSame( array( 'AB_MCP_Sync_Proposal_Calls::remove' ), $areas['$area'], 'The one call with an area named by a variable: the calls of the proposal,' );
 		self::assertSame( array( "'reports'" ), array_keys( $seam ), 'which pass reports.' );
 	}
@@ -493,7 +493,7 @@ final class StoreRemoverGuardTest extends TestCase {
 		// shipped writer of an area of runs only gives the run.
 		$runs_only = array_keys( array_filter( AB_MCP_Protected_Store::SIDECAR, static fn( array $row ): bool => 'run' === $row['run_id'] ) );
 		self::assertSame( array( 'backups', 'stage' ), $runs_only );
-		self::assertSame( array( 'out', 'in', 'reports' ), array_keys( array_filter( AB_MCP_Protected_Store::SIDECAR, static fn( array $row ): bool => 'count' === $row['run_id'] ) ) );
+		self::assertSame( array( 'out', 'in', 'reports', 'base' ), array_keys( array_filter( AB_MCP_Protected_Store::SIDECAR, static fn( array $row ): bool => 'count' === $row['run_id'] ) ) );
 		foreach ( AB_MCP_Protected_Store::SIDECAR as $area => $row ) {
 			self::assertSame( array( 'format', 'gid', 'area', 'created', 'user_id', 'run_id', 'declared', 'used', 'label', 'closed', 'binding' ), array_keys( $row ), "$area: every field open() writes is a field of its row." );
 		}
@@ -518,9 +518,11 @@ final class StoreRemoverGuardTest extends TestCase {
 				'includes/sync/class-sync-proposal.php $area',
 				"includes/sync/class-sync-proposal.php 'reports'",
 				"includes/sync/class-sync-report.php 'reports'",
+				"includes/sync/class-sync-start.php 'base'",
+				"includes/sync/class-sync-start.php 'reports'",
 			),
 			array_keys( $seen ),
-			'The writers of sidecars: one area each, the proposal through its seam (reports), the replacer of media files the group of a step in the backups of its run (Z8b branch 9, in Free since U1, with the run); the stage and the backups of the way back of a swap of the code are written in Pro, which holds the code, and guarded there.'
+			'The writers of sidecars: one area each, the proposal through its seam (reports), the state a staging copy began from (base, read through reports), the replacer of media files the group of a step in the backups of its run (Z8b branch 9, in Free since U1, with the run); the stage and the backups of the way back of a swap of the code are written in Pro, which holds the code, and guarded there.'
 		);
 	}
 }

@@ -259,7 +259,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'_n' => array( 1, 'step(): the progress of the environment of this site in a proposal of units (Z8b branch 2b): the same texts where a count decides the form, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes.' ),
 			'__' => array( 13, 'the refusals and errors the tools wp_site_* pass on and the result of a page of the proposal in next, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 to 3).' ),
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'connection(): the connection of the call (the hash of its token, or its account), which a proposal and a confirmation are bound to (decision 15); no value the proposal compares.' ),
-			'home_url'                        => array( 1, 'step(): the own address, for the inventory of this site with the addresses of both sites neutral, as the export reads its own.' ),
+			'home_url'                        => array( 2, 'inventory_source(): the own address, for the inventory of this site with the addresses of both sites neutral, as the export reads its own; and with it alone, for the state of this site before its staging copy is made (AB_MCP_Sync_Start).' ),
 		),
 		// The report (Z8, branch 6, part 2): the way of a refusal of the whole
 		// call (decision 32), a text of the plugin and the address of its page.
@@ -496,6 +496,9 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-copy.php' => array(
 			'->get_header'                    => array( 1, 'answer(): the report of the copy in its one header, read only in its one spelling and checked against the secret; a request value, no stored value.' ),
 			'AB_MCP_Auth::current_token_hash' => array( 3, 'prepare(): a call with a token prepares nothing (only a person in wp-admin makes the secret); couple_code() and save_code(): a call with a token pairs nothing (K5); a value of this request.' ),
+			'wp_get_custom_css_post'          => array( 1, 'css_entry(): whether the theme that runs has an entry for its additional CSS, only to make the empty one where it has none; nothing compared or hashed.' ),
+			'wp_update_custom_css_post'       => array( 1, 'css_entry(): that empty entry, made as WordPress makes it, by the person who clicked «Make a staging copy», before the state is noted.' ),
+			'untrailingslashit'               => array( 1, 'behind_login(): the route WordPress serves in this request, compared with the one WP Staging asks for; a request value, no stored value.' ),
 			'AB_MCP_Outbound::get'            => array( 1, 'send(): the report of a copy to the origin stored with the secret, the same header up to three times (H5, H7, B13 of the fix); the answer counts only with its proof (answered()).' ),
 			'wp_load_alloptions'              => array( 1, 'at_shutdown(): the mark among the options WordPress loaded, only to decide whether claim() runs; claim() reads it again past every cache (mark()).' ),
 			'AB_MCP_Settings::set'            => array( 1, 'couple(): the record of role and pair put back from its image taken before (a), where the change of A3 is undone, on the settings as stored (fresh()); read back past every cache.' ),
@@ -503,6 +506,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'update_option'                   => array( 2, 'prepare_locked() and word(): the mark of the copy (origin as hex and its end, no secret; the word used or expired), a row of its own that loads with the options (H4 of the confirmation); read back past every cache (mark()).' ),
 			'wp_cache_delete'                 => array( 2, 'fresh(): the options this request read are forgotten, so role and pair are written on the settings as stored (H4 of the confirmation); nothing written.' ),
 			'AB_MCP_Staging::record'          => array( 5, 'said(): the stored address of the live site for the sentence of a confirmed staging site (N2); shown, never compared; save_code_locked(): whether a pair stands, which the code replaces only with fetching as its receipt (K5), read under the lock after fresh(), and the pair of the stand read there for the sentence of a form shown before (H4); shown(): the pair the form shows, from the cache for the page and from the stand under the lock (H4).' ),
+			'AB_MCP_Site_Mode::copy_consent'         => array( 1, 'taking(): whose agreement stands now and whether it is bound, read only, so a noting left behind offers no «Go on» that is refused.' ),
 			'AB_MCP_Staging::locked'          => array( 1, 'save_code(): «Save and fetch» changes role, pair and anchor under the lock of the staging copy, as save() (K5, A4); nothing read.' ),
 			'AB_MCP_Staging::save_locked'     => array( 4, 'prepare_locked() and save_code_locked(): the role production confirmed where it is open (P1-H1 of K5); couple(): the pair with the source copy (b); take(): on the copy, the role staging site paired with the live site, source copy (K2a); all under the lock of the copy (A4), read back past every cache (role(), options(), paired()).' ),
 			'AB_MCP_Staging::validate'        => array( 2, 'answer_locked(): the pair the copy names must be one save() stores; report(): the pair the copy would save, before it reports (S2); a check of the values given, nothing read but home_url().' ),
@@ -550,6 +554,13 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-single.php' => array(
 			'__' => array( 15, 'the refusals and locks of the plan and the run of one piece (the partial takeover, T2; a bound target read again, unbound(), and gone here, gone()), in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes.' ),
+		),
+		// The state of this site a staging copy began from («klick-anfangsstand»).
+		'class-sync-start.php' => array(
+			'AB_MCP_Transfer::load' => array( 1, 'load(): the classes of the inventory and its reader.' ),
+			'delete_option'         => array( 3, 'leave(), bind() and used(): the row of the noting under way and the row of the copy the state holds for go; read past every cache (row()).' ),
+			'maybe_unserialize'     => array( 1, 'row(): the rows of this class as WordPress stored them, read past every cache (AB_MCP_Sync_Order::row_read()); ids, counts and codes, never written back.' ),
+			'update_option'         => array( 2, 'note(): where the noting stands (no content, no autoload); bind(): the copy the state holds for.' ),
 		),
 		'class-sync-write.php' => array(
 			'__' => array( 3, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),

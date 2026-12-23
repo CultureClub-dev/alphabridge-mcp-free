@@ -33,9 +33,6 @@ final class PutLiveFieldsTest extends TestCase {
 
 	private const LIVE = 'Live. Your visitors see it now.';
 
-	/** The card where the copy has nothing that is not live. */
-	private const NOTHING = 'No new pages, posts or media on the copy yet.';
-
 	/** @var array[] The filters of a case, taken away after it: name, callback, priority. */
 	private $hooks = array();
 
@@ -60,6 +57,11 @@ final class PutLiveFieldsTest extends TestCase {
 	/** A helper of PutLiveTest, by its name. */
 	private static function put( string $helper, ...$args ) {
 		return ( new \ReflectionMethod( PutLiveTest::class, $helper ) )->invoke( null, ...$args );
+	}
+
+	/** What the card says where no post of the case is left on the copy: only what is there in every case (the title of the site and the pages WordPress was installed with). */
+	private static function nothing(): string {
+		return self::put( 'waits' );
 	}
 
 	/**
@@ -136,7 +138,7 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertSame( array( 'publish', 'geändert', 'Alt SEO', 'ja' ), self::here( 'alt', '_paket', 'rank_math_title', '_dazu' ) );
 		self::assertSame( array( 'publish', 'neu', 'Neu SEO', 'Neu Yoast', '', '', '' ), self::here( 'neu1', ...array_keys( $new + $not ) ) );
 		self::put( 'fetch' );
-		self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 		self::put( 'undo_all', $print );
 		self::assertSame( array( 'publish', 'alt', 'Alt', '' ), self::here( 'alt', '_paket', 'rank_math_title', '_dazu' ) );
 		self::assertSame( array( '' ), self::here( 'neu1' ) );
@@ -186,7 +188,7 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertSame( array( 'publish', 'ja', 'kopie', array( 'live' => 1 ), 'rot' ), self::here( 'neu1', '_gleich', '_anders', '_eigen', 'farbe' ) );
 		self::assertSame( 1, count( array_keys( $writes, '_gleich', true ) ), 'Only the plugin wrote it.' );
 		self::put( 'fetch' );
-		self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 		self::put( 'undo_all', $print );
 		self::assertSame( array( '' ), self::here( 'neu1' ) );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::put( 'card' ) );
@@ -330,7 +332,7 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertSame( array( 'publish', '', '', '', '', array( 'uagb/register-password' => 1 ), '1' ), self::here( 'neu1', ...array_keys( $own ) ) );
 		self::assertSame( array( 'publish', '', '', '', '', array( 'uagb/register-password' => 1 ), '1' ), self::here( 'alt2', ...array_keys( $own ) ) );
 		self::put( 'fetch' );
-		self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 	}
 
 	/** The text of the post of A with this name, and these of its fields. */
@@ -376,7 +378,7 @@ final class PutLiveFieldsTest extends TestCase {
 			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
 			self::assertSame( array( $text, 'live', array( 'live' => 1 ), 'rot' ), self::text_and( 'neu1', 'eigen', '_eigen', 'farbe' ) );
 			self::put( 'fetch' );
-			self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+			self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 		}
 		self::b( array( array( 'op' => 'update_meta', 'post' => $b['neu1'], 'key' => 'eigen', 'value' => 'kopie' ) ) );
 		self::put( 'fetch' );
@@ -410,7 +412,7 @@ final class PutLiveFieldsTest extends TestCase {
 			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
 			self::assertSame( $text, self::text_and( 'neu1' )[0] );
 			self::put( 'fetch' );
-			self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+			self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 		}
 	}
 
@@ -429,7 +431,7 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
 		self::assertSame( array( 'Neu.', '', '', 'drei' ), self::text_and( 'alt', 'weg', '_weg', '_bleibt' ) );
 		self::put( 'fetch' );
-		self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 		self::put( 'undo_all', $print );
 		self::assertSame( array( 'Gleich.', 'eins', 'zwei', 'drei' ), self::text_and( 'alt', 'weg', '_weg', '_bleibt' ) );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::put( 'card' ) );
@@ -485,7 +487,7 @@ final class PutLiveFieldsTest extends TestCase {
 			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
 			self::assertSame( array( 'Neu.', 'eins', '' ), self::text_and( 'alt', 'tarif', 'weg' ) );
 			self::put( 'fetch' );
-			self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+			self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
 		} finally {
 			unlink( $file );
 			if ( $made ) {

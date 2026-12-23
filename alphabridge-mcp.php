@@ -170,6 +170,9 @@ add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Copy', 'serve' ), 10, 3 );
 // The copy reports at the end of a request while its mark holds (part K2a,
 // H7; no scheduled event), and when the page AlphaBridge → Staging opens.
 add_action( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) );
+// WP Staging asks for a login on every REST route of a copy it made: three
+// routes of ours, which check who asks themselves, pass (behind_login()).
+add_filter( 'wpstg.frontend.allowRestRequestWithoutLogin', array( 'AB_MCP_Sync_Copy', 'behind_login' ), 10, 2 );
 // The pickup of the production site (T5): a person fetches the state of the
 // staging site with one click; the order sheet goes out once, to the
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).

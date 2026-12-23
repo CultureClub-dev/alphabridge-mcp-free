@@ -458,6 +458,10 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( 1, $report['blocked'] );
 		$index['counts']['actions']['create'] = 2;
 		self::assertNull( AB_MCP_Transfer::report_view( array( 'report_id' => 'x', 'created' => 1, 'expires' => 2, 'index' => $index ) )['m1'], 'Nine: no M1.' );
+		// Only what a step here writes: without AlphaBridge Pro no menu, setting or pattern.
+		$index['counts']['actions']['create'] = 4;
+		$free = AB_MCP_Transfer::report_view( array( 'report_id' => 'x', 'created' => 1, 'expires' => 2, 'index' => $index + array( 'takes' => array( 'take_over' => 2, 'create' => 1 ) ) ) );
+		self::assertSame( array( 3, 2, 1, 2, null ), array( $free['takeable'], $free['actions']['take_over'], $free['actions']['create'], $free['actions']['choose'], $free['m1'] ) );
 		$begun = AB_MCP_Transfer::report_view( array( 'report_id' => 'x', 'created' => 1, 'expires' => 2, 'index' => null ) );
 		self::assertFalse( $begun['done'] );
 		self::assertNull( $begun['m1'] );

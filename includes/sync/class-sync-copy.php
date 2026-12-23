@@ -89,7 +89,7 @@ final class AB_MCP_Sync_Copy {
 	/** The fields of the report, in this order. */
 	const FIELDS = array( 'format', 'to', 'from', 'source_id', 'key_id', 'public_key', 'tag', 'mac' );
 
-	/** The secret while this site waits: secret, origin (hex), user_id, at, until. */
+	/** The secret while this site waits: secret, origin (hex), user_id, at, until, start (the state this site had, AB_MCP_Sync_Start; '' for none). */
 	const OPTION_SECRET = 'ab_mcp_sync_copy';
 
 	/** The receipt of the report taken: tag, claim, answer, used, from, until. */
@@ -134,9 +134,17 @@ final class AB_MCP_Sync_Copy {
 	/* ------------------------------------------------------------ prepare */
 
 	/**
-	 * Prepare a staging copy (the handler of the page only): confirm this site
-	 * as the production site where its role is open, then the mark and the
-	 * secret for TTL, each read back; a receipt of an earlier copy goes first.
+	 * Prepare a staging copy (the handler of the page only): note the state of
+	 * this site first (AB_MCP_Sync_Start, up to its seconds a call), with the
+	 * entry of its additional CSS (css_entry()), then
+	 * confirm this site as the production site where its role is open, then
+	 * the mark and the secret for TTL, each read back; a receipt of an
+	 * earlier copy goes first. So a copy that reports with the secret was
+	 * made after its state was noted. A preparation that still waits is
+	 * withdrawn as the noting begins (a copy of it would report with a state
+	 * nobody keeps). Where the noting is not whole yet, or stopped, no
+	 * secret is made; where it is not possible here, the copy is prepared
+	 * without it (AB_MCP_Sync_Start::without()).
 	 * A pair that stands stays until a copy reports. Refused with nothing
 	 * written: a token or no manage_options (person); multisite or an address
 	 * own() does not read (same_db); a confirmed staging site (staging: the
@@ -144,35 +152,150 @@ final class AB_MCP_Sync_Copy {
 	 * does not read back (store); a refusal of AB_MCP_Staging::save() as it
 	 * comes.
 	 *
-	 * @param int $user_id Who prepares.
-	 * @return array{until:int}|WP_Error
+	 * @param int  $user_id Who prepares.
+	 * @param bool $anew    A click on the button; false for «Go on» of the same person.
+	 * @return array{until:int}|WP_Error until 0 while the state is not noted
+	 *                                   to its end (state() says where it stands).
 	 */
-	public static function prepare( $user_id ) {
+	public static function prepare( $user_id, $anew = true ) {
 		$user_id = (int) $user_id;
 		if ( '' !== AB_MCP_Auth::current_token_hash() || $user_id < 1 || ! user_can( $user_id, 'manage_options' ) ) {
 			return new WP_Error( 'ab_mcp_sync_copy_person' );
 		}
-		if ( is_multisite() || '' === self::own() ) {
+		$own = is_multisite() ? '' : self::own();
+		if ( '' === $own ) {
 			return new WP_Error( 'ab_mcp_sync_copy_same_db' );
 		}
+		require_once __DIR__ . '/class-sync-start.php';
+		if ( ! $anew && null === self::taking( $user_id, $own ) ) {
+			// Over already: another tab came to the end, or something newer is here. Nothing begins anew.
+			$prep = self::prep();
+			return array( 'until' => is_array( $prep ) && $prep['user_id'] === $user_id && $prep['until'] >= time() ? $prep['until'] : 0 );
+		}
+		if ( $anew ) {
+			$begun = self::under_lock( array( __CLASS__, 'begin_locked' ) );
+			if ( is_wp_error( $begun ) ) {
+				return $begun;
+			}
+			self::css_entry();
+		}
+		$start = AB_MCP_Sync_Start::take( $user_id, $own, (bool) $anew );
+		if ( is_wp_error( $start ) && ! AB_MCP_Sync_Start::without( $start ) ) {
+			return array( 'until' => 0 );
+		}
+		if ( ! is_wp_error( $start ) && ! $start['done'] ) {
+			return array( 'until' => 0 );
+		}
+		$gid  = is_wp_error( $start ) ? '' : $start['gid'];
+		$done = self::under_lock(
+			static function () use ( $user_id, $gid ) {
+				return self::prepare_locked( $user_id, $gid );
+			}
+		);
+		if ( ! is_wp_error( $done ) ) {
+			AB_MCP_Sync_Start::leave();
+			AB_MCP_Sync_Start::clean();
+		}
+		return $done;
+	}
+
+	/**
+	 * The entry WordPress keeps the additional CSS of the theme that runs in,
+	 * made empty, as WordPress makes it, where this site never had one and
+	 * something here takes CSS over (AlphaBridge Pro). A takeover changes CSS
+	 * and never makes it, so the first CSS a person writes on the copy would
+	 * stay there; with the entry on both sites it is a change, and «Undo»
+	 * empties it again. Made before the state is noted, so the state and the
+	 * copy have it. WordPress shows nothing of an empty one. Where it is not
+	 * made, the copy is prepared without it.
+	 */
+	private static function css_entry() {
+		require_once __DIR__ . '/class-sync-engine.php';
+		if ( null !== AB_MCP_Sync_Engine::writer( 'custom_css', '' ) && null === wp_get_custom_css_post() ) {
+			wp_update_custom_css_post( '' );
+		}
+	}
+
+	/**
+	 * The noting of this person that goes on (AB_MCP_Sync_Start::taking()),
+	 * null where its row says nothing any more: a request that ended early
+	 * can leave the row behind, and it holds only while nothing newer is
+	 * here. Newer is a secret made since it began (its own, or that of
+	 * another person), the receipt of a copy prepared since (the secret of
+	 * that copy is gone), and an agreement that is not this person's, or is
+	 * bound to a preparation already: «Go on» would be refused.
+	 *
+	 * @param int    $user_id The person.
+	 * @param string $own     This site.
+	 * @return array|null
+	 */
+	private static function taking( $user_id, $own ) {
+		$row = AB_MCP_Sync_Start::taking( $user_id, $own );
+		if ( null === $row ) {
+			return null;
+		}
+		$prep  = self::prep();
+		$done  = self::receipt();
+		$given = AB_MCP_Site_Mode::copy_consent();
+		$over  = ( is_array( $prep ) && $prep['at'] >= $row['at'] )
+			|| ( is_array( $done ) && $done['until'] - self::TTL >= $row['at'] )
+			|| null === $given || (int) $user_id !== (int) $given['user_id'] || 0 !== (int) $given['until'];
+		return $over ? null : $row;
+	}
+
+	/**
+	 * The group of the state the secret now waiting names
+	 * (AB_MCP_Sync_Start::clean()): '' for none, null where its row does not
+	 * read.
+	 *
+	 * @return string|null
+	 */
+	public static function waiting_start() {
+		$prep = self::prep();
+		return false === $prep ? null : (string) ( $prep['start'] ?? '' );
+	}
+
+	/**
+	 * Under OPTION_LOCK, or the refusal store where it is held.
+	 *
+	 * @param callable $run What runs.
+	 * @return mixed|WP_Error
+	 */
+	private static function under_lock( callable $run ) {
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
 			return new WP_Error( 'ab_mcp_sync_copy_store' );
 		}
 		try {
-			return self::prepare_locked( $user_id );
+			return $run();
 		} finally {
 			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 		}
 	}
 
 	/**
+	 * What stops a preparation before anything is read, and the preparation
+	 * that still waits withdrawn.
+	 *
+	 * @return true|WP_Error
+	 */
+	private static function begin_locked() {
+		self::fresh();
+		$role = self::role();
+		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
+			return new WP_Error( 'ab_mcp_sync_copy_staging' );
+		}
+		return null === $role || ! self::withdraw() ? new WP_Error( 'ab_mcp_sync_copy_store' ) : true;
+	}
+
+	/**
 	 * prepare() under the lock: the state read again, past every cache.
 	 *
-	 * @param int $user_id Who prepares.
+	 * @param int    $user_id Who prepares.
+	 * @param string $start   The group of the state noted (AB_MCP_Sync_Start), or ''.
 	 * @return array{until:int}|WP_Error
 	 */
-	private static function prepare_locked( $user_id ) {
+	private static function prepare_locked( $user_id, $start ) {
 		self::fresh();
 		$role = self::role();
 		if ( null === $role ) {
@@ -227,6 +350,7 @@ final class AB_MCP_Sync_Copy {
 				'user_id' => $user_id,
 				'at'      => time(),
 				'until'   => $until,
+				'start'   => $start,
 			)
 		);
 		$back = self::prep();
@@ -285,14 +409,15 @@ final class AB_MCP_Sync_Copy {
 	 * Where the copy stands, for the place of the button (part K4), in the
 	 * order of M3: connected (a receipt of the pair and the anchor that stand;
 	 * address: the copy; whether the copy keeps the key is not said here),
-	 * waiting (a secret; until), expired (something past its end, removed by
+	 * before it taking and stopped (this person's noting of the state of this
+	 * site goes on, or a step of it was refused; objects so far), waiting (a secret; until), expired (something past its end, removed by
 	 * this call), none;
 	 * unread where a row does not read. Under the lock, where it is free, it
 	 * first removes a secret beside a receipt (A2) and what is past its end.
 	 * On a copy the place of the copy instead (copy_state(), M3 of part K2b),
 	 * never that of a live site.
 	 *
-	 * @return array{state:string,until:int,address:string,at:int}
+	 * @return array{state:string,until:int,address:string,at:int,objects?:int}
 	 */
 	public static function state() {
 		$past = false;
@@ -309,6 +434,12 @@ final class AB_MCP_Sync_Copy {
 		$copy = self::copy_state();
 		if ( null !== $copy ) {
 			return $copy;
+		}
+		// The noting of this person before the copy: not whole yet.
+		require_once __DIR__ . '/class-sync-start.php';
+		$taking = self::taking( get_current_user_id(), self::own() );
+		if ( null !== $taking ) {
+			return self::lage( '' === $taking['code'] ? 'taking' : 'stopped' ) + array( 'objects' => $taking['objects'] );
 		}
 		$done = self::receipt();
 		$prep = self::prep();
@@ -374,6 +505,47 @@ final class AB_MCP_Sync_Copy {
 			return self::lage( 'copy_address', $mark['until'], $live );
 		}
 		return is_string( $try ) ? self::lage( 'copy_trying', $mark['until'], $live, (int) $try ) : self::lage( 'copy_connecting', $mark['until'], $live );
+	}
+
+	/**
+	 * The routes of this plugin that WP Staging lets through without its
+	 * login on a copy it made, by their methods. Each checks who asks before
+	 * it answers anything: the order of the live site, proven there, and the
+	 * package under the signature of this copy (404 for everyone else, as for
+	 * a route WordPress does not know), and the endpoint of the AI, which asks
+	 * for its key (401). No other route: not the pages of the sign-in, not
+	 * the endpoint with the key in its address, not the key or the pair of
+	 * this site. The methods are no limit: WordPress lets a request name
+	 * another one (_method, X-HTTP-Method-Override), which behind_login()
+	 * does not see. Nothing hangs on them, as each route checks who asks
+	 * whatever the method.
+	 */
+	const BEHIND_LOGIN = array(
+		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Order::ROUTE => array( 'GET' ),
+		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Grant::ROUTE => array( 'GET' ),
+		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_REST_ROUTE        => array( 'POST', 'GET' ),
+	);
+
+	/**
+	 * The filter wpstg.frontend.allowRestRequestWithoutLogin of WP Staging:
+	 * whether a route of the REST API is served without a login on a copy it
+	 * made. True for the routes of BEHIND_LOGIN, spelled exactly so, on a
+	 * staging site only, and only where it is the route WordPress serves, as
+	 * rest_api_loaded() hands it on: a rest_route in the query goes before the
+	 * path, so a route read from the address could be another. Every other
+	 * route, and every route of a live site, keeps the answer it had. It lifts
+	 * the login of WP Staging alone, never a check of ours.
+	 *
+	 * @param mixed $allowed The answer so far.
+	 * @param mixed $route   The route, as WordPress asks for it.
+	 * @return mixed
+	 */
+	public static function behind_login( $allowed, $route = '' ) {
+		$methods = is_string( $route ) ? self::BEHIND_LOGIN[ $route ] ?? array() : array();
+		$method  = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared only.
+		$served  = $GLOBALS['wp']->query_vars['rest_route'] ?? null;
+		$is      = is_string( $served ) && untrailingslashit( $served ) === $route;
+		return $is && in_array( $method, $methods, true ) && AB_MCP_Staging::ROLE_STAGING === self::role() ? true : $allowed;
 	}
 
 	/**
@@ -939,13 +1111,15 @@ final class AB_MCP_Sync_Copy {
 	 * pair (AB_MCP_Staging, under OPTION_LOCK, before anything is written):
 	 * a preparation of this site that waits for its copy is withdrawn (H1),
 	 * the secret first, then the mark of this address, each read back past
-	 * every cache; a copy made before can couple no more. The secret and
+	 * every cache; a copy made before can couple no more. A noting that still
+	 * goes on for one (AB_MCP_Sync_Start) ends with it, else its page would
+	 * go on by itself to a new secret over this decision. The secret and
 	 * the mark of another origin are those of a copy (settled()). Where
 	 * own() is unclear (same_db, or the row home does not read) whose they
 	 * are cannot be told: every one goes; a row that does not read is never
 	 * a success (H1 of the confirmation).
 	 *
-	 * @return bool Whether neither of them reads back.
+	 * @return bool Whether none of them reads back.
 	 */
 	public static function withdraw() {
 		$own  = self::own();
@@ -958,7 +1132,11 @@ final class AB_MCP_Sync_Copy {
 		if ( is_array( $prep ) && ( $any || bin2hex( $own ) === $prep['origin'] ) && ! self::drop( self::OPTION_SECRET ) ) {
 			return false;
 		}
-		return ! is_array( $mark ) || ( ! $any && bin2hex( $own ) !== $mark['origin'] ) || self::drop( self::OPTION_MARK );
+		if ( is_array( $mark ) && ( $any || bin2hex( $own ) === $mark['origin'] ) && ! self::drop( self::OPTION_MARK ) ) {
+			return false;
+		}
+		require_once __DIR__ . '/class-sync-start.php';
+		return self::drop( AB_MCP_Sync_Start::OPTION_TAKING );
 	}
 
 	/**
@@ -1124,6 +1302,9 @@ final class AB_MCP_Sync_Copy {
 		if ( ! self::couple( $claim, $prep, $write ) ) {
 			return null;
 		}
+		// Only now, with this secret: the state noted before it is the one this copy began from.
+		require_once __DIR__ . '/class-sync-start.php';
+		AB_MCP_Sync_Start::bind( $prep['start'], $claim['source_id'] );
 		// Gone only where it reads back as no row; else ok all the same, and
 		// tidy() removes it again (A2, N3).
 		self::drop( self::OPTION_SECRET );
@@ -1601,7 +1782,7 @@ final class AB_MCP_Sync_Copy {
 	 * The secret as stored, past every cache: the row, null for none (or one
 	 * not as prepare() writes it), false where it does not read.
 	 *
-	 * @return array{secret:string,origin:string,user_id:int,at:int,until:int}|null|false
+	 * @return array{secret:string,origin:string,user_id:int,at:int,until:int,start:string}|null|false
 	 */
 	private static function prep() {
 		$row = self::row( self::OPTION_SECRET );
@@ -1612,7 +1793,8 @@ final class AB_MCP_Sync_Copy {
 			&& is_string( $row['secret'] ) && 1 === preg_match( self::HEX64, $row['secret'] )
 			&& is_string( $row['origin'] ) && 1 === preg_match( '/^(?:[0-9a-f]{2})+\z/', $row['origin'] )
 			&& is_int( $row['user_id'] ) && is_int( $row['at'] ) && is_int( $row['until'] );
-		return $ok ? $row : null;
+		// A secret of a version before it names no state.
+		return $ok ? array( 'start' => is_string( $row['start'] ?? null ) ? $row['start'] : '' ) + $row : null;
 	}
 
 	/**

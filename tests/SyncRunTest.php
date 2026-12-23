@@ -3360,6 +3360,24 @@ final class SyncRunTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft, the pair of an object holds both side by side: the widgets its
+	 * area had when the sites were the same (instances, from the state noted
+	 * before the copy) and the fields only the live site has (live_only, of
+	 * the last step). A step that looked at the fields leaves the widgets.
+	 * Sonst: the next step takes a widget deleted on the copy for one of the
+	 * live site, or a field of the live site for one deleted on the copy.
+	 */
+	public function testThePairKeepsTheWidgetsOfItsAreaBesideTheFieldsThatStay(): void {
+		$of     = new ReflectionMethod( AB_MCP_Sync_Engine::class, 'extra_of' );
+		$area   = array( 'instances' => array( 'live' => array( 'block-2' ), 'staging' => array( 'block-2' ) ) );
+		$before = static fn( array $extra ): string => (string) json_encode( array( 'columns' => array( 'base_extra' => json_encode( $extra ) ) ) );
+		self::assertEquals( array( 'base_extra' => $area + array( 'live_only' => array( 'farbe' ) ) ), $of->invoke( null, array( 'site' => array( 'farbe' ) ), $before( $area ) ) );
+		self::assertEquals( array( 'base_extra' => $area + array( 'live_only' => array() ) ), $of->invoke( null, array( 'site' => array() ), $before( $area + array( 'live_only' => array( 'farbe' ) ) ) ) );
+		self::assertSame( array(), $of->invoke( null, array(), $before( $area ) ), 'A step with nothing to say leaves the pair as it is.' );
+		self::assertEquals( array( 'base_extra' => $area + array( 'live_only' => array( 'farbe' ) ) ), $of->invoke( null, array( 'site' => array( 'farbe' ), 'base_extra' => $area ), $before( array() ) ), 'Of a writer that gives the widgets itself.' );
+	}
+
 	public function testAStepOfARunWhosePlanDoesNotReadBackIsJudgedAsNeitherCodeNorObject(): void {
 		// The decision of the lead of 13.11. (1a-2, point 2): in the check of
 		// a run, a plan that does not read back is neither a plan of the code
