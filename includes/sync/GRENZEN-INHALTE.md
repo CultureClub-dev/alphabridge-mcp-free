@@ -637,6 +637,34 @@ gültigen Ausweis antwortet jede mit ihrer Absage und ohne Inhalt.
 - Geprüft mit einer nachgebauten Sperre nach dem Code von WP Staging 4.25.0,
   nicht mit dem Plugin selbst.
 
+## Mailadressen mit der Domain der Kopie (Zweig «klick-mailadressen»)
+
+Verbreitete Kopier-Plugins schreiben mit der Adresse der Website auch «@domain» um: aus info@shop.example.com wird auf
+der Kopie info@staging.shop.example.com. Darum gilt «@» mit genau der Domain der Kopie beim Vergleichen und beim
+Schreiben auf Live als «@» mit der Domain von Live, beide ohne «www.», Port und Ordner; bei gleicher Domain gilt nichts.
+Eine Regel für beide Orte: `AB_MCP_Sync_Canon::mail_rule()` und `mail_cuts()`, gefragt in `text()` (nur beim Export der
+Kopie) und in `AB_MCP_Sync_Refs::rewrite_text()`. Live liest sich selbst nicht so. Die einzige Ausnahme ist das erste
+Holen (`AB_MCP_Sync_Pickup::pairs_made()`): Nennt Live selbst eine Adresse mit der Domain der Kopie, etwa die der
+Agentur, auf deren Website die Kopie liegt, erkennt es damit, dass auf der Kopie niemand etwas geändert hat.
+
+Grenzen:
+
+- Wird genau dieser Beitrag auf der Kopie geändert, wird die Adresse mit ersetzt; «Undo» bringt sie zurück. Hat Live
+  ihn seit dem Kopieren geändert, nennt ihn die Frage als auf beiden Seiten geändert.
+- Eine Mailadresse, die mit Umlauten statt mit `xn--` geschrieben ist, bleibt auf beiden Seiten stehen; geschrieben
+  wird die Domain von Live immer mit `xn--`.
+- Eine längere Domain, die nach dem Punkt mit einem nicht lateinischen Zeichen weitergeht, wird im vorderen Teil
+  ersetzt; «…example.com.»), also Satzzeichen nach der Adresse, sieht genauso aus und kommt viel häufiger vor.
+- Folgt auf die Domain ohne Leerzeichen ein Punkt und ein Wort («…example.com.Telefon»), gilt sie als längere Domain
+  und bleibt stehen.
+- Hat die Domain der Kopie zwei Bindestriche hintereinander und steht sie im Feld eines Plugins in der Schreibweise der
+  Blockattribute, hält der Klick an; verloren geht nichts.
+- JSON in einer Schreibweise, die kein Erzeuger des Kerns schreibt (etwa eingerückt), serialisierte Werte innerhalb von
+  JSON oder einem Blockattribut, die Kategorien im Block `core/latest-posts` (`term_objects`) und die Schlüssel von
+  Arrays bleiben auf beiden Seiten stehen.
+- Steht die eigene Domain auf Live in Grossbuchstaben und schreibt das Plugin sie um, gilt der Beitrag als geändert und
+  kommt mit kleingeschriebener Domain.
+
 ## Nicht als Mutation geführt
 
 - Die Weiche in `AB_MCP_Sync_Kind_Term::export()`, die eine andere Art von

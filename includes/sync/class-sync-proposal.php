@@ -954,9 +954,10 @@ final class AB_MCP_Sync_Proposal {
 	 * @param string|null $index   The index of identities of the proposal so far.
 	 * @param bool        $alone   With the own address only: the state of
 	 *                             this site before its staging copy is made.
+	 * @param array|null  $mail    See live_lines_now(), $as_copy.
 	 * @return array|WP_Error
 	 */
-	private static function inventory_source( $budget = AB_MCP_Sync_Inventory::BUDGET, $objects = null, $index = null, $alone = false ) {
+	private static function inventory_source( $budget = AB_MCP_Sync_Inventory::BUDGET, $objects = null, $index = null, $alone = false, $mail = null ) {
 		if ( $alone ) {
 			return AB_MCP_Sync_Inventory::source( array( home_url() ), $budget, null, $objects, $index );
 		}
@@ -964,7 +965,7 @@ final class AB_MCP_Sync_Proposal {
 		if ( is_wp_error( $partner ) ) {
 			return $partner;
 		}
-		return AB_MCP_Sync_Inventory::source( array( home_url(), $partner ), $budget, null, $objects, $index );
+		return AB_MCP_Sync_Inventory::source( array( home_url(), $partner ), $budget, null, $objects, $index, $mail );
 	}
 
 	/**
@@ -1003,10 +1004,23 @@ final class AB_MCP_Sync_Proposal {
 	 * gone or does not read.
 	 *
 	 * @param array[] $objects kind, ref.
+	 * @param bool    $as_copy As the staging copy sends what it has of them
+	 *                         unchanged: a mail address this site names at
+	 *                         the domain of the copy read as one of this site
+	 *                         (AB_MCP_Sync_Canon::mail_rule()). None where
+	 *                         there is no such rule.
 	 * @return array<string,array{hash:string,identity:array,status:string}|null>|WP_Error
 	 */
-	public static function live_lines_now( array $objects ) {
-		$source = self::inventory_source();
+	public static function live_lines_now( array $objects, $as_copy = false ) {
+		$mail = null;
+		if ( $as_copy ) {
+			$copy = AB_MCP_Sync_Anchor::partner();
+			$mail = is_wp_error( $copy ) ? null : AB_MCP_Sync_Canon::mail_rule( $copy, home_url() );
+			if ( null === $mail ) {
+				return array();
+			}
+		}
+		$source = self::inventory_source( AB_MCP_Sync_Inventory::BUDGET, null, null, false, $mail );
 		if ( is_wp_error( $source ) ) {
 			return $source;
 		}

@@ -9,7 +9,7 @@
  * side leaves alone the other leaves alone too. One rule for both
  * (AB_MCP_Sync_Canon::mail_cuts()), so the form the copy sends is the form
  * the live site reads after the write. Tags are read with the HTML API of
- * the core: tests/integration/PutLiveMailTest.php.
+ * the core: tests/integration/PutLiveCopyTest.php.
  *
  * @package AlphaBridge_MCP
  */

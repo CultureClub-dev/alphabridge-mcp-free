@@ -1250,4 +1250,173 @@ PHP;
 		self::assertIsInt( $id );
 		return $id;
 	}
+
+	/* ------------------------------------------ the mail addresses of a copy */
+
+	/** The mail address of the live site in the cases below, and what a copy plugin makes of it. */
+	private const MAIL = array( 'live' => 'info@127.0.0.1', 'copy' => 'info@kopie.example' );
+
+	/** A page that says when somebody is there and whom to write to: a link, its text and a field of a block. */
+	private static function contact( string $mail, string $open ): string {
+		return '<!-- wp:paragraph -->' . "\n" . '<p>Offen: ' . $open . '. Schreiben Sie an <a href="mailto:' . $mail . '?subject=Frage">' . $mail . '</a>.</p>' . "\n" . '<!-- /wp:paragraph -->'
+			. "\n\n" . '<!-- wp:acme/contact {"to":"' . $mail . '","cc":["' . $mail . '"]} /-->';
+	}
+
+	/**
+	 * A copy as All-in-One WP Migration makes it: «@» with the domain of the
+	 * live site is «@» with that of the copy in every text, also in
+	 * serialized values, their lengths with it.
+	 */
+	private static function a_copy_with_its_own_mails(): void {
+		global $wpdb;
+		self::button();
+		self::copied();
+		$from    = strstr( self::MAIL['live'], '@' );
+		$to      = strstr( self::MAIL['copy'], '@' );
+		$replace = static function ( $value ) use ( &$replace, $from, $to ) {
+			if ( is_array( $value ) ) {
+				return array_map( $replace, $value );
+			}
+			if ( ! is_string( $value ) ) {
+				return $value;
+			}
+			return is_serialized( $value ) ? serialize( $replace( unserialize( $value ) ) ) : str_replace( $from, $to, $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- the copy, as a search and replace makes it.
+		};
+		$tables  = array(
+			'posts'         => array( 'ID', 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered' ),
+			'postmeta'      => array( 'meta_id', 'meta_value' ),
+			'options'       => array( 'option_id', 'option_value' ),
+			'terms'         => array( 'term_id', 'name' ),
+			'term_taxonomy' => array( 'term_taxonomy_id', 'description' ),
+			'termmeta'      => array( 'meta_id', 'meta_value' ),
+			'users'         => array( 'ID', 'user_email' ),
+		);
+		foreach ( $tables as $name => $columns ) {
+			$table = AB_MCP_IT_Sites::prefix( 'b' ) . $name;
+			$id    = array_shift( $columns );
+			foreach ( $columns as $column ) {
+				foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT `$id` AS id, `$column` AS value FROM `$table` WHERE `$column` LIKE %s", '%' . $wpdb->esc_like( $from ) . '%' ) ) as $row ) { // phpcs:ignore WordPress.DB
+					$wpdb->update( $table, array( $column => $replace( $row->value ) ), array( $id => $row->id ) ); // phpcs:ignore WordPress.DB
+				}
+			}
+		}
+		self::first_visit();
+	}
+
+	/** What the newest fetching says of posts of A, by their id. */
+	private static function said_of( array $ids ): array {
+		$out = array();
+		foreach ( self::of( SyncPickupPairsTest::class, 'entries' ) as $entry ) {
+			$ref = (int) ( $entry['live']['ref'] ?? 0 );
+			if ( 'post' === $entry['kind'] && in_array( $ref, $ids, true ) ) {
+				$out[ $ref ] = $entry['result'];
+			}
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** A post of A as its rows hold it: every column but the time of the last save, and its fields. */
+	private static function stored( int $id ): array {
+		global $wpdb;
+		$row = (array) $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		unset( $row['post_modified'], $row['post_modified_gmt'] );
+		return array( $row, $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE 'acme%%' ORDER BY meta_key", $id ), ARRAY_N ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * Prüft, a copy whose plugin rewrote the mail addresses of the live site
+	 * to its own domain: a page nobody changed there is the same on both
+	 * sites and is not written. The contact page, changed on the copy, goes
+	 * live with its new text and the mail address of the live site: in its
+	 * title, excerpt, link, block and the fields of a plugin (serialized, and
+	 * JSON). The next fetching finds nothing left of it; «Undo» brings the
+	 * live page back byte for byte.
+	 * Sonst: red at 664e6822, visitors write to an address nobody has, and
+	 * every page with one passes for changed on the copy.
+	 */
+	public function testAMailAddressTheCopyPluginRewroteGoesLiveAsThatOfTheLiveSite(): void {
+		$fields = static fn( string $mail, string $open ): array => array(
+			'to'   => $mail,
+			'open' => $open,
+			'json' => wp_json_encode( array( 'reply' => $mail, 'url' => 'https://example.org/a' ) ),
+		);
+		$page  = wp_insert_post( wp_slash( self::args( 'page', 'kontakt', self::contact( self::MAIL['live'], 'Dienstag' ), array( 'post_title' => 'Kontakt ' . self::MAIL['live'], 'post_excerpt' => 'An ' . self::MAIL['live'] ) ) ), true );
+		$still = self::page_a( 'impressum', self::contact( self::MAIL['live'], 'nie' ) );
+		self::assertIsInt( $page );
+		foreach ( array( $page, $still ) as $id ) {
+			update_post_meta( $id, 'acme_form', wp_slash( $fields( self::MAIL['live'], 'Dienstag' ) ) );
+		}
+		$was = array( self::stored( $page ), self::stored( $still ) );
+
+		self::a_copy_with_its_own_mails();
+		self::fetched();
+		self::assertSame( array( $page => 'equal', $still => 'equal' ), self::said_of( array( $page, $still ) ), 'Nobody changed either page.' );
+
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => self::contact( self::MAIL['copy'], 'Montag' ) ) ),
+				array( 'op' => 'update_meta', 'post' => $page, 'key' => 'acme_form', 'value' => $fields( self::MAIL['copy'], 'Montag' ) ),
+			)
+		);
+		self::fetched();
+		self::assertSame( array( $page => 'changed_on_staging', $still => 'equal' ), self::said_of( array( $page, $still ) ) );
+		self::asked();
+		self::assertSame( self::LIVE, self::yes() );
+
+		$now = self::stored( $page );
+		self::assertSame( self::contact( self::MAIL['live'], 'Montag' ), $now[0]['post_content'] );
+		self::assertSame( array( 'Kontakt ' . self::MAIL['live'], 'An ' . self::MAIL['live'] ), array( $now[0]['post_title'], $now[0]['post_excerpt'] ) );
+		self::assertSame( serialize( $fields( self::MAIL['live'], 'Montag' ) ), $now[1][0][1] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- as WordPress stores it.
+		self::assertSame( $was[1], self::stored( $still ), 'The other page is not touched.' );
+		foreach ( array( $page, $still ) as $id ) {
+			self::assertSame( 'active', self::pair_of( 'post', $id )['state'] ?? null );
+		}
+
+		self::fetched();
+		self::assertSame( array( $page => 'equal', $still => 'equal' ), self::said_of( array( $page, $still ) ), 'Nothing is left of it.' );
+
+		self::undone();
+		self::assertSame( $was, array( self::stored( $page ), self::stored( $still ) ), '«Undo» brings it back byte for byte.' );
+	}
+
+	/**
+	 * Prüft, a page of the live site that names an address at the domain of
+	 * the copy (that of the agency which keeps the copy in a folder of its
+	 * own site) beside its own, with a copy plugin that rewrites mail
+	 * addresses and with one that does not: where nobody changed the page on
+	 * the copy, it is the same on both sites, the click that brings another
+	 * page live leaves it alone, and so does the next one. Changed on the
+	 * copy, it goes live with that address replaced too, a limit of the
+	 * rule; «Undo» brings the live page back byte for byte.
+	 * Sonst: red at 7ab1dab7, the click writes the page nobody changed, and
+	 * who writes to the agency writes to the site.
+	 */
+	#[TestWith( array( true ) )]
+	#[TestWith( array( false ) )]
+	public function testAMailAddressAtTheDomainOfTheCopyStaysWhereNobodyChangedThePage( bool $rewritten ): void {
+		$text  = self::contact( self::MAIL['live'], 'nie' ) . "\n\n" . 'Website: ' . self::MAIL['copy'];
+		$page  = self::page_a( 'impressum', $text );
+		$other = self::page_a( 'angebot' );
+		$was   = self::stored( $page );
+
+		$rewritten ? self::a_copy_with_its_own_mails() : self::a_copy();
+		self::edited( array( $other => 'Auf der Kopie geändert.' ) );
+		self::fetched();
+		self::assertSame( array( $page => 'equal', $other => 'changed_on_staging' ), self::said_of( array( $page, $other ) ) );
+		self::asked();
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $other ) );
+		self::assertSame( $was, self::stored( $page ), 'Nobody changed it, nothing is written.' );
+
+		$mail = $rewritten ? self::MAIL['copy'] : self::MAIL['live'];
+		self::edited( array( $page => self::contact( $mail, 'Montag' ) . "\n\n" . 'Website: ' . self::MAIL['copy'] ) );
+		self::fetched();
+		self::assertSame( array( $page => 'changed_on_staging', $other => 'equal' ), self::said_of( array( $page, $other ) ) );
+		self::asked();
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( self::contact( self::MAIL['live'], 'Montag' ) . "\n\n" . 'Website: ' . self::MAIL['live'], self::text_a( $page ) );
+		self::undone();
+		self::assertSame( $was, self::stored( $page ), '«Undo» brings it back byte for byte.' );
+	}
 }
