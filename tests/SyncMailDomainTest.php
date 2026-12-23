@@ -21,6 +21,7 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/sync/class-sync-refs.php';
@@ -60,7 +61,16 @@ final class SyncMailDomainTest extends TestCase {
 			'in a sentence'                 => array( 'Mail: info@staging.shop.example.com.', 'Mail: info@shop.example.com.' ),
 			'two of them'                   => array( 'a@staging.shop.example.com, b@staging.shop.example.com;', 'a@shop.example.com, b@shop.example.com;' ),
 			'in capitals'                   => array( 'Info@STAGING.Shop.Example.Com', 'Info@shop.example.com' ),
-			'before a character of UTF-8'   => array( '„info@staging.shop.example.com“', '„info@shop.example.com“' ),
+			'in guillemets'                 => array( '«info@staging.shop.example.com»', '«info@shop.example.com»' ),
+			'a full stop and a guillemet'   => array( '«An info@staging.shop.example.com.»', '«An info@shop.example.com.»' ),
+			'a full stop and a bracket'     => array( '(An info@staging.shop.example.com.)', '(An info@shop.example.com.)' ),
+			'a bracket and a full stop'     => array( '(info@staging.shop.example.com).', '(info@shop.example.com).' ),
+			'a comma'                       => array( 'An info@staging.shop.example.com, gern', 'An info@shop.example.com, gern' ),
+			'at the end of a line'          => array( "info@staging.shop.example.com\r\ninfo@staging.shop.example.com.\n", "info@shop.example.com\r\ninfo@shop.example.com.\n" ),
+			'before the end of a link'      => array( 'info@staging.shop.example.com</a>', 'info@shop.example.com</a>' ),
+			'before a quote'                => array( '"info@staging.shop.example.com"', '"info@shop.example.com"' ),
+			'before a dash'                 => array( 'info@staging.shop.example.com – Büro', 'info@shop.example.com – Büro' ),
+			'„in low quotes“'               => array( '„info@staging.shop.example.com“', '„info@shop.example.com“' ),
 			'with a query'                  => array( 'mailto:info@staging.shop.example.com?subject=Hallo', 'mailto:info@shop.example.com?subject=Hallo' ),
 			'before an escape of an address' => array( 'mailto:a@staging.shop.example.com%2Cb@staging.shop.example.com', 'mailto:a@shop.example.com%2Cb@shop.example.com' ),
 			'a domain under it'             => array( 'info@mail.staging.shop.example.com', null ),
@@ -108,6 +118,20 @@ final class SyncMailDomainTest extends TestCase {
 		self::assertSame( null !== $live, $changed );
 	}
 
+	public static function international(): array {
+		return array(
+			'a domain in either spelling'     => array( 'https://staging.bücher.example.com', 'https://bücher.example.com', 'info@staging.xn--bcher-kva.example.com', 'info@xn--bcher-kva.example.com' ),
+			'the umlauts in capitals'         => array( 'https://STAGING.BÜCHER.example.com', 'https://xn--bcher-kva.example.com', 'info@staging.xn--bcher-kva.example.com', 'info@xn--bcher-kva.example.com' ),
+			'the two spellings of one'        => array( 'https://bücher.example.com', 'https://www.xn--bcher-kva.example.com', 'info@xn--bcher-kva.example.com', null ),
+		);
+	}
+
+	#[DataProvider( 'international' )]
+	#[RequiresPhpExtension( 'intl' )]
+	public function testAnInternationalDomainIsOneInEitherSpelling( string $from, string $to, string $copy, ?string $live ): void {
+		$this->testTheDomainsComeFromTheAddressesOfTheTwoSites( $from, $to, $copy, $live );
+	}
+
 	/* -------------------------------------------------------- the values */
 
 	public static function values(): array {
@@ -145,6 +169,18 @@ final class SyncMailDomainTest extends TestCase {
 		self::assertNotSame( self::content_form( $live, false ), self::content_form( $copy, false ), 'Without the direction the two differ.' );
 	}
 
+	public function testBothSitesTakeTheSameOfTwoHitsThatOverlap(): void {
+		// A copy in a folder that is named like an account of its host.
+		$from = 'https://preview.example.com/anna@preview.example.com';
+		$to   = 'https://example.com';
+		$raw  = $from . '/kontakt/ anna@preview.example.com';
+		$live = $to . '/kontakt/ anna@example.com';
+		$plan = self::plan( $from, $to );
+		$done = false;
+		self::assertSame( $live, AB_MCP_Sync_Refs::rewrite_text( $raw, $plan, array(), $done ) );
+		self::assertSame( AB_MCP_Sync_Canon::text( $live, self::ctx( false, $from, $to ) ), AB_MCP_Sync_Canon::text( $raw, self::ctx( true, $from, $to ) ) );
+	}
+
 	/* ------------------------------------------------------ the limits */
 
 	public static function untouched(): array {
@@ -152,6 +188,8 @@ final class SyncMailDomainTest extends TestCase {
 		return array(
 			'JSON nobody of the core writes so' => array( "{ \"mail\" : \"$copy\" }" ),
 			'a key of a serialized array'       => array( serialize( array( $copy => 'x' ) ) ),
+			'a serialized value in JSON'        => array( (string) json_encode( array( 'set' => serialize( array( 'to' => $copy ) ) ) ) ),
+			'umlauts in the address itself'     => array( 'info@staging.bücher.example.com' ),
 			'a key of JSON'                     => array( (string) json_encode( array( $copy => 'x' ) ) ),
 		);
 	}
@@ -164,8 +202,16 @@ final class SyncMailDomainTest extends TestCase {
 		self::assertSame( self::form( $raw, false ), self::form( $raw, true ) );
 	}
 
-	public function testTheTermObjectsOfABlockStayAsTheyAreOnBothSides(): void {
-		$raw = '<!-- wp:latest-posts {"categories":[{"id":0,"value":"info@staging.shop.example.com"}]} /-->';
+	public static function untouched_blocks(): array {
+		$copy = 'info@staging.shop.example.com';
+		return array(
+			'the term objects of a block'      => array( '<!-- wp:latest-posts {"categories":[{"id":0,"value":"' . $copy . '"}]} /-->' ),
+			'a serialized value in a block'    => array( '<!-- wp:acme/form ' . json_encode( array( 'set' => serialize( array( 'to' => $copy ) ) ) ) . ' /-->' ),
+		);
+	}
+
+	#[DataProvider( 'untouched_blocks' )]
+	public function testWhatTheWriteOfABlockLeavesAloneTheReadLeavesAloneToo( string $raw ): void {
 		self::assertSame( $raw, AB_MCP_Sync_Refs::rewrite_content( $raw, self::plan() )['content'] );
 		self::assertSame( self::content_form( $raw, false ), self::content_form( $raw, true ) );
 	}

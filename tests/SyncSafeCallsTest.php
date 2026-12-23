@@ -238,8 +238,8 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Staging::role'   => array( 1, 'refusal(): only the confirmed staging site makes and gives out packages.' ),
 			'AB_MCP_Staging::bind'   => array( 2, 'binding() and refusal(): the random value of the role and pair a package is bound to.' ),
 			'AB_MCP_Staging::new_bind' => array( 1, 'refusal(): that value, made where the record has none.' ),
-			'AB_MCP_Staging::record' => array( 5, 'refusal(), make(), make_objects(), make_media() and binding(): the pair, whose production site a package is for, and the confirmations a package is bound to.' ),
-			'home_url'               => array( 5, 'make(), make_objects(), make_media(), binding() and relay_refusal(): the own address, for the inventory (make_media(): the attachments read as the package of objects reads them, Codex round 1 of branch 10, A7), the binding and whether it is public.' ),
+			'AB_MCP_Staging::record' => array( 3, 'refusal(), source() (of make(), make_objects() and make_media()) and binding(): the pair, whose production site a package is for, and the confirmations a package is bound to.' ),
+			'home_url'               => array( 4, 'source() (make(), make_objects() and make_media(): the attachments read as the package of objects reads them, Codex round 1 of branch 10, A7): the own address and its domain, for the inventory; binding() and relay_refusal(): for the binding and whether it is public.' ),
 		),
 		// The import (Z8, branch 5; Codex, round 1 of branch 7, A2): the
 		// connection a package is bound to, as a proposal and a report.

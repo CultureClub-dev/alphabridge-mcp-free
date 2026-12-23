@@ -613,25 +613,24 @@ final class AB_MCP_Sync_Refs {
 		if ( array() === $all ) {
 			return $text;
 		}
+		// Of two that overlap the one AB_MCP_Sync_Canon::text() takes.
 		usort(
 			$all,
 			static function ( $a, $b ) {
-				return $b['at'] <=> $a['at'];
+				return array( $a['at'], $b['len'] ) <=> array( $b['at'], $a['len'] );
 			}
 		);
-		$pos = PHP_INT_MAX;
+		$out = '';
+		$pos = 0;
 		foreach ( $all as $cut ) {
-			if ( $cut['at'] + $cut['len'] > $pos ) {
+			if ( $cut['at'] < $pos ) {
 				continue;
 			}
-			$old = substr( $text, $cut['at'], $cut['len'] );
-			if ( $old !== $cut['with'] ) {
-				$text    = substr_replace( $text, $cut['with'], $cut['at'], $cut['len'] );
-				$changed = true;
-			}
-			$pos = $cut['at'];
+			$changed = $changed || substr( $text, $cut['at'], $cut['len'] ) !== $cut['with'];
+			$out    .= substr( $text, $pos, $cut['at'] - $pos ) . $cut['with'];
+			$pos     = $cut['at'] + $cut['len'];
 		}
-		return $text;
+		return $out . substr( $text, $pos );
 	}
 
 	/**
@@ -1243,7 +1242,9 @@ final class AB_MCP_Sync_Refs {
 	 * A text of the attributes of a block or of stored JSON: by
 	 * AB_MCP_Sync_Canon::text(), the value of a key css as CSS
 	 * (AB_MCP_Sync_Css), never a whole address; else a whole address by its
-	 * key or its beginning (is_address()).
+	 * key or its beginning (is_address()). In a serialized value the mail
+	 * addresses stay as they are, here and in leaf_rewrite(): nothing packs it
+	 * again, and with another length it would not unpack.
 	 *
 	 * @param string $value Text.
 	 * @param string $path  Its path.
@@ -1254,6 +1255,9 @@ final class AB_MCP_Sync_Refs {
 	 */
 	private static function leaf_canon( $value, $path, array $ctx, array &$acc, $at ) {
 		$css = self::is_css( $path );
+		if ( is_serialized( $value ) ) {
+			unset( $ctx['mail'] );
+		}
 		return AB_MCP_Sync_Canon::text( $value, $css ? array( 'css' => true ) + $ctx : $ctx, array(), $acc, $at . '.' . $path, ! $css && self::is_address( $path, $value ) );
 	}
 
@@ -1267,8 +1271,14 @@ final class AB_MCP_Sync_Refs {
 	 * @return string
 	 */
 	private static function leaf_rewrite( $value, $path, array &$plan, &$changed ) {
-		$css = self::is_css( (string) $path );
-		return self::rewrite_text( $value, $plan, array(), $changed, ! $css && self::is_address( (string) $path, $value ), $css );
+		$css  = self::is_css( (string) $path );
+		$mail = $plan['mail'] ?? null;
+		if ( is_serialized( $value ) ) {
+			$plan['mail'] = null;
+		}
+		$out          = self::rewrite_text( $value, $plan, array(), $changed, ! $css && self::is_address( (string) $path, $value ), $css );
+		$plan['mail'] = $mail;
+		return $out;
 	}
 
 	/**

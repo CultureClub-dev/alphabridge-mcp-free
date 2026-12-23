@@ -207,21 +207,24 @@ final class AB_MCP_Sync_Canon {
 	 * holds no such rule, not even an empty one, so its forms, their hashes
 	 * and the print of its index stay what they are.
 	 *
-	 * The domain of a site is its host without "www.", without port and
-	 * folder. None where the two are the same (a copy in a folder of the
-	 * same address) or one is unknown.
+	 * The domain of a site is its host as both sites compare it
+	 * (AB_MCP_Sync_Key::site_form(): lower case, an international one in its
+	 * xn-- form, the one WordPress keeps and a copy plugin puts in), without
+	 * "www.", port and folder. None where the two are the same (a copy in a
+	 * folder of the same address) or one is unknown.
 	 *
 	 * @param string $copy Address of the staging copy.
 	 * @param string $live Address of its live site.
 	 * @return array{pattern:string,with:string}|null What a context holds as mail.
 	 */
 	public static function mail_rule( $copy, $live ) {
+		require_once __DIR__ . '/class-sync-key.php';
 		$domains = array();
 		foreach ( array( $copy, $live ) as $address ) {
-			if ( ! preg_match( '#^https?://([^/?\#@:\s\[\]]+)(?::[0-9]+)?(?:/|\z)#i', trim( (string) $address ), $m ) ) {
+			if ( ! preg_match( '#^https?://(?:www\.)?([a-z0-9._-]+)(?::[0-9]+)?(?:/|\z)#', AB_MCP_Sync_Key::site_form( (string) $address ), $m ) ) {
 				return null;
 			}
-			$domains[] = (string) preg_replace( '/^www\./', '', strtolower( $m[1] ) );
+			$domains[] = $m[1];
 		}
 		if ( $domains[0] === $domains[1] ) {
 			return null;
