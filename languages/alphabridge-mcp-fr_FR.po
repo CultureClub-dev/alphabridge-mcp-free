@@ -13079,8 +13079,8 @@ msgstr[1] "Mis en ligne %1$s (%2$d modifications)"
 msgid "Live. Your visitors see it now."
 msgstr "En ligne. Vos visiteurs le voient maintenant."
 
-msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right."
-msgstr "Le contrôle automatique prévu ensuite n’a pas pu s’exécuter sur ce site. Veuillez ouvrir votre site une fois et vérifier que tout est correct."
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right. If something is wrong, click Undo to take back what went live."
+msgstr "Le contrôle automatique prévu ensuite n’a pas pu s’exécuter sur ce site. Veuillez ouvrir votre site une fois et vérifier que tout est correct. Si quelque chose ne va pas, cliquez sur Revenir en arrière pour reprendre ce qui est déjà en ligne."
 
 msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
 msgstr "Votre site de production a signalé une erreur critique pendant la mise en ligne des modifications. Ouvrez-le et vérifiez qu’il fonctionne. L’erreur n’a peut-être aucun rapport avec ces modifications."

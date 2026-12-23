@@ -1844,7 +1844,7 @@ final class PutLiveTest extends TestCase {
 	/* --------------------- «klick-pruefung-unklar»: live, but not checked */
 
 	/** The sentence at the end of a click whose check could not run. */
-	private const UNCHECKED = 'The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right.';
+	private const UNCHECKED = 'The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right. If something is wrong, click Undo to take back what went live.';
 
 	/** The cause of a click that stopped at a new fatal error in the log. */
 	private const FATAL = 'Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes.';

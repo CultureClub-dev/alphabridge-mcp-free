@@ -13079,8 +13079,8 @@ msgstr[1] "Publicado %1$s (%2$d cambios)"
 msgid "Live. Your visitors see it now."
 msgstr "Publicado. Tus visitantes ya lo ven."
 
-msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right."
-msgstr "La comprobación automática posterior no se ha podido ejecutar en este sitio. Abre tu sitio una vez, por favor, y mira si todo está bien."
+msgid "The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right. If something is wrong, click Undo to take back what went live."
+msgstr "La comprobación automática posterior no se ha podido ejecutar en este sitio. Abre tu sitio una vez, por favor, y mira si todo está bien. Si algo no está bien, haz clic en Deshacer para revertir lo que ya se publicó."
 
 msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
 msgstr "Tu sitio de producción ha informado de un error crítico mientras se publicaban los cambios. Ábrelo y comprueba que funciona. Puede que el error no tenga nada que ver con estos cambios."
