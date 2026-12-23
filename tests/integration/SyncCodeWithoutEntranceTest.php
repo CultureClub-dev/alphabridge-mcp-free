@@ -465,6 +465,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertIsArray( $steps );
 		$out = array();
 		foreach ( end( $steps )['result']['findings'] as $finding ) {
+			self::assertSame( 'wrong', $finding['class'] ?? null, 'None of these is only not checked: ' . $finding['message'] );
 			$out[ (int) $finding['seq'] ][] = $finding['message'];
 		}
 		return $out;

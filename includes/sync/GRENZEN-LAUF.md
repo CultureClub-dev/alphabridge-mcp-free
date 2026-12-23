@@ -1255,6 +1255,19 @@ Ablehnung entsteht, nennt sie den Weg.
 - Die PHP-Probe (`AB_MCP_Php_Probe::run()`) muss ganz bestehen (`passed`);
   `fatal`, `partial` und `unreachable` sind Befunde (B4). Für die Probe bleibt
   die restliche Zeit des Aufrufs, mindestens 1 s.
+- Jeder Befund der Prüfung trägt einen eigenen Schlüssel (`key`) und eine
+  Klasse (`class`), vergeben an der Stelle, die ihn findet, nie aus dem Satz
+  gelesen: `wrong`, wenn die Site nicht ist, wie der Lauf sie hinterlassen
+  soll, oder mit einem Fehler antwortet; `unchecked`, wenn alles geschrieben
+  ist und nur dieser Teil der Prüfung nichts sagen konnte. `wrong` sind
+  Schreibschritt, Plan, Abdruck, Entferntes, Code-Einheit, `fatal`, jede
+  Antwort ab 500 (auch eines Einzelziels der PHP-Probe), 404 und 410 der
+  veröffentlichten Seite und ein neuer Fatal Error im Fehlerlog. Ein 503 ist
+  nur `wrong`, wenn die Startseite einem Besucher vor dem ersten Schreiben
+  nicht schon 503 gab (`visitor_status` im Prüfschritt, höchstens 5 s). Der
+  Lauf schliesst in beiden Fällen `closed_findings`; ob ihn der Klick «Diesen
+  Stand live stellen» und die Zeile unter «Übernahme» als erledigt zählen,
+  entscheidet allein `AB_MCP_Transfer_Held::done()`.
 - Das Fehlerlog (`wp-content/debug.log`) wird nicht mehr ganz gelesen
   (GitHub-Codex 4, P2: `file()` lud die ganze Datei, ein Log von 300 MiB
   beendete Prüfung und Lauf mit einem Fatal Error): die Gesamtvorprüfung
@@ -1271,7 +1284,11 @@ Ablehnung entsteht, nennt sie den Weg.
   nicht als Dateiende, sondern als «nicht bis zum Ende gezählt» und ist ein
   Befund (Codex-Runde 22); eine Datei, die sich nicht öffnen oder
   positionieren lässt, ebenso (`null` → Befund «nicht lesbar»). Nie «keine
-  neue Zeile», wo nicht gezählt werden konnte. Ein Journal eines Laufs, der vor diesem Stand begann (Marke als
+  neue Zeile», wo nicht gezählt werden konnte. Vom Inhalt der neuen Zeilen
+  hält der Lauf nur fest, ob eine davon ein Fatal Error ist, erkannt am
+  Zeilenanfang, wie PHP ihn schreibt (`[Zeit] PHP Fatal error:` oder
+  `PHP Parse error:`); bei einem rotierten Log nicht, weil die Zeile alt sein
+  kann. Ein Journal eines Laufs, der vor diesem Stand begann (Marke als
   Zeilenzahl, `error_log_lines`), gibt den Befund «nicht markiert». Grenze:
   gelesen wird nur `wp-content/debug.log`; ein Log, das `WP_DEBUG_LOG` an
   einen anderen Ort schreibt, wird nicht verglichen (kein Befund), wie

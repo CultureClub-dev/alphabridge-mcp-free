@@ -1390,13 +1390,13 @@ final class SyncRunTest extends TestCase {
 			self::assertSame( 20000000, filesize( $path ) );
 			$before = memory_get_peak_usage( true );
 			$all    = AB_MCP_Sync_Engine::error_log_lines_since( $path, 0, 64 * 1048576 );
-			self::assertSame( array( 'lines' => 200000, 'capped' => false, 'rotated' => false, 'failed' => false, 'bytes' => 20000000 ), $all );
+			self::assertSame( array( 'lines' => 200000, 'fatal' => false, 'capped' => false, 'rotated' => false, 'failed' => false, 'bytes' => 20000000 ), $all );
 			self::assertLessThan( 8 * 1048576, memory_get_peak_usage( true ) - $before, 'Read in chunks of LOG_CHUNK, never loaded whole.' );
 			self::assertSame( 65536, AB_MCP_Sync_Engine::LOG_CHUNK );
 			self::assertSame( 16777216, AB_MCP_Sync_Engine::LOG_BYTES );
 			// From the mark: the lines the log gained.
 			$since = AB_MCP_Sync_Engine::error_log_lines_since( $path, 16000000, 64 * 1048576 );
-			self::assertSame( array( 'lines' => 40000, 'capped' => false, 'rotated' => false, 'failed' => false, 'bytes' => 20000000 ), $since );
+			self::assertSame( array( 'lines' => 40000, 'fatal' => false, 'capped' => false, 'rotated' => false, 'failed' => false, 'bytes' => 20000000 ), $since );
 			self::assertSame( 0, AB_MCP_Sync_Engine::error_log_lines_since( $path, 20000000, 64 * 1048576 )['lines'], 'Nothing new.' );
 			// The cap: one MiB of a span of four, counted up to there and said so.
 			$capped = AB_MCP_Sync_Engine::error_log_lines_since( $path, 16000000, 1048576 );
@@ -1406,7 +1406,7 @@ final class SyncRunTest extends TestCase {
 			// A mark past the size: the log was rotated or emptied; counted from
 			// its start and said so.
 			$rotated = AB_MCP_Sync_Engine::error_log_lines_since( $path, 30000000, 64 * 1048576 );
-			self::assertSame( array( 'lines' => 200000, 'capped' => false, 'rotated' => true, 'failed' => false, 'bytes' => 20000000 ), $rotated );
+			self::assertSame( array( 'lines' => 200000, 'fatal' => false, 'capped' => false, 'rotated' => true, 'failed' => false, 'bytes' => 20000000 ), $rotated );
 			self::assertNull( AB_MCP_Sync_Engine::error_log_lines_since( $path . '.none', 0, 100 ), 'No log: null.' );
 		} finally {
 			@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
@@ -1425,9 +1425,9 @@ final class SyncRunTest extends TestCase {
 			self::assertFalse( $failed['capped'] );
 			SyncRunFailingLogStream::$fail_at = 0;
 			$at_once                          = AB_MCP_Sync_Engine::error_log_lines_since( 'ab-log-fail://debug.log', 0, 64 * 1048576 );
-			self::assertSame( array( 'lines' => 0, 'capped' => false, 'rotated' => false, 'failed' => true, 'bytes' => 5000 ), $at_once, 'A read that fails at once: nothing counted, and said so.' );
+			self::assertSame( array( 'lines' => 0, 'fatal' => false, 'capped' => false, 'rotated' => false, 'failed' => true, 'bytes' => 5000 ), $at_once, 'A read that fails at once: nothing counted, and said so.' );
 			SyncRunFailingLogStream::$fail_at = 5000;
-			self::assertSame( array( 'lines' => 1000, 'capped' => false, 'rotated' => false, 'failed' => false, 'bytes' => 5000 ), AB_MCP_Sync_Engine::error_log_lines_since( 'ab-log-fail://debug.log', 0, 64 * 1048576 ), 'Read to its end.' );
+			self::assertSame( array( 'lines' => 1000, 'fatal' => false, 'capped' => false, 'rotated' => false, 'failed' => false, 'bytes' => 5000 ), AB_MCP_Sync_Engine::error_log_lines_since( 'ab-log-fail://debug.log', 0, 64 * 1048576 ), 'Read to its end.' );
 		} finally {
 			stream_wrapper_unregister( 'ab-log-fail' );
 		}
@@ -1756,6 +1756,97 @@ final class SyncRunTest extends TestCase {
 		$GLOBALS['wpdb'] = self::post_rows( 'News' );
 		$out             = $kind->export( array( array( 'kind' => 'post', 'ref' => '12', 'source' => $source ) ) );
 		self::assertArrayHasKey( 'content', \AB_MCP_Sync_Export::object_line( $out[0] ) );
+	}
+
+	/**
+	 * «klick-pruefung-unklar», 1 and 2. Prüft what the check of a run says
+	 * of a write step (written()): a step not done, a plan that does not
+	 * read, a step of the code none can judge, an object that is not its
+	 * target and one that was to go each have their key, and all are wrong.
+	 * Sonst: what is not as the run was to leave it counts as only not checked.
+	 */
+	public function testEveryFindingOfAWriteStepIsWrong(): void {
+		$of   = new \ReflectionMethod( AB_MCP_Sync_Engine::class, 'written' );
+		$step = static fn( string $op, string $state = 'done' ): array => array( 'seq' => 2, 'state' => $state, 'parts' => array( 'object' => array( 'kind' => 'none', 'op' => $op, 'target' => 'x' ) ), 'result' => array( 'live_ref' => '7' ) );
+		foreach ( array(
+			'step' => array( array( 'plan' => array() ), $step( 'update', 'failed' ) ),
+			'plan' => array( array( 'plan' => null ), $step( 'update' ) ),
+			'code' => array( array( 'plan' => array( 'code' => array() ) ), $step( 'update' ) ),
+			'hash' => array( array( 'plan' => array() ), $step( 'update' ) ),
+			'out'  => array( array( 'plan' => array() ), $step( 'remove' ) ),
+		) as $key => list( $run, $one ) ) {
+			$found = $of->invoke( null, $run, $one, array(), array( 'source' => array() ), null )[1];
+			self::assertSame( array( 2, $key, 'wrong' ), array( $found['seq'] ?? null, $found['key'] ?? null, $found['class'] ?? null ), $key );
+		}
+	}
+
+	/** What a log gains, and whether one of its lines is a fatal error as PHP writes it. */
+	public static function log_lines(): array {
+		$at = '[23-Dec-2026 06:10:50 UTC] ';
+		return array(
+			'uncaught, with its trace'      => array( $at . "PHP Fatal error:  Uncaught Error: x in /a.php:3\nStack trace:\n#0 {main}\n  thrown in /a.php on line 3\n", true ),
+			'after others, zone by name'    => array( $at . "PHP Notice:  x\n[23-Dec-2026 07:10:50 Europe/Zurich] PHP Fatal error:  Allowed memory size\n", true ),
+			'a file that does not parse'    => array( $at . "PHP Parse error:  syntax error\n", true ),
+			'ordinary lines'                => array( $at . "PHP Warning:  x\n" . $at . "PHP Deprecated:  y\n", false ),
+			'the words within a line'       => array( $at . "The plugin says: PHP Fatal error: none\n" . $at . "PHP Notice:  PHP Fatal error: quoted\n", false ),
+			'without the time PHP writes'   => array( "PHP Fatal error:  x\n", false ),
+			'a line not written to its end' => array( $at . 'PHP Fatal error:  x', false ),
+		);
+	}
+
+	/**
+	 * «klick-pruefung-unklar», 3. Prüft error_log_lines_since(): a new line
+	 * is a fatal error by how PHP begins it, wherever a chunk ends in it, and
+	 * not one from before the mark; nothing of the line comes back.
+	 * Sonst: a crash passes as an ordinary line, or a word in one stops the click.
+	 */
+	#[DataProvider( 'log_lines' )]
+	public function testANewLineOfTheLogIsAFatalErrorByHowPhpBeginsIt( string $lines, bool $fatal ): void {
+		$path = (string) tempnam( sys_get_temp_dir(), 'ab-log-' );
+		$old  = "[23-Dec-2026 05:00:00 UTC] PHP Fatal error:  before\n";
+		try {
+			foreach ( array( 0, 20, 45, AB_MCP_Sync_Engine::LOG_CHUNK * 2 ) as $back ) {
+				// One long line before, so that a chunk ends $back bytes into what is new (0: right before it).
+				$fill = str_repeat( 'x', AB_MCP_Sync_Engine::LOG_CHUNK * ( $back > 100 ? 3 : 1 ) - $back % AB_MCP_Sync_Engine::LOG_CHUNK - 1 ) . "\n";
+				file_put_contents( $path, $old . $fill . $lines );
+				$seen = AB_MCP_Sync_Engine::error_log_lines_since( $path, strlen( $old ), AB_MCP_Sync_Engine::LOG_BYTES );
+				self::assertSame( array( $fatal, 1 + substr_count( $lines, "\n" ) ), array( $seen['fatal'], $seen['lines'] ), (string) $back );
+			}
+			self::assertTrue( AB_MCP_Sync_Engine::error_log_lines_since( $path, 0, AB_MCP_Sync_Engine::LOG_BYTES )['fatal'], 'From before the mark it would count.' );
+		} finally {
+			unlink( $path );
+		}
+	}
+
+	/**
+	 * «klick-pruefung-unklar», 1 and 4. Prüft the class of an answer the
+	 * check did not expect (answer_class()) and of a probe that did not pass
+	 * whole (probe_class()): wrong from 500 on, but for a 503 the site gave a
+	 * visitor before; 404 and 410 for the page alone; what is no status; a
+	 * fatal probe, a result it does not know, and any with a target that
+	 * answered with an error; else unchecked.
+	 * Sonst: a damage passes as only not checked, or the click stops at a refusal.
+	 */
+	public function testTheClassOfAnAnswerAndOfTheProbe(): void {
+		$of = static fn( ?int $status, ?int $before = 200, bool $page = true ): string => AB_MCP_Sync_Engine::answer_class( $status, $before, $page );
+		foreach ( array( null, 200, 204, 301, 302, 400, 401, 403, 429, 451, 499 ) as $status ) {
+			self::assertSame( 'unchecked', $of( $status ), (string) $status );
+		}
+		foreach ( array( 0, 100, 404, 410, 500, 502, 503, 504, 520, 999 ) as $status ) {
+			self::assertSame( 'wrong', $of( $status ), (string) $status );
+		}
+		self::assertSame( array( 'unchecked', 'wrong', 'wrong', 'wrong' ), array( $of( 503, 503 ), $of( 503, null ), $of( 503, 500 ), $of( 500, 503 ) ) );
+		self::assertSame( array( 'unchecked', 'unchecked', 'wrong' ), array( $of( 404, 200, false ), $of( 410, 200, false ), $of( 500, 200, false ) ) );
+
+		$rows = static fn( ?int ...$codes ): array => array_map( static fn( ?int $code ): array => null === $code ? array( 'result' => 'unreachable' ) : array( 'result' => 'stopped', 'http_status' => $code ), $codes );
+		foreach ( array( 'partial', 'unreachable', 'unavailable' ) as $result ) {
+			self::assertSame( 'unchecked', AB_MCP_Sync_Engine::probe_class( $result, $rows( null, 200, 302, 403, 404 ), 200 ), $result );
+			self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( $result, $rows( 200, 500 ), 200 ), $result );
+		}
+		self::assertSame( 'unchecked', AB_MCP_Sync_Engine::probe_class( 'unreachable', $rows( 503, 503 ), 503 ) );
+		self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'fatal', $rows( 200 ), 200 ) );
+		self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'fatal', $rows( 503 ), 503 ) );
+		self::assertSame( 'wrong', AB_MCP_Sync_Engine::probe_class( 'new', $rows( 200 ), 200 ) );
 	}
 
 	public function testTheSampleOfAPublishedObjectNeedsTheTitleBesides200(): void {

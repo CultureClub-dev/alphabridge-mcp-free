@@ -380,7 +380,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'do_action'                       => array( 1, 'the end of the file: the action ab_mcp_sync_writers, at which another plugin registers its writers after this plugin\'s own; the call reads no stored value, its callbacks are that plugin\'s code.' ),
 			'esc_html'                        => array( 2, 'sample_finding(): the title of the written object as the page shows it, the expected string of decision 33 (B4); the title comes from the journal, no stored value.' ),
 			'get_permalink'                   => array( 1, 'run_verify(): the address of a published object for the sample of decision 33; no value compared.' ),
-			'home_url'                        => array( 1, 'context(): the own address, as the export reads its own.' ),
+			'home_url'                        => array( 2, 'context(): the own address, as the export reads its own; run_check(): the front page as a visitor gets it before the first write, only its status.' ),
 			'is_post_type_viewable'           => array( 1, 'viewable(): whether the type of a written object has a page of its own for the sample of decision 33 (a template, a navigation and the other types of branch 9b have none); the types registered in this request.' ),
 			'wp_remote_get'                   => array( 1, 'probe(): the sample of a published object answering 200 with its title (decision 33).' ),
 			'wptexturize'                     => array( 1, 'sample_finding(): the title as a theme shows it texturized (B4); a calculation on the journal\'s title.' ),
