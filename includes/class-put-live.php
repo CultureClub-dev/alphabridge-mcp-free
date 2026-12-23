@@ -38,7 +38,8 @@
  * that wait for their own button: unclear pairs and rows changed on both
  * sites outside set, which sentence 17 counts as well; B7 after Codex at
  * the end of P), left and named (what waits at the end: the number of
- * sentence 17, the titles of sentence 21), ended; undo (its
+ * sentence 17, the titles of sentence 21), behind (each widget area and menu
+ * its theme switch left behind: kind, name), ended; undo (its
  * Undo as AB_MCP_Transfer_All::put_back() keeps it, null before) and
  * undone (the time the Undo took every run back, 0 before; phase undone
  * from its first step on); stay and more (what the question says of the
@@ -53,7 +54,10 @@
  * fresh: the click goes on after it stopped or rested), begins (the time
  * a step of the entrance began that may begin a run, 0 for none), runs
  * (each run of the entrance by its part, kept before it writes: N2),
- * took and seen (what those runs wrote, by key, and the runs read).
+ * took and seen (what those runs wrote, by key, and the runs read), places
+ * and moved (with a theme switch in the list: what it can move on this
+ * site, at the question and right before the step that switches; in the
+ * Undo also before the step that switches back; AB_MCP_Put_Live_Theme).
  *
  * With an entrance that lists something (F2 of «Pro-Klick»), a round has
  * three parts: (1) the part code of the entrance; (2) the chain of the
@@ -74,6 +78,8 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/class-put-live-theme.php';
 
 /**
  * Class AB_MCP_Put_Live
@@ -96,7 +102,7 @@ final class AB_MCP_Put_Live {
 	 * The parts of what the question binds of a thing it counts (bound())
 	 * that are of this site; every other part is of the copy (since()).
 	 */
-	const LIVE = array( 'ref', 'live' );
+	const LIVE = array( 'ref', 'live', 'places' );
 
 	/**
 	 * The static methods an entrance has (admit(); N2 of «Pro-Klick»):
@@ -424,7 +430,9 @@ final class AB_MCP_Put_Live {
 	 * took every run back and a plan after its last way back has no run
 	 * left (anew, «bau-undo-ende») and found none that does not read (unread)
 	 * and none whose way back left something to take back (again): the next
-	 * click plans these again. The line of the card says where it stands; a
+	 * click plans these again. Where it switched the theme back, the next step
+	 * puts the widgets and menus back first (AB_MCP_Put_Live_Theme::
+	 * returned()), and it ends only after that. The line of the card says where it stands; a
 	 * step for another click or state says so (stale()), and one this site
 	 * did not keep (unkept()) takes nothing back.
 	 *
@@ -472,10 +480,23 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ), $busy );
+		$due  = is_array( $e['pro'] ) && AB_MCP_Put_Live_Theme::returning( $e );
+		if ( is_array( $e['pro'] ) ) {
+			$e              = AB_MCP_Put_Live_Theme::leaving( AB_MCP_Put_Live_Theme::returned( $e ) );
+			$entries[ $at ] = $e;
+			if ( ! self::save( $entries ) ) {
+				return self::unkept();
+			}
+		}
+		// Where only the widgets and menus were due, no run is planned again.
+		$left                    = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		$step                    = $due && is_array( $e['undo'] ) && ! $left['open'] && ! $left['held'] && 0 === $left['pending'] ? array( $e['undo'], null ) : AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ), $busy );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
-		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
+		if ( is_array( $e['pro'] ) ) {
+			$entries[ $at ] = AB_MCP_Put_Live_Theme::back( $entries[ $at ] );
+		}
+		$said                    = self::undo_said( $entries[ $at ] );
 		// Its end only where its plan was made after the end of its last way
 		// back and has no run left (anew; the steering 20.12.2026), also none
 		// that did not read: unread of the plan, never the one of undo_said(),
@@ -1117,6 +1138,16 @@ final class AB_MCP_Put_Live {
 					break;
 				}
 				$begin             = empty( $e['fetch'] );
+				if ( $begin ) {
+					// No run is open here, and the report to come reads the pairs.
+					$e = AB_MCP_Put_Live_Theme::settle(
+						$e,
+						static function ( array $e ) use ( $entries, $at ): bool {
+							$entries[ $at ] = $e;
+							return self::save( $entries );
+						}
+					);
+				}
 				$e['fetch']        = true;
 				$e['pro']['fetch'] = false;
 				$said              = self::fetch( $e, $begin, $fetcher );
@@ -1246,6 +1277,12 @@ final class AB_MCP_Put_Live {
 			$in                              = self::entrance();
 			$entries[ $at ]['pro']['begins'] = time();
 			$entries[ $at ]['pro']['report'] = is_array( $in ) ? (string) ( $in['report']['report_id'] ?? '' ) : '';
+			if ( isset( $entries[ $at ]['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) && ! isset( $entries[ $at ]['pro']['took'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
+				// This step may switch the theme: what it can move, as it is now.
+				// Null once the theme runs: a request that ended in the switch
+				// keeps what the step before it found.
+				$entries[ $at ]['pro']['moved'] = AB_MCP_Put_Live_Theme::before( $entries[ $at ]['pro']['list'], self::theme_of( $in ) ) ?? $entries[ $at ]['pro']['moved'] ?? null;
+			}
 			if ( ! self::save( $entries ) ) {
 				// Not kept: no step of the entrance (A2 after Codex).
 				$entries[ $at ]['pro']['begins'] = 0;
@@ -1539,13 +1576,25 @@ final class AB_MCP_Put_Live {
 			// N3 and N5 of «Pro-Klick», F4).
 			$source = null;
 			$now    = $in ?? self::entrance( $e );
+			$rest   = array();
+			$stays  = array();
 			foreach ( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], $e['took'], $pro ) as $key => $one ) {
 				$bound = is_array( $one['bound'] ?? null ) ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
-				if ( is_array( $bound ) && 'live' === self::since( $one['bound'], $bound ) ) {
+				$here  = is_array( $bound ) && 'live' === self::since( $one['bound'], AB_MCP_Put_Live_Theme::given_up( $one['bound'], $bound, $e['pro']['list'], $pro ) );
+				if ( AB_MCP_Put_Live_Theme::stays( $e['pro'], $key, $here ) ) {
+					$stays[ $key ] = array( (string) $one['kind'], self::admin_name( (string) $key, $one, $now ) );
+				} elseif ( $here ) {
 					$e['named'][] = self::pro_name( (string) $key, $one );
-					continue;
+				} else {
+					$rest[] = (string) $key;
 				}
-				++$e['left'];
+			}
+			$e['behind'] = array_values( $stays );
+			// What names a menu that is not here and stays waits for it alone,
+			// whose sentence says why: its items, an area with its navigation.
+			$menus = array_keys( array_filter( $stays, static fn( $key ): bool => 0 === ( $e['pro']['list'][ $key ]['live']['ref'] ?? 0 ), ARRAY_FILTER_USE_KEY ) );
+			foreach ( $rest as $key ) {
+				$e['left'] += array() === array_intersect( self::context( $now, false )['menus'][ $key ] ?? array(), $menus ) ? 1 : 0;
 			}
 			// A unit of the list a run of its entrance wrote whose activation on
 			// the live site is not the one the question bound of the copy waits
@@ -1655,6 +1704,26 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * How wp-admin names a widget area or menu of the list: the area as the
+	 * theme registers it, the menu as this site has it or, where it is not
+	 * here, as the copy named it.
+	 *
+	 * @param string     $key The key of the list.
+	 * @param array      $one The entry of the list.
+	 * @param array|null $in  The entrance of the person.
+	 * @return string
+	 */
+	private static function admin_name( $key, array $one, $in ) {
+		if ( 'menu' === $one['kind'] ) {
+			$menu = wp_get_nav_menu_object( (int) ( $one['live']['ref'] ?? 0 ) );
+			$name = $menu ? (string) $menu->name : self::menu_line( $in, (string) $one['staging']['ref'] )['name'];
+		} else {
+			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ $one['staging']['ref'] ]['name'] ?? '' );
+		}
+		return '' === $name ? self::pro_name( $key, $one ) : $name;
+	}
+
+	/**
 	 * A click that stops (sentence 16): the cause, '' for none.
 	 *
 	 * @param array  $e     The entry.
@@ -1665,7 +1734,8 @@ final class AB_MCP_Put_Live {
 		$e['stop']  = true;
 		$e['held']  = (string) $cause;
 		$e['fetch'] = false;
-		return $e;
+		// The bases its theme switch gave go back; going on gives them anew.
+		return is_array( $e['pro'] ) ? AB_MCP_Put_Live_Theme::back( $e ) : $e;
 	}
 
 	/* ------------------------------------------------- what the click did */
@@ -2109,6 +2179,10 @@ final class AB_MCP_Put_Live {
 		$out['stay']  = null === $listed ? (int) ( $put['stay'] ?? 0 ) : $listed['stay'];
 		$out['more']  = null === $listed ? (int) ( $put['more'] ?? 0 ) : 0;
 		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true ) ) + self::pro_blank();
+		if ( isset( $out['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
+			// What the switch will move, as the question finds it.
+			$out['pro']['places'] = AB_MCP_Put_Live_Theme::places( self::theme_of( $in ) );
+		}
 		$printed      = array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest() );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
@@ -2134,7 +2208,21 @@ final class AB_MCP_Put_Live {
 			'runs'   => array(),
 			'took'   => array(),
 			'seen'   => array(),
+			'places' => null,
+			'moved'  => null,
 		);
+	}
+
+	/**
+	 * The theme that runs on the copy, by the report of an entrance; '' for
+	 * none that reads.
+	 *
+	 * @param array|null $in The entrance of the person.
+	 * @return string
+	 */
+	private static function theme_of( $in ) {
+		$context = self::context( $in, true );
+		return (string) ( $context['env']['s']['theme_choice']['theme_choice']['stylesheet'] ?? '' );
 	}
 
 	/**
@@ -2198,14 +2286,16 @@ final class AB_MCP_Put_Live {
 	 * What the report of an entrance holds to bind a thing by (parts(),
 	 * pro_bound()), read once a request for each report: versions, the hash
 	 * of each line of the staging site by key, as the report compared it;
-	 * with $env also env, the lines of the environment of both sites the
+	 * widgets, the ids of the widgets of each widget area there; menus, the
+	 * terms each widget area and menu item there names, by the key a menu
+	 * would have; with $env also env, the lines of the environment of both sites the
 	 * report compared (s, the staging site; l, this site), by kind and ref
 	 * (null where they do not read). Null where the report or its lines do
 	 * not read. Reads only.
 	 *
 	 * @param array|null $in  The entrance of the person.
 	 * @param bool       $env Whether the lines of the environment are read too.
-	 * @return array{versions:array<string,string>,env:array|null}|null
+	 * @return array{versions:array<string,string>,widgets:array<string,string[]>,menus:array<string,string[]>,env:array|null}|null
 	 */
 	private static function context( $in, $env ) {
 		$active = AB_MCP_Sync_Anchor::active();
@@ -2220,16 +2310,31 @@ final class AB_MCP_Put_Live {
 				return null;
 			}
 			$versions = array();
+			$widgets  = array();
+			$menus    = array();
 			foreach ( (array) $lines['lines'] as $line ) {
 				if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) ) {
-					$versions[ self::key( (string) $line['kind'], AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ) ] = (string) $line['hash'];
+					$ref              = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
+					$key              = self::key( (string) $line['kind'], $ref );
+					$versions[ $key ] = (string) $line['hash'];
+					if ( 'widget_area' === $line['kind'] && is_array( $line['instances'] ?? null ) ) {
+						$widgets[ $ref ] = array_map( 'strval', array_values( $line['instances'] ) );
+					}
+					foreach ( in_array( $line['kind'], array( 'widget_area', 'menu_item' ), true ) ? (array) ( $line['refs'] ?? array() ) : array() as $to ) {
+						if ( 'term' === ( $to['space'] ?? null ) ) {
+							$menus[ $key ][] = self::key( 'menu', (string) $to['id'] );
+						}
+					}
 				}
 			}
 			// One report at a time: the context of an older one goes.
 			self::$context = array(
 				$id => array(
 					'versions' => $versions,
+					'widgets'  => $widgets,
+					'menus'    => $menus,
 					'env'      => false,
+					'takes'    => null,
 					'found'    => $found,
 				),
 			);
@@ -2260,7 +2365,43 @@ final class AB_MCP_Put_Live {
 		}
 		return array(
 			'versions' => self::$context[ $id ]['versions'],
+			'widgets'  => self::$context[ $id ]['widgets'],
+			'menus'    => self::$context[ $id ]['menus'],
 			'env'      => false === self::$context[ $id ]['env'] ? null : self::$context[ $id ]['env'],
+		);
+	}
+
+	/**
+	 * The name of a menu of the copy and the positions it takes (at), by the
+	 * contents fetched for the report of an entrance, read once a request; ''
+	 * and array( '' ) where they hold no menu of this ref. Reads only.
+	 *
+	 * @param array|null $in  The entrance of the person.
+	 * @param string     $ref The menu on staging.
+	 * @return array{name:string,at:string[]}
+	 */
+	private static function menu_line( $in, $ref ) {
+		$context = self::context( $in, false );
+		$id      = null === $context ? '' : (string) key( self::$context );
+		if ( '' !== $id && null === self::$context[ $id ]['takes'] ) {
+			$takes = array();
+			$ids   = AB_MCP_Sync_Import::own_for( (string) ( self::$context[ $id ]['found']['index']['report_hash'] ?? '' ) );
+			foreach ( is_array( $ids ) ? $ids : array() as $package ) {
+				$taken = 'objects' === AB_MCP_Sync_Import::purpose_of( $package ) ? AB_MCP_Sync_Import::taken( $package, 'objects' ) : null;
+				foreach ( is_array( $taken ) ? (array) $taken['lines'] : array() as $line ) {
+					if ( is_array( $line ) && 'menu' === ( $line['kind'] ?? null ) && is_array( $line['form']['locations']['~set'] ?? null ) ) {
+						$takes[ AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = array(
+							'name' => AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['name'] ?? '' ),
+							'at'   => array_values( array_filter( $line['form']['locations']['~set'], 'is_string' ) ),
+						);
+					}
+				}
+			}
+			self::$context[ $id ]['takes'] = $takes;
+		}
+		return self::$context[ $id ]['takes'][ (string) $ref ] ?? array(
+			'name' => '',
+			'at'   => array( '' ),
 		);
 	}
 
@@ -2275,8 +2416,11 @@ final class AB_MCP_Put_Live {
 	 * part_hash() gives of the line of the copy (staging; also where the unit
 	 * is not on this site, B3 of the probe K1: the part activation of a
 	 * plugin the copy runs) and of this site (ref, its name, and live; '' and
-	 * none where it is not here), '' for a part that does not read. Null
-	 * where the report does not read. Reads only.
+	 * none where it is not here), '' for a part that does not read. Of a menu
+	 * also places, the menu each position it takes has on this site (0 for
+	 * none), since it takes them from that one; of a widget area also
+	 * widgets, the ids of its widgets on the copy. Null where the report does
+	 * not read. Reads only.
 	 *
 	 * @param string     $key    The key of the list.
 	 * @param array      $one    The entry of the list (or of a newer report).
@@ -2325,7 +2469,7 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		ksort( $with );
-		return self::bound(
+		$bound = self::bound(
 			array(
 				'kind'    => $kind,
 				'subtype' => (string) ( $one['subtype'] ?? '' ),
@@ -2335,6 +2479,11 @@ final class AB_MCP_Put_Live {
 			),
 			$source
 		);
+		if ( 'widget_area' === $kind ) {
+			return $bound + array( 'widgets' => $context['widgets'][ $ref ] ?? array() );
+		}
+		// A menu takes its positions from whatever menu has them here.
+		return 'menu' === $kind ? $bound + array( 'places' => AB_MCP_Put_Live_Theme::held( self::menu_line( $in, $ref )['at'] ) ) : $bound;
 	}
 
 	/**
@@ -2356,8 +2505,10 @@ final class AB_MCP_Put_Live {
 	 * confirmed, on the live site with the files of the copy, now as well;
 	 * its activation as the question confirmed it is bound.staging.activation
 	 * (the one on the live site is what the step changes; A after Codex on
-	 * 107682e2). False outside a step of the entrance, and where it does
-	 * not read.
+	 * 107682e2). With a theme switch in the list, a widget area or menu only
+	 * once the click found that nothing but the switch changed it
+	 * (AB_MCP_Put_Live_Theme::settle()). False outside a step of the
+	 * entrance, and where it does not read.
 	 *
 	 * @param array $entry The entry of the report (kind, subtype, staging ref, live ref, single.with; a unit: kind environment, subtype, ref).
 	 * @return bool
@@ -2373,6 +2524,10 @@ final class AB_MCP_Put_Live {
 		if ( ! is_array( $now ) ) {
 			return false;
 		}
+		if ( ! AB_MCP_Put_Live_Theme::goes( self::$asked, $key ) ) {
+			return false;
+		}
+		$now  = AB_MCP_Put_Live_Theme::given_up( $was, $now, self::$asked, self::$made );
 		$unit = self::pro_unit( $key, $entry );
 		if ( '' !== $unit && '' === (string) ( $was['ref'] ?? '' ) && isset( self::$made[ $key ] ) ) {
 			if ( '' === (string) $now['ref'] || $now['staging'] !== ( $was['staging'] ?? null ) || ( $now['live']['files'] ?? null ) !== ( $was['staging']['files'] ?? null ) ) {
@@ -2436,7 +2591,8 @@ final class AB_MCP_Put_Live {
 	 * @return array
 	 */
 	private static function bound( array $one, &$source ) {
-		$ref = AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer( (string) ( $one['kind'] ?? '' ), (string) ( $one['subtype'] ?? '' ) ), $one['live'] ?? 0 );
+		// None here is none, also of a kind whose objects have names («0» would be one).
+		$ref = 0 === ( $one['live'] ?? 0 ) ? 0 : AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer( (string) ( $one['kind'] ?? '' ), (string) ( $one['subtype'] ?? '' ) ), $one['live'] );
 		$ref = AB_MCP_Sync_Engine::is_ref( $ref ) ? $ref : 0;
 		return array(
 			'staging' => (string) ( $one['staging'] ?? '' ),
@@ -2637,6 +2793,7 @@ final class AB_MCP_Put_Live {
 			'done'      => 0,
 			'left'      => 0,
 			'named'     => array(),
+			'behind'    => array(),
 			'ended'     => 0,
 			'undo'      => null,
 			'undone'    => 0,
@@ -2733,7 +2890,7 @@ final class AB_MCP_Put_Live {
 	private static function runs( array $e ) {
 		if ( 'undone' === $e['phase'] ) {
 			// Its Undo goes on.
-			return AB_MCP_Transfer_All::undo_said( $e['undo'] )['open'];
+			return self::undo_said( $e )['open'];
 		}
 		return in_array( $e['phase'], array( 'check', 'confirm', 'take' ), true ) && empty( $e['stop'] ) && ! self::rests( $e );
 	}
@@ -2853,6 +3010,7 @@ final class AB_MCP_Put_Live {
 			'done'   => $done,
 			'left'   => (int) $e['left'],
 			'named'  => array_values( (array) $e['named'] ),
+			'behind' => array_values( (array) ( $e['behind'] ?? array() ) ),
 			// The time of its line: one undone before its end has none, so when it began.
 			'ended'  => (int) $e['ended'] > 0 ? (int) $e['ended'] : (int) $e['begun'],
 			'moved'  => (int) $e['moved'],
@@ -2880,11 +3038,28 @@ final class AB_MCP_Put_Live {
 		if ( ! $undone && ! in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 			return null;
 		}
-		$said = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		$said = self::undo_said( $e );
 		return array(
 			'can'    => $undone ? ! $said['open'] && 0 === (int) $e['undone'] : ! self::runs( $e ) && self::undoable( $e ),
 			'undone' => (int) $e['undone'],
 		) + $said;
+	}
+
+	/**
+	 * AB_MCP_Transfer_All::undo_said() of the Undo of a click: open also while
+	 * the widgets and menus of its theme switch are due, and with those that
+	 * stay among the changed, and those the database did not take among the
+	 * findings (AB_MCP_Put_Live_Theme::returned()).
+	 *
+	 * @param array $e The entry.
+	 * @return array
+	 */
+	private static function undo_said( array $e ) {
+		$said             = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		$said['open']     = $said['open'] || ( ! $said['held'] && ! self::rests( $e ) && AB_MCP_Put_Live_Theme::returning( $e ) );
+		$said['changed']  += (int) ( $e['pro']['moved']['left'] ?? 0 );
+		$said['findings'] += (int) ( $e['pro']['moved']['failed'] ?? 0 );
+		return $said;
 	}
 
 	/**

@@ -313,6 +313,7 @@ final class PutLivePageTest extends TestCase {
 				'ended' => 1766150000,
 				'left'  => 2,
 				'named' => array( 'About us', 'Contact' ),
+				'behind' => array( array( 'widget_area', 'Footer <1>' ), array( 'widget_area', 'Blog' ), array( 'menu', 'Main' ) ),
 			)
 		);
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) ) );
@@ -321,6 +322,16 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( '2 changes did not go live. Why, and what to do, is under More settings → Takeover.', $text );
 		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "did not go live")]' )->item( 0 )->getAttribute( 'href' ) );
 		self::assertStringContainsString( 'Not replaced: About us and Contact. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
+		// Each widget area and menu that stayed at a theme switch by itself.
+		$stays = array_map( static fn( $p ): string => (string) $p->textContent, iterator_to_array( self::xpath( $html )->query( '//p[contains(., "did not go live with the click")]' ) ) );
+		self::assertSame(
+			array(
+				'The widgets in “Footer <1>” did not go live with the click, because it was not clear which widgets belong there. The other changes are not affected. Please set up this widget area directly on the live site, under Appearance → Widgets.',
+				'The widgets in “Blog” did not go live with the click, because it was not clear which widgets belong there. The other changes are not affected. Please set up this widget area directly on the live site, under Appearance → Widgets.',
+				'The menu “Main” did not go live with the click, because it or its position was changed on the live site in the meantime. Please set up this menu directly on the live site, under Appearance → Menus.',
+			),
+			$stays
+		);
 		$seen[] = $html;
 
 		foreach ( $seen as $html ) {

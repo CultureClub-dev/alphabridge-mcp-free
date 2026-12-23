@@ -13131,6 +13131,14 @@ msgid_plural "Not replaced: %s. They were changed on the live site after you con
 msgstr[0] "Nicht ersetzt: %s. Das wurde nach Ihrer Bestätigung auf der Live-Website geändert. Um auch das zu ersetzen, klicken Sie nochmals «Diesen Stand live stellen»."
 msgstr[1] "Nicht ersetzt: %s. Diese wurden nach Ihrer Bestätigung auf der Live-Website geändert. Um auch diese zu ersetzen, klicken Sie nochmals «Diesen Stand live stellen»."
 
+#, php-format
+msgid "The widgets in “%s” did not go live with the click, because it was not clear which widgets belong there. The other changes are not affected. Please set up this widget area directly on the live site, under Appearance → Widgets."
+msgstr "Die Widgets im Bereich «%s» gingen mit dem Klick nicht live, weil nicht eindeutig war, welche Widgets dort hineingehören. Die anderen Änderungen sind davon nicht betroffen. Richten Sie diesen Bereich bitte direkt auf der Live-Website ein, unter «Design» → «Widgets»."
+
+#, php-format
+msgid "The menu “%s” did not go live with the click, because it or its position was changed on the live site in the meantime. Please set up this menu directly on the live site, under Appearance → Menus."
+msgstr "Das Menü «%s» ging mit dem Klick nicht live, weil es oder seine Position auf der Live-Website inzwischen geändert wurde. Richten Sie dieses Menü bitte direkt auf der Live-Website ein, unter «Design» → «Menüs»."
+
 msgctxt "button that takes a put-live back"
 msgid "Undo"
 msgstr "Rückgängig"
