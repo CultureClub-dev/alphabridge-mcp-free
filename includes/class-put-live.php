@@ -186,6 +186,13 @@ final class AB_MCP_Put_Live {
 	 */
 	const QUIET = 'quiet';
 
+	/**
+	 * The field of an entry of the list of an entrance that says in which line
+	 * the question names it: new, not on the live site yet; both, changed there
+	 * as well, and replaced. Without it the question counts it only.
+	 */
+	const LINE = 'line';
+
 	/** The groups of listed() the question names («Also going live: …»). */
 	const GROUPS = array( 'design', 'plugins', 'settings' );
 
@@ -2268,14 +2275,56 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * What a click of Free can bring of the report: its pieces (goal) and the
-	 * conflicts of active pairs (set), by key.
+	 * What a click of Free can bring of the report: its pieces (goal), the
+	 * conflicts of active pairs (set) and what goes with them (brought), by key.
 	 *
 	 * @param array $put put of AB_MCP_Transfer::unpaired().
 	 * @return array
 	 */
 	private static function counts( array $put ) {
-		return (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['set'] ?? array() ), null, 'key' );
+		return (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['set'] ?? array() ), null, 'key' ) + (array) ( $put['brought'] ?? array() );
+	}
+
+	/**
+	 * The two lines of the question, by what the click makes or replaces on
+	 * the live site: new, each piece that goes and is not there yet, and each
+	 * new thing that goes with one, once; both, each conflict it replaces
+	 * there. What an entrance lists counts where its entry says its line
+	 * (LINE). Pages and posts first, then what goes with them.
+	 *
+	 * @param array $put  put of AB_MCP_Transfer::unpaired().
+	 * @param array $list The list of an entrance, by key.
+	 * @return array{new:array<string,array>,both:array<string,array>} By key: what it is, for AB_MCP_Transfer_View::change_word().
+	 */
+	private static function lines( array $put, array $list ) {
+		$names = (array) ( $put['names'] ?? array() );
+		$out   = array(
+			'new'  => array(),
+			'both' => array(),
+		);
+		$goes  = array_filter( (array) $put['goal'], static fn( array $one ): bool => $one['goes'] );
+		foreach ( array_diff_key( $goes, (array) ( $put['stays'] ?? array() ) ) as $key => $one ) {
+			$out['new'] += 0 === (int) $one['live'] ? array( $key => $names[ $key ] ) : array();
+		}
+		foreach ( array_keys( (array) ( $put['brought'] ?? array() ) ) as $key ) {
+			$out['new'] += '0' === $names[ $key ]['live'] ? array( $key => $names[ $key ] ) : array();
+		}
+		foreach ( (array) $put['set'] as $one ) {
+			$out['both'] += array( $one['key'] => $names[ $one['key'] ] );
+		}
+		foreach ( $list as $key => $one ) {
+			$line = $one[ self::LINE ] ?? null;
+			if ( is_string( $line ) && isset( $out[ $line ] ) ) {
+				$out[ $line ][ $key ] = ( is_string( $one['name'] ?? null ) && '' !== $one['name'] ? array( 'name' => $one['name'] ) : array() ) + ( $names[ $key ] ?? array(
+					'kind'    => 'environment' === ( $one['kind'] ?? null ) ? (string) ( $one['subtype'] ?? '' ) : (string) ( $one['kind'] ?? '' ),
+					'subtype' => (string) ( $one['subtype'] ?? '' ),
+					'live'    => (string) ( $one['live']['ref'] ?? '0' ),
+					'ref'     => (string) ( explode( '|', $key, 2 )[1] ?? '' ),
+					'name'    => '',
+				) );
+			}
+		}
+		return array_map( static fn( array $all ): array => array_filter( $all, static fn( array $one ): bool => 'post' === $one['kind'] ) + $all, $out );
 	}
 
 	/**
@@ -2283,8 +2332,9 @@ final class AB_MCP_Put_Live {
 	 * the fingerprint of the version on the live site of each now, goal with
 	 * what it binds of each (bound()), stay (remains()) and more (Pz), pro (with an
 	 * entrance that lists something: listed() and where its rounds stand,
-	 * none yet), and the print over report_id, n, m, set and the newest run
-	 * of the site, with pro its list as well. Null without a done report.
+	 * none yet), lines (lines(), of each how many and the first words), and
+	 * the print over report_id, n, m, set, the newest run of the site and
+	 * each thing of the lines (key, kind, line), with pro its list as well. Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
 	 * @return array|null
@@ -2331,12 +2381,22 @@ final class AB_MCP_Put_Live {
 		// What the click leaves on the copy, as the card and the list say it.
 		$out['stay']  = (int) ( self::remains( $in, array(), $listed )['stay'] ?? 0 );
 		$out['more']  = null === $listed ? (int) ( $put['more'] ?? 0 ) : 0;
+		// What it makes and what it replaces there, by name: the words of the page are those of the question, and the print binds every one.
+		$lines        = self::lines( $put, null === $listed ? array() : $listed['list'] );
+		$out['lines'] = array_map( static fn( array $all ): array => array( 'n' => count( $all ), 'words' => AB_MCP_Transfer_View::first_words( $all ) ), $lines );
+		$keys         = array();
+		foreach ( $lines as $line => $all ) {
+			foreach ( $all as $key => $one ) {
+				$keys[] = array( (string) $key, (string) $one['kind'], $line );
+			}
+		}
+		sort( $keys );
 		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, self::QUIET => true ) ) + self::pro_blank();
 		if ( isset( $out['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
 			// What the switch will move, as the question finds it.
 			$out['pro']['places'] = AB_MCP_Put_Live_Theme::places( self::theme_of( $in ) );
 		}
-		$printed      = array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest() );
+		$printed      = array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest(), $keys );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
 		return $out;
@@ -2953,6 +3013,7 @@ final class AB_MCP_Put_Live {
 			'undone'    => 0,
 			'stay'      => 0,
 			'more'      => 0,
+			'lines'     => array(),
 			'pro'       => null,
 		);
 	}
@@ -3165,6 +3226,7 @@ final class AB_MCP_Put_Live {
 			// The sentences of the question on the rest of the copy (F2, Pz).
 			'stay'   => (int) $e['stay'],
 			'more'   => (int) $e['more'],
+			'lines'  => (array) $e['lines'],
 			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,

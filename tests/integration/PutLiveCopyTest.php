@@ -975,6 +975,105 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringContainsString( '5 changes on the copy, not live yet.', self::of( PutLiveTest::class, 'card' ), 'The page is one of them again.' );
 	}
 
+	/** The list «Stayed on the copy» of the page: by its sentence what it holds for, a line each. */
+	private static function stayed(): array {
+		$doc = new \DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$x   = new \DOMXPath( $doc );
+		$out = array();
+		foreach ( $x->query( '//h4[.="Stayed on the copy"]/following-sibling::ul[1]/li' ) as $li ) {
+			$text         = trim( (string) $x->query( './p[@class]', $li )->item( 0 )?->textContent );
+			$out[ $text ] = array_map( static fn( $node ): string => trim( $node->textContent ), iterator_to_array( $x->query( './p/strong | ./ul/li', $li ) ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Prüft, on a copy with a menu whose items are renamed and removed, the
+	 * tagline and the permalinks changed, a page changed there and deleted on
+	 * the live site, and a new post with a new category: the question counts
+	 * what stays, the list under «Takeover» names the same changes, each under
+	 * its reason, and after the click the card counts and the list names them
+	 * again. The menu is one change with what was removed from it; the
+	 * category stays, as nothing writes one without AlphaBridge Pro, and the
+	 * question does not name it as new.
+	 * Sonst: red at 4084c871, the card and the question give a number and send
+	 * the person to a page that does not say what it is, nor why.
+	 */
+	public function testWhatStaysIsNamedWithItsReasonAndIsTheSameEverywhere(): void {
+		$gone = self::page_a( 'weg' );
+		$menu = wp_create_nav_menu( 'Haupt' );
+		$item = static fn( string $title ): array => array(
+			'menu-item-title'  => $title,
+			'menu-item-url'    => 'https://example.org/' . strtolower( $title ),
+			'menu-item-status' => 'publish',
+			'menu-item-type'   => 'custom',
+		);
+		$one  = wp_update_nav_menu_item( $menu, 0, $item( 'Kontakt' ) );
+		$two  = wp_update_nav_menu_item( $menu, 0, $item( 'Anfahrt' ) );
+		update_option( 'permalink_structure', '/%postname%/' );
+		self::a_copy();
+		self::set_on_the_copy( array( 'blogdescription' => 'Seit 1950, jetzt neu', 'permalink_structure' => '' ) );
+		self::edited( array( $gone => 'Auf der Kopie geändert.' ) );
+		wp_delete_post( $gone, true );
+		$post = self::on_b( self::args( 'post', 'neu', 'Neu auf der Kopie.' ) );
+		$term = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Frisch', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		self::b( array( array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $term ), 'taxonomy' => 'category' ) ) );
+		self::fetched();
+		// Only now, so the pairs of the menu are there.
+		self::b(
+			array(
+				array( 'op' => 'delete_post', 'post' => $one ),
+				array( 'op' => 'nav_menu_item', 'menu' => $menu, 'item' => $two, 'args' => $item( 'Wegbeschreibung' ) ),
+			)
+		);
+
+		$stays = array(
+			'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.' => array( 'page “weg”' ),
+			'Removed from it on the copy: menu item “Kontakt”. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.' => array( 'menu “Haupt”' ),
+			'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks.' => array( 'setting “Permalink structure”' ),
+			// The must-use plugin that makes the copy.
+			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”', 'and 1 more' ),
+		);
+		$click = self::asked();
+		$text  = self::of( PutLiveTest::class, 'card' );
+		self::assertSame( array( 1, 6 ), array( $click['count']['n'] ?? null, $click['stay'] ?? null ), self::$answer );
+		self::assertStringContainsString( '6 changes will not go live.', $text );
+		self::assertStringContainsString( 'New on your live site: post “Neu”. With Pro, 3 more', $text );
+		self::assertSame( $stays, self::stayed(), 'At the question.' );
+		self::assertStringStartsWith( self::LIVE, self::yes(), 'With the permalinks set here its check does not reach the page.' );
+		self::assertStringContainsString( '6 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );
+		self::assertSame( $stays, self::stayed(), 'After the click.' );
+		self::assertCount( 6, AB_MCP_Transfer::view()['put']['stays'] );
+	}
+
+	/**
+	 * Prüft, a new page, a page changed on both sites and one changed only on
+	 * the copy: the question names the first as new and the second as
+	 * replaced, never the third, and keeps the names: a title changed on the
+	 * live site while it stands changes no word of it. Its «Yes» holds for
+	 * these pages alone.
+	 * Sonst: red at 4084c871, it says only how many.
+	 */
+	public function testTheQuestionNamesWhatIsNewAndWhatItReplaces(): void {
+		$both = self::page_a( 'team' );
+		$only = self::page_a( 'preise' );
+		self::a_copy();
+		self::on_b( self::args( 'page', 'ferien', 'Neu auf der Kopie.' ) );
+		self::edited( array( $both => 'Auf der Kopie geändert.', $only => 'Auf der Kopie geändert.' ) );
+		wp_update_post( array( 'ID' => $both, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		self::fetched();
+		$click = self::asked();
+		$text  = self::of( PutLiveTest::class, 'card' );
+		$lines = 'New on your live site: page “Ferien”. Also changed on the live site: page “Team”. The version from the copy replaces them there.';
+		self::assertStringContainsString( '3 changes from the copy become visible to your visitors. ' . $lines, $text );
+		wp_update_post( array( 'ID' => $both, 'post_title' => 'Anderer Titel' ) );
+		self::assertStringContainsString( $lines, self::of( PutLiveTest::class, 'card' ) );
+		$print = $click['print'];
+		self::assertStringContainsString( 'Nothing was put live.', (string) AB_MCP_Put_Live::step( 'go', (string) $print, true, new PutLiveCopyFetcher() ), 'The live page changed since the question.' );
+		self::assertArrayNotHasKey( 'ferien', self::public_a() );
+	}
+
 	/** Settings of the copy, as its settings screens keep them. */
 	private static function set_on_the_copy( array $options ): void {
 		$steps = array();

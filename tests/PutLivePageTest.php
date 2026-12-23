@@ -722,6 +722,61 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, the two lines of the question by name: new, each piece that
+	 * goes and is not on the live site, and what is new and goes with one,
+	 * once, pages first; both, each conflict; of an entrance what says its
+	 * line, by the name it gives. What only the copy changed, what cannot go
+	 * and what gives no line is not in them. The card says them from the
+	 * question it keeps, five names and the rest counted, escaped; a line
+	 * without a name says nothing, and what both sites changed is counted
+	 * then as before. What goes with a piece is no change that stays.
+	 * Sonst: red at 4084c871, a person says «Yes» without knowing which page
+	 * comes up on the live site and which one is replaced there.
+	 */
+	public function testTheQuestionNamesWhatIsNewAndWhatIsReplaced(): void {
+		$named = static fn( string $kind, string $subtype, string $ref, string $live, string $name ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => $live, 'ref' => $ref, 'name' => $name, 'why' => 'row' );
+		$part  = static fn( int $live, bool $goes = true, array $with = array() ): array => array( 'live' => $live, 'goes' => $goes, 'with' => $with );
+		$put   = array(
+			'goal'    => array( 'attachment|4' => $part( 0 ), 'post|1' => $part( 0, true, array( 'attachment|4', 'term|5' ) ), 'post|2' => $part( 2 ), 'post|3' => $part( 0, false ), 'post|6' => $part( 0 ) ),
+			'set'     => array( 7 => array( 'key' => 'post|7' ) + $part( 7 ) ),
+			'brought' => array( 'term|5' => true, 'term|8' => true ),
+			'stays'   => array( 'post|6' => true ),
+			'stay'    => 0,
+			'names'   => array(
+				'attachment|4' => $named( 'attachment', 'image/jpeg', '4', '0', '2026/10/team.jpg' ),
+				'post|1'       => $named( 'post', 'page', '1', '0', 'Preise' ),
+				'post|2'       => $named( 'post', 'page', '2', '2', 'nur-kopie' ),
+				'post|3'       => $named( 'post', 'page', '3', '0', 'geht-nicht' ),
+				'post|6'       => $named( 'post', 'page', '6', '0', 'bild-bleibt' ),
+				'post|7'       => $named( 'post', 'page', '7', '0', 'team' ),
+				'term|5'       => $named( 'term', 'category', '5', '0', 'aktuell' ),
+				'term|8'       => $named( 'term', 'category', '8', '8', 'da' ),
+			),
+		);
+		$list  = array(
+			'plugin|akismet' => array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'akismet', 'name' => 'Akismet', 'line' => 'new' ),
+			'menu|3'         => array( 'kind' => 'menu', 'staging' => array( 'ref' => '3' ), 'name' => 'Haupt', 'line' => 'both' ),
+			'menu|9'         => array( 'kind' => 'menu', 'name' => 'Ohne Zeile' ),
+		);
+		$lines = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'lines' ) )->invoke( null, $put, $list );
+		self::assertSame( array( 'post|1', 'attachment|4', 'term|5', 'plugin|akismet' ), array_keys( $lines['new'] ) );
+		self::assertSame( array( 'post|7', 'menu|3' ), array_keys( $lines['both'] ) );
+		self::assertSame( array( 'page “team”', 'menu “Haupt”' ), AB_MCP_Transfer_View::first_words( $lines['both'] ) );
+		$in = array( 'report' => array( 'done' => true, 'report_id' => 'r2', 'created' => 1000 ), 'unpaired' => array( 'put' => $put ) );
+		$is = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'remains' ) )->invoke( null, $in, array() );
+		self::assertSame( array( 0, array() ), array( $is['stay'], $is['stays'] ) );
+
+		$asks = static fn( array $over ): string => AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array_replace( array( 'phase' => 'confirm', 'n' => 9 ), $over ) ) ) ) );
+		$html = $asks( array( 'm' => 1, 'lines' => array( 'new' => array( 'n' => 8, 'words' => array( 'page “a<b>c”', 'image “d”' ) ), 'both' => array( 'n' => 1, 'words' => array( 'page “team”' ) ) ) ) );
+		self::assertStringContainsString( '<p>New on your live site: page “a&lt;b&gt;c”, image “d” and 6 more.</p><p>Also changed on the live site: page “team”. The version from the copy replaces them there.</p>', $html );
+		self::assertStringNotContainsString( 'of them', $html );
+		self::assertStringContainsString( 'page “team” and 2 more. The version', $asks( array( 'm' => 3, 'lines' => array( 'both' => array( 'n' => 1, 'words' => array( 'page “team”' ) ) ) ) ), 'Those an entrance only counts.' );
+		$text = self::text( $asks( array( 'm' => 1, 'lines' => array( 'new' => array( 'n' => 0, 'words' => array() ), 'both' => array( 'n' => 0, 'words' => array() ) ) ) ) );
+		self::assertStringContainsString( '1 of them was also changed on the live site.', $text );
+		self::assertStringNotContainsString( 'New on your live site', $text );
+	}
+
+	/**
 	 * Why a change stays on the copy, one word for each reason, the first
 	 * that holds. Prüft, each case the report can give: deleted on the live
 	 * site; removed on the copy, only contents; a widget area whose removed

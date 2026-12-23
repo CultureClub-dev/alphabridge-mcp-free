@@ -308,7 +308,8 @@ final class AB_MCP_Transfer_View {
 		} elseif ( 'option' === $kind ) {
 			$name = self::option_word( (string) $one['ref'] );
 		} elseif ( 'plugin' === $kind ) {
-			$name = self::plugin_name( (string) $one['ref'] );
+			$found = self::plugin_name( (string) $one['ref'] );
+			$name  = '' !== $name && $found === (string) $one['ref'] ? $name : $found;
 		} elseif ( in_array( $kind, array( 'theme', 'theme_choice' ), true ) ) {
 			$name  = 'theme' === $kind ? (string) $one['ref'] : $name;
 			$theme = '' === $name ? null : wp_get_theme( $name );
@@ -442,6 +443,17 @@ final class AB_MCP_Transfer_View {
 			}
 		}
 		return array_values( $words );
+	}
+
+	/**
+	 * The words a line of the question of «Put this state live» names, NAMED
+	 * at most (AB_MCP_Put_Live::question(), which keeps them).
+	 *
+	 * @param array[] $names What they are (change_word()).
+	 * @return string[]
+	 */
+	public static function first_words( array $names ) {
+		return self::words_of( $names, self::NAMED );
 	}
 
 	/**
@@ -1139,7 +1151,10 @@ final class AB_MCP_Transfer_View {
 	 * The question in the card (sentences 5 to 7) with «Yes, put live» and
 	 * «Cancel», one form with the nonce bound to its print. Sentence 6
 	 * counts only what becomes visible; what is not published on the copy
-	 * has sentence 27 (B8 after Codex at the end of P). After them (F2 of
+	 * has sentence 27 (B8 after Codex at the end of P). Then by name what is
+	 * new on the live site, and what was changed there too and is replaced,
+	 * as the question keeps it (lines); sentence 7 counts the latter where
+	 * nothing names it. After them (F2 of
 	 * «Pro-Klick», put_more()): with an entrance what else goes live, by
 	 * group and by name, and what Undo puts back; without one, where Pro is
 	 * offered, how many more changes would go with Pro, with «Get Pro»; in
@@ -1163,7 +1178,19 @@ final class AB_MCP_Transfer_View {
 		if ( $hidden > 0 ) {
 			$said[] = self::hidden_text( $hidden );
 		}
-		if ( (int) $click['m'] > 0 ) {
+		$lines = array();
+		$line  = static fn( string $of, int $n ): string => array() === (array) ( $click['lines'][ $of ]['words'] ?? array() ) ? '' : self::words_list( $click['lines'][ $of ]['words'], $n );
+		$new   = $line( 'new', (int) ( $click['lines']['new']['n'] ?? 0 ) );
+		if ( '' !== $new ) {
+			/* translators: %s: what the click makes on the live site, by kind and name, e.g. page “Prices”, image “team.jpg” and 2 more. */
+			$lines[] = sprintf( __( 'New on your live site: %s.', 'alphabridge-mcp' ), $new );
+		}
+		$named = $line( 'both', (int) $click['m'] );
+		if ( '' !== $named ) {
+			/* translators: %s: what the click replaces on the live site, by kind and name, e.g. page “Prices” and 2 more. */
+			$lines[] = sprintf( __( 'Also changed on the live site: %s. The version from the copy replaces them there.', 'alphabridge-mcp' ), $named );
+		} elseif ( (int) $click['m'] > 0 ) {
+			// Where nothing says which, the number alone.
 			/* translators: %d: changes also changed on the live site. */
 			$both = sprintf( _n( '%d of them was also changed on the live site. The version from the copy replaces it there.', '%d of them were also changed on the live site. The versions from the copy replace them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
 		}
@@ -1171,8 +1198,11 @@ final class AB_MCP_Transfer_View {
 			$said[] = $both;
 		}
 		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
-		$html .= '<p>' . esc_html( implode( ' ', $said ) );
-		$html .= '</p>' . self::put_more( $click, $both ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
+		$html .= '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
+		foreach ( $lines as $one ) {
+			$html .= '<p>' . esc_html( $one ) . '</p>';
+		}
+		$html .= self::put_more( $click, $both ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_put_live"><input type="hidden" name="state" value="' . esc_attr( $print ) . '">';
 		$html .= '<p><button class="ab-btn" name="do" value="go">' . esc_html__( 'Yes, put live', 'alphabridge-mcp' ) . '</button> <button class="ab-btn ab-btn--ghost" name="do" value="cancel">' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html . '</div>';

@@ -754,7 +754,7 @@ final class PutLiveTest extends TestCase {
 		self::assertNull( get_page_by_path( 'neu1', OBJECT, 'page' ), 'Without «Yes» nothing is on the live site.' );
 		self::assertSame( 'Hier anders: beide01.', get_post( $here['beide01'] )->post_content );
 		$text = self::card();
-		self::assertStringContainsString( 'Put this state live? 72 changes from the copy become visible to your visitors. 21 of them were also changed on the live site. The versions from the copy replace them there.', $text );
+		self::assertMatchesRegularExpression( '/Put this state live\? 72 changes from the copy become visible to your visitors\. New on your live site: (page “[^”]+”, ){4}page “[^”]+” and 46 more\. Also changed on the live site: (page “[^”]+”, ){4}page “[^”]+” and 16 more\. The version from the copy replaces them there\./u', $text );
 
 		$said  = self::put_live( (string) $click['print'] );
 		$click = self::click_now();
@@ -2990,7 +2990,7 @@ final class PutLiveTest extends TestCase {
 
 		$click = self::asked();
 		self::assertSame( array( 'n' => 1, 'm' => 1 ), $click['count'] );
-		self::assertStringContainsString( '1 of them was also changed on the live site. The version from the copy replaces it there.', self::card() );
+		self::assertMatchesRegularExpression( '/Also changed on the live site: page “[^”]+”\. The version from the copy replaces them there\./u', self::card() );
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'Kopie: zweite.', get_post( $here['zweite'] )->post_content, 'The question warned of it.' );
 	}

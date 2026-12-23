@@ -918,6 +918,13 @@ final class AB_MCP_Transfer {
 		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves );
 		if ( null !== $out['unpaired'] ) {
 			$out['unpaired']['put'] += $images;
+			foreach ( $out['pieces'] as $piece ) {
+				// A new page or post by its title on the copy, where the report has only its address.
+				$key = $piece['kind'] . '|' . $piece['ref'];
+				if ( 'post' === $piece['kind'] && '' !== (string) $piece['title'] && '0' === ( $out['unpaired']['put']['names'][ $key ]['live'] ?? null ) ) {
+					$out['unpaired']['put']['names'][ $key ]['name'] = (string) $piece['title'];
+				}
+			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
 		// What «Take over all» takes and what waits («alles übernehmen»):
@@ -1025,7 +1032,9 @@ final class AB_MCP_Transfer {
 	 * entrance (name_key()), for the sentence that names what is still only
 	 * on the copy, each with why a click leaves it there (why(), why_stays());
 	 * what a menu holds that stays as a whole counts with that menu alone
-	 * (in_menus()); unseen, the keys of those hidden counts that the live site
+	 * (in_menus()); brought, the keys of those among names that go live with
+	 * a piece the click can take (a new category, a pattern), so they count
+	 * with what goes, neither in stay nor in more; unseen, the keys of those hidden counts that the live site
 	 * does not show now; needs and stays, images_of() (entrance_read()).
 	 * Reads only.
 	 *
@@ -1051,6 +1060,7 @@ final class AB_MCP_Transfer {
 				'stay'   => 0,
 				'more'   => 0,
 				'names'  => array(),
+				'brought' => array(),
 				'unseen' => array(),
 			),
 		);
@@ -1124,6 +1134,15 @@ final class AB_MCP_Transfer {
 			}
 		}
 		$out['put'] = self::in_menus( $out['put'], $menus );
+		foreach ( $out['put']['goal'] + array_column( $out['put']['set'], null, 'key' ) as $one ) {
+			foreach ( $one['goes'] ? $one['with'] : array() as $key ) {
+				if ( isset( $out['put']['names'][ $key ] ) && 'row' !== $out['put']['names'][ $key ]['why'] && ! isset( $out['put']['brought'][ $key ] ) ) {
+					$out['put']['brought'][ $key ] = true;
+					--$out['put']['stay'];
+					$out['put']['more'] -= 'pro' === $out['put']['names'][ $key ]['why'] ? 1 : 0;
+				}
+			}
+		}
 		return $out;
 	}
 
