@@ -929,9 +929,13 @@ class AB_MCP_Sync_Post_Writer {
 		// A page of the top level that would be published or scheduled while
 		// a menu adds pages by itself (decision 21): the choice «as draft».
 		// A page whose parent the run creates before it is not of the top
-		// level (pending; the boundary checks it with the parent mapped).
-		$top = 0 === (int) $prepared['postarr']['post_parent'] && empty( $prepared['pending'] );
-		if ( 'page' === $type && $top && in_array( $status, array( 'publish', 'future' ), true ) ) {
+		// level (pending; the boundary checks it with the parent mapped). Nor
+		// one published here that stays published: the automatic returns where
+		// the status before was publish (_wp_auto_add_pages_to_menu(),
+		// wp-includes/nav-menu.php), so no menu changes.
+		$top   = 0 === (int) $prepared['postarr']['post_parent'] && empty( $prepared['pending'] );
+		$stays = 'publish' === $status && null !== $live && 'publish' === $live['post_status'];
+		if ( 'page' === $type && $top && ! $stays && in_array( $status, array( 'publish', 'future' ), true ) ) {
 			$adds = self::menu_adds();
 			if ( null === $adds ) {
 				return self::unread( 'Whether a menu of this site adds new pages by itself (the option nav_menu_options) could not be read.' );

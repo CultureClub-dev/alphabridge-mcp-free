@@ -4058,6 +4058,60 @@ final class SyncRunTest extends TestCase {
 		delete_option( 'nav_menu_options' );
 	}
 
+	/**
+	 * «klick-rest-geht-live», Teil 4, b. A real menu of the live site adds new
+	 * pages by itself. Prüft: a page of the top level published here that
+	 * stays published is taken over and goes back, and the menu has its
+	 * entries as before (_wp_auto_add_pages_to_menu() returns where the page
+	 * was published already, wp-includes/nav-menu.php); a new page, a draft
+	 * here that staging published and a page here published that staging
+	 * scheduled stay locked.
+	 * Sonst: red at 4516bf6f, the published page is locked; or a page is
+	 * published into a menu nobody planned.
+	 */
+	public function testAPublishedPageThatStaysPublishedTouchesNoMenuThatAddsPages(): void {
+		self::pair();
+		$draft = array( 'post_status' => 'draft' );
+		$later = gmdate( 'Y-m-d H:i:s', time() + 30 * DAY_IN_SECONDS );
+		$a     = self::pages_on_a( array( 'contact' => 'Write to us.', 'termin' => 'Bald.' ) );
+		$b     = self::pages_on_b( array( 'contact' => 'Write to us.', 'termin' => 'Bald.' ) );
+		self::assertIsInt( wp_insert_post( wp_slash( self::page( 'entwurf', 'Noch nicht.', $draft ) ), true ) );
+		$b['entwurf'] = (string) self::b( array( array( 'op' => 'insert_post', 'args' => self::page( 'entwurf', 'Noch nicht.', $draft ), 'as' => 'id' ) ) )['id'];
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		self::change_on_b( $b['entwurf'], 'entwurf', 'Jetzt schon.' );
+		self::change_on_b( $b['termin'], 'termin', 'Bald.', array( 'post_status' => 'future', 'post_date' => $later, 'post_date_gmt' => $later ) );
+		$b['neu'] = self::pages_on_b( array( 'neu' => 'Neu.' ) )['neu'];
+		$menu     = wp_create_nav_menu( 'Hauptmenü' );
+		self::assertIsInt( $menu );
+		wp_update_nav_menu_item( $menu, 0, array( 'menu-item-object-id' => (int) $a['termin'], 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );
+		update_option( 'nav_menu_options', array( 'auto_add' => array( $menu ) ) );
+		$entries = static fn(): array => array_map( static fn( $item ): int => (int) $item->object_id, wp_get_nav_menu_items( $menu, array( 'post_status' => 'publish,draft' ) ) );
+		self::assertSame( array( (int) $a['termin'] ), $entries() );
+
+		$check = self::next( (int) self::begun( self::planned( array( 'contact', 'entwurf', 'termin', 'neu' ) )['args'] )['run_id'] );
+		self::assertSame( 'closed_aborted', $check['state'] );
+		$locks = array_column( $check['step']['result']['findings'], 'lock', 'staging_ref' );
+		ksort( $locks );
+		$want = array_fill_keys( array( $b['entwurf'], $b['termin'], $b['neu'] ), 'post:menu_automatic' );
+		ksort( $want );
+		self::assertSame( $want, $locks, (string) json_encode( $check['step']['result']['findings'] ) );
+
+		$run = self::begun( self::planned( array( 'contact' ) )['args'] );
+		self::probe_ok();
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		$row = self::row_a( (int) $a['contact'] );
+		self::assertSame( array( 'publish', 'Write to us on staging.' ), array( $row['post_status'], $row['post_content'] ) );
+		wp_cache_flush();
+		self::assertSame( array( (int) $a['termin'] ), $entries(), 'The menu as before.' );
+		self::assertSame( 'closed_reverted', self::revert_all( (int) self::revert( (int) $run['run_id'] )['run_id'] )['state'] );
+		self::assertSame( 'Write to us.', self::row_a( (int) $a['contact'] )['post_content'] );
+		wp_cache_flush();
+		self::assertSame( array( (int) $a['termin'] ), $entries() );
+		wp_delete_nav_menu( $menu );
+		delete_option( 'nav_menu_options' );
+	}
+
 	/* ----------------------------- GitHub Codex round 1 on free#137 */
 
 	public function testAMetaCallThatChangedThePartAndThenFailedLeavesTheObjectWithTheOldValues(): void {
