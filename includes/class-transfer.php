@@ -162,6 +162,7 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/sync/class-sync-push.php';
 		require_once __DIR__ . '/sync/class-sync-revert.php';
 		require_once __DIR__ . '/sync/class-sync-report.php';
+		require_once __DIR__ . '/sync/class-sync-start.php';
 		require_once __DIR__ . '/sync/class-sync-pairs-tool.php';
 		require_once __DIR__ . '/sync/class-sync-shown.php';
 		require_once __DIR__ . '/class-transfer-all.php';
@@ -1066,12 +1067,16 @@ final class AB_MCP_Transfer {
 		);
 		$chosen = 0;
 		$menus  = array();
+		$lost   = AB_MCP_Sync_Start::removed_on( (string) ( $found['head']['source_id'] ?? '' ) );
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return null;
 			}
 			foreach ( $list as $entry ) {
+				$gone = is_array( $entry ) && AB_MCP_Sync_Start::lost( $lost, $entry );
+				// Removed on the copy before its first fetching: no pair says it, so the report calls it only on this site.
+				$entry  = $gone ? array( 'result' => 'deleted_on_staging', 'action' => 'locked' ) + $entry : $entry;
 				$own    = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry );
 				$action = $own ? (string) ( $entry['action'] ?? '' ) : '';
 				$action = $own && 'choose' === ( $entry['single']['action'] ?? null ) ? 'choose' : $action;
@@ -1109,7 +1114,7 @@ final class AB_MCP_Transfer {
 				if ( $piece || $into || $wait || $stays > 0 ) {
 					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $into ? 'row' : self::why_stays( $entry, $stays ) );
 				}
-				if ( is_array( $entry ) && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) {
+				if ( $gone || ( is_array( $entry ) && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;
 				}
 				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
@@ -1212,7 +1217,7 @@ final class AB_MCP_Transfer {
 	 * does not have.
 	 *
 	 * @param array   $put   put of unpaired(), its names with why.
-	 * @param array[] $locks The entries with the lock menu:remove_item by name_key(): the menus and what they hold.
+	 * @param array[] $locks The entries with the lock menu:remove_item by name_key(): the menus and what they hold; with them what was removed before the first fetching.
 	 * @return array
 	 */
 	private static function in_menus( array $put, array $locks ) {

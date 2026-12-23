@@ -1,7 +1,8 @@
 <?php
 /**
  * When a line of the state a staging copy began from is the base of a pair
- * (AB_MCP_Sync_Start::counts(), the one place that decides it), and which
+ * (AB_MCP_Sync_Start::counts(), the one place that decides it), what of it
+ * was removed on the copy before its first fetching (removed()), and which
  * settings get a pair at all (AB_MCP_Sync_Option_Schema::EVERYDAY).
  *
  * @package AlphaBridge_MCP
@@ -70,6 +71,93 @@ final class SyncStartCountsTest extends TestCase {
 	#[DataProvider( 'cases' )]
 	public function testTheStateIsTheBaseOnlyOfTheSameObject( bool $counts, array $was, ?array $copy, ?array $live ): void {
 		self::assertSame( $counts, AB_MCP_Sync_Start::counts( $was, $copy, $live ) );
+	}
+
+	/** What the lines say was removed: kind and ref of each. */
+	private static function removed( array $was, array $copy, array $live, array $unread = array(), array $held = array() ): array {
+		$by    = static fn( array $lines ): array => array_combine( array_map( static fn( array $line ): string => $line['kind'] . "\0" . $line['ref'], $lines ), $lines );
+		$lines = array( 'start' => $by( $was ), 's' => $by( $copy ), 'l' => $by( $live ), 'held' => array_fill_keys( $held, true ) );
+		return array_keys( AB_MCP_Sync_Start::removed( $lines, static fn( string $kind, string $subtype ): bool => ! in_array( $kind . ':' . $subtype, $unread, true ) ) );
+	}
+
+	/** Prüft: a page, a post, an image, a menu and its item of the state the copy has no more, and a page in the trash there, were removed on the copy. */
+	public function testWhatTheCopyHasNoMoreWasRemovedThere(): void {
+		$page = self::whole( 'post', array( 'post_type' => 'page', 'post_name' => 'team' ) );
+		$all  = array(
+			$page,
+			array( 'ref' => '8' ) + self::whole( 'post', array( 'post_type' => 'post', 'post_name' => 'neues' ) ),
+			array( 'ref' => '9' ) + self::whole( 'attachment', array( 'post_type' => 'attachment', 'file' => '2026/12/haus.jpg' ) ),
+			array( 'ref' => '10' ) + self::whole( 'menu_item', array( 'menus' => array( 3 ) ) ),
+			array( 'ref' => '3' ) + self::whole( 'menu', array( 'taxonomy' => 'nav_menu', 'slug' => 'haupt' ) ),
+		);
+		$was  = array_map( static fn( array $line ): array => self::was( $line, 'x', $line['ref'] ), $all );
+		$gone = array( 'post|7', 'post|8', 'attachment|9', 'menu_item|10', 'menu|3' );
+		self::assertSame( $gone, self::removed( $was, array(), $all ) );
+		self::assertSame( $gone, self::removed( $was, array( array( 'post_status' => 'trash' ) + $page ), $all ) );
+	}
+
+	/** A line of an inventory that was read whole. */
+	private static function whole( string $kind, array $identity, string $status = 'publish' ): array {
+		return self::line( $kind, $identity, $status ) + array( 'complete' => true, 'hash' => 'x' );
+	}
+
+	public static function kept(): array {
+		$page  = array( 'post_type' => 'page', 'post_name' => 'team' );
+		$one   = self::whole( 'post', $page );
+		$was   = self::was( $one );
+		$image = self::whole( 'attachment', array( 'post_type' => 'attachment', 'file' => 'haus.jpg' ) );
+		$sha   = hash( 'sha256', '"7"' );
+		$other = static fn( string $kind, array $identity ): array => array( self::was( self::whole( $kind, $identity ) ), array(), self::whole( $kind, $identity ) );
+		return array(
+			'there on the copy'                  => array( $was, array( $one ), $one ),
+			'a kind not read whole'              => array( $was, array(), $one, array( 'post:page' ) ),
+			'held there for a credential'        => array( $was, array(), $one, array(), array( "post\0" . $sha ) ),
+			'held there as another kind'         => array( $was, array(), $one, array(), array( "attachment\0" . $sha ) ),
+			'locked there'                       => array( $was, array( array( 'locks' => array( array( 'key' => 'post:locked' ) ) ) + $one ), $one ),
+			'not readable there'                 => array( $was, array( array( 'identity' => array(), 'complete' => false, 'hash' => null, 'post_status' => null ) + $one ), $one ),
+			'an auto-draft there'                => array( $was, array( array( 'post_status' => 'auto-draft' ) + $one ), $one ),
+			'an image without its file'          => array( self::was( $image ), array( array( 'locks' => array( array( 'key' => 'attachment:missing_file' ) ) ) + $image ), $image ),
+			'not read whole then'                => array( self::was( $one, null ), array(), $one ),
+			'another kind with its number'       => array( $was, array( $image ), $one ),
+			'another type with its number'       => array( $was, array( self::whole( 'post', array( 'post_type' => 'product' ) + $page, 'trash' ) ), $one ),
+			'another object on the live site'    => array( $was, array(), self::whole( 'post', array( 'post_type' => 'post' ) + $page ) ),
+			'in the trash on the live site too'  => array( $was, array(), array( 'post_status' => 'trash' ) + $one ),
+			'gone on the live site too'          => array( $was, array(), null ),
+			'not readable on the live site'      => array( $was, array(), array( 'complete' => false ) + $one ),
+			'a template'                         => $other( 'post', array( 'post_type' => 'wp_template', 'post_name' => 'home' ) ),
+			'a type of a plugin'                 => $other( 'post', array( 'post_type' => 'product', 'post_name' => 'home' ) ),
+			'a category'                         => $other( 'term', array( 'taxonomy' => 'category', 'slug' => 'neues' ) ),
+			'a widget area'                      => $other( 'widget_area', array( 'name' => 'sidebar-1' ) ),
+			'the additional CSS'                 => $other( 'custom_css', array( 'name' => 'eins' ) ),
+			'a setting'                          => $other( 'option', array( 'name' => 'blogname' ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: what the copy only did not say, or says
+	 * otherwise, never counts as removed there.
+	 * Sonst: the person removes on the live site what the copy still has.
+	 */
+	#[DataProvider( 'kept' )]
+	public function testWhatIsNotProvenRemovedIsNot( array $was, array $copy, ?array $live, array $unread = array(), array $held = array() ): void {
+		self::assertSame( array(), self::removed( array( $was ), $copy, null === $live ? array() : array( $live ), $unread, $held ) );
+	}
+
+	/** Prüft: of the list only what the report shows on the live site alone, with the same number, kind and identity, is named as removed. */
+	public function testOnlyTheSameObjectOfTheLiveSiteIsNamedAsRemoved(): void {
+		$page  = self::whole( 'post', array( 'post_type' => 'page', 'post_name' => 'team' ) );
+		$list  = AB_MCP_Sync_Start::removed( array( 'start' => array( "post\0" . '7' => self::was( $page ) ), 's' => array(), 'l' => array( "post\0" . '7' => $page ), 'held' => array() ), static fn(): bool => true );
+		$entry = array( 'kind' => 'post', 'subtype' => 'page', 'result' => 'only_live', 'staging' => null, 'live' => array( 'ref' => '7', 'identity' => $page['identity'] ) );
+		self::assertTrue( AB_MCP_Sync_Start::lost( $list, $entry ) );
+		foreach ( array(
+			'there again on the copy' => array( 'result' => 'new_both' ),
+			'another kind'            => array( 'kind' => 'attachment' ),
+			'another number'          => array( 'live' => array( 'ref' => '8' ) + $entry['live'] ),
+			'another identity'        => array( 'live' => array( 'ref' => '7', 'identity' => array( 'post_name' => 'wir' ) + $page['identity'] ) ),
+			'held'                    => array( 'live' => array( 'held' => 'x', 'ref_sha256' => 'y' ) ),
+		) as $case => $other ) {
+			self::assertFalse( AB_MCP_Sync_Start::lost( $list, $other + $entry ), $case );
+		}
 	}
 
 	/**

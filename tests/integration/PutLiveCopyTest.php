@@ -1082,6 +1082,56 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, before the first fetching a page deleted on the copy, one put in
+	 * the trash there, an image, an item of a menu and a whole menu with its
+	 * item deleted there: the card counts them and the list says that they
+	 * were removed there and stay, the menu once, also after a second
+	 * fetching; the state itself is used up. A page made on the live site
+	 * since is none of them. One restored on the copy, and one deleted on the
+	 * live site too, are named no more.
+	 * Sonst: red at 85019040, nobody says that they stay on the live site;
+	 * they count as made there since.
+	 */
+	public function testWhatWasRemovedOnTheCopyBeforeTheFirstFetchingIsNamed(): void {
+		$gone  = self::page_a( 'weg' );
+		$trash = self::page_a( 'papierkorb' );
+		$image = self::upload_a( 'haus.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Haus' );
+		// Without an image left there nothing says that the images were read (AB_MCP_Sync_Proposal::complete()).
+		self::upload_a( 'bleibt.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 200, 90, 20 ) ), array(), 'Bleibt' );
+		$item  = static fn( int $menu, string $title ): int => wp_update_nav_menu_item( $menu, 0, array( 'menu-item-title' => $title, 'menu-item-url' => 'https://example.org/' . strtolower( $title ), 'menu-item-status' => 'publish', 'menu-item-type' => 'custom' ) );
+		$menu  = wp_create_nav_menu( 'Haupt' );
+		$one   = $item( $menu, 'Kontakt' );
+		$item( $menu, 'Anfahrt' );
+		$foot = wp_create_nav_menu( 'Fuss' );
+		$item( $foot, 'Impressum' );
+		self::a_copy();
+		self::b(
+			array(
+				array( 'op' => 'delete_post', 'post' => $gone ),
+				array( 'op' => 'trash_post', 'post' => $trash ),
+				array( 'op' => 'delete_post', 'post' => $image ),
+				array( 'op' => 'delete_post', 'post' => $one ),
+				array( 'op' => 'delete_nav_menu', 'menu' => $foot ),
+			)
+		);
+		self::page_a( 'hier' );
+		$named = array( 'page “Weg”', 'page “Papierkorb”', 'image “haus”', 'menu item “Kontakt”', 'menu “Fuss”' );
+		foreach ( array( 'the first fetching', 'the second' ) as $when ) {
+			self::fetched();
+			self::assertStringContainsString( '6 changes ', self::of( PutLiveTest::class, 'card' ), 'With the must-use plugin that makes the copy, ' . $when );
+			self::assertEqualsCanonicalizing( $named, self::stayed()[ self::L4 ] ?? null, $when );
+			self::assertSame( 1, AB_MCP_Transfer::view()['entrance']['unpaired']['live'] ?? null, 'The page made here, ' . $when );
+		}
+		self::assertSame( array( 'source_id', 'removed' ), array_keys( (array) self::row_a( AB_MCP_Sync_Start::OPTION ) ) );
+		self::assertSame( array(), self::kept_states()[0] );
+
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $trash, 'post_status' => 'publish', 'post_name' => 'papierkorb' ) ) ) );
+		wp_delete_post( $gone, true );
+		self::fetched();
+		self::assertEqualsCanonicalizing( array_slice( $named, 2 ), self::stayed()[ self::L4 ] ?? null );
+	}
+
+	/**
 	 * Prüft, a new page, a page changed on both sites and one changed only on
 	 * the copy: the question names the first as new and the second as
 	 * replaced, never the third, and keeps the names: a title changed on the

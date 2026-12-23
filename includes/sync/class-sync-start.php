@@ -52,7 +52,7 @@ final class AB_MCP_Sync_Start {
 	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal). */
 	const OPTION_TAKING = 'ab_mcp_sync_start_taking';
 
-	/** The state the staging copy of the pair began from: gid, source_id. */
+	/** The state the staging copy of the pair began from: gid, source_id; once it is used up (used()), what was removed on the copy before its first fetching instead of gid (removed). */
 	const OPTION = 'ab_mcp_sync_start';
 
 	/** One request at a time reads. */
@@ -72,6 +72,14 @@ final class AB_MCP_Sync_Start {
 
 	/** The types others name by their name and theme, not by their number: one of another name or theme is another object (the additional CSS has the name of its theme as its ref). */
 	const NAMED = array( 'wp_template', 'wp_template_part', 'wp_global_styles' );
+
+	/** The contents a person removes on a site, by pair kind and their subtypes (null: each): what removed() tells of, and nothing else. */
+	const CONTENTS = array(
+		'post'       => array( 'page', 'post' ),
+		'attachment' => null,
+		'menu'       => null,
+		'menu_item'  => null,
+	);
 
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
@@ -534,17 +542,96 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * The first fetching of the copy with this source paired what it could:
-	 * its state is used up.
+	 * What was removed on the copy between the button and its first
+	 * fetching, and so gets no pair that says it: of the lines of the state
+	 * the contents (CONTENTS) that were read whole and are the same object on
+	 * this site still, not in the trash, where the copy has the object in its
+	 * trash or has it no more. It has it no more only where its kind was read
+	 * whole there and no line has its number: none held for a credential (by
+	 * the SHA-256 of its ref), none of another kind of the same numbers
+	 * (AB_MCP_Sync_Proposal::SPACES). Whatever is not proven so counts as
+	 * there: the page tells the person to remove it on this site too.
+	 *
+	 * @param array    $lines AB_MCP_Sync_Pickup::pairs_lines(): start, s, l and held.
+	 * @param callable $whole function( kind, subtype ): bool, whether the copy was read whole (AB_MCP_Sync_Report::complete()).
+	 * @return array<string,string> kind|ref => the SHA-256 of its identity on this site.
+	 */
+	public static function removed( array $lines, callable $whole ) {
+		$out = array();
+		foreach ( $lines['start'] as $key => $was ) {
+			$live = $lines['l'][ $key ] ?? null;
+			$copy = $lines['s'][ $key ] ?? null;
+			$is   = array_intersect_key( $was, array_flip( array( 'kind', 'subtype', 'language', 'name' ) ) );
+			if ( null === $was['hash'] || ! array_key_exists( $was['kind'], self::CONTENTS ) || ! in_array( $was['subtype'], self::CONTENTS[ $was['kind'] ] ?? array( $was['subtype'] ), true )
+				|| ! is_array( $live ) || empty( $live['complete'] ) || 'trash' === ( $live['post_status'] ?? '' ) || self::is( $live ) !== $is ) {
+				continue;
+			}
+			$gone = is_array( $copy ) ? 'trash' === ( $copy['post_status'] ?? '' ) && self::is( $copy ) === $is : $whole( $was['kind'], $was['subtype'] );
+			foreach ( $gone && ! is_array( $copy ) ? AB_MCP_Sync_Proposal::SPACES : array() as $kinds ) {
+				foreach ( in_array( $was['kind'], $kinds, true ) ? $kinds : array() as $kind ) {
+					$gone = $gone && ! isset( $lines['s'][ $kind . "\0" . $was['ref'] ] ) && ! isset( $lines['held'][ $kind . "\0" . hash( 'sha256', AB_MCP_Sync_Canon::encode( $was['ref'] ) ) ] );
+				}
+			}
+			if ( $gone ) {
+				$out[ $was['kind'] . '|' . $was['ref'] ] = hash( 'sha256', AB_MCP_Sync_Canon::encode( $live['identity'] ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What was removed on the copy with this source before its first
+	 * fetching (removed(), kept by used()); empty for none, also where the
+	 * row does not read. Reads the row only.
 	 *
 	 * @param string $source_id The source of the confirmed key.
+	 * @return array<string,string>
 	 */
-	public static function used( $source_id ) {
+	public static function removed_on( $source_id ) {
+		$bound = self::row( self::OPTION );
+		return '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) && is_array( $bound['removed'] ?? null ) ? $bound['removed'] : array();
+	}
+
+	/**
+	 * Whether an entry of the report is one of these: only this site has the
+	 * object now, and it is the same one (its number, kind and identity).
+	 *
+	 * @param array<string,string> $removed removed_on().
+	 * @param array                $entry   The entry.
+	 * @return bool
+	 */
+	public static function lost( array $removed, array $entry ) {
+		$print = $removed[ (string) ( $entry['kind'] ?? '' ) . '|' . (string) ( $entry['live']['ref'] ?? '' ) ] ?? null;
+		return is_string( $print ) && 'only_live' === ( $entry['result'] ?? null ) && is_array( $entry['live']['identity'] ?? null )
+			&& hash_equals( $print, hash( 'sha256', AB_MCP_Sync_Canon::encode( $entry['live']['identity'] ) ) );
+	}
+
+	/**
+	 * The first fetching of the copy with this source paired what it could:
+	 * its state is used up. What it says of the time before stays in its row
+	 * (removed()), until the next copy reports (bind()).
+	 *
+	 * @param string               $source_id The source of the confirmed key.
+	 * @param array<string,string> $removed   removed().
+	 */
+	public static function used( $source_id, array $removed = array() ) {
 		$gid = self::group( $source_id );
-		if ( is_string( $gid ) && '' !== $gid ) {
-			delete_option( self::OPTION );
-			self::clean();
+		if ( ! is_string( $gid ) || '' === $gid ) {
+			return;
 		}
+		if ( array() === $removed ) {
+			delete_option( self::OPTION );
+		} else {
+			update_option(
+				self::OPTION,
+				array(
+					'source_id' => (string) $source_id,
+					'removed'   => $removed,
+				),
+				false
+			);
+		}
+		self::clean();
 	}
 
 	/**
