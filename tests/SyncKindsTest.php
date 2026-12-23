@@ -421,6 +421,7 @@ final class SyncKindsTest extends TestCase {
 			'post_meta:_uag_js_file_name' => array( 'post_meta', '_uag_js_file_name' ),
 			'post_meta:_uagb_toc_options' => array( 'post_meta', '_uagb_toc_options' ),
 			'post_meta:_uagb_previous_block_counts' => array( 'post_meta', '_uagb_previous_block_counts' ),
+			'post_meta:_acf_changed' => array( 'post_meta', '_acf_changed' ),
 			'post_meta_prefix:_wp_trash_meta_' => array( 'post_meta', '_wp_trash_meta_comments_status' ),
 			'post_meta_prefix:_oembed_'        => array( 'post_meta', '_oembed_time_0123456789abcdef0123456789abcdef' ),
 			'post_meta_prefix:_ab_mcp_'        => array( 'post_meta', '_ab_mcp_sha256' ),

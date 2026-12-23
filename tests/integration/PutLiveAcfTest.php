@@ -1,0 +1,613 @@
+<?php
+/**
+ * «Put this state live» with the fields of Advanced Custom Fields, the free
+ * edition («klick-acf»): on a real copy (PutLiveCopyTest) a person changes a
+ * field and clicks once. ACF is the stand-in of fixtures/acf-meta-caps.php
+ * on both sites, on the copy through a must-use plugin of its own.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_IT_Sites;
+use AB_MCP_Sync_Pickup;
+use AB_MCP_Sync_Start;
+use AB_MCP_Transfer;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/PutLiveTest.php';
+require_once __DIR__ . '/PutLiveCopyTest.php';
+require_once __DIR__ . '/fixtures/acf-meta-caps.php';
+
+final class PutLiveAcfTest extends TestCase {
+
+	use SyncMediaHelpers {
+		setUp as private media_set_up;
+		tearDown as private media_tear_down;
+	}
+
+	private const LIVE = 'Live. Your visitors see it now.';
+
+	protected function setUp(): void {
+		self::acf_off();
+		self::copy( 'leave_copy' );
+		$this->media_set_up();
+		AB_MCP_Transfer::load();
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-start.php';
+	}
+
+	protected function tearDown(): void {
+		\AB_MCP_Sync_Proposal::$limit = null;
+		AB_MCP_Sync_Start::$clock     = null;
+		AB_MCP_Sync_Pickup::$clock    = null;
+		AB_MCP_Sync_Pickup::cancel();
+		self::acf_off();
+		foreach ( array( 'map_meta_cap', 'user_has_cap', 'auth_post_meta_text' ) as $hook ) {
+			remove_all_filters( $hook );
+		}
+		self::copy( 'leave_copy' );
+		$this->media_tear_down();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** A helper of PutLiveCopyTest, by its name. */
+	private static function copy( string $helper, ...$args ) {
+		return ( new \ReflectionMethod( PutLiveCopyTest::class, $helper ) )->invoke( null, ...$args );
+	}
+
+	/** The must-use plugin that is ACF on site B. */
+	private static function mu(): string {
+		return AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/mu-plugins/ab-it-acf.php';
+	}
+
+	/** No ACF on either site: no field known, no right denied. */
+	private static function acf_off(): void {
+		unset( $GLOBALS['ab_it_acf'], $GLOBALS['ab_it_acf_right'], $GLOBALS['ab_it_acf_pro'] );
+		remove_filter( 'map_meta_cap', 'acf_map_post_meta_caps' );
+		class_exists( 'AB_MCP_Sync_Acf', false ) && \AB_MCP_Sync_Acf::forget();
+		if ( is_file( self::mu() ) ) {
+			unlink( self::mu() );
+		}
+	}
+
+	/** ACF on the live site, with these fields (key => type, name, …). */
+	private static function acf_a( array $fields ): void {
+		\AB_MCP_Sync_Acf::forget();
+		$GLOBALS['ab_it_acf'] = $fields;
+		add_filter( 'map_meta_cap', 'acf_map_post_meta_caps', 10, 4 );
+	}
+
+	/** ACF on the copy, with these fields. */
+	private static function acf_b( array $fields ): void {
+		wp_mkdir_p( dirname( self::mu() ) );
+		self::assertNotFalse( file_put_contents( self::mu(), "<?php\nrequire_once " . var_export( __DIR__ . '/fixtures/acf-meta-caps.php', true ) . ";\n\$GLOBALS['ab_it_acf'] = " . var_export( $fields, true ) . ";\nadd_filter( 'map_meta_cap', 'acf_map_post_meta_caps', 10, 4 );\n" ) );
+	}
+
+	/** A field as ACF stores it at a post: its value and the reference beside it. */
+	private static function field( string $name, $value ): array {
+		return array( $name => $value, '_' . $name => 'field_' . $name );
+	}
+
+	/** Fields of a post of the copy set there, as ACF writes them. */
+	private static function set_b( int $id, array $meta ): void {
+		$steps = array();
+		foreach ( $meta as $key => $value ) {
+			$steps[] = array( 'op' => 'update_meta', 'post' => $id, 'key' => $key, 'value' => $value );
+		}
+		self::b( $steps );
+	}
+
+	/** A page of A with these fields: its id. */
+	private static function page( string $name, array $meta, string $content = 'Wie am Anfang.' ): int {
+		$id = self::copy( 'page_a', $name, $content );
+		foreach ( $meta as $key => $value ) {
+			update_post_meta( $id, $key, wp_slash( $value ) );
+		}
+		return $id;
+	}
+
+	/** The copy made, with ACF and these fields there, and an image only the live site has, so that new numbers part. */
+	private static function copied( array $acf ): void {
+		self::copy( 'a_copy' );
+		self::acf_b( $acf );
+		self::image( 'a', 'nur-live.jpg', array( 9, 9, 9 ) );
+	}
+
+	/** The id of a public page of A by its name; 0 for none. */
+	private static function found( string $name ): int {
+		wp_cache_flush();
+		$ids = get_posts( array( 'name' => $name, 'post_type' => 'page', 'post_status' => 'publish', 'fields' => 'ids' ) );
+		return (int) ( $ids[0] ?? 0 );
+	}
+
+	/** Why the click left a post of the copy behind: its lock and the field it names, by its id there. */
+	private static function refused(): array {
+		$out = array();
+		foreach ( self::copy( 'click' )['refused'] ?? array() as $key => $why ) {
+			$out[ (int) substr( (string) $key, 5 ) ] = $why['lock'] . ' ' . ( $why['facts']['field'] ?? '' );
+		}
+		return $out;
+	}
+
+	/** A field of a post of A now, past every cache. */
+	private static function field_a( int $id, string $name ): string {
+		wp_cache_flush();
+		return (string) get_post_meta( $id, $name, true );
+	}
+
+	/** The file of the image a field of a post of A names. */
+	private static function image_a( int $id, string $name ): string {
+		return basename( (string) get_attached_file( (int) self::field_a( $id, $name ) ) );
+	}
+
+	/** An image of one site: its id. */
+	private static function image( string $site, string $name, array $rgb ): int {
+		$bytes = self::jpeg( 60, 40, $rgb );
+		return 'a' === $site ? self::upload_a( $name, 'image/jpeg', $bytes, array(), $name ) : self::upload_b( $name, 'image/jpeg', $bytes, array(), $name );
+	}
+
+	/* -------------------------------------------------------------- cases */
+
+	/**
+	 * Prüft, the whole way of a person: on the copy another, new image in an
+	 * image field, a gallery with it and a mail address in a text field, one
+	 * click. The live site has a new image of its own by then, with the same
+	 * number. Live is the image of the copy, in the field and in the gallery,
+	 * and the mail address of the live site; the reference of each field is
+	 * as it was; «Undo» brings the old values back.
+	 * Sonst: red at 988a5326, nothing of the page goes live: ACF denies every
+	 * other tool its fields. Or the click shows the other image, whose number
+	 * is that of the copy.
+	 */
+	public function testAnImageInAFieldOfAcfGoesLiveAsTheImageOfTheCopy(): void {
+		$acf = array(
+			'field_bild' => array( 'type' => 'image', 'name' => 'bild' ),
+			'field_text' => array( 'type' => 'wysiwyg', 'name' => 'text' ),
+		);
+		self::acf_a( $acf );
+		$old  = self::image( 'a', 'alt.jpg', array( 20, 20, 20 ) );
+		$text = static fn( int $image, string $mail ): string => '<p>Schreiben Sie an <a href="mailto:' . $mail . '">' . $mail . '</a>.</p>' . "\n" . '[gallery ids="' . $image . '"]';
+		$page = self::copy( 'page_a', 'team' );
+		$was  = self::field( 'bild', (string) $old ) + self::field( 'text', $text( $old, 'info@127.0.0.1' ) );
+		foreach ( $was as $key => $value ) {
+			update_post_meta( $page, $key, wp_slash( $value ) );
+		}
+		self::copy( 'a_copy' );
+		self::acf_b( $acf );
+		$here  = self::image( 'a', 'hier.jpg', array( 20, 90, 200 ) );
+		$there = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		self::assertSame( $here, $there, 'The case: one number, two images.' );
+		self::set_b( $page, array( 'bild' => (string) $there, 'text' => $text( $there, 'info@kopie.example' ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( 'dort.jpg', self::image_a( $page, 'bild' ), 'The image of the copy is live; the click said: ' . $said . ' ' . wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( $text( (int) self::field_a( $page, 'bild' ), 'info@127.0.0.1' ), self::field_a( $page, 'text' ) );
+		self::assertSame( array( 'field_bild', 'field_text' ), array( self::field_a( $page, '_bild' ), self::field_a( $page, '_text' ) ) );
+		self::assertSame( self::LIVE, $said );
+		self::copy( 'undone' );
+		self::assertSame( $was, array_combine( array_keys( $was ), array_map( static fn( string $key ): string => self::field_a( $page, $key ), array_keys( $was ) ) ), '«Undo» brings everything back.' );
+	}
+
+	/** One field of each type the takeover brings (key => type, name). */
+	private static function every_type(): array {
+		$out = array();
+		foreach ( array( 'text', 'textarea', 'wysiwyg', 'image', 'file', 'post_object', 'select', 'checkbox', 'radio', 'button_group', 'number', 'range', 'email', 'url', 'link', 'oembed', 'true_false', 'date_picker', 'date_time_picker', 'time_picker', 'color_picker', 'google_map' ) as $type ) {
+			$out[ 'field_' . $type ] = array( 'type' => $type, 'name' => $type );
+		}
+		return $out + array(
+			'field_gruppe'      => array( 'type' => 'group', 'name' => 'gruppe' ),
+			'field_gruppe_team' => array( 'type' => 'relationship', 'name' => 'team', 'parent' => 'field_gruppe' ),
+		);
+	}
+
+	/**
+	 * Prüft, a field of each type the takeover brings, changed at a page both
+	 * sites have and set at a new one, with a new image, a new file and a new
+	 * page only the copy has: both pages are live with every value, each
+	 * number and address the one of the live site; a group and its empty field
+	 * go along; «Undo» brings the old values back and lays the new pages into
+	 * the trash.
+	 * Sonst: a type stays behind or goes live with the number of the copy.
+	 */
+	public function testEveryTypeOfAFieldOfAcfTheTakeoverBringsGoesLive(): void {
+		$acf = self::every_type();
+		self::acf_a( $acf );
+		$was = array();
+		foreach ( $acf as $key => $field ) {
+			$was[ 'gruppe_team' === substr( $key, 6 ) ? 'gruppe_team' : $field['name'] ]       = '';
+			$was[ '_' . ( 'gruppe_team' === substr( $key, 6 ) ? 'gruppe_team' : $field['name'] ) ] = $key;
+		}
+		$old = self::page( 'alt', $was );
+		self::copied( $acf );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		$goal  = self::on_b( self::args( 'page', 'ziel', 'Das Ziel.' ) );
+		$site  = PutLiveCopyTest::COPY;
+		$now   = static fn( int $image, int $page, string $site ): array => array(
+			'text'             => 'Siehe ' . $site . '/?page_id=' . $page,
+			'textarea'         => (string) wp_json_encode( array( 'link' => $site . '/a' ) ),
+			'wysiwyg'          => '<img class="wp-image-' . $image . '" src="' . $site . '/a.jpg"> [gallery ids="' . $image . '"]',
+			'image'            => (string) $image,
+			'file'             => (string) $image,
+			'post_object'      => (string) $page,
+			'select'           => 'rot',
+			'checkbox'         => array( 'rot', 'blau' ),
+			'radio'            => 'ja',
+			'button_group'     => 'links',
+			'number'           => '9999.5',
+			'range'            => '0',
+			'email'            => 'info@' . wp_parse_url( $site, PHP_URL_HOST ),
+			'url'              => $site . '/?page_id=' . $page,
+			'link'             => array( 'title' => 'Mehr', 'url' => $site . '/?page_id=' . $page, 'target' => '' ),
+			'oembed'           => 'https://example.org/video/12',
+			'true_false'       => '1',
+			'date_picker'      => '20261224',
+			'date_time_picker' => '2026-12-24 18:00:00',
+			'time_picker'      => '18:00:00',
+			'color_picker'     => '#445566',
+			'google_map'       => array( 'address' => 'Bern', 'lat' => 46.9, 'lng' => 7.4, 'zoom' => (int) $image ),
+		);
+		$there = $now( $image, $goal, $site );
+		self::set_b( $old, $there );
+		self::on_b( self::args( 'page', 'neu', 'Neu auf der Kopie.', array( 'meta_input' => $there + $was ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said );
+		self::assertSame( array(), self::refused() );
+		$new = self::found( 'neu' );
+		$to  = self::found( 'ziel' );
+		self::assertGreaterThan( 0, $new * $to, 'The new pages are live.' );
+		foreach ( array( $old, $new ) as $id ) {
+			$shown = (int) get_post_meta( $id, 'image', true );
+			self::assertSame( 'dort.jpg', self::image_a( $id, 'image' ) );
+			self::assertNotSame( $image, $shown, 'The case: the numbers part.' );
+			$want = $now( $shown, $to, AB_MCP_IT_Sites::url( 'a' ) );
+			$want['google_map']['zoom'] = $image;
+			foreach ( $want as $key => $value ) {
+				self::assertSame( $value, get_post_meta( $id, $key, true ), $id . ' ' . $key );
+			}
+			foreach ( preg_grep( '/^_/', array_keys( $was ) ) as $key ) {
+				self::assertSame( $was[ $key ], get_post_meta( $id, $key, true ) );
+			}
+		}
+		self::copy( 'undone' );
+		foreach ( $was as $key => $value ) {
+			self::assertSame( $value, self::field_a( $old, $key ), 'undone ' . $key );
+		}
+		self::assertSame( array( 0, 0 ), array( self::found( 'neu' ), self::found( 'ziel' ) ) );
+	}
+
+	/** Fields of the cases below, beside those of every_type(). */
+	private const MORE = array(
+		'field_team'   => array( 'type' => 'relationship', 'name' => 'team' ),
+		'field_zugang' => array( 'type' => 'password', 'name' => 'zugang' ),
+		'field_mehr'   => array( 'type' => 'post_object', 'name' => 'mehr', 'multiple' => 1 ),
+	);
+
+	/** A block of ACF in a group, as ACF Pro writes one. */
+	private const BLOCK = '<!-- wp:group --><div class="wp-block-group"><!-- wp:acf/karte {"name":"acf/karte","data":{"bild":7,"_bild":"field_x"}} /--></div><!-- /wp:group -->';
+
+	/**
+	 * Prüft, one click over many pages. What the takeover does not bring stays
+	 * on the copy where it was changed, each with its reason: a type it does
+	 * not know, a password (also an emptied one), a number that is a new image
+	 * of the copy, a field without its reference, a value that is no number in
+	 * an image field, a page of a type of a plugin, a block of ACF; a new page
+	 * with one of them is not even made. The same fields unchanged beside a
+	 * changed text hold nothing back, and a field emptied there is empty live.
+	 * Sonst: a changed field goes live wrong, or one nobody touched keeps the
+	 * work on a page on the copy.
+	 */
+	public function testAFieldOfAcfTheTakeoverDoesNotBringStaysOnlyWhereItWasChanged(): void {
+		$acf = self::every_type() + self::MORE;
+		self::acf_a( $acf );
+		$type = self::field( 'post_object', (string) wp_insert_post( array( 'post_type' => 'acme_team', 'post_title' => 'Anna', 'post_status' => 'publish' ) ) );
+		$team = self::field( 'team', array( '1', '2' ) );
+		$pass = self::field( 'zugang', 'offen' );
+		$ids  = array();
+		foreach ( array(
+			'team-neu'   => $team,
+			'team-still' => $team,
+			'team-leer'  => $team,
+			'pass-neu'   => $pass,
+			'pass-still' => $pass,
+			'pass-leer'  => $pass,
+			'mehr'       => self::field( 'mehr', '' ),
+			'auswahl'    => self::field( 'select', 'rot' ),
+			'text-zahl'  => self::field( 'text', '1' ),
+			'ohne'       => array( 'text' => 'Alt' ),
+			'bild-wort'  => self::field( 'image', '' ),
+			'typ-neu'    => self::field( 'post_object', '' ),
+			'typ-still'  => $type,
+			'block-neu'  => array(),
+		) as $name => $meta ) {
+			$ids[ $name ] = self::page( $name, $meta );
+		}
+		$ids['block-still'] = self::page( 'block-still', self::field( 'text', 'Alt' ), self::BLOCK );
+		self::copied( $acf );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		foreach ( array(
+			'team-neu'    => array( 'team' => array( '1', '3' ) ),
+			'team-leer'   => array( 'team' => '' ),
+			'pass-neu'    => array( 'zugang' => 'neu' ),
+			'pass-leer'   => array( 'zugang' => '' ),
+			'mehr'        => array( 'mehr' => array( (string) $image ) ),
+			'auswahl'     => array( 'select' => (string) $image ),
+			'text-zahl'   => array( 'text' => (string) $image ),
+			'ohne'        => array( 'text' => 'Neu' ),
+			'bild-wort'   => array( 'image' => '7 Bilder' ),
+			'typ-neu'     => array( 'post_object' => $type['post_object'] ),
+			'block-still' => array( 'text' => 'Neu' ),
+		) as $name => $meta ) {
+			self::set_b( $ids[ $name ], $meta );
+		}
+		$free = array( 'team-still', 'pass-still', 'typ-still' );
+		self::copy( 'edited', array_fill_keys( array_map( static fn( string $name ): int => $ids[ $name ], $free ), 'Neu.' ) + array( $ids['block-neu'] => self::BLOCK ) );
+		$new = array();
+		foreach ( array(
+			'neu-team' => $team,
+			'neu-pass' => self::field( 'zugang', '' ),
+			'neu-leer' => self::field( 'team', '' ) + self::field( 'image', '' ) + self::field( 'gruppe', '' ) + array( 'gruppe_team' => '', '_gruppe_team' => 'field_gruppe_team' ),
+		) as $name => $meta ) {
+			$new[ $name ] = self::on_b( self::args( 'page', $name, 'Neu.', array( 'meta_input' => $meta ) ) );
+		}
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said );
+		$want = array(
+			$ids['team-neu']  => '*:meta_refused team',
+			$ids['pass-neu']  => '*:meta_refused zugang',
+			$ids['pass-leer'] => '*:meta_refused zugang',
+			$ids['mehr']      => '*:meta_refused mehr',
+			$ids['auswahl']   => '*:possible_reference select',
+			$ids['text-zahl'] => '*:possible_reference text',
+			$ids['ohne']      => '*:meta_refused text',
+			$ids['bild-wort'] => '*:reference_spelling ',
+			$ids['typ-neu']   => 'post:field_unmapped post_object',
+			$ids['block-neu'] => '*:meta_without_rule ',
+			$new['neu-team']  => 'post:create_with_object_meta ',
+			$new['neu-pass']  => 'post:create_with_object_meta ',
+		);
+		$got  = self::refused();
+		ksort( $want );
+		ksort( $got );
+		self::assertSame( $want, $got );
+		self::assertSame( array( '1', '2' ), get_post_meta( $ids['team-neu'], 'team', true ) );
+		self::assertSame( array( '', 'offen', 'offen', 'rot', 'Neu', '' ), array( self::field_a( $ids['team-leer'], 'team' ), self::field_a( $ids['pass-neu'], 'zugang' ), self::field_a( $ids['pass-leer'], 'zugang' ), self::field_a( $ids['auswahl'], 'select' ), self::field_a( $ids['block-still'], 'text' ), self::field_a( $ids['bild-wort'], 'image' ) ) );
+		foreach ( $free as $name ) {
+			self::assertSame( 'Neu.', self::copy( 'text_a', $ids[ $name ] ), $name );
+		}
+		self::assertSame( 'field_gruppe', self::field_a( self::found( 'neu-leer' ), '_gruppe' ) );
+		self::assertSame( array( 0, 0 ), array( self::found( 'neu-team' ), self::found( 'neu-pass' ) ) );
+		self::assertSame( array( 'privacy-policy' ), array_column( get_posts( array( 'post_type' => 'page', 'post_status' => 'draft' ) ), 'post_name' ), 'No draft is left but the one WordPress was installed with.' );
+	}
+
+	/**
+	 * Prüft, a field the two sites do not read alike: ACF switched off on the
+	 * live site, or on the copy, or the field an image on one and a text on
+	 * the other. Each page with one stays as it is on the live site, also
+	 * where only its text was changed; the plain page after them goes live.
+	 * Sonst: the number of an image of the copy goes live as a text; or the
+	 * click ends at the first such page, because the whole of it does not read
+	 * as its target.
+	 */
+	#[TestWith( array( 'live' ) )]
+	#[TestWith( array( 'copy' ) )]
+	#[TestWith( array( 'type' ) )]
+	public function testAFieldBothSitesDoNotReadAlikeHoldsItsPageAndNoOther( string $apart ): void {
+		$acf   = array(
+			'field_bild' => array( 'type' => 'image', 'name' => 'bild' ),
+			'field_text' => array( 'type' => 'text', 'name' => 'text' ),
+		);
+		$other = array(
+			'field_bild' => array( 'type' => 'text', 'name' => 'bild' ),
+			'field_text' => array( 'type' => 'number', 'name' => 'text' ),
+		);
+		self::acf_a( $acf );
+		$old  = self::image( 'a', 'alt.jpg', array( 20, 20, 20 ) );
+		$bild = self::page( 'bild', self::field( 'bild', (string) $old ) );
+		$text = self::page( 'text', self::field( 'text', 'Alt' ) );
+		$zart = self::page( 'zart', array() );
+		self::copied( 'copy' === $apart ? array() : ( 'type' === $apart ? $other : $acf ) );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		self::set_b( $bild, array( 'bild' => (string) $image ) );
+		self::copy( 'edited', array( $text => 'Neu.', $zart => 'Neu.' ) );
+		if ( 'live' === $apart ) {
+			$mu = file_get_contents( self::mu() );
+			self::acf_off();
+			file_put_contents( self::mu(), $mu );
+		}
+		self::assertSame( self::LIVE, self::copy( 'first_click' ) );
+		self::assertSame( array( $bild => '*:possible_reference bild', $text => '*:meta_without_rule text' ), self::refused() );
+		self::assertSame( array( (string) $old, 'Wie am Anfang.', 'Neu.' ), array( self::field_a( $bild, 'bild' ), self::copy( 'text_a', $text ), self::copy( 'text_a', $zart ) ) );
+	}
+
+	/**
+	 * Prüft, «Undo» of a click that changed a field, set one a page did not
+	 * have, took one away and made a new page: with ACF as it was, with ACF
+	 * switched off since, and with the field group deleted since. The old
+	 * values and references are back, and the new page is in the trash.
+	 * Sonst: the new page stays public, or a value stays without its
+	 * reference.
+	 */
+	#[TestWith( array( 'as it was' ) )]
+	#[TestWith( array( 'off' ) )]
+	#[TestWith( array( 'group gone' ) )]
+	public function testUndoBringsTheFieldsOfAcfBackWhateverBecameOfAcf( string $since ): void {
+		$acf = array(
+			'field_bild' => array( 'type' => 'image', 'name' => 'bild' ),
+			'field_text' => array( 'type' => 'text', 'name' => 'text' ),
+			'field_weg'  => array( 'type' => 'text', 'name' => 'weg' ),
+		);
+		self::acf_a( $acf );
+		$page = self::page( 'team', self::field( 'text', 'Alt' ) + self::field( 'weg', 'Bleibt' ) );
+		self::copied( $acf );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		$steps = array();
+		foreach ( self::field( 'bild', (string) $image ) + array( 'text' => 'Neu' ) as $key => $value ) {
+			$steps[] = array( 'op' => 'update_meta', 'post' => $page, 'key' => $key, 'value' => $value );
+		}
+		foreach ( array( 'weg', '_weg' ) as $key ) {
+			$steps[] = array( 'op' => 'delete_meta', 'post' => $page, 'key' => $key );
+		}
+		self::b( $steps );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => self::field( 'bild', (string) $image ) + self::field( 'text', 'Neu [gallery ids="' . $image . '"]' ) ) ) );
+		$keys = array( 'bild', '_bild', 'text', '_text', 'weg', '_weg' );
+		$now  = static fn(): array => array_map( static fn( string $key ): string => self::field_a( $page, $key ), $keys );
+		$was  = $now();
+		self::assertSame( self::LIVE, self::copy( 'first_click' ) );
+		self::assertSame( array(), self::refused() );
+		self::assertSame( array( 'field_bild', 'Neu', 'field_text', '', '' ), array_slice( $now(), 1 ) );
+		self::assertSame( 'dort.jpg', self::image_a( self::found( 'neu' ), 'bild' ) );
+		if ( 'off' === $since ) {
+			self::acf_off();
+		} elseif ( 'group gone' === $since ) {
+			self::acf_a( array() );
+		}
+		self::copy( 'undone' );
+		self::assertSame( $was, $now() );
+		self::assertFalse( metadata_exists( 'post', $page, 'bild' ) );
+		self::assertSame( 0, self::found( 'neu' ) );
+	}
+
+	/**
+	 * Prüft, who may write the value of a field ACF denies: the person at the
+	 * click, where ACF alone says no, also beside a filter of another plugin
+	 * that says none; never where the site says no as well, however it says
+	 * it, never an assistant, a person without the right ACF asks for, with
+	 * ACF Pro, at an image, or for a field whose reference nobody read. After
+	 * each question, also one a filter ends with an error, the hooks are the
+	 * ones before, in their order.
+	 * Sonst: the click writes past a no of the live site.
+	 */
+	public function testOnlyTheNoOfAcfAloneGivesWayAndOnlyToThePersonAtTheClick(): void {
+		$image = self::image( 'a', 'alt.jpg', array( 20, 20, 20 ) );
+		$page  = self::page( 'team', self::field( 'text', 'Alt' ) );
+		$no    = 'do_not_allow';
+		$has   = static fn( array $caps ): bool => in_array( $no, $caps, true );
+		$at    = static fn( callable $then ) => static fn( $caps, $cap ) => 1 === preg_match( '/_post_meta\z/', (string) $cap ) ? $then( $caps ) : $caps;
+		$may   = static fn( string $op = 'edit', ?int $id = null, string $ref = 'field_text' ) => \AB_MCP_Staging_Gate::as_person( static fn(): bool => \AB_MCP_Sync_Acf_Right::may( $id ?? $page, 'text', $op, $ref ) );
+		$cases = array(
+			'ACF alone'                               => array( true, array() ),
+			'another filter without a no'             => array( true, array( array( 'map_meta_cap', 20, $at( static fn( $caps ) => array_merge( $caps, array( 'exist' ) ) ) ) ) ),
+			'the list replaced by a no'               => array( false, array( array( 'map_meta_cap', 20, $at( static fn( $caps ) => array( $no ) ) ) ) ),
+			'a no where there is none yet'            => array( false, array( array( 'map_meta_cap', 20, $at( static fn( $caps ) => $has( $caps ) ? $caps : array_merge( $caps, array( $no ) ) ) ) ) ),
+			'a no of its own because ACF says one'    => array( false, array( array( 'map_meta_cap', 20, $at( static fn( $caps ) => $has( $caps ) ? array( $no ) : $caps ) ) ) ),
+			'a second no after ACF'                   => array( false, array( array( 'map_meta_cap', 20, $at( static fn( $caps ) => array_merge( $caps, array( $no ) ) ) ) ) ),
+			'a no before ACF'                         => array( false, array( array( 'map_meta_cap', 5, $at( static fn( $caps ) => array_merge( $caps, array( $no ) ) ) ) ) ),
+			'a right of its own'                      => array( false, array( array( 'map_meta_cap', 20, $at( static fn( $caps ) => array_merge( $caps, array( 'eigenes_recht' ) ) ) ) ) ),
+			'the right taken away (user_has_cap)'     => array( false, array( array( 'user_has_cap', 10, static fn( $all, $caps, $args ) => 'edit_post_meta' === $args[0] ? array() : $all ) ) ),
+			'a rule of the field (auth_post_meta)'    => array( false, array( array( 'auth_post_meta_text', 10, '__return_false' ) ) ),
+		);
+		self::acf_a( array( 'field_text' => array( 'type' => 'text', 'name' => 'text' ) ) );
+		foreach ( $cases as $case => list( $want, $hooks ) ) {
+			foreach ( $hooks as list( $hook, $rank, $callback ) ) {
+				add_filter( $hook, $callback, $rank, 4 );
+			}
+			$before = $GLOBALS['wp_filter']['map_meta_cap'];
+			$order  = $before->callbacks;
+			self::assertSame( $want, $may(), $case );
+			self::assertSame( $before, $GLOBALS['wp_filter']['map_meta_cap'], $case );
+			self::assertSame( $order, $before->callbacks, $case );
+			foreach ( $hooks as list( $hook, $rank, $callback ) ) {
+				remove_filter( $hook, $callback, $rank );
+			}
+		}
+		self::assertSame( array( true, true, true ), array( $may( 'add' ), $may( 'delete' ), $may() ) );
+		self::assertFalse( \AB_MCP_Sync_Acf_Right::may( $page, 'text', 'edit', 'field_text' ), 'Not the person at the click.' );
+		self::assertSame( array( false, false ), array( $may( 'edit', $image ), $may( 'edit', null, '' ) ), 'An image; no reference.' );
+		$GLOBALS['ab_it_acf_pro'] = true;
+		self::assertFalse( $may(), 'ACF Pro.' );
+		unset( $GLOBALS['ab_it_acf_pro'] );
+		$GLOBALS['ab_it_acf_right'] = 'manage_everything';
+		self::assertFalse( $may(), 'The right of ACF.' );
+		unset( $GLOBALS['ab_it_acf_right'] );
+
+		// A filter that throws at the second question.
+		$asked = 0;
+		$throw = static function ( $caps, $cap ) use ( &$asked ) {
+			if ( 'edit_post_meta' === $cap && 2 === ++$asked ) {
+				throw new \RuntimeException( 'Fehler im Filter.' );
+			}
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $throw, 20, 2 );
+		$before = $GLOBALS['wp_filter']['map_meta_cap'];
+		$order  = $before->callbacks;
+		try {
+			$may();
+			self::fail( 'The filter threw nothing.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'Fehler im Filter.', $e->getMessage() );
+		}
+		self::assertSame( $before, $GLOBALS['wp_filter']['map_meta_cap'] );
+		self::assertSame( $order, $before->callbacks );
+		remove_filter( 'map_meta_cap', $throw, 20 );
+
+		// Hooked at rank 0, which is a hook as well; under another name it is none this knows.
+		remove_filter( 'map_meta_cap', 'acf_map_post_meta_caps' );
+		add_filter( 'map_meta_cap', 'acf_map_post_meta_caps', 0, 4 );
+		self::assertTrue( $may() );
+		remove_filter( 'map_meta_cap', 'acf_map_post_meta_caps', 0 );
+		$named = static fn( ...$args ) => acf_map_post_meta_caps( ...$args );
+		add_filter( 'map_meta_cap', $named, 10, 4 );
+		self::assertFalse( $may() );
+	}
+
+	/**
+	 * Prüft, a new page with a field of ACF, taken over by an assistant and by
+	 * the person at the click: the assistant is refused before anything is
+	 * made, the person is not.
+	 * Sonst: an assistant writes what ACF keeps from every other tool.
+	 */
+	public function testAnAssistantIsRefusedANewPageWithAFieldOfAcf(): void {
+		self::acf_a( array( 'field_text' => array( 'type' => 'text', 'name' => 'text' ) ) );
+		$page   = self::page( 'team', self::field( 'text', 'Neu' ) );
+		$home   = home_url();
+		$source = \AB_MCP_Sync_Inventory::source( array( $home, 'https://kopie.example' ) );
+		$line   = \AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->export( array( array( 'ref' => $page, 'source' => $source ) ) )[0];
+		$try    = static fn() => \AB_MCP_Sync_Post_Writer::target_of( $line, array( 'op' => 'create' ), array( 'map' => array(), 'addresses' => array(), 'now' => time() ) );
+		$said   = $try();
+		self::assertWPErrorLock( 'post:create_with_object_meta', $said );
+		$mine = \AB_MCP_Staging_Gate::as_person( $try );
+		self::assertIsArray( $mine, is_wp_error( $mine ) ? $mine->get_error_message() : '' );
+		self::assertSame( 'edit_post_meta', \AB_MCP_Sync_Post_Writer::ops_right( 'post', $page, 'text', array( 'edit' ), 'field_text' ) );
+	}
+
+	/** A refusal with this lock. */
+	private static function assertWPErrorLock( string $lock, $said ): void {
+		self::assertTrue( is_wp_error( $said ) );
+		self::assertSame( $lock, $said->get_error_data()['lock']['key'] ?? null, $said->get_error_message() );
+	}
+
+	/**
+	 * Prüft, the note of the editor that a field changed (_acf_changed), which
+	 * stays at a new page of the copy and which ACF of the live site deletes
+	 * as the draft of the click is published: the page is live, and a new
+	 * comparison finds nothing left.
+	 * Sonst: the page counts as changed by another hand and stays a draft.
+	 */
+	public function testTheNoteOfTheEditorOfAcfIsNoPartOfAPage(): void {
+		$acf = array( 'field_text' => array( 'type' => 'text', 'name' => 'text' ) );
+		self::acf_a( $acf );
+		self::copied( $acf );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => self::field( 'text', 'Neu' ) + array( '_acf_changed' => '1' ) ) ) );
+		$delete = static fn( $id ) => delete_post_meta( $id, '_acf_changed' );
+		add_action( 'save_post_page', $delete );
+		try {
+			self::assertSame( self::LIVE, self::copy( 'first_click' ) );
+		} finally {
+			remove_action( 'save_post_page', $delete );
+		}
+		self::assertSame( array( 'Neu', '' ), array( self::field_a( self::found( 'neu' ), 'text' ), self::field_a( self::found( 'neu' ), '_acf_changed' ) ) );
+		$print = self::copy( 'click' )['print'];
+		self::copy( 'fetched' );
+		$click = self::copy( 'asked' );
+		self::assertSame( array( 'done', $print ), array( $click['phase'], $click['print'] ), 'Nothing is left for a click.' );
+	}
+}

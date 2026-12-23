@@ -90,6 +90,7 @@ require_once __DIR__ . '/class-sync-rows.php';
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-refs.php';
 require_once __DIR__ . '/class-sync-field-refs.php';
+require_once __DIR__ . '/class-sync-acf-right.php';
 require_once __DIR__ . '/class-sync-kinds.php';
 require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-db-kinds.php';
@@ -613,6 +614,15 @@ class AB_MCP_Sync_Post_Writer {
 				return self::locked( 'post:reference_unmapped', self::missing_text( $missing ) );
 			}
 		}
+		// The fields of ACF as this site reads them, which has to be as the
+		// staging site does: also of a field no step writes, since the whole of
+		// the post is compared with its target.
+		$fields = AB_MCP_Sync_Acf::fields( array_map( static fn( $pair ) => array( 'key' => self::bytes( $pair[0] ), 'value' => self::bytes( $pair[1] ) ), $line['content']['meta'] ), $type );
+		$apart  = AB_MCP_Sync_Acf::apart( $line['form'], $fields );
+		if ( null !== $apart ) {
+			/* translators: %s: the name of a field. */
+			return self::locked( $apart[1] ? '*:possible_reference' : '*:meta_without_rule', sprintf( __( 'The staging site and this site read the field %s of Advanced Custom Fields differently (switched off on one of them, or another field group).', 'alphabridge-mcp' ), $apart[0] ), self::field_facts( $apart[0], $apart[1] ? array( array( 'space' => 'post' ) ) : array() ) );
+		}
 		// The meta by its field rule (decision 28): every key of the staging
 		// post; which of them a step writes, and with which right, decides the
 		// check at the post here (precheck(): only keys whose values differ);
@@ -629,7 +639,8 @@ class AB_MCP_Sync_Post_Writer {
 			if ( '' === $key || AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
 				continue;
 			}
-			if ( 'create' === $item['op'] && ( isset( $acf[ $key ] ) || ! self::new_meta_allowed( $key, $type ) ) ) {
+			$mine = isset( $acf[ $key ] ) && AB_MCP_Sync_Acf::goes( $fields[ $key ] ?? null, array( $value ) ) && AB_MCP_Sync_Acf_Right::person();
+			if ( 'create' === $item['op'] && ( ( isset( $acf[ $key ] ) && ! $mine ) || ! self::new_meta_allowed( $key, $type ) ) ) {
 				/* translators: %s: meta key. */
 				return self::locked( 'post:create_with_object_meta', sprintf( __( 'Meta key %s (protected, or a plugin answers its right at the object only).', 'alphabridge-mcp' ), $key ) );
 			}
@@ -659,7 +670,7 @@ class AB_MCP_Sync_Post_Writer {
 			if ( self::left_out( $single, 'meta:' . $key, 'term', $value, $meta, $key ) ) {
 				continue;
 			}
-			$number = self::number_of( $key, $value, $line, $item, $ctx, $numbers );
+			$number = self::number_of( $key, $value, $line, $item, $ctx, $numbers, $fields[ $key ][1] ?? '' );
 			if ( is_wp_error( $number ) ) {
 				return $number;
 			}
@@ -667,7 +678,13 @@ class AB_MCP_Sync_Post_Writer {
 				$meta[ $key ][] = $number;
 				continue;
 			}
-			$written = self::meta_value( $value, $plan, $changed );
+			if ( AB_MCP_Sync_Acf::is_content( $fields, $key, $value ) ) {
+				$text            = AB_MCP_Sync_Refs::rewrite_content( $value, $plan );
+				$written         = $text['content'];
+				$plan['missing'] = $text['missing'];
+			} else {
+				$written = self::meta_value( $value, $plan, $changed );
+			}
 			if ( is_wp_error( $written ) ) {
 				return $written;
 			}
@@ -750,6 +767,7 @@ class AB_MCP_Sync_Post_Writer {
 			'planned'          => 'wp_navigation' === $type && isset( $ctx['planned'] ) && is_array( $ctx['planned'] ) ? $ctx['planned'] : array(),
 			'left_out'         => $left,
 			'numbers'          => $numbers,
+			'acf'              => $fields,
 		);
 		return in_array( $type, self::TYPES, true ) ? self::keeping( $prepared, $line, $item, $ctx ) : $prepared;
 	}
@@ -805,7 +823,9 @@ class AB_MCP_Sync_Post_Writer {
 		if ( array() === $only ) {
 			return $prepared;
 		}
-		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		// A field of ACF taken away: its reference goes first, so it is read here, for the right to the value (meta_right()).
+		$prepared['acf'] = ( $prepared['acf'] ?? array() ) + AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? $of );
+		$pair            = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
 		if ( is_wp_error( $pair ) ) {
 			return $pair;
 		}
@@ -891,7 +911,7 @@ class AB_MCP_Sync_Post_Writer {
 		// follows the right at the post the step makes, asked at it again
 		// right before each call, write_part()).
 		$keys = is_array( $current ) ? self::differing( $prepared, $current ) : array_keys( $prepared['meta'] );
-		$held = self::numbers_refusal( $prepared, $keys );
+		$held = self::acf_refusal( $prepared, $keys, $live_id, $live, $current ) ?? self::numbers_refusal( $prepared, $keys );
 		if ( null !== $held ) {
 			return $held;
 		}
@@ -901,7 +921,7 @@ class AB_MCP_Sync_Post_Writer {
 				continue;
 			}
 			if ( is_array( $current ) ) {
-				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
+				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ), ! empty( $prepared['proven'] ), $prepared['acf'][ $key ] ?? null );
 				if ( true !== $may ) {
 					/* translators: 1: meta key, 2: the capability of WordPress refused (edit_post_meta, …). */
 					return self::locked( self::meta_lock( (int) $live_id, $key, $may ), sprintf( __( 'Meta key %1$s of the post on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ), self::field_facts( $key, array() ) );
@@ -1173,7 +1193,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param string $part    Part (row, meta:<key>, terms:<taxonomy>).
 	 * @param int    $live_id Post.
 	 * @param array  $backup  current() of the backup.
-	 * @param array  $now     current() as read right before the part's turn.
+	 * @param array  $now     current() as read right before the part's turn; first, where given: as read before the first part (the reference of a field of ACF the run made goes before its value).
 	 * @return true|string
 	 */
 	public static function restore_right( $part, $live_id, array $backup, array $now ) {
@@ -1237,15 +1257,17 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			$was = count( self::meta_values( $backup, $key ) );
 			$has = count( self::meta_values( $now, $key ) );
-			if ( $was > 0 && $has > 0 && true !== self::ops_right( 'post', $id, $key, array( 'edit' ) ) ) {
+			// What went live as a field of ACF goes back as one, by the reference beside it alone, also where its field group is gone by now.
+			$acf = self::meta_values( $backup, '_' . $key )[0] ?? ( self::meta_values( $now['first'] ?? $now, '_' . $key )[0] ?? '' );
+			if ( $was > 0 && $has > 0 && true !== self::ops_right( 'post', $id, $key, array( 'edit' ), $acf ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not edit the meta key %s of the post on this site (edit_post_meta).', 'alphabridge-mcp' ), $key );
 			}
-			if ( $was > $has && true !== self::ops_right( 'post', $id, $key, array( 'add' ) ) ) {
+			if ( $was > $has && true !== self::ops_right( 'post', $id, $key, array( 'add' ), $acf ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not add the meta key %s to the post on this site (add_post_meta).', 'alphabridge-mcp' ), $key );
 			}
-			if ( $has > $was && true !== self::ops_right( 'post', $id, $key, array( 'delete' ) ) ) {
+			if ( $has > $was && true !== self::ops_right( 'post', $id, $key, array( 'delete' ), $acf ) ) {
 				/* translators: %s: meta key. */
 				return sprintf( __( 'This account may not remove the meta key %s of the post on this site (delete_post_meta).', 'alphabridge-mcp' ), $key );
 			}
@@ -1481,13 +1503,14 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param string[] $to      The values to store.
 	 * @param string[] $from    The values stored now.
 	 * @param bool     $proven  Whether it is proven that the staging site gave the key up (keeping()).
+	 * @param array|null $field The field of ACF the key is the value of (AB_MCP_Sync_Acf::fields()), or null.
 	 * @return true|string The first capability refused (ops_right()).
 	 */
-	public static function meta_right( $live_id, $key, array $to, array $from, $proven = false ) {
+	public static function meta_right( $live_id, $key, array $to, array $from, $proven = false, $field = null ) {
 		if ( ! $proven && array() === $to && array() !== $from && AB_MCP_Meta_Right::YES !== AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, 'delete' ) ) {
 			return 'delete_post_meta';
 		}
-		return self::ops_right( 'post', $live_id, $key, self::meta_ops( $to, $from ) );
+		return self::ops_right( 'post', $live_id, $key, self::meta_ops( $to, $from ), AB_MCP_Sync_Acf::goes( $field, $to ) ? $field[0] : '' );
 	}
 
 	/**
@@ -1570,16 +1593,19 @@ class AB_MCP_Sync_Post_Writer {
 	 * right at the post, by the click and by the AI alike; any rule and any
 	 * explicit no wins (NO). For its own keys Rank Math has a right, which is
 	 * asked besides (rank_math_right()). A key of a term as WordPress says.
+	 * The no of Advanced Custom Fields alone to the value of one of its
+	 * fields does not hold a person at the click (AB_MCP_Sync_Acf_Right).
 	 *
 	 * @param string   $type    The meta type: post, or term.
 	 * @param int      $live_id The object.
 	 * @param string   $key     Key.
 	 * @param string[] $ops     Of edit, add, delete.
+	 * @param string   $acf     The key of the field of ACF (field_…) whose value the key is, read by the caller; '' for none.
 	 * @return true|string The first capability refused (its name, a machine
 	 *                     value: the callers write «<cap> refused» into their
 	 *                     own whole sentence).
 	 */
-	public static function ops_right( $type, $live_id, $key, array $ops ) {
+	public static function ops_right( $type, $live_id, $key, array $ops, $acf = '' ) {
 		foreach ( $ops as $op ) {
 			if ( 'term' === $type ) {
 				if ( ! current_user_can( $op . '_term_meta', (int) $live_id, $key ) ) {
@@ -1588,7 +1614,7 @@ class AB_MCP_Sync_Post_Writer {
 				continue;
 			}
 			$right = AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, (string) $op );
-			if ( AB_MCP_Meta_Right::NO === $right ) {
+			if ( AB_MCP_Meta_Right::NO === $right && ! AB_MCP_Sync_Acf_Right::may( (int) $live_id, (string) $key, (string) $op, $acf ) ) {
 				return $op . '_post_meta';
 			}
 			if ( AB_MCP_Meta_Right::UNRULED === $right && true !== self::rank_math_right( $key ) ) {
@@ -1623,7 +1649,7 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function acf_keys( array $rows ) {
 		$out = array();
-		foreach ( function_exists( 'acf_map_post_meta_caps' ) && has_filter( 'map_meta_cap', 'acf_map_post_meta_caps' ) ? $rows : array() as $row ) {
+		foreach ( function_exists( 'acf_map_post_meta_caps' ) && false !== has_filter( 'map_meta_cap', 'acf_map_post_meta_caps' ) ? $rows : array() as $row ) {
 			$key = self::bytes( $row[0] );
 			if ( in_array( 'do_not_allow', (array) acf_map_post_meta_caps( array(), 'add_post_meta', get_current_user_id(), array( 0, $key ) ), true ) ) {
 				$out[ $key ] = true;
@@ -2120,7 +2146,7 @@ class AB_MCP_Sync_Post_Writer {
 					if ( self::post_right( $key ) ) {
 						return true;
 					}
-					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from, ! empty( $prepared['proven'] ) );
+					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from, ! empty( $prepared['proven'] ), $prepared['acf'][ $key ] ?? null );
 					return true === $may ? true : new WP_Error(
 						'ab_mcp_sync_rights',
 						/* translators: 1: meta key, 2: the capability of WordPress refused at the post (edit_post_meta, …). */
@@ -2753,7 +2779,7 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function site_field( $part, $live_id, array $prepared, array $now ) {
 		$key = 0 === strpos( (string) $part, 'meta:' ) ? substr( (string) $part, 5 ) : '';
-		return '' !== $key && ( self::post_right( $key ) || true === self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $now, $key ) ) );
+		return '' !== $key && ( self::post_right( $key ) || true === self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $now, $key ), false, $prepared['acf'][ $key ] ?? null ) );
 	}
 
 	/**
@@ -3561,11 +3587,15 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param array  $item    The item of the plan (numbers, AB_MCP_Sync_Field_Refs::hits()).
 	 * @param array  $ctx     target_of() (map, pending).
 	 * @param array  $numbers Key => refusal and, for a field that names an object, as => value there => its node of the form here (changed).
+	 * @param string $acf     The kind of the field of ACF the key is the value of (AB_MCP_Sync_Acf::KINDS); '' for none.
 	 * @return string|WP_Error|null
 	 */
-	public static function number_of( $key, $value, array $line, array $item, array $ctx, array &$numbers ) {
+	public static function number_of( $key, $value, array $line, array $item, array $ctx, array &$numbers, $acf = '' ) {
+		if ( 'plain' === $acf ) {
+			return null;
+		}
 		$map    = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
-		$target = AB_MCP_Sync_Field_Refs::target( $key );
+		$target = AB_MCP_Sync_Acf::target( $acf ) ?? AB_MCP_Sync_Field_Refs::target( $key );
 		if ( null === $target ) {
 			$stays = AB_MCP_Sync_Field_Refs::unknown( $key ) ? AB_MCP_Sync_Field_Refs::stays( $value, isset( $item['numbers'] ) && is_array( $item['numbers'] ) ? $item['numbers'] : array(), $map ) : array();
 			if ( null === $stays ) {
@@ -3579,7 +3609,13 @@ class AB_MCP_Sync_Post_Writer {
 		$id = AB_MCP_Sync_Field_Refs::id( $value );
 		if ( null === $id ) {
 			/* translators: %s: where the lock lies in the object, as the canonical form names it (meta:…, post_content). */
-			return self::locked( '*:reference_spelling', sprintf( __( 'The object of the staging site, at %s.', 'alphabridge-mcp' ), 'meta:' . $key ) );
+			$spelling = self::locked( '*:reference_spelling', sprintf( __( 'The object of the staging site, at %s.', 'alphabridge-mcp' ), 'meta:' . $key ) );
+			if ( '' === $acf ) {
+				return $spelling;
+			}
+			// No reference in the form either (AB_MCP_Sync_Db_Kind::field_form()): it holds the post only where a step would write it.
+			$numbers[ $key ]['refusal'] = $spelling;
+			return null;
 		}
 		if ( 0 === $id ) {
 			return $value;
@@ -3671,6 +3707,49 @@ class AB_MCP_Sync_Post_Writer {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The refusal of a post for a field of ACF its step would write but not
+	 * as it is there, for the checks before the first part: one of a kind the
+	 * takeover does not bring (AB_MCP_Sync_Acf::goes()), one of whose two rows
+	 * only one would go (the value and the reference belong together), or a
+	 * block of ACF in a content the step changes, whose numbers nobody
+	 * rewrites. A field that is the same on both sites holds nothing.
+	 *
+	 * @param array      $prepared target_of().
+	 * @param string[]   $keys     The keys the step writes.
+	 * @param int|null   $live_id  The post here, null for a new one.
+	 * @param array|null $live     Its row.
+	 * @param array|null $current  current() of it.
+	 * @return WP_Error|null
+	 */
+	private static function acf_refusal( array $prepared, array $keys, $live_id, $live, $current ) {
+		$fields = $prepared['acf'] ?? array();
+		foreach ( $keys as $key ) {
+			$key  = (string) $key;
+			$name = isset( $fields[ $key ] ) ? $key : substr( $key, 1 );
+			if ( ! isset( $fields[ $name ] ) ) {
+				continue;
+			}
+			$to   = self::targets( $prepared, $key );
+			$from = is_array( $current ) ? self::meta_values( $current, $key ) : array();
+			$with = $name === $key ? '_' . $key : $name;
+			$half = array() === $to && is_array( $current ) && array() !== self::meta_values( $current, $with ) && ( array() !== self::targets( $prepared, $with ) || in_array( $with, $prepared['site'] ?? array(), true ) );
+			if ( ! $half && ( $name !== $key || AB_MCP_Sync_Acf::goes( $fields[ $key ], $to ) ) ) {
+				continue;
+			}
+			return self::locked(
+				is_array( $current ) ? self::meta_lock( (int) $live_id, $name, self::meta_ops( $to, $from )[0] . '_post_meta' ) : 'post:create_with_object_meta',
+				/* translators: %s: the name of a field. */
+				sprintf( __( 'The field %s of Advanced Custom Fields is of a type the takeover does not bring, or only one of its two rows would go.', 'alphabridge-mcp' ), $name ),
+				self::field_facts( $name, array() )
+			);
+		}
+		$content = $prepared['postarr']['post_content'];
+		return ( null === $live || $live['post_content'] !== $content ) && AB_MCP_Sync_Acf::in_blocks( $content )
+			? self::locked( '*:meta_without_rule', __( 'The content holds a block of Advanced Custom Fields, whose fields the takeover does not read.', 'alphabridge-mcp' ) )
+			: null;
 	}
 
 	/**

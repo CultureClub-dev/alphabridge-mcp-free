@@ -3077,7 +3077,7 @@ final class AB_MCP_Sync_Engine {
 				// owner of the run may have lost the right to this post, key or
 				// taxonomy since the run wrote. Without it the part is left with
 				// its value before, fail closed; the run goes on.
-				$may = $w::restore_right( $name, $live_id, $backup, is_array( $seen ) ? $seen : array() );
+				$may = $w::restore_right( $name, $live_id, $backup, is_array( $seen ) ? $seen + array( 'first' => $first ) : array() );
 				if ( true !== $may ) {
 					$decided = array(
 						'state' => 'left',
@@ -4336,7 +4336,7 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $backup ) ) {
 			return $backup->get_error_message();
 		}
-		$hash = $w::live_hash( $live_id, $source );
+		$hash = $w::live_hash( $live_id, isset( $object['acf'] ) && is_array( $object['acf'] ) ? array( 'acf' => $object['acf'] ) + $source : $source );
 		if ( null === $hash || ! isset( $object['target'] ) || ! hash_equals( (string) $object['target'], $hash ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 			return sprintf( __( 'The %1$s %2$s no longer hashes to the target of step %3$d (changed since it was written, or not readable whole).', 'alphabridge-mcp' ), $object['kind'], $live_id, (int) $took['record']['seq'] );
@@ -5054,7 +5054,9 @@ final class AB_MCP_Sync_Engine {
 	 * checked): the hash and identity of the target, and beside them what
 	 * the step leaves out (left_of(), T2-P3), only where it leaves something
 	 * out. Not the left_out of a plan (left_out_of(): the steps a way back
-	 * leaves out).
+	 * leaves out). Of a new post how its fields of ACF were read, so that
+	 * «Undo» reads it alike where ACF or its field group is gone by then
+	 * (take_out()).
 	 *
 	 * @param array $object   The object of the journal.
 	 * @param array $prepared target_of().
@@ -5063,6 +5065,9 @@ final class AB_MCP_Sync_Engine {
 	private static function aimed( array $object, array $prepared ) {
 		$object['target']   = $prepared['target_hash'];
 		$object['identity'] = $prepared['identity'];
+		if ( 'create' === ( $object['op'] ?? '' ) && ! empty( $prepared['acf'] ) ) {
+			$object['acf'] = $prepared['acf'];
+		}
 		return $object + self::left_of( $prepared );
 	}
 

@@ -34,6 +34,7 @@ require_once __DIR__ . '/class-sync-rows.php';
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-refs.php';
 require_once __DIR__ . '/class-sync-field-refs.php';
+require_once __DIR__ . '/class-sync-acf.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
 require_once __DIR__ . '/class-sync-option-schema.php';
@@ -248,15 +249,31 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 	/**
 	 * A meta value of a post or an attachment that names one object by its id
 	 * (the featured image, the image an audio or a video shows, a field of
-	 * AB_MCP_Sync_Field_Refs) as a strong reference; null for any other.
+	 * AB_MCP_Sync_Field_Refs or of ACF) as a strong reference; of a text field
+	 * of ACF its form as content, and of the reference beside a field of ACF
+	 * how this site reads it; null for any other.
 	 *
-	 * @param string $key Meta key.
-	 * @param string $raw As stored.
-	 * @param array  $acc Accumulator.
+	 * @param string $key    Meta key.
+	 * @param string $raw    As stored.
+	 * @param array  $acc    Accumulator.
+	 * @param array  $fields AB_MCP_Sync_Acf::fields() of the post.
+	 * @param array  $ctx    Context.
 	 * @return mixed
 	 */
-	protected static function field_form( $key, $raw, array &$acc ) {
-		$space = '_thumbnail_id' === $key ? 'post' : AB_MCP_Sync_Field_Refs::space( $key, $raw, $acc );
+	protected static function field_form( $key, $raw, array &$acc, array $fields = array(), array $ctx = array() ) {
+		$mark = AB_MCP_Sync_Acf::mark( $fields, $key );
+		if ( null !== $mark ) {
+			return $mark;
+		}
+		if ( AB_MCP_Sync_Acf::is_content( $fields, $key, $raw ) ) {
+			return AB_MCP_Sync_Refs::content( $raw, $ctx, $acc, 'post', 'meta:' . $key );
+		}
+		$target = AB_MCP_Sync_Acf::target( $fields[ $key ][1] ?? '' );
+		if ( null !== $target && null === AB_MCP_Sync_Field_Refs::id( $raw ) ) {
+			// Not one plain number: no reference, and never written (AB_MCP_Sync_Post_Writer::number_of()).
+			return null;
+		}
+		$space = '_thumbnail_id' === $key ? 'post' : AB_MCP_Sync_Field_Refs::space( $key, $raw, $acc, $target );
 		return null === $space ? null : self::id_ref( $space, $raw, $acc, 'meta:' . $key );
 	}
 
@@ -488,7 +505,9 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		}
 		self::type_lock( $acc, AB_MCP_Sync_Kinds::post_type( $row['post_type'] ) );
 		AB_MCP_Sync_Builder_Lock::note( $acc, $row, $meta );
-		$form = array(
+		// The fields of ACF as this site reads them now; first as the step of a run read them (AB_MCP_Sync_Engine::take_out()).
+		$fields = ( $source['acf'] ?? array() ) + AB_MCP_Sync_Acf::fields( $meta, $row['post_type'] );
+		$form   = array(
 			'row'   => self::row_form( $row, $ctx, $acc ),
 			'meta'  => self::meta_form(
 				$meta,
@@ -496,8 +515,8 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 				$acc,
 				'post',
 				true,
-				static function ( $key, $raw, &$acc ) {
-					return self::field_form( $key, $raw, $acc );
+				static function ( $key, $raw, &$acc ) use ( $fields, $ctx ) {
+					return self::field_form( $key, $raw, $acc, $fields, $ctx );
 				}
 			),
 			'terms' => self::terms_form( $tax, $acc ),

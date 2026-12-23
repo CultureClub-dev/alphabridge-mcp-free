@@ -113,11 +113,15 @@ final class AB_MCP_Sync_Field_Refs {
 	/**
 	 * Whether an id is, on this site, an object that fits the field.
 	 *
-	 * @param array $target target().
+	 * @param array $target target(), or AB_MCP_Sync_Acf::target(), whose type '' is any post, page or attachment outside the trash.
 	 * @param int   $id     Id.
 	 * @return bool|null Null where its row could not be read.
 	 */
 	public static function here( array $target, $id ) {
+		if ( 'post' === $target['space'] && '' === $target['type'] ) {
+			$rows = AB_MCP_Sync_Rows::there( 'post', array( (int) $id ) );
+			return null === $rows ? null : isset( $rows[ $id ] ) && in_array( $rows[ $id ]['post_type'], array( 'post', 'page', 'attachment' ), true ) && ! in_array( $rows[ $id ]['post_status'], array( 'trash', 'auto-draft' ), true );
+		}
 		if ( 'post' === $target['space'] ) {
 			$type = AB_MCP_Sync_Rows::post_type_of( (int) $id );
 			return null === $type ? null : $target['type'] === $type;
@@ -135,10 +139,11 @@ final class AB_MCP_Sync_Field_Refs {
 	 * @param string $key Meta key.
 	 * @param string $raw As stored.
 	 * @param array  $acc Accumulator (unread).
+	 * @param array|null $target What it names, where its reader knows it (AB_MCP_Sync_Acf::target()); else target() of the key.
 	 * @return string|null post or term.
 	 */
-	public static function space( $key, $raw, array &$acc ) {
-		$target = self::target( $key );
+	public static function space( $key, $raw, array &$acc, $target = null ) {
+		$target = $target ?? self::target( $key );
 		$id     = null === $target ? 0 : self::id( $raw );
 		if ( 0 === $id ) {
 			return null;

@@ -178,6 +178,20 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_slash'                             => array( 3, 'precheck() and write_row(): the slashing wp_insert_post() expects.' ),
 			'wp_update_post'                       => array( 1, 'write_row(): the way forward of the row of an attachment here (decision 17).' ),
 		),
+		// The fields of Advanced Custom Fields («klick-acf»): how ACF of this
+		// site knows them, and the one exception to its no.
+		'class-sync-acf.php' => array(
+			'acf_get_field' => array( 1, 'field(): the type and name of a field by its key, as the ACF of this site knows it; no stored value of a post.' ),
+		),
+		'class-sync-acf-right.php' => array(
+			'->remove_filter'                  => array( 1, 'may(): the function of ACF taken out of a copy of the hooks at map_meta_cap for one question, never of the hooks themselves; no stored value.' ),
+			'AB_MCP_Staging_Gate::connection' => array( 1, 'person(): only a person at the click, never an assistant.' ),
+			'acf_get_setting'                  => array( 1, 'person(): the capability ACF lets a person manage its field groups with.' ),
+			'acf_is_pro'                       => array( 1, 'person(): only the free edition of ACF, the one measured.' ),
+			'current_user_can'                 => array( 3, 'person() and may(): that capability, the right to the post, and what WordPress says to the operation without the hook of ACF.' ),
+			'get_post_type'                    => array( 1, 'may(): only a post or page, never an attachment.' ),
+			'map_meta_cap'                     => array( 2, 'may(): the capabilities WordPress demands with the hook of ACF and without it, compared; no stored value.' ),
+		),
 		'class-sync-db-kinds.php' => array(
 			'__' => array( 1, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'wp_get_theme' => array( 1, 'AB_MCP_Sync_Kind_Custom_Css::post_form(): the version of the theme of the stylesheet from its files, packed with the CSS (decision 25), no stored value compared.' ),
@@ -323,7 +337,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Protected_Store::delete_path' => array( 1, 'measure(): the temp file goes again through the one remover of the store (Z37); no stored value.' ),
 		),
 		'class-sync-post-writer.php' => array(
-			'__' => array( 127, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). the refusals and the preview of wp_site_push, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). trash_out() and held(): why a new post or page of a run is not laid into the trash (what hangs on it, or an account that may not delete it: GitHub Codex on free#184, P2), or did not end there (T2-P4); moved() and stuck(): a part that no longer reads as its step wrote it, a sticky post (Codex on T2-P4).' ),
+			'__' => array( 130, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). the refusals and the preview of wp_site_push, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). trash_out() and held(): why a new post or page of a run is not laid into the trash (what hangs on it, or an account that may not delete it: GitHub Codex on free#184, P2), or did not end there (T2-P4); moved() and stuck(): a part that no longer reads as its step wrote it, a sticky post (Codex on T2-P4).' ),
 			'_n' => array( 4, 'The same texts where a count decides the form: the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'AB_MCP_Builder_Caches::clear'             => array( 1, 'post_write(): the builder caches of the written post (decision 33).' ),
 			'remove_filter'                            => array( 3, 'keeping_revisions(): the filters wp_revisions_to_keep and wp_{$post_type}_revisions_to_keep of the one call that saves a post go again (Codex rounds 1 and 2 of branch 11, A3 and A7; every writer of the engine); write_draft(): the filter wp_insert_post_data of the one call that makes the draft of a new post goes again.' ),
