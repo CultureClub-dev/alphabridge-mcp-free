@@ -15,7 +15,70 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 // connections and configuration. So: leave the data alone while Pro exists —
 // Pro's own uninstall cleans up its data, and uninstalling THIS plugin last (or
 // alone) removes the shared core data as usual.
-if ( file_exists( WP_PLUGIN_DIR . '/alphabridge-mcp-pro/alphabridge-mcp-pro.php' ) ) {
+//
+// Pro is there, whatever its folder is called (a zip uploaded beside a folder
+// that is there lies in alphabridge-mcp-pro-1):
+// 1. where it runs in this request: WordPress loads every active plugin
+//    before a request can delete one, and its main file sets these constants;
+// 2. where its file stands at the usual path, whatever is in it;
+// 3. for a Pro that does not run (inactive, or active on another site of the
+//    network only): where a .php file in the folder of the plugins or of the
+//    must-use plugins, or directly in a folder there, has exactly the name or
+//    the text domain of Pro in its header. A name with a leading dot is no
+//    plugin, as for WordPress.
+// A no deletes, so a doubt is a yes: what is there and does not read (a
+// folder, a main file, a link to nowhere) may be Pro. Each file is read once;
+// a second reading (get_file_data()) that fails would find no header.
+$ab_mcp_pro_there = static function () {
+	if ( defined( 'AB_MCP_PRO_FILE' ) || defined( 'AB_MCP_PRO_VERSION' ) || file_exists( WP_PLUGIN_DIR . '/alphabridge-mcp-pro/alphabridge-mcp-pro.php' ) ) {
+		return true;
+	}
+	$dirs = array( array( WP_PLUGIN_DIR, true ) );
+	// Most sites have no folder of must-use plugins: that is no doubt.
+	if ( defined( 'WPMU_PLUGIN_DIR' ) && ( file_exists( WPMU_PLUGIN_DIR ) || is_link( WPMU_PLUGIN_DIR ) ) ) {
+		$dirs[] = array( WPMU_PLUGIN_DIR, true );
+	}
+	while ( array() !== $dirs ) {
+		list( $dir, $top ) = array_shift( $dirs );
+		$names             = @scandir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a folder that does not read is an answer here.
+		if ( false === $names ) {
+			return true;
+		}
+		foreach ( $names as $name ) {
+			$path = $dir . '/' . $name;
+			if ( '.' === $name[0] ) {
+				continue;
+			}
+			if ( is_dir( $path ) ) {
+				if ( $top ) {
+					$dirs[] = array( $path, false );
+				}
+				continue;
+			}
+			// What is neither a file nor a folder here may be the folder of a plugin.
+			if ( '.php' !== substr( $name, -4 ) && ( ! $top || is_file( $path ) ) ) {
+				continue;
+			}
+			// A read that fails halfway answers '' and not false.
+			$head = is_file( $path ) ? @file_get_contents( $path, false, null, 0, 8192 ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the head of a local file; one that does not read is an answer here.
+			if ( false === $head || ( '' === $head && 0 !== filesize( $path ) ) ) {
+				return true;
+			}
+			// As get_file_data() finds a header.
+			$head = str_replace( "\r", "\n", $head );
+			foreach ( array(
+				'Plugin Name' => 'AlphaBridge MCP Pro',
+				'Text Domain' => 'alphabridge-mcp-pro',
+			) as $field => $pro ) {
+				if ( preg_match( '/^(?:[ \t]*<\?(?:php)?)?[ \t\/*#@]*' . $field . ':(.*)$/mi', $head, $match ) && _cleanup_header_comment( $match[1] ) === $pro ) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+};
+if ( $ab_mcp_pro_there() ) {
 	return;
 }
 
