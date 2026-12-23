@@ -5404,8 +5404,9 @@ class AB_MCP_Admin {
 	 * points that expired (16) or ended (47), and sentence 17 with «Get
 	 * Pro» only where pro_offered(). Where more points stand than hold
 	 * here, because Pro ended, the head says how many stand (SP1) and the
-	 * line under «Save this state» down to how many to remove (SP2), not
-	 * while the copy goes back, when ✕ is closed.
+	 * line under «Save this state» down to how many to remove (SP2). That
+	 * line, or sentence 15, does not stand while the copy goes back, when
+	 * ✕ is closed (restore_points_no_room()).
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -5436,9 +5437,8 @@ class AB_MCP_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which point the question is about; nothing is changed.
 		$back  = isset( $_GET['ab_rp_back'] ) ? absint( wp_unslash( $_GET['ab_rp_back'] ) ) : 0;
 		$going = AB_MCP_Restore_Points::going( $state );
-		$over  = count( $points ) > $max;
 		$html .= '<p class="ab-rp__lead">' . esc_html(
-			$over
+			count( $points ) > $max
 				/* translators: %d: restore points that stand; always more than one. */
 				? sprintf( __( '%d restore points.', 'alphabridge-mcp' ), count( $points ) )
 				/* translators: 1: restore points that stand, 2: how many there may be. */
@@ -5476,8 +5476,9 @@ class AB_MCP_Admin {
 		}
 		$full  = count( $points ) >= $max;
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-rp__save">' . wp_nonce_field( 'ab_mcp_restore_point_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_restore_point_save"><button type="submit" class="ab-btn"' . ( $full || null !== $going ? ' disabled' : '' ) . '>' . esc_html__( 'Save this state', 'alphabridge-mcp' ) . '</button></form>';
-		if ( $full && ! ( $over && null !== $going ) ) {
-			$html .= '<p class="ab-rp__note">' . esc_html( self::restore_points_no_room( count( $points ) ) ) . '</p>';
+		$say   = self::restore_points_no_room( $state );
+		if ( '' !== $say ) {
+			$html .= '<p class="ab-rp__note">' . esc_html( $say ) . '</p>';
 		}
 		if ( null !== $state['expired'] ) {
 			$count = $state['expired']['count'];
@@ -5499,13 +5500,18 @@ class AB_MCP_Admin {
 	 * Why «Save this state» saves no new point, for the card and for the
 	 * note of a refused click: all are used (sentence 15); or, where more
 	 * stand than hold here, because Pro ended, how many there is room for
-	 * and down to how many to remove (SP2).
+	 * and down to how many to remove (SP2). Nothing where there is room,
+	 * and nothing while the copy goes back: ✕ is closed then.
 	 *
-	 * @param int $count Restore points that stand.
-	 * @return string Unescaped text.
+	 * @param array $state AB_MCP_Restore_Points::read_state() or tidy().
+	 * @return string Unescaped text; '' for nothing to say.
 	 */
-	private static function restore_points_no_room( $count ) {
-		$max = AB_MCP_Restore_Points::max_points();
+	private static function restore_points_no_room( array $state ) {
+		$max   = AB_MCP_Restore_Points::max_points();
+		$count = count( $state['points'] );
+		if ( $count < $max || null !== AB_MCP_Restore_Points::going( $state ) ) {
+			return '';
+		}
 		if ( $count > $max ) {
 			/* translators: 1: how many restore points there is room for without Pro, 2: how many may be left so that a new one can be saved (one less). */
 			return sprintf( __( 'Without Pro there is room for %1$d restore points. To save a new one, remove restore points with ✕ until only %2$d are left.', 'alphabridge-mcp' ), $max, $max - 1 );
@@ -5926,8 +5932,13 @@ class AB_MCP_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
 		$key = sanitize_key( wp_unslash( $_GET['ab_notice'] ) );
 		if ( 'rp_full' === $key ) {
-			// The sentence of the card, by how many points stand now.
-			$map[ $key ] = array( 'error', self::restore_points_no_room( count( AB_MCP_Restore_Points::live_points() ) ) );
+			// The sentence of the card, as the points stand now: the address
+			// can be opened again later, when it holds no more.
+			$state = AB_MCP_Restore_Points::read_state();
+			$say   = null === $state ? '' : self::restore_points_no_room( $state );
+			if ( '' !== $say ) {
+				$map[ $key ] = array( 'error', $say );
+			}
 		}
 		if ( 'rp_said' === $key ) {
 			// What «Back to» refused, kept for this person, said once (S1-2).

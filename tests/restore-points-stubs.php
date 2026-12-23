@@ -24,6 +24,9 @@ final class AbTestRestoreCalls {
 	/** @var bool Whether OPTION cannot be read. */
 	public $unreadable = false;
 
+	/** @var bool Whether OPTION cannot be written. */
+	public $unwritable = false;
+
 	/** @var int How many of the next reads of OPTION fail (then it reads again). */
 	public $unread_once = 0;
 
@@ -116,6 +119,9 @@ final class AbTestRestoreCalls {
 	}
 
 	public function write_points_row( $value ) {
+		if ( $this->unwritable ) {
+			return false;
+		}
 		$this->row = (string) $value;
 		return true;
 	}

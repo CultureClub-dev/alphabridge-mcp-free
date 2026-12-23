@@ -538,6 +538,48 @@ final class RestorePointsCardTest extends TestCase {
 		}
 	}
 
+	/** B: where the changed ends cannot be stored, the click on a full copy says so and not «full»; the next one stores them. */
+	public function testAClickOnAFullCopySaysWhereTheEndsCouldNotBeStored(): void {
+		$this->with_pro_points( 10 );
+		$this->pro( false );
+		$this->card();
+		$this->later( 6 * DAY_IN_SECONDS );
+		$this->pro( true );
+		$before               = $this->db->row;
+		$this->db->unwritable = true;
+		self::assertSame( 'rp_unread', $this->save() );
+		self::assertSame( 'Something went wrong. Please reload and try again.', self::notice_of( 'rp_unread' ) );
+		self::assertSame( $before, $this->db->row );
+		$this->db->unwritable = false;
+		self::assertSame( 'rp_full', $this->save() );
+		self::assertSame( array( 0 => 10 ), $this->ends(), 'Now stored: none has an end.' );
+	}
+
+	/** The note of a refused click stands in the address: opened again it shows only while the copy is full and does not go back. */
+	public function testTheNoteOfARefusedClickShowsOnlyWhileTheCopyIsFull(): void {
+		$all = 'All 3 restore points are used. Remove one with ✕ to save a new one.';
+		$this->with_pro_points( 4 );
+		$this->pro( false );
+		$this->card();
+		$going = array(
+			'run'   => 'r1',
+			'until' => time() + 120,
+			'point' => 1,
+			'time'  => $this->points()[1]['time'],
+		);
+		foreach ( array( 'Without Pro there is room for 3', $all ) as $say ) {
+			self::assertStringContainsString( $say, self::notice_of( 'rp_full' ) );
+			$this->store( array( 'going' => $going ) );
+			self::assertSame( '', self::notice_of( 'rp_full' ), 'Not while the copy goes back: ✕ is closed.' );
+			self::assertStringNotContainsString( $say, self::text( $this->card() ), 'Nor on the card.' );
+			$this->store( array( 'going' => null ) );
+			self::assertStringContainsString( $say, self::text( $this->card() ) );
+			self::assertSame( 'rp_removed', $this->remove( count( $this->points() ), true ) );
+		}
+		self::assertCount( 2, $this->points() );
+		self::assertSame( '', self::notice_of( 'rp_full' ), 'There is room again.' );
+	}
+
 	/** B 4 on the card: more points than hold without Pro. The card says how many stand and down to how many to remove; so does the refused click. */
 	public function testWithMorePointsThanHoldWithoutProTheCardSaysDownToHowManyToRemove(): void {
 		$say = 'Without Pro there is room for 3 restore points. To save a new one, remove restore points with ✕ until only 2 are left.';

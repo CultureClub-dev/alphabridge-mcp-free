@@ -2224,10 +2224,9 @@ final class AB_MCP_Restore_Points {
 				}
 				$changed = self::settle( $state );
 				if ( count( $state['points'] ) >= self::max_points() ) {
-					if ( $changed ) {
-						self::store_fallen( $state );
-					}
-					return 'full';
+					// Ends that changed and could not be stored are no «full»: the
+					// old ones would stand on unnoticed.
+					return $changed && ! self::store_fallen( $state ) ? null : 'full';
 				}
 				$now   = time();
 				$facts = self::calls()->post_facts( $now );
