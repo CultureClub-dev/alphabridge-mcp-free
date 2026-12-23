@@ -1038,6 +1038,47 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertTrue( \AB_MCP_Transfer_Held::done( ...self::verified() ) );
 	}
 
+	/**
+	 * «klick-neu-erst-fertig». Prüft AB_MCP_Transfer_Held::drafts() and
+	 * draft(): a run that left its new post as a draft for a cause of the
+	 * piece only leaves it behind, also with a step skipped as it waits for
+	 * it and with a finding that could not be checked; it never counts as
+	 * taken over. Null, and so the chain stops: a cause outside the piece
+	 * (held false), a step unclear without a draft, a damage or a fatal
+	 * error beside it, a check not to its end, a step that does not read, a
+	 * way back, no draft.
+	 * Sonst: the click goes on over an error of the database or a damage.
+	 */
+	public function testOnlyADraftLeftForACauseOfThePieceLeavesItBehind(): void {
+		$step = self::found( 'step', 'wrong' );
+		$run  = static function ( array $result = array(), array $check = array(), array $more = array() ) use ( $step ): array {
+			$run                 = self::verified( $check + array( 'written' => 0, 'findings' => array( $step ) ), array( 1 => 'unclear' ) );
+			$run[1][1]['result'] = array_replace( array( 'live_ref' => null, 'draft' => array( 'live_ref' => '40', 'held' => true ) ), $result );
+			return array( $run[0], array_merge( $run[1], $more ) );
+		};
+		$left = array( array( 'seq' => 2, 'lock' => 'post:draft', 'facts' => array() ) );
+		$skip = array( 'seq' => 5, 'op' => 'write', 'state' => 'skipped', 'result' => null );
+		self::assertSame( 40, \AB_MCP_Transfer_Held::draft( $run()[1][1] ) );
+		self::assertSame( 0, \AB_MCP_Transfer_Held::draft( self::verified()[1][1] ) );
+		foreach ( array( $run(), $run( array(), array( 'findings' => array( $step, $step, self::found( 'probe' ) ) ), array( $skip ) ) ) as $one ) {
+			self::assertSame( $left, \AB_MCP_Transfer_Held::drafts( $one[1] ) );
+			self::assertFalse( \AB_MCP_Transfer_Held::done( ...$one ) );
+		}
+		foreach ( array(
+			'not held'         => $run( array( 'draft' => array( 'live_ref' => '40', 'held' => false ) ) ),
+			'no draft'         => $run( array( 'live_ref' => '40', 'draft' => null ) ),
+			'a damage'         => $run( array(), array( 'findings' => array( $step, self::found( 'hash', 'wrong' ) ) ) ),
+			'a fatal error'    => $run( array(), array( 'findings' => array( $step, self::found( 'log_fatal', 'wrong' ) ) ) ),
+			'not to its end'   => $run( array(), array( 'stage' => 'log' ) ),
+			'a step failed'    => $run( array(), array(), array( array( 'state' => 'failed' ) + $skip ) ),
+			'a step unread'    => $run( array(), array(), array( $skip + array( 'unread' => array( 'result' ) ) ) ),
+			'on its way back'  => $run( array(), array(), array( array( 'op' => 'revert' ) + $skip ) ),
+			'all of it is done' => self::verified(),
+		) as $case => $one ) {
+			self::assertNull( \AB_MCP_Transfer_Held::drafts( $one[1] ), $case );
+		}
+	}
+
 	/** The findings of a check, each its key ('' for one that is no lock) and the state of the write step; whether the piece alone stays. */
 	public static function findings_of_a_check(): array {
 		$out = array();

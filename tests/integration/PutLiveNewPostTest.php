@@ -123,7 +123,8 @@ final class PutLiveNewPostTest extends TestCase {
 
 	/**
 	 * Prüft, with a new post of yesterday: it is a draft until its category,
-	 * image and fields stand, then published once, with its date and
+	 * image and fields stand, which no other request changes meanwhile (the
+	 * takeover lock has its number), then published once, with its date and
 	 * address; the click says so and its run is done; «Undo» lays it into
 	 * the trash and says the live site is as before.
 	 * Sonst: red at ef403c32, public with «Uncategorized» and no field; or
@@ -131,7 +132,15 @@ final class PutLiveNewPostTest extends TestCase {
 	 */
 	public function testOnlyAWholePostIsPublishedAndUndoLaysItIntoTheTrash(): void {
 		list( , $print ) = self::posts( array( 'neu1' ) );
+		$held = null;
+		$this->hook(
+			'added_post_meta',
+			static function ( $mid, $id, $key ) use ( &$held ): void {
+				$held = 'farbe' === $key ? array( $id => 'post' ) === ( \AB_MCP_Sync_Guard::record()['posts'] ?? null ) : $held;
+			}
+		);
 		$said = self::put( 'put_live', $print );
+		self::assertTrue( $held, 'The takeover lock covers it.' );
 		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
 		$seen = $this->seen( 'Neu1' );
 		self::assertSame( array( 'draft', 'publish' ), array_column( $seen, 0 ) );
@@ -228,6 +237,26 @@ final class PutLiveNewPostTest extends TestCase {
 		);
 		$said = self::put( 'put_live', $print );
 		self::assertGreaterThan( 0, $taken );
+		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
+		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu2' ), 0 ) );
+		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
+	}
+
+	/**
+	 * Prüft, a new post without a category on the copy, which WordPress puts
+	 * into the default category of the live site: as a whole it is not the
+	 * one of the copy, found before it is published, so it stays a draft and
+	 * the next one goes live.
+	 * Sonst: public in a category nobody chose, and out of reach of «Undo».
+	 */
+	public function testTheDraftThatIsNotTheOneOfTheCopyAsAWholeIsNotPublished(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::put( 'fetch' );
+		$b = self::on_b( self::args( 'post', 'neu1', 'Ohne.' ) );
+		self::on_b( self::args( 'post', 'neu2', 'Mit.' ) );
+		self::b( array( array( 'op' => 'set_terms', 'post' => $b, 'terms' => array(), 'taxonomy' => 'category' ) ) );
+		$said = self::put( 'put_live', (string) self::put( 'asked' )['print'] );
 		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
 		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu2' ), 0 ) );
 		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );

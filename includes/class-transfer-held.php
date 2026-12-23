@@ -216,7 +216,7 @@ final class AB_MCP_Transfer_Held {
 	 * @param array[] $steps The steps of a run closed with findings.
 	 * @return array[]|null
 	 */
-	private static function drafts( array $steps ) {
+	public static function drafts( array $steps ) {
 		$out   = array();
 		$check = null;
 		foreach ( $steps as $step ) {
