@@ -59,6 +59,7 @@ final class StagingPlaceTest extends TestCase {
 
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-grant.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
 		ab_test_reset();
 		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
@@ -172,6 +173,39 @@ final class StagingPlaceTest extends TestCase {
 	#[DataProvider( 'stores' )]
 	public function testWithoutAProtectedStoreTheButtonSaysWhatThePersonCanDo( array $store, string $sentence ): void {
 		self::assertSame( $sentence, self::admin( 'store_way', $store ) );
+	}
+
+	/**
+	 * Prüft, the filter of WP Staging: exactly three routes of ours pass its
+	 * login, with their methods and only on a staging site; every other route
+	 * keeps the answer it had, true or false.
+	 * Sonst: red at its commit before, none passes; or one more is readable
+	 * without a login.
+	 */
+	public function testOnlyThreeRoutesOfOursPassTheLoginOfWpStagingAndOnlyOnACopy(): void {
+		$ours   = array( '/alphabridge/v1/staging-order GET', '/alphabridge/v1/staging-package GET', '/alphabridge/v1/mcp POST', '/alphabridge/v1/mcp GET' );
+		$others = array( '/alphabridge/v1/staging-order POST', '/alphabridge/v1/staging-package DELETE', '/alphabridge/v1/mcp DELETE', '/alphabridge/v1/staging-order/ GET', '/ALPHABRIDGE/v1/staging-order GET', '/alphabridge/v1/staging-order-of GET', '/alphabridge/v1/staging-key GET', '/alphabridge/v1/staging-pair GET', '/alphabridge/v1/staging-copy POST', '/alphabridge/v1/mcp/abc POST', '/alphabridge/v1/oauth/token POST', '/alphabridge/v1 GET', '/wp/v2/posts GET', '/batch/v1 POST', '/ GET', ' GET' );
+		$passed = static function ( array $asked, bool $was ): array {
+			$out = array();
+			foreach ( $asked as $one ) {
+				list( $route, $_SERVER['REQUEST_METHOD'] ) = explode( ' ', $one );
+				$out[ $one ]                               = \AB_MCP_Sync_Copy::behind_login( $was, $route );
+			}
+			return $out;
+		};
+		try {
+			self::assertSame( array_fill_keys( $ours, false ), $passed( $ours, false ), 'Not on a site without a role.' );
+			$this->paired();
+			$this->on( 'staging' );
+			self::assertSame( array_fill_keys( $ours, true ), $passed( $ours, false ) );
+			self::assertSame( array_fill_keys( $others, false ), $passed( $others, false ) );
+			self::assertSame( array_fill_keys( $others, true ), $passed( $others, true ), 'What WP Staging lets through stays let through.' );
+			self::assertFalse( \AB_MCP_Sync_Copy::behind_login( false, array( $ours[0] ) ) );
+			$this->on( 'live' );
+			self::assertSame( array_fill_keys( $ours, false ), $passed( $ours, false ), 'Never on the live site.' );
+		} finally {
+			unset( $_SERVER['REQUEST_METHOD'] );
+		}
 	}
 
 	public function testThePlaceReadsWhereTheSiteStands(): void {

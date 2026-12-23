@@ -508,6 +508,40 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
+	 * The routes of this plugin that WP Staging lets through without its
+	 * login on a copy it made, by their methods. Each checks who asks before
+	 * it answers anything: the order of the live site, proven there, and the
+	 * package under the signature of this copy (404 for everyone else, as for
+	 * a route WordPress does not know), and the endpoint of the AI, which asks
+	 * for its key (401). No other route: not the pages of the sign-in, not
+	 * the endpoint with the key in its address, not the key or the pair of
+	 * this site.
+	 */
+	const BEHIND_LOGIN = array(
+		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Order::ROUTE => array( 'GET' ),
+		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Grant::ROUTE => array( 'GET' ),
+		'/' . AB_MCP_REST_NAMESPACE . AB_MCP_REST_ROUTE        => array( 'POST', 'GET' ),
+	);
+
+	/**
+	 * The filter wpstg.frontend.allowRestRequestWithoutLogin of WP Staging:
+	 * whether a route of the REST API is served without a login on a copy it
+	 * made. True for the routes of BEHIND_LOGIN, spelled exactly so, on a
+	 * staging site only; every other route, and every route of a live site,
+	 * keeps the answer it had. It lifts the login of WP Staging alone, never a
+	 * check of ours.
+	 *
+	 * @param mixed $allowed The answer so far.
+	 * @param mixed $route   The route, as WordPress asks for it.
+	 * @return mixed
+	 */
+	public static function behind_login( $allowed, $route = '' ) {
+		$methods = is_string( $route ) ? self::BEHIND_LOGIN[ $route ] ?? array() : array();
+		$method  = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared only.
+		return in_array( $method, $methods, true ) && AB_MCP_Staging::ROLE_STAGING === self::role() ? true : $allowed;
+	}
+
+	/**
 	 * The sentence of the place of a copy (M3): copy_connecting, copy_trying
 	 * (the reason, the last try, the way), copy_used, copy_expired,
 	 * copy_address (B10 of the fix: the reason and the way) and same_db; ''

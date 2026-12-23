@@ -819,6 +819,66 @@ final class PutLiveCopyTest extends TestCase {
 		}
 	}
 
+	/** The copy asks for a login on every route of its REST API, as WP Staging 4.25 does on a copy it made (Frontend.php, restAuthenticationErrorForStagingLogin()). */
+	private static function behind_a_login(): void {
+		$code = <<<'PHP'
+add_filter(
+	'rest_authentication_errors',
+	static function ( $result ) {
+		$route = (string) ( $GLOBALS['wp']->query_vars['rest_route'] ?? '' );
+		if ( is_wp_error( $result ) || is_user_logged_in() || apply_filters( 'wpstg.frontend.allowRestRequestWithoutLogin', 0 === stripos( trailingslashit( $route ), '/wpstg/v1/' ), $route ) ) {
+			return $result;
+		}
+		return new WP_Error( 'rest_not_logged_in', 'Log in to use the REST API of this staging site.', array( 'status' => 401 ) );
+	},
+	PHP_INT_MAX
+);
+PHP;
+		self::assertNotFalse( file_put_contents( self::mu(), $code . "\n", FILE_APPEND ) );
+	}
+
+	/** What the copy answers without a login and without a signature: status and code. */
+	private static function answered( string $route, string $method = 'GET' ): array {
+		$said = wp_remote_request(
+			add_query_arg( 'rest_route', $route, AB_MCP_IT_Sites::url( 'b' ) . '/' ),
+			array(
+				'method'             => $method,
+				'reject_unsafe_urls' => false,
+				'headers'            => array( 'Content-Type' => 'application/json' ),
+				'body'               => 'POST' === $method ? '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' : null,
+			)
+		);
+		self::assertIsArray( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		return array( (int) wp_remote_retrieve_response_code( $said ), json_decode( (string) wp_remote_retrieve_body( $said ), true )['code'] ?? null );
+	}
+
+	/**
+	 * Prüft, a copy that asks for a login on its REST API, as WP Staging
+	 * does: the state of the copy is fetched and the click puts it live.
+	 * Without a signature the two routes of the fetching answer as before,
+	 * with no contents; the endpoint of the AI asks for its key itself; every
+	 * other route, ours too, still asks for the login.
+	 * Sonst: red at its commit before, the fetching stops (401), so nobody
+	 * who copies with WP Staging can put anything live; or something of the
+	 * copy is readable without a login.
+	 */
+	public function testACopyThatAsksForALoginLetsOnlyTheFetchingAndTheAiThrough(): void {
+		$page = self::page_a( 'angebot' );
+		self::a_copy();
+		self::behind_a_login();
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+
+		self::assertSame( array( 404, 'rest_no_route' ), self::answered( '/alphabridge/v1/staging-order' ) );
+		self::assertSame( array( 404, 'rest_no_route' ), self::answered( '/alphabridge/v1/staging-package' ) );
+		self::assertSame( array( 401, 'ab_mcp_unauthorized' ), self::answered( '/alphabridge/v1/mcp', 'POST' ), 'Our own refusal, without the key.' );
+		foreach ( array( '/', '/wp/v2/pages', '/wp/v2/pages/' . $page, '/alphabridge/v1', '/alphabridge/v1/staging-key', '/alphabridge/v1/staging-pair', '/alphabridge/v1/mcp/abc' ) as $route ) {
+			self::assertSame( array( 401, 'rest_not_logged_in' ), self::answered( $route ), $route );
+		}
+
+		self::assertSame( self::LIVE, self::first_click() );
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+	}
+
 	/**
 	 * Prüft, a fetching cut off after the pairs of the state were written and
 	 * before it noted that: it writes them no second time, counts them as
