@@ -2059,6 +2059,41 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * «klick-nummern», an image the live site deleted since. Prüft, with two
+	 * images both sites had under the same number, paired, one of them deleted
+	 * on the live site: a new page whose field nobody knows holds the number
+	 * of the deleted one, alone, in a list or packed, stays; the one with the
+	 * number of the other goes live.
+	 * Sonst: red at 264c047f: the pair of the deleted image says it is the
+	 * same, and the field names an image that is not there.
+	 */
+	public function testANumberOfAnImageTheLiveSiteDeletedStaysOnTheCopy(): void {
+		self::pair();
+		foreach ( array( 5101 => 'bleibt', 5102 => 'geht' ) as $id => $name ) {
+			$jpeg = self::jpeg( 30, 20, array( $id % 200, 9, 9 ) );
+			self::assertSame( array( $id, $id ), array( self::upload_a( $name . '.jpg', 'image/jpeg', $jpeg, array( 'import_id' => $id ) ), self::upload_b( $name . '.jpg', 'image/jpeg', $jpeg, array( 'import_id' => $id ) ) ) );
+		}
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( 5102, true ) );
+		$steps = array();
+		foreach ( array( 'neu1' => '5101', 'neu2' => '5102', 'neu3' => '5101,5102', 'neu4' => array( 5102 ) ) as $name => $value ) {
+			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Neu.', array( 'meta_input' => array( 'galerie' => $value ) ) ), 'as' => $name );
+		}
+		$b = self::b( $steps );
+		self::fetch();
+		$pairs = array( \AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'attachment', '5102' ) );
+		self::assertSame( array( 'active', '5102' ), array( $pairs[0]['state'] ?? null, $pairs[0]['live_ref'] ?? null ), (string) wp_json_encode( $pairs ) );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'neu1' ), self::published(), (string) wp_json_encode( $click['refused'] ) );
+		foreach ( array( 'neu2', 'neu3', 'neu4' ) as $name ) {
+			self::assertSame( array( 'lock' => '*:possible_reference', 'facts' => array( 'field' => 'galerie', 'space' => 'post' ) ), $click['refused'][ 'post|' . $b[ $name ] ] ?? null, $name );
+		}
+	}
+
+	/**
 	 * «klick-nummern», a copy with many images. Prüft, with more images than
 	 * one package of the inventory holds, so that no kind reads as complete:
 	 * a page with a number that is nothing there goes live, the one with the

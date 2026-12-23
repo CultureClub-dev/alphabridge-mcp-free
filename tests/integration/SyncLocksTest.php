@@ -390,7 +390,8 @@ final class SyncLocksTest extends TestCase {
 
 	/**
 	 * «klick-nummern». Prüft what a number in a field nobody knows is asked,
-	 * in this order: its active pair; the object with that number here, by
+	 * in this order: its active pair, whose object must be here still, asked
+	 * once for all numbers of a value; the object with that number here, by
 	 * its type and address, an image by its file, a term by its taxonomy and
 	 * slug; one without a name is never the same; with a list that is not
 	 * whole a number nothing says is the same stays; a row that does not read
@@ -415,19 +416,28 @@ final class SyncLocksTest extends TestCase {
 		self::assertSame( 1, $stays( $term, array( 'post_tag', 'eins' ), 'term' ) );
 		self::assertSame( 1, $stays( $page, array( 'page', $name ), 'post', array( 'post' => array( $page => $image ) ) ), 'Its pair says another.' );
 		self::assertSame( 0, $stays( $page, array( 'page', 'anders' ), 'post', array( 'post' => array( $page => $page ) ) ), 'Its pair says the same.' );
+		$pairs = static fn( array $ids, string $space = 'post' ): array => array( $space => array_combine( $ids, $ids ) );
+		self::assertSame( 1, $stays( 987654, array( 'attachment', '2026/10/eins.jpg' ), 'post', $pairs( array( 987654 ) ) ), 'Its pair says the same, the object is gone here.' );
+		self::assertSame( 0, $stays( $term, array( 'category', 'anders' ), 'term', $pairs( array( $term ), 'term' ) ) );
+		self::assertSame( 1, $stays( 987654, array( 'category', 'eins' ), 'term', $pairs( array( 987654 ), 'term' ) ) );
+		self::assertSame( 1, $stays( 987654, null, 'post', $pairs( array( 987654 ) ), false ) );
+		$named = array_fill_keys( array( $page, $image, 987654, 987655 ), array( 'type' => 'attachment', 'name' => 'a' ) );
+		$asked = $GLOBALS['wpdb']->num_queries;
+		self::assertSame( array( 987654, 987655 ), array_column( AB_MCP_Sync_Field_Refs::stays( implode( ',', array_keys( $named ) ), array( 'whole' => true, 'at' => array( 'post' => $named ) ), $pairs( array_keys( $named ) ) ), 'id' ) );
+		self::assertSame( 1, $GLOBALS['wpdb']->num_queries - $asked, 'Asked once for all of them.' );
 		self::assertSame( 0, $stays( 987654, null ), 'No object of the copy.' );
 		self::assertSame( 1, $stays( 987654, null, 'post', array(), false ), 'The list is not whole.' );
 		self::assertSame( 0, $stays( $page, null, 'post', array( 'post' => array( $page => $page ) ), false ) );
 		$draft = self::post( 'Entwurf.' );
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_name' => '' ), array( 'ID' => $draft ) );
 		self::assertSame( 1, $stays( $draft, array( 'page', '' ) ), 'No address says they are the same.' );
-		$unread = static fn( $sql ) => 0 === strpos( (string) $sql, 'SELECT ID, ' ) ? 'SELECT ab_it_unread' : $sql;
+		$unread = static fn( $sql ) => 1 === preg_match( '/^SELECT ID(,| AS id) /', (string) $sql ) ? 'SELECT ab_it_unread' : $sql;
 		$quiet  = $GLOBALS['wpdb']->suppress_errors( true );
 		add_filter( 'query', $unread );
-		$got = $stays( $page, array( 'page', $name ) );
+		$got = array( $stays( $page, array( 'page', $name ) ), $stays( $page, array( 'page', $name ), 'post', $pairs( array( $page ) ) ) );
 		remove_filter( 'query', $unread );
 		$GLOBALS['wpdb']->suppress_errors( $quiet );
-		self::assertNull( $got );
+		self::assertSame( array( null, null ), $got );
 	}
 
 	/* ----------------------------------------------------------- object */

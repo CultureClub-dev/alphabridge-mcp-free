@@ -221,10 +221,11 @@ final class AB_MCP_Sync_Field_Refs {
 	/**
 	 * Whether a value of a field nobody knows stays behind: a number in it
 	 * is, on the copy, the id of an object that has another number here, or
-	 * none yet. By its active pair where it has one, else by a look at the
-	 * object with that number here: the same kind and address (an image its
-	 * file, a term its taxonomy and slug) is the same old object. Where the
-	 * list of the plan is not whole, a number neither says is the same stays.
+	 * none yet, or none any more. By its active pair where it has one, whose
+	 * object must still be here, else by a look at the object with that number
+	 * here: the same kind and address (an image its file, a term its taxonomy
+	 * and slug) is the same old object. Where the list of the plan is not
+	 * whole, a number neither says is the same stays.
 	 *
 	 * @param string $raw  As stored on the copy, never unpacked before.
 	 * @param array  $hits hits(), as the plan kept it; none for a plan without it.
@@ -232,8 +233,17 @@ final class AB_MCP_Sync_Field_Refs {
 	 * @return array{space:string,id:int}[]|null The numbers that could name another object; null where a row could not be read.
 	 */
 	public static function stays( $raw, array $hits, array $map ) {
-		$out = array();
-		foreach ( self::numbers( $raw ) as $n ) {
+		$out     = array();
+		$numbers = self::numbers( $raw );
+		$here    = array();
+		foreach ( array_keys( self::KINDS ) as $space ) {
+			// The pair of an object this site deleted since stays active.
+			$here[ $space ] = AB_MCP_Sync_Rows::there( $space, array_filter( $numbers, static fn( $n ) => $n === ( $map[ $space ][ $n ] ?? null ) ) );
+			if ( null === $here[ $space ] ) {
+				return null;
+			}
+		}
+		foreach ( $numbers as $n ) {
 			$same  = false;
 			$other = array();
 			foreach ( array_keys( self::KINDS ) as $space ) {
@@ -242,7 +252,7 @@ final class AB_MCP_Sync_Field_Refs {
 				if ( null === $hit && ( null === $live || ! empty( $hits['whole'] ) ) ) {
 					continue;
 				}
-				$is = null !== $live ? (int) $live === $n : self::same( $space, $n, $hit );
+				$is = null !== $live ? isset( $here[ $space ][ $n ] ) : self::same( $space, $n, $hit );
 				if ( null === $is ) {
 					return null;
 				}

@@ -579,6 +579,28 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * Which of some ids are there, asked once for all of them.
+	 *
+	 * @param string $space post or term.
+	 * @param int[]  $ids   Ids.
+	 * @return array<int,true>|null
+	 */
+	public static function there( $space, array $ids ) {
+		global $wpdb;
+		$ids = array_map( 'intval', $ids );
+		if ( array() === $ids ) {
+			return array();
+		}
+		if ( ! self::has( array( 'term' === $space ? 'term_taxonomy' : 'posts' ) ) ) {
+			return null;
+		}
+		list( $table, $column ) = 'term' === $space ? array( $wpdb->term_taxonomy, 'term_id' ) : array( $wpdb->posts, 'ID' );
+		$in                     = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+		$rows                   = self::select( $wpdb->prepare( "SELECT {$column} AS id FROM {$table} WHERE {$column} IN ( {$in} )", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- table and column from $wpdb and a fixed list, one %d for each id.
+		return null === $rows ? null : array_fill_keys( array_map( 'intval', array_column( $rows, 'id' ) ), true );
+	}
+
+	/**
 	 * The values of one post meta key after a meta_id, in that order (the
 	 * files of the attachments).
 	 *
