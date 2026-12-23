@@ -1198,16 +1198,21 @@ final class PutLiveCopyTest extends TestCase {
 	 * copy still uses: its row says so with the name of the image, and what
 	 * to do there, and after a click that put another page live the list of
 	 * what stayed says it too; the image taken out on the copy, the page
-	 * goes live with the next click.
+	 * goes live with the next click. One changed on the live site as well is
+	 * among what stays, with this reason, never among what the click replaces.
 	 * Sonst: red at 85019040, «Take over … above first», and nothing above
-	 * takes the image over.
+	 * takes the image over; red at e4ee57be, the question says that the
+	 * version of the copy replaces the other one.
 	 */
 	public function testAPageThatUsesAnImageDeletedOnTheLiveSiteSaysWhatToDo(): void {
 		$image = self::upload_a( 'haus.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Haus' );
 		$block = '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="' . wp_get_attachment_url( $image ) . '" alt="" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->';
 		$page  = self::page_a( 'angebot', $block );
+		$both  = self::page_a( 'beide', $block );
 		self::a_copy();
-		self::edited( array( $page => str_replace( AB_MCP_IT_Sites::url( 'a' ), self::COPY, $block ) . '<p>Neu.</p>' ) );
+		$there = str_replace( AB_MCP_IT_Sites::url( 'a' ), self::COPY, $block );
+		self::edited( array( $page => $there . '<p>Neu.</p>', $both => $there . '<p>Dort neu.</p>' ) );
+		wp_update_post( array( 'ID' => $both, 'post_content' => 'Auf der Live-Site geändert.' ) );
 		self::on_b( self::args( 'page', 'neu', 'Neu auf der Kopie.' ) );
 		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( $image, true ) );
 		self::fetched();
@@ -1215,9 +1220,13 @@ final class PutLiveCopyTest extends TestCase {
 		$text = self::of( PutLiveTest::class, 'text', \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
 		self::assertStringContainsString( $says, $text );
 		self::assertStringNotContainsString( 'above first', $text );
-		self::asked();
+		// Changed on both sites as well: the click cannot replace it, so the question neither counts nor names it among what it replaces.
+		$click = self::asked();
+		self::assertSame( array( 2, 0, array() ), array( $click['count']['n'] ?? null, $click['count']['m'] ?? null, $click['lines']['both']['words'] ?? null ), self::$answer );
+		self::assertSame( array( 'page “Beide”' ), self::stayed()[ $says ] ?? null, 'It stays, and the list says why.' );
 		self::assertSame( self::LIVE, self::yes() );
-		self::assertSame( array( 'page “Angebot”' ), self::stayed()[ $says ] ?? null, (string) wp_json_encode( self::stayed() ) );
+		self::assertEqualsCanonicalizing( array( 'page “Angebot”', 'page “Beide”' ), self::stayed()[ $says ] ?? null, (string) wp_json_encode( self::stayed() ) );
+		self::assertSame( 'Auf der Live-Site geändert.', self::text_a( $both ) );
 
 		self::edited( array( $page => '<p>Neu.</p>' ) );
 		self::first_click();
@@ -1249,6 +1258,40 @@ final class PutLiveCopyTest extends TestCase {
 		$print = $click['print'];
 		self::assertStringContainsString( 'Nothing was put live.', (string) AB_MCP_Put_Live::step( 'go', (string) $print, true, new PutLiveCopyFetcher() ), 'The live page changed since the question.' );
 		self::assertArrayNotHasKey( 'ferien', self::public_a() );
+	}
+
+	/**
+	 * Prüft, a new page under a page that is in the trash on the live site
+	 * while the question stands: the question does not name it, and it does
+	 * not go live in this click, though its parent is back on the live site
+	 * by the second round; the next question names it, and then it does. A
+	 * new menu item to that parent waits for it as well: the question does
+	 * not say that it would go with AlphaBridge Pro.
+	 * Sonst: red at e4ee57be, the page goes live and nobody named it.
+	 */
+	public function testANewPageTheQuestionDidNotNameWaitsForTheNextClick(): void {
+		$over = self::page_a( 'angebote' );
+		$menu = wp_create_nav_menu( 'Haupt' );
+		wp_update_nav_menu_item( $menu, 0, array( 'menu-item-title' => 'Kontakt', 'menu-item-url' => 'https://example.org/kontakt', 'menu-item-status' => 'publish', 'menu-item-type' => 'custom' ) );
+		self::a_copy();
+		self::fetched();
+		self::on_b( self::args( 'page', 'preise', 'Neu auf der Kopie.', array( 'post_parent' => $over ) ) );
+		self::on_b( self::args( 'page', 'ferien', 'Neu auf der Kopie.' ) );
+		self::b( array( array( 'op' => 'nav_menu_item', 'menu' => $menu, 'item' => 0, 'args' => array( 'menu-item-type' => 'post_type', 'menu-item-object' => 'page', 'menu-item-object-id' => $over, 'menu-item-status' => 'publish' ) ) ) );
+		wp_trash_post( $over );
+		self::fetched();
+		$click = self::asked();
+		self::assertSame( array( 'page “Ferien”' ), $click['lines']['new']['words'] ?? null, self::$answer );
+		self::assertSame( 1, $click['more'], 'Only the must-use plugin that makes the copy.' );
+		wp_untrash_post( $over );
+		wp_publish_post( $over );
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( array( 'angebote', 'ferien' ), array_values( array_intersect( array_keys( self::public_a() ), array( 'angebote', 'ferien', 'preise' ) ) ) );
+
+		$click = self::asked();
+		self::assertSame( array( 'page “Preise”' ), $click['lines']['new']['words'] ?? null, self::$answer );
+		self::yes();
+		self::assertArrayHasKey( 'preise', self::public_a() );
 	}
 
 	/** Settings of the copy, as its settings screens keep them. */

@@ -354,7 +354,9 @@ final class AB_MCP_Sync_Start {
 	 * take longer than it waits (it would throw the key away this site just
 	 * confirmed). What nobody names any more goes with the next preparation
 	 * and with used() (clean()). A row that names this copy already stays: its
-	 * report came again.
+	 * report came again. It is never that of a copy made since, though it may
+	 * be of the same address: every report brings a source made for it alone
+	 * (AB_MCP_Sync_Key::draft()).
 	 *
 	 * @param string $gid       The group, or ''.
 	 * @param string $source_id The source of the copy.

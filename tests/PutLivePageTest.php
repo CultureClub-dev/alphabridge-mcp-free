@@ -777,6 +777,44 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * The lines of the question. Prüft: under «new» each new piece that goes,
+	 * and a page under a new page that goes, and one under that; not one that
+	 * waits for anything else, nor one an image holds up, nor what hangs
+	 * under those. A new menu item an entrance names keeps this name, as the
+	 * live site has none for it. A new piece the lines did not name does not
+	 * go with the click; a click of a version before kept no names.
+	 * Sonst: red at e4ee57be, a page goes live with a later round and nobody
+	 * named it, and the question says only «menu item».
+	 */
+	public function testTheQuestionNamesEveryNewThingThatGoes(): void {
+		$goal  = static fn( bool $goes, array $after = array(), int $live = 0 ): array => array( 'live' => $live, 'goes' => $goes, 'after' => $after );
+		$put   = array(
+			'goal'  => array(
+				'post|3' => $goal( false, array( 'post|2' ) ),
+				'post|2' => $goal( false, array( 'post|1' ) ),
+				'post|1' => $goal( true ),
+				'post|4' => $goal( false ),
+				'post|5' => $goal( false, array( 'post|4' ) ),
+				'post|6' => $goal( true ),
+				'post|7' => $goal( true, array(), 70 ),
+			),
+			'set'   => array(),
+			'stays' => array( 'post|6' => true ),
+			'names' => array(),
+		);
+		foreach ( array_keys( $put['goal'] ) as $key ) {
+			$put['names'][ $key ] = array( 'kind' => 'post', 'subtype' => 'page', 'live' => '0', 'ref' => '', 'name' => 'x' );
+		}
+		$list  = array( 'menu_item|9' => array( 'kind' => 'menu_item', 'name' => 'Preise', \AB_MCP_Put_Live::LINE => 'new' ) );
+		$lines = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'lines' ) )->invoke( null, $put, $list );
+		self::assertEqualsCanonicalizing( array( 'post|1', 'post|2', 'post|3', 'menu_item|9' ), array_keys( $lines['new'] ) );
+		self::assertSame( 'menu item “Preise”', AB_MCP_Transfer_View::change_word( $lines['new']['menu_item|9'] ) );
+
+		$unnamed = static fn( ?array $new, int $ref = 0 ): bool => ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'unnamed' ) )->invoke( null, array( 'new' => $new, 'goal' => array( 'post|4' => array( 'ref' => $ref ) ) ), 'post|4' );
+		self::assertSame( array( true, false, false, false ), array( $unnamed( array( 'post|1' => true ) ), $unnamed( array( 'post|4' => true ) ), $unnamed( array(), 40 ), $unnamed( null ) ) );
+	}
+
+	/**
 	 * Why a change stays on the copy, one word for each reason, the first
 	 * that holds. Prüft, each case the report can give: deleted on the live
 	 * site; removed on the copy, only contents, never a widget area; a setting

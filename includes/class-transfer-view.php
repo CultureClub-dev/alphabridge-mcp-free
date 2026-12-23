@@ -298,7 +298,7 @@ final class AB_MCP_Transfer_View {
 		} elseif ( 'menu_item' === $kind ) {
 			$post = $live > 0 ? get_post( $live ) : null;
 			$item = $post instanceof WP_Post ? wp_setup_nav_menu_item( clone $post ) : null;
-			$name = is_object( $item ) ? (string) $item->title : '';
+			$name = is_object( $item ) ? (string) $item->title : $name;
 		} elseif ( 'widget_area' === $kind ) {
 			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ (string) $one['ref'] ]['name'] ?? '' );
 		} elseif ( 'core' === $kind && 'locale' === $one['ref'] ) {
@@ -1625,7 +1625,8 @@ final class AB_MCP_Transfer_View {
 	 * «Stayed on the copy»: what a click leaves there, the same changes the
 	 * card and its question count (AB_MCP_Put_Live::remains()), under each
 	 * reason its sentence once and what it holds for by kind and name, at
-	 * most STAYED of them; the settings of a theme have their sentence only.
+	 * most STAYED of them; the settings of a theme have their sentence only;
+	 * what the next click can take is not listed, only counted.
 	 * At the end what is in no number: the settings and the data of plugins.
 	 * '' where nothing stays.
 	 *
@@ -1640,6 +1641,11 @@ final class AB_MCP_Transfer_View {
 		$groups = array_fill_keys( self::REASONS, array() );
 		foreach ( $stays as $key => $one ) {
 			$groups[ (string) ( $one['why'] ?? '' ) ][ self::stays_text( (string) $key, $one, $in ) ][] = $one;
+		}
+		// What the next click takes has its row above, or on a later page of it.
+		unset( $groups['row'][''] );
+		if ( array() === array_filter( $groups ) ) {
+			return '';
 		}
 		$html = '<h4>' . esc_html__( 'Stayed on the copy', 'alphabridge-mcp' ) . '</h4><ul class="ab-staging-transfer__list-of-stays">';
 		foreach ( $groups as $why => $texts ) {
@@ -1689,7 +1695,7 @@ final class AB_MCP_Transfer_View {
 	 * @param string $key Its key.
 	 * @param array  $one What it is, with why and parts.
 	 * @param array  $in  The entrance.
-	 * @return string Plain text.
+	 * @return string Plain text; '' for what the next click can take.
 	 */
 	private static function stays_text( $key, array $one, array $in ) {
 		switch ( (string) ( $one['why'] ?? '' ) ) {
@@ -1713,10 +1719,21 @@ final class AB_MCP_Transfer_View {
 			case 'theme':
 				return __( 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.', 'alphabridge-mcp' );
 			case 'row':
+				$put = (array) ( $in['unpaired']['put'] ?? array() );
 				foreach ( (array) ( $in['pieces'] ?? array() ) as $piece ) {
-					if ( $key === $piece['kind'] . '|' . $piece['ref'] && null === $piece['form'] ) {
-						return self::refused_text( $piece );
+					if ( $key === $piece['kind'] . '|' . $piece['ref'] ) {
+						return null === $piece['form'] ? self::refused_text( $piece ) : '';
 					}
+				}
+				foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
+					if ( $key === ( $put['rows'][ (int) $row['n'] ]['key'] ?? null ) && is_array( $row['decide'] ?? null ) ) {
+						return in_array( $row['decide']['way'], array( 'refused', 'again' ), true ) ? self::decide_refused( $row, $row['decide'] ) : '';
+					}
+				}
+				// Past the rows the page shows.
+				$one = $put['goal'][ $key ] ?? array_column( (array) ( $put['set'] ?? array() ), null, 'key' )[ $key ] ?? array();
+				if ( ! empty( $one['goes'] ) && ! isset( $put['stays'][ $key ] ) ) {
+					return '';
 				}
 		}
 		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
@@ -2141,6 +2158,39 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * Why a row of a piece changed on both sites has no button, with the way
+	 * (decide_html(), and the list of what stayed on the copy).
+	 *
+	 * @param array $row    The row.
+	 * @param array $decide Its decide, with the way again or refused.
+	 * @return string Plain text.
+	 */
+	private static function decide_refused( array $row, array $decide ) {
+		if ( 'refused' === $decide['way'] && ! empty( $decide['gone'] ) ) {
+			return __( 'This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again.', 'alphabridge-mcp' );
+		}
+		if ( 'refused' === $decide['way'] && is_array( $decide['refused'] ?? null ) ) {
+			return self::refused_text(
+				array(
+					'refused' => $decide['refused'],
+					'held'    => array(),
+					'later'   => ! empty( $decide['later'] ),
+					'decide'  => true,
+				) + $row
+			);
+		}
+		if ( 'refused' === $decide['way'] && array() !== (array) ( $decide['held'] ?? array() ) ) {
+			return self::refused_text(
+				array(
+					'refused' => null,
+					'held'    => (array) $decide['held'],
+				)
+			);
+		}
+		return __( 'This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again.', 'alphabridge-mcp' );
+	}
+
+	/**
 	 * What the row of a piece changed on both sites offers (P2b of «Paaren»,
 	 * H3; AB_MCP_Transfer::decision_of()): the open run of the piece; what
 	 * its takeover wrote (the rows of the screen); why it has no button,
@@ -2157,39 +2207,14 @@ final class AB_MCP_Transfer_View {
 	 * @return string HTML, escaped.
 	 */
 	private static function decide_html( array $row, array $decide, $report, $run ) {
-		$again = __( 'This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again.', 'alphabridge-mcp' );
 		if ( 'run' === $decide['way'] ) {
 			return is_array( $run ) ? self::run_line( $run ) : '';
 		}
 		if ( 'result' === $decide['way'] ) {
 			return self::result_html( (array) $decide['result'] );
 		}
-		if ( 'again' === $decide['way'] ) {
-			return '<p class="ab-direct__status">' . esc_html( $again ) . '</p>';
-		}
-		if ( 'refused' === $decide['way'] ) {
-			if ( ! empty( $decide['gone'] ) ) {
-				$text = __( 'This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again.', 'alphabridge-mcp' );
-			} elseif ( is_array( $decide['refused'] ?? null ) ) {
-				$text = self::refused_text(
-					array(
-						'refused' => $decide['refused'],
-						'held'    => array(),
-						'later'   => ! empty( $decide['later'] ),
-						'decide'  => true,
-					) + $row
-				);
-			} elseif ( array() !== (array) ( $decide['held'] ?? array() ) ) {
-				$text = self::refused_text(
-					array(
-						'refused' => null,
-						'held'    => (array) $decide['held'],
-					)
-				);
-			} else {
-				$text = $again;
-			}
-			return '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+		if ( in_array( $decide['way'], array( 'again', 'refused' ), true ) ) {
+			return '<p class="ab-direct__status">' . esc_html( self::decide_refused( $row, $decide ) ) . '</p>';
 		}
 		// Changed on both sites only where both sides are (B4 of the Behebung at the end of «Paaren»): an unclear pair of the first fetching says which differs, not which is newer.
 		$sides = (array) ( $row['sides'] ?? array() );

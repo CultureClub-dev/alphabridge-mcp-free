@@ -916,7 +916,7 @@ final class AB_MCP_Transfer {
 		}
 		$out['pieces']   = self::titled( $found, $page['pieces'] );
 		$out['next']     = $page['next'];
-		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves );
+		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves, (array) $images['stays'] );
 		if ( null !== $out['unpaired'] ) {
 			$out['unpaired']['put'] += $images;
 			foreach ( $out['pieces'] as $piece ) {
@@ -1040,7 +1040,8 @@ final class AB_MCP_Transfer {
 	 * report: goal, every piece that pieces counts by its key (kind|ref on
 	 * staging), with what put_part() gives of it; set, every entry that
 	 * is a conflict of an active pair (single.action choose, result
-	 * conflict), with its pair, its key and the same (put_set()); rows,
+	 * conflict) and that the click can take, with its pair, its key and the
+	 * same (put_set()), so that the question names none it leaves; rows,
 	 * the pair and key of each row of rows changed on both by its
 	 * entry; wait, how many entries of count (all, past the first PIECES as
 	 * well) wait for a button of their own, neither a piece nor in set
@@ -1051,9 +1052,9 @@ final class AB_MCP_Transfer {
 	 * (no page, post or image) the copy changed (stayed()), which the click
 	 * of Free leaves as they are on the live site, and how many pages, posts
 	 * and images deleted on this site it changed, which stay deleted there
-	 * and count in stay alone, not in live; more, how many of them
-	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
-	 * them live; not those locked); names, what each entry counted in goal,
+	 * and count in stay alone, not in live; more, how many of the names have
+	 * the reason pro (Pz of «Pro-Klick»: with Pro the click puts
+	 * them live; not what waits for something Pro does not bring); names, what each entry counted in goal,
 	 * set, wait and stay is (named_by()), by its key, that of the list of an
 	 * entrance (name_key()), for the sentence that names what is still only
 	 * on the copy, each with why a click leaves it there (why(), why_stays());
@@ -1068,9 +1069,10 @@ final class AB_MCP_Transfer {
 	 * @param array      $taken The last closed takeover by entry (taken()).
 	 * @param array|null $run   The open run of a piece of the person (progress()).
 	 * @param array|null $leaves As placed(): a row that takes no place is counted and not listed.
+	 * @param array      $bare   stays of images_of(): what no click takes, for an image it names.
 	 * @return array|null
 	 */
-	private static function unpaired( array $found, array $taken = array(), $run = null, $leaves = null ) {
+	private static function unpaired( array $found, array $taken = array(), $run = null, $leaves = null, array $bare = array() ) {
 		$out    = array(
 			'same'   => 0,
 			'live'   => 0,
@@ -1115,7 +1117,6 @@ final class AB_MCP_Transfer {
 				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes.
 				$stays               = is_array( $entry ) && ! $silent && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
-				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? self::key_of( $entry ) : '';
 				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
@@ -1125,8 +1126,9 @@ final class AB_MCP_Transfer {
 					$out['put']['goal'][ $key ] = self::put_part( $entry );
 					$out['put']['hidden']      += $hidden ? 1 : 0;
 				}
-				$set = $out['put']['set'];
-				if ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) {
+				$set   = $out['put']['set'];
+				$clash = 'choose' === $action && 'conflict' === $result;
+				if ( $clash && self::can_go( $entry ) && ! isset( $bare[ $key ] ) ) {
 					$out['put']['set']     = self::put_set( $set, $entry, $key );
 					$out['put']['hidden'] += $hidden && count( $out['put']['set'] ) > count( $set ) ? 1 : 0;
 				}
@@ -1140,7 +1142,7 @@ final class AB_MCP_Transfer {
 					$out['put']['unseen'][ $key ] = true;
 				}
 				if ( $piece || $into || $wait || $stays > 0 ) {
-					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $into ? 'row' : self::why_stays( $entry, $stays ) );
+					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $clash ? 'row' : self::why_stays( $entry, $stays ) );
 				}
 				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;
@@ -1172,10 +1174,10 @@ final class AB_MCP_Transfer {
 				if ( isset( $out['put']['names'][ $key ] ) && 'row' !== $out['put']['names'][ $key ]['why'] && ! isset( $out['put']['brought'][ $key ] ) ) {
 					$out['put']['brought'][ $key ] = true;
 					--$out['put']['stay'];
-					$out['put']['more'] -= 'pro' === $out['put']['names'][ $key ]['why'] ? 1 : 0;
 				}
 			}
 		}
+		$out['put']['more'] = count( array_keys( array_column( array_diff_key( $out['put']['names'], $out['put']['brought'] ), 'why' ), 'pro', true ) );
 		return $out;
 	}
 
@@ -1568,9 +1570,11 @@ final class AB_MCP_Transfer {
 	 * What «Put this state live» binds of a piece or a conflict of the
 	 * report (unpaired(), the seam for Pz): kind, subtype, its ref on this
 	 * site (live, 0 for none), the key (kind|ref on staging) of each
-	 * object that goes with it (with: single.with) and whether the click can
-	 * take it (goes: can_go()); AB_MCP_Put_Live adds the versions
-	 * (AB_MCP_Put_Live::parts()).
+	 * object that goes with it (with: single.with), whether the click can
+	 * take it (goes: can_go()), and where it cannot yet, the keys of the new
+	 * objects it waits for alone (after: case 0 of AB_MCP_Sync_Single, the
+	 * new parent of a new page), none where anything else holds it;
+	 * AB_MCP_Put_Live adds the versions (AB_MCP_Put_Live::parts()).
 	 *
 	 * @param array $entry The entry.
 	 * @return array
@@ -1581,12 +1585,15 @@ final class AB_MCP_Transfer {
 			$with[] = (string) ( $one['kind'] ?? '' ) . '|' . (string) ( $one['ref'] ?? '' );
 		}
 		sort( $with );
+		$held = (array) ( $entry['single']['held'] ?? array() );
+		$new  = array_filter( $held, static fn( array $site ): bool => 0 === ( $site['case'] ?? null ) );
 		return array(
 			'kind'    => (string) $entry['kind'],
 			'subtype' => (string) ( $entry['subtype'] ?? '' ),
 			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
 			'with'    => $with,
 			'goes'    => self::can_go( $entry ),
+			'after'   => count( $new ) === count( $held ) && empty( $entry['locks'] ) ? array_values( array_map( static fn( array $site ): string => (string) ( $site['kind'] ?? '' ) . '|' . (string) $site['id'], $new ) ) : array(),
 		);
 	}
 

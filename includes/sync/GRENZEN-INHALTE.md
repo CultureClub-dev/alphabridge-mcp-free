@@ -674,7 +674,11 @@ Grenzen:
 - Eine Seite, auf beiden Sites neu und verschieden, hat keinen Knopf; die Liste sagt dort, dass man sie auf Live selbst
   ändert.
 - Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
-- «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet.
+- «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
+  langen Liste kann es erst auf einer späteren Seite stehen.
+- Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf.
+- Eine neue Seite, die bei der Rückfrage noch festgehalten war, geht in diesem Klick nicht live, auch wenn sie es
+  unterwegs könnte; erst die nächste Rückfrage nennt sie. Die Zahl der Rückfrage zählt sie schon mit.
 - Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, und nur, solange er
   auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
 

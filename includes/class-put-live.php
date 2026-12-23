@@ -961,10 +961,11 @@ final class AB_MCP_Put_Live {
 				$e['again'][ $key ] = true;
 				continue;
 			}
-			if ( ! isset( $e['goal'][ $key ] ) || isset( $e['refused'][ $key ] ) ) {
-				// Not counted by the question (new on the copy since): it
-				// waits for the next click (F1 of GitHub Codex on #206). Or a
-				// rule of its own holds it, as its run found: not tried again.
+			if ( ! isset( $e['goal'][ $key ] ) || isset( $e['refused'][ $key ] ) || self::unnamed( $e, $key ) ) {
+				// Not counted by the question (new on the copy since), or new
+				// and not named by it: it waits for the next click (F1 of
+				// GitHub Codex on #206). Or a rule of its own holds it, as its
+				// run found: not tried again.
 				continue;
 			}
 			$now   = self::bound( (array) ( $parts[ $key ] ?? array() ), $source );
@@ -990,6 +991,20 @@ final class AB_MCP_Put_Live {
 			$goes[] = $one;
 		}
 		return array( $e, $all, $goes );
+	}
+
+	/**
+	 * Whether a piece is new on the live site and the question did not name
+	 * it as such: something held it then (its parent page in the trash
+	 * there), and lets it go since. Nobody said Yes to it. False for a click
+	 * whose question did not keep the names.
+	 *
+	 * @param array  $e   The entry.
+	 * @param string $key The key of the piece.
+	 * @return bool
+	 */
+	private static function unnamed( array $e, $key ) {
+		return is_array( $e['new'] ) && ! isset( $e['new'][ $key ] ) && 0 === (int) ( $e['goal'][ $key ]['ref'] ?? 0 );
 	}
 
 	/**
@@ -2303,8 +2318,9 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The two lines of the question, by what the click makes or replaces on
-	 * the live site: new, each piece that goes and is not there yet, and each
-	 * new thing that goes with one, once; both, each conflict it replaces
+	 * the live site: new, each piece that goes and is not there yet, one that
+	 * waits only for such pieces as well (a page under a new one: a later
+	 * round brings it), and each new thing that goes with one, once; both, each conflict it replaces
 	 * there. What an entrance lists counts where its entry says its line
 	 * (LINE). Pages and posts first, then what goes with them.
 	 *
@@ -2318,8 +2334,13 @@ final class AB_MCP_Put_Live {
 			'new'  => array(),
 			'both' => array(),
 		);
-		$goes  = array_filter( (array) $put['goal'], static fn( array $one ): bool => $one['goes'] );
-		foreach ( array_diff_key( $goes, (array) ( $put['stays'] ?? array() ) ) as $key => $one ) {
+		$goal  = array_diff_key( (array) $put['goal'], (array) ( $put['stays'] ?? array() ) );
+		$goes  = array_filter( $goal, static fn( array $one ): bool => $one['goes'] );
+		do {
+			$then  = array_filter( array_diff_key( $goal, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff( $one['after'], array_keys( $goes ) ) );
+			$goes += $then;
+		} while ( array() !== $then );
+		foreach ( $goes as $key => $one ) {
 			$out['new'] += 0 === (int) $one['live'] ? array( $key => $names[ $key ] ) : array();
 		}
 		foreach ( array_keys( (array) ( $put['brought'] ?? array() ) ) as $key ) {
@@ -2348,8 +2369,9 @@ final class AB_MCP_Put_Live {
 	 * the fingerprint of the version on the live site of each now, goal with
 	 * what it binds of each (bound()), stay (remains()) and more (Pz), pro (with an
 	 * entrance that lists something: listed() and where its rounds stand,
-	 * none yet), lines (lines(), of each how many and the first words), and
-	 * the print over report_id, n, m, set, the newest run of the site and
+	 * none yet), lines (lines(), of each how many and the first words), new
+	 * (the keys of its line new: no other new thing goes with this click,
+	 * unnamed()), and the print over report_id, n, m, set, the newest run of the site and
 	 * each thing of the lines (key, kind, line), with pro its list as well. Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -2400,6 +2422,7 @@ final class AB_MCP_Put_Live {
 		// What it makes and what it replaces there, by name: the words of the page are those of the question, and the print binds every one.
 		$lines        = self::lines( $put, null === $listed ? array() : $listed['list'] );
 		$out['lines'] = array_map( static fn( array $all ): array => array( 'n' => count( $all ), 'words' => AB_MCP_Transfer_View::first_words( $all ) ), $lines );
+		$out['new']   = array_fill_keys( array_keys( $lines['new'] ), true );
 		$keys         = array();
 		foreach ( $lines as $line => $all ) {
 			foreach ( $all as $key => $one ) {
@@ -2873,8 +2896,8 @@ final class AB_MCP_Put_Live {
 	 * Whether something the question counted is open: on any page of the
 	 * report of $in, not written by the click, not kept, and still as the
 	 * question bound it (since()), so that the click could still take it; not
-	 * what the report holds back, the click left, an image holds up or a
-	 * file that did not come along;
+	 * what the report holds back, the click left, the question did not name
+	 * (unnamed()), an image holds up or a file that did not come along;
 	 * also where the report does not read (nothing says that none is).
 	 *
 	 * @param array      $e  The entry.
@@ -2899,7 +2922,7 @@ final class AB_MCP_Put_Live {
 		$other = static fn( string $image ): bool => ! isset( $e['goal'][ $image ] ) || isset( $e['kept'][ $image ] ) || isset( $e['again'][ $image ] ) || isset( $bare[ $image ] );
 		$put   = (array) $in['unpaired']['put'];
 		foreach ( $parts as $key => $one ) {
-			if ( empty( $one['goes'] ) || isset( $e['refused'][ $key ] ) || isset( $bare[ $key ] ) || isset( $put['stays'][ $key ] ) || array() !== array_filter( array_keys( (array) ( $put['needs'][ $key ] ?? array() ) ), $other ) ) {
+			if ( empty( $one['goes'] ) || isset( $e['refused'][ $key ] ) || self::unnamed( $e, $key ) || isset( $bare[ $key ] ) || isset( $put['stays'][ $key ] ) || array() !== array_filter( array_keys( (array) ( $put['needs'][ $key ] ?? array() ) ), $other ) ) {
 				// It cannot go from here, by a rule of its own or for an image it names: it did not go live, but nothing of it is open.
 				continue;
 			}
@@ -3030,6 +3053,7 @@ final class AB_MCP_Put_Live {
 			'stay'      => 0,
 			'more'      => 0,
 			'lines'     => array(),
+			'new'       => null,
 			'pro'       => null,
 		);
 	}

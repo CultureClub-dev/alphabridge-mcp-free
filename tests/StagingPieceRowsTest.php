@@ -342,6 +342,39 @@ final class StagingPieceRowsTest extends TestCase {
 	}
 
 	/**
+	 * What the click tried and left, in the list «Stayed on the copy». Prüft:
+	 * a piece that has its button above, a conflict that has its own, and one
+	 * past the first page the next click takes stand in no line of it, and
+	 * where nothing else stayed there is no list; a conflict without a button
+	 * says what its row says.
+	 * Sonst: red at e4ee57be, the person is told to make by hand what the
+	 * button above takes over.
+	 */
+	public function testWhatTheNextClickTakesIsNotListedAsStayed(): void {
+		$one = static fn( string $ref ): array => array( 'kind' => 'post', 'subtype' => 'page', 'live' => '0', 'ref' => $ref, 'name' => 'seite-' . $ref, 'why' => 'row' );
+		$row = static fn( int $n, array $decide ): array => array( 'n' => $n, 'kind' => 'post', 'subtype' => 'page', 'identity' => array(), 'why' => 'choose', 'decide' => $decide );
+		$in  = array(
+			'pieces'   => array( self::piece( 4, array( 'form' => str_repeat( 'f', 64 ) ) ) ),
+			'unpaired' => array(
+				'rows' => array( $row( 5, array( 'way' => 'form' ) ), $row( 6, array( 'way' => 'refused', 'gone' => false, 'refused' => null, 'held' => array( array( 'kind' => 'attachment', 'id' => 7, 'case' => 4, 'name' => 'attachment 2026/12/haus.jpg' ) ) ) ) ),
+				'put'  => array(
+					'goal'  => array( 'post|104' => array( 'goes' => true ), 'post|300' => array( 'goes' => true ), 'post|301' => array( 'goes' => true ) ),
+					'rows'  => array( 5 => array( 'key' => 'post|105' ), 6 => array( 'key' => 'post|106' ) ),
+					'stays' => array( 'post|301' => true ),
+				),
+			),
+		);
+		$taken = array( 'post|104' => $one( '104' ), 'post|105' => $one( '105' ), 'post|300' => $one( '300' ) );
+		self::assertSame( '', AB_MCP_Transfer_View::stays_html( $taken, $in ) );
+		$text = self::text( AB_MCP_Transfer_View::stays_html( $taken + array( 'post|106' => $one( '106' ), 'post|301' => $one( '301' ) ), $in ) );
+		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.page “seite-106”', $text );
+		self::assertStringContainsString( 'page “seite-301”', $text );
+		foreach ( array( '104', '105', '300' ) as $ref ) {
+			self::assertStringNotContainsString( 'seite-' . $ref, $text );
+		}
+	}
+
+	/**
 	 * What was removed on the copy the person removes on the live site
 	 * herself. Prüft: two images of the same name are two lines, each with the
 	 * way to its own; a page she may not edit stands without one; a menu item
