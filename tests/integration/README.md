@@ -56,12 +56,13 @@ find . -type f -not -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasu
 ## In CI
 
 Jobs `integration` and `mutation` in `.github/workflows/ci.yml`: MariaDB
-11.4 as a service, WordPress from its Git mirror `WordPress/WordPress` at
+11.4 in a container (`bin/ci-mariadb.sh`), WordPress from its Git mirror `WordPress/WordPress` at
 commit `fc9832bef919c2a08541248db23af90d14ffb082` (tag 7.1.3), checked by
 its tree hash and the SHA-256 above, then `bin/setup.php`, `bin/serve.sh
-start` and the suite (or the mutation probes). The suite runs in three jobs,
-`--testsuite code`, `content` and `click` (`phpunit.xml.dist`; every new
-class goes into exactly one of the lists, `CiIntegrationSuitesTest`);
+start` and the suite (or the mutation probes). The suite runs in four jobs,
+`--testsuite code`, `content` and twice `click`, with `--filter` and
+`--exclude-filter` of the same pattern (`phpunit.xml.dist`; every new class
+goes into exactly one of the lists, `CiIntegrationSuitesTest`);
 without `--testsuite`, as on a Mac, every class runs.
 
 ## Writing a case

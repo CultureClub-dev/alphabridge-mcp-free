@@ -1,12 +1,13 @@
 <?php
 /**
- * The integration suite runs in three CI jobs, one per testsuite of
- * tests/integration/phpunit.xml.dist (gratis/ci-grenzen). A class in no list
+ * The integration suite runs in four CI jobs, by the testsuites of
+ * tests/integration/phpunit.xml.dist (gratis/ci-grenzen), click in two. A class in no list
  * would run in no job, a class in two of them twice; so: every test class under
  * tests/integration is in exactly one of the lists of SUITES, no list
  * names a file that is gone or takes a whole directory, and the matrix of the
  * job integration in .github/workflows/ci.yml names exactly these suites,
- * each job running its own.
+ * each job running its own, the two of click what a filter takes and what
+ * the same filter leaves.
  *
  * @package AlphaBridge_MCP
  */
@@ -100,7 +101,8 @@ final class CiIntegrationSuitesTest extends TestCase {
 		$yml = (string) file_get_contents( self::root() . '/.github/workflows/ci.yml' );
 		self::assertSame( 1, preg_match( '#^  integration:\n(.*?)(?=^  [a-z-]+:$)#ms', $yml, $job ), 'No job integration in ci.yml.' );
 		self::assertSame( 1, preg_match_all( '#^      matrix:\n        suite: \[([^\]]*)\]$#m', $job[1], $matrix ), 'The job integration has no matrix suite.' );
-		self::assertSame( self::SUITES, array_map( 'trim', explode( ',', $matrix[1][0] ) ) );
+		$halves = array( 'click --filter /::testA/', 'click --exclude-filter /::testA/' );
+		self::assertSame( array( 'code', ...$halves, 'content' ), array_map( 'trim', explode( ',', $matrix[1][0] ) ) );
 		self::assertSame( 2, substr_count( $job[1], self::RUN ), 'The suite and the check that it ran every test.' );
 		self::assertSame( 2, substr_count( $job[1], self::RUN . ' --testsuite ${{ matrix.suite }}' ), 'Each job runs and checks its own suite, not every class.' );
 	}
