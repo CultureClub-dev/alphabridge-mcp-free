@@ -494,4 +494,115 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertStringContainsString( 'The part meta:mailer is of a name this version does not write.', $notes['meta:mailer'] ?? '' );
 		self::assertStringNotContainsString( 'B9', (string) wp_json_encode( $notes ) );
 	}
+
+	/** A new post with a new featured image, and this field, on the copy: the id of the post there. */
+	private static function with_image( string $name, array $meta ): int {
+		$image = self::upload_b( $name . '-bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ) );
+		return self::on_b( self::args( 'post', $name, 'Inhalt.', array( 'meta_input' => array( '_thumbnail_id' => $image ) + $meta ) ) );
+	}
+
+	/**
+	 * Prüft, a new post with a new image which a plugin changed as it was
+	 * published: it is public and whole but for that field, so «Undo» leaves
+	 * it, and the image with it; the card does not say that nothing uses the
+	 * image, but that two changes could not be fully undone.
+	 * Sonst: red at f0ca99db, «1 new image stays on the live site, but
+	 * nothing uses it any more. Delete it under Media …»: whoever does takes
+	 * the image from a public post.
+	 */
+	public function testAnImageAPublicPostStillUsesIsNotSaidToBeUnused(): void {
+		self::posts( array() );
+		self::with_image( 'neu1', array( 'stand' => 'kopie' ) );
+		$this->hook(
+			'transition_post_status',
+			static function ( $to, $from, $post ): void {
+				if ( 'publish' === $to && 'publish' !== $from && 'Neu1' === $post->post_title ) {
+					update_post_meta( $post->ID, 'stand', 'live' );
+				}
+			}
+		);
+		$print = self::click()[2];
+		self::assertSame( array( 'publish', 'live' ), self::here( 'neu1', 'stand' ) );
+		self::put( 'undo_all', $print );
+		self::assertSame( array( 'publish', 'live' ), self::here( 'neu1', 'stand' ) );
+		$card = self::put( 'card' );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
+	}
+
+	/**
+	 * Prüft, the same post without the plugin: «Undo» takes it back whole,
+	 * and the image that stays is one nothing uses; once the result of the
+	 * step that wrote the post does not read any more, the card no longer
+	 * says so, for what the step left is not known.
+	 * Sonst: red at f0ca99db, a step that does not read counts for nothing.
+	 */
+	public function testAnImageIsUnusedOnlyWhereEveryStepOfTheClickReads(): void {
+		global $wpdb;
+		self::posts( array() );
+		self::with_image( 'neu1', array() );
+		list( $said, $click, $print ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		self::put( 'undo_all', $print );
+		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more.', self::put( 'card' ) );
+		$runs = self::put( 'click_runs', (string) $click['id'] );
+		self::assertCount( 1, $runs );
+		$seq = max( array_column( array_filter( \AB_MCP_Sync_Run::steps( $runs[0] ), static fn( array $step ): bool => 'write' === $step['op'] ), 'seq' ) );
+		self::assertSame( 1, $wpdb->update( \AB_MCP_Sync_Schema::table( 'steps' ), array( 'result' => '{kaputt' ), array( 'run_id' => $runs[0], 'seq' => $seq ) ) );
+		$card = self::put( 'card' );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( 'could not be fully undone.', $card );
+	}
+
+	/**
+	 * Prüft, a plugin that writes a field of its own as the new post is made,
+	 * where the meta of the post does not read once right after it (an error
+	 * of the database): the click stops, nothing after the post goes live.
+	 * Sonst: red at f0ca99db, the error counts as a cause of the post alone,
+	 * and the next one goes live.
+	 */
+	public function testAnErrorOfTheDatabaseAtAFieldOfThePluginStopsTheClick(): void {
+		self::posts( array( 'neu1' => array(), 'neu2' => array() ) );
+		$made = 0;
+		$this->hook(
+			'save_post_post',
+			static function ( $id, $post, $update ) use ( &$made ): void {
+				if ( ! $update && 'Neu1' === $post->post_title ) {
+					update_post_meta( $id, 'eigen', 'live' );
+					$made = $id;
+				}
+			}
+		);
+		// Only the read of the whole post that takes the field of the plugin into its target.
+		$this->hook(
+			'query',
+			static function ( $sql ) use ( &$made ) {
+				return $made > 0 && 0 === strpos( ltrim( (string) $sql ), 'SELECT meta_id' ) && false !== strpos( (string) $sql, "post_id = $made ORDER" )
+					&& in_array( 'with_site', array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true )
+					? 'SELECT no_such_column FROM ' . $GLOBALS['wpdb']->postmeta . ' WHERE 0 = 1' : $sql;
+			}
+		);
+		$GLOBALS['wpdb']->suppress_errors( true );
+		self::click();
+		$GLOBALS['wpdb']->suppress_errors( false );
+		self::assertGreaterThan( 0, $made );
+		self::assertSame( array( 'draft', 'live' ), self::here( 'neu1', 'eigen' ) );
+		self::assertSame( array( '' ), self::here( 'neu2' ), 'Not live either.' );
+	}
+
+	/**
+	 * Prüft, a rule of the live site that lets a field be changed but not
+	 * added, and a plugin that writes another value into it as the post is
+	 * made: the step changes it, as it may, and the post goes live.
+	 * Sonst: red at f0ca99db, the step is asked for the right to add, and the
+	 * post stays a draft.
+	 */
+	public function testAFieldThePluginWroteAsksTheRightToChangeNotToAdd(): void {
+		self::posts( array( 'neu1' => array( '_farbe' => 'rot' ) ) );
+		$this->hook( 'save_post_post', static fn( $id, $post, $update ) => $update ? null : update_post_meta( $id, '_farbe', 'blau' ) );
+		$this->hook( 'auth_post_meta__farbe', static fn( $may, $key, $id, $user, $cap ) => 'edit_post_meta' === $cap );
+		list( $said, $click ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'publish', 'rot' ), self::here( 'neu1', '_farbe' ) );
+	}
 }

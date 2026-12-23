@@ -2716,16 +2716,18 @@ class AB_MCP_Sync_Post_Writer {
 	 * Whether a part of the journal of a new post that changed with its row,
 	 * other than the row call was to write it, is a field the step may write
 	 * itself, so that what a plugin of this site wrote there may stay or be
-	 * written over (AB_MCP_Sync_Engine::write_parts()).
+	 * written over (AB_MCP_Sync_Engine::write_parts()): asked from the value
+	 * it holds now, as the write asks it (write_part()).
 	 *
 	 * @param string $part     The part.
 	 * @param int    $live_id  The post here.
 	 * @param array  $prepared target_of().
+	 * @param array  $now      current() read after the row.
 	 * @return bool
 	 */
-	public static function site_field( $part, $live_id, array $prepared ) {
+	public static function site_field( $part, $live_id, array $prepared, array $now ) {
 		$key = 0 === strpos( (string) $part, 'meta:' ) ? substr( (string) $part, 5 ) : '';
-		return '' !== $key && ( self::post_right( $key ) || true === self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), array() ) );
+		return '' !== $key && ( self::post_right( $key ) || true === self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $now, $key ) ) );
 	}
 
 	/**

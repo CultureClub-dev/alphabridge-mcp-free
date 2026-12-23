@@ -1995,7 +1995,7 @@ final class AB_MCP_Sync_Engine {
 				// now is another hand's, never the step's own.
 				foreach ( $journal['parts'] as $k => $other ) {
 					$expected               = $refused ? null : ( $k === $i ? (string) $other['target'] : ( isset( $named[ $other['part'] ] ) ? (string) $named[ $other['part'] ] : null ) );
-					$journal['parts'][ $k ] = self::seen_after( $other, $post_all, $expected, ! $refused && $k !== $i, $w, $new ? static fn() => $w::site_field( (string) $other['part'], $live_id, $prepared ) : null );
+					$journal['parts'][ $k ] = self::seen_after( $other, $post_all, $expected, ! $refused && $k !== $i, $w, $new ? static fn() => $w::site_field( (string) $other['part'], $live_id, $prepared, $post_all ) : null );
 				}
 				// The whole state read before and after the row call, not only
 				// the parts of the journal (branch 9, Codex round 1, A1: a key
@@ -2012,6 +2012,8 @@ final class AB_MCP_Sync_Engine {
 					if ( null === $changed_besides && array() !== $site ) {
 						$with = $w::with_site( $prepared, $site, $live_id, $source );
 						if ( is_wp_error( $with ) ) {
+							// A lock is of this post alone, an error of a read is not.
+							$stops           = $stops || ! self::of_piece( $with, '' );
 							$changed_besides = 'meta:' . $site[0];
 						} else {
 							$prepared          = $with;

@@ -104,6 +104,11 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   **Grenze:** Hat die Person das Feld auf der Kopie selbst entfernt und hat
   sich Live inzwischen geändert, bleibt es auf Live stehen, ohne eigenen
   Satz; es bleibt dann auch bei jedem späteren Mal.
+  **Grenze, vor allem auf dem Weg der KI:** Ein mit `wp_site_pairs`
+  bestätigtes Paar gibt den Nachweis erst, nachdem ein erster Lauf den
+  Beitrag geschrieben hat, auch wenn beide Seiten bei der Bestätigung gleich
+  waren. Ein vorher auf der Kopie entferntes Feld bleibt darum auf Live,
+  auch später. Beim Klick entstehen gleiche Paare beim Abholen (`clone`).
 - Ein Schlüssel eines Page-Builders (`AB_MCP_Builders::markup_meta_refusal()`)
   braucht zusätzlich `unfiltered_html`, wie der Free-Meta-Schreiber, vorwärts
   (`precheck()`) und auf dem Rückweg (`restore_right()`, vor dem rohen

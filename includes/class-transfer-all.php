@@ -1847,8 +1847,8 @@ final class AB_MCP_Transfer_All {
 	 * parts that changed, because a person changed it since or a later run
 	 * wrote it (left of the result, by its key: changed), each once over all
 	 * runs of the click, also beside later; rest, the images
-	 * that stay, none where a run of the click left a draft (left_draft()):
-	 * it may use them; findings, every
+	 * that stay, only where the Undo took all else of the click back
+	 * (all_else_back()): anything that stays may use them; findings, every
 	 * other object that stays: what the way back
 	 * could not take back for any other reason, or for one that is not known,
 	 * as in an Undo an older version kept (left, else than changed; it wins
@@ -1916,7 +1916,7 @@ final class AB_MCP_Transfer_All {
 			$out['unread']   += '' !== $is && null === $result ? 1 : 0;
 			$out['findings'] += $other + ( 'findings' === $is && null !== $result && 0 === $own ? 1 : 0 );
 		}
-		if ( $out['rest'] > 0 && self::left_draft( (array) ( $back['ids'] ?? array_column( (array) ( $back['runs'] ?? array() ), 'run' ) ) ) ) {
+		if ( $out['rest'] > 0 && ! self::all_else_back( (array) ( $back['ids'] ?? array_column( (array) ( $back['runs'] ?? array() ), 'run' ) ) ) ) {
 			$out['findings'] += $out['rest'];
 			$out['rest']      = 0;
 		}
@@ -1930,21 +1930,24 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
-	 * Whether one of these runs left a draft (AB_MCP_Transfer_Held::draft()),
-	 * or its steps do not read: a later round of a click may give its draft
-	 * an image of an earlier one. Reads only.
+	 * Whether nothing of these runs stays on this site but new images: only
+	 * then nothing uses an image any more. Whatever else stays may (a draft,
+	 * a post a plugin changed as it was published, one a person edited since,
+	 * also one of another round), and what a run left that does not read
+	 * whole is not known. Reads only.
 	 *
 	 * @param int[] $ids Runs of a click.
 	 * @return bool
 	 */
-	private static function left_draft( array $ids ) {
+	private static function all_else_back( array $ids ) {
 		foreach ( $ids as $id ) {
-			$steps = AB_MCP_Sync_Run::steps( (int) $id );
-			if ( ! is_array( $steps ) || array_filter( array_map( array( 'AB_MCP_Transfer_Held', 'draft' ), $steps ) ) ) {
-				return true;
+			$result = self::undo_result( (int) $id, array() );
+			$steps  = null === $result ? null : AB_MCP_Sync_Run::steps( (int) $id );
+			if ( ! is_array( $steps ) || array() !== array_column( $steps, 'unread' ) || count( (array) $result['left'] ) + count( (array) $result['rest'] ) > (int) $result['images'] ) {
+				return false;
 			}
 		}
-		return false;
+		return true;
 	}
 
 	/**
