@@ -355,6 +355,23 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The form with which «Make a staging copy» goes on while it notes the
+	 * state of this site («klick-anfangsstand»): «Go on», and where no step
+	 * was refused the mark the page goes on by itself with; the stand is the
+	 * objects noted so far.
+	 *
+	 * @param array $lage AB_MCP_Sync_Copy::state(): taking or stopped, with objects.
+	 * @return string HTML, escaped.
+	 */
+	public static function start_html( array $lage ) {
+		$auto = 'taking' === $lage['state'];
+		$html = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-place__form" data-ab-auto-key="' . esc_attr( self::auto_key( 'start' ) ) . '"' . ( $auto ? self::auto_attrs( 'start:' . (int) $lage['objects'], 0, false ) . ' data-ab-auto-free' : '' ) . '>';
+		$html .= wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_staging_copy">';
+		$html .= '<p><button class="ab-btn" name="step" value="go_on">' . esc_html__( 'Go on', 'alphabridge-mcp' ) . '</button></p>';
+		return $html . ( $auto ? self::auto_line( __( 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'alphabridge-mcp' ) ) : '' ) . '</form>';
+	}
+
+	/**
 	 * What the form of the fetching shows (pickup_html()): the care of its
 	 * code, its case, whether it tries a refused step again (retry) or goes
 	 * on (auto), its sentence, whether that stands while the page waits,

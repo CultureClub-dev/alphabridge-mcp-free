@@ -197,6 +197,9 @@ final class ProtectedStoreTest extends TestCase {
 			// time also while the runs cannot be read.
 			self::assertFalse( $kept( $old( $area, 30 * $day ), null, null ), "$area: one of no run goes by its time." );
 		}
+		// The state a staging copy began from outlives the day of a report.
+		self::assertTrue( $kept( $old( 'base', 180 * $day - 1 ), array() ), 'base: until its copy fetched, 180 days at most.' );
+		self::assertFalse( $kept( $old( 'base', 180 * $day ), array() ) );
 		// The backups of a run with a row follow the retention contract as the
 		// row holds it (decision 20; branch 8; AB_MCP_Sync_Schema::backup_rows():
 		// true kept, false gone, whatever their age), and stay while the runs

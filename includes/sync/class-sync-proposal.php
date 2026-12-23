@@ -858,7 +858,10 @@ final class AB_MCP_Sync_Proposal {
 	 * credential (B9) counted and kept by its kind and the SHA-256 of its ref
 	 * only, a line a credential holds reduced (Codex A3).
 	 *
-	 * @param array         $found      gid, parts (and the rest of find()).
+	 * @param array         $found      gid, parts (and the rest of find());
+	 *                                  alone: this site has no staging site to
+	 *                                  name yet (AB_MCP_Sync_Start), budget:
+	 *                                  the seconds of this call where fewer.
 	 * @param string        $format     The format of the files of the group.
 	 * @param WP_Error|null $concurrent The refusal where its files are not as
 	 *                                  one call after the other wrote them;
@@ -888,7 +891,7 @@ final class AB_MCP_Sync_Proposal {
 			}
 			unset( $slice );
 		}
-		$source = self::inventory_source( max( 1, AB_MCP_Sync_Inventory::BUDGET - self::RESERVE ), null === self::$limit ? self::LIMIT : (int) self::$limit, $text );
+		$source = self::inventory_source( max( 1, min( AB_MCP_Sync_Inventory::BUDGET - self::RESERVE, (int) ( $found['budget'] ?? AB_MCP_Sync_Inventory::BUDGET ) ) ), null === self::$limit ? self::LIMIT : (int) self::$limit, $text, ! empty( $found['alone'] ) );
 		unset( $text );
 		if ( is_wp_error( $source ) ) {
 			return $source;
@@ -949,9 +952,14 @@ final class AB_MCP_Sync_Proposal {
 	 * @param int|float   $budget  Seconds.
 	 * @param int|null    $objects Objects at most.
 	 * @param string|null $index   The index of identities of the proposal so far.
+	 * @param bool        $alone   With the own address only: the state of
+	 *                             this site before its staging copy is made.
 	 * @return array|WP_Error
 	 */
-	private static function inventory_source( $budget = AB_MCP_Sync_Inventory::BUDGET, $objects = null, $index = null ) {
+	private static function inventory_source( $budget = AB_MCP_Sync_Inventory::BUDGET, $objects = null, $index = null, $alone = false ) {
+		if ( $alone ) {
+			return AB_MCP_Sync_Inventory::source( array( home_url() ), $budget, null, $objects, $index );
+		}
 		$partner = AB_MCP_Sync_Anchor::partner();
 		if ( is_wp_error( $partner ) ) {
 			return $partner;

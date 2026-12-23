@@ -1439,6 +1439,7 @@ final class StoreRemoverTest extends TestCase {
 		'out'     => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'in'      => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'reports' => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
+		'base'    => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'count', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'backups' => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'run', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 		'stage'   => array( 'format' => 'format', 'gid' => 'gid', 'area' => 'area', 'created' => 'time', 'user_id' => 'count', 'run_id' => 'run', 'declared' => 'count', 'used' => 'count', 'label' => 'label', 'closed' => 'bool', 'binding' => 'text' ),
 	);
@@ -1549,6 +1550,7 @@ final class StoreRemoverTest extends TestCase {
 			'out'     => array( 'declared' => 100, 'label' => 'series:abc' ),
 			'in'      => array( 'declared' => 100, 'label' => 'import:abc', 'binding' => 'print' ),
 			'reports' => array( 'label' => 'report' ),
+			'base'    => array( 'label' => 'start' ),
 			'backups' => array( 'run_id' => 9, 'label' => 'backup:9' ),
 			'stage'   => array( 'run_id' => 9 ),
 		);
@@ -1558,7 +1560,8 @@ final class StoreRemoverTest extends TestCase {
 			self::assertIsString( $gid, $area );
 			$entry = self::sidecar_of( $area, $gid );
 			self::assert_row( $entry, $area, "open() in $area" );
-			$entry['created'] = $now - 30 * 86400;
+			// Past the time of every area (base is kept 180 days).
+			$entry['created'] = $now - 200 * 86400;
 			$out[ $area ]     = $entry;
 			self::assertTrue( AB_MCP_Protected_Store::remove( $area, $gid ) );
 		}
@@ -1722,6 +1725,7 @@ final class StoreRemoverTest extends TestCase {
 			'out'     => array( 'declared' => 100, 'label' => 'series:abc' ),
 			'in'      => array( 'declared' => 100, 'label' => 'import:abc', 'binding' => 'print' ),
 			'reports' => array( 'label' => 'report' ),
+			'base'    => array( 'label' => 'start' ),
 			'backups' => array( 'run_id' => 7, 'label' => 'backup:7' ),
 			'stage'   => array( 'run_id' => 7 ),
 		) as $area => $meta ) {
@@ -1893,6 +1897,7 @@ final class StoreRemoverTest extends TestCase {
 			'out'     => array( 'declared' => 100, 'label' => 'series:abc' ),
 			'in'      => array( 'declared' => 100, 'label' => 'import:abc', 'binding' => 'print' ),
 			'reports' => array( 'label' => 'report' ),
+			'base'    => array( 'label' => 'start' ),
 			'backups' => array( 'label' => 'backup:' . $run ),
 			'stage'   => array(),
 		)[ $area ];

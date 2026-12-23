@@ -22,11 +22,16 @@ namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
+use AB_MCP_Protected_Store;
 use AB_MCP_Put_Live;
 use AB_MCP_Staging;
+use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Copy;
+use AB_MCP_Sync_Order;
 use AB_MCP_Sync_Pickup;
+use AB_MCP_Sync_Start;
 use AB_MCP_Transfer;
-use AB_MCP_Transfer_All;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -64,9 +69,12 @@ final class PutLiveCopyTest extends TestCase {
 		self::leave_copy();
 		$this->media_set_up();
 		AB_MCP_Transfer::load();
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-start.php';
 	}
 
 	protected function tearDown(): void {
+		\AB_MCP_Sync_Proposal::$limit = null;
+		AB_MCP_Sync_Start::$clock     = null;
 		AB_MCP_Sync_Pickup::cancel();
 		self::leave_copy();
 		$this->media_tear_down();
@@ -92,10 +100,20 @@ final class PutLiveCopyTest extends TestCase {
 		}
 	}
 
-	/** «Make a staging copy» on A, its form sent as the page sends it. */
+	/** «Make a staging copy» on A, its form sent as the page sends it, then «Go on» as long as the page goes on by itself. */
 	private static function button(): void {
+		$step = array();
+		do {
+			self::step( $step );
+			$step = array( 'step' => 'go_on' );
+		} while ( 'taking' === AB_MCP_Sync_Copy::state()['state'] );
+		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
+	}
+
+	/** One request of the form of «Make a staging copy». */
+	private static function step( array $post = array() ): void {
 		wp_cache_flush();
-		$end = self::of( SyncCopyTest::class, 'clicked', array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
+		$end = self::of( SyncCopyTest::class, 'clicked', $post + array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
 		self::assertSame( 'redirect', $end[0], (string) $end[1] );
 	}
 
@@ -204,17 +222,19 @@ final class PutLiveCopyTest extends TestCase {
 
 	/**
 	 * A page changed on both sites, the live one now «Auf der Live-Site
-	 * geändert.»: nothing replaces it but the «Yes» of a person whom the
-	 * question told that the live site changed it too.
+	 * geändert.»: the question says that the live site changed it too, and
+	 * without «Yes» nothing changes; after it the version of the copy is
+	 * live («13b»), and «Undo» brings that of the live site back.
 	 */
-	private static function assert_the_person_decides( int $page ): void {
+	private static function assert_the_question_names_it( int $page ): void {
 		self::fetched();
 		$click = self::asked();
 		self::assertSame( 'Auf der Live-Site geändert.', self::text_a( $page ), 'Without «Yes» nothing changes.' );
+		self::assertSame( 1, $click['count']['m'] ?? null, 'The question names it.' );
 		self::yes();
-		if ( 'Auf der Live-Site geändert.' !== self::text_a( $page ) ) {
-			self::assertSame( 1, $click['count']['m'] ?? null, 'Replaced only where the question said that the live site changed it too.' );
-		}
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		self::undone();
+		self::assertSame( 'Auf der Live-Site geändert.', self::text_a( $page ), '«Undo» brings it back.' );
 	}
 
 	/** A page of A: its id. */
@@ -253,10 +273,11 @@ final class PutLiveCopyTest extends TestCase {
 
 	/**
 	 * Prüft, the whole way of a person: «Make a staging copy», the copy, work
-	 * on it (a page, the alternative text of an image, the name of a
-	 * category, a new page), and only then the first fetching and the
-	 * click: all four are live, the click says so; «Undo» brings the live
-	 * site back as it was.
+	 * on it (a page, the alternative text of an image, a new page), and only
+	 * then the first fetching and the click: all three are live, the click
+	 * says so; «Undo» brings the live site back as it was. The name of a
+	 * category, changed as well, stays on the copy: nothing writes a term
+	 * without AlphaBridge Pro (AB_MCP_Sync_Engine::WRITERS).
 	 * Sonst: red at d1bed43b, nothing but the new page goes live, and the
 	 * card says «Live. Your visitors see it now.» all the same.
 	 */
@@ -282,7 +303,7 @@ final class PutLiveCopyTest extends TestCase {
 			)
 		);
 		$said = self::first_click();
-		self::assertSame( array( 'Auf der Kopie geändert.', 'Haus am See', 'Aktuelles', true ), $live(), 'What was changed on the copy is live; the click said: ' . $said );
+		self::assertSame( array( 'Auf der Kopie geändert.', 'Haus am See', 'Neues', true ), $live(), 'What was changed on the copy is live; the click said: ' . $said );
 		self::assertSame( self::LIVE, $said );
 		self::undone();
 		self::assertSame( $was, $live(), '«Undo» brings everything back.' );
@@ -349,7 +370,8 @@ final class PutLiveCopyTest extends TestCase {
 	/**
 	 * Prüft, the button clicked once more while the copy of the first click
 	 * stands and no new one has reported, after a page was changed on both
-	 * sites: what the second click noted never counts for the first copy.
+	 * sites: what the second click noted never counts for the first copy, so
+	 * the question names the page.
 	 * Sonst: the live page as of the second click would pass for the start of
 	 * the copy, and the copy would replace what the live site changed,
 	 * without a question.
@@ -360,35 +382,205 @@ final class PutLiveCopyTest extends TestCase {
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
 		wp_update_post( array( 'ID' => $page, 'post_content' => 'Auf der Live-Site geändert.' ) );
 		self::button();
-		self::assert_the_person_decides( $page );
+		self::assert_the_question_names_it( $page );
+	}
+
+	/**
+	 * Prüft, a page deleted on the live site after the copy was made, for
+	 * good and into the trash, unchanged and changed on the copy: the click
+	 * does not bring it back.
+	 * Sonst: a page a person took off the live site is public again.
+	 */
+	#[TestWith( array( true, false ) )]
+	#[TestWith( array( false, false ) )]
+	#[TestWith( array( true, true ) )]
+	public function testAPageDeletedOnTheLiveSiteDoesNotComeBack( bool $for_good, bool $changed ): void {
+		$page = self::page_a( 'weg' );
+		self::a_copy();
+		if ( $changed ) {
+			self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		}
+		self::assertInstanceOf( \WP_Post::class, $for_good ? wp_delete_post( $page, true ) : wp_trash_post( $page ) );
+		self::first_click();
+		self::assertSame( array(), preg_grep( '/^weg/', array_keys( self::public_a() ) ) );
+	}
+
+	/* ------------------------------------------------ the state it began from */
+
+	/** A row of the options of A past every cache, unpacked; null for none. */
+	private static function row_a( string $name ): ?array {
+		$row = AB_MCP_Sync_Order::row_read( $name );
+		return is_string( $row ) ? (array) maybe_unserialize( $row ) : null;
+	}
+
+	/** Whether A has the mark and the secret of a preparation, and the group of its state. */
+	private static function prepared(): array {
+		$secret = self::row_a( AB_MCP_Sync_Copy::OPTION_SECRET );
+		return array( null !== self::row_a( AB_MCP_Sync_Copy::OPTION_MARK ), null !== $secret, $secret['start'] ?? null );
+	}
+
+	/** The groups of the states and of the readings of A. */
+	private static function kept_states(): array {
+		return array( array_column( AB_MCP_Protected_Store::groups( 'base' ), 'gid' ), count( AB_MCP_Protected_Store::groups( 'reports' ) ) );
+	}
+
+	/** The place of the button as the page draws it, its HTML. */
+	private static function place(): string {
+		return self::of( SyncCopyTest::class, 'place' )[0];
+	}
+
+	/**
+	 * Prüft, on a site that is read in more than one request: until its
+	 * state is whole there is no secret and no mark, the page says not to
+	 * copy yet and goes on by itself with «Go on»; a preparation that waited
+	 * is withdrawn with the click; at the end the secret names the state,
+	 * the reading is gone, and the state holds no text of the site.
+	 * Sonst: a copy made in between reports with a state that is not whole.
+	 */
+	public function testTheCopyIsPreparedOnlyOnceTheStateIsWhole(): void {
+		self::page_a( 'geheimtipp', 'Ein Text nur für Gäste.' );
+		self::button();
+		self::assertTrue( self::prepared()[1] );
+		$first = self::prepared()[2];
+		\AB_MCP_Sync_Proposal::$limit = 20;
+		$t = 0;
+		AB_MCP_Sync_Start::$clock = static function () use ( &$t ): int {
+			return $t += 15;
+		};
+		self::step();
+		self::assertSame( array( false, false, null ), self::prepared(), 'No secret before the state is whole.' );
+		$place = self::place();
+		self::assertStringContainsString( 'Do not make the copy yet.', $place );
+		self::assertStringContainsString( 'data-ab-auto="start:', $place );
+		self::assertStringContainsString( 'name="step" value="go_on"', $place );
+		self::assertStringNotContainsString( 'name="copy_consent"', $place );
+		for ( $steps = 1; $steps < 60 && 'taking' === AB_MCP_Sync_Copy::state()['state']; $steps++ ) {
+			self::step( array( 'step' => 'go_on' ) );
+		}
+		self::assertGreaterThan( 2, $steps );
+		list( $mark, $secret, $gid ) = self::prepared();
+		self::assertSame( array( true, true ), array( $mark, $secret ) );
+		self::assertNotSame( $first, $gid );
+		self::assertSame( array( array( $gid ), 0 ), self::kept_states(), 'One state, no reading left.' );
+		self::assertNull( self::row_a( AB_MCP_Sync_Start::OPTION_TAKING ) );
+		self::assertNotNull( \AB_MCP_Site_Mode::copy_consent( AB_MCP_Sync_Copy::state()['until'], self::row_a( AB_MCP_Sync_Copy::OPTION_SECRET )['secret'] ), 'The agreement of the click is bound to it.' );
+		self::step( array( 'step' => 'go_on' ) );
+		self::assertSame( array( true, true, $gid ), self::prepared(), 'An old «Go on» of another tab begins nothing anew.' );
+		foreach ( AB_MCP_Protected_Store::files( 'base', $gid ) as $name => $size ) {
+			$text = AB_MCP_Protected_Store::get( 'base', $gid, $name, \AB_MCP_Sync_Proposal::parse_name( $name )['sha'] );
+			self::assertDoesNotMatchRegularExpression( '/geheimtipp|Gäste/i', $text );
+		}
+	}
+
+	/**
+	 * Prüft, where the database does not answer while the state is read: no
+	 * secret, the page says not to copy yet and does not go on by itself;
+	 * «Go on» ends it. Where it stops at the same place at the third «Go on»
+	 * too, the copy is prepared without the state.
+	 * Sonst: a person stands before a page that never lets her copy.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testWhereReadingStopsOneClickGoesOnAndNeverEndless( bool $always ): void {
+		global $wpdb;
+		$fails = static fn( $sql ) => false !== strpos( (string) $sql, "FROM {$wpdb->term_taxonomy} AS tt INNER JOIN {$wpdb->terms}" ) ? "SELECT no_such_column FROM {$wpdb->options} WHERE 0 = 1" : $sql;
+		add_filter( 'query', $fails );
+		$shown = $wpdb->suppress_errors( true );
+		try {
+			self::step();
+			self::assertSame( 'stopped', AB_MCP_Sync_Copy::state()['state'] );
+			self::assertSame( array( false, false, null ), self::prepared() );
+			$place = self::place();
+			self::assertStringContainsString( 'Click Go on, and it continues where it stopped.', $place );
+			self::assertStringNotContainsString( 'data-ab-auto=', $place );
+			if ( $always ) {
+				self::step( array( 'step' => 'go_on' ) );
+				self::step( array( 'step' => 'go_on' ) );
+				self::assertSame( array( false, false, null ), self::prepared() );
+			} else {
+				remove_filter( 'query', $fails );
+			}
+			self::step( array( 'step' => 'go_on' ) );
+		} finally {
+			remove_filter( 'query', $fails );
+			$wpdb->suppress_errors( $shown );
+		}
+		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
+		self::assertSame( $always, '' === self::prepared()[2] );
+	}
+
+	/**
+	 * Prüft, on a site without a protected store: the copy is prepared all
+	 * the same, without a state, and the page says at the button, before
+	 * the copy is made, what is missing.
+	 * Sonst: «Make a staging copy» is refused where it worked before.
+	 */
+	public function testWithoutAProtectedStoreTheCopyIsPreparedWithoutAState(): void {
+		$root = $_SERVER['DOCUMENT_ROOT'];
+		unset( $_SERVER['DOCUMENT_ROOT'] );
+		delete_option( AB_MCP_Protected_Store::OPTION_PROOF );
+		AB_MCP_Protected_Store::forget();
+		try {
+			$place = ( new \ReflectionMethod( \AB_MCP_Admin::class, 'place_html' ) )->invoke( new \AB_MCP_Admin(), AB_MCP_Sync_Copy::state() );
+			self::assertStringContainsString( 'There is no protected store', $place );
+			self::step();
+		} finally {
+			$_SERVER['DOCUMENT_ROOT'] = $root;
+			AB_MCP_Protected_Store::forget();
+		}
+		self::assertSame( array( true, true, '' ), self::prepared() );
+	}
+
+	/**
+	 * Prüft, the state belongs to the copy that reported with the secret of
+	 * its click: it is bound to that copy, a further click leaves it, and a
+	 * pairing code gives none.
+	 * Sonst: a copy is compared with a state it never began from.
+	 */
+	public function testTheStateBelongsToTheCopyOfItsClick(): void {
+		$bound = static fn() => self::row_a( AB_MCP_Sync_Start::OPTION );
+		self::button();
+		$gid = self::prepared()[2];
+		self::copied();
+		self::assertNull( $bound() );
+		self::first_visit();
+		$source = AB_MCP_Sync_Anchor::active()['source_id'];
+		self::assertSame( array( 'gid' => $gid, 'source_id' => $source ), $bound() );
+		self::assertNotSame( array(), AB_MCP_Sync_Start::of( $source ) );
+		self::assertSame( array(), AB_MCP_Sync_Start::of( str_repeat( '0', 32 ) ) );
+		self::button();
+		self::assertSame( $gid, $bound()['gid'], 'Until the new copy reports.' );
+		self::assertCount( 2, self::kept_states()[0] );
 	}
 
 	/**
 	 * Prüft, a page changed on both sites after the copy was made: the
-	 * version of the live site stays until a person decides.
-	 * Sonst: work on the live site is lost without a question.
+	 * question of the click names it, as for every pair, and «Undo» brings
+	 * the version of the live site back.
+	 * Sonst: work on the live site is lost without a question; red at
+	 * d1bed43b, the page has no common base and waits.
 	 */
-	public function testWhatBothSitesChangedWaitsForThePerson(): void {
+	public function testWhatBothSitesChangedIsNamedByTheQuestion(): void {
 		$page = self::page_a( 'team' );
 		self::a_copy();
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
 		wp_update_post( array( 'ID' => $page, 'post_content' => 'Auf der Live-Site geändert.' ) );
-		self::assert_the_person_decides( $page );
+		self::assert_the_question_names_it( $page );
 	}
 
 	/**
 	 * Prüft, a page the live site changed after the button and before the
-	 * copy was made, changed once more on the copy: the version of the live
-	 * site stays until a person decides, for the button noted an older one.
+	 * copy was made, changed once more on the copy: the question names it,
+	 * for the button noted an older version.
 	 * Sonst: as above.
 	 */
-	public function testWhatTheLiveSiteChangedBeforeTheCopyWasMadeWaitsForThePerson(): void {
+	public function testWhatTheLiveSiteChangedBeforeTheCopyWasMadeIsNamedByTheQuestion(): void {
 		$page = self::page_a( 'team' );
 		self::button();
 		wp_update_post( array( 'ID' => $page, 'post_content' => 'Auf der Live-Site geändert.' ) );
 		self::copied();
 		self::first_visit();
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
-		self::assert_the_person_decides( $page );
+		self::assert_the_question_names_it( $page );
 	}
 }

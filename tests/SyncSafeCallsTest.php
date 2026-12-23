@@ -259,7 +259,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'_n' => array( 1, 'step(): the progress of the environment of this site in a proposal of units (Z8b branch 2b): the same texts where a count decides the form, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes.' ),
 			'__' => array( 13, 'the refusals and errors the tools wp_site_* pass on and the result of a page of the proposal in next, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 to 3).' ),
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'connection(): the connection of the call (the hash of its token, or its account), which a proposal and a confirmation are bound to (decision 15); no value the proposal compares.' ),
-			'home_url'                        => array( 1, 'step(): the own address, for the inventory of this site with the addresses of both sites neutral, as the export reads its own.' ),
+			'home_url'                        => array( 2, 'inventory_source(): the own address, for the inventory of this site with the addresses of both sites neutral, as the export reads its own; and with it alone, for the state of this site before its staging copy is made (AB_MCP_Sync_Start).' ),
 		),
 		// The report (Z8, branch 6, part 2): the way of a refusal of the whole
 		// call (decision 32), a text of the plugin and the address of its page.
@@ -547,6 +547,13 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-single.php' => array(
 			'__' => array( 15, 'the refusals and locks of the plan and the run of one piece (the partial takeover, T2; a bound target read again, unbound(), and gone here, gone()), in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes.' ),
+		),
+		// The state of this site a staging copy began from («klick-anfangsstand»).
+		'class-sync-start.php' => array(
+			'AB_MCP_Transfer::load' => array( 1, 'load(): the classes of the inventory and its reader.' ),
+			'delete_option'         => array( 3, 'leave(), bind() and used(): the row of the noting under way and the row of the copy the state holds for go; read past every cache (row()).' ),
+			'maybe_unserialize'     => array( 1, 'row(): the rows of this class as WordPress stored them, read past every cache (AB_MCP_Sync_Order::row_read()); ids, counts and codes, never written back.' ),
+			'update_option'         => array( 2, 'note(): where the noting stands (no content, no autoload); bind(): the copy the state holds for.' ),
 		),
 		'class-sync-write.php' => array(
 			'__' => array( 3, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),

@@ -1747,11 +1747,25 @@ class AB_MCP_Admin {
 	 * of the copy on without a bound agreement), and the page says so with
 	 * its way instead of «Ready until …» (A1 of Codex at the end of O1).
 	 * The box does not switch write access of this site on.
+	 *
+	 * prepare() notes the state of this site first; where that takes more
+	 * than one request, the place of the button says so and its form sends
+	 * «Go on» here (step go_on), with the agreement of the click that began
+	 * it, which is bound once the preparation stands.
 	 */
 	public function handle_staging_copy() {
 		$this->guard();
 		$this->transfer_post_only();
 		check_admin_referer( 'ab_mcp_staging_copy' );
+		if ( 'go_on' === ( isset( $_POST['step'] ) ? sanitize_key( wp_unslash( $_POST['step'] ) ) : '' ) ) {
+			$given = AB_MCP_Site_Mode::copy_consent();
+			if ( null === $given || get_current_user_id() !== (int) $given['user_id'] ) {
+				$this->transfer_done( new WP_Error( 'ab_mcp_copy_unconfirmed', __( 'No staging copy was prepared: tick the box above the button on the page AlphaBridge → Staging, then click Make a staging copy again.', 'alphabridge-mcp' ) ) );
+			}
+			// Bound already: another tab came to the end, and an old «Go on»
+			// begins nothing anew without the box; the place says where it stands.
+			$this->staging_copy_prepared( 0 === (int) $given['until'] ? AB_MCP_Sync_Copy::prepare( get_current_user_id(), false ) : array( 'until' => 0 ), $given );
+		}
 		$version = isset( $_POST['notice_version'] ) ? sanitize_text_field( wp_unslash( $_POST['notice_version'] ) ) : '';
 		$hash    = isset( $_POST['notice_hash'] ) ? sanitize_text_field( wp_unslash( $_POST['notice_hash'] ) ) : '';
 		if ( AB_MCP_Site_Mode::NOTICE_VERSION !== $version || ! hash_equals( AB_MCP_Site_Mode::copy_notice_hash(), $hash ) ) {
@@ -1765,7 +1779,22 @@ class AB_MCP_Admin {
 		if ( null === $consent ) {
 			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unsaved', __( 'No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site.', 'alphabridge-mcp' ) ) );
 		}
-		$prepared = AB_MCP_Sync_Copy::prepare( get_current_user_id() );
+		$this->staging_copy_prepared( AB_MCP_Sync_Copy::prepare( get_current_user_id() ), $consent );
+	}
+
+	/**
+	 * The end of a step of «Make a staging copy»: back to the place of the
+	 * button while the state of this site is not noted to its end (the place
+	 * says so); else the agreement bound to the preparation, and its outcome.
+	 *
+	 * @param array|WP_Error $prepared What AB_MCP_Sync_Copy::prepare() gave.
+	 * @param array          $consent  The agreement of the click.
+	 */
+	private function staging_copy_prepared( $prepared, array $consent ) {
+		if ( ! is_wp_error( $prepared ) && 0 === $prepared['until'] ) {
+			wp_safe_redirect( AB_MCP_Guidance::settings_url( '', 'staging' ) . '#ab-staging-place' );
+			exit;
+		}
 		if ( ! is_wp_error( $prepared ) && ! AB_MCP_Site_Mode::bind_copy_consent( $consent, $prepared['until'] ) ) {
 			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unbound', __( 'Your consent could not be saved. Try again on AlphaBridge → Staging.', 'alphabridge-mcp' ) ) );
 		}
@@ -3611,8 +3640,11 @@ class AB_MCP_Admin {
 	 * stands, connected, replace and a pair without a confirmed key, whose
 	 * sentence then says that a new copy replaces it once it reports, B9 and
 	 * M7 of the fix); a copy never shows it (M3). Connected says neutrally
-	 * that the copy reported, not that it keeps the key (4 of Beh-3). Other
-	 * ways: the form of role and address, or the key of the pair.
+	 * that the copy reported, not that it keeps the key (4 of Beh-3). While
+	 * this person's click still notes the state of this site (taking,
+	 * stopped), the place says not to copy yet and carries «Go on»; taking
+	 * goes on by itself. Other ways: the form of role and address, or the key
+	 * of the pair.
 	 *
 	 * @param array $lage What place_lage() gave.
 	 * @return string HTML, escaped.
@@ -3627,6 +3659,15 @@ class AB_MCP_Admin {
 			case 'none':
 				$text   = __( 'Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address.', 'alphabridge-mcp' );
 				$button = true;
+				break;
+			case 'taking':
+				/* translators: %s: a number of items. */
+				$text = sprintf( __( 'Do not make the copy yet. AlphaBridge first notes what this site looks like now (%s items so far), so that your changes on the copy can go live later. This page goes on by itself.', 'alphabridge-mcp' ), (string) (int) $lage['objects'] );
+				$link = '';
+				break;
+			case 'stopped':
+				$text = __( 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'alphabridge-mcp' );
+				$link = '';
 				break;
 			case 'waiting':
 				/* translators: %s: date and time. */
@@ -3700,7 +3741,14 @@ class AB_MCP_Admin {
 			// follows the end, so a new click counts anew.
 			$html .= '<form data-ab-auto-key="' . esc_attr( AB_MCP_Transfer_View::auto_key( 'place|' . (int) $lage['until'] ) ) . '" data-ab-auto-look="0"><p class="ab-note" data-ab-auto-hide>' . esc_html( $look ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] ) ) . '">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</a></p></form>';
 		}
+		if ( isset( $lage['objects'] ) ) {
+			$html .= AB_MCP_Transfer_View::start_html( $lage );
+		}
 		if ( $button ) {
+			// Before the copy is made: without the protected store nothing of
+			// it can be fetched, and this site notes no state for it.
+			$store = class_exists( 'AB_MCP_Protected_Store' ) ? AB_MCP_Protected_Store::proof() : array( 'available' => true );
+			$html .= $store['available'] ? '' : '<p class="ab-note ab-place__store">' . esc_html( (string) $store['message'] ) . '</p>';
 			$html .= self::copy_form_html();
 		}
 		if ( 'staging_copy' === $lage['state'] ) {

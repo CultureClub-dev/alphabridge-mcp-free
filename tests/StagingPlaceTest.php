@@ -102,6 +102,8 @@ final class StagingPlaceTest extends TestCase {
 		$until = 1893456000; // 2030-01-01 00:00 UTC.
 		return array(
 			'L0 none'            => array( self::lage( 'none' ), 'Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address.', 'button|#ab-staging-trust' ),
+			'taking'             => array( self::lage( 'taking' ) + array( 'objects' => 1200 ), 'Do not make the copy yet. AlphaBridge first notes what this site looks like now (1200 items so far), so that your changes on the copy can go live later. This page goes on by itself.', 'go_on' ),
+			'stopped'            => array( self::lage( 'stopped' ) + array( 'objects' => 0 ), 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'go_on' ),
 			'L1 waiting'         => array( self::lage( 'waiting', '', $until ), 'Ready until 2030-01-01 00:00. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address.', '#ab-staging' ),
 			'L3 expired'         => array( self::lage( 'expired' ), 'No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy.', 'button|#ab-staging-trust' ),
 			'unread'             => array( self::lage( 'unread' ), 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', '#ab-staging' ),
@@ -130,6 +132,10 @@ final class StagingPlaceTest extends TestCase {
 			// Since O1 (H3): the one box before the big button, everywhere it stands.
 			self::assertMatchesRegularExpression( '#<input type="checkbox" class="ab-place__consent" name="copy_consent" value="1" required>.*<button class="ab-btn ab-btn--big ab-place__go">Make a staging copy</button>#s', $html );
 			self::assertStringContainsString( 'href="' . ( explode( '|', $way )[1] ?? '#ab-staging' ) . '"', $html, 'Other ways beside it.' );
+		} elseif ( 'go_on' === $way ) {
+			self::assertStringContainsString( '<button class="ab-btn" name="step" value="go_on">Go on</button>', $html );
+			self::assertStringNotContainsString( 'copy_consent', $html );
+			self::assertSame( 'taking' === $lage['state'], str_contains( $html, 'data-ab-auto="start:' ), 'It goes on by itself only where no step was refused.' );
 		} elseif ( '' !== $way ) {
 			self::assertStringContainsString( 'href="' . $way . '"', $html, 'Its way.' );
 			self::assertStringNotContainsString( 'ab_mcp_staging_copy', $html, 'No button where it is not the next step.' );
