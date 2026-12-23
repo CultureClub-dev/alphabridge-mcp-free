@@ -661,6 +661,9 @@ Grenzen:
   vor dem ersten Holen den letzten Beitrag löscht. Lässt es nur einzelne Seiten oder Menüeinträge weg, nennt die Liste
   sie als «auf der Kopie entfernt», obwohl niemand sie entfernt hat, und der Satz rät, sie auf Live zu entfernen, wenn
   man sie nicht mehr braucht.
+- Ersetzt jemand auf Live nach dem letzten Holen ein Bild unter derselben Nummer, steht bis zum nächsten Holen noch der
+  alte Hinweis, mit dem Namen und dem Link des neuen Bilds.
+- Ein entferntes Stück ohne Titel erscheint nur als «1 weiteres Element», ohne Link.
 - Ein Bild im Papierkorb der Kopie (nur mit `MEDIA_TRASH`) gilt als vorhanden.
 - Wer auf der Kopie das letzte Bild oder das letzte Menü entfernt, liest nichts davon: Ohne ein Stück dieser Art sagt
   das Paket nicht, dass sie ganz gelesen wurde. Dasselbe gilt für eine Art, die sich auf einer sehr grossen Website über

@@ -2351,7 +2351,7 @@ final class AB_MCP_Put_Live {
 		$goal  = array_diff_key( (array) $put['goal'], (array) ( $put['stays'] ?? array() ) );
 		$goes  = array_filter( $goal, static fn( array $one ): bool => $one['goes'] );
 		do {
-			$then  = array_filter( array_diff_key( $goal, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff( $one['after'], array_keys( $goes ) ) );
+			$then  = array_filter( array_diff_key( $goal, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff_key( array_flip( $one['after'] ), $goes ) );
 			$goes += $then;
 		} while ( array() !== $then );
 		foreach ( $goes as $key => $one ) {

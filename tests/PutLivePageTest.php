@@ -815,6 +815,29 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the click takes a conflict that waits for the choice alone, not
+	 * one with a lock of its own (an image a file of which is missing on the
+	 * live site), though nothing else holds it.
+	 * Sonst: red at fd6891ff, the question says that the version of the copy
+	 * replaces it, and its plan refuses it.
+	 */
+	public function testAConflictWithALockOfItsOwnIsNoneTheClickTakes(): void {
+		$goes = static fn( string $verdict ): bool => ( new ReflectionMethod( \AB_MCP_Transfer::class, 'can_go' ) )->invoke(
+			null,
+			array(
+				'kind'    => 'attachment',
+				'result'  => 'conflict',
+				'single'  => array( 'action' => 'choose', 'verdict' => $verdict ),
+				'sides'   => array( 'staging' => 'changed', 'live' => 'changed' ),
+				'staging' => array( 'ref' => '7' ),
+				'live'    => array( 'ref' => '7' ),
+				'pair'    => array( 'id' => 5 ),
+			)
+		);
+		self::assertSame( array( true, false ), array( $goes( 'waits' ), $goes( 'locked' ) ) );
+	}
+
+	/**
 	 * Why a change stays on the copy, one word for each reason, the first
 	 * that holds. Prüft, each case the report can give: deleted on the live
 	 * site; removed on the copy, only contents, never a widget area; a setting

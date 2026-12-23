@@ -1445,14 +1445,15 @@ final class AB_MCP_Transfer {
 	/**
 	 * Whether the click of «Put this state live» can take a piece over from
 	 * this report: the report lets it go, or it is a conflict of its pair that
-	 * waits for the choice alone (AB_MCP_Sync_Push::decidable()), which the
-	 * click makes.
+	 * waits for the choice alone (AB_MCP_Sync_Push::decidable(); no lock of its
+	 * own, as an image a file of which is missing), which the click makes.
 	 *
 	 * @param array $entry The entry.
 	 * @return bool
 	 */
 	private static function can_go( array $entry ) {
-		return 'goes' === ( $entry['single']['verdict'] ?? null ) || ( 'conflict' === ( $entry['result'] ?? null ) && AB_MCP_Sync_Push::decidable( $entry ) );
+		$verdict = $entry['single']['verdict'] ?? null;
+		return 'goes' === $verdict || ( 'conflict' === ( $entry['result'] ?? null ) && 'locked' !== $verdict && AB_MCP_Sync_Push::decidable( $entry ) );
 	}
 
 	/**
