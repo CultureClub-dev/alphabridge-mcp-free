@@ -29,11 +29,10 @@
  * 5. each position a menu takes has the holder the switch makes of the one the
  *    question found, so it replaces no other menu.
  *
- * Without 1, 2, 3 or 5 it stays as it is on this site, as any other change
- * there (sentence 21; sentence 17 where it is itself as the question found
- * it); an area without 4 waits (sentence 17). An area or menu that goes
- * along gets what this site has now as the base of its pair. Nothing counts
- * as taken over here: its writer compares and books.
+ * One that does not pass stays as it is on this site, and the card says so by
+ * its name (stays()). An area or menu that goes along gets what this site has
+ * now as the base of its pair. Nothing counts as taken over here: its writer
+ * compares and books.
  *
  * Not seen: a change made while the request runs in which WordPress moves
  * widgets and menus, which WordPress itself overwrites, as with a switch in
@@ -155,6 +154,21 @@ final class AB_MCP_Put_Live_Theme {
 	}
 
 	/**
+	 * Whether a thing of the list the click did not write gets its own
+	 * sentence: a widget area or menu, after a theme switch of the click, that
+	 * did not pass settle() or was changed on this site since. Any other cause
+	 * (the copy changed, a lock of the plan) waits as everything else.
+	 *
+	 * @param array  $pro  The part of the entrance of the click.
+	 * @param string $key  The key of the thing.
+	 * @param bool   $here Whether it is another on this site than the click binds.
+	 * @return bool
+	 */
+	public static function stays( array $pro, $key, $here ) {
+		return isset( $pro['took'][ self::CHOICE ] ) && in_array( strstr( (string) $key, '|', true ), self::KINDS, true ) && ( $here || isset( $pro['moved']['stays'][ $key ] ) );
+	}
+
+	/**
 	 * movable() right before a step that may switch to $to, with a hash of the
 	 * settings of each widget and of each menu without its positions (menus),
 	 * and which areas and menus are as their pairs have them (clean). Names
@@ -176,7 +190,7 @@ final class AB_MCP_Put_Live_Theme {
 			'widgets' => self::settings( array_merge( self::ids( $areas ), self::ids( (array) ( $places['mod']['data'] ?? array() ) ) ) ),
 			'menus'   => array(),
 			'clean'   => array(),
-			'wait'    => array(),
+			'stays'   => array(),
 			'pairs'   => array(),
 			'settled' => false,
 		);
@@ -222,17 +236,19 @@ final class AB_MCP_Put_Live_Theme {
 		if ( null === $source ) {
 			return $e;
 		}
-		$was['wait'] = array();
-		$now         = self::positions( $was['to'] );
-		$made        = self::computed( $was );
-		$asked       = wp_map_nav_menu_locations( $places['new'], $places['old'] );
-		$twins       = self::twins();
-		$bind        = array();
+		$was['stays'] = array();
+		$now          = self::positions( $was['to'] );
+		$made         = self::computed( $was );
+		$asked        = wp_map_nav_menu_locations( $places['new'], $places['old'] );
+		$twins        = self::twins();
+		$bind         = array();
 		foreach ( array_diff_key( $pro['list'], $e['took'], $pro['took'] ) as $key => $one ) {
 			$kind = (string) ( $one['kind'] ?? '' );
 			if ( ! in_array( $kind, self::KINDS, true ) || ! is_array( $one['bound'] ?? null ) || 'widget_area|' . self::INACTIVE === $key ) {
 				continue;
 			}
+			// Until it passes.
+			$was['stays'][ $key ] = true;
 			// A menu the copy made is not here yet (0): only its positions count.
 			$ref = 'menu' === $kind ? (int) ( $one['live']['ref'] ?? 0 ) : (string) $one['staging']['ref'];
 			if ( 'menu' === $kind ) {
@@ -251,7 +267,6 @@ final class AB_MCP_Put_Live_Theme {
 				}
 				$extra = 'menu' === $kind ? array() : self::counterparts( $form['instances'], $one['bound']['widgets'] ?? null, $was, $twins );
 				if ( null === $extra ) {
-					$was['wait'][ $key ] = true;
 					continue;
 				}
 				$one['live']          = array( 'ref' => $ref );
@@ -261,6 +276,7 @@ final class AB_MCP_Put_Live_Theme {
 			}
 			$one['moved']        = true;
 			$pro['list'][ $key ] = $one;
+			unset( $was['stays'][ $key ] );
 		}
 		$was['settled'] = true;
 		$bound          = self::bound( $e, $bind, $keep );

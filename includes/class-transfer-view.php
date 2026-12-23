@@ -978,8 +978,9 @@ final class AB_MCP_Transfer_View {
 	 * once it took every run back sentence 12 with its time; sentence 16
 	 * where the guard stopped it, until its Undo is at its end (it names
 	 * «Undo»), sentence 17 with the link to «More
-	 * settings» → «Takeover», sentence 21 with the titles; after an Undo
-	 * its end (undo_said()) instead of sentences 17 and 21.
+	 * settings» → «Takeover», sentence 21 with the titles, and one for each
+	 * widget area and menu a theme switch left behind (behind); after an Undo
+	 * its end (undo_said()) instead of them.
 	 *
 	 * @param array|null $line  AB_MCP_Put_Live::shown() line or back (the click whose Undo a newer one that wrote nothing leaves).
 	 * @param array|null $click AB_MCP_Put_Live::shown() click: the newest of the person.
@@ -1016,6 +1017,14 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', 'Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', count( $named ), 'alphabridge-mcp' ), wp_sprintf( '%l', $named ) ) ) . '</p>';
+		}
+		foreach ( (array) ( $line['behind'] ?? array() ) as $one ) {
+			$said = 'menu' === ( $one[0] ?? '' )
+				/* translators: %s: the name of the menu, as wp-admin shows it. */
+				? __( 'The menu “%s” did not go live with the click, because it or its position was changed on the live site in the meantime. Please set up this menu directly on the live site, under Appearance → Menus.', 'alphabridge-mcp' )
+				/* translators: %s: the name of the widget area, as wp-admin shows it (Footer, …). */
+				: __( 'The widgets in “%s” did not go live with the click, because it was not clear which widgets belong there. The other changes are not affected. Please set up this widget area directly on the live site, under Appearance → Widgets.', 'alphabridge-mcp' );
+			$html .= '<p class="ab-note">' . esc_html( sprintf( $said, (string) ( $one[1] ?? '' ) ) ) . '</p>';
 		}
 		return $html;
 	}

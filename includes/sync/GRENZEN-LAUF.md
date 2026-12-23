@@ -1141,6 +1141,11 @@ Ablehnung entsteht, nennt sie den Weg.
   nicht fest, und der Menü-Schreiber liest ihn erst, wenn er beginnt. Das gilt
   auch ohne Theme-Wechsel. Der Rückweg des Laufs gibt die Position dem
   verdrängten Menü zurück.
+- «Put this state live» mit Theme-Wechsel: Ändert jemand auf der Live-Site
+  zwischen der Rückfrage und dem Wechsel die Reihenfolge der Widgets eines
+  Bereichs zurück auf die, die das Paar als Grundlage hält, gilt der Bereich
+  als unberührt, und die Reihenfolge der Kopie gewinnt. Kein Widget geht
+  verloren (`AB_MCP_Put_Live_Theme::settle()`).
 
 ## Aufbewahrung (Entscheid 20)
 

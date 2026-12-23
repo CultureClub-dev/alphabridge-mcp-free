@@ -6374,6 +6374,9 @@ final class PutLiveTest extends TestCase {
 	/** @var array[] What the part content found of each thing of the list, by round and key: result and action of the report, whether confirmed(). */
 	private static $found = array();
 
+	/** @var string[] What the plan of the part content locks, by key: it names a menu that does not go along. */
+	private static $locked = array();
+
 	/** This process as a request of A that loaded its theme $theme: its areas, its positions, the widgets there now. */
 	private static function loads( string $theme ): void {
 		global $wp_registered_sidebars, $_wp_registered_nav_menus, $wp_registered_widgets, $wp_widget_factory;
@@ -6381,7 +6384,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( $theme, get_stylesheet() );
 		$wp_registered_sidebars = array();
 		foreach ( self::THEMES[ $theme ][0] as $area ) {
-			register_sidebar( array( 'id' => $area, 'name' => $area ) );
+			register_sidebar( array( 'id' => $area, 'name' => 'Bereich ' . $area ) );
 		}
 		$_wp_registered_nav_menus = array_combine( self::THEMES[ $theme ][1], self::THEMES[ $theme ][1] );
 		$wp_registered_widgets    = array();
@@ -6392,7 +6395,8 @@ final class PutLiveTest extends TestCase {
 
 	/** This process as it was before loads(). */
 	private static function unloads(): void {
-		self::$found = array();
+		self::$found  = array();
+		self::$locked = array();
 		if ( null !== self::$had ) {
 			list( $GLOBALS['wp_registered_sidebars'], $GLOBALS['_wp_registered_nav_menus'], $GLOBALS['wp_registered_widgets'], $writers ) = self::$had;
 			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $writers );
@@ -6434,8 +6438,9 @@ final class PutLiveTest extends TestCase {
 
 	/**
 	 * What the entrance lists of the report $id, as Pro will with this branch
-	 * (K3c): the theme switch, each widget area and menu the copy changed or
-	 * made; an area made there only with widgets, never the inactive ones.
+	 * (K3c): the theme switch, each widget area, menu and menu item the copy
+	 * changed or made; an area made there only with widgets, never the
+	 * inactive ones.
 	 */
 	private static function moving( string $id ): array {
 		$out = array();
@@ -6449,7 +6454,7 @@ final class PutLiveTest extends TestCase {
 				);
 			}
 			$ref = (string) ( $one['staging']['ref'] ?? '' );
-			if ( ! in_array( $one['kind'], array( 'widget_area', 'menu' ), true ) || 'wp_inactive_widgets' === $ref || ! in_array( $one['action'], array( 'take_over', 'create' ), true ) ) {
+			if ( ! in_array( $one['kind'], array( 'widget_area', 'menu', 'menu_item' ), true ) || 'wp_inactive_widgets' === $ref || ! in_array( $one['action'], array( 'take_over', 'create' ), true ) ) {
 				continue;
 			}
 			if ( 'create' === $one['action'] && 'widget_area' === $one['kind'] && array() === (array) ( $one['staging']['instances'] ?? array() ) ) {
@@ -6592,7 +6597,7 @@ final class PutLiveTest extends TestCase {
 			}
 			$yes = AB_MCP_Put_Live::confirmed( $one );
 			self::$found[ (int) $click['round'] ][ $key ] = array( (string) $one['result'], (string) $one['action'], $yes );
-			if ( $yes && in_array( $one['action'], array( 'take_over', 'create' ), true ) ) {
+			if ( $yes && in_array( $one['action'], array( 'take_over', 'create' ), true ) && ! in_array( $key, self::$locked, true ) ) {
 				$objects[] = array(
 					'seq'         => count( $objects ) + 1,
 					'kind'        => $one['kind'],
@@ -6710,27 +6715,25 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( self::UNCLEAR, (int) $click['left'] );
 	}
 
-	/** What a person changes on the live site after «Yes», before the switch: the text of a widget (null: takes it out of its area), what is named, how many wait. */
+	/** What a person changes on the live site after «Yes», before the switch: the text of a widget (null: takes it out of its area). */
 	public static function widgets_changed(): array {
 		return array(
-			'in the area listed'           => array( 2, 'Live geändert.', array( 'sidebar-1' ), 0 ),
-			'in an area that goes into it' => array( 3, 'Live geändert.', array(), 1 ),
-			'taken out of such an area'    => array( 3, null, array(), 1 ),
+			'in the area listed'           => array( 2, 'Live geändert.' ),
+			'in an area that goes into it' => array( 3, 'Live geändert.' ),
+			'taken out of such an area'    => array( 3, null ),
 		);
 	}
 
 	/**
 	 * What was changed on the live site before the switch stays. Prüft, with
-	 * a widget changed there after «Yes» and before the switch: the area is
-	 * not confirmed; changed in the area itself it is named (sentence 21),
-	 * changed in one WordPress makes part of it, or taken out of that one, the
-	 * area waits (sentence 17), not blamed on the live site; the menus go live
-	 * all the same.
-	 * Sonst: red at 46b4548b, the menus are not confirmed, and the area that
-	 * waits is named.
+	 * a widget changed there after «Yes» and before the switch, in the area
+	 * itself or in one WordPress makes part of it, or taken out of that one:
+	 * the area is not confirmed and said by its name (behind); the menus go
+	 * live all the same.
+	 * Sonst: red at 46b4548b, the menus are not confirmed.
 	 */
 	#[DataProvider( 'widgets_changed' )]
-	public function testAWidgetChangedOnTheLiveSiteBeforeTheSwitchStays( int $widget, ?string $text, array $named, int $waits ): void {
+	public function testAWidgetChangedOnTheLiveSiteBeforeTheSwitchStays( int $widget, ?string $text ): void {
 		$click = self::seventeen_to_twentyone();
 		self::put_live(
 			(string) $click['print'],
@@ -6756,8 +6759,12 @@ final class PutLiveTest extends TestCase {
 		}
 		self::assertArrayHasKey( self::menu_key( $click, 'haupt' ), $click['pro']['took'] );
 		self::assertArrayHasKey( self::menu_key( $click, 'zweit' ), $click['pro']['took'] );
-		self::assertSame( $named, $click['named'] );
-		self::assertSame( $waits + self::UNCLEAR, (int) $click['left'] );
+		self::assert_stays( array( array( 'widget_area', 'Bereich sidebar-1' ) ), $click );
+	}
+
+	/** What of the list stays for a check of the theme switch, by kind and name, and nothing else of the click waits nor is named. */
+	private static function assert_stays( array $stays, array $click ): void {
+		self::assertSame( array( $stays, array(), self::UNCLEAR ), array( $click['behind'] ?? null, $click['named'], (int) $click['left'] ) );
 	}
 
 	/** The widget areas of the live site as a person leaves them, $areas of them changed. */
@@ -6790,9 +6797,9 @@ final class PutLiveTest extends TestCase {
 	 * A widget someone took off the live site does not come back. Prüft, with
 	 * a widget of an area WordPress makes part of the one listed, taken away
 	 * before the question, after it or after the switch, and with one replaced
-	 * by another with the same settings: the area is not confirmed and waits
-	 * (sentence 17), its widgets stay as the person left them; the menus go
-	 * live all the same.
+	 * by another with the same settings: the area is not confirmed and said by
+	 * its name, its widgets stay as the person left them; the menus go live
+	 * all the same.
 	 * Sonst: the copy has its counterpart, so the writer makes it anew, or
 	 * refuses the area and with it all contents.
 	 */
@@ -6829,8 +6836,7 @@ final class PutLiveTest extends TestCase {
 		foreach ( array( 'haupt', 'zweit', 'nur-hier' ) as $menu ) {
 			self::assertArrayHasKey( self::menu_key( $click, $menu ), $click['pro']['took'] );
 		}
-		self::assertSame( array(), $click['named'] );
-		self::assertSame( 1 + self::UNCLEAR, (int) $click['left'] );
+		self::assert_stays( array( array( 'widget_area', 'Bereich sidebar-1' ) ), $click );
 	}
 
 	/** What is changed on the live site right after the switch, before WordPress moved anything: the calls there, what stays. */
@@ -6846,7 +6852,7 @@ final class PutLiveTest extends TestCase {
 	 * What is changed on the live site while the step switches stays. Prüft,
 	 * with a change right after switch_theme(), before the request in which
 	 * WordPress moves widgets and menus: what it changed is not confirmed and
-	 * named (sentence 21), the rest goes live. A change made while that
+	 * said by its name, the rest goes live. A change made while that
 	 * request runs is overwritten by WordPress itself, as with every switch
 	 * in wp-admin; no test here can show it.
 	 * Sonst: red at 46b4548b, the rest is not confirmed either.
@@ -6857,8 +6863,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		$click = self::click_now();
 		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
-		self::assertSame( array( $stays ), $click['named'] );
-		self::assertSame( self::UNCLEAR, (int) $click['left'] );
+		self::assert_stays( array( 'haupt' === $stays ? array( 'menu', 'Haupt' ) : array( 'widget_area', 'Bereich ' . $stays ) ), $click );
 		$rest = array_diff( array( 'widget_area|sidebar-1', self::menu_key( $click, 'haupt' ), self::menu_key( $click, 'zweit' ) ), array( 'widget_area|' . $stays, self::menu_key( $click, $stays ) ) );
 		self::assertCount( 2, $rest );
 		self::assertSame( array(), array_diff( $rest, array_keys( $click['pro']['took'] ) ) );
@@ -6913,8 +6918,8 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * A menu that came to a position after the question is not replaced.
 	 * Prüft, with another menu put on the position footer of the new theme
-	 * after «Yes», which the copy gave Haupt: Haupt is not confirmed and named
-	 * (sentence 21), footer keeps that menu, all else goes live. A position
+	 * after «Yes», which the copy gave Haupt: Haupt is not confirmed and said by
+	 * its name, footer keeps that menu, all else goes live. A position
 	 * given up by a menu the click itself wrote counts as held as before.
 	 * Sonst: before the switch the reckoning of WordPress holds all the same
 	 * (red without the fifth point): Haupt takes the position.
@@ -6942,8 +6947,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
 		self::assertSame( $other, (int) get_nav_menu_locations()['footer'] );
 		self::assertSame( array( false ), array_unique( array_column( array_column( self::$found, $haupt ), 2 ) ) );
-		self::assertSame( array( 'haupt' ), $click['named'] );
-		self::assertSame( self::UNCLEAR, (int) $click['left'] );
+		self::assert_stays( array( array( 'menu', 'Haupt' ) ), $click );
 		self::assertArrayHasKey( 'widget_area|sidebar-1', $click['pro']['took'] );
 		self::assertArrayHasKey( self::menu_key( $click, 'nur-hier' ), $click['pro']['took'] );
 
@@ -6952,6 +6956,41 @@ final class PutLiveTest extends TestCase {
 		$now  = array( 'places' => array( 'footer' => 0 ) );
 		self::assertSame( $was, \AB_MCP_Put_Live_Theme::given_up( $was, $now, $list, array( 'menu|7' => true ) ) );
 		self::assertSame( $now, \AB_MCP_Put_Live_Theme::given_up( $was, $now, $list, array() ), 'Not one a person took away.' );
+	}
+
+	/**
+	 * What needs a menu that stays is not said a second time. Prüft, with a
+	 * menu the live site does not have, whose position another menu came to
+	 * after «Yes»: it is said by its name; its link and the widget area with a
+	 * navigation widget of it, which the plan locks for it, neither wait
+	 * (sentence 17) nor get a sentence; the menus that are there go live.
+	 * Sonst: the card counts them and names a reason that is not theirs.
+	 */
+	public function testWhatNeedsAMenuThatStaysIsNotSaidTwice(): void {
+		$click = self::asked_with_a_switch(
+			'twentyseventeen',
+			'twentytwentyone',
+			array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 2 ), 'sidebar-2' => array(), 'sidebar-3' => array() ),
+			array( 'Haupt' => 'top', 'Zweit' => 'social' ),
+			array(
+				array( 'op' => 'update_option', 'name' => 'widget_nav_menu', 'value' => array( 14 => array( 'title' => '', 'nav_menu' => '$nurhier' ), '_multiwidget' => 1 ) ),
+				array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'text-12', 'nav_menu-14' ), 'array_version' => 3 ) ),
+				array( 'op' => 'nav_menu_item', 'menu' => '$nurhier', 'args' => array( 'menu-item-title' => 'Neu', 'menu-item-url' => 'https://example.org/', 'menu-item-type' => 'custom', 'menu-item-status' => 'publish' ) ),
+				array( 'op' => 'theme_mod', 'name' => 'nav_menu_locations', 'value' => array( 'primary' => '$haupt', 'footer' => '$nurhier' ) ),
+			)
+		);
+		self::$locked = array( 'widget_area|sidebar-1', current( preg_grep( '/^menu_item\|/', array_keys( $click['pro']['list'] ) ) ) );
+		self::assertIsString( self::$locked[1] );
+		self::put_live(
+			(string) $click['print'],
+			static function (): void {
+				update_option( 'theme_mods_twentytwentyone', array( 'nav_menu_locations' => array( 'footer' => wp_create_nav_menu( 'Fremd' ) ) ) + (array) get_option( 'theme_mods_twentytwentyone', array() ) );
+			}
+		);
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		self::assert_stays( array( array( 'menu', 'Nur hier' ) ), $click );
+		self::assertArrayHasKey( self::menu_key( $click, 'haupt' ), $click['pro']['took'] );
 	}
 
 	/**
