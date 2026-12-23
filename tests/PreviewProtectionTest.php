@@ -196,6 +196,9 @@ final class PreviewProtectionTest extends TestCase {
 		$GLOBALS['ab_test_using_themes'] = true;
 		self::scope( 'full' );
 		self::cleanMuDir();
+		if ( \defined( 'WP_PLUGIN_DIR' ) && is_dir( WP_PLUGIN_DIR ) ) {
+			rmdir( WP_PLUGIN_DIR );
+		}
 		if ( isset( $GLOBALS['wpdb'] ) && $GLOBALS['wpdb'] instanceof \AbTestSyncWpdb ) {
 			unset( $GLOBALS['wpdb'] );
 		}
@@ -229,7 +232,9 @@ final class PreviewProtectionTest extends TestCase {
 		if ( ! \defined( 'WP_PLUGIN_DIR' ) ) {
 			\define( 'WP_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-uninstall-test-' . getmypid() );
 		}
-		self::assertFileDoesNotExist( WP_PLUGIN_DIR . '/alphabridge-mcp-pro/alphabridge-mcp-pro.php' );
+		// As every site has it: a folder uninstall.php cannot read may hold Pro.
+		is_dir( WP_PLUGIN_DIR ) || mkdir( WP_PLUGIN_DIR, 0777, true );
+		self::assertSame( array( '.', '..' ), scandir( WP_PLUGIN_DIR ) );
 	}
 
 	/**

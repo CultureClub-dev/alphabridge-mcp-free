@@ -38,6 +38,13 @@ if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
 	}
 }
 
+// As WordPress has it (wp-includes/functions.php).
+if ( ! function_exists( '_cleanup_header_comment' ) ) {
+	function _cleanup_header_comment( $str ) {
+		return trim( preg_replace( '/\s*(?:\*\/|\?>).*/', '', $str ) );
+	}
+}
+
 if ( ! function_exists( 'wp_delete_file' ) ) {
 	function wp_delete_file( $file ) {
 		@unlink( $file );

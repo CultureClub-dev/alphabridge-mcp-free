@@ -19,6 +19,9 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use AB_MCP_Audit_Log;
@@ -33,6 +36,9 @@ require_once __DIR__ . '/sync-stubs.php';
 final class UninstallTest extends TestCase {
 
 	private const PRO_FILE = '/alphabridge-mcp-pro/alphabridge-mcp-pro.php';
+
+	/** The head of the main file of Pro, as far as uninstall.php asks it. */
+	private const PRO_HEAD = "<?php\n/**\n * Plugin Name:       AlphaBridge MCP Pro\n * Version:           4.22.0\n * Text Domain:       alphabridge-mcp-pro\n */\n";
 
 	/**
 	 * Constants with an ab_mcp_ name that is no option: the WP-Cron event of
@@ -88,6 +94,9 @@ final class UninstallTest extends TestCase {
 		if ( ! \defined( 'WP_PLUGIN_DIR' ) ) {
 			\define( 'WP_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-uninstall-test-' . getmypid() );
 		}
+		if ( ! \defined( 'WPMU_PLUGIN_DIR' ) ) {
+			\define( 'WPMU_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-mu-plugins-' . getmypid() );
+		}
 		// Every class the plugin ships, not only the ones the bootstrap needs:
 		// an option declared in a class no other test loads must count too.
 		$root = dirname( __DIR__ );
@@ -104,13 +113,14 @@ final class UninstallTest extends TestCase {
 
 	protected function setUp(): void {
 		ab_test_reset();
-		$this->removeProFile();
+		self::layPlugins();
 		// Since Z8 uninstall.php drops tables, through $wpdb (recorded here).
 		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
 	}
 
 	protected function tearDown(): void {
-		$this->removeProFile();
+		self::removeTree( WP_PLUGIN_DIR );
+		self::removeTree( WPMU_PLUGIN_DIR );
 		unset( $GLOBALS['wpdb'] );
 	}
 
@@ -145,16 +155,57 @@ final class UninstallTest extends TestCase {
 		include dirname( __DIR__ ) . '/uninstall.php';
 	}
 
-	private function removeProFile(): void {
-		$file = WP_PLUGIN_DIR . self::PRO_FILE;
-		if ( is_file( $file ) ) {
-			unlink( $file );
+	/**
+	 * The plugins as every case finds them, without Pro: this plugin itself
+	 * (its real files) with the loader of its password protection, a plugin
+	 * that only sounds like Pro, one without a folder, the empty index.php,
+	 * and the head of Pro where WordPress looks for no plugin (a folder with
+	 * a leading dot, a folder deeper, a file that is no .php). None of them is
+	 * Pro: every case that expects the data gone holds that, on a network too.
+	 */
+	private static function layPlugins(): void {
+		$root = dirname( __DIR__ );
+		self::removeTree( WP_PLUGIN_DIR );
+		self::removeTree( WPMU_PLUGIN_DIR );
+		self::lay(
+			WP_PLUGIN_DIR,
+			array(
+				'alphabridge-mcp/alphabridge-mcp.php'   => (string) file_get_contents( $root . '/alphabridge-mcp.php' ),
+				'alphabridge-mcp/uninstall.php'         => (string) file_get_contents( $root . '/uninstall.php' ),
+				'helper/helper.php'                     => "<?php\n/*\nPlugin Name: AlphaBridge MCP Pro Helper\nDescription: Beside AlphaBridge MCP Pro.\nText Domain: alphabridge-mcp-pro-helper\n*/\n",
+				'helper/vendor/alphabridge-mcp-pro.php' => self::PRO_HEAD,
+				'helper/notes.txt'                      => self::PRO_HEAD,
+				'helper/parts.php/readme.txt'           => 'A folder with the name of a file.',
+				'.old/alphabridge-mcp-pro.php'          => self::PRO_HEAD,
+				'hello.php'                             => "<?php\n/*\nPlugin Name: Hello Dolly\n*/\n",
+				'index.php'                             => '',
+				'readme.txt'                            => self::PRO_HEAD,
+			)
+		);
+		self::lay( WPMU_PLUGIN_DIR, array( 'alphabridge-preview-protection.php' => \AB_MCP_Preview_Protection::loader_source() ) );
+	}
+
+	/** The files $files (by path below $dir) laid in $dir. */
+	private static function lay( string $dir, array $files ): void {
+		foreach ( $files as $rel => $bytes ) {
+			if ( ! is_dir( dirname( $dir . '/' . $rel ) ) ) {
+				mkdir( dirname( $dir . '/' . $rel ), 0777, true );
+			}
+			file_put_contents( $dir . '/' . $rel, $bytes );
 		}
-		if ( is_dir( dirname( $file ) ) ) {
-			rmdir( dirname( $file ) );
-		}
-		if ( is_dir( WP_PLUGIN_DIR ) ) {
-			rmdir( WP_PLUGIN_DIR );
+	}
+
+	/** $path removed with all below it; a link itself, not where it leads. */
+	private static function removeTree( string $path ): void {
+		self::assertStringStartsWith( sys_get_temp_dir() . '/ab-mcp-', $path );
+		if ( is_link( $path ) || is_file( $path ) ) {
+			unlink( $path );
+		} elseif ( is_dir( $path ) ) {
+			chmod( $path, 0755 );
+			foreach ( array_diff( (array) scandir( $path ), array( '.', '..' ) ) as $name ) {
+				self::removeTree( $path . '/' . $name );
+			}
+			rmdir( $path );
 		}
 	}
 
@@ -216,7 +267,7 @@ final class UninstallTest extends TestCase {
 					self::assertDirectoryDoesNotExist( $dir, 'The folder goes with its snapshots, index.php and .htaccess.' );
 				}
 				self::assertFileExists( $base . '/photo.jpg', 'Only the undo folder goes.' );
-				$this->removeProFile();
+				self::removeTree( dirname( WP_PLUGIN_DIR . self::PRO_FILE ) );
 			}
 		} finally {
 			unset( $GLOBALS['ab_test_upload_basedir'] );
@@ -402,5 +453,158 @@ final class UninstallTest extends TestCase {
 		foreach ( $declared as $name ) {
 			self::assertSame( 'kept', get_option( $name ), $name . ' was deleted although Pro is installed' );
 		}
+	}
+
+	/**
+	 * Everything uninstall.php would remove laid on the site, uninstall.php
+	 * run, and all of it still there: options, tables, the snapshots of Undo,
+	 * the events, the user meta and the must-use loader.
+	 */
+	private function assertNothingGoes( bool $loader = true ): void {
+		$uploads = sys_get_temp_dir() . '/ab-mcp-uninstall-uploads-' . getmypid();
+		$GLOBALS['ab_test_upload_basedir'] = $uploads;
+		$snapshot = 'ab-mcp-undo/' . str_repeat( 'a', 40 ) . '.bin';
+		self::lay( $uploads, array( $snapshot => 'snapshot' ) );
+		$declared = self::declaredOptions();
+		foreach ( $declared as $name ) {
+			update_option( $name, 'kept' );
+		}
+		update_user_meta( 7, \AB_MCP_Admin::STAGING_CARD_FOLDED, '1' );
+		$GLOBALS['ab_test_cleared_hooks'] = array();
+		try {
+			$this->runUninstall();
+
+			foreach ( $declared as $name ) {
+				self::assertSame( 'kept', get_option( $name ), $name . ' was deleted although Pro is, or may be, there' );
+			}
+			self::assertSame( array(), array_values( preg_grep( '/^DROP TABLE/', $GLOBALS['wpdb']->queries ) ) );
+			self::assertFileExists( $uploads . '/' . $snapshot );
+			self::assertSame( '1', get_user_meta( 7, \AB_MCP_Admin::STAGING_CARD_FOLDED, true ) );
+			self::assertSame( array(), $GLOBALS['ab_test_cleared_hooks'] );
+			if ( $loader ) {
+				self::assertFileExists( WPMU_PLUGIN_DIR . '/alphabridge-preview-protection.php' );
+			}
+		} finally {
+			unset( $GLOBALS['ab_test_upload_basedir'] );
+			self::removeTree( $uploads );
+		}
+	}
+
+	/** What the main file of a Pro that runs has set: one of the two is enough. */
+	public static function proRunning(): array {
+		return array(
+			'its file'    => array( "define( 'AB_MCP_PRO_FILE', __FILE__ );" ),
+			'its version' => array( "define( 'AB_MCP_PRO_VERSION', '4.22.0' );" ),
+		);
+	}
+
+	/**
+	 * Pro runs in the request that deletes this plugin, wherever it lies:
+	 * here behind a must-use loader, deeper than any main file is looked for.
+	 */
+	#[DataProvider( 'proRunning' )]
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testNothingIsDeletedWhileProRuns( string $sets ): void {
+		self::lay(
+			WPMU_PLUGIN_DIR,
+			array(
+				'loader.php'                             => "<?php\n/*\nPlugin Name: Site loader\n*/\nrequire_once __DIR__ . '/packages/vendor/pro/alphabridge-mcp-pro.php';\n",
+				'packages/vendor/pro/alphabridge-mcp-pro.php' => self::PRO_HEAD . $sets . "\n",
+			)
+		);
+		require WPMU_PLUGIN_DIR . '/loader.php';
+
+		$this->assertNothingGoes();
+	}
+
+	/**
+	 * A request that deletes Pro and then this plugin: WordPress loads the main
+	 * file of Pro to uninstall it, so the constants are set, and its file is
+	 * gone. Pro is not there any more, so nothing stays behind.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testEverythingGoesWhereTheSameRequestDeletedProBefore(): void {
+		self::lay( WP_PLUGIN_DIR, array( 'alphabridge-mcp-pro-1/alphabridge-mcp-pro.php' => self::PRO_HEAD . "define( 'AB_MCP_PRO_FILE', __FILE__ );\ndefine( 'AB_MCP_PRO_VERSION', '4.22.0' );\n" ) );
+		require WP_PLUGIN_DIR . '/alphabridge-mcp-pro-1/alphabridge-mcp-pro.php';
+		self::removeTree( WP_PLUGIN_DIR . '/alphabridge-mcp-pro-1' );
+		update_option( AB_MCP_Settings::OPT_TOKENS, array( 'from' => 'this test' ) );
+
+		$this->runUninstall();
+
+		self::assertFalse( self::stored( AB_MCP_Settings::OPT_TOKENS ) );
+	}
+
+	/**
+	 * A Pro that does not run, or something that does not read and so may be
+	 * Pro: what lies in the folder of the plugins, what in that of the
+	 * must-use plugins, and what of it does not read (its path; its mode, or
+	 * null for a link to nowhere in its place).
+	 */
+	public static function proInstalled(): array {
+		$pro    = self::PRO_HEAD;
+		$bridge = array( 'bridge/bridge.php' => "<?php\n// Not Pro, as far as it reads.\n" );
+		return array(
+			'in another folder'                         => array( array( 'alphabridge-mcp-pro-1/alphabridge-mcp-pro.php' => $pro ), array() ),
+			'by its name alone'                         => array( array( 'bridge/bridge.php' => "<?php\n/*\nPlugin Name: AlphaBridge MCP Pro\n*/\n" ), array() ),
+			'by its text domain alone'                  => array( array( 'bridge/bridge.php' => "<?php\n/*\nPlugin Name: Our bridge\nText Domain: alphabridge-mcp-pro\n*/\n" ), array() ),
+			'a header with the line ends of an old Mac' => array( array( 'bridge/bridge.php' => "<?php\r/*\rPlugin Name: AlphaBridge MCP Pro\r*/\r" ), array() ),
+			'a header in the line of the opening tag'   => array( array( 'bridge/bridge.php' => "<?php /* Plugin Name: AlphaBridge MCP Pro */\n" ), array() ),
+			'without a folder'                          => array( array( 'alphabridge-mcp-pro.php' => $pro ), array() ),
+			'must-use, in a folder'                     => array( array(), array( 'alphabridge-mcp-pro/alphabridge-mcp-pro.php' => $pro ) ),
+			'must-use, without a folder'                => array( array(), array( 'alphabridge-mcp-pro.php' => $pro ) ),
+			'a main file not readable'                  => array( $bridge, array(), array( 'bridge/bridge.php', 0000 ) ),
+			'the folder of a plugin not readable'       => array( $bridge, array(), array( 'bridge', 0300 ) ),
+			'the folder of a plugin not to be entered'  => array( $bridge, array(), array( 'bridge', 0400 ) ),
+			'the folder of the plugins not readable'    => array( $bridge, array(), array( '', 0300 ) ),
+			'a main file a link to nowhere'             => array( $bridge, array(), array( 'bridge/bridge.php', null ) ),
+			'the folder of a plugin a link to nowhere'  => array( $bridge, array(), array( 'bridge', null ) ),
+		);
+	}
+
+	/**
+	 * Pro is known by the header of its main file, whatever its folder is
+	 * called, and what does not read may be Pro: then nothing goes.
+	 */
+	#[DataProvider( 'proInstalled' )]
+	public function testNothingIsDeletedWhereProIsOrMayBeInstalled( array $plugins, array $mu, ?array $broken = null ): void {
+		if ( isset( $broken[1] ) && ( ! function_exists( 'posix_geteuid' ) || 0 === posix_geteuid() ) ) {
+			self::markTestSkipped( 'Root reads every file.' );
+		}
+		self::lay( WP_PLUGIN_DIR, $plugins );
+		self::lay( WPMU_PLUGIN_DIR, $mu );
+		$path = rtrim( WP_PLUGIN_DIR . '/' . ( $broken[0] ?? '' ), '/' );
+		if ( isset( $broken[1] ) ) {
+			chmod( $path, $broken[1] );
+		} elseif ( null !== $broken ) {
+			self::removeTree( $path );
+			symlink( WP_PLUGIN_DIR . '-nowhere', $path );
+		}
+		try {
+			$this->assertNothingGoes();
+		} finally {
+			if ( isset( $broken[1] ) ) {
+				chmod( $path, 0755 );
+			}
+		}
+	}
+
+	/** The folder of the must-use plugins a link to nowhere: Pro may lie where it led. */
+	public function testNothingIsDeletedWhereTheFolderOfMustUsePluginsLeadsNowhere(): void {
+		self::removeTree( WPMU_PLUGIN_DIR );
+		symlink( WP_PLUGIN_DIR . '-nowhere', WPMU_PLUGIN_DIR );
+
+		$this->assertNothingGoes( false );
+	}
+
+	/** Most sites have no folder of must-use plugins: no doubt, everything goes. */
+	public function testWithoutAFolderOfMustUsePluginsEverythingGoes(): void {
+		self::removeTree( WPMU_PLUGIN_DIR );
+		update_option( AB_MCP_Settings::OPT_TOKENS, array( 'from' => 'this test' ) );
+
+		$this->runUninstall();
+
+		self::assertFalse( self::stored( AB_MCP_Settings::OPT_TOKENS ) );
 	}
 }
