@@ -1013,7 +1013,9 @@ final class AB_MCP_Transfer {
 	 * private or scheduled) and go live as they are there, unseen by the
 	 * visitors (B8 after Codex); stay, how many entries that are no piece
 	 * (no page, post or image) the copy changed (stayed()), which the click
-	 * of Free leaves as they are on the live site; more, how many of them
+	 * of Free leaves as they are on the live site, and how many pages, posts
+	 * and images deleted on this site it changed, which stay deleted there
+	 * and count in stay alone, not in live; more, how many of them
 	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
 	 * them live; not those locked); names, what each entry counted in goal,
 	 * set, wait and stay is (named_by()), by its key, that of the list of an
@@ -1060,8 +1062,9 @@ final class AB_MCP_Transfer {
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
-				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»).
-				$stays               = is_array( $entry ) && ! $own ? self::stayed( $entry ) : 0;
+				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
+				// of the pages, posts and images those deleted here, which no click brings back.
+				$stays               = is_array( $entry ) && ( ! $own || 'deleted_live_changed_staging' === ( $entry['result'] ?? null ) ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
@@ -1090,7 +1093,7 @@ final class AB_MCP_Transfer {
 				if ( $piece || $into || $wait || $stays > 0 ) {
 					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry );
 				}
-				if ( 'keep' === $action || 'equal' === $why ) {
+				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
 				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] && count( $out['rows'] ) < self::PIECES && self::placed( $entry, $leaves ) ) {
 					$out['rows'][] = array(
@@ -1391,7 +1394,7 @@ final class AB_MCP_Transfer {
 	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
 	 * this same rule instead of a copy of its own. Reads only.
 	 *
-	 * @param array $entry An entry of the report, no piece.
+	 * @param array $entry An entry of the report, no piece, or one deleted on this site and changed on the copy.
 	 * @return int
 	 */
 	public static function stayed( array $entry ) {

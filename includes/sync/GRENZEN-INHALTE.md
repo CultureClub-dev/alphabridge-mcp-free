@@ -532,8 +532,9 @@ nicht geht oder anders ist, als man erwartet:
   ihn anlegte oder die über den Verbindungscode kam, hat keinen. Gleiche
   Stücke werden Paare, ungleiche entscheidet die Person je Zeile. Eine Seite,
   die auf Live inzwischen gelöscht wurde, gilt dort als neu und kommt mit dem
-  Klick zurück. Dasselbe, wenn sich der Abdruck zweimal hintereinander nicht
-  lesen lässt.
+  Klick zurück. Lässt sich ein Abdruck zweimal hintereinander nicht lesen,
+  macht dieses Holen gar keine Paare, auch nicht für gleiche Stücke, und bei
+  einem dauerhaft unlesbaren bleibt es bei jedem weiteren Holen so.
 - Zwischen Knopf und Kopie: Der Ausweis gilt 24 Stunden. Was in dieser Zeit
   auf Live geändert wird, steht in der Kopie, aber nicht im Abdruck, und gilt
   als auf der Kopie geändert. Ändert Live dasselbe Stück danach nochmals,
@@ -548,6 +549,13 @@ nicht geht oder anders ist, als man erwartet:
   Kopierwerkzeug ein Feld weg, sieht das aus wie auf der Kopie entfernt, und
   der erste Klick löscht es auf Live. Bei WP Staging und All-in-One WP
   Migration kam es in der Messung nicht vor.
+- Eine Bilddatei, die das Kopierwerkzeug weglässt, ist keine Änderung der
+  Kopie. Ein dort geänderter Alternativtext eines solchen Bilds wird darum
+  nicht genannt und geht nicht live.
+- Felder, die ein Plugin auf Live laufend selbst schreibt, etwa ein Zähler
+  der Aufrufe, machen einen auf der Kopie geänderten Beitrag zu «auf beiden
+  geändert»; nach «Yes» gilt der Zählerstand der Kopie, «Undo» bringt den von
+  Live zurück.
 - Mailadressen: All-in-One WP Migration schreibt Adressen mit der Domain der
   Website in den Inhalten um. Die Seite gilt damit als auf der Kopie
   geändert, und der Klick brächte die umgeschriebene Adresse auf Live

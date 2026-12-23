@@ -453,6 +453,85 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( array(), preg_grep( '/^weg/', array_keys( self::public_a() ) ) );
 	}
 
+	/**
+	 * Prüft, a page that lay in the trash of the live site at the button,
+	 * restored on the copy: it goes live with the click, as a page made
+	 * there.
+	 * Sonst: red at 14426ff5, it counts as deleted on the live site since,
+	 * stays on the copy, and the card says that there is nothing new.
+	 */
+	public function testAPageFromTheTrashRestoredOnTheCopyGoesLive(): void {
+		$page = self::page_a( 'aktion' );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $page ) );
+		self::a_copy();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_status' => 'publish', 'post_name' => 'aktion' ) ) ) );
+		$said = self::first_click();
+		self::assertSame( 'Wie am Anfang.', self::public_a()['aktion'] ?? null, 'The click said: ' . $said );
+		self::assertSame( self::LIVE, $said );
+	}
+
+	/**
+	 * Prüft, a page deleted on the live site and changed on the copy, the
+	 * only change of a person: the card counts it once and names it, before a
+	 * click and after one that put another page live; nowhere does it count
+	 * as changed only on the live site.
+	 * Sonst: red at 14426ff5, «No new pages, posts or media on the copy yet.»
+	 * (here only the must-use plugin that makes the copy counts), and the
+	 * work on it stays there without a word.
+	 */
+	public function testAPageDeletedOnTheLiveSiteAndChangedOnTheCopyIsNamed(): void {
+		$gone = self::page_a( 'weg' );
+		$page = self::page_a( 'angebot' );
+		self::a_copy();
+		self::edited( array( $gone => 'Auf der Kopie geändert.' ) );
+		self::assertInstanceOf( \WP_Post::class, wp_delete_post( $gone, true ) );
+		self::fetched();
+		$still = '2 changes are still only on the copy: page “weg” and 1 more. ';
+		self::assertStringContainsString( 'Nothing changed for your visitors. ' . $still, self::of( PutLiveTest::class, 'card' ), 'The page and the must-use plugin that makes the copy.' );
+		self::assertSame( 0, AB_MCP_Transfer::view()['entrance']['unpaired']['live'] ?? null );
+
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::fetched();
+		self::assertStringContainsString( '3 changes on the copy, not live yet.', self::of( PutLiveTest::class, 'card' ) );
+		self::asked();
+		self::assertSame( self::LIVE, self::yes() );
+		$text = self::of( PutLiveTest::class, 'card' );
+		self::assertStringContainsString( $still, $text );
+		self::assertSame( 1, preg_match_all( '/\d+ changes? (?:on the copy|are still|is still|did not)/', $text ), $text );
+		self::assertArrayNotHasKey( 'weg', self::public_a() );
+	}
+
+	/**
+	 * Prüft, a copying tool that left out the file of an image: on a copy
+	 * nobody changed the card counts nothing (but the must-use plugin that
+	 * makes the copy here). A page that shows the image, changed on the copy
+	 * then, goes live with the click, and the image of the live site stays as
+	 * it is.
+	 * Sonst: red at 14426ff5, the image counts as changed on the copy, and
+	 * the page stays there for its sake.
+	 */
+	public function testAnImageWhoseFileTheCopyLacksIsNoChange(): void {
+		$image = self::upload_a( 'gross.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Gross' );
+		$shows = static fn( string $site ): string => '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="' . str_replace( AB_MCP_IT_Sites::url( 'a' ), $site, (string) wp_get_attachment_url( $image ) ) . '" alt="" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->';
+		$page  = self::page_a( 'angebot', $shows( AB_MCP_IT_Sites::url( 'a' ) ) );
+		$file  = (string) get_attached_file( $image );
+		$was   = array( hash_file( 'sha256', $file ), self::meta_a( $image, '_wp_attachment_image_alt' ), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $image ) ) );
+		self::button();
+		self::copied();
+		self::assertTrue( unlink( self::uploads_root( 'b' ) . substr( $file, strlen( self::uploads_root( 'a' ) ) ) ) );
+		self::first_visit();
+		self::fetched();
+		self::assertStringContainsString( 'Nothing changed for your visitors. 1 change did not go live.', self::of( PutLiveTest::class, 'card' ), 'Only the must-use plugin that makes the copy.' );
+
+		self::edited( array( $page => $shows( self::COPY ) . '<p>Neu auf der Kopie.</p>' ) );
+		self::fetched();
+		$click = self::asked();
+		self::assertSame( array( 1, 0 ), array( $click['count']['n'] ?? null, $click['count']['m'] ?? null ), 'The page alone. ' . self::$answer );
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( $shows( AB_MCP_IT_Sites::url( 'a' ) ) . '<p>Neu auf der Kopie.</p>', self::text_a( $page ) );
+		self::assertSame( $was, array( hash_file( 'sha256', $file ), self::meta_a( $image, '_wp_attachment_image_alt' ), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $image ) ) ) );
+	}
+
 	/* ------------------------------------------------ the state it began from */
 
 	/** A row of the options of A past every cache, unpacked; null for none. */

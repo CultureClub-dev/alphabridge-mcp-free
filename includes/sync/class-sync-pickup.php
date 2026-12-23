@@ -1228,7 +1228,9 @@ final class AB_MCP_Sync_Pickup {
 	 * A line of the state the copy began from (was) gets an active pair:
 	 * where it is the same on both sites now (AB_MCP_Sync_Start::alike()),
 	 * with both as they are as its bases, else with that state as the base
-	 * of both. An object of that state is
+	 * of both; of an image whose file the copy does not have (left_out())
+	 * the copy as it is, so that what the copying tool left out is no change
+	 * of a person. An object of that state is
 	 * never paired by its name with one of another ref: on the copy it may be
 	 * gone and its name taken.
 	 *
@@ -1272,6 +1274,7 @@ final class AB_MCP_Sync_Pickup {
 			}
 			// Of a line of the state that is not alike, both sites as they were then; else each as it is.
 			$bases = $alike ? array( $l['hash'], $s['hash'] ) : array( $was['hash'], $was['hash'] );
+			$bases = ! $alike && self::left_out( $s ) ? array( $was['hash'], $s['hash'] ) : $bases;
 			$areas = $alike ? array( $l['instances'] ?? null, $s['instances'] ?? null ) : array( $was['instances'], $was['instances'] );
 			$says  = 'unclear' === $how ? 'open' : ( $alike && self::counted( $entry ) ? 'same' : '' );
 			$on_s  = AB_MCP_Sync_Pairs::find_staging( $source, $kind, $sref );
@@ -1317,6 +1320,19 @@ final class AB_MCP_Sync_Pickup {
 			$count = self::one_more( $count, $says );
 		}
 		return $count;
+	}
+
+	/**
+	 * Whether the copy lacks a file of an image: its line was read whole and
+	 * is locked for it (AB_MCP_Sync_Media::note()). What else was changed on
+	 * the image there is not told from it and could not go live either.
+	 *
+	 * @param array|null $copy The line of the copy.
+	 * @return bool
+	 */
+	private static function left_out( $copy ) {
+		return 'attachment' === ( $copy['kind'] ?? null ) && is_string( $copy['hash'] ?? null ) && ! empty( $copy['complete'] )
+			&& in_array( 'attachment:missing_file', array_column( (array) ( $copy['locks'] ?? array() ), 'key' ), true );
 	}
 
 	/**

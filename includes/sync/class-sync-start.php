@@ -245,10 +245,13 @@ final class AB_MCP_Sync_Start {
 	 * SHA-256 of its ref, as the inventory reduced it.
 	 *
 	 * @param array $line A line of the inventory (AB_MCP_Sync_Export::line()).
-	 * @return string '' for an auto-draft, which no person made.
+	 * @return string '' for an auto-draft, which no person made, and for what
+	 *                was in the trash already: restored on the copy it is new
+	 *                there, and only what went from this site since counts as
+	 *                deleted here.
 	 */
 	private static function short( array $line ) {
-		if ( 'auto-draft' === ( $line['post_status'] ?? '' ) ) {
+		if ( in_array( $line['post_status'] ?? '', array( 'auto-draft', 'trash' ), true ) ) {
 			return '';
 		}
 		if ( isset( $line['held'] ) || ! isset( $line['ref'] ) ) {
