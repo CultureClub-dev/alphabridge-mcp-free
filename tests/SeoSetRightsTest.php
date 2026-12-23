@@ -24,12 +24,14 @@ namespace AlphaBridge\Tests;
 
 use AB_MCP_Tools_Content;
 use AB_MCP_Tools_Seo;
+use AB_MCP_Undo_Meta;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/tools/class-tools-content.php';
 require_once __DIR__ . '/../includes/tools/class-tools-seo.php';
+require_once __DIR__ . '/../includes/undo/class-undo-meta.php';
 require_once __DIR__ . '/meta-cap-stubs.php';
 
 final class SeoSetRightsTest extends TestCase {
@@ -198,6 +200,41 @@ final class SeoSetRightsTest extends TestCase {
 		self::assertInstanceOf( \WP_Error::class, $yoast, 'Yoast SEO grants the right itself; where it does not, nothing is written.' );
 		add_filter( 'user_has_cap', static fn( array $all, array $caps, array $args ): array => 'edit_post_meta' === $args[0] ? array( 'edit_post_meta' => true ) + $all : $all );
 		self::assertSame( array( 'title' ), AB_MCP_Tools_Seo::set_seo( array( 'post_id' => 12, 'title' => 'T' ) )['changed'], 'As Yoast SEO grants it.' );
+	}
+
+	/**
+	 * Checks: the undo of wp_seo_set asks the rule wp_seo_set asks, for the
+	 * account and the site as they are now: it may put back what the tool may
+	 * write, and a right withdrawn, a rule made since, the post of somebody
+	 * else, another key and the undo of wp_update_post_meta stay refused.
+	 * Otherwise wp_seo_set would hand out an undo token wp_undo then refuses,
+	 * or an old token would write a field the account may no longer edit.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheUndoAsksTheSameRuleNow(): void {
+		define( 'RANK_MATH_VERSION', '1.0.285' );
+		ab_test_rank_math_set_up();
+		$why = static fn( string $tool, string $key ): string => AB_MCP_Undo_Meta::refusal( $tool, array( 'type' => 'post', 'id' => 12, 'keys' => array( $key => array( 'existed' => false ) ) ) );
+
+		ab_test_caps_user( 2, self::EDITOR );
+		foreach ( array( 'rank_math_title', 'rank_math_description', 'rank_math_focus_keyword' ) as $key ) {
+			self::assertSame( '', $why( 'wp_seo_set', $key ), $key );
+			self::assertSame( 'forbidden', $why( 'wp_update_post_meta', $key ), "The undo of the tool that takes any key: $key" );
+		}
+		self::assertSame( 'forbidden', $why( 'wp_seo_set', '_yoast_wpseo_title' ), 'Yoast SEO grants the right itself.' );
+		self::assertSame( 'protected_now', $why( 'wp_seo_set', 'rank_math_robots' ) );
+
+		ab_test_caps_user( 2, array( 'rank_math_onpage_general' => false ) + self::EDITOR );
+		self::assertSame( 'forbidden', $why( 'wp_seo_set', 'rank_math_title' ), 'Rank Math took its right back.' );
+		ab_test_caps_user( 3, self::AUTHOR );
+		self::assertSame( 'forbidden', $why( 'wp_seo_set', 'rank_math_title' ), 'The post of somebody else.' );
+
+		ab_test_caps_user( 1, self::ADMIN );
+		self::assertSame( '', $why( 'wp_seo_set', 'rank_math_title' ) );
+		add_filter( 'auth_post_meta_rank_math_title', '__return_false' );
+		self::assertSame( 'forbidden', $why( 'wp_seo_set', 'rank_math_title' ), 'A rule made since.' );
+		self::assertSame( '', $why( 'wp_seo_set', 'rank_math_description' ), 'It counts for its own key.' );
 	}
 
 	/**

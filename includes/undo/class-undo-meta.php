@@ -865,12 +865,17 @@ class AB_MCP_Undo_Meta {
 					return '';
 				}
 				if ( 'wp_seo_set' === $tool ) {
-					// The rights the tool asks: the post, and each field.
+					// The rights the tool asks: the post, and each field, by
+					// the tool's own rule. What it may write it may put back,
+					// and a right withdrawn or a rule made since counts.
+					if ( ! class_exists( 'AB_MCP_Tools_Seo', false ) ) {
+						require_once dirname( __DIR__ ) . '/tools/class-tools-seo.php';
+					}
 					foreach ( $keys as $key ) {
 						if ( ! in_array( $key, self::SEO_KEYS, true ) ) {
 							return 'protected_now';
 						}
-						if ( ! current_user_can( 'edit_post_meta', $id, $key ) ) {
+						if ( null !== AB_MCP_Tools_Seo::field_refusal( $id, $key ) ) {
 							return 'forbidden';
 						}
 					}

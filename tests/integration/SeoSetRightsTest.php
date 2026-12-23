@@ -126,6 +126,38 @@ final class SeoSetRightsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: with Rank Math set up, what Rank Math or a rule of the site
+	 * forbids an account after it set a field holds for the undo with the old
+	 * token too; the value stays, and goes back once both are gone.
+	 * Sonst: an old token would write a field its account may no longer edit.
+	 */
+	public function testARightWithdrawnAndARuleMadeSinceHoldForTheUndoToo(): void {
+		update_option( 'ab_it_rank_math_set_up', '1' );
+		$post = self::entry( 'post' );
+		$set  = $this->call( 'editor', 'wp_seo_set', array( 'post_id' => $post, 'title' => 'Fresh bread' ) );
+		self::assertFalse( $set['isError'], $set['content'][0]['text'] );
+		$undo = array( 'token' => (string) $set['structuredContent']['undo'] );
+		$kept = array( 'rank_math_title' => 'Fresh bread' );
+		self::assertSame( $kept, self::stored( $post ) );
+
+		get_role( 'editor' )->remove_cap( 'rank_math_onpage_general' );
+		$again = $this->call( 'editor', 'wp_seo_set', array( 'post_id' => $post, 'title' => 'Withdrawn' ) );
+		self::assertTrue( $again['isError'] );
+		self::assertStringContainsString( 'Rank Math does not let your role edit SEO titles and descriptions.', $again['content'][0]['text'] );
+		$this->call( 'editor', 'wp_undo', $undo );
+		self::assertSame( $kept, self::stored( $post ), 'Without Rank Math\'s own right the value stays.' );
+
+		get_role( 'editor' )->add_cap( 'rank_math_onpage_general' );
+		update_option( 'ab_it_rank_math_rule', '1' );
+		$this->call( 'editor', 'wp_undo', $undo );
+		self::assertSame( $kept, self::stored( $post ), 'Against a rule for the key the value stays.' );
+
+		delete_option( 'ab_it_rank_math_rule' );
+		$back = $this->call( 'editor', 'wp_undo', $undo );
+		self::assertSame( array(), self::stored( $post ), $back['content'][0]['text'] );
+	}
+
+	/**
 	 * What wp_seo_set and then wp_undo do, by account and type.
 	 *
 	 * @return array<string,string> 'written, put back', or what was said.
