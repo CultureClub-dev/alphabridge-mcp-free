@@ -1641,10 +1641,12 @@ class AB_MCP_Sync_Post_Writer {
 	 * asked key by key as soon as it is there: one that goes live is a draft
 	 * until then, and every key is asked at it before the first is written
 	 * (AB_MCP_Sync_Engine::write_parts()). So only a key of Rank Math without
-	 * its right is refused here, and the fields of ACF (acf_keys()). Any
-	 * other object is asked only as each key is written, so a rule of the
-	 * key, which answers at the object only, is refused here (decision 28):
-	 * register_meta() with an auth_callback, or a filter auth_post_meta_<key>.
+	 * its right is refused here, one whose rule says no to everyone
+	 * (__return_false; no draft is to be left for it), and the fields of ACF
+	 * (acf_keys()). Any other object is asked only as each key is written, so
+	 * a rule of the key, which answers at the object only, is refused here
+	 * (decision 28): register_meta() with an auth_callback, or a filter
+	 * auth_post_meta_<key>.
 	 * A key registered without an auth_callback counts as one without
 	 * (branch 9b): register_meta() then hooks __return_true for a key that is
 	 * not protected (wp-includes/meta.php:1511-1531), so map_meta_cap gives
@@ -1667,7 +1669,7 @@ class AB_MCP_Sync_Post_Writer {
 			return false;
 		}
 		if ( in_array( $type, self::TYPES, true ) ) {
-			return true;
+			return ! AB_MCP_Meta_Right::has_rule( $key, $type, '__return_false' );
 		}
 		if ( is_protected_meta( $key, 'post' ) ) {
 			return 'attachment' === $type && ! AB_MCP_Meta_Right::has_rule( $key, 'attachment' );

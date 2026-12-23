@@ -275,6 +275,30 @@ final class PutLiveFieldsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a plugin of the live site that registers a protected field
+	 * without a rule for who may write it, so that WordPress refuses it to
+	 * everyone: a new post with it stays on the copy and leaves no draft;
+	 * without the field it goes live.
+	 * Sonst: red at 869bfaaf, the first click leaves a draft on the live site.
+	 */
+	public function testANewPostWithAFieldNobodyMayWriteIsNotEvenMadeADraft(): void {
+		$b = self::posts( array( 'neu1' => array( '_gesperrt' => 'ja' ), 'neu2' => array( '_paket' => 'ja' ) ) );
+		register_meta( 'post', '_gesperrt', array( 'type' => 'string', 'single' => true ) );
+		try {
+			self::assertSame( self::LIVE, self::click()[0] );
+			self::assertSame( array( '' ), self::here( 'neu1' ) );
+			self::assertSame( array( 'publish', 'ja' ), self::here( 'neu2', '_paket' ) );
+			self::change_b( $b['neu1'], 'Ohne.', '_gesperrt' );
+			self::put( 'fetch' );
+			list( $said, $click ) = self::click();
+			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+			self::assertSame( array( 'publish' ), self::here( 'neu1' ) );
+		} finally {
+			unregister_meta_key( 'post', '_gesperrt' );
+		}
+	}
+
+	/**
 	 * Prüft, what Spectra and Rank Math keep at a post for one site alone:
 	 * a post of the copy that differs in nothing else is no change, and a new
 	 * post goes live without it; the plugins of the live site write their

@@ -146,9 +146,14 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
 - Neue Beiträge und Seiten: Ihr Entwurf wird vor dem ersten Feld nach jedem
   Schlüssel gefragt (`precheck()`), darum sperren vor dem Anlegen nur
   Felder von ACF, wo ACF sie jedem anderen Werkzeug verweigert
-  (`acf_keys()`), und Schlüssel von Rank Math ohne dessen Recht. Geht der
+  (`acf_keys()`), Schlüssel von Rank Math ohne dessen Recht und Schlüssel,
+  deren Regel jedem nein sagt: `__return_false`, das `register_meta()` für
+  einen geschützten Schlüssel ohne eigene Rechteprüfung einhängt. Geht der
   Beitrag nicht live (Entwurf, ausstehend, privat), fragt der Schritt erst
   vor jedem Feld; ein Nein hält dann den Klick an, wie jede Abweichung.
+  **Grenze:** Sagt eine Regel mit eigener Prüfung erst am Entwurf nein,
+  bleibt der Entwurf auf Live liegen, und der Beitrag wird nicht mehr
+  angeboten.
 - Was ein Plugin auf Live in derselben Anfrage in einen neuen Beitrag
   schreibt, während seine Zeile entsteht, ist keine fremde Hand
   (`write_parts()`): Ein Feld, das die Kopie nicht hat, bleibt und gehört
