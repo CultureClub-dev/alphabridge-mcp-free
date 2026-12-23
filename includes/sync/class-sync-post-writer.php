@@ -3220,7 +3220,8 @@ class AB_MCP_Sync_Post_Writer {
 			if ( null === $stays ) {
 				$numbers[ $key ]['refusal'] = self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
 			} elseif ( array() !== $stays ) {
-				$numbers[ $key ]['refusal'] = self::locked( '*:possible_reference', self::missing_text( $stays ), self::field_facts( $key, $stays ) );
+				$known                      = array_values( array_filter( $stays, static fn( $one ) => '' !== $one['space'] ) );
+				$numbers[ $key ]['refusal'] = array() === $known ? self::open_numbers( $key, array_column( $stays, 'id' ) ) : self::locked( '*:possible_reference', self::missing_text( $known ), self::field_facts( $key, $known ) );
 			}
 			return null;
 		}
@@ -3262,6 +3263,29 @@ class AB_MCP_Sync_Post_Writer {
 			return self::unread( $unread );
 		}
 		return $here ? (string) $mapped : $refusal;
+	}
+
+	/**
+	 * The refusal of a field whose numbers are open, as the report has not
+	 * every package of the inventory: the lock without its reason, which
+	 * would claim that a number names an object, and the way to the rest of
+	 * the packages, for the assistant.
+	 *
+	 * @param string $key Meta key.
+	 * @param int[]  $ids The numbers.
+	 * @return WP_Error
+	 */
+	private static function open_numbers( $key, array $ids ) {
+		$text = sprintf( 'Not written (*:possible_reference): the report does not have every package of the inventory of the staging site, so it is open whether a number in the meta key %1$s names an object there (%2$s). Fetch the series from the first missing package on: on the staging site call wp_site_export with purpose=inventory and the cursor of the package before it (none for the first), then with each new cursor until it gives none, and take each package over here with wp_site_import_chunk. Then call wp_site_diff with all packages of that one series and plan again (wp_site_push action=plan).', $key, implode( ', ', array_slice( $ids, 0, 5 ) ) );
+		$lock = array_diff_key( AB_MCP_Sync_Kinds::lock( '*', 'possible_reference' ), array( 'reason' => true ) );
+		return new WP_Error(
+			'ab_mcp_sync_locked',
+			$text,
+			array(
+				'lock'  => $lock + array( 'at' => $text ),
+				'facts' => self::field_facts( $key, array() ),
+			)
+		);
 	}
 
 	/**

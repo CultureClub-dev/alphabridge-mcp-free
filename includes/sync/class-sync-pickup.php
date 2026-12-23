@@ -895,9 +895,7 @@ final class AB_MCP_Sync_Pickup {
 				array(
 					'packages'    => $state['packages'],
 					'environment' => array_values( (array) ( $state['env'] ?? array() ) ),
-				),
-				// This stage comes only after the series gave no cursor (inventory_step()).
-				true
+				)
 			)
 			: AB_MCP_Sync_Report::call( array( 'report_id' => $state['report_id'] ) );
 		if ( is_wp_error( $answer ) ) {

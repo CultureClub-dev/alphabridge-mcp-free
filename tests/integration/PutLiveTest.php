@@ -382,8 +382,10 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/** A whole fetching of the person with the fetcher of the integration sites. */
-	private static function fetch(): void {
+	private static function fetch( int $lose = 0 ): SyncPickupTestFetcher {
 		$fetcher = new SyncPickupTestFetcher( array(), true );
+		// The package of this order loses a part once, so it is ordered anew.
+		$fetcher->lose = $lose;
 		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
 		$clicks  = 0;
 		while ( is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 120 ) {
@@ -392,6 +394,7 @@ final class PutLiveTest extends TestCase {
 		}
 		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
 		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] );
+		return $fetcher;
 	}
 
 	/** The entry of the page $slug in the pieces or the rows on both sites of the entrance. */
@@ -2097,7 +2100,8 @@ final class PutLiveTest extends TestCase {
 	 * «klick-nummern», a copy with many images. Prüft, with more images than
 	 * one package of the inventory holds, so that no kind reads as complete:
 	 * a page with a number that is nothing there goes live, the one with the
-	 * number of the last of the new images stays.
+	 * number of the last of the new images stays. The second package was
+	 * ordered twice, as a part of it did not arrive: the series is whole.
 	 * Sonst: on every larger website each page with a number stays; or a
 	 * number of a later package is not looked for.
 	 */
@@ -2111,8 +2115,10 @@ final class PutLiveTest extends TestCase {
 			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Neu.', array( 'meta_input' => array( 'preis' => $value ) ) ), 'as' => $name );
 		}
 		$b = self::b( $steps );
-		self::fetch();
-		self::assertGreaterThan( 1, AB_MCP_Sync_Pickup::state()['packages'] );
+		$orders = array_map( static fn( array $order ): array => array( $order['data']['purpose'] ?? null, $order['data']['package_id'] ?? null ), array_slice( self::fetch( 2 )->orders, 0, 3 ) );
+		self::assertSame( array( 'inventory', 'inventory', 'inventory' ), array_column( $orders, 0 ), (string) wp_json_encode( $orders ) );
+		self::assertCount( 3, array_unique( array_column( $orders, 1 ) ), 'Made anew, under another id.' );
+		self::assertSame( array( $orders[0][1], $orders[2][1] ), array_slice( get_option( AB_MCP_Sync_Pickup::OPTION )['packages'], 0, 2 ) );
 		$click = self::asked();
 		self::put_live( (string) $click['print'] );
 		$click = self::click_now();

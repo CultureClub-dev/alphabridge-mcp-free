@@ -541,7 +541,7 @@ final class AB_MCP_Sync_Push {
 		}
 		// All of them by their numbers, for the numbers in the fields nobody
 		// knows (item_of()).
-		$numbered = AB_MCP_Sync_Field_Refs::objects( $staging['lines'], AB_MCP_Sync_Report::whole( $found['head'], $staging ) );
+		$numbered = AB_MCP_Sync_Field_Refs::objects( $staging['lines'], $staging['entire'] );
 		// The objects of the staging site.
 		$lines = self::lines_of( $selection, $report_hash, $entries );
 		if ( is_wp_error( $lines ) ) {

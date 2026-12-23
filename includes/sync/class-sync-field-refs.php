@@ -157,7 +157,7 @@ final class AB_MCP_Sync_Field_Refs {
 	 * inventory: every one of them, whatever became of it.
 	 *
 	 * @param array[] $lines The lines of the inventory (AB_MCP_Sync_Proposal::compose()).
-	 * @param bool    $whole Whether they are all (AB_MCP_Sync_Report::whole()).
+	 * @param bool    $whole Whether they are all (AB_MCP_Sync_Proposal::entire()).
 	 * @return array lines, whole; at: space => id => the index of its line; held: space => SHA-256 of the ref => true, for lines a credential reduced.
 	 */
 	public static function objects( array $lines, $whole ) {
@@ -225,12 +225,13 @@ final class AB_MCP_Sync_Field_Refs {
 	 * object must still be here, else by a look at the object with that number
 	 * here: the same kind and address (an image its file, a term its taxonomy
 	 * and slug) is the same old object. Where the list of the plan is not
-	 * whole, a number neither says is the same stays.
+	 * whole, a number neither says is the same stays, and it is open what it
+	 * names.
 	 *
 	 * @param string $raw  As stored on the copy, never unpacked before.
 	 * @param array  $hits hits(), as the plan kept it; none for a plan without it.
 	 * @param array  $map  space => id on the copy => id here (AB_MCP_Sync_Engine::context()).
-	 * @return array{space:string,id:int}[]|null The numbers that could name another object; null where a row could not be read.
+	 * @return array{space:string,id:int}[]|null The numbers that could name another object, space '' where that is open; null where a row could not be read.
 	 */
 	public static function stays( $raw, array $hits, array $map ) {
 		$out     = array();
@@ -267,7 +268,7 @@ final class AB_MCP_Sync_Field_Refs {
 			}
 			if ( array() === $other && ! $same && empty( $hits['whole'] ) ) {
 				$other[] = array(
-					'space' => 'post',
+					'space' => '',
 					'id'    => $n,
 				);
 			}

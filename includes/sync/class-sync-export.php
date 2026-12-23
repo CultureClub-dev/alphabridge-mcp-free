@@ -292,9 +292,17 @@ final class AB_MCP_Sync_Export {
 		if ( is_wp_error( $packed ) ) {
 			return $packed;
 		}
+		// Its place in the series: the cursor names the package before.
+		$more = array(
+			'series' => array(
+				'after' => null === $cursor ? null : (string) $cursor['package'],
+				'last'  => null === $next,
+			),
+		);
 		// The first package of a series carries the field guards (Z8b, the
 		// media path after limit 12, Steuerung 14.12. 11:15 (c2)).
-		return self::store( $purpose, $packed, $kinds, $next, $series, $sorted['report'], $index, $text, null, null === $cursor ? AB_MCP_Sync_Media::guards_field() : null );
+		$guards = null === $cursor ? AB_MCP_Sync_Media::guards_field() : null;
+		return self::store( $purpose, $packed, $kinds, $next, $series, $sorted['report'], $index, $text, null, null === $guards ? $more : $more + array( 'guards' => $guards ) );
 	}
 
 	/**
@@ -1893,10 +1901,10 @@ final class AB_MCP_Sync_Export {
 	 * @param array|null  $index   Where the package before kept the index (gid, parts).
 	 * @param string|null $text    The index as this call left it; null where it stays.
 	 * @param string|null $report_hash The report a package of objects is for (decision 5); null otherwise.
-	 * @param array[]|null $guards     The field guards of the manifest (AB_MCP_Sync_Media::guards_field()); null: none.
+	 * @param array       $more        The fields of the manifest beside those of every package (AB_MCP_Sync_Manifest::OPTIONAL).
 	 * @return array|WP_Error answer().
 	 */
-	private static function store( $purpose, array $packed, array $kinds, $cursor, $series, array $report, $index = null, $text = null, $report_hash = null, $guards = null ) {
+	private static function store( $purpose, array $packed, array $kinds, $cursor, $series, array $report, $index = null, $text = null, $report_hash = null, array $more = array() ) {
 		self::discard_stale();
 		$bytes = 0;
 		$whole = hash_init( 'sha256' );
@@ -1958,7 +1966,7 @@ final class AB_MCP_Sync_Export {
 				'report_hash' => $report_hash,
 				'sha256'      => hash_final( $whole ),
 				'unpacked'    => $packed['unpacked'],
-			) + ( null === $guards ? array() : array( 'guards' => $guards ) )
+			) + $more
 		);
 		if ( is_wp_error( $signed ) ) {
 			AB_MCP_Protected_Store::remove( 'out', $gid );

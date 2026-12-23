@@ -130,8 +130,20 @@ Beitrag oder Bild liegen, wenn eine Zahl auf der Kopie ein Objekt nennt, das hie
 
 Unnötig liegen bleibt ein Beitrag, wenn eine gewöhnliche Zahl zufällig die Nummer eines neuen Objekts ist (auf
 jungen Websites möglich), oder die eines alten Objekts ohne Paar, das auf der Kopie umbenannt wurde oder keine
-Adresse hat (ein Entwurf ohne Kurzname in der Adresse). Ohne die Angabe «Serie zu Ende» (Pakete, die ein Assistent übergibt) und
-ab rund 4'000 Objekten einer Art gilt die Liste als unvollständig: Dann bleibt jede Zahl liegen, die kein Paar auflöst.
+Adresse hat (ein Entwurf ohne Kurzname in der Adresse). Dasselbe gilt für eine kleine Zahl (Sterne, Preis), wenn das
+Objekt mit dieser Nummer hier eine andere hat. Fehlt ein Paket der Serie, vom ersten bis zum letzten (Feld `series` im
+Manifest), bleibt jede Zahl liegen, die kein Paar auflöst; der Assistent erfährt den Weg.
+
+Als gleich gilt ein Objekt ohne Paar schon mit gleicher Art und Adresse, ein Bild mit gleichem Dateinamen: Luden beide
+Seiten nach dem Kopieren je ein anderes Bild unter demselben Namen und derselben Nummer hoch, geht die Nummer live. Beim
+Paar wird nur geprüft, ob sein Objekt hier noch da ist. Nicht aufgefangen sind ausserdem:
+
+- Ein Lesefehler auf der Kopie beim Packen, der ein Objekt auslässt: Die Serie gilt trotzdem als ganz.
+- Eine Liste mit vielen tausend Nummern in einem Feld: Je nach Einstellung von PHP wird keine davon erkannt.
+- Der Vergleich (nicht das Schreiben) kann zwei verschiedene Punktzahlen für gleich halten, wenn unter beiden Zahlen
+  dasselbe Bild liegt.
+- Ein zweiter Lesefehler der Paare gleich nach dem Anlegen eines Bildes bricht den Lauf ab: Das Bild steht hier, sein
+  Paar fehlt.
 
 ## Post: Beitragsbild
 
