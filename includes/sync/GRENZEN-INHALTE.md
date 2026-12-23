@@ -552,6 +552,10 @@ nicht geht oder anders ist, als man erwartet:
 - Eine Bilddatei, die das Kopierwerkzeug weglässt, ist keine Änderung der
   Kopie. Ein dort geänderter Alternativtext eines solchen Bilds wird darum
   nicht genannt und geht nicht live.
+  Liefert jemand eine solche Datei auf der Kopie später nach, zählt das Bild
+  dort als geändert. Hat Live dasselbe Bild inzwischen ersetzt, nennt die
+  Rückfrage es als auf beiden geändert; nach «Yes» gilt die nachgelieferte
+  Datei, «Undo» bringt die von Live zurück.
 - Felder, die ein Plugin auf Live laufend selbst schreibt, etwa ein Zähler
   der Aufrufe, machen einen auf der Kopie geänderten Beitrag zu «auf beiden
   geändert»; nach «Yes» gilt der Zählerstand der Kopie, «Undo» bringt den von
