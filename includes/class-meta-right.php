@@ -81,15 +81,19 @@ class AB_MCP_Meta_Right {
 	/**
 	 * Whether anyone made a rule for this key: register_post_meta() with or
 	 * without an auth_callback, or a filter at one of the three hooks
-	 * map_meta_cap() asks.
+	 * map_meta_cap() asks. With $rule, whether that one is among them:
+	 * '__return_false' is what register_meta() hooks for a protected key
+	 * registered without an auth_callback (wp-includes/meta.php), a no to
+	 * everyone.
 	 *
-	 * @param string $key       Meta key.
-	 * @param string $post_type The subtype WordPress asks for (get_object_subtype()): the post type, unless a plugin sets another.
+	 * @param string       $key       Meta key.
+	 * @param string       $post_type The subtype WordPress asks for (get_object_subtype()): the post type, unless a plugin sets another.
+	 * @param string|false $rule      The callback asked for; false for any.
 	 * @return bool
 	 */
-	public static function has_rule( string $key, string $post_type ): bool {
-		return has_filter( "auth_post_meta_{$key}_for_{$post_type}" )
-			|| has_filter( "auth_post_meta_{$key}" )
-			|| has_filter( "auth_post_{$post_type}_meta_{$key}" );
+	public static function has_rule( string $key, string $post_type, $rule = false ): bool {
+		return false !== has_filter( "auth_post_meta_{$key}_for_{$post_type}", $rule )
+			|| false !== has_filter( "auth_post_meta_{$key}", $rule )
+			|| false !== has_filter( "auth_post_{$post_type}_meta_{$key}", $rule );
 	}
 }

@@ -150,6 +150,9 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 		case 'update_meta':
 			$ab_it_out = update_post_meta( (int) $ab_it_step['post'], $ab_it_step['key'], wp_slash( $ab_it_step['value'] ) );
 			break;
+		case 'delete_meta':
+			$ab_it_out = delete_post_meta( (int) $ab_it_step['post'], $ab_it_step['key'] );
+			break;
 		case 'insert_term':
 			$ab_it_out = wp_insert_term( $ab_it_step['name'], $ab_it_step['taxonomy'], isset( $ab_it_step['args'] ) ? $ab_it_step['args'] : array() );
 			$ab_it_out = is_array( $ab_it_out ) ? (int) $ab_it_out['term_id'] : $ab_it_out;

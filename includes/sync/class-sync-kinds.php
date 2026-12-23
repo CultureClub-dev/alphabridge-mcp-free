@@ -250,6 +250,10 @@ final class AB_MCP_Sync_Kinds {
 			'stage'  => 'Z8d',
 			'reason' => 'A meta key map_meta_cap refuses and that differs between the sides waits for its field rule.',
 		),
+		'*:meta_refused'               => array(
+			'stage'  => 'Z8d',
+			'reason' => 'A rule of this site protects this field.',
+		),
 		'post:builder'                 => array(
 			'stage'  => 'Z8c',
 			'reason' => 'A document of a page builder other than the six released block libraries.',

@@ -110,8 +110,8 @@ e('post-new-auth-subtype', 'new_meta_allowed(): also by the subtype (register_po
 e('post-differing-equal', 'differing(): a key equal on both sides is no part (decision 28)', PW,
   "\t\t\tif ( self::targets( $prepared, $key ) !== self::meta_values( $current, $key ) ) {", "\t\t\tif ( true ) {", 'unit', P_RULE)
 e('post-differing-excluded', 'differing(): an excluded key and a credential are never written', PW,
-  "\t\t\tif ( AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {\n\t\t\t\tcontinue;", "\t\t\tif ( false ) {\n\t\t\t\tcontinue;", 'unit', P_RULE)
-e('post-meta-refused', 'precheck(): a key that differs and that map_meta_cap refuses locks the post (*:meta_without_rule)', PW,
+  "\t\t\tif ( AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) || in_array( $key, $prepared['site'] ?? array(), true ) ) {\n\t\t\t\tcontinue;", "\t\t\tif ( false ) {\n\t\t\t\tcontinue;", 'unit', P_RULE)
+e('post-meta-refused', 'precheck(): a key that differs and that map_meta_cap refuses locks the post (*:meta_refused)', PW,
   "\t\t\t\tif ( true !== $may ) {", "\t\t\t\tif ( false ) {", 'unit', P_DELETE)
 e('post-meta-edit', 'meta_ops(): edit_post_meta where one row stays one row (update_metadata())', PW,
   "\t\t\treturn array( 'edit' );", "\t\t\treturn array();", 'unit', P_DELETE)
@@ -159,7 +159,7 @@ C_A2P = 'testTheRightsOfAKeyOfSeveralRowsAreTheOperationsTheWriteMakes'
 e('post-meta-ops-one-row', 'meta_ops(): edit alone only where one row stays one row; a key of several rows is removed and added anew (Codex round 1, A2)', PW,
   "\t\tif ( 1 === count( $to ) && 1 === count( $from ) ) {\n\t\t\treturn array( 'edit' );", "\t\tif ( array() !== $to && array() !== $from ) {\n\t\t\treturn array( 'edit' );", 'unit', C_A2P)
 e('post-ops-right', 'ops_right(): the right of every operation asked through map_meta_cap', PW,
-  "\t\t\tif ( ! current_user_can( $cap, (int) $live_id, $key ) ) {", "\t\t\tif ( false ) {", 'unit', C_A2P)
+  "\t\t\tif ( AB_MCP_Meta_Right::NO === $right ) {", "\t\t\tif ( false ) {", 'unit', C_A2P)
 e('post-write-meta-ops', 'write_meta(): the operations of meta_ops(), no other (update_metadata() only where one row stays one)', PW,
   "\t\tif ( array( 'edit' ) === $ops ) {", "\t\tif ( array() !== $values && array() !== $current ) {", 'unit', C_A2P)
 C_B3P = 'testASanitizerIsComparedByTheBytesWordPressWouldStore'
@@ -172,7 +172,7 @@ e('db-form-serialize', 'db_form(): maybe_serialize() first, as update_metadata()
 RV = 'includes/sync/class-sync-revert.php'
 FILEVAR.update({RV: '$rv'})
 e('post-slug-trashed-draft', 'slug_refusal(): a post in the trash with the slug is renamed for a draft as well, so a draft asks it too (Codex round 1, C)', PW,
-  "\t\t$trashed = self::trashed_holder( $slug, $id );\n\t\tif ( null === $trashed || 0 !== $trashed ) {", "\t\t$trashed = in_array( $status, $drafts, true ) ? 0 : self::trashed_holder( $slug, $id );\n\t\tif ( null === $trashed || 0 !== $trashed ) {", 'unit', P_SLUG)
+  "\t\t$trashed = self::trashed_holder( $slug, $id );", "\t\t$trashed = in_array( $status, $drafts, true ) ? 0 : self::trashed_holder( $slug, $id );", 'unit', P_SLUG)
 
 # --------------------------------------------- the locks of the kind post after the decision on branch 9b
 # Moved over with branch 9b (heikel/z8-vorlagen): post:engine_type is gone,

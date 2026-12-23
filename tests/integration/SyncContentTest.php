@@ -160,10 +160,11 @@ final class SyncContentTest extends TestCase {
 		// Decision 28 (branch 9): a protected key of a plugin (_seo_title)
 		// equal on both sides is no part of the step: the page goes over, the
 		// row of the key untouched (before, any such key locked the page). A
-		// value that differs: map_meta_cap refuses the protected key, the page
-		// is locked before anything is written (*:meta_without_rule). With a
-		// rule of the site that gives the right (auth_post_meta__seo_title),
-		// the key goes over and back.
+		// value that differs where a rule of the site says no
+		// (auth_post_meta__seo_title): the page is locked before anything is
+		// written (*:meta_refused). Without that rule nobody decided
+		// about the key, and it goes over and back with the right at the page
+		// («klick-felder-ohne-regel»).
 		self::pair();
 		$about_a = self::on_a( self::page( 'about', 'About us.', array( 'meta_input' => array( '_seo_title' => 'About', 'note' => 'a' ) ) ) );
 		self::on_b( self::page( 'about', 'About us.', array( 'meta_input' => array( '_seo_title' => 'About', 'note' => 'a' ) ) ) );
@@ -177,15 +178,16 @@ final class SyncContentTest extends TestCase {
 		self::assertSame( array( 'row', 'meta:note' ), array_column( self::writes( self::run_status( (int) $run['run_id'] ) )[0]['parts']['parts'], 'part' ) );
 		self::assertSame( array( 'b' ), self::meta_a( 'post', $about_a, 'note' ) );
 		self::assertSame( $seo_rows, AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $about_a, 'meta_key' => '_seo_title' ) ), 'Untouched.' );
-		// The plugin key changed on staging: locked before the first write.
+		// The plugin key changed on staging, a rule says no: locked before the first write.
+		add_filter( 'auth_post_meta__seo_title', '__return_false' );
 		self::b( array( array( 'op' => 'update_meta', 'post' => $b_id, 'key' => '_seo_title', 'value' => 'About, new' ) ) );
 		$locked = self::begun( self::planned( array( 'post:about' ) )['args'] );
 		$closed = self::finish( (int) $locked['run_id'] );
 		self::assertSame( 'closed_aborted', $closed['state'], json_encode( $closed ) );
-		self::assertStringContainsString( '*:meta_without_rule', self::check_message( self::run_status( (int) $locked['run_id'] ) ) );
+		self::assertStringContainsString( '*:meta_refused', self::check_message( self::run_status( (int) $locked['run_id'] ) ) );
 		self::assertSame( array( 'About' ), self::meta_a( 'post', $about_a, '_seo_title' ), 'Nothing written.' );
-		// A rule of this site gives the right: the key goes over and back.
-		add_filter( 'auth_post_meta__seo_title', '__return_true' );
+		// Without the rule: the key goes over and back.
+		remove_filter( 'auth_post_meta__seo_title', '__return_false' );
 		$run    = self::begun( self::planned( array( 'post:about' ) )['args'] );
 		$closed = self::finish( (int) $run['run_id'] );
 		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) );

@@ -60,9 +60,14 @@ final class AB_MCP_Sync_Exclusions {
 	 * trackback jobs not yet run; and what a plugin notes there for this site
 	 * alone and makes anew by itself: the numbers of the images in the
 	 * content (Rank Math, Yoast SEO), the row of the object in the table of
-	 * its statistics (Rank Math).
+	 * its statistics and that its links are counted in another (Rank Math,
+	 * the latter at every save), the CSS and the list of the assets of its
+	 * blocks, the names of the files made of them, the headings of its table
+	 * of contents, and how often each block stands in the post, for the
+	 * statistics of the site (Spectra; the last at every save of any post,
+	 * with a name in it that reads as a credential).
 	 */
-	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id' );
+	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id', 'rank_math_internal_links_processed', '_uag_page_assets', '_uag_css_file_name', '_uag_js_file_name', '_uagb_toc_options', '_uagb_previous_block_counts' );
 
 	/**
 	 * Post meta keys that begin so: the state the trash keeps, oEmbed caches

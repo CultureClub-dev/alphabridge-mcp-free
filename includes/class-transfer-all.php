@@ -1847,7 +1847,8 @@ final class AB_MCP_Transfer_All {
 	 * parts that changed, because a person changed it since or a later run
 	 * wrote it (left of the result, by its key: changed), each once over all
 	 * runs of the click, also beside later; rest, the images
-	 * that stay and that no draft their run left needs; findings, every
+	 * that stay, only where the Undo took all else of the click back
+	 * (all_else_back()): anything that stays may use them; findings, every
 	 * other object that stays: what the way back
 	 * could not take back for any other reason, or for one that is not known,
 	 * as in an Undo an older version kept (left, else than changed; it wins
@@ -1901,7 +1902,7 @@ final class AB_MCP_Transfer_All {
 			$is      = (string) ( $one['is'] ?? '' );
 			$result  = '' === $is ? null : self::undo_result( (int) ( $one['run'] ?? 0 ), (array) ( $one['later'] ?? array() ) );
 			$stays   = is_array( $result ) ? (array) $result['left'] : array();
-			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) - (int) ( $result['used'] ?? 0 ) : 0;
+			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) : 0;
 			$other   = is_array( $result ) ? max( 0, count( (array) ( $result['rest'] ?? array() ) ) - $rest ) : 0;
 			foreach ( $stays as $key => $why ) {
 				$left[ $key ] = 'changed' === ( $left[ $key ] ?? 'changed' ) ? $why : $left[ $key ];
@@ -1915,6 +1916,10 @@ final class AB_MCP_Transfer_All {
 			$out['unread']   += '' !== $is && null === $result ? 1 : 0;
 			$out['findings'] += $other + ( 'findings' === $is && null !== $result && 0 === $own ? 1 : 0 );
 		}
+		if ( $out['rest'] > 0 && ! self::all_else_back( (array) ( $back['ids'] ?? array_column( (array) ( $back['runs'] ?? array() ), 'run' ) ) ) ) {
+			$out['findings'] += $out['rest'];
+			$out['rest']      = 0;
+		}
 		$later            = $back['later'] ?? 0;
 		$out['changed']   = count( array_keys( $left, 'changed', true ) );
 		$out['findings'] += count( $left ) - $out['changed'];
@@ -1922,6 +1927,42 @@ final class AB_MCP_Transfer_All {
 		// Held before it read its runs: every run of the click is left.
 		$out['pending'] += array() === (array) ( $back['runs'] ?? array() ) ? (int) ( $back['left'] ?? 0 ) : 0;
 		return $out;
+	}
+
+	/**
+	 * Whether it is proven that nothing of these runs stays on this site but
+	 * new images: only then nothing uses an image any more. Proven where each
+	 * run went back but for its images, each step of it and of its ways back
+	 * is there (numbered from 1 without a gap) and reads, and each of the run
+	 * and each that counts as taken back (AB_MCP_Sync_Revert::takes_back();
+	 * not one a later way back made up for) is done. Whatever else stays may
+	 * use an image (a draft, a post a plugin changed as it was published, one
+	 * a person edited since, also one of another round), and what a step in
+	 * any other state left is not known. Reads only.
+	 *
+	 * @param int[] $ids Runs of a click.
+	 * @return bool
+	 */
+	private static function all_else_back( array $ids ) {
+		foreach ( $ids as $id ) {
+			$result = self::undo_result( (int) $id, array() );
+			$backs  = null === $result ? null : AB_MCP_Sync_Run::reverts_of( (int) $id );
+			if ( ! is_array( $backs ) || count( (array) $result['left'] ) + count( (array) $result['rest'] ) > (int) $result['images'] ) {
+				return false;
+			}
+			foreach ( array_merge( array( array( 'run_id' => $id ) ), $backs ) as $i => $way ) {
+				$steps = AB_MCP_Sync_Run::steps( (int) $way['run_id'] );
+				if ( ! is_array( $steps ) || array() !== array_column( $steps, 'unread' ) || range( 1, max( 1, count( $steps ) ) ) !== array_keys( array_column( $steps, null, 'seq' ) ) ) {
+					return false;
+				}
+				foreach ( $steps as $step ) {
+					if ( 'done' !== $step['state'] && ( 0 === $i || AB_MCP_Sync_Revert::takes_back( $way, $step ) ) ) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
 	}
 
 	/**

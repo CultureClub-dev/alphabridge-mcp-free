@@ -495,13 +495,14 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$meta    = array();
 		$extra   = AB_MCP_Redactor::extra_keys();
 		$numbers = array();
+		$acf     = $create ? AB_MCP_Sync_Post_Writer::acf_keys( $line['content']['meta'] ) : array();
 		foreach ( $line['content']['meta'] as $pair ) {
 			$key   = AB_MCP_Sync_Post_Writer::bytes( $pair[0] );
 			$value = AB_MCP_Sync_Post_Writer::bytes( $pair[1] );
 			if ( '' === $key || AB_MCP_Sync_Exclusions::post_meta( $key ) || AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {
 				continue;
 			}
-			if ( $create && ! in_array( $key, self::OWN_META, true ) && ! AB_MCP_Sync_Post_Writer::new_meta_allowed( $key, self::TYPE ) ) {
+			if ( $create && ! in_array( $key, self::OWN_META, true ) && ( isset( $acf[ $key ] ) || ! AB_MCP_Sync_Post_Writer::new_meta_allowed( $key, self::TYPE ) ) ) {
 				/* translators: %s: a meta key. */
 				return AB_MCP_Sync_Post_Writer::locked( 'post:create_with_object_meta', sprintf( __( 'The new attachment carries the meta key %s, which is protected, or whose right a plugin answers at the object only.', 'alphabridge-mcp' ), $key ) );
 			}
@@ -630,7 +631,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			}
 			$staging = AB_MCP_Sync_Canon::hash( $form );
 		}
-		return array(
+		$prepared = array(
 			'type'             => self::TYPE,
 			'op'               => $create ? 'create' : 'update',
 			'status'           => $status,
@@ -653,6 +654,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'left_out'         => $left,
 			'numbers'          => $numbers,
 		) + self::live_of_plan( $create, $item, $ctx );
+		return AB_MCP_Sync_Post_Writer::keeping( $prepared, $line, $item, $ctx, self::TYPE, array_merge( self::OWN_META, array( '_thumbnail_id' ) ) );
 	}
 
 	/**
@@ -829,10 +831,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 				continue;
 			}
 			if ( is_array( $current ) ) {
-				$may = AB_MCP_Sync_Post_Writer::meta_right( (int) $live_id, $key, AB_MCP_Sync_Post_Writer::targets( $prepared, $key ), AB_MCP_Sync_Post_Writer::meta_values( $current, $key ) );
+				$may = AB_MCP_Sync_Post_Writer::meta_right( (int) $live_id, $key, AB_MCP_Sync_Post_Writer::targets( $prepared, $key ), AB_MCP_Sync_Post_Writer::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
 				if ( true !== $may ) {
 					/* translators: 1: a meta key, 2: the capability WordPress refused, as the code names it (add_post_meta, …). */
-					return AB_MCP_Sync_Post_Writer::locked( '*:meta_without_rule', sprintf( __( 'Meta key %1$s of the attachment on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ) );
+					return AB_MCP_Sync_Post_Writer::locked( AB_MCP_Sync_Post_Writer::meta_lock( (int) $live_id, $key, $may ), sprintf( __( 'Meta key %1$s of the attachment on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ), AB_MCP_Sync_Post_Writer::field_facts( $key, array() ) );
 				}
 			}
 			if ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {

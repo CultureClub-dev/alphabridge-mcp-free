@@ -89,11 +89,12 @@ final class PutLiveNewPostTest extends TestCase {
 	 * New posts on staging after a first fetching, each with a new featured
 	 * image, a category and a tag both sites have and the fields farbe and
 	 * form (the name of the tag is the slug of another tag); then the click
-	 * asked: the ids on B, and the print of its question.
+	 * asked: the ids on B, and the print of its question. $one: the image of
+	 * the first is that of all.
 	 *
 	 * @return array{0:array<string,int>,1:string}
 	 */
-	private static function posts( array $names, array $over = array() ): array {
+	private static function posts( array $names, array $over = array(), bool $one = false ): array {
 		self::pair();
 		$steps = array();
 		foreach ( array( 'rezepte' => array( 'Rezepte', 'category' ), 'musik' => array( "Rock'n'Roll", 'post_tag' ), 'rocknroll' => array( 'Tanz', 'post_tag' ) ) as $slug => list( $name, $taxonomy ) ) {
@@ -105,7 +106,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::put( 'fetch' );
 		$b = array();
 		foreach ( $names as $i => $name ) {
-			$image      = self::upload_b( $name . '-bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20 * $i, 90, 200 ) ) );
+			$image      = $one && $i > 0 ? $image : self::upload_b( $name . '-bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20 * $i, 90, 200 ) ) );
 			$b[ $name ] = self::on_b( self::args( 'post', $name, 'Inhalt.', $over + array( 'post_category' => array( $terms['rezepte'] ), 'tags_input' => array( $terms['musik'] ), 'meta_input' => array( '_thumbnail_id' => $image, 'farbe' => 'rot', 'form' => 'rund' ) ) ) );
 		}
 		$click = self::put( 'asked' );
@@ -213,15 +214,7 @@ final class PutLiveNewPostTest extends TestCase {
 	public function testADraftThatStaysDoesNotHideThatTheCheckCouldNotRun(): void {
 		list( , $print ) = self::posts( array( 'neu1', 'neu2' ) );
 		$second = false;
-		$this->hook(
-			'save_post_post',
-			static function ( $id, $post ) use ( &$second ): void {
-				if ( 'Neu2' === $post->post_title ) {
-					$second = true;
-					update_post_meta( $id, 'farbe', 'blau' );
-				}
-			}
-		);
+		$this->changes_another_field( 'Neu2', $second );
 		$said = self::put(
 			'answering',
 			static function () use ( &$second ) {
@@ -263,6 +256,19 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertSame( array(), $this->seen( 'Neu2' ), 'The next one is not begun.' );
 	}
 
+	/** A plugin of the live site that changes the field form of $title as the step writes its field farbe; $did, set as it does. */
+	private function changes_another_field( string $title, bool &$did = false ): void {
+		$this->hook(
+			'added_post_meta',
+			static function ( $mid, $id, $key ) use ( $title, &$did ): void {
+				if ( 'farbe' === $key && $title === get_post( $id )->post_title ) {
+					$did = true;
+					update_post_meta( $id, 'form', 'eckig' );
+				}
+			}
+		);
+	}
+
 	/** A right of the live site that says no to the field form of Neu1, once the post is there. */
 	private function refuses_the_field(): void {
 		$this->hook(
@@ -272,9 +278,9 @@ final class PutLiveNewPostTest extends TestCase {
 	}
 
 	/**
-	 * Prüft, with two new posts and a plugin of the live site that writes
-	 * another value into a field of the first as it is saved: the first is
-	 * never public, a draft stays; it does not count as live, «Takeover» says
+	 * Prüft, with two new posts and a plugin of the live site that changes a
+	 * field of the first as the step writes another one: the first is never
+	 * public, a draft stays; it does not count as live, «Takeover» says
 	 * so with the sentence of what stays, and the second goes live, which
 	 * alone counts, with its image; «Undo» takes the second back and says
 	 * that one is left.
@@ -283,14 +289,7 @@ final class PutLiveNewPostTest extends TestCase {
 	 */
 	public function testAPluginThatWritesAFieldLeavesADraftAndTheRestGoesLive(): void {
 		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
-		$this->hook(
-			'save_post_post',
-			static function ( $id, $post ): void {
-				if ( 'Neu1' === $post->post_title ) {
-					update_post_meta( $id, 'farbe', 'blau' );
-				}
-			}
-		);
+		$this->changes_another_field( 'Neu1' );
 		$said  = self::put( 'put_live', $print );
 		$click = self::put( 'click_now' );
 		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
@@ -321,12 +320,7 @@ final class PutLiveNewPostTest extends TestCase {
 	 */
 	public function testNothingIsLiveWhereOnlyTheImageOfADraftArrived(): void {
 		list( $b, $print ) = self::posts( array( 'neu1' ) );
-		$this->hook(
-			'save_post_post',
-			static function ( $id ): void {
-				update_post_meta( $id, 'farbe', 'blau' );
-			}
-		);
+		$this->changes_another_field( 'Neu1' );
 		$said  = self::put( 'put_live', $print );
 		$click = self::put( 'click_now' );
 		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu1' ), 0 ), 'Never public.' );
@@ -340,6 +334,28 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertStringContainsString( '(0 changes)', $card );
 		self::assertStringContainsString( ' did not go live. Why, and what to do, is under More settings → Takeover.', $card );
 		self::assertStringContainsString( '1 was not taken over: ' . AB_MCP_Transfer_Held::text(), self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::put( 'undo_all', $print );
+		$card = self::put( 'card' );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
+	}
+
+	/**
+	 * Prüft, two new posts with the same new image, of which the second goes
+	 * in the next round of the click and stays a draft: after «Undo» of both
+	 * rounds the card does not say that nothing uses the image, for the draft
+	 * does.
+	 * Sonst: red at 211b62ac, «1 new image stays on the live site, but
+	 * nothing uses it any more. Delete it under Media …».
+	 */
+	public function testAnImageADraftOfALaterRoundUsesIsNotSaidToBeUnused(): void {
+		list( , $print ) = self::posts( array( 'neu1', 'neu2' ), array(), true );
+		$this->changes_another_field( 'Neu2' );
+		$said = self::put( 'put_live', $print );
+		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
+		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu1' ), 0 ) );
+		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu2' ), 0 ), 'Never public.' );
+		self::assertCount( 2, self::put( 'click_runs', (string) self::put( 'click_now' )['id'] ), 'Two rounds.' );
 		self::put( 'undo_all', $print );
 		$card = self::put( 'card' );
 		self::assertStringNotContainsString( 'nothing uses', $card );
@@ -370,8 +386,8 @@ final class PutLiveNewPostTest extends TestCase {
 	/**
 	 * Prüft, another post of the live site takes the address while the draft
 	 * is written (past WordPress, which keeps it for the draft): the new post stays a draft, is not published under «…-2»,
-	 * and the next one goes live; after «Undo» only the image of the next
-	 * one is one nothing uses, that of the draft is not.
+	 * and the next one goes live; after «Undo» no image is one nothing uses,
+	 * where the click left a draft.
 	 * Sonst: public under an address nobody chose; or the card sends the
 	 * person to delete the image of the draft (red at 981c87bc).
 	 */
@@ -399,8 +415,8 @@ final class PutLiveNewPostTest extends TestCase {
 		self::put( 'undo_all', $print );
 		self::assertSame( array( 'draft', self::WHOLE ), array( get_post_status( $first ), self::stands( $first ) ), 'With its image.' );
 		$card = self::put( 'card' );
-		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more.', $card );
-		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( '3 changes could not be fully undone.', $card );
 	}
 
 	/**

@@ -438,6 +438,30 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( array(), $this->deletions );
 	}
 
+	public function testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt(): void {
+		// The alternative text belongs to the image as its title does: it goes
+		// with the right to the attachment, of a new image and of one here,
+		// whatever a rule for the key says; here a plugin registered it
+		// without an auth_callback, so WordPress refuses the key to everyone.
+		self::pair();
+		self::paired( self::staged() );
+		$b = self::upload_b( 'garten.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 40, 120, 60 ) ), array( 'post_title' => 'Garten' ), 'Ein Garten' );
+		register_meta( 'post', '_wp_attachment_image_alt', array( 'type' => 'string', 'single' => true ) );
+		try {
+			foreach ( array( 'Ein Garten', 'Ein Garten mit Bäumen' ) as $alt ) {
+				self::b( array( array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_image_alt', 'value' => $alt ) ) );
+				$run    = self::begun( self::planned( array( 'attachment:2026/10/garten.jpg' ) )['args'] );
+				$closed = self::finish( (int) $run['run_id'] );
+				self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) );
+				$made = self::writes( self::run_status( (int) $run['run_id'] ) );
+				self::assertCount( 1, $made );
+				self::assertSame( array( $alt ), self::meta_a( (int) $made[0]['result']['live_ref'], '_wp_attachment_image_alt' ) );
+			}
+		} finally {
+			unregister_meta_key( 'post', '_wp_attachment_image_alt' );
+		}
+	}
+
 	public function testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile(): void {
 		// The logo both sites have gets a new title, alternative text and
 		// description on staging and hangs under a new page there: the page

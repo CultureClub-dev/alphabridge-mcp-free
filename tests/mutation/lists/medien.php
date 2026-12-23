@@ -593,12 +593,12 @@ return array(
 	),
 	array(
 		'id'      => 'medien/writer-own-meta-new',
-		'clause'  => 'target_of(): the own keys of a new attachment by their rule',
+		'clause'  => 'target_of(): the own keys of a new attachment by their rule, not by one of a plugin',
 		'file'    => $aw,
 		'search'  => "\t\t\tif ( \$create && ! in_array( \$key, self::OWN_META, true ) && ",
 		'replace' => "\t\t\tif ( \$create && ",
-		'run'     => $it( 'SyncMediaTest', 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles' ),
-		'expect'  => '/testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles/',
+		'run'     => $it( 'SyncMediaTest', 'testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt' ),
+		'expect'  => '/testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt/',
 	),
 	array(
 		'id'      => 'medien/writer-file-with-row',
@@ -633,8 +633,8 @@ return array(
 		'file'    => $aw,
 		'search'  => "\t\t\tif ( in_array( \$key, self::OWN_META, true ) || '_thumbnail_id' === \$key ) {\n\t\t\t\tcontinue;",
 		'replace' => "\t\t\tif ( '_thumbnail_id' === \$key ) {\n\t\t\t\tcontinue;",
-		'run'     => $it( 'SyncMediaTest', 'testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile' ),
-		'expect'  => '/testAChangedTitleAltTextDescriptionAndParentOfAnAttachmentGoOverAndBackWithoutAFile/',
+		'run'     => $it( 'SyncMediaTest', 'testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt' ),
+		'expect'  => '/testTheAlternativeTextOfAnImageGoesOverThoughAPluginHasARuleForIt/',
 	),
 	array(
 		'id'      => 'medien/writer-files-plan',
