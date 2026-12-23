@@ -926,7 +926,8 @@ final class AB_MCP_Transfer_View {
 	 * its time and what went live, then for the person whose newest click
 	 * it is «Undo» (sentence 11; D), while it goes on with the mark, and
 	 * once it took every run back sentence 12 with its time; sentence 16
-	 * where the guard stopped it, sentence 17 with the link to «More
+	 * where the guard stopped it, until its Undo is at its end (it names
+	 * «Undo»), sentence 17 with the link to «More
 	 * settings» → «Takeover», sentence 21 with the titles; after an Undo
 	 * its end (undo_said()) instead of sentences 17 and 21.
 	 *
@@ -950,7 +951,7 @@ final class AB_MCP_Transfer_View {
 			$html .= ' · ' . self::undo_form( $line, $undo['open'] && $ok );
 		}
 		$html .= '</div>';
-		if ( $line['stop'] ) {
+		if ( $line['stop'] && ( null === $undo || 0 === (int) $undo['undone'] ) ) {
 			$html .= self::put_stopped( $line );
 		}
 		if ( 'undone' === $line['phase'] ) {
@@ -1378,7 +1379,8 @@ final class AB_MCP_Transfer_View {
 	 * «Take all back» under an ended chain of the person (step 8, M3, N5,
 	 * N6; AB_MCP_Transfer_All::back_status()): while its way back of all is
 	 * open, how far it is and «Go on with taking all back» with the mark
-	 * ($marks) whose stand moves with each run; once it ended, what the
+	 * ($marks) whose stand moves with each step (moved: a run may take more
+	 * than one); once it ended, what the
 	 * results say (taken back whole, in part, new images that stay, new
 	 * pages and posts that stay, runs not taken back with their way) and
 	 * why it stopped; then what a click
@@ -1404,7 +1406,7 @@ final class AB_MCP_Transfer_View {
 		if ( $back['open'] ) {
 			/* translators: 1: runs taken back, 2: runs of the click. */
 			$html  = '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Taking all back: %1$d of %2$d done.', 'alphabridge-mcp' ), $said['done'], $said['of'] ) ) . '</p>';
-			$stand = 'back' . substr( (string) $back['print'], 0, 16 ) . ':' . (int) $said['done'];
+			$stand = 'back' . substr( (string) $back['print'], 0, 16 ) . ':' . (int) $said['done'] . ':' . (int) $back['moved'];
 			/* translators: 1: runs taken back, 2: runs of the click. */
 			$rest = sprintf( __( 'Taking all back rests at %1$d of %2$d until you click Go on with taking all back.', 'alphabridge-mcp' ), $said['done'], $said['of'] );
 			return $html . self::back_form( $print, (string) $back['print'], __( 'Go on with taking all back', 'alphabridge-mcp' ), $marks ? self::auto_attrs( $stand, self::AUTO_FRESH - ( time() - (int) $back['moved'] ), false ) : '', $marks ? self::auto_line( $rest ) : '' );

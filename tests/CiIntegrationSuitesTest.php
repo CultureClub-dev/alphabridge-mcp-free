@@ -1,9 +1,9 @@
 <?php
 /**
- * The integration suite runs in two CI jobs, one per testsuite of
+ * The integration suite runs in three CI jobs, one per testsuite of
  * tests/integration/phpunit.xml.dist (gratis/ci-grenzen). A class in no list
- * would run in no job, a class in both in two; so: every test class under
- * tests/integration is in exactly one of the lists code and content, no list
+ * would run in no job, a class in two of them twice; so: every test class under
+ * tests/integration is in exactly one of the lists of SUITES, no list
  * names a file that is gone or takes a whole directory, and the matrix of the
  * job integration in .github/workflows/ci.yml names exactly these suites,
  * each job running its own.
@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 
 final class CiIntegrationSuitesTest extends TestCase {
 
-	private const SUITES = array( 'code', 'content' );
+	private const SUITES = array( 'code', 'click', 'content' );
 
 	private const RUN = 'vendor/bin/phpunit -c tests/integration/phpunit.xml.dist';
 
@@ -66,7 +66,7 @@ final class CiIntegrationSuitesTest extends TestCase {
 		return $files;
 	}
 
-	public function testThereAreExactlyTheSuitesCodeAndContent(): void {
+	public function testThereAreExactlyTheseSuites(): void {
 		self::assertSame( self::SUITES, array_keys( self::suites() ) );
 	}
 
@@ -84,7 +84,7 @@ final class CiIntegrationSuitesTest extends TestCase {
 		self::assertContains( 'ProtectedStoreTest.php', self::classes(), 'The search finds the classes of tests/integration.' );
 		foreach ( self::classes() as $class ) {
 			$times = count( array_keys( $listed, 'file ' . $class, true ) );
-			self::assertSame( 1, $times, "$class is in $times of the lists code and content of tests/integration/phpunit.xml.dist; it belongs in exactly one." );
+			self::assertSame( 1, $times, "$class is in $times of the lists of tests/integration/phpunit.xml.dist; it belongs in exactly one." );
 		}
 	}
 

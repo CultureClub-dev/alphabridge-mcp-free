@@ -493,6 +493,31 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( array( array( 'trash_post', $verein ) ), $this->deletions, 'Nothing deleted; the new page into the trash.' );
 	}
 
+	public function testAFileThatDoesNotReadOnTheWayBackIsNotSaidAsChangedByAPerson(): void {
+		// Codex on 2f65527a: the file of the attachment does not read as the
+		// run is taken back. Nothing goes back, as before; but that is no
+		// change of a person, so the step does not say «changed».
+		self::pair();
+		$bytes = self::jpeg( 800, 600, array( 200, 80, 40 ) );
+		$a     = self::upload_a( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ), 'Logo' );
+		$b     = self::upload_b( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ), 'Logo' );
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $b, 'post_title' => 'Logo 2026' ) ) ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run     = self::begun( $planned['args'] );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		$file = (string) get_attached_file( $a );
+		chmod( $file, 0 );
+		try {
+			self::assertFalse( is_readable( $file ), 'An account that reads every file cannot run this case.' );
+			$back = self::back( (int) $run['run_id'] );
+		} finally {
+			chmod( $file, 0644 );
+		}
+		self::assertSame( 'Logo 2026', self::row_a( $a )['post_title'], 'Nothing goes back.' );
+		self::assertSame( array( 'failed' ), array_values( array_filter( array_map( static fn( $step ) => $step['result']['stays'] ?? null, $back['steps'] ) ) ), json_encode( $back ) );
+	}
+
 	public function testTheFirstFilesOfASiteWithoutMonthFoldersGoIntoItsUploadsAndOnlyWithTheRightToUploadAsTheyAreLaid(): void {
 		// Codex round 1 of branch 10, B8: a production site without an upload
 		// yet, the staging site without folders by month (the file bild.jpg,
@@ -705,6 +730,14 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( 'Alt', self::row_a( $ids['drittes']['a'] )['post_title'], 'The row of the third went back before its file changed.' );
 		self::assertSame( array( 'Neu' ), self::meta_a( $ids['drittes']['a'], '_wp_attachment_image_alt' ), 'Then the way back stopped for it.' );
 		self::assertStringContainsString( 'changed the file 2026/10/drittes.jpg of the attachment', (string) json_encode( $steps[ $ids['drittes']['a'] ]['result'], JSON_UNESCAPED_SLASHES ) );
+		// Why each stays: a person changed the second, the fifth and the first of
+		// September since the run; the third a hook as it went back, the fourth
+		// names files another attachment names as well.
+		$stays = array();
+		foreach ( array( 'zweites' => $ids['zweites']['a'], 'drittes' => $ids['drittes']['a'], 'viertes' => $viertes['a'], 'fuenftes' => $fuenftes['a'], 'sechstes' => $sechstes['a'], 'herbst' => $herbst['herbst']['a'] ) as $name => $id ) {
+			$stays[ $name ] = $steps[ $id ]['result']['stays'] ?? null;
+		}
+		self::assertSame( array( 'zweites' => 'changed', 'drittes' => 'failed', 'viertes' => 'failed', 'fuenftes' => 'changed', 'sechstes' => null, 'herbst' => 'changed' ), $stays );
 		$viertes_parts = array_column( $steps[ $viertes['a'] ]['result']['parts'], null, 'part' );
 		foreach ( array( 'meta:_wp_attached_file', 'meta:_wp_attachment_metadata', 'meta:_wp_attachment_backup_sizes' ) as $key ) {
 			self::assertSame( 'left', $viertes_parts[ $key ]['state'] ?? null, $key . ': ' . json_encode( $viertes_parts ) );

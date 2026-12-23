@@ -210,13 +210,16 @@ jobs:
     # 57.9 min at 5227398, the same tree as 7c4190e (45.8 min). Since then
     # one job per suite of tests/integration/phpunit.xml.dist, cut by subject
     # and by the time of each class in that run (code 27.7 min, content 29.4
-    # min). No third raise; a new class goes into one of the two lists
+    # min). No third raise; a new class goes into one of the lists
     # (tests/CiIntegrationSuitesTest.php).
+    # Split again: content took 64 min at edb47672 (run 51173124232) and was
+    # cut at 70 at ea26bd85 (run 51181766277). PutLiveTest alone had 36.5 of
+    # the 63.3 min of its classes and is the suite click since then.
     timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        suite: [code, content]
+        suite: [code, click, content]
     services:
       mariadb:
         image: public.ecr.aws/docker/library/mariadb:11.4

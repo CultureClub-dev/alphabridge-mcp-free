@@ -1918,6 +1918,7 @@ final class SyncRunTest extends TestCase {
 			$case = sprintf( 'own=%s now=%s deviated=%s terms=%s foreign=%s', var_export( $own, true ), $now, var_export( $deviated, true ), var_export( $terms, true ), var_export( $foreign, true ) );
 			$got  = AB_MCP_Sync_Engine::decide( $part( $own, $deviated, $terms, $foreign ), $hash[ $now ], $hash['backup'] );
 			self::assertSame( $expected, $got['state'], $case );
+			self::assertSame( 'left' !== $expected ? null : ( 'null' === $now ? 'unread' : ( $own && ! $deviated ? 'changed' : null ) ), $got['stays'] ?? null, $case . ': only a part the step owned and that was changed since is one a person changed.' );
 			if ( 'put_back' === $expected ) {
 				self::assertSame( $hash['own_after'], $got['hash'], $case . ': what the part has to hold as it is put back is own_after.' );
 			} else {

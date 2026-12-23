@@ -47,7 +47,8 @@ final class TransferAllTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		AB_MCP_Sync_Pickup::$clock = null;
+		\AB_MCP_Sync_Engine::$clock = null;
+		AB_MCP_Sync_Pickup::$clock  = null;
 		AB_MCP_Sync_Pickup::cancel();
 		\AB_MCP_Test_Seam::restore_all();
 		$this->media_tear_down();
@@ -1230,5 +1231,60 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( 'findings', $by[ $run_of( $y ) ], $y );
 		self::assertSame( 'partly', AB_MCP_Transfer::result( AB_MCP_Sync_Run::get( $run_of( $y ) ) + array( 'kept' => true ) )['state'], $y );
 		self::assertSame( 'Live geändert.', get_post( $here[ $y ] )->post_content, $y );
+	}
+
+	/**
+	 * «Take all back» of a run whose way back takes more than one request.
+	 * Prüft, with a new post and its new image and a request whose time
+	 * carries one step (25 seconds each): the way back of all stays open
+	 * after a request that got on, with no sentence of a stop; the stand of
+	 * its mark holds the time of that request, so it moves and the page goes
+	 * on by itself (admin.js ends after five equal stands); at its end the
+	 * post lies in the trash, with one way back.
+	 * Sonst: red at 4a30f340 with the time of a request (carries_step()): it
+	 * says «Take all back stopped» after the first request.
+	 */
+	public function testTakeAllBackGoesOnWhereARequestEndedBeforeTheWayBackOfARun(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$image = self::upload_b( 'fest.jpg', 'image/jpeg', self::jpeg( 800, 600, array( 200, 120, 40 ) ), array( 'post_title' => 'Fest' ), 'Ein Fest' );
+		self::on_b( self::args( 'post', 'erster', '<!-- wp:paragraph --><p>Erster.</p><!-- /wp:paragraph -->', array( 'meta_input' => array( '_thumbnail_id' => $image ) ) ) );
+		self::as_person( static fn(): array => self::planned( array( 'post:erster', 'attachment:2026/10/fest.jpg' ) ) );
+		$all = self::all_now();
+		self::to_the_end( $all );
+		self::assertSame( 1, self::runs() );
+		$run                        = (int) self::last_run()['run_id'];
+		$print                      = (string) self::back_now()['print'];
+		$at                         = 1000.0;
+		\AB_MCP_Sync_Engine::$clock = static function () use ( &$at ): float {
+			return $at;
+		};
+		$slow = static function ( $sql ) use ( &$at ) {
+			$at += str_starts_with( (string) $sql, 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '`' ) && str_contains( (string) $sql, "'done'" ) ? 25 : 0;
+			return $sql;
+		};
+		add_filter( 'query', $slow );
+		$stands = array();
+		$said   = array();
+		try {
+			for ( $i = 0; $i < 10; $i++ ) {
+				$one    = AB_MCP_Transfer_All::back( (string) $all['print'], $print, true );
+				$said[] = is_wp_error( $one ) ? $one->get_error_message() : $one;
+				$back   = self::chains()[0]['back'];
+				self::assertSame( '', $back['held'], implode( ' | ', $said ) );
+				if ( 1 !== preg_match( '/ data-ab-auto="(back[^"]+)"/', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), $stand ) ) {
+					break;
+				}
+				self::assertStringEndsWith( ':0:' . $back['moved'], $stand[1] );
+				$stands[] = $stand[1];
+			}
+		} finally {
+			remove_filter( 'query', $slow );
+		}
+		self::assertGreaterThan( 0, count( $stands ), implode( ' | ', $said ) );
+		self::assertSame( array_fill( 0, count( $stands ), 'Taking all back: 0 of 1 done.' ), array_slice( $said, 0, -1 ) );
+		self::assertCount( 1, (array) AB_MCP_Sync_Run::reverts_of( $run ) );
+		self::assertNull( get_page_by_path( 'erster', OBJECT, 'post' ) );
+		self::assertStringNotContainsString( 'Take all back stopped', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 	}
 }

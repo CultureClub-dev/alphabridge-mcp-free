@@ -2572,7 +2572,7 @@ final class AB_MCP_Sync_Engine {
 	 * @param array       $part   Part of the journal (part, own, own_after, deviated, post, foreign, state, note).
 	 * @param string|null $now    The hash of the part read now; null where it could not be read.
 	 * @param string      $backup The hash of the part in the backup.
-	 * @return array{state:string,why:string,hash?:string} state unchanged, put_back (hash: what the part has to hold as it is put back) or left (why).
+	 * @return array{state:string,why:string,hash?:string,stays?:string} state unchanged, put_back (hash: what the part has to hold as it is put back) or left (why; stays: changed where the step owned it and it was changed since, unread where it did not read).
 	 */
 	public static function decide( array $part, $now, $backup ) {
 		$name = isset( $part['part'] ) ? (string) $part['part'] : '';
@@ -2581,6 +2581,7 @@ final class AB_MCP_Sync_Engine {
 			return array(
 				'state' => 'left',
 				'why'   => __( 'Could not be read, so whether it changed since the backup is unknown: left as it is.', 'alphabridge-mcp' ),
+				'stays' => 'unread',
 			);
 		}
 		if ( hash_equals( (string) $backup, (string) $now ) ) {
@@ -2607,6 +2608,7 @@ final class AB_MCP_Sync_Engine {
 				'state' => 'left',
 				/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
 				'why'   => sprintf( __( 'The part %s was changed since the step wrote it, so it is left as it is.', 'alphabridge-mcp' ), $name ),
+				'stays' => 'changed',
 			);
 		}
 		return array(
@@ -2839,13 +2841,16 @@ final class AB_MCP_Sync_Engine {
 	 * files_back()): run_id and seq of the way back, wrote; where the journal
 	 * names files the step replaced (Z8b branch 9), the writer's files_back()
 	 * decides after the checks of the files and of the group and before the
-	 * first part, and a no holds the object whole.
+	 * first part, and a no holds the object whole. stays, where not all went
+	 * back: changed only where each part that stays was changed since the
+	 * step (decide(), or the files or the group of the object before the way
+	 * back wrote), unread where one did not read, failed for anything else.
 	 *
 	 * @param array      $journal Journal of the step that wrote.
 	 * @param int|string $live_id The object.
 	 * @param array      $backup  current() of the backup.
 	 * @param array|null $way     run_id, seq, wrote; null for none.
-	 * @return array{all_back:bool,parts:array}
+	 * @return array{all_back:bool,parts:array,stays?:string}
 	 */
 	private static function put_back( array $journal, $live_id, array $backup, $way = null ) {
 		$parts = $journal['parts'];
@@ -2917,7 +2922,10 @@ final class AB_MCP_Sync_Engine {
 				}
 			}
 		}
-		$held = self::files_held( $journal, $live_id, $backup, $way, $stopped, $groups, $order, $out, $seen, $group_why, $files_seen );
+		// Stopped before the way back wrote: the object was changed since; not where a file of it does not read.
+		$since = null !== $stopped && null !== $seen && ! in_array( 'unreadable', (array) $files_seen, true );
+		$why   = array();
+		$held  = self::files_held( $journal, $live_id, $backup, $way, $stopped, $groups, $order, $out, $seen, $group_why, $files_seen );
 		if ( null !== $held ) {
 			return $held;
 		}
@@ -2936,6 +2944,7 @@ final class AB_MCP_Sync_Engine {
 						'state' => 'left',
 						/* translators: 1: why the way back stopped, one or more whole sentences, 2: name of the part, as the tools name it (row, meta:…, terms:…). */
 						'why'   => sprintf( __( 'The way back stopped for this object. %1$s The part %2$s is left as it is; check it by hand.', 'alphabridge-mcp' ), $stopped, $name ),
+						'stays' => $since ? 'changed' : 'failed',
 					);
 				} elseif ( 'left' === $decided['state'] ) {
 					/* translators: %s: why the way back stopped, one or more whole sentences. */
@@ -3033,12 +3042,14 @@ final class AB_MCP_Sync_Engine {
 			if ( 'left' === $one['state'] ) {
 				$one['value_before'] = $w::before_value( $name, $backup, $seen, $live_id );
 				$one['value_rules']  = $w::VALUE_RULES;
+				$why[ $i ]           = $decided['stays'] ?? 'failed';
 			}
 			$out[ $i ] = $one;
 		}
 		// The check after: every part counted as back reads as the backup now.
 		$again    = $w::current( $live_id );
 		$all_back = true;
+		$stays    = array();
 		foreach ( $parts as $i => $part ) {
 			$name = is_string( $part['part'] ) ? $part['part'] : '';
 			if ( in_array( $out[ $i ]['state'], array( 'restored', 'unchanged' ), true ) ) {
@@ -3052,6 +3063,7 @@ final class AB_MCP_Sync_Engine {
 			}
 			if ( ! in_array( $out[ $i ]['state'], array( 'restored', 'unchanged' ), true ) ) {
 				$all_back = false;
+				$stays[]  = 'left' === $out[ $i ]['state'] ? ( $why[ $i ] ?? 'failed' ) : 'failed';
 			}
 		}
 		// A way back that stopped changed something besides the parts (Codex
@@ -3063,6 +3075,7 @@ final class AB_MCP_Sync_Engine {
 		return array(
 			'all_back' => $all_back,
 			'parts'    => $out,
+			'stays'    => array() === $stays || in_array( 'failed', $stays, true ) ? 'failed' : ( in_array( 'unread', $stays, true ) ? 'unread' : 'changed' ),
 		);
 	}
 
@@ -3860,6 +3873,12 @@ final class AB_MCP_Sync_Engine {
 			'live_ref' => (string) $live_id,
 			'parts'    => $outcomes,
 		) + $extra;
+		if ( ! $all_back ) {
+			// Why it stays, for the line of the Undo (AB_MCP_Sync_Revert::admit()):
+			// put_back() says it; where every part went back, its pair or what
+			// the run made in it holds it.
+			$result['stays'] = array() !== $made ? 'failed' : ( $put['stays'] ?? 'failed' );
+		}
 		if ( array() !== $made ) {
 			$result['rest'] = self::rest( array( 'kind' => $object['kind'], 'staging_ref' => $object['staging_ref'] ), $live_id ) + array( 'made' => $made );
 		}
@@ -4533,7 +4552,8 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * What the close of a way back says: reverted, or with findings, naming
 	 * the steps of the way back that stayed as they are (unclear: the
-	 * interruption, a part changed since, an object that deviated; failed),
+	 * interruption, a part changed since, an object that deviated; failed;
+	 * skipped as a person changed it, AB_MCP_Sync_Revert::leave_out()),
 	 * those it closed without the writer of their kind, open (skipped and
 	 * marked unwritten by revert_boundary()), the rests and the steps the way
 	 * back left out (left_out_note(), with the way on); where it names only
@@ -4561,7 +4581,7 @@ final class AB_MCP_Sync_Engine {
 			if ( 'revert' !== $step['op'] ) {
 				continue;
 			}
-			if ( in_array( $step['state'], array( 'unclear', 'failed' ), true ) ) {
+			if ( in_array( $step['state'], array( 'unclear', 'failed' ), true ) || isset( $step['result']['stays'] ) ) {
 				/* translators: 1: step number, 2: its state, as the tools name it (unclear, failed). */
 				$stayed[] = sprintf( __( 'Step %1$d of the way back stayed as it is (%2$s).', 'alphabridge-mcp' ), (int) $step['seq'], (string) $step['state'] );
 			}

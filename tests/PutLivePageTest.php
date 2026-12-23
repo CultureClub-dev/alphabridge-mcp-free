@@ -741,12 +741,15 @@ final class PutLivePageTest extends TestCase {
 	 * person whose newest click it is, in one form whose nonce is bound to
 	 * the print of the click, without a question; none for another person;
 	 * with the only mark of the page while the Undo goes on; beside sentence
-	 * 16 of a click that stopped; after its end sentence 12 with the time and
+	 * 16 of a click that stopped, which no longer stands once its Undo is at
+	 * its end, as it names «Undo»; after its end sentence 12 with the time and
 	 * the line of the end from the numbers: sentence 14 only where all are
 	 * 0, else for each number its sentence (15 for changed and later, 23,
 	 * 25, 26 for unread, findings and what a held Undo did not take back),
 	 * sentence 22 where another run held it; sentences 17 and 21 no more.
-	 * Sonst: red at f2095abd (no Undo in the line).
+	 * Sonst: red at f2095abd (no Undo in the line); at a9a1817a the line of a
+	 * click that stopped still says «To take back what went live, click Undo.»
+	 * under «undone at …».
 	 */
 	public function testTheLineOffersUndoAndSaysItsEndFromTheNumbers(): void {
 		$html = self::undo_card( array() );
@@ -773,6 +776,13 @@ final class PutLivePageTest extends TestCase {
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'undo' => self::undo() ) ) ) ) );
 		self::assertStringContainsString( 'Stopped after 3 of 12 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::text( $html ) );
 		self::assertSame( 1, self::xpath( $html )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
+		foreach ( array( 'at its end' => 1766153600, 'stopped before it' => 0 ) as $case => $undone ) {
+			$line = self::click( array( 'phase' => 'undone', 'stop' => true, 'done' => 3, 'ended' => 1766150000, 'undo' => self::undo( array( 'can' => 0 === $undone, 'undone' => $undone, 'findings' => 0 === $undone ? 1 : 0 ) ) ) );
+			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) ) ) );
+			self::assertSame( 0 === $undone, str_contains( $text, 'Stopped after 3 of 12 changes.' ), $case . ': ' . $text );
+			self::assertSame( 0 === $undone, str_contains( $text, 'click Undo' ), $case . ': ' . $text );
+			self::assertSame( 0 !== $undone, str_contains( $text, 'Undone. Your live site is as it was before.' ), $case . ': ' . $text );
+		}
 
 		// Its end from the numbers.
 		$s14 = 'Undone. Your live site is as it was before.';
@@ -820,10 +830,11 @@ final class PutLivePageTest extends TestCase {
 	 * the way back has no step for it, as for a step without a way back of
 	 * its own.
 	 *
-	 * @param int[] $back The seqs of run 7 its way back took back.
+	 * @param int[]         $back  The seqs of run 7 its way back took back.
+	 * @param string[]|null $later What the plan of the Undo left out of run 7, by key; null for an Undo an older version kept, which does not say.
 	 * @return array{0:array,1:array} undo_said() and the result of run 7.
 	 */
-	private static function undo_of_code( array $back ): array {
+	private static function undo_of_code( array $back, ?array $later = array() ): array {
 		$unit  = static fn( int $seq, string $op, string $ref, int $n ): array => array(
 			'seq'          => $seq,
 			'op'           => $op,
@@ -910,7 +921,7 @@ final class PutLivePageTest extends TestCase {
 							'run' => 7,
 							'way' => 8,
 							'is'  => 'back',
-						),
+						) + ( null === $later ? array() : array( 'later' => $later ) ),
 					),
 					'held'   => '',
 					'code'   => '',
@@ -939,13 +950,15 @@ final class PutLivePageTest extends TestCase {
 	 * run of the code wrote the plugins alpha and beta, while a later run
 	 * wrote alpha again: the way back takes back only beta and leaves alpha
 	 * out. undo_said() counts alpha as a change (changed 1, by the name of
-	 * its unit), and the line says sentence 15, not 14.
+	 * its unit), as the plan of the Undo left it out, and the line says
+	 * sentence 15, not 14. An Undo an older version kept does not say what
+	 * its plan left out: alpha could not be fully undone (sentence 26).
 	 * Sonst: red at 025f84e3, a run of the code has no objects, so its
 	 * result names nothing; the line says «Your live site is as it was
 	 * before», though alpha stays as the later run wrote it.
 	 */
 	public function testAPluginALaterRunWroteAgainIsNotSaidAsUndone(): void {
-		list( $said, $result ) = self::undo_of_code( array( 5 ) );
+		list( $said, $result ) = self::undo_of_code( array( 5 ), array( 'unit:plugin alpha' ) );
 		$text                  = self::undo_end_of( $said );
 		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
 		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
@@ -953,6 +966,9 @@ final class PutLivePageTest extends TestCase {
 		self::assertSame( array( 'plugin alpha' ), array_values( array_unique( $result['written'] ) ), 'Alpha by the name of its unit, beta taken back.' );
 		self::assertSame( array( 'plugin beta' ), array_values( array_unique( $result['back'] ) ) );
 		self::assertSame( array( 'partly', null, array(), null, '', 0 ), array( $result['state'], $result['link'], $result['with'], $result['along'], $result['own_rest'], $result['images'] ), 'No live link, nothing made with it, no image.' );
+		$said = self::undo_of_code( array( 5 ), null )[0];
+		self::assertSame( array( 0, 1 ), array( $said['changed'], $said['findings'] ), 'Not known why it stays.' );
+		self::assertStringContainsString( '1 change could not be fully undone.', self::undo_end_of( $said ) );
 	}
 
 	/**

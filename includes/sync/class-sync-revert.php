@@ -155,6 +155,15 @@ final class AB_MCP_Sync_Revert {
 	 * (array( class, method ), as code() calls it), takes the place; a
 	 * function, a Closure or anything else leaves it empty (Codex round 8.1, 3).
 	 *
+	 * A step of a way back that leaves what it was to take back names why in
+	 * its result, stays: changed, a person changed it on this site since;
+	 * unread, it did not read; failed, anything else (it could not be
+	 * switched on again, say). «Undo» of «Put this state live» says only
+	 * changed as edited on the live site; every other step that did not go
+	 * back, also one that names no reason, could not be fully undone
+	 * (AB_MCP_Transfer::result_of()). A failed step that a later way back may
+	 * try again is marked again in its result as well (takes_back()).
+	 *
 	 * @param array|null $entrance The entrance.
 	 */
 	public static function admit( $entrance ) {
@@ -803,7 +812,8 @@ final class AB_MCP_Sync_Revert {
 	 * AB_MCP_Sync_Engine::revert_boundary()), not failed with its result
 	 * marked again (it laid nothing in and can go again: no writer here lays
 	 * it in, or what was kept did not read back; revert_out(), Codex on
-	 * F6/F7, 7) and not planned in a closed run
+	 * F6/F7, 7), not skipped as a person changed its unit (leave_out()) and
+	 * not planned in a closed run
 	 * (aborted or closed as checked before it began); planned in a run that
 	 * is not closed, it holds the step for that run.
 	 *
@@ -812,7 +822,52 @@ final class AB_MCP_Sync_Revert {
 	 * @return bool
 	 */
 	public static function takes_back( array $run, array $step ) {
-		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && ! ( 'failed' === $step['state'] && true === ( $step['result']['again'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
+		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && ( is_array( $step['result']['unwritten'] ?? null ) || 'changed' === ( $step['result']['stays'] ?? null ) ) ) && ! ( 'failed' === $step['state'] && true === ( $step['result']['again'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
+	}
+
+	/**
+	 * Leave steps out of a way back that is open: each step of it still
+	 * planned that takes back one of $forward (what a person changed on this
+	 * site since the way back was planned, as the entrance of «Put this state
+	 * live» names it) is skipped, nothing put back, with why in its result
+	 * (stays: changed), so it does not count as taken back (takes_back()) and
+	 * the way back closes with findings. Under the lock of the write boundary,
+	 * as next runs a step.
+	 *
+	 * @param int             $run_id  The run of the way back.
+	 * @param array<int,true> $forward By the seq of the write step.
+	 * @return true|WP_Error
+	 */
+	public static function leave_out( $run_id, array $forward ) {
+		return AB_MCP_Sync_Run::under_lock(
+			static function () use ( $run_id, $forward ) {
+				$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+				if ( is_wp_error( $steps ) ) {
+					return $steps;
+				}
+				foreach ( $steps as $step ) {
+					if ( 'revert' !== $step['op'] || 'planned' !== $step['state'] || ! isset( $forward[ (int) ( $step['parts']['forward_seq'] ?? 0 ) ] ) ) {
+						continue;
+					}
+					$left   = array(
+						'stays' => 'changed',
+						'parts' => array(
+							array(
+								'part'  => 'files',
+								'state' => 'left',
+							),
+						),
+					);
+					$closed = AB_MCP_Sync_Run::update_step( (int) $run_id, (int) $step['seq'], array( 'state' => 'skipped', 'result' => $left ), 'planned' );
+					if ( is_wp_error( $closed ) ) {
+						return $closed;
+					}
+				}
+				return true;
+			},
+			/* translators: %d: run number. */
+			sprintf( __( 'Run %d takes no step of its way back.', 'alphabridge-mcp' ), (int) $run_id )
+		);
 	}
 
 	/**
