@@ -1607,7 +1607,7 @@ final class AB_MCP_Put_Live {
 			$said[] = __( 'The automatic check afterwards could not run on this site. Please open your site once and see that everything looks right.', 'alphabridge-mcp' );
 		}
 		if ( ! empty( $e['fatals'] ) ) {
-			$said[] = __( 'Your live site reported more critical errors while the changes were going live. Open it and check that it works.', 'alphabridge-mcp' );
+			$said[] = __( 'Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live.', 'alphabridge-mcp' );
 		}
 		return $said;
 	}

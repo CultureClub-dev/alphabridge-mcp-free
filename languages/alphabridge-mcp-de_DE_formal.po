@@ -13085,8 +13085,8 @@ msgstr "Die automatische Kontrolle danach konnte auf dieser Website nicht laufen
 msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
 msgstr "Ihre Live-Website hat einen kritischen Fehler gemeldet, während die Änderungen live gingen. Öffnen Sie sie und prüfen Sie, ob sie läuft. Der Fehler muss nichts mit diesen Änderungen zu tun haben."
 
-msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works."
-msgstr "Ihre Live-Website hat weitere kritische Fehler gemeldet, während die Änderungen live gingen. Öffnen Sie sie und prüfen Sie, ob sie läuft."
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live."
+msgstr "Ihre Live-Website hat weitere kritische Fehler gemeldet, während die Änderungen live gingen. Öffnen Sie sie und prüfen Sie, ob sie läuft. Läuft sie nicht, klicken Sie „Rückgängig“, um zurückzunehmen, was schon live ist."
 
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."

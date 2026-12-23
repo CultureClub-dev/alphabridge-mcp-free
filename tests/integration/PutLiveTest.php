@@ -1850,7 +1850,7 @@ final class PutLiveTest extends TestCase {
 	private const FATAL = 'Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes.';
 
 	/** The sentence at its end where more came after it went on. */
-	private const FATALS = 'Your live site reported more critical errors while the changes were going live. Open it and check that it works.';
+	private const FATALS = 'Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live.';
 
 	/** What the live site answers itself while $fn runs: $answer for each address of it, null to ask it. */
 	private static function answering( callable $answer, callable $fn ) {

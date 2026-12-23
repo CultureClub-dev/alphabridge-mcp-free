@@ -13085,8 +13085,8 @@ msgstr "Su questo sito non è stato possibile eseguire il controllo automatico s
 msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
 msgstr "Il tuo sito di produzione ha segnalato un errore critico mentre le modifiche andavano online. Aprilo e verifica che funzioni. L’errore potrebbe non avere nulla a che fare con queste modifiche."
 
-msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works."
-msgstr "Il tuo sito di produzione ha segnalato altri errori critici mentre le modifiche andavano online. Aprilo e verifica che funzioni."
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live."
+msgstr "Il tuo sito di produzione ha segnalato altri errori critici mentre le modifiche andavano online. Aprilo e verifica che funzioni. Se non funziona, fai clic su Ripristina per annullare ciò che è già online."
 
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."

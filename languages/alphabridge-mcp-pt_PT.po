@@ -13085,8 +13085,8 @@ msgstr "A verificação automática posterior não pôde ser executada neste sit
 msgid "Your live site reported a critical error while the changes were going live. Open it and check that it works. The error may have nothing to do with these changes."
 msgstr "O seu site de produção comunicou um erro crítico enquanto as alterações eram publicadas. Abra-o e verifique se funciona. O erro pode não ter nada a ver com estas alterações."
 
-msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works."
-msgstr "O seu site de produção comunicou mais erros críticos enquanto as alterações eram publicadas. Abra-o e verifique se funciona."
+msgid "Your live site reported more critical errors while the changes were going live. Open it and check that it works. If it does not, click Undo to take back what went live."
+msgstr "O seu site de produção comunicou mais erros críticos enquanto as alterações eram publicadas. Abra-o e verifique se funciona. Se não funcionar, clique em Anular para reverter o que já foi publicado."
 
 #, php-format
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
