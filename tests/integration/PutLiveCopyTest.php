@@ -1132,6 +1132,37 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, an image deleted on the live site that a page changed on the
+	 * copy still uses: its row says so with the name of the image, and what
+	 * to do there, and after a click that put another page live the list of
+	 * what stayed says it too; the image taken out on the copy, the page
+	 * goes live with the next click.
+	 * Sonst: red at 85019040, «Take over … above first», and nothing above
+	 * takes the image over.
+	 */
+	public function testAPageThatUsesAnImageDeletedOnTheLiveSiteSaysWhatToDo(): void {
+		$image = self::upload_a( 'haus.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Haus' );
+		$block = '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="' . wp_get_attachment_url( $image ) . '" alt="" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->';
+		$page  = self::page_a( 'angebot', $block );
+		self::a_copy();
+		self::edited( array( $page => str_replace( AB_MCP_IT_Sites::url( 'a' ), self::COPY, $block ) . '<p>Neu.</p>' ) );
+		self::on_b( self::args( 'page', 'neu', 'Neu auf der Kopie.' ) );
+		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( $image, true ) );
+		self::fetched();
+		$says = 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.';
+		$text = self::of( PutLiveTest::class, 'text', \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertStringContainsString( $says, $text );
+		self::assertStringNotContainsString( 'above first', $text );
+		self::asked();
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( array( 'page “Angebot”' ), self::stayed()[ $says ] ?? null, (string) wp_json_encode( self::stayed() ) );
+
+		self::edited( array( $page => '<p>Neu.</p>' ) );
+		self::first_click();
+		self::assertSame( '<p>Neu.</p>', self::text_a( $page ) );
+	}
+
+	/**
 	 * Prüft, a new page, a page changed on both sites and one changed only on
 	 * the copy: the question names the first as new and the second as
 	 * replaced, never the third, and keeps the names: a title changed on the

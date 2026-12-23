@@ -2626,8 +2626,9 @@ final class AB_MCP_Transfer_View {
 	 * until the rows above are decided, B2 of the Behebung at the end of
 	 * «Paaren 2»); an image offered on its own without
 	 * its file, by name (L6); an image of it without its file; what it
-	 * needs first, by name (new on both sites: pair it first, L9; a page,
-	 * post or image: take that over first; an image whose pair is unclear:
+	 * needs first, by name (an image deleted on this site: replace it or take
+	 * it out on the copy; new on both sites: pair it first, L9; a page,
+	 * post or image of this list: take that over first; an image whose pair is unclear:
 	 * decide it first, it is in this list, then fetch again, M4 of
 	 * «Paaren»; anything else: by hand); a lock; any other refusal of its
 	 * plan.
@@ -2665,14 +2666,27 @@ final class AB_MCP_Transfer_View {
 		$names   = array();
 		$pair    = array();
 		$unclear = array();
+		$gone    = array();
 		$pieces  = true;
+		$listed  = true;
 		foreach ( (array) $piece['held'] as $site ) {
 			$names[] = self::place( (array) $site );
 			$pieces  = $pieces && in_array( $site['kind'] ?? '', array( 'post', 'attachment' ), true );
+			$listed  = $listed && ! empty( $site['listed'] );
+			if ( 4 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ) {
+				// Its name is «type file» (AB_MCP_Sync_Single::label()).
+				$gone[] = self::change_word( array( 'kind' => 'attachment', 'subtype' => '', 'live' => '0', 'ref' => (string) ( $site['id'] ?? '' ), 'name' => (string) preg_replace( '/^\S+ /', '', (string) ( $site['name'] ?? '' ) ) ) );
+			}
 			// New on both sites without a pair (case 7): no button takes it over (Behebung L9).
 			$pair = 7 === ( $site['case'] ?? null ) ? array_merge( $pair, array( self::place( (array) $site ) ) ) : $pair;
 			// An image whose pair is unclear (case 1) has its row with the button (M4 of «Paaren»).
 			$unclear = 1 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ? array_merge( $unclear, array( self::place( (array) $site ) ) ) : $unclear;
+		}
+		if ( array() !== $gone ) {
+			// Deleted on this site: no row takes it over, and nothing else helps before it (case 4).
+			$gone = array_values( array_unique( $gone ) );
+			/* translators: %s: the image, or the images separated by commas, by kind and name, e.g. image “team.jpg”. */
+			return sprintf( _n( 'Deleted on the live site but still used on the copy: %s. On the copy, replace it or take it out, then click Put this state live again.', 'Deleted on the live site but still used on the copy: %s. On the copy, replace them or take them out, then click Put this state live again.', count( $gone ), 'alphabridge-mcp' ), implode( ', ', $gone ) );
 		}
 		if ( array() !== $pair ) {
 			// By name in the row itself: one with the proposal equal is only
@@ -2687,7 +2701,8 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: the image, or the images separated by commas, by name as this list shows it. */
 			return sprintf( _n( 'Decide the image "%s" first (it is in this list), then fetch the state from staging again.', 'Decide the images %s first (they are in this list), then fetch the state from staging again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
 		}
-		if ( array() === $names ) {
+		if ( array() === $names || ( $pieces && ! $listed ) ) {
+			// What it needs first is in no row (AB_MCP_Transfer::listed()): none to send the person to.
 			return AB_MCP_Transfer_Held::text();
 		}
 		return $pieces

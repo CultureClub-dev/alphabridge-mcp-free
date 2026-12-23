@@ -928,9 +928,34 @@ final class AB_MCP_Transfer {
 			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
+		$out = self::listed( $out );
 		// What «Take over all» takes and what waits («alles übernehmen»):
 		// the same reading for the page and the click.
 		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
+		return $out;
+	}
+
+	/**
+	 * What holds back a piece or a row that waits for a decision (held), each
+	 * marked listed where the person can take it over in this list itself: a
+	 * piece of the report, or a row with its choice. Only there a row may
+	 * send her («Take over … above first»).
+	 *
+	 * @param array $out The entrance so far (entrance_read()).
+	 * @return array
+	 */
+	private static function listed( array $out ) {
+		$put  = (array) ( $out['unpaired']['put'] ?? array() );
+		$has  = (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['rows'] ?? array() ), null, 'key' );
+		$mark = static fn( array $held ): array => array_map( static fn( array $site ): array => isset( $has[ ( $site['kind'] ?? '' ) . '|' . ( $site['id'] ?? '' ) ] ) ? $site + array( 'listed' => true ) : $site, $held );
+		foreach ( $out['pieces'] as $i => $piece ) {
+			$out['pieces'][ $i ]['held'] = $mark( (array) $piece['held'] );
+		}
+		foreach ( (array) ( $out['unpaired']['rows'] ?? array() ) as $i => $row ) {
+			if ( ! empty( $row['decide']['held'] ) ) {
+				$out['unpaired']['rows'][ $i ]['decide']['held'] = $mark( (array) $row['decide']['held'] );
+			}
+		}
 		return $out;
 	}
 

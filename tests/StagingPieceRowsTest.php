@@ -227,7 +227,7 @@ final class StagingPieceRowsTest extends TestCase {
 			array(
 				'identity' => array( 'post_name' => 'events' ),
 				'verdict'  => 'waits',
-				'held'     => array( array( 'at' => 'post_parent', 'space' => 'post', 'id' => 30, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page parent-page', 'case' => 5, 'verdict' => 'waits', 'why' => 'The parent page waits (case 5).' ) ),
+				'held'     => array( array( 'at' => 'post_parent', 'space' => 'post', 'id' => 30, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page parent-page', 'case' => 0, 'verdict' => 'locked', 'why' => 'The parent page is new (case 0).', 'listed' => true ) ),
 			)
 		);
 		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $goes, $held ) ) ) );
@@ -288,7 +288,7 @@ final class StagingPieceRowsTest extends TestCase {
 	 */
 	public function testWhatStayedOnTheCopyIsListedByItsReason(): void {
 		$one   = static fn( string $why, string $kind, string $ref, string $subtype = '', string $name = '' ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => '0', 'ref' => $ref, 'name' => $name, 'why' => $why );
-		$held  = self::piece( 9, array( 'verdict' => 'waits', 'held' => array( array( 'at' => 'post_parent', 'kind' => 'post', 'name' => 'page parent-page', 'case' => 5 ) ) ) );
+		$held  = self::piece( 9, array( 'verdict' => 'waits', 'held' => array( array( 'at' => 'post_parent', 'kind' => 'post', 'name' => 'page parent-page', 'case' => 0, 'listed' => true ) ) ) );
 		$stays = array(
 			'post|109'                   => $one( 'row', 'post', '109', 'page', 'about' ),
 			'theme_mod|astra/a'          => $one( 'theme', 'theme_mod', 'astra/a' ),
@@ -1299,6 +1299,29 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'older than a day', $aged->get_error_message() );
 		self::assertStringNotContainsString( 'changed since', $aged->get_error_message() );
 		self::assertMatchesRegularExpression( self::WAY, $aged->get_error_message() );
+	}
+
+	/**
+	 * Prüft: a page that still uses an image deleted on the live site says
+	 * so with the name of the image and what to do on the copy, one or more
+	 * of them, also beside something else it waits for; «Take over … above
+	 * first» stands only for what this list has (listed), else the way on the
+	 * live site.
+	 * Sonst: red at 85019040, the row sends the person to take over an image
+	 * no row has.
+	 */
+	public function testAPageThatUsesAnImageDeletedOnTheLiveSiteSaysWhatToDo(): void {
+		$image = static fn( int $id, string $file, int $case = 4 ): array => array( 'at' => 'post_content:html:wp-image', 'space' => 'post', 'id' => $id, 'kind' => 'attachment', 'subtype' => 'attachment', 'class' => 'I', 'name' => 'attachment 2026/12/' . $file, 'case' => $case, 'verdict' => 'locked', 'why' => 'x' );
+		$page  = static fn( int $id, int $case, array $more = array() ): array => array( 'at' => 'post_parent', 'space' => 'post', 'id' => $id, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page eltern', 'case' => $case ) + $more;
+		$row   = static fn( array ...$held ): string => self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'verdict' => 'locked', 'held' => $held ) ) ) ) ) ), 4 );
+		$one   = 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.';
+		self::assertStringContainsString( $one, $row( $image( 7, 'haus.jpg' ), $image( 7, 'haus.jpg' ) ) );
+		self::assertStringContainsString( $one, $row( $page( 30, 0, array( 'listed' => true ) ), $image( 7, 'haus.jpg' ), $image( 8, 'neu.jpg', 7 ) ) );
+		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”, image “der see.jpg”. On the copy, replace them or take them out, then click Put this state live again.', $row( $image( 7, 'haus.jpg' ), $image( 9, 'der see.jpg' ) ) );
+		self::assertStringContainsString( 'Take over page eltern above first', $row( $page( 30, 0, array( 'listed' => true ) ) ) );
+		$gone = $row( $page( 30, 4 ) );
+		self::assertStringNotContainsString( 'above first', $gone );
+		self::assertStringContainsString( 'Please add or change this page directly on the live site.', $gone );
 	}
 
 	/**
