@@ -252,6 +252,29 @@ final class AB_MCP_Transfer_View {
 	/** How many changes a sentence names before it counts the rest (changes_text()). */
 	const NAMED = 5;
 
+	/** How many changes the list «Stayed on the copy» names under each reason before it counts the rest. */
+	const STAYED = 10;
+
+	/** How many things removed from a menu its sentence names before it counts the rest. */
+	const REMOVED = 3;
+
+	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays()) in the order they stand in. */
+	const REASONS = array( 'gone', 'removed', 'part', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+
+	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
+	const SETTING_PAGES = array(
+		'locale'                        => 'General',
+		'permalink_structure'           => 'Permalinks',
+		'category_base'                 => 'Permalinks',
+		'tag_base'                      => 'Permalinks',
+		'uploads_use_yearmonth_folders' => 'Media',
+		'default_email_category'        => 'Writing',
+		'ping_sites'                    => 'Writing',
+		'use_smilies'                   => 'Writing',
+		'use_balanceTags'               => 'Writing',
+		'blog_charset'                  => 'Reading',
+	);
+
 	/**
 	 * A change of the copy as the card names it: its kind in a word and its
 	 * name as a person knows it (its title on this site, else what the report
@@ -278,6 +301,10 @@ final class AB_MCP_Transfer_View {
 			$name = is_object( $item ) ? (string) $item->title : '';
 		} elseif ( 'widget_area' === $kind ) {
 			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ (string) $one['ref'] ]['name'] ?? '' );
+		} elseif ( 'core' === $kind && 'locale' === $one['ref'] ) {
+			$kind = 'option';
+			// phpcs:ignore WordPress.WP.I18n -- a text of WordPress itself, in its own text domain.
+			$name = translate( 'Site Language', 'default' );
 		} elseif ( 'option' === $kind ) {
 			$name = self::option_word( (string) $one['ref'] );
 		} elseif ( 'plugin' === $kind ) {
@@ -389,22 +416,54 @@ final class AB_MCP_Transfer_View {
 	 * @return string Plain text.
 	 */
 	public static function changes_text( $n, array $names ) {
-		$words = array();
-		foreach ( $names as $one ) {
-			$word = count( $words ) < min( self::NAMED, (int) $n ) ? self::change_word( $one ) : '';
-			if ( '' !== $word ) {
-				$words[ $word ] = true;
-			}
-		}
+		$words = self::words_of( $names, min( self::NAMED, (int) $n ) );
 		if ( array() === $words ) {
 			return self::left_text( $n );
 		}
-		$list = implode( ', ', array_map( 'strval', array_keys( $words ) ) );
-		$more = (int) $n - count( $words );
-		/* translators: %d: how many more changes there are than those named before it. */
-		$list .= $more > 0 ? ' ' . sprintf( _x( 'and %d more', 'changes on the copy', 'alphabridge-mcp' ), $more ) : '';
+		$list = self::words_list( $words, (int) $n );
 		/* translators: 1: changes that did not go live, 2: the first of them by kind and name, e.g. menu “Main menu”, widgets in “Footer”, tagline. */
 		return sprintf( _n( '%1$d change is still only on the copy: %2$s.', '%1$d changes are still only on the copy: %2$s.', (int) $n, 'alphabridge-mcp' ), (int) $n, $list ) . ' ' . AB_MCP_Put_Live::elsewhere();
+	}
+
+	/**
+	 * The first changes by kind and name, each word once; those without a
+	 * word are left out.
+	 *
+	 * @param array[] $names What they are (change_word()).
+	 * @param int     $most  How many at most.
+	 * @return string[]
+	 */
+	private static function words_of( array $names, $most ) {
+		$words = array();
+		foreach ( $names as $one ) {
+			$word = count( $words ) < $most ? self::change_word( $one ) : '';
+			if ( '' !== $word ) {
+				$words[ $word ] = $word;
+			}
+		}
+		return array_values( $words );
+	}
+
+	/**
+	 * Words in one line, with how many more there are.
+	 *
+	 * @param string[] $words words_of().
+	 * @param int      $n     How many changes there are.
+	 * @return string Plain text.
+	 */
+	private static function words_list( array $words, $n ) {
+		return implode( ', ', $words ) . ( $n > count( $words ) ? ' ' . self::more_text( $n - count( $words ) ) : '' );
+	}
+
+	/**
+	 * How many more changes there are than those named before it.
+	 *
+	 * @param int $n How many.
+	 * @return string Plain text.
+	 */
+	private static function more_text( $n ) {
+		/* translators: %d: how many more changes there are than those named before it. */
+		return sprintf( _x( 'and %d more', 'changes on the copy', 'alphabridge-mcp' ), (int) $n );
 	}
 
 	/**
@@ -1525,11 +1584,109 @@ final class AB_MCP_Transfer_View {
 			// Those taken over drop out of the next state, so it brings the next ones (Behebung L2).
 			$html .= '<p>' . esc_html( $takes ? __( 'Take over the pages above first; fetching the state again then brings the next ones.', 'alphabridge-mcp' ) : ( $taken ? __( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', 'alphabridge-mcp' ) : __( 'Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above.', 'alphabridge-mcp' ) ) ) . $next . '</p>';
 		}
-		$html .= $both;
+		$html .= self::stays_html( (array) ( $view['put']['stays'] ?? array() ), $in ) . $both;
 		foreach ( is_array( $pickup ) ? $pickup['notes'] : array() as $note ) {
 			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * «Stayed on the copy»: what a click leaves there, the same changes the
+	 * card and its question count (AB_MCP_Put_Live::remains()), under each
+	 * reason its sentence once and what it holds for by kind and name, at
+	 * most STAYED of them; the settings of a theme have their sentence only.
+	 * At the end what is in no number: the settings and the data of plugins.
+	 * '' where nothing stays.
+	 *
+	 * @param array[] $stays By key: named_by() of AB_MCP_Transfer with why and parts.
+	 * @param array   $in    The entrance, for what a row above says of its piece.
+	 * @return string HTML, escaped.
+	 */
+	public static function stays_html( array $stays, array $in ) {
+		if ( array() === $stays ) {
+			return '';
+		}
+		$groups = array_fill_keys( self::REASONS, array() );
+		foreach ( $stays as $key => $one ) {
+			$groups[ (string) ( $one['why'] ?? '' ) ][ self::stays_text( (string) $key, $one, $in ) ][] = $one;
+		}
+		$html = '<h4>' . esc_html__( 'Stayed on the copy', 'alphabridge-mcp' ) . '</h4><ul class="ab-staging-transfer__list-of-stays">';
+		foreach ( $groups as $why => $texts ) {
+			foreach ( $texts as $text => $all ) {
+				$words = 'theme' === $why ? array() : self::words_of( $all, self::STAYED );
+				$text  = '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+				if ( 'part' === $why ) {
+					// Its sentence says «it»: first what it is.
+					$html .= '<li class="ab-staging-transfer__piece"><p><strong>' . esc_html( implode( ', ', $words ) ) . '</strong></p>' . $text . '</li>';
+					continue;
+				}
+				$more  = count( $all ) - count( $words );
+				$items = array_map( 'esc_html', $words );
+				if ( $more > 0 && 'theme' !== $why ) {
+					/* translators: %d: how many. */
+					$items[] = esc_html( array() === $words ? sprintf( _n( '%d other item', '%d other items', $more, 'alphabridge-mcp' ), $more ) : self::more_text( $more ) );
+				}
+				$html .= '<li class="ab-staging-transfer__piece">' . $text . ( array() === $items ? '' : '<ul><li>' . implode( '</li><li>', $items ) . '</li></ul>' ) . '</li>';
+			}
+		}
+		return $html . '</ul><p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * Why a change stays on the copy and what the person can do, by its
+	 * reason (AB_MCP_Transfer::why_stays()).
+	 *
+	 * @param string $key Its key.
+	 * @param array  $one What it is, with why and parts.
+	 * @param array  $in  The entrance.
+	 * @return string Plain text.
+	 */
+	private static function stays_text( $key, array $one, array $in ) {
+		switch ( (string) ( $one['why'] ?? '' ) ) {
+			case 'gone':
+				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
+			case 'removed':
+				return __( 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
+			case 'part':
+				$parts = (array) ( $one['parts'] ?? array() );
+				$words = self::words_of( $parts, self::REMOVED );
+				return array() === $words
+					? __( 'Something was removed from it on the copy. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' )
+					/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
+					: sprintf( __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' ), self::words_list( $words, count( $parts ) ) );
+			case 'setting':
+				/* translators: %s: where in wp-admin, e.g. Settings → Permalinks. */
+				return sprintf( __( 'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s.', 'alphabridge-mcp' ), self::setting_page( (string) $one['ref'] ) );
+			case 'pro':
+				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
+			case 'unclear':
+				return __( 'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts.', 'alphabridge-mcp' );
+			case 'theme':
+				return __( 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.', 'alphabridge-mcp' );
+			case 'row':
+				foreach ( (array) ( $in['pieces'] ?? array() ) as $piece ) {
+					if ( $key === $piece['kind'] . '|' . $piece['ref'] && null === $piece['form'] ) {
+						return self::refused_text( $piece );
+					}
+				}
+		}
+		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * Where in wp-admin a setting each website has for itself stands, as
+	 * WordPress names it there.
+	 *
+	 * @param string $ref The option, or locale.
+	 * @return string Plain text.
+	 */
+	private static function setting_page( $ref ) {
+		/* translators: a page of wp-admin. 1: the menu, e.g. Settings, 2: the page in it, e.g. Permalinks. */
+		$way = _x( '%1$s → %2$s', 'a page of wp-admin', 'alphabridge-mcp' );
+		$page = self::SETTING_PAGES[ $ref ] ?? 'General';
+		// phpcs:ignore WordPress.WP.I18n -- texts of WordPress itself, in its own text domain.
+		return sprintf( $way, translate( 'Settings', 'default' ), 'General' === $page ? translate_with_gettext_context( $page, 'settings screen', 'default' ) : translate( $page, 'default' ) );
 	}
 
 	/**

@@ -2327,6 +2327,11 @@
 	line-height: 1.55;
 }
 
+.ab-mcp .ab-staging-transfer__list-of-stays ul {
+	margin: 0 0 12px 18px;
+	list-style: disc;
+}
+
 /* The one box before «Make a staging copy»: the same yellow field as the
  * box under the switch for write access. */
 .ab-mcp .ab-place__agree {

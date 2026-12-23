@@ -274,6 +274,75 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 	}
 
+	/**
+	 * «Stayed on the copy», right before «On both sites». Prüft: each reason
+	 * has its sentence once and under it what it holds for by the words of
+	 * the card, ten at most and the rest counted; a menu something was
+	 * removed from says first which one, with three names at most; a setting
+	 * its place in wp-admin; what the click tried says what its row above
+	 * says; one without a word is counted; the settings of a theme have the
+	 * one sentence; at the end the one note about plugins. Names escaped, no
+	 * button. Nothing stayed: no heading and no note.
+	 * Sonst: red at 4084c871, the card sends the person here to read why, and
+	 * nothing here says it.
+	 */
+	public function testWhatStayedOnTheCopyIsListedByItsReason(): void {
+		$one   = static fn( string $why, string $kind, string $ref, string $subtype = '', string $name = '' ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => '0', 'ref' => $ref, 'name' => $name, 'why' => $why );
+		$held  = self::piece( 9, array( 'verdict' => 'waits', 'held' => array( array( 'at' => 'post_parent', 'kind' => 'post', 'name' => 'page parent-page', 'case' => 5 ) ) ) );
+		$stays = array(
+			'post|109'                   => $one( 'row', 'post', '109', 'page', 'about' ),
+			'theme_mod|astra/a'          => $one( 'theme', 'theme_mod', 'astra/a' ),
+			'mu_plugin|x'                => $one( '', 'mu_plugin', 'x' ),
+			'option|blogdescription'     => $one( 'pro', 'option', 'blogdescription' ),
+			'mu_plugin|y'                => $one( 'pro', 'mu_plugin', 'y' ),
+			'option|permalink_structure' => $one( 'setting', 'option', 'permalink_structure' ),
+			'option|tag_base'            => $one( 'setting', 'option', 'tag_base' ),
+			'core|locale'                => $one( 'setting', 'core', 'locale' ),
+			'menu|3'                     => $one( 'part', 'menu', '3', 'nav_menu', 'haupt' ) + array( 'parts' => array( $one( '', 'post', '1', 'page', 'a<b>c' ), $one( '', 'post', '2', 'page', 'b' ), $one( '', 'post', '3', 'page', 'c' ), $one( '', 'post', '4', 'page', 'd' ), $one( '', 'post', '5', 'page', 'e' ) ) ),
+			'widget_area|sidebar-1'      => $one( 'part', 'widget_area', 'sidebar-1' ),
+			'#7'                         => $one( 'removed', 'post', '', 'page', 'weg' ),
+			'post|8'                     => $one( 'gone', 'post', '8', 'page', 'dort-weg' ),
+		);
+		for ( $i = 1; $i < 13; $i++ ) {
+			$stays[ 'post|3' . $i ] = $one( 'unclear', 'post', '3' . $i, 'page', 'seite-' . $i );
+		}
+		$both = array( 'same' => 0, 'live' => 0, 'count' => 1, 'rows' => array( array( 'n' => 11, 'kind' => 'post', 'subtype' => 'page', 'identity' => array( 'post_name' => 'contact' ), 'why' => 'choose' ) ) );
+		$page = static fn( array $stays ): string => AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ), array( 'put' => array( 'stays' => $stays, 'marks' => false ) ) ) );
+		$html = $page( $stays );
+		$x    = self::xpath( $html );
+		$list = $x->query( '//h4[.="Stayed on the copy"]/following-sibling::ul[1]' )->item( 0 );
+		self::assertNotNull( $list, self::text( $html ) );
+		$said = array();
+		foreach ( $x->query( './li', $list ) as $li ) {
+			$said[] = trim( (string) preg_replace( '/\s+/u', ' ', implode( ' | ', array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( './p | ./ul/li', $li ) ) ) ) ) );
+		}
+		self::assertSame(
+			array(
+				'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew. | page “dort-weg”',
+				'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself. | page “weg”',
+				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.',
+				'widgets in “sidebar-1” | Something was removed from it on the copy. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.',
+				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
+				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
+				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
+				'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts. | ' . implode( ' | ', array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( 1, 10 ) ) ) . ' | and 2 more',
+				'Take over page parent-page above first, then use Fetch the state from staging above. | page “about”',
+				'Please make this change directly on the live site. | 1 other item',
+				'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.',
+			),
+			$said
+		);
+		self::assertStringNotContainsString( '<b>', $html );
+		self::assertCount( 0, $x->query( './/button', $list ) );
+		$note = $x->query( './following-sibling::*[1]', $list )->item( 0 );
+		self::assertStringStartsWith( 'The click does not take over settings of plugins', (string) $note?->textContent );
+		self::assertStringStartsWith( 'On both sites:', (string) $x->query( './following-sibling::*[1]', $note )->item( 0 )?->textContent, 'Right before it.' );
+
+		$html = $page( array() );
+		self::assertStringNotContainsString( 'Stayed on the copy', $html );
+		self::assertStringNotContainsString( 'settings of plugins', $html );
+	}
+
 	/* ---------------------------------------------------------------- B-8 */
 
 	/**

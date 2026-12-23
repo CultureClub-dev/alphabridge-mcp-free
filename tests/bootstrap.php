@@ -1475,6 +1475,15 @@ function _x( $text, $context, $domain = '' ) {
 	return apply_filters( "gettext_with_context_{$domain}", $translation, $text, $context, $domain );
 }
 
+// The texts of WordPress itself, untranslated.
+function translate( $text, $domain = 'default' ) {
+	return $text;
+}
+
+function translate_with_gettext_context( $text, $context, $domain = 'default' ) {
+	return $text;
+}
+
 function get_user_locale( $user = 0 ) {
 	return get_locale();
 }
