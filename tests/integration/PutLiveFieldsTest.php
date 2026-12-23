@@ -411,6 +411,65 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::put( 'card' ) );
 	}
 
+	/**
+	 * Prüft, a pair as an earlier version left it after its click, without the
+	 * names of the fields only this site has: what a plugin of the live site
+	 * wrote as the post was made may be such a field, so it stays; the next
+	 * click names it, and what the person takes away on the copy after that
+	 * goes on the live site too.
+	 * Sonst: red at cc82d572, the field of the plugin is deleted.
+	 */
+	public function testAPairOfAnEarlierVersionDoesNotProveAFieldTakenAway(): void {
+		$b = self::posts( array( 'neu1' => array( 'farbe' => 'rot' ) ) );
+		$this->hook(
+			'save_post_post',
+			static function ( $id, $post, $update ): void {
+				if ( ! $update ) {
+					update_post_meta( $id, 'eigen', 'live' );
+				}
+			}
+		);
+		self::assertSame( self::LIVE, self::click()[0] );
+		$GLOBALS['wpdb']->query( 'UPDATE `' . \AB_MCP_Sync_Schema::table( 'pairs' ) . '` SET base_extra = NULL' );
+		self::change_b( $b['neu1'], 'Zwei.' );
+		self::put( 'fetch' );
+		self::assertSame( self::LIVE, self::click()[0] );
+		self::assertSame( array( 'Zwei.', 'live', 'rot' ), self::text_and( 'neu1', 'eigen', 'farbe' ) );
+		self::change_b( $b['neu1'], 'Drei.', 'farbe' );
+		self::put( 'fetch' );
+		self::assertSame( self::LIVE, self::click()[0] );
+		self::assertSame( array( 'Drei.', 'live', '' ), self::text_and( 'neu1', 'eigen', 'farbe' ) );
+	}
+
+	/**
+	 * Prüft, two fields both sites had: the copy counts the name of one as
+	 * one of a credential since (ab_mcp_redact_keys there) and leaves it out
+	 * of what it gives, the other the person took away there. Only the second
+	 * goes on the live site; a new comparison finds nothing left.
+	 * Sonst: red at cc82d572, the first is deleted as well.
+	 */
+	public function testAFieldTheCopyOnlyLeavesOutAsACredentialStays(): void {
+		$b    = self::posts( array(), array( 'alt' => array( 'tarif' => 'eins', 'weg' => 'zwei' ) ) );
+		$dir  = \AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/mu-plugins';
+		$file = $dir . '/ab-it-felder.php';
+		$made = ! is_dir( $dir ) && mkdir( $dir );
+		try {
+			self::assertNotFalse( file_put_contents( $file, "<?php\nadd_filter( 'ab_mcp_redact_keys', static fn( \$keys ) => array_merge( \$keys, array( 'tarif' ) ) );\n" ) );
+			self::change_b( $b['alt'], 'Neu.', 'weg' );
+			self::put( 'fetch' );
+			list( $said, $click ) = self::click();
+			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+			self::assertSame( array( 'Neu.', 'eins', '' ), self::text_and( 'alt', 'tarif', 'weg' ) );
+			self::put( 'fetch' );
+			self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		} finally {
+			unlink( $file );
+			if ( $made ) {
+				rmdir( $dir );
+			}
+		}
+	}
+
 	/** A run of an AI assistant for these entries, with the staging version chosen for $wins, to its close. */
 	private static function run_of_the_ai( array $names, string ...$wins ): int {
 		$plan = self::planned( $names );

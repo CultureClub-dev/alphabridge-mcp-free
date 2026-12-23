@@ -1154,7 +1154,10 @@ Ablehnung entsteht, nennt sie den Weg.
   «Undo» geht.
 - «Undo» eines Klicks mit Theme-Wechsel: Die Verteilung der Widgets ist eine
   Zeile und geht als Ganzes zurück. Ein Widget, das jemand nach dem Klick
-  hinzufügte, hindert das nicht; es bleibt in seinem Bereich, dort zuletzt.
+  hinzufügte, hindert das nicht; es bleibt in seinem Bereich, dort zuletzt,
+  wenn das alte Theme den Bereich auch hat. Sonst legt WordPress es zu den
+  inaktiven, und die Karte nennt es nicht. Ein Widget, das der Klick anlegte
+  und jemand danach verschob, steht nach dem «Undo» in seinem Bereich zuletzt.
   Nahm jemand eines weg, verschob es oder holte eines aus den inaktiven, bleibt
   die Verteilung, wie WordPress sie beim Rückwechsel ordnet: Was der Wechsel
   stilllegte und niemand anfasste, holt WordPress zurück; was er in einen

@@ -654,7 +654,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'left_out'         => $left,
 			'numbers'          => $numbers,
 		) + self::live_of_plan( $create, $item, $ctx );
-		return AB_MCP_Sync_Post_Writer::keeping( $prepared, $item, $ctx, self::TYPE, array_merge( self::OWN_META, array( '_thumbnail_id' ) ) );
+		return AB_MCP_Sync_Post_Writer::keeping( $prepared, $line, $item, $ctx, self::TYPE, array_merge( self::OWN_META, array( '_thumbnail_id' ) ) );
 	}
 
 	/**

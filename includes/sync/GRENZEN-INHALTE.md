@@ -103,7 +103,10 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   schreibt, streicht ihn, und danach verschwindet es mit Nachweis wie jedes
   andere. Er gilt auch nicht mehr, wenn es das Feld auf Live nicht mehr
   gibt, und nicht für eine neu erstellte Kopie, die eigene Paare bekommt.
-  «Undo» gibt dem Paar die Namen von vorher zurück.
+  «Undo» gibt dem Paar die Namen von vorher zurück. Jede Übernahme schreibt
+  die Liste, auch leer. Fehlt sie an einem Paar aus einer Übernahme
+  (`push`), stammt es aus einer früheren Fassung, die sich nichts merkte:
+  kein Nachweis, das Feld bleibt.
   **Grenze:** Hat die Person das Feld auf der Kopie selbst entfernt und hat
   sich Live inzwischen geändert, bleibt es auf Live stehen, ohne eigenen
   Satz; es bleibt dann auch bei jedem späteren Mal.
@@ -112,6 +115,14 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   Beitrag geschrieben hat, auch wenn beide Seiten bei der Bestätigung gleich
   waren. Ein vorher auf der Kopie entferntes Feld bleibt darum auf Live,
   auch später. Beim Klick entstehen gleiche Paare beim Abholen (`clone`).
+- Zählt nur die Kopie den Namen eines Felds zu den Zugangsangaben
+  (`ab_mcp_redact_keys` dort), fehlt es in dem, was sie abgibt, ohne dass
+  es jemand entfernt hat: Es bleibt auf Live (`b9` der Zeile).
+- «Nur auf Live bleibt stehen» gilt für Felder von Plugins. Was WordPress
+  selbst zum Beitrag oder Bild zählt und der Schreiber über einen eigenen
+  Weg schreibt (`CORE_META`, `OWN_META`), geht wie der Text: Beitragsbild,
+  Seitenvorlage und Alternativtext. Dort gewinnt die Kopie, auch wenn sie
+  leer ist.
 - Ein Schlüssel eines Page-Builders (`AB_MCP_Builders::markup_meta_refusal()`)
   braucht zusätzlich `unfiltered_html`, wie der Free-Meta-Schreiber, vorwärts
   (`precheck()`) und auf dem Rückweg (`restore_right()`, vor dem rohen
@@ -130,6 +141,8 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   gepackt, nie verglichen, nie geschrieben, auf keiner Seite. Auf dem
   Rückweg zählen die Zugangsangaben von jetzt (`restore_right()`): Heisst
   ein Schlüssel erst seit dem Lauf so, bleibt der Teil `left`.
+  **Grenze:** Ein Schlüssel aus `CORE_META` oder `OWN_META` geht trotzdem
+  zurück.
 - Neue Beiträge und Seiten: Ihr Entwurf wird vor dem ersten Feld nach jedem
   Schlüssel gefragt (`precheck()`), darum sperren vor dem Anlegen nur
   Felder von ACF, wo ACF sie jedem anderen Werkzeug verweigert

@@ -5039,13 +5039,14 @@ final class AB_MCP_Sync_Engine {
 	 * The names of the fields only this site has that a step left as they are
 	 * (with_site()), for base_extra of the pair: at the next step nothing else
 	 * tells them from fields taken away on the staging site
-	 * (AB_MCP_Sync_Post_Writer::keeping()).
+	 * (AB_MCP_Sync_Post_Writer::keeping()). An empty list too: it says that
+	 * the step looked, where the pair of an earlier version has none.
 	 *
 	 * @param array $prepared target_of().
-	 * @return array live_only, or nothing.
+	 * @return array live_only, or nothing for a kind that does not ask (no site).
 	 */
 	private static function stays_of( array $prepared ) {
-		return empty( $prepared['site'] ) ? array() : array( 'live_only' => array_values( $prepared['site'] ) );
+		return ! isset( $prepared['site'] ) ? array() : array( 'live_only' => array_values( $prepared['site'] ) );
 	}
 
 	/**

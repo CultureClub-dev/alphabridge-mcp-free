@@ -751,7 +751,7 @@ class AB_MCP_Sync_Post_Writer {
 			'left_out'         => $left,
 			'numbers'          => $numbers,
 		);
-		return in_array( $type, self::TYPES, true ) ? self::keeping( $prepared, $item, $ctx ) : $prepared;
+		return in_array( $type, self::TYPES, true ) ? self::keeping( $prepared, $line, $item, $ctx ) : $prepared;
 	}
 
 	/**
@@ -771,16 +771,22 @@ class AB_MCP_Sync_Post_Writer {
 	 * (base_extra live_only): one that stayed here before, as this site wrote
 	 * it with the new post (with_site()) or for want of that proof. The base
 	 * holds it since, so nothing else would tell it from one taken away. The
-	 * name holds until the staging site has the field itself.
+	 * name holds until the staging site has the field itself. A takeover
+	 * whose pair has no such list, not even an empty one, was one of an
+	 * earlier version, which did not name them: no proof. And one the
+	 * staging site has but leaves out by its name, as a credential (b9 of
+	 * its line), was not taken away there.
 	 *
 	 * @param array    $prepared target_of().
+	 * @param array    $line     The line of the staging site (b9).
 	 * @param array    $item     The item of the plan (op, pair_id, live_ref, live_hash).
 	 * @param array    $ctx      The context of the run (source).
 	 * @param string   $of       The kind whose form is read (post, attachment).
 	 * @param string[] $own      The keys the kind writes in a way of its own, never kept.
-	 * @return array|WP_Error With site (the keys that stay) where there are any, and proven.
+	 * @return array|WP_Error With site (the keys that stay, or none: the pair gets the list either way), and proven where there were any to ask about.
 	 */
-	public static function keeping( array $prepared, array $item, array $ctx, $of = 'post', array $own = self::CORE_META ) {
+	public static function keeping( array $prepared, array $line, array $item, array $ctx, $of = 'post', array $own = self::CORE_META ) {
+		$prepared['site'] = array();
 		if ( 'update' !== $item['op'] || ! isset( $item['pair_id'] ) ) {
 			return $prepared;
 		}
@@ -803,10 +809,10 @@ class AB_MCP_Sync_Post_Writer {
 		if ( is_wp_error( $pair ) ) {
 			return $pair;
 		}
-		$proven = is_array( $pair ) && 'active' === $pair['state'] && in_array( $pair['base_origin'], array( 'push', 'clone' ), true )
+		$named  = $pair['base_extra']['live_only'] ?? null;
+		$proven = is_array( $pair ) && 'active' === $pair['state'] && ( 'clone' === $pair['base_origin'] || ( 'push' === $pair['base_origin'] && is_array( $named ) ) )
 			&& hash_equals( (string) $pair['base_live'], (string) ( $item['live_hash'] ?? '' ) );
-		$named  = $pair['base_extra']['live_only'] ?? array();
-		$keep   = $proven && is_array( $named ) ? array_values( array_intersect( $only, $named ) ) : $only;
+		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
 
 		$prepared['proven'] = $proven;
 		return array() === $keep ? $prepared : self::with_site( $prepared, $keep, $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $of );
