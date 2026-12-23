@@ -12821,6 +12821,10 @@ msgstr "Speicherpunkte"
 msgid "%1$d of %2$d used."
 msgstr "%1$d von %2$d belegt."
 
+#, php-format
+msgid "%d restore points."
+msgstr "%d Speicherpunkte."
+
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Geh zu einem Speicherpunkt zurück, um zurückzunehmen, was seither auf dieser Kopie geändert wurde."
 
@@ -12863,6 +12867,10 @@ msgstr "Diesen Stand sichern"
 #, php-format
 msgid "All %d restore points are used. Remove one with ✕ to save a new one."
 msgstr "Alle %d Speicherpunkte sind belegt. Entferne einen mit ✕, um einen neuen zu sichern."
+
+#, php-format
+msgid "Without Pro there is room for %1$d restore points. To save a new one, remove restore points with ✕ until only %2$d are left."
+msgstr "Ohne Pro haben %1$d Speicherpunkte Platz. Um einen neuen zu sichern, entferne Speicherpunkte mit ✕, bis nur noch %2$d übrig sind."
 
 #, php-format
 msgid "%1$d restore point expired after %2$d days."
