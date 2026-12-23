@@ -816,6 +816,35 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * What a function of WordPress gives, and whether the database refused
+	 * one of the queries it made for it: WordPress then answers as if nothing
+	 * were there. Each query clears the error of the one before, so it is read
+	 * before the next one and at the end.
+	 *
+	 * @param callable $read   What reads.
+	 * @param bool     $failed Set: whether one of its queries was refused.
+	 * @return mixed
+	 */
+	public static function heard( callable $read, &$failed ) {
+		global $wpdb;
+		$failed = false;
+		$asked  = false;
+		$look   = static function ( $sql ) use ( &$failed, &$asked ) {
+			$failed = $failed || ( $asked && '' !== (string) $GLOBALS['wpdb']->last_error );
+			$asked  = true;
+			return $sql;
+		};
+		add_filter( 'query', $look, PHP_INT_MAX );
+		try {
+			$out = $read();
+		} finally {
+			remove_filter( 'query', $look, PHP_INT_MAX );
+		}
+		$failed = $failed || ( $asked && '' !== (string) $wpdb->last_error );
+		return $out;
+	}
+
+	/**
 	 * Does $wpdb have these tables to ask?
 	 *
 	 * @param string[] $tables Properties of $wpdb.

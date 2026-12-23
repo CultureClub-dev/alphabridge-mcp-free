@@ -28,6 +28,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-transfer-held.php';
+
 /**
  * Class AB_MCP_Transfer_All
  */
@@ -37,7 +39,9 @@ final class AB_MCP_Transfer_All {
 	 * The reasons a row of the first page waits, each with its number, its
 	 * sentence and its way (N5 (3) and M4 of the order): single, a row on
 	 * both sites with its own button that is no conflict of an active pair
-	 * (an unclear pair, «13b»); chosen_later, a row changed on both sites
+	 * (an unclear pair, «13b»), or one that names an image in its contents
+	 * that does not go before it (needs of AB_MCP_Transfer::unpaired());
+	 * chosen_later, a row changed on both sites
 	 * past the first AB_MCP_Transfer::CHOSEN, whose contents fetching does
 	 * not bring yet; unpaired_later, rows on both sites past the first
 	 * AB_MCP_Transfer::PIECES; later, pieces past the first page; next, a
@@ -54,7 +58,8 @@ final class AB_MCP_Transfer_All {
 	 * step) and held (the sentence of a refusal that ended it, '' for
 	 * none); each piece of goes with its run (0 before it began), is ('',
 	 * done, closed, arrived, waits) and for one that waits the code and the
-	 * sentence of its refusal; once «Take all back» was clicked, back: its
+	 * sentence of its refusal (a run it has then wrote nothing), and needs,
+	 * the entries of the images that must be here before it begins; once «Take all back» was clicked, back: its
 	 * print, begun, moved, held and its runs, each with run, state (of the
 	 * plan of its way back), way (its run of the way back) and is ('', back,
 	 * findings); asked, when its Take all back without numbers was clicked
@@ -103,12 +108,6 @@ final class AB_MCP_Transfer_All {
 	 * AB_MCP_Transfer_View::undo_end()).
 	 */
 	const LOCKED = array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_pickup_lock' );
-
-	/**
-	 * Refusals of a takeover that do not concern its piece: they end the
-	 * chain without counting the piece (M1).
-	 */
-	const NOT_THE_PIECE = array( 'ab_mcp_sync_run_open', 'ab_mcp_sync_run_busy', 'ab_mcp_sync_order_lock', 'ab_mcp_sync_pickup_lock' );
 
 	/**
 	 * Whether a row goes with «Take over all» (Variante 0, the one place
@@ -173,12 +172,13 @@ final class AB_MCP_Transfer_All {
 		$pieces = array_values( (array) ( $entrance['pieces'] ?? array() ) );
 		$both   = $entrance['unpaired'];
 		$rows   = array_values( (array) ( $both['rows'] ?? array() ) );
+		$needs  = (array) ( $both['put']['needs'] ?? array() );
 		$waits  = array_fill_keys( self::WAITS, 0 );
 		$counts = array_fill_keys( array( 'goes', 'public', 'replaces', 'files', 'sizes', 'both' ), 0 );
 		$takes  = array();
 		foreach ( $pieces as $piece ) {
 			if ( self::goes_along( $piece ) ) {
-				$takes[] = $piece;
+				$takes[] = $piece + array( 'needs' => (array) ( $needs[ $piece['kind'] . '|' . $piece['ref'] ] ?? array() ) );
 			} elseif ( null === ( $piece['result'] ?? null ) ) {
 				++$waits['locked'];
 			}
@@ -196,6 +196,7 @@ final class AB_MCP_Transfer_All {
 					'choice' => 'staging',
 					'effect' => self::effect_print( $decide['effect'] ?? null ),
 					'images' => (array) ( $decide['effect']['images'] ?? array() ),
+					'needs'  => (array) ( $needs[ (string) ( $both['put']['rows'][ (int) $row['n'] ]['key'] ?? '' ) ] ?? array() ),
 				);
 			} elseif ( 'form' === $way ) {
 				++$waits['single'];
@@ -212,7 +213,17 @@ final class AB_MCP_Transfer_All {
 		$page = self::keys( array_merge( $pieces, $rows ) );
 		$past = 0;
 		$went = array();
+		// What a takeover of this report brought here already.
+		$here = array_column( array_filter( array_merge( $pieces, $rows ), static fn( array $one ): bool => 'done' === ( $one['result']['state'] ?? $one['decide']['result']['state'] ?? null ) ), 'n' );
 		foreach ( self::in_order( $takes ) as $piece ) {
+			// An image its contents name, on both sites and changed on staging,
+			// comes before it or it does not go: without it the page would
+			// stand here with an address no file has.
+			$need = array_diff( $piece['needs'], $here );
+			if ( array() !== array_diff( $need, array_column( $goes, 'n' ) ) ) {
+				++$waits['single'];
+				continue;
+			}
 			$with = self::keys( (array) ( $piece['with'] ?? array() ) );
 			if ( array() !== array_intersect_key( $with, $seen ) ) {
 				++$waits['next'];
@@ -230,7 +241,7 @@ final class AB_MCP_Transfer_All {
 			) + ( isset( $piece['choice'] ) ? array(
 				'choice' => (string) $piece['choice'],
 				'effect' => (string) $piece['effect'],
-			) : array() ) + ( array() !== $along ? array( 'along' => count( $along ) ) : array() );
+			) : array() ) + ( array() !== $along ? array( 'along' => count( $along ) ) : array() ) + ( array() !== $need ? array( 'needs' => array_values( $need ) ) : array() );
 			++$counts['goes'];
 			if ( isset( $piece['choice'] ) ) {
 				// Its image file or only sizes of it, read from what it writes (effect.images).
@@ -555,8 +566,9 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * Where a chain of a click of «Put this state live» stands: status()
-	 * without what Take all back takes, with its runs (ran()) and those of
-	 * them it took back whole (whole()).
+	 * without what Take all back takes, with its runs (ran()), those of a
+	 * piece that waits aside (wrote), and those of them it took back whole
+	 * (whole()).
 	 *
 	 * @param array $chain The chain, settled.
 	 * @param int   $me    The person.
@@ -566,7 +578,8 @@ final class AB_MCP_Transfer_All {
 		$out = self::status( $chain, $me, false );
 		unset( $out['back'] );
 		return $out + array(
-			'runs'  => self::ran( $chain ),
+			'runs'  => self::ran( $chain, true ),
+			'wrote' => self::ran( $chain ),
 			'whole' => array_keys( self::whole( $chain ) ),
 		);
 	}
@@ -613,6 +626,14 @@ final class AB_MCP_Transfer_All {
 				continue;
 			}
 			$run_id = (int) $piece['run'];
+			if ( $run_id < 1 && array() !== array_diff( (array) ( $piece['needs'] ?? array() ), self::here( $chain ) ) ) {
+				// An image its contents name stays behind: so does the piece, without a run.
+				$chain['goes'][ $k ]['is']   = 'waits';
+				$chain['goes'][ $k ]['code'] = 'ab_mcp_transfer_all_image';
+				$chain['goes'][ $k ]['said'] = AB_MCP_Transfer_Held::text();
+				$chain['moved']              = time();
+				return array( $chain, $chain['goes'][ $k ]['said'] );
+			}
 			if ( $run_id < 1 && ! empty( $piece['begins'] ) ) {
 				// Its run did not read (assigned()): nothing begins twice.
 				$chain['held'] = __( 'Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again.', 'alphabridge-mcp' );
@@ -629,15 +650,23 @@ final class AB_MCP_Transfer_All {
 					$chain['held'] = $refused->get_error_message();
 					return array( $chain, $refused );
 				}
-				$begun          = isset( $piece['choice'] )
-					? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true, (string) $chain['print'] )
-					: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'] );
+				$begun          = AB_MCP_Sync_Rows::heard(
+					static fn() => isset( $piece['choice'] )
+						? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true, (string) $chain['print'] )
+						: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'] ),
+					$unread
+				);
 				$chain['moved'] = time();
+				if ( $unread && is_wp_error( $begun ) && AB_MCP_Transfer_Held::refused( $begun ) ) {
+					// The database refused a query of it: the piece is not said as changed or gone.
+					$begun = AB_MCP_Transfer::refusal_for_person( new WP_Error( 'ab_mcp_sync_rows_unread', '' ) );
+				}
 				if ( is_wp_error( $begun ) || empty( $begun['created_now'] ) ) {
 					// No run of its own: the piece holds no begins.
 					unset( $chain['goes'][ $k ]['begins'] );
 				}
-				if ( is_wp_error( $begun ) && in_array( (string) $begun->get_error_code(), self::NOT_THE_PIECE, true ) ) {
+				if ( is_wp_error( $begun ) && ! AB_MCP_Transfer_Held::refused( $begun ) ) {
+					// Nothing of the piece alone: the chain ends without counting it (M1).
 					$chain['held'] = $begun->get_error_message();
 					return array( $chain, $begun );
 				}
@@ -682,6 +711,17 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
+	 * The entries of the chain that are on this site as staging has them:
+	 * taken over, or arrived with another.
+	 *
+	 * @param array $chain The chain, settled.
+	 * @return int[]
+	 */
+	private static function here( array $chain ) {
+		return array_map( 'intval', array_column( array_filter( $chain['goes'], static fn( array $piece ): bool => in_array( $piece['is'], array( 'done', 'arrived' ), true ) ), 'n' ) );
+	}
+
+	/**
 	 * The state of the form a row on both sites of the chain begins with
 	 * (one()): the one the page showed; but the form of a choice binds the
 	 * newest run of the site as well (AB_MCP_Sync_Push::plan_for_person(),
@@ -701,10 +741,10 @@ final class AB_MCP_Transfer_All {
 	private static function chosen_state( array $chain, array $piece ) {
 		AB_MCP_Transfer::load();
 		$shown = (string) $piece['state'];
-		$ours  = array_flip( self::ran( $chain ) );
+		$ours  = array_flip( self::ran( $chain, true ) );
 		if ( '' !== (string) ( $chain['put'] ?? '' ) ) {
 			foreach ( self::chains() as $one ) {
-				$ours += (string) ( $one['put'] ?? '' ) === (string) $chain['put'] ? array_flip( self::ran( $one ) ) : array();
+				$ours += (string) ( $one['put'] ?? '' ) === (string) $chain['put'] ? array_flip( self::ran( $one, true ) ) : array();
 			}
 		}
 		$runs = AB_MCP_Sync_Run::page( 0, max( count( $chain['goes'] ), count( $ours ) ) + 1 );
@@ -889,8 +929,10 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The pieces whose run closed since the entry was kept, read at their
 	 * run, never at the entry (the handlers of a row do not know the chain):
-	 * done where it closed done, closed otherwise. With $arrive, the pieces
-	 * its steps wrote along arrive (N5 (2)).
+	 * done where it closed done; waits where its check found only rules of the
+	 * piece itself, nothing written (AB_MCP_Transfer_Held::of()), so that the
+	 * chain goes on; closed otherwise. With $arrive, the pieces its steps
+	 * wrote along arrive (N5 (2)).
 	 *
 	 * @param array $chain  The chain.
 	 * @param bool  $arrive Whether the pieces a closed run wrote along arrive.
@@ -906,6 +948,12 @@ final class AB_MCP_Transfer_All {
 				continue;
 			}
 			$chain['goes'][ $k ]['is'] = 'closed_done' === $run['state'] ? 'done' : 'closed';
+			if ( 'closed' === $chain['goes'][ $k ]['is'] && null !== AB_MCP_Transfer_Held::of( $run ) ) {
+				$chain['goes'][ $k ]['is']   = 'waits';
+				$chain['goes'][ $k ]['code'] = 'ab_mcp_sync_locked';
+				$chain['goes'][ $k ]['said'] = AB_MCP_Transfer_Held::said( $run );
+				$chain['goes'][ $k ]['why']  = AB_MCP_Transfer_Held::why( $run );
+			}
 			$chain                     = $arrive ? self::arrivals( $chain, $run ) : $chain;
 		}
 		return $chain;
@@ -1022,6 +1070,11 @@ final class AB_MCP_Transfer_All {
 			$out['left']  += '' === $is ? 1 : 0;
 			$out['closed'] = 'closed' === $is ? (int) $piece['run'] : $out['closed'];
 			$out['run']    = '' === $is && (int) $piece['run'] > 0 ? (int) $piece['run'] : $out['run'];
+			$now           = AB_MCP_Transfer_Held::now( $piece['why'] ?? null );
+			if ( $now !== ( $piece['why'] ?? null ) ) {
+				// Its address is free by now (what holds it is none any more), or that does not read.
+				$piece['said'] = null === $now ? __( 'This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' ) : AB_MCP_Transfer_Held::text();
+			}
 			if ( 'waits' === $is && '' !== (string) $piece['said'] && ! in_array( (string) $piece['said'], $out['said'], true ) ) {
 				$out['said'][] = (string) $piece['said'];
 			}
@@ -1468,10 +1521,11 @@ final class AB_MCP_Transfer_All {
 			}
 			$one = self::assigned_kept( $chains, $i );
 			$one = is_wp_error( $one ) ? $chains[ $i ] : $one;
+			$one = self::settle( $one );
 			foreach ( self::ran( $one ) as $id ) {
 				$ids[ $id ] = $id;
 			}
-			if ( self::open( self::settle( $one ) ) ) {
+			if ( self::open( $one ) ) {
 				// No piece of the click goes on after the Undo began (H1).
 				$chains[ $i ]['moved'] = time() - self::FRESH;
 				$ended                 = true;
@@ -2111,14 +2165,19 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The runs a chain kept in its entry, the youngest first, never another;
 	 * for a piece with begins and without a run (a request that ended before
-	 * its run stood in it, A1) the run assigned() would enter. Reads only.
+	 * its run stood in it, A1) the run assigned() would enter. The run of a
+	 * piece that waits wrote nothing: only with $all. Reads only.
 	 *
 	 * @param array $chain The chain.
+	 * @param bool  $all   Whether also those of the pieces that wait.
 	 * @return int[]
 	 */
-	private static function ran( array $chain ) {
+	private static function ran( array $chain, $all = false ) {
 		$ids = array();
 		foreach ( $chain['goes'] as $piece ) {
+			if ( ! $all && 'waits' === (string) ( $piece['is'] ?? '' ) ) {
+				continue;
+			}
 			$id = (int) ( $piece['run'] ?? 0 );
 			if ( $id < 1 && ! empty( $piece['begins'] ) ) {
 				$found = self::run_of( $chain, $piece );
@@ -2391,27 +2450,33 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The pieces in the order the chain takes them: a piece that another
 	 * one brings along (in its with) after the last such one, so that it
-	 * arrives with it instead of being refused there; otherwise the order
-	 * of the report.
+	 * arrives with it instead of being refused there; an image another one
+	 * names in its contents (its needs) before all; otherwise the order of the
+	 * report.
 	 *
 	 * @param array[] $pieces The pieces goes_along() takes.
 	 * @return array[]
 	 */
 	private static function in_order( array $pieces ) {
 		$carried = array();
+		$needed  = array();
 		foreach ( $pieces as $piece ) {
 			$carried += self::keys( (array) ( $piece['with'] ?? array() ) );
+			$needed  += array_flip( (array) ( $piece['needs'] ?? array() ) );
 		}
-		$first = array();
-		$after = array();
+		$images = array();
+		$first  = array();
+		$after  = array();
 		foreach ( $pieces as $piece ) {
-			if ( array() !== array_intersect_key( self::keys( array( $piece ) ), $carried ) ) {
+			if ( isset( $needed[ (int) $piece['n'] ] ) ) {
+				$images[] = $piece;
+			} elseif ( array() !== array_intersect_key( self::keys( array( $piece ) ), $carried ) ) {
 				$after[] = $piece;
 			} else {
 				$first[] = $piece;
 			}
 		}
-		return array_merge( $first, $after );
+		return array_merge( $images, $first, $after );
 	}
 
 	/**

@@ -1040,6 +1040,9 @@ final class SyncMediaTest extends TestCase {
 		$closed = self::finish( (int) $run['run_id'] );
 		self::assertSame( 'closed_aborted', $closed['state'] );
 		$found = self::findings( self::run_status( (int) $run['run_id'] ) );
+		$check = array_values( array_filter( self::run_status( (int) $run['run_id'] )['steps'], static fn( $step ) => 'check' === $step['op'] ) )[0]['result'];
+		$locks = array_column( $check['findings'], 'lock', 'staging_ref' );
+		self::assertSame( array( 'attachment:replace_file', 'attachment:shared_path', 'attachment:unsafe_path', 'attachment:file_type', 'post:reference_unmapped' ), array_map( static fn( $id ) => $locks[ (string) $id ] ?? null, array( $ersetzt, $geteilt, $link, $pdf, $waise ) ), 'The lock of each beside its sentence (klick-rest-geht-live).' );
 		self::assertStringContainsString( 'attachment:replace_file', $found[ (string) $ersetzt ] ?? '', json_encode( $found ) );
 		self::assertStringContainsString( 'attachment:shared_path', $found[ (string) $geteilt ] ?? '', json_encode( $found ) );
 		self::assertStringContainsString( 'attachment:unsafe_path', $found[ (string) $link ] ?? '', json_encode( $found ) );
@@ -1531,5 +1534,138 @@ final class SyncMediaTest extends TestCase {
 		self::assertIsArray( $seen['answer'], is_wp_error( $seen['answer'] ) ? $seen['answer']->get_error_message() : '' );
 		self::assertSame( 'done', $seen['answer']['step']['state'], (string) json_encode( $seen['answer']['step'] ) );
 		self::assertSame( $files_b, $seen['files'], 'Every file after the first laid all the same, byte for byte.' );
+	}
+
+	/**
+	 * What the check before the first write could not read, by case: what of
+	 * staging the run takes, the queries the database answers with an error
+	 * then (a part of their SQL) or what lies there on the live site, and the
+	 * code the finding has.
+	 */
+	public static function unread_causes(): array {
+		return array(
+			'the slug'               => array( 'page', "post_status = 'trash' AND ID !=", 'ab_mcp_sync_rows_unread' ),
+			'the menu setting'       => array( 'page', "option_name = 'nav_menu_options'", 'ab_mcp_sync_rows_unread' ),
+			'the author'             => array( 'page', 'WHERE user_login = ', 'ab_mcp_sync_rows_unread' ),
+			'the template part'      => array( 'part', "x.taxonomy = 'wp_theme' AND t.name", 'ab_mcp_sync_rows_unread' ),
+			'the page template'      => array( 'template', "post_type = 'wp_template'", 'ab_mcp_sync_rows_unread' ),
+			'the kind of the image'  => array( 'thumbnail', 'SELECT post_type FROM', 'ab_mcp_sync_rows_unread' ),
+			'the meta of the image'  => array( 'thumbnail', ') ORDER BY meta_id ASC', 'ab_mcp_sync_rows_unread' ),
+			'the other file lists'   => array( 'image', 'SELECT DISTINCT pm.post_id', 'ab_mcp_sync_files_unread' ),
+			'the setting of uploads' => array( 'image', "option_name = 'upload_path'", 'ab_mcp_sync_files_unread' ),
+			'the file at its path'   => array( 'image', 'file', 'ab_mcp_sync_files_unread' ),
+			'the folder of uploads'  => array( 'image', 'folder', 'ab_mcp_sync_files_unread' ),
+			'the files it has here'  => array( 'replaced', 'paths_of', 'ab_mcp_sync_rows_unread' ),
+		);
+	}
+
+	/**
+	 * What could not be read is no rule of the piece («klick-rest-geht-live»,
+	 * the steering 22.12.2026, c). Prüft, for each cause: the check before the
+	 * first write closes the run, and its finding carries the code of the
+	 * reading and no lock, so that nothing that goes by the lock takes it for
+	 * a piece that only waits.
+	 * Sonst: red at a04c8100, the finding holds a sentence alone, and the
+	 * sentence names a lock (post:slug_collision, attachment:shared_path …).
+	 */
+	#[DataProvider( 'unread_causes' )]
+	public function testWhatCouldNotBeReadIsNoLockOfThePiece( string $what, string $break, string $code ): void {
+		global $wpdb;
+		self::pair();
+		$name = 'post:neu';
+		$over = array();
+		if ( 'part' === $what ) {
+			$over['post_content'] = '<!-- wp:template-part {"slug":"kopf","theme":"' . get_stylesheet() . '"} /-->';
+		} elseif ( 'template' === $what ) {
+			$over['meta_input'] = array( '_wp_page_template' => 'eigene' );
+		} elseif ( 'thumbnail' === $what ) {
+			$jpeg = self::jpeg( 120, 90, array( 9, 90, 200 ) );
+			self::upload_a( 'titel.jpg', 'image/jpeg', $jpeg );
+			$there = self::upload_b( 'titel.jpg', 'image/jpeg', $jpeg );
+			self::paired( self::staged() );
+			$over['meta_input'] = array( '_thumbnail_id' => $there );
+		}
+		if ( 'replaced' === $what ) {
+			$jpeg = self::jpeg( 120, 90, array( 9, 90, 200 ) );
+			self::upload_a( 'neu.jpg', 'image/jpeg', $jpeg );
+			self::upload_b( 'neu.jpg', 'image/jpeg', $jpeg );
+			self::paired( self::staged() );
+			file_put_contents( self::uploads_root( 'b' ) . '/2026/10/neu.jpg', self::jpeg( 120, 90, array( 200, 90, 9 ) ) );
+			$name = 'attachment:2026/10/neu.jpg';
+		} elseif ( 'image' === $what ) {
+			self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 200, 90, 9 ) ) );
+			$name = 'attachment:2026/10/neu.jpg';
+		} else {
+			self::on_b( self::args( 'thumbnail' === $what ? 'post' : 'page', 'neu', 'Neu.', $over ) );
+		}
+		$run     = self::begun( self::planned( array( $name ) )['args'] );
+		$uploads = self::uploads_root( 'a' );
+		$file    = $uploads . '/2026/10/neu.jpg';
+		if ( 'file' === $break ) {
+			wp_mkdir_p( dirname( $file ) );
+			file_put_contents( $file, 'Eine andere Datei.' );
+			chmod( $file, 0 );
+		} elseif ( 'folder' === $break ) {
+			wp_mkdir_p( $uploads );
+			rename( $uploads, $uploads . '-weg' );
+			file_put_contents( $uploads, 'Kein Ordner.' );
+		}
+		wp_cache_flush();
+		$quiet  = $wpdb->suppress_errors( true );
+		$filter = static fn( $sql ) => 'paths_of' === $break
+			? ( in_array( $break, array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true ) ? 'SELECT ab_it_unread' : $sql )
+			: ( ! in_array( $break, array( 'file', 'folder' ), true ) && false !== strpos( (string) $sql, $break ) ? 'SELECT ab_it_unread' : $sql );
+		add_filter( 'query', $filter );
+		try {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
+		} finally {
+			remove_filter( 'query', $filter );
+			$wpdb->suppress_errors( $quiet );
+			if ( 'file' === $break ) {
+				chmod( $file, 0644 );
+			} elseif ( 'folder' === $break ) {
+				unlink( $uploads );
+				rename( $uploads . '-weg', $uploads );
+			}
+			wp_cache_flush();
+		}
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertSame( 'closed_aborted', $answer['state'] );
+		$found = $answer['step']['result']['findings'][0] ?? array( 'message' => $answer['step']['result']['message'] ?? null );
+		self::assertSame( array( $code, null ), array( $found['code'] ?? null, $found['lock'] ?? null ), (string) wp_json_encode( $found ) );
+	}
+
+	/**
+	 * Prüft: a file list of the image here that never reads (an object lies in
+	 * its meta), no query refused, is no error of the reading: its files are
+	 * compared as those of no list, as before.
+	 * Sonst: one broken image stops every click.
+	 */
+	public function testABrokenFileListHereIsNoErrorOfTheReading(): void {
+		self::pair();
+		$id = self::upload_a( 'bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ) );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => 'O:8:"stdClass":0:{}' ), array( 'post_id' => $id, 'meta_key' => '_wp_attachment_metadata' ) );
+		self::assertNull( \AB_MCP_Sync_Media::paths_of( $id ) );
+		self::assertIsArray( \AB_MCP_Sync_Attachment_Writer::files_plan( array( 'files' => array(), 'replaces' => array() ), $id ) );
+	}
+
+	/**
+	 * Prüft AB_MCP_Sync_Rows::heard(): an error of any query of the call
+	 * counts, also one before its last; one of before the call does not.
+	 * Sonst: an image whose first rows the database refused counts as none.
+	 */
+	public function testAnErrorBeforeTheLastQueryIsHeard(): void {
+		global $wpdb;
+		$quiet = $wpdb->suppress_errors( true );
+		$wpdb->query( 'SELECT ab_it_unread' );
+		self::assertSame( '1', \AB_MCP_Sync_Rows::heard( static fn() => $wpdb->get_var( 'SELECT 1' ), $failed ) );
+		self::assertFalse( $failed, 'An error of before is not one of this reading.' );
+		$both = static function () use ( $wpdb ) {
+			$wpdb->query( 'SELECT ab_it_unread' );
+			return $wpdb->get_var( 'SELECT 1' );
+		};
+		self::assertSame( '1', \AB_MCP_Sync_Rows::heard( $both, $failed ) );
+		self::assertTrue( $failed );
+		$wpdb->suppress_errors( $quiet );
 	}
 }

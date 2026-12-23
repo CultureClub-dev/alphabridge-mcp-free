@@ -983,6 +983,10 @@ final class AB_MCP_Sync_Engine {
 		}
 		$result['findings'] = $findings;
 		if ( array() !== $findings ) {
+			// Only here the check went over every object of the plan: a package
+			// or means that stop it leave the findings of the calls before,
+			// and those say nothing of the rest (AB_MCP_Transfer_Held).
+			$result['whole'] = true;
 			/* translators: %d: number of deviations found. */
 			return self::abort_at( $run, $step, sprintf( _n( 'The check before the first write found %d deviation from the plan; nothing was written and the run is closed. Make a new report (wp_site_diff) and plan again.', 'The check before the first write found %d deviations from the plan; nothing was written and the run is closed. Make a new report (wp_site_diff) and plan again.', count( $findings ), 'alphabridge-mcp' ), count( $findings ) ), $result );
 		}
@@ -1013,7 +1017,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		$line = self::line_of( $item, $lines );
 		if ( is_wp_error( $line ) ) {
-			return self::finding( $item, $line->get_error_message() );
+			return self::finding( $item, $line->get_error_message(), $line );
 		}
 		// The parent step of an attachment the run creates (branch 10): the
 		// step that creates it checks the attachment, the step of the parent
@@ -1045,20 +1049,20 @@ final class AB_MCP_Sync_Engine {
 		// them (K6; the boundary asks the same).
 		$bound = AB_MCP_Sync_Single::unbound( $item, $ctx['map'] );
 		if ( null !== $bound ) {
-			return self::finding( $item, $bound->get_error_message() );
+			return self::finding( $item, $bound->get_error_message(), $bound );
 		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {
-			return self::finding( $item, $prepared->get_error_message() );
+			return self::finding( $item, $prepared->get_error_message(), $prepared );
 		}
 		$ok = $w::precheck( $prepared, $live_id, (int) $ctx['now'] );
 		if ( is_wp_error( $ok ) ) {
-			return self::finding( $item, $ok->get_error_message() );
+			return self::finding( $item, $ok->get_error_message(), $ok );
 		}
 		if ( null !== $live_id ) {
 			$ok = $w::live_rule( $live_id, $ctx['source'] );
 			if ( is_wp_error( $ok ) ) {
-				return self::finding( $item, $ok->get_error_message() );
+				return self::finding( $item, $ok->get_error_message(), $ok );
 			}
 		}
 		return null;
@@ -5063,18 +5067,28 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
-	 * @param array  $item    Item.
-	 * @param string $message Message.
+	 * A finding of the check before the first write, as the journal keeps it:
+	 * beside its words the code of the refusal and, only where a rule of the
+	 * object itself refused it, the key of that lock with its facts
+	 * (AB_MCP_Sync_Post_Writer::locked()), so that what goes by the cause
+	 * never reads it from a sentence.
+	 *
+	 * @param array         $item    Item.
+	 * @param string        $message Message.
+	 * @param WP_Error|null $refused The refusal, where one gave the message.
 	 * @return array
 	 */
-	private static function finding( array $item, $message ) {
+	private static function finding( array $item, $message, $refused = null ) {
+		$data = is_wp_error( $refused ) && 'ab_mcp_sync_locked' === $refused->get_error_code() ? (array) $refused->get_error_data() : array();
 		return array(
 			'seq'         => (int) $item['seq'],
 			'kind'        => (string) $item['kind'],
 			'staging_ref' => (string) $item['staging_ref'],
 			'live_ref'    => isset( $item['live_ref'] ) ? $item['live_ref'] : null,
 			'message'     => AB_MCP_Sync_Post_Writer::stored( $message ),
-		);
+		) + ( is_wp_error( $refused ) ? array( 'code' => (string) $refused->get_error_code() ) : array() )
+			+ ( is_string( $data['lock']['key'] ?? null ) ? array( 'lock' => $data['lock']['key'] ) : array() )
+			+ ( is_array( $data['facts'] ?? null ) ? array( 'facts' => array_map( 'strval', $data['facts'] ) ) : array() );
 	}
 
 	/**

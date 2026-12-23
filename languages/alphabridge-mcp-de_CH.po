@@ -11539,8 +11539,20 @@ msgstr "Ein Bild dieser Seite ist nicht mitgekommen, darum lässt sich die Seite
 msgid "This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over."
 msgstr "Diese Seite lässt sich aus diesem Stand nicht übernehmen. Oben Stand von Staging holen klicken, dann übernehmen."
 
-msgid "This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand."
-msgstr "Diese Seite enthält etwas, das ein Klick nicht übernimmt. Den KI-Assistenten fragen, was es ist, oder es von Hand übernehmen."
+#, php-format
+msgid "\"%1$s\" is not on the live site yet. Its address \"%2$s\" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again."
+msgstr "«%1$s» ist noch nicht auf der Live-Website. Die Adresse «%2$s» ist dort nicht frei, vielleicht weil ein Bild oder etwas im Papierkorb sie schon hat. Vergeben Sie auf der Kopie bitte eine andere Adresse und klicken Sie dann nochmals «Diesen Stand live stellen»."
+
+#, php-format
+msgid "\"%1$s\" was not changed on the live site. Its address \"%2$s\" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again."
+msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Die Adresse «%2$s» ist dort nicht frei, vielleicht weil ein Bild oder etwas im Papierkorb sie schon hat. Vergeben Sie auf der Kopie bitte eine andere Adresse und klicken Sie dann nochmals «Diesen Stand live stellen»."
+
+#, php-format
+msgid "\"%1$s\" was not changed on the live site. Its field \"%2$s\" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site."
+msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Das Feld «%2$s» könnte dort auf ein falsches Bild oder eine falsche Seite zeigen, darum blieb alles, wie es ist. Machen Sie diese Änderung bitte direkt auf der Live-Website."
+
+msgid "This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site."
+msgstr "Diese Seite geht mit dem Klick nicht live, weil sie etwas enthält, das ein Klick nicht übernimmt. Die anderen Änderungen sind davon nicht betroffen. Legen Sie diese Seite bitte direkt auf der Live-Website an oder ändern Sie sie dort."
 
 #, php-format
 msgid "Take over %s above first, then use Fetch the state from staging above."

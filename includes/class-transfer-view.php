@@ -30,6 +30,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-transfer-held.php';
+
 /**
  * Class AB_MCP_Transfer_View
  */
@@ -1614,7 +1616,7 @@ final class AB_MCP_Transfer_View {
 				$name = (int) $one['n'] === (int) $row['n'] && '' !== (string) $one['name'] ? (string) $one['name'] : $name;
 			}
 			$html .= '<li class="ab-staging-transfer__piece" data-entry="' . esc_attr( (string) (int) $row['n'] ) . '"><p><strong>' . esc_html( $name ) . '</strong> <span class="ab-note">' . esc_html( $type ) . '</span></p>'
-				. ( null === $decide ? '<p class="ab-direct__status">' . esc_html( $why[ $row['why'] ] ) . '</p>' : self::decide_html( $row, $decide, $report, $run ) ) . '</li>';
+				. ( null === $decide ? '<p class="ab-direct__status">' . esc_html( $why[ $row['why'] ] ) . '</p>' : self::decide_html( array( 'title' => $name ) + $row, $decide, $report, $run ) ) . '</li>';
 		}
 		$html .= '</ul>';
 		/* translators: %d: how many are shown. */
@@ -1658,7 +1660,7 @@ final class AB_MCP_Transfer_View {
 						'held'    => array(),
 						'later'   => ! empty( $decide['later'] ),
 						'decide'  => true,
-					)
+					) + $row
 				);
 			} elseif ( array() !== (array) ( $decide['held'] ?? array() ) ) {
 				$text = self::refused_text(
@@ -1852,7 +1854,7 @@ final class AB_MCP_Transfer_View {
 		if ( is_array( $run ) && (int) $run['entry'] === (int) $piece['n'] && (string) $run['report_id'] === (string) $piece['report_id'] ) {
 			return $html . self::run_line( $run ) . '</li>';
 		}
-		if ( is_array( $piece['result'] ?? null ) ) {
+		if ( is_array( $piece['result'] ?? null ) && ! is_array( $piece['refused']['why'] ?? null ) ) {
 			return $html . self::result_html( $piece['result'] ) . '</li>';
 		}
 		if ( null === $piece['form'] ) {
@@ -1886,7 +1888,8 @@ final class AB_MCP_Transfer_View {
 	 * address, run) is the takeover of a piece of the list: taken over with
 	 * the way to it on the live site, taken back wholly or partly, else
 	 * stopped or going on, each with the way in its row, as its result
-	 * says (Behebung L7). A refusal and any other outcome as it is
+	 * says (Behebung L7); where a rule of the piece itself holds it, that
+	 * reason (AB_MCP_Transfer_Held::text()). A refusal and any other outcome as it is
 	 * (outcome_html(); Behebung L5).
 	 *
 	 * @param array $view AB_MCP_Transfer::view().
@@ -1909,7 +1912,11 @@ final class AB_MCP_Transfer_View {
 		}
 		list( $type, $name ) = self::piece_name( $piece );
 		$result              = is_array( $piece['result'] ) ? $piece['result'] : null;
-		if ( null !== $result && 'done' === $result['state'] ) {
+		if ( null !== $result && is_array( $piece['refused']['why'] ?? null ) ) {
+			// A rule of the piece itself holds it: the reason, not that the takeover stopped; its name where the sentence has none.
+			$why  = self::refused_text( $piece );
+			$text = ( AB_MCP_Transfer_Held::text() === $why ? '<strong>' . esc_html( $name ) . '</strong> ' : '' ) . esc_html( $why );
+		} elseif ( null !== $result && 'done' === $result['state'] ) {
 			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
 			$text = esc_html( sprintf( __( '%1$s %2$s taken over.', 'alphabridge-mcp' ), $type, $name ) ) . ( null !== $result['link'] ? ' <a href="' . esc_url( $result['link'] ) . '">' . esc_html__( 'See it on the live site', 'alphabridge-mcp' ) . '</a>' : '' );
 		} elseif ( null !== $result && in_array( $result['state'], array( 'back', 'partly' ), true ) ) {
@@ -2109,7 +2116,9 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * Why a piece has no form, in a sentence for a person with the way: its
+	 * Why a piece has no form, in a sentence for a person with the way: a
+	 * rule of its own, or an image it names that stays (refused.why,
+	 * AB_MCP_Transfer_Held::text()); its
 	 * contents not fetched or changed since (after the first page: take
 	 * those over first, Behebung L2; a row on both sites, decide: it waits
 	 * until the rows above are decided, B2 of the Behebung at the end of
@@ -2126,6 +2135,9 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function refused_text( array $piece ) {
 		$refused = $piece['refused'];
+		if ( is_array( $refused['why'] ?? null ) ) {
+			return AB_MCP_Transfer_Held::text( $refused['why'], self::piece_name( $piece )[1], 'create' === ( $piece['action'] ?? null ) );
+		}
 		if ( is_array( $refused ) && null !== ( $refused['way'] ?? null ) ) {
 			// After the first page fetching brings nothing of it (Behebung L2).
 			// Each fetch brings the next ones, no promise for this page (Behebung K4);
@@ -2174,7 +2186,7 @@ final class AB_MCP_Transfer_View {
 			return sprintf( _n( 'Decide the image "%s" first (it is in this list), then fetch the state from staging again.', 'Decide the images %s first (they are in this list), then fetch the state from staging again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
 		}
 		if ( array() === $names ) {
-			return __( 'This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand.', 'alphabridge-mcp' );
+			return AB_MCP_Transfer_Held::text();
 		}
 		return $pieces
 			/* translators: %s: the pages, posts or images it needs first, by name, separated by commas. */

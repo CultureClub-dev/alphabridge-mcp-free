@@ -33,6 +33,7 @@ use AB_MCP_Transfer_Moments as Moments;
 use AB_MCP_Transfer_View;
 use DOMDocument;
 use DOMXPath;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/class-page-cache.php';
@@ -1523,5 +1524,56 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again.', $row );
 		self::assertMatchesRegularExpression( self::WAY, $row );
 		self::assertStringContainsString( 'Take over the staging version', self::row( $html, 20 ), 'The 20th has its button.' );
+	}
+
+	/** The general sentence of a piece that stays behind (7), and the ways of the two with a reason of their own. */
+	private const STAYS = 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.';
+	private const ADDRESS = ' Its address "team" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
+
+	/** Why a piece stays (its lock and the facts of it), whether it is new, and the sentence of its row. */
+	public static function reasons(): array {
+		$field = static fn( string $space ): array => array( 'lock' => 'post:field_unmapped', 'facts' => array( 'field' => 'hero', 'space' => $space ) );
+		$slug  = array( 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => 'team' ) );
+		return array(
+			'the address, on the live site'      => array( $slug, false, '"About us" was not changed on the live site.' . self::ADDRESS ),
+			'the address, new'                   => array( $slug, true, '"About us" is not on the live site yet.' . self::ADDRESS ),
+			'no address at all'                  => array( array( 'facts' => array() ) + $slug, false, self::STAYS ),
+			'a field that names a page or image' => array( $field( 'post' ), false, '"About us" was not changed on the live site. Its field "hero" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.' ),
+			'the field of a new page'            => array( $field( 'post' ), true, self::STAYS ),
+			'a field that names a category'      => array( $field( 'term' ), false, self::STAYS ),
+			'a field that names nothing'         => array( $field( '' ), false, self::STAYS ),
+			'any other lock'                     => array( array( 'lock' => '*:meta_without_rule', 'facts' => array() ), false, self::STAYS ),
+			'an image of it stays'               => array( array(), false, self::STAYS ),
+		);
+	}
+
+	/**
+	 * «klick-rest-geht-live», the sentences 3b, 5 and 7. Prüft, for each
+	 * reason a piece stays behind: its row says that sentence and nothing
+	 * else, without a button, after its run as after a new fetching, and so
+	 * does the row of a page changed on both sites; the message after the
+	 * button of the row says it too, with the name where the sentence has
+	 * none. Never that the takeover stopped before its end, nor to fetch again.
+	 * Sonst: a page is told to be fetched again, which brings the same
+	 * refusal, or it reads a reason that is not its own.
+	 */
+	#[DataProvider( 'reasons' )]
+	public function testAPieceThatStaysSaysWhyAndNothingElse( array $why, bool $new, string $says ): void {
+		$held = array( 'code' => 'ab_mcp_sync_locked', 'text' => '', 'why' => $why, 'way' => null );
+		$over = array( 'title' => 'About us', 'action' => $new ? 'create' : 'take_over', 'refused' => $held );
+		foreach ( array( null, self::shown_result( 'closed', array( 'written' => array() ) ) ) as $result ) {
+			$in   = self::entrance( array( self::piece( 4, $over + array( 'result' => $result ) ) ) );
+			$html = AB_MCP_Transfer_View::html( self::view( $in ) );
+			self::assertSame( 'About us Page · ' . ( $new ? 'new' : 'changed' ) . $says, self::row( $html, 4 ) );
+			self::assertSame( array(), self::forms( $html ) );
+		}
+		$run  = array( 'run_id' => 7, 'state' => 'closed_aborted', 'plan' => array( 'report_id' => 'r1', 'selection' => array( 'single_item' => 4 ) ) );
+		$said = new \ReflectionMethod( AB_MCP_Transfer_View::class, 'said_html' );
+		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Closed.' ) ) ), $in ) );
+		self::assertSame( ( self::STAYS === $says ? 'About us ' : '' ) . $says, $text );
+		if ( ! $new ) {
+			$row = self::conflict_html( array( 'way' => 'refused', 'form' => null, 'refused' => $held, 'effect' => array( 'objects' => array( array( 'n' => 11, 'name' => 'About us' ) ) ) ) );
+			self::assertSame( 'About us Page' . $says, self::row( $row, 11 ) );
+		}
 	}
 }

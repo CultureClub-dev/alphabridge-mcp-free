@@ -35,6 +35,7 @@ use AB_MCP_Transfer_Moments as Moments;
 use AB_MCP_Transfer_View;
 use DOMDocument;
 use DOMXPath;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/class-page-cache.php';
@@ -857,5 +858,212 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertStringContainsString( '1 page, post or image goes back with Take all back as it was before the takeover.', $text, $case );
 			self::assertStringNotContainsString( 'Take over all 3', $text, $case );
 		}
+	}
+
+	/* ------------------------------------ an image its contents name (needs) */
+
+	/**
+	 * «klick-rest-geht-live», Teil 4, a. Prüft, with an image changed on
+	 * staging, a conflict before it and two pages that name it (needs): the
+	 * image goes first, each of them holds its entry; where the image has no
+	 * button, none of them goes, and they wait under single; where it was
+	 * taken over for this report already, they go without needs.
+	 * Sonst: the conflict goes before its image, or a page without it.
+	 */
+	public function testWhatNamesAnImageGoesAfterItOrNotAtAll(): void {
+		$image = self::piece( 5, array( 'kind' => 'attachment', 'subtype' => '', 'ref' => '55', 'action' => 'take_over' ) );
+		$needs = array(
+			'pieces'   => 2,
+			'same'     => 0,
+			'live'     => 0,
+			'count'    => 1,
+			'rows'     => array( self::row( 1, self::button( 0, 0, true ) ) ),
+			'put'      => array(
+				'rows'  => array( 1 => array( 'pair' => 9, 'key' => 'post|201' ) ),
+				'needs' => array( 'post|201' => array( 5 ), 'post|107' => array( 5 ) ),
+			),
+		);
+		$goes  = static fn( array $first ): array => array_map( static fn( array $one ): array => array( $one['n'], $one['needs'] ?? array() ), self::entrance( array( $first, self::piece( 6 ), self::piece( 7 ) ), array(), array( 'unpaired' => $needs ) )['all']['goes'] );
+		self::assertSame( array( array( 5, array() ), array( 1, array( 5 ) ), array( 6, array() ), array( 7, array( 5 ) ) ), $goes( $image ) );
+		$held = array( 'verdict' => 'locked', 'form' => null ) + $image;
+		self::assertSame( array( array( 6, array() ) ), $goes( $held ) );
+		self::assertSame( array( 'single' => 2, 'locked' => 1 ), array_filter( self::entrance( array( $held, self::piece( 6 ), self::piece( 7 ) ), array(), array( 'unpaired' => $needs ) )['all']['waits'] ) );
+		self::assertSame( array( array( 1, array() ), array( 6, array() ), array( 7, array() ) ), $goes( array( 'form' => null, 'result' => self::taken() ) + $image ) );
+	}
+
+	/**
+	 * The same, from the report. Prüft AB_MCP_Transfer::images_named(),
+	 * image_differs() and needs(): an image in the contents counts, also one
+	 * a pattern that comes along names; the featured image, the parent of an
+	 * image and what an image names do not; an image counts while staging
+	 * changed it or it was not read there, not where it is the same or
+	 * changed alike.
+	 * Sonst: a page stands on the live site with an empty place for an image.
+	 */
+	public function testAPieceNeedsTheImagesOfItsContentsThatDiffer(): void {
+		$call  = static fn( string $name, ...$args ) => ( new \ReflectionMethod( \AB_MCP_Transfer::class, $name ) )->invoke( null, ...$args );
+		$site  = static fn( string $at, int $id, string $kind = 'attachment' ): array => array( 'at' => $at, 'space' => 'post', 'id' => $id, 'kind' => $kind, 'pair' => 1 );
+		$entry = static fn( string $kind, array ...$bound ): array => array( 'kind' => $kind, 'single' => array( 'bound' => $bound ) );
+		$named = $call( 'images_named', $entry( 'post', $site( 'post_content', 5 ), $site( 'meta:_thumbnail_id', 6 ), $site( 'post_content', 7, 'post' ), $site( 'post_parent', 8 ) ) );
+		self::assertSame( array( 'attachment|5' ), $named );
+		self::assertSame( array(), $call( 'images_named', $entry( 'attachment', $site( 'post_content', 5 ) ) ) );
+		$image = static fn( string $staging, string $result = 'x' ): array => array( 'kind' => 'attachment', 'result' => $result, 'sides' => array( 'staging' => $staging ), 'pair' => array( 'id' => 1 ) );
+		self::assertSame( array( true, true, false, false, false ), array_map( static fn( array $one ): bool => $call( 'image_differs', $one ), array( $image( 'changed' ), $image( 'not_compared' ), $image( 'unchanged' ), $image( 'changed', 'changed_alike' ), array( 'pair' => null ) + $image( 'changed' ) ) ) );
+		self::assertSame(
+			array( 'post|1' => array( 'attachment|5' => 40 ), 'post|2' => array( 'attachment|6' => 41 ) ),
+			$call( 'needs', array( 'post|1' => array( 'with' => array() ), 'post|2' => array( 'with' => array( 'post|9' ) ), 'post|3' => array( 'with' => array() ) ), array( 'attachment|5' => 40, 'attachment|6' => 41 ), array( 'post|1' => array( 'attachment|5' ), 'post|9' => array( 'attachment|6' ), 'post|3' => array( 'attachment|7' ) ) )
+		);
+	}
+
+	/* ------------------------ only a rule of the piece leaves it behind */
+
+	/** A run the check before the first write closed over its one object, with its steps. */
+	private static function checked( array $over = array(), array $check = array(), string $write = 'planned' ): array {
+		return array(
+			array_replace( array( 'run_id' => 3, 'state' => 'closed_aborted', 'plan' => array( 'objects' => array( array( 'seq' => 2, 'n' => 4 ) ) ) ), $over ),
+			array(
+				array( 'seq' => 1, 'op' => 'check', 'state' => 'failed', 'result' => array_replace( array( 'whole' => true, 'findings' => array( array( 'seq' => 2, 'lock' => 'post:page_template' ) ) ), $check ) ),
+				array( 'seq' => 2, 'op' => 'write', 'state' => $write, 'result' => null ),
+				array( 'seq' => 3, 'op' => 'verify', 'state' => 'planned', 'result' => null ),
+			),
+		);
+	}
+
+	/**
+	 * «klick-rest-geht-live», Teil 2. Prüft AB_MCP_Transfer_Held::findings():
+	 * the findings where the check went over all, each is a lock of the list
+	 * and no write step began; else null: a check not whole, no finding, one
+	 * without a lock, with a lock not of the list, a write step begun, done
+	 * or skipped, a step that does not read, steps other than those of the
+	 * plan. And that before a run only what concerns the piece counts.
+	 * Sonst: the chain goes on past what is no rule of the piece alone.
+	 */
+	public function testOnlyARuleOfThePieceLeavesItBehind(): void {
+		$rule = array( 'seq' => 2, 'lock' => 'post:page_template' );
+		$of   = static fn( array $of ) => \AB_MCP_Transfer_Held::findings( ...$of );
+		self::assertSame( array( $rule ), $of( self::checked() ) );
+		$unread              = self::checked();
+		$unread[1][2]        += array( 'unread' => array( 'result' ) );
+		$none                = self::checked();
+		$none[1]             = array( $none[1][0] );
+		foreach ( array(
+			'not whole'       => self::checked( array(), array( 'whole' => null ) ),
+			'no finding'      => self::checked( array(), array( 'findings' => array() ) ),
+			'no lock'         => self::checked( array(), array( 'findings' => array( $rule, array( 'seq' => 2, 'code' => 'ab_mcp_sync_rows_unread' ) ) ) ),
+			'another lock'    => self::checked( array(), array( 'findings' => array( array( 'seq' => 2, 'lock' => '*:unreadable_value' ) ) ) ),
+			'begun'           => self::checked( array(), array(), 'begun' ),
+			'done'            => self::checked( array(), array(), 'done' ),
+			'skipped'         => self::checked( array(), array(), 'skipped' ),
+			'unread'          => $unread,
+			'no write step'   => $none,
+			'another plan'    => self::checked( array( 'plan' => array( 'objects' => array( array( 'seq' => 2 ), array( 'seq' => 3 ) ) ) ) ),
+			'a plan unread'   => self::checked( array( 'plan' => null ) ),
+		) as $case => $one ) {
+			self::assertNull( $of( $one ), $case );
+		}
+		$lock = static fn( string $key ): \WP_Error => new \WP_Error( 'ab_mcp_sync_locked', '', array( 'lock' => array( 'key' => $key ) ) );
+		self::assertTrue( \AB_MCP_Transfer_Held::refused( new \WP_Error( 'ab_mcp_sync_push_changed', '' ) ) );
+		self::assertTrue( \AB_MCP_Transfer_Held::refused( $lock( 'post:slug_collision' ) ) );
+		foreach ( array( $lock( 'post:lock_unread' ), new \WP_Error( 'ab_mcp_sync_locked', '' ), new \WP_Error( 'ab_mcp_sync_report_expired', '' ), new \WP_Error( 'ab_mcp_sync_push_packages', '' ), new \WP_Error( 'ab_mcp_sync_decide_idle', '' ), new \WP_Error( 'ab_mcp_sync_run_resources', '' ), new \WP_Error( 'ab_mcp_sync_rows_unread', '' ) ) as $refused ) {
+			self::assertFalse( \AB_MCP_Transfer_Held::refused( $refused ), $refused->get_error_code() );
+		}
+	}
+
+	/** The findings of a check, each its key ('' for one that is no lock) and the state of the write step; whether the piece alone stays. */
+	public static function findings_of_a_check(): array {
+		$out = array();
+		foreach ( array( '*:meta_without_rule', '*:possible_reference', '*:credential_field', '*:unread_credential', '*:script', '*:html_outside_kses', '*:php_object', '*:reference_spelling', '*:unread_reference', 'post:create_with_object_meta', 'post:reference_unmapped', 'post:field_unmapped', 'post:taxonomy_rule', 'post:sanitizer', 'post:slug_collision', 'post:password_protected', 'post:page_template', 'post:builder', 'post:builder_unknown', 'post:status_rule', 'post:status_date', 'post:menu_automatic', 'post:author_unknown', 'post:thumbnail', 'post:meta_rule', 'post:meta_spelling', 'post:term_order', 'attachment:replace_file', 'attachment:shared_path', 'attachment:file_type', 'attachment:file_too_large', 'attachment:unsafe_path', 'attachment:uploads_by_code' ) as $key ) {
+			$out[ $key ] = array( array( $key ), 'planned', true );
+		}
+		foreach ( array( '*:unreadable_value', 'post:content_missing', 'attachment:missing_file' ) as $key ) {
+			$out[ $key ] = array( array( $key ), 'planned', false );
+		}
+		return $out + array(
+			'a code without a key'   => array( array( '' ), 'planned', false ),
+			'a key beside such one'  => array( array( 'post:page_template', '' ), 'planned', false ),
+			'a write step was begun' => array( array( 'post:page_template' ), 'begun', false ),
+		);
+	}
+
+	/**
+	 * «klick-rest-geht-live», the fixed list. Prüft: each key of the list
+	 * alone leaves its piece behind, and the chain goes on; a key that is not
+	 * of it, a finding without a key, also beside one of the list, or a write
+	 * step begun stops the chain.
+	 * Sonst: a key falls off the list unseen and stops the click, or one that
+	 * is no rule of the piece alone comes onto it.
+	 */
+	#[DataProvider( 'findings_of_a_check' )]
+	public function testEachKeyOfTheListLeavesItsPieceAndNothingElseDoes( array $keys, string $write, bool $stays ): void {
+		$found = array_map( static fn( string $key ): array => array( 'seq' => 2 ) + ( '' === $key ? array( 'code' => 'ab_mcp_sync_rows_unread' ) : array( 'code' => 'ab_mcp_sync_locked', 'lock' => $key ) ), $keys );
+		self::assertSame( $stays ? $found : null, \AB_MCP_Transfer_Held::findings( ...self::checked( array(), array( 'findings' => $found ), $write ) ) );
+	}
+
+	/**
+	 * «klick-rest-geht-live», the reason of a row. Prüft
+	 * AB_MCP_Transfer_Held::reason(): the lock of the piece with its facts
+	 * only where that is the one finding; with another beside it, or found on
+	 * what goes with it alone, without facts; what only went with it gets
+	 * none, but its own finding where it has one. The same where the plan
+	 * refuses it before a run (why_refused()), only for a lock of the list.
+	 * Sonst: a page is said to have an address that is not free where the
+	 * image it brings is what holds it.
+	 */
+	public function testTheReasonNamesWhatThePieceItselfWasRefusedFor(): void {
+		$run  = array( 'plan' => array( 'selection' => array( 'single_item' => 4 ), 'objects' => array( array( 'seq' => 2, 'n' => 9 ), array( 'seq' => 3, 'n' => 4 ) ) ) );
+		$slug = array( 'seq' => 3, 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => 'team' ) );
+		$file = array( 'seq' => 2, 'lock' => 'attachment:file_type' );
+		$of   = static fn( array $found, int $n = 0 ) => ( new \ReflectionMethod( \AB_MCP_Transfer_Held::class, 'reason' ) )->invoke( null, $run, $found, $n );
+		self::assertSame( array( 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => 'team' ) ), $of( array( $slug ) ) );
+		self::assertSame( $of( array( $slug ) ), $of( array( $slug ), 4 ) );
+		self::assertSame( array( 'lock' => 'post:slug_collision', 'facts' => array() ), $of( array( $file, $slug ) ) );
+		self::assertSame( array( 'lock' => 'attachment:file_type', 'facts' => array() ), $of( array( $file ) ) );
+		self::assertSame( array( 'lock' => 'attachment:file_type', 'facts' => array() ), $of( array( $file ), 9 ) );
+		self::assertNull( $of( array( $slug ), 9 ) );
+		$lock = static fn( string $key ): \WP_Error => new \WP_Error( 'ab_mcp_sync_locked', '', array( 'n' => 4, 'lock' => array( 'key' => $key ), 'facts' => array( 'slug' => 'team' ) ) );
+		self::assertSame( $of( array( $slug ) ), \AB_MCP_Transfer_Held::why_refused( $lock( 'post:slug_collision' ), 4 ) );
+		self::assertSame( array( 'lock' => 'post:slug_collision', 'facts' => array() ), \AB_MCP_Transfer_Held::why_refused( $lock( 'post:slug_collision' ), 9 ) );
+		self::assertNull( \AB_MCP_Transfer_Held::why_refused( $lock( 'post:content_missing' ), 4 ) );
+		self::assertNull( \AB_MCP_Transfer_Held::why_refused( new \WP_Error( 'ab_mcp_sync_push_changed', '' ), 4 ) );
+	}
+
+	/**
+	 * «klick-rest-geht-live», the page whose image stays. Prüft
+	 * AB_MCP_Transfer::left_rows() with what choose() counts: a page and a
+	 * conflict that name an image the report holds back have no button, say
+	 * why and count among those without one, never as waiting for their own
+	 * button; one whose image goes or is here keeps its button; one whose
+	 * image came without its file says that; one the report holds back
+	 * itself keeps its own reason.
+	 * Sonst: «waits for its own button below» over a button that takes the
+	 * page without its image.
+	 */
+	public function testAPageWhoseImageStaysHasNoButtonAndSaysWhy(): void {
+		$image = self::piece( 5, array( 'kind' => 'attachment', 'subtype' => '', 'ref' => '55', 'action' => 'take_over' ) );
+		$of    = static function ( array $image, array $stays, array $page = array(), array $taken = array() ): array {
+			$put = array(
+				'rows'  => array( 1 => array( 'pair' => 9, 'key' => 'post|201' ) ),
+				'needs' => array( 'post|201' => array( 'attachment|55' => 5 ), 'post|107' => array( 'attachment|55' => 5 ) ),
+				'stays' => array_fill_keys( $stays, true ),
+				'goal'  => array(),
+				'set'   => array(),
+			);
+			$in  = self::entrance( array( $image, self::piece( 6 ), self::piece( 7, $page ) ), array(), array( 'unpaired' => array( 'pieces' => 3, 'same' => 0, 'live' => 0, 'count' => 1, 'rows' => array( self::row( 1, self::button( 0, 0, true ) ) ), 'put' => $put ) ) );
+			$out = ( new \ReflectionMethod( \AB_MCP_Transfer::class, 'left_rows' ) )->invoke( null, $in, $taken );
+			return array( $out['unpaired']['rows'][0]['decide'], $out['pieces'][2], $out['pieces'][1], array_filter( AB_MCP_Transfer_All::choose( $out )['waits'] ) );
+		};
+		$held  = array( 'verdict' => 'locked', 'form' => null ) + $image;
+		list( $row, $page, $plain, $waits ) = $of( $held, array( 'post|201', 'post|107' ) );
+		self::assertSame( array( 'refused', array(), null, array() ), array( $row['way'], $row['refused']['why'], $page['form'], $page['refused']['why'] ) );
+		self::assertSame( self::piece( 6 ), $plain );
+		self::assertSame( array( 'locked' => 3 ), $waits );
+
+		list( $row, $page, , $waits ) = $of( $image, array() );
+		self::assertSame( array( self::button( 0, 0, true ), self::piece( 7 ), array() ), array( $row, $page, $waits ) );
+		list( $row, $page ) = $of( array( 'form' => null, 'refused' => array( 'code' => 'ab_mcp_sync_media_missing', 'file' => 'bild.jpg', 'image' => true ) ) + $image, array() );
+		self::assertSame( array( true, null, true, null ), array( $row['refused']['image'], $row['refused']['why'] ?? null, $page['refused']['image'], $page['refused']['why'] ?? null ) );
+		$own = array( 'form' => null, 'verdict' => 'waits', 'held' => array( array( 'kind' => 'post', 'case' => 5 ) ) );
+		self::assertSame( self::piece( 7, $own ), $of( $held, array( 'post|107' ), $own )[1] );
+		self::assertSame( self::piece( 7 ), $of( $held, array( 'post|107' ), array(), array( 5 => array( 'state' => 'closed_done' ) ) )[1], 'Its image was taken over for this report.' );
 	}
 }
