@@ -190,14 +190,14 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] );
 	}
 
-	/** «Put this state live» clicked, then the steps the page sends until the question stands: the click; none where the copy has nothing for it. */
+	/** «Put this state live» clicked, then the steps the page sends until the question stands: the click; the one before, or none, where the copy has nothing for it. */
 	private static function asked(): array {
 		$said = AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() );
 		for ( $i = 0; $i < 120 && 'check' === ( self::click()['phase'] ?? null ); $i++ ) {
 			$said = AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() );
 		}
 		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
-		self::assertContains( self::click()['phase'] ?? null, array( 'confirm', null ), $said );
+		self::assertContains( self::click()['phase'] ?? null, array( 'confirm', 'done', null ), $said );
 		self::$answer = $said;
 		return self::click();
 	}
@@ -760,14 +760,19 @@ final class PutLiveCopyTest extends TestCase {
 	/**
 	 * Prüft, a click that brings only a draft of the copy: it says that its
 	 * visitors do not see it, that nothing changed for them, and what is
-	 * still only on the copy, as many as the question said stay; the line
-	 * then says the same number. The next click, with a page visitors see,
-	 * says «Live. Your visitors see it now.», and «Undo» takes it back.
+	 * still only on the copy, as the copy is then: settings changed there
+	 * while the click went on count, one set back does not. The next click,
+	 * with a page visitors see, says «Live. Your visitors see it now.». The
+	 * card holds one number for what is still only on the copy, always that
+	 * of the newest fetching: also after a click that had nothing to bring;
+	 * after «Undo» none until the next one, which counts the page again.
 	 * Sonst: red at dcfc8c83, «Live. Your visitors see it now.» after the
-	 * draft, and no word of the tagline afterwards.
+	 * draft, and no word of the tagline afterwards; red at a30e2c72, the
+	 * number of the question, and after the second click that of the first.
 	 */
 	public function testLiveIsSaidOnlyWhereAVisitorSeesSomething(): void {
-		$page = self::page_a( 'angebot' );
+		$page    = self::page_a( 'angebot' );
+		$tagline = (string) get_option( 'blogdescription' );
 		self::a_copy();
 		$draft = self::args( 'page', 'entwurf', 'Noch nicht fertig.' );
 		self::b(
@@ -781,22 +786,50 @@ final class PutLiveCopyTest extends TestCase {
 		$text = self::of( PutLiveTest::class, 'card' );
 		self::assertStringContainsString( '1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', $text );
 		self::assertStringContainsString( '2 changes will not go live.', $text, 'The tagline and the must-use plugin that makes the copy.' );
+		self::set_on_the_copy( array( 'blogdescription' => $tagline, 'blogname' => 'Neuer Titel', 'posts_per_page' => '7' ) );
+		$still = '3 changes are still only on the copy: site title, setting “Number of recent posts shown on archive pages” and 1 more. Why, and what to do, is under More settings → Takeover.';
 		self::assertSame(
 			"1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.\n"
-			. 'Nothing changed for your visitors. 2 changes are still only on the copy: tagline and 1 more. Why, and what to do, is under More settings → Takeover.',
-			self::yes()
+			. 'Nothing changed for your visitors. ' . $still,
+			self::yes(),
+			'As the copy is at the end of the click, not as it was at the question.'
 		);
 		$text = self::of( PutLiveTest::class, 'card' );
-		self::assertStringContainsString( '2 changes did not go live.', $text );
+		self::assertStringContainsString( $still, $text );
+		self::assertStringNotContainsString( 'did not go live', $text );
 		self::assertStringNotContainsString( 'No new pages, posts or media', $text );
 
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
 		self::fetched();
+		self::assertStringContainsString( '4 changes on the copy, not live yet.', self::of( PutLiveTest::class, 'card' ) );
 		self::asked();
 		self::assertSame( self::LIVE, self::yes() );
 		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		$text = self::of( PutLiveTest::class, 'card' );
+		self::assertStringContainsString( $still, $text );
+		self::assertSame( 1, preg_match_all( '/\d+ changes? (?:on the copy|are still|is still|did not)/', $text ), $text );
+
+		// A click that has nothing to bring, and the page opened again after it.
+		self::set_on_the_copy( array( 'blogdescription' => 'Seit 1950, jetzt neu' ) );
+		self::asked();
+		self::assertStringContainsString( 'Nothing changed for your visitors. 4 changes are still only on the copy: ', self::$answer );
+		self::assertStringContainsString( '4 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );
+
 		self::undone();
 		self::assertSame( 'Wie am Anfang.', self::text_a( $page ) );
+		$text = self::of( PutLiveTest::class, 'card' );
+		self::assertSame( array( 0, 0 ), array( preg_match_all( '/\d+ changes? (?:on the copy|are still|is still|did not)/', $text ), substr_count( $text, 'No new pages' ) ), $text );
+		self::fetched();
+		self::assertStringContainsString( '5 changes on the copy, not live yet.', self::of( PutLiveTest::class, 'card' ), 'The page is one of them again.' );
+	}
+
+	/** Settings of the copy, as its settings screens keep them. */
+	private static function set_on_the_copy( array $options ): void {
+		$steps = array();
+		foreach ( $options as $name => $value ) {
+			$steps[] = array( 'op' => 'update_option', 'name' => $name, 'value' => $value );
+		}
+		self::b( $steps );
 	}
 
 	/**

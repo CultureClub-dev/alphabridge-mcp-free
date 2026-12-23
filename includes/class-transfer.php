@@ -1394,10 +1394,11 @@ final class AB_MCP_Transfer {
 	 */
 	public static function stayed( array $entry ) {
 		// What changes without a person is no change of the copy: a value of its
-		// server, a table (a plugin writes its own as it runs), an option that
-		// is no setting of WordPress with a field of its own.
+		// server, a table (a plugin writes its own as it runs), the other files
+		// of the uploads (a page builder writes its styles there anew), an option
+		// that is no setting of WordPress with a field of its own.
 		$unit = (string) ( $entry['subtype'] ?? '' );
-		if ( in_array( $unit, array( 'host', 'table' ), true )
+		if ( in_array( $unit, array( 'host', 'table', 'files' ), true )
 			|| ( 'option' === ( $entry['kind'] ?? null ) && ! in_array( (string) ( $entry['staging']['ref'] ?? '' ), array_merge( AB_MCP_Sync_Option_Schema::EVERYDAY, AB_MCP_Sync_Option_Schema::FIELDS ), true ) ) ) {
 			return 0;
 		}

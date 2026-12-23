@@ -932,7 +932,7 @@ final class AB_MCP_Transfer_View {
 	 * goes on with sentence 4 or 9 and the mark (only after a step that went
 	 * through), else with sentence 2 or 3 of the last report; then the line
 	 * of the newest click of the site (sentence 10, sentence 16 where it
-	 * stopped, sentences 17 and 21 for what waits). All text escaped.
+	 * stopped, sentence 21 for what waits). All text escaped.
 	 *
 	 * @param array  $view AB_MCP_Transfer::view(), with put.
 	 * @param string $said The answer of the last step of the card, '' for none.
@@ -950,11 +950,8 @@ final class AB_MCP_Transfer_View {
 		if ( self::put_asks( $click ) ) {
 			return $html . self::put_question( $click );
 		}
-		// What stays on the copy is said once: by the answer above, else by the line of the click below.
+		// What is still only on the copy is said once: by the answer above, else under the button.
 		$told = (int) strpos( $said, AB_MCP_Put_Live::elsewhere() ) > 0;
-		if ( $told && is_array( $put['line'] ) ) {
-			$put['line']['left'] = 0;
-		}
 		$goes = self::put_goes( $click );
 		if ( ! self::put_button( $view ) ) {
 			$html .= '<p class="ab-direct__status">' . esc_html__( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) . '</p>';
@@ -964,8 +961,8 @@ final class AB_MCP_Transfer_View {
 				$html .= '<p class="ab-direct__status">' . esc_html( 'check' === $click['phase'] ? __( 'Checking the copy…', 'alphabridge-mcp' ) : sprintf( __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ), $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ) ) ) . '</p>';
 			}
 			$html .= self::put_form( $goes ? $click : null, $goes && $put['marks'] && $ok );
-			if ( ! $goes && null !== $put['n'] ) {
-				$html .= self::put_state( $put, $told );
+			if ( ! $goes && ! $told && null !== $put['n'] ) {
+				$html .= self::put_state( $put );
 			}
 		}
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
@@ -976,26 +973,21 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * What the copy has that is not live yet, under the button (sentences 2
-	 * and 3): how many changes the click puts live; without one, what stays
-	 * on the copy all the same (rest), so that «No new pages, posts or media»
-	 * never stands beside a menu or a setting changed there; nothing where
-	 * the card tells it already.
+	 * What is still only on the copy, under the button, the one place of the
+	 * card beside the answer of a step (sentences 2 and 3): its number (n), or
+	 * with its names and the way to why (rest), so that «No new pages, posts
+	 * or media» never stands beside a menu or a setting changed there.
 	 *
-	 * @param array $put  AB_MCP_Put_Live::shown().
-	 * @param bool  $told Whether the answer of the step above says it.
-	 * @return string HTML, escaped; '' for none.
+	 * @param array $put AB_MCP_Put_Live::shown().
+	 * @return string HTML, escaped.
 	 */
-	private static function put_state( array $put, $told ) {
+	private static function put_state( array $put ) {
 		$line = is_array( $put['line'] ) && 'done' === $put['line']['phase'] ? $put['line'] : array();
 		$rest = is_array( $put['rest'] ?? null ) ? $put['rest'] : array( 'n' => 0 );
 		if ( $put['n'] > 0 ) {
 			/* translators: %d: changes on the copy not on the live site yet. */
 			$text = sprintf( _n( '%d change on the copy, not live yet.', '%d changes on the copy, not live yet.', (int) $put['n'], 'alphabridge-mcp' ), (int) $put['n'] );
 		} elseif ( $rest['n'] > 0 ) {
-			if ( $told || (int) ( $line['left'] ?? 0 ) > 0 ) {
-				return '';
-			}
 			// After a click that went live, only what is still on the copy.
 			$text = (int) ( $line['done'] ?? 0 ) > 0 ? self::changes_text( $rest['n'], $rest['names'] ) : self::nothing_text( $rest['n'], $rest['names'] );
 		} else {
@@ -1022,7 +1014,7 @@ final class AB_MCP_Transfer_View {
 		foreach ( array( $put['line'] ?? null, $put['back'] ?? null ) as $line ) {
 			$undo = is_array( $line ) && ! empty( $line['mine'] ) ? $line['undo'] ?? null : null;
 			if ( is_array( $undo ) && ( $undo['can'] || $undo['open'] || ( $stepped && (int) $undo['undone'] > 0 ) ) ) {
-				$html .= self::put_line( array( 'stop' => false, 'left' => 0, 'named' => array() ) + $line, $put['click'] ?? null, $ok );
+				$html .= self::put_line( array( 'stop' => false, 'named' => array() ) + $line, $put['click'] ?? null, $ok );
 			}
 		}
 		return $html;
@@ -1292,8 +1284,7 @@ final class AB_MCP_Transfer_View {
 	 * it is «Undo» (sentence 11; D), while it goes on with the mark, and
 	 * once it took every run back sentence 12 with its time; sentence 16
 	 * where the guard stopped it, until its Undo is at its end (it names
-	 * «Undo»), sentence 17 with the link to «More
-	 * settings» → «Takeover», sentence 21 with the titles, and one for each
+	 * «Undo»), sentence 21 with the titles, and one for each
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
@@ -1323,9 +1314,6 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( 'undone' === $line['phase'] ) {
 			return $html . ( null === $undo || $undo['open'] ? '' : self::undo_end( $undo ) );
-		}
-		if ( (int) $line['left'] > 0 ) {
-			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( self::left_text( (int) $line['left'] ) ) . '</a></p>';
 		}
 		$named = array_values( array_filter( array_map( 'strval', (array) $line['named'] ) ) );
 		if ( array() !== $named ) {

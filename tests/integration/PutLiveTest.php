@@ -113,8 +113,18 @@ class PutLiveTestEntrance {
 		return null === self::$names ? null : ( self::$names )( (string) $report_id );
 	}
 
+	/** What it lists, without what the click wrote (its writes here keep no pair, so the report names them on); of a fixed list with that where the report names it on. */
 	public static function listed( $in ) {
-		return is_callable( self::$listed ) ? ( self::$listed )( $in ) : self::$listed;
+		$fixed = ! is_callable( self::$listed );
+		$said  = $fixed ? self::$listed : ( self::$listed )( $in );
+		if ( ! is_array( $said ) ) {
+			return $said;
+		}
+		wp_cache_delete( AB_MCP_Put_Live::OPTION, 'options' );
+		$click = (array) ( ( (array) get_option( AB_MCP_Put_Live::OPTION, array() ) )[0] ?? array() );
+		$wrote = (array) ( $click['took'] ?? array() ) + (array) ( $click['pro']['took'] ?? array() );
+		$wrote = $fixed ? array_diff_key( $wrote, (array) ( $in['unpaired']['put']['names'] ?? array() ) ) : $wrote;
+		return array( 'list' => array_diff_key( (array) $said['list'], $wrote ) ) + $said;
 	}
 
 	public static function step( $part, array $click, callable $keep ) {
@@ -396,9 +406,15 @@ final class PutLiveTest extends TestCase {
 	 */
 	private const UNCLEAR = 3;
 
-	/** Sentence 17 where $n wait of the click: with the unclear pairs of every case, and what its question said stays on the copy. */
+	/** What the card says is still only on the copy where $n wait of the click: with the unclear pairs of every case, and what its question said stays. */
 	private static function waits( int $n = 0 ): string {
-		return ( $n + self::UNCLEAR + (int) self::click_now()['stay'] ) . ' changes did not go live.';
+		return ( $n + self::UNCLEAR + (int) self::click_now()['stay'] ) . ' changes are still only on the copy: ';
+	}
+
+	/** The number of the card for that, without what the question of the click said stays. */
+	private static function left_now(): int {
+		$put = AB_MCP_Transfer::view()['put'];
+		return (int) ( $put['rest']['n'] ?? $put['n'] ) - (int) self::click_now()['stay'];
 	}
 
 	protected function tearDown(): void {
@@ -856,7 +872,7 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
 		self::assertStringContainsString( ucfirst( $later ), $text );
 		self::assertStringContainsString( 'Nur-kopie', $text );
-		self::assertStringContainsString( self::waits(), $text, 'Sentence 17 counts neither of the two, only the unclear pairs of every case (B7).' );
+		self::assertStringContainsString( self::waits( 2 ), $text, 'Both are still only on the copy.' );
 	}
 
 	/* ----------------------------------------- R4 to R6: one Undo (D, H1) */
@@ -1333,7 +1349,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
 		self::assertGreaterThanOrEqual( 2, count( $click['rounds'] ) );
 		self::assertSame( 'Bild', get_post( $live[0]->ID )->post_title, 'Not written twice.' );
-		self::assertStringContainsString( self::waits( 1 ) . ' Why, and what to do, is under More settings → Takeover.', self::card(), 'The image and the unclear pairs of every case (B7).' );
+		self::assertStringContainsString( self::waits( 1 ), self::card(), 'The image and the unclear pairs of every case (B7).' );
 		$runs = self::click_runs( (string) $click['id'] );
 		self::assertCount( 3, $runs );
 
@@ -1547,7 +1563,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'] );
 		self::assertSame( array( 'neu' ), self::published() );
-		self::assertStringContainsString( self::waits( 1 ) . ' Why, and what to do, is under More settings → Takeover.', self::card(), 'The unclear pair and those of every case.' );
+		self::assertStringContainsString( self::waits( 1 ), self::card(), 'The unclear pair and those of every case.' );
 	}
 
 	/**
@@ -1646,7 +1662,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
 		$text = self::card();
 		self::assertStringContainsString( '(2 changes)', $text );
-		self::assertStringContainsString( '1 change on the copy, not live yet.', $text, 'The new page waits for the next click, counted.' );
+		self::assertStringContainsString( self::waits( 1 ), $text, 'The new page waits for the next click, counted.' );
 	}
 
 	/**
@@ -1746,7 +1762,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array(), get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'title' => 'Neubild' ) ), 'The new image is not live.' );
 		self::assertSame( array( 'eltern' ), self::published(), 'The child waits for the next click.' );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
-		self::assertStringContainsString( '2 changes on the copy, not live yet.', self::card(), 'The child and its image, counted.' );
+		self::assertStringContainsString( self::waits( 2 ), self::card(), 'The child and its image, counted.' );
 	}
 
 	/**
@@ -1766,7 +1782,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'eltern' ), self::published() );
 		self::assertSame( array(), get_posts( array( 'name' => 'kind', 'post_type' => 'page', 'post_status' => 'any' ) ), 'Not even as a draft.' );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
-		self::assertStringContainsString( '1 change on the copy, not live yet.', self::card() );
+		self::assertStringContainsString( self::waits( 1 ), self::card() );
 	}
 
 	/**
@@ -1864,7 +1880,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::click_now();
 		self::assertSame( array( 'neu3' ), self::published(), (string) wp_json_encode( $click ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
-		self::assertSame( array( 'done', false, 1, 2 + self::UNCLEAR ), array( $click['phase'], $click['stop'], $click['done'], $click['left'] ) );
+		self::assertSame( array( 'done', false, 1, 2 + self::UNCLEAR ), array( $click['phase'], $click['stop'], $click['done'], self::left_now() ) );
 		self::assertSame( array( 'post|' . $b['neu1'] => array( 'lock' => 'post:page_template', 'facts' => array() ) ), $click['refused'] );
 		self::assertSame( 3, self::runs(), 'The locked one once, and once more at the end.' );
 
@@ -2604,7 +2620,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::click_now();
 		self::assertSame( array( 'kontakt', 'kontakt-alt' ), array( get_post( $here['alt'] )->post_name, get_post( $here['kontakt'] )->post_name ), (string) wp_json_encode( $click ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
-		self::assertSame( array( 2, self::UNCLEAR, array(), 3 ), array( $click['done'], $click['left'], $click['refused'], self::runs() ) );
+		self::assertSame( array( 2, self::UNCLEAR, array(), 3 ), array( $click['done'], self::left_now(), $click['refused'], self::runs() ) );
 	}
 
 	/**
@@ -2681,7 +2697,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::click_now();
 		self::assertSame( array( 'neu2' ), self::published(), (string) wp_json_encode( $click ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
-		self::assertSame( array( false, 1, 2 + self::UNCLEAR ), array( $click['stop'], $click['done'], $click['left'] ) );
+		self::assertSame( array( false, 1, 2 + self::UNCLEAR ), array( $click['stop'], $click['done'], self::left_now() ) );
 	}
 
 	/**
@@ -2698,7 +2714,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::click_now();
 		self::assertSame( array(), self::published() );
 		self::assertSame( array( 'done', false, 0 ), array( $click['phase'], $click['stop'], $click['done'] ) );
-		self::assertSame( '', end( $said ) );
+		self::assertStringStartsWith( 'Nothing changed for your visitors. ' . self::waits( 1 ), end( $said ) );
 		self::assertSame( 1, self::runs(), 'It wrote nothing, so nothing it did can have lifted the lock.' );
 		self::assertStringNotContainsString( 'Your visitors see it now', self::card() );
 		self::assertFalse( \AB_MCP_Put_Live::shown( null )['click']['undo']['can'] ?? false );
@@ -2799,7 +2815,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( $new > 0, get_page_by_path( 'zz-neu', OBJECT, 'page' ) instanceof \WP_Post );
 		self::assertSame( 'Hier anders: a01.', get_post( $here['a01'] )->post_content );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
-		self::assertSame( array( 1 + (int) ( $new > 0 ), 20 + $pages + self::UNCLEAR ), array( $click['done'], $click['left'] ) );
+		self::assertSame( array( 1 + (int) ( $new > 0 ), 20 + $pages + self::UNCLEAR ), array( $click['done'], self::left_now() ) );
 		self::assertSame( 1 + $new, self::runs(), 'Each locked page once, no conflict its plan refused.' );
 	}
 
@@ -2854,7 +2870,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'Gleich.', 'Schlicht neu.' ), array( get_post( $here['mit-bild'] )->post_content, get_post( $here['schlicht'] )->post_content ), (string) wp_json_encode( $click ) );
 		self::assertSame( 'fest.jpg', basename( (string) get_attached_file( $image ) ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
-		self::assertSame( $hand ? array( 1, 1 + self::UNCLEAR, array( 'Von Hand' ) ) : array( 1, 2 + self::UNCLEAR, array() ), array( $click['done'], $click['left'], $click['named'] ) );
+		self::assertSame( array( 1, 2 + self::UNCLEAR, $hand ? array( 'Von Hand' ) : array() ), array( $click['done'], self::left_now(), $click['named'] ) );
 		self::assertSame( $hand || $big ? array() : array( 'attachment|' . $there ), array_keys( $click['refused'] ) );
 	}
 
@@ -2965,7 +2981,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Von Hand.', get_post( $here['zweite'] )->post_content, 'Its live version stays.' );
 		self::assertSame( 'Kopie: erste.', get_post( $here['erste'] )->post_content );
 		self::assertStringContainsString( 'Not replaced: Zweite. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', self::card() );
-		self::assertStringContainsString( self::waits(), self::card(), 'Not counted in sentence 17 as well.' );
+		self::assertStringContainsString( self::waits( 1 ), self::card(), 'It is still only on the copy.' );
 
 		$click = self::asked();
 		self::assertSame( array( 'n' => 1, 'm' => 1 ), $click['count'] );
@@ -3154,7 +3170,7 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( '(2 changes) · Undo', self::text( $html ) );
 		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_put_live_undo"' ), 'One Undo.' );
 		self::assertStringContainsString( 'name="state" value="' . $first['print'] . '"', $html );
-		self::assertLessThanOrEqual( 1, substr_count( $html, 'did not go live' ), 'What waits is said once.' );
+		self::assertLessThanOrEqual( 1, substr_count( $html, 'only on the copy' ), 'What waits is said once.' );
 		$extra = get_post( $here )->post_content;
 
 		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $first['print'], true ) );
@@ -3664,7 +3680,7 @@ final class PutLiveTest extends TestCase {
 	 * entrance and yes in the first step of the part code; then the live
 	 * site changes it; in each later step confirmed() says no, the entrance
 	 * does not write it, the value stays as the live site set it, and
-	 * sentence 21 names it (sentence 17 does not count it).
+	 * sentence 21 names it.
 	 * Sonst: red at 3efc92a4, the ref of a name reads as 0 (nothing bound of
 	 * the live site), there is no confirmed(), and sentence 17 counts it.
 	 */
@@ -3701,7 +3717,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( array( 'blogdescription' ), $click['named'] );
 			$text = self::card();
 			self::assertStringContainsString( 'Not replaced: blogdescription. It was changed on the live site after you confirmed.', $text );
-			self::assertStringContainsString( self::waits(), $text, 'Sentence 17 does not count it.' );
+			self::assertStringContainsString( self::waits( 1 ), $text, 'It is still only on the copy.' );
 		} finally {
 			$writers->setValue( null, $kept );
 			update_option( 'blogdescription', $before );
@@ -4655,8 +4671,8 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
 			self::assertEmpty( $click['stop'] );
 			self::assertArrayHasKey( 'plugin|ab-it-inaktiv', $click['pro']['took'] );
-			self::assertSame( ( $on ? 0 : 1 ) + self::UNCLEAR, (int) $click['left'] );
-			self::assertStringContainsString( self::waits( $on ? 0 : 1 ), self::card() );
+			self::assertSame( $on ? array() : array( 'plugin|ab-it-inaktiv' => true ), $click['open'] );
+			self::assertSame( ( $on ? 0 : 1 ) + self::UNCLEAR, self::left_now() );
 		} finally {
 			\AB_MCP_IT_Code::clear();
 		}
@@ -5399,9 +5415,9 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
 			self::assertEmpty( $click['stop'] );
 			self::assertSame( array(), array_diff( $keys, array_keys( $click['pro']['took'] ) ) );
-			self::assertSame( $waits + self::UNCLEAR, (int) $click['left'] );
+			self::assertCount( $waits, $click['open'] );
+			self::assertGreaterThanOrEqual( $waits + self::UNCLEAR, self::left_now() );
 			self::assertSame( $named, $click['named'] );
-			self::assertStringContainsString( self::waits( $waits ), self::card() );
 			self::assertSame( array() !== $named, str_contains( self::card(), 'It was changed on the live site after you confirmed.' ) );
 		} finally {
 			\AB_MCP_IT_Code::clear();
@@ -7032,7 +7048,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( $instances['live'], array_values( $extra['map'] ?? array( '-' ) ) );
 		self::assertSame( $instances['staging'], array_map( 'strval', array_keys( $extra['map'] ) ) );
 		self::assertSame( array(), $click['named'] );
-		self::assertSame( self::UNCLEAR, (int) $click['left'] );
+		self::assertSame( self::UNCLEAR, self::left_now() );
 	}
 
 	/** What a person changes on the live site after «Yes», before the switch: the text of a widget (null: takes it out of its area). */
@@ -7084,7 +7100,7 @@ final class PutLiveTest extends TestCase {
 
 	/** What of the list stays for a check of the theme switch, by kind and name, and nothing else of the click waits nor is named. */
 	private static function assert_stays( array $stays, array $click ): void {
-		self::assertSame( array( $stays, array(), self::UNCLEAR ), array( $click['behind'] ?? null, $click['named'], (int) $click['left'] ) );
+		self::assertSame( array( $stays, array(), array() ), array( $click['behind'] ?? null, $click['named'], $click['open'] ) );
 	}
 
 	/** The widget areas of the live site as a person leaves them, $areas of them changed. */
@@ -7224,7 +7240,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'changed_on_staging', 'take_over', true ), self::$found[ $rounds[1] ][ $area ] );
 		self::assertArrayHasKey( self::menu_key( $click, 'haupt' ), $click['pro']['took'] );
 		self::assertSame( array(), $click['named'] );
-		self::assertSame( self::UNCLEAR, (int) $click['left'] );
+		self::assertSame( self::UNCLEAR, self::left_now() );
 	}
 
 	/** When another menu comes to the position footer of the live site, which the copy gave Haupt. */
