@@ -37,9 +37,10 @@
  * names, an attribute of another shortcode, a field of a value that no
  * schema covers. Numbers the core's schema declares as plain numbers
  * (PLAIN_NUMBERS, the block supports style and layout, the paging of a
- * query) are none. possible_hits() locks the object when such a number
- * equals the staging id of an object in the scope whose live id differs, in
- * both ID spaces (posts and terms, survey 4): *:possible_reference.
+ * query) are none. One in the meta of a post or an attachment locks the step
+ * that would write it where it is, on the staging site, the id of an object
+ * that is another one here, in both ID spaces (posts and terms, survey 4):
+ * *:possible_reference (AB_MCP_Sync_Field_Refs::stays()).
  *
  * @package AlphaBridge_MCP
  */

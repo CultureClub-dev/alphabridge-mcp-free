@@ -382,8 +382,10 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/** A whole fetching of the person with the fetcher of the integration sites. */
-	private static function fetch(): void {
+	private static function fetch( int $lose = 0 ): SyncPickupTestFetcher {
 		$fetcher = new SyncPickupTestFetcher( array(), true );
+		// The package of this order loses a part once, so it is ordered anew.
+		$fetcher->lose = $lose;
 		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
 		$clicks  = 0;
 		while ( is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 120 ) {
@@ -392,6 +394,7 @@ final class PutLiveTest extends TestCase {
 		}
 		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
 		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] );
+		return $fetcher;
 	}
 
 	/** The entry of the page $slug in the pieces or the rows on both sites of the entrance. */
@@ -1839,6 +1842,296 @@ final class PutLiveTest extends TestCase {
 		$text = self::card();
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
 		self::assertStringNotContainsString( 'can no longer be undone', $text );
+	}
+
+	/* --------------------------- «klick-nummern»: numbers in the fields of plugins */
+
+	/**
+	 * Both sites with the same old objects under the same numbers, as a copy
+	 * has them, none of them ever paired but the last: a page with a password,
+	 * a product of a shop, a page of a page builder, a page. Then the numbers
+	 * of A run ahead, so that a number new on B is another object of A.
+	 *
+	 * @return array{image:int,category:int,new:int} On B: a new image, a category both sites have (by another number) and a new one.
+	 */
+	private static function numbers_apart(): array {
+		self::pair();
+		$old = array(
+			5001 => self::args( 'page', 'geschuetzt', 'Alt.', array( 'post_password' => 'geheim' ) ),
+			5002 => self::args( 'product', 'ware', 'Alt.' ),
+			5003 => self::args( 'page', 'baukasten', 'Alt.', array( 'meta_input' => array( '_elementor_edit_mode' => 'builder', '_elementor_data' => '[]' ) ) ),
+			5004 => self::args( 'page', 'gleich', 'Alt.' ),
+		);
+		$steps = array();
+		foreach ( $old as $id => $args ) {
+			self::assertSame( $id, wp_insert_post( wp_slash( $args + array( 'import_id' => $id ) ), true ) );
+			$steps[] = array( 'op' => 'insert_post', 'args' => $args + array( 'import_id' => $id ), 'as' => 'p' . $id );
+		}
+		self::assertSame( array_keys( $old ), array_values( array_map( 'intval', self::b( $steps ) ) ) );
+		// An image both sites have whose title differs: an unclear pair.
+		self::upload_a( 'altbild.jpg', 'image/jpeg', self::jpeg( 20, 20, array( 5, 5, 5 ) ), array( 'import_id' => 5005, 'post_title' => 'Hier' ) );
+		self::assertSame( 5005, self::upload_b( 'altbild.jpg', 'image/jpeg', self::jpeg( 20, 20, array( 5, 5, 5 ) ), array( 'import_id' => 5005, 'post_title' => 'Dort' ) ) );
+		self::assertSame( '2026/10/altbild.jpg', get_post_meta( 5005, '_wp_attached_file', true ) );
+		for ( $i = 1; $i <= 4; $i++ ) {
+			self::upload_a( 'fremd' . $i . '.jpg', 'image/jpeg', self::jpeg( 30, 20, array( 200, 10 * $i, 10 ) ) );
+			self::assertIsArray( wp_insert_term( 'Fremd ' . $i, 'category' ) );
+		}
+		self::assertIsArray( wp_insert_term( 'Rezepte', 'category' ) );
+		AB_MCP_Transfer::load();
+		$image    = self::upload_b( 'sozial.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 9, 90, 200 ) ) );
+		$terms    = array_map( static fn( string $name ): array => array( 'op' => 'insert_term', 'name' => ucfirst( $name ), 'taxonomy' => 'category', 'as' => $name ), array( 'rezepte', 'neues' ) );
+		list( 'rezepte' => $category, 'neues' => $new ) = array_map( 'intval', self::b( $terms ) );
+		self::assertSame( 'attachment', get_post_type( $image ), 'Another image of A has the number.' );
+		self::assertSame( array( 'fremd-1', 'fremd-2' ), array( get_term( $category, 'category' )->slug, get_term( $new, 'category' )->slug ), 'Other categories of A have the numbers.' );
+		return compact( 'image', 'category', 'new' );
+	}
+
+	/** The post of A with this slug. */
+	private static function post_a( string $slug ): int {
+		$found = get_posts( array( 'name' => $slug, 'post_type' => array( 'post', 'page', 'attachment' ), 'post_status' => 'any', 'numberposts' => 2, 'fields' => 'ids' ) );
+		self::assertCount( 1, $found, $slug );
+		return (int) $found[0];
+	}
+
+	/**
+	 * «klick-nummern», what counts. Prüft, with four new posts, where every
+	 * new number of the copy is another object of the live site: the one of
+	 * Rank Math has the image for social networks and the primary category
+	 * of the copy there, by their numbers of the live site, and its score,
+	 * though it is the number of the new image, as it was; the one whose
+	 * plain fields hold numbers of old objects goes live as well, also of
+	 * those that never have a pair; the one with the number of the new image
+	 * in a field nobody knows stays, and nothing of it is there; the one
+	 * whose primary category is new, which Free does not make, goes live
+	 * without it, as without its category, and its row says so once. The
+	 * same for the fields of an image: the known one names the right image,
+	 * the image with a number in another stays.
+	 * Sonst: red at 6186d7b2: the first names a foreign image and category,
+	 * and the third goes live with a foreign number.
+	 */
+	public function testAFieldOfAPluginNamesTheRightObjectOnTheLiveSite(): void {
+		list( 'image' => $image, 'category' => $category, 'new' => $new ) = self::numbers_apart();
+		$b = self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::args( 'post', 'neu1', 'Mit Bild.', array( 'post_category' => array( $category ), 'meta_input' => array( 'rank_math_facebook_image_id' => (string) $image, 'rank_math_primary_category' => (string) $category, 'rank_math_seo_score' => (string) $image ) ) ), 'as' => 'neu1' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'post', 'neu2', 'Alte Zahlen.', array( 'meta_input' => array( 'rank_math_seo_score' => '5004', 'punkte' => '5001', 'preis' => '5002', 'ladezeit' => '5003', 'sterne' => '1', 'bild' => '5005', 'liste' => array( 5001, '5004,1' ) ) ) ), 'as' => 'neu2' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'post', 'neu3', 'Unbekannt.', array( 'meta_input' => array( 'galerie' => (string) $image ) ) ), 'as' => 'neu3' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'post', 'neu4', 'Neue Kategorie.', array( 'post_category' => array( $new ), 'meta_input' => array( 'rank_math_primary_category' => (string) $new ) ) ), 'as' => 'neu4' ),
+			)
+		);
+		foreach ( array( 'zweitbild' => 'rank_math_twitter_image_id', 'drittbild' => 'verwandt' ) as $name => $key ) {
+			$b[ $name ] = self::upload_b( $name . '.jpg', 'image/jpeg', self::jpeg( 30, 30, array( strlen( $key ), 1, 1 ) ) );
+			self::b( array( array( 'op' => 'update_meta', 'post' => $b[ $name ], 'key' => $key, 'value' => (string) $image ) ) );
+		}
+		self::fetch();
+		$text = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertStringContainsString( 'Stays as it is on the live site: Category. ', $text );
+		self::assertStringNotContainsString( 'meta:', $text );
+		$click = self::asked();
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'neu1', 'neu2', 'neu4' ), self::published(), (string) wp_json_encode( $click ) );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
+		$here = self::post_a( 'neu1' );
+		self::assertSame( array( (string) self::post_a( 'sozial' ) ), get_post_meta( $here, 'rank_math_facebook_image_id' ) );
+		self::assertNotSame( $image, self::post_a( 'sozial' ) );
+		self::assertSame( array( (string) get_term_by( 'slug', 'rezepte', 'category' )->term_id ), get_post_meta( $here, 'rank_math_primary_category' ) );
+		self::assertSame( array( (string) $image ), get_post_meta( $here, 'rank_math_seo_score' ) );
+		self::assertSame( array( 5001, '5004,1' ), get_post_meta( self::post_a( 'neu2' ), 'liste', true ) );
+		self::assertSame( array(), get_post_meta( self::post_a( 'neu4' ), 'rank_math_primary_category' ) );
+		self::assertSame( array( (string) self::post_a( 'sozial' ) ), get_post_meta( self::post_a( 'zweitbild' ), 'rank_math_twitter_image_id' ) );
+		self::assertSame( array( 'attachment|' . $b['drittbild'] => '*:possible_reference', 'post|' . $b['neu3'] => '*:possible_reference' ), array_map( static fn( $why ) => $why['lock'], $click['refused'] ) );
+	}
+
+	/**
+	 * «klick-nummern», what must not go. Prüft, each in a new page of its own
+	 * with a number of the copy that is another object of the live site, or
+	 * none: in a field nobody knows the number of a new page that goes live in
+	 * the same click, of one with a password, of a product, of a category
+	 * (the page with that number is the same on both sites), of an image that
+	 * is made only after the page, in a list, in JSON and packed; in an image
+	 * field the number of a page and one of nothing, and a list. All of them
+	 * stay with their lock, the page they name goes live.
+	 * Sonst: a field of the live site names a foreign object.
+	 */
+	public function testANumberOfAnotherObjectStaysOnTheCopy(): void {
+		list( 'image' => $image, 'new' => $new ) = self::numbers_apart();
+		$b = self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'daneben', 'Neu.' ), 'as' => 'daneben' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'verschlossen', 'Neu.', array( 'post_password' => 'geheim' ) ), 'as' => 'kennwort' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'product', 'neue-ware', 'Neu.' ), 'as' => 'ware' ),
+			)
+		);
+		$unknown = array(
+			'neu1' => (string) $b['daneben'],
+			'neu2' => (string) $b['kennwort'],
+			'neu3' => (string) $b['ware'],
+			'neu4' => (string) $new,
+			'neu5' => '5004, ' . $image,
+			'neu6' => '{"bild":{"id":' . $image . '}}',
+			'neu7' => array( 'bild' => array( 'id' => $image ) ),
+		);
+		$known   = array(
+			'neu8'  => '5004',
+			'neu9'  => '987654',
+			'neu10' => $image . ',5004',
+		);
+		$steps   = array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu11', 'Neu.' ), 'as' => 'neu11' ) );
+		foreach ( $unknown + $known as $name => $value ) {
+			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Neu.', array( 'meta_input' => array( isset( $known[ $name ] ) ? 'rank_math_twitter_image_id' : 'feld' => $value ) ) ), 'as' => $name );
+		}
+		$b += self::b( $steps );
+		self::b( array( array( 'op' => 'update_meta', 'post' => (int) $b['neu11'], 'key' => 'feld', 'value' => (string) self::upload_b( 'spaeter.jpg', 'image/jpeg', self::jpeg( 44, 40, array( 90, 9, 200 ) ) ) ) ) );
+		self::fetch();
+		$click = self::asked();
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'daneben' ), self::published(), (string) wp_json_encode( $click ) );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
+		$locks = array();
+		foreach ( $click['refused'] as $key => $why ) {
+			$locks[ array_search( (int) substr( $key, 5 ), array_map( 'intval', $b ), true ) ] = array( $why['lock'], $why['facts']['space'] ?? null );
+		}
+		$expected = array_fill_keys( array_merge( array_keys( $unknown ), array( 'neu11' ) ), array( '*:possible_reference', 'post' ) );
+		$expected['neu4'][1] = 'term';
+		$expected += array_fill_keys( array( 'neu8', 'neu9' ), array( 'post:field_unmapped', 'post' ) );
+		ksort( $locks );
+		ksort( $expected );
+		self::assertSame( $expected, $locks, 'neu10 is locked in the report: another spelling of the number.' );
+	}
+
+	/**
+	 * «klick-nummern», what a number does not hold back. Prüft, with pages on
+	 * both sites and new objects of the copy: the changed text of a page goes
+	 * live, though an image field holds a number that is nothing on both
+	 * sites, the number of an image the copy deleted since, or a field nobody
+	 * knows the number a new image has on the copy, as long as both sites
+	 * hold the same there; a new image goes live though its width is the
+	 * number of a new page; a new page without what Rank Math noted of its
+	 * images there. A changed image for social networks is the right one
+	 * live, and «Undo» gives the number of before back. A page that is there
+	 * already and stays says which field, and why.
+	 * Sonst: an ordinary page stays for a harmless number; or «Undo» leaves
+	 * the number of the click.
+	 */
+	public function testAHarmlessNumberHoldsNothingBackAndUndoGivesTheOldOneBack(): void {
+		list( 'image' => $image ) = self::numbers_apart();
+		$jpeg  = self::jpeg( 50, 40, array( 1, 99, 1 ) );
+		$old   = array( self::upload_a( 'alt.jpg', 'image/jpeg', $jpeg ), self::upload_b( 'alt.jpg', 'image/jpeg', $jpeg ) );
+		$gone  = array( self::upload_a( 'weg.jpg', 'image/jpeg', $jpeg ), self::upload_b( 'weg.jpg', 'image/jpeg', $jpeg ) );
+		$metas = array(
+			'nichts'  => array( array( 'rank_math_facebook_image_id' => '987654' ), array( 'rank_math_facebook_image_id' => '987654' ) ),
+			'weg'     => array( array( 'rank_math_facebook_image_id' => (string) $gone[0] ), array( 'rank_math_facebook_image_id' => (string) $gone[1] ) ),
+			'zahl'    => array( array( 'wert' => (string) $image ), array( 'wert' => (string) $image ) ),
+			'wechsel' => array( array( 'rank_math_facebook_image_id' => (string) $old[0] ), array( 'rank_math_facebook_image_id' => (string) $old[1] ) ),
+			'steht'   => array( array(), array() ),
+		);
+		$here  = array();
+		$there = array();
+		foreach ( $metas as $name => $of ) {
+			$here[ $name ]  = wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.', array( 'meta_input' => $of[0] ) ) ), true );
+			$there[ $name ] = self::on_b( self::args( 'page', $name, 'Gleich.', array( 'meta_input' => $of[1] ) ) );
+		}
+		self::fetch();
+		$steps = array( array( 'op' => 'delete_post', 'post' => $gone[1], 'as' => 'gone' ) );
+		foreach ( $there as $name => $id ) {
+			$steps[] = array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_content' => 'Neu: ' . $name . '.' ) );
+		}
+		$steps[] = array( 'op' => 'update_meta', 'post' => $there['wechsel'], 'key' => 'rank_math_facebook_image_id', 'value' => (string) $image );
+		$steps[] = array( 'op' => 'update_meta', 'post' => $there['steht'], 'key' => 'galerie', 'value' => (string) $image );
+		$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu1', 'Neu.', array( 'import_id' => 61 ) ), 'as' => 'neu1' );
+		$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu2', 'Neu.', array( 'meta_input' => array( 'rank_math_og_content_image' => array( 'check' => md5( 'Neu.' ), 'images' => array( $image ) ) ) ) ), 'as' => 'neu2' );
+		self::assertSame( 61, (int) self::b( $steps )['neu1'] );
+		self::upload_b( 'breit.jpg', 'image/jpeg', self::jpeg( 61, 40, array( 90, 9, 200 ) ) );
+		self::fetch();
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		$texts = static fn(): array => array_map( static fn( int $id ): string => get_post( $id )->post_content, $here );
+		self::assertSame( array( 'nichts' => 'Neu: nichts.', 'weg' => 'Neu: weg.', 'zahl' => 'Neu: zahl.', 'wechsel' => 'Neu: wechsel.', 'steht' => 'Gleich.' ), $texts(), (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::assertSame( 61, wp_get_attachment_metadata( self::post_a( 'breit' ) )['width'] );
+		self::assertSame( array(), get_post_meta( self::post_a( 'neu2' ), 'rank_math_og_content_image' ), 'The live site notes its own.' );
+		self::assertSame( array( '987654', (string) $gone[0], (string) self::post_a( 'sozial' ) ), array_map( static fn( string $name ): string => get_post_meta( $here[ $name ], 'rank_math_facebook_image_id', true ), array( 'nichts', 'weg', 'wechsel' ) ) );
+		self::assertSame( array( 'post|' . $there['steht'] => array( 'lock' => '*:possible_reference', 'facts' => array( 'field' => 'galerie', 'space' => 'post' ) ) ), $click['refused'] );
+		self::assertStringContainsString( '"Steht" was not changed on the live site. Its field "galerie" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array_fill_keys( array_keys( $here ), 'Gleich.' ), $texts() );
+		self::assertSame( array( (string) $old[0] ), get_post_meta( $here['wechsel'], 'rank_math_facebook_image_id' ) );
+	}
+
+	/**
+	 * «klick-nummern», an image the live site deleted since. Prüft, with two
+	 * images both sites had under the same number, paired, one of them deleted
+	 * on the live site: a new page whose field nobody knows holds the number
+	 * of the deleted one, alone, in a list or packed, stays; the one with the
+	 * number of the other goes live. The same with a page in the trash of the
+	 * live site; and with one that has another number there and was deleted on
+	 * the copy, so that its inventory does not hold it: its pair still says it.
+	 * Sonst: red at 264c047f: the pair of the deleted image says it is the
+	 * same, and the field names an image that is not there; red at 685ff841:
+	 * the numbers of the two pages go live.
+	 */
+	public function testANumberOfAnImageTheLiveSiteDeletedStaysOnTheCopy(): void {
+		self::pair();
+		foreach ( array( 5101 => 'bleibt', 5102 => 'geht' ) as $id => $name ) {
+			$jpeg = self::jpeg( 30, 20, array( $id % 200, 9, 9 ) );
+			self::assertSame( array( $id, $id ), array( self::upload_a( $name . '.jpg', 'image/jpeg', $jpeg, array( 'import_id' => $id ) ), self::upload_b( $name . '.jpg', 'image/jpeg', $jpeg, array( 'import_id' => $id ) ) ) );
+		}
+		foreach ( array( 'papierkorb' => array( 5103, 5103 ), 'andere' => array( 5204, 5104 ) ) as $name => list( $here, $there ) ) {
+			self::assertSame( $here, wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.', array( 'import_id' => $here ) ) ), true ) );
+			self::assertSame( $there, self::on_b( self::args( 'page', $name, 'Gleich.', array( 'import_id' => $there ) ) ) );
+		}
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( 5102, true ) );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( 5103 ) );
+		$steps = array( array( 'op' => 'delete_post', 'post' => 5104, 'as' => 'gone' ) );
+		foreach ( array( 'neu1' => '5101', 'neu2' => '5102', 'neu3' => '5101,5102', 'neu4' => array( 5102 ), 'neu5' => '5103', 'neu6' => '5104' ) as $name => $value ) {
+			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Neu.', array( 'meta_input' => array( 'galerie' => $value ) ) ), 'as' => $name );
+		}
+		$b = self::b( $steps );
+		self::fetch();
+		$pairs = array( \AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'attachment', '5102' ) );
+		self::assertSame( array( 'active', '5102' ), array( $pairs[0]['state'] ?? null, $pairs[0]['live_ref'] ?? null ), (string) wp_json_encode( $pairs ) );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'neu1' ), self::published(), (string) wp_json_encode( $click['refused'] ) );
+		foreach ( array( 'neu2', 'neu3', 'neu4', 'neu5', 'neu6' ) as $name ) {
+			self::assertSame( array( 'lock' => '*:possible_reference', 'facts' => array( 'field' => 'galerie', 'space' => 'post' ) ), $click['refused'][ 'post|' . $b[ $name ] ] ?? null, $name );
+		}
+	}
+
+	/**
+	 * «klick-nummern», a copy with many images. Prüft, with more images than
+	 * one package of the inventory holds, so that no kind reads as complete:
+	 * a page with a number that is nothing there goes live, the one with the
+	 * number of the last of the new images stays. The second package was
+	 * ordered twice, as a part of it did not arrive: the series is whole.
+	 * Sonst: on every larger website each page with a number stays; or a
+	 * number of a later package is not looked for.
+	 */
+	public function testOnACopyWithManyImagesOnlyANumberOfOneOfThemHoldsBack(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::b( array( array( 'op' => 'bulk_attachments', 'count' => \AB_MCP_Sync_Export::OBJECTS + 50 ) ) );
+		$last  = (int) max( array_map( 'intval', array_column( \AB_MCP_IT_Sites::rows( 'b', 'posts', array( 'post_type' => 'attachment' ) ), 'ID' ) ) );
+		$steps = array();
+		foreach ( array( 'neu1' => '987654', 'neu2' => (string) $last ) as $name => $value ) {
+			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', $name, 'Neu.', array( 'meta_input' => array( 'preis' => $value ) ) ), 'as' => $name );
+		}
+		$b = self::b( $steps );
+		$orders = array_map( static fn( array $order ): array => array( $order['data']['purpose'] ?? null, $order['data']['package_id'] ?? null ), array_slice( self::fetch( 2 )->orders, 0, 3 ) );
+		self::assertSame( array( 'inventory', 'inventory', 'inventory' ), array_column( $orders, 0 ), (string) wp_json_encode( $orders ) );
+		self::assertCount( 3, array_unique( array_column( $orders, 1 ) ), 'Made anew, under another id.' );
+		self::assertSame( array( $orders[0][1], $orders[2][1] ), array_slice( get_option( AB_MCP_Sync_Pickup::OPTION )['packages'], 0, 2 ) );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( array( 'neu1' ), self::published(), (string) wp_json_encode( $click['refused'] ) );
+		self::assertSame( '*:possible_reference', $click['refused'][ 'post|' . $b['neu2'] ]['lock'] ?? null );
 	}
 
 	/* --------------------- «klick-pruefung-unklar»: live, but not checked */

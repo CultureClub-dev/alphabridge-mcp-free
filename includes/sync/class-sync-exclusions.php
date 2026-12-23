@@ -57,9 +57,12 @@ final class AB_MCP_Sync_Exclusions {
 	 * Post meta that records an object's life on one site rather than its
 	 * content: who edits it now and who did last, its former slugs and
 	 * dates, the slug it had before the trash, the enclosure, pingback and
-	 * trackback jobs not yet run.
+	 * trackback jobs not yet run; and what a plugin notes there for this site
+	 * alone and makes anew by itself: the numbers of the images in the
+	 * content (Rank Math, Yoast SEO), the row of the object in the table of
+	 * its statistics (Rank Math).
 	 */
-	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme' );
+	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id' );
 
 	/**
 	 * Post meta keys that begin so: the state the trash keeps, oEmbed caches

@@ -33,6 +33,7 @@ require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-rows.php';
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-refs.php';
+require_once __DIR__ . '/class-sync-field-refs.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
 require_once __DIR__ . '/class-sync-option-schema.php';
@@ -242,6 +243,21 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 			'strength' => $strength,
 		);
 		return AB_MCP_Sync_Canon::ref( $space, $id );
+	}
+
+	/**
+	 * A meta value of a post or an attachment that names one object by its id
+	 * (the featured image, the image an audio or a video shows, a field of
+	 * AB_MCP_Sync_Field_Refs) as a strong reference; null for any other.
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @param array  $acc Accumulator.
+	 * @return mixed
+	 */
+	protected static function field_form( $key, $raw, array &$acc ) {
+		$space = '_thumbnail_id' === $key ? 'post' : AB_MCP_Sync_Field_Refs::space( $key, $raw, $acc );
+		return null === $space ? null : self::id_ref( $space, $raw, $acc, 'meta:' . $key );
 	}
 
 	/**
@@ -481,7 +497,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 				'post',
 				true,
 				static function ( $key, $raw, &$acc ) {
-					return '_thumbnail_id' === $key ? self::id_ref( 'post', $raw, $acc, 'meta:_thumbnail_id' ) : null;
+					return self::field_form( $key, $raw, $acc );
 				}
 			),
 			'terms' => self::terms_form( $tax, $acc ),
@@ -2226,11 +2242,7 @@ class AB_MCP_Sync_Kind_Attachment extends AB_MCP_Sync_Kind_Post {
 				'attachment',
 				true,
 				static function ( $key, $raw, &$acc ) {
-					// The poster of an audio or a video: a strong reference.
-					if ( '_thumbnail_id' !== $key ) {
-						return null;
-					}
-					return self::id_ref( 'post', $raw, $acc, 'meta:_thumbnail_id' );
+					return self::field_form( $key, $raw, $acc );
 				}
 			),
 			'terms' => self::terms_form( $tax, $acc ),

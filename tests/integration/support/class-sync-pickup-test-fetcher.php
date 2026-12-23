@@ -27,6 +27,9 @@ final class SyncPickupTestFetcher {
 	/** @var array[] What B's route answered, per order. */
 	public $orders = array();
 
+	/** @var int The order whose package loses its next part once, counted from 1; 0 for none. */
+	public $lose = 0;
+
 	/** @var AB_MCP_Test_Sync_Fetcher */
 	private $inner;
 
@@ -59,6 +62,10 @@ final class SyncPickupTestFetcher {
 			'args' => $args,
 		);
 		if ( false === strpos( (string) $url, 'rest_route=/alphabridge/v1/staging-order&' ) || AB_MCP_Test_Sync_Fetcher::origin( (string) $url ) !== AB_MCP_Test_Sync_Fetcher::origin( AB_MCP_IT_Sites::url( 'b' ) ) ) {
+			if ( $this->lose > 0 && count( $this->orders ) === $this->lose ) {
+				$this->lose = 0;
+				return new \WP_Error( 'http_request_failed', 'The part did not arrive (test).' );
+			}
 			return $this->inner->get( $url, $args );
 		}
 		parse_str( (string) parse_url( (string) $url, PHP_URL_QUERY ), $query );

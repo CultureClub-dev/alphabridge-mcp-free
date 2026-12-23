@@ -1308,6 +1308,45 @@ final class SyncProposalTest extends TestCase {
 		self::assertFalse( AB_MCP_Sync_Proposal::complete( $all, 'nonsense', '' ) );
 	}
 
+	/**
+	 * «klick-nummern». Prüft when packages are one series from its first to
+	 * its last: each names the one before it, in any order given, also with
+	 * one made anew under another id and with a kind that has no object. Not
+	 * with the last, the first or one between missing, with two made from the
+	 * same cursor, with the last of another series, or where a package does
+	 * not say its place: no refusal. Refused where one follows the last.
+	 * Sonst: a number of an object in a missing package goes live unasked, or
+	 * the inventory never counts as whole.
+	 */
+	public function testPackagesAreAWholeSeriesOnlyFromTheFirstToTheLastWithoutAGap(): void {
+		$n   = 0;
+		$of  = static function ( string $id, ?string $after, bool $last ) use ( &$n ): array {
+			$one = self::taken( array( self::page( (string) ++$n, 'p' . $n, self::h( 'p' . $n ) ) ), array( self::kind( 'post', 'page', false ) ) );
+			$one['manifest'] += array( 'package_id' => $id, 'series' => array( 'after' => $after, 'last' => $last ) );
+			return $one;
+		};
+		$one   = $of( 'a1', null, false );
+		$two   = $of( 'a2', 'a1', false );
+		$three = $of( 'a3', 'a2', true );
+		$plain = self::taken( array(), array() );
+		$whole = static fn( array ...$taken ) => AB_MCP_Sync_Proposal::compose( $taken )['entire'];
+		self::assertTrue( $whole( $of( 'a0', null, true ) ), 'One package.' );
+		self::assertTrue( $whole( $one, $two, $three ) );
+		self::assertTrue( $whole( $three, $one, $two ), 'In any order.' );
+		self::assertTrue( $whole( $one, $of( 'b2', 'a1', false ), $of( 'b3', 'b2', true ) ), 'The second one made anew.' );
+		self::assertFalse( $whole( $one, $two ), 'The last is missing.' );
+		self::assertFalse( $whole( $one, $three ), 'One between is missing.' );
+		self::assertFalse( $whole( $two, $three ), 'The first is missing.' );
+		self::assertFalse( $whole( $one, $two, $of( 'b2', 'a1', false ), $three ), 'Two from one cursor.' );
+		self::assertFalse( $whole( $one, $two, $of( 'c1', null, true ) ), 'The last of another series.' );
+		self::assertFalse( $whole( $one, $two, $three, $plain ), 'One does not say its place.' );
+		self::assertFalse( $whole( $plain ) );
+		$refused = AB_MCP_Sync_Proposal::compose( array( $of( 'a1', null, true ), $two, $three ) );
+		self::assertInstanceOf( WP_Error::class, $refused );
+		self::assertSame( 'ab_mcp_sync_pairs_series', $refused->get_error_code() );
+		self::assertStringContainsString( 'one says it is the last of its series, and another follows it', $refused->get_error_message() );
+	}
+
 	public function testASubtypeWithheldInThePackageThatReadItsKindIsNotComplete(): void {
 		$all = AB_MCP_Sync_Proposal::compose( array( self::taken( array( self::page( '1', 'a', self::h( 'a' ) ) ), array( self::kind( 'post', 'page', true ), self::kind( 'post', 'post', false ) ) ) ) );
 		self::assertTrue( AB_MCP_Sync_Proposal::complete( $all, 'post', 'page' ) );

@@ -24,8 +24,10 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_IT_Sites;
 use AB_MCP_IT_Sync_Steps;
 use AB_MCP_Sync_Db_Kinds;
+use AB_MCP_Sync_Field_Refs;
 use AB_MCP_Sync_Inventory;
 use AB_MCP_Sync_Option_Schema;
+use AB_MCP_Sync_Post_Writer;
 use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\TestCase;
 
@@ -284,6 +286,174 @@ final class SyncLocksTest extends TestCase {
 		self::assertSame( array(), $same['possible_hits'] );
 		$term = AB_MCP_Sync_Refs::lock_possible( $result, array( 'term' => array( 3 => 9 ) ) );
 		self::assertSame( array( 'term' ), array_values( array_unique( array_column( $term['possible_hits'], 'space' ) ) ), 'Both ID spaces are asked.' );
+	}
+
+	/* --------------------------------- numbers in the fields of plugins */
+
+	/** An attachment of A with this file in its row of meta, no file on disk. */
+	private static function image( string $file, array $meta = array() ): int {
+		$id = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg', 'post_title' => $file, 'post_status' => 'inherit', 'meta_input' => $meta ), $file );
+		self::assertGreaterThan( 0, $id );
+		return $id;
+	}
+
+	/**
+	 * «klick-nummern». Prüft each field that names one object by its id, in a
+	 * post and in an attachment: a strong reference in the canonical form
+	 * where its target is there and fits, a plain value where it is gone, of
+	 * another type or none (empty, 0, -1), a lock in another spelling; and
+	 * what the writer makes of it: the id of the counterpart, 0 for one the
+	 * run makes before, the lock without one or where the counterpart does
+	 * not fit.
+	 * Sonst: a field goes live with the number of the copy.
+	 */
+	public function testAFieldThatNamesAnObjectIsReadAndWrittenAsAReference(): void {
+		$image  = self::image( '2026/10/eins.jpg' );
+		$other  = self::image( '2026/10/zwei.jpg' );
+		$page   = self::post( 'Seite.' );
+		$term   = (int) wp_insert_term( 'Eins', 'category' )['term_id'];
+		$second = (int) wp_insert_term( 'Zwei', 'category' )['term_id'];
+		$tag    = (int) wp_insert_term( 'Marke', 'post_tag' )['term_id'];
+		$fields = array(
+			'rank_math_facebook_image_id'     => array( 'post', $image, $other, $page ),
+			'rank_math_twitter_image_id'      => array( 'post', $image, $other, $page ),
+			'_yoast_wpseo_opengraph-image-id' => array( 'post', $image, $other, $page ),
+			'_yoast_wpseo_twitter-image-id'   => array( 'post', $image, $other, $page ),
+			'rank_math_primary_category'      => array( 'term', $term, $second, $tag ),
+			'_yoast_wpseo_primary_category'   => array( 'term', $term, $second, $tag ),
+		);
+		$write = static function ( string $key, string $value, array $refs, array $map, array $pending = array() ) {
+			$numbers = array();
+			$got     = AB_MCP_Sync_Post_Writer::number_of( $key, $value, array( 'refs' => $refs ), array(), compact( 'map', 'pending' ), $numbers );
+			return array( is_wp_error( $got ) ? $got->get_error_data()['lock']['key'] : $got, isset( $numbers[ $key ]['refusal'] ) ? $numbers[ $key ]['refusal']->get_error_data()['lock']['key'] : null );
+		};
+		foreach ( $fields as $key => list( $space, $id, $there, $wrong ) ) {
+			foreach ( array( 'post' => self::post( 'Text.' ), 'attachment' => self::image( '2026/10/' . md5( $key ) . '.jpg' ) ) as $kind => $of ) {
+				$read = static function ( string $value ) use ( $kind, $of, $key ): array {
+					update_post_meta( $of, $key, $value );
+					$got  = self::canon( $kind, $of );
+					$meta = array_column( $got['form']['meta'], 1, 0 );
+					return array( $meta[ $key ], array_values( array_filter( $got['refs'], static fn( array $ref ): bool => 'meta:' . $key === $ref['at'] ) ), array_values( array_diff( array_column( $got['locks'], 'key' ), array( 'attachment:missing_file' ) ) ) );
+				};
+				$refs = array( array( 'space' => $space, 'id' => $id, 'at' => 'meta:' . $key, 'strength' => 'strong' ) );
+				self::assertSame( array( array( '~ref' => $space, 'id' => $id ), $refs, array() ), $read( (string) $id ), "$kind $key" );
+				foreach ( array( (string) $wrong, '987654', '', '0', '-1' ) as $none ) {
+					self::assertSame( array( $none, array(), array() ), $read( $none ), "$kind $key: $none" );
+				}
+				self::assertSame( array( '*:reference_spelling' ), $read( $id . ',' . $there )[2], "$kind $key" );
+			}
+			self::assertSame( array( (string) $there, null ), $write( $key, (string) $id, $refs, array( $space => array( $id => $there ) ) ), $key );
+			self::assertSame( array( '0', null ), $write( $key, (string) $id, $refs, array(), array( $space => array( $id => true ) ) ), $key );
+			self::assertSame( array( 'post:field_unmapped', null ), $write( $key, (string) $id, $refs, array() ), $key );
+			self::assertSame( array( 'post:field_unmapped', null ), $write( $key, (string) $id, $refs, array( $space => array( $id => $wrong ) ) ), $key );
+			self::assertSame( array( '987654', 'post:field_unmapped' ), $write( $key, '987654', array(), array() ), $key );
+			self::assertSame( array( '*:reference_spelling', null ), $write( $key, $id . ',' . $there, array(), array() ), $key );
+			self::assertSame( array( '-1', null ), $write( $key, '-1', array(), array() ), $key );
+		}
+	}
+
+	/**
+	 * «klick-nummern». Prüft the numbers the plan keeps for a step: those of
+	 * fields nobody knows that are the id of a post, an image, a term or a
+	 * menu of the copy, each with its type and address, one a credential
+	 * reduced without them; not an item of a menu, not a number of a field
+	 * that is known, plain or never goes over.
+	 * Sonst: the step does not know that a number names something new.
+	 */
+	public function testThePlanKeepsWhatANumberNamesOnTheCopy(): void {
+		$line    = static fn( string $kind, string $ref, array $identity ): array => compact( 'kind', 'ref', 'identity' );
+		$objects = AB_MCP_Sync_Field_Refs::objects(
+			array(
+				$line( 'post', '5', array( 'post_type' => 'page', 'post_name' => 'neu' ) ),
+				$line( 'attachment', '6', array( 'post_type' => 'attachment', 'file' => '2026/10/neu.jpg' ) ),
+				\AB_MCP_Sync_Proposal::reduced( $line( 'post', '7', array() ), 'credential' ),
+				$line( 'term', '5', array( 'taxonomy' => 'category', 'slug' => 'neues' ) ),
+				$line( 'menu', '9', array( 'taxonomy' => 'nav_menu', 'slug' => 'haupt' ) ),
+				$line( 'menu_item', '11', array() ),
+			),
+			true
+		);
+		$named   = static fn( string $type, string $name ): array => compact( 'type', 'name' );
+		$hits    = AB_MCP_Sync_Field_Refs::hits( array( array( 'a', '5, 6,7,9' ), array( 'b', '11,12' ), array( '_thumbnail_id', '6' ), array( 'rank_math_facebook_image_id', '6' ), array( 'rank_math_seo_score', '5' ), array( '_edit_last', '5' ) ), $objects );
+		self::assertSame(
+			array(
+				'whole' => true,
+				'at'    => array(
+					'post' => array( 5 => $named( 'page', 'neu' ), 6 => $named( 'attachment', '2026/10/neu.jpg' ), 7 => $named( '', '' ) ),
+					'term' => array( 5 => $named( 'category', 'neues' ), 9 => $named( 'nav_menu', 'haupt' ) ),
+				),
+			),
+			$hits
+		);
+		self::assertSame( array(), AB_MCP_Sync_Field_Refs::hits( array( array( 'b', '11,12' ), array( '_thumbnail_id', '6' ), array( 'rank_math_facebook_image_id', '6' ), array( 'rank_math_seo_score', '5' ), array( '_edit_last', '5' ) ), $objects )['at'] );
+	}
+
+	/**
+	 * «klick-nummern». Prüft what a number in a field nobody knows is asked,
+	 * in this order: its active pair, whose object must be here still, in a
+	 * status its writer writes, asked once for all numbers of a value; the
+	 * object with that number here, by
+	 * its type and address, an image by its file, a term by its taxonomy and
+	 * slug; one without a name is never the same; with a list that is not
+	 * whole a number nothing says is the same stays; a row that does not read
+	 * decides nothing.
+	 * Sonst: a foreign number goes live, or that of an old object stays.
+	 */
+	public function testANumberIsAskedByItsPairThenByTheObjectHere(): void {
+		$page  = self::post( 'Seite.' );
+		$name  = get_post( $page )->post_name;
+		$image = self::image( '2026/10/eins.jpg' );
+		$term  = (int) wp_insert_term( 'Eins', 'category' )['term_id'];
+		self::assertNotSame( '', $name );
+		$stays = static fn( int $n, ?array $hit, string $space = 'post', array $map = array(), bool $whole = true ): ?int => is_array( $got = AB_MCP_Sync_Field_Refs::stays( (string) $n, array( 'whole' => $whole, 'at' => null === $hit ? array() : array( $space => array( $n => array( 'type' => $hit[0], 'name' => $hit[1] ) ) ) ), $map ) ) ? count( $got ) : null;
+		self::assertSame( 0, $stays( $page, array( 'page', $name ) ), 'The same old object.' );
+		self::assertSame( 1, $stays( $page, array( 'page', 'anders' ) ) );
+		self::assertSame( 1, $stays( $page, array( 'post', $name ) ) );
+		self::assertSame( 1, $stays( $page, array( '', '' ) ), 'Held by a credential.' );
+		self::assertSame( 0, $stays( $image, array( 'attachment', '2026/10/eins.jpg' ) ) );
+		self::assertSame( 1, $stays( $image, array( 'attachment', '2026/10/zwei.jpg' ) ) );
+		self::assertSame( 0, $stays( $term, array( 'category', 'eins' ), 'term' ) );
+		self::assertSame( 1, $stays( $term, array( 'category', 'zwei' ), 'term' ) );
+		self::assertSame( 1, $stays( $term, array( 'post_tag', 'eins' ), 'term' ) );
+		self::assertSame( 1, $stays( $page, array( 'page', $name ), 'post', array( 'post' => array( $page => $image ) ) ), 'Its pair says another.' );
+		self::assertSame( 0, $stays( $page, array( 'page', 'anders' ), 'post', array( 'post' => array( $page => $page ) ) ), 'Its pair says the same.' );
+		$pairs = static fn( array $ids, string $space = 'post' ): array => array( $space => array_combine( $ids, $ids ) );
+		self::assertSame( 1, $stays( 987654, array( 'attachment', '2026/10/eins.jpg' ), 'post', $pairs( array( 987654 ) ) ), 'Its pair says the same, the object is gone here.' );
+		self::assertSame( 0, $stays( $term, array( 'category', 'anders' ), 'term', $pairs( array( $term ), 'term' ) ) );
+		self::assertSame( 1, $stays( 987654, array( 'category', 'eins' ), 'term', $pairs( array( 987654 ), 'term' ) ) );
+		self::assertSame( 1, $stays( 987654, null, 'post', $pairs( array( 987654 ) ), false ) );
+		// A pair counts by itself, also where the inventory does not hold its object; that of an item of a menu names nothing a field holds.
+		self::assertSame( 1, $stays( 987654, null, 'post', array( 'post' => array( 987654 => $page ) ) ) );
+		self::assertSame( 0, $stays( $page, null, 'post', $pairs( array( $page ) ) ) );
+		$item = (int) wp_update_nav_menu_item( (int) wp_create_nav_menu( 'Haupt' ), 0, array( 'menu-item-title' => 'Eins', 'menu-item-url' => 'https://example.org/', 'menu-item-status' => 'publish' ) );
+		self::assertSame( 0, $stays( 987654, null, 'post', array( 'post' => array( 987654 => $item ) ) ) );
+		// Its object here counts in a status its writer writes, and in no other.
+		foreach ( array( 'publish' => 0, 'draft' => 0, 'private' => 0, 'pending' => 0, 'future' => 0, 'trash' => 1, 'auto-draft' => 1, 'inherit' => 1, 'unbekannt' => 1 ) as $status => $expected ) {
+			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => $status ), array( 'ID' => $page ) );
+			self::assertSame( $expected, $stays( $page, array( 'page', $name ), 'post', $pairs( array( $page ) ) ), $status );
+		}
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => 'publish' ), array( 'ID' => $page ) );
+		foreach ( array( 'private' => 0, 'trash' => 1, 'publish' => 1, 'inherit' => 0 ) as $status => $expected ) {
+			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => $status ), array( 'ID' => $image ) );
+			self::assertSame( $expected, $stays( $image, array( 'attachment', '2026/10/eins.jpg' ), 'post', $pairs( array( $image ) ) ), 'An image: ' . $status );
+		}
+		$named = array_fill_keys( array( $page, $image, 987654, 987655 ), array( 'type' => 'attachment', 'name' => 'a' ) );
+		$asked = $GLOBALS['wpdb']->num_queries;
+		self::assertSame( array( 987654, 987655 ), array_column( AB_MCP_Sync_Field_Refs::stays( implode( ',', array_keys( $named ) ), array( 'whole' => true, 'at' => array( 'post' => $named ) ), $pairs( array_keys( $named ) ) ), 'id' ) );
+		self::assertSame( 1, $GLOBALS['wpdb']->num_queries - $asked, 'Asked once for all of them.' );
+		self::assertSame( 0, $stays( 987654, null ), 'No object of the copy.' );
+		self::assertSame( 1, $stays( 987654, null, 'post', array(), false ), 'The list is not whole.' );
+		self::assertSame( 0, $stays( $page, null, 'post', array( 'post' => array( $page => $page ) ), false ) );
+		$draft = self::post( 'Entwurf.' );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_name' => '' ), array( 'ID' => $draft ) );
+		self::assertSame( 1, $stays( $draft, array( 'page', '' ) ), 'No address says they are the same.' );
+		$unread = static fn( $sql ) => 1 === preg_match( '/^SELECT ID(,| AS id)/', (string) $sql ) ? 'SELECT ab_it_unread' : $sql;
+		$quiet  = $GLOBALS['wpdb']->suppress_errors( true );
+		add_filter( 'query', $unread );
+		$got = array( $stays( $page, array( 'page', $name ) ), $stays( $page, array( 'page', $name ), 'post', $pairs( array( $page ) ) ) );
+		remove_filter( 'query', $unread );
+		$GLOBALS['wpdb']->suppress_errors( $quiet );
+		self::assertSame( array( null, null ), $got );
 	}
 
 	/* ----------------------------------------------------------- object */

@@ -7,7 +7,7 @@
  * the format ab-sync/1, which the staging site signs with its key
  * (AB_MCP_Sync_Key) and the production site checks before it reads one
  * byte of the package (verify()). Its fields, all required, no other
- * except guards (OPTIONAL):
+ * except guards and series (OPTIONAL):
  *
  *  - format ab-sync/1; canon, the version of the canonical form (canon/1);
  *  - source_id and key_id of the key that signs;
@@ -30,7 +30,11 @@
  *  - guards, only in the first package of a series of the inventory and
  *    only where the uploads were walked whole: each folder of the uploads
  *    with a file of the server, with the SHA-256 of those files
- *    (AB_MCP_Sync_Media::guards_field(); Z8b, the media path after limit 12).
+ *    (AB_MCP_Sync_Media::guards_field(); Z8b, the media path after limit 12);
+ *  - series, only in a package of the inventory: its place in the series,
+ *    after (the package_id of the one before, null for the first) and last
+ *    (whether none comes after it), so that the production site can tell
+ *    whether it has them all (AB_MCP_Sync_Proposal::entire()).
  *
  * Limits (decision 8, contract B): a chunk at most MAX_CHUNK (5 MiB), a
  * package at most MAX_BYTES (64 MiB) in chunks, at most MAX_UNPACKED
@@ -139,9 +143,10 @@ final class AB_MCP_Sync_Manifest {
 	 * The fields a manifest may hold besides those: guards, the folders of
 	 * the uploads with a file of the server, in a package of the inventory
 	 * (AB_MCP_Sync_Media::guards_field(); Z8b, the media path after limit 12,
-	 * Steuerung 14.12. 11:15 (c2)). A manifest without it is read as before.
+	 * Steuerung 14.12. 11:15 (c2)), and series, the place of such a package
+	 * in its series. A manifest without them is read as before.
 	 */
-	const OPTIONAL = array( 'guards' );
+	const OPTIONAL = array( 'guards', 'series' );
 
 	/* --------------------------------------------------------------- sign */
 
@@ -562,7 +567,8 @@ final class AB_MCP_Sync_Manifest {
 	 * another beside them than OPTIONAL, naming the first such field; of the
 	 * field guards in a package of another purpose than the inventory, or
 	 * not as AB_MCP_Sync_Media::guards_field() writes it (guards_shaped();
-	 * Z8b, the media path after limit 12); else null.
+	 * Z8b, the media path after limit 12); of the field series likewise
+	 * (after a package_id or null, last true or false); else null.
 	 *
 	 * @param array $m Manifest.
 	 * @return WP_Error|null
@@ -576,6 +582,14 @@ final class AB_MCP_Sync_Manifest {
 		}
 		if ( array_key_exists( 'guards', $m ) && ( 'inventory' !== $m['purpose'] || ! AB_MCP_Sync_Media::guards_shaped( $m['guards'] ) ) ) {
 			return self::shape_refusal( 'guards' );
+		}
+		if ( array_key_exists( 'series', $m ) ) {
+			$series = $m['series'];
+			$shaped = is_array( $series ) && array( 'after', 'last' ) === array_keys( $series ) && is_bool( $series['last'] )
+				&& ( null === $series['after'] || ( is_string( $series['after'] ) && 1 === preg_match( AB_MCP_Sync_Key::ID, $series['after'] ) ) );
+			if ( 'inventory' !== $m['purpose'] || ! $shaped ) {
+				return self::shape_refusal( 'series' );
+			}
 		}
 		return null;
 	}

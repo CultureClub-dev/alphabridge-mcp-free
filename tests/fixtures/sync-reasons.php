@@ -813,6 +813,21 @@ return array(
 			'core' => array( array( 'wp-includes/post.php', 8251, "add_post_meta( \$post_id, '_trackbackme', '1' );" ), array( 'wp-includes/comment.php', 3338, "delete_post_meta( \$trackback, '_trackbackme' );" ) ),
 			'plan' => 'Entscheid 11 (Folgedaten der Kern-Haken)',
 		),
+		'post_meta:rank_math_og_content_image' => array(
+			'why'  => 'The numbers of the images in the content as Rank Math 1.0.285 notes them when the page is shown (includes/opengraph/class-image.php, set_content_image()); it makes them anew once the content differs from the one noted. On another site they are other images.',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 65, "'rank_math_og_content_image'" ) ),
+			'plan' => 'klick-nummern (Zwischenspeicher und Zeilen eines Plugins, je Site)',
+		),
+		'post_meta:yoast-structured-data-blocks-images-cache' => array(
+			'why'  => 'The numbers of the images in the FAQ and how-to blocks as Yoast SEO 29.1 notes them when the page is shown (src/integrations/blocks/structured-data-blocks.php, maybe_save_used_caches()); it looks up what is not noted. On another site they are other images.',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 65, "'yoast-structured-data-blocks-images-cache'" ) ),
+			'plan' => 'klick-nummern (Zwischenspeicher und Zeilen eines Plugins, je Site)',
+		),
+		'post_meta:rank_math_analytic_object_id' => array(
+			'why'  => 'The row of the post in the table of the statistics of Rank Math 1.0.285 on this site (includes/modules/analytics/class-watcher.php), which writes that row by it; on another site it is the row of another post.',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 65, "'rank_math_analytic_object_id'" ) ),
+			'plan' => 'klick-nummern (Zwischenspeicher und Zeilen eines Plugins, je Site)',
+		),
 		'post_meta_prefix:_wp_trash_meta_'       => array(
 			'why'  => 'What the trash keeps to restore a post: its status, the time, the status of its comments.',
 			'core' => array( array( 'wp-includes/post.php', 4128, "add_post_meta( \$post_id, '_wp_trash_meta_status', \$previous_status );" ), array( 'wp-includes/post.php', 4129, "add_post_meta( \$post_id, '_wp_trash_meta_time', time() );" ), array( 'wp-includes/post.php', 4299, "add_post_meta( \$post_id, '_wp_trash_meta_comments_status', \$statuses );" ) ),

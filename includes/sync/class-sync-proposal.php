@@ -614,7 +614,7 @@ final class AB_MCP_Sync_Proposal {
 	 * @param string[] $packages Package ids.
 	 * @return array|WP_Error lines, complete (kind NUL subtype => true), whole
 	 *                        (db kind => true), objects, held, expires, guards
-	 *                        (guards_of()).
+	 *                        (guards_of()), entire (entire()).
 	 */
 	public static function staging( array $packages ) {
 		$taken = array();
@@ -635,6 +635,10 @@ final class AB_MCP_Sync_Proposal {
 	 * @return array|WP_Error
 	 */
 	public static function compose( array $taken ) {
+		$entire = self::entire( $taken );
+		if ( is_wp_error( $entire ) ) {
+			return $entire;
+		}
 		$db      = self::db_kinds();
 		$whole   = array();
 		$expires = PHP_INT_MAX;
@@ -691,7 +695,40 @@ final class AB_MCP_Sync_Proposal {
 			'held'     => $held,
 			'expires'  => PHP_INT_MAX === $expires ? time() : $expires,
 			'guards'   => self::guards_of( $taken ),
+			'entire'   => $entire,
 		);
+	}
+
+	/**
+	 * Whether packages are one series of the inventory from its first to its
+	 * last, none missing: each names the one before it (the field series of
+	 * its manifest). A package made anew names the same one before, and the
+	 * next one names the new one. Without the field nothing says it.
+	 *
+	 * @param array[] $taken AB_MCP_Sync_Import::taken() of each package.
+	 * @return bool|WP_Error Refused where one follows a package that says it is the last.
+	 */
+	private static function entire( array $taken ) {
+		$last = array();
+		$next = array();
+		foreach ( $taken as $one ) {
+			if ( isset( $one['manifest']['series'] ) ) {
+				$id          = $one['manifest']['package_id'];
+				$last[ $id ] = $one['manifest']['series']['last'];
+				// '' for the first, which follows none.
+				$next[ (string) $one['manifest']['series']['after'] ] = $id;
+			}
+		}
+		if ( array() !== array_intersect_key( $next, array_filter( $last ) ) ) {
+			return new WP_Error( 'ab_mcp_sync_pairs_series', 'The packages contradict each other: one says it is the last of its series, and another follows it. Make the inventory anew: on the staging site call wp_site_export with purpose=inventory and no cursor, then with each cursor until it gives none; take each package over here with wp_site_import_chunk, then call again with all of them.' );
+		}
+		$at    = '';
+		$count = 0;
+		while ( isset( $next[ $at ] ) ) {
+			$at = $next[ $at ];
+			++$count;
+		}
+		return count( $taken ) === $count && true === ( $last[ $at ] ?? null );
 	}
 
 	/**

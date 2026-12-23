@@ -246,6 +246,42 @@ final class SyncAiRunTest extends TestCase {
 		self::assertDoesNotMatchRegularExpression( '/€|\$|CHF|price|buy|purchase|checkout|https?:\/\/(?!127\.0\.0\.1)/i', $says, 'No price and no link to buy.' );
 	}
 
+	/* --------------------------- «klick-nummern»: the inventory is whole */
+
+	/**
+	 * «klick-nummern», the way of the assistant. Prüft, with a copy without a
+	 * single image and an inventory in several packages: a page with ordinary
+	 * numbers in fields nobody knows goes live once every package is here.
+	 * Without the last one, or one between, the page stays, and the answer
+	 * names the field and the way, and claims no reference that is missing.
+	 * Sonst: red at 155b08ff: each such page stays, whatever the assistant
+	 * takes over, and is told of an object that is not there.
+	 */
+	public function testAPageWithOrdinaryNumbersGoesLiveOnceTheAssistantTookTheWholeSeries(): void {
+		AB_MCP_IT_Edition::pro();
+		$here  = self::changed( array( 'ueber' ) )['ueber'];
+		$there = (int) \AB_MCP_IT_Sites::rows( 'b', 'posts', array( 'post_name' => 'ueber' ) )[0]['ID'];
+		self::assertSame( array(), \AB_MCP_IT_Sites::rows( 'b', 'posts', array( 'post_type' => 'attachment' ) ) );
+		self::b( array_map( static fn( string $key, string $value ): array => array( 'op' => 'update_meta', 'post' => $there, 'key' => $key, 'value' => $value ), array( 'gesehen', 'preis', 'sterne' ), array( '1734567890', '20', '5' ) ) );
+		$ids = self::staged( 4 );
+		self::assertGreaterThan( 3, count( $ids ) );
+		foreach ( array( 'without the last' => array_slice( $ids, 0, -1 ), 'one between is missing' => array_merge( array_slice( $ids, 0, -2 ), array_slice( $ids, -1 ) ) ) as $what => $part ) {
+			$run  = self::begun( self::planned( array( 'post:ueber' ), array(), $part )['args'] );
+			$done = self::finish( (int) $run['run_id'] );
+			self::assertSame( 'closed_aborted', $done['state'], $what );
+			self::assertStringContainsString( 'Eins', self::content_a( $here ), $what );
+			$found = $done['step']['result']['findings'][0];
+			self::assertSame( array( '*:possible_reference', 'gesehen' ), array( $found['lock'], $found['facts']['field'] ), $what );
+			self::assertStringContainsString( 'the report does not have every package of the inventory of the staging site, so it is open whether a number in the meta key gesehen names an object there (1734567890). Fetch the series from the first missing package on: ', $found['message'], $what );
+			self::assertStringContainsString( 'Then call wp_site_diff with all packages of that one series and plan again', $found['message'], $what );
+			self::assertDoesNotMatchRegularExpression( '/counterpart|equals the staging id/', $found['message'], $what );
+		}
+		$run = self::begun( self::planned( array( 'post:ueber' ), array(), $ids )['args'] );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		self::assertStringContainsString( 'Zwei', self::content_a( $here ) );
+		self::assertSame( array( '1734567890', '20', '5' ), array_map( static fn( string $key ): string => get_post_meta( $here, $key, true ), array( 'gesehen', 'preis', 'sterne' ) ) );
+	}
+
 	/* ----------------------------------------------------------------- T2 */
 
 	/**
