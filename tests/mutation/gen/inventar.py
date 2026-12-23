@@ -534,8 +534,8 @@ e('tables-room', 'table_lines(): a part ends at its room', EN,
   "\t\t\tif ( array() !== $lines && ( count( $lines ) >= (int) $room - 1 || self::now() >= $deadline ) ) {", "\t\t\tif ( array() !== $lines && ( self::now() >= $deadline ) ) {", 'it', 'testTheDropInsAndTheTablesAreThoseOfWordPress')
 e('tables-core', 'tables(): no table of the core', EN,
   "\t\tforeach ( (array) $wpdb->tables( 'all', true ) as $table ) {\n\t\t\t$known[ (string) $table ] = true;", "\t\tforeach ( array() as $table ) {\n\t\t\t$known[ (string) $table ] = true;", 'it', 'testTheDropInsAndTheTablesAreThoseOfWordPress')
-e('tables-own', 'tables(): no table of the takeover', EN,
-  "\t\tforeach ( AB_MCP_Sync_Schema::TABLES as $table ) {\n\t\t\t$known[ $wpdb->prefix . $table ] = true;", "\t\tforeach ( array() as $table ) {\n\t\t\t$known[ $wpdb->prefix . $table ] = true;", 'it', 'testTheDropInsAndTheTablesAreThoseOfWordPress')
+e('tables-own', 'tables(): no table of this plugin', EN,
+  " || 0 === strpos( $table, $wpdb->prefix . 'ab_mcp_' ) ) {", " ) {", 'it', 'testTheDropInsAndTheTablesAreThoseOfWordPress')
 e('tables-prefix', 'tables(): the name without the prefix', EN,
   "\t\t\t$out[] = (string) substr( $table, strlen( $wpdb->prefix ) );", "\t\t\t$out[] = $table;", 'it', 'testTheDropInsAndTheTablesAreThoseOfWordPress')
 MAIN = 'testTheEnvironmentOfBothSitesIsReadAndComparedNeverEqualWhereOnlyCounted'
