@@ -1075,16 +1075,45 @@ class AB_MCP_Sync_Post_Writer {
 		// The sanitizers ahead (decision 17): the fields through
 		// sanitize_post() as wp_insert_post() runs it, in the rights of this
 		// account (kses without unfiltered_html), compared slashed.
-		$fields    = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered', 'comment_status', 'ping_status', 'post_mime_type' );
-		$slashed   = wp_slash( array_intersect_key( $prepared['postarr'], array_flip( array_merge( $fields, array( 'post_name' ) ) ) ) );
+		$fields = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered', 'comment_status', 'ping_status', 'post_mime_type' );
+		$field  = self::sanitizer_changes( array_intersect_key( $prepared['postarr'], array_flip( array_merge( $fields, array( 'post_name' ) ) ) ), $fields, $type );
+		// Without unfiltered_html also each text a field of ACF would get, of
+		// whatever type, as the content of the post: ACF puts it through kses
+		// as its own forms save, and the exception to its no is none to that.
+		foreach ( null !== $field || current_user_can( 'unfiltered_html' ) ? array() : $keys as $key ) {
+			$texts = isset( $prepared['acf'][ $key ] ) ? array( $prepared['meta'][ $key ] ?? array() ) : array();
+			array_walk_recursive(
+				$texts,
+				static function ( $text ) use ( &$field, $key, $type ) {
+					$field = $field ?? ( is_string( $text ) && null !== self::sanitizer_changes( array( 'post_content' => $text ), array( 'post_content' ), $type ) ? 'meta:' . $key : null );
+				}
+			);
+		}
+		if ( null !== $field ) {
+			/* translators: %s: a column of the table posts. */
+			return self::locked( 'post:sanitizer', sprintf( __( 'Field %s.', 'alphabridge-mcp' ), $field ) );
+		}
+		return true;
+	}
+
+	/**
+	 * The first of these fields of a post whose value WordPress would change
+	 * as it saves it with the rights of this account (precheck()).
+	 *
+	 * @param array    $data   The fields of a post, not slashed.
+	 * @param string[] $fields Those asked for.
+	 * @param string   $type   Post type.
+	 * @return string|null
+	 */
+	private static function sanitizer_changes( array $data, array $fields, $type ) {
+		$slashed   = wp_slash( $data );
 		$sanitized = (array) sanitize_post( $slashed + array( 'post_type' => $type ), 'db' );
 		foreach ( $fields as $field ) {
 			if ( ! isset( $sanitized[ $field ] ) || (string) $sanitized[ $field ] !== (string) $slashed[ $field ] ) {
-				/* translators: %s: a column of the table posts. */
-				return self::locked( 'post:sanitizer', sprintf( __( 'Field %s.', 'alphabridge-mcp' ), $field ) );
+				return $field;
 			}
 		}
-		return true;
+		return null;
 	}
 
 	/**

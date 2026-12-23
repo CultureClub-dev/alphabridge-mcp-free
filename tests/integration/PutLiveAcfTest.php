@@ -50,6 +50,7 @@ final class PutLiveAcfTest extends TestCase {
 		foreach ( array( 'map_meta_cap', 'user_has_cap', 'auth_post_meta_text' ) as $hook ) {
 			remove_all_filters( $hook );
 		}
+		kses_init();
 		self::copy( 'leave_copy' );
 		$this->media_tear_down();
 	}
@@ -609,5 +610,39 @@ final class PutLiveAcfTest extends TestCase {
 		self::copy( 'fetched' );
 		$click = self::copy( 'asked' );
 		self::assertSame( array( 'done', $print ), array( $click['phase'], $click['print'] ), 'Nothing is left for a click.' );
+	}
+
+	/**
+	 * Prüft, a click of a person whose account may not write unfiltered HTML
+	 * (DISALLOW_UNFILTERED_HTML, a network), which ACF itself would take out of
+	 * the value: a field with a frame of another site, in a text and in a
+	 * choice, holds its page as the content of a post does; plain HTML goes
+	 * live, and so does a page whose field with a frame nobody changed. (A
+	 * script holds a page of every account, by the form of the copy.)
+	 * Sonst: the click brings to the live site what WordPress takes out of
+	 * everything else this account writes.
+	 */
+	public function testAFrameInAFieldOfAcfStaysOnTheCopyWithoutTheRightToUnfilteredHtml(): void {
+		$acf = array(
+			'field_text' => array( 'type' => 'wysiwyg', 'name' => 'text' ),
+			'field_wahl' => array( 'type' => 'checkbox', 'name' => 'wahl' ),
+		);
+		self::acf_a( $acf );
+		$bad = '<p>Neu</p><iframe src="https://example.org/karte"></iframe>';
+		$ids = array();
+		foreach ( array( 'text', 'wahl', 'sauber', 'still' ) as $name ) {
+			$ids[ $name ] = self::page( $name, self::field( 'text', 'still' === $name ? $bad : 'Alt' ) + self::field( 'wahl', array( 'alt' ) ) );
+		}
+		self::copied( $acf );
+		self::set_b( $ids['text'], array( 'text' => $bad ) );
+		self::set_b( $ids['wahl'], array( 'wahl' => array( 'neu', $bad ) ) );
+		self::set_b( $ids['sauber'], array( 'text' => '<p>Neu &amp; <strong>gut</strong></p>', 'wahl' => array( 'neu' ) ) );
+		self::copy( 'edited', array( $ids['still'] => 'Neu.' ) );
+		add_filter( 'map_meta_cap', static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps, 10, 2 );
+		kses_init();
+		self::assertSame( self::LIVE, self::copy( 'first_click' ) );
+		self::assertSame( array( $ids['text'] => 'post:sanitizer ', $ids['wahl'] => 'post:sanitizer ' ), self::refused() );
+		self::assertSame( array( 'Alt', '<p>Neu &amp; <strong>gut</strong></p>', 'Neu.' ), array( self::field_a( $ids['text'], 'text' ), self::field_a( $ids['sauber'], 'text' ), self::copy( 'text_a', $ids['still'] ) ) );
+		self::assertSame( array( array( 'alt' ), array( 'neu' ) ), array( get_post_meta( $ids['wahl'], 'wahl', true ), get_post_meta( $ids['sauber'], 'wahl', true ) ) );
 	}
 }
