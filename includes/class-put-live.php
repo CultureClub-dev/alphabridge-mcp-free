@@ -56,8 +56,8 @@
  * (each run of the entrance by its part, kept before it writes: N2),
  * took and seen (what those runs wrote, by key, and the runs read), places
  * and moved (with a theme switch in the list: what it can move on this
- * site, at the question and right before the step that switches;
- * AB_MCP_Put_Live_Theme).
+ * site, at the question and right before the step that switches; in the
+ * Undo also before the step that switches back; AB_MCP_Put_Live_Theme).
  *
  * With an entrance that lists something (F2 of «Pro-Klick»), a round has
  * three parts: (1) the part code of the entrance; (2) the chain of the
@@ -430,7 +430,9 @@ final class AB_MCP_Put_Live {
 	 * took every run back and a plan after its last way back has no run
 	 * left (anew, «bau-undo-ende») and found none that does not read (unread)
 	 * and none whose way back left something to take back (again): the next
-	 * click plans these again. The line of the card says where it stands; a
+	 * click plans these again. Where it switched the theme back, the next step
+	 * puts the widgets and menus back first (AB_MCP_Put_Live_Theme::
+	 * returned()), and it ends only after that. The line of the card says where it stands; a
 	 * step for another click or state says so (stale()), and one this site
 	 * did not keep (unkept()) takes nothing back.
 	 *
@@ -478,13 +480,23 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ), $busy );
+		$due  = is_array( $e['pro'] ) && AB_MCP_Put_Live_Theme::returning( $e );
+		if ( is_array( $e['pro'] ) ) {
+			$e              = AB_MCP_Put_Live_Theme::leaving( AB_MCP_Put_Live_Theme::returned( $e ) );
+			$entries[ $at ] = $e;
+			if ( ! self::save( $entries ) ) {
+				return self::unkept();
+			}
+		}
+		// Where only the widgets and menus were due, no run is planned again.
+		$left                    = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		$step                    = $due && is_array( $e['undo'] ) && ! $left['open'] && ! $left['held'] && 0 === $left['pending'] ? array( $e['undo'], null ) : AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ), $busy );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		if ( is_array( $e['pro'] ) ) {
 			$entries[ $at ] = AB_MCP_Put_Live_Theme::back( $entries[ $at ] );
 		}
-		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
+		$said                    = self::undo_said( $entries[ $at ] );
 		// Its end only where its plan was made after the end of its last way
 		// back and has no run left (anew; the steering 20.12.2026), also none
 		// that did not read: unread of the plan, never the one of undo_said(),
@@ -2878,7 +2890,7 @@ final class AB_MCP_Put_Live {
 	private static function runs( array $e ) {
 		if ( 'undone' === $e['phase'] ) {
 			// Its Undo goes on.
-			return AB_MCP_Transfer_All::undo_said( $e['undo'] )['open'];
+			return self::undo_said( $e )['open'];
 		}
 		return in_array( $e['phase'], array( 'check', 'confirm', 'take' ), true ) && empty( $e['stop'] ) && ! self::rests( $e );
 	}
@@ -3026,11 +3038,26 @@ final class AB_MCP_Put_Live {
 		if ( ! $undone && ! in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 			return null;
 		}
-		$said = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		$said = self::undo_said( $e );
 		return array(
 			'can'    => $undone ? ! $said['open'] && 0 === (int) $e['undone'] : ! self::runs( $e ) && self::undoable( $e ),
 			'undone' => (int) $e['undone'],
 		) + $said;
+	}
+
+	/**
+	 * AB_MCP_Transfer_All::undo_said() of the Undo of a click: open also while
+	 * the widgets and menus of its theme switch are due, and with those that
+	 * stay among the changed (AB_MCP_Put_Live_Theme::returned()).
+	 *
+	 * @param array $e The entry.
+	 * @return array
+	 */
+	private static function undo_said( array $e ) {
+		$said             = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		$said['open']     = $said['open'] || ( ! $said['held'] && ! self::rests( $e ) && AB_MCP_Put_Live_Theme::returning( $e ) );
+		$said['changed'] += (int) ( $e['pro']['moved']['left'] ?? 0 );
+		return $said;
 	}
 
 	/**

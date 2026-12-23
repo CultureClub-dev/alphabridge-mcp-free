@@ -7129,4 +7129,190 @@ final class PutLiveTest extends TestCase {
 		self::undo_all( (string) self::click_now()['print'] );
 		self::assertSame( $before, self::pairs_of_the_switch() );
 	}
+
+	/** What the switch of the click moves on the live site, as the database holds it: the theme, the widgets of each area, the menu positions of both themes, the pairs of the areas and menus. */
+	private static function moved_rows(): array {
+		global $wpdb;
+		wp_cache_flush();
+		$rows  = array(
+			'stylesheet'       => \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'],
+			'sidebars_widgets' => \AB_MCP_IT_Sites::option_row( 'a', 'sidebars_widgets' )['option_value'],
+		);
+		foreach ( array_keys( self::THEMES ) as $theme ) {
+			$mods                       = (array) get_option( 'theme_mods_' . $theme, array() );
+			$rows[ 'menus ' . $theme ]   = array_filter( (array) ( $mods['nav_menu_locations'] ?? array() ) );
+			$rows[ 'widgets ' . $theme ] = $mods['sidebars_widgets']['data'] ?? null;
+		}
+		unset( $rows['widgets twentyseventeen'] );
+		$rows['pairs'] = $wpdb->get_results( 'SELECT * FROM ' . \AB_MCP_Sync_Schema::table( 'pairs' ) . " WHERE kind IN ( 'widget_area', 'menu' ) ORDER BY id", ARRAY_A ); // phpcs:ignore WordPress.DB
+		foreach ( $rows['pairs'] as $n => $pair ) {
+			unset( $rows['pairs'][ $n ]['updated'] );
+		}
+		return $rows;
+	}
+
+	/**
+	 * «Undo» of a click that switched to Twenty Twenty-One, each step a request
+	 * of A with the theme that runs there. The way back of its page switches
+	 * the theme back, as the step of Pro does; $after: what is done right then,
+	 * before any other request. With $dies the request ends after that switch,
+	 * before the click is kept; $made: the runs of the contents wrote.
+	 */
+	private static function undone_with_the_switch( ?callable $after = null, bool $dies = false, bool $made = false ): array {
+		$click = self::click_now();
+		$print = (string) $click['print'];
+		if ( ! $made ) {
+			// The attrappe wrote nothing in its runs of the contents.
+			$click['pro']['runs'] = array_filter( $click['pro']['runs'], static fn( string $part ): bool => 'code' === $part );
+			update_option( AB_MCP_Put_Live::OPTION, array( $click ) + get_option( AB_MCP_Put_Live::OPTION ), false );
+		}
+		$back  = static function () use ( $after ): void {
+			if ( 'twentytwentyone' === \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] ) {
+				self::theme( 'a', 'twentyseventeen', null === $after ? array() : $after() );
+				wp_cache_flush();
+			}
+		};
+		$die   = static function ( $value ) use ( &$dies ) {
+			if ( $dies && 'twentyseventeen' === \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] ) {
+				$dies = false;
+				throw new \RuntimeException( 'The request ended.' );
+			}
+			return $value;
+		};
+		add_action( 'wp_trash_post', $back );
+		add_action( 'before_delete_post', $back );
+		add_filter( 'pre_update_option_' . AB_MCP_Put_Live::OPTION, $die );
+		try {
+			for ( $i = 0; $i < 20 && 0 === (int) ( self::click_now()['undone'] ?? 0 ); $i++ ) {
+				self::visited();
+				wp_cache_flush();
+				self::loads( get_option( 'stylesheet' ) );
+				try {
+					$said = AB_MCP_Put_Live::undo( $print, true );
+					self::assertSame( '', $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+				} catch ( \RuntimeException $e ) {
+					self::assertSame( 'The request ended.', $e->getMessage() );
+				}
+			}
+		} finally {
+			remove_action( 'wp_trash_post', $back );
+			remove_action( 'before_delete_post', $back );
+			remove_filter( 'pre_update_option_' . AB_MCP_Put_Live::OPTION, $die );
+		}
+		self::assertSame( 'twentyseventeen', \AB_MCP_IT_Sites::option_row( 'a', 'stylesheet' )['option_value'] );
+		return self::click_now();
+	}
+
+	/**
+	 * «Undo» of a click that switched the theme puts the widgets and menus
+	 * back. Prüft, with widgets of two areas WordPress made one and two menus
+	 * it moved: theme, widgets of each area, menu positions and pairs are row
+	 * for row as before the click, also where the request ended right after
+	 * the theme was switched back (the next one finishes it); the card says
+	 * so, and a second click takes all along again.
+	 * Sonst: red at e73861ca, the widgets stay in one area.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testUndoPutsTheWidgetsAndMenusOfAThemeSwitchBack( bool $dies ): void {
+		$click  = self::seventeen_to_twentyone();
+		$before = self::moved_rows();
+		$keys   = array_keys( $click['pro']['list'] );
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertNotSame( $before['sidebars_widgets'], self::moved_rows()['sidebars_widgets'] );
+		$click = self::undone_with_the_switch( null, $dies );
+		self::assertGreaterThan( 0, (int) $click['undone'], (string) wp_json_encode( array( $click['undo'], $click['pro']['moved'] ) ) );
+		self::assertSame( $before, self::moved_rows() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+		if ( $dies ) {
+			return;
+		}
+		$click = self::asked();
+		self::assertSame( $keys, array_keys( $click['pro']['list'] ) );
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assert_stays( array(), $click );
+		self::assertSame( array(), array_diff( $keys, array_keys( $click['pro']['took'] ) ) );
+	}
+
+	/** What a person changes on the live site after the click: in the theme of the copy, or right after the Undo switched back; what stays as WordPress made it, the widgets (those of sidebar-1 then) or the menus. */
+	public static function changed_after_the_click(): array {
+		$lists = array( 'sidebar-1' => array( 'text-2' ), 'array_version' => 3 );
+		return array(
+			'a widget taken away'                => array( static fn() => update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array( 'text-3' ) ) + $lists ), null, 'sidebars_widgets' ),
+			'the widgets in another order as it switched back' => array( null, static fn(): array => array( array( 'call' => 'update_option', 'args' => array( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'text-3', 'text-2' ) ) + $lists ) ) ), 'sidebars_widgets', array( 'text-3', 'text-2' ) ),
+			'a menu at another position'         => array( static fn() => set_theme_mod( 'nav_menu_locations', array( 'primary' => (int) wp_get_nav_menu_object( 'Zweit' )->term_id ) ), null, 'menus twentyseventeen' ),
+			'a widget deleted as it switched back' => array(
+				null,
+				static fn(): array => array(
+					array( 'call' => 'update_option', 'args' => array( 'widget_text', self::texts( array( 2 ) ) ) ),
+					array( 'call' => 'update_option', 'args' => array( 'sidebars_widgets', array( 'wp_inactive_widgets' => array() ) + $lists ) ),
+				),
+				'sidebars_widgets',
+			),
+		);
+	}
+
+	/**
+	 * What someone changed on the live site after the click stays at its
+	 * «Undo». Prüft, with a widget taken away or a menu put at another
+	 * position after the click, and with a widget deleted or moved right after
+	 * the theme was switched back: that one stays as WordPress moved it and the
+	 * line counts it, the other goes back.
+	 * Sonst: the Undo, or WordPress from what the old theme remembers, brings
+	 * back what the person took away.
+	 */
+	#[DataProvider( 'changed_after_the_click' )]
+	public function testUndoLeavesWhatWasChangedAfterTheClick( ?callable $then, ?callable $after, string $stays, array $first = array( 'text-2' ) ): void {
+		$click  = self::seventeen_to_twentyone();
+		$before = self::moved_rows();
+		self::put_live( (string) $click['print'] );
+		if ( null !== $then ) {
+			$then();
+		}
+		$click = self::undone_with_the_switch( $after );
+		$now   = self::moved_rows();
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		foreach ( array( 'sidebars_widgets', 'menus twentyseventeen' ) as $row ) {
+			$stays === $row ? self::assertNotSame( $before[ $row ], $now[ $row ] ) : self::assertSame( $before[ $row ], $now[ $row ] );
+		}
+		if ( 'sidebars_widgets' === $stays ) {
+			$areas = maybe_unserialize( $now['sidebars_widgets'] );
+			self::assertSame( array( $first, array() ), array( $areas['sidebar-1'], $areas['sidebar-2'] ) );
+		}
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', self::card() );
+	}
+
+	/**
+	 * A widget the click made stays at its «Undo», where it is. Prüft, with
+	 * the area written as its writer does it, a widget more, and its pair left
+	 * as a rest by the way back: the widgets from before are back in their two
+	 * areas, the new one stays in the first; its pair stays residual.
+	 * Sonst: one new widget on the copy, and no widget goes back.
+	 */
+	public function testAWidgetTheClickMadeStaysAtItsUndo(): void {
+		$click = self::seventeen_to_twentyone();
+		$take  = PutLiveTestEntrance::$parts['content'];
+		PutLiveTestEntrance::$parts['content'] = static function ( array $click, callable $keep ) use ( $take ) {
+			$did = $take( $click, $keep );
+			if ( 'wrote' === $did && array( 'text-2', 'text-3' ) === get_option( 'sidebars_widgets' )['sidebar-1'] ) {
+				update_option( 'widget_text', self::texts( array( 2, 3, 19 ) ) );
+				self::left_so( array( 'sidebar-1' => array( 'text-2', 'text-3', 'text-19' ) ) );
+				$pair  = self::pair_of_area( 'sidebar-1' );
+				$extra = array( 'instances' => array( 'live' => array( 'text-2', 'text-3', 'text-19' ), 'staging' => array( 'text-12', 'text-13', 'text-19' ) ), 'map' => array( 'text-12' => 'text-2', 'text-13' => 'text-3', 'text-19' => 'text-19' ) );
+				$done  = \AB_MCP_Sync_Pairs::rebase( (int) $pair['id'], array( 'canon' => $pair['canon'], 'base_live' => $pair['base_live'], 'base_staging' => str_repeat( 'a', 64 ), 'base_origin' => 'push', 'base_extra' => $extra, 'last_run' => (int) max( array_keys( self::click_now()['pro']['runs'] ) ) ), \AB_MCP_Sync_Pairs::snapshot_hash( \AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) );
+				self::assertNotWPError( $done );
+				self::assertNotWPError( \AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'residual', \AB_MCP_Sync_Pairs::snapshot_hash( \AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) ) );
+			}
+			return $did;
+		};
+		self::put_live( (string) $click['print'] );
+		self::assertSame( array( 'text-2', 'text-3', 'text-19' ), get_option( 'sidebars_widgets' )['sidebar-1'] );
+		$click = self::undone_with_the_switch( null, false, true );
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		wp_cache_flush();
+		self::assertSame( array( array( 'text-2', 'text-19' ), array( 'text-3' ) ), array( get_option( 'sidebars_widgets' )['sidebar-1'], get_option( 'sidebars_widgets' )['sidebar-2'] ) );
+		self::assertSame( 'residual', self::pair_of_area( 'sidebar-1' )['state'] );
+	}
 }
