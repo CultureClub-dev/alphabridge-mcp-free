@@ -3370,7 +3370,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
 		self::assertSame( array( 'option|blogdescription', 'post|' . (int) $b['neu2'] ), array_keys( $click['pro']['list'] ) );
-		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. ' . ( 5 + self::UNCLEAR ) . ' changes will not go live. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
+		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. New on your live site: page “Neu1”, page “Neu2”. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. ' . ( 5 + self::UNCLEAR ) . ' changes will not go live. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
 		self::assertStringNotContainsString( 'With Pro,', self::card() );
 		self::assertSame( array(), PutLiveTestEntrance::$steps, 'No part before «Yes».' );
 
