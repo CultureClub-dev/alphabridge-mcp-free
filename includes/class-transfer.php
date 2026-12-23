@@ -1386,12 +1386,13 @@ final class AB_MCP_Transfer {
 	 * a change of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
 	 * after Codex on 107682e2). 0 as well for what changes without a person
-	 * (the first lines below; the steering, 23.12.2026). Reads only.
+	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
+	 * this same rule instead of a copy of its own. Reads only.
 	 *
 	 * @param array $entry An entry of the report, no piece.
 	 * @return int
 	 */
-	private static function stayed( array $entry ) {
+	public static function stayed( array $entry ) {
 		// What changes without a person is no change of the copy: a value of its
 		// server, a table (a plugin writes its own as it runs), an option that
 		// is no setting of WordPress with a field of its own.
