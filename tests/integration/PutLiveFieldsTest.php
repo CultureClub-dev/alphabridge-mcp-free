@@ -194,14 +194,14 @@ final class PutLiveFieldsTest extends TestCase {
 
 	/**
 	 * Prüft, a plugin that writes the value of the copy as the post is made,
-	 * into a field a rule of the live site refuses to the person: the step
-	 * may not write it, so the post stays a draft, and the next one goes
-	 * live.
+	 * into a field a rule of the live site with a check of its own refuses to
+	 * the person: the step may not write it, so the post stays a draft, and
+	 * the next one goes live.
 	 * Sonst: the click counts as its own what the person may not write.
 	 */
 	public function testAFieldTheStepMayNotWriteHoldsTheDraftThoughItReadsAsOnTheCopy(): void {
 		self::posts( array( 'neu1' => array( '_gleich' => 'ja' ), 'neu2' => array() ) );
-		$this->hook( 'auth_post_meta__gleich', '__return_false' );
+		$this->hook( 'auth_post_meta__gleich', static fn(): bool => false );
 		$this->hook(
 			'save_post_post',
 			static function ( $id, $post ): void {
