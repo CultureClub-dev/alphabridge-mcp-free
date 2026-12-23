@@ -89,11 +89,12 @@ final class PutLiveNewPostTest extends TestCase {
 	 * New posts on staging after a first fetching, each with a new featured
 	 * image, a category and a tag both sites have and the fields farbe and
 	 * form (the name of the tag is the slug of another tag); then the click
-	 * asked: the ids on B, and the print of its question.
+	 * asked: the ids on B, and the print of its question. $one: the image of
+	 * the first is that of all.
 	 *
 	 * @return array{0:array<string,int>,1:string}
 	 */
-	private static function posts( array $names, array $over = array() ): array {
+	private static function posts( array $names, array $over = array(), bool $one = false ): array {
 		self::pair();
 		$steps = array();
 		foreach ( array( 'rezepte' => array( 'Rezepte', 'category' ), 'musik' => array( "Rock'n'Roll", 'post_tag' ), 'rocknroll' => array( 'Tanz', 'post_tag' ) ) as $slug => list( $name, $taxonomy ) ) {
@@ -105,7 +106,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::put( 'fetch' );
 		$b = array();
 		foreach ( $names as $i => $name ) {
-			$image      = self::upload_b( $name . '-bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20 * $i, 90, 200 ) ) );
+			$image      = $one && $i > 0 ? $image : self::upload_b( $name . '-bild.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20 * $i, 90, 200 ) ) );
 			$b[ $name ] = self::on_b( self::args( 'post', $name, 'Inhalt.', $over + array( 'post_category' => array( $terms['rezepte'] ), 'tags_input' => array( $terms['musik'] ), 'meta_input' => array( '_thumbnail_id' => $image, 'farbe' => 'rot', 'form' => 'rund' ) ) ) );
 		}
 		$click = self::put( 'asked' );
@@ -347,6 +348,35 @@ final class PutLiveNewPostTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, two new posts with the same new image, of which the second goes
+	 * in the next round of the click and stays a draft: after «Undo» of both
+	 * rounds the card does not say that nothing uses the image, for the draft
+	 * does.
+	 * Sonst: red at 211b62ac, «1 new image stays on the live site, but
+	 * nothing uses it any more. Delete it under Media …».
+	 */
+	public function testAnImageADraftOfALaterRoundUsesIsNotSaidToBeUnused(): void {
+		list( , $print ) = self::posts( array( 'neu1', 'neu2' ), array(), true );
+		$this->hook(
+			'save_post_post',
+			static function ( $id, $post ): void {
+				if ( 'Neu2' === $post->post_title ) {
+					update_post_meta( $id, 'form', 'eckig' );
+				}
+			}
+		);
+		$said = self::put( 'put_live', $print );
+		self::assertSame( self::LIVE, end( $said ), (string) wp_json_encode( self::put( 'click_now' ) ) );
+		self::assertSame( array( 'draft', 'publish' ), array_column( $this->seen( 'Neu1' ), 0 ) );
+		self::assertSame( array( 'draft' ), array_column( $this->seen( 'Neu2' ), 0 ), 'Never public.' );
+		self::assertCount( 2, self::put( 'click_runs', (string) self::put( 'click_now' )['id'] ), 'Two rounds.' );
+		self::put( 'undo_all', $print );
+		$card = self::put( 'card' );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
+	}
+
+	/**
 	 * Prüft, a new post scheduled for next month: a draft until all of it
 	 * stands, then scheduled once for its time, never public; «Undo» lays it
 	 * into the trash.
@@ -370,8 +400,8 @@ final class PutLiveNewPostTest extends TestCase {
 	/**
 	 * Prüft, another post of the live site takes the address while the draft
 	 * is written (past WordPress, which keeps it for the draft): the new post stays a draft, is not published under «…-2»,
-	 * and the next one goes live; after «Undo» only the image of the next
-	 * one is one nothing uses, that of the draft is not.
+	 * and the next one goes live; after «Undo» no image is one nothing uses,
+	 * where the click left a draft.
 	 * Sonst: public under an address nobody chose; or the card sends the
 	 * person to delete the image of the draft (red at 981c87bc).
 	 */
@@ -399,8 +429,8 @@ final class PutLiveNewPostTest extends TestCase {
 		self::put( 'undo_all', $print );
 		self::assertSame( array( 'draft', self::WHOLE ), array( get_post_status( $first ), self::stands( $first ) ), 'With its image.' );
 		$card = self::put( 'card' );
-		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more.', $card );
-		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
+		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringContainsString( '3 changes could not be fully undone.', $card );
 	}
 
 	/**

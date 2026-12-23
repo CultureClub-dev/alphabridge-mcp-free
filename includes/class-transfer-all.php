@@ -1847,7 +1847,8 @@ final class AB_MCP_Transfer_All {
 	 * parts that changed, because a person changed it since or a later run
 	 * wrote it (left of the result, by its key: changed), each once over all
 	 * runs of the click, also beside later; rest, the images
-	 * that stay and that no draft their run left needs; findings, every
+	 * that stay, none where a run of the click left a draft (left_draft()):
+	 * it may use them; findings, every
 	 * other object that stays: what the way back
 	 * could not take back for any other reason, or for one that is not known,
 	 * as in an Undo an older version kept (left, else than changed; it wins
@@ -1901,7 +1902,7 @@ final class AB_MCP_Transfer_All {
 			$is      = (string) ( $one['is'] ?? '' );
 			$result  = '' === $is ? null : self::undo_result( (int) ( $one['run'] ?? 0 ), (array) ( $one['later'] ?? array() ) );
 			$stays   = is_array( $result ) ? (array) $result['left'] : array();
-			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) - (int) ( $result['used'] ?? 0 ) : 0;
+			$rest    = is_array( $result ) ? (int) ( $result['images'] ?? 0 ) : 0;
 			$other   = is_array( $result ) ? max( 0, count( (array) ( $result['rest'] ?? array() ) ) - $rest ) : 0;
 			foreach ( $stays as $key => $why ) {
 				$left[ $key ] = 'changed' === ( $left[ $key ] ?? 'changed' ) ? $why : $left[ $key ];
@@ -1915,6 +1916,10 @@ final class AB_MCP_Transfer_All {
 			$out['unread']   += '' !== $is && null === $result ? 1 : 0;
 			$out['findings'] += $other + ( 'findings' === $is && null !== $result && 0 === $own ? 1 : 0 );
 		}
+		if ( $out['rest'] > 0 && self::left_draft( (array) ( $back['ids'] ?? array_column( (array) ( $back['runs'] ?? array() ), 'run' ) ) ) ) {
+			$out['findings'] += $out['rest'];
+			$out['rest']      = 0;
+		}
 		$later            = $back['later'] ?? 0;
 		$out['changed']   = count( array_keys( $left, 'changed', true ) );
 		$out['findings'] += count( $left ) - $out['changed'];
@@ -1922,6 +1927,24 @@ final class AB_MCP_Transfer_All {
 		// Held before it read its runs: every run of the click is left.
 		$out['pending'] += array() === (array) ( $back['runs'] ?? array() ) ? (int) ( $back['left'] ?? 0 ) : 0;
 		return $out;
+	}
+
+	/**
+	 * Whether one of these runs left a draft (AB_MCP_Transfer_Held::draft()),
+	 * or its steps do not read: a later round of a click may give its draft
+	 * an image of an earlier one. Reads only.
+	 *
+	 * @param int[] $ids Runs of a click.
+	 * @return bool
+	 */
+	private static function left_draft( array $ids ) {
+		foreach ( $ids as $id ) {
+			$steps = AB_MCP_Sync_Run::steps( (int) $id );
+			if ( ! is_array( $steps ) || array_filter( array_map( array( 'AB_MCP_Transfer_Held', 'draft' ), $steps ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
