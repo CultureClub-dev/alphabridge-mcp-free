@@ -631,7 +631,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			}
 			$staging = AB_MCP_Sync_Canon::hash( $form );
 		}
-		return array(
+		$prepared = array(
 			'type'             => self::TYPE,
 			'op'               => $create ? 'create' : 'update',
 			'status'           => $status,
@@ -654,6 +654,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'left_out'         => $left,
 			'numbers'          => $numbers,
 		) + self::live_of_plan( $create, $item, $ctx );
+		return AB_MCP_Sync_Post_Writer::keeping( $prepared, $item, $ctx, self::TYPE, array_merge( self::OWN_META, array( '_thumbnail_id' ) ) );
 	}
 
 	/**
@@ -830,7 +831,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				continue;
 			}
 			if ( is_array( $current ) ) {
-				$may = AB_MCP_Sync_Post_Writer::meta_right( (int) $live_id, $key, AB_MCP_Sync_Post_Writer::targets( $prepared, $key ), AB_MCP_Sync_Post_Writer::meta_values( $current, $key ) );
+				$may = AB_MCP_Sync_Post_Writer::meta_right( (int) $live_id, $key, AB_MCP_Sync_Post_Writer::targets( $prepared, $key ), AB_MCP_Sync_Post_Writer::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
 				if ( true !== $may ) {
 					/* translators: 1: a meta key, 2: the capability WordPress refused, as the code names it (add_post_meta, …). */
 					return AB_MCP_Sync_Post_Writer::locked( '*:meta_without_rule', sprintf( __( 'Meta key %1$s of the attachment on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ) );

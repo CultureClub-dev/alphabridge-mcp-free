@@ -293,4 +293,205 @@ final class PutLiveFieldsTest extends TestCase {
 		self::put( 'fetch' );
 		self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
 	}
+
+	/** The text of the post of A with this name, and these of its fields. */
+	private static function text_and( string $name, string ...$keys ): array {
+		return array_merge( array( get_post( self::put( 'post_a', $name ) )->post_content ), array_slice( self::here( $name, ...$keys ), 1 ) );
+	}
+
+	/** On staging: the text of this post, and these fields of it taken away. */
+	private static function change_b( int $id, string $text, string ...$gone ): void {
+		$steps = array( array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_content' => $text ) ) );
+		foreach ( $gone as $key ) {
+			$steps[] = array( 'op' => 'delete_meta', 'post' => $id, 'key' => $key );
+		}
+		self::b( $steps );
+	}
+
+	/**
+	 * Prüft, two fields a plugin of the live site wrote itself as the new
+	 * post was made, one of them protected: the copy never had them, so they
+	 * stay as the post, changed on the copy, goes live a second and a third
+	 * time; one the copy got meanwhile and gave up again is the copy's and
+	 * goes.
+	 * Sonst: red at bff6db47, they read as removed on the copy: the plain one
+	 * is deleted on the live site, the protected one holds the post back.
+	 */
+	public function testWhatAPluginWroteAsThePostWasMadeStaysAtEveryLaterClick(): void {
+		$b = self::posts( array( 'neu1' => array( 'farbe' => 'rot' ) ) );
+		$this->hook(
+			'save_post_post',
+			static function ( $id, $post, $update ): void {
+				if ( ! $update ) {
+					update_post_meta( $id, 'eigen', 'live' );
+					update_post_meta( $id, '_eigen', array( 'live' => 1 ) );
+				}
+			}
+		);
+		list( $said, $click ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		foreach ( array( 'Zwei.', 'Drei.' ) as $text ) {
+			self::change_b( $b['neu1'], $text );
+			self::put( 'fetch' );
+			list( $said, $click ) = self::click();
+			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+			self::assertSame( array( $text, 'live', array( 'live' => 1 ), 'rot' ), self::text_and( 'neu1', 'eigen', '_eigen', 'farbe' ) );
+			self::put( 'fetch' );
+			self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		}
+		self::b( array( array( 'op' => 'update_meta', 'post' => $b['neu1'], 'key' => 'eigen', 'value' => 'kopie' ) ) );
+		self::put( 'fetch' );
+		self::assertSame( self::LIVE, self::click()[0] );
+		self::assertSame( array( 'Drei.', 'kopie', array( 'live' => 1 ) ), self::text_and( 'neu1', 'eigen', '_eigen' ) );
+		self::change_b( $b['neu1'], 'Vier.', 'eigen' );
+		self::put( 'fetch' );
+		self::assertSame( self::LIVE, self::click()[0] );
+		self::assertSame( array( 'Vier.', '', array( 'live' => 1 ) ), self::text_and( 'neu1', 'eigen', '_eigen' ) );
+	}
+
+	/**
+	 * Prüft, a plugin of the live site that writes two fields into a post
+	 * only after the click put it there (it counts its visitors), one of them
+	 * protected: the post, changed on the copy since, is changed on both
+	 * sites and the copy wins; the fields stay, now and at the click after,
+	 * when the live site did not change any more.
+	 * Sonst: red at bff6db47, the plain counter is deleted with the click.
+	 */
+	public function testWhatAPluginWroteAfterTheClickStaysThoughTheCopyWins(): void {
+		$b = self::posts( array( 'neu1' => array( 'farbe' => 'rot' ) ) );
+		self::assertSame( self::LIVE, self::click()[0] );
+		$here = self::put( 'post_a', 'neu1' );
+		update_post_meta( $here, 'aufrufe', '17' );
+		update_post_meta( $here, '_aufrufe', '18' );
+		foreach ( array( 'Zwei.', 'Drei.' ) as $text ) {
+			self::change_b( $b['neu1'], $text );
+			self::put( 'fetch' );
+			list( $said, $click ) = self::click();
+			self::assertSame( array( '17', '18', 'rot' ), array_slice( self::text_and( 'neu1', 'aufrufe', '_aufrufe', 'farbe' ), 1 ), $text );
+			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+			self::assertSame( $text, self::text_and( 'neu1' )[0] );
+			self::put( 'fetch' );
+			self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		}
+	}
+
+	/**
+	 * Prüft, two fields both sites had, one of them protected, which the
+	 * person took away on the copy while the live site stayed as it was: the
+	 * click takes them away there too; a new comparison finds nothing left;
+	 * «Undo» gives both back.
+	 * Sonst: red at bff6db47, the protected one holds the post back.
+	 */
+	public function testAFieldThePersonRemovedOnTheCopyGoesOnTheLiveSiteToo(): void {
+		$b = self::posts( array(), array( 'alt' => array( 'weg' => 'eins', '_weg' => 'zwei', '_bleibt' => 'drei' ) ) );
+		self::change_b( $b['alt'], 'Neu.', 'weg', '_weg' );
+		self::put( 'fetch' );
+		list( $said, $click, $print ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'Neu.', '', '', 'drei' ), self::text_and( 'alt', 'weg', '_weg', '_bleibt' ) );
+		self::put( 'fetch' );
+		self::assertStringContainsString( self::NOTHING, self::put( 'card' ) );
+		self::put( 'undo_all', $print );
+		self::assertSame( array( 'Gleich.', 'eins', 'zwei', 'drei' ), self::text_and( 'alt', 'weg', '_weg', '_bleibt' ) );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::put( 'card' ) );
+	}
+
+	/** A run of an AI assistant for these entries, with the staging version chosen for $wins, to its close. */
+	private static function run_of_the_ai( array $names, string ...$wins ): int {
+		$plan = self::planned( $names );
+		foreach ( $wins as $name ) {
+			$plan['args']['choices'][] = array( 'entry' => (int) self::entry( $plan['report']['all'], $name )['n'], 'choice' => 'staging_wins' );
+		}
+		$run = self::begun( $plan['args'] );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'], (string) wp_json_encode( self::run_status( (int) $run['run_id'] ) ) );
+		return (int) $run['run_id'];
+	}
+
+	/**
+	 * Prüft, the same rule where an AI assistant takes over, with two posts
+	 * whose pairs were confirmed: a confirmation is no proof that both sites
+	 * were ever the same, so two fields missing on the copy stay at the first
+	 * run and at every one after; after a run wrote the other post, its
+	 * fields taken away on the copy since go here too, and come back with the
+	 * way back; of a post changed on both sites the staging version is
+	 * chosen, and what only this site has stays.
+	 * Sonst: red at bff6db47, the plain ones are deleted.
+	 */
+	public function testTheRunOfAnAiKeepsWhatOnlyTheLiveSiteHasToo(): void {
+		self::pair();
+		$both = array( 'meta_input' => array( 'weg' => 'eins', '_weg' => 'zwei' ) );
+		$b    = array();
+		foreach ( array( 'hand', 'lauf' ) as $name ) {
+			self::assertIsInt( wp_insert_post( wp_slash( self::args( 'post', $name, 'Gleich.', $both ) ), true ) );
+			$b[ $name ] = self::on_b( self::args( 'post', $name, 'Gleich.', $both ) );
+		}
+		self::paired( self::staged() );
+		self::change_b( $b['hand'], 'Eins.', 'weg', '_weg' );
+		self::change_b( $b['lauf'], 'Eins.' );
+		self::run_of_the_ai( array( 'post:hand', 'post:lauf' ) );
+		self::assertSame( array( 'Eins.', 'eins', 'zwei' ), self::text_and( 'hand', 'weg', '_weg' ) );
+		update_post_meta( self::put( 'post_a', 'hand' ), 'aufrufe', '17' );
+		self::change_b( $b['hand'], 'Zwei.' );
+		self::change_b( $b['lauf'], 'Zwei.', 'weg', '_weg' );
+		$run = self::run_of_the_ai( array( 'post:hand', 'post:lauf' ), 'post:hand' );
+		self::assertSame( array( 'Zwei.', 'eins', 'zwei', '17' ), self::text_and( 'hand', 'weg', '_weg', 'aufrufe' ) );
+		self::assertSame( array( 'Zwei.', '', '' ), self::text_and( 'lauf', 'weg', '_weg' ) );
+		self::back( $run );
+		self::assertSame( array( 'Eins.', 'eins', 'zwei' ), self::text_and( 'lauf', 'weg', '_weg' ) );
+	}
+
+	/**
+	 * Prüft, a new image of the copy, live since the click before, into which
+	 * a plugin of the live site wrote two fields of its own since, one of
+	 * them protected; its alternative text, changed on the copy, goes live,
+	 * and the fields stay.
+	 * Sonst: red at bff6db47, the plain one is deleted, the protected one
+	 * holds the image back.
+	 */
+	public function testTheFieldsOfAnImageAPluginWroteSinceStayToo(): void {
+		self::posts( array() );
+		$image = self::upload_b( 'bild.jpg', 'image/jpeg', self::jpeg( 44, 40, array( 90, 9, 200 ) ), array( 'post_title' => 'Bild', 'post_name' => 'bild' ), 'Alt' );
+		self::assertSame( self::LIVE, self::click()[0] );
+		$here = self::put( 'post_a', 'bild' );
+		update_post_meta( $here, 'verkleinert', '12' );
+		update_post_meta( $here, '_verkleinert', '13' );
+		self::b( array( array( 'op' => 'update_meta', 'post' => $image, 'key' => '_wp_attachment_image_alt', 'value' => 'Neu' ) ) );
+		self::put( 'fetch' );
+		list( $said, $click ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		clean_post_cache( $here );
+		self::assertSame( array( 'Neu', '12', '13' ), array_map( static fn( string $key ) => get_post_meta( $here, $key, true ), array( '_wp_attachment_image_alt', 'verkleinert', '_verkleinert' ) ) );
+	}
+
+	/**
+	 * Prüft, «Undo» asks the rights of now: since the click a rule of the
+	 * live site refuses one field, and its rules count the name of another as
+	 * one of a credential. Both stay as the click left them, the third goes
+	 * back, the card says that something could not be fully undone, and the
+	 * list of the run names both, without the shorthand of the code (B9).
+	 * Sonst: red at bff6db47, the one named like a credential is written.
+	 */
+	public function testUndoAsksTheRightsOfNow(): void {
+		$old = array( '_regel' => 'alt', 'mailer' => 'alt', '_paket' => 'alt' );
+		self::posts( array(), array( 'alt' => $old ), array( 'alt' => array_fill_keys( array_keys( $old ), 'neu' ) ) );
+		list( $said, $click, $print ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		$this->hook( 'auth_post_meta__regel', '__return_false' );
+		$this->hook( 'ab_mcp_redact_keys', static fn( $keys ) => array_merge( $keys, array( 'mailer' ) ) );
+		self::put( 'undo_all', $print );
+		self::assertSame( array( 'Gleich.', 'neu', 'neu', 'alt' ), self::text_and( 'alt', ...array_keys( $old ) ) );
+		$card = self::put( 'card' );
+		self::assertStringContainsString( '1 change could not be fully undone.', $card );
+		$notes = array();
+		foreach ( self::put( 'click_runs', (string) $click['id'] ) as $run ) {
+			foreach ( \AB_MCP_Sync_Run::reverts_of( $run ) as $back ) {
+				foreach ( \AB_MCP_Sync_Run::steps( (int) $back['run_id'] ) as $step ) {
+					$notes += array_column( (array) ( $step['result']['parts'] ?? array() ), 'note', 'part' );
+				}
+			}
+		}
+		self::assertStringContainsString( 'may not edit the meta key _regel', $notes['meta:_regel'] ?? '', (string) wp_json_encode( $notes ) );
+		self::assertStringContainsString( 'The part meta:mailer is of a name this version does not write.', $notes['meta:mailer'] ?? '' );
+		self::assertStringNotContainsString( 'B9', (string) wp_json_encode( $notes ) );
+	}
 }

@@ -2011,7 +2011,7 @@ final class AB_MCP_Sync_Engine {
 					$changed_besides = self::changed_besides( $journal, is_array( $pre_all ) ? $pre_all : null, $post_all, $named, $w, $new, $site );
 					if ( null === $changed_besides && array() !== $site ) {
 						$with = $w::with_site( $prepared, $site, $live_id, $source );
-						if ( null === $with ) {
+						if ( is_wp_error( $with ) ) {
 							$changed_besides = 'meta:' . $site[0];
 						} else {
 							$prepared          = $with;
@@ -4843,7 +4843,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * The pair of a new object the run made; an active one with what its
-	 * step left out in base_extra (left_of(), T2-P3), a residual one (the
+	 * step left out in base_extra (left_of(), T2-P3) and the fields only this
+	 * site has there (stays_of()), a residual one (the
 	 * step did not end done) without. Written once, in its state: a residual
 	 * one never stands as active in between.
 	 *
@@ -4857,7 +4858,7 @@ final class AB_MCP_Sync_Engine {
 	private static function pair_for_new( array $run, array $item, $live_id, array $prepared, $state ) {
 		$w    = self::writer( $item['kind'], $item['subtype'] );
 		$hash = null === $w ? null : $w::live_hash( $live_id, self::context( $run )['source'] );
-		$list = 'active' === $state ? self::left_of( $prepared ) : array();
+		$list = 'active' === $state ? self::left_of( $prepared ) + self::stays_of( $prepared ) : array();
 		return AB_MCP_Sync_Pairs::create(
 			array(
 				'source_id'    => (string) $run['source_id'],
@@ -5033,6 +5034,19 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The names of the fields only this site has that a step left as they are
+	 * (with_site()), for base_extra of the pair: at the next step nothing else
+	 * tells them from fields taken away on the staging site
+	 * (AB_MCP_Sync_Post_Writer::keeping()).
+	 *
+	 * @param array $prepared target_of().
+	 * @return array live_only, or nothing.
+	 */
+	private static function stays_of( array $prepared ) {
+		return empty( $prepared['site'] ) ? array() : array( 'live_only' => array_values( $prepared['site'] ) );
+	}
+
+	/**
 	 * The object of the journal of a step with its target (boundary(), once
 	 * checked): the hash and identity of the target, and beside them what
 	 * the step leaves out (left_of(), T2-P3), only where it leaves something
@@ -5053,28 +5067,29 @@ final class AB_MCP_Sync_Engine {
 	 * base_extra for the pair of an object a step wrote over and read back
 	 * as its target (boundary(), rebase() in the way «Done»). A writer that
 	 * gives one (none in Free): it, with the list of what the step left out
-	 * (left_of(), T2-P3). Else, where the step left something out: the
-	 * other keys of the pair as the step read it ($before) with the list;
-	 * where it left nothing out but the pair holds a list: those keys
-	 * without it (the object is written whole, the old list no longer
-	 * true). Nothing where neither has a list, or where the base_extra of
-	 * the pair cannot be read: the pair keeps it byte for byte (K3).
+	 * (left_of(), T2-P3) and of the fields that stay (stays_of()). Else,
+	 * where the step has one of these lists: the other keys of the pair as
+	 * the step read it ($before) with it; where it has none but the pair
+	 * holds one: those keys without it (the object is written whole, the old
+	 * list no longer true). Nothing where neither has a list, or where the
+	 * base_extra of the pair cannot be read: the pair keeps it byte for byte
+	 * (K3).
 	 *
 	 * @param array       $prepared target_of().
 	 * @param string|null $before   The snapshot of the pair before the step.
 	 * @return array base_extra for rebase(), or nothing.
 	 */
 	private static function extra_of( array $prepared, $before ) {
-		$list = self::left_of( $prepared );
+		$list = self::left_of( $prepared ) + self::stays_of( $prepared );
 		if ( isset( $prepared['base_extra'] ) && is_array( $prepared['base_extra'] ) ) {
 			return array( 'base_extra' => $list + $prepared['base_extra'] );
 		}
 		$snap = json_decode( (string) $before, true );
 		$held = is_string( $snap['columns']['base_extra'] ?? null ) ? json_decode( $snap['columns']['base_extra'], true ) : array();
-		if ( ! is_array( $held ) || ( array() === $list && ! array_key_exists( 'left_out', $held ) ) ) {
+		if ( ! is_array( $held ) || ( array() === $list && ! array_key_exists( 'left_out', $held ) && ! array_key_exists( 'live_only', $held ) ) ) {
 			return array();
 		}
-		unset( $held['left_out'] );
+		unset( $held['left_out'], $held['live_only'] );
 		$extra = $list + $held;
 		return array( 'base_extra' => array() === $extra ? null : $extra );
 	}

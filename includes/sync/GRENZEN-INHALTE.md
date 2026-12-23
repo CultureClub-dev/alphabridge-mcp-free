@@ -82,6 +82,28 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   weiter. Schlüssel von Rank Math verlangen dazu dessen Recht
   `rank_math_onpage_general`, wenn es eingerichtet ist. Terme bleiben, wie
   sie waren.
+- Ein Feld, das es nur auf Live gibt (Entscheid der Steuerung 23.12.2026;
+  Beiträge, Seiten und Anhänge, Klick und KI, geschützt und ungeschützt
+  gleich; die eine Stelle ist `AB_MCP_Sync_Post_Writer::keeping()`): Es
+  verschwindet nur mit dem Nachweis, dass es auf der Kopie entfernt wurde.
+  Das Paar ist aktiv, seine Basis stammt aus einem gemeinsamen Stand (`push`
+  oder `clone`), und Live ist seither unverändert (`base_live`). Ein mit
+  `wp_site_pairs` bestätigtes oder im selben Klick neu gesetztes Paar
+  (`proposal`) genügt nicht. Ohne Nachweis bleibt das Feld stehen, und der
+  Rest des Beitrags geht mit. Vorher löschte die Übernahme ein
+  ungeschütztes Feld, das ein Plugin auf Live erst später schrieb (etwa
+  einen Besucherzähler), sobald der Beitrag auch auf der Kopie geändert war.
+- Was so stehen blieb, und was ein Plugin auf Live beim Anlegen selbst
+  schrieb, merkt sich das Paar mit Namen (`base_extra`, `live_only`), sonst
+  sähe es beim nächsten Mal aus wie auf der Kopie entfernt. Der Name gilt,
+  solange die Kopie das Feld nicht hat; der erste Schritt, der es von dort
+  schreibt, streicht ihn, und danach verschwindet es mit Nachweis wie jedes
+  andere. Er gilt auch nicht mehr, wenn es das Feld auf Live nicht mehr
+  gibt, und nicht für eine neu erstellte Kopie, die eigene Paare bekommt.
+  «Undo» gibt dem Paar die Namen von vorher zurück.
+  **Grenze:** Hat die Person das Feld auf der Kopie selbst entfernt und hat
+  sich Live inzwischen geändert, bleibt es auf Live stehen, ohne eigenen
+  Satz; es bleibt dann auch bei jedem späteren Mal.
 - Ein Schlüssel eines Page-Builders (`AB_MCP_Builders::markup_meta_refusal()`)
   braucht zusätzlich `unfiltered_html`, wie der Free-Meta-Schreiber, vorwärts
   (`precheck()`) und auf dem Rückweg (`restore_right()`, vor dem rohen
@@ -97,7 +119,9 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   `restore_right()` gibt es nicht (`put_back()`).
 - Ein Schlüssel mit dem Namen eines Zugangsdatums (B9) und ein Schlüssel
   der Gruppe B (`_edit_lock`, `_wp_old_slug`, …) ist nie Teil: nie
-  gepackt, nie verglichen, nie geschrieben, auf keiner Seite.
+  gepackt, nie verglichen, nie geschrieben, auf keiner Seite. Auf dem
+  Rückweg zählen die Zugangsangaben von jetzt (`restore_right()`): Heisst
+  ein Schlüssel erst seit dem Lauf so, bleibt der Teil `left`.
 - Neue Beiträge und Seiten: Ihr Entwurf wird vor dem ersten Feld nach jedem
   Schlüssel gefragt (`precheck()`), darum sperren vor dem Anlegen nur
   Felder von ACF, wo ACF sie jedem anderen Werkzeug verweigert

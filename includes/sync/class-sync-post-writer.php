@@ -728,7 +728,7 @@ class AB_MCP_Sync_Post_Writer {
 		if ( ! empty( $item['as_draft'] ) && isset( $target['row'] ) && is_array( $target['row'] ) ) {
 			$target['row']['post_status'] = 'draft';
 		}
-		return array(
+		$prepared = array(
 			'type'             => $type,
 			'status'           => $status,
 			'postarr'          => $postarr,
@@ -751,6 +751,65 @@ class AB_MCP_Sync_Post_Writer {
 			'left_out'         => $left,
 			'numbers'          => $numbers,
 		);
+		return in_array( $type, self::TYPES, true ) ? self::keeping( $prepared, $item, $ctx ) : $prepared;
+	}
+
+	/**
+	 * The target of a step that writes over a post, page or attachment, with
+	 * the fields only this site has and that stay: the one place that decides
+	 * whether a field goes here because the staging site does not have it
+	 * («klick-felder-ohne-regel»; for the click and the AI alike, whether
+	 * WordPress protects the field or not).
+	 *
+	 * It goes only where it is proven that it was taken away there: the pair
+	 * is active, its bases come from a state both sites had in common (a
+	 * takeover, or a copy found the same; never a confirmation, which also
+	 * pairs what differs, chosen_pair() of the push among them), and this
+	 * site is as at that base (base_live). Any other field only this site
+	 * has may be one a plugin wrote here since (a counter of visitors): it
+	 * stays, and the rest of the post is written. So does one the pair names
+	 * (base_extra live_only): one that stayed here before, as this site wrote
+	 * it with the new post (with_site()) or for want of that proof. The base
+	 * holds it since, so nothing else would tell it from one taken away. The
+	 * name holds until the staging site has the field itself.
+	 *
+	 * @param array    $prepared target_of().
+	 * @param array    $item     The item of the plan (op, pair_id, live_ref, live_hash).
+	 * @param array    $ctx      The context of the run (source).
+	 * @param string   $of       The kind whose form is read (post, attachment).
+	 * @param string[] $own      The keys the kind writes in a way of its own, never kept.
+	 * @return array|WP_Error With site (the keys that stay) where there are any, and proven.
+	 */
+	public static function keeping( array $prepared, array $item, array $ctx, $of = 'post', array $own = self::CORE_META ) {
+		if ( 'update' !== $item['op'] || ! isset( $item['pair_id'] ) ) {
+			return $prepared;
+		}
+		$live_id = (int) $item['live_ref'];
+		$current = self::current( $live_id );
+		if ( ! is_array( $current ) ) {
+			// Not read: its error; gone: the check of the post refuses (precheck()).
+			return null === $current ? $prepared : $current;
+		}
+		$only = array();
+		foreach ( self::differing( $prepared, $current ) as $key ) {
+			if ( array() === self::targets( $prepared, $key ) && ! in_array( $key, $own, true ) ) {
+				$only[] = $key;
+			}
+		}
+		if ( array() === $only ) {
+			return $prepared;
+		}
+		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		if ( is_wp_error( $pair ) ) {
+			return $pair;
+		}
+		$proven = is_array( $pair ) && 'active' === $pair['state'] && in_array( $pair['base_origin'], array( 'push', 'clone' ), true )
+			&& hash_equals( (string) $pair['base_live'], (string) ( $item['live_hash'] ?? '' ) );
+		$named  = $pair['base_extra']['live_only'] ?? array();
+		$keep   = $proven && is_array( $named ) ? array_values( array_intersect( $only, $named ) ) : $only;
+
+		$prepared['proven'] = $proven;
+		return array() === $keep ? $prepared : self::with_site( $prepared, $keep, $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $of );
 	}
 
 	/**
@@ -836,7 +895,7 @@ class AB_MCP_Sync_Post_Writer {
 				continue;
 			}
 			if ( is_array( $current ) ) {
-				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ) );
+				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
 				if ( true !== $may ) {
 					/* translators: 1: meta key, 2: the capability of WordPress refused (edit_post_meta, …). */
 					return self::locked( '*:meta_without_rule', sprintf( __( 'Meta key %1$s of the post on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ) );
@@ -1092,6 +1151,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * author is another account. A meta key: nothing more for the core key
 	 * the row writes (_wp_page_template; CORE_META); a key of a page builder
 	 * unfiltered_html (AB_MCP_Builders::markup_meta_refusal(), as forward);
+	 * none for a key named like a credential by the rules of now (B9);
 	 * else edit_post_meta where rows are written over (both sides hold
 	 * rows), add_post_meta where the backup holds more rows than the post
 	 * now, delete_post_meta where it holds fewer, each through map_meta_cap.
@@ -1152,6 +1212,13 @@ class AB_MCP_Sync_Post_Writer {
 				// The core key the row writes, and a key of a subclass whose
 				// right is the post's, go with edit_post, asked above.
 				return true;
+			}
+			// Its name counts as the name of a credential by the rules of now
+			// (B9), though not as the run wrote it: never written, on this way
+			// either.
+			if ( AB_MCP_Sync_Credentials::names_credential( $key, AB_MCP_Redactor::extra_keys() ) ) {
+				/* translators: %s: the part, as the journal names it. */
+				return sprintf( __( 'The part %s is of a name this version does not write. Check the object in wp-admin.', 'alphabridge-mcp' ), $part );
 			}
 			// A key of a page builder needs unfiltered_html besides, as the
 			// forward write asks it (precheck()) and the free undo of meta
@@ -1399,18 +1466,19 @@ class AB_MCP_Sync_Post_Writer {
 	 * The right to bring the rows of a key from these values to those, at
 	 * the post, through map_meta_cap (decision 28): the right of every
 	 * operation write_meta() makes for it (meta_ops()), no other. To remove a
-	 * key only this site has, WordPress itself has to say yes: the right at
-	 * the post is not enough (ops_right()), as nothing here says whether the
-	 * person removed it on the staging site or this site wrote it since.
+	 * key only this site has, without the proof that it was taken away on the
+	 * staging site (keeping()), WordPress itself has to say yes: the right at
+	 * the post is not enough then (ops_right()).
 	 *
 	 * @param int      $live_id Post.
 	 * @param string   $key     Key.
 	 * @param string[] $to      The values to store.
 	 * @param string[] $from    The values stored now.
+	 * @param bool     $proven  Whether it is proven that the staging site gave the key up (keeping()).
 	 * @return true|string The first capability refused (ops_right()).
 	 */
-	public static function meta_right( $live_id, $key, array $to, array $from ) {
-		if ( array() === $to && array() !== $from && AB_MCP_Meta_Right::YES !== AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, 'delete' ) ) {
+	public static function meta_right( $live_id, $key, array $to, array $from, $proven = false ) {
+		if ( ! $proven && array() === $to && array() !== $from && AB_MCP_Meta_Right::YES !== AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, 'delete' ) ) {
 			return 'delete_post_meta';
 		}
 		return self::ops_right( 'post', $live_id, $key, self::meta_ops( $to, $from ) );
@@ -2026,7 +2094,7 @@ class AB_MCP_Sync_Post_Writer {
 					if ( self::post_right( $key ) ) {
 						return true;
 					}
-					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from );
+					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from, ! empty( $prepared['proven'] ) );
 					return true === $may ? true : new WP_Error(
 						'ab_mcp_sync_rights',
 						/* translators: 1: meta key, 2: the capability of WordPress refused at the post (edit_post_meta, …). */
@@ -2661,20 +2729,24 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
-	 * The target of a new post with the fields this site wrote into it itself
-	 * as its row was made, which the staging post does not have: they stay,
-	 * no step writes them, and the whole of the post is compared with them.
+	 * The target of a post with fields only this site has and that stay: those
+	 * it wrote into a new post itself as its row was made
+	 * (AB_MCP_Sync_Engine::write_parts()), and those of a post here a step
+	 * does not take away (keeping()). No step writes them, the whole of the
+	 * post is compared with them, and its pair names them (live_only).
 	 *
 	 * @param array    $prepared target_of().
 	 * @param string[] $keys     Their meta keys.
 	 * @param int      $live_id  The post here.
 	 * @param array    $source   AB_MCP_Sync_Inventory::source().
-	 * @return array|null Null where the post here does not read whole, or is one no step may write now (a lock).
+	 * @param string   $of       The kind whose form is read (post, attachment).
+	 * @return array|WP_Error An error where the post here does not read whole, or is one no step may write now (a lock).
 	 */
-	public static function with_site( array $prepared, array $keys, $live_id, array $source ) {
-		$read = self::live_read( (int) $live_id, $source );
-		if ( ! is_array( $read ) || empty( $read['complete'] ) || array() !== $read['locks'] ) {
-			return null;
+	public static function with_site( array $prepared, array $keys, $live_id, array $source, $of = 'post' ) {
+		$read = self::live_read( (int) $live_id, $source, $of );
+		$held = is_array( $read ) && ! empty( $read['complete'] ) ? self::read_lock( $read, __( 'The object is the post of this site.', 'alphabridge-mcp' ) ) : self::unread( sprintf( 'The post %d of this site could not be read whole.', (int) $live_id ) );
+		if ( null !== $held ) {
+			return $held;
 		}
 		foreach ( $keys as $key ) {
 			$prepared['target_form'] = self::form_place( $prepared['target_form'], 'meta:' . $key, null, null, $read['form'] );
