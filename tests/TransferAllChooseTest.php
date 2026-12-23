@@ -1058,7 +1058,7 @@ final class TransferAllChooseTest extends TestCase {
 			$run[1][1]['result'] = array_replace( array( 'live_ref' => null, 'draft' => array( 'live_ref' => '40', 'held' => true ) ), $result );
 			return array( $run[0], array_merge( $run[1], $more ) );
 		};
-		$left = array( array( 'seq' => 2, 'lock' => 'post:draft', 'facts' => array() ) );
+		$left = array( array( 'seq' => 2, 'lock' => 'post:draft', 'facts' => array( 'live_ref' => 40 ) ) );
 		$skip = array( 'seq' => 5, 'op' => 'write', 'state' => 'skipped', 'result' => null );
 		self::assertSame( 40, \AB_MCP_Transfer_Held::draft( $run()[1][1] ) );
 		self::assertSame( 0, \AB_MCP_Transfer_Held::draft( self::verified()[1][1] ) );

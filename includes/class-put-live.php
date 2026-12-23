@@ -1728,7 +1728,9 @@ final class AB_MCP_Put_Live {
 	 * many of them the click has not tried; stay, how many a click leaves
 	 * there, those it tried and left among them, and stays, the same by key,
 	 * each with why (AB_MCP_Transfer::why_stays(); without an entrance that
-	 * brings it nothing goes «with Pro» that Pro did not list); ended,
+	 * brings it nothing goes «with Pro» that Pro did not list; draft, a new
+	 * post or page of which the click left a draft here,
+	 * AB_MCP_Transfer_Held::draft_here()); ended,
 	 * whether a click came to its end over this report. The card, the question
 	 * (over its report alone) and the list under «Takeover» read this and
 	 * nothing else. Null without a done report, and where an «Undo»
@@ -1748,6 +1750,7 @@ final class AB_MCP_Put_Live {
 		$made  = (int) $in['report']['created'];
 		$gone  = array();
 		$open  = array();
+		$draft = array();
 		$ended = false;
 		foreach ( $entries as $e ) {
 			$read = (string) $in['report']['report_id'] === (string) $e['read'][0];
@@ -1757,6 +1760,19 @@ final class AB_MCP_Put_Live {
 			if ( $read && in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 				$gone += array_slice( (array) $e['took'], (int) $e['read'][1], null, true ) + array_slice( (array) ( $e['pro']['took'] ?? array() ), (int) $e['read'][2], null, true );
 				$open += (array) $e['open'];
+				foreach ( array_intersect_key( (array) ( $e['refused'] ?? array() ), (array) $e['open'] ) as $key => $why ) {
+					$id     = AB_MCP_Transfer_Held::draft_here( $why );
+					$draft += $id > 0 ? array(
+						$key => array(
+							'kind'    => 'post',
+							'subtype' => (string) get_post_type( $id ),
+							'live'    => (string) $id,
+							'ref'     => (string) ( explode( '|', $key, 2 )[1] ?? '' ),
+							'name'    => '',
+							'why'     => 'draft',
+						),
+					) : array();
+				}
 				$ended = $ended || ( 'done' === $e['phase'] && empty( $e['stop'] ) );
 			}
 		}
@@ -1773,11 +1789,11 @@ final class AB_MCP_Put_Live {
 			'n'     => count( $goes ) - count( $tried ) + $stay,
 			'goes'  => count( $goes ) - count( $tried ),
 			'ended' => $ended,
-			'names' => array_values( array_intersect_key( $names, $goes ) + $left ),
+			'names' => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
 			'stay'  => $stay,
 			'stays' => array_map(
 				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
-				array_intersect_key( $names, $tried ) + $left
+				$draft + array_intersect_key( $names, $tried ) + $left
 			),
 		);
 	}

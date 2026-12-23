@@ -259,7 +259,7 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays()) in the order they stand in. */
-	const REASONS = array( 'gone', 'removed', 'part', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'part', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
 
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
@@ -1653,6 +1653,11 @@ final class AB_MCP_Transfer_View {
 				}
 				$more  = count( $all ) - count( $words );
 				$items = array_map( 'esc_html', $words );
+				if ( 'draft' === $why ) {
+					// Its sentence says «Open the draft».
+					$items = array_map( static fn( array $one ): string => '<a href="' . esc_url( (string) get_edit_post_link( (int) $one['live'], 'raw' ) ) . '">' . esc_html( self::change_word( $one ) ) . '</a>', array_slice( $all, 0, self::STAYED ) );
+					$more  = count( $all ) - count( $items );
+				}
 				if ( $more > 0 && 'theme' !== $why ) {
 					/* translators: %d: how many. */
 					$items[] = esc_html( array() === $words ? sprintf( _n( '%d other item', '%d other items', $more, 'alphabridge-mcp' ), $more ) : self::more_text( $more ) );
@@ -1674,6 +1679,8 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function stays_text( $key, array $one, array $in ) {
 		switch ( (string) ( $one['why'] ?? '' ) ) {
+			case 'draft':
+				return AB_MCP_Transfer_Held::text( array( 'lock' => AB_MCP_Transfer_Held::DRAFT, 'facts' => array( 'live_ref' => (int) $one['live'] ) ) );
 			case 'gone':
 				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
 			case 'removed':
@@ -2414,7 +2421,7 @@ final class AB_MCP_Transfer_View {
 		if ( null !== $result && is_array( $piece['refused']['why'] ?? null ) ) {
 			// A rule of the piece itself holds it: the reason, not that the takeover stopped; its name where the sentence has none.
 			$why  = self::refused_text( $piece );
-			$text = ( AB_MCP_Transfer_Held::text() === $why ? '<strong>' . esc_html( $name ) . '</strong> ' : '' ) . esc_html( $why );
+			$text = ( false === strpos( $why, (string) $name ) ? '<strong>' . esc_html( $name ) . '</strong> ' : '' ) . esc_html( $why );
 		} elseif ( null !== $result && 'done' === $result['state'] ) {
 			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
 			$text = esc_html( sprintf( __( '%1$s %2$s taken over.', 'alphabridge-mcp' ), $type, $name ) ) . ( null !== $result['link'] ? ' <a href="' . esc_url( $result['link'] ) . '">' . esc_html__( 'See it on the live site', 'alphabridge-mcp' ) . '</a>' : '' );
