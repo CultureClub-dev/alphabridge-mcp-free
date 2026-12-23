@@ -478,10 +478,10 @@ Menü-Schreiber in der Liste der Struktur dort
   Zeile der Seite (`post_modified_gmt`), nicht Meta, Begriffen oder der
   Bilddatei, die es nicht bewegen; es belegt also nicht, welche Fassung
   neuer ist. Der Nutzer entscheidet je Zeile mit ihrem Knopf.
-- Nach einem Klon wird beim ersten Holen, was auf beiden Sites verschieden
-  ist, ein unklares Paar (`AB_MCP_Sync_Pickup`, `same()`): Der Knopf nimmt
-  das Neue, jede so geänderte Seite braucht ihren eigenen Klick (E3; der
-  Block sagt die Zahl).
+- Nach einem Klon ohne Abdruck (unten, «Der Stand vor der Kopie») wird beim
+  ersten Holen, was auf beiden Sites verschieden ist, ein unklares Paar
+  (`AB_MCP_Sync_Pickup`, `same()`): Der Knopf nimmt das Neue, jede so
+  geänderte Seite braucht ihren eigenen Klick (E3; der Block sagt die Zahl).
 - Die ersten 50 (`AB_MCP_Transfer::PIECES`): Der Knopf nimmt nur die erste
   Seite der Liste; die weiteren zählt der Block unter `later` mit dem Weg:
   nach der Übernahme «Fetch the state from staging», dann wieder «Take
@@ -518,6 +518,112 @@ Menü-Schreiber in der Liste der Struktur dort
   nicht ganz zurückgenommen ist (`kept()`, Beh-C A4); eine ohne Lauf oder
   ohne solchen verliert ihren Eintrag, der Rückweg je Lauf bleibt in seiner
   Zeile (AU-3 (8), AU-6).
+
+## Der Stand vor der Kopie (Zweig «klick-anfangsstand»)
+
+«Make a staging copy» hält auf Live fest, wie jedes Stück jetzt aussieht (der
+Abdruck, `AB_MCP_Sync_Start`: Art, Unterart, Nummer oder Schlüssel, Hash,
+canon, bei einem Widget-Bereich die Instanzen; nie Inhalte). Das erste Holen
+von genau dieser Kopie macht daraus Paare mit den Fassungen von damals, und
+die Entscheidtabelle weiss von jedem Stück, wer es geändert hat. Was trotzdem
+nicht geht oder anders ist, als man erwartet:
+
+- Kein Abdruck: Eine Kopie, die älter ist als der Knopf, die der Hoster ohne
+  ihn anlegte oder die über den Verbindungscode kam, hat keinen. Gleiche
+  Stücke werden Paare, ungleiche entscheidet die Person je Zeile. Eine Seite,
+  die auf Live inzwischen gelöscht wurde, gilt dort als neu und kommt mit dem
+  Klick zurück. Dasselbe, wenn sich der Abdruck zweimal hintereinander nicht
+  lesen lässt.
+- Zwischen Knopf und Kopie: Der Ausweis gilt 24 Stunden. Was in dieser Zeit
+  auf Live geändert wird, steht in der Kopie, aber nicht im Abdruck, und gilt
+  als auf der Kopie geändert. Ändert Live dasselbe Stück danach nochmals,
+  gilt es als auf beiden geändert: Die Rückfrage nennt es, und nach «Yes»
+  ersetzt die ältere Fassung der Kopie die neuere von Live, obwohl auf der
+  Kopie niemand daran war. «Undo» bringt sie zurück.
+- Dasselbe Fenster, Live geht später genau auf die Fassung des Abdrucks
+  zurück: Das gilt als auf Live nicht geändert, und der Klick bringt die
+  Fassung aus dem Fenster. «Undo» hilft.
+- Felder: `keeping()` (`AB_MCP_Sync_Post_Writer`) nimmt ein Paar aus dem
+  Abdruck als Nachweis, dass die Kopie ein Feld hatte. Lässt ein
+  Kopierwerkzeug ein Feld weg, sieht das aus wie auf der Kopie entfernt, und
+  der erste Klick löscht es auf Live. Bei WP Staging und All-in-One WP
+  Migration kam es in der Messung nicht vor.
+- Mailadressen: All-in-One WP Migration schreibt Adressen mit der Domain der
+  Website in den Inhalten um. Die Seite gilt damit als auf der Kopie
+  geändert, und der Klick brächte die umgeschriebene Adresse auf Live
+  (eigener Zweig; vorher kein Release).
+- Nach dem ersten Holen gilt wieder die Zuordnung nach dem Namen: Wer auf der
+  Kopie eine Seite durch eine neue mit derselben Adresse ersetzt, entscheidet
+  beim nächsten Holen selbst. Eine Seite, die beim ersten Holen auf der Kopie
+  im Papierkorb lag und auf Live gelöscht war, gilt nach dem
+  Wiederherstellen als neu.
+- Wechselt eine Seite auf Live nach dem Kopieren ihre Sprache oder ihre Art,
+  passt der Abdruck nicht mehr zu ihr, und die Fassung der Kopie gilt als neu.
+- Auf der Kopie gelöscht heisst nicht auf Live gelöscht: Die Seite bleibt
+  live, und die Karte nennt sie nicht (der nächste Schritt sagt es).
+- Vergleich mit der Adresse der Kopie: Stand die Adresse der Kopie schon vor
+  dem Kopieren in einem Inhalt von Live, gilt dieses Stück als auf der Kopie
+  geändert.
+- Haben beide Sites die Unterseiten eines Stücks gleich geändert und nur eine
+  das Eltern-Stück umbenannt, können die Unterseiten als auf beiden geändert
+  gelten; die Rückfrage nennt sie.
+- «Undo» einer Seite, deren alte Adresse auf Live inzwischen eine andere hat:
+  Die Seite kommt zurück, die alte Adresse nicht.
+- Eine Seite geht live, das geänderte synchronisierte Muster darin nicht: Es
+  braucht AlphaBridge Pro und bleibt auf der Kopie; die Karte nennt es.
+- Der letzte Schritt des Abdrucks liest das Verzeichnis aller Stücke auf
+  einmal; reicht der Speicher einer sehr grossen Website dafür nicht, macht
+  sie die Kopie ohne Abdruck. Wer nach dem Knopf doch den Verbindungscode
+  nimmt, behält den alten Abdruck bis zu 180 Tage im geschützten Speicher.
+- Bricht das erste Holen ab, nachdem es die Paare geschrieben hat, kann die
+  Zahl «are the same on both sites» gleiche Stücke doppelt zählen.
+
+### Was die Karte dazu sagt
+
+- «Nur auf der Kopie» hat eine Zahl, `AB_MCP_Put_Live::remains()`, aus dem
+  neuesten Bericht der Person, mit den Namen derselben Stücke; nach «Undo»
+  steht keine, bis neu geholt ist. Was der Klick zählte, nicht brachte und
+  der Bericht nicht nennt, kommt dazu.
+- Nicht als Änderung zählt, was sich ohne eine Person ändert
+  (`AB_MCP_Transfer::stayed()`, Pro fragt dieselbe Regel): Werte des Servers,
+  Tabellen, andere Dateien in uploads, Optionen von Plugins und Optionen von
+  WordPress ohne Feld auf einer Einstellungsseite. Eine von Hand geänderte
+  Einstellung eines Plugins nennt die Karte also nicht.
+- Ein mu-Plugin, das ein Kopierwerkzeug auf der Kopie anlegt, zählt als eine
+  Änderung, ohne Namen.
+- Ein neuer Menüeintrag, den nur die Kopie hat, heisst ohne Pro bloss «menu
+  item»; ein umbenannter trägt den Namen von Live. Gleiche Bezeichnungen
+  nennt der Satz einmal.
+- Mit Pro gilt jede geschriebene Einstellung als sichtbar: Geht nur eine
+  live, die kein Besucher sieht, sagt die Karte trotzdem «Live.».
+- Eine Seite, die live öffentlich und auf der Kopie auf Entwurf gestellt ist:
+  Die Rückfrage sagt «stays unpublished», am Ende steht richtig «Live.», denn
+  Besucher sehen, dass sie weg ist.
+- Die Namen von Widget-Bereichen, Plugins und Themes kommen von dieser
+  Website, wie wp-admin sie zeigt; steht dort eine Zugangsangabe im Namen,
+  steht sie auch auf der Karte (nur für Administratoren).
+- «Object pairs» zeigt Kategorien und Schlagwörter auch ohne Pro, obwohl Free
+  sie nicht schreibt.
+- Schreibt ein Plugin auf Live beim Anlegen eines Beitrags ein Feld, dessen
+  Name als Zugangsangabe zählt (endet etwa auf `token`), geht der neue
+  Beitrag live, und «Undo» legt ihn nicht in den Papierkorb; die Karte sagt
+  es.
+
+### Eine Kopie mit WP Staging
+
+WP Staging verlangt auf der Kopie für jede Seite eine Anmeldung, auch für den
+signierten Abruf von Live. `AB_MCP_Sync_Copy::behind_login()` nimmt über den
+Filter von WP Staging (`wpstg.frontend.allowRestRequestWithoutLogin`) genau
+drei Adressen davon aus, nur auf der Kopie (Rolle Staging) und nur, wenn
+WordPress wirklich diese Adresse ausliefert: `/alphabridge/v1/staging-order`
+und `/alphabridge/v1/staging-package`, die nur mit der Unterschrift von Live
+antworten, und `/alphabridge/v1/mcp`, das den Schlüssel der KI prüft. Ohne
+gültigen Ausweis antwortet jede mit ihrer Absage und ohne Inhalt.
+
+- Das Anmelden einer KI im Browser (`/oauth/…`) geht auf einer solchen Kopie
+  nicht, nur die Verbindung mit einem Schlüssel.
+- Geprüft mit einer nachgebauten Sperre nach dem Code von WP Staging 4.25.0,
+  nicht mit dem Plugin selbst.
 
 ## Nicht als Mutation geführt
 
