@@ -157,7 +157,23 @@ final class AB_MCP_Sync_Pickup {
 	/** At most this many pairs discarded on the page are kept apart. */
 	const APART_MAX = 2000;
 
-	/** The kinds of terms the stage pairs gives a pair (B of «Paaren»). */
+	/**
+	 * What the stage pairs gives a pair (takes()), by kind: its subtypes,
+	 * null for every one; an option by its name
+	 * (AB_MCP_Sync_Option_Schema::EVERYDAY). What a run can write, also where
+	 * only the writers of AlphaBridge Pro do. A list of what may.
+	 */
+	const TAKES = array(
+		'post'        => array( 'post', 'page', 'wp_block', 'wp_navigation', 'wp_template', 'wp_template_part', 'wp_global_styles' ),
+		'attachment'  => null,
+		'term'        => array( 'category', 'post_tag', 'wp_pattern_category' ),
+		'menu'        => null,
+		'menu_item'   => null,
+		'widget_area' => null,
+		'custom_css'  => null,
+	);
+
+	/** The kinds of terms the numbers of the page count (counted()). */
 	const PAIRS_TERMS = array( 'category', 'post_tag' );
 
 	/** The lines of both sites of the report the stage pairs works with, once per request: report_id, s, l. */
@@ -605,8 +621,9 @@ final class AB_MCP_Sync_Pickup {
 			'renewed'   => false,
 			'notes'     => array(),
 			'missed'    => 0,
-			// The stage pairs: '' not yet, its part as it goes, 'done'; how many it paired active and unclear.
+			// The stage pairs: '' not yet, its part as it goes, 'done'; how many pairs it made, and what the page counts of them (pairs_made()).
 			'paired'    => '',
+			'made'      => 0,
 			'same'      => 0,
 			'open'      => 0,
 		);
@@ -658,6 +675,7 @@ final class AB_MCP_Sync_Pickup {
 	 */
 	private static function load() {
 		require_once __DIR__ . '/class-sync-export.php';
+		require_once __DIR__ . '/class-sync-start.php';
 		require_once dirname( __DIR__ ) . '/class-transfer.php';
 		AB_MCP_Transfer::load();
 	}
@@ -907,11 +925,19 @@ final class AB_MCP_Sync_Pickup {
 			return null;
 		}
 		$state['hash'] = (string) $answer['report_hash'];
-		// The first report of a fetching with entries to pair: the stage
-		// pairs, once (a state of before it has none: '').
-		if ( '' === ( $state['paired'] ?? '' ) && (int) ( $answer['counts']['actions']['pair'] ?? 0 ) > 0 ) {
+		// The first report of a fetching with entries to pair, or of a copy
+		// with a state it began from (AB_MCP_Sync_Start): the stage pairs,
+		// once (a state of before it has none: '').
+		$first = '' === ( $state['paired'] ?? '' );
+		$began = $first ? AB_MCP_Sync_Start::group( self::source() ) : '';
+		if ( is_wp_error( $began ) ) {
+			return $began;
+		}
+		$began = '' !== $began;
+		if ( $began || ( $first && (int) ( $answer['counts']['actions']['pair'] ?? 0 ) > 0 ) ) {
 			$state['paired'] = array(
 				'report' => $state['report_id'],
+				'start'  => $began ? 0 : null,
 				'after'  => 0,
 				'begun'  => false,
 				'again'  => false,
@@ -1022,7 +1048,11 @@ final class AB_MCP_Sync_Pickup {
 	/* ------------------------------------------------------------ pairs */
 
 	/**
-	 * One step of the stage pairs (P1 of «Paaren»): the next part of the
+	 * One step of the stage pairs (P1 of «Paaren»). First, for a copy with a
+	 * state it began from (AB_MCP_Sync_Start), the lines of that state, by
+	 * kind and ref whatever the report says of them (pairs_began()): each
+	 * that counts gets its pair with that state as its base, so the report
+	 * tells which site changed the object since. Then the next part of the
 	 * entries of the first report (at most $pairs_step that pairable() lets
 	 * through, after the last one), their lines of both sites as the report
 	 * compared them (A of «Paaren»), the live objects read fresh once; then
@@ -1037,8 +1067,8 @@ final class AB_MCP_Sync_Pickup {
 	 * finds it (the request ended between the commit and the state kept, or
 	 * the part failed) makes the part once more and counts what it made;
 	 * the second time the stage is left with a note, and fetching goes on
-	 * (P1-B2 b). When the entries are through, the report is made once more
-	 * where a pair was made, else the contents come.
+	 * (P1-B2 b). When the entries are through, the state is used up, and the
+	 * report is made once more where a pair was made, else the contents come.
 	 *
 	 * @param array $state State (changed).
 	 * @return null|WP_Error
@@ -1058,22 +1088,22 @@ final class AB_MCP_Sync_Pickup {
 		$paired['begun']  = true;
 		$state['paired'] = $paired;
 		self::keep( $state );
-		$anchor = AB_MCP_Sync_Anchor::active();
-		$source = null === $anchor ? '' : (string) $anchor['source_id'];
+		$source = self::source();
 		$found  = AB_MCP_Sync_Report::find( (string) $paired['report'], $source );
 		if ( is_wp_error( $found ) ) {
 			return $found;
 		}
-		$part = self::pairs_part( $found, (int) $paired['after'] );
-		if ( is_wp_error( $part ) ) {
-			return $part;
-		}
-		$lines = self::pairs_lines( $found );
+		$lines = self::pairs_lines( $found, $source );
 		if ( is_wp_error( $lines ) ) {
 			return $lines;
 		}
+		$from = isset( $paired['start'] );
+		$part = $from ? self::pairs_began( $lines, (int) $paired['start'] ) : self::pairs_part( $found, (int) $paired['after'] );
+		if ( is_wp_error( $part ) ) {
+			return $part;
+		}
 		$objects = array();
-		foreach ( $part['entries'] as $entry ) {
+		foreach ( $from ? array() : $part['entries'] as $entry ) {
 			$objects[] = array(
 				'kind' => (string) $entry['kind'],
 				'ref'  => (string) $entry['live']['ref'],
@@ -1085,6 +1115,7 @@ final class AB_MCP_Sync_Pickup {
 		}
 		$apart = array_fill_keys( array_map( 'strval', (array) get_option( self::OPTION_APART, array() ) ), true );
 		$made  = array() === $part['entries'] ? array(
+			'made' => 0,
 			'same' => 0,
 			'open' => 0,
 		) : AB_MCP_Sync_Run::under_lock(
@@ -1124,24 +1155,81 @@ final class AB_MCP_Sync_Pickup {
 			}
 			return $made;
 		}
-		$state['same'] = (int) ( $state['same'] ?? 0 ) + $made['same'];
-		$state['open'] = (int) ( $state['open'] ?? 0 ) + $made['open'];
-		if ( null !== $part['next'] ) {
+		foreach ( $made as $what => $count ) {
+			$state[ $what ] = (int) ( $state[ $what ] ?? 0 ) + $count;
+		}
+		if ( $from || null !== $part['next'] ) {
+			// After the last line of the state (start null) the entries of the report begin.
 			$state['paired'] = array(
 				'report' => $paired['report'],
-				'after'  => $part['next'],
+				'start'  => $from ? $part['next'] : null,
+				'after'  => $from ? 0 : $part['next'],
 				'begun'  => false,
 				'again'  => false,
 			);
 			return null;
 		}
+		AB_MCP_Sync_Start::used( $source );
 		return self::pairs_end( $state );
 	}
 
 	/**
+	 * The source of the confirmed key, '' for none.
+	 *
+	 * @return string
+	 */
+	private static function source() {
+		$anchor = AB_MCP_Sync_Anchor::active();
+		return null === $anchor ? '' : (string) $anchor['source_id'];
+	}
+
+	/**
+	 * The next part of the state the copy began from: of its lines from $at
+	 * on those that count (AB_MCP_Sync_Start::counts()), at most $pairs_step,
+	 * each as an entry with the same kind and ref on both sites (was: the
+	 * line); next, the line the part after it begins with, null where they
+	 * are through.
+	 *
+	 * @param array $lines pairs_lines().
+	 * @param int   $at    The line to begin with, from 0.
+	 * @return array{entries:array[],next:int|null}
+	 */
+	private static function pairs_began( array $lines, $at ) {
+		$out  = array(
+			'entries' => array(),
+			'next'    => null,
+		);
+		$step = max( 1, (int) self::$pairs_step );
+		foreach ( array_slice( $lines['start'], $at, null, true ) as $key => $was ) {
+			if ( count( $out['entries'] ) >= $step ) {
+				$out['next'] = $at;
+				return $out;
+			}
+			++$at;
+			if ( AB_MCP_Sync_Start::counts( $was, $lines['s'][ $key ] ?? null, $lines['l'][ $key ] ?? null ) ) {
+				$out['entries'][] = array(
+					'kind'    => $was['kind'],
+					'subtype' => $was['subtype'],
+					'staging' => array( 'ref' => $was['ref'] ),
+					'live'    => array( 'ref' => $was['ref'] ),
+					'was'     => $was,
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The pairs of one part, inside the transaction of the pairs: how many
-	 * were made (or stood there from this part made once before) active
-	 * (same) and unclear (open).
+	 * were made, or stood there from this part made once before (made); of
+	 * those, how many the page counts as the same on both sites (same,
+	 * counted()) and how many wait for a click (open).
+	 *
+	 * A line of the state the copy began from (was) gets an active pair:
+	 * where both sites are alike now, with both as they are as its bases,
+	 * else with that state as the base of both. An object of that state is
+	 * never paired by its name with one of another ref: on the copy it may be
+	 * gone and its name taken.
 	 *
 	 * @param array[] $entries The entries of the part.
 	 * @param array   $lines   pairs_lines().
@@ -1149,10 +1237,11 @@ final class AB_MCP_Sync_Pickup {
 	 * @param array   $apart   apart_key() => true of the pairs discarded on the page.
 	 * @param string  $source  The source of the confirmed key.
 	 * @param array   $by      AB_MCP_Sync_Proposal::paired() of every pair of the source.
-	 * @return array{same:int,open:int}|WP_Error
+	 * @return array{made:int,same:int,open:int}|WP_Error
 	 */
 	private static function pairs_made( array $entries, array $lines, array $now, array $apart, $source, array $by ) {
 		$count = array(
+			'made' => 0,
 			'same' => 0,
 			'open' => 0,
 		);
@@ -1166,35 +1255,57 @@ final class AB_MCP_Sync_Pickup {
 				$s['places'] = AB_MCP_Sync_Proposal::places( $s, $by['s'] );
 				$l['places'] = AB_MCP_Sync_Proposal::places( $l, $by['l'] );
 			}
-			$how = self::same( $entry, $s, $l, $now[ $kind . "\0" . $lref ] ?? null, isset( $apart[ self::apart_key( $source, $kind, $sref, $lref ) ] ) );
+			$was    = $entry['was'] ?? null;
+			$parted = isset( $apart[ self::apart_key( $source, $kind, $sref, $lref ) ] );
+			if ( null !== $was ) {
+				$how   = $parted ? null : 'active';
+				$alike = is_array( $s ) && is_array( $l ) && isset( $s['hash'], $l['hash'] ) && AB_MCP_Sync_Proposal::alike( $s, $l );
+			} elseif ( self::by_state( $lines, $kind, $sref, $lref ) ) {
+				continue;
+			} else {
+				$how   = self::same( $entry, $s, $l, $now[ $kind . "\0" . $lref ] ?? null, $parted );
+				$alike = true;
+			}
 			if ( null === $how ) {
 				continue;
 			}
-			$on_s = AB_MCP_Sync_Pairs::find_staging( $source, $kind, $sref );
-			$on_l = AB_MCP_Sync_Pairs::find_live( $source, $kind, $lref );
+			// Of a line of the state that is not alike, both sites as they were then; else each as it is.
+			$bases = $alike ? array( $l['hash'], $s['hash'] ) : array( $was['hash'], $was['hash'] );
+			$areas = $alike ? array( $l['instances'] ?? null, $s['instances'] ?? null ) : array( $was['instances'], $was['instances'] );
+			$says  = 'unclear' === $how ? 'open' : ( $alike && self::counted( $entry ) ? 'same' : '' );
+			$on_s  = AB_MCP_Sync_Pairs::find_staging( $source, $kind, $sref );
+			$on_l  = AB_MCP_Sync_Pairs::find_live( $source, $kind, $lref );
 			if ( is_wp_error( $on_s ) || is_wp_error( $on_l ) ) {
 				return is_wp_error( $on_s ) ? $on_s : $on_l;
 			}
 			if ( null !== $on_s || null !== $on_l ) {
-				// This part made once before: exactly this pair counts; another one keeps its objects.
-				if ( is_array( $on_s ) && is_array( $on_l ) && (string) $on_s['id'] === (string) $on_l['id'] && 'clone' === $on_s['base_origin'] && $s['hash'] === $on_s['base_staging'] && $l['hash'] === $on_s['base_live'] ) {
-					++$count[ 'active' === $on_s['state'] ? 'same' : 'open' ];
+				// This part made once before: exactly this pair counts, by the bases it was given; another one keeps its objects.
+				if ( is_array( $on_s ) && is_array( $on_l ) && (string) $on_s['id'] === (string) $on_l['id'] && 'clone' === $on_s['base_origin'] && in_array( array( $on_s['base_live'], $on_s['base_staging'] ), array( $bases, array( $was['hash'] ?? '', $was['hash'] ?? '' ) ), true ) ) {
+					$count = self::one_more( $count, $says );
 				}
 				continue;
 			}
-			$pair = AB_MCP_Sync_Pairs::create(
-				array(
-					'source_id'    => $source,
-					'kind'         => $kind,
-					'live_ref'     => $lref,
-					'staging_ref'  => $sref,
-					'canon'        => AB_MCP_Sync_Canon::VERSION,
-					'base_live'    => $l['hash'],
-					'base_staging' => $s['hash'],
-					'base_origin'  => 'clone',
-					'state'        => $how,
-				)
+			$fields = array(
+				'source_id'    => $source,
+				'kind'         => $kind,
+				'live_ref'     => $lref,
+				'staging_ref'  => $sref,
+				'canon'        => AB_MCP_Sync_Canon::VERSION,
+				'base_live'    => $bases[0],
+				'base_staging' => $bases[1],
+				'base_origin'  => 'clone',
+				'state'        => $how,
 			);
+			if ( 'widget_area' === $kind && is_array( $areas[0] ) && is_array( $areas[1] ) ) {
+				// What the report tells a widget removed on the copy by (as AB_MCP_Sync_Pairs_Tool::instances_of()).
+				$fields['base_extra'] = array(
+					'instances' => array(
+						'live'    => array_values( $areas[0] ),
+						'staging' => array_values( $areas[1] ),
+					),
+				);
+			}
+			$pair = AB_MCP_Sync_Pairs::create( $fields );
 			if ( is_wp_error( $pair ) ) {
 				// Refused for itself (another request paired one of them in between): only it stays without a pair.
 				if ( in_array( $pair->get_error_code(), array( 'ab_mcp_staging_pair_conflict', 'ab_mcp_staging_pair_invalid' ), true ) ) {
@@ -1202,9 +1313,57 @@ final class AB_MCP_Sync_Pickup {
 				}
 				return $pair;
 			}
-			++$count[ 'active' === $how ? 'same' : 'open' ];
+			$count = self::one_more( $count, $says );
 		}
 		return $count;
+	}
+
+	/**
+	 * Whether the state the copy began from has the say about two objects an
+	 * entry of the report pairs by their name: it names one of them, and they
+	 * have not the same ref, or its line counts and gave them their pair
+	 * already.
+	 *
+	 * @param array  $lines pairs_lines().
+	 * @param string $kind  Pair kind.
+	 * @param string $sref  Ref on the copy.
+	 * @param string $lref  Ref on this site.
+	 * @return bool
+	 */
+	private static function by_state( array $lines, $kind, $sref, $lref ) {
+		$was = $lines['start'][ $kind . "\0" . $sref ] ?? null;
+		if ( $sref !== $lref ) {
+			return null !== $was || isset( $lines['start'][ $kind . "\0" . $lref ] );
+		}
+		return null !== $was && AB_MCP_Sync_Start::counts( $was, $lines['s'][ $kind . "\0" . $sref ] ?? null, $lines['l'][ $kind . "\0" . $lref ] ?? null );
+	}
+
+	/**
+	 * One pair more.
+	 *
+	 * @param array{made:int,same:int,open:int} $count The numbers so far.
+	 * @param string                            $says  same, open, or '' for a pair the page does not count.
+	 * @return array{made:int,same:int,open:int}
+	 */
+	private static function one_more( array $count, $says ) {
+		++$count['made'];
+		if ( '' !== $says ) {
+			++$count[ $says ];
+		}
+		return $count;
+	}
+
+	/**
+	 * Whether an object the stage pairs paired counts in the numbers of the
+	 * page: a page, a post, an image, a category or a tag, as its sentence
+	 * names them. The pairs of the others (a menu, a widget area, a setting)
+	 * are there for AlphaBridge Pro, which writes them.
+	 *
+	 * @param array $entry An entry of a part.
+	 * @return bool
+	 */
+	private static function counted( array $entry ) {
+		return AB_MCP_Sync_Push::own_piece( $entry ) || ( 'term' === $entry['kind'] && in_array( (string) ( $entry['subtype'] ?? '' ), self::PAIRS_TERMS, true ) );
 	}
 
 	/**
@@ -1247,12 +1406,14 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * The lines of both sites as the report compared them (A of «Paaren»):
 	 * staging from the packages of the report, live from its inventory;
-	 * each side by kind NUL ref. Read once per request and report.
+	 * each side by kind NUL ref; beside them the state the copy began from
+	 * (start: AB_MCP_Sync_Start::of()). Read once per request and report.
 	 *
-	 * @param array $found AB_MCP_Sync_Report::find(), done.
-	 * @return array{s:array,l:array}|WP_Error
+	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
+	 * @param string $source The source of the confirmed key.
+	 * @return array{s:array,l:array,start:array}|WP_Error
 	 */
-	private static function pairs_lines( array $found ) {
+	private static function pairs_lines( array $found, $source ) {
 		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] ) {
 			return self::$pairs_lines;
 		}
@@ -1264,10 +1425,15 @@ final class AB_MCP_Sync_Pickup {
 		if ( is_wp_error( $live ) ) {
 			return $live;
 		}
+		$start = AB_MCP_Sync_Start::of( $source );
+		if ( is_wp_error( $start ) ) {
+			return $start;
+		}
 		$out = array(
 			'report' => (string) $found['gid'],
 			's'      => array(),
 			'l'      => array(),
+			'start'  => $start,
 		);
 		foreach ( array( 's' => $staging['lines'], 'l' => $live['lines'] ) as $side => $list ) {
 			foreach ( $list as $line ) {
@@ -1291,7 +1457,7 @@ final class AB_MCP_Sync_Pickup {
 	private static function pairs_end( array &$state ) {
 		$state['paired'] = 'done';
 		self::$pairs_lines = null;
-		if ( (int) ( $state['same'] ?? 0 ) + (int) ( $state['open'] ?? 0 ) > 0 ) {
+		if ( (int) ( $state['made'] ?? 0 ) > 0 ) {
 			$state['report_id'] = null;
 			$state['stage']     = 'report';
 			return null;
@@ -1301,7 +1467,8 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The stage pairs left with a note (P1-B2 b, or a table without
-	 * transactions): fetching goes on as it would without it.
+	 * transactions): fetching goes on as it would without it, and the state
+	 * the copy began from stays for the next one.
 	 *
 	 * @param array $state State (changed).
 	 * @return null|WP_Error
@@ -1317,7 +1484,7 @@ final class AB_MCP_Sync_Pickup {
 	 * Whether a pair of the report may get a pair by the stage pairs, by the
 	 * entry alone (B of «Paaren»): action pair with the proposal equal or
 	 * differs, no candidates, no locks, no pair, both sides with their ref
-	 * and none held; a page or post, an image, a category or a tag.
+	 * and none held; of a kind that gets pairs (takes()).
 	 *
 	 * @param array $entry The entry.
 	 * @return bool
@@ -1331,9 +1498,24 @@ final class AB_MCP_Sync_Pickup {
 				return false;
 			}
 		}
-		$kind = (string) ( $entry['kind'] ?? '' );
-		$type = (string) ( $entry['subtype'] ?? '' );
-		return 'attachment' === $kind || ( 'post' === $kind && in_array( $type, AB_MCP_Sync_Post_Writer::TYPES, true ) ) || ( 'term' === $kind && in_array( $type, self::PAIRS_TERMS, true ) );
+		return self::takes( (string) ( $entry['kind'] ?? '' ), (string) ( $entry['subtype'] ?? '' ), $entry['staging']['ref'] );
+	}
+
+	/**
+	 * Whether the stage pairs gives an object of this kind a pair at all, by
+	 * the state the copy began from or where both sites are the same (TAKES;
+	 * an option of EVERYDAY). A theme mod has none.
+	 *
+	 * @param string $kind    Pair kind.
+	 * @param string $subtype Subtype, '' for none.
+	 * @param string $ref     Ref.
+	 * @return bool
+	 */
+	public static function takes( $kind, $subtype, $ref ) {
+		if ( 'option' === $kind ) {
+			return in_array( (string) $ref, AB_MCP_Sync_Option_Schema::EVERYDAY, true );
+		}
+		return array_key_exists( $kind, self::TAKES ) && ( null === self::TAKES[ $kind ] || in_array( (string) $subtype, self::TAKES[ $kind ], true ) );
 	}
 
 	/**
@@ -1348,7 +1530,7 @@ final class AB_MCP_Sync_Pickup {
 	 * ($apart). Then active where the proposal is equal, both lines have the
 	 * same mapped form and AB_MCP_Sync_Proposal::alike() holds (their places
 	 * as the pairs of now name them); else unclear for a page, a post or an
-	 * image (it waits for the click), null for a term.
+	 * image (it waits for the click), null for every other kind.
 	 *
 	 * @param array      $entry The entry of the report.
 	 * @param array|null $s     Its staging line, with its places.

@@ -369,26 +369,50 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * The state the copy with this source began from, by kind NUL ref (is()
-	 * with ref, hash and instances). Empty where there is none for it, or
-	 * none that reads whole: then nothing is guessed.
+	 * The group of the state of the copy with this source: '' where it has
+	 * none. A row that does not read is no answer: whoever asks stops and
+	 * asks again, for without its state a page deleted on this site would
+	 * come back from the copy. Reads the row only.
 	 *
 	 * @param string $source_id The source of the confirmed key.
-	 * @return array<string,array{kind:string,subtype:string,language:string,name:string|null,ref:string,hash:string,instances:array|null}>
+	 * @return string|WP_Error
+	 */
+	public static function group( $source_id ) {
+		$bound = self::row( self::OPTION );
+		if ( null === $bound ) {
+			return new WP_Error( 'ab_mcp_sync_start_unread' );
+		}
+		return is_string( $bound['gid'] ?? null ) && '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? $bound['gid'] : '';
+	}
+
+	/**
+	 * The state the copy with this source began from, by kind NUL ref, in
+	 * the order it was noted (is() with ref, hash and instances; hash null
+	 * where its form was not read whole or is of another version of the
+	 * canonical form). Empty where there is none for it, also where the store
+	 * keeps its group no longer; one that does not read whole is an error, as
+	 * in group().
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return array<string,array{kind:string,subtype:string,language:string,name:string|null,ref:string,hash:string|null,instances:array|null}>|WP_Error
 	 */
 	public static function of( $source_id ) {
-		$bound = self::row( self::OPTION );
-		if ( ! is_string( $bound['gid'] ?? null ) || '' === (string) $source_id || $source_id !== ( $bound['source_id'] ?? null ) ) {
-			return array();
+		$gid = self::group( $source_id );
+		if ( is_wp_error( $gid ) || '' === $gid ) {
+			return is_wp_error( $gid ) ? $gid : array();
 		}
-		$files = AB_MCP_Protected_Store::files( 'base', $bound['gid'] );
-		$parts = array();
-		$head  = null;
-		foreach ( is_wp_error( $files ) ? array() : array_keys( $files ) as $name ) {
+		$files = AB_MCP_Protected_Store::files( 'base', $gid );
+		if ( is_wp_error( $files ) ) {
+			return 'ab_mcp_store_no_group' === $files->get_error_code() ? array() : $files;
+		}
+		$unread = new WP_Error( 'ab_mcp_sync_start_unread' );
+		$parts  = array();
+		$head   = null;
+		foreach ( array_keys( $files ) as $name ) {
 			$parsed = AB_MCP_Sync_Proposal::parse_name( (string) $name );
-			$text   = null === $parsed ? null : AB_MCP_Protected_Store::get( 'base', $bound['gid'], $parsed['name'], $parsed['sha'] );
+			$text   = null === $parsed ? $unread : AB_MCP_Protected_Store::get( 'base', $gid, $parsed['name'], $parsed['sha'] );
 			if ( ! is_string( $text ) ) {
-				return array();
+				return $text;
 			}
 			if ( 'h' === $parsed['prefix'] ) {
 				$head = json_decode( $text, true );
@@ -397,28 +421,64 @@ final class AB_MCP_Sync_Start {
 			}
 		}
 		if ( ! is_array( $head ) || self::FORMAT !== ( $head['format'] ?? null ) || count( $parts ) !== ( $head['files'] ?? null ) ) {
-			return array();
+			return $unread;
 		}
+		ksort( $parts );
 		$out = array();
 		foreach ( $parts as $text ) {
 			foreach ( explode( "\n", $text ) as $one ) {
 				$line = '' === $one ? null : json_decode( $one, true );
-				// Without a hash, or of another version of the canonical form: no base.
-				if ( ! is_array( $line ) || 8 !== count( $line ) || ! is_string( $line[3] ) || AB_MCP_Sync_Canon::VERSION !== $line[4] ) {
+				if ( ! is_array( $line ) || 8 !== count( $line ) ) {
 					continue;
 				}
 				$out[ $line[0] . "\0" . $line[2] ] = array(
-					'kind'      => $line[0],
+					'kind'      => (string) $line[0],
 					'subtype'   => (string) $line[1],
 					'language'  => (string) $line[5],
 					'name'      => $line[6],
 					'ref'       => (string) $line[2],
-					'hash'      => $line[3],
+					'hash'      => is_string( $line[3] ) && AB_MCP_Sync_Canon::VERSION === $line[4] ? $line[3] : null,
 					'instances' => $line[7],
 				);
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether a line of the state is the common base of the object with its
+	 * ref on both sites: the one place that decides it. Its kind gets
+	 * pairs (AB_MCP_Sync_Pickup::takes()) and its form was read whole; the copy has the object, not in
+	 * the trash, and it is still the same one (is()); on this site it is the
+	 * same too, or gone or in the trash since: then its pair says that it
+	 * was deleted here, and nothing brings it back. A template in the trash
+	 * has another slug, so there its name does not count.
+	 *
+	 * @param array      $was  A line of of().
+	 * @param array|null $copy The line of the copy with its kind and ref.
+	 * @param array|null $live That of this site.
+	 * @return bool
+	 */
+	public static function counts( array $was, $copy, $live ) {
+		if ( null === $was['hash'] || ! AB_MCP_Sync_Pickup::takes( $was['kind'], $was['subtype'], $was['ref'] ) ) {
+			return false;
+		}
+		if ( ! is_array( $copy ) || in_array( $copy['post_status'] ?? '', array( 'trash', 'auto-draft' ), true ) ) {
+			return false;
+		}
+		$then = array_intersect_key( $was, array_flip( array( 'kind', 'subtype', 'language', 'name' ) ) );
+		if ( self::is( $copy ) !== $then ) {
+			return false;
+		}
+		if ( ! is_array( $live ) ) {
+			return true;
+		}
+		$now = self::is( $live );
+		if ( 'trash' === ( $live['post_status'] ?? '' ) ) {
+			$now['name']  = null;
+			$then['name'] = null;
+		}
+		return $now === $then;
 	}
 
 	/**
@@ -428,10 +488,10 @@ final class AB_MCP_Sync_Start {
 	 * @param string $source_id The source of the confirmed key.
 	 */
 	public static function used( $source_id ) {
-		$bound = self::row( self::OPTION );
-		if ( is_string( $bound['gid'] ?? null ) && $source_id === ( $bound['source_id'] ?? null ) ) {
+		$gid = self::group( $source_id );
+		if ( is_string( $gid ) && '' !== $gid ) {
 			delete_option( self::OPTION );
-			AB_MCP_Protected_Store::remove( 'base', $bound['gid'] );
+			AB_MCP_Protected_Store::remove( 'base', $gid );
 		}
 	}
 
@@ -445,14 +505,17 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * A row of this class, past every cache; empty for none or one that does
-	 * not read.
+	 * A row of this class, past every cache: empty for none, null where the
+	 * database does not say.
 	 *
 	 * @param string $name Option name.
-	 * @return array
+	 * @return array|null
 	 */
 	private static function row( $name ) {
 		$row = AB_MCP_Sync_Order::row_read( $name );
+		if ( false === $row ) {
+			return null;
+		}
 		$row = is_string( $row ) ? maybe_unserialize( $row ) : null;
 		return is_array( $row ) ? $row : array();
 	}

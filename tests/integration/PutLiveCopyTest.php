@@ -28,6 +28,7 @@ use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Order;
+use AB_MCP_Sync_Pairs;
 use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Start;
 use AB_MCP_Transfer;
@@ -37,6 +38,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
 require_once __DIR__ . '/PutLiveTest.php';
 require_once __DIR__ . '/SyncCopyTest.php';
+require_once __DIR__ . '/SyncPickupPairsTest.php';
 
 /** The fetcher of A for the copy: SyncPickupTestFetcher, with the address of site B for that of the copy. */
 final class PutLiveCopyFetcher {
@@ -75,6 +77,7 @@ final class PutLiveCopyTest extends TestCase {
 	protected function tearDown(): void {
 		\AB_MCP_Sync_Proposal::$limit = null;
 		AB_MCP_Sync_Start::$clock     = null;
+		AB_MCP_Sync_Pickup::$clock    = null;
 		AB_MCP_Sync_Pickup::cancel();
 		self::leave_copy();
 		$this->media_tear_down();
@@ -118,12 +121,12 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/** The copy as a hoster makes it: every table of A with the address replaced, the files of its uploads. */
-	private static function copied(): void {
+	private static function copied( string $address = self::COPY ): void {
 		global $wpdb;
-		self::of( SyncCopyTest::class, 'cloned', self::COPY );
+		self::of( SyncCopyTest::class, 'cloned', $address );
 		$b = AB_MCP_IT_Sites::prefix( 'b' );
 		foreach ( array( 'post_content', 'post_excerpt', 'guid' ) as $column ) {
-			$wpdb->query( $wpdb->prepare( "UPDATE `{$b}posts` SET `$column` = REPLACE( `$column`, %s, %s )", AB_MCP_IT_Sites::url( 'a' ), self::COPY ) ); // phpcs:ignore WordPress.DB
+			$wpdb->query( $wpdb->prepare( "UPDATE `{$b}posts` SET `$column` = REPLACE( `$column`, %s, %s )", AB_MCP_IT_Sites::url( 'a' ), $address ) ); // phpcs:ignore WordPress.DB
 		}
 		$from = self::uploads_root( 'a' );
 		$to   = self::uploads_root( 'b' );
@@ -133,6 +136,9 @@ final class PutLiveCopyTest extends TestCase {
 				wp_mkdir_p( dirname( $path ) );
 				self::assertTrue( copy( (string) $file, $path ) );
 			}
+		}
+		if ( self::COPY !== $address ) {
+			return;
 		}
 		// Its own address is COPY now, so WordPress asks the integration sites only where they are named (WP_HTTP_BLOCK_EXTERNAL).
 		wp_mkdir_p( dirname( self::mu() ) );
@@ -163,9 +169,16 @@ final class PutLiveCopyTest extends TestCase {
 		self::first_visit();
 	}
 
+	/** The pair of an object of A with the copy, by its kind and ref; null for none. */
+	private static function pair_of( string $kind, $ref ): ?array {
+		$pair = AB_MCP_Sync_Pairs::find_live( (string) AB_MCP_Sync_Anchor::active()['source_id'], $kind, (string) $ref );
+		self::assertFalse( is_wp_error( $pair ) );
+		return $pair;
+	}
+
 	/** Fetching to its end, as the page goes on with it. */
-	private static function fetched(): void {
-		$fetcher = new PutLiveCopyFetcher();
+	private static function fetched( ?object $fetcher = null ): void {
+		$fetcher = $fetcher ?? new PutLiveCopyFetcher();
 		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
 		for ( $i = 0; $i < 120 && is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ); $i++ ) {
 			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
@@ -582,5 +595,194 @@ final class PutLiveCopyTest extends TestCase {
 		self::first_visit();
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
 		self::assert_the_question_names_it( $page );
+	}
+
+	/* ---------------------------------------------- the pairs of the state */
+
+	/**
+	 * Prüft, a copy that did not report with the secret of the click and was
+	 * connected with a pairing code, though the button was clicked: nothing
+	 * is concluded from the state of that click. What is the same on both
+	 * sites is paired; the page changed on the copy waits for the person,
+	 * and the live page stays.
+	 * Sonst: a copy of an unknown origin is compared with a state it never
+	 * began from, and its older pages replace those of the live site.
+	 */
+	public function testACopyConnectedWithACodeHasNoStateAndThePersonDecides(): void {
+		$page  = self::page_a( 'team' );
+		$equal = self::page_a( 'gleich' );
+		self::button();
+		self::copied( AB_MCP_IT_Sites::url( 'b' ) );
+		self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK ) ) );
+		self::pair();
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::assertSame( '', AB_MCP_Sync_Start::group( AB_MCP_Sync_Anchor::active()['source_id'] ) );
+		self::fetched( new SyncPickupTestFetcher( array(), true ) );
+		self::assertSame( array( 'unclear', 'active' ), array( self::pair_of( 'post', $page )['state'] ?? null, self::pair_of( 'post', $equal )['state'] ?? null ) );
+		self::assertNull( self::asked()['phase'] ?? null, 'Nothing goes without a decision.' );
+		self::assertSame( 'Wie am Anfang.', self::text_a( $page ) );
+	}
+
+	/**
+	 * Prüft, without AlphaBridge Pro, a menu with a link of its own renamed on
+	 * the copy, a widget and the tagline changed there, and the permalinks
+	 * emptied as a tool that copies sites does: each has its pair by its
+	 * number or name (the renamed link is one entry, changed on the copy, not
+	 * a new and an old one; the widget area names its widgets, so nothing is
+	 * taken for removed), the permalinks have none. Nothing of it is live
+	 * after the click, and none of it counts in the numbers and the list of
+	 * the page.
+	 * Sonst: with Pro the renamed link would come a second time, and the
+	 * permalinks of the live site would break.
+	 */
+	public function testWhatFreeDoesNotWriteIsPairedStaysOnTheCopyAndIsNotCounted(): void {
+		$page = self::page_a( 'angebot' );
+		$menu = wp_create_nav_menu( 'Haupt' );
+		$item = static fn( string $title ): array => array(
+			'menu-item-title'  => $title,
+			'menu-item-url'    => 'https://example.org/kontakt',
+			'menu-item-status' => 'publish',
+			'menu-item-type'   => 'custom',
+		);
+		$link = wp_update_nav_menu_item( $menu, 0, $item( 'Kontakt' ) );
+		update_option( 'widget_block', array( 2 => array( 'content' => 'Montag geschlossen' ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'block-2' ), 'array_version' => 3 ) );
+		update_option( 'permalink_structure', '/%postname%/' );
+		update_option( 'blogdescription', 'Seit 1950' );
+		$live = static function () use ( $link ): array {
+			wp_cache_flush();
+			return array( get_post( $link )->post_title, get_option( 'widget_block' )[2]['content'], get_option( 'permalink_structure' ), get_option( 'blogdescription' ) );
+		};
+		$was = $live();
+
+		self::a_copy();
+		self::b(
+			array(
+				array( 'op' => 'nav_menu_item', 'menu' => $menu, 'item' => $link, 'args' => $item( 'Schreib uns' ) ),
+				array( 'op' => 'update_option', 'name' => 'widget_block', 'value' => array( 2 => array( 'content' => 'Montag offen' ), '_multiwidget' => 1 ) ),
+				array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Seit 1950, jetzt neu' ),
+				array( 'op' => 'update_option', 'name' => 'permalink_structure', 'value' => '' ),
+			)
+		);
+		self::fetched();
+		$found = array();
+		foreach ( self::of( SyncPickupPairsTest::class, 'entries' ) as $entry ) {
+			$ref = (string) ( $entry['live']['ref'] ?? $entry['staging']['ref'] ?? '' );
+			if ( in_array( $entry['kind'] . ' ' . $ref, array( "menu_item $link", 'widget_area sidebar-1', 'option blogdescription', 'option permalink_structure' ), true ) || 'menu_item' === $entry['kind'] ) {
+				$found[ $entry['kind'] . ' ' . $ref ][] = array( $entry['result'], array_column( (array) ( $entry['locks'] ?? array() ), 'key' ) );
+			}
+		}
+		ksort( $found );
+		self::assertSame(
+			array(
+				"menu_item $link"            => array( array( 'changed_on_staging', array() ) ),
+				'option blogdescription'     => array( array( 'changed_on_staging', array() ) ),
+				'option permalink_structure' => array( array( 'new_both', array() ) ),
+				'widget_area sidebar-1'      => array( array( 'changed_on_staging', array() ) ),
+			),
+			$found
+		);
+		self::assertSame( array( 'instances' => array( 'live' => array( 'block-2' ), 'staging' => array( 'block-2' ) ) ), self::pair_of( 'widget_area', 'sidebar-1' )['base_extra'] ?? null );
+		self::assertNotNull( self::pair_of( 'menu', $menu ) );
+
+		// The numbers and the list of the page: only what Free takes over.
+		$counted = array();
+		foreach ( self::of( SyncPickupPairsTest::class, 'all_pairs' ) as $one ) {
+			list( $kind, $ref ) = explode( ' ', $one );
+			if ( 'attachment' === $kind || ( 'post' === $kind && in_array( get_post_type( (int) $ref ), array( 'post', 'page' ), true ) ) || ( 'term' === $kind && in_array( get_term( (int) $ref )->taxonomy, array( 'category', 'post_tag' ), true ) ) ) {
+				$counted[] = $one;
+			}
+		}
+		self::assertContains( "post $page $page active", $counted );
+		self::assertSame( count( $counted ), AB_MCP_Sync_Pickup::state()['same'] );
+		self::assertSame( array(), array_intersect( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), array_column( AB_MCP_Transfer::view()['pairs']['pairs'], 'kind' ) ) );
+		self::asked();
+		self::yes();
+		self::assertSame( $was, $live() );
+	}
+
+	/**
+	 * Prüft, a fetching cut off after the pairs of the state were written and
+	 * before it noted that: it writes them no second time, counts them as
+	 * its own by the bases they were to get (a page changed on both sites
+	 * among them), and the state stays until the stage is through, then it is
+	 * gone.
+	 * Sonst: pairs twice, or a report made without them, and the page
+	 * changed on the copy does not go live.
+	 */
+	public function testAFetchingCutOffAfterThePairsOfTheStateMakesNothingTwice(): void {
+		$page = self::page_a( 'team' );
+		self::a_copy();
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		wp_update_post( array( 'ID' => $page, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		$source  = AB_MCP_Sync_Anchor::active()['source_id'];
+		$was     = AB_MCP_Sync_Start::of( $source )[ "post\0" . $page ]['hash'];
+		$fetcher = new PutLiveCopyFetcher();
+		self::of( SyncPickupPairsTest::class, 'step_by_step' );
+		self::of( SyncPickupPairsTest::class, 'until_stage', $fetcher, 'pairs' );
+		$before = get_option( AB_MCP_Sync_Pickup::OPTION );
+		self::assertIsString( AB_MCP_Sync_Pickup::go_on( $fetcher ) );
+		$pairs = self::of( SyncPickupPairsTest::class, 'all_pairs' );
+		$made  = get_option( AB_MCP_Sync_Pickup::OPTION )['made'];
+		$pair  = self::pair_of( 'post', $page );
+		self::assertSame( array( $was, $was, 'active' ), array( $pair['base_live'], $pair['base_staging'], $pair['state'] ) );
+		self::assertSame( count( $pairs ), $made );
+
+		$before['paired']['begun'] = true;
+		update_option( AB_MCP_Sync_Pickup::OPTION, $before, false );
+		self::assertNotSame( '', AB_MCP_Sync_Start::group( $source ), 'It stays until the stage is through.' );
+		self::assertIsString( AB_MCP_Sync_Pickup::go_on( $fetcher ) );
+		self::assertSame( $pairs, self::of( SyncPickupPairsTest::class, 'all_pairs' ), 'No pair twice.' );
+		self::assertSame( $made, get_option( AB_MCP_Sync_Pickup::OPTION )['made'], 'Each counts once.' );
+		AB_MCP_Sync_Pickup::$clock = null;
+		self::of( SyncPickupPairsTest::class, 'until_done', $fetcher, AB_MCP_Sync_Pickup::go_on( $fetcher ) );
+		self::assertSame( '', AB_MCP_Sync_Start::group( $source ) );
+		self::assertSame( array(), self::kept_states()[0] );
+		self::assertSame( 1, self::asked()['count']['m'] ?? null );
+	}
+
+	/**
+	 * Prüft, where the row that names the state of the copy does not read, or
+	 * its files do not, as the first fetching comes to the pairs: it stops
+	 * with a sentence and tries again; read then, a page deleted on the live
+	 * site does not come back.
+	 * Sonst: one failed reading passes for a copy without a state, and the
+	 * click publishes what the live site deleted.
+	 */
+	#[TestWith( array( 'row' ) )]
+	#[TestWith( array( 'files' ) )]
+	public function testAStateThatDoesNotReadStopsTheFetchingAndIsReadAgain( string $what ): void {
+		global $wpdb;
+		$page = self::page_a( 'weg' );
+		self::a_copy();
+		wp_delete_post( $page, true );
+		$fetcher = new PutLiveCopyFetcher();
+		self::of( SyncPickupPairsTest::class, 'step_by_step' );
+		self::of( SyncPickupPairsTest::class, 'until_stage', $fetcher, 'files' === $what ? 'pairs' : 'report' );
+		$fails = static fn( $sql ) => preg_match( "/option_name = '" . AB_MCP_Sync_Start::OPTION . "'/", (string) $sql ) ? "SELECT no_such_column FROM {$wpdb->options} WHERE 0 = 1" : $sql;
+		$head  = '';
+		if ( 'files' === $what ) {
+			$gid    = self::kept_states()[0][0];
+			$folder = self::of( AB_MCP_Protected_Store::class, 'root' ) . '/base/' . self::of( AB_MCP_Protected_Store::class, 'group_name', 'base', $gid, self::of( AB_MCP_Protected_Store::class, 'install_id' ) );
+			$head   = $folder . '/' . implode( '', preg_grep( '/^h/', array_keys( AB_MCP_Protected_Store::files( 'base', $gid ) ) ) );
+			self::assertTrue( rename( $head, dirname( $folder, 2 ) . '/ab-it-aside' ) );
+		} else {
+			add_filter( 'query', $fails );
+		}
+		try {
+			for ( $i = 0, $said = ''; $i < 20 && is_string( $said ) && 'done' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+				$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			}
+		} finally {
+			remove_filter( 'query', $fails );
+			self::assertTrue( '' === $head || rename( dirname( $head, 3 ) . '/ab-it-aside', $head ) );
+		}
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertNotSame( '', $said->get_error_message() );
+		AB_MCP_Sync_Pickup::$clock = null;
+		self::of( SyncPickupPairsTest::class, 'until_done', $fetcher, AB_MCP_Sync_Pickup::go_on( $fetcher ) );
+		self::asked();
+		self::yes();
+		self::assertArrayNotHasKey( 'weg', self::public_a() );
 	}
 }

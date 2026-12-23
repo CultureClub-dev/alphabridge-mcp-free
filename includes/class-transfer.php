@@ -779,7 +779,8 @@ final class AB_MCP_Transfer {
 		$after_p = isset( $args['pairs_after'] ) ? max( 0, (int) $args['pairs_after'] ) : 0;
 		$shown_p = $anchored ? AB_MCP_Sync_Shown::shown(
 			static function () use ( $source, $after_p ) {
-				return AB_MCP_Sync_Pairs::page_source_shown( $source, $after_p, self::PAIRS );
+				// Without those the fetching made for AlphaBridge Pro, where it is not there to write them.
+				return AB_MCP_Sync_Pairs::page_source_shown( $source, $after_p, self::PAIRS, array_values( array_diff( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), array_keys( AB_MCP_Sync_Writers::all() ) ) ) );
 			},
 			static function ( array $page ) {
 				$prints = array();
