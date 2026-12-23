@@ -319,6 +319,24 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * Why the click $put goes on no more (AB_MCP_Transfer_All::halted(), for
+	 * a chain of it): the sentence of the cause where it stopped, '' where
+	 * that has none, also of a click at its end or undone; null while it goes
+	 * on or rests, and where it is not kept. Reads only.
+	 *
+	 * @param string $put The click.
+	 * @return string|null
+	 */
+	public static function halt( $put ) {
+		foreach ( self::entries() as $one ) {
+			if ( (string) $put === (string) $one['id'] ) {
+				return ! empty( $one['stop'] ) || in_array( $one['phase'], array( 'done', 'undone' ), true ) ? (string) $one['held'] : null;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The step of step(), the lock held, for the person.
 	 *
 	 * @param string      $do      '', go or cancel.
@@ -426,13 +444,20 @@ final class AB_MCP_Put_Live {
 				return self::unkept();
 			}
 		}
+		$busy = '';
+		foreach ( $entries as $i => $one ) {
+			// A newer click that wrote nothing holds this Undo up with no run;
+			// where only a lock keeps it open, the Undo waits for that.
+			$said = $i < $at && (int) $e['user'] === (int) $one['user'] ? self::clear( $one ) : false;
+			$busy = is_wp_error( $said ) && in_array( $said->get_error_code(), AB_MCP_Transfer_All::LOCKED, true ) ? (string) $said->get_error_code() : $busy;
+		}
 		// The Undo is kept before each run goes back (A2 after Codex).
 		$keep   = static function ( array $back ) use ( &$entries, $at ) {
 			$entries[ $at ]['undo']  = $back;
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ) );
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ), self::pro_accept( $e ), self::pro_changed( $e ), $busy );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
@@ -451,9 +476,10 @@ final class AB_MCP_Put_Live {
 	/**
 	 * Whether a click can be undone: in phase take (also while it goes on:
 	 * the Undo ends it, H1) or done, with a run of its chains (as long as a
-	 * chain of it is kept, a backup of its runs is) or of its entrance whose
-	 * backup is kept (pro_kept()). The card offers the button only where it
-	 * does not go on (undo_status()).
+	 * chain of it is kept, a backup of its runs is) that «Take all back» did
+	 * not take back whole, or of its entrance whose backup is kept
+	 * (pro_kept()). The card offers the button only where it does not go on
+	 * (undo_status()).
 	 *
 	 * @param array $e The entry.
 	 * @return bool
@@ -466,7 +492,7 @@ final class AB_MCP_Put_Live {
 			return true;
 		}
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			if ( array() !== (array) $chain['runs'] ) {
+			if ( array() !== array_diff( (array) $chain['runs'], (array) $chain['whole'] ) ) {
 				return true;
 			}
 		}
@@ -502,6 +528,20 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * The runs of a click: those of its entrance and of its chains.
+	 *
+	 * @param array $e The entry.
+	 * @return int[]
+	 */
+	private static function runs_of( array $e ) {
+		$ids = self::pro_runs( $e );
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			$ids = array_merge( $ids, array_map( 'intval', (array) $chain['runs'] ) );
+		}
+		return $ids;
+	}
+
+	/**
 	 * Whether a click that does not go on wrote nothing on the live site: no
 	 * run of its chains or of its entrance has a write step that began. Where
 	 * a run may stand outside it (begins of its entrance) or steps do not
@@ -514,22 +554,72 @@ final class AB_MCP_Put_Live {
 		if ( 'undone' === $e['phase'] || self::runs( $e ) || (int) ( $e['pro']['begins'] ?? 0 ) > 0 ) {
 			return false;
 		}
-		$ids = self::pro_runs( $e );
-		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			$ids = array_merge( $ids, array_map( 'intval', (array) $chain['runs'] ) );
-		}
-		foreach ( $ids as $id ) {
-			$steps = AB_MCP_Sync_Run::steps( $id );
-			if ( ! is_array( $steps ) ) {
+		$pro = self::pro_runs( $e );
+		foreach ( self::runs_of( $e ) as $id ) {
+			if ( ! self::unwritten( $id, ! in_array( $id, $pro, true ) ) ) {
 				return false;
-			}
-			foreach ( $steps as $step ) {
-				if ( 'write' === ( $step['op'] ?? null ) && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
-					return false;
-				}
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Whether no write step of a run began; false where its steps do not
+	 * read. With $journal, for a run whose write steps this plugin takes
+	 * itself (that of a chain), one that failed without a journal (parts)
+	 * never began either: the write that sets a step begun sets its journal
+	 * with it (AB_MCP_Sync_Engine), and nothing takes that away again. That
+	 * it failed alone says nothing. Nor did one write that only staged the
+	 * files of a unit of code, away from the site: only where the step says so
+	 * itself, in its result (staged) or its journal (the op of its unit); its
+	 * swap is a step of its own. Reads only.
+	 *
+	 * @param int  $run_id  The run.
+	 * @param bool $journal Whether a missing journal counts.
+	 * @return bool
+	 */
+	private static function unwritten( $run_id, $journal = false ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		if ( ! is_array( $steps ) ) {
+			return false;
+		}
+		foreach ( $steps as $step ) {
+			$never  = $journal && 'failed' === ( $step['state'] ?? null ) && null === ( $step['parts'] ?? null );
+			$staged = isset( $step['result']['staged']['kind'], $step['result']['staged']['ref'] ) || 'stage' === ( $step['parts']['unit']['op'] ?? null );
+			$known  = ( $never || $staged ) && ! isset( $step['unread'] );
+			if ( 'write' === ( $step['op'] ?? null ) && ! $known && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Close the open run of the site where it is one of the click $e and
+	 * none of its write steps began (unwritten()): one a request that ended
+	 * left, or whose first step was refused. It wrote nothing, and while it
+	 * is open neither the click fetches anew nor an Undo takes anything back.
+	 * Never another run: one of another person, or begun by hand in its row,
+	 * is no run of a click. Whether it wrote is read under the lock of the
+	 * write boundary that closes it, so no step of another request comes
+	 * between. Not closed (that lock is held), it stays, and what comes next
+	 * stops at it as before; only the Undo waits for the lock.
+	 *
+	 * @param array $e The entry of a click of the person, which does not go on.
+	 * @return bool|WP_Error Whether one was closed; why not, where it was refused.
+	 */
+	private static function clear( array $e ) {
+		$open = AB_MCP_Sync_Run::open_run();
+		$id   = is_array( $open ) ? (int) $open['run_id'] : 0;
+		if ( $id < 1 || ! in_array( $id, self::runs_of( $e ), true ) ) {
+			return false;
+		}
+		$said = AB_MCP_Sync_Run::under_lock(
+			static fn() => self::unwritten( $id ) ? AB_MCP_Transfer::abort( $id ) : false,
+			/* translators: %d: run number. */
+			sprintf( __( 'Run %d is not aborted.', 'alphabridge-mcp' ), $id )
+		);
+		return is_wp_error( $said ) ? $said : false !== $said;
 	}
 
 	/**
@@ -629,7 +719,8 @@ final class AB_MCP_Put_Live {
 	 * click of the person): its open chain, one piece; its chain at an end,
 	 * the fetching for the next round, then the round. A click that stopped
 	 * or rests goes on with a fresh fetching (H2): set and goal stay; an
-	 * open run of its chain goes to its end before (F3).
+	 * open run of its chain goes to its end before (F3), or is closed where
+	 * it wrote nothing and does not go on (clear()).
 	 *
 	 * @param array[]     $entries The entries.
 	 * @param int         $at      The entry of the click.
@@ -673,6 +764,10 @@ final class AB_MCP_Put_Live {
 			return self::chain_step( $entries, $at, true );
 		}
 		$e = self::took( $e );
+		if ( $fresh && true === self::clear( $e ) ) {
+			// Its round took nothing: it counts no more (A4), as one whose chain never began.
+			array_pop( $e['rounds'] );
+		}
 		if ( empty( $e['fetch'] ) ) {
 			if ( ! $fresh && is_array( $chain ) && ( '' !== (string) $chain['held'] || (int) $chain['closed'] > 0 ) ) {
 				// The chain stopped: so does the click (sentence 16).
@@ -910,6 +1005,7 @@ final class AB_MCP_Put_Live {
 			return self::chain_step( $entries, $at, true );
 		}
 		$e = $entries[ $at ];
+		self::clear( $e );
 		if ( ! self::pro_turn( $e ) ) {
 			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
 			return self::end( $entries, $at );
@@ -1660,10 +1756,7 @@ final class AB_MCP_Put_Live {
 	 * @return int
 	 */
 	private static function goal_shown( array $e ) {
-		$ids = array_fill_keys( self::pro_runs( $e ), true );
-		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
-			$ids += array_fill_keys( array_map( 'intval', (array) $chain['runs'] ), true );
-		}
+		$ids = array_fill_keys( self::runs_of( $e ), true );
 		foreach ( array_keys( array_diff_key( $ids, (array) $e['seen'], (array) ( $e['pro']['seen'] ?? array() ) ) ) as $id ) {
 			$run        = AB_MCP_Sync_Run::get( (int) $id );
 			$e['took'] += is_array( $run ) ? (array) self::wrote( $run, true ) : array();
@@ -2491,9 +2584,12 @@ final class AB_MCP_Put_Live {
 			'done'   => $done,
 			'left'   => (int) $e['left'],
 			'named'  => array_values( (array) $e['named'] ),
-			'ended'  => (int) $e['ended'],
+			// The time of its line: one undone before its end has none, so when it began.
+			'ended'  => (int) $e['ended'] > 0 ? (int) $e['ended'] : (int) $e['begun'],
 			'moved'  => (int) $e['moved'],
 			'rounds' => count( (array) $e['rounds'] ),
+			// Its runs, whose open one goes on with the click only (AB_MCP_Transfer_View::chain_of()).
+			'runs'   => self::runs_of( $e ),
 			// What moves with each step, for the mark of the page.
 			'stand'  => 'put' . substr( (string) $e['id'], 0, 8 ) . ':' . $e['phase'] . ':' . count( (array) $e['rounds'] ) . ':' . $taken . ':' . $done . ':' . (int) $e['moved'] . ( $fetch ? ':' . AB_MCP_Sync_Pickup::footprint() : '' ),
 			'undo'   => self::undo_status( $e ),

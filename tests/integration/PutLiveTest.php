@@ -1053,6 +1053,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( $as, self::as_is( $id ), (string) $id );
 		}
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d' ), self::card(), 'The time of a click undone before its end.' );
 	}
 
 	/**
@@ -3664,7 +3665,7 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
-	 * A click with one new page and an entrance that lists $list, stopped by
+	 * A click with the one page $slug and an entrance that lists $list, stopped by
 	 * a closed tab after its entrance began a run and before a step of it,
 	 * the run shaped as Pro keeps one of the code: $units under code.units,
 	 * no object. The click, the run and the plan it began with; its part code
@@ -3672,17 +3673,17 @@ final class PutLiveTest extends TestCase {
 	 *
 	 * @return array{0:array,1:int,2:array}
 	 */
-	private static function click_with_an_open_run_of_code( array $list, array $units ): array {
+	private static function click_with_an_open_run_of_code( array $list, array $units, string $slug = 'neu1' ): array {
 		$run  = 0;
-		$take = self::take_piece( 'neu1' );
+		$take = self::take_piece( $slug );
 		self::entrance( self::listing_of( $list ) );
-		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run, $take ) {
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run, $take, $slug ) {
 			if ( $run > 0 ) {
 				return $take( $click, $keep );
 			}
 			// The run begun and kept; the tab is closed before its first step.
 			$in    = self::entrance_now();
-			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu1' ) ];
+			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, $slug ) ];
 			$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
 			self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
 			$run = (int) $begun['run_id'];
@@ -3816,7 +3817,7 @@ final class PutLiveTest extends TestCase {
 			self::assertStringContainsString( 'Stopped after 0 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card(), $case );
 		}
 		self::keep_step( $run, 92, 'done' );
-		self::assertStringContainsString( 'Stopped after 1 of 2 changes.', self::card() );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card() );
 
 		// An object in two steps, the second unclear: whole for no card, written for the rounds.
 		$page = array( 'kind' => 'post', 'staging_ref' => (string) $plan['objects'][0]['staging_ref'] );
@@ -4472,10 +4473,11 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * The form of «Undo» on the card as the page shows it now, sent to its
 	 * handler: whether it carried the mark (the page sends it by itself);
-	 * null where the card has no such form.
+	 * null where the card has no such form. $html: the page it stands on,
+	 * where that is not the card.
 	 */
-	private static function sent_undo(): ?bool {
-		if ( 1 !== preg_match( '#<form[^>]*class="ab-ready__undo".*?</form>#s', AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), $form ) ) {
+	private static function sent_undo( ?string $html = null ): ?bool {
+		if ( 1 !== preg_match( '#<form[^>]*class="ab-ready__undo".*?</form>#s', $html ?? AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), $form ) ) {
 			return null;
 		}
 		self::assertGreaterThan( 0, preg_match_all( '/ name="([^"]+)" value="([^"]*)"/', $form[0], $fields ) );
@@ -4970,6 +4972,629 @@ final class PutLiveTest extends TestCase {
 		PutLiveTestUnitWayBack::$does = null;
 		self::undo_by_itself();
 		self::assertSame( array( PutLiveTestUnitWayBack::BEFORE, PutLiveTestUnitWayBack::BEFORE ), self::units_now() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/* ------------------------- «Undo» and a stop belong to the right click */
+
+	/**
+	 * A click that stopped before it wrote, after one that went live. Prüft,
+	 * over the form of the card: its sentence advises no «Undo», as the only
+	 * one is that of the click before it; that one stands in its own line,
+	 * with its time and its number, and takes back only what that click put
+	 * live.
+	 * Sonst: red at ea26bd85, «Stopped after 0 of 1 changes. … To take back
+	 * what went live, click Undo.», which takes the click before it back.
+	 */
+	public function testAClickThatStoppedBeforeItWroteAdvisesNoUndo(): void {
+		list( $first, $here ) = self::a_click_before();
+		$click                = self::asked();
+		self::chains_refused( static fn(): bool => true, static fn() => self::put( 'go', (string) $click['print'] ) );
+		$text = self::card();
+		self::assertMatchesRegularExpression( '/Stopped after 0 of 1 changes\. .*To go on, click Put this state live\. Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo/', $text );
+		self::assertStringNotContainsString( 'click Undo', $text );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published(), 'What the first click put live went back.' );
+		self::assertSame( 'Gleich.', get_post( $here )->post_content );
+		self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
+	}
+
+	/** The section «Takeover» under «More settings» as the page draws it now. */
+	private static function takeover(): string {
+		return AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+	}
+
+	/** The lock of the write boundary as another request holds it, or freed again. */
+	private static function write_lock( bool $held ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB
+		if ( $held ) {
+			$wpdb->query( $wpdb->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", \AB_MCP_Change_Lock::OPTION, (string) time() ) ); // phpcs:ignore WordPress.DB
+		}
+		foreach ( array( \AB_MCP_Change_Lock::OPTION, 'alloptions', 'notoptions' ) as $key ) {
+			wp_cache_delete( $key, 'options' );
+		}
+	}
+
+	/** «Yes» of $click whose first run is made and kept, and refused its first step, as another request holds the lock: that run, open. */
+	private static function stopped_with_an_open_run( array $click ): int {
+		$hook = 'update_option_' . AB_MCP_Transfer_All::OPTION;
+		$lock = static function ( $old, $value ): void {
+			self::write_lock( array_sum( array_column( (array) ( $value[0]['goes'] ?? array() ), 'run' ) ) > 0 );
+		};
+		add_action( $hook, $lock, 10, 2 );
+		try {
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		} finally {
+			remove_action( $hook, $lock, 10 );
+			self::write_lock( false );
+		}
+		self::assertSame( '', self::put() );
+		self::assertNotEmpty( self::click_now()['stop'] );
+		$open = AB_MCP_Sync_Run::open_run();
+		self::assertIsArray( $open );
+		self::assertSame( array( 'planned' ), array_values( array_unique( array_column( AB_MCP_Sync_Run::steps( (int) $open['run_id'] ), 'state' ) ) ), 'It wrote nothing.' );
+		return (int) $open['run_id'];
+	}
+
+	/**
+	 * After «Stopped» nothing goes on by itself (a chain this site did not
+	 * keep as stopped). Prüft, with two new pages, the first live or none,
+	 * where neither the time the next run begins nor the stop of its chain is
+	 * kept: no form of the page carries the mark, «Takeover» says why it
+	 * stopped, and the form of its chain, as a page shown before sends it,
+	 * goes on with nothing of the click; a click on «Put this state live» goes
+	 * on to the end.
+	 * Sonst: red at ea26bd85, the form under «Takeover» carries the mark and
+	 * puts the second page live under a card that says «Stopped».
+	 */
+	#[TestWith( array( 0 ) )]
+	#[TestWith( array( 1 ) )]
+	public function testNothingOfAStoppedClickGoesOnByItself( int $live ): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		if ( 1 === $live ) {
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertStringContainsString( 'Taking over all: 1 of 2 done.', self::text( self::takeover() ), 'It goes on.' );
+			self::chains_refused( static fn(): bool => true, static fn() => self::put() );
+		} else {
+			$kept = 0;
+			self::chains_refused(
+				static function () use ( &$kept ): bool {
+					return ++$kept > 1;
+				},
+				static fn() => self::put( 'go', (string) $click['print'] )
+			);
+		}
+		self::assertCount( $live, self::published() );
+		$chain = self::chains()[0];
+		self::assertSame( '', (string) $chain['held'], 'The chain does not know that it stopped.' );
+		self::assertStringContainsString( 'Stopped after ' . $live . ' of 2 changes.', self::card() );
+		$html = self::takeover();
+		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
+		self::assertStringNotContainsString( 'Go on with taking over all', self::text( $html ) );
+		self::assertStringContainsString( 'Take over all stopped: That did not work: your live site could not save its progress.', self::text( $html ) );
+		self::assertStringNotContainsString( 'rested for ten minutes', self::text( $html ) );
+
+		$runs = self::runs();
+		$said = AB_MCP_Transfer_All::take( (string) $chain['report_id'], (string) $chain['print'], true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		if ( 1 === $live ) {
+			self::assertSame( $runs, self::runs() );
+			self::assertCount( 1, self::published(), 'Nothing more is live.' );
+		} else {
+			// The same choice as «Take over all» shows it: a click there begins a chain of its own.
+			self::assertArrayNotHasKey( 'put', self::chains()[0] );
+			self::assertSame( array(), self::click_runs( (string) $click['id'] ), 'Nothing of the click.' );
+			return;
+		}
+		self::assertSame( '', self::put() );
+		self::put_live( (string) $click['print'], null, false );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
+	/**
+	 * The same for the open run of a click that stopped. Prüft: its row under
+	 * «Takeover» offers «Go on with the takeover» without the mark.
+	 * Sonst: red at ea26bd85, the page goes on with it by itself.
+	 */
+	public function testTheOpenRunOfAStoppedClickDoesNotGoOnByItself(): void {
+		self::new_pages( 1 );
+		self::stopped_with_an_open_run( self::asked() );
+		self::assertStringContainsString( 'Stopped after 0 of 1 changes.', self::card() );
+		$html = self::takeover();
+		self::assertStringContainsString( 'Go on with the takeover', self::text( $html ) );
+		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
+	}
+
+	/** @return array<string,array{0:bool,1:bool}> Whether the number of the run stands in its piece, and whether «Undo» is clicked (else «Put this state live»). */
+	public static function empty_runs(): array {
+		return array(
+			'its first step refused, then the click'               => array( true, false ),
+			'its first step refused, then Undo'                    => array( true, true ),
+			'a request that ended, ten minutes later, the click'   => array( false, false ),
+			'a request that ended, ten minutes later, then «Undo»' => array( false, true ),
+		);
+	}
+
+	/**
+	 * An open run of a click that wrote nothing, after a click that went
+	 * live. Prüft: «Put this state live» goes on to its end, or «Undo» takes
+	 * the click before back; either closes that run, which wrote nothing.
+	 * Sonst: red at ea26bd85, both stop at that run: «Stopped after 0 of 1
+	 * changes.» again, and «Undo is on hold: another takeover is still open».
+	 */
+	#[DataProvider( 'empty_runs' )]
+	public function testAnEmptyOpenRunOfTheClickHoldsNothingUp( bool $kept, bool $undo ): void {
+		list( , $here ) = self::a_click_before();
+		$run            = self::stopped_with_an_open_run( self::asked() );
+		if ( ! $kept ) {
+			$chains                          = self::chains();
+			$chains[0]['held']               = '';
+			$chains[0]['goes'][0]['run']     = 0;
+			$chains[0]['goes'][0]['begins'] = (int) AB_MCP_Sync_Run::get( $run )['created'];
+			update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+			self::keep_click( array( 'stop' => false, 'held' => '' ) );
+			self::tab_closed();
+		}
+		if ( $undo ) {
+			self::undo_by_itself();
+			self::assertSame( array(), self::published() );
+			self::assertSame( 'Gleich.', get_post( $here )->post_content );
+			$text = self::card();
+			self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+			self::assertStringNotContainsString( 'on hold', $text );
+		} else {
+			self::assertSame( '', self::put() );
+			self::put_live( '', null, false );
+			self::assertSame( 'done', self::click_now()['phase'], (string) self::click_now()['held'] );
+			self::assertSame( 'Kopie.', get_post( $here )->post_content );
+		}
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+	}
+
+	/**
+	 * The other side of it. Prüft: a run the same person began by hand in the
+	 * row of the piece stays open, and «Undo» waits for it (sentence 22).
+	 * Sonst: a click closes what is not its own.
+	 */
+	public function testARunBegunByHandIsNeverClosedByTheClick(): void {
+		self::a_click_before();
+		$click = self::asked();
+		self::chains_refused( static fn(): bool => true, static fn() => self::put( 'go', (string) $click['print'] ) );
+		$in    = AB_MCP_Transfer::view()['entrance'];
+		$row   = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'extra' ) ];
+		$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $row['n'], (string) $row['form'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		self::sent_undo();
+		self::assertStringContainsString( 'Undo is on hold: another takeover is still open on this site.', self::card() );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( (int) $begun['run_id'] )['state'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
+	/**
+	 * And a run of the click that wrote. Prüft: a click that stopped with it
+	 * open does not close it when it is clicked again, and offers its own
+	 * «Undo», which does.
+	 * Sonst: the click goes on over what is half written.
+	 */
+	public function testAnOpenRunOfTheClickThatWroteIsNotClosedByIt(): void {
+		self::new_pages( 1 );
+		$run = self::stopped_with_an_open_run( self::asked() );
+		self::keep_step( $run, 2, 'done' );
+		self::assertSame( '', self::put() );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertStringContainsString( 'Stopped after 1 of 1 changes. A takeover is still open on this site: finish or abort it', self::card() );
+		self::undo_by_itself();
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+	}
+
+	/** @return array<string,array{0:bool}> */
+	public static function failed_steps(): array {
+		return array(
+			'before it began'   => array( true ),
+			'after it had begun' => array( false ),
+		);
+	}
+
+	/**
+	 * A click whose one write step failed. Prüft: where that step never began
+	 * (its journal, which the begin writes with it, is missing: its pair did
+	 * not read) the click wrote nothing and «Undo» of the click before it
+	 * stays; where it had begun (the live page changed after the check)
+	 * nothing says so, and it is gone, as before.
+	 * Sonst: red at ea26bd85 for the first, the card offers no such «Undo».
+	 */
+	#[DataProvider( 'failed_steps' )]
+	public function testAStepThatNeverBeganLeavesTheUndoOfTheClickBefore( bool $never ): void {
+		list( $first, $here ) = self::a_click_before();
+		$click                = self::asked();
+		global $wpdb;
+		$steps = AB_MCP_Sync_Schema::table( 'steps' );
+		$pairs = AB_MCP_Sync_Schema::table( 'pairs' );
+		$at    = 0;
+		$fail  = static function ( $sql ) use ( $steps, $pairs, $never, $here, &$at, $wpdb ) {
+			if ( 0 === $at && str_starts_with( (string) $sql, "UPDATE `$steps`" ) && str_contains( (string) $sql, "state = 'done'" ) ) {
+				$at = 1; // The check is done; the write step is next.
+			} elseif ( 1 === $at && $never && str_starts_with( (string) $sql, "SELECT * FROM $pairs WHERE id = " ) ) {
+				$at = 2;
+				return 'SELECT * FROM `ab_it_no_such_table`';
+			} elseif ( 1 === $at && ! $never ) {
+				$at = 2;
+				wp_update_post( wp_slash( array( 'ID' => $here, 'post_content' => 'Von Hand.' ) ) );
+			}
+			return $sql;
+		};
+		$quiet = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		try {
+			self::put_live( (string) $click['print'] );
+		} finally {
+			remove_filter( 'query', $fail );
+			$wpdb->suppress_errors( $quiet );
+		}
+		self::assertSame( 2, $at );
+		$run  = self::click_runs( (string) self::click_now()['id'] )[0];
+		$step = AB_MCP_Sync_Run::step( $run, 2 );
+		self::assertSame( array( 'failed', $never ), array( $step['state'], null === $step['parts'] ), (string) wp_json_encode( $step ) );
+		self::assertSame( $never ? 1 : 0, preg_match( '/\(2 changes\) · Undo/', self::card() ), self::card() );
+		if ( $never ) {
+			self::undo_by_itself();
+			self::assertSame( array(), self::published() );
+			self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
+		}
+	}
+
+	/**
+	 * A click whose run only staged the files of a plugin, away from the live
+	 * site, after a click that went live. Prüft, with the steps as Pro keeps
+	 * them: where each step says itself that it staged (its result, or its
+	 * journal where the stage was refused after it) and no swap began, the
+	 * «Undo» of the click before stays and takes it back whole; where a swap
+	 * was made or begun, or nothing at the step says that it only staged, the
+	 * click counts as one that wrote and offers its own.
+	 * Sonst: red at e7588c64 for the staged ones, the «Undo» of the click
+	 * before is gone although the live site is as that click left it.
+	 */
+	public function testAClickThatOnlyStagedLeavesTheUndoOfTheClickBefore(): void {
+		list( $first, $here ) = self::a_click_before();
+		$unit                 = static fn( int $seq, string $op ): array => array(
+			'seq'     => $seq,
+			'op'      => $op,
+			'unit_op' => 'update',
+			'kind'    => 'plugin',
+			'ref'     => 'ab-it-inaktiv',
+			'pair_id' => null,
+		);
+		list( $click, $run ) = self::click_with_an_open_run_of_code( array( 'plugin|ab-it-inaktiv' => self::unit() ), array( $unit( 91, 'stage' ), $unit( 92, 'swap' ) ), 'extra' );
+		$journal             = static fn( string $op ): array => array( 'unit' => array( 'kind' => 'plugin', 'ref' => 'ab-it-inaktiv', 'op' => $op ) );
+		$ready               = array( 'message' => 'Staged.', 'staged' => array( 'kind' => 'plugin', 'ref' => 'ab-it-inaktiv' ) );
+		$no                  = array( 'message' => 'Refused.' );
+		global $wpdb;
+		$steps = AB_MCP_Sync_Schema::table( 'steps' );
+		foreach ( array(
+			'staged and swapped'                    => array( true, array( 'done', $ready, $journal( 'stage' ) ), array( 'done', $no, $journal( 'swap' ) ) ),
+			'staged, its swap unclear'              => array( true, array( 'done', $ready, $journal( 'stage' ) ), array( 'unclear', $no, $journal( 'swap' ) ) ),
+			'staged, its swap failed'               => array( true, array( 'done', $ready, $journal( 'stage' ) ), array( 'failed', $no, $journal( 'swap' ) ) ),
+			'refused, nothing says what it was'     => array( true, array( 'failed', $no, null ), array( 'skipped', $no, null ) ),
+			'its result does not read'              => array( true, array( 'done', '{', $journal( 'stage' ) ), array( 'planned', null, null ) ),
+			'here already, so nothing staged'       => array( false, array( 'done', $ready, null ), array( 'skipped', $no, null ) ),
+			'its stage refused after it was staged' => array( false, array( 'failed', $no, $journal( 'stage' ) ), array( 'skipped', $no, null ) ),
+			'staged, its swap still planned'        => array( false, array( 'done', $ready, $journal( 'stage' ) ), array( 'planned', null, null ) ),
+		) as $case => list( $wrote, $stage, $swap ) ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM `$steps` WHERE run_id = %d AND seq > 90", $run ) ); // phpcs:ignore WordPress.DB
+			foreach ( array( 91 => $stage, 92 => $swap ) as $seq => list( $state, $result, $parts ) ) {
+				self::code_step( $run, $seq, $state );
+				$kept = array_map( static fn( $one ) => is_array( $one ) ? \AB_MCP_Sync_Canon::encode( $one ) : $one, array( 'result' => $result, 'parts' => $parts ) );
+				self::assertNotFalse( $wpdb->update( $steps, $kept, array( 'run_id' => $run, 'seq' => $seq ) ) ); // phpcs:ignore WordPress.DB
+			}
+			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+			self::assertSame( 1, preg_match_all( '/name="state" value="([^"]*)"/', $html, $of ), $case );
+			self::assertSame( (string) ( $wrote ? $click : $first )['print'], $of[1][0], $case . ': ' . self::text( $html ) );
+			self::assertSame( $wrote, str_contains( self::text( $html ), 'To take back what went live, click Undo.' ), $case );
+		}
+		self::undo_by_itself();
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'], 'It held the «Undo» up no more.' );
+		self::assertSame( array(), self::published(), 'What the first click put live went back.' );
+		self::assertSame( 'Gleich.', get_post( $here )->post_content );
+		self::assertGreaterThan( 0, (int) self::click_of( (string) $first['id'] )['undone'] );
+	}
+
+	/** «Take all back» of the chain of the click $id, to its end. */
+	private static function all_back( string $id ): void {
+		$print   = (string) AB_MCP_Transfer_All::put_chains( $id )[0]['print'];
+		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
+		self::assertIsArray( $preview );
+		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Taken back/' );
+	}
+
+	/**
+	 * A click «Take all back» took back whole. Prüft: its line offers no
+	 * «Undo» more, neither at once nor beside a later click that wrote
+	 * nothing, and a form shown before is out of date.
+	 * Sonst: red at ea26bd85, «Undo» again, which finds nothing to take back.
+	 */
+	public function testAClickTakenBackWholeOffersNoUndo(): void {
+		list( $first ) = self::a_click_before();
+		self::fetch();
+		self::all_back( (string) $first['id'] );
+		self::assertSame( array(), self::published() );
+		self::assertNull( self::sent_undo(), 'At once.' );
+		self::asked();
+		self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 1 ) );
+		self::assertNull( self::sent_undo(), 'Beside a question that rests.' );
+		$said = AB_MCP_Put_Live::undo( (string) $first['print'], true );
+		self::assertSame( 'ab_mcp_put_live_stale', is_wp_error( $said ) ? $said->get_error_code() : $said );
+	}
+
+	/**
+	 * The same for a click that stopped with one of two pages live. Prüft: its
+	 * sentence advises «Undo» as long as it is offered beside it, and no more
+	 * once «Take all back» took back what it put live.
+	 * Sonst: red at c8ed8d86, «To take back what went live, click Undo.»
+	 * without such a button.
+	 */
+	public function testAStoppedClickTakenBackWholeAdvisesNoUndo(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::tab_closed();
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::card() );
+		self::all_back( (string) $click['id'] );
+		self::assertSame( array(), self::published() );
+		$text = self::card();
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live.', $text );
+		self::assertStringNotContainsString( 'Undo', $text );
+	}
+
+	/**
+	 * An empty open run of a later click, closed by the «Undo» of the click
+	 * before. Prüft: while another request holds the lock of the write
+	 * boundary the Undo waits, as for its own runs, then runs to its end.
+	 * Sonst: red at c8ed8d86, «Undo is on hold: another takeover is still
+	 * open», though nothing holds it but that lock.
+	 */
+	public function testUndoWaitsToCloseTheEmptyRunOfALaterClick(): void {
+		self::a_click_before();
+		$run = self::stopped_with_an_open_run( self::asked() );
+		self::write_lock( true );
+		self::assertFalse( self::sent_undo(), 'The click of the person.' );
+		$text = self::card();
+		self::assertStringNotContainsString( 'on hold', $text );
+		self::assertTrue( self::sent_undo(), 'The page goes on by itself.' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::write_lock( false );
+		self::undo_by_itself();
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * The same run where another request writes a step of it right before the
+	 * «Undo» gets the lock. Prüft: it is not closed, and nothing goes back
+	 * under what it wrote.
+	 * Sonst: red at c8ed8d86, closed as aborted, as it was read before the
+	 * lock was taken.
+	 */
+	public function testARunThatWroteMeanwhileIsNotClosedAsEmpty(): void {
+		self::a_click_before();
+		$run   = self::stopped_with_an_open_run( self::asked() );
+		$wrote = false;
+		$write = static function ( $sql ) use ( $run, &$wrote ) {
+			if ( ! $wrote && str_contains( (string) $sql, "'" . \AB_MCP_Change_Lock::OPTION . "'" ) && 1 === preg_match( '/^\s*INSERT/i', (string) $sql ) ) {
+				$wrote = true;
+				self::keep_step( $run, 2, 'done' );
+			}
+			return $sql;
+		};
+		add_filter( 'query', $write );
+		try {
+			self::sent_undo();
+		} finally {
+			remove_filter( 'query', $write );
+		}
+		self::assertTrue( $wrote );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
+	/** @return array<string,array{0:string}> When the other request holds the lock. */
+	public static function busy(): array {
+		return array(
+			'as a way back is to begin'      => array( 'begin' ),
+			'as a way back begun is to go on' => array( 'way' ),
+			'as an open run is to be closed' => array( 'open' ),
+		);
+	}
+
+	/** A click with two pages live, and with $when open the run of a third left open; «Undo» clicked while another request holds the lock from $when on. */
+	private static function undo_while_busy( string $when ): array {
+		self::new_pages( 'open' === $when ? 3 : 2 );
+		$click = self::asked();
+		if ( 'open' === $when ) {
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertSame( '', self::put() );
+			$k = self::next_piece();
+			self::keep_piece( 0, $k, array( 'begins' => time() ) );
+			self::keep_piece( 0, $k, array( 'run' => self::begin_piece( $k ) ) );
+			self::tab_closed();
+		} else {
+			self::put_live( (string) $click['print'] );
+		}
+		$hook = 'update_option_' . AB_MCP_Put_Live::OPTION;
+		$lock = static function ( $old, $value ): void {
+			if ( array_sum( array_column( (array) ( $value[0]['undo']['runs'] ?? array() ), 'way' ) ) > 0 ) {
+				self::write_lock( true );
+			}
+		};
+		if ( 'way' === $when ) {
+			add_action( $hook, $lock, 10, 2 );
+		} else {
+			self::write_lock( true );
+		}
+		self::assertFalse( self::sent_undo(), 'The click of the person.' );
+		remove_action( $hook, $lock, 10 );
+		return self::click_runs( (string) $click['id'] );
+	}
+
+	/** The newest click, its Undo busy for $seconds more. */
+	private static function busy_since( int $seconds ): void {
+		self::keep_click( array( 'undo' => array( 'busy' => (int) self::click_now()['undo']['busy'] - $seconds ) ) );
+	}
+
+	/**
+	 * «Undo» while another request writes on the live site. Prüft, over the
+	 * form of the card, with the lock of the write boundary held as a way
+	 * back is to begin, as one begun is to go on, and as an open run of the
+	 * click is to be closed: the Undo shows that it goes on (the mark) and
+	 * says nothing of a change that could not be undone; once the lock is
+	 * free it runs to its end without a click, each run back once.
+	 * Sonst: red at ea26bd85, it stops, «2 changes could not be fully undone».
+	 */
+	#[DataProvider( 'busy' )]
+	public function testUndoWaitsWhileAnotherRequestWrites( string $when ): void {
+		$runs = self::undo_while_busy( $when );
+		self::busy_since( 50 );
+		for ( $i = 0; $i < 2; $i++ ) {
+			$text = self::card();
+			self::assertStringNotContainsString( 'could not be', $text );
+			self::assertStringNotContainsString( 'on hold', $text );
+			self::assertTrue( self::sent_undo(), 'The page goes on by itself.' );
+		}
+		self::assertCount( 2, self::published(), 'Nothing went back so far.' );
+		self::write_lock( false );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published() );
+		self::assertSame( array(), array_diff( self::ways( $runs ), array( 0, 1 ) ), 'Each run back once.' );
+		self::assertArrayNotHasKey( 'busy', self::click_now()['undo'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * The same where the other request goes on. Prüft: a minute after the
+	 * first busy try the Undo stops, without the mark, with «Undo is on hold:
+	 * AlphaBridge is still busy …» and its button, and never «could not
+	 * be fully undone»; a click tries for another minute, and once the lock is
+	 * free it runs to its end, each run back once.
+	 * Sonst: the page goes round without an end, or a click finds the minute
+	 * used up.
+	 */
+	#[DataProvider( 'busy' )]
+	public function testUndoStopsAMinuteAfterTheFirstBusyTry( string $when ): void {
+		$runs = self::undo_while_busy( $when );
+		self::busy_since( 61 );
+		self::assertTrue( self::sent_undo() );
+		$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment.', $text );
+		self::assertStringNotContainsString( 'could not be', $text );
+		self::assertStringContainsString( '· Undo', $text );
+		self::assertCount( 2, self::published() );
+		self::assertFalse( self::sent_undo(), 'A click of the person, no mark.' );
+		self::assertTrue( self::sent_undo(), 'And it waits anew.' );
+		self::write_lock( false );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published() );
+		self::assertSame( array(), array_diff( self::ways( $runs ), array( 0, 1 ) ), 'Each run back once.' );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/* ------------------------------------------ «Undo» without a report */
+
+	/** The card of the click on the page «Staging» a day later, when the last report holds no more: its HTML, '' for none; $step: the page a step of the card opens; $fetch: the form of the fetching below it. */
+	private static function a_day_later( bool $step = false, ?string &$fetch = null ): string {
+		\AB_MCP_Sync_Report::$clock = static fn(): int => time() + DAY_IN_SECONDS + MINUTE_IN_SECONDS;
+		$_GET                       = $step ? array( 'ab_notice' => 'put_live' ) : array();
+		try {
+			$transfer = AB_MCP_Transfer::view();
+			self::assertTrue( $transfer['anchored'] );
+			self::assertNull( $transfer['report'], 'No report holds.' );
+			$html  = (string) ( new \ReflectionMethod( \AB_MCP_Admin::class, 'transfer_pickup_html' ) )->invokeArgs( new \AB_MCP_Admin(), array( &$transfer ) );
+			$fetch = (string) ( new \ReflectionMethod( \AB_MCP_Admin::class, 'transfer_fetch_html' ) )->invokeArgs( new \AB_MCP_Admin(), array( &$transfer ) );
+			return 1 === preg_match( '#<section class="ab-card ab-ready".*?</section>#s', $html, $card ) ? $card[0] : '';
+		} finally {
+			\AB_MCP_Sync_Report::$clock = null;
+			$_GET                       = array();
+		}
+	}
+
+	/**
+	 * «Undo» a day after the click, when no report holds and the copy need not
+	 * answer. Prüft, over the page and its form: the line of the click stands
+	 * with «Undo» as long as its backup is kept, without a word on the copy
+	 * and without a button for a new click; «Undo» goes to its end there, the
+	 * page that follows its last step says so, and opened again it is gone.
+	 * The page fetches by itself as before, only not that one, which would be
+	 * gone after a second.
+	 * Sonst: red at e7588c64, the page shows nothing of the click; at c8ed8d86
+	 * the page that says the end fetches by itself.
+	 */
+	public function testUndoStaysOnThePageWithoutAReport(): void {
+		self::new_pages( 2 );
+		self::put_live( (string) self::asked()['print'] );
+		$html = self::a_day_later( false, $fetch );
+		self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'It fetches by itself.' );
+		self::assertMatchesRegularExpression( '/^Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo$/', self::text( $html ) );
+		self::assertStringContainsString( 'id="ab-ready-title"', $html, 'The page comes back to it after a step.' );
+
+		$chains = self::chains();
+		update_option( AB_MCP_Transfer_All::OPTION, array(), false );
+		self::assertSame( '', self::a_day_later(), 'Without its backup.' );
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+
+		self::assertFalse( self::sent_undo( $html ), 'The click of the person.' );
+		for ( $i = 0; $i < 10; $i++ ) {
+			$html = self::a_day_later( true, $fetch );
+			self::assertStringNotContainsString( ' data-ab-auto="', $fetch, 'It fetches beside no «Undo», nor beside its end.' );
+			self::assertStringNotContainsString( 'Put this state live', self::text( $html ) );
+			self::assertStringNotContainsString( 'Your staging copy is ready', self::text( $html ) );
+			if ( null === self::sent_undo( $html ) ) {
+				break;
+			}
+		}
+		self::assertSame( array(), self::published() );
+		self::assertMatchesRegularExpression( '/\(2 changes\) · undone at .* Undone\. Your live site is as it was before\.$/', self::text( $html ) );
+		self::assertSame( '', self::a_day_later( false, $fetch ) );
+		self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'Opened again it does.' );
+		AB_MCP_Transfer::keep_outcome( new \WP_Error( 'ab_it', 'Not reached.' ) );
+		self::a_day_later( true, $fetch );
+		self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'And after the answer of another step.' );
+	}
+
+	/**
+	 * «Undo» a day after the click, while the page still fetches. Prüft, with
+	 * the lock of the fetching held: the Undo shows that it goes on and says
+	 * nothing of a change that could not be undone; after a minute it stops
+	 * with «Undo is on hold: AlphaBridge is still busy …» and its button; once
+	 * the fetching is done a click runs it to its end.
+	 * Sonst: red at c8ed8d86, «2 changes could not be fully undone».
+	 */
+	public function testUndoWaitsWhileTheStateIsFetched(): void {
+		self::new_pages( 2 );
+		self::put_live( (string) self::asked()['print'] );
+		$lock = \AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, AB_MCP_Sync_Pickup::LOCK_TTL );
+		self::assertIsString( $lock );
+		try {
+			self::assertFalse( self::sent_undo( self::a_day_later() ), 'The click of the person.' );
+			$html = self::a_day_later( true );
+			self::assertMatchesRegularExpression( '/\(2 changes\) · Undo/', self::text( $html ) );
+			self::assertStringNotContainsString( 'could not be', self::text( $html ) );
+			self::assertStringNotContainsString( 'on hold', self::text( $html ) );
+			self::busy_since( 61 );
+			self::assertTrue( self::sent_undo( $html ), 'The page goes on by itself.' );
+			$html = self::a_day_later( true, $fetch );
+			self::assertStringContainsString( ' data-ab-auto-open', $fetch, 'On hold, it fetches as before.' );
+			self::assertStringContainsString( '· Undo Undo is on hold: AlphaBridge is still busy with something else on this site. Click Undo again in a moment.', self::text( $html ) );
+			self::assertStringNotContainsString( 'could not be', self::text( $html ) );
+			self::assertCount( 2, self::published() );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, (string) $lock );
+		}
+		self::assertFalse( self::sent_undo( $html ), 'A click of the person, no mark.' );
+		self::undo_by_itself();
+		self::assertSame( array(), self::published() );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 }
