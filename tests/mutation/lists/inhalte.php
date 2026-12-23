@@ -251,7 +251,7 @@ return array(
 	),
 	array(
 		'id'      => 'inhalte/post-meta-refused',
-		'clause'  => 'precheck(): a key that differs and that map_meta_cap refuses locks the post (*:meta_without_rule)',
+		'clause'  => 'precheck(): a key that differs and that map_meta_cap refuses locks the post (*:meta_refused)',
 		'file'    => $pw,
 		'search'  => "\t\t\t\tif ( true !== \$may ) {",
 		'replace' => "\t\t\t\tif ( false ) {",

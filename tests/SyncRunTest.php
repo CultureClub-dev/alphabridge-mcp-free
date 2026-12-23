@@ -1029,7 +1029,7 @@ final class SyncRunTest extends TestCase {
 		$denied  = array( 'delete_post_meta:color' );
 		$refused = AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] );
 		self::assertInstanceOf( WP_Error::class, $refused, 'The right to remove the key only this site has is asked before anything is written.' );
-		self::assertSame( '*:meta_without_rule', self::lock_of( $refused ), 'A key the map refuses locks the post: its field rule follows with Z8d (decision 28; branch 9).' );
+		self::assertSame( '*:meta_refused', self::lock_of( $refused ), 'A key a rule of this site refuses locks the post (decision 28).' );
 		self::assertStringContainsString( 'Meta key color of the post on this site: delete_post_meta refused', $refused->get_error_message() );
 		// A key equal on both sides is no part of the step (decision 28;
 		// branch 9): its right is not asked, it stays untouched.
@@ -1037,7 +1037,7 @@ final class SyncRunTest extends TestCase {
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] ), 'note is abc on both sides.' );
 		self::assertSame( array( 'color' ), AB_MCP_Sync_Post_Writer::differing( $prepared, AB_MCP_Sync_Post_Writer::current( 12 ) ) );
 		$changed = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'post' ), array( array( 'note', 'xyz' ) ), array(), array( 'identity' => array( 'post_type' => 'post', 'post_name' => 'hello', 'theme' => '' ) ) ), self::item(), $ctx );
-		self::assertSame( '*:meta_without_rule', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $changed, 12, $ctx['now'] ) ), 'A key that differs asks edit_post_meta.' );
+		self::assertSame( '*:meta_refused', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $changed, 12, $ctx['now'] ) ), 'A key that differs asks edit_post_meta.' );
 		$denied = array( 'delete_post_meta:note', 'delete_post_meta:other' );
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] ), 'The right to remove is asked for a key only this site has.' );
 	}
@@ -3106,7 +3106,7 @@ final class SyncRunTest extends TestCase {
 		// A key new on the target asks add_post_meta.
 		$added  = AB_MCP_Sync_Post_Writer::target_of( $line( array( array( 'note', 'abc' ), array( 'color', 'red' ) ) ), self::item(), $ctx );
 		$denied = array( 'add_post_meta:color' );
-		self::assertSame( '*:meta_without_rule', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $added, 12, $ctx['now'] ) ) );
+		self::assertSame( '*:meta_refused', self::lock_of( AB_MCP_Sync_Post_Writer::precheck( $added, 12, $ctx['now'] ) ) );
 		$denied = array();
 		self::assertTrue( AB_MCP_Sync_Post_Writer::precheck( $added, 12, $ctx['now'] ) );
 		// A key of a page builder: the right to store unfiltered HTML besides.
@@ -3159,7 +3159,7 @@ final class SyncRunTest extends TestCase {
 		};
 		$two    = AB_MCP_Sync_Post_Writer::target_of( $line( array( array( 'note', 'abc' ), array( 'colors', 'blue' ), array( 'colors', 'yellow' ) ) ), self::item(), $ctx );
 		$locked = AB_MCP_Sync_Post_Writer::precheck( $two, 12, $ctx['now'] );
-		self::assertSame( '*:meta_without_rule', self::lock_of( $locked ), 'edit_post_meta alone does not cover a key removed whole and added anew.' );
+		self::assertSame( '*:meta_refused', self::lock_of( $locked ), 'edit_post_meta alone does not cover a key removed whole and added anew.' );
 		self::assertStringContainsString( 'Meta key colors of the post on this site: delete_post_meta refused', $locked->get_error_message() );
 		// At the call as well: refused, nothing written.
 		$GLOBALS['ab_test_meta'][12]['colors'] = array( 'red', 'green' );

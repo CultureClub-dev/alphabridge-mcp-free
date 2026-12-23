@@ -257,6 +257,7 @@ final class SyncKindsTest extends TestCase {
 			'term:create_with_meta'        => array( array( 'term' ), 'create_with_meta', 'Z8d' ),
 			'post:create_with_object_meta' => array( array( 'post' ), 'create_with_object_meta', 'Z8d' ),
 			'*:meta_without_rule'          => array( array( 'post', 'term' ), 'meta_without_rule', 'Z8d' ),
+			'*:meta_refused'               => array( array( 'post' ), 'meta_refused', 'Z8d' ),
 			'post:builder'                 => array( array( 'post' ), 'builder', 'Z8c' ),
 			'post:builder_unknown'         => array( array( 'post' ), 'builder_unknown', 'Z8c' ),
 			// Z8b branch 9: the media locks name the stage that keeps them

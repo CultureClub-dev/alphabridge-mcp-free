@@ -1550,6 +1550,9 @@ final class StagingPieceRowsTest extends TestCase {
 			'the field of a new page'            => array( $field( 'post' ), true, self::STAYS ),
 			'a field that names a category'      => array( $field( 'term' ), false, self::STAYS ),
 			'a field that names nothing'         => array( $field( '' ), false, self::STAYS ),
+			'a field a rule protects'            => array( array( 'lock' => '*:meta_refused', 'facts' => array( 'field' => 'hero', 'space' => '' ) ), false, '"About us" was not changed on the live site. A plugin there protects the field "hero", so everything stayed as it is. Please make this change directly on the live site.' ),
+			'such a field of a new page'         => array( array( 'lock' => '*:meta_refused', 'facts' => array( 'field' => 'hero', 'space' => '' ) ), true, self::STAYS ),
+			'a rule, and no field to name'       => array( array( 'lock' => '*:meta_refused', 'facts' => array() ), false, self::STAYS ),
 			'any other lock'                     => array( array( 'lock' => '*:meta_without_rule', 'facts' => array() ), false, self::STAYS ),
 			'an image of it stays'               => array( array(), false, self::STAYS ),
 		);

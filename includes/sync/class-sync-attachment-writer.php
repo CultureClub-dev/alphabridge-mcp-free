@@ -834,7 +834,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				$may = AB_MCP_Sync_Post_Writer::meta_right( (int) $live_id, $key, AB_MCP_Sync_Post_Writer::targets( $prepared, $key ), AB_MCP_Sync_Post_Writer::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
 				if ( true !== $may ) {
 					/* translators: 1: a meta key, 2: the capability WordPress refused, as the code names it (add_post_meta, …). */
-					return AB_MCP_Sync_Post_Writer::locked( '*:meta_without_rule', sprintf( __( 'Meta key %1$s of the attachment on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ) );
+					return AB_MCP_Sync_Post_Writer::locked( AB_MCP_Sync_Post_Writer::meta_lock( (int) $live_id, $key, $may ), sprintf( __( 'Meta key %1$s of the attachment on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ), AB_MCP_Sync_Post_Writer::field_facts( $key, array() ) );
 				}
 			}
 			if ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {

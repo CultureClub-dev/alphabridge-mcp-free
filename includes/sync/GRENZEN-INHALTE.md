@@ -71,7 +71,10 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
   Rückweg (`restore_meta()`, Zeile um Zeile roh) fragt seine eigenen
   Operationen (`restore_ops()`): `edit` für Zeilen beidseits, `add` für
   Zeilen, die der Schritt entfernte, `delete` für Zeilen, die er anlegte.
-  Verweigert, sperrt der Post vor jeder Mutation mit `*:meta_without_rule`.
+  Verweigert, sperrt der Post vor jeder Mutation: mit `*:meta_refused`, wo
+  eine Regel, ein Filter oder ein ausdrückliches Nein der Site verweigert
+  (`meta_lock()`; die Karte nennt dann das Feld), sonst mit
+  `*:meta_without_rule` (etwa ohne das eigene Recht von Rank Math).
   Grund: Entscheid 28 wörtlich; die Metadaten-API fragt selbst kein Recht.
 - Seit `klick-felder-ohne-regel` (Entscheid der Steuerung 22.12.2026, für
   Klick und KI): Verweigert WordPress einen geschützten Schlüssel nur, weil

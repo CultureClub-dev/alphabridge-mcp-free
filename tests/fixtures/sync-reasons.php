@@ -308,6 +308,10 @@ return array(
 			'why'  => 'A meta key map_meta_cap refuses and that differs between the sides has no field rule yet.',
 			'plan' => 'Entscheid 28',
 		),
+		'*:meta_refused'               => array(
+			'why'  => 'A rule of this site, a filter or an explicit no refuses the meta key to the account (AB_MCP_Meta_Right::NO), and it differs between the sides; the person can change it on this site only.',
+			'plan' => 'Entscheid 28; Auftrag klick-felder-ohne-regel, Teil 2',
+		),
 		'post:builder'                 => array(
 			'why'  => 'Documents of page builders other than the six block libraries follow with Z8c.',
 			'plan' => 'Entscheid 31',

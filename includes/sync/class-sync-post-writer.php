@@ -26,7 +26,7 @@
  * target and this site, with the right of its operation through
  * map_meta_cap at the post (edit_, add_ or delete_post_meta; a protected
  * key nobody made a rule for goes with the right at the post, ops_right();
- * a key the map refuses otherwise locks the post, *:meta_without_rule),
+ * a key the map refuses otherwise locks the post, meta_lock()),
  * a key equal on both sides untouched; the core keys with an API of their
  * own with edit_post (the template through page_template of the row, the
  * featured image through set_post_thumbnail() by the pair of its
@@ -183,7 +183,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * the core registers no right for): asked with edit_post, written by the
 	 * meta writer like any other key. Never taken from an input, and none in
 	 * this class, so a protected key stays locked here
-	 * (post:create_with_object_meta, *:meta_without_rule).
+	 * (post:create_with_object_meta, *:meta_refused, *:meta_without_rule).
 	 */
 	const POST_RIGHT_META = array();
 
@@ -898,7 +898,7 @@ class AB_MCP_Sync_Post_Writer {
 				$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), self::meta_values( $current, $key ), ! empty( $prepared['proven'] ) );
 				if ( true !== $may ) {
 					/* translators: 1: meta key, 2: the capability of WordPress refused (edit_post_meta, …). */
-					return self::locked( '*:meta_without_rule', sprintf( __( 'Meta key %1$s of the post on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ) );
+					return self::locked( self::meta_lock( (int) $live_id, $key, $may ), sprintf( __( 'Meta key %1$s of the post on this site: %2$s refused.', 'alphabridge-mcp' ), $key, $may ), self::field_facts( $key, array() ) );
 				}
 			}
 			if ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {
@@ -1482,6 +1482,24 @@ class AB_MCP_Sync_Post_Writer {
 			return 'delete_post_meta';
 		}
 		return self::ops_right( 'post', $live_id, $key, self::meta_ops( $to, $from ) );
+	}
+
+	/**
+	 * The lock of a key whose right the site refuses (meta_right()):
+	 * *:meta_refused where a rule, a filter or an explicit no refuses it
+	 * (AB_MCP_Meta_Right::NO; the right to the post itself was asked before),
+	 * so that the person is told so (AB_MCP_Transfer_Held::text());
+	 * *:meta_without_rule for anything else, as the right of Rank Math the
+	 * account does not have.
+	 *
+	 * @param int    $live_id Post.
+	 * @param string $key     Key.
+	 * @param string $cap     The capability refused, as meta_right() names it.
+	 * @return string The key of the lock.
+	 */
+	public static function meta_lock( $live_id, $key, $cap ) {
+		return 1 === preg_match( '/^(add|delete|edit)_post_meta\z/', (string) $cap, $op ) && AB_MCP_Meta_Right::NO === AB_MCP_Meta_Right::ask( (int) $live_id, (string) $key, $op[1] )
+			? '*:meta_refused' : '*:meta_without_rule';
 	}
 
 	/**

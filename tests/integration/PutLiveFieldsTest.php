@@ -218,25 +218,40 @@ final class PutLiveFieldsTest extends TestCase {
 
 	/**
 	 * Prüft, with a post both sites have: a field whose rule says no, one of
-	 * Rank Math without its own right, one of a page builder without
-	 * unfiltered_html; each post stays as it is on the live site, and the
-	 * plain one beside them goes live.
-	 * Sonst: the click writes past a rule of the live site.
+	 * Rank Math without its own right, and one the person took away on the
+	 * copy whose rule lets nobody delete it; each post stays as it is on the
+	 * live site, and the plain one beside them goes live. Where a rule or a
+	 * no protects the field, the page says so and names it, for a post that is
+	 * there; for a missing right (Rank Math) and a new post it says the
+	 * general sentence.
+	 * Sonst: the click writes past a rule of the live site; or the page names
+	 * a plugin that protects nothing.
 	 */
 	public function testARuleAnExplicitNoAndAMissingRightWinOverTheRightAtThePost(): void {
 		$this->rank_math();
 		$this->hook( 'auth_post_meta__regel', '__return_false' );
 		$this->hook( 'map_meta_cap', static fn( $caps, $cap, $user, $args ) => 'edit_post_meta' === $cap && '_nein' === ( $args[1] ?? '' ) ? array( 'do_not_allow' ) : $caps );
-		$old = array( 'regel' => '_regel', 'nein' => '_nein', 'rank' => 'rank_math_title', 'schlicht' => '_paket' );
-		self::posts( array(), array_map( static fn( string $key ): array => array( $key => 'alt' ), $old ), array_map( static fn( string $key ): array => array( $key => 'neu' ), $old ) );
+		$this->hook( 'auth_post_meta__fest', static fn( $may, $key, $id, $user, $cap ) => 'delete_post_meta' !== $cap );
+		$old = array( 'regel' => '_regel', 'nein' => '_nein', 'fest' => '_fest', 'rank' => 'rank_math_title', 'schlicht' => '_paket' );
+		$b   = self::posts( array( 'neu1' => array( '_regel' => 'neu' ) ), array_map( static fn( string $key ): array => array( $key => 'alt' ), $old ), array_map( static fn( string $key ): array => array( $key => 'neu' ), array_diff_key( $old, array( 'fest' => true ) ) ) );
+		self::change_b( $b['fest'], 'Neu.', '_fest' );
 		list( $said, $click ) = self::click();
-		foreach ( array( 'regel', 'nein', 'rank' ) as $name ) {
+		foreach ( array( 'regel', 'nein', 'fest', 'rank' ) as $name ) {
 			self::assertSame( array( 'publish', 'alt' ), self::here( $name, $old[ $name ] ), $name );
 			self::assertSame( 'Gleich.', get_post( self::put( 'post_a', $name ) )->post_content, $name );
 		}
 		self::assertSame( array( 'publish', 'neu' ), self::here( 'schlicht', '_paket' ) );
 		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
-		self::assertCount( 3, $click['refused'] );
+		self::assertCount( 5, $click['refused'] );
+		$page = self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		foreach ( array( 'regel', 'nein', 'fest' ) as $name ) {
+			self::assertStringContainsString( sprintf( '"%s" was not changed on the live site. A plugin there protects the field "%s", so everything stayed as it is. Please make this change directly on the live site.', ucfirst( $name ), $old[ $name ] ), $page );
+		}
+		foreach ( array( 'Rank', 'Neu1' ) as $name ) {
+			self::assertStringNotContainsString( '"' . $name . '" was not changed', $page );
+		}
+		self::assertStringNotContainsString( 'the field "rank_math_title"', $page );
+		self::assertStringContainsString( AB_MCP_Transfer_Held::text(), $page );
 	}
 
 	/**

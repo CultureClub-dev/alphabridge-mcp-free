@@ -162,7 +162,7 @@ final class SyncContentTest extends TestCase {
 		// row of the key untouched (before, any such key locked the page). A
 		// value that differs where a rule of the site says no
 		// (auth_post_meta__seo_title): the page is locked before anything is
-		// written (*:meta_without_rule). Without that rule nobody decided
+		// written (*:meta_refused). Without that rule nobody decided
 		// about the key, and it goes over and back with the right at the page
 		// («klick-felder-ohne-regel»).
 		self::pair();
@@ -184,7 +184,7 @@ final class SyncContentTest extends TestCase {
 		$locked = self::begun( self::planned( array( 'post:about' ) )['args'] );
 		$closed = self::finish( (int) $locked['run_id'] );
 		self::assertSame( 'closed_aborted', $closed['state'], json_encode( $closed ) );
-		self::assertStringContainsString( '*:meta_without_rule', self::check_message( self::run_status( (int) $locked['run_id'] ) ) );
+		self::assertStringContainsString( '*:meta_refused', self::check_message( self::run_status( (int) $locked['run_id'] ) ) );
 		self::assertSame( array( 'About' ), self::meta_a( 'post', $about_a, '_seo_title' ), 'Nothing written.' );
 		// Without the rule: the key goes over and back.
 		remove_filter( 'auth_post_meta__seo_title', '__return_false' );
