@@ -1226,8 +1226,9 @@ final class AB_MCP_Sync_Pickup {
 	 * counted()) and how many wait for a click (open).
 	 *
 	 * A line of the state the copy began from (was) gets an active pair:
-	 * where both sites are alike now, with both as they are as its bases,
-	 * else with that state as the base of both. An object of that state is
+	 * where it is the same on both sites now (AB_MCP_Sync_Start::alike()),
+	 * with both as they are as its bases, else with that state as the base
+	 * of both. An object of that state is
 	 * never paired by its name with one of another ref: on the copy it may be
 	 * gone and its name taken.
 	 *
@@ -1259,7 +1260,7 @@ final class AB_MCP_Sync_Pickup {
 			$parted = isset( $apart[ self::apart_key( $source, $kind, $sref, $lref ) ] );
 			if ( null !== $was ) {
 				$how   = $parted ? null : 'active';
-				$alike = is_array( $s ) && is_array( $l ) && isset( $s['hash'], $l['hash'] ) && AB_MCP_Sync_Proposal::alike( $s, $l );
+				$alike = AB_MCP_Sync_Start::alike( $s, $l );
 			} elseif ( self::by_state( $lines, $kind, $sref, $lref ) ) {
 				continue;
 			} else {

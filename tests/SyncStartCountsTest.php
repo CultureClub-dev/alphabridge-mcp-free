@@ -13,12 +13,14 @@ namespace AlphaBridge\Tests;
 
 use AB_MCP_Sync_Option_Schema;
 use AB_MCP_Sync_Pickup;
+use AB_MCP_Sync_Proposal;
 use AB_MCP_Sync_Start;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/sync/class-sync-option-schema.php';
 require_once __DIR__ . '/../includes/sync/class-sync-post-writer.php';
+require_once __DIR__ . '/../includes/sync/class-sync-proposal.php';
 require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 require_once __DIR__ . '/../includes/sync/class-sync-start.php';
 
@@ -68,6 +70,29 @@ final class SyncStartCountsTest extends TestCase {
 	#[DataProvider( 'cases' )]
 	public function testTheStateIsTheBaseOnlyOfTheSameObject( bool $counts, array $was, ?array $copy, ?array $live ): void {
 		self::assertSame( $counts, AB_MCP_Sync_Start::counts( $was, $copy, $live ) );
+	}
+
+	/**
+	 * Prüft: the front page of the copy is another page than that of the live
+	 * site, and the two pages swapped their addresses on the copy: by its
+	 * name the setting names the same page on both sites, by its number not,
+	 * and the number counts.
+	 * Sonst: the changed front page passes for the same and stays on the copy.
+	 */
+	public function testAFrontPageChangedWithSwappedAddressesIsNotTheSame(): void {
+		$front = static fn( int $page ): array => array(
+			'kind'     => 'option',
+			'ref'      => 'page_on_front',
+			'hash'     => hash( 'sha256', 'page_on_front ' . $page ),
+			'mapped'   => hash( 'sha256', 'page_on_front start' ),
+			'complete' => true,
+			'places'   => array(),
+		);
+		self::assertTrue( AB_MCP_Sync_Proposal::alike( $front( 8 ), $front( 7 ) ), 'The case: the same by the name.' );
+		self::assertFalse( AB_MCP_Sync_Start::alike( $front( 8 ), $front( 7 ) ) );
+		self::assertTrue( AB_MCP_Sync_Start::alike( $front( 7 ), $front( 7 ) ) );
+		self::assertFalse( AB_MCP_Sync_Start::alike( array( 'complete' => false ) + $front( 7 ), $front( 7 ) ), 'Not read whole.' );
+		self::assertFalse( AB_MCP_Sync_Start::alike( $front( 7 ), null ), 'Gone here.' );
 	}
 
 	/**

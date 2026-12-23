@@ -49,7 +49,7 @@ final class AB_MCP_Sync_Start {
 	/** The label of both groups. */
 	const LABEL = 'start';
 
-	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, base ('' until it is whole), from (the objects the last call began with), tries (the calls that began there), code ('' or that of the last refusal). */
+	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal). */
 	const OPTION_TAKING = 'ab_mcp_sync_start_taking';
 
 	/** The state the staging copy of the pair began from: gid, source_id. */
@@ -108,6 +108,7 @@ final class AB_MCP_Sync_Start {
 					'origin'  => bin2hex( $origin ),
 					'at'      => time(),
 					'objects' => 0,
+					'parts'   => 0,
 					'base'    => '',
 					'from'    => -1,
 					'tries'   => 0,
@@ -121,8 +122,9 @@ final class AB_MCP_Sync_Start {
 					'done' => true,
 				);
 			}
-			$row['tries'] = $row['from'] === $row['objects'] ? $row['tries'] + 1 : 1;
-			$row['from']  = $row['objects'];
+			// By the parts kept, not the objects read: the index of a very large site takes parts of its own first.
+			$row['tries'] = $row['from'] === $row['parts'] ? $row['tries'] + 1 : 1;
+			$row['from']  = $row['parts'];
 			self::note( $row );
 			$stuck = new WP_Error( 'ab_mcp_sync_start_stuck' );
 			if ( $row['tries'] > self::TRIES ) {
@@ -132,7 +134,7 @@ final class AB_MCP_Sync_Start {
 			if ( is_wp_error( $done ) ) {
 				$row['code'] = (string) $done->get_error_code();
 				self::note( $row );
-				return $row['from'] === $row['objects'] && self::TRIES === $row['tries'] ? $stuck : $done;
+				return $row['from'] === $row['parts'] && self::TRIES === $row['tries'] ? $stuck : $done;
 			}
 			return array(
 				'gid'  => $row['base'],
@@ -173,6 +175,7 @@ final class AB_MCP_Sync_Start {
 				return $found;
 			}
 			$row['objects'] = (int) array_sum( array_column( $found['parts'], 'objects' ) );
+			$row['parts']   = count( $found['parts'] );
 			$row['code']    = '';
 			self::note( $row );
 		}
@@ -291,11 +294,11 @@ final class AB_MCP_Sync_Start {
 	 *
 	 * @param int    $user_id The person.
 	 * @param string $origin  This site.
-	 * @return array{gid:string,user_id:int,origin:string,at:int,objects:int,base:string,from:int,tries:int,code:string}|null
+	 * @return array{gid:string,user_id:int,origin:string,at:int,objects:int,parts:int,base:string,from:int,tries:int,code:string}|null
 	 */
 	public static function taking( $user_id, $origin ) {
 		$row = self::row( self::OPTION_TAKING );
-		if ( ! isset( $row['gid'], $row['user_id'], $row['origin'], $row['at'], $row['objects'], $row['base'], $row['from'], $row['tries'], $row['code'] ) ) {
+		if ( ! isset( $row['gid'], $row['user_id'], $row['origin'], $row['at'], $row['objects'], $row['parts'], $row['base'], $row['from'], $row['tries'], $row['code'] ) ) {
 			return null;
 		}
 		return (int) $user_id === $row['user_id'] && '' !== $origin && bin2hex( $origin ) === $row['origin'] && time() - (int) $row['at'] < AB_MCP_Protected_Store::KEEP['reports'] ? $row : null;
@@ -317,13 +320,17 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * The noting ends: its row goes, and the group it read into. The group of
-	 * the state itself is that of the secret now, or nobody's (clean()).
+	 * The noting ends: its row goes, and what it read, also what one read
+	 * whose row went without it (AB_MCP_Sync_Copy::withdraw()); a site has
+	 * one noting at a time. The group of the state itself is that of the
+	 * secret now, or nobody's (clean()).
 	 */
 	public static function leave() {
-		$row = self::row( self::OPTION_TAKING );
-		if ( is_string( $row['gid'] ?? null ) ) {
-			AB_MCP_Protected_Store::remove( 'reports', $row['gid'] );
+		$groups = AB_MCP_Protected_Store::groups( 'reports' );
+		foreach ( is_wp_error( $groups ) ? array() : $groups as $group ) {
+			if ( self::LABEL === $group['label'] ) {
+				AB_MCP_Protected_Store::remove( 'reports', $group['gid'] );
+			}
 		}
 		delete_option( self::OPTION_TAKING );
 	}
@@ -331,7 +338,11 @@ final class AB_MCP_Sync_Start {
 	/**
 	 * A copy reported with the secret that names $gid: that state is the one
 	 * it began from. '' where the click noted none: then the one of the copy
-	 * before goes with it.
+	 * before holds for nobody. One row, and nothing in the protected store:
+	 * the copy waits for its answer, and a store that checks itself first may
+	 * take longer than it waits (it would throw the key away this site just
+	 * confirmed). What nobody names any more goes with the next preparation
+	 * and with used() (clean()).
 	 *
 	 * @param string $gid       The group, or ''.
 	 * @param string $source_id The source of the copy.
@@ -349,20 +360,25 @@ final class AB_MCP_Sync_Start {
 				false
 			);
 		}
-		self::clean( '' );
 	}
 
 	/**
 	 * Remove the states nobody names any more: every group of the area but
-	 * that of the copy that stands and $kept, that of the secret now waiting.
-	 *
-	 * @param string $kept A group that stays, or ''.
+	 * that of the copy that stands, that of the secret now waiting and that of
+	 * a noting not left yet. Where one of the three does not read, none goes:
+	 * not read is not nobody's.
 	 */
-	public static function clean( $kept ) {
-		$groups = AB_MCP_Protected_Store::groups( 'base' );
+	public static function clean() {
 		$bound  = self::row( self::OPTION );
+		$taking = self::row( self::OPTION_TAKING );
+		$waits  = AB_MCP_Sync_Copy::waiting_start();
+		if ( null === $bound || null === $taking || null === $waits ) {
+			return;
+		}
+		$kept   = array( $bound['gid'] ?? '', $taking['base'] ?? '', $waits );
+		$groups = AB_MCP_Protected_Store::groups( 'base' );
 		foreach ( is_wp_error( $groups ) ? array() : $groups as $group ) {
-			if ( $kept !== $group['gid'] && ( $bound['gid'] ?? '' ) !== $group['gid'] ) {
+			if ( ! in_array( $group['gid'], $kept, true ) ) {
 				AB_MCP_Protected_Store::remove( 'base', $group['gid'] );
 			}
 		}
@@ -482,6 +498,26 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * Whether an object of the state is the same on both sites now: by the
+	 * hash of its form alone. Since the copy was made both sites number their
+	 * objects alike, so the form names what it refers to by the same number.
+	 * The rule for two sites that number apart (AB_MCP_Sync_Proposal::alike(),
+	 * by the names of what it refers to) would call a front page changed on
+	 * the copy the same where the two pages swapped their addresses. What
+	 * both sites changed alike with new objects of their own numbers counts
+	 * as changed on both: the question names it.
+	 *
+	 * @param array|null $copy Its line of the copy.
+	 * @param array|null $live Its line of this site.
+	 * @return bool
+	 */
+	public static function alike( $copy, $live ) {
+		return is_string( $copy['hash'] ?? null ) && is_string( $live['hash'] ?? null )
+			&& ! empty( $copy['complete'] ) && ! empty( $live['complete'] )
+			&& hash_equals( $live['hash'], $copy['hash'] );
+	}
+
+	/**
 	 * The first fetching of the copy with this source paired what it could:
 	 * its state is used up.
 	 *
@@ -491,7 +527,7 @@ final class AB_MCP_Sync_Start {
 		$gid = self::group( $source_id );
 		if ( is_string( $gid ) && '' !== $gid ) {
 			delete_option( self::OPTION );
-			AB_MCP_Protected_Store::remove( 'base', $gid );
+			self::clean();
 		}
 	}
 

@@ -785,4 +785,148 @@ final class PutLiveCopyTest extends TestCase {
 		self::yes();
 		self::assertArrayNotHasKey( 'weg', self::public_a() );
 	}
+
+	/* ------------------------------------ the noting beside what is newer */
+
+	/** The row of the noting of the admin as a request that ended before leave() left it: whole, its state $gid, begun $ago seconds ago. */
+	private static function row_left( string $gid, int $ago = 60 ): void {
+		update_option(
+			AB_MCP_Sync_Start::OPTION_TAKING,
+			array(
+				'gid'     => str_repeat( 'a', 32 ),
+				'user_id' => get_current_user_id(),
+				'origin'  => bin2hex( AB_MCP_Sync_Copy::own() ),
+				'at'      => time() - $ago,
+				'objects' => 40,
+				'parts'   => 3,
+				'base'    => $gid,
+				'from'    => 3,
+				'tries'   => 1,
+				'code'    => '',
+			),
+			false
+		);
+	}
+
+	/** The noting begun with the click, its first request over before the end: the page goes on by itself. */
+	private static function begun( int $limit = 20 ): void {
+		\AB_MCP_Sync_Proposal::$limit = $limit;
+		$t = 0;
+		AB_MCP_Sync_Start::$clock = static function () use ( &$t ): int {
+			return $t += 15;
+		};
+		self::step();
+		self::assertSame( 'taking', AB_MCP_Sync_Copy::state()['state'] );
+	}
+
+	/**
+	 * Prüft, the report of a copy writes one row for the state it began from
+	 * and does nothing in the protected store: the state of the copy before
+	 * is still there after it, and goes with the next click.
+	 * Sonst: where the store checks itself for longer than the copy waits
+	 * for its answer, the live site confirmed a key the copy threw away.
+	 */
+	public function testTheReportOfACopyDoesNoWorkInTheProtectedStore(): void {
+		self::a_copy();
+		$old = self::kept_states()[0];
+		self::button();
+		$new = self::prepared()[2];
+		AB_MCP_Sync_Start::bind( $new, str_repeat( 'b', 32 ) );
+		$kept = self::kept_states()[0];
+		sort( $kept );
+		$both = array( $old[0], $new );
+		sort( $both );
+		self::assertSame( $both, $kept );
+		self::button();
+		self::assertNotContains( $old[0], self::kept_states()[0] );
+		self::assertContains( $new, self::kept_states()[0], 'That of the copy that stands stays.' );
+	}
+
+	/**
+	 * Prüft, a site so large that the index of its objects alone takes more
+	 * requests than one place may stop (no object is read in them, each kept
+	 * a part): the noting goes on to its end, with its state.
+	 * Sonst: after four requests that went well it counts as stuck, and the
+	 * copy is prepared without the state.
+	 */
+	public function testEveryPartKeptIsProgress(): void {
+		self::begun( 8 );
+		for ( $steps = 1; $steps < 60 && 'taking' === AB_MCP_Sync_Copy::state()['state']; $steps++ ) {
+			// As while the index is built: no object yet.
+			update_option( AB_MCP_Sync_Start::OPTION_TAKING, array( 'objects' => 0 ) + self::row_a( AB_MCP_Sync_Start::OPTION_TAKING ), false );
+			self::step( array( 'step' => 'go_on' ) );
+		}
+		self::assertGreaterThan( AB_MCP_Sync_Start::TRIES + 1, $steps );
+		self::assertNotSame( '', self::prepared()[2] );
+	}
+
+	/**
+	 * Prüft, where the row that names the state of the copy does not read as
+	 * the next click tidies up: no state is removed.
+	 * Sonst: one failed reading takes the state of the copy that stands.
+	 */
+	public function testWhereItIsNotReadWhichStateIsNeededNoneIsRemoved(): void {
+		global $wpdb;
+		self::a_copy();
+		$fails = static fn( $sql ) => preg_match( "/option_name = '" . AB_MCP_Sync_Start::OPTION . "'/", (string) $sql ) ? "SELECT no_such_column FROM {$wpdb->options} WHERE 0 = 1" : $sql;
+		$old   = self::kept_states()[0];
+		add_filter( 'query', $fails );
+		try {
+			AB_MCP_Sync_Start::clean();
+		} finally {
+			remove_filter( 'query', $fails );
+		}
+		self::assertSame( $old, self::kept_states()[0] );
+	}
+
+	/**
+	 * Prüft, a row of the noting left behind by a request that ended before
+	 * it removed it: it says nothing beside what is newer. With the secret
+	 * that holds its state the page says «Ready»; once the copy reported,
+	 * that it is connected; and an old «Go on» makes no second secret.
+	 * Sonst: two copies report with one state, or the page offers only a «Go
+	 * on» that is refused, for a day.
+	 */
+	public function testARowOfTheNotingSaysNothingBesideWhatIsNewer(): void {
+		self::button();
+		$made = self::prepared();
+		self::row_left( $made[2] );
+		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
+		self::copied();
+		self::first_visit();
+		self::assertSame( 'connected', AB_MCP_Sync_Copy::state()['state'] );
+		self::assertStringContainsString( 'name="copy_consent"', self::place() );
+		self::step( array( 'step' => 'go_on' ) );
+		self::assertFalse( self::prepared()[1], 'No second secret for the state.' );
+		self::assertSame( 'connected', AB_MCP_Sync_Copy::state()['state'] );
+	}
+
+	/**
+	 * Prüft, a noting under way as another person agrees with her own click,
+	 * and as a person connects a copy with its code or changes the pair: it
+	 * is over, and the page of the first person shows the button.
+	 * Sonst: she sees only a «Go on» that is refused; or her noting goes on
+	 * by itself and its copy replaces the one a person just connected.
+	 */
+	#[TestWith( array( 'agreement' ) )]
+	#[TestWith( array( 'code' ) )]
+	public function testANotingEndsWithADecisionMadeSince( string $by ): void {
+		self::begun();
+		if ( 'code' === $by ) {
+			self::pair();
+			self::assertNull( self::row_a( AB_MCP_Sync_Start::OPTION_TAKING ) );
+		} else {
+			$other = self::factory_admin();
+			self::assertIsArray( \AB_MCP_Site_Mode::record_copy_consent( $other ) );
+		}
+		self::assertSame( 'none', AB_MCP_Sync_Copy::state()['state'] );
+		self::assertStringContainsString( 'name="copy_consent"', self::place() );
+	}
+
+	/** Another administrator of A: the id. */
+	private static function factory_admin(): int {
+		$id = wp_insert_user( array( 'user_login' => 'bea', 'user_pass' => wp_generate_password(), 'role' => 'administrator' ) );
+		self::assertIsInt( $id );
+		return $id;
+	}
 }

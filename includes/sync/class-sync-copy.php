@@ -166,10 +166,10 @@ final class AB_MCP_Sync_Copy {
 			return new WP_Error( 'ab_mcp_sync_copy_same_db' );
 		}
 		require_once __DIR__ . '/class-sync-start.php';
-		$prep = $anew ? null : self::prep();
-		if ( ! $anew && null === AB_MCP_Sync_Start::taking( $user_id, $own ) && is_array( $prep ) && $prep['user_id'] === $user_id && $prep['until'] >= time() ) {
-			// Another tab came to the end meanwhile.
-			return array( 'until' => $prep['until'] );
+		if ( ! $anew && null === self::taking( $user_id, $own ) ) {
+			// Over already: another tab came to the end, or something newer is here. Nothing begins anew.
+			$prep = self::prep();
+			return array( 'until' => is_array( $prep ) && $prep['user_id'] === $user_id && $prep['until'] >= time() ? $prep['until'] : 0 );
 		}
 		if ( $anew ) {
 			$begun = self::under_lock( array( __CLASS__, 'begin_locked' ) );
@@ -192,9 +192,48 @@ final class AB_MCP_Sync_Copy {
 		);
 		if ( ! is_wp_error( $done ) ) {
 			AB_MCP_Sync_Start::leave();
-			AB_MCP_Sync_Start::clean( $gid );
+			AB_MCP_Sync_Start::clean();
 		}
 		return $done;
+	}
+
+	/**
+	 * The noting of this person that goes on (AB_MCP_Sync_Start::taking()),
+	 * null where its row says nothing any more: a request that ended early
+	 * can leave the row behind, and it holds only while nothing newer is
+	 * here. Newer is a secret made since it began (its own, or that of
+	 * another person), the receipt of a copy prepared since (the secret of
+	 * that copy is gone), and an agreement that is not this person's, or is
+	 * bound to a preparation already: «Go on» would be refused.
+	 *
+	 * @param int    $user_id The person.
+	 * @param string $own     This site.
+	 * @return array|null
+	 */
+	private static function taking( $user_id, $own ) {
+		$row = AB_MCP_Sync_Start::taking( $user_id, $own );
+		if ( null === $row ) {
+			return null;
+		}
+		$prep  = self::prep();
+		$done  = self::receipt();
+		$given = AB_MCP_Site_Mode::copy_consent();
+		$over  = ( is_array( $prep ) && $prep['at'] >= $row['at'] )
+			|| ( is_array( $done ) && $done['until'] - self::TTL >= $row['at'] )
+			|| null === $given || (int) $user_id !== (int) $given['user_id'] || 0 !== (int) $given['until'];
+		return $over ? null : $row;
+	}
+
+	/**
+	 * The group of the state the secret now waiting names
+	 * (AB_MCP_Sync_Start::clean()): '' for none, null where its row does not
+	 * read.
+	 *
+	 * @return string|null
+	 */
+	public static function waiting_start() {
+		$prep = self::prep();
+		return false === $prep ? null : (string) ( $prep['start'] ?? '' );
 	}
 
 	/**
@@ -379,7 +418,7 @@ final class AB_MCP_Sync_Copy {
 		}
 		// The noting of this person before the copy: not whole yet.
 		require_once __DIR__ . '/class-sync-start.php';
-		$taking = AB_MCP_Sync_Start::taking( get_current_user_id(), self::own() );
+		$taking = self::taking( get_current_user_id(), self::own() );
 		if ( null !== $taking ) {
 			return self::lage( '' === $taking['code'] ? 'taking' : 'stopped' ) + array( 'objects' => $taking['objects'] );
 		}
@@ -1012,13 +1051,15 @@ final class AB_MCP_Sync_Copy {
 	 * pair (AB_MCP_Staging, under OPTION_LOCK, before anything is written):
 	 * a preparation of this site that waits for its copy is withdrawn (H1),
 	 * the secret first, then the mark of this address, each read back past
-	 * every cache; a copy made before can couple no more. The secret and
+	 * every cache; a copy made before can couple no more. A noting that still
+	 * goes on for one (AB_MCP_Sync_Start) ends with it, else its page would
+	 * go on by itself to a new secret over this decision. The secret and
 	 * the mark of another origin are those of a copy (settled()). Where
 	 * own() is unclear (same_db, or the row home does not read) whose they
 	 * are cannot be told: every one goes; a row that does not read is never
 	 * a success (H1 of the confirmation).
 	 *
-	 * @return bool Whether neither of them reads back.
+	 * @return bool Whether none of them reads back.
 	 */
 	public static function withdraw() {
 		$own  = self::own();
@@ -1031,7 +1072,11 @@ final class AB_MCP_Sync_Copy {
 		if ( is_array( $prep ) && ( $any || bin2hex( $own ) === $prep['origin'] ) && ! self::drop( self::OPTION_SECRET ) ) {
 			return false;
 		}
-		return ! is_array( $mark ) || ( ! $any && bin2hex( $own ) !== $mark['origin'] ) || self::drop( self::OPTION_MARK );
+		if ( is_array( $mark ) && ( $any || bin2hex( $own ) === $mark['origin'] ) && ! self::drop( self::OPTION_MARK ) ) {
+			return false;
+		}
+		require_once __DIR__ . '/class-sync-start.php';
+		return self::drop( AB_MCP_Sync_Start::OPTION_TAKING );
 	}
 
 	/**
