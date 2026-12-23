@@ -489,7 +489,8 @@ final class PutLiveFieldsTest extends TestCase {
 	 * fields taken away on the copy since go here too, and come back with the
 	 * way back; of a post changed on both sites the staging version is
 	 * chosen, and what only this site has stays.
-	 * Sonst: red at bff6db47, the plain ones are deleted.
+	 * Sonst: red at bff6db47, the protected one stops the run before it
+	 * writes anything.
 	 */
 	public function testTheRunOfAnAiKeepsWhatOnlyTheLiveSiteHasToo(): void {
 		self::pair();
@@ -519,8 +520,7 @@ final class PutLiveFieldsTest extends TestCase {
 	 * a plugin of the live site wrote two fields of its own since, one of
 	 * them protected; its alternative text, changed on the copy, goes live,
 	 * and the fields stay.
-	 * Sonst: red at bff6db47, the plain one is deleted, the protected one
-	 * holds the image back.
+	 * Sonst: red at bff6db47, the protected one holds the image back.
 	 */
 	public function testTheFieldsOfAnImageAPluginWroteSinceStayToo(): void {
 		self::posts( array() );
