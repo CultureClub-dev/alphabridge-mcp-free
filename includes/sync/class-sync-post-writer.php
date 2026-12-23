@@ -207,6 +207,15 @@ class AB_MCP_Sync_Post_Writer {
 	const WAY_META  = 'refusable';
 	const WAY_TERMS = 'not_refusable';
 
+	/**
+	 * The two parts of the row of a new post or page that is published as
+	 * the last step (draft_first()): the row without its status, the first,
+	 * and its status, the last. So each keeps the hash it was written with,
+	 * and «Undo» finds both as the step left them.
+	 */
+	const ROW_DRAFT = 'row:draft';
+	const STATUS    = 'status';
+
 	/** The rules a value before is composed by (value_rules); a value of other rules is not shown. */
 	const VALUE_RULES = 2;
 
@@ -1105,6 +1114,10 @@ class AB_MCP_Sync_Post_Writer {
 		if ( null !== $foreign ) {
 			return $foreign;
 		}
+		if ( in_array( $part, array( self::ROW_DRAFT, self::STATUS ), true ) ) {
+			// Parts of a new post, which never goes back part by part.
+			return __( 'A part of a name this version does not know: left as it is, check the object by hand.', 'alphabridge-mcp' );
+		}
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return 'row' === $part
 				/* translators: %d: post ID. */
@@ -1206,7 +1219,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * ahead): the row, each meta key whose values differ between the target
 	 * and this site (every key of the target for a new post), each taxonomy
 	 * of the target and of this site, each with its way, its hash before (the
-	 * backup) and its target.
+	 * backup) and its target. A new post or page that is published last
+	 * (draft_first()) has its status as a part of its own, the last.
 	 *
 	 * @param array      $prepared target_of().
 	 * @param array|null $current  current() of the post here; null for a new one.
@@ -1226,12 +1240,13 @@ class AB_MCP_Sync_Post_Writer {
 		$keys   = array_values( array_unique( $keys ) );
 		$taxes  = array_values( array_unique( $taxes ) );
 		$hashes = self::hashes( $current, $keys, $taxes );
+		$last   = self::draft_first( $prepared, $current );
 		$out    = array(
 			array(
-				'part'   => 'row',
+				'part'   => $last ? self::ROW_DRAFT : 'row',
 				'way'    => self::WAY_ROW,
 				'before' => $hashes['row'],
-				'target' => self::row_hash( $prepared['columns'] ),
+				'target' => $last ? self::draft_hash( $prepared['columns'] ) : self::row_hash( $prepared['columns'] ),
 			),
 		);
 		foreach ( $keys as $key ) {
@@ -1254,7 +1269,70 @@ class AB_MCP_Sync_Post_Writer {
 				'target' => self::terms_hash( isset( $prepared['terms'][ $taxonomy ] ) ? self::target_term_keys( $taxonomy, $prepared['terms'][ $taxonomy ] ) : array() ),
 			);
 		}
+		if ( $last ) {
+			$out[] = array(
+				'part'   => self::STATUS,
+				'way'    => self::WAY_ROW,
+				'before' => null,
+				'target' => self::status_hash( $prepared['columns'] ),
+			);
+		}
 		return $out;
+	}
+
+	/**
+	 * Whether the step makes a draft and publishes (or schedules) it only as
+	 * its last part, once every other part reads as its target: a new post or
+	 * page (TYPES of this class, never those of a subclass) whose target is
+	 * publish or future. Until then no visitor sees it.
+	 *
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current() of the post here; null for a new one.
+	 * @return bool
+	 */
+	public static function draft_first( array $prepared, $current ) {
+		return ! is_array( $current ) && in_array( $prepared['type'] ?? '', self::TYPES, true ) && in_array( $prepared['status'] ?? '', array( 'publish', 'future' ), true );
+	}
+
+	/**
+	 * The target of such a post while it is a draft (draft_first()): all of
+	 * it but its status. Its UTC date is the one the target has, which
+	 * WordPress would else leave out of a draft.
+	 *
+	 * @param array $prepared target_of().
+	 * @return array
+	 */
+	public static function draft_of( array $prepared ) {
+		$prepared['status']                            = 'draft';
+		$prepared['postarr']['post_status']            = 'draft';
+		$prepared['postarr']['post_date_gmt']          = $prepared['columns']['post_date_gmt'];
+		$prepared['columns']['post_status']            = 'draft';
+		$prepared['target_form']['row']['post_status'] = 'draft';
+		$prepared['target_hash']                       = AB_MCP_Sync_Canon::hash( $prepared['target_form'] );
+		return $prepared;
+	}
+
+	/**
+	 * Make the draft of such a post (draft_of()): write_row(), its status
+	 * held at draft to the last filter of the row (wp_insert_post_data), so
+	 * that none of this site publishes it before the rest of it is there.
+	 * Only for the row of this one call, known by the data it was given;
+	 * a post a plugin makes meanwhile is its own.
+	 *
+	 * @param array $draft draft_of().
+	 * @return int|WP_Error The id of the post written.
+	 */
+	public static function write_draft( array $draft ) {
+		$given = wp_slash( $draft['postarr'] );
+		$hold  = static function ( $data, $sent = null, $raw = null ) use ( $given ) {
+			return is_array( $data ) && $raw === $given ? array( 'post_status' => 'draft' ) + $data : $data;
+		};
+		add_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX, 3 );
+		try {
+			return static::write_row( $draft, null );
+		} finally {
+			remove_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX );
+		}
 	}
 
 	/**
@@ -1895,8 +1973,32 @@ class AB_MCP_Sync_Post_Writer {
 			// and its filter query (Codex round 4 of branch 11, item 4).
 			return AB_MCP_Sync_Write::forward( self::class, $live_id, $pre, static fn() => true, static fn() => self::write_terms( $live_id, $taxonomy, $terms ) );
 		}
+		if ( self::STATUS === $name ) {
+			// The draft published (draft_first()): right before it every check
+			// of before the first part again, at the draft (its address, its
+			// date, the menus, the right to publish), as time went by since.
+			// wp_publish_post() would publish a scheduled post at once and
+			// take an address another post has. Without its tags, which
+			// wp_update_post() would else set anew by their names: a name can
+			// find the tag of another slug.
+			$prepared['postarr']['tags_input'] = null;
+			return AB_MCP_Sync_Write::forward( self::class, $live_id, $pre, static fn() => self::precheck_now( $prepared, $live_id ), static fn() => self::write_row( $prepared, $live_id ) );
+		}
 		/* translators: %s: the part, as the journal names it. */
 		return new WP_Error( 'ab_mcp_sync_write_failed', sprintf( __( 'The part %s is of a name this version does not write. Check the object in wp-admin.', 'alphabridge-mcp' ), $name ) );
+	}
+
+	/**
+	 * precheck() by the clock of the runs as it is now; one that gives no
+	 * time refuses.
+	 *
+	 * @param array $prepared target_of().
+	 * @param int   $live_id  The post here.
+	 * @return true|WP_Error
+	 */
+	public static function precheck_now( array $prepared, $live_id ) {
+		$now = AB_MCP_Sync_Run::now();
+		return null === $now ? AB_MCP_Sync_Run::clock_unknown() : self::precheck( $prepared, $live_id, (int) $now );
 	}
 
 	/**
@@ -1932,6 +2034,13 @@ class AB_MCP_Sync_Post_Writer {
 			return array(
 				'state' => 'left',
 				'note'  => $foreign,
+			);
+		}
+		if ( in_array( $name, array( self::ROW_DRAFT, self::STATUS ), true ) ) {
+			// Parts of a new post, which never goes back part by part.
+			return array(
+				'state' => 'left',
+				'note'  => __( 'A part of a name this version does not know: left as it is, check the object by hand.', 'alphabridge-mcp' ),
 			);
 		}
 		if ( 'row' === $name ) {
@@ -2261,7 +2370,7 @@ class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * The hash of one named part of a post as it is now: row, meta:<key> or
-	 * terms:<taxonomy>, as hashes() names them; for no post, the hash of
+	 * terms:<taxonomy>, as hashes() names them, ROW_DRAFT or STATUS; for no post, the hash of
 	 * nothing there (an empty row set) where $current is null, so that what
 	 * a write made of a part that was not there compares (the engine asks it
 	 * after the row was written, Codex round 2 of branch 8, N2).
@@ -2280,6 +2389,12 @@ class AB_MCP_Sync_Post_Writer {
 		if ( 'row' === $part ) {
 			return array() === $current['row'] ? null : self::row_hash( $current['row'] );
 		}
+		if ( self::ROW_DRAFT === $part ) {
+			return array() === $current['row'] ? null : self::draft_hash( $current['row'] );
+		}
+		if ( self::STATUS === $part ) {
+			return array() === $current['row'] ? null : self::status_hash( $current['row'] );
+		}
 		if ( 0 === strpos( $part, 'meta:' ) ) {
 			return self::meta_hash( self::meta_values( $current, substr( $part, 5 ) ) );
 		}
@@ -2296,6 +2411,26 @@ class AB_MCP_Sync_Post_Writer {
 			$row[ $column ] = isset( $columns[ $column ] ) ? (string) $columns[ $column ] : '';
 		}
 		return AB_MCP_Sync_Canon::hash( $row );
+	}
+
+	/**
+	 * The hash of a row without its status (ROW_DRAFT).
+	 *
+	 * @param array $columns The written columns of a row.
+	 * @return string
+	 */
+	private static function draft_hash( array $columns ) {
+		return self::row_hash( array( 'post_status' => '' ) + $columns );
+	}
+
+	/**
+	 * The hash of the status of a row (STATUS).
+	 *
+	 * @param array $columns The written columns of a row.
+	 * @return string
+	 */
+	private static function status_hash( array $columns ) {
+		return AB_MCP_Sync_Canon::hash( array( 'post_status' => (string) ( $columns['post_status'] ?? '' ) ) );
 	}
 
 	/**
@@ -2473,6 +2608,10 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		if ( 'post' === (string) $prepared['type'] && ( null === $live_id || ! is_array( $current ) || array() === self::term_keys( $current, 'category' ) ) ) {
 			$out['terms:category'] = self::terms_hash( array( (int) get_option( 'default_category' ) ) );
+		}
+		if ( null === $live_id && self::draft_first( $prepared, $current ) ) {
+			// The row call makes the draft (draft_of()); STATUS publishes it.
+			$out[ self::STATUS ] = self::status_hash( array( 'post_status' => 'draft' ) );
 		}
 		return $out;
 	}

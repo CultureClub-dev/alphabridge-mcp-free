@@ -6,8 +6,9 @@
  * a sentence. What did not read, a missing right, missing means, a package,
  * a run closed by hand or one that wrote stops as before. And why it stays,
  * for its person (text()): the one place that chooses the sentence. And
- * whether a run that wrote counts as done (done()), so that the chain, the
- * click and the row of the piece say the same.
+ * whether a run that wrote counts as done (done()), and what it left as a
+ * draft (draft()), so that the chain, the click and the row of the piece say
+ * the same.
  *
  * @package AlphaBridge_MCP
  */
@@ -62,6 +63,12 @@ final class AB_MCP_Transfer_Held {
 		'attachment:unsafe_path',
 		'attachment:uploads_by_code',
 	);
+
+	/**
+	 * The lock of a new post or page a run left as an unpublished draft
+	 * (drafts()): no rule found before the first write, so not in LOCKS.
+	 */
+	const DRAFT = 'post:draft';
 
 	/**
 	 * The refusals before a run begins that concern its piece alone: it is
@@ -129,7 +136,9 @@ final class AB_MCP_Transfer_Held {
 	 * @return array{is:string,fatal:bool,unsure:bool} is; fatal, whether a new
 	 *               fatal error is among its findings, whatever is; unsure,
 	 *               whether the check did not run whole (ordinary new lines of
-	 *               the log are read, so they alone say nothing of that).
+	 *               the log are read, so they alone say nothing of that), also
+	 *               where the run left a draft (draft()), as the click goes on
+	 *               over it.
 	 */
 	public static function came_to( array $run, $steps = null ) {
 		$out = array(
@@ -143,7 +152,9 @@ final class AB_MCP_Transfer_Held {
 		$steps = $steps ?? AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$check = null;
 		$whole = is_array( $steps );
+		$draft = false;
 		foreach ( $whole ? $steps : array() as $step ) {
+			$draft = $draft || ( is_array( $step ) && self::draft( $step ) > 0 );
 			$whole = $whole && is_array( $step ) && ! isset( $step['unread'] ) && 'done' === ( $step['state'] ?? null ) && 'revert' !== ( $step['op'] ?? null );
 			$check = 'verify' === ( $step['op'] ?? null ) && is_array( $step['result'] ?? null ) ? $step['result'] : $check;
 		}
@@ -158,30 +169,88 @@ final class AB_MCP_Transfer_Held {
 				$wrong[] = $key;
 			}
 		}
+		$unsure       = array() !== array_diff( $keys, array( 'log_lines' ) );
 		$out['fatal'] = in_array( 'log_fatal', $wrong, true );
 		if ( ! $whole || array() === $found || isset( $check['stage'] ) || (int) ( $check['writes'] ?? 0 ) < 1 || (int) ( $check['written'] ?? 0 ) !== (int) $check['writes'] || array() !== array_diff( $wrong, array( 'log_fatal' ) ) ) {
+			$out['unsure'] = $draft && $unsure;
 			return $out;
 		}
 		$out['is']     = $out['fatal'] ? 'fatal' : 'unchecked';
-		$out['unsure'] = array() !== array_diff( $keys, array( 'log_lines' ) );
+		$out['unsure'] = $unsure;
 		return $out;
+	}
+
+	/**
+	 * The new post or page a write step left as an unpublished draft, or
+	 * otherwise not surely live (AB_MCP_Sync_Engine::if_live()), the one
+	 * place that reads it: it is on this site and does not count as live, so
+	 * no count of what went live has it.
+	 *
+	 * @param array $step The step.
+	 * @return int Its number here, 0 for none.
+	 */
+	public static function draft( array $step ) {
+		return 'write' === ( $step['op'] ?? null ) && 'unclear' === ( $step['state'] ?? null ) ? (int) ( $step['result']['draft']['live_ref'] ?? 0 ) : 0;
 	}
 
 	/**
 	 * Why the piece of a closed run only stays behind: the findings of its
 	 * check before the first write (AB_MCP_Sync_Engine::finding(): lock,
-	 * facts, kind, staging_ref); null where the run says anything else, so
-	 * that the chain stops at it. Reads only.
+	 * facts, kind, staging_ref), or the drafts it left (drafts()); null where
+	 * the run says anything else, so that the chain stops at it. Reads only.
 	 *
 	 * @param array $run The run (AB_MCP_Sync_Run::get()).
 	 * @return array[]|null
 	 */
 	public static function of( array $run ) {
-		if ( 'closed_aborted' !== ( $run['state'] ?? null ) ) {
+		if ( ! in_array( $run['state'] ?? null, array( 'closed_aborted', 'closed_findings' ), true ) ) {
 			return null;
 		}
 		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
-		return is_array( $steps ) ? self::findings( $run, $steps ) : null;
+		if ( ! is_array( $steps ) ) {
+			return null;
+		}
+		return 'closed_aborted' === $run['state'] ? self::findings( $run, $steps ) : self::drafts( $steps );
+	}
+
+	/**
+	 * The new posts and pages a run left as drafts for a cause of their own
+	 * (draft(), held), as findings with the lock DRAFT, only where nothing
+	 * else is wrong with the run: every other write step is done or was
+	 * skipped, as it waits for one of these, and its check came to its end
+	 * and found nothing wrong but these steps.
+	 *
+	 * @param array[] $steps The steps of a run closed with findings.
+	 * @return array[]|null
+	 */
+	public static function drafts( array $steps ) {
+		$out   = array();
+		$check = null;
+		foreach ( $steps as $step ) {
+			if ( ! is_array( $step ) || isset( $step['unread'] ) || 'revert' === ( $step['op'] ?? null ) ) {
+				return null;
+			}
+			if ( 'verify' === $step['op'] ) {
+				$check = is_array( $step['result'] ?? null ) ? $step['result'] : null;
+			}
+			if ( 'write' !== $step['op'] || in_array( $step['state'], array( 'done', 'skipped' ), true ) ) {
+				continue;
+			}
+			if ( self::draft( $step ) < 1 || empty( $step['result']['draft']['held'] ) ) {
+				return null;
+			}
+			$out[] = array(
+				'seq'   => (int) $step['seq'],
+				'lock'  => self::DRAFT,
+				'facts' => array(),
+			);
+		}
+		foreach ( (array) ( $check['findings'] ?? array() ) as $one ) {
+			if ( 'unchecked' !== ( $one['class'] ?? null ) && 'step' !== ( $one['key'] ?? null ) ) {
+				return null;
+			}
+		}
+		return null === $check || isset( $check['stage'] ) || array() === $out ? null : $out;
 	}
 
 	/**

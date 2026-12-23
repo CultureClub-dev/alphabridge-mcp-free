@@ -422,9 +422,9 @@ return array(
 	),
 	array(
 		'id'      => 'inhalte/engine-row-besides-all',
-		'clause'  => 'changed_besides(): every part read before and after the row call, planned or not (part_names())',
+		'clause'  => 'changed_besides(): every part read before and after the row call, planned or not (names_in())',
 		'file'    => $en,
-		'search'  => "\t\tforeach ( self::part_names( is_array( \$before ) ? \$before : array(), \$after ) as \$name ) {",
+		'search'  => "\t\tforeach ( self::names_in( \$journal, is_array( \$before ) ? \$before : array(), \$after ) as \$name ) {",
 		'replace' => "\t\tforeach ( array_keys( \$journaled ) as \$name ) {",
 		'run'     => $it( 'SyncContentTest', 'testAHookThatChangesAKeyEqualOnBothSidesWithTheRowDeviatesTheObjectAndTheWayBackLeavesIt' ),
 		'expect'  => '/testAHookThatChangesAKeyEqualOnBothSidesWithTheRowDeviatesTheObjectAndTheWayBackLeavesIt/',

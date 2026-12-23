@@ -3195,7 +3195,7 @@ final class SyncRunTest extends TestCase {
 		self::assertCount( 1, $rows );
 		self::assertSame( array( $template ), self::meta_a( (int) $rows[0]['ID'], '_wp_page_template' ), 'One row, written by the core with the row of the post.' );
 		$write = self::step( self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => (int) $run['run_id'] ) ), 2 );
-		self::assertSame( array( 'read', 'read' ), array_column( $write['parts']['parts'], 'state' ) );
+		self::assertSame( array( 'row:draft' => 'read', 'meta:_wp_page_template' => 'read', 'status' => 'read' ), array_column( $write['parts']['parts'], 'state', 'part' ), 'A new page: the draft with its template, then published.' );
 	}
 
 	public function testADeviatingMetaPartLeavesTheObjectWholeWithTheOldValuesInTheAnswer(): void {

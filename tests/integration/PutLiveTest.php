@@ -2351,9 +2351,11 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
-	 * Prüft, with two new pages, the first changed on the live site while it
-	 * is written, or between that and the check: the click stops, also where
+	 * Prüft, with two new pages, the first changed on the live site as it is
+	 * published, or between that and the check: the click stops, also where
 	 * the site cannot call itself, so that the rest of the check says nothing.
+	 * Changed before that, it stays a draft and the click goes on
+	 * (PutLiveNewPostTest).
 	 * Sonst: what is not live as planned counts as only not checked.
 	 */
 	#[TestWith( array( 'step' ) )]
@@ -2363,6 +2365,9 @@ final class PutLiveTest extends TestCase {
 		$change = static function ( $id ) use ( $key ): void {
 			$run = AB_MCP_Sync_Run::open_run();
 			if ( 'hash' === $key && ( ! is_array( $run ) || 'done' !== array_column( AB_MCP_Sync_Run::steps( (int) $run['run_id'] ), 'state', 'op' )['write'] ) ) {
+				return;
+			}
+			if ( 'publish' !== $GLOBALS['wpdb']->get_var( $GLOBALS['wpdb']->prepare( "SELECT post_status FROM {$GLOBALS['wpdb']->posts} WHERE ID = %d", (int) $id ) ) ) { // phpcs:ignore WordPress.DB
 				return;
 			}
 			$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_content' => 'Anders.' ), array( 'ID' => (int) $id ) ); // phpcs:ignore WordPress.DB

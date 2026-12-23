@@ -629,7 +629,7 @@ final class SyncSinglePieceTest extends TestCase {
 			'startseite'     => 'It is the front page or the page of posts of this site',
 			'im-blockmenue'  => 'Navigation menus of the block editor link to it (' . $nav . ')',
 			'angeheftet'     => 'It is a sticky post of this site',
-			'link-geaendert' => 'Its part row no longer reads as its step wrote it',
+			'link-geaendert' => 'Its part row:draft no longer reads as its step wrote it',
 		);
 		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
 		wp_cache_flush();

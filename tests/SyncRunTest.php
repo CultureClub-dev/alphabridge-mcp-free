@@ -1820,6 +1820,22 @@ final class SyncRunTest extends TestCase {
 	}
 
 	/**
+	 * «klick-neu-erst-fertig». Prüft: a clock that gives no time asks a new
+	 * post nothing and publishes nothing (precheck_now()): the refusal of
+	 * the clock, which is no rule of the piece alone, so the click stops.
+	 * Sonst: a date is judged by a time that is none.
+	 */
+	public function testWithoutATimeADraftIsNotAskedAndNotPublished(): void {
+		foreach ( array( null, false, 0, -1, '1800000000', 1.5, array() ) as $value ) {
+			AB_MCP_Sync_Run::$clock = static fn() => $value;
+			$refused                = \AB_MCP_Sync_Post_Writer::precheck_now( array(), 7 );
+			self::assertInstanceOf( \WP_Error::class, $refused );
+			self::assertSame( 'ab_mcp_sync_run_clock', $refused->get_error_code() );
+			self::assertFalse( \AB_MCP_Transfer_Held::refused( $refused ) );
+		}
+	}
+
+	/**
 	 * «klick-pruefung-unklar», 1 and 4. Prüft the class of an answer the
 	 * check did not expect (answer_class()) and of a probe that did not pass
 	 * whole (probe_class()): wrong from 500 on, but for a 503 the site gave a

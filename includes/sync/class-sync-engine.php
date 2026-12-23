@@ -1555,7 +1555,7 @@ final class AB_MCP_Sync_Engine {
 			return $laid['ended'];
 		}
 		// The writes, part by part, each read back under the lock.
-		$outcome = self::write_parts( $run_id, $seq, $journal, $prepared, $current, $live_id, $w );
+		$outcome = self::write_parts( $run_id, $seq, $journal, $prepared, $current, $live_id, $w, $ctx['source'], $stops );
 		$journal = self::settled( $outcome['journal'] );
 		$live_id = $outcome['live_id'];
 		AB_MCP_Change_Lock::touch();
@@ -1569,6 +1569,9 @@ final class AB_MCP_Sync_Engine {
 				$made = self::pair_for_new( $run, $item, $live_id, $prepared, 'residual' );
 				if ( is_array( $made ) ) {
 					$pair_id = (int) $made['id'];
+				} else {
+					// Without its pair no comparison knows the object: an error of the database, a chain stops at it.
+					$stops = true;
 				}
 				$rest = self::rest( $item, $live_id );
 			} elseif ( null !== $pair_id && array() !== self::made_in( $w, $journal, $live_id ) ) {
@@ -1591,6 +1594,9 @@ final class AB_MCP_Sync_Engine {
 			);
 			if ( null !== $rest ) {
 				$result['rest'] = $rest;
+			}
+			if ( null !== $live_id && self::splits( $journal ) ) {
+				$result = self::if_live( $result, $live_id, ! $stops );
 			}
 			$result = self::with_files( $result, $journal, $w );
 			$ended  = self::end_step( $run_id, $seq, array( 'state' => $outcome['state'], 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
@@ -1631,6 +1637,7 @@ final class AB_MCP_Sync_Engine {
 			if ( null !== $rest ) {
 				$result['rest'] = $rest;
 			}
+			$result = self::splits( $journal ) ? self::if_live( $result, $live_id, false ) : $result;
 			$result = self::with_files( $result, $journal, $w );
 			$ended  = self::end_step( $run_id, $seq, array( 'state' => 'unclear', 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
 			return is_wp_error( $ended ) ? $ended : array( 'next' => $message );
@@ -1881,6 +1888,13 @@ final class AB_MCP_Sync_Engine {
 	 * object deviated and the part is not as the backup), not_reached
 	 * (settled()). decide() reads none of them.
 	 *
+	 * A new post or page whose target is public (draft_first() of the writer)
+	 * is made as a draft, under the takeover lock from then on; before its
+	 * first field every right is asked at it (precheck()), and right before
+	 * its last part publishes it the whole of it is compared with its target
+	 * as a draft. So whatever deviates before that leaves a draft no visitor
+	 * sees.
+	 *
 	 * @param int        $run_id   Run.
 	 * @param int        $seq      Step.
 	 * @param array      $journal  Journal (parts planned).
@@ -1888,9 +1902,11 @@ final class AB_MCP_Sync_Engine {
 	 * @param array|null $current  current() before (the backup); null for a new object.
 	 * @param int|null   $live_id  Post here, null for a new one.
 	 * @param string     $w        The write side of the kind (writer()).
+	 * @param array      $source   AB_MCP_Sync_Inventory::source().
+	 * @param bool|null  $stops    Set: whether the cause of a deviation lies outside the piece (the database, a read, a right for every piece).
 	 * @return array{state:string,message:string,journal:array,live_id:int|null}
 	 */
-	private static function write_parts( $run_id, $seq, array $journal, array $prepared, $current, $live_id, $w ) {
+	private static function write_parts( $run_id, $seq, array $journal, array $prepared, $current, $live_id, $w, array $source, &$stops ) {
 		// A checkpoint of the journal; its result is checked at every use:
 		// where it cannot be saved, the boundary stops before any further
 		// mutation (unsaved(); GitHub Codex round 9 on free#137, P2: before,
@@ -1905,6 +1921,8 @@ final class AB_MCP_Sync_Engine {
 		// branch 10, Codex round 1, A3): every call of the step's own is
 		// compared against them, as the parts are.
 		$files_seen = method_exists( $w, 'files_state' ) ? ( isset( $journal['files_seen'] ) && is_array( $journal['files_seen'] ) ? $journal['files_seen'] : $w::files_state( $journal ) ) : null;
+		// A new post or page as the draft it is before its last part.
+		$draft = self::splits( $journal ) ? $w::draft_of( $prepared ) : null;
 		foreach ( $journal['parts'] as $i => $part ) {
 			$name        = (string) $part['part'];
 			$target      = (string) $part['target'];
@@ -1914,7 +1932,10 @@ final class AB_MCP_Sync_Engine {
 			$pre_call    = null;
 			$refused     = false;
 			$nested      = array();
-			if ( 'row' === $name ) {
+			$locked      = true;
+			$stops       = false;
+			$row         = in_array( $name, array( 'row', AB_MCP_Sync_Post_Writer::ROW_DRAFT ), true );
+			if ( $row ) {
 				// Every part right before the row call: the row call writes
 				// besides the row (with_row()), so every part is read before it
 				// and read back after it.
@@ -1929,6 +1950,7 @@ final class AB_MCP_Sync_Engine {
 				$named   = $w::with_row( $prepared, $live_id, $backup );
 				$pre_all = null === $live_id ? null : $w::current( $live_id );
 				if ( is_wp_error( $pre_all ) ) {
+					$stops = true;
 					return self::unread( $journal, $i, $pre_all, $live_id, $backup );
 				}
 				foreach ( $journal['parts'] as $k => $other ) {
@@ -1937,7 +1959,7 @@ final class AB_MCP_Sync_Engine {
 				// With the state read right before it, for the last read and the
 				// comparison of the writer (AB_MCP_Sync_Write; Codex round 3 of
 				// branch 11, A6).
-				$id     = $w::write_row( $prepared, $live_id, $pre_all );
+				$id     = null === $draft ? $w::write_row( $prepared, $live_id, $pre_all ) : AB_MCP_Sync_Rows::heard( static fn() => $w::write_draft( $draft ), $stops );
 				$nested = self::nested( $journal, $name );
 				if ( is_wp_error( $id ) ) {
 					$error   = $id;
@@ -1945,6 +1967,11 @@ final class AB_MCP_Sync_Engine {
 				} else {
 					$live_id                       = self::live_of( $w, $id );
 					$journal['object']['live_ref'] = (string) $live_id;
+					if ( null !== $draft ) {
+						// The takeover lock of the step begins anew with the number it has now.
+						$covers = $w::guard_of( $live_id, (string) $prepared['type'] );
+						$locked = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], array(), $covers['terms'] );
+					}
 				}
 				// Read back whatever the call answered: an error after the row
 				// was written is a written row all the same. Every other part
@@ -1989,7 +2016,16 @@ final class AB_MCP_Sync_Engine {
 				// object asked right before the call).
 				$pre_all = $w::current( $live_id );
 				if ( is_wp_error( $pre_all ) ) {
+					$stops = true;
 					return self::unread( $journal, $i, $pre_all, $live_id, $backup );
+				}
+				if ( AB_MCP_Sync_Post_Writer::STATUS === $name ) {
+					// The draft as a whole, right before it is published.
+					$hash = $w::live_hash( $live_id, $source );
+					if ( null === $hash || ! hash_equals( $draft['target_hash'], $hash ) ) {
+						$stops = null === $hash;
+						return self::deviated( $journal, $i, __( 'Every part read back as written, but the object as a whole does not hash to its target (a filter of this site changed what the rows hold, or the object cannot be read whole).', 'alphabridge-mcp' ), $live_id, $backup );
+					}
 				}
 				$journal['parts'][ $i ] = self::seen_before( $journal['parts'][ $i ], $pre_all, $backup, $w );
 				$pre_call               = $pre_all;
@@ -2000,9 +2036,11 @@ final class AB_MCP_Sync_Engine {
 				// is never put back (decide()).
 				$saved = $save( $journal );
 				if ( true !== $saved ) {
+					$stops = true;
 					return self::unsaved( $journal, $i, $saved, 'before', $live_id, $backup );
 				}
-				$done                   = $w::write_part( $live_id, $name, $prepared, is_array( $pre_all ) ? $pre_all : null );
+				$call                   = static fn() => $w::write_part( $live_id, $name, $prepared, is_array( $pre_all ) ? $pre_all : null );
+				$done                   = null === $draft ? $call() : AB_MCP_Sync_Rows::heard( $call, $stops );
 				$nested                 = self::nested( $journal, $name );
 				$error                  = is_wp_error( $done ) ? $done : null;
 				$refused                = AB_MCP_Sync_Write::refused( $error );
@@ -2022,6 +2060,7 @@ final class AB_MCP_Sync_Engine {
 				// round 4, item 3): every part that differs from the read before
 				// is another hand's; the step deviates, nothing of it goes back
 				// by itself (decision A).
+				$stops = $stops || ! self::of_piece( $error, $name );
 				return self::refused( $journal, $i, $error, $pre_all, $post_all, $live_id, $backup, $w );
 			}
 			// Whatever this call changed besides its own part (a hook of this
@@ -2031,8 +2070,8 @@ final class AB_MCP_Sync_Engine {
 			// deviated, even where it reads as before again later (Codex
 			// rounds 13 to 15; the mirror of the way back, put_back()). The row
 			// call reads every part with the row already (with_row()).
-			if ( 'row' !== $name && is_array( $pre_call ) && is_array( $post_all ) ) {
-				foreach ( self::part_names( $pre_call, $post_all ) as $other_name ) {
+			if ( ! $row && is_array( $pre_call ) && is_array( $post_all ) ) {
+				foreach ( self::names_in( $journal, $pre_call, $post_all ) as $other_name ) {
 					if ( $other_name === $name || ! self::changed( $w::part_hash( $pre_call, $other_name ), $w::part_hash( $post_all, $other_name ) ) ) {
 						continue;
 					}
@@ -2095,6 +2134,7 @@ final class AB_MCP_Sync_Engine {
 			// A part not read back after the call: whether it holds what the
 			// call wrote is unknown, a deviation (Codex round 11).
 			if ( ! empty( $one['unread'] ) ) {
+				$stops                          = true;
 				$journal['parts'][ $i ]['note'] = self::noted( $one, __( 'Could not be read back after the call.', 'alphabridge-mcp' ) );
 				/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
 				return self::deviated( $journal, $i, sprintf( __( 'The part %s could not be read back after the call.', 'alphabridge-mcp' ), $name ), $live_id, $backup );
@@ -2132,9 +2172,19 @@ final class AB_MCP_Sync_Engine {
 				}
 				$saved = $save( $journal );
 				if ( true !== $saved ) {
+					$stops = true;
 					return self::unsaved( $journal, $i, $saved, 'after', $live_id, $backup );
 				}
 				AB_MCP_Change_Lock::touch();
+				if ( $row && null !== $draft ) {
+					// The rights of every field at the draft, before the first is written.
+					$may = is_wp_error( $locked ) ? $locked : $w::precheck_now( $prepared, $live_id );
+					if ( is_wp_error( $may ) ) {
+						$stops = ! self::of_piece( $may, '' );
+						/* translators: 1: name of the part, as the tools name it (row, meta:…, terms:…), 2: the refusal of the writer (one or more whole sentences). */
+						return self::deviated( $journal, $i + 1, sprintf( __( 'The part %1$s was not written (%2$s)', 'alphabridge-mcp' ), (string) $journal['parts'][ $i + 1 ]['part'], $may->get_error_message() ), $live_id, $backup );
+					}
+				}
 				continue;
 			}
 			if ( empty( $one['own'] ) ) {
@@ -2254,7 +2304,7 @@ final class AB_MCP_Sync_Engine {
 		$name  = (string) $journal['parts'][ $i ]['part'];
 		$first = null;
 		if ( is_array( $pre ) && is_array( $post ) ) {
-			foreach ( self::part_names( $pre, $post ) as $other_name ) {
+			foreach ( self::names_in( $journal, $pre, $post ) as $other_name ) {
 				if ( ! self::changed( $w::part_hash( $pre, $other_name ), $w::part_hash( $post, $other_name ) ) ) {
 					continue;
 				}
@@ -4727,9 +4777,36 @@ final class AB_MCP_Sync_Engine {
 	/* ------------------------------------------------------------ helpers */
 
 	/**
+	 * The result of an unclear step that made a new post or page (splits()):
+	 * as given only where its row reads as published or scheduled. Else
+	 * nothing of it is live, so the result names no object here; where it
+	 * lies says rest, and draft its number. held: only the piece itself is
+	 * the cause, so a chain goes on (AB_MCP_Transfer_Held::of()); never
+	 * where the row does not read or is gone.
+	 *
+	 * @param array $result  The result, with live_ref.
+	 * @param int   $live_id The post here.
+	 * @param bool  $held    Whether only the piece itself is the cause.
+	 * @return array
+	 */
+	private static function if_live( array $result, $live_id, $held ) {
+		$row = AB_MCP_Sync_Rows::post( $live_id );
+		if ( is_array( $row ) && in_array( $row['post_status'], array( 'publish', 'future' ), true ) ) {
+			return $result;
+		}
+		$result['live_ref'] = null;
+		$result['draft']    = array(
+			'live_ref' => (string) $live_id,
+			'held'     => $held && is_array( $row ),
+		);
+		return $result;
+	}
+
+	/**
 	 * The pair of a new object the run made; an active one with what its
 	 * step left out in base_extra (left_of(), T2-P3), a residual one (the
-	 * step did not end done) without.
+	 * step did not end done) without. Written once, in its state: a residual
+	 * one never stands as active in between.
 	 *
 	 * @param array  $run      Run.
 	 * @param array  $item     Item.
@@ -4742,12 +4819,13 @@ final class AB_MCP_Sync_Engine {
 		$w    = self::writer( $item['kind'], $item['subtype'] );
 		$hash = null === $w ? null : $w::live_hash( $live_id, self::context( $run )['source'] );
 		$list = 'active' === $state ? self::left_of( $prepared ) : array();
-		$made = AB_MCP_Sync_Pairs::create(
+		return AB_MCP_Sync_Pairs::create(
 			array(
 				'source_id'    => (string) $run['source_id'],
 				'kind'         => (string) $item['kind'],
 				'live_ref'     => (string) $live_id,
 				'staging_ref'  => (string) $item['staging_ref'],
+				'state'        => (string) $state,
 				'canon'        => AB_MCP_Sync_Canon::VERSION,
 				'base_live'    => null === $hash ? str_repeat( '0', 64 ) : $hash,
 				// An attachment made unattached until its parent step (branch 10):
@@ -4759,10 +4837,6 @@ final class AB_MCP_Sync_Engine {
 				'last_run'     => (int) $run['run_id'],
 			) + ( array() === $list ? array() : array( 'base_extra' => $list ) )
 		);
-		if ( is_array( $made ) && 'residual' === $state ) {
-			AB_MCP_Sync_Pairs::set_state( (int) $made['id'], 'residual', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $made['id'] ) ) );
-		}
-		return $made;
 	}
 
 	/**
@@ -5263,6 +5337,44 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * Whether the journal holds the row of a new post or page in two parts:
+	 * made as a draft, published last (AB_MCP_Sync_Post_Writer::draft_first()).
+	 *
+	 * @param array $journal Journal.
+	 * @return bool
+	 */
+	private static function splits( array $journal ) {
+		return AB_MCP_Sync_Post_Writer::ROW_DRAFT === ( $journal['parts'][0]['part'] ?? null );
+	}
+
+	/**
+	 * part_names() with the row as the journal names it (splits()).
+	 *
+	 * @param array $journal   Journal.
+	 * @param array ...$states current() of the post.
+	 * @return string[]
+	 */
+	private static function names_in( array $journal, array ...$states ) {
+		$names = self::part_names( ...$states );
+		return self::splits( $journal ) ? array_merge( array( AB_MCP_Sync_Post_Writer::ROW_DRAFT, AB_MCP_Sync_Post_Writer::STATUS ), array_diff( $names, array( 'row' ) ) ) : $names;
+	}
+
+	/**
+	 * Whether a refusal within the step concerns its piece alone: a rule of
+	 * the piece (AB_MCP_Transfer_Held::LOCKS), a change of it by another hand
+	 * right before the call, or a right at one of its fields.
+	 *
+	 * @param WP_Error $error The refusal.
+	 * @param string   $name  The part of the call, '' for none.
+	 * @return bool
+	 */
+	private static function of_piece( WP_Error $error, $name ) {
+		require_once dirname( __DIR__ ) . '/class-transfer-held.php';
+		$code = $error->get_error_code();
+		return AB_MCP_Sync_Write::CHANGED === $code || ( 'ab_mcp_sync_rights' === $code && 0 === strpos( $name, 'meta:' ) ) || AB_MCP_Transfer_Held::refused( $error );
+	}
+
+	/**
 	 * The first part, outside the parts of the journal, that a call changed
 	 * between two reads of the whole state (part_names(): every key and
 	 * taxonomy, planned or not), other than what the row call was to write
@@ -5280,7 +5392,7 @@ final class AB_MCP_Sync_Engine {
 		foreach ( $journal['parts'] as $part ) {
 			$journaled[ (string) $part['part'] ] = true;
 		}
-		foreach ( self::part_names( is_array( $before ) ? $before : array(), $after ) as $name ) {
+		foreach ( self::names_in( $journal, is_array( $before ) ? $before : array(), $after ) as $name ) {
 			if ( isset( $journaled[ $name ] ) ) {
 				continue;
 			}
