@@ -6513,11 +6513,12 @@ final class PutLiveTest extends TestCase {
 	 * the entrance that lists what moves; its part code: a step that does
 	 * nothing, then the page as a run of its own, and after it the switch
 	 * with the calls of $during in the same process, visited after it ($visit). Its part
-	 * content notes what it finds and takes what is confirmed.
+	 * content notes what it finds and takes what is confirmed. $before: what a
+	 * person does on the live site before the question.
 	 *
 	 * @return array The click.
 	 */
-	private static function asked_with_a_switch( string $from, string $to, array $areas, array $menus, array $steps, ?callable $during = null, bool $visit = true ): array {
+	private static function asked_with_a_switch( string $from, string $to, array $areas, array $menus, array $steps, ?callable $during = null, bool $visit = true, ?callable $before = null ): array {
 		$writers   = new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' );
 		self::$had = array( $GLOBALS['wp_registered_sidebars'], $GLOBALS['_wp_registered_nav_menus'] ?? array(), $GLOBALS['wp_registered_widgets'], $writers->getValue() );
 		self::theme( 'a', $from );
@@ -6575,6 +6576,9 @@ final class PutLiveTest extends TestCase {
 			return $did;
 		};
 		PutLiveTestEntrance::$parts['content'] = static fn( array $click, callable $keep ) => self::contents( $click, $keep );
+		if ( null !== $before ) {
+			$before();
+		}
 		return self::asked();
 	}
 
@@ -6625,7 +6629,7 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/** The switch from Twenty Seventeen of the cases below: widgets in two areas, of which WordPress makes one, and two menus. */
-	private static function seventeen_to_twentyone( ?callable $during = null, bool $visit = true ): array {
+	private static function seventeen_to_twentyone( ?callable $during = null, bool $visit = true, ?callable $before = null ): array {
 		return self::asked_with_a_switch(
 			'twentyseventeen',
 			'twentytwentyone',
@@ -6637,7 +6641,8 @@ final class PutLiveTest extends TestCase {
 				array( 'op' => 'theme_mod', 'name' => 'nav_menu_locations', 'value' => array( 'primary' => '$haupt', 'footer' => '$haupt' ) ),
 			),
 			$during,
-			$visit
+			$visit,
+			$before
 		);
 	}
 
@@ -6753,6 +6758,79 @@ final class PutLiveTest extends TestCase {
 		self::assertArrayHasKey( self::menu_key( $click, 'zweit' ), $click['pro']['took'] );
 		self::assertSame( $named, $click['named'] );
 		self::assertSame( $waits + self::UNCLEAR, (int) $click['left'] );
+	}
+
+	/** The widget areas of the live site as a person leaves them, $areas of them changed. */
+	private static function left_so( array $areas ): void {
+		wp_cache_flush();
+		update_option( 'sidebars_widgets', $areas + get_option( 'sidebars_widgets' ) );
+	}
+
+	/** How a widget is taken off the live site by a person: before the question, after «Yes», right after the switch; the area sidebar-1 then. */
+	public static function widgets_taken_away(): array {
+		$inactive = static fn() => self::left_so( array( 'wp_inactive_widgets' => array( 'text-3' ), 'sidebar-2' => array() ) );
+		$deleted  = static function (): void {
+			update_option( 'widget_text', self::texts( array( 2 ) ) );
+			self::left_so( array( 'sidebar-2' => array() ) );
+		};
+		$out      = static fn() => self::left_so( array( 'wp_inactive_widgets' => array( 'text-3' ), 'sidebar-1' => array( 'text-2' ) ) );
+		$other    = static function (): void {
+			update_option( 'widget_text', array( 4 => self::texts( array( 2 ) )[2] ) + self::texts( array( 2 ) ) );
+			self::left_so( array( 'wp_inactive_widgets' => array( 'text-2' ), 'sidebar-1' => array( 'text-4' ) ) );
+		};
+		return array(
+			'before the question'                    => array( $inactive, null, null, array( 'text-2' ) ),
+			'deleted after it'                       => array( null, $deleted, null, array( 'text-2' ) ),
+			'moved out again after the switch'       => array( null, null, $out, array( 'text-2' ) ),
+			'replaced by one with the same settings' => array( $other, null, null, array( 'text-4' ), true ),
+		);
+	}
+
+	/**
+	 * A widget someone took off the live site does not come back. Prüft, with
+	 * a widget of an area WordPress makes part of the one listed, taken away
+	 * before the question, after it or after the switch, and with one replaced
+	 * by another with the same settings: the area is not confirmed and waits
+	 * (sentence 17), its widgets stay as the person left them; the menus go
+	 * live all the same.
+	 * Sonst: the copy has its counterpart, so the writer makes it anew, or
+	 * refuses the area and with it all contents.
+	 */
+	#[DataProvider( 'widgets_taken_away' )]
+	public function testAWidgetTakenOffTheLiveSiteDoesNotComeBack( ?callable $before, ?callable $then, ?callable $after, array $left, bool $alone = false ): void {
+		$click = ! $alone ? self::seventeen_to_twentyone( null, true, $before ) : self::asked_with_a_switch(
+			'twentyseventeen',
+			'twentytwentyone',
+			array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 2 ), 'sidebar-2' => array(), 'sidebar-3' => array() ),
+			array( 'Haupt' => 'top', 'Zweit' => 'social' ),
+			array(
+				array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => self::texts( array( 12, 19 ) ) ),
+				array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'text-12', 'text-19' ), 'array_version' => 3 ) ),
+				array( 'op' => 'theme_mod', 'name' => 'nav_menu_locations', 'value' => array( 'primary' => '$haupt', 'footer' => '$haupt' ) ),
+			),
+			null,
+			true,
+			$before
+		);
+		self::assertArrayHasKey( 'widget_area|sidebar-1', $click['pro']['list'] );
+		$code = PutLiveTestEntrance::$parts['code'];
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $code, $after ) {
+			$did = $code( $click, $keep );
+			if ( null !== $after && 'wrote' === $did ) {
+				$after();
+			}
+			return $did;
+		};
+		self::put_live( (string) $click['print'], $then );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		self::assertSame( array( false ), array_unique( array_column( array_column( self::$found, 'widget_area|sidebar-1' ), 2 ) ) );
+		self::assertSame( $left, get_option( 'sidebars_widgets' )['sidebar-1'] );
+		foreach ( array( 'haupt', 'zweit', 'nur-hier' ) as $menu ) {
+			self::assertArrayHasKey( self::menu_key( $click, $menu ), $click['pro']['took'] );
+		}
+		self::assertSame( array(), $click['named'] );
+		self::assertSame( 1 + self::UNCLEAR, (int) $click['left'] );
 	}
 
 	/** What is changed on the live site right after the switch, before WordPress moved anything: the calls there, what stays. */
@@ -6956,5 +7034,60 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
 		self::assertArrayHasKey( 'widget_area|sidebar-2', $click['pro']['took'] );
 		self::assertArrayHasKey( self::menu_key( $click, 'haupt' ), $click['pro']['took'] );
+	}
+
+	/** The click up to its contents after the switch to a theme with an area more, where $fail answers the part content; the pairs before the switch and right before that answer. */
+	private static function stopped_at_its_contents( callable $fail ): array {
+		$click  = self::directions()['an area only the new theme has'][0]();
+		$before = self::pairs_of_the_switch();
+		$during = null;
+		PutLiveTestEntrance::$parts['content'] = static function () use ( &$during, $fail ) {
+			$during = self::pairs_of_the_switch();
+			$fail();
+			return new \WP_Error( 'ab_it', 'Not now.' );
+		};
+		self::put_live( (string) $click['print'] );
+		self::assertNotEmpty( self::click_now()['stop'] );
+		self::assertIsArray( $during[0] );
+		return array( $before, $during );
+	}
+
+	/**
+	 * A pair a run left as a rest keeps what the run made. Prüft, with the
+	 * pair of the new area set to residual by a step that failed after it made
+	 * a widget: once the click stops, that pair is there as the step left it;
+	 * the pair of the menu, which no run wrote, is as before.
+	 * Sonst: the mapping of the widget is lost and the next click makes it a
+	 * second time.
+	 */
+	public function testAPairARunLeftAsARestStays(): void {
+		list( $before, $during ) = self::stopped_at_its_contents(
+			static function (): void {
+				$id = (int) self::pair_of_area( 'sidebar-2' )['id'];
+				self::assertNotWPError( \AB_MCP_Sync_Pairs::set_state( $id, 'residual', \AB_MCP_Sync_Pairs::snapshot_hash( \AB_MCP_Sync_Pairs::snapshot( $id ) ) ) );
+			}
+		);
+		$now = self::pairs_of_the_switch();
+		self::assertEquals( array( 'state' => 'residual' ) + $during[0], $now[0] );
+		self::assertSame( $before[1], $now[1] );
+	}
+
+	/**
+	 * The pairs go back all or none. Prüft, with a database that refuses the
+	 * second of the two pairs as the click stops: the first is still as the
+	 * click gave it; «Undo» then puts both back.
+	 * Sonst: the click goes on with one pair of each kind and never settles
+	 * them again.
+	 */
+	public function testThePairsGoBackAllOrNone(): void {
+		$refuse = static fn( $sql ) => 0 === stripos( ltrim( (string) $sql ), 'UPDATE' ) && false !== strpos( (string) $sql, \AB_MCP_Sync_Schema::table( 'pairs' ) ) ? '' : $sql;
+		try {
+			list( $before, $during ) = self::stopped_at_its_contents( static fn() => add_filter( 'query', $refuse ) );
+		} finally {
+			remove_filter( 'query', $refuse );
+		}
+		self::assertSame( $during, self::pairs_of_the_switch() );
+		self::undo_all( (string) self::click_now()['print'] );
+		self::assertSame( $before, self::pairs_of_the_switch() );
 	}
 }

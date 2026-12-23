@@ -1133,6 +1133,14 @@ Ablehnung entsteht, nennt sie den Weg.
   der bestätigten Anlage (Anlage, Schritte, Statusabfragen, Wiederholungen),
   `duration` ist `closed − created`. Vorschau-Aufrufe vor der Anlage zählen
   nicht.
+- «Put this state live» und die Menüpositionen: Der Klick gibt ein Menü nur
+  frei, wenn jede Position, die es bekommt, noch das Menü hat, das die
+  Rückfrage dort fand (`AB_MCP_Put_Live::confirmed()`). Vergibt jemand die
+  Position auf der Live-Site in den Sekunden zwischen dieser Prüfung und dem
+  Schreiben an ein anderes Menü, gewinnt der Klick: Der Plan hält den Inhaber
+  nicht fest, und der Menü-Schreiber liest ihn erst, wenn er beginnt. Das gilt
+  auch ohne Theme-Wechsel. Der Rückweg des Laufs gibt die Position dem
+  verdrängten Menü zurück.
 
 ## Aufbewahrung (Entscheid 20)
 

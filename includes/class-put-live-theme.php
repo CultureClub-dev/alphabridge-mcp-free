@@ -22,12 +22,12 @@
  * 3. it is now exactly what the switch makes of it: the same widgets in the
  *    same order, with the settings of before; the menu at the same positions,
  *    otherwise unchanged;
- * 4. of an area: each area a widget came from passes 1, and each widget has
- *    a counterpart on the copy by the pairs;
- * 5. the switch makes the same of what the question found: of an area the
- *    same widgets, so none was taken out of an area that becomes part of it;
- *    of a menu the same holder of each position it takes, so it replaces no
- *    other menu.
+ * 4. an area is whole: each of its widgets came from an area that passes 1
+ *    and has one counterpart on the copy, and each widget the copy has in it
+ *    is new or is there with its counterpart (else someone took that away
+ *    here);
+ * 5. each position a menu takes has the holder the switch makes of the one the
+ *    question found, so it replaces no other menu.
  *
  * Without 1, 2, 3 or 5 it stays as it is on this site, as any other change
  * there (sentence 21; sentence 17 where it is itself as the question found
@@ -64,15 +64,28 @@ final class AB_MCP_Put_Live_Theme {
 	/* ----------------------------------------------- what a switch can move */
 
 	/**
-	 * What a switch to $to can move on this site now: the widgets of each
-	 * area and those the settings of $to remember (mod), the menu positions of
-	 * the theme that runs (old) and those the settings of $to hold (new).
-	 * Names and ids only. The question keeps it, and before().
+	 * The menus a switch to $to can move on this site now: the positions of
+	 * the theme that runs (old) and those the settings of $to hold (new). The
+	 * question keeps them.
+	 *
+	 * @param string $to The theme the click switches to.
+	 * @return array{old:array,new:array}
+	 */
+	public static function places( $to ) {
+		return array(
+			'old' => self::positions( self::running() ),
+			'new' => self::positions( (string) $to ),
+		);
+	}
+
+	/**
+	 * places(), the widgets of each area, and those the settings of $to
+	 * remember (mod). Names and ids only.
 	 *
 	 * @param string $to The theme the click switches to.
 	 * @return array{areas:array,mod:array|false,old:array,new:array}|null Null where something does not read.
 	 */
-	public static function places( $to ) {
+	private static function movable( $to ) {
 		$rows  = AB_MCP_Theme_Switch_State::take( $to );
 		$areas = self::areas( $rows['sidebars_widgets'] );
 		$mods  = $rows[ 'theme_mods_' . $to ] ?? null;
@@ -82,9 +95,7 @@ final class AB_MCP_Put_Live_Theme {
 		return array(
 			'areas' => $areas,
 			'mod'   => is_array( $mods ) && is_array( $mods['sidebars_widgets'] ?? null ) ? $mods['sidebars_widgets'] : false,
-			'old'   => self::positions( self::running() ),
-			'new'   => self::positions( (string) $to ),
-		);
+		) + self::places( $to );
 	}
 
 	/**
@@ -144,10 +155,10 @@ final class AB_MCP_Put_Live_Theme {
 	}
 
 	/**
-	 * places() right before a step that may switch to $to, with a hash of the
-	 * settings of each widget, of each area and menu, and of each menu
-	 * without its positions (menus), and which areas and menus are as their
-	 * pairs have them (clean). Names and hashes, no contents.
+	 * movable() right before a step that may switch to $to, with a hash of the
+	 * settings of each widget and of each menu without its positions (menus),
+	 * and which areas and menus are as their pairs have them (clean). Names
+	 * and hashes, no contents.
 	 *
 	 * @param array  $list The list of the click.
 	 * @param string $to   The theme the click switches to.
@@ -155,7 +166,7 @@ final class AB_MCP_Put_Live_Theme {
 	 */
 	public static function before( array $list, $to ) {
 		$source = self::source();
-		$places = '' === (string) $to || self::running() === (string) $to || null === $source ? null : self::places( $to );
+		$places = '' === (string) $to || self::running() === (string) $to || null === $source ? null : self::movable( $to );
 		if ( null === $places ) {
 			return null;
 		}
@@ -164,7 +175,6 @@ final class AB_MCP_Put_Live_Theme {
 			'to'      => (string) $to,
 			'widgets' => self::settings( array_merge( self::ids( $areas ), self::ids( (array) ( $places['mod']['data'] ?? array() ) ) ) ),
 			'menus'   => array(),
-			'hash'    => array(),
 			'clean'   => array(),
 			'wait'    => array(),
 			'pairs'   => array(),
@@ -180,14 +190,11 @@ final class AB_MCP_Put_Live_Theme {
 			if ( $ref > 0 ) {
 				$form                           = self::form( 'menu', $ref, $source );
 				$was['menus'][ $ref ]           = null === $form ? '' : self::rest( $form );
-				$was['hash'][ 'menu|' . $ref ]  = $form['hash'] ?? '';
 				$was['clean'][ 'menu|' . $ref ] = self::clean( 'menu', $ref, $form );
 			}
 		}
 		foreach ( array_unique( array_map( 'strval', $names ) ) as $area ) {
-			$form                                   = self::form( 'widget_area', $area, $source );
-			$was['hash'][ 'widget_area|' . $area ]  = $form['hash'] ?? '';
-			$was['clean'][ 'widget_area|' . $area ] = self::clean( 'widget_area', $area, $form, isset( $areas[ $area ] ) );
+			$was['clean'][ 'widget_area|' . $area ] = self::clean( 'widget_area', $area, self::form( 'widget_area', $area, $source ), isset( $areas[ $area ] ) );
 		}
 		return $was;
 	}
@@ -218,8 +225,8 @@ final class AB_MCP_Put_Live_Theme {
 		$was['wait'] = array();
 		$now         = self::positions( $was['to'] );
 		$made        = self::computed( $was );
-		$asked       = self::computed( $places );
-		$twins       = null;
+		$asked       = wp_map_nav_menu_locations( $places['new'], $places['old'] );
+		$twins       = self::twins();
 		$bind        = array();
 		foreach ( array_diff_key( $pro['list'], $e['took'], $pro['took'] ) as $key => $one ) {
 			$kind = (string) ( $one['kind'] ?? '' );
@@ -231,28 +238,21 @@ final class AB_MCP_Put_Live_Theme {
 			if ( 'menu' === $kind ) {
 				$takes = array_keys( (array) ( $one['bound']['places'] ?? array() ) );
 				$held  = self::held( $takes, $now );
-				if ( self::held( $takes, $asked['positions'] ) !== $held ) {
+				if ( self::held( $takes, $asked ) !== $held ) {
 					// Another menu came to a position this one takes.
 					continue;
 				}
 				$one['bound']['places'] = $held;
-			} elseif ( ( $asked['areas'][ $ref ] ?? null ) !== ( $made['areas'][ $ref ] ?? null ) ) {
-				// Someone moved a widget into or out of what becomes this area.
-				continue;
 			}
-			$form = 0 === $ref ? null : self::form( $kind, $ref, $source );
-			if ( 0 !== $ref && ( $form['hash'] ?? '' ) !== ( $was['hash'][ $kind . '|' . $ref ] ?? null ) ) {
+			if ( 0 !== $ref ) {
+				$form = self::form( $kind, $ref, $source );
 				if ( null === $form || empty( $was['clean'][ $kind . '|' . $ref ] ) || ! self::of_the_switch( $form, $was, $made ) ) {
 					continue;
 				}
-				$extra = array();
-				if ( 'widget_area' === $kind ) {
-					$twins = $twins ?? self::twins();
-					$extra = self::counterparts( $form['instances'], $was, $twins );
-					if ( null === $extra ) {
-						$was['wait'][ $key ] = true;
-						continue;
-					}
+				$extra = 'menu' === $kind ? array() : self::counterparts( $form['instances'], $one['bound']['widgets'] ?? null, $was, $twins );
+				if ( null === $extra ) {
+					$was['wait'][ $key ] = true;
+					continue;
 				}
 				$one['live']          = array( 'ref' => $ref );
 				$one['bound']['ref']  = $ref;
@@ -265,7 +265,7 @@ final class AB_MCP_Put_Live_Theme {
 		$was['settled'] = true;
 		$bound          = self::bound( $e, $bind, $keep );
 		if ( null === $bound ) {
-			// No pair was written: only what the switch left as it was goes.
+			// No pair was written: only a menu that is not here yet goes.
 			foreach ( array_keys( $bind ) as $key ) {
 				$pro['list'][ $key ] = $e['pro']['list'][ $key ];
 			}
@@ -278,10 +278,12 @@ final class AB_MCP_Put_Live_Theme {
 	}
 
 	/**
-	 * The pairs settle() gave a new base go back to what they were, where
-	 * nothing wrote them since: the click stopped or is taken back before
-	 * its run of the contents. A click that goes on settles anew. Not while
-	 * a run of the click is open, whose plan holds them.
+	 * The pairs settle() gave a new base go back to what they were, all or
+	 * none, where nothing wrote them since: the click stopped or is taken back
+	 * before its run of the contents. A click that goes on settles anew. One
+	 * a run left as a rest or unclear stays (it holds what the run made). Not
+	 * while a run of the click is open, whose plan holds them; where the
+	 * database refuses, the next call tries again.
 	 *
 	 * @param array $e The entry of the click.
 	 * @return array The entry.
@@ -292,16 +294,28 @@ final class AB_MCP_Put_Live_Theme {
 		if ( array() === $pairs || is_wp_error( $open ) || ( is_array( $open ) && isset( $e['pro']['runs'][ (int) $open['run_id'] ] ) ) ) {
 			return $e;
 		}
-		foreach ( $pairs as $key => $before ) {
-			list( $kind, $ref ) = explode( '|', (string) $key, 2 );
-			$pair               = AB_MCP_Sync_Pairs::find_staging( self::source_id(), $kind, $ref );
-			if ( is_array( $pair ) && $pair['base_staging'] === self::mark( $e, $key ) ) {
-				$print = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) );
-				null === $before ? AB_MCP_Sync_Pairs::discard( (int) $pair['id'], $print ) : AB_MCP_Sync_Pairs::restore( (int) $pair['id'], $before, $print );
+		$done = AB_MCP_Sync_Pairs::transaction(
+			static function () use ( $e, $pairs ) {
+				foreach ( $pairs as $key => $before ) {
+					list( $kind, $ref ) = explode( '|', (string) $key, 2 );
+					$pair               = AB_MCP_Sync_Pairs::find_staging( self::source_id(), $kind, $ref );
+					if ( is_array( $pair ) && $pair['base_staging'] === self::mark( $e, $key ) && 'active' === $pair['state'] && null === $pair['last_run'] ) {
+						$print = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) );
+						$pair  = null === $before ? AB_MCP_Sync_Pairs::discard( (int) $pair['id'], $print ) : AB_MCP_Sync_Pairs::restore( (int) $pair['id'], $before, $print );
+					}
+					if ( is_wp_error( $pair ) ) {
+						return $pair;
+					}
+				}
+				return true;
 			}
-			unset( $e['pro']['list'][ $key ]['moved'] );
+		);
+		if ( true === $done ) {
+			foreach ( array_keys( $pairs ) as $key ) {
+				unset( $e['pro']['list'][ $key ]['moved'] );
+			}
+			$e['pro']['moved']['settled'] = false;
 		}
-		$e['pro']['moved']['settled'] = false;
 		return $e;
 	}
 
@@ -344,6 +358,7 @@ final class AB_MCP_Put_Live_Theme {
 						'base_live'    => $one[3]['hash'],
 						'base_staging' => self::mark( $e, $key ),
 						'base_origin'  => 'push',
+						'last_run'     => null,
 					);
 					if ( null === $there[ $key ] ) {
 						$bases += array(
@@ -385,9 +400,10 @@ final class AB_MCP_Put_Live_Theme {
 	/**
 	 * The widget of the copy each widget of this site is one with, by every
 	 * pair of a widget area: by their place where both lists hold the same
-	 * widgets in the same order, then by the mapping a run made.
+	 * widgets in the same order, then by the mapping a run made. Under '' those
+	 * of the copy a pair names without the one here.
 	 *
-	 * @return array<string,string[]> Widget here => widgets of the copy.
+	 * @return array<string,string[]>|null Widget here => widgets of the copy; null where the pairs do not read.
 	 */
 	private static function twins() {
 		$out   = array();
@@ -395,14 +411,14 @@ final class AB_MCP_Put_Live_Theme {
 		do {
 			$page = AB_MCP_Sync_Pairs::page( self::source_id(), 'widget_area', $after );
 			if ( is_wp_error( $page ) ) {
-				return array();
+				return null;
 			}
 			foreach ( $page['pairs'] as $pair ) {
-				$extra = 'active' === $pair['state'] ? (array) $pair['base_extra'] : array();
+				$extra = (array) $pair['base_extra'];
 				$here  = array_map( 'strval', (array) ( $extra['instances']['live'] ?? array() ) );
 				$there = array_map( 'strval', (array) ( $extra['instances']['staging'] ?? array() ) );
 				$alike = array_map( array( __CLASS__, 'base' ), $here ) === array_map( array( __CLASS__, 'base' ), $there );
-				$map   = $alike && array() !== $here ? array_combine( $there, $here ) : array();
+				$map   = $alike ? array_combine( $there, $here ) : array_fill_keys( $there, '' );
 				foreach ( array_replace( $map, (array) ( $extra['map'] ?? array() ) ) as $twin => $widget ) {
 					$out[ (string) $widget ][ (string) $twin ] = (string) $twin;
 				}
@@ -414,15 +430,18 @@ final class AB_MCP_Put_Live_Theme {
 
 	/**
 	 * The instances and the mapping for the pair of an area with the widgets
-	 * $ids now, where each came from an area that was as its pair has it and
-	 * has one counterpart on the copy, of its own; else null.
+	 * $ids now, where it is whole (4 in the head of the file); else null.
 	 *
-	 * @param string[] $ids   The widgets.
-	 * @param array    $was   before().
-	 * @param array    $twins twins().
+	 * @param string[]      $ids   The widgets.
+	 * @param string[]|null $copy  The widgets of the area on the copy.
+	 * @param array         $was   before().
+	 * @param array|null    $twins twins().
 	 * @return array|null
 	 */
-	private static function counterparts( array $ids, array $was, array $twins ) {
+	private static function counterparts( array $ids, $copy, array $was, $twins ) {
+		if ( ! is_array( $copy ) || null === $twins ) {
+			return null;
+		}
 		$there = array();
 		foreach ( $ids as $id ) {
 			$from = array_keys( array_filter( $was['areas'], static fn( array $list ): bool => in_array( $id, $list, true ) ) );
@@ -431,7 +450,8 @@ final class AB_MCP_Put_Live_Theme {
 			}
 			$there[] = reset( $twins[ $id ] );
 		}
-		return count( array_unique( $there ) ) !== count( $ids ) ? null : array(
+		$known = array_merge( ...array_map( 'array_values', array_values( $twins ) ) );
+		return count( array_unique( $there ) ) !== count( $ids ) || array() !== array_diff( array_intersect( $copy, $known ), $there ) ? null : array(
 			'instances' => array(
 				'live'    => $ids,
 				'staging' => $there,
@@ -446,7 +466,7 @@ final class AB_MCP_Put_Live_Theme {
 	 * What a switch makes of what places() read, by the functions of WordPress
 	 * in this request, which loaded the new theme. Writes nothing.
 	 *
-	 * @param array $was places(), or before().
+	 * @param array $was before().
 	 * @return array{areas:array,positions:array}
 	 */
 	private static function computed( array $was ) {

@@ -2246,14 +2246,15 @@ final class AB_MCP_Put_Live {
 	 * What the report of an entrance holds to bind a thing by (parts(),
 	 * pro_bound()), read once a request for each report: versions, the hash
 	 * of each line of the staging site by key, as the report compared it;
-	 * with $env also env, the lines of the environment of both sites the
+	 * widgets, the ids of the widgets of each widget area there; with $env
+	 * also env, the lines of the environment of both sites the
 	 * report compared (s, the staging site; l, this site), by kind and ref
 	 * (null where they do not read). Null where the report or its lines do
 	 * not read. Reads only.
 	 *
 	 * @param array|null $in  The entrance of the person.
 	 * @param bool       $env Whether the lines of the environment are read too.
-	 * @return array{versions:array<string,string>,env:array|null}|null
+	 * @return array{versions:array<string,string>,widgets:array<string,string[]>,env:array|null}|null
 	 */
 	private static function context( $in, $env ) {
 		$active = AB_MCP_Sync_Anchor::active();
@@ -2268,15 +2269,21 @@ final class AB_MCP_Put_Live {
 				return null;
 			}
 			$versions = array();
+			$widgets  = array();
 			foreach ( (array) $lines['lines'] as $line ) {
 				if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) ) {
-					$versions[ self::key( (string) $line['kind'], AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ) ] = (string) $line['hash'];
+					$ref = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
+					$versions[ self::key( (string) $line['kind'], $ref ) ] = (string) $line['hash'];
+					if ( 'widget_area' === $line['kind'] && is_array( $line['instances'] ?? null ) ) {
+						$widgets[ $ref ] = array_map( 'strval', array_values( $line['instances'] ) );
+					}
 				}
 			}
 			// One report at a time: the context of an older one goes.
 			self::$context = array(
 				$id => array(
 					'versions' => $versions,
+					'widgets'  => $widgets,
 					'env'      => false,
 					'takes'    => null,
 					'found'    => $found,
@@ -2309,6 +2316,7 @@ final class AB_MCP_Put_Live {
 		}
 		return array(
 			'versions' => self::$context[ $id ]['versions'],
+			'widgets'  => self::$context[ $id ]['widgets'],
 			'env'      => false === self::$context[ $id ]['env'] ? null : self::$context[ $id ]['env'],
 		);
 	}
@@ -2354,7 +2362,8 @@ final class AB_MCP_Put_Live {
 	 * plugin the copy runs) and of this site (ref, its name, and live; '' and
 	 * none where it is not here), '' for a part that does not read. Of a menu
 	 * also places, the menu each position it takes has on this site (0 for
-	 * none), since it takes them from that one. Null where the report does
+	 * none), since it takes them from that one; of a widget area also
+	 * widgets, the ids of its widgets on the copy. Null where the report does
 	 * not read. Reads only.
 	 *
 	 * @param string     $key    The key of the list.
@@ -2414,6 +2423,9 @@ final class AB_MCP_Put_Live {
 			),
 			$source
 		);
+		if ( 'widget_area' === $kind ) {
+			return $bound + array( 'widgets' => $context['widgets'][ $ref ] ?? array() );
+		}
 		// A menu takes its positions from whatever menu has them here.
 		return 'menu' === $kind ? $bound + array( 'places' => AB_MCP_Put_Live_Theme::held( self::takes( $in, $ref ) ) ) : $bound;
 	}
