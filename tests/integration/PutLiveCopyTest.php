@@ -601,6 +601,48 @@ final class PutLiveCopyTest extends TestCase {
 		self::assert_the_question_names_it( $page );
 	}
 
+	/**
+	 * Prüft, the first additional CSS of a site, written on its copy: with
+	 * something here that takes CSS over, «Make a staging copy» makes the
+	 * empty entry WordPress keeps it in before it notes the state, once, so
+	 * the CSS of the copy is a change of an entry both sites have. A page
+	 * shows nothing of it. Without such a writer nothing is made.
+	 * Sonst: a run changes CSS and never makes it, so the first CSS stays on
+	 * the copy.
+	 */
+	public function testTheFirstAdditionalCssHasItsEntryBeforeTheCopyIsMade(): void {
+		$entries = static function (): array {
+			wp_cache_flush();
+			return get_posts( array( 'post_type' => 'custom_css', 'post_status' => 'any', 'numberposts' => -1 ) );
+		};
+		$writers = new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' );
+		$kept    = $writers->getValue();
+		remove_theme_mod( 'custom_css_post_id' );
+		try {
+			self::button();
+			self::assertSame( array(), $entries(), 'Nothing here writes CSS.' );
+
+			self::assertTrue( \AB_MCP_Sync_Writers::register( 'custom_css', \AB_MCP_Sync_Writers::WHOLE, PutLiveTestAreaWriter::class ) );
+			self::button();
+			self::a_copy();
+			self::assertCount( 1, $entries(), 'Once, however often the button is clicked.' );
+			$css = $entries()[0];
+			self::assertSame( array( '', get_stylesheet(), $css->ID ), array( $css->post_content, $css->post_name, get_theme_mod( 'custom_css_post_id' ) ) );
+			ob_start();
+			wp_custom_css_cb();
+			self::assertSame( '', ob_get_clean() );
+
+			self::edited( array( $css->ID => 'body { color: #123456; }' ) );
+			self::fetched();
+			$found = array_values( array_filter( self::of( SyncPickupPairsTest::class, 'entries' ), static fn( array $one ): bool => 'custom_css' === $one['kind'] ) );
+			self::assertSame( array( 'changed_on_staging' ), array_column( $found, 'result' ) );
+			self::assertNotNull( self::pair_of( 'custom_css', get_stylesheet() ), 'The state holds it.' );
+		} finally {
+			$writers->setValue( null, $kept );
+			remove_theme_mod( 'custom_css_post_id' );
+		}
+	}
+
 	/* ---------------------------------------------- the pairs of the state */
 
 	/**

@@ -135,7 +135,8 @@ final class AB_MCP_Sync_Copy {
 
 	/**
 	 * Prepare a staging copy (the handler of the page only): note the state of
-	 * this site first (AB_MCP_Sync_Start, up to its seconds a call), then
+	 * this site first (AB_MCP_Sync_Start, up to its seconds a call), with the
+	 * entry of its additional CSS (css_entry()), then
 	 * confirm this site as the production site where its role is open, then
 	 * the mark and the secret for TTL, each read back; a receipt of an
 	 * earlier copy goes first. So a copy that reports with the secret was
@@ -176,6 +177,7 @@ final class AB_MCP_Sync_Copy {
 			if ( is_wp_error( $begun ) ) {
 				return $begun;
 			}
+			self::css_entry();
 		}
 		$start = AB_MCP_Sync_Start::take( $user_id, $own, (bool) $anew );
 		if ( is_wp_error( $start ) && ! AB_MCP_Sync_Start::without( $start ) ) {
@@ -195,6 +197,23 @@ final class AB_MCP_Sync_Copy {
 			AB_MCP_Sync_Start::clean();
 		}
 		return $done;
+	}
+
+	/**
+	 * The entry WordPress keeps the additional CSS of the theme that runs in,
+	 * made empty, as WordPress makes it, where this site never had one and
+	 * something here takes CSS over (AlphaBridge Pro). A takeover changes CSS
+	 * and never makes it, so the first CSS a person writes on the copy would
+	 * stay there; with the entry on both sites it is a change, and «Undo»
+	 * empties it again. Made before the state is noted, so the state and the
+	 * copy have it. WordPress shows nothing of an empty one. Where it is not
+	 * made, the copy is prepared without it.
+	 */
+	private static function css_entry() {
+		require_once __DIR__ . '/class-sync-engine.php';
+		if ( null !== AB_MCP_Sync_Engine::writer( 'custom_css', '' ) && null === wp_get_custom_css_post() ) {
+			wp_update_custom_css_post( '' );
+		}
 	}
 
 	/**
