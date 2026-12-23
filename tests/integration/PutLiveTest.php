@@ -1997,6 +1997,33 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, with three new pages: the front page is asked once for the runs
+	 * of one round, each keeps what a visitor got, and the next click asks anew.
+	 * Sonst: up to five seconds more for each page, or a maintenance mode of
+	 * the click before excuses a damage of this one.
+	 */
+	public function testWhatAVisitorGetsIsAskedOnceForTheRunsOfAClick(): void {
+		self::new_pages( 3 );
+		$status = 503;
+		$asked  = 0;
+		$kept   = static fn(): array => array_map( static fn( int $run ) => array_column( AB_MCP_Sync_Run::steps( $run ), 'result', 'op' )['check']['visitor_status'], self::click_runs( (string) self::click_now()['id'] ) );
+		self::answering(
+			static function ( string $url ) use ( &$asked, &$status ) {
+				$asked += home_url( '/' ) === $url ? 1 : 0;
+				return home_url( '/' ) === $url ? self::answered( $status ) : null;
+			},
+			static function () use ( &$asked, &$status, $kept ): void {
+				self::put_live( (string) self::asked()['print'] );
+				self::assertSame( array( 1, array( 503, 503, 503 ) ), array( $asked, $kept() ) );
+				$status = 200;
+				self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu4', 'Neu 4.' ), 'as' => 'neu4' ) ) );
+				self::put_live( (string) self::asked()['print'] );
+				self::assertSame( array( 2, array( 200 ) ), array( $asked, $kept() ) );
+			}
+		);
+	}
+
+	/**
 	 * Prüft, with two new pages, the first changed on the live site while it
 	 * is written, or between that and the check: the click stops, also where
 	 * the site cannot call itself, so that the rest of the check says nothing.

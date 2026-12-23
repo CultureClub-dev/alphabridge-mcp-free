@@ -1265,7 +1265,8 @@ Ablehnung entsteht, nennt sie den Weg.
   veröffentlichten Seite und ein neuer Fatal Error im Fehlerlog. Ein 503 der
   Startseite, der veröffentlichten Seite und der REST-Adresse ist nur
   `wrong`, wenn die Startseite einem Besucher vor dem ersten Schreiben nicht
-  schon 503 gab (`visitor_status` im Prüfschritt, höchstens 5 s); von
+  schon 503 gab (`visitor_status` im Prüfschritt, höchstens 5 s, für die Läufe
+  einer Kette der Seite einmal gefragt: `AB_MCP_Transfer_All::visitor()`); von
   `admin-post.php` und vom Dashboard ist er immer `wrong`. Der
   Lauf schliesst in beiden Fällen `closed_findings`; ob ihn der Klick «Diesen
   Stand live stellen» und die Zeile unter «Übernahme» als erledigt zählen,

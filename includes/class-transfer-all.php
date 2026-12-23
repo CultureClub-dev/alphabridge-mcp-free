@@ -581,6 +581,28 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
+	 * What a visitor got before the first write of the chain of a run, as the
+	 * check of an earlier run of it kept it (AB_MCP_Sync_Engine::run_check()):
+	 * visitor_status, null for no answer; empty where none kept it. Never of
+	 * another chain, so of no other click. Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return array{visitor_status?:int|null}
+	 */
+	public static function visitor( $run_id ) {
+		foreach ( self::chains() as $one ) {
+			$runs = array_filter( array_map( 'intval', array_column( $one['goes'], 'run' ) ) );
+			foreach ( in_array( (int) $run_id, $runs, true ) ? $runs : array() as $id ) {
+				$check = (array) ( array_column( (array) AB_MCP_Sync_Run::steps( $id ), 'result', 'op' )['check'] ?? array() );
+				if ( array_key_exists( 'visitor_status', $check ) ) {
+					return array( 'visitor_status' => $check['visitor_status'] );
+				}
+			}
+		}
+		return array();
+	}
+
+	/**
 	 * Where a chain of a click of «Put this state live» stands: status()
 	 * without what Take all back takes, with its runs (ran()), those of a
 	 * piece that waits aside (wrote), and those of them it took back whole

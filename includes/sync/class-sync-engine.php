@@ -997,7 +997,9 @@ final class AB_MCP_Sync_Engine {
 		unset( $result['cursor'] );
 		// What a visitor gets before the first write: a 503 the site answered
 		// already (a maintenance mode) is not of this run (answer_class()).
-		$result['visitor_status'] = self::probe( home_url( '/' ), 5 )['status'];
+		// Asked once for the runs of a chain of the page.
+		$known  = class_exists( 'AB_MCP_Transfer_All' ) ? AB_MCP_Transfer_All::visitor( (int) $run['run_id'] ) : array();
+		$result = array_merge( $result, array() !== $known ? $known : array( 'visitor_status' => self::probe( home_url( '/' ), 5 )['status'] ) );
 		/* translators: %d: number of objects checked. */
 		$result['message'] = sprintf( _n( 'Checked %d object: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', 'Checked %d objects: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', $count, 'alphabridge-mcp' ), $count );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
