@@ -538,6 +538,45 @@ final class RestorePointsCardTest extends TestCase {
 		}
 	}
 
+	/** B 4 on the card: more points than hold without Pro. The card says how many stand and down to how many to remove; so does the refused click. */
+	public function testWithMorePointsThanHoldWithoutProTheCardSaysDownToHowManyToRemove(): void {
+		$say = 'Without Pro there is room for 3 restore points. To save a new one, remove restore points with ✕ until only 2 are left.';
+		$all = 'All 3 restore points are used. Remove one with ✕ to save a new one.';
+		$this->with_pro_points( 5 );
+		$this->pro( false );
+		$html = $this->card();
+		$text = self::text( $html );
+		self::assertStringContainsString( '5 restore points. Go back to a restore point to undo changes made on this copy since then.', $text );
+		self::assertStringNotContainsString( 'of 3 used', $text );
+		self::assertStringContainsString( $say, $text );
+		self::assertStringNotContainsString( $all, $text );
+		self::assertStringContainsString( ' disabled>Save this state', $html );
+		self::assertSame( 'rp_full', $this->save(), 'No new one.' );
+		self::assertSame( $say, self::notice_of( 'rp_full' ), 'The refused click says the same.' );
+
+		$going = array(
+			'run'   => 'r1',
+			'until' => time() + 120,
+			'point' => 1,
+			'time'  => $this->points()[1]['time'],
+		);
+		$this->store( array( 'going' => $going ) );
+		self::assertStringNotContainsString( 'Without Pro', self::text( $this->card() ), 'Not while the copy goes back: ✕ is closed.' );
+		$this->store( array( 'going' => null ) );
+
+		self::assertSame( 'rp_removed', $this->remove( 1, true ) );
+		self::assertStringContainsString( $say, self::text( $this->card() ), 'Four stand.' );
+		self::assertSame( 'rp_removed', $this->remove( 2, true ) );
+		$text = self::text( $this->card() );
+		self::assertStringContainsString( '3 of 3 used.', $text );
+		self::assertStringContainsString( $all, $text );
+		self::assertSame( 'rp_full', $this->save(), 'Three are still too many.' );
+		self::assertSame( $all, self::notice_of( 'rp_full' ) );
+		self::assertSame( 'rp_removed', $this->remove( 3, true ) );
+		self::assertSame( 'rp_saved', $this->save(), 'With two left a new one goes.' );
+		self::assertSame( array( 4, 5, 6 ), array_keys( $this->points() ) );
+	}
+
 	/** B 5: while the copy goes back, no end changes and no point falls; after it both happen. */
 	public function testWhileGoingBackNoEndChangesAndNoPointFalls(): void {
 		$this->with_pro_points( 2 );

@@ -5402,7 +5402,10 @@ class AB_MCP_Admin {
 	 * incomplete one says sentence 46), «Save this state» (closed when all
 	 * are used, sentence 15, and while the copy goes back), the notes of
 	 * points that expired (16) or ended (47), and sentence 17 with «Get
-	 * Pro» only where pro_offered().
+	 * Pro» only where pro_offered(). Where more points stand than hold
+	 * here, because Pro ended, the head says how many stand (SP1) and the
+	 * line under «Save this state» down to how many to remove (SP2), not
+	 * while the copy goes back, when ✕ is closed.
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -5433,13 +5436,13 @@ class AB_MCP_Admin {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which point the question is about; nothing is changed.
 		$back  = isset( $_GET['ab_rp_back'] ) ? absint( wp_unslash( $_GET['ab_rp_back'] ) ) : 0;
 		$going = AB_MCP_Restore_Points::going( $state );
+		$over  = count( $points ) > $max;
 		$html .= '<p class="ab-rp__lead">' . esc_html(
-			sprintf(
+			$over
+				/* translators: %d: restore points that stand; always more than one. */
+				? sprintf( __( '%d restore points.', 'alphabridge-mcp' ), count( $points ) )
 				/* translators: 1: restore points that stand, 2: how many there may be. */
-				__( '%1$d of %2$d used.', 'alphabridge-mcp' ),
-				count( $points ),
-				$max
-			)
+				: sprintf( __( '%1$d of %2$d used.', 'alphabridge-mcp' ), count( $points ), $max )
 		) . ' ' . esc_html__( 'Go back to a restore point to undo changes made on this copy since then.', 'alphabridge-mcp' ) . '</p>';
 		$html .= self::restore_points_outcome( $state, $going );
 		if ( is_string( $first ) && 'full' !== $first ) {
@@ -5473,9 +5476,8 @@ class AB_MCP_Admin {
 		}
 		$full  = count( $points ) >= $max;
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-rp__save">' . wp_nonce_field( 'ab_mcp_restore_point_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_restore_point_save"><button type="submit" class="ab-btn"' . ( $full || null !== $going ? ' disabled' : '' ) . '>' . esc_html__( 'Save this state', 'alphabridge-mcp' ) . '</button></form>';
-		if ( $full ) {
-			/* translators: %d: how many restore points there may be. */
-			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), $max ) ) . '</p>';
+		if ( $full && ! ( $over && null !== $going ) ) {
+			$html .= '<p class="ab-rp__note">' . esc_html( self::restore_points_no_room( count( $points ) ) ) . '</p>';
 		}
 		if ( null !== $state['expired'] ) {
 			$count = $state['expired']['count'];
@@ -5491,6 +5493,25 @@ class AB_MCP_Admin {
 			$html .= '<p class="ab-rp__pro">' . esc_html__( 'Free keeps 3 restore points for 7 days each. Pro keeps 10, until you remove them.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 		}
 		return $html . '</section>';
+	}
+
+	/**
+	 * Why «Save this state» saves no new point, for the card and for the
+	 * note of a refused click: all are used (sentence 15); or, where more
+	 * stand than hold here, because Pro ended, how many there is room for
+	 * and down to how many to remove (SP2).
+	 *
+	 * @param int $count Restore points that stand.
+	 * @return string Unescaped text.
+	 */
+	private static function restore_points_no_room( $count ) {
+		$max = AB_MCP_Restore_Points::max_points();
+		if ( $count > $max ) {
+			/* translators: 1: how many restore points there is room for without Pro, 2: how many may be left so that a new one can be saved (one less). */
+			return sprintf( __( 'Without Pro there is room for %1$d restore points. To save a new one, remove restore points with ✕ until only %2$d are left.', 'alphabridge-mcp' ), $max, $max - 1 );
+		}
+		/* translators: %d: how many restore points there may be. */
+		return sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), $max );
 	}
 
 	/**
@@ -5891,8 +5912,6 @@ class AB_MCP_Admin {
 			'rp_saved'       => array( 'success', __( 'Restore point saved.', 'alphabridge-mcp' ) ),
 			'rp_removed'     => array( 'success', __( 'Restore point removed.', 'alphabridge-mcp' ) ),
 			'rp_busy'        => array( 'error', __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' ) ),
-			/* translators: %d: how many restore points there may be. */
-			'rp_full'        => array( 'error', sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), AB_MCP_Restore_Points::max_points() ) ),
 			'rp_stale'       => array( 'error', __( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ) ),
 			'rp_not_staging' => array( 'error', __( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) ),
 			'rp_unread'      => array( 'error', __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) ),
@@ -5906,6 +5925,10 @@ class AB_MCP_Admin {
 		$map += self::trust_notices();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
 		$key = sanitize_key( wp_unslash( $_GET['ab_notice'] ) );
+		if ( 'rp_full' === $key ) {
+			// The sentence of the card, by how many points stand now.
+			$map[ $key ] = array( 'error', self::restore_points_no_room( count( AB_MCP_Restore_Points::live_points() ) ) );
+		}
 		if ( 'rp_said' === $key ) {
 			// What «Back to» refused, kept for this person, said once (S1-2).
 			$said = get_transient( self::RP_SAID . get_current_user_id() );

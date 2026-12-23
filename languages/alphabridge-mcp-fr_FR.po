@@ -12818,6 +12818,10 @@ msgstr "Points de restauration"
 msgid "%1$d of %2$d used."
 msgstr "%1$d sur %2$d utilisés."
 
+#, php-format
+msgid "%d restore points."
+msgstr "%d points de restauration."
+
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Revenez à un point de restauration pour annuler ce qui a été modifié sur cette copie depuis."
 
@@ -12860,6 +12864,10 @@ msgstr "Enregistrer cet état"
 #, php-format
 msgid "All %d restore points are used. Remove one with ✕ to save a new one."
 msgstr "Les %d points de restauration sont utilisés. Supprimez-en un avec ✕ pour en enregistrer un nouveau."
+
+#, php-format
+msgid "Without Pro there is room for %1$d restore points. To save a new one, remove restore points with ✕ until only %2$d are left."
+msgstr "Sans Pro, il y a de la place pour %1$d points de restauration. Pour en enregistrer un nouveau, supprimez des points de restauration avec ✕ jusqu’à ce qu’il n’en reste que %2$d."
 
 #, php-format
 msgid "%1$d restore point expired after %2$d days."
