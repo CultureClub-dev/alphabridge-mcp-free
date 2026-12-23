@@ -568,7 +568,8 @@ nicht geht oder anders ist, als man erwartet:
 - Wechselt eine Seite auf Live nach dem Kopieren ihre Sprache oder ihre Art,
   passt der Abdruck nicht mehr zu ihr, und die Fassung der Kopie gilt als neu.
 - Auf der Kopie gelöscht heisst nicht auf Live gelöscht: Die Seite bleibt
-  live, und die Karte nennt sie nicht (der nächste Schritt sagt es).
+  live, die Karte zählt sie, und die Liste unter «Übernahme» sagt es (unten,
+  «Was auf der Kopie blieb»).
 - Vergleich mit der Adresse der Kopie: Stand die Adresse der Kopie schon vor
   dem Kopieren in einem Inhalt von Live, gilt dieses Stück als auf der Kopie
   geändert.
@@ -632,6 +633,39 @@ gültigen Ausweis antwortet jede mit ihrer Absage und ohne Inhalt.
   nicht, nur die Verbindung mit einem Schlüssel.
 - Geprüft mit einer nachgebauten Sperre nach dem Code von WP Staging 4.25.0,
   nicht mit dem Plugin selbst.
+
+## Was auf der Kopie blieb (Zweig «klick-liegengeblieben»)
+
+Eine Auswahl, drei Leser: `AB_MCP_Transfer::unpaired()` gibt jedem Stück seinen Grund (`why_stays()`), und
+`AB_MCP_Put_Live::remains()` gibt daraus die Stücke, die ein Klick auf der Kopie lässt, an die Karte, die Rückfrage und
+die Liste «Stayed on the copy». Die Rückfrage nennt mit Namen, was auf Live neu entsteht und was dort ersetzt wird;
+ihr Ja gilt für genau diese Stücke.
+
+Was auf der Kopie vor dem ersten Holen entfernt wurde, hat kein Paar. `AB_MCP_Sync_Start::removed()` hält es aus dem
+Abdruck fest, bevor er verbraucht ist: nur Seite, Beitrag, Bild, Menü und Menüeintrag, nur Art, Nummer und die Prüfsumme
+der Identität. Als entfernt gilt nur, was nachweislich fehlt oder auf der Kopie im Papierkorb liegt. Eine nicht ganz
+gelesene Art, eine zurückgehaltene, gesperrte oder unlesbare Zeile und etwas anderes unter derselben Nummer gelten als
+vorhanden. Genannt wird es, solange der neueste Bericht dasselbe Stück nur auf Live zeigt.
+
+Grenzen:
+
+- Ohne Abdruck (Verbindung mit dem Code, Live ohne geschützte Ablage) sagt niemand, was vor dem ersten Holen entfernt
+  wurde; es zählt als nur auf Live geändert.
+- Wer eine Seite, die auf der Kopie vor dem ersten Holen entfernt wurde, auf Live umbenennt, liest nichts mehr davon:
+  Mit der neuen Adresse ist ihre Identität eine andere. Dasselbe gilt für einen Menüeintrag, der auf Live den Platz
+  oder das Ziel wechselt.
+- Ein Bild im Papierkorb der Kopie (nur mit `MEDIA_TRASH`) gilt als vorhanden.
+- Wer auf der Kopie das letzte Bild oder das letzte Menü entfernt, liest nichts davon: Ohne ein Stück dieser Art sagt
+  das Paket nicht, dass sie ganz gelesen wurde. Dasselbe gilt für eine Art, die sich auf einer sehr grossen Website über
+  mehr als ein Paket verteilt (je 4000 Stücke). Beides gilt auch für Stücke mit Paar.
+- Ein vor dem ersten Holen entferntes Widget nennt niemand. Danach nennt die Liste den Bereich, nicht das Widget.
+- Ein vor dem ersten Holen entfernter Menüeintrag steht allein in der Liste, sein Menü nicht: Es ist nicht gesperrt.
+- Eine Seite, auf beiden Sites neu und verschieden, hat keinen Knopf; die Liste sagt dort, dass man sie auf Live selbst
+  ändert.
+- Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
+- «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet.
+- Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, und nur, solange er
+  auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
 
 ## Mailadressen mit der Domain der Kopie (Zweig «klick-mailadressen»)
 
