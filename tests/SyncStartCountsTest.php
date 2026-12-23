@@ -202,6 +202,26 @@ final class SyncStartCountsTest extends TestCase {
 	}
 
 	/**
+	 * After the reading of the ways it fails on #227. Prüft: of an image
+	 * whose file the copying tool left out this site reads nothing a second
+	 * time, as the copy sends it: the list of its files is part of its form,
+	 * so it could never be the same.
+	 * Sonst: red at 988a5326, on a copy without the files of its uploads the
+	 * first fetching reads every image of the live site twice.
+	 */
+	public function testAnImageWithoutItsFileOnTheCopyIsNotReadAsSent(): void {
+		$image = self::whole( 'attachment', array( 'post_type' => 'attachment', 'file' => 'haus.jpg' ) );
+		$copy  = array( 'hash' => 'y', 'locks' => array( array( 'key' => 'attachment:missing_file' ) ) ) + $image;
+		$asks  = static fn( array $copy ): array => ( new \ReflectionMethod( AB_MCP_Sync_Pickup::class, 'to_ask' ) )->invoke(
+			null,
+			array( array( 'kind' => 'attachment', 'live' => array( 'ref' => '7' ), 'was' => self::was( $image ) ) ),
+			array( 's' => array( "attachment\0" . '7' => $copy ), 'l' => array( "attachment\0" . '7' => $image ) )
+		);
+		self::assertSame( array(), $asks( $copy ) );
+		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => '7' ) ), $asks( array( 'locks' => array() ) + $copy ), 'One with its file is read.' );
+	}
+
+	/**
 	 * Prüft: a setting a person sets in everyday work gets a pair; the form
 	 * of the addresses, a setting of a plugin and a theme mod never; every
 	 * name of the list is a setting the takeover knows.

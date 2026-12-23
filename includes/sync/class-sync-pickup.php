@@ -1334,30 +1334,44 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Of the lines of the state that are another on the copy now, and on this
-	 * site still those of the state, the objects of this site read as the
-	 * copy sends what it has of them unchanged: the same hash as there says
-	 * that nobody changed anything (pairs_made()).
+	 * The objects to_ask() names, read on this site as the copy sends what it
+	 * has of them unchanged: the same hash as there says that nobody changed
+	 * anything (pairs_made()).
 	 *
 	 * @param array[] $entries The entries of the part.
 	 * @param array   $lines   pairs_lines().
 	 * @return array|WP_Error AB_MCP_Sync_Proposal::live_lines_now().
 	 */
 	private static function as_sent( array $entries, array $lines ) {
+		$objects = self::to_ask( $entries, $lines );
+		return array() === $objects ? array() : AB_MCP_Sync_Proposal::live_lines_now( $objects, true );
+	}
+
+	/**
+	 * Of the lines of the state those that are another on the copy now, and
+	 * on this site still those of the state. Not an image whose file the
+	 * copy lacks (left_out()): the list of its files is part of its form, so
+	 * it is never the same there.
+	 *
+	 * @param array[] $entries The entries of the part.
+	 * @param array   $lines   pairs_lines().
+	 * @return array[] Each: kind and ref.
+	 */
+	private static function to_ask( array $entries, array $lines ) {
 		$objects = array();
 		foreach ( $entries as $entry ) {
 			$ref = (string) $entry['live']['ref'];
 			$s   = $lines['s'][ $entry['kind'] . "\0" . $ref ] ?? null;
 			$l   = $lines['l'][ $entry['kind'] . "\0" . $ref ] ?? null;
 			if ( isset( $entry['was'] ) && ! empty( $s['complete'] ) && ! empty( $l['complete'] )
-				&& $entry['was']['hash'] === ( $l['hash'] ?? null ) && $l['hash'] !== ( $s['hash'] ?? null ) ) {
+				&& $entry['was']['hash'] === ( $l['hash'] ?? null ) && $l['hash'] !== ( $s['hash'] ?? null ) && ! self::left_out( $s ) ) {
 				$objects[] = array(
 					'kind' => (string) $entry['kind'],
 					'ref'  => $ref,
 				);
 			}
 		}
-		return array() === $objects ? array() : AB_MCP_Sync_Proposal::live_lines_now( $objects, true );
+		return $objects;
 	}
 
 	/**

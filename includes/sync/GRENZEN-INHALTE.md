@@ -560,10 +560,6 @@ nicht geht oder anders ist, als man erwartet:
   der Aufrufe, machen einen auf der Kopie geänderten Beitrag zu «auf beiden
   geändert»; nach «Yes» gilt der Zählerstand der Kopie, «Undo» bringt den von
   Live zurück.
-- Mailadressen: All-in-One WP Migration schreibt Adressen mit der Domain der
-  Website in den Inhalten um. Die Seite gilt damit als auf der Kopie
-  geändert, und der Klick brächte die umgeschriebene Adresse auf Live
-  (eigener Zweig; vorher kein Release).
 - Nach dem ersten Holen gilt wieder die Zuordnung nach dem Namen: Wer auf der
   Kopie eine Seite durch eine neue mit derselben Adresse ersetzt, entscheidet
   beim nächsten Holen selbst. Eine Seite, die beim ersten Holen auf der Kopie
@@ -645,10 +641,15 @@ Schreiben auf Live als «@» mit der Domain von Live, beide ohne «www.», Port 
 Eine Regel für beide Orte: `AB_MCP_Sync_Canon::mail_rule()` und `mail_cuts()`, gefragt in `text()` (nur beim Export der
 Kopie) und in `AB_MCP_Sync_Refs::rewrite_text()`. Live liest sich selbst nicht so. Die einzige Ausnahme ist das erste
 Holen (`AB_MCP_Sync_Pickup::pairs_made()`): Nennt Live selbst eine Adresse mit der Domain der Kopie, etwa die der
-Agentur, auf deren Website die Kopie liegt, erkennt es damit, dass auf der Kopie niemand etwas geändert hat.
+Agentur, auf deren Website die Kopie liegt, erkennt es damit, dass auf der Kopie niemand etwas geändert hat. Ein Bild,
+dessen Datei der Kopie fehlt, liest es dafür nicht noch einmal; es könnte nie gleich sein.
 
 Grenzen:
 
+- Das erste Holen erkennt den Fall der Agentur nur mit Abdruck («Der Stand vor der Kopie»). Ohne ihn, also nach einer
+  Verbindung mit dem Code, wartet eine solche Seite auf einen Entscheid, obwohl sie niemand geändert hat.
+- Derselbe Fall trifft auch eine Kopie in einem Ordner der Hauptdomain (`https://example.com/test`), wenn Live auf
+  einer Subdomain liegt (`https://shop.example.com`): Die gewöhnliche Kontaktadresse hat dann die Domain der Kopie.
 - Wird genau dieser Beitrag auf der Kopie geändert, wird die Adresse mit ersetzt; «Undo» bringt sie zurück. Hat Live
   ihn seit dem Kopieren geändert, nennt ihn die Frage als auf beiden Seiten geändert.
 - Steht auf Live eine Adresse mit der Domain der Kopie und ersetzt jemand auf der Kopie vor dem ersten Holen genau nur
