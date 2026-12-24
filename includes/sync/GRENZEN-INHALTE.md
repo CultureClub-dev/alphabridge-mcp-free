@@ -937,6 +937,37 @@ Grenzen:
   speichert ein Plugin in der Anfrage eines angemeldeten Menschen selbst Widgets, gilt das als Arbeit dieses Menschen.
 - Ein Widget-Bereich, den das Theme auf Live nicht kennt, steht mit seinem Kürzel da statt mit seinem Namen.
 
+## Was der Klick zu Speicher und Lizenz sagt (Zweig «klick-saetze»)
+
+- **Die Kopie kann ihren Stand nicht ablegen.** Sie nennt zwei Gründe
+  (`AB_MCP_Sync_Order::refusal()`): `store_none`, kein Ordner, den Besucher
+  nicht lesen können, und `store_full`, das Schreiben scheiterte. Alles
+  andere aus der Ablage (Sperre gerade besetzt, Ort eben gewechselt, Prüfung
+  älter als ein Tag, keine Uhr) ist keiner der zwei und kommt als `failed`.
+  - «Voll» und «nicht beschreibbar» sind ein Grund: `write_file()` gibt für
+    beides `ab_mcp_store_write`, und ein Kontingent des Hostings sieht PHP
+    nicht.
+  - Ist die Platte schon voll, bevor die Kopie ihren Ordner anlegen konnte,
+    meldet der Befund `not_writable`, und die Person liest, dass der Ordner
+    fehlt.
+  - Neben WordPress heisst der Ordner `ab-mcp-store`, in den Uploads
+    `ab-mcp-store-` mit 32 Zeichen dahinter; der Satz nennt den Anfang.
+  - Für jeden anderen Grund ohne Ablage (keine Kennung in der Datenbank,
+    kein Document Root) behält die Seite der Kopie ihren eigenen Text.
+- **Die Lizenz von Pro endet im Klick.** Ob sie endete, weiss nur Pro
+  (`ab_mcp_pro_licence_ended`), und erst nach seinem nächsten Abgleich. Bis
+  dahin, und wo Pro abgeschaltet oder gelöscht ist, sagt der Klick, was er
+  vorher sagte. Seiten, Beiträge und Medien gehen in jedem Fall live. Nur
+  ein offener Lauf von Pro, der schon zu schreiben begann, hält jeden
+  weiteren Klick auf, bis Pro ihn beendet oder die Person ihn unter
+  «Takeover» abbricht; das war schon vorher so.
+- **Gründe der Sperren.** Zwei Websites vergleichen die Gründe einer Zeile
+  wörtlich (`AB_MCP_Sync_Import::lock_known()`), und nichts weist
+  verschiedene Fassungen von AlphaBridge vorher ab: Verglichen werden nur
+  das Format des Pakets und `canon/1`. Ab dem ersten Release mit dem
+  Abgleich lehnt darum jede Änderung an einem Satz der Tabellen `LOCKS` und
+  `OWNERSHIP` Pakete einer anderen Fassung ab, in denen er vorkommt.
+
 ## Nicht als Mutation geführt
 
 - Die Weiche in `AB_MCP_Sync_Kind_Term::export()`, die eine andere Art von
