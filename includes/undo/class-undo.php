@@ -1782,11 +1782,11 @@ class AB_MCP_Undo {
 	public static function dir() {
 		$up  = wp_upload_dir();
 		if ( ! empty( $up['error'] ) ) {
-			return new WP_Error( 'ab_mcp_undo_uploads', __( 'The uploads directory is not available. The uploads folder must exist and be writable; the host can check it.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_undo_uploads', __( 'The uploads directory is not available. The uploads folder must exist and be writable. What you can do: in the file manager of your hosting, create it where it is missing and give it write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		$dir = trailingslashit( $up['basedir'] ) . self::SUBDIR;
 		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
-			return new WP_Error( 'ab_mcp_undo_dir', __( 'Could not create the undo directory. The uploads folder must be writable; the host can check it.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_undo_dir', __( 'Could not create the undo directory. The uploads folder must exist and be writable. What you can do: in the file manager of your hosting, create it where it is missing and give it write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		if ( ! file_exists( $dir . '/index.php' ) ) {
 			file_put_contents( $dir . '/index.php', "<?php // Silence is golden.\n" ); // phpcs:ignore
@@ -1843,7 +1843,7 @@ class AB_MCP_Undo {
 		// write must never leave a half-written snapshot that later reads as a
 		// valid-looking file. rename() within one directory is atomic.
 		if ( ! AB_MCP_Payload_File::write( $path, $blob ) ) {
-			return new WP_Error( 'ab_mcp_undo_write', __( 'Could not store the undo snapshot. The uploads folder must be writable and have free space; the host can check it.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_undo_write', __( 'Could not store the undo snapshot. What you can do: free some space, for example by deleting files you no longer need, or give the uploads folder write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		// sha256 over the RAW (uncompressed) payload, so a corrupted or truncated
 		// file is caught on read regardless of compression.

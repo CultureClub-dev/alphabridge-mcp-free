@@ -192,7 +192,7 @@ final class StagingPageTest extends TestCase {
 			// The folder in the uploads is there and takes no file: no rule for the web helps.
 			$proof->setValue( null, array( 'available' => false, 'where' => null, 'checked' => 0, 'reason' => 'none', 'findings' => array( 'outside' => 'docroot', 'uploads' => 'not_writable' ), 'message' => 'Ask the host.' ) );
 			list( $n, , $text ) = $page();
-			self::assertSame( array( 2, 2 ), array( $n, substr_count( $text, 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.' ) ), $text );
+			self::assertSame( array( 2, 2 ), array( $n, substr_count( $text, 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.' ) ), $text );
 			self::assertStringNotContainsString( 'block web access', $text );
 			self::assertStringNotContainsString( $takes, $text );
 			$proof->setValue( null, array( 'available' => true, 'where' => 'outside', 'checked' => 0, 'reason' => null, 'findings' => array(), 'message' => null ) );
@@ -340,7 +340,7 @@ final class StagingPageTest extends TestCase {
 		[ , $said ] = self::click( $fields );
 		self::assertNothingPrepared( 'Saving failed' );
 		self::assertFalse( $said['ok'] );
-		self::assertSame( 'No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site.', $said['text'] );
+		self::assertSame( 'No staging copy was prepared: your agreement could not be saved, because the database of this site is not accepting changes at the moment. Try again later on the page AlphaBridge → Staging.', $said['text'] );
 		self::assertNull( AB_MCP_Site_Mode::copy_consent() );
 	}
 

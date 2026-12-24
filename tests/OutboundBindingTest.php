@@ -338,7 +338,7 @@ final class OutboundBindingTest extends TestCase {
 		$result = $this->fetch( $path, $url );
 		self::assertSame( 'ab_mcp_unbound', self::code( $result ) );
 		self::assertStringContainsString( 'without cURL', self::message( $result ) );
-		self::assertStringContainsString( '1. Ask the host to enable the curl extension of PHP. 2. Until then, ', self::message( $result ) );
+		self::assertStringContainsString( '1. The PHP extension curl is missing on this server; once it is there, try again. 2. Until then, ', self::message( $result ) );
 		self::assertStringContainsString( self::alternative( $path ), self::message( $result ) );
 		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Refused before the transport connects.' );
 		self::assertNothingStored();
@@ -1250,7 +1250,7 @@ final class OutboundBindingTest extends TestCase {
 		$this->serve( $url, 'secret', 'text/plain' );
 		$result = $this->bound( $url, array(), array( self::V4 ) );
 		self::assertSame( 'ab_mcp_outbound_unbound', self::code( $result ) );
-		self::assertSame( 'Not sent: without cURL the request cannot be tied to the checked addresses. Ask the host to enable the curl extension of PHP, then try again.', self::message( $result ) );
+		self::assertSame( 'Not sent: without cURL the request cannot be tied to the checked addresses. The PHP extension curl is missing on this server. Once it is there, try again.', self::message( $result ) );
 		self::assertSame( array( 'url' => $url ), $result->get_error_data() );
 		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Refused before the transport connects.' );
 		self::assertFalse( has_action( 'requests-fsockopen.before_request' ) );
@@ -1266,7 +1266,7 @@ final class OutboundBindingTest extends TestCase {
 		$result = $this->bound( $url, array(), array( self::V4 ) );
 		self::assertSame( 'ab_mcp_outbound_unbound', self::code( $result ) );
 		self::assertStringStartsWith( 'The answer was discarded: the request went out without cURL', self::message( $result ) );
-		self::assertStringEndsWith( '(the filter pre_http_request); then try again.', self::message( $result ) );
+		self::assertStringEndsWith( '(the filter pre_http_request). Once the extension is there or that plugin is off, try again.', self::message( $result ) );
 		self::assertSame( array( 'url' => $url ), $result->get_error_data() );
 	}
 

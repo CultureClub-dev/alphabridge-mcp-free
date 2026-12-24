@@ -622,7 +622,7 @@ class AB_MCP_Activation_Guard extends AB_MCP_Update_Guard {
 				'ab_mcp_activation_held',
 				sprintf(
 					/* translators: 1: the theme, 2: what the site ran, 3: what this call did about it */
-					__( 'Not active: WordPress stored %1$s as the active theme, but code that runs on every request keeps another one (a filter on stylesheet or template, in an mu-plugin or in the host\'s own code): the test requests after the switch ran %2$s. %3$s Find that filter in wp-content/mu-plugins, or ask the host why the theme is kept.', 'alphabridge-mcp' ),
+					__( 'Not active: WordPress stored %1$s as the active theme, but code that runs on every request keeps another one (a filter on stylesheet or template, in an mu-plugin or in the host\'s own code): the test requests after the switch ran %2$s. %3$s Check wp-content/mu-plugins for that filter. If it is not there, it lies in the host\'s own code, and the theme stays as it is.', 'alphabridge-mcp' ),
 					self::named( $job ),
 					$shown,
 					$then
@@ -643,7 +643,7 @@ class AB_MCP_Activation_Guard extends AB_MCP_Update_Guard {
 			'ab_mcp_activation_hidden',
 			sprintf(
 				/* translators: 1: the plugin, 2: what this call did about it */
-				__( 'Not active: WordPress lists %1$s as active, but code that runs on every request keeps it from loading (a filter on the list of active plugins, in an mu-plugin or in the host\'s own code): the test requests after the activation did not load it. %2$s Its activation routine ran in this call; what it wrote to the database stays. Find that filter in wp-content/mu-plugins, or ask the host why the plugin is kept off.', 'alphabridge-mcp' ),
+				__( 'Not active: WordPress lists %1$s as active, but code that runs on every request keeps it from loading (a filter on the list of active plugins, in an mu-plugin or in the host\'s own code): the test requests after the activation did not load it. %2$s Its activation routine ran in this call; what it wrote to the database stays. Check wp-content/mu-plugins for that filter. If it is not there, it lies in the host\'s own code, and the plugin stays off.', 'alphabridge-mcp' ),
 				self::named( $job ),
 				$then
 			),

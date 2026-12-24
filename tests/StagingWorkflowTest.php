@@ -25,9 +25,11 @@
  *   instructions go with every connection.
  * - A site of a pair is outside the gate (Z8, decision 35): instead of the
  *   question, the production site is told the way of the takeover (report,
- *   approval, takeover, check, way back), and that a person confirms the
- *   key of the staging site first while none is confirmed; the staging site
- *   that the production site takes its changes over. Only where the tool
+ *   approval, takeover, check, way back; in Free the click of the person,
+ *   «Put this state live»), and that a person confirms the key of the
+ *   staging site first while none is confirmed; the staging site that its
+ *   changes are put live on the production site, and what goes live from
+ *   there without AlphaBridge Pro. Only where the tool
  *   the sentence names first (wp_site_push, wp_site_export) is there for
  *   this connection, and never without a pair.
  * - The prompt staging_workflow comes under the same condition, once, with
@@ -36,16 +38,17 @@
  *   with, not with it switched off, not without a registry; other prompts
  *   stay as they are. Its steps keep drafts to posts and pages, have
  *   wp_staging_status check the setting up only, cover a protection that
- *   is on already, and say that carrying over needs a connection that can
- *   write on both sites. Step 7 (Z8, decision 35) is report, approval,
+ *   is on already, and say which connection carrying over needs: with Pro
+ *   one that can write on both sites, in Free none for the click of the
+ *   person. Step 7 (Z8, decision 35) is report, approval,
  *   takeover, check and way back, in that order, for a production site
  *   paired with its staging site and its key confirmed, and the usual tools
  *   one object at a time without such a pair.
  * - The sentence, the prompt and the checklist of wp_staging_status keep
  *   drafts to the same content, posts and pages; the prompt and the
  *   checklist say that media, menus and settings take effect at once.
- * - Neither advertises anything: no Pro, Agency, upgrade, licence, price or
- *   checkout, and no link.
+ * - Neither advertises anything: AlphaBridge Pro is named only for what goes
+ *   live with it, never with a price, a link or a request to buy it.
  *
  * The tests check text and condition, not what an assistant does with it.
  *
@@ -91,14 +94,17 @@ final class StagingWorkflowTest extends TestCase {
 	/** The way of a paired production site (Z8, decision 35; AB_MCP_Staging::paired_way()). */
 	const PAIRED_LIVE = ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, step by step), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.';
 
+	/** The same in Free: the click of the person («KI nur mit Pro», N6). */
+	const PAIRED_FREE = ' This site is the production site of a pair: changes are made on its staging site. Once the person has approved them, the person puts them live on the page AlphaBridge → Staging of this site: «Put this state live» shows what will go live, «Yes, put live» begins, and «Undo» there takes the last click back. You cannot do this step for them, and you need no access to this site for it. wp_staging_status reports the pair and where the takeover stands, and the prompt staging_workflow has the steps.';
+
 	/** What comes first while no person confirmed the key of the staging site. */
 	const PAIRED_FIRST = ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.';
 
 	/** The way of a paired staging site. */
-	const PAIRED_STAGING = ' This site is the staging site of a pair: make the changes here; the production site takes them over (wp_site_export here gives it the packages, and there come the report, the approval of the person, the takeover, its check and the way back). The prompt staging_workflow has the steps.';
+	const PAIRED_STAGING = ' This site is the staging site of a pair: make the changes here, then they are put live on the production site (there, on the page AlphaBridge → Staging, the person clicks «Put this state live»; with AlphaBridge Pro active there you can carry it over yourself: wp_site_export here gives the packages, and the report, the approval of the person, the takeover, its check and the way back come there). Unless AlphaBridge Pro is active on the production site, only new and changed pages, posts and media go live from here; what you delete here stays there. So before you begin, tell the person which part of the change is something else, such as menus, design, plugins or settings: try it here, and once they approve, make it again on the production site if you are connected to it with write access, or tell them how to do it in wp-admin. The prompt staging_workflow has the steps.';
 
-	/** What would advertise an edition, as the staging tool's own test reads it, and what would link anything. */
-	const ADVERTISING = '/\bPro\b|Agency|upgrade|licen[cs]e|price|pricing|checkout|freemius|https?:\/\/|alphabridge-mcp\.com/i';
+	/** What would advertise an edition: a price, a link, a request to buy, or Pro other than by its plain name «AlphaBridge Pro». */
+	const ADVERTISING = '/(?<!AlphaBridge )\bPro\b|Agency|upgrade|licen[cs]e|price|pricing|checkout|freemius|\bbuy\b|purchase|\btrial\b|https?:\/\/|alphabridge-mcp\.com/i';
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -334,6 +340,70 @@ final class StagingWorkflowTest extends TestCase {
 		self::assertStringContainsString( self::SENTENCE, self::instructions( self::staging_registry() ) );
 	}
 
+	/**
+	 * Prüft: in Free every connection of the production site of a pair is
+	 * told the click of the person, one that only reads too (its token, or
+	 * write access off, as a new Free site is): it needs no access for it.
+	 * What it cannot call or is not offered is not named: the prompt
+	 * staging_workflow without a connection that writes, wp_staging_status
+	 * for an account without manage_options. Without a pair, on the staging
+	 * site and with Pro such a connection is told nothing, as before.
+	 * Sonst (Rot): asked how the change goes live, the assistant that only
+	 * reads, the usual one in Free, does not know the button.
+	 */
+	public function testInFreeEveryConnectionOfThePairedProductionSiteIsToldTheClickOfThePerson(): void {
+		$read = str_replace( ', and the prompt staging_workflow has the steps.', '.', self::PAIRED_FREE );
+		$said = static fn(): string => self::instructions( self::staging_registry() );
+		self::scope( 'read' );
+		self::assertStringNotContainsString( 'of a pair', $said(), 'Without a pair.' );
+
+		$this->paired();
+		self::assertStringContainsString( $read . self::PAIRED_FIRST, $said(), 'The pair stands, its key is not confirmed yet.' );
+		$this->anchored();
+		$text = $said();
+		self::assertStringContainsString( $read, $text, 'A token that only reads.' );
+		self::assertStringNotContainsString( self::PAIRED_FIRST, $text );
+		self::assertStringNotContainsString( 'staging_workflow', $text, 'The prompt is not offered to it.' );
+		self::assertLessThan( strpos( $text, ' NOT ON THIS SITE' ), strpos( $text, $read ), 'With the other lines on the tools.' );
+
+		self::scope( 'full' );
+		AB_MCP_Settings::set( 'site_mode', 'read' );
+		self::assertStringContainsString( $read, $said(), 'Write access off.' );
+		AB_MCP_Settings::set( 'site_mode', 'full' );
+		self::assertStringContainsString( self::PAIRED_FREE, $said(), 'A connection that writes: with the prompt.' );
+		self::account( false );
+		$text = $said();
+		self::assertStringContainsString( 'you need no access to this site for it.', $text, 'An editor.' );
+		self::assertStringNotContainsString( 'wp_staging_status', $text, 'A call that would be refused.' );
+		self::account( true );
+
+		self::scope( 'read' );
+		$this->on( 'staging' );
+		self::assertStringNotContainsString( 'of a pair', $said(), 'On the staging site the condition stays.' );
+		$this->on( 'live' );
+		self::assertStringContainsString( $read, $said() );
+		self::pro();
+		self::assertStringNotContainsString( 'of a pair', $said(), 'With Pro the condition stays.' );
+	}
+
+	/**
+	 * Prüft: without a confirmed key an assistant is led, on the production
+	 * site, to the place where the person confirms it; on the staging site,
+	 * which never has one, to the button on the live site, without a link:
+	 * the one of this page would lead to the wrong site.
+	 * Sonst (Rot): on the staging site the person is asked to connect a
+	 * staging site and to click a button that is not there.
+	 */
+	public function testWithoutAConfirmedKeyTheWayLeadsToTheButtonOfTheLiveSite(): void {
+		$this->paired();
+		self::assertSame(
+			'This site has no confirmed key of a staging site. The person connects the staging site and confirms its key on the page AlphaBridge → Staging of this site, and then clicks «Put this state live» there. Direct link: ' . \AB_MCP_Guidance::settings_url( 'ab-staging-trust', 'staging' ),
+			\AB_MCP_Sync_AI_Run::no_key()
+		);
+		$this->on( 'staging' );
+		self::assertSame( 'This site is the staging site, so nothing goes live from here by itself. On the live site the person opens AlphaBridge → Staging and clicks «Put this state live» there.', \AB_MCP_Sync_AI_Run::no_key() );
+	}
+
 	/* ------------------------------------------------------- the prompt */
 
 	public function testThePromptComesWithTheToolOnceWithItsArgumentsAndSteps(): void {
@@ -364,7 +434,7 @@ final class StagingWorkflowTest extends TestCase {
 		self::assertSame( array( '1', '2', '3', '4', '5', '6', '7', '8' ), $m[1], 'Eight steps, in order.' );
 		$parts = array(
 			'the reason'                            => 'a change on the production site is visible to visitors at once; on a staging site it is checked first and carried over once it is approved',
-			'the status after setting up'           => 'Call it again after each step of setting up (steps 4 and 5), on the site you are working on: it checks the role, the pair, whether the staging site answers and its preview protection',
+			'the status after setting up'           => 'Call it again after each step of setting up (steps 4 and 5), on the site you are working on: it checks the role, the pair, whether the staging site answers and its password protection',
 			'not the work'                          => 'It does not check the work or what was carried over: for that, read the objects on both sites with the reading tools.',
 			// E-7 of «Einrichtung» (part K4a): the button first.
 			'the way: the button first'             => '3. Choose the way with the person: first the button «Make a staging copy» on the page AlphaBridge → Staging of this site.',
@@ -373,10 +443,13 @@ final class StagingWorkflowTest extends TestCase {
 			'the way: plugin'                       => 'or with a staging plugin',
 			'the way: an existing staging site'     => 'or an existing staging site connected to this one',
 			'the way: drafts, for posts and pages'  => 'For changes to posts and pages alone, drafts and previews published once approved are a way too',
-			'not for media and the rest'            => 'media, menus, settings and the other changes take effect at once, so for them staging',
+			'not for media and the rest'            => 'Media, menus, settings and the other changes take effect at once, so try them on staging first; without AlphaBridge Pro on the production site, only pages, posts and media go live from there, and the rest is made again on the production site.',
 			'nothing of the host it does not say'   => 'Name a host and its staging function only where wp_staging_status names them',
-			'the preview protection'                => 'switch on the preview protection with wp_set_preview_protection (enabled=true), or on its page AlphaBridge → Staging',
+			'the password protection'               => 'switch on the password protection with wp_set_preview_protection (enabled=true), or on its page AlphaBridge → Staging',
 			'a protection on already'               => 'If the protection is on already, the answer says changed=false and carries no password: ask the person for the password they have, or, only with their yes, set a new one with new_password=true, which signs every visitor out; say so first.',
+			'what will go live, said before'        => 'Say now what will go live from the staging site: without AlphaBridge Pro on the production site, pages, posts and media. Name what else the change needs, and that you will make it on the production site afterwards if you are connected to it with write access, or tell the person how.',
+			'the list of the rest'                  => 'Keep a list of what you changed that is no page, post or media, with the values, and of what you deleted.',
+			'the list worked through'               => 'Where AlphaBridge Pro is not active on the production site, the takeover carries pages, posts and media only. Then work through your list: if you are connected to the production site with write access, read each menu, term or setting on the staging site and write it on the production site with the same tools, after showing the person what will change, and ask the person before you delete there what you deleted on the staging site; otherwise tell the person how to do it in wp-admin. Without such a pair,',
 			// Step 7 since Z8 (decision 35, branch 12): report, approval,
 			// takeover, check, way back for a paired production site with its
 			// key confirmed; the usual tools without such a pair.
@@ -392,6 +465,8 @@ final class StagingWorkflowTest extends TestCase {
 			'read there, write here, without a pair' => 'Without such a pair, read each changed page, post, menu, term or setting on the staging site and write it on the production site with the same tools',
 			'undo where a tool records a point'     => 'Where a tool records an undo point, its answer carries an undo token, and wp_undo with it takes the change back',
 			'and where it records none'             => 'where the answer has none, tell the person that this change has no way back through AlphaBridge',
+			'the password of step 5'                => 'show it to the person with that password, and get their approval',
+			'the check after it'                    => '8. Check. If you are connected to the production site, read the changed objects there again; otherwise ask the person to open them. Tell the person what changed and where to look.',
 			'the person decides'                    => 'If the person would rather not use staging, or chooses drafts, go ahead that way',
 		);
 		foreach ( $parts as $what => $part ) {
@@ -470,18 +545,18 @@ final class StagingWorkflowTest extends TestCase {
 		self::assertSame( 'posts and pages', $scope( '/For changes to (.+?) alone, drafts/', $prompt ), 'The prompt.' );
 		self::assertSame( 'posts and pages', $scope( '/for changes to (.+?) alone, work in drafts/', $fallback ), 'The checklist the prompt sends the assistant to.' );
 		foreach ( array( 'prompt' => $prompt, 'checklist' => $fallback ) as $what => $text ) {
-			self::assertMatchesRegularExpression( '/media, menus,? (and )?settings[^.]* take effect at once/', $text, $what . ': what drafts do not cover, and why.' );
+			self::assertMatchesRegularExpression( '/media, menus,? (and )?settings[^.]* take effect at once/i', $text, $what . ': what drafts do not cover, and why.' );
 		}
 	}
 
 	/**
 	 * T9 of «KI nur mit Pro» (N6, §2.2). Prüft: in Free the sentence of a
-	 * paired production site and step 7 of the prompt name the takeover and
-	 * the way back of the person on the page AlphaBridge → Staging with its
-	 * buttons, wp_site_diff to read what will change and the check, and not
-	 * wp_site_push with action=plan and its token as the way of the
-	 * assistant; report, approval, takeover, check and way back in order;
-	 * nothing advertised. With Pro the words of before (the tests above).
+	 * paired production site and step 7 of the prompt name the click of the
+	 * person on the page AlphaBridge → Staging («Put this state live») and
+	 * its way back («Undo»), and neither wp_site_push with action=plan and
+	 * its token nor the report of the assistant, which needs write access on
+	 * both sites; takeover, check and way back in order; nothing
+	 * advertised. With Pro the words of before (the tests above).
 	 * Sonst (Rot): the assistant is sent to a plan that Free refuses.
 	 */
 	public function testT9InFreeThePairAndThePromptNameTheTakeoverOfThePerson(): void {
@@ -489,27 +564,132 @@ final class StagingWorkflowTest extends TestCase {
 		$this->anchored();
 		$text = self::instructions( self::staging_registry() );
 		self::assertStringNotContainsString( self::PAIRED_LIVE, $text );
-		self::assertStringContainsString( 'then the person takes over on the page AlphaBridge → Staging of this site (Fetch the state from staging, then Take over or Take over all)', $text );
+		self::assertStringContainsString( self::PAIRED_FREE, $text );
+		self::assertStringNotContainsString( self::PAIRED_FIRST, $text, 'The key is confirmed.' );
 		self::assertSame( 1, substr_count( $text, 'This site is the production site of a pair' ), 'Once.' );
 
 		$prompt = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0];
 		self::assertStringNotContainsString( 'then wp_site_push with action=plan', $prompt['text'] );
 		self::assertStringNotContainsString( 'wp_site_revert takes back', $prompt['text'] );
-		self::assertStringContainsString( 'The takeover: in this edition the person carries it out on the page AlphaBridge → Staging of the production site, where the page fetches the state of the staging site by itself', $prompt['text'] );
-		self::assertStringContainsString( 'give the person that page with its address, and read with wp_site_diff what will change', $prompt['text'] );
-		self::assertStringContainsString( 'The way back: the person takes back what a run wrote, pair by pair, on the same page («Take this pair back»', $prompt['text'] );
+		self::assertStringContainsString( 'The takeover: in this edition the person carries it out, and you need no access to the production site for it. Give them the address of the page AlphaBridge → Staging of the production site: the page fetches the state of the staging site by itself, «Put this state live» shows what will go live, and «Yes, put live» begins.', $prompt['text'] );
+		self::assertStringContainsString( 'The check: the page checks the site after the click and says so if it could not; step 8 reads the changed objects again.', $prompt['text'] );
+		self::assertStringContainsString( 'The way back: «Undo» in the same card takes the last click back; what was changed on the site since stays, and so do images and files that came along. Where AlphaBridge Pro is not active on the production site, the takeover carries pages, posts and media only. Then work through your list:', $prompt['text'] );
+		foreach ( array( 'The report: ', 'The approval: ', 'wp_site_export', 'wp_site_import_chunk', 'wp_site_diff' ) as $gone ) {
+			self::assertStringNotContainsString( $gone, $prompt['text'], 'The page shows before the click what will go live.' );
+		}
 		$at = array();
-		foreach ( array( 'The report: ', 'The approval: ', 'The takeover: ', 'The check: ', 'The way back: ' ) as $part ) {
+		foreach ( array( 'The takeover: ', 'The check: ', 'The way back: ' ) as $part ) {
 			self::assertSame( 1, substr_count( $prompt['text'], $part ), $part );
 			$at[] = strpos( $prompt['text'], $part );
 		}
 		$sorted = $at;
 		sort( $sorted );
-		self::assertSame( $sorted, $at, 'Report, approval, takeover, check, way back.' );
+		self::assertSame( $sorted, $at, 'Takeover, check, way back.' );
 		self::assertLessThan( strpos( $prompt['text'], '8. Check.' ), strpos( $prompt['text'], 'The way back: ' ), 'All of it in step 7.' );
 		foreach ( array( AB_MCP_Staging::paired_way( self::staging_registry() ), $prompt['text'] ) as $said ) {
 			self::assertDoesNotMatchRegularExpression( self::ADVERTISING, $said );
 		}
+	}
+
+	/* -------------------------------------- the one button of the person */
+
+	/**
+	 * Prüft: in Free no text for the assistant names one of the buttons under
+	 * «More settings» as the way to the live site: the server instructions of
+	 * the production site with and without the key and of the staging site,
+	 * the prompt, the next step of wp_staging_status on both sites, the
+	 * refusal without a key and every tool this plugin registers. Only
+	 * wp_site_revert names «Take this pair back», for an earlier run of an
+	 * assistant.
+	 * Sonst (Rot): the assistant sends the person to the closed section
+	 * instead of «Put this state live».
+	 */
+	public function testInFreeNoTextForTheAssistantNamesAnOldButtonForTheWayLive(): void {
+		foreach ( glob( dirname( __DIR__ ) . '/includes/tools/class-tools-*.php' ) as $file ) {
+			require_once $file;
+		}
+		$all = new AB_MCP_Tool_Registry();
+		foreach ( get_declared_classes() as $class ) {
+			if ( 0 === strpos( $class, 'AB_MCP_Tools_' ) && 'AB_MCP_Tools_Base' !== $class && method_exists( $class, 'register' ) ) {
+				$class::register( $all );
+			}
+		}
+		$texts = array();
+		foreach ( $all->all() as $name => $def ) {
+			unset( $def['callback'] );
+			$texts[ $name ] = (string) json_encode( $def, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+		}
+		self::assertStringContainsString( '«Put this state live»', $texts['wp_site_push'] );
+		self::assertStringContainsString( '«Take this pair back»', $texts['wp_site_revert'], 'For a run that is there.' );
+		$texts['wp_site_revert'] = str_replace( '«Take this pair back»', '', $texts['wp_site_revert'] );
+
+		$this->paired();
+		$texts['live without a key'] = self::instructions( self::staging_registry() );
+		$texts['no key']             = \AB_MCP_Sync_AI_Run::no_key();
+		$this->anchored();
+		$texts['live']           = self::instructions( self::staging_registry() );
+		$texts['live, next']     = AB_MCP_Staging::report( false )['next_step'];
+		$texts['prompt']         = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
+		$this->on( 'staging' );
+		\AB_MCP_Preview_Protection::enable( 3, \AB_MCP_Preview_Protection::SOURCE_FORM );
+		$texts['staging']       = self::instructions( self::staging_registry() );
+		$texts['staging, next'] = AB_MCP_Staging::report( false )['next_step'];
+		foreach ( array( 'no key', 'live without a key', 'live', 'live, next', 'prompt', 'staging', 'staging, next' ) as $what ) {
+			self::assertStringContainsString( '«Put this state live»', $texts[ $what ], $what . ': the one button.' );
+		}
+		self::assertStringContainsString( 'Direct link: ' . \AB_MCP_Guidance::settings_url( 'ab-staging-trust', 'staging' ), $texts['no key'], 'Where the key is confirmed.' );
+		foreach ( $texts as $what => $text ) {
+			self::assertDoesNotMatchRegularExpression( '/Fetch the state from staging|«Take over»|Take over all|Take this pair back/', $text, $what );
+		}
+	}
+
+	/**
+	 * Prüft: only the staging site of a pair is told what goes live from it
+	 * and what is made again on the production site; the production site is
+	 * not, nor a site without a pair. The paragraph on the tools of
+	 * AlphaBridge Pro stands only where they are not on this site. Neither
+	 * names a price, a link or a request to buy.
+	 * Sonst (Rot): the person learns after the work that menus stay behind,
+	 * or a site with Pro is told it lacks it.
+	 */
+	public function testOnlyTheCopyIsToldWhatGoesLiveAndProIsNamedOnlyWithoutIt(): void {
+		$copy = 'only new and changed pages, posts and media go live from here; what you delete here stays there.';
+		self::assertStringNotContainsString( $copy, self::instructions( self::staging_registry() ), 'No pair.' );
+		$this->paired();
+		self::assertStringNotContainsString( $copy, self::instructions( self::staging_registry() ), 'The production site.' );
+		$this->on( 'staging' );
+		$text = self::instructions( self::staging_registry() );
+		self::assertSame( 1, substr_count( $text, $copy ) );
+		self::assertStringContainsString( ' NOT ON THIS SITE: ', $text );
+		self::assertStringContainsString( 'the tool itself is part of AlphaBridge Pro, which this site does not have.', $text );
+		self::assertDoesNotMatchRegularExpression( self::ADVERTISING, AB_MCP_Staging::paired_way( self::staging_registry() ) );
+		self::assertDoesNotMatchRegularExpression( '/upgrade|licen[cs]e|price|pricing|checkout|freemius|\bbuy\b|purchase|\btrial\b|https?:\/\//i', \AB_MCP_Guidance::instructions_paragraph() );
+
+		$with = self::staging_registry();
+		$with->register( 'wp_db_query', array( 'capability' => 'manage_options' ) );
+		$text = self::instructions( $with );
+		self::assertStringNotContainsString( 'NOT ON THIS SITE', $text, 'With the tools of Pro.' );
+		self::assertStringNotContainsString( 'which this site does not have', $text );
+	}
+
+	/**
+	 * Prüft: in Free step 7 asks no access to the production site for the
+	 * click, only for the list of the assistant and without a pair; with Pro
+	 * it asks a connection that can write on both sites, as before.
+	 * Sonst (Rot): the assistant holds the person up for an access the click
+	 * does not need.
+	 */
+	public function testInFreeStep7AsksNoWriteAccessForTheClickWithProItDoes(): void {
+		$both  = 'This needs a connection that can write on both sites; if one is missing or only reads, tell the person how to get it: connect you on the page AlphaBridge → AI Connection';
+		$click = 'For the click you need no access to the production site. For your list, and where the two sites are no pair, you need a connection that can write on the production site; if it is missing or only reads, tell the person how to get it: connect you on the page AlphaBridge → AI Connection';
+		$free  = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
+		self::assertStringContainsString( '7. Carry it over: takeover, check, way back. ' . $click, $free );
+		self::assertStringNotContainsString( 'write on both sites', $free );
+
+		self::pro();
+		$pro = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
+		self::assertStringContainsString( '7. Carry it over: report, approval, takeover, check, way back. ' . $both, $pro );
+		self::assertStringNotContainsString( 'For the click you need no access', $pro );
 	}
 
 	/* --------------------------------------------- nothing advertised */
@@ -517,7 +697,7 @@ final class StagingWorkflowTest extends TestCase {
 	public function testNeitherAdvertisesAnything(): void {
 		$prompt = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0];
 		$texts  = array_merge(
-			array( self::SENTENCE, self::PAIRED_LIVE, self::PAIRED_FIRST, self::PAIRED_STAGING, $prompt['description'], $prompt['text'] ),
+			array( self::SENTENCE, self::PAIRED_LIVE, self::PAIRED_FREE, self::PAIRED_FIRST, self::PAIRED_STAGING, $prompt['description'], $prompt['text'] ),
 			array_column( $prompt['arguments'], 'description' )
 		);
 		foreach ( $texts as $text ) {

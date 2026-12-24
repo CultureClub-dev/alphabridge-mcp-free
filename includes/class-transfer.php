@@ -241,7 +241,7 @@ final class AB_MCP_Transfer {
 			$out['next'] = AB_MCP_Sync_AI_Run::allowed()
 				? __( 'No run is open. The way: the report (wp_site_diff from the packages of the staging site), the approval of the person, the takeover (wp_site_push), its check, and the way back pair by pair (wp_site_revert); the page AlphaBridge → Staging shows the last report and the runs.', 'alphabridge-mcp' )
 				/* translators: %s: the address of the page AlphaBridge → Staging. */
-				: sprintf( __( 'No run is open. In this edition the person takes over on the page AlphaBridge → Staging: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all»; each step is checked, and pairs go back there pair by pair («Take this pair back» on the steps of a run). What will change can be read before with wp_site_diff. The page: %s', 'alphabridge-mcp' ), AB_MCP_Guidance::settings_url( self::ANCHOR ) );
+				: sprintf( __( 'No run is open. In this edition the person puts the state of the staging site live on the page AlphaBridge → Staging with «Put this state live», which first shows what will go live; «Undo» there takes the last click back. The page: %s', 'alphabridge-mcp' ), AB_MCP_Guidance::settings_url( '', 'staging' ) );
 			return $out;
 		}
 		$out['run']  = self::run_status( $open );
@@ -3034,8 +3034,8 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/class-protected-store.php';
 		if ( AB_MCP_Protected_Store::unwritable( $proof ) ) {
 			return $copy
-				? __( 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.', 'alphabridge-mcp' )
-				: __( 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+				? __( 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
 		}
 		$beside = 'none' === ( $proof['reason'] ?? null ) ? (string) ( $proof['findings']['outside'] ?? '' ) : '';
 		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {

@@ -19,7 +19,7 @@
  *   the prepared key, the staging site of a form and of a copy.
  * - Points 1 and 2 of the checklist name the button first; a fifth point
  *   key_confirmed stands only for a production site with a pair. After the
- *   key, next_step() names «Fetch the state from staging», also where the
+ *   key, next_step() names «Put this state live», also where the
  *   check would come next; wp_staging_status says the same.
  * - The notice after «Save» names the next step.
  * - K4b: while the live site waits (L1) its place looks again (the look of
@@ -107,7 +107,7 @@ final class StagingPlaceTest extends TestCase {
 			'stopped'            => array( self::lage( 'stopped' ) + array( 'objects' => 0, 'parts' => 3 ), 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'go_on' ),
 			'L1 waiting'         => array( self::lage( 'waiting', '', $until ), 'Ready until 2030-01-01 00:00. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address.', '#ab-staging' ),
 			'L3 expired'         => array( self::lage( 'expired' ), 'No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy.', 'button|#ab-staging-trust' ),
-			'unread'             => array( self::lage( 'unread' ), 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', '#ab-staging' ),
+			'unread'             => array( self::lage( 'unread' ), 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute. If it stays so, the database of this site does not answer at the moment; try again later.', '#ab-staging' ),
 			'K2 copy connecting' => array( self::lage( 'copy_connecting', self::LIVE, $until ), 'Connecting with https://www.example.com by itself.', '' ),
 			'K2 copy trying'     => array( self::lage( 'copy_trying', self::LIVE, $until, $until - 120 ), 'No confirmation from https://www.example.com yet. Last try: 2029-12-31 23:58. It keeps trying until 2030-01-01 00:00; or use Other ways.', '#ab-staging' ),
 			'K2 copy used'       => array( self::lage( 'copy_used', self::LIVE, $until ), 'The live site https://www.example.com already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site with the address of the live site, copy the pairing code it then shows, and paste it on the live site, on its page AlphaBridge → Staging, with Save and fetch.', '#ab-staging' ),
@@ -116,7 +116,7 @@ final class StagingPlaceTest extends TestCase {
 			'K2 same database'   => array( self::lage( 'same_db', self::LIVE, $until ), 'This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways.', '#ab-staging' ),
 			'no key'             => array( self::lage( 'no_key', 'https://staging.example.com' ), 'The staging site https://staging.example.com is paired with this site, but its key is not confirmed here yet: copy the pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch. Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
 			'key prepared'       => array( self::lage( 'key_prepared', 'https://staging.example.com' ), 'The key of the staging site https://staging.example.com is prepared, not confirmed: compare its fingerprint under Other ways and confirm it. Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
-			'no https'           => array( self::lage( 'no_https', 'http://staging.example.com' ), 'Fetching works only over https, and the address of the staging site http://staging.example.com is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch. Make a staging copy to replace the staging site http://staging.example.com: the new copy takes its place as soon as it reports; until then http://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
+			'no https'           => array( self::lage( 'no_https', 'http://staging.example.com' ), 'Fetching works only over https, and the address of the staging site http://staging.example.com is not an https:// address: switch on https for the staging site in the settings of its hosting, then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch. Make a staging copy to replace the staging site http://staging.example.com: the new copy takes its place as soon as it reports; until then http://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
 			'B9 replace'         => array( self::lage( 'replace', 'https://staging.example.com' ), 'Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
 			'M1 the copy'        => array( self::lage( 'staging_copy', self::LIVE ), 'This copy is connected to https://www.example.com. Open the Staging page there now, so pages are paired while both sites are still the same.', 'https://www.example.com/wp-admin/admin.php?page=alphabridge-staging' ),
 			'M1 the live site'   => array( self::lage( 'connected', 'https://staging.example.com', $until ), 'The copy https://staging.example.com reported and its key is confirmed here; that the copy keeps it is not confirmed yet. Fetch its state now, so pages are paired while both sites are still the same. Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
@@ -159,7 +159,7 @@ final class StagingPlaceTest extends TestCase {
 			'not writable'         => array( $found( 'none', array( 'outside' => 'not_writable', 'uploads' => 'served' ) ), $folder ),
 			'of another'           => array( $found( 'none', array( 'outside' => 'foreign', 'uploads' => 'served' ) ), $folder ),
 			'inside the web root'  => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'served' ) ), 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.' ),
-			'takes no file'        => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'not_writable' ) ), 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.' ),
+			'takes no file'        => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'not_writable' ) ), 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.' ),
 			'no document root'     => array( $found( 'no_document_root', array( 'outside' => 'not_writable' ) ), 'Its own sentence.' ),
 			'no id'                => array( $found( 'no_id' ), 'Its own sentence.' ),
 			'moved in the request' => array( $found( 'moved' ), 'Its own sentence.' ),
@@ -209,7 +209,7 @@ final class StagingPlaceTest extends TestCase {
 		self::assertSame(
 			array(
 				'store_none' => 'The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again.',
-				'store_full' => 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again.',
+				'store_full' => 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again.',
 			),
 			array_map( static fn( string $one ): string => \AB_MCP_Sync_Pickup::said( $one )->get_error_message(), array( 'store_none' => 'store_none', 'store_full' => 'store_full' ) )
 		);
@@ -384,13 +384,13 @@ final class StagingPlaceTest extends TestCase {
 		self::assertCount( 4, AB_MCP_Staging::report( false )['checklist'], 'No fifth point on the staging site.' );
 	}
 
-	public function testAfterTheKeyTheNextStepIsToFetchTheState(): void {
+	public function testAfterTheKeyTheNextStepIsToPutTheStateLive(): void {
 		$this->paired();
 		$this->anchored();
 		$out = AB_MCP_Staging::report( false );
 		self::assertTrue( self::item( $out['checklist'], 'key_confirmed' )['done'] );
 		self::assertSame( AB_MCP_Staging::NEXT_IN_PLACE, AB_MCP_Staging::next_item( $out['checklist'] )['kind'], 'Not the check: the key proves the staging site answered.' );
-		self::assertStringContainsString( 'Fetch the state from staging', $out['next_step'] );
+		self::assertSame( 'The staging site https://staging.example.com is paired with this site. Make the changes there. Once they are approved, open AlphaBridge → Staging on this site and click «Put this state live».', $out['next_step'] );
 		self::assertStringNotContainsString( 'in place', $out['next_step'] );
 		self::assertSame( $out['next_step'], \AB_MCP_Tools_Staging::staging_status( array() )['next_step'] );
 	}

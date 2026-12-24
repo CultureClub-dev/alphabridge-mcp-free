@@ -121,6 +121,7 @@ require_once __DIR__ . '/class-sync-db-kinds.php';
 require_once __DIR__ . '/class-sync-option-schema.php';
 require_once __DIR__ . '/class-sync-said.php';
 require_once __DIR__ . '/class-sync-unit-proposal.php';
+require_once __DIR__ . '/class-sync-ai-run.php';
 
 /**
  * The calls of a proposal to the outside (Z8b branch 2b, plan 8.3: the files
@@ -578,7 +579,9 @@ final class AB_MCP_Sync_Proposal {
 
 	/**
 	 * The source of the key a person confirmed on this site: the source of
-	 * the pairs. Refused on a network and without a confirmed key.
+	 * the pairs. Refused on a network and without a confirmed key; in Free a
+	 * connection of an assistant is then given the way of the person
+	 * (AB_MCP_Sync_AI_Run::no_key()).
 	 *
 	 * @return string|WP_Error
 	 */
@@ -588,7 +591,7 @@ final class AB_MCP_Sync_Proposal {
 		}
 		$anchor = AB_MCP_Sync_Anchor::active();
 		if ( null === $anchor ) {
-			return new WP_Error( 'ab_mcp_sync_pairs_no_anchor', __( 'This site has no confirmed key of a staging site, so it has no object pairs with one. Ask the person to fetch the key of the staging site, or enter its pairing code, and confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_pairs_no_anchor', AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::no_key() : __( 'This site has no confirmed key of a staging site, so it has no object pairs with one. Ask the person to fetch the key of the staging site, or enter its pairing code, and confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' ) );
 		}
 		return (string) $anchor['source_id'];
 	}

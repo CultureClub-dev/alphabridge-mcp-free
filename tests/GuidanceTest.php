@@ -131,7 +131,7 @@ final class GuidanceTest extends TestCase {
 	 * prices or the checkout.
 	 */
 	private static function assertNoPromotion( string $text ): void {
-		foreach ( array( '#pricing', 'checkout', 'freemius', 'installs and activates', 'To use it', 'needs AlphaBridge MCP Pro', 'where it is', 'try again', 'Direct link' ) as $phrase ) {
+		foreach ( array( '#pricing', 'checkout', 'freemius', 'installs and activates', 'To use it', 'needs AlphaBridge MCP Pro', 'needs AlphaBridge Pro', 'where it is', 'try again', 'Direct link' ) as $phrase ) {
 			self::assertStringNotContainsStringIgnoringCase( $phrase, $text );
 		}
 	}
@@ -142,7 +142,7 @@ final class GuidanceTest extends TestCase {
 		$text   = $result['content'][0]['text'];
 
 		self::assertTrue( $result['isError'] );
-		self::assertSame( 'The tool "wp_db_query" is not on this site: it belongs to AlphaBridge MCP Pro, a separate plugin that is not active here.', $text );
+		self::assertSame( 'The tool "wp_db_query" is not on this site: it belongs to AlphaBridge Pro, a separate plugin that is not active here.', $text );
 		self::assertNoPromotion( $text );
 		$last = AB_MCP_Audit_Log::recent( 1 )[0];
 		self::assertSame( array( 'wp_db_query', 'denied' ), array( $last['tool'], $last['status'] ), 'Logged like every refusal.' );
@@ -158,7 +158,7 @@ final class GuidanceTest extends TestCase {
 
 		self::assertTrue( $result['isError'] );
 		self::assertSame( 'pro', AB_MCP_Guidance::edition_of( 'wp_site_sync' ) );
-		self::assertSame( 'The tool "wp_site_sync" is not on this site: it belongs to AlphaBridge MCP Pro, a separate plugin that is not active here.', $text );
+		self::assertSame( 'The tool "wp_site_sync" is not on this site: it belongs to AlphaBridge Pro, a separate plugin that is not active here.', $text );
 		self::assertNoPromotion( $text );
 		self::assertDoesNotMatchRegularExpression( '/\$|USD|\d+\s*days|try|upgrade|buy/i', $text, 'No price and no request.' );
 	}
@@ -166,18 +166,18 @@ final class GuidanceTest extends TestCase {
 	public function testAToolOfTheAgencyPlanSaysSo(): void {
 		$text = self::call( self::free_registry(), 'wp_deploy_push_zip' )['content'][0]['text'];
 
-		self::assertSame( 'The tool "wp_deploy_push_zip" is not on this site: it belongs to the Agency plan of AlphaBridge MCP Pro, a separate plugin that is not active here.', $text );
+		self::assertSame( 'The tool "wp_deploy_push_zip" is not on this site: it belongs to the Agency plan of AlphaBridge Pro, a separate plugin that is not active here.', $text );
 		self::assertNoPromotion( $text );
 	}
 
 	public function testOnAGermanSiteTheAnswerForAToolOfProReadsGermanThroughout(): void {
 		$GLOBALS['ab_test_translations'] = array(
-			'The tool "%s" is not on this site: it belongs to AlphaBridge MCP Pro, a separate plugin that is not active here.' => 'Das Werkzeug „%s“ gibt es auf dieser Website nicht: Es gehört zu AlphaBridge MCP Pro, einem separaten Plugin, das hier nicht aktiv ist.',
-			'The tool "%s" is not on this site: it belongs to the Agency plan of AlphaBridge MCP Pro, a separate plugin that is not active here.' => 'Das Werkzeug „%s“ gibt es auf dieser Website nicht: Es gehört zum Agency-Plan von AlphaBridge MCP Pro, einem separaten Plugin, das hier nicht aktiv ist.',
+			'The tool "%s" is not on this site: it belongs to AlphaBridge Pro, a separate plugin that is not active here.' => 'Das Werkzeug „%s“ gibt es auf dieser Website nicht: Es gehört zu AlphaBridge Pro, einem separaten Plugin, das hier nicht aktiv ist.',
+			'The tool "%s" is not on this site: it belongs to the Agency plan of AlphaBridge Pro, a separate plugin that is not active here.' => 'Das Werkzeug „%s“ gibt es auf dieser Website nicht: Es gehört zum Agency-Plan von AlphaBridge Pro, einem separaten Plugin, das hier nicht aktiv ist.',
 		);
 
-		self::assertSame( 'Das Werkzeug „wp_db_query“ gibt es auf dieser Website nicht: Es gehört zu AlphaBridge MCP Pro, einem separaten Plugin, das hier nicht aktiv ist.', AB_MCP_Guidance::unavailable_tool( 'wp_db_query' )->get_error_message() );
-		self::assertSame( 'Das Werkzeug „wp_deploy_push_zip“ gibt es auf dieser Website nicht: Es gehört zum Agency-Plan von AlphaBridge MCP Pro, einem separaten Plugin, das hier nicht aktiv ist.', AB_MCP_Guidance::unavailable_tool( 'wp_deploy_push_zip' )->get_error_message() );
+		self::assertSame( 'Das Werkzeug „wp_db_query“ gibt es auf dieser Website nicht: Es gehört zu AlphaBridge Pro, einem separaten Plugin, das hier nicht aktiv ist.', AB_MCP_Guidance::unavailable_tool( 'wp_db_query' )->get_error_message() );
+		self::assertSame( 'Das Werkzeug „wp_deploy_push_zip“ gibt es auf dieser Website nicht: Es gehört zum Agency-Plan von AlphaBridge Pro, einem separaten Plugin, das hier nicht aktiv ist.', AB_MCP_Guidance::unavailable_tool( 'wp_deploy_push_zip' )->get_error_message() );
 	}
 
 	public function testAnyOtherNameStaysUnknown(): void {
@@ -273,8 +273,9 @@ final class GuidanceTest extends TestCase {
 		$paragraph = AB_MCP_Guidance::instructions_paragraph();
 
 		self::assertStringContainsString( ' ' . $paragraph, $m->invoke( new AB_MCP_REST_Controller( self::free_registry() ) ) );
-		self::assertSame( 'NOT ON THIS SITE: theme and plugin files, PHP snippets, database queries, export, multisite, applying blueprints and Site Deploy over FTP/SFTP. These tools belong to AlphaBridge MCP Pro and its Agency plan, which are not active here. When the person asks for one of these, say that the edition of AlphaBridge MCP on this site does not include it.', $paragraph, 'Word for word: a request to point the person to Pro, or to upgrade, would break the rules of ChatGPT\'s directory.' );
+		self::assertSame( 'NOT ON THIS SITE: theme and plugin files, direct access to files in the uploads folder, PHP snippets, database queries, settings of other plugins, adding or removing scheduled tasks, exporting content to a file, multisite, applying blueprints and Site Deploy over FTP/SFTP. These tools belong to AlphaBridge Pro and its Agency plan, which are not active here. When the person asks for one of these, tell them what you can do here towards it, or how they can do it in wp-admin, and that the tool itself is part of AlphaBridge Pro, which this site does not have.', $paragraph, 'Word for word: a request to point the person to Pro, or to upgrade, would break the rules of ChatGPT\'s directory.' );
 		self::assertNoPromotion( $paragraph );
+		self::assertDoesNotMatchRegularExpression( '/\$|€|USD|CHF|price|licen[cs]e|trial|upgrade|buy|purchase|https?:/i', $paragraph, 'No price, no link and no request to buy.' );
 		self::assertStringStartsWith( 'The tool "wp_blueprint_apply" is not on this site: it belongs to the Agency plan', AB_MCP_Guidance::unavailable_tool( 'wp_blueprint_apply' )->get_error_message() );
 		self::assertLessThanOrEqual( 3, preg_match_all( '/[.!?](\s|$)/', $paragraph ), 'Short: it is loaded into every session.' );
 		self::assertNotNull( self::free_registry()->get( 'wp_get_builder_layout' ), 'Reading builder pages is a tool of this plugin, so the paragraph names only changing them.' );

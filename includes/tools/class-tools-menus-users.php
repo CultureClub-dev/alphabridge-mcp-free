@@ -109,7 +109,7 @@ class AB_MCP_Tools_Menus_Users extends AB_MCP_Tools_Base {
 		}
 		// NULL or no answer: the server gave no lock. Going on without one
 		// would bring back the very race the lock is there for.
-		return new WP_Error( 'ab_mcp_busy', __( 'The database server granted no lock to keep role changes and user deletions apart, so nothing was changed. Send the call again; if this keeps happening, ask the host to check the database connection and its support for named locks (GET_LOCK).', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_busy', __( 'The database server granted no lock to keep role changes and user deletions apart, so nothing was changed. Try again. If this keeps happening, the database of this site gives no named locks (GET_LOCK) at the moment; until it does, change roles and delete users in wp-admin under Users.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -139,7 +139,7 @@ class AB_MCP_Tools_Menus_Users extends AB_MCP_Tools_Base {
 		if ( '1' === (string) $mine ) {
 			return true;
 		}
-		return new WP_Error( 'ab_mcp_busy', __( 'The lock that keeps role changes and user deletions apart was no longer held when the change was due (the database connection may have been renewed), so nothing was changed. Send the call again; if this keeps happening, ask the host to check the database connection.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_busy', __( 'The lock that keeps role changes and user deletions apart was no longer held when the change was due (the database connection may have been renewed), so nothing was changed. Try again. If this keeps happening, the connection to the database of this site breaks off; until it holds, change roles and delete users in wp-admin under Users.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -759,7 +759,7 @@ class AB_MCP_Tools_Menus_Users extends AB_MCP_Tools_Base {
 			// wp_update_user() has run: the account is saved, also where the
 			// call named no other field (WordPress fills in what is missing,
 			// a nickname for one).
-			return new WP_Error( 'ab_mcp_busy', __( 'The role was not changed: the lock that keeps role changes and user deletions apart was no longer held when it was due (the database connection may have been renewed). The account was saved before that, with the other fields of this call. Send the call again with the role; if this keeps happening, ask the host to check the database connection.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_busy', __( 'The role was not changed: the lock that keeps role changes and user deletions apart was no longer held when it was due (the database connection may have been renewed). The account was saved before that, with the other fields of this call. Try again with the role. If this keeps happening, change the role in wp-admin under Users.', 'alphabridge-mcp' ) );
 		}
 		$user->set_role( $role );
 		clean_user_cache( $id );

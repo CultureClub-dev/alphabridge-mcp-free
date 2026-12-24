@@ -79,13 +79,14 @@ final class StagingPushTest extends TestCase {
 	const S = 'https://staging.example.test';
 	const L = 'https://example.test';
 
-	// Sentences 1, 2 and 9 as Thomas accepted them on 20.12.2026; 7 is the
-	// assistant's and stays.
+	// Sentences 1 and 2 as Thomas accepted them on 20.12.2026; 9 (SATZ_11)
+	// since 24.12.2026 with what the person can do; 7 is the assistant's and
+	// stays.
 	const SATZ_1  = 'Your staging copy was put on this site. Is this your live site? Confirm it below.';
 	const SATZ_2  = 'This site has a new address. Is it your live site or a staging copy? Choose below.';
 	const SATZ_7  = 'The role and pair stored here were not confirmed at this address, for example because the host pushed the staging site to live. Until the role is confirmed at this address, this site counts as the production site. An administrator can confirm it under AlphaBridge → Staging.';
-	const SATZ_11 = 'This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this.';
-	const HOST_11 = 'For your host: WP_HOME in wp-config.php differs from the Site Address in the database.';
+	const SATZ_11 = 'This site is set up with two different addresses: it uses %1$s, the database has %2$s. If %1$s is right, you need to do nothing. If it is wrong: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the right address in the line with WP_HOME.';
+	const HOST_11 = 'Technical detail: WP_HOME in wp-config.php differs from the Site Address in the database.';
 
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';

@@ -2321,7 +2321,7 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertInstanceOf( WP_Error::class, $result );
 		self::assertSame( 'ab_mcp_preview_off', $result->get_error_code() );
 		$message = $result->get_error_message();
-		self::assertStringContainsString( 'The preview protection is off, so there is no password to renew.', $message );
+		self::assertStringContainsString( 'The password protection is off, so there is no password to renew.', $message );
 		self::assertStringContainsString( '1. Switch it on with enabled=true', $message );
 		self::assertStringContainsString( 'Direct link: ' . AB_MCP_Guidance::settings_url( 'ab-preview' ), $message );
 		self::assertStringContainsString( AB_MCP_Guidance::HANDOVER, $message );
