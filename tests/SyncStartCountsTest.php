@@ -210,6 +210,8 @@ final class SyncStartCountsTest extends TestCase {
 		$other = array( "post\0" . '1' => array( 'modified' => 1 ) );
 		$pair  = array( array( 'kind' => 'post', 'staging_ref' => '7', 'live_ref' => '70' ) );
 		$image = array( 'kind' => 'attachment', 'identity' => array( 'post_type' => 'attachment', 'file' => 'haus.svg' ) );
+		$area  = static fn( ?int $at ): array => self::shut( $at, array( 'kind' => 'widget_area', 'ref' => 'sidebar-1', 'identity' => array( 'area' => 'sidebar-1' ) ) );
+		$began = static fn( ?int $at ): array => array( "widget_area\0sidebar-1" => array( 'modified' => $at ) );
 		return array(
 			// With the state the copy began from.
 			'changed'                                => array( array( 'locked', '7' ), self::shut( 200 ), self::shut( 100 ), self::then( 100 ) ),
@@ -261,6 +263,19 @@ final class SyncStartCountsTest extends TestCase {
 			// A copy of an older version sends no time.
 			'an older copy, changed or not'          => array( null, self::shut( null ), self::shut( 100 ), self::then( 100 ) ),
 			'an older copy, new'                     => array( null, self::shut( null ), null, $other ),
+			// A widget area: its name says which it is, and it has a time only once a person saved it.
+			'widgets, saved there first'             => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( null ), $began( null ) ),
+			'widgets, saved there again'             => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 100 ), $began( 100 ) ),
+			'widgets, never saved'                   => array( null, $area( null ), $area( null ), $began( null ) ),
+			'widgets, as they were'                  => array( null, $area( 100 ), $area( 100 ), $began( 100 ) ),
+			'widgets, as they were, saved here'      => array( null, $area( 100 ), $area( 300 ), $began( 100 ) ),
+			'widgets, saved only here'               => array( null, $area( null ), $area( 300 ), $began( null ) ),
+			'widgets, saved here before named'       => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 300 ), $began( null ) ),
+			'widgets, an area this site has not'     => array( null, $area( 200 ), null, $began( 100 ) ),
+			'widgets, no state'                      => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( null ), null ),
+			'widgets, no state, saved here last'     => array( null, $area( 200 ), $area( 300 ), null ),
+			'widgets, no state, not here'            => array( null, $area( 200 ), null, null ),
+			'widgets, the state knows no such area'  => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 100 ), $other ),
 			// What a plugin writes by itself.
 			'a new order'                            => array( null, self::shut( 200, $name( 'order-1', 'shop_order' ) ), null, $other ),
 			'a new product'                          => array( array( 'locked', null ), self::shut( 200, $name( 'ware', 'product' ) ), null, $other ),

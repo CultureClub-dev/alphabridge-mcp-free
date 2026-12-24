@@ -480,12 +480,18 @@ final class SyncOrderTest extends TestCase {
 				array( 'op' => 'raw_post', 'post' => $shut, 'set' => array( 'post_modified_gmt' => '2026-10-03 07:15:00' ) ),
 				array( 'op' => 'raw_post', 'post' => $page, 'set' => array( 'post_modified_gmt' => '2026-10-01 08:00:00' ) ),
 				array( 'op' => 'raw_post', 'post' => $image, 'set' => array( 'post_modified_gmt' => '2026-10-02 09:30:00' ) ),
+				// Two widget areas, one no click may read, each with the time a person saved it.
+				array( 'op' => 'update_option', 'name' => 'widget_custom_html', 'value' => array( 2 => array( 'title' => '', 'content' => 'Montag offen' ), 3 => array( 'title' => '', 'content' => '<script>document.title = "Fuss";</script>' ), '_multiwidget' => 1 ) ),
+				array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array(), 'footer-1' => array( 'custom_html-2' ), 'footer-2' => array( 'custom_html-3' ), 'array_version' => 3 ) ),
+				array( 'op' => 'update_option', 'name' => 'ab_mcp_widget_times', 'value' => array( 'footer-1' => gmmktime( 10, 0, 0, 10, 4, 2026 ), 'footer-2' => gmmktime( 11, 0, 0, 10, 4, 2026 ) ) ),
 			)
 		);
 		$dated = array(
 			'post:' . $page       => gmmktime( 8, 0, 0, 10, 1, 2026 ),
 			'attachment:' . $image => gmmktime( 9, 30, 0, 10, 2, 2026 ),
 			'post:' . $shut        => gmmktime( 7, 15, 0, 10, 3, 2026 ),
+			'widget_area:footer-1' => gmmktime( 10, 0, 0, 10, 4, 2026 ),
+			'widget_area:footer-2' => gmmktime( 11, 0, 0, 10, 4, 2026 ),
 		);
 		$header = 'X-AlphaBridge-Order-Accepts';
 		$cases  = array(
@@ -527,7 +533,7 @@ final class SyncOrderTest extends TestCase {
 				$key = $line['kind'] . ':' . $line['ref'];
 				self::assertSame( array(), array_values( array_diff( array_keys( $line ), self::OLD_FIELDS, $announced ? array( 'modified' ) : array() ) ), $case . ': ' . $key );
 				if ( isset( $dated[ $key ] ) ) {
-					self::assertSame( 'post:' . $shut !== $key, isset( $line['hash'] ), $case . ': ' . $key . ' is an open line, or one held.' );
+					self::assertSame( ! in_array( $key, array( 'post:' . $shut, 'widget_area:footer-2' ), true ), isset( $line['hash'] ), $case . ': ' . $key . ' is an open line, or one held.' );
 					self::assertSame( $announced ? $dated[ $key ] : null, $line['modified'] ?? null, $case . ': ' . $key );
 				}
 				unset( $line['modified'] );

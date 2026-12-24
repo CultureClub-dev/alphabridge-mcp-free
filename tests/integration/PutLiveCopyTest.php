@@ -1277,6 +1277,59 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertTrue( AB_MCP_Sync_Start::noted( (string) AB_MCP_Sync_Anchor::active()['source_id'] ), 'The state it began from is known after its use as well.' );
 	}
 
+	/** A widget saved on a site as a person saves it (support/class-it-widgets.php): by rest or by customizer. */
+	private static function widget_saved( string $site, string $by, int $n, string $text ) {
+		return AB_MCP_IT_Process::calls(
+			$site,
+			array(
+				'calls'   => array( array( 'call' => 'AB_MCP_IT_Widgets::' . $by, 'args' => array( $n, $text ), 'as' => 'got' ) ),
+				'require' => array( __DIR__ . '/support/class-it-widgets.php' ),
+			)
+		)['results']['got'];
+	}
+
+	/**
+	 * Prüft, with a script in two widget areas, one of them with the address
+	 * of the live site in it, which the tool that copies the site rewrites:
+	 * nothing is named while nobody changed them on the copy. Changed there on
+	 * the block screen of the widgets (REST), the footer is named on the card,
+	 * by the answer of the click and in the list, by its name and its
+	 * sentence, and the other is not. Changed on the live site as well (in the
+	 * Customizer), it is named no more; changed on the copy once more (in the
+	 * Customizer), it is again.
+	 * Sonst: red at 2ac7612f, the footer stays on the copy and nobody says so.
+	 */
+	public function testAWidgetAreaNoClickMayReadIsNamedWhereAPersonChangedItOnTheCopy(): void {
+		$html = static fn( string $text ): string => '<p>' . $text . '</p><script>document.title = "Fuss";</script>';
+		$list = static fn(): ?array => self::stayed()[ self::SHUT['script'] ] ?? null;
+		// Without the widgets of the installation, in no area here: WordPress would put them among the inactive ones on the copy.
+		update_option( 'widget_block', array( '_multiwidget' => 1 ) );
+		update_option( 'widget_custom_html', array( 2 => array( 'title' => '', 'content' => $html( 'Wie am Anfang.' ) ), 3 => array( 'title' => '', 'content' => $html( AB_MCP_IT_Sites::url( 'a' ) ) ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'footer-1' => array( 'custom_html-2' ), 'footer-2' => array( 'custom_html-3' ), 'array_version' => 3 ) );
+		register_sidebar( array( 'id' => 'footer-1', 'name' => 'Fusszeile' ) );
+		try {
+			self::a_copy();
+			self::fetched();
+			self::assertNull( $list(), 'As the copy was made.' );
+			self::assertSame( 200, self::widget_saved( 'b', 'rest', 2, $html( 'Auf der Kopie geändert.' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Fusszeile”' ), $list() );
+			self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
+			self::assertSame( 'Nothing changed for your visitors. 2 changes are still only on the copy: widgets in “Fusszeile” and 1 more. Why, and what to do, is under More settings → Takeover.', self::$answer, 'With the must-use plugin that makes the copy.' );
+			self::assertStringContainsString( self::$answer, self::of( PutLiveTest::class, 'card' ) );
+			sleep( 1 );
+			self::assertSame( $html( 'Auf der Kopie geändert.' ), self::widget_saved( 'a', 'customizer', 2, $html( 'Auf der Kopie geändert.' ) ) );
+			self::fetched();
+			self::assertNull( $list(), 'Made on the live site as well.' );
+			sleep( 1 );
+			self::assertSame( $html( 'Noch einmal geändert.' ), self::widget_saved( 'b', 'customizer', 2, $html( 'Noch einmal geändert.' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Fusszeile”' ), $list(), 'Changed on the copy once more.' );
+		} finally {
+			unregister_sidebar( 'footer-1' );
+		}
+	}
+
 	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed

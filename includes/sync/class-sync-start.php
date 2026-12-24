@@ -700,7 +700,8 @@ final class AB_MCP_Sync_Start {
 	/**
 	 * Whether what stands under a type is the work of a person, never what a
 	 * plugin writes by itself (an order, an entry of a form, a log, a cache):
-	 * an image, a type of WordPress (AB_MCP_Sync_Kinds), and of the types of
+	 * an image, a widget area (its time is only that of a person,
+	 * AB_MCP_Sync_Widget_Times), a type of WordPress (AB_MCP_Sync_Kinds), and of the types of
 	 * a plugin only one whose posts have a page visitors can open, as this
 	 * site registers it (a product). The one place that says it.
 	 *
@@ -709,7 +710,7 @@ final class AB_MCP_Sync_Start {
 	 * @return bool
 	 */
 	public static function by_hand( $kind, $subtype ) {
-		return 'attachment' === $kind || ( 'post' === $kind && ( 'post' === AB_MCP_Sync_Kinds::post_type( $subtype )['kind'] || is_post_type_viewable( $subtype ) ) );
+		return in_array( $kind, array( 'attachment', 'widget_area' ), true ) || ( 'post' === $kind && ( 'post' === AB_MCP_Sync_Kinds::post_type( $subtype )['kind'] || is_post_type_viewable( $subtype ) ) );
 	}
 
 	/**
@@ -746,6 +747,10 @@ final class AB_MCP_Sync_Start {
 	 * pair names it. A page of that name that was here before stands under
 	 * another parent or in another language, so without a state nothing says it.
 	 *
+	 * A widget area is what its name says, on both sites, and has a time only
+	 * once a person saved it (AB_MCP_Sync_Widget_Times): none in the state is
+	 * the start of time. One this site has not says nothing: another theme there.
+	 *
 	 * Every other object here nothing may read is null: whoever counts what
 	 * waits or stays leaves it to this one place, for the report can tell
 	 * nothing of it (a draft without a name in its address, on both sites, is
@@ -780,14 +785,15 @@ final class AB_MCP_Sync_Start {
 		}
 		$out = array();
 		foreach ( $copy as $line ) {
-			$is = self::is( $line );
-			if ( ! isset( $line['ref'] ) || ! in_array( $is['kind'], array( 'post', 'attachment' ), true ) ) {
+			$is   = self::is( $line );
+			$area = 'widget_area' === $is['kind'];
+			if ( ! isset( $line['ref'] ) || ! ( $area || in_array( $is['kind'], array( 'post', 'attachment' ), true ) ) ) {
 				continue;
 			}
 			$ref   = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
 			$key   = $is['kind'] . "\0" . $ref;
 			$was   = $state[ $key ] ?? null;
-			$known = null !== $was || isset( $to[ $key ] );
+			$known = $area || null !== $was || isset( $to[ $key ] );
 			$lref  = (string) ( $to[ $key ]['live_ref'] ?? $ref );
 			$there = $here[ $is['kind'] . "\0" . $lref ] ?? null;
 			$at    = $line['modified'] ?? null;
@@ -809,20 +815,21 @@ final class AB_MCP_Sync_Start {
 			$first = $told[ $key ] ?? null;
 			unset( $told[ $key ] );
 			// As a click took it, or saved here last before the site was copied: the same on both.
-			if ( $taken || $at === ( $there['modified'] ?? null ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
+			if ( $taken || ( $area && null === $there ) || $at === ( $there['modified'] ?? null ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
 				continue;
 			}
 			$new   = ! $known && null === $there;
 			$gone  = null === $there || self::trashed( $there );
 			$trash = self::trashed( $line );
-			$base  = $was['modified'] ?? ( $gone ? null : $there['modified'] ?? null );
+			$began = $was['modified'] ?? ( $area && null !== $was ? 0 : null );
+			$base  = $began ?? ( $gone ? null : $there['modified'] ?? ( $area ? 0 : null ) );
 			if ( ( $trash && ( $gone || ! $known ) ) || ( ! $new && ( null === $base || $at <= $base ) ) ) {
 				continue;
 			}
 			if ( $new && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
 				continue;
 			}
-			if ( ! $gone && isset( $was['modified'] ) ) {
+			if ( ! $gone && null !== $began ) {
 				$now          = (int) ( $there['modified'] ?? 0 );
 				$told[ $key ] = (int) ( $first ?? $now );
 				if ( $now > $told[ $key ] && $now > $at ) {

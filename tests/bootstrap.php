@@ -479,6 +479,11 @@ function wp_get_current_user() {
 	return $GLOBALS['ab_test_users'][ get_current_user_id() ] ?? new WP_User( 0 );
 }
 
+/** Every action ran already, unless a test says how often one did. */
+function did_action( $hook ) {
+	return (int) ( $GLOBALS['ab_test_did'][ $hook ] ?? 1 );
+}
+
 /**
  * Capabilities are not emulated as a role model: each test says, through a
  * closure, exactly which checks pass. A test that forgets to say so gets

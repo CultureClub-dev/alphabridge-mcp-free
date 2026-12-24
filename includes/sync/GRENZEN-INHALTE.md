@@ -813,6 +813,12 @@ geändert hat oder neu angelegt, sagt eine Stelle: `AB_MCP_Sync_Start::locked()`
   ein angehaltener Klick und «Cancel» setzen nichts. Eine neue
   Seite, auf Live von Hand nachgebaut, erkennt Live an Art und Adressnamen, wenn sie später gespeichert ist und der
   Abdruck sie nicht kennt; eine andere Seite mit demselben Namen (`/berlin/team/`, `/hamburg/team/`) war schon da.
+- **Widget-Bereiche** (Fusszeile, Seitenleiste) haben in WordPress kein Datum. Darum merkt sich jede Site selbst, wann ein
+  angemeldeter Mensch mit dem Recht `edit_theme_options` die Widgets eines Bereichs zuletzt gespeichert hat
+  (`AB_MCP_Sync_Widget_Times`, Option `ab_mcp_widget_times`, nicht automatisch geladen, weg beim Deinstallieren). Diese
+  Zeit geht mit wie das Datum einer Seite und steht wie dieses im Abdruck; ohne Zeit im Abdruck gilt jede spätere als
+  neu. Gleich ist ein Bereich, wenn er gleich heisst; hat ihn Live nicht, bleibt er still. «Inaktive Widgets» zählen
+  nicht. Die Schritte einer Übernahme und ihres Rückwegs setzen keine Zeit.
 - Was gesperrt ist, zählt nur hier: Für den Bericht ist ein gesperrter Entwurf ohne Adressnamen «zu entscheiden», auch
   wenn ihn niemand geändert hat; `unpaired()` lässt einen solchen Eintrag weg.
 
@@ -837,8 +843,13 @@ Grenzen:
 - Eine neue Seite steht mit ihrem Namen aus der Adresse da, nicht mit dem Titel, und ohne Link; ein Entwurf ohne Namen mit
   seiner Nummer.
 - Ein Formular oder ein anderer Eintrag eines Plugins ohne eigene Seite für Besucher, der gesperrt ist, bleibt still.
-- Kategorien, Menüeinträge, zusätzliches CSS, Einstellungen und Widget-Bereiche haben kein Datum; sind sie gesperrt, bleiben
-  sie still.
+- Kategorien, Menüeinträge, zusätzliches CSS und Einstellungen haben kein Datum; sind sie gesperrt, bleiben sie still.
+- Widget-Bereiche: Was jemand auf der Kopie änderte, bevor sie diese Fassung hatte, bleibt still. Ebenso, was ohne
+  angemeldeten Menschen geschah (WP-CLI, ein geplanter Vorgang) oder an WordPress vorbei direkt in die Datenbank ging.
+- Widget-Bereiche: Ein Wechsel des Themes auf der Kopie verschiebt Widgets und zählt als Änderung der Bereiche. Dasselbe
+  gilt, wenn WordPress beim Öffnen der Widget-Seite die Widgets eines abgeschalteten Plugins wegräumt oder ein Plugin in
+  der Anfrage eines angemeldeten Menschen selbst Widgets speichert.
+- Ein Widget-Bereich, den das Theme auf Live nicht kennt, steht mit seinem Kürzel da statt mit seinem Namen.
 
 ## Nicht als Mutation geführt
 

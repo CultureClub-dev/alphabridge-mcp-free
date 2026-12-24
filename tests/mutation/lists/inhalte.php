@@ -721,4 +721,13 @@ return array(
 		'run'     => $unit( 'SyncStartCountsTest', 'testItSaysWhetherTheStateOfACopyWasNoted' ),
 		'expect'  => '/for its times alone/',
 	),
+	array(
+		'id'      => 'inhalte/widget-times-person',
+		'clause'  => 'stored(): only a person who may edit widgets counts',
+		'file'    => 'includes/sync/class-sync-widget-times.php',
+		'search'  => "! current_user_can( 'edit_theme_options' ) ||",
+		'replace' => "false ||",
+		'run'     => $unit( 'SyncWidgetTimesTest', 'testOnlyAPersonWhoMayEditWidgetsCounts' ),
+		'expect'  => '/one who may not/',
+	),
 );
