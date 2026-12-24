@@ -894,6 +894,38 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, an area of widgets counts as a change of the copy only where a
+	 * visitor could see one: not the widgets in no area, nor an area empty on
+	 * both sites, or empty on one and not there on the other. Where a side
+	 * was not read (no list of its widgets), it counts as before.
+	 * Sonst: the card names a change nobody finds, or keeps silent about one
+	 * it could not read.
+	 */
+	public function testAnAreaOfWidgetsNobodySeesIsNoChange(): void {
+		$side = static fn( ?array $ids, string $ref = 'footer-1' ): array => array( 'ref' => $ref, 'identity' => array( 'area' => $ref ), 'status' => 'z8' ) + ( null === $ids ? array() : array( 'instances' => $ids ) );
+		$gone = array( 'ref' => 'footer-1' );
+		foreach ( array(
+			'the widgets in none'             => array( 0, 'take_over', 'changed_on_staging', $side( array( 'block-2' ), 'wp_inactive_widgets' ), $side( array( 'block-3' ), 'wp_inactive_widgets' ) ),
+			'one of them removed'             => array( 0, 'locked', 'changed_on_staging', $side( array(), 'wp_inactive_widgets' ), $side( array( 'block-3' ), 'wp_inactive_widgets' ) ),
+			'those of a theme that is gone'   => array( 0, 'create', 'only_staging', $side( array( 'block-2' ), 'orphaned_widgets_1' ), null ),
+			'gone on the copy'                => array( 0, 'locked', 'deleted_on_staging', array( 'ref' => 'orphaned_widgets_1' ), $side( array( 'block-2' ), 'orphaned_widgets_1' ) ),
+			'empty, not on the live site'     => array( 0, 'create', 'only_staging', $side( array() ), null ),
+			'empty, gone from the live site'  => array( 0, 'keep', 'deleted_live_changed_staging', $side( array() ), $gone ),
+			'empty there, gone from the copy' => array( 0, 'locked', 'deleted_on_staging', $gone, $side( array() ) ),
+			'empty on both'                   => array( 0, 'pair', 'new_both', $side( array() ), $side( array() ) ),
+			'filled on the copy'              => array( 2, 'take_over', 'changed_on_staging', $side( array( 'block-2' ) ), $side( array() ) ),
+			'emptied on the copy'             => array( 1, 'locked', 'changed_on_staging', $side( array() ), $side( array( 'block-2' ) ) ),
+			'new with a widget'               => array( 2, 'create', 'only_staging', $side( array( 'block-2' ) ), null ),
+			'gone with its widget'            => array( 1, 'locked', 'deleted_on_staging', $gone, $side( array( 'block-2' ) ) ),
+			'not read on the copy'            => array( 1, 'locked', 'conflict', $side( null ), $side( array() ) ),
+			'not read on the live site'       => array( 1, 'locked', 'conflict', $side( array() ), $side( null ) ),
+			'held on the live site'           => array( 1, 'locked', 'conflict', $side( array() ), array( 'held' => 'credential_name', 'ref_sha256' => str_repeat( 'a', 64 ) ) ),
+		) as $case => $one ) {
+			self::assertSame( $one[0], \AB_MCP_Transfer::stayed( array( 'kind' => 'widget_area', 'subtype' => '', 'action' => $one[1], 'result' => $one[2], 'proposal' => 'differs', 'staging' => $one[3], 'live' => $one[4] ) ), $case );
+		}
+	}
+
+	/**
 	 * Prüft, a menu something was removed from on the copy: it is one change
 	 * with the names of what was removed, however many of its items changed
 	 * there as well; a menu removed whole is one too. Where nothing proves

@@ -1580,7 +1580,8 @@ final class AB_MCP_Transfer {
 	 * of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
 	 * after Codex on 107682e2). 0 as well for what changes without a person
-	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
+	 * (the first lines below; the steering, 23.12.2026), and for widgets no
+	 * visitor sees (unseen_area()). Public: Pro asks
 	 * this same rule instead of a copy of its own. Reads only.
 	 *
 	 * @param array $entry An entry of the report, no piece, or one deleted on one of the sites.
@@ -1596,6 +1597,9 @@ final class AB_MCP_Transfer {
 			|| ( 'option' === ( $entry['kind'] ?? null ) && ! in_array( (string) ( $entry['staging']['ref'] ?? '' ), array_merge( AB_MCP_Sync_Option_Schema::EVERYDAY, AB_MCP_Sync_Option_Schema::FIELDS ), true ) ) ) {
 			return 0;
 		}
+		if ( 'widget_area' === ( $entry['kind'] ?? null ) && self::unseen_area( $entry ) ) {
+			return 0;
+		}
 		$action = (string) ( $entry['action'] ?? '' );
 		$result = $entry['result'] ?? null;
 		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === $result ) ) {
@@ -1604,6 +1608,31 @@ final class AB_MCP_Transfer {
 		$shown = in_array( $result, self::COPY_CHANGED, true );
 		$kept  = 'keep' === $action && in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true );
 		return $kept || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+	}
+
+	/**
+	 * Whether no visitor sees an area of widgets of the report on either site:
+	 * it is none of a theme (AB_MCP_Sync_Widget_Times::area()), or it holds no
+	 * widget on one site and none on the other, or is not there: WordPress
+	 * writes the empty ones by itself as it saves a widget. A side whose
+	 * widgets were not read says nothing.
+	 *
+	 * @param array $entry The entry of a widget area.
+	 * @return bool
+	 */
+	private static function unseen_area( array $entry ) {
+		$lists = array();
+		foreach ( array( 'staging', 'live' ) as $side ) {
+			$one = $entry[ $side ] ?? null;
+			if ( isset( $one['ref'] ) && ! AB_MCP_Sync_Widget_Times::area( $one['ref'] ) ) {
+				return true;
+			}
+			if ( null !== $one && array( 'ref' ) !== array_keys( $one ) ) {
+				// It is there; without a line its pair gives the ref alone.
+				$lists[] = $one['instances'] ?? null;
+			}
+		}
+		return array() !== $lists && array() === array_filter( $lists, static fn( $ids ): bool => array() !== $ids );
 	}
 
 	/**

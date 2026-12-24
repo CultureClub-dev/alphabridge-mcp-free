@@ -730,4 +730,13 @@ return array(
 		'run'     => $unit( 'SyncWidgetTimesTest', 'testOnlyAPersonWhoMayEditWidgetsCounts' ),
 		'expect'  => '/one who may not/',
 	),
+	array(
+		'id'      => 'inhalte/unseen-area-unread',
+		'clause'  => 'unseen_area(): an area whose widgets were not read is none that is empty',
+		'file'    => 'includes/class-transfer.php',
+		'search'  => "static fn( \$ids ): bool => array() !== \$ids );",
+		'replace' => "static fn( \$ids ): bool => ! empty( \$ids ) );",
+		'run'     => $unit( 'PutLivePageTest', 'testAnAreaOfWidgetsNobodySeesIsNoChange' ),
+		'expect'  => '/not read on the copy/',
+	),
 );

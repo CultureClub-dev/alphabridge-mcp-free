@@ -1371,6 +1371,48 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, what no visitor sees of the widgets: those in no area (the
+	 * inactive ones, and those of an area no theme has any more), and an empty
+	 * area WordPress wrote on the copy, which the live site has no line of:
+	 * changed there, none of it counts or stands in the list. The same area
+	 * with a widget in it does, and so does one emptied on the copy.
+	 * Sonst: red at 789e510d, «widgets in “wp_inactive_widgets”» and «widgets
+	 * in “Newsletter”» stand among the changes, with nothing in them to see.
+	 */
+	public function testWidgetsNobodySeesAreNoChangeOfTheCopy(): void {
+		$text  = static fn( array $of ): array => array_map( static fn( string $one ): array => array( 'content' => $one ), $of ) + array( '_multiwidget' => 1 );
+		$areas = static fn( array $of ): array => $of + array( 'wp_inactive_widgets' => array(), 'footer-1' => array( 'block-2' ), 'array_version' => 3 );
+		update_option( 'widget_block', $text( array( 2 => 'Montag geschlossen', 3 => 'Alt', 4 => 'Verwaist', 5 => 'Newsletter' ) ) );
+		update_option( 'sidebars_widgets', $areas( array( 'wp_inactive_widgets' => array( 'block-3' ), 'orphaned_widgets_1' => array( 'block-4' ) ) ) );
+		register_sidebar( array( 'id' => 'footer-1', 'name' => 'Fusszeile' ) );
+		register_sidebar( array( 'id' => 'footer-3', 'name' => 'Newsletter' ) );
+		$named = static function (): array {
+			self::fetched();
+			$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+			$list = array_values( preg_grep( '/^widgets/', array_merge( array(), ...array_values( self::stayed() ) ) ) );
+			sort( $list );
+			return array( $list, $put['stay'] );
+		};
+		try {
+			self::a_copy();
+			list( $list, $stay ) = $named();
+			self::assertSame( array(), $list, 'As the copy was made.' );
+			self::set_on_the_copy(
+				array(
+					'widget_block'     => $text( array( 2 => 'Montag geschlossen', 3 => 'Anders', 4 => 'Auch anders', 5 => 'Newsletter' ) ),
+					'sidebars_widgets' => $areas( array( 'wp_inactive_widgets' => array( 'block-3' ), 'orphaned_widgets_1' => array( 'block-4' ), 'footer-3' => array() ) ),
+				)
+			);
+			self::assertSame( array( array(), $stay ), $named() );
+			self::set_on_the_copy( array( 'sidebars_widgets' => $areas( array( 'footer-1' => array(), 'footer-3' => array( 'block-5' ), 'wp_inactive_widgets' => array( 'block-2', 'block-3', 'block-4' ) ) ) ) );
+			self::assertSame( array( array( 'widgets in “Fusszeile”', 'widgets in “Newsletter”' ), $stay + 2 ), $named() );
+		} finally {
+			unregister_sidebar( 'footer-1' );
+			unregister_sidebar( 'footer-3' );
+		}
+	}
+
+	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed
 	 * on the copy it counts once.

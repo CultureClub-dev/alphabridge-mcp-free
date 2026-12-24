@@ -647,6 +647,10 @@ nicht geht oder anders ist, als man erwartet:
   Tabellen, andere Dateien in uploads, Optionen von Plugins und Optionen von
   WordPress ohne Feld auf einer Einstellungsseite. Eine von Hand geänderte
   Einstellung eines Plugins nennt die Karte also nicht.
+- Dasselbe gilt für Widgets, die kein Besucher sieht: «Inaktive Widgets», die
+  Widgets eines Bereichs, den es nicht mehr gibt, und ein Bereich, der auf
+  beiden Websites leer ist oder fehlt. Nimmt Pro einen davon mit, zählt ihn die
+  Rückfrage von Pro weiter als Änderung am Design.
 - «Random base» (`wp_random_base`, ab WordPress 7.2) gilt wie die anderen
   Einstellungen der Permalinks: Sie geht nie mit, auf der Kopie geändert steht
   sie in der Liste. Ihr Feld zeigt WordPress nur, wo die zufällige
