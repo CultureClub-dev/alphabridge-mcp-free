@@ -89,7 +89,7 @@ final class AB_MCP_Sync_Order {
 	/** The header of the order that announces what the production site takes besides (ACCEPTED), read only after proven(). */
 	const ACCEPTS = 'X-AlphaBridge-Order-Accepts';
 
-	/** What an announcement may name, its value after trim() exactly one of them: the time of the last save on the open lines. */
+	/** What an announcement may name, its value after trim() exactly one of them: the time of the last save on the lines, also on one a credential holds. */
 	const ACCEPTED = array( 'modified' );
 
 	/** Fetching switched off by a person: bind, at, user_id; no autoload. */

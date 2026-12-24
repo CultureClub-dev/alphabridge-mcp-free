@@ -9,7 +9,8 @@
  * before the first fetching has no common base, and nothing of it goes live.
  *
  * What it keeps, per object: its kind, subtype, language and ref (number or
- * key), the hash and the canon of its canonical form; of a type others name
+ * key), the hash and the canon of its canonical form, of a post or an image
+ * the time of its last save; of a type others name
  * by its name (NAMED) the SHA-256 of its identity, of a widget area the ids
  * of its widgets. Never a content, a name or a title; of an object whose name
  * is the name of a credential only the SHA-256 of its ref, as in the
@@ -27,7 +28,10 @@
  * copy reported with that secret, the row OPTION binds it to the source of
  * that copy (bind()); a copy connected with a pairing code has none, and the
  * next click takes it from the copy that stands only once the new copy
- * reported. Used up by the stage pairs of the first fetching (used()).
+ * reported. Used up by the stage pairs of the first fetching (used()): no
+ * pair comes of it after that. Its times stay as long as that copy stands: what
+ * a click may not read gets no pair, and only its time says whether a person
+ * changed it on the copy (locked()).
  *
  * Nothing here is refused to the person: where this site has no protected
  * store, or its reading stops at the same place TRIES times, the copy is
@@ -52,7 +56,7 @@ final class AB_MCP_Sync_Start {
 	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal). */
 	const OPTION_TAKING = 'ab_mcp_sync_start_taking';
 
-	/** The state the staging copy of the pair began from: gid, source_id; once it is used up (used()), what was removed on the copy before its first fetching instead of gid (removed). */
+	/** The state the staging copy of the pair began from: gid, source_id; once it is used up (used()), its group as dates instead of gid, and what was removed on the copy before its first fetching (removed). With either told: what the click may not read and was named, with the time this site had last saved it then (locked_now()). */
 	const OPTION = 'ab_mcp_sync_start';
 
 	/** One request at a time reads. */
@@ -249,7 +253,8 @@ final class AB_MCP_Sync_Start {
 	 * One object as the state keeps it: kind, subtype, ref, hash (null where
 	 * its form was not read whole), canon, language, the SHA-256 of its
 	 * identity (NAMED only, else null), the ids of its widgets (a widget
-	 * area, else null); a held one (a credential) by its kind and the
+	 * area, else null), the time of its last save (a post or an image, also
+	 * one a click may not read; else null); a held one (a credential) by its kind and the
 	 * SHA-256 of its ref, as the inventory reduced it.
 	 *
 	 * @param array $line A line of the inventory (AB_MCP_Sync_Export::line()).
@@ -276,6 +281,7 @@ final class AB_MCP_Sync_Start {
 				$is['language'],
 				$is['name'],
 				is_array( $line['instances'] ?? null ) ? array_values( $line['instances'] ) : null,
+				$line['modified'] ?? null,
 			)
 		);
 	}
@@ -396,7 +402,7 @@ final class AB_MCP_Sync_Start {
 		if ( null === $bound || null === $taking || null === $waits ) {
 			return;
 		}
-		$kept   = array( $bound['gid'] ?? '', $taking['base'] ?? '', $waits );
+		$kept   = array( $bound['gid'] ?? $bound['dates'] ?? '', $taking['base'] ?? '', $waits );
 		$groups = AB_MCP_Protected_Store::groups( 'base' );
 		foreach ( is_wp_error( $groups ) ? array() : $groups as $group ) {
 			if ( ! in_array( $group['gid'], $kept, true ) ) {
@@ -424,20 +430,30 @@ final class AB_MCP_Sync_Start {
 
 	/**
 	 * The state the copy with this source began from, by kind NUL ref, in
-	 * the order it was noted (is() with ref, hash and instances; hash null
+	 * the order it was noted (is() with ref, hash, instances and modified; hash null
 	 * where its form was not read whole or is of another version of the
-	 * canonical form). Empty where there is none for it, also where the store
+	 * canonical form, modified null in a state of before the times). Empty where there is none for it, also where the store
 	 * keeps its group no longer; one that does not read whole is an error, as
 	 * in group().
 	 *
 	 * @param string $source_id The source of the confirmed key.
-	 * @return array<string,array{kind:string,subtype:string,language:string,name:string|null,ref:string,hash:string|null,instances:array|null}>|WP_Error
+	 * @return array<string,array{kind:string,subtype:string,language:string,name:string|null,ref:string,hash:string|null,instances:array|null,modified:int|null}>|WP_Error
 	 */
 	public static function of( $source_id ) {
 		$gid = self::group( $source_id );
 		if ( is_wp_error( $gid ) || '' === $gid ) {
 			return is_wp_error( $gid ) ? $gid : array();
 		}
+		return self::lines_of( $gid );
+	}
+
+	/**
+	 * The lines of a state, as of().
+	 *
+	 * @param string $gid Its group.
+	 * @return array<string,array>|WP_Error
+	 */
+	private static function lines_of( $gid ) {
 		$files = AB_MCP_Protected_Store::files( 'base', $gid );
 		if ( is_wp_error( $files ) ) {
 			return 'ab_mcp_store_no_group' === $files->get_error_code() ? array() : $files;
@@ -465,7 +481,7 @@ final class AB_MCP_Sync_Start {
 		foreach ( $parts as $text ) {
 			foreach ( explode( "\n", $text ) as $one ) {
 				$line = '' === $one ? null : json_decode( $one, true );
-				if ( ! is_array( $line ) || 8 !== count( $line ) ) {
+				if ( ! is_array( $line ) || ! in_array( count( $line ), array( 8, 9 ), true ) ) {
 					continue;
 				}
 				$out[ $line[0] . "\0" . $line[2] ] = array(
@@ -476,6 +492,7 @@ final class AB_MCP_Sync_Start {
 					'ref'       => (string) $line[2],
 					'hash'      => is_string( $line[3] ) && AB_MCP_Sync_Canon::VERSION === $line[4] ? $line[3] : null,
 					'instances' => $line[7],
+					'modified'  => is_int( $line[8] ?? null ) ? $line[8] : null,
 				);
 			}
 		}
@@ -649,6 +666,211 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * Whether a post or an image is in the trash of its site: by its status,
+	 * and where its line has none (a credential holds it) by the ending
+	 * WordPress gives its name there.
+	 *
+	 * @param array $line A line of an inventory.
+	 * @return bool
+	 */
+	public static function trashed( array $line ) {
+		return 'trash' === ( $line['post_status'] ?? '' ) || '__trashed' === substr( (string) ( is_scalar( $line['identity']['post_name'] ?? null ) ? $line['identity']['post_name'] : '' ), -9 );
+	}
+
+	/**
+	 * Why a click may not read an object, for the person: the lock of the
+	 * credential check (AB_MCP_Sync_Export::CREDENTIAL_LOCKS) on the line of
+	 * one of the two sites, so that nothing compares it.
+	 *
+	 * @param array|null ...$lines Its lines.
+	 * @return string password, where the post itself is protected by one; locked for every other lock; '' for none.
+	 */
+	private static function lock_of( ...$lines ) {
+		$why = '';
+		foreach ( $lines as $line ) {
+			$locks = (array) ( $line['locks'] ?? array() );
+			if ( in_array( 'post:password_protected', array_column( $locks, 'key' ), true ) ) {
+				return 'password';
+			}
+			$why = AB_MCP_Sync_Export::credential_locked( $locks ) ? 'locked' : $why;
+		}
+		return $why;
+	}
+
+	/**
+	 * Whether what stands under a type is the work of a person, never what a
+	 * plugin writes by itself (an order, an entry of a form, a log, a cache):
+	 * an image, a type of WordPress (AB_MCP_Sync_Kinds), and of the types of
+	 * a plugin only one whose posts have a page visitors can open, as this
+	 * site registers it (a product). The one place that says it.
+	 *
+	 * @param string $kind    Pair kind.
+	 * @param string $subtype Post type.
+	 * @return bool
+	 */
+	public static function by_hand( $kind, $subtype ) {
+		return 'attachment' === $kind || ( 'post' === $kind && ( 'post' === AB_MCP_Sync_Kinds::post_type( $subtype )['kind'] || is_post_type_viewable( $subtype ) ) );
+	}
+
+	/**
+	 * What a person changed or made on the copy and no click can take, as
+	 * nothing may read it (lock_of()): the one place that says it, worked out
+	 * with each report, which the card, the question and the list read
+	 * (AB_MCP_Transfer::unpaired()). Its hash never leaves the copy, so only
+	 * the time of its last save says it (AB_MCP_Sync_Export::line()); a line
+	 * without one, as an older copy sends it, says nothing.
+	 *
+	 * Changed: saved on the copy after the state it began from. The same time
+	 * on both sites is the same save, made here after the state was noted and
+	 * before the site was copied. New: that
+	 * state does not know its number, also where this site made another
+	 * object of that number since, and no pair names it. Deleted on this site
+	 * since, one the copy did not change says nothing, and one it changed is
+	 * gone. One in the trash of the copy that this site still has was removed
+	 * there; a new one there is nothing.
+	 *
+	 * Without a state, or with one of before the times, only what is certain:
+	 * saved on the copy after this site saved it last, or nothing here under
+	 * its number and type.
+	 *
+	 * Done: where the state says that it was changed, this site saves it as
+	 * well once the person made the change here, as the list tells her to.
+	 * So one saved here after it was named and after the copy saved it is
+	 * named no more ($told: the time this site had when it was named first),
+	 * until the copy saves it again. A new one she makes here by hand has
+	 * another number: one of its type and name here, saved after the copy
+	 * saved it, is that one, but only where the state does not know it and no
+	 * pair names it. A page of that name that was here before stands under
+	 * another parent or in another language, so without a state nothing says it.
+	 *
+	 * Every other object here nothing may read is null: whoever counts what
+	 * waits or stays leaves it to this one place, for the report can tell
+	 * nothing of it (a draft without a name in its address, on both sites, is
+	 * one to decide for it).
+	 *
+	 * @param array[]                 $copy  The lines of the copy.
+	 * @param array[]                 $live  The lines of this site.
+	 * @param array[]                 $pairs The pairs of the source.
+	 * @param array<string,array>|null $state lines_of(); null for none.
+	 * @param array<string,int>       $told  kind|ref on the copy => time; as this report leaves it.
+	 * @return array<string,array|null> By kind|ref on the copy an entry as the report has them (kind, subtype, staging, live), with why: gone, removed, password or locked; null for one that is not named.
+	 */
+	public static function locked( array $copy, array $live, array $pairs, $state, array &$told ) {
+		$here = array();
+		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
+		$hand = array();
+		$to   = array();
+		$made = array();
+		foreach ( $pairs as $pair ) {
+			$to[ $pair['kind'] . "\0" . $pair['staging_ref'] ] = $pair;
+			$made[ $pair['kind'] . "\0" . $pair['live_ref'] ]  = true;
+		}
+		foreach ( $live as $line ) {
+			if ( isset( $line['ref'] ) ) {
+				$key          = $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
+				$here[ $key ] = $line;
+				if ( null !== $state && ! isset( $state[ $key ] ) && ! isset( $made[ $key ] ) ) {
+					$of          = $name( self::is( $line ), $line );
+					$hand[ $of ] = max( $hand[ $of ] ?? 0, (int) ( $line['modified'] ?? 0 ) );
+				}
+			}
+		}
+		$out = array();
+		foreach ( $copy as $line ) {
+			$is = self::is( $line );
+			if ( ! isset( $line['ref'] ) || ! in_array( $is['kind'], array( 'post', 'attachment' ), true ) ) {
+				continue;
+			}
+			$ref   = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
+			$key   = $is['kind'] . "\0" . $ref;
+			$was   = $state[ $key ] ?? null;
+			$known = null !== $was || isset( $to[ $key ] );
+			$lref  = (string) ( $to[ $key ]['live_ref'] ?? $ref );
+			$there = $here[ $is['kind'] . "\0" . $lref ] ?? null;
+			$at    = $line['modified'] ?? null;
+			if ( ! $known && null !== $there && ( self::is( $there )['subtype'] !== $is['subtype'] || ( null !== $state && $at !== ( $there['modified'] ?? null ) ) ) ) {
+				// Another object that has its number here; of the same time it is the same one, made here before the site was copied.
+				$there = null;
+			}
+			$why = self::lock_of( $line, $there );
+			if ( '' === $why ) {
+				continue;
+			}
+			$taken       = isset( $line['hash'], $to[ $key ]['base_staging'] ) && $line['hash'] === $to[ $key ]['base_staging'];
+			$key         = $is['kind'] . '|' . $ref;
+			$out[ $key ] = null;
+			if ( ! is_int( $at ) ) {
+				// No time came along (an AI took the package over, an older copy): what was noted stays.
+				continue;
+			}
+			$first = $told[ $key ] ?? null;
+			unset( $told[ $key ] );
+			// As a click took it, or saved here last before the site was copied: the same on both.
+			if ( $taken || $at === ( $there['modified'] ?? null ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
+				continue;
+			}
+			$new   = ! $known && null === $there;
+			$gone  = null === $there || self::trashed( $there );
+			$trash = self::trashed( $line );
+			$base  = $was['modified'] ?? ( $gone ? null : $there['modified'] ?? null );
+			if ( ( $trash && ( $gone || ! $known ) ) || ( ! $new && ( null === $base || $at <= $base ) ) ) {
+				continue;
+			}
+			if ( $new && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
+				continue;
+			}
+			if ( ! $gone && isset( $was['modified'] ) ) {
+				$now          = (int) ( $there['modified'] ?? 0 );
+				$told[ $key ] = (int) ( $first ?? $now );
+				if ( $now > $told[ $key ] && $now > $at ) {
+					continue;
+				}
+			}
+			$same        = null !== $there && ( $known || ( $there['identity']['post_name'] ?? null ) === ( $line['identity']['post_name'] ?? null ) );
+			$out[ $key ] = array(
+				'kind'    => $is['kind'],
+				'subtype' => $is['subtype'],
+				'staging' => array( 'ref' => $ref, 'identity' => $line['identity'] ),
+				'live'    => $same ? array( 'ref' => $lref ) : null,
+				'why'     => $gone && ! $new ? 'gone' : ( $trash ? 'removed' : $why ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * locked() of a report of the copy with this source, with the state it
+	 * began from and what was named before, which it keeps for the next one.
+	 *
+	 * @param string  $source_id The source of the confirmed key.
+	 * @param array[] $copy      The lines of the copy.
+	 * @param array[] $live      The lines of this site.
+	 * @param array[] $pairs     The pairs of the source.
+	 * @return array<string,array|null>
+	 */
+	public static function locked_now( $source_id, array $copy, array $live, array $pairs ) {
+		if ( '' === self::lock_of( ...$copy, ...$live ) ) {
+			return array();
+		}
+		$bound = self::row( self::OPTION );
+		if ( null === $bound ) {
+			return array();
+		}
+		$bound = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? $bound : array();
+		$gid   = (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
+		$state = '' === $gid ? null : self::lines_of( $gid );
+		// One that does not read, or that the store keeps no longer, is none.
+		$state = is_array( $state ) && array() !== $state ? $state : null;
+		$had   = (array) ( $bound['told'] ?? array() );
+		$told  = $had;
+		$out   = self::locked( $copy, $live, $pairs, $state, $told );
+		if ( $told !== $had ) {
+			self::note_of( $source_id, array( 'told' => $told ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * What was removed on the copy with this source before its first
 	 * fetching, as the newest report still proves it (used(), still());
 	 * empty for none, also where the row does not read. Reads the row only.
@@ -672,13 +894,14 @@ final class AB_MCP_Sync_Start {
 		$had = self::removed_on( $source_id );
 		$now = array_intersect_key( $had, $removed );
 		if ( count( $now ) < count( $had ) ) {
-			self::note_removed( $source_id, $now );
+			self::note_of( $source_id, array( 'removed' => $now ) );
 		}
 	}
 
 	/**
 	 * The first fetching of the copy with this source paired what it could:
-	 * its state is used up. What it says of the time before stays in its row
+	 * its state is used up, and only its times are asked from now on (dates).
+	 * What it says of the time before stays in its row
 	 * (removed()), as long as each report proves it again (still()) and until
 	 * the next copy reports (bind()).
 	 *
@@ -690,30 +913,23 @@ final class AB_MCP_Sync_Start {
 		if ( ! is_string( $gid ) || '' === $gid ) {
 			return;
 		}
-		self::note_removed( $source_id, $removed );
+		self::note_of( $source_id, array( 'gid' => null, 'dates' => $gid, 'removed' => $removed ) );
 		self::clean();
 	}
 
 	/**
-	 * The row of the copy with this source, once its state is used up: what
-	 * was removed on it, no row for nothing.
+	 * Fields of the row of the copy with this source written anew, the others
+	 * as they are; one that holds nothing goes. Nothing where the row is of
+	 * another copy by now, or does not read.
 	 *
-	 * @param string               $source_id The source.
-	 * @param array<string,string> $removed   removed().
+	 * @param string $source_id The source.
+	 * @param array  $fields    gid, dates, removed, told.
 	 */
-	private static function note_removed( $source_id, array $removed ) {
-		if ( array() === $removed ) {
-			delete_option( self::OPTION );
-			return;
+	private static function note_of( $source_id, array $fields ) {
+		$bound = self::row( self::OPTION );
+		if ( '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ) {
+			update_option( self::OPTION, array( 'source_id' => (string) $source_id ) + array_filter( $fields + $bound ), false );
 		}
-		update_option(
-			self::OPTION,
-			array(
-				'source_id' => (string) $source_id,
-				'removed'   => $removed,
-			),
-			false
-		);
 	}
 
 	/**

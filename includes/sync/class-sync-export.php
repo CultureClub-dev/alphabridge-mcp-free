@@ -61,8 +61,8 @@
  * package, counted and named in the answer (withheld). An object whose name
  * is the name of a credential (B9) is not in the package and is counted
  * (credentials.names); one with a field of a credential in it, or any lock
- * of the credential check, is held to its identity, status and locks
- * (credentials.held, line()).
+ * of the credential check, is held to its identity, status, locks and the
+ * time of its last save (credentials.held, line()).
  *
  * WHAT IT IS BOUND TO (binding()): the key, both addresses, the confirmed
  * role and the pair. A package whose binding is not the site's any more
@@ -102,6 +102,7 @@ require_once __DIR__ . '/class-sync-export-rights.php';
 require_once __DIR__ . '/class-sync-env.php';
 require_once __DIR__ . '/class-sync-media-package.php';
 require_once __DIR__ . '/class-sync-packers.php';
+require_once __DIR__ . '/class-sync-start.php';
 
 /**
  * Class AB_MCP_Sync_Export
@@ -205,8 +206,8 @@ final class AB_MCP_Sync_Export {
 	 *                            attachment_lists, true for the line attached
 	 *                            (AB_MCP_Sync_Env::read()); without it none.
 	 *                            For purpose inventory: modified, true for
-	 *                            the time of the last save on the open
-	 *                            lines (the order announced it, line());
+	 *                            the time of the last save on the lines
+	 *                            (the order announced it, line());
 	 *                            without it none.
 	 * @return array|WP_Error The package (answer()).
 	 */
@@ -1475,9 +1476,14 @@ final class AB_MCP_Sync_Export {
 	 * nothing: a possible reference only by its place, never its value;
 	 * what the inventory adds later is not in it until it stands on this
 	 * list. With $modified (the order announced it, AB_MCP_Sync_Order::
-	 * ACCEPTS) an open line carries the time of the last save of its post
-	 * or attachment (modified), where its reader found one; a held line
-	 * never, and without $modified no line.
+	 * ACCEPTS) a line carries the time of the last save of its post or
+	 * attachment (modified), where its reader found one; without $modified no
+	 * line. A line a credential holds carries that time as well and nothing
+	 * else of it: so the live site can say that the page was changed on the
+	 * copy, or is new there, and stays there (AB_MCP_Sync_Start::locked()).
+	 * Not one WordPress made for the editor (an auto-draft), nor one in the
+	 * trash whose name does not say so (AB_MCP_Sync_Start::trashed()): such a
+	 * line has no status that would tell them from a page.
 	 *
 	 * @param array $object   An object of the inventory (AB_MCP_Sync_Inventory::entry()).
 	 * @param bool  $modified Whether the order announced modified.
@@ -1498,8 +1504,11 @@ final class AB_MCP_Sync_Export {
 			$line['twin'] = (int) $object['twin'];
 		}
 		$credentials = $object['credentials'];
+		$date        = true === $modified && is_int( $object['modified'] ?? null ) && $object['modified'] > 0 ? array( 'modified' => $object['modified'] ) : array();
 		if ( null === $status || 'b9' === $status || array() !== $credentials['mixed'] || self::credential_locked( $object['locks'] ) ) {
-			return $line;
+			$as    = (string) ( $object['post_status'] ?? '' );
+			$there = 'auto-draft' !== $as && ( 'trash' !== $as || AB_MCP_Sync_Start::trashed( $line ) );
+			return null !== $status && 'b9' !== $status && $there ? $line + $date : $line;
 		}
 		$open = $line + array(
 			'canon'           => $object['canon'],
@@ -1513,10 +1522,7 @@ final class AB_MCP_Sync_Export {
 			'possible'        => self::fields( $object['possible'], array( 'at' ) ),
 			'b9'              => array_values( array_map( 'strval', $credentials['b9'] ) ),
 		) + array_intersect_key( $object, array_flip( array( 'instances', 'meta', 'post_status' ) ) );
-		if ( true === $modified && is_int( $object['modified'] ?? null ) && $object['modified'] > 0 ) {
-			$open['modified'] = $object['modified'];
-		}
-		return $open;
+		return $open + $date;
 	}
 
 	/**

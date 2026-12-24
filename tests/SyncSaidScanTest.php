@@ -105,6 +105,7 @@ final class SyncSaidScanTest extends TestCase {
 		'class-sync-single.php: $goes' => 'place(): case 12 passed on (point 5 of the addendum to 1E), the why of the place of its target that waits for the rest of a takeover taken back, as target() of AB_MCP_Sync_Decision writes it for case 12 (known), one whole sentence.',
 		'class-sync-single.php: implode ( \' \' , array_unique ( array_filter ( $why ) ) )' => 'place(): case 9, the form «It needs the %1$s %2$s of the staging site, …» (known), then the reason of each lock of its target as locks_of() of AB_MCP_Sync_Decision gives it, each a reason of the tables (known), whole sentences (the round of Codex on T2-P2).',
 		'class-sync-single.php: is_string ( $why ) ? $why : null'           => 'site(): the why of target() (RETURNS, its second value), which graph() passes as it is (the partial takeover, T2).',
+		'class-sync-start.php: $gone && ! $new ? \'gone\' : ( $trash ? \'removed\' : $why )' => 'locked(): a code (gone, removed, password or locked), worded by AB_MCP_Transfer_View::stays_text(), never a sentence.',
 		'class-sync-write.php: $note'                                       => 'From the arguments $changed and $whole, which the writers give as gettext texts, or a gettext text.',
 	);
 
