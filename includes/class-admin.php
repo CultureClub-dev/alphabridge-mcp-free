@@ -2475,6 +2475,10 @@ class AB_MCP_Admin {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo AB_MCP_Transfer_View::interrupted_line( $transfer['open'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside interrupted_line().
 		echo '<div class="ab-main">';
+		if ( ! empty( $transfer['store']['missing'] ) ) {
+			// On a staging copy: the live site sends the person here to read it (AB_MCP_Sync_Pickup::said(), store_none).
+			echo '<section class="ab-card"><p class="ab-direct__status">' . esc_html( (string) $transfer['store']['message'] ) . '</p></section>';
+		}
 		echo $this->transfer_pickup_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
 		echo $this->restore_points_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside restore_points_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
@@ -3635,23 +3639,14 @@ class AB_MCP_Admin {
 
 	/**
 	 * What the person does beside «Make a staging copy» where this site has
-	 * no protected store: a folder beside WordPress, where one there would
-	 * lie outside the web; where it would lie in the web too, the rule of the
-	 * hosting for it. Every other reason keeps its own sentence
-	 * (AB_MCP_Protected_Store::message()).
+	 * no protected store (AB_MCP_Transfer::store_way()). Every other reason
+	 * keeps its own sentence (AB_MCP_Protected_Store::message()).
 	 *
 	 * @param array $store AB_MCP_Protected_Store::proof(), not available.
 	 * @return string Plain text.
 	 */
 	private static function store_way( array $store ) {
-		$beside = 'none' === ( $store['reason'] ?? null ) ? (string) ( $store['findings']['outside'] ?? '' ) : '';
-		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {
-			return __( 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
-		}
-		if ( 'docroot' === $beside ) {
-			return __( 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.', 'alphabridge-mcp' );
-		}
-		return (string) ( $store['message'] ?? '' );
+		return AB_MCP_Transfer::store_way( $store, false ) ?? (string) ( $store['message'] ?? '' );
 	}
 
 	/**

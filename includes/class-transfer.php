@@ -692,7 +692,7 @@ final class AB_MCP_Transfer {
 		$view   = array(
 			'side'        => $status['side'],
 			'status'      => $status,
-			'store'       => 'none' === $status['side'] ? null : self::store(),
+			'store'       => 'none' === $status['side'] ? null : self::store( 'staging' === $status['side'] ),
 			'report'      => null,
 			'runs'        => array(),
 			'runs_next'   => null,
@@ -2950,12 +2950,16 @@ final class AB_MCP_Transfer {
 	/**
 	 * The proof of the protected store, as the page shows it (decision 7):
 	 * where it is and since when, or why there is none and the way; for the
-	 * folder in the uploads the rule a host on nginx needs.
+	 * folder in the uploads the rule a host on nginx needs. On a staging copy
+	 * missing says that it has none for a reason the person can remove there,
+	 * and message how (store_way()).
 	 *
-	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null}
+	 * @param bool $copy Whether this site is the staging copy.
+	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null,missing:bool}
 	 */
-	public static function store() {
+	public static function store( $copy = false ) {
 		$proof = AB_MCP_Protected_Store::proof();
+		$way   = $copy ? self::store_way( $proof, true ) : null;
 		$rule  = null;
 		if ( 'uploads' === $proof['where'] ) {
 			$rule = __( 'The store lies in the folder ab-mcp-store-… of the uploads folder, which its .htaccess (Apache, LiteSpeed) or web.config (IIS) closes to the web; the self-check found it closed. On nginx the web server reads neither: there the host adds a rule such as location ~ /ab-mcp-store- { deny all; }. The safe place is the folder ab-mcp-store beside the WordPress folder, outside the web root, where PHP may create it.', 'alphabridge-mcp' );
@@ -2965,8 +2969,34 @@ final class AB_MCP_Transfer {
 			'where'     => $proof['where'],
 			'checked'   => (int) $proof['checked'],
 			'rule'      => $rule,
-			'message'   => $proof['message'],
+			'message'   => $way ?? $proof['message'],
+			'missing'   => null !== $way,
 		);
+	}
+
+	/**
+	 * What the person does on a site without a protected store: a folder
+	 * beside WordPress, where one there would lie outside the web; where it
+	 * would lie in the web too, the rule of the hosting for it. Then the way
+	 * on: the button of the live site, or from a staging copy back to there.
+	 *
+	 * @param array $proof AB_MCP_Protected_Store::proof().
+	 * @param bool  $copy  Whether this site is the staging copy.
+	 * @return string|null Plain text; null with a store, and for every other reason.
+	 */
+	public static function store_way( array $proof, $copy ) {
+		$beside = 'none' === ( $proof['reason'] ?? null ) ? (string) ( $proof['findings']['outside'] ?? '' ) : '';
+		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {
+			return $copy
+				? __( 'This site has no protected folder yet, so nothing can be taken over from it. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		if ( 'docroot' === $beside ) {
+			return $copy
+				? __( 'Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		return null;
 	}
 
 	/* ---------------------------------------------- what a person does */

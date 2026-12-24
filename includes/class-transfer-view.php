@@ -69,7 +69,9 @@ final class AB_MCP_Transfer_View {
 		// The limits clear after hours: once after a long pause.
 		'quota'           => array( 'self', 1, 15 ),
 		'quota_site'      => array( 'self', 1, 15 ),
-		'store'           => array( 'self', 2, 1 ),
+		// A folder the person makes on the staging site first: no try before it helps.
+		'store_none'      => array( 'person', 0, 0 ),
+		'store_full'      => array( 'self', 2, 1 ),
 		'store_here'      => array( 'self', 2, 1 ),
 		'failed'          => array( 'self', 2, 1 ),
 		'report'          => array( 'self', 2, 1 ),

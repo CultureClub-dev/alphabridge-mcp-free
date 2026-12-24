@@ -176,6 +176,42 @@ final class StagingPlaceTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, the copy says apart why it could not store a package: no folder
+	 * visitors cannot read (store_none), or a write that failed (store_full);
+	 * anything else of the store, as a lock just held, is neither. The live
+	 * site has a sentence of its own for each.
+	 * Sonst: red at 18d7cadd, one sentence for all, which named a full storage
+	 * where a folder was missing.
+	 */
+	public function testTheCopySaysApartWhyItCouldNotStoreItsState(): void {
+		\AB_MCP_Transfer::load();
+		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
+		$proof   = new \ReflectionProperty( \AB_MCP_Protected_Store::class, 'proof' );
+		$refusal = new ReflectionMethod( \AB_MCP_Sync_Order::class, 'refusal' );
+		$code    = static fn( \WP_Error $error ): string => (string) $refusal->invoke( null, $error )->get_data()['refused'];
+		$none    = static function ( string $reason ) use ( $proof ): \WP_Error {
+			$proof->setValue( null, array( 'available' => false, 'where' => null, 'reason' => $reason, 'findings' => array( 'outside' => 'docroot' ), 'message' => 'No store.' ) );
+			return \AB_MCP_Protected_Store::refusal();
+		};
+		try {
+			self::assertSame(
+				array( 'store_none', 'failed', 'store_full', 'failed', 'quota' ),
+				array( $code( $none( 'none' ) ), $code( $none( 'moved' ) ), $code( new \WP_Error( 'ab_mcp_store_write', 'x' ) ), $code( new \WP_Error( 'ab_mcp_store_lock', 'x' ) ), $code( new \WP_Error( 'ab_mcp_store_quota', 'x' ) ) )
+			);
+		} finally {
+			$proof->setValue( null, null );
+		}
+		self::assertSame(
+			array(
+				'store_none' => 'The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again.',
+				'store_full' => 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again.',
+			),
+			array_map( static fn( string $one ): string => \AB_MCP_Sync_Pickup::said( $one )->get_error_message(), array( 'store_none' => 'store_none', 'store_full' => 'store_full' ) )
+		);
+		self::assertSame( array( 'store_none', 'store_full' ), array_values( array_intersect( \AB_MCP_Sync_Order::CODES, array( 'store', 'store_none', 'store_full' ) ) ), 'The live site knows both, and no other.' );
+	}
+
+	/**
 	 * Prüft, the filter of WP Staging: exactly three routes of ours pass its
 	 * login, with their methods and only on a staging site; every other route
 	 * keeps the answer it had, true or false. Where WordPress serves another
