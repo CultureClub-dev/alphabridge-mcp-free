@@ -946,6 +946,11 @@ final class AB_MCP_Sync_Pickup {
 			return null;
 		}
 		$state['paired'] = 'done';
+		// Of what was removed on the copy before its first fetching only what this report still proves is kept.
+		$found = AB_MCP_Sync_Report::find( $state['report_id'], self::source() );
+		if ( is_array( $found ) ) {
+			AB_MCP_Sync_Start::still( self::source(), (array) ( $found['index']['removed'] ?? array() ) );
+		}
 		return self::contents_of( $state );
 	}
 
@@ -1067,7 +1072,8 @@ final class AB_MCP_Sync_Pickup {
 	 * finds it (the request ended between the commit and the state kept, or
 	 * the part failed) makes the part once more and counts what it made;
 	 * the second time the stage is left with a note, and fetching goes on
-	 * (P1-B2 b). When the entries are through, the state is used up, and the
+	 * (P1-B2 b). When the entries are through, the state is used up (what was
+	 * removed on the copy since stays noted, AB_MCP_Sync_Start::removed()), and the
 	 * report is made once more where a pair was made, else the contents come.
 	 *
 	 * @param array $state State (changed).
@@ -1169,7 +1175,8 @@ final class AB_MCP_Sync_Pickup {
 			);
 			return null;
 		}
-		AB_MCP_Sync_Start::used( $source );
+		// What was removed on the copy before now gets no pair: kept here, or no later report could say it.
+		AB_MCP_Sync_Start::used( $source, (array) ( $found['index']['removed'] ?? array() ) );
 		return self::pairs_end( $state );
 	}
 
@@ -1331,30 +1338,44 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Of the lines of the state that are another on the copy now, and on this
-	 * site still those of the state, the objects of this site read as the
-	 * copy sends what it has of them unchanged: the same hash as there says
-	 * that nobody changed anything (pairs_made()).
+	 * The objects to_ask() names, read on this site as the copy sends what it
+	 * has of them unchanged: the same hash as there says that nobody changed
+	 * anything (pairs_made()).
 	 *
 	 * @param array[] $entries The entries of the part.
 	 * @param array   $lines   pairs_lines().
 	 * @return array|WP_Error AB_MCP_Sync_Proposal::live_lines_now().
 	 */
 	private static function as_sent( array $entries, array $lines ) {
+		$objects = self::to_ask( $entries, $lines );
+		return array() === $objects ? array() : AB_MCP_Sync_Proposal::live_lines_now( $objects, true );
+	}
+
+	/**
+	 * Of the lines of the state those that are another on the copy now, and
+	 * on this site still those of the state. Not an image whose file the
+	 * copy lacks (left_out()): the list of its files is part of its form, so
+	 * it is never the same there.
+	 *
+	 * @param array[] $entries The entries of the part.
+	 * @param array   $lines   pairs_lines().
+	 * @return array[] Each: kind and ref.
+	 */
+	private static function to_ask( array $entries, array $lines ) {
 		$objects = array();
 		foreach ( $entries as $entry ) {
 			$ref = (string) $entry['live']['ref'];
 			$s   = $lines['s'][ $entry['kind'] . "\0" . $ref ] ?? null;
 			$l   = $lines['l'][ $entry['kind'] . "\0" . $ref ] ?? null;
 			if ( isset( $entry['was'] ) && ! empty( $s['complete'] ) && ! empty( $l['complete'] )
-				&& $entry['was']['hash'] === ( $l['hash'] ?? null ) && $l['hash'] !== ( $s['hash'] ?? null ) ) {
+				&& $entry['was']['hash'] === ( $l['hash'] ?? null ) && $l['hash'] !== ( $s['hash'] ?? null ) && ! self::left_out( $s ) ) {
 				$objects[] = array(
 					'kind' => (string) $entry['kind'],
 					'ref'  => $ref,
 				);
 			}
 		}
-		return array() === $objects ? array() : AB_MCP_Sync_Proposal::live_lines_now( $objects, true );
+		return $objects;
 	}
 
 	/**

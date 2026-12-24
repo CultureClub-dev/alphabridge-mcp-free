@@ -33,6 +33,9 @@ final class PutLiveNewPostTest extends TestCase {
 
 	private const LIVE = 'Live. Your visitors see it now.';
 
+	/** The sentence of a new post of which the click left a draft on the live site. */
+	private const L9 = 'This did not go live completely: on the live site it is a draft your visitors do not see. Open the draft, compare it with the copy and publish it.';
+
 	/** @var array[] The filters of a case, taken away after it: name, callback, priority. */
 	private $hooks = array();
 
@@ -281,7 +284,8 @@ final class PutLiveNewPostTest extends TestCase {
 	 * Prüft, with two new posts and a plugin of the live site that changes a
 	 * field of the first as the step writes another one: the first is never
 	 * public, a draft stays; it does not count as live, «Takeover» says
-	 * so with the sentence of what stays, and the second goes live, which
+	 * so and that it is a draft here, with the way to it, only while it is
+	 * one, and the second goes live, which
 	 * alone counts, with its image; «Undo» takes the second back and says
 	 * that one is left.
 	 * Sonst: red at ef403c32, the first is public without its fields and the
@@ -301,12 +305,47 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertArrayHasKey( 'post|' . $b['neu2'], $click['took'] );
 		self::assertSame( 2, $click['done'] );
 		$text = self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
-		self::assertStringContainsString( '1 was not taken over: ' . AB_MCP_Transfer_Held::text(), $text );
+		self::assertStringContainsString( '1 was not taken over: ' . self::L9, $text );
+		$draft = self::put( 'post_a', 'neu1' );
+		$html  = static fn(): string => AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+		$link  = '>' . self::L9 . '</p><ul><li><a href="' . esc_url( admin_url( 'post.php?post=' . $draft . '&action=edit' ) ) . '">post “Neu1”</a></li></ul>';
+		self::assertStringContainsString( $link, $html(), 'In the list «Stayed on the copy», with the way to it.' );
+		self::assertStringContainsString( 'post “Neu1”', self::put( 'card' ) );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => 'private' ), array( 'ID' => $draft ) );
+		clean_post_cache( $draft );
+		self::assertStringNotContainsString( self::L9, $html(), 'A private post is no draft.' );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => 'draft' ), array( 'ID' => $draft ) );
+		clean_post_cache( $draft );
 		$second = self::put( 'post_a', 'neu2' );
 		self::put( 'undo_all', $print );
 		clean_post_cache( $second );
 		self::assertSame( array( 'draft', 'trash' ), array( self::here( 'neu1' )[0], get_post_status( $second ) ) );
 		self::assertStringContainsString( 'could not be fully undone', self::put( 'card' ) );
+	}
+
+	/**
+	 * Prüft, the click that left a draft of the first of two new posts rests
+	 * before the second, and the person comes back and goes on with it: at
+	 * its end the list still names the draft, with the way to it.
+	 * Sonst: red at 81dab75d, the draft lies on the live site and nobody says so.
+	 */
+	public function testADraftIsNamedAlsoWhereTheClickPausedAfterIt(): void {
+		list( $b, $print ) = self::posts( array( 'neu1', 'neu2' ) );
+		$this->changes_another_field( 'Neu1' );
+		$pause = static function () use ( $b ): void {
+			for ( $i = 0; $i < 20 && ! isset( self::put( 'click_now' )['refused'][ 'post|' . $b['neu1'] ] ); $i++ ) {
+				self::put( 'put' );
+			}
+			self::assertArrayNotHasKey( 'post|' . $b['neu2'], self::put( 'click_now' )['took'], 'The second is still to come.' );
+			self::put( 'keep_click', array( 'moved' => time() - \AB_MCP_Transfer_All::FRESH - 60 ) );
+		};
+		self::put( 'put_live', $print, $pause );
+		$click = self::put( 'click_now' );
+		self::assertSame( array( 'done', false ), array( $click['phase'], $click['stop'] ), (string) wp_json_encode( $click['held'] ) );
+		self::assertArrayHasKey( 'post|' . $b['neu2'], $click['took'] );
+		$draft = self::put( 'post_a', 'neu1' );
+		self::assertSame( 'draft', get_post_status( $draft ) );
+		self::assertStringContainsString( '>' . self::L9 . '</p><ul><li><a href="' . esc_url( admin_url( 'post.php?post=' . $draft . '&action=edit' ) ) . '">', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
 	}
 
 	/**
@@ -333,7 +372,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertStringNotContainsString( self::LIVE, $card );
 		self::assertStringContainsString( '(0 changes)', $card );
 		self::assertStringContainsString( ' still only on the copy: ', $card );
-		self::assertStringContainsString( '1 was not taken over: ' . AB_MCP_Transfer_Held::text(), self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::assertStringContainsString( '1 was not taken over: ' . self::L9, self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 		self::put( 'undo_all', $print );
 		$card = self::put( 'card' );
 		self::assertStringNotContainsString( 'nothing uses', $card );

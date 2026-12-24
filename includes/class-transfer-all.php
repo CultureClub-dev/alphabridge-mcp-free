@@ -1133,6 +1133,10 @@ final class AB_MCP_Transfer_All {
 				// Its address is free by now (what holds it is none any more), or that does not read.
 				$piece['said'] = null === $now ? __( 'This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' ) : AB_MCP_Transfer_Held::text();
 			}
+			if ( AB_MCP_Transfer_Held::DRAFT === ( $piece['why']['lock'] ?? null ) ) {
+				// Whether a draft of it is here is asked each time it is shown.
+				$piece['said'] = AB_MCP_Transfer_Held::text( $piece['why'] );
+			}
 			if ( 'waits' === $is && '' !== (string) $piece['said'] && ! in_array( (string) $piece['said'], $out['said'], true ) ) {
 				$out['said'][] = (string) $piece['said'];
 			}

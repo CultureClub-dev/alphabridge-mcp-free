@@ -624,6 +624,8 @@ final class AB_MCP_Sync_Report {
 			$live['b9_refs'],
 			$guarded
 		);
+		require_once __DIR__ . '/class-sync-start.php';
+		$removed = AB_MCP_Sync_Start::removed( AB_MCP_Sync_Start::had( $head['source_id'], $pairs ), $staging, $live['lines'] );
 		unset( $live['lines'] );
 		require_once __DIR__ . '/class-sync-engine.php';
 		$takes = array(
@@ -686,6 +688,8 @@ final class AB_MCP_Sync_Report {
 			),
 			'pairs'       => $report['pairs'],
 			'parts'       => $parts,
+			// What a person removed on the copy (AB_MCP_Sync_Start::removed()). For the page only.
+			'removed'     => $removed,
 			'staging'     => array(
 				'packages'   => count( $head['packages'] ),
 				'objects'    => $staging['objects'],

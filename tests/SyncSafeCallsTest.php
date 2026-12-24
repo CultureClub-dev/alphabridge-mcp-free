@@ -560,7 +560,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Transfer::load' => array( 1, 'load(): the classes of the inventory and its reader.' ),
 			'delete_option'         => array( 3, 'leave(), bind() and used(): the row of the noting under way and the row of the copy the state holds for go; read past every cache (row()).' ),
 			'maybe_unserialize'     => array( 1, 'row(): the rows of this class as WordPress stored them, read past every cache (AB_MCP_Sync_Order::row_read()); ids, counts and codes, never written back.' ),
-			'update_option'         => array( 2, 'note(): where the noting stands (no content, no autoload); bind(): the copy the state holds for.' ),
+			'update_option'         => array( 3, 'note(): where the noting stands (no content, no autoload); bind(): the copy the state holds for; used(): what was removed on that copy before its first fetching (kind, number and the SHA-256 of the identity, no content).' ),
 		),
 		'class-sync-write.php' => array(
 			'__' => array( 3, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),

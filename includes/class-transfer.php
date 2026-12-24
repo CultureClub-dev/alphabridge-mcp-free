@@ -116,6 +116,9 @@ final class AB_MCP_Transfer {
 	 */
 	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs', 'own_differs' );
 
+	/** The results of an entry removed on the copy, unchanged and changed on this site since. */
+	const REMOVED = array( 'deleted_on_staging', 'deleted_against_changed_live' );
+
 	/**
 	 * The steps of a unit of the code that write on this site, by its op
 	 * in plan.code (units(); AB_MCP_Store_Inputs::CODE_STEPS): the swap of
@@ -159,6 +162,7 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/sync/class-sync-push.php';
 		require_once __DIR__ . '/sync/class-sync-revert.php';
 		require_once __DIR__ . '/sync/class-sync-report.php';
+		require_once __DIR__ . '/sync/class-sync-start.php';
 		require_once __DIR__ . '/sync/class-sync-pairs-tool.php';
 		require_once __DIR__ . '/sync/class-sync-shown.php';
 		require_once __DIR__ . '/class-transfer-all.php';
@@ -912,14 +916,46 @@ final class AB_MCP_Transfer {
 		}
 		$out['pieces']   = self::titled( $found, $page['pieces'] );
 		$out['next']     = $page['next'];
-		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves );
+		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves, (array) $images['stays'] );
 		if ( null !== $out['unpaired'] ) {
 			$out['unpaired']['put'] += $images;
+			foreach ( $out['pieces'] as $piece ) {
+				// A new page or post by its title on the copy, where the report has only its address.
+				$key = $piece['kind'] . '|' . $piece['ref'];
+				if ( 'post' === $piece['kind'] && '' !== (string) $piece['title'] && '0' === ( $out['unpaired']['put']['names'][ $key ]['live'] ?? null ) ) {
+					$out['unpaired']['put']['names'][ $key ]['name'] = (string) $piece['title'];
+				}
+			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
+		$out = self::listed( $out );
 		// What «Take over all» takes and what waits («alles übernehmen»):
 		// the same reading for the page and the click.
 		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
+		return $out;
+	}
+
+	/**
+	 * What holds back a piece or a row that waits for a decision (held), each
+	 * marked listed where the person can take it over in this list itself: a
+	 * piece of the report, or a row with its choice. Only there a row may
+	 * send her («Take over … above first»).
+	 *
+	 * @param array $out The entrance so far (entrance_read()).
+	 * @return array
+	 */
+	private static function listed( array $out ) {
+		$put  = (array) ( $out['unpaired']['put'] ?? array() );
+		$has  = (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['rows'] ?? array() ), null, 'key' );
+		$mark = static fn( array $held ): array => array_map( static fn( array $site ): array => isset( $has[ ( $site['kind'] ?? '' ) . '|' . ( $site['id'] ?? '' ) ] ) ? $site + array( 'listed' => true ) : $site, $held );
+		foreach ( $out['pieces'] as $i => $piece ) {
+			$out['pieces'][ $i ]['held'] = $mark( (array) $piece['held'] );
+		}
+		foreach ( (array) ( $out['unpaired']['rows'] ?? array() ) as $i => $row ) {
+			if ( ! empty( $row['decide']['held'] ) ) {
+				$out['unpaired']['rows'][ $i ]['decide']['held'] = $mark( (array) $row['decide']['held'] );
+			}
+		}
 		return $out;
 	}
 
@@ -1004,7 +1040,8 @@ final class AB_MCP_Transfer {
 	 * report: goal, every piece that pieces counts by its key (kind|ref on
 	 * staging), with what put_part() gives of it; set, every entry that
 	 * is a conflict of an active pair (single.action choose, result
-	 * conflict), with its pair, its key and the same (put_set()); rows,
+	 * conflict) and that the click can take, with its pair, its key and the
+	 * same (put_set()), so that the question names none it leaves; rows,
 	 * the pair and key of each row of rows changed on both by its
 	 * entry; wait, how many entries of count (all, past the first PIECES as
 	 * well) wait for a button of their own, neither a piece nor in set
@@ -1015,12 +1052,16 @@ final class AB_MCP_Transfer {
 	 * (no page, post or image) the copy changed (stayed()), which the click
 	 * of Free leaves as they are on the live site, and how many pages, posts
 	 * and images deleted on this site it changed, which stay deleted there
-	 * and count in stay alone, not in live; more, how many of them
-	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
-	 * them live; not those locked); names, what each entry counted in goal,
+	 * and count in stay alone, not in live; more, how many of the names have
+	 * the reason pro (Pz of «Pro-Klick»: with Pro the click puts
+	 * them live; not what waits for something Pro does not bring); names, what each entry counted in goal,
 	 * set, wait and stay is (named_by()), by its key, that of the list of an
 	 * entrance (name_key()), for the sentence that names what is still only
-	 * on the copy; unseen, the keys of those hidden counts that the live site
+	 * on the copy, each with why a click leaves it there (why(), why_stays());
+	 * what a menu holds that stays as a whole counts with that menu alone
+	 * (in_menus()); brought, the keys of those among names that go live with
+	 * a piece the click can take (a new category, a pattern), so they count
+	 * with what goes, neither in stay nor in more; unseen, the keys of those hidden counts that the live site
 	 * does not show now; needs and stays, images_of() (entrance_read()).
 	 * Reads only.
 	 *
@@ -1028,9 +1069,10 @@ final class AB_MCP_Transfer {
 	 * @param array      $taken The last closed takeover by entry (taken()).
 	 * @param array|null $run   The open run of a piece of the person (progress()).
 	 * @param array|null $leaves As placed(): a row that takes no place is counted and not listed.
+	 * @param array      $bare   stays of images_of(): what no click takes, for an image it names.
 	 * @return array|null
 	 */
-	private static function unpaired( array $found, array $taken = array(), $run = null, $leaves = null ) {
+	private static function unpaired( array $found, array $taken = array(), $run = null, $leaves = null, array $bare = array() ) {
 		$out    = array(
 			'same'   => 0,
 			'live'   => 0,
@@ -1046,27 +1088,35 @@ final class AB_MCP_Transfer {
 				'stay'   => 0,
 				'more'   => 0,
 				'names'  => array(),
+				'brought' => array(),
 				'unseen' => array(),
 			),
 		);
 		$chosen = 0;
+		$menus  = array();
+		$gone   = (array) ( $found['index']['removed'] ?? array() );
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return null;
 			}
 			foreach ( $list as $entry ) {
-				$own    = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry );
+				// Removed on the copy, as the report proves it (AB_MCP_Sync_Start::removed()); before the first fetching
+				// no pair says it, so the entry calls it only on this site. A content it does not prove says nothing.
+				$result  = is_array( $entry ) ? $entry['result'] ?? null : null;
+				$removed = in_array( $result, array( 'only_live', ...self::REMOVED ), true ) && isset( $gone[ (string) $entry['kind'] . '|' . (string) ( $entry['live']['ref'] ?? '' ) ] );
+				$silent  = ! $removed && in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
+				$entry   = $removed && 'only_live' === $result ? array( 'result' => 'deleted_on_staging', 'action' => 'locked' ) + $entry : $entry;
+				$own     = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry );
 				$action = $own ? (string) ( $entry['action'] ?? '' ) : '';
 				$action = $own && 'choose' === ( $entry['single']['action'] ?? null ) ? 'choose' : $action;
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
-				// of the pages, posts and images those deleted here, which no click brings back.
-				$stays               = is_array( $entry ) && ( ! $own || 'deleted_live_changed_staging' === ( $entry['result'] ?? null ) ) ? self::stayed( $entry ) : 0;
+				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes.
+				$stays               = is_array( $entry ) && ! $silent && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
-				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? self::key_of( $entry ) : '';
 				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
@@ -1076,8 +1126,9 @@ final class AB_MCP_Transfer {
 					$out['put']['goal'][ $key ] = self::put_part( $entry );
 					$out['put']['hidden']      += $hidden ? 1 : 0;
 				}
-				$set = $out['put']['set'];
-				if ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) {
+				$set   = $out['put']['set'];
+				$clash = 'choose' === $action && 'conflict' === $result;
+				if ( $clash && self::can_go( $entry ) && ! isset( $bare[ $key ] ) ) {
 					$out['put']['set']     = self::put_set( $set, $entry, $key );
 					$out['put']['hidden'] += $hidden && count( $out['put']['set'] ) > count( $set ) ? 1 : 0;
 				}
@@ -1091,7 +1142,10 @@ final class AB_MCP_Transfer {
 					$out['put']['unseen'][ $key ] = true;
 				}
 				if ( $piece || $into || $wait || $stays > 0 ) {
-					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry );
+					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $clash ? 'row' : self::why_stays( $entry, $stays ) );
+				}
+				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
+					$menus[ self::name_key( $entry ) ] = $entry;
 				}
 				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
@@ -1114,7 +1168,102 @@ final class AB_MCP_Transfer {
 				}
 			}
 		}
+		$out['put'] = self::in_menus( $out['put'], $menus );
+		foreach ( $out['put']['goal'] + array_column( $out['put']['set'], null, 'key' ) as $one ) {
+			foreach ( $one['goes'] ? $one['with'] : array() as $key ) {
+				if ( isset( $out['put']['names'][ $key ] ) && 'row' !== $out['put']['names'][ $key ]['why'] && ! isset( $out['put']['brought'][ $key ] ) ) {
+					$out['put']['brought'][ $key ] = true;
+					--$out['put']['stay'];
+				}
+			}
+		}
+		$out['put']['more'] = count( array_keys( array_column( array_diff_key( $out['put']['names'], $out['put']['brought'] ), 'why' ), 'pro', true ) );
 		return $out;
+	}
+
+	/**
+	 * Why a change of the copy stays there when a click goes, by what the
+	 * report says of it alone, the first that holds: gone, deleted on this
+	 * site since; removed, removed on the copy (contents only: a click deletes
+	 * none; asked only of what is proven removed); part, something was removed
+	 * from it there, so it stays whole (a menu: in_menus()); setting, one each
+	 * website has for itself; pro, a takeover
+	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
+	 * nothing says which site changed it, and the person can decide it on the
+	 * page (AB_MCP_Sync_Push::decidable()); theme, a setting of the theme; ''
+	 * for every other. Reads only.
+	 *
+	 * @param array $entry The entry, no piece the click takes.
+	 * @param int   $stays stayed() of it.
+	 * @return string
+	 */
+	public static function why_stays( array $entry, $stays ) {
+		$kind   = (string) ( $entry['kind'] ?? '' );
+		$result = $entry['result'] ?? null;
+		$action = $entry['action'] ?? null;
+		if ( 'deleted_live_changed_staging' === $result && 'environment' !== $kind ) {
+			return 'gone';
+		}
+		if ( in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) ) {
+			return 'removed';
+		}
+		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
+			return 'setting';
+		}
+		if ( 2 === $stays && 'waits' !== $action ) {
+			return 'pro';
+		}
+		if ( 'unclear' === $result && AB_MCP_Sync_Push::decidable( $entry ) ) {
+			return 'unclear';
+		}
+		return 'theme_mod' === $kind ? 'theme' : '';
+	}
+
+	/**
+	 * put of unpaired() with each menu something was removed from on the copy
+	 * as one change: nothing of it goes, so what it holds counts with it
+	 * alone, and parts names what was removed; where none of it is proven
+	 * removed, nothing is said of it. An item deleted on this site keeps its
+	 * own line (it has another way), as one whose menu the report does not
+	 * have.
+	 *
+	 * @param array   $put   put of unpaired(), its names with why.
+	 * @param array[] $locks The entries with the lock menu:remove_item by name_key(): the menus and what they hold; with them what was removed before the first fetching.
+	 * @return array
+	 */
+	private static function in_menus( array $put, array $locks ) {
+		$menus = array();
+		foreach ( $locks as $key => $entry ) {
+			foreach ( 'menu' === $entry['kind'] ? array( 'live', 'staging' ) : array() as $side ) {
+				$menus[ $side . '|' . (string) ( $entry[ $side ]['ref'] ?? '' ) ] = $key;
+			}
+		}
+		$names = array();
+		foreach ( $put['names'] as $key => $one ) {
+			$entry = 'gone' === $one['why'] ? null : ( $locks[ $key ] ?? null );
+			$home  = 'menu' === ( $entry['kind'] ?? null ) ? $key : null;
+			foreach ( array( 'live', 'staging' ) as $side ) {
+				foreach ( (array) ( $entry[ $side ]['identity']['menus'] ?? array() ) as $menu ) {
+					$home = $home ?? $menus[ $side . '|' . $menu ] ?? null;
+				}
+			}
+			if ( null === $home ) {
+				$names[ $key ] = $one;
+				continue;
+			}
+			$whole          = in_array( $locks[ $home ]['result'], self::REMOVED, true );
+			$put['stay']   -= isset( $names[ $home ] ) ? 1 : 0;
+			$names[ $home ] = $names[ $home ] ?? self::named_by( $locks[ $home ] ) + array(
+				'why'   => $whole ? 'removed' : '',
+				'parts' => array(),
+			);
+			if ( $key !== $home && 'removed' === $one['why'] ) {
+				$names[ $home ]['why']     = $whole ? 'removed' : 'part';
+				$names[ $home ]['parts'][] = $one;
+			}
+		}
+		$put['names'] = $names;
+		return $put;
 	}
 
 	/**
@@ -1272,10 +1421,10 @@ final class AB_MCP_Transfer {
 	 * What AB_MCP_Transfer_View::change_word() names an entry by: its kind
 	 * (a unit of the code its subtype), its subtype, its ref on this site ('0'
 	 * for none), on the copy, and what the report calls it (slug, file, the
-	 * theme that runs there).
+	 * theme that runs there); of a menu item its menus on this site as well.
 	 *
 	 * @param array $entry The entry.
-	 * @return string[]
+	 * @return array
 	 */
 	private static function named_by( array $entry ) {
 		$unit     = 'environment' === ( $entry['kind'] ?? null );
@@ -1290,20 +1439,21 @@ final class AB_MCP_Transfer {
 			'live'    => (string) ( $entry['live']['ref'] ?? '0' ),
 			'ref'     => (string) ( $unit ? $entry['ref'] ?? '' : $entry['staging']['ref'] ?? '' ),
 			'name'    => $name,
-		);
+		) + ( 'menu_item' === ( $entry['kind'] ?? null ) ? array( 'menus' => (array) ( $entry['live']['identity']['menus'] ?? array() ) ) : array() );
 	}
 
 	/**
 	 * Whether the click of «Put this state live» can take a piece over from
 	 * this report: the report lets it go, or it is a conflict of its pair that
-	 * waits for the choice alone (AB_MCP_Sync_Push::decidable()), which the
-	 * click makes.
+	 * waits for the choice alone (AB_MCP_Sync_Push::decidable(); no lock of its
+	 * own, as an image a file of which is missing), which the click makes.
 	 *
 	 * @param array $entry The entry.
 	 * @return bool
 	 */
 	private static function can_go( array $entry ) {
-		return 'goes' === ( $entry['single']['verdict'] ?? null ) || ( 'conflict' === ( $entry['result'] ?? null ) && AB_MCP_Sync_Push::decidable( $entry ) );
+		$verdict = $entry['single']['verdict'] ?? null;
+		return 'goes' === $verdict || ( 'conflict' === ( $entry['result'] ?? null ) && 'locked' !== $verdict && AB_MCP_Sync_Push::decidable( $entry ) );
 	}
 
 	/**
@@ -1394,7 +1544,7 @@ final class AB_MCP_Transfer {
 	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
 	 * this same rule instead of a copy of its own. Reads only.
 	 *
-	 * @param array $entry An entry of the report, no piece, or one deleted on this site and changed on the copy.
+	 * @param array $entry An entry of the report, no piece, or one deleted on one of the sites.
 	 * @return int
 	 */
 	public static function stayed( array $entry ) {
@@ -1421,9 +1571,11 @@ final class AB_MCP_Transfer {
 	 * What «Put this state live» binds of a piece or a conflict of the
 	 * report (unpaired(), the seam for Pz): kind, subtype, its ref on this
 	 * site (live, 0 for none), the key (kind|ref on staging) of each
-	 * object that goes with it (with: single.with) and whether the click can
-	 * take it (goes: can_go()); AB_MCP_Put_Live adds the versions
-	 * (AB_MCP_Put_Live::parts()).
+	 * object that goes with it (with: single.with), whether the click can
+	 * take it (goes: can_go()), and where it cannot yet, the keys of the new
+	 * objects it waits for alone (after: case 0 of AB_MCP_Sync_Single, the
+	 * new parent of a new page), none where anything else holds it;
+	 * AB_MCP_Put_Live adds the versions (AB_MCP_Put_Live::parts()).
 	 *
 	 * @param array $entry The entry.
 	 * @return array
@@ -1434,12 +1586,15 @@ final class AB_MCP_Transfer {
 			$with[] = (string) ( $one['kind'] ?? '' ) . '|' . (string) ( $one['ref'] ?? '' );
 		}
 		sort( $with );
+		$held = (array) ( $entry['single']['held'] ?? array() );
+		$new  = array_filter( $held, static fn( array $site ): bool => 0 === ( $site['case'] ?? null ) );
 		return array(
 			'kind'    => (string) $entry['kind'],
 			'subtype' => (string) ( $entry['subtype'] ?? '' ),
 			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
 			'with'    => $with,
 			'goes'    => self::can_go( $entry ),
+			'after'   => count( $new ) === count( $held ) && empty( $entry['locks'] ) ? array_values( array_map( static fn( array $site ): string => (string) ( $site['kind'] ?? '' ) . '|' . (string) $site['id'], $new ) ) : array(),
 		);
 	}
 

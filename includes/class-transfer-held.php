@@ -216,7 +216,7 @@ final class AB_MCP_Transfer_Held {
 
 	/**
 	 * The new posts and pages a run left as drafts for a cause of their own
-	 * (draft(), held), as findings with the lock DRAFT, only where nothing
+	 * (draft(), held), as findings with the lock DRAFT and its number here, only where nothing
 	 * else is wrong with the run: every other write step is done or was
 	 * skipped, as it waits for one of these, and its check came to its end
 	 * and found nothing wrong but these steps.
@@ -243,7 +243,7 @@ final class AB_MCP_Transfer_Held {
 			$out[] = array(
 				'seq'   => (int) $step['seq'],
 				'lock'  => self::DRAFT,
-				'facts' => array(),
+				'facts' => array( 'live_ref' => self::draft( $step ) ),
 			);
 		}
 		foreach ( (array) ( $check['findings'] ?? array() ) as $one ) {
@@ -252,6 +252,19 @@ final class AB_MCP_Transfer_Held {
 			}
 		}
 		return null === $check || isset( $check['stage'] ) || array() === $out ? null : $out;
+	}
+
+	/**
+	 * The draft a click left of a new post or page (why(), lock DRAFT), only
+	 * where it is one now and the person may edit it: a private post, one
+	 * published or put in the trash since is none. Reads only.
+	 *
+	 * @param array|null $why why().
+	 * @return int Its number here, 0 for none.
+	 */
+	public static function draft_here( $why ) {
+		$id = self::DRAFT === ( $why['lock'] ?? null ) ? (int) ( $why['facts']['live_ref'] ?? 0 ) : 0;
+		return $id > 0 && 'draft' === get_post_status( $id ) && current_user_can( 'edit_post', $id ) ? $id : 0;
 	}
 
 	/**
@@ -407,7 +420,7 @@ final class AB_MCP_Transfer_Held {
 	 * The sentence of a piece that stays behind, for its person: its address
 	 * is not free on this site; its field would name a page or an image that
 	 * is not here, or a plugin here protects it, only for a piece that is
-	 * here already; else, also where nothing says which, the general one.
+	 * here already; of a new one a draft is here (draft_here()); else, also where nothing says which, the general one.
 	 *
 	 * @param array  $why  why(); none for a piece an image of which stays.
 	 * @param string $name Its name; '' where it is not known.
@@ -415,6 +428,9 @@ final class AB_MCP_Transfer_Held {
 	 * @return string
 	 */
 	public static function text( array $why = array(), $name = '', $new = false ) {
+		if ( self::draft_here( $why ) > 0 ) {
+			return __( 'This did not go live completely: on the live site it is a draft your visitors do not see. Open the draft, compare it with the copy and publish it.', 'alphabridge-mcp' );
+		}
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );
 		if ( 'post:slug_collision' === $lock && isset( $facts['slug'] ) ) {

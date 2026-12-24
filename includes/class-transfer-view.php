@@ -252,6 +252,29 @@ final class AB_MCP_Transfer_View {
 	/** How many changes a sentence names before it counts the rest (changes_text()). */
 	const NAMED = 5;
 
+	/** How many changes the list «Stayed on the copy» names under each reason before it counts the rest. */
+	const STAYED = 10;
+
+	/** How many things removed from a menu its sentence names before it counts the rest. */
+	const REMOVED = 3;
+
+	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays()) in the order they stand in. */
+	const REASONS = array( 'draft', 'gone', 'removed', 'part', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+
+	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
+	const SETTING_PAGES = array(
+		'locale'                        => 'General',
+		'permalink_structure'           => 'Permalinks',
+		'category_base'                 => 'Permalinks',
+		'tag_base'                      => 'Permalinks',
+		'uploads_use_yearmonth_folders' => 'Media',
+		'default_email_category'        => 'Writing',
+		'ping_sites'                    => 'Writing',
+		'use_smilies'                   => 'Writing',
+		'use_balanceTags'               => 'Writing',
+		'blog_charset'                  => 'Reading',
+	);
+
 	/**
 	 * A change of the copy as the card names it: its kind in a word and its
 	 * name as a person knows it (its title on this site, else what the report
@@ -275,13 +298,18 @@ final class AB_MCP_Transfer_View {
 		} elseif ( 'menu_item' === $kind ) {
 			$post = $live > 0 ? get_post( $live ) : null;
 			$item = $post instanceof WP_Post ? wp_setup_nav_menu_item( clone $post ) : null;
-			$name = is_object( $item ) ? (string) $item->title : '';
+			$name = is_object( $item ) ? (string) $item->title : $name;
 		} elseif ( 'widget_area' === $kind ) {
 			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ (string) $one['ref'] ]['name'] ?? '' );
+		} elseif ( 'core' === $kind && 'locale' === $one['ref'] ) {
+			$kind = 'option';
+			// phpcs:ignore WordPress.WP.I18n -- a text of WordPress itself, in its own text domain.
+			$name = translate( 'Site Language', 'default' );
 		} elseif ( 'option' === $kind ) {
 			$name = self::option_word( (string) $one['ref'] );
 		} elseif ( 'plugin' === $kind ) {
-			$name = self::plugin_name( (string) $one['ref'] );
+			$found = self::plugin_name( (string) $one['ref'] );
+			$name  = '' !== $name && $found === (string) $one['ref'] ? $name : $found;
 		} elseif ( in_array( $kind, array( 'theme', 'theme_choice' ), true ) ) {
 			$name  = 'theme' === $kind ? (string) $one['ref'] : $name;
 			$theme = '' === $name ? null : wp_get_theme( $name );
@@ -389,22 +417,65 @@ final class AB_MCP_Transfer_View {
 	 * @return string Plain text.
 	 */
 	public static function changes_text( $n, array $names ) {
-		$words = array();
-		foreach ( $names as $one ) {
-			$word = count( $words ) < min( self::NAMED, (int) $n ) ? self::change_word( $one ) : '';
-			if ( '' !== $word ) {
-				$words[ $word ] = true;
-			}
-		}
+		$words = self::words_of( $names, min( self::NAMED, (int) $n ) );
 		if ( array() === $words ) {
 			return self::left_text( $n );
 		}
-		$list = implode( ', ', array_map( 'strval', array_keys( $words ) ) );
-		$more = (int) $n - count( $words );
-		/* translators: %d: how many more changes there are than those named before it. */
-		$list .= $more > 0 ? ' ' . sprintf( _x( 'and %d more', 'changes on the copy', 'alphabridge-mcp' ), $more ) : '';
+		$list = self::words_list( $words, (int) $n );
 		/* translators: 1: changes that did not go live, 2: the first of them by kind and name, e.g. menu “Main menu”, widgets in “Footer”, tagline. */
 		return sprintf( _n( '%1$d change is still only on the copy: %2$s.', '%1$d changes are still only on the copy: %2$s.', (int) $n, 'alphabridge-mcp' ), (int) $n, $list ) . ' ' . AB_MCP_Put_Live::elsewhere();
+	}
+
+	/**
+	 * The first changes by kind and name, each word once; those without a
+	 * word are left out.
+	 *
+	 * @param array[] $names What they are (change_word()).
+	 * @param int     $most  How many at most.
+	 * @return string[]
+	 */
+	private static function words_of( array $names, $most ) {
+		$words = array();
+		foreach ( $names as $one ) {
+			$word = count( $words ) < $most ? self::change_word( $one ) : '';
+			if ( '' !== $word ) {
+				$words[ $word ] = $word;
+			}
+		}
+		return array_values( $words );
+	}
+
+	/**
+	 * The words a line of the question of «Put this state live» names, NAMED
+	 * at most (AB_MCP_Put_Live::question(), which keeps them).
+	 *
+	 * @param array[] $names What they are (change_word()).
+	 * @return string[]
+	 */
+	public static function first_words( array $names ) {
+		return self::words_of( $names, self::NAMED );
+	}
+
+	/**
+	 * Words in one line, with how many more there are.
+	 *
+	 * @param string[] $words words_of().
+	 * @param int      $n     How many changes there are.
+	 * @return string Plain text.
+	 */
+	private static function words_list( array $words, $n ) {
+		return implode( ', ', $words ) . ( $n > count( $words ) ? ' ' . self::more_text( $n - count( $words ) ) : '' );
+	}
+
+	/**
+	 * How many more changes there are than those named before it.
+	 *
+	 * @param int $n How many.
+	 * @return string Plain text.
+	 */
+	private static function more_text( $n ) {
+		/* translators: %d: how many more changes there are than those named before it. */
+		return sprintf( _x( 'and %d more', 'changes on the copy', 'alphabridge-mcp' ), (int) $n );
 	}
 
 	/**
@@ -615,14 +686,15 @@ final class AB_MCP_Transfer_View {
 	 * The form with which «Make a staging copy» goes on while it notes the
 	 * state of this site («klick-anfangsstand»): «Go on», and where no step
 	 * was refused the mark the page goes on by itself with; the stand is the
-	 * objects noted so far.
+	 * parts kept and the objects noted so far (the index of a very large site
+	 * takes parts of its own first, so the objects alone would stand still).
 	 *
-	 * @param array $lage AB_MCP_Sync_Copy::state(): taking or stopped, with objects.
+	 * @param array $lage AB_MCP_Sync_Copy::state(): taking or stopped, with objects and parts.
 	 * @return string HTML, escaped.
 	 */
 	public static function start_html( array $lage ) {
 		$auto = 'taking' === $lage['state'];
-		$html = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-place__form" data-ab-auto-key="' . esc_attr( self::auto_key( 'start' ) ) . '"' . ( $auto ? self::auto_attrs( 'start:' . (int) $lage['objects'], 0, false ) . ' data-ab-auto-free' : '' ) . '>';
+		$html = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-place__form" data-ab-auto-key="' . esc_attr( self::auto_key( 'start' ) ) . '"' . ( $auto ? self::auto_attrs( 'start:' . (int) $lage['parts'] . ':' . (int) $lage['objects'], 0, false ) . ' data-ab-auto-free' : '' ) . '>';
 		$html .= wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_staging_copy">';
 		$html .= '<p><button class="ab-btn" name="step" value="go_on">' . esc_html__( 'Go on', 'alphabridge-mcp' ) . '</button></p>';
 		return $html . ( $auto ? self::auto_line( __( 'Do not make the copy yet: AlphaBridge has not finished noting what this site looks like now. Click Go on, and it continues where it stopped.', 'alphabridge-mcp' ) ) : '' ) . '</form>';
@@ -1079,7 +1151,10 @@ final class AB_MCP_Transfer_View {
 	 * The question in the card (sentences 5 to 7) with «Yes, put live» and
 	 * «Cancel», one form with the nonce bound to its print. Sentence 6
 	 * counts only what becomes visible; what is not published on the copy
-	 * has sentence 27 (B8 after Codex at the end of P). After them (F2 of
+	 * has sentence 27 (B8 after Codex at the end of P). Then by name what is
+	 * new on the live site, and what was changed there too and is replaced,
+	 * as the question keeps it (lines); sentence 7 counts the latter where
+	 * nothing names it. After them (F2 of
 	 * «Pro-Klick», put_more()): with an entrance what else goes live, by
 	 * group and by name, and what Undo puts back; without one, where Pro is
 	 * offered, how many more changes would go with Pro, with «Get Pro»; in
@@ -1103,7 +1178,19 @@ final class AB_MCP_Transfer_View {
 		if ( $hidden > 0 ) {
 			$said[] = self::hidden_text( $hidden );
 		}
-		if ( (int) $click['m'] > 0 ) {
+		$lines = array();
+		$line  = static fn( string $of, int $n ): string => array() === (array) ( $click['lines'][ $of ]['words'] ?? array() ) ? '' : self::words_list( $click['lines'][ $of ]['words'], $n );
+		$new   = $line( 'new', (int) ( $click['lines']['new']['n'] ?? 0 ) );
+		if ( '' !== $new ) {
+			/* translators: %s: what the click makes on the live site, by kind and name, e.g. page “Prices”, image “team.jpg” and 2 more. */
+			$lines[] = sprintf( __( 'New on your live site: %s.', 'alphabridge-mcp' ), $new );
+		}
+		$named = $line( 'both', (int) $click['m'] );
+		if ( '' !== $named ) {
+			/* translators: %s: what the click replaces on the live site, by kind and name, e.g. page “Prices” and 2 more. */
+			$lines[] = sprintf( __( 'Also changed on the live site: %s. The version from the copy replaces them there.', 'alphabridge-mcp' ), $named );
+		} elseif ( (int) $click['m'] > 0 ) {
+			// Where nothing says which, the number alone.
 			/* translators: %d: changes also changed on the live site. */
 			$both = sprintf( _n( '%d of them was also changed on the live site. The version from the copy replaces it there.', '%d of them were also changed on the live site. The versions from the copy replace them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
 		}
@@ -1111,8 +1198,11 @@ final class AB_MCP_Transfer_View {
 			$said[] = $both;
 		}
 		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
-		$html .= '<p>' . esc_html( implode( ' ', $said ) );
-		$html .= '</p>' . self::put_more( $click, $both ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
+		$html .= '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
+		foreach ( $lines as $one ) {
+			$html .= '<p>' . esc_html( $one ) . '</p>';
+		}
+		$html .= self::put_more( $click, $both ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_put_live"><input type="hidden" name="state" value="' . esc_attr( $print ) . '">';
 		$html .= '<p><button class="ab-btn" name="do" value="go">' . esc_html__( 'Yes, put live', 'alphabridge-mcp' ) . '</button> <button class="ab-btn ab-btn--ghost" name="do" value="cancel">' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html . '</div>';
@@ -1135,7 +1225,7 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function put_more( array $click, $both = '' ) {
 		$pro  = is_array( $click['pro'] ?? null ) ? $click['pro'] : null;
-		$stay = (int) ( $click['stay'] ?? 0 ) + (int) ( $click['wait'] ?? 0 );
+		$stay = (int) ( $click['stay'] ?? 0 );
 		$more = (int) ( $click['more'] ?? 0 );
 		$html = '';
 		if ( null !== $pro ) {
@@ -1524,11 +1614,144 @@ final class AB_MCP_Transfer_View {
 			// Those taken over drop out of the next state, so it brings the next ones (Behebung L2).
 			$html .= '<p>' . esc_html( $takes ? __( 'Take over the pages above first; fetching the state again then brings the next ones.', 'alphabridge-mcp' ) : ( $taken ? __( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', 'alphabridge-mcp' ) : __( 'Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above.', 'alphabridge-mcp' ) ) ) . $next . '</p>';
 		}
-		$html .= $both;
+		$html .= self::stays_html( (array) ( $view['put']['stays'] ?? array() ), $in ) . $both;
 		foreach ( is_array( $pickup ) ? $pickup['notes'] : array() as $note ) {
 			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * «Stayed on the copy»: what a click leaves there, the same changes the
+	 * card and its question count (AB_MCP_Put_Live::remains()), under each
+	 * reason its sentence once and what it holds for by kind and name, at
+	 * most STAYED of them; the settings of a theme have their sentence only;
+	 * what the next click can take is not listed, only counted.
+	 * At the end what is in no number: the settings and the data of plugins.
+	 * '' where nothing stays.
+	 *
+	 * @param array[] $stays By key: named_by() of AB_MCP_Transfer with why and parts.
+	 * @param array   $in    The entrance, for what a row above says of its piece.
+	 * @return string HTML, escaped.
+	 */
+	public static function stays_html( array $stays, array $in ) {
+		if ( array() === $stays ) {
+			return '';
+		}
+		$groups = array_fill_keys( self::REASONS, array() );
+		foreach ( $stays as $key => $one ) {
+			$groups[ (string) ( $one['why'] ?? '' ) ][ self::stays_text( (string) $key, $one, $in ) ][] = $one;
+		}
+		// What the next click takes has its row above, or on a later page of it.
+		unset( $groups['row'][''] );
+		if ( array() === array_filter( $groups ) ) {
+			return '';
+		}
+		$html = '<h4>' . esc_html__( 'Stayed on the copy', 'alphabridge-mcp' ) . '</h4><ul class="ab-staging-transfer__list-of-stays">';
+		foreach ( $groups as $why => $texts ) {
+			foreach ( $texts as $text => $all ) {
+				$words = 'theme' === $why ? array() : self::words_of( $all, self::STAYED );
+				$text  = '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+				if ( 'part' === $why ) {
+					// Its sentence says «it»: first what it is.
+					$html .= '<li class="ab-staging-transfer__piece"><p><strong>' . esc_html( self::words_list( $words, count( $all ) ) ) . '</strong></p>' . $text . '</li>';
+					continue;
+				}
+				// What the person opens or removes herself: each by itself, with the way to this very one.
+				$items = in_array( $why, array( 'draft', 'removed' ), true ) ? array_values( array_filter( array_map( array( __CLASS__, 'stays_link' ), array_slice( $all, 0, self::STAYED ) ) ) ) : array_map( 'esc_html', $words );
+				$more  = count( $all ) - count( $items );
+				if ( $more > 0 && 'theme' !== $why ) {
+					/* translators: %d: how many. */
+					$items[] = esc_html( array() === $items ? sprintf( _n( '%d other item', '%d other items', $more, 'alphabridge-mcp' ), $more ) : self::more_text( $more ) );
+				}
+				$html .= '<li class="ab-staging-transfer__piece">' . $text . ( array() === $items ? '' : '<ul><li>' . implode( '</li><li>', $items ) . '</li></ul>' ) . '</li>';
+			}
+		}
+		return $html . '</ul><p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * What stays, by kind and name, as the way to this very one on this site:
+	 * two images or pages can have the same name. A menu item, which has no
+	 * page of its own, after the name of its menu.
+	 *
+	 * @param array $one What it is (named_by() of AB_MCP_Transfer).
+	 * @return string HTML, escaped; '' for what has no word.
+	 */
+	private static function stays_link( array $one ) {
+		$word = self::change_word( $one );
+		if ( 'menu_item' === $one['kind'] ) {
+			$menus = array_map( static fn( $menu ): array => array( 'kind' => 'menu', 'subtype' => '', 'live' => (string) $menu, 'ref' => (string) $menu, 'name' => '' ), (array) ( $one['menus'] ?? array() ) );
+			$word  = implode( ', ', array_merge( self::words_of( $menus, self::REMOVED ), array( $word ) ) );
+		}
+		$url = '' !== $word && in_array( $one['kind'], array( 'post', 'attachment' ), true ) ? (string) get_edit_post_link( (int) $one['live'], 'raw' ) : '';
+		return '' === $url ? esc_html( $word ) : '<a href="' . esc_url( $url ) . '">' . esc_html( $word ) . '</a>';
+	}
+
+	/**
+	 * Why a change stays on the copy and what the person can do, by its
+	 * reason (AB_MCP_Transfer::why_stays()).
+	 *
+	 * @param string $key Its key.
+	 * @param array  $one What it is, with why and parts.
+	 * @param array  $in  The entrance.
+	 * @return string Plain text; '' for what the next click can take.
+	 */
+	private static function stays_text( $key, array $one, array $in ) {
+		switch ( (string) ( $one['why'] ?? '' ) ) {
+			case 'draft':
+				return AB_MCP_Transfer_Held::text( array( 'lock' => AB_MCP_Transfer_Held::DRAFT, 'facts' => array( 'live_ref' => (int) $one['live'] ) ) );
+			case 'gone':
+				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
+			case 'removed':
+				return __( 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
+			case 'part':
+				$parts = (array) ( $one['parts'] ?? array() );
+				/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
+				return sprintf( __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' ), self::words_list( self::words_of( $parts, self::REMOVED ), count( $parts ) ) );
+			case 'setting':
+				/* translators: %s: where in wp-admin, e.g. Settings → Permalinks. */
+				return sprintf( __( 'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s.', 'alphabridge-mcp' ), self::setting_page( (string) $one['ref'] ) );
+			case 'pro':
+				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
+			case 'unclear':
+				return __( 'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts.', 'alphabridge-mcp' );
+			case 'theme':
+				return __( 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.', 'alphabridge-mcp' );
+			case 'row':
+				$put = (array) ( $in['unpaired']['put'] ?? array() );
+				foreach ( (array) ( $in['pieces'] ?? array() ) as $piece ) {
+					if ( $key === $piece['kind'] . '|' . $piece['ref'] ) {
+						return null === $piece['form'] ? self::refused_text( $piece ) : '';
+					}
+				}
+				foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
+					if ( $key === ( $put['rows'][ (int) $row['n'] ]['key'] ?? null ) && is_array( $row['decide'] ?? null ) ) {
+						return in_array( $row['decide']['way'], array( 'refused', 'again' ), true ) ? self::decide_refused( $row, $row['decide'] ) : '';
+					}
+				}
+				// Past the rows the page shows.
+				$one = $put['goal'][ $key ] ?? array_column( (array) ( $put['set'] ?? array() ), null, 'key' )[ $key ] ?? array();
+				if ( ! empty( $one['goes'] ) && ! isset( $put['stays'][ $key ] ) ) {
+					return '';
+				}
+		}
+		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * Where in wp-admin a setting each website has for itself stands, as
+	 * WordPress names it there.
+	 *
+	 * @param string $ref The option, or locale.
+	 * @return string Plain text.
+	 */
+	private static function setting_page( $ref ) {
+		/* translators: a page of wp-admin. 1: the menu, e.g. Settings, 2: the page in it, e.g. Permalinks. */
+		$way = _x( '%1$s → %2$s', 'a page of wp-admin', 'alphabridge-mcp' );
+		$page = self::SETTING_PAGES[ $ref ] ?? 'General';
+		// phpcs:ignore WordPress.WP.I18n -- texts of WordPress itself, in its own text domain.
+		return sprintf( $way, translate( 'Settings', 'default' ), 'General' === $page ? translate_with_gettext_context( $page, 'settings screen', 'default' ) : translate( $page, 'default' ) );
 	}
 
 	/**
@@ -1935,6 +2158,39 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * Why a row of a piece changed on both sites has no button, with the way
+	 * (decide_html(), and the list of what stayed on the copy).
+	 *
+	 * @param array $row    The row.
+	 * @param array $decide Its decide, with the way again or refused.
+	 * @return string Plain text.
+	 */
+	private static function decide_refused( array $row, array $decide ) {
+		if ( 'refused' === $decide['way'] && ! empty( $decide['gone'] ) ) {
+			return __( 'This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again.', 'alphabridge-mcp' );
+		}
+		if ( 'refused' === $decide['way'] && is_array( $decide['refused'] ?? null ) ) {
+			return self::refused_text(
+				array(
+					'refused' => $decide['refused'],
+					'held'    => array(),
+					'later'   => ! empty( $decide['later'] ),
+					'decide'  => true,
+				) + $row
+			);
+		}
+		if ( 'refused' === $decide['way'] && array() !== (array) ( $decide['held'] ?? array() ) ) {
+			return self::refused_text(
+				array(
+					'refused' => null,
+					'held'    => (array) $decide['held'],
+				)
+			);
+		}
+		return __( 'This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again.', 'alphabridge-mcp' );
+	}
+
+	/**
 	 * What the row of a piece changed on both sites offers (P2b of «Paaren»,
 	 * H3; AB_MCP_Transfer::decision_of()): the open run of the piece; what
 	 * its takeover wrote (the rows of the screen); why it has no button,
@@ -1951,39 +2207,14 @@ final class AB_MCP_Transfer_View {
 	 * @return string HTML, escaped.
 	 */
 	private static function decide_html( array $row, array $decide, $report, $run ) {
-		$again = __( 'This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again.', 'alphabridge-mcp' );
 		if ( 'run' === $decide['way'] ) {
 			return is_array( $run ) ? self::run_line( $run ) : '';
 		}
 		if ( 'result' === $decide['way'] ) {
 			return self::result_html( (array) $decide['result'] );
 		}
-		if ( 'again' === $decide['way'] ) {
-			return '<p class="ab-direct__status">' . esc_html( $again ) . '</p>';
-		}
-		if ( 'refused' === $decide['way'] ) {
-			if ( ! empty( $decide['gone'] ) ) {
-				$text = __( 'This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again.', 'alphabridge-mcp' );
-			} elseif ( is_array( $decide['refused'] ?? null ) ) {
-				$text = self::refused_text(
-					array(
-						'refused' => $decide['refused'],
-						'held'    => array(),
-						'later'   => ! empty( $decide['later'] ),
-						'decide'  => true,
-					) + $row
-				);
-			} elseif ( array() !== (array) ( $decide['held'] ?? array() ) ) {
-				$text = self::refused_text(
-					array(
-						'refused' => null,
-						'held'    => (array) $decide['held'],
-					)
-				);
-			} else {
-				$text = $again;
-			}
-			return '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+		if ( in_array( $decide['way'], array( 'again', 'refused' ), true ) ) {
+			return '<p class="ab-direct__status">' . esc_html( self::decide_refused( $row, $decide ) ) . '</p>';
 		}
 		// Changed on both sites only where both sides are (B4 of the Behebung at the end of «Paaren»): an unclear pair of the first fetching says which differs, not which is newer.
 		$sides = (array) ( $row['sides'] ?? array() );
@@ -2226,7 +2457,7 @@ final class AB_MCP_Transfer_View {
 		if ( null !== $result && is_array( $piece['refused']['why'] ?? null ) ) {
 			// A rule of the piece itself holds it: the reason, not that the takeover stopped; its name where the sentence has none.
 			$why  = self::refused_text( $piece );
-			$text = ( AB_MCP_Transfer_Held::text() === $why ? '<strong>' . esc_html( $name ) . '</strong> ' : '' ) . esc_html( $why );
+			$text = ( false === strpos( $why, (string) $name ) ? '<strong>' . esc_html( $name ) . '</strong> ' : '' ) . esc_html( $why );
 		} elseif ( null !== $result && 'done' === $result['state'] ) {
 			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
 			$text = esc_html( sprintf( __( '%1$s %2$s taken over.', 'alphabridge-mcp' ), $type, $name ) ) . ( null !== $result['link'] ? ' <a href="' . esc_url( $result['link'] ) . '">' . esc_html__( 'See it on the live site', 'alphabridge-mcp' ) . '</a>' : '' );
@@ -2438,8 +2669,9 @@ final class AB_MCP_Transfer_View {
 	 * until the rows above are decided, B2 of the Behebung at the end of
 	 * «Paaren 2»); an image offered on its own without
 	 * its file, by name (L6); an image of it without its file; what it
-	 * needs first, by name (new on both sites: pair it first, L9; a page,
-	 * post or image: take that over first; an image whose pair is unclear:
+	 * needs first, by name (an image deleted on this site: replace it or take
+	 * it out on the copy; new on both sites: pair it first, L9; a page,
+	 * post or image of this list: take that over first; an image whose pair is unclear:
 	 * decide it first, it is in this list, then fetch again, M4 of
 	 * «Paaren»; anything else: by hand); a lock; any other refusal of its
 	 * plan.
@@ -2477,14 +2709,27 @@ final class AB_MCP_Transfer_View {
 		$names   = array();
 		$pair    = array();
 		$unclear = array();
+		$gone    = array();
 		$pieces  = true;
+		$listed  = true;
 		foreach ( (array) $piece['held'] as $site ) {
 			$names[] = self::place( (array) $site );
 			$pieces  = $pieces && in_array( $site['kind'] ?? '', array( 'post', 'attachment' ), true );
+			$listed  = $listed && ! empty( $site['listed'] );
+			if ( 4 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ) {
+				// Its name is «type file» (AB_MCP_Sync_Single::label()).
+				$gone[] = self::change_word( array( 'kind' => 'attachment', 'subtype' => '', 'live' => '0', 'ref' => (string) ( $site['id'] ?? '' ), 'name' => (string) preg_replace( '/^\S+ /', '', (string) ( $site['name'] ?? '' ) ) ) );
+			}
 			// New on both sites without a pair (case 7): no button takes it over (Behebung L9).
 			$pair = 7 === ( $site['case'] ?? null ) ? array_merge( $pair, array( self::place( (array) $site ) ) ) : $pair;
 			// An image whose pair is unclear (case 1) has its row with the button (M4 of «Paaren»).
 			$unclear = 1 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ? array_merge( $unclear, array( self::place( (array) $site ) ) ) : $unclear;
+		}
+		if ( array() !== $gone ) {
+			// Deleted on this site: no row takes it over, and nothing else helps before it (case 4).
+			$gone = array_values( array_unique( $gone ) );
+			/* translators: %s: the image, or the images separated by commas, by kind and name, e.g. image “team.jpg”. */
+			return sprintf( _n( 'Deleted on the live site but still used on the copy: %s. On the copy, replace it or take it out, then click Put this state live again.', 'Deleted on the live site but still used on the copy: %s. On the copy, replace them or take them out, then click Put this state live again.', count( $gone ), 'alphabridge-mcp' ), implode( ', ', $gone ) );
 		}
 		if ( array() !== $pair ) {
 			// By name in the row itself: one with the proposal equal is only
@@ -2499,7 +2744,8 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: the image, or the images separated by commas, by name as this list shows it. */
 			return sprintf( _n( 'Decide the image "%s" first (it is in this list), then fetch the state from staging again.', 'Decide the images %s first (they are in this list), then fetch the state from staging again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
 		}
-		if ( array() === $names ) {
+		if ( array() === $names || ( $pieces && ! $listed ) ) {
+			// What it needs first is in no row (AB_MCP_Transfer::listed()): none to send the person to.
 			return AB_MCP_Transfer_Held::text();
 		}
 		return $pieces
