@@ -2865,10 +2865,10 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( is_array( $refused ) && is_string( $refused['file'] ?? null ) ) {
 			/* translators: %s: the name of the image file. */
-			return sprintf( __( 'The file %s of this image did not come along, so it cannot be taken over yet. Use Fetch the state from staging above; if it is still missing then, check the file on the staging site.', 'alphabridge-mcp' ), $refused['file'] );
+			return sprintf( __( 'The file %s of this image did not come along, so the image cannot go live yet. If all its sizes together have more than 48 MB, put a smaller version on the copy; otherwise check there that the image opens. Then click Put this state live again.', 'alphabridge-mcp' ), $refused['file'] );
 		}
 		if ( is_array( $refused ) && ! empty( $refused['image'] ) ) {
-			return __( 'An image of this page did not come along, so the page cannot be taken over yet. Check the image file on the staging site, then use Fetch the state from staging above.', 'alphabridge-mcp' );
+			return __( 'An image of this page did not come along, so the page cannot go live yet. If all sizes of the image together have more than 48 MB, put a smaller version on the copy; otherwise check there that it opens. Then click Put this state live again.', 'alphabridge-mcp' );
 		}
 		if ( is_array( $refused ) ) {
 			return __( 'This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );

@@ -637,9 +637,6 @@ msgstr "Procurar ferramenta"
 msgid "Find a tool…"
 msgstr "Procurar ferramenta…"
 
-msgid "Fine-tuning"
-msgstr "Ajuste fino"
-
 msgctxt "tool label"
 msgid "Finish the upload"
 msgstr "Concluir o carregamento"
@@ -1294,8 +1291,8 @@ msgstr "Inicie sessão aqui e aprove"
 msgid "Sign in to ChatGPT and open the plugins page."
 msgstr "Inicie sessão no ChatGPT e abra a página de plugins."
 
-msgid "Since this update every site starts with write access off: AI assistants can read content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes is refused, and so are the reading tools noted “only with write access” under Fine-tuning, which read code, files, the database, logs or credentials. To let them write again, an administrator switches on write access at the top of AlphaBridge → AI Connection, at the site owner's own risk."
-msgstr "Desde esta atualização, todos os sites começam com o acesso de escrita desativado: os assistentes de IA podem ler conteúdos, multimédia, termos, comentários, definições e a estrutura do site; todas as ferramentas que criam, alteram ou eliminam são recusadas, tal como as ferramentas de leitura assinaladas com «só com acesso de escrita» em «Ajuste fino», que leem código, ficheiros, a base de dados, registos ou credenciais. Para que voltem a poder escrever, um administrador ativa o acesso de escrita no topo de «AlphaBridge → Ligação IA», por conta e risco do proprietário do site."
+msgid "Since this update, your AI can read this site, but not create, change or delete anything. To allow it again, switch on write access at the top of AlphaBridge → AI Connection, at your own risk. That switches every tool on; you can switch single tools off there afterwards."
+msgstr "Desde esta atualização, a sua IA pode ler este site, mas não pode criar, alterar nem eliminar nada. Para voltar a permiti-lo, ative o acesso de escrita no topo de «AlphaBridge → Ligação IA», por sua conta e risco. Isso liga todas as ferramentas; depois, pode desligar aí ferramentas individuais."
 
 msgctxt "main group of tools"
 msgid "Site & users"
@@ -1331,9 +1328,6 @@ msgstr "Ligar e desligar ferramentas individualmente"
 msgctxt "tool label"
 msgid "Switch the theme"
 msgstr "Mudar de tema"
-
-msgid "Switching on write access switches every tool on; afterwards you can switch single tools off under Fine-tuning."
-msgstr "Ativar o acesso de escrita liga todas as ferramentas; depois, pode desligar ferramentas individuais em «Ajuste fino»."
 
 msgid "Switching on write access switches everything here on; what you switch off afterwards stays off until write access is switched on the next time."
 msgstr "Ativar o acesso de escrita liga tudo o que está aqui; o que desligar depois continua desligado até à próxima vez que o acesso de escrita for ativado."
@@ -1472,8 +1466,8 @@ msgid "The tool \"%s\" is not on this site: it belongs to the Agency plan of Alp
 msgstr "A ferramenta «%s» não está neste site: pertence ao plano Agency do AlphaBridge Pro, um plugin separado que não está ativo aqui."
 
 #, php-format
-msgid "The tool \"%s\" is switched off in the fine-tuning of AlphaBridge MCP on this site."
-msgstr "A ferramenta «%s» está desligada no «Ajuste fino» do AlphaBridge MCP neste site."
+msgid "The tool \"%s\" is switched off under Single tools of AlphaBridge MCP on this site."
+msgstr "A ferramenta «%s» está desligada em «Ferramentas individuais» do AlphaBridge MCP neste site."
 
 msgid "The tool failed with an internal error, so it may not have finished. The error itself went to the AlphaBridge MCP log (the ab_mcp_audit option), not into this answer, as it can name server paths. Check the result with a read tool before calling it again; if it keeps failing, ask the site administrator."
 msgstr "A ferramenta falhou com um erro interno, por isso pode não ter terminado. O erro em si foi para o registo do AlphaBridge MCP (a opção ab_mcp_audit), e não para esta resposta, porque pode indicar caminhos do servidor. Verifique o resultado com uma ferramenta de leitura antes de a chamar novamente; se continuar a falhar, pergunte ao administrador do site."
@@ -1532,8 +1526,8 @@ msgid "To allow it, an administrator can switch on write access at the top of Al
 msgstr "Para o permitir, um administrador pode ativar o acesso de escrita no topo de «AlphaBridge → Ligação IA» e confirmar o aviso que aí aparece; isso é feito por conta e risco do proprietário do site, e recomenda-se uma cópia de segurança atual."
 
 #, php-format
-msgid "To allow it, an administrator switches \"%s\" on under AlphaBridge → AI Connection → Fine-tuning and saves the changes."
-msgstr "Para o permitir, um administrador liga «%s» em «AlphaBridge → Ligação IA → Ajuste fino» e guarda as alterações."
+msgid "To allow it, an administrator switches \"%s\" on under AlphaBridge → AI Connection → Single tools and saves the changes."
+msgstr "Para o permitir, um administrador liga «%s» em «AlphaBridge → Ligação IA → Ferramentas individuais» e guarda as alterações."
 
 #, php-format
 msgid "To allow it, ask an administrator to give the account \"%1$s\" a role with the capability \"%2$s\" under Users, or connect the app again with an account that has it, such as an administrator."
@@ -1733,8 +1727,8 @@ msgstr "Acesso de escrita ativo desde %1$s · confirmado por %2$s · cada ligaç
 msgid "Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level"
 msgstr "Acesso de escrita ativo desde %s · definido por código, não confirmado nesta página · cada ligação mantém o seu nível de acesso"
 
-msgid "Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off."
-msgstr "O acesso de escrita já estava ativo; nada foi alterado. O que desligou em «Ajuste fino» continua desligado."
+msgid "Write access was already on; nothing was changed. What you switched off under Single tools stays off."
+msgstr "O acesso de escrita já estava ativo; nada foi alterado. O que desligou em «Ferramentas individuais» continua desligado."
 
 msgctxt "tool label"
 msgid "Write database rows"
@@ -1995,8 +1989,8 @@ msgstr "Quem ativar o acesso de escrita aceita agora os Termos de Utilização. 
 msgid "Noted. The agreement to the Terms of Use is asked for the next time write access is switched on."
 msgstr "Anotado. A aceitação dos Termos de Utilização é pedida da próxima vez que o acesso de escrita for ativado."
 
-msgid "Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Fine-tuning. What you agreed to is recorded with your account, the time and the version of the notice. You can switch write access off at the top of this page at any time."
-msgstr "O acesso de escrita está ativo. Os assistentes de IA podem agora criar, alterar e eliminar através de todas as ferramentas, e todas as ferramentas estão ligadas; pode desligar ferramentas individuais em «Ajuste fino». Aquilo que aceitou fica registado com a sua conta, a hora e a versão do aviso. Pode desativar o acesso de escrita no topo desta página a qualquer momento."
+msgid "Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch any of them off under Single tools. What you agreed to is recorded with your account, the time and the version of the notice. You can switch write access off at the top of this page at any time."
+msgstr "O acesso de escrita está ativo. Os assistentes de IA podem agora criar, alterar e eliminar através de todas as ferramentas, e todas as ferramentas estão ligadas; pode desligar qualquer uma delas em «Ferramentas individuais». Aquilo que aceitou fica registado com a sua conta, a hora e a versão do aviso. Pode desativar o acesso de escrita no topo desta página a qualquer momento."
 
 msgid "Not checked yet."
 msgstr "Ainda não verificado."
@@ -2148,8 +2142,8 @@ msgstr "Nesta rede, %1$s só consegue esvaziar a cache de páginas de todos os s
 msgid "No undo point: the post was written more than once during this call (another plugin updated it as well), so the previous values could not be told apart."
 msgstr "Sem ponto de restauro: o artigo foi escrito mais de uma vez durante esta chamada (outro plugin também o atualizou), por isso não foi possível distinguir os valores anteriores."
 
-msgid "No undo point: AlphaBridge MCP Pro on this site is older than 4.5.6, and its wp_undo cannot reverse a change of wp_update_post. With Pro 4.5.6 or newer this change gets an undo point."
-msgstr "Sem ponto de restauro: o AlphaBridge MCP Pro deste site é anterior à versão 4.5.6, e o seu wp_undo não consegue reverter uma alteração feita pelo wp_update_post. Com o Pro 4.5.6 ou mais recente, esta alteração recebe um ponto de restauro."
+msgid "No undo point: AlphaBridge Pro on this site is older than 4.5.6, and its wp_undo cannot reverse a change of wp_update_post. With Pro 4.5.6 or newer this change gets an undo point."
+msgstr "Sem ponto de restauro: o AlphaBridge Pro deste site é anterior à versão 4.5.6, e o seu wp_undo não consegue reverter uma alteração feita pelo wp_update_post. Com o Pro 4.5.6 ou mais recente, esta alteração recebe um ponto de restauro."
 
 msgid "Revision not found. wp_list_revisions lists the revisions of a post."
 msgstr "Revisão não encontrada. wp_list_revisions lista as revisões de um artigo."
@@ -2323,8 +2317,8 @@ msgstr "A data de expiração tem de ser uma data real no formato YYYY-MM-DD. Us
 msgid "WooCommerce did not save this coupon. wp_wc_list_coupons shows whether it exists; if not, try again."
 msgstr "O WooCommerce não guardou este cupão. wp_wc_list_coupons mostra se ele existe; se não existir, tente novamente."
 
-msgid "Undo is switched off on this site, so no snapshots are being kept. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site, por isso não estão a ser guardados instantâneos. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site, so no snapshots are being kept. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site, por isso não estão a ser guardados instantâneos. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 msgid "No undo points. They are created by destructive tools and expire automatically."
 msgstr "Não há pontos de restauro. São criados pelas ferramentas destrutivas e expiram automaticamente."
@@ -2420,8 +2414,8 @@ msgid "This connection has the access level \"%1$s\", which does not include \"%
 msgstr "Esta ligação tem o nível de acesso «%1$s», que não inclui «%2$s», a ferramenta de onde veio este ponto de restauro."
 
 #, php-format
-msgid "This undo point came from \"%s\", a tool of AlphaBridge MCP Pro, which is not active here. It is reversed or discarded where Pro runs; here it expires on its own within the undo window, and wp_undo_list shows when."
-msgstr "Este ponto de restauro veio de «%s», uma ferramenta do AlphaBridge MCP Pro, que não está ativo aqui. É revertido ou descartado onde o Pro estiver em execução; aqui, expira por si dentro do prazo de anulação, e wp_undo_list mostra quando."
+msgid "This undo point came from \"%s\", a tool of AlphaBridge Pro, which is not active here. It is reversed or discarded where Pro runs; here it expires on its own within the undo window, and wp_undo_list shows when."
+msgstr "Este ponto de restauro veio de «%s», uma ferramenta do AlphaBridge Pro, que não está ativo aqui. É revertido ou descartado onde o Pro estiver em execução; aqui, expira por si dentro do prazo de anulação, e wp_undo_list mostra quando."
 
 msgid "This undo point came from a tool that cannot be reversed. It expires on its own within the undo window, and wp_undo_list shows when."
 msgstr "Este ponto de restauro veio de uma ferramenta que não pode ser revertida. Expira por si dentro do prazo de anulação, e wp_undo_list mostra quando."
@@ -2486,8 +2480,8 @@ msgstr "A definição estava em falta e não foi possível voltar a adicioná-la
 msgid "The setting was written back, but the site stored something else; a plugin may filter it. wp_get_site_settings shows what it holds now."
 msgstr "A definição foi reposta, mas o site guardou outra coisa; um plugin pode estar a filtrá-la. wp_get_site_settings mostra o que o site tem agora."
 
-msgid "Undo is switched off on this site, so no undo point was recorded. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning, unless the ab_mcp_undo_enabled filter turns it off in code."
-msgstr "A anulação está desligada neste site, por isso não foi guardado nenhum ponto de restauro. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino», a não ser que o filtro ab_mcp_undo_enabled a desligue no código."
+msgid "Undo is switched off on this site, so no undo point was recorded. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools, unless the ab_mcp_undo_enabled filter turns it off in code."
+msgstr "A anulação está desligada neste site, por isso não foi guardado nenhum ponto de restauro. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais», a não ser que o filtro ab_mcp_undo_enabled a desligue no código."
 
 msgid "Recording is paused while an undo is applied, so the undo itself gets no undo point. To reverse an undo, use the tool of the original change again."
 msgstr "A gravação de pontos de restauro fica em pausa enquanto se aplica uma anulação, por isso a própria anulação não recebe ponto de restauro. Para reverter uma anulação, use novamente a ferramenta da alteração original."
@@ -2529,8 +2523,8 @@ msgstr "O índice de anulação está ocupado; tente novamente dentro de momento
 msgid "That is not a valid undo token. wp_undo_list shows your undo points and their tokens."
 msgstr "Isso não é um token de anulação válido. wp_undo_list mostra os seus pontos de restauro e os respetivos tokens."
 
-msgid "This undo point has expired. Undo points are kept for up to 7 days (with AlphaBridge MCP Pro for the window set under AlphaBridge › Staging); this change can no longer be undone with it. An earlier version of a post can still come back with wp_restore_revision."
-msgstr "Este ponto de restauro expirou. Os pontos de restauro são mantidos durante um máximo de 7 dias (com o AlphaBridge MCP Pro, durante o prazo definido em «AlphaBridge → Staging»); esta alteração já não pode ser anulada com ele. Uma versão anterior de um artigo ainda pode ser recuperada com wp_restore_revision."
+msgid "This undo point has expired. Undo points are kept for up to 7 days (with AlphaBridge Pro for the window set under AlphaBridge › Staging); this change can no longer be undone with it. An earlier version of a post can still come back with wp_restore_revision."
+msgstr "Este ponto de restauro expirou. Os pontos de restauro são mantidos durante um máximo de 7 dias (com o AlphaBridge Pro, durante o prazo definido em «AlphaBridge → Staging»); esta alteração já não pode ser anulada com ele. Uma versão anterior de um artigo ainda pode ser recuperada com wp_restore_revision."
 
 msgid "The stored snapshot could not be read back. This undo point cannot be used; wp_undo_discard removes it."
 msgstr "Não foi possível voltar a ler o instantâneo guardado. Este ponto de restauro não pode ser usado; wp_undo_discard remove-o."
@@ -2754,8 +2748,8 @@ msgstr "Limite de linhas atingido; devolva next como after para continuar depois
 msgid "This call's budget of %d ids per scan is used up; pass next back as after to continue where it stopped."
 msgstr "O orçamento desta chamada de %d ids por análise esgotou-se; devolva next como after para continuar onde parou."
 
-msgid "Undo is switched off on this site, so these changes have no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site, por isso estas alterações não têm volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site, so these changes have no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site, por isso estas alterações não têm volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 #, php-format
 msgid "Post %1$d was written without an undo point, as allow_without_undo asked: %2$s"
@@ -2896,14 +2890,14 @@ msgstr "A opção foi reescrita, mas o site guardou outra coisa; um plugin pode 
 msgid "The state after the change is not in a form an undo point keeps. Check the result of the change before relying on an undo."
 msgstr "O estado após a alteração não tem uma forma que um ponto de restauro guarde. Verifique o resultado da alteração antes de contar com uma anulação."
 
-msgid "Undo is switched off on this site, so no undo point would be recorded. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site, por isso não seria registado nenhum ponto de restauro. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site, so no undo point would be recorded. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site, por isso não seria registado nenhum ponto de restauro. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 msgid "There is no snapshot to keep for this action. Check the result of the change before relying on an undo."
 msgstr "Não há nenhum instantâneo a guardar para esta ação. Verifique o resultado da alteração antes de contar com uma anulação."
 
-msgid "Undo is switched off on this site, so no undo point was recorded. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site, por isso não foi registado nenhum ponto de restauro. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site, so no undo point was recorded. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site, por isso não foi registado nenhum ponto de restauro. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 msgid "Undo points of this kind do not take parts. Change the remaining pages in a separate call; it gets an undo point of its own."
 msgstr "Os pontos de restauro deste tipo não aceitam partes. Altere as páginas restantes numa chamada separada; esta recebe o seu próprio ponto de restauro."
@@ -3103,8 +3097,8 @@ msgstr "A sua própria conta tem esta página aberta num editor (ativo há %d se
 msgid "This page was open in an editor %d minutes ago. An editor that is still open holds the page as it was and overwrites this change when it saves; reload it first."
 msgstr "Esta página estava aberta num editor há %d minutos. Um editor que ainda esteja aberto contém a página como estava e substitui esta alteração ao guardar; recarregue-o primeiro."
 
-msgid "Undo is switched off on this site, so this change has no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site, por isso esta alteração não tem volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site, so this change has no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site, por isso esta alteração não tem volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 msgid "Written without an undo point, as allow_without_undo asked: the page's stored data is larger than an undo point may hold. This change has no way back through wp_undo."
 msgstr "Escrito sem ponto de restauro, como allow_without_undo pediu: os dados guardados da página são maiores do que um ponto de restauro pode conter. Esta alteração não tem volta atrás através do wp_undo."
@@ -3285,8 +3279,8 @@ msgstr "sem resposta"
 msgid "Check under Tools → Site Health whether WordPress reports a failed loopback request. If it does, this server does not let the site send requests to its own address; once the server allows that, run this check again."
 msgstr "Verifique em «Ferramentas → Diagnóstico do site» se o WordPress indica um pedido de loopback falhado. Se for o caso, este servidor não deixa o site enviar pedidos para o seu próprio endereço; assim que o servidor o permitir, execute novamente esta verificação."
 
-msgid "Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection choose “Other”, create a connection and enter its token in the app (for an app without a field for it, tick “Also offer an address that contains the token.” there and use that address)."
-msgstr "Até isso estar resolvido, ligue-se com um token: em «AlphaBridge → Ligação IA», escolha «Outro», crie uma ligação e introduza o respetivo token na aplicação (para uma aplicação sem campo para o token, assinale aí «Oferecer também um endereço que contém o token.» e use esse endereço)."
+msgid "Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection → More settings → Address with token, create a connection and enter its token in the app. For an app without a field for it, first tick “Also offer an address that contains the token.” there and save, then create the connection and use the address shown with it."
+msgstr "Até isso estar resolvido, ligue-se com um token: em «AlphaBridge → Ligação IA → Mais definições → Endereço com token», crie uma ligação e introduza o respetivo token na aplicação. Para uma aplicação sem campo para o token, assinale aí primeiro «Oferecer também um endereço que contém o token.» e guarde; depois, crie a ligação e use o endereço apresentado com ela."
 
 msgid "Under Settings → General make “WordPress Address (URL)” and “Site Address (URL)” the exact address the server answers at — https://, with or without www — and save."
 msgstr "Em «Definições → Geral», defina «Endereço do WordPress (URL)» e «Endereço do site (URL)» exatamente com o endereço a que o servidor responde — https://, com ou sem www — e guarde."
@@ -3466,8 +3460,8 @@ msgstr "No Apache, adicione a linha CGIPassAuth On ao ficheiro .htaccess na past
 msgid "On nginx or any other server, the server must pass the Authorization header on to PHP. Where your hosting panel has a setting for it, change it there, then run this check again."
 msgstr "No nginx ou em qualquer outro servidor, o servidor tem de passar o cabeçalho Authorization ao PHP. Se o seu painel de alojamento tiver uma definição para isso, altere-a aí e execute novamente esta verificação."
 
-msgid "Until then, apps that take an address can connect with the token in it: under AlphaBridge → AI Connection choose “Other”, tick “Also offer an address that contains the token.”, save, and create a connection."
-msgstr "Até lá, as aplicações que aceitam um endereço podem ligar-se com o token incluído nele: em «AlphaBridge → Ligação IA», escolha «Outro», assinale «Oferecer também um endereço que contém o token.», guarde e crie uma ligação."
+msgid "Until then, apps that take an address can connect with the token in it: under AlphaBridge → AI Connection → More settings → Address with token, tick “Also offer an address that contains the token.”, save, and create a connection."
+msgstr "Até lá, as aplicações que aceitam um endereço podem ligar-se com o token incluído nele: em «AlphaBridge → Ligação IA → Mais definições → Endereço com token», assinale «Oferecer também um endereço que contém o token.», guarde e crie uma ligação."
 
 #, php-format
 msgid "The answer to a request with a token (status %d) did not say whether the header arrived, so this check has no result."
@@ -3921,8 +3915,8 @@ msgstr "%s: pedido não enviado"
 msgid "%s: not checked, this call ran out of time"
 msgstr "%s: sem verificação, esta chamada ficou sem tempo"
 
-msgid "This is a file of AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). The file tools never write or delete these: a broken write would cut the connection needed to repair it. Update AlphaBridge in wp-admin under Plugins, or over SFTP."
-msgstr "Este é um ficheiro do próprio AlphaBridge (AlphaBridge MCP, AlphaBridge MCP Pro ou o drop-in do proprietário). As ferramentas de ficheiros nunca os escrevem nem eliminam: uma escrita falhada cortaria a ligação necessária para a reparar. Atualize o AlphaBridge no wp-admin em «Plugins» ou por SFTP."
+msgid "This is a file of AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). The file tools never write or delete these: a broken write would cut the connection needed to repair it. Update AlphaBridge in wp-admin under Plugins, or over SFTP."
+msgstr "Este é um ficheiro do próprio AlphaBridge (AlphaBridge MCP, AlphaBridge Pro ou o drop-in do proprietário). As ferramentas de ficheiros nunca os escrevem nem eliminam: uma escrita falhada cortaria a ligação necessária para a reparar. Atualize o AlphaBridge no wp-admin em «Plugins» ou por SFTP."
 
 msgid "no random test key could be made on this server."
 msgstr "não foi possível gerar uma chave de teste aleatória neste servidor."
@@ -4224,8 +4218,8 @@ msgstr "Não foi possível voltar a carregar a partir do wordpress.org a lista d
 msgid "Install/update/delete is disabled on this site (DISALLOW_FILE_MODS). An administrator with access to wp-config.php can remove the constant. Until then plugins and themes are managed over SFTP."
 msgstr "A instalação/atualização/eliminação está desativada neste site (DISALLOW_FILE_MODS). Um administrador com acesso a wp-config.php pode remover a constante. Até lá, os plugins e os temas são geridos por SFTP."
 
-msgid "Upload sessions come from AlphaBridge MCP Pro, which is not active on this site, so the session cannot be read. Nothing was installed. Pass the ZIP as base64 \"content\" or as a public http or https \"url\" instead."
-msgstr "As sessões de carregamento vêm do AlphaBridge MCP Pro, que não está ativo neste site, por isso não é possível ler a sessão. Nada foi instalado. Em alternativa, passe o ZIP em base64 como «content» ou como «url» http ou https público."
+msgid "Upload sessions come from AlphaBridge Pro, which is not active on this site, so the session cannot be read. Nothing was installed. Pass the ZIP as base64 \"content\" or as a public http or https \"url\" instead."
+msgstr "As sessões de carregamento vêm do AlphaBridge Pro, que não está ativo neste site, por isso não é possível ler a sessão. Nada foi instalado. Em alternativa, passe o ZIP em base64 como «content» ou como «url» http ou https público."
 
 msgid "The session file is not a ZIP archive. Upload the ZIP of the plugin or theme as a new session, or pass it as base64 \"content\" or a \"url\"."
 msgstr "O ficheiro da sessão não é um ficheiro ZIP. Carregue o ZIP do plugin ou tema numa nova sessão, ou passe-o em base64 como «content» ou como «url»."
@@ -4303,11 +4297,11 @@ msgstr "A instalação do tema falhou. Verifique se o slug corresponde a um tema
 msgid "stylesheet must be the exact directory name of an installed theme, as wp_list_themes reports it."
 msgstr "O argumento stylesheet tem de ser o nome exato da pasta de um tema instalado, tal como wp_list_themes o indica."
 
-msgid "Not updated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). It is not updated through AlphaBridge, because the update and its roll-back would run on the very code being replaced, and a failure would cut this connection. Nothing was changed. Update it in wp-admin under Plugins."
-msgstr "Não atualizado: este é o próprio AlphaBridge (AlphaBridge MCP, AlphaBridge MCP Pro ou o drop-in do proprietário). Não é atualizado através do AlphaBridge, porque a atualização e a respetiva reversão seriam executadas no próprio código que está a ser substituído, e uma falha cortaria esta ligação. Nada foi alterado. Atualize-o no wp-admin em «Plugins»."
+msgid "Not updated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). It is not updated through AlphaBridge, because the update and its roll-back would run on the very code being replaced, and a failure would cut this connection. Nothing was changed. Update it in wp-admin under Plugins."
+msgstr "Não atualizado: este é o próprio AlphaBridge (AlphaBridge MCP, AlphaBridge Pro ou o drop-in do proprietário). Não é atualizado através do AlphaBridge, porque a atualização e a respetiva reversão seriam executadas no próprio código que está a ser substituído, e uma falha cortaria esta ligação. Nada foi alterado. Atualize-o no wp-admin em «Plugins»."
 
-msgid "Not deleted: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). It is not deleted through AlphaBridge: that would end this connection or take tools away from it, and its uninstall can remove the connections, the settings and the undo points as well. Nothing was changed. Delete it in wp-admin under Plugins."
-msgstr "Não eliminado: este é o próprio AlphaBridge (AlphaBridge MCP, AlphaBridge MCP Pro ou o drop-in do proprietário). Não é eliminado através do AlphaBridge: isso terminaria esta ligação ou retirar-lhe-ia ferramentas, e a sua desinstalação também pode remover as ligações, as definições e os pontos de restauro. Nada foi alterado. Elimine-o no wp-admin em «Plugins»."
+msgid "Not deleted: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). It is not deleted through AlphaBridge: that would end this connection or take tools away from it, and its uninstall can remove the connections, the settings and the undo points as well. Nothing was changed. Delete it in wp-admin under Plugins."
+msgstr "Não eliminado: este é o próprio AlphaBridge (AlphaBridge MCP, AlphaBridge Pro ou o drop-in do proprietário). Não é eliminado através do AlphaBridge: isso terminaria esta ligação ou retirar-lhe-ia ferramentas, e a sua desinstalação também pode remover as ligações, as definições e os pontos de restauro. Nada foi alterado. Elimine-o no wp-admin em «Plugins»."
 
 #, php-format
 msgid "Not updated: WordPress knows of version %2$s of %1$s, but its offer carries no package to download — with a commercial plugin or theme, usually because its licence is not active on this site. Nothing was changed. Activate the licence in wp-admin, then try again."
@@ -4341,8 +4335,8 @@ msgstr "Não é possível eliminar o tema ativo nem o respetivo tema-pai. Ative 
 msgid "WordPress is already up to date."
 msgstr "O WordPress já está atualizado."
 
-msgid "Not deactivated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). It is not deactivated through AlphaBridge: that would end this connection or take tools away from it, and only wp-admin brings them back. Nothing was changed. Deactivate it in wp-admin under Plugins."
-msgstr "Não desativado: este é o próprio AlphaBridge (AlphaBridge MCP, AlphaBridge MCP Pro ou o drop-in do proprietário). Não é desativado através do AlphaBridge: isso terminaria esta ligação ou retirar-lhe-ia ferramentas, e só o wp-admin as repõe. Nada foi alterado. Desative-o no wp-admin em «Plugins»."
+msgid "Not deactivated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). It is not deactivated through AlphaBridge: that would end this connection or take tools away from it, and only wp-admin brings them back. Nothing was changed. Deactivate it in wp-admin under Plugins."
+msgstr "Não desativado: este é o próprio AlphaBridge (AlphaBridge MCP, AlphaBridge Pro ou o drop-in do proprietário). Não é desativado através do AlphaBridge: isso terminaria esta ligação ou retirar-lhe-ia ferramentas, e só o wp-admin as repõe. Nada foi alterado. Desative-o no wp-admin em «Plugins»."
 
 msgid "Your account cannot switch themes. It takes the switch_themes capability, which administrators have; connect with such an account."
 msgstr "A sua conta não pode mudar de tema. Isso requer a permissão switch_themes, que os administradores têm; ligue-se com uma conta dessas."
@@ -4441,8 +4435,8 @@ msgstr "Para o permitir, quem mantém o código do site levanta essa regra; não
 msgid "The ability \"%s\" is not approved for AlphaBridge on this site: an ability of another plugin runs only once an administrator approved it. Nothing ran."
 msgstr "A capacidade «%s» não está aprovada para o AlphaBridge neste site: uma capacidade de outro plugin só é executada depois de um administrador a ter aprovado. Nada foi executado."
 
-msgid "To allow it, an administrator switches \"%s\" on under AlphaBridge → AI Connection → Fine-tuning, group «Abilities of other plugins», and saves the changes; switching on write access approves no ability."
-msgstr "Para o permitir, um administrador liga «%s» em «AlphaBridge → Ligação IA → Ajuste fino», grupo «Capacidades de outros plugins», e guarda as alterações; ativar o acesso de escrita não aprova nenhuma capacidade."
+msgid "To allow it, an administrator switches \"%s\" on under AlphaBridge → AI Connection → Single tools, group «Abilities of other plugins», and saves the changes; switching on write access approves no ability."
+msgstr "Para o permitir, um administrador liga «%s» em «AlphaBridge → Ligação IA → Ferramentas individuais», grupo «Capacidades de outros plugins», e guarda as alterações; ativar o acesso de escrita não aprova nenhuma capacidade."
 
 msgid "\"%s\" is one of AlphaBridge's own abilities. wp_list_abilities and wp_run_ability leave those out: that way would skip the checks AlphaBridge makes for its own tools (their switches, the access level, the confirmation of the tools without a way back). Nothing ran. Call the AlphaBridge tool it stands for directly instead; tools/list names them, and that tool runs with those checks."
 msgstr "«%s» é uma das capacidades do próprio AlphaBridge. wp_list_abilities e wp_run_ability deixam-nas de fora: esse caminho saltaria as verificações que o AlphaBridge faz às suas próprias ferramentas (os respetivos interruptores, o nível de acesso, a confirmação das ferramentas sem volta atrás). Nada foi executado. Em vez disso, chame diretamente a ferramenta do AlphaBridge que ela representa; tools/list indica-as, e essa ferramenta é executada com essas verificações."
@@ -4450,11 +4444,11 @@ msgstr "«%s» é uma das capacidades do próprio AlphaBridge. wp_list_abilities
 msgid "This connection has the access level \"%1$s\"; running the abilities of other plugins reaches whatever they offer, so it takes the access level \"%2$s\"."
 msgstr "Esta ligação tem o nível de acesso «%1$s»; executar as capacidades de outros plugins chega a tudo o que estes oferecem, por isso requer o nível de acesso «%2$s»."
 
-msgid "The tool \"wp_run_ability\", which runs the abilities of other plugins, is switched off in the fine-tuning of AlphaBridge MCP on this site."
-msgstr "A ferramenta «wp_run_ability», que executa as capacidades de outros plugins, está desligada no «Ajuste fino» do AlphaBridge MCP neste site."
+msgid "The tool \"wp_run_ability\", which runs the abilities of other plugins, is switched off under Single tools of AlphaBridge MCP on this site."
+msgstr "A ferramenta «wp_run_ability», que executa as capacidades de outros plugins, está desligada em «Ferramentas individuais» do AlphaBridge MCP neste site."
 
-msgid "To allow it, an administrator switches it on under AlphaBridge → AI Connection → Fine-tuning, group «Abilities of other plugins», and saves the changes; switching on write access switches it on as well."
-msgstr "Para o permitir, um administrador liga-a em «AlphaBridge → Ligação IA → Ajuste fino», grupo «Capacidades de outros plugins», e guarda as alterações; ativar o acesso de escrita também a liga."
+msgid "To allow it, an administrator switches it on under AlphaBridge → AI Connection → Single tools, group «Abilities of other plugins», and saves the changes; switching on write access switches it on as well."
+msgstr "Para o permitir, um administrador liga-a em «AlphaBridge → Ligação IA → Ferramentas individuais», grupo «Capacidades de outros plugins», e guarda as alterações; ativar o acesso de escrita também a liga."
 
 msgid "not needed: annotated read-only (a post its input names is still read back, and a change gets an undo point)"
 msgstr "não necessário: assinalada como só de leitura (um artigo indicado na sua entrada continua a ser lido de novo, e uma alteração recebe um ponto de restauro)"
@@ -4471,11 +4465,11 @@ msgstr "nenhum: a entrada não indica nenhum artigo, por isso o wp_undo não pod
 msgid "The same for every ability right now: see how_to_run."
 msgstr "Neste momento, é igual para todas as capacidades: consulte how_to_run."
 
-msgid "approved by an administrator under Fine-tuning"
-msgstr "aprovada por um administrador em «Ajuste fino»"
+msgid "approved by an administrator under Single tools"
+msgstr "aprovada por um administrador em «Ferramentas individuais»"
 
-msgid "not approved: an ability of another plugin runs only once an administrator approved it under Fine-tuning"
-msgstr "não aprovada: uma capacidade de outro plugin só é executada depois de um administrador a ter aprovado em «Ajuste fino»"
+msgid "not approved: an ability of another plugin runs only once an administrator approved it under Single tools"
+msgstr "não aprovada: uma capacidade de outro plugin só é executada depois de um administrador a ter aprovado em «Ferramentas individuais»"
 
 msgid "decided by code on this site (filter ab_mcp_ability_allowed)"
 msgstr "decidido por código neste site (filtro ab_mcp_ability_allowed)"
@@ -4497,8 +4491,8 @@ msgstr "Não há nenhuma capacidade «%s» disponível para a sua conta neste si
 msgid "Similar: %s."
 msgstr "Semelhantes: %s."
 
-msgid "\"%s\" belongs to the MCP adapter that plugins bring along: its way to list and run other abilities. AlphaBridge runs abilities itself, with the switches under Fine-tuning, a preview, an undo point and a read-back, so it does not pass the adapter's abilities through; nothing ran."
-msgstr "«%s» pertence ao adaptador MCP que os plugins trazem consigo: é a sua forma de listar e executar outras capacidades. O AlphaBridge executa as capacidades por si próprio, com os interruptores em «Ajuste fino», uma pré-visualização, um ponto de restauro e uma releitura, por isso não reencaminha as capacidades do adaptador; nada foi executado."
+msgid "\"%s\" belongs to the MCP adapter that plugins bring along: its way to list and run other abilities. AlphaBridge runs abilities itself, with the switches under Single tools, a preview, an undo point and a read-back, so it does not pass the adapter's abilities through; nothing ran."
+msgstr "«%s» pertence ao adaptador MCP que os plugins trazem consigo: é a sua forma de listar e executar outras capacidades. O AlphaBridge executa as capacidades por si próprio, com os interruptores em «Ferramentas individuais», uma pré-visualização, um ponto de restauro e uma releitura, por isso não reencaminha as capacidades do adaptador; nada foi executado."
 
 msgid "Call the ability directly instead: wp_run_ability with name \"%s\" and its parameters as input."
 msgstr "Em vez disso, chame diretamente a capacidade: wp_run_ability com name «%s» e os respetivos parâmetros como input."
@@ -4593,8 +4587,8 @@ msgstr "Sem volta atrás: a entrada não indica nenhum artigo do qual o AlphaBri
 msgid "id is read as post #%1$d «%2$s» (%3$s). If id names something else here (a term, a user, an order or a comment), there is no way back and the read-back says nothing about the change: pass target_post=0, or target_post with the post the ability changes."
 msgstr "id é lido como o artigo #%1$d «%2$s» (%3$s). Se id indicar aqui outra coisa (um termo, um utilizador, uma encomenda ou um comentário), não há volta atrás e a releitura não diz nada sobre a alteração: passe target_post=0, ou target_post com o artigo que a capacidade altera."
 
-msgid "Undo is switched off on this site: running this ability would leave no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site: executar esta capacidade não deixaria volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site: running this ability would leave no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site: executar esta capacidade não deixaria volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 msgid "Running it will need allow_without_undo=true and will have no way back."
 msgstr "A execução vai precisar de allow_without_undo=true e não terá volta atrás."
@@ -4677,8 +4671,8 @@ msgstr "Executada mesmo assim, como allow_without_undo pediu."
 msgid "Ran without a way back: the input names no post AlphaBridge could take an undo point of, so wp_undo cannot reverse this call."
 msgstr "Executada sem volta atrás: a entrada não indica nenhum artigo do qual o AlphaBridge pudesse criar um ponto de restauro, por isso o wp_undo não pode reverter esta chamada."
 
-msgid "Undo is switched off on this site, so this call has no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning."
-msgstr "A anulação está desligada neste site, por isso esta chamada não tem volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ajuste fino»."
+msgid "Undo is switched off on this site, so this call has no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools."
+msgstr "A anulação está desligada neste site, por isso esta chamada não tem volta atrás. Um administrador liga-a com a ferramenta wp_undo em «AlphaBridge → Ligação IA → Ferramentas individuais»."
 
 msgid "Nothing ran. To run it without a way back, call again with allow_without_undo=true."
 msgstr "Nada foi executado. Para a executar sem volta atrás, chame novamente com allow_without_undo=true."
@@ -4765,8 +4759,8 @@ msgstr "através do adaptador MCP"
 msgid "AlphaBridge's tools are not offered as WordPress abilities on this site, so \"%s\" did not run."
 msgstr "As ferramentas do AlphaBridge não são oferecidas como capacidades do WordPress neste site, por isso «%s» não foi executada."
 
-msgid "To allow it, an administrator switches on \"Offer AlphaBridge's tools as WordPress abilities\" under AlphaBridge → AI Connection → Fine-tuning and saves the changes."
-msgstr "Para o permitir, um administrador liga «Oferecer as ferramentas do AlphaBridge como capacidades do WordPress» em «AlphaBridge → Ligação IA → Ajuste fino» e guarda as alterações."
+msgid "To allow it, an administrator switches on \"Offer AlphaBridge's tools as WordPress abilities\" under AlphaBridge → AI Connection → Single tools and saves the changes."
+msgstr "Para o permitir, um administrador liga «Oferecer as ferramentas do AlphaBridge como capacidades do WordPress» em «AlphaBridge → Ligação IA → Ferramentas individuais» e guarda as alterações."
 
 msgid "The tool \"%s\" is not offered as a WordPress ability on this site: it runs only through an AlphaBridge connection, with the checks of its access level."
 msgstr "A ferramenta «%s» não é oferecida como capacidade do WordPress neste site: só é executada através de uma ligação do AlphaBridge, com as verificações do seu nível de acesso."
@@ -4798,8 +4792,8 @@ msgstr "Sem ponto de restauro: o site já tinha o que foi pedido, por isso nada 
 msgid "No undo point: the previous value could not be read from the database, so there was nothing reliable to keep. Check the result with %s before relying on the change."
 msgstr "Sem ponto de restauro: não foi possível ler o valor anterior da base de dados, por isso não havia nada fiável a guardar. Verifique o resultado com %s antes de contar com a alteração."
 
-msgid "No undo point: the wp_undo of AlphaBridge MCP Pro, which runs on this site, does not reverse changes of %1$s. Check the result with %2$s before relying on the change."
-msgstr "Sem ponto de restauro: o wp_undo do AlphaBridge MCP Pro, que funciona neste site, não anula alterações de %1$s. Verifique o resultado com %2$s antes de contar com a alteração."
+msgid "No undo point: the wp_undo of AlphaBridge Pro, which runs on this site, does not reverse changes of %1$s. Check the result with %2$s before relying on the change."
+msgstr "Sem ponto de restauro: o wp_undo do AlphaBridge Pro, que funciona neste site, não anula alterações de %1$s. Verifique o resultado com %2$s antes de contar com a alteração."
 
 msgid "The site stored something else than asked for: %1$s. saved_fields shows what is stored now; a plugin may rewrite or refuse these values on save. Check them with %2$s before relying on the change."
 msgstr "O site guardou algo diferente do pedido: %1$s. saved_fields mostra o que está guardado agora; um plugin pode reescrever ou recusar estes valores ao guardar. Verifique-os com %2$s antes de contar com a alteração."
@@ -5556,9 +5550,6 @@ msgstr "Um plugin de staging do diretório de plugins do WordPress, que cria a c
 
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Um site de staging que já tem: instale aí o AlphaBridge MCP e introduza o endereço acima."
-
-msgid "Pair in the hub: setting the pair on both sites at once from the AlphaBridge hub is coming. Until then, enter the address of the other site here, and the address of this site there."
-msgstr "Par no hub: definir o par nos dois sites de uma vez a partir do hub da AlphaBridge está para chegar. Até lá, introduza aqui o endereço do outro site, e lá o endereço deste site."
 
 msgid "An assistant checks it from here: wp_staging_status with check_partner=true asks the other site once whether AlphaBridge MCP answers there."
 msgstr "Um assistente verifica-o a partir daqui: wp_staging_status com check_partner=true pergunta uma vez ao outro site se o AlphaBridge MCP responde lá."
@@ -10649,12 +10640,12 @@ msgid "Files in left did not fit this package: export them in another one (wp_si
 msgstr "Os ficheiros em left não couberam neste pacote: exporte-os noutro (wp_site_export com purpose=code e a sua unidade com estes caminhos). Um ficheiro em too_large é mais do que um pacote leva: atualize esse plugin ou tema manualmente. Uma unidade em unread não foi empacotada: não se lê inteira neste site, é o próprio AlphaBridge, não tem um caminho pedido, ou contém um caminho cujo nome contém credenciais; verifique-a aqui."
 
 #, php-format
-msgid "A package of code takes refs: a list of 1 to %d units of code of this staging site, each with kind (plugin or theme; mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref (its folder or file as the report names the staging side, a language file or a file of the uploads by its path below the folder of its kind) and, if wanted, paths (the files the production site asked for). Pass that list."
-msgstr "Um pacote de código recebe refs: uma lista de 1 a %d unidades de código deste site de staging, cada uma com kind (plugin ou theme; mu_plugin, language ou upload onde o AlphaBridge MCP Pro assume esses ficheiros), ref (a sua pasta ou o seu ficheiro tal como o relatório os nomeia do lado de staging, um ficheiro de idioma ou um ficheiro dos uploads pelo seu caminho abaixo da pasta do seu tipo) e, se pretendido, paths (os ficheiros que o site de produção pediu). Passe essa lista."
+msgid "A package of code takes refs: a list of 1 to %d units of code of this staging site, each with kind (plugin or theme; mu_plugin, language or upload where AlphaBridge Pro takes those files over), ref (its folder or file as the report names the staging side, a language file or a file of the uploads by its path below the folder of its kind) and, if wanted, paths (the files the production site asked for). Pass that list."
+msgstr "Um pacote de código recebe refs: uma lista de 1 a %d unidades de código deste site de staging, cada uma com kind (plugin ou theme; mu_plugin, language ou upload onde o AlphaBridge Pro assume esses ficheiros), ref (a sua pasta ou o seu ficheiro tal como o relatório os nomeia do lado de staging, um ficheiro de idioma ou um ficheiro dos uploads pelo seu caminho abaixo da pasta do seu tipo) e, se pretendido, paths (os ficheiros que o site de produção pediu). Passe essa lista."
 
 #, php-format
-msgid "refs[%d] is not a unit of code of this staging site as a package of code takes it: kind plugin or theme (mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref the name of its folder or file (a language file or a file of the uploads by its path below the folder of its kind), each unit once, paths (if given) a list of paths in it. Pass the units as the report names them."
-msgstr "refs[%d] não é uma unidade de código deste site de staging tal como um pacote de código a recebe: kind plugin ou theme (mu_plugin, language ou upload onde o AlphaBridge MCP Pro assume esses ficheiros), ref o nome da sua pasta ou do seu ficheiro (um ficheiro de idioma ou um ficheiro dos uploads pelo seu caminho abaixo da pasta do seu tipo), cada unidade uma só vez, paths (se indicado) uma lista de caminhos dentro dela. Passe as unidades tal como o relatório as nomeia."
+msgid "refs[%d] is not a unit of code of this staging site as a package of code takes it: kind plugin or theme (mu_plugin, language or upload where AlphaBridge Pro takes those files over), ref the name of its folder or file (a language file or a file of the uploads by its path below the folder of its kind), each unit once, paths (if given) a list of paths in it. Pass the units as the report names them."
+msgstr "refs[%d] não é uma unidade de código deste site de staging tal como um pacote de código a recebe: kind plugin ou theme (mu_plugin, language ou upload onde o AlphaBridge Pro assume esses ficheiros), ref o nome da sua pasta ou do seu ficheiro (um ficheiro de idioma ou um ficheiro dos uploads pelo seu caminho abaixo da pasta do seu tipo), cada unidade uma só vez, paths (se indicado) uma lista de caminhos dentro dela. Passe as unidades tal como o relatório as nomeia."
 
 msgid "This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For a package for a report, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID."
 msgstr "Esta conta não consegue ler nenhum pacote com esse id neste site. O motivo pode ser que este site não deu esse id, que outra conta fez o pacote (cada conta lê apenas os seus), que o pacote não está concluído, que não pode ser lido aqui, que foi removido ou que expirou: um pacote é válido durante um dia depois de ser feito e pode ser removido antes. Para um pacote do inventário, chame wp_site_export com purpose=inventory e sem cursor. Para um pacote do ambiente, use purpose=env e nenhum cursor. Em ambos os casos, siga os novos cursores até ao pacote de que precisa, também quando um pacote anterior da série antiga não está disponível. Para um pacote para um relatório, chame wp_site_export com esse purpose, o report_hash e os refs do trabalho de que precisa. Se outra conta fez um pacote que ainda está disponível, essa conta pode pedi-lo pelo seu ID."
@@ -11382,16 +11373,16 @@ msgstr[0] "A obtenção continua: até agora chegou %d pacote do site de staging
 msgstr[1] "A obtenção continua: até agora chegaram %d pacotes do site de staging. Use Continuar a obtenção para prosseguir."
 
 #, php-format
-msgid "%d file of the staging site did not come along: it is too large for fetching, cannot be read there, or the administrator fetching works with may not read it. Take it over through the AI connection, or fix it on the staging site and use Fetch the state from staging again."
-msgid_plural "%d files of the staging site did not come along: they are too large for fetching, cannot be read there, or the administrator fetching works with may not read them. Take them over through the AI connection, or fix them on the staging site and use Fetch the state from staging again."
-msgstr[0] "%d ficheiro do site de staging não veio: é demasiado grande para a obtenção, não pode ser lido lá ou o administrador com que a obtenção trabalha não o pode ler. Transfira-o pela ligação de IA, ou corrija-o no site de staging e use de novo Obter o estado do staging."
-msgstr[1] "%d ficheiros do site de staging não vieram: são demasiado grandes para a obtenção, não podem ser lidos lá ou o administrador com que a obtenção trabalha não os pode ler. Transfira-os pela ligação de IA, ou corrija-os no site de staging e use de novo Obter o estado do staging."
+msgid "%d file of the copy did not come along. Under More settings → Takeover you see which one, and what to do for it."
+msgid_plural "%d files of the copy did not come along. Under More settings → Takeover you see which ones, and what to do for each."
+msgstr[0] "%d ficheiro da cópia não veio. Em Mais definições → Assunção vê qual é e o que pode fazer."
+msgstr[1] "%d ficheiros da cópia não vieram. Em Mais definições → Assunção vê quais são e o que pode fazer com cada um."
 
 msgid "The staging site keeps as many packages as it may (normally 5, or 512 MiB in all): wait until older packages are removed there, normally a day after they were made, then try again."
 msgstr "O site de staging já guarda tantos pacotes quantos pode (normalmente 5, ou 512 MiB no total): aguarde que lá sejam removidos pacotes mais antigos, normalmente um dia depois de criados, e tente novamente."
 
-msgid "The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching; or take the files over through the AI connection."
-msgstr "O administrador com que a obtenção trabalha no site de staging não pode ler estes ficheiros: no site de staging em AlphaBridge → Staging, desative e volte a ativar a obtenção como um administrador que os possa ler e use Continuar a obtenção; ou transfira os ficheiros pela ligação de IA."
+msgid "The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching."
+msgstr "O administrador com que a obtenção trabalha no site de staging não pode ler estes ficheiros: no site de staging em AlphaBridge → Staging, desative e volte a ativar a obtenção como um administrador que os possa ler e use Continuar a obtenção."
 
 msgid "This site could not take over a package of the staging site: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging."
 msgstr "Este site não conseguiu receber um pacote do site de staging: use Continuar a obtenção para tentar mais uma vez; se continuar assim, recomece com Obter o estado do staging na página AlphaBridge → Staging."
@@ -11405,8 +11396,8 @@ msgstr "O armazenamento deste site está cheio ou não permite escrita: aguarde 
 msgid "The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again."
 msgstr "O site de staging não respondeu a tempo ou reencaminhou este site para outro lado: verifique o seu endereço e https na página AlphaBridge → Staging e tente novamente."
 
-msgid "The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, check its address and https (the staging site must reach this site), or fetch the state over the AI connection."
-msgstr "O site de staging não confirmou a encomenda: está ocupado, não consegue chegar a este site, usa uma versão anterior do AlphaBridge ou perdeu a sua função, o seu par ou a sua chave. Aguarde um minuto e use Continuar a obtenção; se continuar assim, verifique o par na página AlphaBridge → Staging do site de staging, atualize lá o AlphaBridge, verifique o seu endereço e https (o site de staging tem de chegar a este site) ou obtenha o estado pela ligação de IA."
+msgid "The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, or check its address and https (the staging site must reach this site)."
+msgstr "O site de staging não confirmou a encomenda: está ocupado, não consegue chegar a este site, usa uma versão anterior do AlphaBridge ou perdeu a sua função, o seu par ou a sua chave. Aguarde um minuto e use Continuar a obtenção; se continuar assim, verifique o par na página AlphaBridge → Staging do site de staging, atualize lá o AlphaBridge ou verifique o seu endereço e https (o site de staging tem de chegar a este site)."
 
 msgid "The staging site did not take the confirmed order (the secret did not arrive, the address does not match, or the clocks of both sites differ): try again; if it stays so, check the time of both sites and that the server of the staging site passes on its own request headers."
 msgstr "O site de staging não aceitou a encomenda confirmada (o segredo não chegou, o endereço não corresponde ou os relógios dos dois sites divergem): tente novamente; se continuar assim, verifique a hora dos dois sites e se o servidor do site de staging transmite os seus próprios cabeçalhos de pedido."
@@ -11444,8 +11435,8 @@ msgstr "O site de staging não conseguiu guardar o seu estado: falta-lhe uma pas
 msgid "The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging."
 msgstr "O site de staging já não conhece esta obtenção: recomece com Obter o estado do staging na página AlphaBridge → Staging."
 
-msgid "A file is too large for fetching: take it over through the AI connection, or make the file smaller on the staging site and try again."
-msgstr "Um ficheiro é demasiado grande para a obtenção: transfira-o pela ligação de IA ou reduza o ficheiro no site de staging e tente novamente."
+msgid "A file on the copy is too large to go live with the click: all sizes of one image together may have 48 MB at most. Put a smaller version of it on the copy, then click Put this state live again."
+msgstr "Um ficheiro da cópia é demasiado grande para ser publicado com o clique: todos os tamanhos de uma imagem juntos podem ter, no máximo, 48 MB. Coloque na cópia uma versão mais pequena e depois clique de novo em Publicar este estado."
 
 msgid "A file on the staging site cannot be read: check it there, then try again."
 msgstr "Um ficheiro do site de staging não pode ser lido: verifique-o lá e tente novamente."
@@ -11577,8 +11568,8 @@ msgstr "imagem de destaque"
 msgid "Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since."
 msgstr "Use primeiro Obter o estado do staging acima: o conteúdo desta página ainda não está neste site, ou mudou no staging desde então."
 
-msgid "An image of this page did not come along, so the page cannot be taken over yet. Check the image file on the staging site, then use Fetch the state from staging above."
-msgstr "Uma imagem desta página não veio, por isso a página ainda não pode ser assumida. Verifique o ficheiro de imagem no site de staging e depois use Obter o estado do staging acima."
+msgid "An image of this page did not come along, so the page cannot go live yet. If all sizes of the image together have more than 48 MB, put a smaller version on the copy; otherwise check there that it opens. Then click Put this state live again."
+msgstr "Uma imagem desta página não veio, por isso a página ainda não pode ser publicada. Se todos os tamanhos da imagem juntos ultrapassarem 48 MB, coloque uma versão mais pequena na cópia; caso contrário, verifique aí se ela abre. Depois clique de novo em Publicar este estado."
 
 msgid "This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over."
 msgstr "Esta página não pode ser assumida a partir deste estado. Use Obter o estado do staging acima e depois assuma-a."
@@ -11785,8 +11776,8 @@ msgid "First page"
 msgstr "Primeira página"
 
 #, php-format
-msgid "The file %s of this image did not come along, so it cannot be taken over yet. Use Fetch the state from staging above; if it is still missing then, check the file on the staging site."
-msgstr "O ficheiro %s desta imagem não veio, por isso ainda não pode ser assumida. Use Obter o estado do staging acima; se ainda faltar, verifique o ficheiro no site de staging."
+msgid "The file %s of this image did not come along, so the image cannot go live yet. If all its sizes together have more than 48 MB, put a smaller version on the copy; otherwise check there that the image opens. Then click Put this state live again."
+msgstr "O ficheiro %s desta imagem não veio, por isso a imagem ainda não pode ser publicada. Se todos os seus tamanhos juntos ultrapassarem 48 MB, coloque uma versão mais pequena na cópia; caso contrário, verifique aí se a imagem abre. Depois clique de novo em Publicar este estado."
 
 #, php-format
 msgid "%1$s %2$s: its row below says what is taken back and what stays."
@@ -12657,11 +12648,11 @@ msgstr "A sua IA trabalha em"
 msgid "Theme files and design"
 msgstr "Ficheiros do tema e design"
 
-msgid "PHP code and snippets"
-msgstr "Código PHP e snippets"
+msgid "PHP code and snippets, undone at once if the check finds a critical error"
+msgstr "Código PHP e snippets, revertidos de imediato se a verificação detetar um erro crítico"
 
-msgid "Plugin files"
-msgstr "Ficheiros de plugins"
+msgid "Plugin files and plugin settings"
+msgstr "Ficheiros e definições de plugins"
 
 msgid "Database"
 msgstr "Base de dados"
@@ -12678,8 +12669,8 @@ msgstr "Partilhar sem limite de tempo"
 msgid "Up to 10 restore points, kept until you remove them"
 msgstr "Até 10 pontos de restauro, guardados até os remover"
 
-msgid "Undo for up to 30 days"
-msgstr "Anular durante até 30 dias"
+msgid "Your AI can put the copy live for you"
+msgstr "A sua IA pode publicar a cópia por si"
 
 msgid "Let your AI run the whole site"
 msgstr "Deixe a sua IA gerir todo o site"
@@ -12718,7 +12709,7 @@ msgstr "Veja-a e deixe a sua IA trabalhar lá."
 msgid "A private twin of this site. Your AI works there. Nothing changes here until you say so."
 msgstr "Um gémeo privado deste site. A sua IA trabalha lá. Aqui nada muda até que o diga."
 
-msgid "Your consent could not be saved. Try again on AlphaBridge → Staging."
+msgid "Your agreement could not be saved. Try again on AlphaBridge → Staging."
 msgstr "Não foi possível guardar o seu consentimento. Tente novamente na página «AlphaBridge → Staging»."
 
 msgid "Is your AI connected?"
@@ -13086,11 +13077,11 @@ msgstr "O seu site de produção não é tocado."
 msgid "Yes, go back"
 msgstr "Sim, voltar"
 
-msgid "Pages and posts made since then go to the trash. New images stay in the media library."
-msgstr "As páginas e artigos criados desde então vão para o lixo. As imagens novas ficam na biblioteca multimédia."
+msgid "Pages and posts made since then go to the trash. New images stay in the media library, and deleted ones do not come back."
+msgstr "As páginas e artigos criados desde então vão para o lixo. As imagens novas ficam na biblioteca multimédia, e as eliminadas não voltam."
 
-msgid "Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library."
-msgstr "As páginas e artigos criados desde então ficam, porque o lixo está desativado nesta cópia. As imagens novas ficam na biblioteca multimédia."
+msgid "Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library, and deleted ones do not come back."
+msgstr "As páginas e artigos criados desde então ficam, porque o lixo está desativado nesta cópia. As imagens novas ficam na biblioteca multimédia, e as eliminadas não voltam."
 
 #, php-format
 msgid "%d change cannot be taken back and stays."

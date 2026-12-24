@@ -18,7 +18,7 @@
  *    (a Custom HTML widget with a script, an embed in an editor widget),
  *    the ability is not used: it would silently strip markup this change
  *    never touched. Nor where an administrator switched the ability off
- *    under Fine-tuning (group «Abilities of other plugins»): that switch
+ *    under Single tools (group «Abilities of other plugins»): that switch
  *    holds for AlphaBridge's own use of it too.
  * 2. Otherwise the way SiteOrigin's classic editor stores a layout
  *    [inc/admin.php:483-486]: panels_data with wp_slash() (update_post_meta()
@@ -261,7 +261,7 @@ class AB_MCP_Builder_Writer_SiteOrigin extends AB_MCP_Builder_Settings_Writer {
 			return __( 'Saved the way SiteOrigin\'s editor stores a layout, not through its layout-update ability: that ability filters the markup of every widget, and this page holds markup (a script, an embed) it would remove from widgets this change does not touch.', 'alphabridge-mcp' );
 		}
 		if ( 'direct_off' === $route ) {
-			return __( 'Saved the way SiteOrigin\'s editor stores a layout, not through its layout-update ability, which is switched off for AlphaBridge on this site (under AlphaBridge › AI Connection › Fine-tuning, or by a rule in the site\'s code): panels_data, then its post_content copy through SiteOrigin.', 'alphabridge-mcp' );
+			return __( 'Saved the way SiteOrigin\'s editor stores a layout, not through its layout-update ability, which is switched off for AlphaBridge on this site (under AlphaBridge › AI Connection › Single tools, or by a rule in the site\'s code): panels_data, then its post_content copy through SiteOrigin.', 'alphabridge-mcp' );
 		}
 		return __( 'Saved the way SiteOrigin\'s editor stores a layout (this SiteOrigin version has no layout-update ability): panels_data, then its post_content copy through SiteOrigin.', 'alphabridge-mcp' );
 	}

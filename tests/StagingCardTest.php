@@ -531,10 +531,7 @@ final class StagingCardTest extends TestCase {
 			$href = $a->getAttribute( 'href' );
 			self::assertTrue( 0 === strpos( $href, 'https://example.test/wp-admin/' ) || in_array( $href, AB_MCP_Staging::HOST_GUIDES, true ), 'A link leaving the site goes to a host\'s guide only: ' . $href );
 		}
-		$hub = $x->query( '//p[contains(@class, "ab-staging__hub")]' );
-		self::assertSame( 1, $hub->length, 'The pair in the hub: a note.' );
-		self::assertSame( 0, $x->query( './/a', $hub->item( 0 ) )->length, 'No link: the hub\'s way is not public yet.' );
-		self::assertStringStartsWith( 'Pair in the hub: ', self::text( $hub->item( 0 ) ) );
+		self::assertStringNotContainsStringIgnoringCase( 'is coming', $text, 'Only what there is.' );
 		self::assertSame( 1, $x->query( '//input[@name="partner_url"]' )->length, 'The address of the other site is entered here.' );
 	}
 

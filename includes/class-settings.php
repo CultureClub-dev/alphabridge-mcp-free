@@ -132,7 +132,7 @@ class AB_MCP_Settings {
 			'oauth_cimd'                 => true,
 			// AlphaBridge's tools as WordPress abilities, for the MCP
 			// adapter (AB_MCP_Own_Abilities). OFF until an administrator
-			// switches it on under Fine-tuning: the adapter is a second way
+			// switches it on under Single tools: the adapter is a second way
 			// in, without an AlphaBridge connection, its token and its access
 			// level; every account that signs in there (an application
 			// password) could use the tools with its WordPress rights. A site
@@ -312,7 +312,7 @@ class AB_MCP_Settings {
 	 * saved before the site mode no longer applies. Runs when write access is
 	 * switched on (AB_MCP_Site_Mode::switch_to_full()): whoever switches it on
 	 * wants everything to work, and single tools can be switched off under
-	 * Fine-tuning afterwards.
+	 * Single tools afterwards.
 	 */
 	public static function switch_all_tools_on() {
 		update_option( self::OPT_TOOLSTATE, array() );
@@ -323,7 +323,7 @@ class AB_MCP_Settings {
 
 	/**
 	 * Is a tool switched on (exposed via MCP + REST)? Every tool is on until
-	 * an administrator switches it off under Fine-tuning, and switching write
+	 * an administrator switches it off under Single tools, and switching write
 	 * access on switches every tool on again (switch_all_tools_on()). Whether
 	 * it may run is a separate question, answered by the switch for write
 	 * access (AB_MCP_Site_Mode): with write access off every writing tool and

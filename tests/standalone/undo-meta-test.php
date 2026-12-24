@@ -1026,7 +1026,7 @@ ok( array() === array_filter( $GLOBALS['ab_actions'], static fn( $a ) => in_arra
 reset_all();
 eval( 'class AB_MCP_Pro_Undo_Restore { public static function policy() { return array( "wp_update_post" => array() ); } }' ); // phpcs:ignore
 $res = ab_post_meta( 5, 'farbe', 'blau' );
-ok( null === $res['undo'] && false !== strpos( $res['undo_note'], 'AlphaBridge MCP Pro' ) && false !== strpos( $res['undo_note'], 'wp_update_post_meta' ) && array() === (array) get_option( AB_MCP_Undo::OPTION, array() ), 'L1 Pro\'s own wp_undo cannot reverse it: no token it could not use' );
+ok( null === $res['undo'] && false !== strpos( $res['undo_note'], 'AlphaBridge Pro' ) && false !== strpos( $res['undo_note'], 'wp_update_post_meta' ) && array() === (array) get_option( AB_MCP_Undo::OPTION, array() ), 'L1 Pro\'s own wp_undo cannot reverse it: no token it could not use' );
 ok( array( 'blau' ) === array_values( ab_rows( 'post', 5, 'farbe' ) ) && array( 'farbe' => 'blau' ) === (array) $res['saved_fields'], 'L2 the write and the read-back are the same' );
 $GLOBALS['ab_filters']['ab_mcp_undo_core_restores'] = static fn( $handed, $tool ) => 'wp_update_post_meta' === $tool;
 $res = ab_post_meta( 5, 'farbe', 'gruen' );

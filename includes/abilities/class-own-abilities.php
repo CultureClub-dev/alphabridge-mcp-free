@@ -4,7 +4,7 @@
  * WordPress (wordpress/mcp-adapter): its default server lists the abilities
  * whose meta says mcp.public and runs them through the Abilities API.
  *
- * Off until an administrator switches it on under Fine-tuning (SETTING in
+ * Off until an administrator switches it on under Single tools (SETTING in
  * ab_mcp_options; fine_html(), fine_save()). The adapter is a second way in
  * that knows nothing of AlphaBridge's connections: no token, no access
  * level, no consent screen. Whoever signs in there with a WordPress account
@@ -382,7 +382,7 @@ class AB_MCP_Own_Abilities {
 				AB_MCP_Guidance::compose(
 					/* translators: %s: tool name */
 					sprintf( __( 'AlphaBridge\'s tools are not offered as WordPress abilities on this site, so "%s" did not run.', 'alphabridge-mcp' ), $name ),
-					__( 'To allow it, an administrator switches on "Offer AlphaBridge\'s tools as WordPress abilities" under AlphaBridge → AI Connection → Fine-tuning and saves the changes.', 'alphabridge-mcp' ),
+					__( 'To allow it, an administrator switches on "Offer AlphaBridge\'s tools as WordPress abilities" under AlphaBridge → AI Connection → Single tools and saves the changes.', 'alphabridge-mcp' ),
 					AB_MCP_Guidance::settings_url( self::ANCHOR )
 				)
 			);

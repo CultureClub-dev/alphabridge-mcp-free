@@ -86,16 +86,16 @@ class AB_MCP_Security {
 		}
 
 		// 3. Tool must be switched on. Every tool is on until an administrator
-		// switches it off under Fine-tuning; switched-off tools are also hidden
+		// switches it off under Single tools; switched-off tools are also hidden
 		// from tools/list.
 		if ( ! AB_MCP_Settings::is_tool_enabled( $name, $def ) ) {
 			return new WP_Error(
 				'ab_mcp_tool_disabled',
 				AB_MCP_Guidance::compose(
 					/* translators: %s: tool */
-					sprintf( __( 'The tool "%s" is switched off in the fine-tuning of AlphaBridge MCP on this site.', 'alphabridge-mcp' ), $name ),
+					sprintf( __( 'The tool "%s" is switched off under Single tools of AlphaBridge MCP on this site.', 'alphabridge-mcp' ), $name ),
 					/* translators: %s: tool */
-					sprintf( __( 'To allow it, an administrator switches "%s" on under AlphaBridge → AI Connection → Fine-tuning and saves the changes.', 'alphabridge-mcp' ), $name ),
+					sprintf( __( 'To allow it, an administrator switches "%s" on under AlphaBridge → AI Connection → Single tools and saves the changes.', 'alphabridge-mcp' ), $name ),
 					AB_MCP_Guidance::settings_url( 'ab-tool-' . $name )
 				)
 			);

@@ -17,7 +17,7 @@
  * AlphaBridge adds its rules on top and never replaces them.
  *
  * Which abilities may run: only those an administrator approved, one by one,
- * under Fine-tuning (group «Abilities of other plugins» on AlphaBridge ›
+ * under Single tools (group «Abilities of other plugins» on AlphaBridge ›
  * AI Connection, option ON_OPTION), while write access is on (the main
  * switch) — wp_run_ability is a writing tool, so with write access off none
  * runs. Without an approval no ability of another plugin runs, reading or
@@ -60,7 +60,7 @@ require_once dirname( __DIR__ ) . '/lifecycle/class-admin-files.php';
 class AB_MCP_Ability_Broker {
 
 	/**
-	 * Option: the abilities an administrator approved under Fine-tuning
+	 * Option: the abilities an administrator approved under Single tools
 	 * (names, or "namespace/*" written by code). Not autoloaded. Its own name,
 	 * not Pro's list of switched-off abilities (ab_mcp_pro_abilities_off):
 	 * the two mean the opposite, and Pro keeps its list for its customers.
@@ -132,7 +132,7 @@ class AB_MCP_Ability_Broker {
 	 * 02.10.2026 with Rank Math 1.0.279 and WooCommerce 11.1.2). AlphaBridge
 	 * is that runner itself, so they are not passed through: execute-ability
 	 * ran an ability AlphaBridge was not to run (switched off under
-	 * Fine-tuning, measured with Pro), with no preview, no undo point and no
+	 * Single tools, measured with Pro), with no preview, no undo point and no
 	 * read-back of what that ability changed.
 	 */
 	const RUNNER_NAMESPACE = 'mcp-adapter';
@@ -358,7 +358,7 @@ class AB_MCP_Ability_Broker {
 	}
 
 	/**
-	 * The abilities approved under Fine-tuning; empty until an administrator
+	 * The abilities approved under Single tools; empty until an administrator
 	 * approves one.
 	 *
 	 * @return string[]
@@ -380,7 +380,7 @@ class AB_MCP_Ability_Broker {
 	}
 
 	/**
-	 * Whether an ability is approved under Fine-tuning. AlphaBridge's own
+	 * Whether an ability is approved under Single tools. AlphaBridge's own
 	 * never is, whatever the list says (OWN_NAMESPACE).
 	 *
 	 * @param string $name Ability name.
@@ -432,7 +432,7 @@ class AB_MCP_Ability_Broker {
 		 * @param bool       $allowed Whether it may run.
 		 * @param string     $name    Ability name.
 		 * @param WP_Ability $ability Ability.
-		 * @param string     $reason  'on' (approved under Fine-tuning) or 'off'
+		 * @param string     $reason  'on' (approved under Single tools) or 'off'
 		 *                            (not approved).
 		 */
 		$final = (bool) apply_filters( 'ab_mcp_ability_allowed', $allowed, $name, $ability, $reason );
@@ -481,7 +481,7 @@ class AB_MCP_Ability_Broker {
 			/* translators: %s: ability name */
 			sprintf( __( 'The ability "%s" is not approved for AlphaBridge on this site: an ability of another plugin runs only once an administrator approved it. Nothing ran.', 'alphabridge-mcp' ), $name ),
 			/* translators: %s: ability name */
-			sprintf( __( 'To allow it, an administrator switches "%s" on under AlphaBridge → AI Connection → Fine-tuning, group «Abilities of other plugins», and saves the changes; switching on write access approves no ability.', 'alphabridge-mcp' ), $name ),
+			sprintf( __( 'To allow it, an administrator switches "%s" on under AlphaBridge → AI Connection → Single tools, group «Abilities of other plugins», and saves the changes; switching on write access approves no ability.', 'alphabridge-mcp' ), $name ),
 			$url
 		);
 	}
@@ -572,8 +572,8 @@ class AB_MCP_Ability_Broker {
 		}
 		if ( ! self::run_enabled() ) {
 			return AB_MCP_Guidance::compose(
-				__( 'The tool "wp_run_ability", which runs the abilities of other plugins, is switched off in the fine-tuning of AlphaBridge MCP on this site.', 'alphabridge-mcp' ),
-				__( 'To allow it, an administrator switches it on under AlphaBridge → AI Connection → Fine-tuning, group «Abilities of other plugins», and saves the changes; switching on write access switches it on as well.', 'alphabridge-mcp' ),
+				__( 'The tool "wp_run_ability", which runs the abilities of other plugins, is switched off under Single tools of AlphaBridge MCP on this site.', 'alphabridge-mcp' ),
+				__( 'To allow it, an administrator switches it on under AlphaBridge → AI Connection → Single tools, group «Abilities of other plugins», and saves the changes; switching on write access switches it on as well.', 'alphabridge-mcp' ),
 				AB_MCP_Guidance::settings_url( 'ab-tool-' . self::TOOL )
 			);
 		}
@@ -783,8 +783,8 @@ class AB_MCP_Ability_Broker {
 	 */
 	private static function reason_text( $reason ) {
 		$texts = array(
-			'on'     => __( 'approved by an administrator under Fine-tuning', 'alphabridge-mcp' ),
-			'off'    => __( 'not approved: an ability of another plugin runs only once an administrator approved it under Fine-tuning', 'alphabridge-mcp' ),
+			'on'     => __( 'approved by an administrator under Single tools', 'alphabridge-mcp' ),
+			'off'    => __( 'not approved: an ability of another plugin runs only once an administrator approved it under Single tools', 'alphabridge-mcp' ),
 			'filter' => __( 'decided by code on this site (filter ab_mcp_ability_allowed)', 'alphabridge-mcp' ),
 		);
 		return isset( $texts[ $reason ] ) ? $texts[ $reason ] : (string) $reason;
@@ -963,7 +963,7 @@ class AB_MCP_Ability_Broker {
 			'ab_mcp_ability_runner',
 			sprintf(
 				/* translators: %s: ability name */
-				__( '"%s" belongs to the MCP adapter that plugins bring along: its way to list and run other abilities. AlphaBridge runs abilities itself, with the switches under Fine-tuning, a preview, an undo point and a read-back, so it does not pass the adapter\'s abilities through; nothing ran.', 'alphabridge-mcp' ),
+				__( '"%s" belongs to the MCP adapter that plugins bring along: its way to list and run other abilities. AlphaBridge runs abilities itself, with the switches under Single tools, a preview, an undo point and a read-back, so it does not pass the adapter\'s abilities through; nothing ran.', 'alphabridge-mcp' ),
 				$name
 			) . ' ' . ( '' !== $target
 				/* translators: %s: ability name */
@@ -2054,7 +2054,7 @@ class AB_MCP_Ability_Broker {
 			if ( is_wp_error( $fits ) ) {
 				if ( 'ab_mcp_undo_disabled' === $fits->get_error_code() ) {
 					$way_back   = 'none';
-					$warnings[] = __( 'Undo is switched off on this site: running this ability would leave no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning.', 'alphabridge-mcp' );
+					$warnings[] = __( 'Undo is switched off on this site: running this ability would leave no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools.', 'alphabridge-mcp' );
 				} elseif ( 'ab_mcp_undo_too_large' === $fits->get_error_code() ) {
 					$way_back   = 'none';
 					$warnings[] = $fits->get_error_message() . ' ' . __( 'Running it will need allow_without_undo=true and will have no way back.', 'alphabridge-mcp' );
@@ -2522,7 +2522,7 @@ class AB_MCP_Ability_Broker {
 			if ( is_wp_error( $rec ) ) {
 				$data = $rec->get_error_data();
 				if ( 'ab_mcp_undo_disabled' === $rec->get_error_code() && is_array( $data ) && isset( $data['reason'] ) && 'switched_off' === $data['reason'] ) {
-					$warnings[] = __( 'Undo is switched off on this site, so this call has no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Fine-tuning.', 'alphabridge-mcp' );
+					$warnings[] = __( 'Undo is switched off on this site, so this call has no way back. An administrator switches it on with the wp_undo tool under AlphaBridge › AI Connection › Single tools.', 'alphabridge-mcp' );
 				} elseif ( 'ab_mcp_undo_too_large' === $rec->get_error_code() ) {
 					if ( empty( $opts['allow_without_undo'] ) ) {
 						return new WP_Error( 'ab_mcp_ability_undo_too_large', $rec->get_error_message() . ' ' . __( 'Nothing ran. To run it without a way back, call again with allow_without_undo=true.', 'alphabridge-mcp' ) );
@@ -2805,11 +2805,11 @@ class AB_MCP_Ability_Broker {
 		}
 		$text = ' Abilities that plugins register with the WordPress Abilities API (for example those of WooCommerce, Yoast SEO, Rank Math, ACF, Bricks or Elementor V4, where a plugin installed here provides them) are reachable through this server:';
 		if ( $run && self::mode_allows_run() ) {
-			return $text . ' wp_list_abilities lists them and says for each whether it can run, wp_run_ability runs one with a preview first, takes an undo point of the post its input names before the call and reads that post back afterwards, so a change has a way back and a silent failure is reported. An ability runs only once an administrator approved it under Fine-tuning; a refused one says why and where it is approved. Prefer AlphaBridge\'s own tool where one does the same.';
+			return $text . ' wp_list_abilities lists them and says for each whether it can run, wp_run_ability runs one with a preview first, takes an undo point of the post its input names before the call and reads that post back afterwards, so a change has a way back and a silent failure is reported. An ability runs only once an administrator approved it under Single tools; a refused one says why and where it is approved. Prefer AlphaBridge\'s own tool where one does the same.';
 		}
 		if ( $run ) {
 			return $text . ' wp_list_abilities lists them; running them (wp_run_ability) writes, so it waits for write access.';
 		}
-		return $text . ' wp_list_abilities lists them; running them (wp_run_ability) is switched off until an administrator switches it on under AlphaBridge → AI Connection → Fine-tuning (' . AB_MCP_Guidance::settings_url( 'ab-tool-' . self::TOOL ) . '); when the person asks for an ability to run, tell them that kindly and where the switch is.';
+		return $text . ' wp_list_abilities lists them; running them (wp_run_ability) is switched off until an administrator switches it on under AlphaBridge → AI Connection → Single tools (' . AB_MCP_Guidance::settings_url( 'ab-tool-' . self::TOOL ) . '); when the person asks for an ability to run, tell them that kindly and where the switch is.';
 	}
 }

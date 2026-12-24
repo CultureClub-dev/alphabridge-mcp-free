@@ -422,7 +422,7 @@ final class AdminPageTest extends TestCase {
 
 		self::assertNotNull( $card, 'The switches sit in a card of their own.' );
 		self::assertSame( 0, $x->query( '//details[@id="ab-fine"] | //section[@id="ab-fine"]/ancestor::details' )->length, 'Open from the start, nothing folds it: the main groups show.' );
-		self::assertSame( 'Fine-tuning', trim( $x->query( './/*[contains(@class, "ab-eyebrow")]', $card )->item( 0 )->textContent ) );
+		self::assertSame( 0, $x->query( './/*[contains(@class, "ab-eyebrow")]', $card )->length, 'The row above names the place, the title says what it does.' );
 		self::assertSame( 'Switch single tools on and off', trim( $x->query( './/h2', $card )->item( 0 )->textContent ) );
 		self::assertSame( $card->getAttribute( 'aria-labelledby' ), $x->query( './/h2', $card )->item( 0 )->getAttribute( 'id' ) );
 		self::assertSame( 1, $x->query( './/form[@id="ab-caps"]', $card )->length, 'The form is inside the card.' );

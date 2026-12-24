@@ -6,7 +6,8 @@
  * text literals only, no comments: a verb of asking next to someone outside
  * the site, or one of the set phrases this plugin had («For your host: …»,
  * «the host can …», «at the host»). The word host alone is no hit, nor is
- * «ask an administrator», who belongs to the site.
+ * «ask an administrator», who belongs to the site. By the same scan: no text
+ * says «Fine-tuning» or «AlphaBridge MCP Pro», the names of before.
  *
  * LATER holds the files whose texts change with the second part; the list
  * only shrinks, and a file without a hit leaves it.
@@ -61,13 +62,14 @@ final class NoHostReferralTest extends TestCase {
 	 * The text literals of a source that hold a referral, as line: the words.
 	 *
 	 * @param string $source PHP.
+	 * @param string $words  What to look for.
 	 * @return string[]
 	 */
-	private static function referrals( string $source ): array {
+	private static function referrals( string $source, string $words = self::REFERRAL ): array {
 		$out = array();
 		foreach ( token_get_all( $source ) as $token ) {
 			if ( is_array( $token ) && in_array( $token[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true )
-				&& preg_match_all( self::REFERRAL, $token[1], $found ) ) {
+				&& preg_match_all( $words, $token[1], $found ) ) {
 				$out[] = $token[2] . ': ' . implode( ', ', $found[0] );
 			}
 		}
@@ -75,7 +77,7 @@ final class NoHostReferralTest extends TestCase {
 	}
 
 	/** @return array<string,string[]> File from the plugin folder => its hits; files without one are left out. */
-	private static function plugin(): array {
+	private static function plugin( string $words = self::REFERRAL ): array {
 		$root  = dirname( __DIR__ );
 		$files = array( $root . '/alphabridge-mcp.php' );
 		foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root . '/includes', \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
@@ -86,7 +88,7 @@ final class NoHostReferralTest extends TestCase {
 		self::assertGreaterThan( 100, count( $files ), 'The scan finds the files.' );
 		$out = array();
 		foreach ( $files as $file ) {
-			$hits = self::referrals( (string) file_get_contents( $file ) );
+			$hits = self::referrals( (string) file_get_contents( $file ), $words );
 			if ( array() !== $hits ) {
 				$out[ substr( $file, strlen( $root ) + 1 ) ] = $hits;
 			}
@@ -99,6 +101,11 @@ final class NoHostReferralTest extends TestCase {
 		$hits = self::plugin();
 		self::assertSame( array(), array_diff_key( $hits, array_flip( self::LATER ) ), 'Say what the person can do themselves instead.' );
 		self::assertSame( array(), array_values( array_diff( self::LATER, array_keys( $hits ) ) ), 'A file without a hit leaves LATER.' );
+	}
+
+	public function testNoTextSaysAnOldName(): void {
+		self::assertSame( array(), self::plugin( '/\bfine-tuning\b/i' ), 'The page names them «Single tools».' );
+		self::assertSame( array(), self::plugin( '/\bAlphaBridge MCP Pro\b/' ), 'The add-on is «AlphaBridge Pro».' );
 	}
 
 	public function testTheScanFindsAReferralInATextAndNothingElse(): void {

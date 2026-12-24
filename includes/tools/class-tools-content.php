@@ -884,7 +884,7 @@ class AB_MCP_Tools_Content extends AB_MCP_Tools_Base {
 			// this plugin's, and leaves this wp_update_post in place; its undo
 			// knows no undo point of wp_update_post, so a token would be one
 			// that neither wp_undo nor wp_undo_discard could use there.
-			$res['undo_note'] = __( 'No undo point: AlphaBridge MCP Pro on this site is older than 4.5.6, and its wp_undo cannot reverse a change of wp_update_post. With Pro 4.5.6 or newer this change gets an undo point.', 'alphabridge-mcp' );
+			$res['undo_note'] = __( 'No undo point: AlphaBridge Pro on this site is older than 4.5.6, and its wp_undo cannot reverse a change of wp_update_post. With Pro 4.5.6 or newer this change gets an undo point.', 'alphabridge-mcp' );
 		} elseif ( ! empty( $before ) ) {
 			$data = array(
 				'id'     => $id,

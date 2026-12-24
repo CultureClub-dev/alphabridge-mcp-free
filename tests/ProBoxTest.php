@@ -148,8 +148,7 @@ final class ProBoxTest extends TestCase {
 	 * the former 24 hours; "expire after", not "kept for", as the store also
 	 * keeps only the newest points. The card names the restore points of the
 	 * picture of 18.12.2026 (line 32; true from the branch S1p on, held back
-	 * by the release lock until then) and, since the two columns of
-	 * 19.12.2026, the longest undo window Pro allows: «up to 30 days».
+	 * by the release lock until then), and since 22.12.2026 no undo window.
 	 */
 	public function testTheUndoWindowIsTheOneProKeeps(): void {
 		$html   = $this->box();
@@ -158,7 +157,6 @@ final class ProBoxTest extends TestCase {
 		$github = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( AB_MCP_PATH . 'README.md' ) );
 
 		self::assertStringContainsString( 'Up to 10 restore points, kept until you remove them', $html );
-		self::assertStringContainsString( 'Undo for up to 30 days', $html );
 		self::assertStringContainsString( 'undo point that expires after 7 days', $readme, 'The free undo, since 4.9.0.' );
 		self::assertStringContainsString( 'undo points expire after 7 days by default, adjustable from 1 to 30 days', $readme );
 		self::assertStringContainsString( 'undo points expire after 7 days by default, adjustable from 1 to 30 days', $github );

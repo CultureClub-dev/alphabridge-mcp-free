@@ -88,8 +88,8 @@ final class AnswerWayTest extends TestCase {
 		update_option( 'ab_mcp_tool_state', array( 'wp_list_posts' => false ) );
 		$res = AB_MCP_Security::authorize( 'wp_list_posts', array( 'capability' => 'edit_posts' ) );
 		self::assertSame( 'ab_mcp_tool_disabled', $res->get_error_code() );
-		self::assertStringContainsString( 'The tool "wp_list_posts" is switched off in the fine-tuning of AlphaBridge MCP on this site.', self::message( $res ) );
-		self::assertStringContainsString( 'an administrator switches "wp_list_posts" on under AlphaBridge → AI Connection → Fine-tuning and saves the changes', self::message( $res ) );
+		self::assertStringContainsString( 'The tool "wp_list_posts" is switched off under Single tools of AlphaBridge MCP on this site.', self::message( $res ) );
+		self::assertStringContainsString( 'an administrator switches "wp_list_posts" on under AlphaBridge → AI Connection → Single tools and saves the changes', self::message( $res ) );
 		self::assertLeadsTo( 'https://example.test/wp-admin/admin.php?page=alphabridge-connection#ab-tool-wp_list_posts', self::message( $res ) );
 	}
 
