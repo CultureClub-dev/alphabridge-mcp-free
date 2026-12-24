@@ -1476,8 +1476,8 @@ final class AB_MCP_Sync_Export {
 	 * nothing: a possible reference only by its place, never its value;
 	 * what the inventory adds later is not in it until it stands on this
 	 * list. With $modified (the order announced it, AB_MCP_Sync_Order::
-	 * ACCEPTS) a line carries the time of the last save of its post or
-	 * attachment (modified), where its reader found one; without $modified no
+	 * ACCEPTS) a line carries the time of the last save of its post,
+	 * attachment or widget area (modified), where its reader found one; without $modified no
 	 * line. A line a credential holds carries that time as well and nothing
 	 * else of it: so the live site can say that the page was changed on the
 	 * copy, or is new there, and stays there (AB_MCP_Sync_Start::locked()).

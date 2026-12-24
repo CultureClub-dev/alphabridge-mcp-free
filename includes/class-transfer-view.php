@@ -253,8 +253,11 @@ final class AB_MCP_Transfer_View {
 	/** How many changes a sentence names before it counts the rest (changes_text()). */
 	const NAMED = 5;
 
-	/** How many changes the list «Stayed on the copy» names under each reason before it counts the rest. */
+	/** How many changes the list «Stayed on the copy» names under each reason before the line that opens the others. */
 	const STAYED = 10;
+
+	/** How many of each reason it names behind that line; it counts what is past them. */
+	const STAYED_MORE = 500;
 
 	/** How many things removed from a menu its sentence names before it counts the rest. */
 	const REMOVED = 3;
@@ -278,8 +281,8 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * A change of the copy as the card names it: its kind in a word and its
-	 * name as a person knows it (its title on this site, else what the report
-	 * calls it). '' for what has no word here (a table, the server): the
+	 * name as a person knows it (its title on this site, where this account
+	 * may read it, else what the report calls it). '' for what has no word here (a table, the server): the
 	 * sentence counts it only.
 	 *
 	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()).
@@ -292,7 +295,9 @@ final class AB_MCP_Transfer_View {
 		$name    = 'attachment' === $kind ? wp_basename( (string) $one['name'] ) : (string) $one['name'];
 		if ( in_array( $kind, array( 'post', 'attachment' ), true ) ) {
 			$post = $live > 0 ? get_post( $live ) : null;
-			$name = $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : $name;
+			// Some plugins register a type whose right to read nobody has.
+			$may  = $post instanceof WP_Post && ( current_user_can( 'read_post', $live ) || current_user_can( 'edit_post', $live ) );
+			$name = $may && '' !== (string) $post->post_title ? (string) $post->post_title : $name;
 		} elseif ( in_array( $kind, array( 'term', 'menu' ), true ) ) {
 			$term = $live > 0 ? get_term( $live ) : null;
 			$name = $term instanceof WP_Term ? (string) $term->name : $name;
@@ -1625,8 +1630,8 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * «Stayed on the copy»: what a click leaves there, the same changes the
 	 * card and its question count (AB_MCP_Put_Live::remains()), under each
-	 * reason its sentence once and what it holds for by kind and name, at
-	 * most STAYED of them; the settings of a theme have their sentence only;
+	 * reason its sentence once and what it holds for by kind and name
+	 * (stays_rows()); the settings of a theme have their sentence only;
 	 * what the next click can take is not listed, only counted.
 	 * At the end what is in no number: the settings and the data of plugins.
 	 * '' where nothing stays.
@@ -1641,7 +1646,10 @@ final class AB_MCP_Transfer_View {
 		}
 		$groups = array_fill_keys( self::REASONS, array() );
 		foreach ( $stays as $key => $one ) {
-			$groups[ (string) ( $one['why'] ?? '' ) ][ self::stays_text( (string) $key, $one, $in ) ][] = $one;
+			$why  = (string) ( $one['why'] ?? '' );
+			$text = self::stays_text( (string) $key, $one, $in );
+			// Two menus can have one sentence, but each what was removed from it.
+			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = $one;
 		}
 		// What the next click takes has its row above, or on a later page of it.
 		unset( $groups['row'][''] );
@@ -1650,25 +1658,113 @@ final class AB_MCP_Transfer_View {
 		}
 		$html = '<h4>' . esc_html__( 'Stayed on the copy', 'alphabridge-mcp' ) . '</h4><ul class="ab-staging-transfer__list-of-stays">';
 		foreach ( $groups as $why => $texts ) {
+			// A sentence can name its page, so one reason can have as many of them as pages.
+			$room = self::STAYED + self::STAYED_MORE;
+			$rows = array();
+			$ns   = array();
 			foreach ( $texts as $text => $all ) {
-				$words = 'theme' === $why ? array() : self::words_of( $all, self::STAYED );
-				$text  = '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+				if ( count( $rows ) >= $room ) {
+					break;
+				}
+				$n     = count( $all );
+				$words = array();
+				$text  = '<p class="ab-direct__status">' . esc_html( explode( "\0", (string) $text, 2 )[0] ) . '</p>';
 				if ( 'part' === $why ) {
 					// Its sentence says «it»: first what it is.
-					$html .= '<li class="ab-staging-transfer__piece"><p><strong>' . esc_html( self::words_list( $words, count( $all ) ) ) . '</strong></p>' . $text . '</li>';
-					continue;
-				}
-				// What the person opens or removes herself: each by itself, with the way to this very one.
-				$items = in_array( $why, array( 'draft', 'removed', 'locked', 'password' ), true ) ? array_values( array_filter( array_map( array( __CLASS__, 'stays_link' ), array_slice( $all, 0, self::STAYED ) ) ) ) : array_map( 'esc_html', $words );
-				$more  = count( $all ) - count( $items );
-				if ( $more > 0 && 'theme' !== $why ) {
+					$text = '<p><strong>' . esc_html( self::words_list( self::words_of( $all, $n ), $n ) ) . '</strong></p>' . $text . self::stays_parts( (array) ( $all[0]['parts'] ?? array() ) );
+				} elseif ( 'theme' !== $why ) {
+					// What the person opens or removes themselves: each with the way to this very one.
+					$words = self::stays_items( $all, $room - count( $rows ), in_array( $why, array( 'draft', 'removed', 'locked', 'password' ), true ) );
 					/* translators: %d: how many. */
-					$items[] = esc_html( array() === $items ? sprintf( _n( '%d other item', '%d other items', $more, 'alphabridge-mcp' ), $more ) : self::more_text( $more ) );
+					$text .= '<ul>' . ( array() === $words ? '<li>' . esc_html( sprintf( _n( '%d other item', '%d other items', $n, 'alphabridge-mcp' ), $n ) ) . '</li>' : self::stays_rows( $words, array(), $n ) ) . '</ul>';
 				}
-				$html .= '<li class="ab-staging-transfer__piece">' . $text . ( array() === $items ? '' : '<ul><li>' . implode( '</li><li>', $items ) . '</li></ul>' ) . '</li>';
+				$room  -= max( 0, count( $words ) - 1 );
+				$rows[] = $text;
+				$ns[]   = $n;
 			}
+			$html .= array() === $rows ? '' : self::stays_rows( $rows, $ns, array_sum( array_map( 'count', $texts ) ), 'ab-staging-transfer__piece' );
 		}
 		return $html . '</ul><p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * Rows of «Stayed on the copy»: the first STAYED, and the others behind the
+	 * line that counts them, closed until the person opens it; at its end how
+	 * many are past those.
+	 *
+	 * @param string[] $rows HTML, escaped.
+	 * @param int[]    $ns   How many changes each stands for; none for one each.
+	 * @param int      $n    How many changes there are.
+	 * @param string   $as   Class of a row.
+	 * @return string HTML, escaped.
+	 */
+	private static function stays_rows( array $rows, array $ns, $n, $as = '' ) {
+		$count = static fn( array $of ): int => (int) array_sum( array_map( static fn( $i ): int => (int) ( $ns[ $i ] ?? 1 ), array_keys( $of ) ) );
+		$list  = static fn( array $of ): string => implode( '', array_map( static fn( string $row ): string => '<li' . ( '' === $as ? '' : ' class="' . $as . '"' ) . '>' . $row . '</li>', $of ) );
+		$first = array_slice( $rows, 0, self::STAYED, true );
+		$rest  = array_diff_key( $rows, $first );
+		$more  = $n - $count( $first );
+		$past  = $more - $count( $rest );
+		$past  = $past > 0 ? '<li>' . esc_html( self::more_text( $past ) ) . '</li>' : '';
+		return $list( $first ) . ( array() === $rest ? $past : self::stays_fold( $more, $list( $rest ) . $past ) );
+	}
+
+	/**
+	 * The line that counts what stands behind it, as a row: opened with the
+	 * keyboard as well, and read out as open or closed (details of HTML).
+	 *
+	 * @param int    $n    How many.
+	 * @param string $rows The rows behind it: HTML, escaped.
+	 * @return string HTML, escaped.
+	 */
+	private static function stays_fold( $n, $rows ) {
+		return '<li class="ab-staging-transfer__rest"><details><summary>' . esc_html( self::more_text( $n ) ) . '</summary><ul>' . $rows . '</ul></details></li>';
+	}
+
+	/**
+	 * What stays, each by kind and name; those without a word are left out.
+	 *
+	 * @param array[] $all   What they are (change_word()).
+	 * @param int     $most  How many at most.
+	 * @param bool    $links Whether each is the way to it (stays_link()).
+	 * @return string[] HTML, escaped.
+	 */
+	private static function stays_items( array $all, $most, $links = false ) {
+		$out = array();
+		foreach ( $all as $one ) {
+			if ( count( $out ) >= $most ) {
+				break;
+			}
+			$id    = in_array( $one['kind'], array( 'post', 'attachment' ), true ) ? (int) $one['live'] : 0;
+			$fresh = $id > 0 && false === wp_cache_get( $id, 'posts' );
+			$word  = $links ? self::stays_link( $one ) : esc_html( self::change_word( $one ) );
+			if ( $fresh ) {
+				// Only its title was needed: 500 pages of a page builder would hold 30 MB until the end of the request.
+				wp_cache_delete( $id, 'posts' );
+			}
+			if ( '' !== $word ) {
+				$out[] = $word;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What was removed from a menu past those its sentence names (REMOVED),
+	 * behind the line that counts them, by the words of the sentence.
+	 *
+	 * @param array[] $parts parts of a change.
+	 * @return string HTML, escaped; '' where the sentence names them all.
+	 */
+	private static function stays_parts( array $parts ) {
+		$named = array_map( 'esc_html', self::words_of( $parts, self::REMOVED ) );
+		$rest  = self::stays_items( $parts, self::REMOVED + self::STAYED_MORE );
+		$n     = count( $parts ) - count( $named );
+		foreach ( $named as $word ) {
+			unset( $rest[ array_search( $word, $rest, true ) ] );
+		}
+		$past = $n - count( $rest );
+		return array() === $rest ? '' : '<ul>' . self::stays_fold( $n, '<li>' . implode( '</li><li>', $rest ) . '</li>' . ( $past > 0 ? '<li>' . esc_html( self::more_text( $past ) ) . '</li>' : '' ) ) . '</ul>';
 	}
 
 	/**
@@ -1735,9 +1831,19 @@ final class AB_MCP_Transfer_View {
 						return in_array( $row['decide']['way'], array( 'refused', 'again' ), true ) ? self::decide_refused( $row, $row['decide'] ) : '';
 					}
 				}
-				// Past the rows the page shows.
-				$one = $put['goal'][ $key ] ?? array_column( (array) ( $put['set'] ?? array() ), null, 'key' )[ $key ] ?? array();
-				if ( ! empty( $one['goes'] ) && ! isset( $put['stays'][ $key ] ) ) {
+				// Past the rows the page shows: what the click found of it (left_rows() of AB_MCP_Transfer).
+				if ( array_key_exists( $key, (array) ( $put['left'] ?? array() ) ) ) {
+					$row = array(
+						'refused'  => $put['left'][ $key ],
+						'held'     => array(),
+						'action'   => (int) $one['live'] > 0 ? '' : 'create',
+						'title'    => $one['name'],
+						'identity' => array(),
+					) + $one;
+					return null === $row['refused'] ? '' : self::refused_text( $row );
+				}
+				$goal = $put['goal'][ $key ] ?? array_column( (array) ( $put['set'] ?? array() ), null, 'key' )[ $key ] ?? array();
+				if ( ! empty( $one['next'] ) && ! empty( $goal['goes'] ) && ! isset( $put['stays'][ $key ] ) ) {
 					return '';
 				}
 		}

@@ -580,6 +580,14 @@ final class SyncSafeCallsTest extends TestCase {
 			'maybe_unserialize'     => array( 1, 'row(): the rows of this class as WordPress stored them, read past every cache (AB_MCP_Sync_Order::row_read()); ids, counts and codes, never written back.' ),
 			'update_option'         => array( 3, 'note(): where the noting stands (no content, no autoload); bind(): the copy the state holds for; note_of(): what was removed on that copy before its first fetching, and what no click may read and was named (kind, number, the SHA-256 of the identity and the time this site had saved it, no content).' ),
 		),
+		'class-sync-widget-times.php' => array(
+			'current_user_can' => array( 1, 'stored(): whether the account of this request may edit widgets, so that only the save of a person gets a time; no stored value compared or hashed.' ),
+			'did_action'       => array( 1, 'stored(): whether WordPress knows by now who asks; the request, no stored value.' ),
+			'doing_action'     => array( 1, 'stored(): whether WordPress moves the widgets into the areas of another theme right now; the request, no stored value.' ),
+			'get_option'       => array( 2, 'stored(): the lists of the widget areas, to find those that hold the widget just saved, and the times noted before; only area ids and times come of it, no value the takeover compares or hashes (the inventory reads its rows itself, AB_MCP_Sync_Rows).' ),
+			'maybe_serialize'  => array( 2, 'holding(): the settings of one widget before and after its save, as WordPress would store them, only to see whether they differ; nothing kept.' ),
+			'update_option'    => array( 1, 'stored(): the areas with the time a person saved each, a row of its own, not autoloaded; no content.' ),
+		),
 		'class-sync-write.php' => array(
 			'__' => array( 3, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 		),

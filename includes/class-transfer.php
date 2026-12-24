@@ -1342,7 +1342,8 @@ final class AB_MCP_Transfer {
 	 * did not come along, the sentence for that (image). A row the report
 	 * holds back itself keeps its own; an address free by now is no reason
 	 * (AB_MCP_Transfer_Held::now()). Only for the page: a click tries each
-	 * again. Reads only.
+	 * again. The same of what has its row on another page of the list, by key
+	 * (left of put). Reads only.
 	 *
 	 * @param array   $out   The entrance, with its rows and put.
 	 * @param array[] $taken The last closed takeover by entry (taken()).
@@ -1378,6 +1379,17 @@ final class AB_MCP_Transfer {
 						'refused' => $refused,
 					)
 				);
+			}
+		}
+		$shown = array();
+		foreach ( $out['pieces'] as $piece ) {
+			$shown[ $piece['kind'] . '|' . $piece['ref'] ] = true;
+		}
+		foreach ( array_diff_key( (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['set'] ?? array() ), null, 'key' ), $shown + array_column( (array) ( $put['rows'] ?? array() ), null, 'key' ) ) as $key => $one ) {
+			// Its row stands on another page: what the list «Stayed on the copy» says of it; null where the reason is none any more.
+			$refused = empty( $one['goes'] ) ? null : $said( $key, 0, true );
+			if ( null !== $refused || isset( $left[ $key ] ) ) {
+				$out['unpaired']['put']['left'][ $key ] = $refused;
 			}
 		}
 		foreach ( $out['unpaired']['rows'] as $i => $row ) {

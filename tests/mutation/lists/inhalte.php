@@ -41,6 +41,9 @@ $iv = 'includes/sync/class-sync-inventory.php';
 $excl = 'includes/sync/class-sync-exclusions.php';
 $rv = 'includes/sync/class-sync-revert.php';
 $st = 'includes/sync/class-sync-start.php';
+$tf = 'includes/class-transfer.php';
+$tv = 'includes/class-transfer-view.php';
+$pl = 'includes/class-put-live.php';
 
 return array(
 	array(
@@ -654,5 +657,77 @@ return array(
 		'replace' => "array( 'gid' => null, 'removed' => \$removed )",
 		'run'     => $it( 'PutLiveCopyTest', 'testWhatWasRemovedOnTheCopyBeforeTheFirstFetchingIsNamed' ),
 		'expect'  => '/only its times are asked/',
+	),
+	array(
+		'id'      => 'inhalte/stays-past-reason',
+		'clause'  => 'stays_text(): past the rows of the page the reason the click found',
+		'file'    => $tv,
+		'search'  => "if ( array_key_exists( \$key, (array) ( \$put['left'] ?? array() ) ) ) {",
+		'replace' => "if ( false ) {",
+		'run'     => $unit( 'StagingPieceRowsTest', 'testWhatTheClickLeftPastTheRowsOfThePageStandsWithItsReason' ),
+		'expect'  => '/seite-301/',
+	),
+	array(
+		'id'      => 'inhalte/stays-past-left',
+		'clause'  => 'left_rows(): what has its row on another page has its reason too',
+		'file'    => $tf,
+		'search'  => "\$refused = empty( \$one['goes'] ) ? null : \$said( \$key, 0, true );",
+		'replace' => "\$refused = null;",
+		'run'     => $unit( 'TransferAllChooseTest', 'testAPageWhoseImageStaysHasNoButtonAndSaysWhy' ),
+		'expect'  => '/whose row stands on another page/',
+	),
+	array(
+		'id'      => 'inhalte/stays-next',
+		'clause'  => 'next(): what the question did not name is taken by the next click, not listed',
+		'file'    => $pl,
+		'search'  => "isset( \$e['again'][ \$key ] ) || self::unnamed( \$e, \$key ) ||",
+		'replace' => "isset( \$e['again'][ \$key ] ) ||",
+		'run'     => $it( 'PutLiveCopyTest', 'testANewPageTheQuestionDidNotNameWaitsForTheNextClick' ),
+		'expect'  => '/testANewPageTheQuestionDidNotNameWaitsForTheNextClick/',
+	),
+	array(
+		'id'      => 'inhalte/stays-fold',
+		'clause'  => 'stays_rows(): those past the first ten stand behind the line that counts them',
+		'file'    => $tv,
+		'search'  => "self::stays_fold( \$more, \$list( \$rest ) . \$past ) );",
+		'replace' => "'<li>' . esc_html( self::more_text( \$more ) ) . '</li>' );",
+		'run'     => $unit( 'StagingPieceRowsTest', 'testPastTheTenthTheListOpensAndNamesTheOthers' ),
+		'expect'  => '/testPastTheTenthTheListOpensAndNamesTheOthers/',
+	),
+	array(
+		'id'      => 'inhalte/locked-said-end',
+		'clause'  => 'end(): the click that ended named what stays',
+		'file'    => $pl,
+		'search'  => "\t\tself::said( \$in );\n\t\t\$wrote = ",
+		'replace' => "\t\t\$wrote = ",
+		'run'     => $it( 'PutLiveCopyTest', 'testAPageChangedOnTheLiveSiteBeforeItWasNamedIsNamedByOneClick' ),
+		'expect'  => '/After it/',
+	),
+	array(
+		'id'      => 'inhalte/locked-said-nothing',
+		'clause'  => 'check(): a click with nothing to ask named what stays',
+		'file'    => $pl,
+		'search'  => "\t\t\tself::said( \$in );\n",
+		'replace' => "/* removed */\n",
+		'run'     => $it( 'PutLiveCopyTest', 'testAPageChangedOnTheLiveSiteBeforeItWasNamedIsNamedByOneClick' ),
+		'expect'  => '/it stays named/',
+	),
+	array(
+		'id'      => 'inhalte/noted-dates',
+		'clause'  => 'noted(): known as well where only the times of the state are kept',
+		'file'    => $st,
+		'search'  => "'' !== (string) ( \$bound['gid'] ?? \$bound['dates'] ?? '' );",
+		'replace' => "'' !== (string) ( \$bound['gid'] ?? '' );",
+		'run'     => $unit( 'SyncStartCountsTest', 'testItSaysWhetherTheStateOfACopyWasNoted' ),
+		'expect'  => '/for its times alone/',
+	),
+	array(
+		'id'      => 'inhalte/widget-times-person',
+		'clause'  => 'stored(): only a person who may edit widgets counts',
+		'file'    => 'includes/sync/class-sync-widget-times.php',
+		'search'  => "! current_user_can( 'edit_theme_options' ) ||",
+		'replace' => "false ||",
+		'run'     => $unit( 'SyncWidgetTimesTest', 'testOnlyAPersonWhoMayEditWidgetsCounts' ),
+		'expect'  => '/one who may not/',
 	),
 );

@@ -45,9 +45,12 @@ try {
 
 // No test plugin, theme or must-use plugin of a run that ended early stays
 // on the sites: removed before WordPress loads (files only; the tables go
-// back with AB_MCP_IT_Sites::reset()).
+// back with AB_MCP_IT_Sites::reset()). Not where PHPUnit only lists the
+// tests: a run on the same sites may be in the middle of a case.
 require_once __DIR__ . '/support/class-it-code.php';
-AB_MCP_IT_Code::clear();
+if ( array() === preg_grep( '/^--list-/', (array) ( $_SERVER['argv'] ?? array() ) ) ) {
+	AB_MCP_IT_Code::clear();
+}
 
 $_SERVER = array_merge( $_SERVER, AB_MCP_IT_Sites::server_vars( 'a' ) );
 define( 'WP_USE_THEMES', false );

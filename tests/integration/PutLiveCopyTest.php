@@ -909,6 +909,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::pair();
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
 		self::assertSame( '', AB_MCP_Sync_Start::group( AB_MCP_Sync_Anchor::active()['source_id'] ) );
+		self::assertFalse( AB_MCP_Sync_Start::noted( AB_MCP_Sync_Anchor::active()['source_id'] ) );
 		self::fetched( new SyncPickupTestFetcher( array(), true ) );
 		self::assertSame( array( 'unclear', 'active' ), array( self::pair_of( 'post', $page )['state'] ?? null, self::pair_of( 'post', $equal )['state'] ?? null ) );
 		self::assertNull( self::asked()['phase'] ?? null, 'Nothing goes without a decision.' );
@@ -1226,6 +1227,150 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a page with a script changed on the copy, and on the live site
+	 * by hand before anything named it: the first fetching (with its two
+	 * reports), a second one and a question left with «Cancel» name it, as
+	 * nothing says that the person read it; so does the click that takes
+	 * another page live, to its end. After that click it is named no more,
+	 * until the copy saves it again. The same after a click with nothing to
+	 * ask, whose answer names it.
+	 * Sonst: red at 2ac7612f, «1 change is still only on the copy» for ever,
+	 * though the live site has the change.
+	 */
+	public function testAPageChangedOnTheLiveSiteBeforeItWasNamedIsNamedByOneClick(): void {
+		$text = static fn( string $text ): string => self::with_script( $text );
+		$make = static fn( string $name ): int => (int) wp_insert_post( wp_slash( self::shut( 'script', $name ) ), true );
+		$hand = static function ( int $page ) use ( $text ): void {
+			sleep( 1 );
+			wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => $text( 'Von Hand nachgezogen.' ) ) ) );
+		};
+		$page = $make( 'leistungen' );
+		$next = $make( 'preise' );
+		$else = self::page_a( 'kontakt' );
+		$list = static fn(): ?array => self::stayed()[ self::SHUT['script'] ] ?? null;
+		self::a_copy();
+		self::edited( array( $page => $text( 'Auf der Kopie geändert.' ) ) );
+		$hand( $page );
+		$one = array( 'page “Leistungen”' );
+		self::fetched();
+		self::assertSame( $one, $list(), 'The first fetching.' );
+		self::edited( array( $else => 'Auf der Kopie geändert.' ) );
+		self::fetched();
+		self::assertSame( $one, $list(), 'The second one: no click named it yet.' );
+		self::assertSame( 2, self::asked()['stay'] ?? null, 'With the must-use plugin that makes the copy.' );
+		self::of( PutLiveTest::class, 'put', 'cancel', (string) self::click()['print'] );
+		self::fetched();
+		self::assertSame( $one, $list(), 'After «Cancel».' );
+		self::assertSame( 2, self::asked()['stay'] ?? null );
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( $one, $list(), 'At the end of the click.' );
+		self::fetched();
+		self::assertNull( $list(), 'After it.' );
+
+		self::edited( array( $page => $text( 'Noch einmal geändert.' ), $next => $text( 'Auf der Kopie geändert.' ) ) );
+		$hand( $next );
+		self::assertSame( 'done', self::asked()['phase'] ?? null, 'Nothing to ask: still the click before.' );
+		self::assertStringContainsString( '3 changes are still only on the copy: page “Leistungen”, page “Preise” and 1 more.', self::$answer );
+		self::assertSame( array( 'page “Leistungen”', 'page “Preise”' ), $list() );
+		self::fetched();
+		self::assertSame( $one, $list(), 'Changed on the copy once more, it stays named.' );
+		self::assertTrue( AB_MCP_Sync_Start::noted( (string) AB_MCP_Sync_Anchor::active()['source_id'] ), 'The state it began from is known after its use as well.' );
+	}
+
+	/**
+	 * Prüft, the name of a change as the card and the list say it: the title
+	 * of a private page only for an account that may read it, else the name of
+	 * its address; that of a public page for everybody; and for an
+	 * administrator also that of a type whose right to read nobody has, as
+	 * Advanced Custom Fields registers its own.
+	 * Sonst: red at e003a91a, the list shows an account the title of a page it
+	 * may not open.
+	 */
+	public function testATitleTheAccountMayNotReadIsNotShown(): void {
+		register_post_type( 'ab_it_field', array( 'public' => false, 'label' => 'Feld', 'capabilities' => array( 'edit_post' => 'manage_options', 'delete_post' => 'manage_options', 'edit_posts' => 'manage_options', 'delete_posts' => 'manage_options' ) ) );
+		$admin = get_current_user_id();
+		$word  = static function ( int $id ): string {
+			$post = get_post( $id );
+			return \AB_MCP_Transfer_View::change_word( array( 'kind' => 'post', 'subtype' => $post->post_type, 'live' => (string) $id, 'ref' => (string) $id, 'name' => $post->post_name ) );
+		};
+		$page  = self::page_a( 'angebot' );
+		$shut  = self::page_a( 'intern' );
+		$field = (int) wp_insert_post( array( 'post_type' => 'ab_it_field', 'post_status' => 'publish', 'post_title' => 'Preisliste', 'post_name' => 'field_1' ) );
+		wp_update_post( array( 'ID' => $shut, 'post_status' => 'private', 'post_title' => 'Kündigung' ) );
+		try {
+			self::assertFalse( current_user_can( 'read_post', $field ), 'The case.' );
+			self::assertSame( array( 'page “Angebot”', 'page “Kündigung”' ), array( $word( $page ), $word( $shut ) ) );
+			self::assertStringContainsString( '“Preisliste”', $word( $field ) );
+			wp_set_current_user( (int) wp_insert_user( array( 'user_login' => 'ab-it-leser', 'user_pass' => wp_generate_password(), 'role' => 'subscriber' ) ) );
+			self::assertSame( array( 'page “Angebot”', 'page “intern”' ), array( $word( $page ), $word( $shut ) ) );
+			self::assertStringNotContainsString( 'Preisliste', $word( $field ) );
+		} finally {
+			wp_set_current_user( $admin );
+			unregister_post_type( 'ab_it_field' );
+		}
+	}
+
+	/** A widget saved on a site as a person saves it (support/class-it-widgets.php): by rest, by added or by customizer. */
+	private static function widget_saved( string $site, string $by, int $n, string $text ) {
+		return AB_MCP_IT_Process::calls(
+			$site,
+			array(
+				'calls'   => array( array( 'call' => 'AB_MCP_IT_Widgets::' . $by, 'args' => array( $n, $text ), 'as' => 'got' ) ),
+				'require' => array( __DIR__ . '/support/class-it-widgets.php' ),
+			)
+		)['results']['got'];
+	}
+
+	/**
+	 * Prüft, with a script in two widget areas, one of them with the address
+	 * of the live site in it, which the tool that copies the site rewrites:
+	 * nothing is named while nobody changed them on the copy. Changed there on
+	 * the block screen of the widgets (REST), the footer is named on the card,
+	 * by the answer of the click and in the list, by its name and its
+	 * sentence, and the other is not. Changed on the live site as well (in the
+	 * Customizer), it is named no more; changed on the copy once more (in the
+	 * Customizer), it is again. A script put into an area of the theme that
+	 * never held a widget is named as well.
+	 * Sonst: red at 2ac7612f, the footer stays on the copy and nobody says so.
+	 */
+	public function testAWidgetAreaNoClickMayReadIsNamedWhereAPersonChangedItOnTheCopy(): void {
+		$html = static fn( string $text ): string => '<p>' . $text . '</p><script>document.title = "Fuss";</script>';
+		$list = static fn(): ?array => self::stayed()[ self::SHUT['script'] ] ?? null;
+		// Without the widgets of the installation, in no area here: WordPress would put them among the inactive ones on the copy.
+		update_option( 'widget_block', array( '_multiwidget' => 1 ) );
+		update_option( 'widget_custom_html', array( 2 => array( 'title' => '', 'content' => $html( 'Wie am Anfang.' ) ), 3 => array( 'title' => '', 'content' => $html( AB_MCP_IT_Sites::url( 'a' ) ) ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'footer-1' => array( 'custom_html-2' ), 'footer-2' => array( 'custom_html-3' ), 'array_version' => 3 ) );
+		register_sidebar( array( 'id' => 'footer-1', 'name' => 'Fusszeile' ) );
+		register_sidebar( array( 'id' => 'footer-3', 'name' => 'Newsletter' ) );
+		try {
+			self::a_copy();
+			self::fetched();
+			self::assertNull( $list(), 'As the copy was made.' );
+			self::assertSame( 200, self::widget_saved( 'b', 'rest', 2, $html( 'Auf der Kopie geändert.' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Fusszeile”' ), $list() );
+			self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
+			self::assertSame( 'Nothing changed for your visitors. 2 changes are still only on the copy: widgets in “Fusszeile” and 1 more. Why, and what to do, is under More settings → Takeover.', self::$answer, 'With the must-use plugin that makes the copy.' );
+			self::assertStringContainsString( self::$answer, self::of( PutLiveTest::class, 'card' ) );
+			// Into an area of the theme that never held a widget: the live site has no line of it.
+			self::assertSame( 201, self::widget_saved( 'b', 'added', 3, $html( 'Newsletter' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Fusszeile”', 'widgets in “Newsletter”' ), $list() );
+			sleep( 1 );
+			self::assertSame( $html( 'Auf der Kopie geändert.' ), self::widget_saved( 'a', 'customizer', 2, $html( 'Auf der Kopie geändert.' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Newsletter”' ), $list(), 'Made on the live site as well.' );
+			sleep( 1 );
+			self::assertSame( $html( 'Noch einmal geändert.' ), self::widget_saved( 'b', 'customizer', 2, $html( 'Noch einmal geändert.' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Fusszeile”', 'widgets in “Newsletter”' ), $list(), 'Changed on the copy once more.' );
+		} finally {
+			unregister_sidebar( 'footer-1' );
+			unregister_sidebar( 'footer-3' );
+		}
+	}
+
+	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed
 	 * on the copy it counts once.
@@ -1500,6 +1645,9 @@ final class PutLiveCopyTest extends TestCase {
 		wp_publish_post( $over );
 		self::assertSame( self::LIVE, self::yes() );
 		self::assertSame( array( 'angebote', 'ferien' ), array_values( array_intersect( array_keys( self::public_a() ), array( 'angebote', 'ferien', 'preise' ) ) ) );
+		$view = AB_MCP_Transfer::view( array( 'pieces_after' => 999 ) );
+		self::assertSame( array( array(), array( true ) ), array( $view['entrance']['pieces'], array_column( array_filter( $view['put']['stays'], static fn( array $one ): bool => 'preise' === $one['name'] ), 'next' ) ) );
+		self::assertStringNotContainsString( 'preise', \AB_MCP_Transfer_View::html( $view ), 'Its row stands on another page of the list, with its button.' );
 
 		$click = self::asked();
 		self::assertSame( array( 'page “Preise”' ), $click['lines']['new']['words'] ?? null, self::$answer );

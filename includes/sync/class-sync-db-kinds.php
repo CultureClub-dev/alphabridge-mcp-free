@@ -42,6 +42,7 @@ require_once __DIR__ . '/class-sync-builder-lock.php';
 require_once __DIR__ . '/class-sync-inventory.php';
 require_once __DIR__ . '/class-sync-identity.php';
 require_once __DIR__ . '/class-sync-media.php';
+require_once __DIR__ . '/class-sync-widget-times.php';
 
 /**
  * Class AB_MCP_Sync_Db_Kind: what the kinds of the database share.
@@ -1490,6 +1491,11 @@ class AB_MCP_Sync_Kind_Widget_Area extends AB_MCP_Sync_Db_Kind {
 		// (branch 6, part 2): the report tells an instance removed on staging
 		// from those at its base (decision 21).
 		$result['instances'] = $ids;
+		// When a person last saved it here, as with_modified() has it for a post.
+		$at = self::option_array( AB_MCP_Sync_Widget_Times::OPTION )[ $ref ] ?? null;
+		if ( is_int( $at ) && $at > 0 ) {
+			$result['modified'] = $at;
+		}
 		if ( $content ) {
 			// In the one shape of the content of a line (AB_MCP_Sync_Import):
 			// each instance a row of meta, its id and its settings as stored,
