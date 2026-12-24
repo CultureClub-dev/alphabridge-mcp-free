@@ -1,11 +1,12 @@
 <?php
 /**
- * The reasons of the takeover's tables against WordPress 7.1.3 itself
+ * The reasons of the takeover's tables against WordPress itself
  * (AB_MCP_Sync_Kinds::OWNERSHIP, ::LOCKS, AB_MCP_Sync_Exclusions; the
- * reasons in tests/fixtures/sync-reasons.php):
+ * reasons in tests/fixtures/sync-reasons.php), on each release the suite
+ * runs on:
  *
- * - every place of the core a reason names says on that line what the
- *   reason says it does;
+ * - every place of the core a reason names says what the reason says it
+ *   does (support/class-it-core.php);
  * - every post type and taxonomy the core registers has an entry of its
  *   own (or is excluded), and no entry names one the core does not have;
  * - what the exclusions say WordPress writes by itself, it writes: the
@@ -24,10 +25,13 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_IT_Core;
 use AB_MCP_IT_Sites;
 use AB_MCP_Sync_Exclusions;
 use AB_MCP_Sync_Kinds;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/class-it-core.php';
 
 final class SyncCoreReasonsTest extends TestCase {
 
@@ -73,19 +77,16 @@ final class SyncCoreReasonsTest extends TestCase {
 	/* ------------------------------------------------------- citations */
 
 	public function testEveryPlaceOfTheCoreAReasonNamesSaysWhatTheReasonSays(): void {
-		self::assertSame( '7.1.3', get_bloginfo( 'version' ) );
-		$count = 0;
+		$places = array();
 		foreach ( self::reasons() as $group => $entries ) {
 			foreach ( $entries as $key => $entry ) {
-				foreach ( $entry['core'] ?? array() as list( $file, $line, $text ) ) {
-					$lines = file( ABSPATH . $file );
-					self::assertIsArray( $lines, $file );
-					self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$group $key: $file:$line" );
-					++$count;
+				foreach ( $entry['core'] ?? array() as $place ) {
+					$places[] = array( "$group $key", $place );
 				}
 			}
 		}
-		self::assertGreaterThan( 70, $count, 'The scan finds them.' );
+		self::assertGreaterThan( 70, count( $places ), 'The scan finds them.' );
+		self::assertSame( '', AB_MCP_IT_Core::wrong( $places ) );
 	}
 
 	public function testEveryPostTypeAndTaxonomyOfTheCoreHasItsOwnEntry(): void {

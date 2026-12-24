@@ -2,7 +2,7 @@
 /**
  * The options the takeover may take over: the options of the core with a
  * schema (Z8, decision 27 of the plan of 01.11.2026). The names are those
- * populate_options() of WordPress 7.1.3 creates (wp-admin/includes/
+ * populate_options() of WordPress 7.1.3 and 7.2 creates (wp-admin/includes/
  * schema.php:362, defaults from :411), each with its type and rule; not in
  * the list are the names AB_MCP_Sync_Exclusions leaves out (group B), those
  * another kind owns (AB_MCP_Sync_Kinds::OWNERSHIP: widgets, registration,
@@ -225,6 +225,8 @@ final class AB_MCP_Sync_Option_Schema {
 		),
 		'wp_attachment_pages_enabled'  => array( 'type' => 'flag' ),
 		'wp_notes_notify'              => array( 'type' => 'flag' ),
+		// Since WordPress 7.2, on the permalink settings beside category_base.
+		'wp_random_base'               => array( 'type' => 'rewrite' ),
 	);
 
 	/**

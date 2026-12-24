@@ -6,7 +6,7 @@
  *
  * Site A is the WordPress the suite runs in (bootstrap.php loads it into the
  * test process) and is served by `php -S` as well; site B is only served.
- * Both are WordPress 7.1.3 with the plugin of the working tree active, in
+ * Both are the same WordPress with the plugin of the working tree active, in
  * one MariaDB database under two table prefixes (wpa_, wpb_), so the
  * $wpdb of site A reads the rows of both. bin/setup.php writes the state
  * file this class reads (AB_IT_STATE, or state.json in AB_IT_ROOT); the

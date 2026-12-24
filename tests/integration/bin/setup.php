@@ -183,12 +183,13 @@ if ( $sites['a']['port'] === $sites['b']['port'] ) {
 putenv( "AB_IT_STATE=$root/state.json" );
 AB_MCP_IT_Sites::save(
 	array(
-		'repo'     => $repo,
-		'root'     => $root,
-		'wp_core'  => realpath( $core ),
-		'mariadb'  => $server,
-		'db'       => $db,
-		'sites'    => $sites,
+		'repo'      => $repo,
+		'root'      => $root,
+		'wp_core'   => realpath( $core ),
+		'wordpress' => $version,
+		'mariadb'   => $server,
+		'db'        => $db,
+		'sites'     => $sites,
 	)
 );
 

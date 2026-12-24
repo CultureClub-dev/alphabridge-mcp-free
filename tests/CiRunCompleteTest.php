@@ -260,7 +260,7 @@ final class CiRunCompleteTest extends TestCase {
 				$runs[] = $m[1];
 			}
 		}
-		self::assertCount( 2, $runs, 'The jobs unit and integration each run PHPUnit once: ' . implode( ' | ', $runs ) );
+		self::assertCount( 3, $runs, 'The jobs unit and integration each run PHPUnit once, integration once more for the cases bound to WordPress 7.1.3: ' . implode( ' | ', $runs ) );
 		foreach ( $runs as $run ) {
 			self::assertMatchesRegularExpression( '#--log-junit "([^"]+)"#', $run, "$run writes no JUnit log." );
 			self::assertMatchesRegularExpression( '#--log-events-text "([^"]+)"#', $run, "$run writes no event log." );

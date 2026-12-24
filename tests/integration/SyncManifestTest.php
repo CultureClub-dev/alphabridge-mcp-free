@@ -1171,6 +1171,9 @@ final class SyncManifestTest extends TestCase {
 	/* --------------------------------------------------------- Z35 */
 
 	public function testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums(): void {
+		if ( '7.1.3' !== get_bloginfo( 'version' ) ) {
+			self::markTestSkipped( 'The stored checksums are those of WordPress 7.1.3.' );
+		}
 		$body  = (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/core-checksums/7.1.3-en_US.json' );
 		$calls = new class( $body ) {
 			private $body;
