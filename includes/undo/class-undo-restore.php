@@ -227,7 +227,7 @@ class AB_MCP_Undo_Restore {
 				'ab_mcp_undo_needs_pro',
 				sprintf(
 					/* translators: %s: tool name */
-					__( 'This undo point came from "%s", a tool of AlphaBridge MCP Pro, which is not active here. It is reversed or discarded where Pro runs; here it expires on its own within the undo window, and wp_undo_list shows when.', 'alphabridge-mcp' ),
+					__( 'This undo point came from "%s", a tool of AlphaBridge Pro, which is not active here. It is reversed or discarded where Pro runs; here it expires on its own within the undo window, and wp_undo_list shows when.', 'alphabridge-mcp' ),
 					(string) $tool
 				)
 			);

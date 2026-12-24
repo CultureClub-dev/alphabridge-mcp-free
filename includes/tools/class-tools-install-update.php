@@ -82,7 +82,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		$r->register(
 			'wp_install_plugin_zip',
 			array(
-				'description' => 'Install a plugin from a ZIP archive: base64 "content" or a public http(s) "url" the site downloads, each up to 30 MB by default; where AlphaBridge MCP Pro is active, also a committed upload "session" of its chunked uploads, for larger archives. A session given is used first, then content, then url. Optionally activates it. Plugins from the WordPress.org directory are installed by slug with wp_install_plugin. Needs install_plugins (and activate_plugins for activate; without it activated stays false); refused when DISALLOW_FILE_MODS is set. Returns installed, plugin (its file) and activated, plus what the activation check reports; no undo point is recorded. Where the plugin\'s folder exists already, nothing is changed and the answer names the version installed, so a repeated call installs nothing twice; an installed plugin is brought to a newer version with wp_update_plugin.' . AB_MCP_Activation_Guard::INSTALL_DESCRIPTION,
+				'description' => 'Install a plugin from a ZIP archive: base64 "content" or a public http(s) "url" the site downloads, each up to 30 MB by default; where AlphaBridge Pro is active, also a committed upload "session" of its chunked uploads, for larger archives. A session given is used first, then content, then url. Optionally activates it. Plugins from the WordPress.org directory are installed by slug with wp_install_plugin. Needs install_plugins (and activate_plugins for activate; without it activated stays false); refused when DISALLOW_FILE_MODS is set. Returns installed, plugin (its file) and activated, plus what the activation check reports; no undo point is recorded. Where the plugin\'s folder exists already, nothing is changed and the answer names the version installed, so a repeated call installs nothing twice; an installed plugin is brought to a newer version with wp_update_plugin.' . AB_MCP_Activation_Guard::INSTALL_DESCRIPTION,
 				'open_world'  => true, // downloads from the "url" the caller names.
 				'capability'  => 'install_plugins',
 				'dangerous'   => true,
@@ -91,7 +91,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 					'properties' => array(
 						'content'  => array( 'type' => 'string', 'description' => 'Base64-encoded plugin .zip, up to 30 MB by default (filter ab_mcp_install_max_bytes).' ),
 						'url'      => array( 'type' => 'string', 'description' => 'Public http or https address of a plugin .zip; the site downloads it (up to 30 MB by default, three redirects). Used when neither session nor content is given.' ),
-						'session'  => array( 'type' => 'string', 'description' => 'Id of a committed chunked-upload session of AlphaBridge MCP Pro holding the .zip, for archives over the content and url limit; used first when given. Refused where Pro is not active.' ),
+						'session'  => array( 'type' => 'string', 'description' => 'Id of a committed chunked-upload session of AlphaBridge Pro holding the .zip, for archives over the content and url limit; used first when given. Refused where Pro is not active.' ),
 						'activate' => array( 'type' => 'boolean', 'description' => 'true activates the plugin after install (needs activate_plugins). Default false.' ),
 					),
 				),
@@ -104,7 +104,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		$r->register(
 			'wp_install_theme_zip',
 			array(
-				'description' => 'Install a theme from a ZIP archive: base64 "content" or a public http(s) "url" the site downloads, each up to 30 MB by default; where AlphaBridge MCP Pro is active, also a committed upload "session" of its chunked uploads, for larger archives. A session given is used first, then content, then url. Optionally switches to it. Themes from the WordPress.org directory are installed by slug with wp_install_theme. Needs install_themes (and switch_themes for activate; without it activated stays false); refused when DISALLOW_FILE_MODS is set. Returns installed, stylesheet and activated, plus what the activation check reports. The install records no undo point; with activate, the theme switch records one where it can, returned in undo as with wp_activate_theme (null when none was recorded). Where the theme\'s folder exists already, nothing is changed and the answer names the version installed, so a repeated call installs nothing twice; an installed theme is brought to a newer version with wp_update_theme.' . AB_MCP_Activation_Guard::INSTALL_DESCRIPTION,
+				'description' => 'Install a theme from a ZIP archive: base64 "content" or a public http(s) "url" the site downloads, each up to 30 MB by default; where AlphaBridge Pro is active, also a committed upload "session" of its chunked uploads, for larger archives. A session given is used first, then content, then url. Optionally switches to it. Themes from the WordPress.org directory are installed by slug with wp_install_theme. Needs install_themes (and switch_themes for activate; without it activated stays false); refused when DISALLOW_FILE_MODS is set. Returns installed, stylesheet and activated, plus what the activation check reports. The install records no undo point; with activate, the theme switch records one where it can, returned in undo as with wp_activate_theme (null when none was recorded). Where the theme\'s folder exists already, nothing is changed and the answer names the version installed, so a repeated call installs nothing twice; an installed theme is brought to a newer version with wp_update_theme.' . AB_MCP_Activation_Guard::INSTALL_DESCRIPTION,
 				'open_world'  => true, // downloads from the "url" the caller names.
 				'capability'  => 'install_themes',
 				'dangerous'   => true,
@@ -113,7 +113,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 					'properties' => array(
 						'content'  => array( 'type' => 'string', 'description' => 'Base64-encoded theme .zip, up to 30 MB by default (filter ab_mcp_install_max_bytes).' ),
 						'url'      => array( 'type' => 'string', 'description' => 'Public http or https address of a theme .zip; the site downloads it (up to 30 MB by default, three redirects). Used when neither session nor content is given.' ),
-						'session'  => array( 'type' => 'string', 'description' => 'Id of a committed chunked-upload session of AlphaBridge MCP Pro holding the .zip, for archives over the content and url limit; used first when given. Refused where Pro is not active.' ),
+						'session'  => array( 'type' => 'string', 'description' => 'Id of a committed chunked-upload session of AlphaBridge Pro holding the .zip, for archives over the content and url limit; used first when given. Refused where Pro is not active.' ),
 						'activate' => array( 'type' => 'boolean', 'description' => 'true switches to the theme after install (needs switch_themes). Default false.' ),
 					),
 				),
@@ -141,7 +141,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		$r->register(
 			'wp_delete_plugin',
 			array(
-				'description' => 'Delete an installed plugin by its file path as wp_list_plugins lists it (e.g. akismet/akismet.php); an active plugin is deactivated first, and WordPress runs the plugin\'s uninstall routine, which can remove its settings and data. Permanent: no undo point is recorded; switching a plugin off without removing it is wp_deactivate_plugin. Returns deleted and plugin. Needs delete_plugins; refused when DISALLOW_FILE_MODS is set. AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro, the owner drop-in) is refused here, because deleting it would end this connection or take tools away from it, and its uninstall can remove the connections, settings and undo points as well; it is deleted in wp-admin under Plugins.',
+				'description' => 'Delete an installed plugin by its file path as wp_list_plugins lists it (e.g. akismet/akismet.php); an active plugin is deactivated first, and WordPress runs the plugin\'s uninstall routine, which can remove its settings and data. Permanent: no undo point is recorded; switching a plugin off without removing it is wp_deactivate_plugin. Returns deleted and plugin. Needs delete_plugins; refused when DISALLOW_FILE_MODS is set. AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro, the owner drop-in) is refused here, because deleting it would end this connection or take tools away from it, and its uninstall can remove the connections, settings and undo points as well; it is deleted in wp-admin under Plugins.',
 				'capability'  => 'delete_plugins',
 				'dangerous'   => true,
 				'inputSchema' => array(
@@ -250,7 +250,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		// Without Pro a session is refused: used silently past it, content or
 		// url would install something other than what the caller named first.
 		if ( '' !== $session && ! class_exists( 'AB_MCP_Pro_Tools_Transfer' ) ) {
-			return new WP_Error( 'ab_mcp_no_session', __( 'Upload sessions come from AlphaBridge MCP Pro, which is not active on this site, so the session cannot be read. Nothing was installed. Pass the ZIP as base64 "content" or as a public http or https "url" instead.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_no_session', __( 'Upload sessions come from AlphaBridge Pro, which is not active on this site, so the session cannot be read. Nothing was installed. Pass the ZIP as base64 "content" or as a public http or https "url" instead.', 'alphabridge-mcp' ) );
 		}
 		if ( '' !== $session ) {
 			// Committed chunked upload: stream-copy to a temp package (no RAM spike).
@@ -864,7 +864,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 	private static function own_update_refusal() {
 		return new WP_Error(
 			'ab_mcp_update_own',
-			__( 'Not updated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). It is not updated through AlphaBridge, because the update and its roll-back would run on the very code being replaced, and a failure would cut this connection. Nothing was changed. Update it in wp-admin under Plugins.', 'alphabridge-mcp' )
+			__( 'Not updated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). It is not updated through AlphaBridge, because the update and its roll-back would run on the very code being replaced, and a failure would cut this connection. Nothing was changed. Update it in wp-admin under Plugins.', 'alphabridge-mcp' )
 		);
 	}
 
@@ -879,7 +879,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 	private static function own_delete_refusal() {
 		return new WP_Error(
 			'ab_mcp_delete_own',
-			__( 'Not deleted: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). It is not deleted through AlphaBridge: that would end this connection or take tools away from it, and its uninstall can remove the connections, the settings and the undo points as well. Nothing was changed. Delete it in wp-admin under Plugins.', 'alphabridge-mcp' )
+			__( 'Not deleted: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). It is not deleted through AlphaBridge: that would end this connection or take tools away from it, and its uninstall can remove the connections, the settings and the undo points as well. Nothing was changed. Delete it in wp-admin under Plugins.', 'alphabridge-mcp' )
 		);
 	}
 

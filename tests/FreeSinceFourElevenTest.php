@@ -176,7 +176,7 @@ final class FreeSinceFourElevenTest extends TestCase {
 		$res = $m->invoke( null, array( 'session' => 'abc123', 'content' => base64_encode( "PK\x03\x04zip" ) ) );
 		self::assertInstanceOf( \WP_Error::class, $res );
 		self::assertSame( 'ab_mcp_no_session', $res->get_error_code() );
-		self::assertStringContainsString( 'AlphaBridge MCP Pro', $res->get_error_message() );
+		self::assertStringContainsString( 'AlphaBridge Pro', $res->get_error_message() );
 		self::assertStringContainsString( '"content"', $res->get_error_message() );
 		self::assertStringContainsString( '"url"', $res->get_error_message() );
 		self::assertStringNotContainsString( 'wp_upload_', $res->get_error_message() );

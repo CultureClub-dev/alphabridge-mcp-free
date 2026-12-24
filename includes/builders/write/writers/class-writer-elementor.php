@@ -24,7 +24,7 @@
  *   gated on the Atomic Editor (modules/mcp/utils/mcp-v4-gate.php:28-59);
  *   while it is off, atomic elements are read only and the answer says how
  *   to switch it on. Where an administrator switched one of the two off
- *   under Fine-tuning (group «Abilities of other plugins»), that switch
+ *   under Single tools (group «Abilities of other plugins»), that switch
  *   holds for AlphaBridge's own use of it too, as for SiteOrigin's
  *   layout-update: manage-elements off, atomic elements are read only;
  *   publish-document off, publish=false (the draft) is the way.
@@ -1478,7 +1478,7 @@ class AB_MCP_Builder_Writer_Elementor extends AB_MCP_Builder_Writer {
 
 	/**
 	 * Whether an administrator switched one of Elementor's abilities off for
-	 * AlphaBridge (Fine-tuning, a namespace rule, or the filter
+	 * AlphaBridge (Single tools, a namespace rule, or the filter
 	 * ab_mcp_pro_ability_allowed): the way to switch it on, '' when it may
 	 * run (found in the review of 03.10.2026: before, the writer ran them
 	 * while they were switched off). Only Pro's switches count here: the

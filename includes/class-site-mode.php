@@ -783,14 +783,14 @@ class AB_MCP_Site_Mode {
 	 * apply, AB_MCP_Settings::switch_all_tools_on()) and, through the action
 	 * ab_mcp_reset_switches, every item of an add-on (the Pro add-on's
 	 * abilities of other plugins). An administrator can switch single ones off
-	 * under Fine-tuning afterwards; that holds until write access is switched
+	 * under Single tools afterwards; that holds until write access is switched
 	 * on the next time. An update alone resets nothing.
 	 *
 	 * Only a switch from off to on is a switch-on. Called while write access
 	 * is already on (a second click from an old tab, a script that runs
 	 * twice), it changes nothing and returns the record in force (an empty
 	 * array where there is none): what an administrator switched off under
-	 * Fine-tuning since stays off, and «on since» keeps its date.
+	 * Single tools since stays off, and «on since» keeps its date.
 	 *
 	 * The caller has checked the capability and the nonce; for SOURCE_FORM
 	 * also the box, and that the form showed the wording in force

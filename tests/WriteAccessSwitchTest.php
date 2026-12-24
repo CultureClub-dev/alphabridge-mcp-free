@@ -208,7 +208,7 @@ final class WriteAccessSwitchTest extends TestCase {
 			),
 			$r
 		);
-		self::assertFalse( AB_MCP_Settings::is_tool_enabled( 'wp_update_post', array() ), 'Switched off under Fine-tuning: off.' );
+		self::assertFalse( AB_MCP_Settings::is_tool_enabled( 'wp_update_post', array() ), 'Switched off under Single tools: off.' );
 
 		AB_MCP_Site_Mode::switch_to_read( 3 );
 		self::assertFalse( AB_MCP_Settings::is_tool_enabled( 'wp_update_post', array() ), 'Switching off keeps the switches.' );
@@ -248,7 +248,7 @@ final class WriteAccessSwitchTest extends TestCase {
 		// A script that switches on a second time.
 		self::assertSame( $record, AB_MCP_Site_Mode::switch_to_full( 3 ), 'Code gets the record in force back.' );
 
-		self::assertFalse( AB_MCP_Settings::is_tool_enabled( 'wp_update_post', array() ), 'What was switched off under Fine-tuning stays off.' );
+		self::assertFalse( AB_MCP_Settings::is_tool_enabled( 'wp_update_post', array() ), 'What was switched off under Single tools stays off.' );
 		self::assertSame( array( 'wp_list_posts' => true, 'wp_update_post' => false, 'wp_get_user_meta' => true ), get_option( 'ab_mcp_tool_state' ) );
 		self::assertSame( 0, $fired, 'No add-on resets its items either.' );
 		self::assertSame( $record, AB_MCP_Site_Mode::confirmation(), '«On since» keeps its date and account.' );

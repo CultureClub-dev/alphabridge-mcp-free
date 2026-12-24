@@ -179,7 +179,7 @@ class AB_MCP_Undo_Answer {
 	public static function pro_note( $tool, $reader ) {
 		return sprintf(
 			/* translators: 1: tool name, 2: tool that shows the result */
-			__( 'No undo point: the wp_undo of AlphaBridge MCP Pro, which runs on this site, does not reverse changes of %1$s. Check the result with %2$s before relying on the change.', 'alphabridge-mcp' ),
+			__( 'No undo point: the wp_undo of AlphaBridge Pro, which runs on this site, does not reverse changes of %1$s. Check the result with %2$s before relying on the change.', 'alphabridge-mcp' ),
 			(string) $tool,
 			(string) $reader
 		);

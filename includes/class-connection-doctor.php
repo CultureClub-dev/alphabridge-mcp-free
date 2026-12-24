@@ -519,7 +519,7 @@ class AB_MCP_Connection_Doctor {
 	 * @return string
 	 */
 	private static function token_way() {
-		return __( 'Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection choose “Other”, create a connection and enter its token in the app (for an app without a field for it, tick “Also offer an address that contains the token.” there and use that address).', 'alphabridge-mcp' );
+		return __( 'Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection → More settings → Address with token, create a connection and enter its token in the app. For an app without a field for it, first tick “Also offer an address that contains the token.” there and save, then create the connection and use the address shown with it.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -838,7 +838,7 @@ class AB_MCP_Connection_Doctor {
 				array(
 					__( 'On Apache, add the line CGIPassAuth On to the .htaccess file in the WordPress folder, above the line # BEGIN WordPress. If the server does not accept that line, add these two lines there instead: “RewriteEngine On” and “RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]”.', 'alphabridge-mcp' ),
 					__( 'On nginx or any other server, the server must pass the Authorization header on to PHP. Where your hosting panel has a setting for it, change it there, then run this check again.', 'alphabridge-mcp' ),
-					__( 'Until then, apps that take an address can connect with the token in it: under AlphaBridge → AI Connection choose “Other”, tick “Also offer an address that contains the token.”, save, and create a connection.', 'alphabridge-mcp' ),
+					__( 'Until then, apps that take an address can connect with the token in it: under AlphaBridge → AI Connection → More settings → Address with token, tick “Also offer an address that contains the token.”, save, and create a connection.', 'alphabridge-mcp' ),
 				)
 			);
 		}

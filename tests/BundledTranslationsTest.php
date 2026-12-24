@@ -102,7 +102,7 @@ final class BundledTranslationsTest extends TestCase {
 		'Direct link: %s',
 		'The account of this connection lacks the capability "%2$s" that the tool "%1$s" needs.',
 		'This connection has the access level "%2$s", which does not include the tool "%1$s".',
-		'The tool "%s" is switched off in the fine-tuning of AlphaBridge MCP on this site.',
+		'The tool "%s" is switched off under Single tools of AlphaBridge MCP on this site.',
 		'The tool "%s" is not on this site: it belongs to AlphaBridge Pro, a separate plugin that is not active here.',
 		'The tool "%s" is not on this site: it belongs to the Agency plan of AlphaBridge Pro, a separate plugin that is not active here.',
 		'AlphaBridge MCP now only reads on this site.',
@@ -150,8 +150,8 @@ final class BundledTranslationsTest extends TestCase {
 		'Cancel',
 		'Write access on since %1$s · confirmed by %2$s · every connection keeps its access level',
 		'Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level',
-		'Fine-tuning',
-		'Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off.',
+		'Single tools',
+		'Write access was already on; nothing was changed. What you switched off under Single tools stays off.',
 		'If the account "%s" should be allowed to do this, an administrator can give it a role that allows it under Users.',
 		"date and time format\x04Y-m-d H:i",
 		"%s ability off\0%s abilities off",
@@ -599,33 +599,33 @@ final class BundledTranslationsTest extends TestCase {
 	 * bold, uppercase): beside the knob there is room for about 98px (On) and
 	 * 102px (Off); «Disattivato» took 114px and «Desligado» 100px, so every
 	 * language says active / inactive, and the lines of the state under the
-	 * title start with the same word. Fine-tuning is named by the site and the
-	 * connection service.
+	 * title start with the same word. Single tools is the name of its row on the
+	 * page, and the sentences that lead there say it the same way.
 	 */
 	const PINNED = array(
 		'fr' => array(
 			'Your AI may change this site'   => 'Votre IA peut modifier ce site',
 			"main switch\x04On"              => 'Actif',
 			"main switch\x04Off"             => 'Inactif',
-			'Fine-tuning'                    => 'Réglage fin',
+			'Single tools'                   => 'Outils individuels',
 		),
 		'it' => array(
 			'Your AI may change this site'   => 'La tua IA può modificare questo sito',
 			"main switch\x04On"              => 'Attivo',
 			"main switch\x04Off"             => 'Inattivo',
-			'Fine-tuning'                    => 'Regolazione fine',
+			'Single tools'                   => 'Singoli strumenti',
 		),
 		'es' => array(
 			'Your AI may change this site'   => 'Tu IA puede cambiar este sitio',
 			"main switch\x04On"              => 'Activo',
 			"main switch\x04Off"             => 'Inactivo',
-			'Fine-tuning'                    => 'Ajuste fino',
+			'Single tools'                   => 'Herramientas individuales',
 		),
 		'pt' => array(
 			'Your AI may change this site'   => 'A sua IA pode alterar este site',
 			"main switch\x04On"              => 'Ativo',
 			"main switch\x04Off"             => 'Inativo',
-			'Fine-tuning'                    => 'Ajuste fino',
+			'Single tools'                   => 'Ferramentas individuais',
 		),
 	);
 
@@ -700,7 +700,7 @@ final class BundledTranslationsTest extends TestCase {
 		self::assertSame( 'Inhalte', $mo["main group of tools\x04Content"] );
 		self::assertSame( 'Datenbank & Betrieb', $mo["main group of tools\x04Database & operations"] );
 		self::assertSame( 'Änderungen speichern', $mo['Save changes'] );
-		self::assertSame( 'Feineinstellung', $mo['Fine-tuning'] );
+		self::assertSame( 'Einzelne Werkzeuge', $mo['Single tools'] );
 		// The lead names the tools, not «Sie», which in the Sie files reads as
 		// the reader; and «bei eingeschalteten Schreibrechten», as «laufen … an»
 		// reads as «anlaufen».

@@ -231,7 +231,7 @@ final class StagingWorkflowTest extends TestCase {
 
 	public function testNotAWordOfItWhileTheToolIsSwitchedOff(): void {
 		AB_MCP_Settings::set_tool_state( array( 'wp_staging_status' => false ) );
-		self::assertNotOffered( self::with_content_writer( self::staging_registry() ), 'Switched off under Fine-tuning.' );
+		self::assertNotOffered( self::with_content_writer( self::staging_registry() ), 'Switched off under Single tools.' );
 	}
 
 	public function testNotAWordOfItWithWriteAccessOff(): void {
@@ -572,7 +572,7 @@ final class StagingWorkflowTest extends TestCase {
 		self::assertStringNotContainsString( 'then wp_site_push with action=plan', $prompt['text'] );
 		self::assertStringNotContainsString( 'wp_site_revert takes back', $prompt['text'] );
 		self::assertStringContainsString( 'The takeover: in this edition the person carries it out, and you need no access to the production site for it. Give them the address of the page AlphaBridge → Staging of the production site: the page fetches the state of the staging site by itself, «Put this state live» shows what will go live, and «Yes, put live» begins.', $prompt['text'] );
-		self::assertStringContainsString( 'The check: the page checks the site after the click and says so if it could not; step 8 reads the changed objects again.', $prompt['text'] );
+		self::assertStringContainsString( 'The check: the page checks the site after the click and says so if it could not. The way back:', $prompt['text'] );
 		self::assertStringContainsString( 'The way back: «Undo» in the same card takes the last click back; what was changed on the site since stays, and so do images and files that came along. Where AlphaBridge Pro is not active on the production site, the takeover carries pages, posts and media only. Then work through your list:', $prompt['text'] );
 		foreach ( array( 'The report: ', 'The approval: ', 'wp_site_export', 'wp_site_import_chunk', 'wp_site_diff' ) as $gone ) {
 			self::assertStringNotContainsString( $gone, $prompt['text'], 'The page shows before the click what will go live.' );
@@ -682,12 +682,16 @@ final class StagingWorkflowTest extends TestCase {
 	public function testInFreeStep7AsksNoWriteAccessForTheClickWithProItDoes(): void {
 		$both  = 'This needs a connection that can write on both sites; if one is missing or only reads, tell the person how to get it: connect you on the page AlphaBridge → AI Connection';
 		$click = 'For the click you need no access to the production site. For your list, and where the two sites are no pair, you need a connection that can write on the production site; if it is missing or only reads, tell the person how to get it: connect you on the page AlphaBridge → AI Connection';
-		$free  = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
+		$free  = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0];
+		self::assertStringEndsWith( 'to the production site: takeover, check, way back.', $free['description'] );
+		$free  = $free['text'];
 		self::assertStringContainsString( '7. Carry it over: takeover, check, way back. ' . $click, $free );
 		self::assertStringNotContainsString( 'write on both sites', $free );
 
 		self::pro();
-		$pro = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
+		$pro = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0];
+		self::assertStringEndsWith( 'to the production site: report, approval, takeover, check, way back.', $pro['description'] );
+		$pro = $pro['text'];
 		self::assertStringContainsString( '7. Carry it over: report, approval, takeover, check, way back. ' . $both, $pro );
 		self::assertStringNotContainsString( 'For the click you need no access', $pro );
 	}

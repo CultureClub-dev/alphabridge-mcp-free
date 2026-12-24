@@ -1041,8 +1041,10 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * An image offered on its own with its form whose file the run would lay
-	 * and no package of media of the person carries loses its form, refused
+	 * An image offered on its own with its form, or with a plan that has
+	 * nothing to write (ab_mcp_sync_push_nothing, what the plan says of an
+	 * image without its file, and of others), whose file the run would lay
+	 * and no package of media of the person carries has no form, refused
 	 * with that file by name (Behebung L6): the same check the plan makes
 	 * for an image that goes with a piece (AB_MCP_Sync_Attachment_Writer::
 	 * media_missing(), asked by AB_MCP_Sync_Push::piece_media()), which
@@ -1054,7 +1056,7 @@ final class AB_MCP_Transfer {
 	 */
 	public static function without_files( array $pieces, array $lines ) {
 		foreach ( $pieces as $i => $piece ) {
-			$line = 'attachment' === $piece['kind'] && null !== $piece['form'] ? ( $lines['lines'][ "attachment\0" . $piece['ref'] ] ?? null ) : null;
+			$line = 'attachment' === $piece['kind'] && ( null !== $piece['form'] || 'ab_mcp_sync_push_nothing' === ( $piece['refused']['code'] ?? null ) ) ? ( $lines['lines'][ "attachment\0" . $piece['ref'] ] ?? null ) : null;
 			$path = is_array( $line ) ? AB_MCP_Sync_Attachment_Writer::media_missing( $line, array( 'staging_ref' => (string) $piece['ref'] ), (array) ( $lines['media'] ?? array() ) ) : null;
 			if ( null !== $path ) {
 				$pieces[ $i ]['form']    = null;
