@@ -737,7 +737,10 @@ final class AB_MCP_Sync_Start {
 	 * well once the person made the change here, as the list tells her to.
 	 * So one saved here after it was named and after the copy saved it is
 	 * named no more ($told: the time this site had when it was named first),
-	 * until the copy saves it again. A new one she makes here by hand has
+	 * until the copy saves it again. The same once a click named it (0 there,
+	 * said()) for one saved here before it was ever named: nobody can tell
+	 * whether that was the same change, so one click names it, and no other.
+	 * A new one she makes here by hand has
 	 * another number: one of its type and name here, saved after the copy
 	 * saved it, is that one, but only where the state does not know it and no
 	 * pair names it. A page of that name that was here before stands under
@@ -752,7 +755,7 @@ final class AB_MCP_Sync_Start {
 	 * @param array[]                 $live  The lines of this site.
 	 * @param array[]                 $pairs The pairs of the source.
 	 * @param array<string,array>|null $state lines_of(); null for none.
-	 * @param array<string,int>       $told  kind|ref on the copy => time; as this report leaves it.
+	 * @param array<string,int>       $told  kind|ref on the copy => time, 0 once a click named it; as this report leaves it.
 	 * @return array<string,array|null> By kind|ref on the copy an entry as the report has them (kind, subtype, staging, live), with why: gone, removed, password or locked; null for one that is not named.
 	 */
 	public static function locked( array $copy, array $live, array $pairs, $state, array &$told ) {
@@ -868,6 +871,24 @@ final class AB_MCP_Sync_Start {
 			self::note_of( $source_id, array( 'told' => $told ) );
 		}
 		return $out;
+	}
+
+	/**
+	 * What a click named at its end (AB_MCP_Put_Live::said()), so that its
+	 * person has read of it: from the next report on, one this site saved
+	 * after the copy did is named no more, also where that was before it was
+	 * named first (locked()). A report alone notes nothing: a fetching can
+	 * make two, or end before the person sees it.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @param array  $names     What it named, by kind|ref on the copy.
+	 */
+	public static function said( $source_id, array $names ) {
+		$told = (array) ( self::row( self::OPTION )['told'] ?? array() );
+		$now  = array_replace( $told, array_fill_keys( array_keys( array_intersect_key( $told, $names ) ), 0 ) );
+		if ( $now !== $told ) {
+			self::note_of( $source_id, array( 'told' => $now ) );
+		}
 	}
 
 	/**

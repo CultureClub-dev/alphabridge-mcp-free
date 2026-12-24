@@ -280,7 +280,9 @@ final class SyncStartCountsTest extends TestCase {
 	/**
 	 * Prüft: the person follows the list and makes the change on the live
 	 * site: the page is named no more, also not by the report after that. She
-	 * changes it on the copy once more: named again.
+	 * changes it on the copy once more: named again. One the live site saved
+	 * before it was ever named: named by every report until a click named it
+	 * (0 in told), then no more, until the copy saves it again.
 	 * Sonst: the list tells her for ever to do what she did.
 	 */
 	public function testWhatThePersonMadeOnTheLiveSiteAsWellIsNamedNoMore(): void {
@@ -299,6 +301,13 @@ final class SyncStartCountsTest extends TestCase {
 		self::assertFalse( $named( 400, 500 ), 'Made here once more.' );
 		self::assertFalse( $named( 100, 500 ), 'A page as it was when the copy was made.' );
 		self::assertSame( array(), $told, 'Nothing is kept for it.' );
+
+		self::assertTrue( $named( 200, 300 ), 'Saved here before it was named.' );
+		self::assertTrue( $named( 200, 300 ), 'The second report of the same fetching.' );
+		$told['post|7'] = 0;
+		self::assertFalse( $named( 200, 300 ), 'A click named it.' );
+		self::assertTrue( $named( 400, 300 ), 'Changed on the copy once more.' );
+		self::assertTrue( $named( 400, 300 ), 'Not saved here since.' );
 	}
 
 	/**

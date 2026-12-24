@@ -801,7 +801,10 @@ geändert hat oder neu angelegt, sagt eine Stelle: `AB_MCP_Sync_Start::locked()`
   Einträge eine eigene Seite für Besucher haben (`is_post_type_viewable()`, etwa ein Produkt). Eine Bestellung, ein
   Formular-Eintrag, ein Protokoll oder ein Zwischenspeicher erscheint nie.
 - **Erledigt:** Speichert Live die Seite, nachdem sie genannt wurde und nach der Kopie, wird sie nicht mehr genannt, bis
-  die Kopie sie wieder speichert. Dafür steht je genannter Seite ein Datum in der Zeile des Abdrucks (`told`). Eine neue
+  die Kopie sie wieder speichert. Dafür steht je genannter Seite ein Datum in der Zeile des Abdrucks (`told`). War sie auf
+  Live schon später gespeichert, bevor sie zum ersten Mal genannt wurde, kann niemand sagen, ob das dieselbe Änderung war:
+  Ein Klick nennt sie an seinem Ende (dann steht dort 0), danach keiner mehr. Ein Bericht allein, ein abgebrochenes Holen,
+  ein angehaltener Klick und «Cancel» setzen nichts. Eine neue
   Seite, auf Live von Hand nachgebaut, erkennt Live an Art und Adressnamen, wenn sie später gespeichert ist und der
   Abdruck sie nicht kennt; eine andere Seite mit demselben Namen (`/berlin/team/`, `/hamburg/team/`) war schon da.
 - Was gesperrt ist, zählt nur hier: Für den Bericht ist ein gesperrter Entwurf ohne Adressnamen «zu entscheiden», auch
@@ -814,8 +817,6 @@ Grenzen:
   die Seite danach gespeichert, bleibt sie still.
 - Eine Kopie mit einer älteren Fassung schickt das Datum nicht mit; über ihre gesperrten Seiten sagt niemand etwas.
   Dasselbe gilt, wenn eine KI die Pakete von Hand überträgt.
-- Wer eine Seite auf Live schon nachgezogen hat, bevor sie zum ersten Mal genannt wurde, liest trotzdem davon, bis Live
-  sie noch einmal speichert.
 - Speichert jemand die Seite auf Live aus einem anderen Grund, nachdem sie genannt wurde, hört die Erinnerung zu früh auf.
   Das gilt auch, wenn es in den Sekunden des Holens geschieht, bevor die Person die Liste gesehen hat.
 - Legt ein Plugin auf der Kopie von sich aus eine gewöhnliche Seite an, die gesperrt ist, sieht das aus wie die Arbeit

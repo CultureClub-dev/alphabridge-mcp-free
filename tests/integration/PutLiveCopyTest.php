@@ -1226,6 +1226,56 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a page with a script changed on the copy, and on the live site
+	 * by hand before anything named it: the first fetching (with its two
+	 * reports), a second one and a question left with «Cancel» name it, as
+	 * nothing says that the person read it; so does the click that takes
+	 * another page live, to its end. After that click it is named no more,
+	 * until the copy saves it again. The same after a click with nothing to
+	 * ask, whose answer names it.
+	 * Sonst: red at 2ac7612f, «1 change is still only on the copy» for ever,
+	 * though the live site has the change.
+	 */
+	public function testAPageChangedOnTheLiveSiteBeforeItWasNamedIsNamedByOneClick(): void {
+		$text = static fn( string $text ): string => self::with_script( $text );
+		$make = static fn( string $name ): int => (int) wp_insert_post( wp_slash( self::shut( 'script', $name ) ), true );
+		$hand = static function ( int $page ) use ( $text ): void {
+			sleep( 1 );
+			wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => $text( 'Von Hand nachgezogen.' ) ) ) );
+		};
+		$page = $make( 'leistungen' );
+		$next = $make( 'preise' );
+		$else = self::page_a( 'kontakt' );
+		$list = static fn(): ?array => self::stayed()[ self::SHUT['script'] ] ?? null;
+		self::a_copy();
+		self::edited( array( $page => $text( 'Auf der Kopie geändert.' ) ) );
+		$hand( $page );
+		$one = array( 'page “Leistungen”' );
+		self::fetched();
+		self::assertSame( $one, $list(), 'The first fetching.' );
+		self::edited( array( $else => 'Auf der Kopie geändert.' ) );
+		self::fetched();
+		self::assertSame( $one, $list(), 'The second one: no click named it yet.' );
+		self::assertSame( 2, self::asked()['stay'] ?? null, 'With the must-use plugin that makes the copy.' );
+		self::of( PutLiveTest::class, 'put', 'cancel', (string) self::click()['print'] );
+		self::fetched();
+		self::assertSame( $one, $list(), 'After «Cancel».' );
+		self::assertSame( 2, self::asked()['stay'] ?? null );
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( $one, $list(), 'At the end of the click.' );
+		self::fetched();
+		self::assertNull( $list(), 'After it.' );
+
+		self::edited( array( $page => $text( 'Noch einmal geändert.' ), $next => $text( 'Auf der Kopie geändert.' ) ) );
+		$hand( $next );
+		self::assertSame( 'done', self::asked()['phase'] ?? null, 'Nothing to ask: still the click before.' );
+		self::assertStringContainsString( '3 changes are still only on the copy: page “Leistungen”, page “Preise” and 1 more.', self::$answer );
+		self::assertSame( array( 'page “Leistungen”', 'page “Preise”' ), $list() );
+		self::fetched();
+		self::assertSame( $one, $list(), 'Changed on the copy once more, it stays named.' );
+	}
+
+	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed
 	 * on the copy it counts once.

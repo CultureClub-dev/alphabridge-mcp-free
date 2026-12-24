@@ -725,6 +725,7 @@ final class AB_MCP_Put_Live {
 				return AB_MCP_Sync_Pickup::said( 'report' );
 			}
 			$rest = self::remains( $in, $entries );
+			self::said( $in );
 			return null !== $rest && $rest['n'] > 0 ? AB_MCP_Transfer_View::nothing_text( $rest['n'], $rest['names'] ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
 		}
 		$entries[ $at ] = array_merge( $entries[ $at ], $question, array( 'phase' => 'confirm' ) );
@@ -1721,6 +1722,7 @@ final class AB_MCP_Put_Live {
 		if ( ! empty( $e['stop'] ) ) {
 			return '';
 		}
+		self::said( $in );
 		$wrote = $e['took'] + $pro;
 		$seen  = array_diff_key( $wrote, (array) $e['unseen'] );
 		$said  = array();
@@ -1854,6 +1856,21 @@ final class AB_MCP_Put_Live {
 				'with'    => $parts[ $key ]['with'],
 			)
 		);
+	}
+
+	/**
+	 * A click came to its end over this report, so its card and its list name
+	 * what stays on the copy: noted for what no click may read
+	 * (AB_MCP_Sync_Start::said()). Not where the click stopped or was left at
+	 * its question.
+	 *
+	 * @param array|null $in The entrance of the person.
+	 */
+	private static function said( $in ) {
+		$active = AB_MCP_Sync_Anchor::active();
+		if ( is_array( $active ) && is_array( $in ) ) {
+			AB_MCP_Sync_Start::said( (string) $active['source_id'], (array) ( $in['unpaired']['put']['names'] ?? array() ) );
+		}
 	}
 
 	/**
