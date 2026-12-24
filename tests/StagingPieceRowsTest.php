@@ -1583,7 +1583,7 @@ final class StagingPieceRowsTest extends TestCase {
 				$pieces
 			);
 		};
-		$way   = static fn( string $name ): string => 'This page and “' . $name . '” are both new and point to each other, so neither can go live first. On the copy, take the link to “' . $name . '” out of this page, then click Put this state live. After that, put it back in and click once more.';
+		$way   = static fn( string $name ): string => 'This page and “' . $name . '” are both new and point to each other, so neither can go live first. On the copy, take every link to “' . $name . '” out of this page, then click Put this state live. After that, put the links back in and click once more.';
 		$waits = static fn( string $name ): string => 'This page waits for “' . $name . '”. What to do is written there.';
 		$first = static fn( int ...$ids ): string => 'Take over ' . implode( ', ', array_map( static fn( int $id ): string => 'page seite-' . $id, $ids ) ) . ' above first, then use Fetch the state from staging above.';
 

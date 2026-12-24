@@ -2903,7 +2903,7 @@ final class AB_MCP_Transfer_View {
 			return sprintf(
 				$piece['mutual']['way']
 					/* translators: %1$s: the name of the other page. */
-					? __( 'This page and “%1$s” are both new and point to each other, so neither can go live first. On the copy, take the link to “%1$s” out of this page, then click Put this state live. After that, put it back in and click once more.', 'alphabridge-mcp' )
+					? __( 'This page and “%1$s” are both new and point to each other, so neither can go live first. On the copy, take every link to “%1$s” out of this page, then click Put this state live. After that, put the links back in and click once more.', 'alphabridge-mcp' )
 					/* translators: %1$s: the name of the other page. */
 					: __( 'This page waits for “%1$s”. What to do is written there.', 'alphabridge-mcp' ),
 				$piece['mutual']['name']

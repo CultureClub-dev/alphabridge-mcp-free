@@ -11579,8 +11579,8 @@ msgid "This page does not go live with the click, because it contains something 
 msgstr "Diese Seite geht mit dem Klick nicht live, weil sie etwas enthält, das ein Klick nicht übernimmt. Die anderen Änderungen sind davon nicht betroffen. Leg diese Seite bitte direkt auf der Live-Website an oder ändere sie dort."
 
 #, php-format
-msgid "This page and “%1$s” are both new and point to each other, so neither can go live first. On the copy, take the link to “%1$s” out of this page, then click Put this state live. After that, put it back in and click once more."
-msgstr "Diese Seite und «%1$s» sind beide neu und verweisen aufeinander, darum kann keine zuerst live gehen. Nimm auf der Kopie den Verweis auf «%1$s» aus dieser Seite heraus und klicke auf «Diesen Stand live stellen». Trag ihn danach wieder ein und klicke noch einmal."
+msgid "This page and “%1$s” are both new and point to each other, so neither can go live first. On the copy, take every link to “%1$s” out of this page, then click Put this state live. After that, put the links back in and click once more."
+msgstr "Diese Seite und «%1$s» sind beide neu und verweisen aufeinander, darum kann keine zuerst live gehen. Nimm auf der Kopie jeden Verweis auf «%1$s» aus dieser Seite heraus und klicke auf «Diesen Stand live stellen». Trag die Verweise danach wieder ein und klicke noch einmal."
 
 #, php-format
 msgid "This page waits for “%1$s”. What to do is written there."

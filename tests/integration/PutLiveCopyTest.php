@@ -1740,7 +1740,7 @@ final class PutLiveCopyTest extends TestCase {
 		$said = array_filter( self::stayed(), static fn( array $names ): bool => array() !== array_intersect( $names, array( 'page “eins”', 'page “zwei”' ) ) );
 		self::assertSame(
 			array(
-				'This page and “zwei” are both new and point to each other, so neither can go live first. On the copy, take the link to “zwei” out of this page, then click Put this state live. After that, put it back in and click once more.' => array( 'page “eins”' ),
+				'This page and “zwei” are both new and point to each other, so neither can go live first. On the copy, take every link to “zwei” out of this page, then click Put this state live. After that, put the links back in and click once more.' => array( 'page “eins”' ),
 				'This page waits for “eins”. What to do is written there.' => array( 'page “zwei”' ),
 			),
 			$said
