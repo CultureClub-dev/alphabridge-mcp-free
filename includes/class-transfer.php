@@ -1104,6 +1104,7 @@ final class AB_MCP_Transfer {
 		$menus  = array();
 		$gone   = (array) ( $found['index']['removed'] ?? array() );
 		$locked = (array) ( $found['index']['locked'] ?? array() );
+		$began  = (array) ( $found['index']['as_began'] ?? array() );
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
@@ -1126,8 +1127,9 @@ final class AB_MCP_Transfer {
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
-				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes.
-				$stays               = is_array( $entry ) && ! $silent && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
+				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes;
+				// no setting the copy still has as it began (AB_MCP_Sync_Start::as_began()).
+				$stays               = is_array( $entry ) && ! $silent && ! isset( $began[ self::key_of( $entry ) ] ) && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? self::key_of( $entry ) : '';

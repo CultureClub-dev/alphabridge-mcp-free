@@ -1414,6 +1414,41 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, settings each website has for itself, which no click takes along:
+	 * one only the live site changed since the copy was made is no change of
+	 * the copy and stands in no list; one changed on the copy is, also where
+	 * the live site changed it too. The same at a later fetching, when the
+	 * state the copy began from is used up. Without that state nothing says
+	 * which site changed it, and it counts.
+	 * Sonst: red at 656bf610, the list tells the person to set on the live
+	 * site what they have just changed there.
+	 */
+	public function testASettingOnlyTheLiveSiteChangedIsNoChangeOfTheCopy(): void {
+		$page = self::page_a( 'angebot' );
+		update_option( 'permalink_structure', '/%postname%/' );
+		self::a_copy();
+		$named = static function (): array {
+			self::fetched();
+			$list = array_values( preg_grep( '/^setting/', array_merge( array(), ...array_values( self::stayed() ) ) ) );
+			sort( $list );
+			return array( $list, AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put']['stay'] );
+		};
+		update_option( 'permalink_structure', '/%year%/%postname%/' );
+		update_option( 'category_base', 'thema' );
+		list( $list, $stay ) = $named();
+		self::assertSame( array(), $list, 'Changed on the live site only.' );
+		self::set_on_the_copy( array( 'category_base' => 'rubrik', 'tag_base' => 'wort' ) );
+		$both = array( 'setting “Category base”', 'setting “Tag base”' );
+		self::assertSame( array( $both, $stay + 2 ), $named(), 'Changed on the copy, one of them on both.' );
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::first_click();
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		self::assertSame( array( $both, $stay + 2 ), $named(), 'After a click.' );
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertContains( 'setting “Permalink structure”', $named()[0], 'Without the state.' );
+	}
+
+	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed
 	 * on the copy it counts once.

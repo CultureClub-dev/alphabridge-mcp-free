@@ -668,6 +668,14 @@ nicht geht oder anders ist, als man erwartet:
   ausschaltet, liest den Hinweis auf Einstellungen → Permalinks, findet das
   Feld dort aber nicht. Auch eine Website, die von 7.2 auf eine ältere
   Fassung zurückging, kann die Zeile noch haben.
+- Eine Einstellung, die jede Website für sich hat
+  (`AB_MCP_Sync_Option_Schema::FIELDS`, etwa die Permalinks), zählt nicht,
+  wenn nur die Live-Website sie geändert hat: Der Anfangsstand sagt, dass die
+  Kopie sie noch hat wie am Anfang (`AB_MCP_Sync_Start::as_began()`). Fehlt er
+  (Kopie mit Verbindungscode) oder ist er nicht lesbar, zählt sie weiter, und
+  die Liste rät, sie auf der Live-Website zu setzen, auch wenn sie nur dort
+  geändert wurde. So bleibt es auch bei der Sprache der Website, die der
+  Anfangsstand nicht kennt.
 - Ist WordPress auf der Kopie neuer als auf der Live-Website, geht nichts
   live, bis die Live-Website aktualisiert ist; das Holen sagt es. Umgekehrt
   geht es: Was nur die neuere Live-Website kennt, zählt nicht als Änderung.

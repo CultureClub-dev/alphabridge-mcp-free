@@ -775,4 +775,13 @@ return array(
 		'run'     => $unit( 'PutLivePageTest', 'testOneNumberSaysWhatAClickBrings' ),
 		'expect'  => '/testOneNumberSaysWhatAClickBrings/',
 	),
+	array(
+		'id'      => 'inhalte/as-began-by-name',
+		'clause'  => 'as_began(): a setting the copy changed as well is a change of the copy',
+		'file'    => 'includes/sync/class-sync-start.php',
+		'search'  => "if ( ( \$state[ \"option\\0\" . \$ref ]['hash'] ?? null ) === \$hash ) {",
+		'replace' => "if ( isset( \$state[ \"option\\0\" . \$ref ] ) ) {",
+		'run'     => $it( 'PutLiveCopyTest', 'testASettingOnlyTheLiveSiteChangedIsNoChangeOfTheCopy' ),
+		'expect'  => '/Changed on the copy, one of them on both/',
+	),
 );
