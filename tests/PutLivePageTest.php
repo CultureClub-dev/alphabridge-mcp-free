@@ -820,7 +820,8 @@ final class PutLivePageTest extends TestCase {
 	 * The one number of what a click brings. Prüft: a page under a new page
 	 * brings its new pattern along as well; a page that is held, one an image
 	 * holds up, one whose own file or whose image did not come along, and a
-	 * conflict whose plan refuses it stay, with what would go with them; one
+	 * conflict whose plan refuses it, for a rule of its own or for a file that
+	 * did not come along, stay, with what would go with them; one
 	 * another piece may set free goes; a page that waits for what an entrance
 	 * lists goes. What goes with drafts alone is not seen, what a public page
 	 * brings too is. The numbers add up to all there is.
@@ -841,20 +842,20 @@ final class PutLivePageTest extends TestCase {
 			'post|9'       => $part( 'row', true, array( 'with' => array( 'term|32' ) ) ),
 			'post|10'      => $part( 'row', false, array( 'after' => array( 'post|90' ), 'live' => 10 ) ),
 		);
-		$set   = array( 1 => array( 'key' => 'post|11' ) + $part( 'row', true ), 2 => array( 'key' => 'post|12' ) + $part( 'row', true ) );
+		$set   = array( 1 => array( 'key' => 'post|11' ) + $part( 'row', true ), 2 => array( 'key' => 'post|12' ) + $part( 'row', true ), 3 => array( 'key' => 'attachment|13' ) + $part( 'row', true ) );
 		$names = array();
-		foreach ( array( 'post|20' => 'pro', 'term|30' => 'pro', 'term|31' => 'pro', 'term|32' => 'pro', 'option|blogname' => 'pro' ) + array_fill_keys( array_merge( array_keys( $goal ), array( 'post|11', 'post|12' ) ), 'row' ) as $key => $why ) {
+		foreach ( array( 'post|20' => 'pro', 'term|30' => 'pro', 'term|31' => 'pro', 'term|32' => 'pro', 'option|blogname' => 'pro' ) + array_fill_keys( array_merge( array_keys( $goal ), array( 'post|11', 'post|12', 'attachment|13' ) ), 'row' ) as $key => $why ) {
 			$names[ $key ] = array( 'kind' => explode( '|', $key )[0], 'subtype' => '', 'live' => '0', 'ref' => explode( '|', $key )[1], 'name' => $key, 'why' => $why );
 		}
 		$refused = static fn( string $lock ): array => array( 'way' => 'refused', 'refused' => array( 'code' => 'ab_mcp_sync_locked', 'why' => array( 'lock' => $lock ) ) );
 		$in      = array(
 			'pieces'   => array( array( 'kind' => 'post', 'ref' => '5', 'refused' => array( 'code' => 'ab_mcp_sync_push_piece' ) ), array( 'kind' => 'attachment', 'ref' => '6', 'refused' => array( 'code' => 'ab_mcp_sync_media_missing' ) ), array( 'kind' => 'post', 'ref' => '1', 'refused' => null ) ),
 			'unpaired' => array(
-				'rows' => array( array( 'n' => 1, 'decide' => $refused( 'post:slug_collision' ) ), array( 'n' => 2, 'decide' => $refused( 'post:meta_refused' ) ) ),
+				'rows' => array( array( 'n' => 1, 'decide' => $refused( 'post:slug_collision' ) ), array( 'n' => 2, 'decide' => $refused( 'post:meta_refused' ) ), array( 'n' => 3, 'decide' => array( 'way' => 'refused', 'refused' => array( 'code' => 'ab_mcp_sync_push_nothing', 'why' => null ) ) ) ),
 				'put'  => array(
 					'goal'   => $goal,
 					'set'    => $set,
-					'rows'   => array( 1 => array( 'key' => 'post|11' ), 2 => array( 'key' => 'post|12' ) ),
+					'rows'   => array( 1 => array( 'key' => 'post|11' ), 2 => array( 'key' => 'post|12' ), 3 => array( 'key' => 'attachment|13' ) ),
 					'stays'  => array( 'post|4' => true ),
 					'needs'  => array( 'post|7' => array( 'attachment|6' => 1 ), 'post|1' => array( 'attachment|60' => 2 ) ),
 					'hidden' => array( 'post|8' => true, 'post|3' => true ),
@@ -868,7 +869,7 @@ final class PutLivePageTest extends TestCase {
 		$goes  = array( 'post|1', 'post|2', 'post|8', 'post|9', 'post|10', 'post|11' );
 		self::assertEqualsCanonicalizing( $goes, array_keys( $going['goes'] ) );
 		self::assertEqualsCanonicalizing( array( 'post|20', 'term|31', 'term|32' ), array_keys( $going['brought'] ) );
-		self::assertSame( array( 6, 8, 2, array( 'post|8', 'term|31' ), 2 ), array( $going['held'], $going['stay'], $going['hidden'], array_keys( $going['unseen'] ), $going['more'] ) );
+		self::assertSame( array( 7, 9, 2, array( 'post|8', 'term|31' ), 2 ), array( $going['held'], $going['stay'], $going['hidden'], array_keys( $going['unseen'] ), $going['more'] ) );
 		self::assertSame( count( $names ), count( $going['goes'] ) + count( $going['brought'] ) + $going['stay'] );
 		$listed = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'going' ) )->invoke( null, $in, array( 'post|90' => array(), 'term|31' => array() ) );
 		self::assertEqualsCanonicalizing( array( 'post|20', 'term|32' ), array_keys( $listed['brought'] ), 'What an entrance lists itself counts once.' );

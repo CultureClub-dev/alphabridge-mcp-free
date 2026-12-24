@@ -2446,21 +2446,24 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The pieces of the entrance whose plan finds a file that did not come
-	 * along, or nothing to take over, by key: no other click brings them
-	 * either.
+	 * The pieces of the entrance, and the conflicts among its rows, whose plan
+	 * finds a file that did not come along, or nothing to take over, by key: no
+	 * other click brings them either. The one place that says so, for the
+	 * question, the card and the list (AB_MCP_Transfer::left_rows()).
 	 *
 	 * @param array $in The entrance of the person.
 	 * @return array<string,true>
 	 */
-	private static function bare( array $in ) {
-		$out = array();
+	public static function bare( array $in ) {
+		$of   = array();
+		$rows = (array) ( $in['unpaired']['put']['rows'] ?? array() );
 		foreach ( (array) ( $in['pieces'] ?? array() ) as $one ) {
-			if ( in_array( $one['refused']['code'] ?? '', array( 'ab_mcp_sync_media_missing', 'ab_mcp_sync_push_nothing', 'ab_mcp_sync_push_piece' ), true ) ) {
-				$out[ self::key( (string) $one['kind'], (string) $one['ref'] ) ] = true;
-			}
+			$of[ self::key( (string) $one['kind'], (string) $one['ref'] ) ] = $one['refused']['code'] ?? '';
 		}
-		return $out;
+		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
+			$of[ (string) ( $rows[ (int) $row['n'] ]['key'] ?? '' ) ] = $row['decide']['refused']['code'] ?? '';
+		}
+		return array_map( '__return_true', array_intersect( $of, array( 'ab_mcp_sync_media_missing', 'ab_mcp_sync_push_nothing', 'ab_mcp_sync_push_piece' ) ) );
 	}
 
 	/**

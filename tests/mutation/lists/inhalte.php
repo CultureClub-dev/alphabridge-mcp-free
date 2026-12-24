@@ -793,4 +793,13 @@ return array(
 		'run'     => $unit( 'PutLivePageTest', 'testEachReasonAChangeStaysOnTheCopy' ),
 		'expect'  => '/a plugin older there/',
 	),
+	array(
+		'id'      => 'inhalte/bare-conflicts',
+		'clause'  => 'bare(): an image both sites changed whose file did not come along does not go either',
+		'file'    => 'includes/class-put-live.php',
+		'search'  => "['key'] ?? '' ) ] = \$row['decide']['refused']['code'] ?? '';",
+		'replace' => "['key'] ?? '' ) ] = '';",
+		'run'     => $unit( 'PutLivePageTest', 'testOneNumberSaysWhatAClickBrings' ),
+		'expect'  => '/testOneNumberSaysWhatAClickBrings/',
+	),
 );

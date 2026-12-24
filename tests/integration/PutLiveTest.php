@@ -2848,14 +2848,18 @@ final class PutLiveTest extends TestCase {
 	 * 13; the live page names no file that is not there.
 	 * The same where the image stays as a person changed it on the live site
 	 * after the question ($hand), and where the new file is past the limit of
-	 * a package and does not come along ($big; F2 of the Behebung).
+	 * a package and does not come along ($big; F2 of the Behebung), also with
+	 * an image the live site changed too ($both): the question promises
+	 * neither, and the list names both.
 	 * Sonst: the page goes live with an empty place for its image, or the
-	 * click stops.
+	 * click stops; red at 7bfa68bb, the question says that the image of the
+	 * copy replaces that of the live site, and the list leaves the page out.
 	 */
 	#[TestWith( array( false ) )]
 	#[TestWith( array( true ) )]
 	#[TestWith( array( false, true ) )]
-	public function testAPageWhoseImageStaysIsLeftAndTheRestGoesLive( bool $hand, bool $big = false ): void {
+	#[TestWith( array( false, true, true ) )]
+	public function testAPageWhoseImageStaysIsLeftAndTheRestGoesLive( bool $hand, bool $big = false, bool $both = false ): void {
 		$jpeg = self::jpeg( 400, 300, array( 40, 120, 200 ) );
 		self::pair();
 		$image = self::upload_a( 'fest.jpg', 'image/jpeg', $jpeg, array( 'post_title' => 'Fest' ), 'Ein Fest' );
@@ -2881,8 +2885,15 @@ final class PutLiveTest extends TestCase {
 		} elseif ( ! $hand ) {
 			file_put_contents( self::uploads_root( 'a' ) . '/2026/10/fest-e1700000000.jpg', self::jpeg( 90, 90, array( 1, 2, 3 ) ) );
 		}
+		if ( $both ) {
+			wp_update_post( wp_slash( array( 'ID' => $image, 'post_title' => 'Hier anders' ) ) );
+		}
 		$click = self::asked();
-		self::assertSame( $big ? 1 : 3, $click['asks'], 'A file that did not come along is known before the click.' );
+		self::assertSame( array( $big ? 1 : 3, 0 ), array( $click['asks'], $click['count']['m'] ), 'A file that did not come along is known before the click.' );
+		$list = static fn(): array => array_merge( array(), ...array_values( ( new \ReflectionMethod( PutLiveCopyTest::class, 'stayed' ) )->invoke( null ) ) );
+		if ( $big ) {
+			self::assertEqualsCanonicalizing( array( 'page “Mit-bild”', $both ? 'image “Hier anders”' : 'image “Fest”' ), array_values( preg_grep( '/Mit-bild|Fest|Hier anders/', $list() ) ), 'At the question.' );
+		}
 		if ( $hand ) {
 			wp_update_post( wp_slash( array( 'ID' => $image, 'post_title' => 'Von Hand' ) ) );
 		}
@@ -2893,6 +2904,9 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
 		self::assertSame( array( 1, ( $big ? 0 : 2 ) + self::UNCLEAR, $hand ? array( 'Von Hand' ) : array() ), array( $click['done'], self::left_now(), $click['named'] ) );
 		self::assertSame( $hand || $big ? array() : array( 'attachment|' . $there ), array_keys( $click['refused'] ) );
+		if ( $big ) {
+			self::assertCount( 2, preg_grep( '/Mit-bild|Fest|Hier anders/', $list() ), 'After the click.' );
+		}
 	}
 
 	/* ----------------------------------------- what goes with a piece (its image) */

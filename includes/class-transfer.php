@@ -1379,7 +1379,7 @@ final class AB_MCP_Transfer {
 	private static function left_rows( array $out, array $taken ) {
 		$put  = (array) $out['unpaired']['put'];
 		$left = AB_MCP_Put_Live::left( $out );
-		$bare = array_column( array_filter( $out['pieces'], static fn( array $one ): bool => isset( $one['refused']['file'] ) ), 'n' );
+		$bare = AB_MCP_Put_Live::bare( $out );
 		$own  = static fn( $key, $n ) => AB_MCP_Transfer_Held::now( isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null ) );
 		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
 			$why   = $own( $key, $n );
@@ -1387,7 +1387,7 @@ final class AB_MCP_Transfer {
 			foreach ( $needs as $image => $i ) {
 				$why = isset( $put['stays'][ $key ] ) || null !== $own( $image, $i ) ? array() : $why;
 			}
-			if ( null === $why && array() === array_intersect( $needs, $bare ) ) {
+			if ( null === $why && array() === array_intersect_key( $needs, $bare ) ) {
 				return null;
 			}
 			return array(
