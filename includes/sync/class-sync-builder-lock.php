@@ -42,19 +42,19 @@ final class AB_MCP_Sync_Builder_Lock {
 
 	/**
 	 * The builders of a post that are not released; Elementor only where the
-	 * takeover does not bring this page of it, with the why.
+	 * takeover does not bring this page of it, with what it is (at).
 	 *
 	 * @param array $row  The post's row (AB_MCP_Sync_Rows::post()).
 	 * @param array $meta Its meta rows (AB_MCP_Sync_Rows::meta()), by meta_id.
-	 * @return array<int,array{id:string,name:string,detected_by:string[],why?:string}>
+	 * @return array<int,array{id:string,name:string,detected_by:string[],at?:string}>
 	 */
 	public static function locked( array $row, array $meta ) {
 		$out = array();
 		foreach ( self::detected( $row, $meta ) as $id => $found ) {
 			if ( 'elementor' === $id ) {
-				$found['why'] = AB_MCP_Sync_Elementor::judge( $row, $meta );
+				$found['at'] = AB_MCP_Sync_Elementor::judge( $row, $meta );
 			}
-			if ( ! in_array( $id, self::RELEASED, true ) && '' !== ( $found['why'] ?? null ) ) {
+			if ( ! in_array( $id, self::RELEASED, true ) && '' !== ( $found['at'] ?? null ) ) {
 				$out[] = $found;
 			}
 		}
@@ -108,8 +108,8 @@ final class AB_MCP_Sync_Builder_Lock {
 	}
 
 	/**
-	 * Lock the object of an accumulator for each builder of locked(), with its
-	 * why in the at (builder:elementor:type:sidebar), and for each reader of
+	 * Lock the object of an accumulator for each builder of locked(), at what
+	 * it says (builder:elementor:type:sidebar), and for each reader of
 	 * unknown().
 	 *
 	 * @param array $acc  Accumulator.
@@ -123,7 +123,7 @@ final class AB_MCP_Sync_Builder_Lock {
 		}
 		$builders = self::locked( $row, $meta );
 		foreach ( $builders as $builder ) {
-			AB_MCP_Sync_Canon::lock( $acc, 'post', 'builder', 'builder:' . $builder['id'] . ( isset( $builder['why'] ) ? ':' . $builder['why'] : '' ) );
+			AB_MCP_Sync_Canon::lock( $acc, 'post', 'builder', 'builder:' . $builder['id'] . ( isset( $builder['at'] ) ? ':' . $builder['at'] : '' ) );
 		}
 		return $builders;
 	}
