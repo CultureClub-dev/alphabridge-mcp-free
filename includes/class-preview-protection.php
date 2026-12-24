@@ -260,8 +260,10 @@
  * set for COOKIEPATH and, where it differs, SITECOOKIEPATH (cookie_paths()),
  * so a visitor who entered the password reaches the two admin scripts under
  * the WordPress folder too.
- * - robots.txt: with blog_public 0 WordPress answers Disallow: /, which a
- *   crawler reads only if the file is not behind the password.
+ * - robots.txt: a crawler that finds it behind a password takes the whole
+ *   site as it likes; WordPress answers it as on every site, also with
+ *   blog_public 0 (do_robots(): wp-admin disallowed, nothing else). What
+ *   keeps the pages out of an index is their 401 and noindex.
  * - A visitor with a valid cookie, also for the REST calls a page makes
  *   from the browser (a shop's Store API, forms).
  *
@@ -282,9 +284,9 @@
  * plugin by it.
  *
  * Switching on remembers the site's blog_public and sets it to 0, so
- * WordPress itself adds noindex, disables its sitemaps and answers
- * robots.txt with Disallow: /; switching off writes the remembered value
- * back, never a plain 1. X-Robots-Tag: noindex, nofollow goes on every
+ * WordPress itself adds noindex and disables its sitemaps, the line in
+ * robots.txt that names them with it (the rest of that file stays as it is);
+ * switching off writes the remembered value back, never a plain 1. X-Robots-Tag: noindex, nofollow goes on every
  * front-end answer while on: through wp_headers where WP::send_headers()
  * runs, and from the gates themselves where an answer ends before it or
  * without it (parse_request, wp-links-opml.php, the two admin scripts;
@@ -1486,6 +1488,16 @@ class AB_MCP_Preview_Protection {
 	 * of WP Staging: on a copy that was never shared or is open here, and
 	 * where one of our gates does not hang, so that never both are gone.
 	 *
+	 * Our page takes the place of that login for a visitor only, and for a
+	 * client with the cookie of the sharing that runs. An account without
+	 * that cookie keeps it, and WP Staging lets administrators in as before:
+	 * a copy has every account of the live site, in a shop every customer,
+	 * and our gates pass whoever is signed in. WordPress knows who that is
+	 * before init (wp-settings.php, $wp->init()), so at each of the three
+	 * times it is asked; all but an application password, which it reads only
+	 * as the REST API answers. A REST request that carries one keeps the
+	 * login too; on a page the same header is the password of the host.
+	 *
 	 * Why the gates hang by the time it is asked (WP Staging 4.25.0,
 	 * Frontend/Frontend.php and freeBootstrap.php): it asks on init at 10, on
 	 * parse_request and on template_redirect at PHP_INT_MIN. Its callback on
@@ -1494,16 +1506,18 @@ class AB_MCP_Preview_Protection {
 	 * (alphabridge-mcp.php), so it runs first, whatever the order of the
 	 * plugins. A version that asks earlier finds no gate, and its login stays.
 	 *
-	 * Only for index.php, the way of every page and of the REST API: what the
-	 * gates do not decide (xmlrpc.php, wp-comments-post.php) keeps the login
-	 * of WP Staging. A handler of another plugin on init or wp_loaded answers
+	 * Only for index.php, the way of every page and of the REST API, and for
+	 * a comment (wp-comments-post.php), which no gate decides: there only for
+	 * a client with that cookie, or the comment they wrote is lost. Every
+	 * other script (xmlrpc.php) keeps the login of WP Staging. A handler of another plugin on init or wp_loaded answers
 	 * before the gates, as on every protected site (the header above).
 	 *
 	 * @param mixed $gone The answer so far.
 	 * @return mixed
 	 */
 	public static function replaces_login( $gone ) {
-		if ( wp_installing() || ! isset( $GLOBALS['pagenow'] ) || 'index.php' !== $GLOBALS['pagenow'] ) {
+		$script = $GLOBALS['pagenow'] ?? '';
+		if ( wp_installing() || ! in_array( $script, array( 'index.php', 'wp-comments-post.php' ), true ) ) {
 			return $gone;
 		}
 		$gates = array(
@@ -1518,6 +1532,13 @@ class AB_MCP_Preview_Protection {
 			}
 		}
 		$state = self::state();
+		if ( $state['shared'] && self::holds_cookie( $state['hash'] ) ) {
+			return true;
+		}
+		$application_password = isset( $_SERVER['PHP_AUTH_USER'] ) && ! empty( $GLOBALS['wp']->query_vars['rest_route'] );
+		if ( 'index.php' !== $script || is_user_logged_in() || $application_password ) {
+			return $gone;
+		}
 		return $state['on'] && ( $state['shared'] || $state['ended'] > 0 ) ? true : $gone;
 	}
 

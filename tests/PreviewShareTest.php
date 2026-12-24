@@ -56,7 +56,8 @@ final class PreviewShareTest extends TestCase {
 	protected function tearDown(): void {
 		$_POST   = array();
 		$_COOKIE = array();
-		unset( $_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD'], $GLOBALS['pagenow'] );
+		unset( $_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD'], $_SERVER['PHP_AUTH_USER'], $GLOBALS['pagenow'], $GLOBALS['wp'] );
+		$GLOBALS['ab_test_logged_in'] = false;
 		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $file ) {
 			unlink( $file );
 		}
@@ -436,7 +437,7 @@ final class PreviewShareTest extends TestCase {
 			'no gate on the index of the REST API' => array( 'rest_index' ),
 			'WordPress is installing'              => array( 'installing' ),
 			'xmlrpc.php, which no gate of ours decides' => array( 'xmlrpc.php' ),
-			'wp-comments-post.php, neither'        => array( 'wp-comments-post.php' ),
+			'wp-comments-post.php, without the cookie of a client' => array( 'wp-comments-post.php' ),
 			'no script named'                      => array( '' ),
 		);
 	}
@@ -467,6 +468,94 @@ final class PreviewShareTest extends TestCase {
 		}
 		self::assertFalse( self::login_of_wp_staging_goes() );
 		$GLOBALS['ab_test_installing'] = false;
+	}
+
+	/** Does the login of WP Staging go on this script for a browser with this cookie, signed in or not? */
+	private static function goes_for( string $script, string $cookie, bool $signed_in = false ): bool {
+		$GLOBALS['pagenow']           = $script;
+		$GLOBALS['ab_test_logged_in'] = $signed_in;
+		$_COOKIE                      = '' === $cookie ? array() : array( Preview::COOKIE => $cookie );
+		try {
+			return self::login_of_wp_staging_goes();
+		} finally {
+			$GLOBALS['ab_test_logged_in'] = false;
+			$_COOKIE                      = array();
+			$GLOBALS['pagenow']           = 'index.php';
+		}
+	}
+
+	/**
+	 * Prüft: a client who came in with the password can send a comment; no
+	 * one else gets past the login of WP Staging there: not without a cookie,
+	 * not with the one of an earlier password, not after the end, not where a
+	 * gate of ours does not hang.
+	 * Sonst: the comment of the client is lost, or strangers write on a copy
+	 * WP Staging kept closed.
+	 */
+	public function testAClientMayCommentOnACopyOfWpStagingAndNobodyElse(): void {
+		$comment = 'wp-comments-post.php';
+		self::share();
+		$old = self::cookie( Preview::state()['hash'] );
+		self::load();
+		self::share();
+		$valid = self::cookie( Preview::state()['hash'] );
+		self::assertFalse( self::goes_for( $comment, '' ), 'No cookie.' );
+		self::assertFalse( self::goes_for( $comment, $old ), 'The cookie of the password before.' );
+		self::assertTrue( self::goes_for( $comment, $valid ), 'A client who came in.' );
+		self::assertFalse( self::goes_for( 'xmlrpc.php', $valid ), 'That script alone.' );
+
+		$gate = $GLOBALS['ab_test_filters']['parse_request'];
+		unset( $GLOBALS['ab_test_filters']['parse_request'] );
+		self::assertFalse( self::goes_for( $comment, $valid ), 'Never where our lock does not hang.' );
+		$GLOBALS['ab_test_filters']['parse_request'] = $gate;
+
+		self::change( array( 'until' => time() ) );
+		self::assertFalse( self::goes_for( $comment, $valid ), 'Over.' );
+		self::share();
+		$valid = self::cookie( Preview::state()['hash'] );
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertFalse( self::goes_for( $comment, $valid ), 'Made private again.' );
+		self::assertFalse( self::goes_for( $comment, self::cookie( Preview::LOCKED ) ), 'Nor with one signed for what stands in place of the hash.' );
+		Preview::disable( 7, Preview::SOURCE_FORM );
+		self::assertFalse( self::goes_for( $comment, $valid ), 'Open here: what WP Staging does is its own.' );
+	}
+
+	/**
+	 * Prüft: whoever is signed in without the cookie of a client keeps the
+	 * login of WP Staging, which lets administrators in by itself; so does an
+	 * application password on the REST API, which signs in only after WP
+	 * Staging asked. A client with the cookie comes in, signed in or not; a
+	 * visitor gets our page as before.
+	 * Sonst: a copy has every account of the live site, in a shop every
+	 * customer: all of them would read it from the first sharing on, also
+	 * after «Make private again».
+	 */
+	public function testAnAccountKeepsTheLoginOfWpStagingWithoutTheCookieOfAClient(): void {
+		self::share();
+		self::load();
+		$cookie = self::cookie( Preview::state()['hash'] );
+		$rest   = (object) array( 'query_vars' => array( 'rest_route' => '/wp/v2/pages' ) );
+		$ask    = static function ( string $when, bool $client ) use ( $cookie, $rest ): void {
+			self::assertFalse( self::goes_for( 'index.php', '', true ), $when . ': an account, whatever it may do; WP Staging lets an administrator in.' );
+			self::assertSame( $client, self::goes_for( 'index.php', $cookie, true ), $when . ': an account with the cookie.' );
+			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': a visitor gets our page.' );
+			$_SERVER['PHP_AUTH_USER'] = 'someone';
+			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': on a page that is the password of the host.' );
+			$GLOBALS['wp'] = $rest;
+			self::assertFalse( self::goes_for( 'index.php', '' ), $when . ': over REST it is an application password.' );
+			self::assertSame( $client, self::goes_for( 'index.php', $cookie ), $when . ': over REST with the cookie.' );
+			unset( $_SERVER['PHP_AUTH_USER'] );
+			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': over REST without it.' );
+			unset( $GLOBALS['wp'] );
+		};
+		$ask( 'Shared', true );
+		self::change( array( 'until' => time() ) );
+		$ask( 'Over', false );
+		self::share();
+		$cookie_after = self::cookie( Preview::state()['hash'] );
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertFalse( self::goes_for( 'index.php', $cookie_after, true ), 'Made private again: the cookie of the last client opens nothing.' );
+		$ask( 'Made private again', false );
 	}
 
 	/**
