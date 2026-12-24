@@ -12608,8 +12608,8 @@ msgstr "La tua IA lavora su"
 msgid "Theme files and design"
 msgstr "File del tema e design"
 
-msgid "PHP code and snippets, undone at once on a critical error"
-msgstr "Codice PHP e snippet, annullati subito in caso di errore critico"
+msgid "PHP code and snippets, undone at once if the check finds a critical error"
+msgstr "Codice PHP e snippet, annullati subito se il controllo rileva un errore critico"
 
 msgid "Plugin files and plugin settings"
 msgstr "File e impostazioni dei plugin"

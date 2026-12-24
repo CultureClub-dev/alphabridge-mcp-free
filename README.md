@@ -161,7 +161,7 @@ Handing an AI access to a site should feel safe, so control comes first:
   code, files, the database, logs or credentials is marked with `'dangerous' => true`, which
   keeps it out while write access is off. The action `ab_mcp_site_mode_changed` fires when write
   access is switched, `ab_mcp_reset_switches` when a switch from off to on switched everything on
-  (add-ons switch their own items on there). The fine-tuning takes an add-on's fields into its one form
+  (add-ons switch their own items on there). The form of Single tools takes an add-on's fields into its one form
   (filter `ab_mcp_fine_group_html`, action `ab_mcp_fine_save`).
 - **WordPress abilities for the MCP Adapter — off out of the box.** A switch under Single tools
   offers the plugin's tools as WordPress abilities (`alphabridge/<tool name with - for _>`) for

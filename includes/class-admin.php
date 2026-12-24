@@ -5395,7 +5395,7 @@ class AB_MCP_Admin {
 		$columns  = array(
 			__( 'Your AI works on', 'alphabridge-mcp' )  => array(
 				__( 'Theme files and design', 'alphabridge-mcp' ),
-				__( 'PHP code and snippets, undone at once on a critical error', 'alphabridge-mcp' ),
+				__( 'PHP code and snippets, undone at once if the check finds a critical error', 'alphabridge-mcp' ),
 				__( 'Plugin files and plugin settings', 'alphabridge-mcp' ),
 				__( 'Database', 'alphabridge-mcp' ),
 			),

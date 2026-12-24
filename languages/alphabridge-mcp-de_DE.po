@@ -12608,8 +12608,8 @@ msgstr "Deine KI arbeitet an"
 msgid "Theme files and design"
 msgstr "Theme-Dateien und Design"
 
-msgid "PHP code and snippets, undone at once on a critical error"
-msgstr "PHP-Code und Snippets, bei einem kritischen Fehler sofort zurückgestellt"
+msgid "PHP code and snippets, undone at once if the check finds a critical error"
+msgstr "PHP-Code und Snippets, sofort zurückgenommen, wenn die Prüfung einen kritischen Fehler findet"
 
 msgid "Plugin files and plugin settings"
 msgstr "Plugin-Dateien und Plugin-Einstellungen"
