@@ -38,7 +38,7 @@ trait SyncCoreReads {
 
 	/** Whether a text fails closed here: a tag or a character reference without the core. */
 	private static function closed( string $text ): bool {
-		return ! self::core() && 1 === preg_match( '/<[A-Za-z]|&/', $text );
+		return ! self::core() && ( 1 === preg_match( '/<[A-Za-z]|&/', $text ) || 1 === preg_match( '~<[!/?]~', (string) preg_replace( '/<!--.*?-->/s', '', $text ) ) );
 	}
 
 	private static function reads_ctx(): array {
@@ -214,6 +214,9 @@ trait SyncCoreReads {
 			'a module'                => array( '<script type="module">import a from "./a.js";</script>' ),
 			'a JavaScript type'       => array( '<script type="text/javascript; charset=utf-8">x()</script>' ),
 			'an old language'         => array( '<script language="JavaScript">x()</script>' ),
+			// Data in JSON by its two types alone: these two tell the browser what to load.
+			'an import map'           => array( '<script type="importmap">{"imports":{"a":"https://example.org/a.js"}}</script>' ),
+			'speculation rules'       => array( '<script type="speculationrules">{"prerender":[{"urls":["/a/"]}]}</script>' ),
 			// A script of JSON that is no JSON, or nested deeper than read.
 			'JSON-LD not JSON'        => array( '<script type="application/ld+json">{"url": /?p=12}</script>', 'unreadable_value' ),
 			'JSON-LD too deep'        => array( '<script type="application/ld+json">' . str_repeat( '[', 70 ) . str_repeat( ']', 70 ) . '</script>', 'unreadable_value' ),
@@ -294,6 +297,92 @@ trait SyncCoreReads {
 			'a shape outside of svg'  => array( '<path d="M0 0"></path>' ),
 			'a tag in an iframe in select' => array( '<select><iframe></select><img src=x onerror=x()></iframe>' ),
 		);
+	}
+
+	/** Texts that end inside of something the text after them would go on with: each locks. */
+	public static function openEnds(): array {
+		$out = array(
+			'a comment'                       => '<!--',
+			'a comment after words'           => 'Unser Angebot <!--',
+			'a comment that ends in dashes'   => '<p>x</p><!-- Hinweis --',
+			'an end tag with an attribute'    => "</p title='",
+			'an end tag'                      => 'Text</p',
+			'a tag'                           => 'Text <p',
+			'an attribute'                    => '<p title="x',
+			'an attribute without quotes'     => '<p title=x',
+			'a declaration'                   => '<!x',
+			'a section of CDATA'              => '<![CDATA[ x',
+			'an instruction'                  => '<?x',
+			'the first sign of a tag'         => 'Angebot <',
+			'a formula'                       => '<math><mtext>x',
+			'a formula, its element closed'   => '<math><mtext>x</mtext>',
+			'a formula with a paragraph open' => '<math><mtext><p>x</math>',
+			'a formula with an empty tag'     => '<math><mtext><p/>x</mtext></math>',
+			'an svg'                          => '<svg><g>',
+			'a select'                        => '<select><option>x',
+		);
+		foreach ( array( 'script type="application/json"', 'style', 'textarea', 'title', 'iframe', 'xmp', 'noembed', 'noframes' ) as $tag ) {
+			$out[ 'the text of ' . strtok( $tag, ' ' ) ] = "<$tag>x";
+		}
+		return $out;
+	}
+
+	/** Ordinary texts, each complete in itself or without any tag: each goes. */
+	public static function wholeTexts(): array {
+		return array(
+			'a sign between letters'      => 'a < b',
+			'a heart'                     => 'Wir <3 Bern',
+			'signs between numbers'       => '5 < 6 und 7 > 6, 5<6',
+			'arrows'                      => '<- zurück | weiter ->',
+			'a title with a reference'    => 'Meier &amp; Söhne',
+			'blocks'                      => "<!-- wp:paragraph {\"align\":\"center\"} -->\n<p class=\"has-text-align-center\">Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:latest-posts /-->",
+			'the mark for more'           => 'Anfang<!--more-->Rest',
+			'the mark for a page'         => '<p>Eins</p><!--nextpage--><p>Zwei</p>',
+			'a comment'                   => 'Vorher <!-- Hinweis --> nachher',
+			'a comment for a browser'     => '<!--[if IE]> x <![endif]-->',
+			'a box open'                  => '<div class="rahmen"><p>Text</p>',
+			'the end of a box'            => '</div>',
+			'paragraphs without an end'   => '<p>Eins<p>Zwei<br>Drei',
+			'a list'                      => '<ul><li>Eins</li><li>5 < 6</li></ul>',
+			'a script of data'            => '<script type="application/ld+json">{"@type":"Thing","name":"x"}</script>',
+			'a script of JSON'            => '<script type="application/json">{"a":1}</script>',
+			'an attribute with a tag'     => '<p title="--><b>x</b>">Text</p>',
+			'an attribute with quotes'    => '<p title="\'><b>x</b>">Text</p>',
+			'a field'                     => '<textarea>--><b>x</b></textarea>',
+			'a style between end tags'    => '</div></div></mtext><style><b>x</b></style>',
+		);
+	}
+
+	/** Ordinary texts with an icon or a formula, read since AB_MCP_Sync_Credentials::ICONS_SINCE. */
+	public static function wholeIcons(): array {
+		return array(
+			'an icon'                       => '<svg viewBox="0 0 9 9"><g><path d="M0 0"/><circle r="4"></circle></g></svg>',
+			'a formula'                     => '<math><mi>x</mi><mo>=</mo><mn>1</mn></math>',
+			'a formula with a space'        => '<math display="block"><semantics><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><mspace width="1em"/><mtext>für alle <b>a</b><br>und b</mtext></mrow></semantics></math>',
+			'a choice'                      => '<select><option>x</option></select>',
+		);
+	}
+
+	/**
+	 * Prüft, a text that ends inside of a tag, a comment, an attribute or an
+	 * element whose content is read by rules of its own locks: the page is
+	 * read in one piece, so the text after it would be read as part of it.
+	 * An ordinary text that is complete in itself goes, also with a "<" that
+	 * begins nothing.
+	 */
+	public function testATextIsCompleteInItself(): void {
+		$state = static fn( string $text ): string => AB_MCP_Sync_Credentials::unit( '', $text, array() )['state'];
+		$icons = self::core() && AB_MCP_Sync_Credentials::reads_icons( $GLOBALS['wp_version'] );
+		$said  = array();
+		foreach ( self::openEnds() as $name => $text ) {
+			$said[ 'unreadable' ][ $name ] = $state( $text );
+		}
+		foreach ( self::wholeTexts() + ( $icons ? self::wholeIcons() : array() ) as $name => $text ) {
+			$said[ self::closed( $text ) ? 'unreadable' : 'clean' ][ $name . ', whole' ] = $state( $text );
+		}
+		foreach ( $said as $expected => $states ) {
+			self::assertSame( array(), array_diff( $states, array( $expected ) ), "Each is $expected." );
+		}
 	}
 
 	#[DataProvider( 'outsideKses' )]
@@ -1122,6 +1211,12 @@ trait SyncCoreReads {
 			if ( false !== strpos( $text, '<code>Authorization' ) ) {
 				$out[ 'tutorial ' . $name . ', the header after a break' ] = array( str_replace( '<code>Authorization', "<code>\nAuthorization", $text ), in_array( substr( $name, 0, 3 ), array( 'T2 ', 'T6 ' ), true ) ? null : ( 'T10' === substr( $name, 0, 3 ) ? 'ort' : 'frei' ) );
 			}
+		}
+		foreach ( self::openEnds() as $name => $text ) {
+			$out[ 'an open end: ' . $name ] = array( $text, 'sperrt' );
+		}
+		foreach ( self::wholeTexts() as $name => $text ) {
+			$out[ 'complete: ' . $name ] = array( $text, 'frei' );
 		}
 		return $out;
 	}

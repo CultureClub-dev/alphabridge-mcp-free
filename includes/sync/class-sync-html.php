@@ -45,10 +45,18 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	const TEXT_ELEMENTS = array( 'IFRAME', 'NOEMBED', 'NOFRAMES', 'SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'XMP' );
 
 	/**
-	 * The types of a script that is data, not run, read as JSON: the only
-	 * scripts read (AB_MCP_Sync_Credentials::html()); any other locks.
+	 * The types of a script that is nothing but data, read as JSON: the only
+	 * scripts read (AB_MCP_Sync_Credentials::html()); any other locks. An
+	 * importmap and speculationrules are JSON too, but tell the browser what
+	 * to load.
 	 */
-	const DATA_SCRIPTS = array( 'application/ld+json', 'application/json', 'importmap', 'speculationrules' );
+	const DATA_SCRIPTS = array( 'application/ld+json', 'application/json' );
+
+	/** The elements of HTML that hold nothing and have no end tag. */
+	const VOID_ELEMENTS = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
+
+	/** The elements of MathML whose content the browser reads as HTML: there a tag that closes itself in MathML closes nothing. */
+	const MATH_TEXTS = array( 'ANNOTATION-XML', 'MI', 'MN', 'MO', 'MS', 'MTEXT' );
 
 	/** What value_span() puts in place of a value to see the HTML API read it there. */
 	const PROBE = 'ab-mcp-sync-probe';
@@ -146,7 +154,10 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 * of TEXT_ELEMENTS and no such comment. Where math ends is the browser's
 	 * to say (</math> ends nothing inside a paragraph in mtext), so after
 	 * it, to the end of the text, no "<" stands in one of TEXT_ELEMENTS
-	 * either. Everything else: false.
+	 * either; and so that it ends in this text, not in the next one of the
+	 * page, each element in it is closed by its own end tag, in their order
+	 * (one that holds nothing, and one of MathML that closes itself, by
+	 * itself). Everything else: false.
 	 *
 	 * @param string   $text Text, read to its end by tag_list().
 	 * @param string[] $svg  The tags that may stand in svg, in lower case.
@@ -156,6 +167,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 		$p    = new self( (string) $text );
 		$open = array();
 		$math = null; // How many math are open; null before the first.
+		$held = array(); // The elements open in math, itself the first.
 		while ( $p->next_token() ) {
 			$type = $p->get_token_type();
 			if ( ( null !== $math || array() !== $open ) && '#comment' === $type && self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() ) {
@@ -171,6 +183,13 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 				$math = max( 0, (int) $math ) + ( $closer ? -1 : 1 );
 			} elseif ( null !== $math && in_array( $tag, self::TEXT_ELEMENTS, true ) && ( $math > 0 || false !== strpos( $p->get_modifiable_text(), '<' ) ) ) {
 				return false;
+			}
+			if ( array() !== $held && $closer ) {
+				if ( array_pop( $held ) !== $tag ) {
+					return false;
+				}
+			} elseif ( ( array() !== $held || 'MATH' === $tag ) && ! $closer && ! in_array( $tag, self::VOID_ELEMENTS, true ) && ( ! $p->has_self_closing_flag() || array() !== array_intersect( self::MATH_TEXTS, $held ) ) ) {
+				$held[] = $tag;
 			}
 			if ( array() === $open ) {
 				if ( ! $closer && $listed && 'SVG' !== $tag && 'TITLE' !== $tag ) {
@@ -210,7 +229,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			}
 			$open[] = $tag;
 		}
-		return array() === $open;
+		return array() === $open && array() === $held;
 	}
 
 	/**

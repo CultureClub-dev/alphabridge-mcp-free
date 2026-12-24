@@ -422,7 +422,9 @@ final class AB_MCP_Sync_Credentials {
 	 * its fields of a form (name and id of FORM_TAGS, with a value or
 	 * without). Null where the
 	 * text holds a tag and the HTML API is not there or cannot read it to
-	 * its end: what is not read is never clean.
+	 * its end: what is not read is never clean. Every text has to be complete
+	 * in itself, also one with no tag but the begin of a comment: the page is
+	 * read in one piece, and what one text leaves open the next one closes.
 	 *
 	 * @param string $text Text.
 	 * @return array{code:string[],json:string[],values:string[],texts:string[],fields:string[],script:bool,outside:bool}|null
@@ -438,11 +440,18 @@ final class AB_MCP_Sync_Credentials {
 			'script'  => false,
 			'outside' => false,
 		);
-		if ( ! preg_match( '/<[A-Za-z]/', $text ) ) {
+		// No "<" that begins a tag, an end tag, a comment or a declaration
+		// («a < b», «<3»): text. At the end of the text it may begin one with
+		// the text that follows it on the page.
+		if ( ! preg_match( '~<(?:[A-Za-z!/?]|\z)~', $text ) ) {
 			return $out;
 		}
-		if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
+		if ( '<' === substr( $text, -1 ) ) {
 			return null;
+		}
+		if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
+			// Comments that end (the delimiters of blocks) hold no tag; anything else is not read.
+			return preg_match( '~<[A-Za-z!/?]~', (string) preg_replace( '/<!--(?!-?>)(?:(?!--)[\s\S])*+-->/', '', $text ) ) ? null : $out;
 		}
 		require_once __DIR__ . '/class-sync-html.php';
 		$tags = AB_MCP_Sync_Html::tag_list( $text );
