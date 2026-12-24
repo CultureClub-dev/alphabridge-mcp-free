@@ -60,6 +60,7 @@
             <file>PutLiveCopyTest.php</file>
             <file>PutLiveFieldsTest.php</file>
             <file>PutLiveAcfTest.php</file>
+            <file>ClickCoreReleaseTest.php</file>
         </testsuite>
         <testsuite name="content">
             <file>SyncSinglePieceTest.php</file>
