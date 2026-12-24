@@ -3034,8 +3034,8 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/class-protected-store.php';
 		if ( AB_MCP_Protected_Store::unwritable( $proof ) ) {
 			return $copy
-				? __( 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.', 'alphabridge-mcp' )
-				: __( 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+				? __( 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
 		}
 		$beside = 'none' === ( $proof['reason'] ?? null ) ? (string) ( $proof['findings']['outside'] ?? '' ) : '';
 		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {

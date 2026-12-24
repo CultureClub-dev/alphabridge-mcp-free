@@ -2556,8 +2556,8 @@ msgstr "El directorio de uploads no está disponible. La carpeta uploads debe ex
 msgid "Could not create the undo directory. The uploads folder must exist and be writable. What you can do: in the file manager of your hosting, create it where it is missing and give it write permission. Then try again."
 msgstr "No se ha podido crear la carpeta de los puntos de restauración. La carpeta uploads debe existir y permitir la escritura. Qué puedes hacer: en el administrador de archivos de tu hosting, créala si falta y dale permisos de escritura. Después vuelve a intentarlo."
 
-msgid "Could not store the undo snapshot. What you can do: free some space, for example by deleting old backups, or give the uploads folder write permission. Then try again."
-msgstr "No se ha podido guardar la instantánea para deshacer el cambio. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a la carpeta uploads. Después vuelve a intentarlo."
+msgid "Could not store the undo snapshot. What you can do: free some space, for example by deleting files you no longer need, or give the uploads folder write permission. Then try again."
+msgstr "No se ha podido guardar la instantánea para deshacer el cambio. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a la carpeta uploads. Después vuelve a intentarlo."
 
 msgid "The undo snapshot reference is invalid. This undo point cannot be used; wp_undo_discard removes it."
 msgstr "La referencia a la instantánea no es válida. Este punto de restauración no se puede usar; wp_undo_discard lo elimina."
@@ -4288,8 +4288,11 @@ msgstr "plugin debe ser el identificador exacto de un plugin instalado, p. ej. \
 msgid "Not updated: %s is a plugin of a single file, and for those WordPress keeps no copy of the previous version during an update, so it could not be put back should the new one fail. Nothing was changed. Update it in wp-admin under Plugins."
 msgstr "No actualizado: %s es un plugin de un solo archivo, y para estos WordPress no guarda ninguna copia de la versión anterior durante una actualización, así que no se podría restaurar si la nueva fallara. No se ha cambiado nada. Actualízalo en wp-admin, en Plugins."
 
-msgid "Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete it over SFTP."
-msgstr "El borrado ha fallado. El servidor web necesita acceso de escritura a la carpeta. Qué puedes hacer: da permisos de escritura a la carpeta en el administrador de archivos de tu hosting y vuelve a intentarlo, o bórrala por SFTP."
+msgid "Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete the plugin over SFTP."
+msgstr "El borrado ha fallado. El servidor web necesita acceso de escritura a la carpeta. Qué puedes hacer: da permisos de escritura a la carpeta en el administrador de archivos de tu hosting y vuelve a intentarlo, o borra el plugin por SFTP."
+
+msgid "Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete the theme over SFTP."
+msgstr "El borrado ha fallado. El servidor web necesita acceso de escritura a la carpeta. Qué puedes hacer: da permisos de escritura a la carpeta en el administrador de archivos de tu hosting y vuelve a intentarlo, o borra el tema por SFTP."
 
 msgid "A theme slug is required: pass the theme's name in its wordpress.org address, e.g. \"twentytwentyfive\"."
 msgstr "Hace falta el slug de un tema: indica el nombre del tema en su dirección de wordpress.org, p. ej. \"twentytwentyfive\"."
@@ -4629,8 +4632,8 @@ msgstr "%1$s se ha ejecutado, pero su respuesta no se ajusta a su propio esquema
 msgid "%1$s reported an error: %2$s"
 msgstr "%1$s ha indicado un error: %2$s"
 
-msgid "%1$s failed with an error inside the plugin (%2$s). Check the input against the ability's input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin: update it, then try again."
-msgstr "%1$s ha fallado con un error dentro del plugin (%2$s). Comprueba los datos de entrada con el esquema de entrada de la habilidad (wp_list_abilities lo muestra) y vuelve a llamar; si sigue fallando, la causa está en el plugin: actualízalo y vuelve a intentarlo."
+msgid "%1$s failed with an error inside the plugin (%2$s). Check the input against the ability's input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin; an update of it may help."
+msgstr "%1$s ha fallado con un error dentro del plugin (%2$s). Comprueba los datos de entrada con el esquema de entrada de la habilidad (wp_list_abilities lo muestra) y vuelve a llamar; si sigue fallando, la causa está en el plugin; puede que una actualización ayude."
 
 msgid "the plugin %s network-wide"
 msgstr "el plugin %s en toda la red"
@@ -9886,14 +9889,14 @@ msgstr "No se ha podido leer un archivo del origen del árbol. Comprueba sus per
 msgid "A folder of the source of the tree could not be read. Check its rights, then try again."
 msgstr "No se ha podido leer una carpeta del origen del árbol. Comprueba sus permisos y vuelve a intentarlo."
 
-msgid "A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
-msgstr "No se ha podido crear una carpeta del árbol en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
+msgid "A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "No se ha podido crear una carpeta del árbol en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
 
 msgid "A mark of the protected store is named by the 32 hex characters put_mark() returned. Pass that id."
 msgstr "Una marca del almacén protegido se indica con los 32 caracteres hexadecimales que devolvió put_mark(). Indica ese id."
 
-msgid "A temp file could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
-msgstr "No se ha podido crear un archivo temporal en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
+msgid "A temp file could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "No se ha podido crear un archivo temporal en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
 
 msgid "A tree is named as the folder or file of its unit in the site: not empty, not \".\" or \"..\", of 255 bytes at most, without a slash, a backslash or a control character. Pass the name the unit has in the site."
 msgstr "Un árbol se llama como la carpeta o el archivo de su unidad en el sitio: no vacío, ni «.» ni «..», de 255 bytes como máximo, sin barra, barra invertida ni carácter de control. Indica el nombre que la unidad tiene en el sitio."
@@ -9913,8 +9916,8 @@ msgstr "La carpeta tmp del almacén protegido falta o es un enlace, así que no 
 msgid "The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again. If everything there can be read and this message returns, the file mark.json is damaged: it holds no mark with the expected ID and format."
 msgstr "No se ha podido leer la marca: su carpeta o su archivo no se pueden leer, o el archivo no es una marca de este id y esta forma. No se sabe si la marca está abierta o cerrada, y ahora no se ha cerrado. Qué puedes hacer: en el administrador de archivos de tu hosting, da permisos de lectura y escritura a la carpeta protegida (ab-mcp-store) y a todo su contenido. Después vuelve a intentarlo. Si todo se puede leer ahí y este mensaje vuelve, el archivo mark.json está dañado: no contiene ninguna marca con el ID y el formato esperados."
 
-msgid "The mark could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
-msgstr "No se ha podido escribir la marca en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
+msgid "The mark could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "No se ha podido escribir la marca en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
 
 #, php-format
 msgid "The mark is not written: %s. Pass the fields as put_mark() names them."
@@ -9944,8 +9947,8 @@ msgstr "La petición de la autocomprobación ha fallado. Vuelve a llamar."
 msgid "The source of the tree is gone. Check that nothing removes it right now, then try again."
 msgstr "El origen del árbol ha desaparecido. Comprueba que ahora mismo nada lo elimina y vuelve a intentarlo."
 
-msgid "The tree could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
-msgstr "No se ha podido escribir el árbol en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
+msgid "The tree could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "No se ha podido escribir el árbol en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
 
 msgid "The unit was not in the site before. Where the new version is at the target, it goes back into the store; check that the target is missing then:"
 msgstr "La unidad no estaba antes en el sitio. Donde la versión nueva esté en el destino, vuelve al almacén; comprueba después que falta el destino:"
@@ -10002,8 +10005,8 @@ msgid "This package needs %1$d bytes, and the packages this site keeps take %3$d
 msgstr "Este paquete necesita %1$d bytes, y los paquetes que conserva este sitio ocupan ya %3$d bytes, cada uno contado con el tamaño declarado al abrirse, incluidos los cerrados; juntos superan el límite de %2$d bytes. Los paquetes se eliminan con el tiempo: normalmente un día después de que este sitio los abriera, antes en algunos casos, más tarde mientras una ejecución no cerrada los siga usando; si este paquete por sí solo cabe en el límite, vuelve a intentarlo más tarde. Para objetos y medios, haz una nueva exportación con menos refs en el sitio que crea el paquete, si hay más de una. Para código, esa exportación también puede pedir menos rutas dentro del mismo plugin o tema. Un paquete del inventario o del entorno no se puede reducir. El paquete nuevo y los paquetes ya guardados deben caber juntos en el límite de bytes. Un administrador fija el límite con el filtro ab_mcp_store_max_bytes; con 0 este sitio no acepta ningún paquete."
 
 #, php-format
-msgid "No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Free some space on that disk, for example by deleting old backups, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning."
-msgstr "No se ha reservado espacio para esta ejecución: necesita %1$d bytes, otras ejecuciones han reservado %2$d, y %3$d deben quedar libres, pero el disco del almacén protegido tiene %4$d bytes libres. No se ha escrito ninguna reserva. Libera espacio en ese disco, por ejemplo borrando copias de seguridad antiguas, o espera a que se eliminen paquetes e informes que conserva este sitio. En cuanto haya espacio libre suficiente, vuelve a planificar con wp_site_push y action=plan. Si el informe o sus paquetes caducaron o se eliminaron mientras esperabas, crea un informe nuevo y traspasa los paquetes que necesita su selección antes de planificar."
+msgid "No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Free some space on that disk, for example by deleting files you no longer need, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning."
+msgstr "No se ha reservado espacio para esta ejecución: necesita %1$d bytes, otras ejecuciones han reservado %2$d, y %3$d deben quedar libres, pero el disco del almacén protegido tiene %4$d bytes libres. No se ha escrito ninguna reserva. Libera espacio en ese disco, por ejemplo borrando archivos que ya no necesitas, o espera a que se eliminen paquetes e informes que conserva este sitio. En cuanto haya espacio libre suficiente, vuelve a planificar con wp_site_push y action=plan. Si el informe o sus paquetes caducaron o se eliminaron mientras esperabas, crea un informe nuevo y traspasa los paquetes que necesita su selección antes de planificar."
 
 msgid "The run of a group of the protected store is a whole number: 1 or more for the run it belongs to, or 0 for none, which only groups of out, in and reports may have; a group of backups or stage always belongs to its run. Nothing was written. Pass such a run_id."
 msgstr "La ejecución de un grupo del almacén protegido es un número entero: 1 o más para la ejecución a la que pertenece, o 0 para ninguna, algo que solo pueden tener los grupos de out, in y reports; un grupo de backups o stage pertenece siempre a su ejecución. No se ha escrito nada. Indica un run_id así."
@@ -10029,8 +10032,8 @@ msgstr "No se han podido contar todos los archivos que el grupo contiene en el a
 msgid "The clock of the plugin gives no time (a whole number of seconds), so no group of the protected store was made. Try again; if it keeps failing, check the code that sets the clock of AB_MCP_Sync_Run."
 msgstr "El reloj del plugin no da ninguna hora (un número entero de segundos), así que no se ha creado ningún grupo del almacén protegido. Vuelve a intentarlo; si sigue fallando, comprueba el código que establece el reloj de AB_MCP_Sync_Run."
 
-msgid "A building folder could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
-msgstr "No se ha podido crear una carpeta de construcción en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
+msgid "A building folder could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "No se ha podido crear una carpeta de construcción en el almacén protegido. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a la carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
 
 msgid "The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting."
 msgstr "No se ha podido leer completa la entrada del grupo en el almacén protegido (su archivo complementario no se puede leer, no está o no tiene su forma), así que no se sabe a qué está vinculado el grupo. Vuelve a intentarlo. Si sigue fallando, da permisos de lectura y escritura a la carpeta protegida (ab-mcp-store) y a todo su contenido en el administrador de archivos de tu hosting."
@@ -11411,8 +11414,8 @@ msgstr "El sitio de staging ya está preparando un paquete para este sitio: espe
 msgid "On the staging site three exports of the administrator fetching works with are open already (also from the AI connection): try again tomorrow, or on the staging site under AlphaBridge → Staging switch fetching off and on again as another administrator."
 msgstr "En el sitio de staging ya hay tres exportaciones abiertas del administrador con el que trabaja la descarga (también de la conexión de IA): vuelve a intentarlo mañana o, en el sitio de staging, en AlphaBridge → Staging, desactiva la descarga y vuelve a activarla como otro administrador."
 
-msgid "The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again."
-msgstr "El sitio de staging no ha podido guardar su estado: su almacenamiento está lleno o no se puede escribir en él. Libera espacio allí, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a su carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
+msgid "The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "El sitio de staging no ha podido guardar su estado: su almacenamiento está lleno o no se puede escribir en él. Libera espacio allí, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a su carpeta protegida (ab-mcp-store). Después vuelve a intentarlo."
 
 msgid "The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again."
 msgstr "El sitio de staging no ha podido guardar su estado: le falta una carpeta que los visitantes no puedan leer. Abre AlphaBridge → Staging en el sitio de staging. Allí se indica qué hay que hacer. Después vuelve a intentarlo."
@@ -13317,11 +13320,11 @@ msgstr "En este sitio aún no se puede traspasar nada de una copia: al servidor 
 msgid "Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site."
 msgstr "De este sitio aún no se puede traspasar nada: al servidor le falta un lugar que los visitantes no puedan leer. Qué puedes hacer: en los ajustes de tu hosting, bloquea el acceso desde la web a las carpetas cuyo nombre empieza por ab-mcp-store. Después vuelve a intentarlo en el sitio de producción."
 
-msgid "Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site."
-msgstr "De este sitio aún no se puede traspasar nada: su almacenamiento está lleno o no se puede escribir en él. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a su carpeta protegida (ab-mcp-store). Después vuelve a intentarlo en el sitio de producción."
+msgid "Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site."
+msgstr "De este sitio aún no se puede traspasar nada: su almacenamiento está lleno o no se puede escribir en él. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a su carpeta protegida (ab-mcp-store). Después vuelve a intentarlo en el sitio de producción."
 
-msgid "This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again."
-msgstr "Este sitio aún no puede traspasar nada de una copia: su almacenamiento está lleno o no se puede escribir en él. Qué puedes hacer: libera espacio, por ejemplo borrando copias de seguridad antiguas, o da permisos de escritura a su carpeta protegida (ab-mcp-store). Después haz clic de nuevo en Crear una copia de staging."
+msgid "This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again."
+msgstr "Este sitio aún no puede traspasar nada de una copia: su almacenamiento está lleno o no se puede escribir en él. Qué puedes hacer: libera espacio, por ejemplo borrando archivos que ya no necesitas, o da permisos de escritura a su carpeta protegida (ab-mcp-store). Después haz clic de nuevo en Crear una copia de staging."
 
 #, php-format
 msgid "Do not make the copy yet. AlphaBridge first notes what this site looks like now (%s items so far), so that your changes on the copy can go live later. This page goes on by itself."

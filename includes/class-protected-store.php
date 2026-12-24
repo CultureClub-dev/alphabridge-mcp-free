@@ -1021,7 +1021,7 @@ final class AB_MCP_Protected_Store {
 				// group.
 				if ( true !== self::write_entry( $root, $side, $entry ) || ! self::calls()->mkdir( $area_dir . '/' . $name, 0700 ) ) {
 					self::delete_path( $root, $side );
-					return new WP_Error( 'ab_mcp_store_write', 'The group could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
+					return new WP_Error( 'ab_mcp_store_write', 'The group could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				return $entry['gid'];
 			}
@@ -1085,12 +1085,12 @@ final class AB_MCP_Protected_Store {
 				$blob    = AB_MCP_Payload_File::compress( $payload );
 				$written = self::write_file( $root, $path, $blob, array( 'exclusive' => true ) );
 				if ( true !== $written ) {
-					return 'ab_mcp_store_device' === $written->get_error_code() ? $written : new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
+					return 'ab_mcp_store_device' === $written->get_error_code() ? $written : new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				$entry['used'] = $used + $bytes;
 				if ( true !== self::write_entry( $root, $side, $entry ) ) {
 					self::delete_path( $root, $path );
-					return new WP_Error( 'ab_mcp_store_write', 'The file could not be recorded in the protected store, so it was taken out again. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
+					return new WP_Error( 'ab_mcp_store_write', 'The file could not be recorded in the protected store, so it was taken out again. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				return array(
 					'name'   => $name,
@@ -1470,7 +1470,7 @@ final class AB_MCP_Protected_Store {
 					// never made 0 (Behebung 2, A1).
 					return self::bad_run();
 				}
-				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be bound to its run in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
+				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be bound to its run in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 			}
 		);
 	}
@@ -1504,7 +1504,7 @@ final class AB_MCP_Protected_Store {
 				}
 				list( $side, , $entry ) = $found;
 				$entry['closed'] = true;
-				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be closed in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
+				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be closed in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 			}
 		);
 	}
@@ -2186,7 +2186,7 @@ final class AB_MCP_Protected_Store {
 				try {
 					$made = self::copy_tree( $root, $source, $place );
 				} catch ( Throwable $e ) {
-					$made = new WP_Error( 'ab_mcp_store_write', __( 'The tree could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
+					$made = new WP_Error( 'ab_mcp_store_write', __( 'The tree could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 				}
 				unset( self::$building[ $place ] );
 				if ( true === $made ) {
@@ -2245,7 +2245,7 @@ final class AB_MCP_Protected_Store {
 						return $path;
 					}
 				}
-				return new WP_Error( 'ab_mcp_store_write', __( 'A building folder could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_store_write', __( 'A building folder could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 			}
 		);
 	}
@@ -2539,7 +2539,7 @@ final class AB_MCP_Protected_Store {
 		$dirs  = array( array( $place, $stat['mode'] & 0777 ) );
 		$queue = array( array( $source, $place ) );
 		if ( ! $calls->mkdir( $place, 0700 ) ) {
-			return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		while ( array() !== $queue ) {
 			list( $from, $to ) = array_shift( $queue );
@@ -2558,7 +2558,7 @@ final class AB_MCP_Protected_Store {
 				$kind = $at['mode'] & 0170000;
 				if ( 0040000 === $kind ) {
 					if ( ! $calls->mkdir( $to . '/' . $entry, 0700 ) ) {
-						return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
+						return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 					}
 					$dirs[]  = array( $to . '/' . $entry, $at['mode'] & 0777 );
 					$queue[] = array( $from . '/' . $entry, $to . '/' . $entry );
@@ -2724,7 +2724,7 @@ final class AB_MCP_Protected_Store {
 					'where'  => (string) array_search( $root, self::candidates( $id ), true ),
 				) + $fields;
 				if ( ! self::calls()->mkdir( $dir . '/' . $mid, 0700 ) ) {
-					return new WP_Error( 'ab_mcp_store_write', __( 'The mark could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_store_write', __( 'The mark could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 				}
 				$text  = (string) json_encode( $mark, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 				$guide = self::guide( $mark );
@@ -3564,7 +3564,7 @@ final class AB_MCP_Protected_Store {
 				return $path;
 			}
 		}
-		return new WP_Error( 'ab_mcp_store_write', __( 'A temp file could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_store_write', __( 'A temp file could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -3649,7 +3649,7 @@ final class AB_MCP_Protected_Store {
 			return $tmp;
 		}
 		$calls  = self::calls();
-		$failed = new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
+		$failed = new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 		try {
 			if ( isset( $how['from'] ) ) {
 				$want    = isset( $how['size'] ) ? (int) $how['size'] : -1;
