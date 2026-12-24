@@ -258,8 +258,8 @@ Grenzen:
   einen Wert haben: Die andere Seite ist ein Feld der Kategorie, und das bringt kein Klick. Leer geht ein solches Feld mit
   wie jede andere Art ausserhalb von `KINDS`; das Feld der Kategorie auf Live nennt den Beitrag dann weiter.
 - Nennen sich zwei neue Seiten gegenseitig, bleiben beide liegen (`*:mutual_references`, GRENZEN-LAUF.md), ob über ein Feld
-  oder im Text. «Takeover» rät dann bei jeder, zuerst die andere zu übernehmen («Take over … above first, then use Fetch
-  the state from staging above.»); das geht bei keiner.
+  oder im Text. «Takeover» sagt bei der einen, wie es geht, und bei der andern, dass sie wartet (weiter unten, «Verweisen
+  zwei neue Seiten aufeinander»).
 - Liest eine der Websites mit einer älteren Fassung von AlphaBridge, bleibt jede Seite mit einem Feld in einer Gruppe oder
   einer dieser Arten liegen, auch wenn dort nur der Text geändert ist, bis beide dieselbe Fassung haben.
 - Steht im geänderten Inhalt ein Block von ACF, bleibt die ganze Seite liegen.
