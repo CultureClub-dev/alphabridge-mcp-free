@@ -145,14 +145,61 @@ final class AB_MCP_Sync_Builder_Lock {
 		if ( AB_MCP_Sync_Elementor::DATA !== $key ) {
 			return null;
 		}
-		$rows = array_map(
+		return isset( self::detected( $row, self::rows( $meta ) )['elementor'] ) ? AB_MCP_Sync_Elementor::unpacked( $key, $raw ) : null;
+	}
+
+	/**
+	 * The locks of a page of Elementor of a package by the rules of this site,
+	 * as it takes the package in: what the site that made it decided
+	 * (AB_MCP_Sync_Elementor::judge(), the net over the tree) is decided here
+	 * once more, from the rows alone. The general check
+	 * (AB_MCP_Sync_Credentials::unit()) is not asked here: the import asks it
+	 * for every row. No other builder is judged.
+	 *
+	 * @param array $row  Row of the post.
+	 * @param array $meta Its meta rows, as unpacked().
+	 * @return array[] Locks; empty where the page goes, and for a post Elementor does not show.
+	 */
+	public static function taken( array $row, array $meta ) {
+		$rows = self::rows( $meta );
+		$acc  = AB_MCP_Sync_Canon::acc();
+		if ( ! isset( self::detected( $row, $rows )['elementor'] ) ) {
+			return array();
+		}
+		$why = AB_MCP_Sync_Elementor::judge( $row, $rows );
+		if ( '' !== $why ) {
+			AB_MCP_Sync_Canon::lock( $acc, 'post', 'builder', 'builder:elementor:' . $why );
+			return $acc['locks'];
+		}
+		foreach ( $rows as $one ) {
+			if ( AB_MCP_Sync_Elementor::DATA === $one['key'] ) {
+				$mark = AB_MCP_Sync_Net::mark( $acc );
+				$tree = AB_MCP_Sync_Elementor::unpacked( $one['key'], $one['value'] );
+				if ( null === $tree ) {
+					AB_MCP_Sync_Net::check( $acc, $mark, 'post', 'meta:' . $one['key'], $one['value'], array(), false, true );
+				} else {
+					AB_MCP_Sync_Elementor::net( $acc, $mark, 'post', 'meta:' . $one['key'], $one['value'], $tree, array(), false );
+				}
+			}
+		}
+		return $acc['locks'];
+	}
+
+	/**
+	 * Meta rows by the names judge() and detected() read, those of a package
+	 * too, which have none.
+	 *
+	 * @param array $meta Each key and value, by name or in this order.
+	 * @return array
+	 */
+	private static function rows( array $meta ) {
+		return array_map(
 			static fn( array $one ): array => array(
 				'key'   => $one['key'] ?? $one[0],
 				'value' => $one['value'] ?? $one[1],
 			),
 			$meta
 		);
-		return isset( self::detected( $row, $rows )['elementor'] ) ? AB_MCP_Sync_Elementor::unpacked( $key, $raw ) : null;
 	}
 
 	/**

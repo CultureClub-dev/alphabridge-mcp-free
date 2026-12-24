@@ -64,10 +64,16 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   gespeichert ist: ein doppelter Schlüssel, eine andere Schreibweise, der alte Baum einer Seite im Block-Editor, das
   JSON eines andern Plugins.
 - Die Suche nach Zugangsdaten läuft über den gespeicherten Text und über jeden Namen und jeden Wert, diesen auch neben
-  seinem Namen und Pfad. Sie folgt vier Entschlüsselungen. Dass sie am gespeicherten Text nicht ans Ende kommt, zählt
-  hier nicht; jeder Fund darin zählt. Ein einzelner Text, der selbst tiefer verschachtelt ist, hält die Seite zurück.
-- Kopie und Live entscheiden je selbst aus den Zeilen, die sie haben (`AB_MCP_Sync_Builder_Lock::unpacked()`): beim
-  Lesen, vor dem Packen und auf Live beim Einlesen des Pakets.
+  seinem Namen und Pfad und neben dem Namen, den ein Eintrag ihm gibt (`name` oder `key`, für alles unter `value`). Sie
+  folgt vier Entschlüsselungen. Dass sie am gespeicherten Text nicht ans Ende kommt, zählt hier nicht; jeder Fund darin
+  zählt. Ein einzelner Text, der selbst tiefer verschachtelt ist, hält die Seite zurück.
+- Jeder Text wird für sich geprüft. Was einer enthält, beendet nur seine eigene Prüfung, nie die eines andern. Weggelassen
+  wird nur, was die Lesung des gespeicherten Texts selbst vermerkt hat.
+- Kopie und Live entscheiden je selbst aus den Zeilen, die sie haben: beim Lesen, vor dem Packen und auf Live beim
+  Einlesen des Pakets (`AB_MCP_Sync_Builder_Lock::taken()`). Live geht dort die ganze Tabelle oben noch einmal durch, samt
+  Rahmen und Adresse, und sucht im Baum nach Zugangsdaten. Findet es etwas, das die Kopie durchliess (etwa weil eine
+  Website eine andere Fassung hat), hält es diese eine Seite zurück, nicht das Paket. Der Grund ist dort heute nur ein
+  Code (`credential_field`, `unreadable_name`), keine Zeile der Tabelle.
 - Entpackt geht durch, was auch im Inhalt eines gewöhnlichen Beitrags durchgeht: `style` als Tag, Zeichen als `svg` und
   Formulare im Textfeld. Im Widget für HTML bleiben sie gesperrt.
 

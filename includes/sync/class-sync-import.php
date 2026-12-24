@@ -1231,7 +1231,7 @@ final class AB_MCP_Sync_Import {
 					// The content by the rules of this site (decision 9: the
 					// check again at the import): a credential in a column, a
 					// meta row or a term holds the object; it is never written.
-					$code = self::content_held( $content, $extra );
+					$code = self::content_held( $content, $extra, $object['kind'], $object['locks'] );
 				}
 				if ( null !== $code ) {
 					$out[] = array( $object['kind'], hash( 'sha256', AB_MCP_Sync_Canon::encode( $object['ref'] ) ), $code );
@@ -1358,13 +1358,18 @@ final class AB_MCP_Sync_Import {
 	 * form locks it, AB_MCP_Sync_Credentials::column()), a column, a meta
 	 * row or a name of a term with a credential in it (mixed) or one that
 	 * cannot be read to its end, a meta key that is the name of a credential
-	 * here (the staging site packed it under its own rules).
+	 * here (the staging site packed it under its own rules), and a page of
+	 * Elementor the takeover does not bring by the rules of this site
+	 * (AB_MCP_Sync_Builder_Lock::taken()). One the staging site locked for the
+	 * builder stays by that lock, named and with its reason, and is not asked.
 	 *
 	 * @param array    $content The content (object_split()).
 	 * @param string[] $extra   The names this site redacts on top.
+	 * @param string   $kind    The kind of the object.
+	 * @param array    $locks   The locks of its line.
 	 * @return string|null A code of HELD_CODES.
 	 */
-	private static function content_held( array $content, array $extra ) {
+	private static function content_held( array $content, array $extra, $kind, array $locks ) {
 		if ( ! isset( $content['row'] ) ) {
 			return null;
 		}
@@ -1388,12 +1393,19 @@ final class AB_MCP_Sync_Import {
 			}
 		}
 		$rows = array_map( static fn( array $row ): array => array( (string) self::bytes( $row[0] ), (string) self::bytes( $row[1] ) ), $content['meta'] );
+		$post = array( 'post_content' => (string) self::bytes( $content['row']['post_content'] ?? '' ) );
 		foreach ( $rows as $row ) {
 			// The tree of a page of Elementor unpacked, where it is one by the
 			// rows of the package, whatever the staging site made of it.
-			$why = $code( AB_MCP_Sync_Credentials::unit( $row[0], AB_MCP_Sync_Builder_Lock::unpacked( array( 'post_content' => (string) self::bytes( $content['row']['post_content'] ?? '' ) ), $rows, $row[0], $row[1] ) ?? $row[1], $extra ) );
+			$why = $code( AB_MCP_Sync_Credentials::unit( $row[0], 'post' === $kind ? AB_MCP_Sync_Builder_Lock::unpacked( $post, $rows, $row[0], $row[1] ) ?? $row[1] : $row[1], $extra ) );
 			if ( null !== $why ) {
 				return $why;
+			}
+		}
+		if ( 'post' === $kind && ! in_array( 'post:builder', array_column( $locks, 'key' ), true ) ) {
+			$found = AB_MCP_Sync_Builder_Lock::taken( $post, $rows );
+			if ( array() !== $found ) {
+				return in_array( '*:unread_credential', array_column( $found, 'key' ), true ) ? 'credential_field' : 'unreadable_name';
 			}
 		}
 		foreach ( $content['terms'] as $term ) {

@@ -211,46 +211,49 @@ final class AB_MCP_Sync_Elementor {
 	 * @param bool   $references As AB_MCP_Sync_Net::check(), for the stored text.
 	 */
 	public static function net( array &$acc, array $mark, $kind, $at, $raw, array $tree, array $ctx, $references ) {
+		// check() reads no further in a unit with a lock since its mark: each
+		// text has a mark of its own, so what one holds ends its own check
+		// alone, never that of another.
 		foreach ( self::texts( $tree ) as $text ) {
-			AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $text, $ctx, false, true );
+			AB_MCP_Sync_Net::check( $acc, array( 'locks' => count( $acc['locks'] ) ) + $mark, $kind, $at, $text, $ctx, false, true );
 		}
-		// Where check() notes that a text was not followed to its end, and nothing else.
-		$end = $at . ':net';
-		if ( in_array( $end, $acc['deep'] ?? array(), true ) ) {
-			return;
+		$before = array_intersect_key( $acc, array_flip( array( 'locks', 'deep', 'unread' ) ) );
+		AB_MCP_Sync_Net::check( $acc, array( 'locks' => count( $acc['locks'] ) ) + $mark, $kind, $at, $raw, $ctx, $references, true );
+		// Left out is only that the stored text did not come to its end, where
+		// this last check noted it, and nothing noted before it.
+		$end   = $at . ':net';
+		$other = static fn( $one ): bool => 'depth:' . $end !== $one && $end !== $one && ! ( is_array( $one ) && $end === $one['at'] && '*:unreadable_value' === $one['key'] );
+		foreach ( array( 'locks', 'deep', 'unread' ) as $list ) {
+			$known        = $before[ $list ] ?? array();
+			$acc[ $list ] = array_merge( $known, array_values( array_filter( array_slice( $acc[ $list ] ?? array(), count( $known ) ), $other ) ) );
 		}
-		AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $raw, $ctx, $references, true );
-		$acc['locks']  = array_values( array_filter( $acc['locks'], static fn( $lock ) => $end !== $lock['at'] || '*:unreadable_value' !== $lock['key'] ) );
-		$acc['deep']   = array_values( array_diff( $acc['deep'] ?? array(), array( $end ) ) );
-		$acc['unread'] = array_values( array_diff( $acc['unread'], array( 'depth:' . $end ) ) );
 	}
 
 	/**
 	 * Every text of a tree the net reads on its own: each name, each value,
-	 * and each value beside its name with the path above it, and beside the
-	 * name an entry gives it (name or key, and value), as they stand in plain
-	 * text.
+	 * and each value beside its name with the path above it, and beside every
+	 * name an entry above it gives it (name or key: for all under its value),
+	 * as they stand in plain text.
 	 *
-	 * @param array  $value Unpacked.
-	 * @param string $path  Its path.
+	 * @param array    $value Unpacked.
+	 * @param string   $path  Its path.
+	 * @param string[] $given The names the entries above give it.
 	 * @return string[] Each once.
 	 */
-	private static function texts( array $value, $path = '' ) {
-		$out = array();
+	private static function texts( array $value, $path = '', array $given = array() ) {
+		$out  = array();
+		$here = array_filter( array_intersect_key( $value, array_flip( AB_MCP_Sync_Credentials::NAME_KEYS ) ), static fn( $name ): bool => is_string( $name ) && '' !== $name );
 		foreach ( $value as $key => $item ) {
-			$at = '' === $path ? (string) $key : $path . '.' . $key;
+			$at    = '' === $path ? (string) $key : $path . '.' . $key;
+			$names = 'value' === $key ? array_merge( $given, array_values( $here ) ) : $given;
 			if ( is_string( $key ) ) {
 				$out[ $key ] = $key;
 			}
 			if ( is_array( $item ) ) {
-				$out += self::texts( $item, $at );
+				$out += self::texts( $item, $at, $names );
 			} elseif ( is_scalar( $item ) && '' !== (string) $item ) {
-				$names = array( $at );
-				foreach ( 'value' === $key ? array( 'name', 'key' ) : array() as $name ) {
-					$names[] = is_string( $value[ $name ] ?? null ) ? $value[ $name ] : '';
-				}
 				$out[ (string) $item ] = (string) $item;
-				foreach ( array_filter( $names, 'strlen' ) as $name ) {
+				foreach ( array_merge( array( $at ), $names ) as $name ) {
 					// A name of the net has 256 characters at most: the end of a longer path.
 					$text         = '"' . substr( $name, -200 ) . '": "' . $item . '"';
 					$out[ $text ] = $text;

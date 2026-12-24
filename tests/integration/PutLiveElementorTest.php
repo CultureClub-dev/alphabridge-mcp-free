@@ -447,6 +447,48 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, no name and no value of a tree turns off the check of what stands
+	 * beside it: with a name that reads like a stored value, with a text the
+	 * net does not follow to its end, before the token or after it, the token
+	 * is found and the page stays; the lock of what was not read stays too.
+	 * Sonst: red at a56767bb, the first lock ended the check, and the clause
+	 * for the end of the stored text took that lock away.
+	 */
+	public function testNothingInATreeTurnsOffTheCheckOfWhatStandsBesideIt(): void {
+		$token = array( 'editor' => '<p>ghp' . '_' . str_repeat( 'a1B2c3', 6 ) . '</p>' );
+		foreach ( array(
+			'a name like a stored value' => array( 'b:5;' => 'x' ),
+			'a text deeper than read'    => array( 'title' => self::wrapped( '{"farbe":"rot"}', 6 ) ),
+		) as $name => $settings ) {
+			$one = self::widget( 'heading', $settings );
+			$two = self::widget( 'text-editor', $token );
+			foreach ( array( 'before' => array( $one, $two ), 'after' => array( $two, $one ), 'beside' => array( self::widget( 'text-editor', $settings + $token ) ) ) as $where => $widgets ) {
+				$locks = self::locks_of( self::stored( $widgets ) );
+				self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', $locks[0] ?? '', "$name, $where" );
+				self::assertNotSame( array(), preg_grep( '/^\*:unread_credential /', $locks ), "$name, $where" );
+			}
+		}
+	}
+
+	/**
+	 * Prüft, the name an entry gives its value (name or key) counts for every
+	 * text under that value, in a list and in an object too, also where the name
+	 * itself is encoded; an ordinary entry goes.
+	 * Sonst: red at a56767bb for the encoded name, it stood beside a plain
+	 * value alone.
+	 */
+	public function testTheNameOfAnEntryCountsForEveryTextOfItsValue(): void {
+		$name = 'api' . str_repeat( '\\', 8 ) . 'u005fkey';
+		foreach ( array( 'geheim123', array( 'geheim123' ), array( 'a' => array( 'b' => 'geheim123' ) ) ) as $value ) {
+			foreach ( array( 'key', 'name' ) as $by ) {
+				$entry = array( $by => $name, 'value' => $value );
+				self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'icon_list' => array( $entry ) ) ) ) ) )[0] ?? '', (string) wp_json_encode( $entry ) );
+			}
+		}
+		self::assertSame( array(), self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'icon_list' => array( array( 'key' => 'farbe', 'value' => array( 'rot', 'blau' ) ) ) ) ) ) ) ) );
+	}
+
+	/**
 	 * Prüft, a key stored twice whose first value unpacking drops, a tag in a
 	 * name, a tree in another spelling, the old tree of a page taken back to the block editor
 	 * and the JSON of another plugin: all of them are read as they are stored,
@@ -463,20 +505,58 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( '*:html_outside_kses meta:_andere_daten', self::locks_of( self::tree( 'Neu' ), array( '_andere_daten' => $tree ) )[0] ?? '' );
 	}
 
+	/** What the live site holds a page of a package for as it takes it in, by the rows of the package: its tree, more fields, its kind and the locks of its line. */
+	private static function held( string $tree, array $meta = array( '_elementor_edit_mode' => 'builder' ), string $kind = 'post', array $locks = array() ): ?string {
+		$rows = array();
+		foreach ( $meta + array( '_elementor_data' => $tree ) as $key => $value ) {
+			$rows[] = array( $key, $value );
+		}
+		return ( new \ReflectionMethod( \AB_MCP_Sync_Import::class, 'content_held' ) )->invoke( null, array( 'row' => array( 'post_content' => 'x' ), 'meta' => $rows, 'terms' => array() ), array(), $kind, $locks );
+	}
+
 	/**
 	 * Prüft, a package the copy let through: the live site unpacks the tree by
 	 * the rows of the package itself and holds the one with a script in an
 	 * attribute; one whose text is centred it takes, but not where the rows
-	 * name no page of Elementor.
+	 * name no page of Elementor, nor where the object is no post.
 	 */
 	public function testTheLiveSiteReadsTheTreeOfAPackageItself(): void {
-		$held = static function ( string $text, bool $built = true ): ?string {
-			$meta = array_merge( $built ? array( array( '_elementor_edit_mode', 'builder' ) ) : array(), array( array( '_elementor_data', self::holding( $text )['liste'] ) ) );
-			return ( new \ReflectionMethod( \AB_MCP_Sync_Import::class, 'content_held' ) )->invoke( null, array( 'row' => array( 'post_content' => 'x' ), 'meta' => $meta, 'terms' => array() ), array() );
-		};
-		self::assertSame( 'unreadable_name', $held( '<p class="a b" onclick="x( 1 )">Neu</p>' ) );
-		self::assertNull( $held( '<p style="text-align: center;">Neu</p>' ) );
-		self::assertSame( 'unreadable_name', $held( '<p style="text-align: center;">Neu</p>', false ) );
+		$text = static fn( string $text ): string => self::holding( $text )['liste'];
+		self::assertSame( 'unreadable_name', self::held( $text( '<p class="a b" onclick="x( 1 )">Neu</p>' ) ) );
+		self::assertNull( self::held( $text( '<p style="text-align: center;">Neu</p>' ) ) );
+		self::assertSame( 'unreadable_name', self::held( $text( '<p style="text-align: center;">Neu</p>' ), array() ) );
+		self::assertSame( 'unreadable_name', self::held( $text( '<p style="text-align: center;">Neu</p>' ), array( '_elementor_edit_mode' => 'builder' ), 'term' ) );
+	}
+
+	/**
+	 * Prüft, what the copy decides about a page of Elementor the live site
+	 * decides again as it takes the package in: a frame, an address that runs
+	 * a script, an element and a field on no list, settings of the page, and
+	 * what the net alone finds in the tree, in the spelling of Elementor and
+	 * in another. A page the copy locked for the builder is held already and
+	 * keeps its name, and a page of another builder is read as before.
+	 * Sonst: red at a56767bb, the live site asked the general check alone.
+	 */
+	public function testTheLiveSiteDecidesAgainAboutThePageOfAPackage(): void {
+		$one   = static fn( string $type, array $settings ): string => self::stored( array( self::widget( $type, $settings ) ) );
+		$token = $one( 'text-editor', array( 'editor' => '<p>ghp' . '_' . str_repeat( 'a1B2c3', 6 ) . '</p>' ) );
+		$mode  = array( '_elementor_edit_mode' => 'builder' );
+		foreach ( array(
+			'a frame'                => array( 'unreadable_name', $one( 'text-editor', array( 'editor' => '<p><iframe src="https://example.org/video"></iframe></p>' ) ) ),
+			'an address'             => array( 'unreadable_name', $one( 'button', array( 'text' => 'Los', 'link' => array( 'url' => 'javascript:alert(1)' ) ) ) ),
+			'an element on no list'  => array( 'unreadable_name', $one( 'sidebar', array() ) ),
+			'a field on no list'     => array( 'unreadable_name', $one( 'heading', array( 'title' => 'Neu' ) ), $mode + array( '_elementor_conditions' => 'x' ) ),
+			'the settings'           => array( 'unreadable_name', $one( 'heading', array( 'title' => 'Neu' ) ), $mode + array( '_elementor_page_settings' => serialize( array( 'custom_css' => 'a{}' ) ) ) ),
+			'a token'                => array( 'credential_field', $token ),
+			'in another spelling'    => array( 'credential_field', str_replace( '\/', '/', $token ) ),
+			'a text deeper than read' => array( 'unreadable_name', $one( 'heading', array( 'title' => self::wrapped( '{"farbe":"rot"}', 6 ) ) ) ),
+			'an ordinary page'       => array( null, $one( 'text-editor', array( 'editor' => self::DEEP ) ) ),
+		) as $name => $case ) {
+			self::assertSame( $case[0], self::held( $case[1], $case[2] ?? $mode ), $name );
+		}
+		$frame = $one( 'sidebar', array() );
+		self::assertNull( self::held( $frame, $mode, 'post', array( array( 'key' => 'post:builder', 'at' => 'builder:elementor:type:sidebar' ) ) ), 'Locked by the copy for the builder.' );
+		self::assertNull( self::held( $frame, array( '_fl_builder_enabled' => '1' ) ), 'Another builder.' );
 	}
 
 	/**
