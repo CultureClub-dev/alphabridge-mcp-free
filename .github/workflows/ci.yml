@@ -328,10 +328,14 @@ jobs:
 
       # What code or content holds of 7.1.3 alone and skips on 7.2, once per
       # run in the shortest job on 7.1.3 (tests/CiIntegrationSuitesTest.php
-      # holds that each such case is named here).
+      # holds that each such case is named here); then, as for the suite, that
+      # every one of them ran.
       - name: The cases bound to WordPress 7.1.3
         if: matrix.wordpress == '7.1.3' && matrix.suite == 'click --filter /::testA[P-Z]/'
-        run: vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --testdox --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$/'
+        run: |
+          set -e
+          vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$/' --testdox --log-junit "$RUNNER_TEMP/junit-bound.xml" --log-events-text "$RUNNER_TEMP/events-bound.txt"
+          php tests/integration/bin/run-complete.php "$RUNNER_TEMP/junit-bound.xml" "$RUNNER_TEMP/events-bound.txt" vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$/'
 
       # Seconds of each test class from the JUnit log, longest first, so a
       # change of the time limit above follows a measurement. Only reads.
