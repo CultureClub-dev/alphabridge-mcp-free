@@ -23,7 +23,7 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `address` | eine Adresse ein Skript startet oder selbst ein Dokument ist (`javascript:`, `vbscript:`, `data:`), gelesen wie im Browser: Gross- und Kleinschreibung, Leerraum davor und Umbrüche mitten im Wort zählen nicht. Auch ein Bild, das als `data:` im Bildfeld steht, bleibt |
 | `unread:<Sperre>` | die allgemeine Prüfung (`AB_MCP_Sync_Credentials`, `AB_MCP_Sync_Net`) im Baum oder in den Einstellungen etwas nicht nimmt: ein Skript, ein `on…`-Attribut, `javascript:` in einem Link (`script`), ein Tag oder Attribut auf keiner Liste (`html_outside_kses`), etwas, das nicht bis ans Ende zu lesen ist (`unreadable_value`). Diese Sperre steht zuerst, damit der Klick die Seite liegen lässt und weitergeht; die der Prüfung stehen dahinter. Zugangsdaten behalten ihre eigene Sperre |
 | `json` | der Baum, neu als JSON geschrieben, nicht genau derselbe wäre: die Zahl `1.0`, ein Schlüssel, der zweimal steht. Elementor schreibt beides nicht. Gefragt wird schon vor dem Klick |
-| `value:<Typ>` | ein Wert von Elementor 4 (`$$type`) auf keiner Liste steht: dynamische Werte, Komponenten, Variablen der Website (`global-…-variable`), Abfragen, `unknown`; bei einem bisherigen Element jeder solche Wert |
+| `value:<Typ>` | ein Wert von Elementor 4 (`$$type`) auf keiner Liste steht: dynamische Werte, Komponenten, Variablen der Website (`global-…-variable`), Abfragen (`query-array`, `query-filter`), `unknown`; bei einem bisherigen Element jeder solche Wert |
 | `classes` | ein Element von Elementor 4 eine Klasse der ganzen Website trägt (`g-…`) |
 | `attributes` | ein Link oder ein Element eigene Attribute hat (bei einem Link unter «Custom Attributes»). Die Namen der Attribute schreibt dort die Person selbst, und die allgemeine Prüfung liest sie nicht als Attribute |
 | `tag` | ein Regler für den HTML-Tag (`html_tag`, `header_size`, `title_size`, `title_tag`, `title_html_tag`, bei Elementor 4 `tag`) einen Wert hat, den Elementor dort nicht anbietet |
@@ -37,7 +37,7 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `empty` | der Baum leer ist und auch in `post_content` nichts steht |
 | `kept:<Feld>` | auf der Live-Website ein Feld stehen bliebe, das die alte Seite weiter zeigt (nächster Abschnitt) |
 | `site`, `site:<Name>` | Elementor auf der Live-Website nicht läuft oder ein Element der Seite dort nicht kennt (ausgeschaltet, anderer Umfang). Gefragt vor dem ersten Schreiben, auch wenn nur der Titel sich ändert |
-| `text` | Elementor auf der Live-Website den Textabzug der Seite nicht herstellen kann (es bricht ab, oder ein Filter dort ändert ihn bei jedem Speichern). Erst im Schreibschritt bekannt, geschrieben ist dann noch nichts |
+| `text` | Elementor auf der Live-Website den Textabzug der Seite nicht herstellen kann (es bricht ab, oder ein Filter dort ändert ihn bei jedem Speichern). Erst im Schreibschritt bekannt, an der Seite geschrieben ist dann noch nichts |
 
 ## Leerer Baum und Rückkehr zum Block-Editor
 
@@ -49,11 +49,11 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   der Modus stehen oder, bei einer Seite mit Modus, ein alter Baum oder alte Einstellungen, wird die Seite nicht
   geschrieben, auch nicht nach «Yes». Jedes andere Feld von Elementor, das stehen bliebe, wird mit dem Neuen zusammen
   beurteilt wie eine Seite der Kopie: `_elementor_pro_version` oder ein unbekanntes Feld hält sie mit seinem eigenen Grund.
-- Der alte Baum einer solchen Seite bleibt gespeichert und wird gelesen, wie er gespeichert ist («Wie der Baum geprüft
-  wird»). Steht darin ein Text mit einem Attribut mit Leerschlag, etwa ein zentrierter Absatz oder ein Bild im Textfeld,
-  hält die allgemeine Prüfung die Seite auf der Kopie (`*:html_outside_kses`), auch bei jeder späteren Änderung ihres
-  Inhalts. Die Person liest, dass sie die Änderung direkt auf der Live-Website machen soll. Ohne solche Texte geht die
-  Seite. Beides ist mit echtem Elementor gemessen, die späteren Änderungen am Code gelesen.
+- Der alte Baum einer solchen Seite bleibt gespeichert und geht mit. Er wird entpackt gelesen wie der einer Seite mit
+  Bearbeitungsmodus, wenn dieselbe Tabelle (`judge()`) die Seite mit eingeschaltetem Modus durchliesse; auch bei jeder
+  späteren Änderung ihres Inhalts. Sonst wird er gelesen, wie er gespeichert ist («Wie der Baum geprüft wird»): Ein
+  zentrierter Absatz neben einem Element, das auf keiner Liste steht, hält die Seite auf der Kopie
+  (`*:html_outside_kses`), obwohl den alten Baum niemand mehr sieht.
 - Darf das Konto auf Live kein ungefiltertes HTML speichern (`unfiltered_html`), bleibt jede Seite liegen, an der ein Feld
   von Elementor zu schreiben oder wegzunehmen wäre. Der Rest des Klicks geht weiter.
 
@@ -66,10 +66,18 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   umgeschriebenen Baum neu; der Abzug der Kopie geht nie live, auch nicht als Ersatz, denn die Lightbox einer Galerie
   trägt darin Nummer und Adresse der Kopie in Base64. Ist der Baum auf Live schon derselbe, bleibt der Abzug, wie er ist.
   Eine Änderung nur am Abzug, ohne Änderung am Baum, ist keine Änderung der Seite.
-- **Zwischenspeicher:** Nach dem Schreiben und nach «Undo» leert die Live-Website CSS, gezeichnetes HTML, Videotitel und die
-  Stile von Elementor 4 der Seite, wenn sie vorher oder nachher eine von Elementor war; auch, wenn Elementor inzwischen
-  aus ist (dann ohne die Dateien von Elementor 4, die nur es selbst löscht). Der nächste Besucher bekommt sie neu. Zwischen dem Schreiben und
-  dem Leeren am Ende des Laufs kann ein Besucher die neue Seite mit altem CSS sehen.
+- **Zwischenspeicher:** Mit jedem Teil, den der Klick oder «Undo» an einer Seite schreibt, leert die Live-Website CSS,
+  gezeichnetes HTML, Videotitel und die Stile von Elementor 4 dieser Seite, wenn sie vorher oder nachher eine von Elementor
+  war; am Ende des Laufs noch einmal. So bleibt nichts Altes stehen, wenn der Klick mittendrin endet. Das gilt auch, wenn
+  Elementor inzwischen aus ist (dann ohne die Dateien von Elementor 4, die nur es selbst löscht). Der nächste Besucher
+  bekommt sie neu.
+- Mit ihnen geht der Vermerk, dass der alte Baum auf die Werttypen dieser Fassung umgestellt ist
+  (`_elementor_migrations_state…`): Sonst hielte Elementor 4 den neuen Baum für schon umgestellt.
+- Den Textabzug macht Elementor, indem es jedes Element zeichnet, bevor die Seite gesichert und geschrieben wird. Dabei
+  laufen die Filter der Plugins, ein Audio-Element fragt seinen Dienst, und an einem SVG-Bild ohne gespeicherte Zeichnung
+  legt Elementor diese als Feld am Bild ab.
+- Elementor 4 kann einen Baum beim ersten Besuch selbst umstellen und speichern. Dann gilt die Seite als seither geändert,
+  und «Undo» nimmt sie nicht zurück.
 
 ## Reihenfolge und «Undo»
 
@@ -77,10 +85,14 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   solange der Modus noch aus ist, dann den Modus, zuletzt Titel, Textabzug und Vorlage. Verweigert ein Plugin den Baum,
   sieht der Besucher weiter den alten Inhalt. Umgekehrt kommt zuerst der wirkliche Inhalt, dann geht der Modus weg.
   «Undo» hält dieselbe Ordnung. Beim Wechsel von einem Baum zum nächsten bleibt es bei Zeile, dann Felder nach dem
-  Alphabet: Wird dort ein Feld verweigert, können neuer Baum und alte Einstellungen nebeneinander stehen.
+  Alphabet: Wird dort ein Feld verweigert, können neuer Baum und alte Einstellungen nebeneinander stehen. Ebenso stehen
+  neue Zeile und alter Baum nebeneinander, wenn auf dem Weg zum Block-Editor ein Plugin auf Live das Ausschalten des Modus
+  verweigert; der Besucher sieht dann weiter den alten Baum unter dem neuen Titel.
 - «Undo» nimmt Titel und übrige Zeile, Baum, Modus, Einstellungen, Vorlagenart und Seitenvorlage gemeinsam zurück oder gar
-  nicht. Hat jemand seither eines davon geändert, bleibt alles, wie es jetzt ist. Andere Felder und Begriffe der Seite
-  entscheidet «Undo» weiterhin je für sich.
+  nicht. Hat jemand seither eines davon geändert, bleibt alles, wie es jetzt ist; ebenso, wenn die Zeile nicht zurück kann,
+  weil die Seite vorher für einen Tag geplant war, der vorbei ist, oder ein Menü sie von selbst aufnähme. Das fragt «Undo»
+  vor dem ersten Teil. Scheitert erst beim Schreiben ein Teil, bleiben die übrigen stehen; die schon zurückgenommenen
+  bleiben zurückgenommen. Andere Felder und Begriffe der Seite entscheidet «Undo» weiterhin je für sich.
 - Eine neue Seite kommt mit «Undo» in den Papierkorb, wie jede neue Seite.
 
 ## Nummern, Links und Adressen
@@ -88,7 +100,11 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 - Eine Nummer wird an der Form der Daten erkannt: `id` neben `url` ist eine Datei der Mediathek, in Bild, Galerie,
   Karussell, Hintergrund und eigenem Zeichen gleich. Fehlt das Ziel auf der Kopie, ist es gelöscht oder auf Live keine
   Datei, bleibt die Seite liegen. Das gilt auch, wenn nur eine alte Nummer in der Seite steht und Elementor die
-  gespeicherte Adresse zeigen würde.
+  gespeicherte Adresse zeigen würde, und für den alten Baum einer Seite im Block-Editor (am Code gelesen).
+- Elementor 4 schreibt zu jeder Nummer ihren Typ: `image-attachment-id` und `video-attachment-id` sind Dateien der
+  Mediathek, die Nummer in `query` ist die Seite, der Beitrag oder die Datei, auf die ein Link führt (`typed()`). Für sie
+  gilt dasselbe. Führt ein solcher Link auf eine andere Art von Inhalt (etwa ein Produkt), bleibt die Seite liegen, wie bei
+  einem Feld von ACF; als Adresse eingesetzt geht er.
 - Links als `?page_id=` und als Adresse sowie Texte mit Kurzform, Block oder `wp-image-…` gehen wie im Inhalt eines
   Beitrags. Adressen der Kopie werden im entpackten Baum ersetzt, nie im gespeicherten Text.
 - Geschrieben wird, wie Elementor schreibt (`wp_json_encode()`), `{}` und `[]` getrennt; ohne Änderung bleiben die Bytes.
@@ -103,10 +119,10 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 - Die Prüfung auf Skripte, Tags und Zugangsdaten bekommt den Baum entpackt, jeden Text für sich, wie er gezeigt wird.
   Als HTML gelesen, zerfiele im gespeicherten JSON jedes Attribut mit einem Leerschlag, weil vor jedem
   Anführungszeichen ein Rückstrich steht.
-- Das gilt nur für `_elementor_data` einer Seite mit Bearbeitungsmodus und nur, wenn der gespeicherte Text Byte für Byte
-  das ist, was Elementor für diesen Baum schreibt. Alles andere wird gelesen, wie es
-  gespeichert ist: ein doppelter Schlüssel, eine andere Schreibweise, der alte Baum einer Seite im Block-Editor, das
-  JSON eines andern Plugins.
+- Das gilt nur für `_elementor_data` einer Seite mit Bearbeitungsmodus oder einer im Block-Editor, deren alten Baum
+  `judge()` mit eingeschaltetem Modus durchliesse, und nur, wenn der gespeicherte Text Byte für Byte das ist, was
+  Elementor für diesen Baum schreibt. Alles andere wird gelesen, wie es gespeichert ist: ein doppelter Schlüssel, eine
+  andere Schreibweise, jeder andere alte Baum, das JSON eines andern Plugins.
 - Die Suche nach Zugangsdaten läuft über den gespeicherten Text und über jeden Namen und jeden Wert, diesen auch neben
   seinem Namen und Pfad und neben dem Namen, den ein Eintrag ihm gibt (`name` oder `key`, für alles unter `value`). Sie
   folgt vier Entschlüsselungen. Dass sie am gespeicherten Text nicht ans Ende kommt, zählt hier nicht; jeder Fund darin

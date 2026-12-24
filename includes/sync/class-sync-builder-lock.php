@@ -131,9 +131,9 @@ final class AB_MCP_Sync_Builder_Lock {
 	/**
 	 * The tree of a page of Elementor unpacked for the general check
 	 * (AB_MCP_Sync_Elementor::unpacked()); null for any other field and for a
-	 * post Elementor does not show. Asked where the canonical form is read,
-	 * before a package is made, and by the live site as it takes one in, each
-	 * from the rows it has.
+	 * post that has no tree of Elementor to be read so (of_elementor()). Asked
+	 * where the canonical form is read, before a package is made, and by the
+	 * live site as it takes one in, each from the rows it has.
 	 *
 	 * @param array  $row  Row of the post.
 	 * @param array  $meta Its meta rows: each key and value, by name or in this order.
@@ -142,10 +142,25 @@ final class AB_MCP_Sync_Builder_Lock {
 	 * @return array|null
 	 */
 	public static function unpacked( array $row, array $meta, $key, $raw ) {
-		if ( AB_MCP_Sync_Elementor::DATA !== $key ) {
-			return null;
+		return AB_MCP_Sync_Elementor::DATA === $key && null !== self::of_elementor( $row, self::rows( $meta ) ) ? AB_MCP_Sync_Elementor::unpacked( $key, $raw ) : null;
+	}
+
+	/**
+	 * The meta rows of a post by which its tree is read as one of Elementor:
+	 * its own where Elementor shows it; those with the mode on where only the
+	 * old tree is left (a page taken back to the block editor) and the very
+	 * same judge() lets the page go with them. Else null: read as stored.
+	 *
+	 * @param array $row  Row of the post.
+	 * @param array $rows rows().
+	 * @return array|null
+	 */
+	private static function of_elementor( array $row, array $rows ) {
+		if ( isset( self::detected( $row, $rows )['elementor'] ) ) {
+			return $rows;
 		}
-		return isset( self::detected( $row, self::rows( $meta ) )['elementor'] ) ? AB_MCP_Sync_Elementor::unpacked( $key, $raw ) : null;
+		$rows = AB_MCP_Sync_Elementor::with_mode( $rows );
+		return isset( self::detected( $row, $rows )['elementor'] ) && '' === AB_MCP_Sync_Elementor::judge( $row, $rows ) ? $rows : null;
 	}
 
 	/**
@@ -158,12 +173,12 @@ final class AB_MCP_Sync_Builder_Lock {
 	 *
 	 * @param array $row  Row of the post.
 	 * @param array $meta Its meta rows, as unpacked().
-	 * @return array[] Locks; empty where the page goes, and for a post Elementor does not show.
+	 * @return array[] Locks; empty where the page goes, and for a post with no tree to be read so (of_elementor()).
 	 */
 	public static function taken( array $row, array $meta ) {
-		$rows = self::rows( $meta );
+		$rows = self::of_elementor( $row, self::rows( $meta ) );
 		$acc  = AB_MCP_Sync_Canon::acc();
-		if ( ! isset( self::detected( $row, $rows )['elementor'] ) ) {
+		if ( null === $rows ) {
 			return array();
 		}
 		$why = AB_MCP_Sync_Elementor::judge( $row, $rows );

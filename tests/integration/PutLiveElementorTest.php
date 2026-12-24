@@ -328,6 +328,40 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( $changed ? array( $id => 'post:builder' ) : array(), self::refused() );
 	}
 
+	/**
+	 * Prüft, a page with a centred paragraph of Elementor, taken back to the
+	 * block editor on the copy: it goes live with its blocks, its old tree still
+	 * stored under the mode that is off, and so does a later change of it. One
+	 * whose old tree holds an element the takeover does not bring stays, as
+	 * before, and the plain page goes live.
+	 * Sonst: red at 0ce952a0, every page that was built with Elementor once
+	 * stays for the tag of a paragraph nobody sees any more.
+	 */
+	public function testAnOldTreeIsReadAsThatOfAPageWithTheModeOn(): void {
+		$tree  = static fn( string ...$more ): string => self::stored( array( self::widget( 'text-editor', array( 'editor' => '<p style="text-align: center;">Alt</p>' ) ), ...array_map( static fn( string $type ): array => self::widget( $type ), $more ) ) );
+		$id    = self::page( 'zurueck', $tree() );
+		$early = self::page( 'frueher', $tree() );
+		$other = self::page( 'fremd', $tree( 'shortcode' ) );
+		foreach ( array( $early, $other ) as $page ) {
+			delete_post_meta( $page, '_elementor_edit_mode' );
+		}
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_edit_mode' => null ), self::BLOCKS );
+		self::copy( 'edited', array( $early => self::BLOCKS, $other => self::BLOCKS, $plain => 'Neu.' ) );
+
+		self::assertSame( array(), self::locks_b( $id ) );
+		self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_b( $other )[0] ?? '' );
+		self::copy( 'first_click' );
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
+		foreach ( array( $id, $early ) as $page ) {
+			self::assertSame( array( '', $tree(), self::BLOCKS ), self::on_a( $page, '_elementor_edit_mode', '_elementor_data' ) );
+		}
+		self::assertSame( '<h2>Abzug</h2>', self::copy( 'text_a', $other ) );
+		self::copy( 'undone' );
+		self::assertSame( array( 'builder', $tree(), '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data' ) );
+	}
+
 	/** The HTML of the widget for it, and whether a page with it goes. */
 	#[TestWith( array( '<p class="a">Text <strong>fett</strong> &amp; mehr<br></p>', '' ) )]
 	#[TestWith( array( '<script>let a = 1;</script>', 'html' ) )]
@@ -959,8 +993,9 @@ final class PutLiveElementorTest extends TestCase {
 	/**
 	 * Prüft, a key stored twice whose first value unpacking drops, a tree in
 	 * another spelling, the old tree of a page taken back to the block editor
-	 * and the JSON of another plugin: all of them are read as they are stored,
-	 * as before. A tag in a name keeps the page by itself.
+	 * which judge() would not let go with the mode on, and the JSON of another
+	 * plugin: all of them are read as they are stored, as before. A tag in a
+	 * name keeps the page by itself.
 	 * Sonst: a script stands in the bytes that go live, and nobody read it.
 	 */
 	public function testOnlyTheTreeOfAPageInTheSpellingOfElementorIsReadUnpacked(): void {
@@ -969,7 +1004,13 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( array( 'post:builder builder:elementor:json', 'post:builder builder:elementor:unread:unreadable_value' ), array_slice( self::locks_of( $twice ), 0, 2 ) );
 		self::assertSame( 'post:builder builder:elementor:unread:html_outside_kses', self::locks_of( str_replace( '\/', '/', $tree ) )[0] ?? '' );
 		self::assertStringStartsWith( 'post:builder builder:elementor:name', self::locks_of( str_replace( '"editor":', '"<script>alert(1)<\/script>":"x","editor":', $tree ) )[0] ?? '', 'A tag in a name.' );
-		self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_of( $tree, array( '_elementor_edit_mode' => null ) )[0] ?? '' );
+		// The old tree of a page taken back to the block editor, by the very same judge() as with the mode on.
+		$off = array( '_elementor_edit_mode' => null );
+		self::assertSame( array(), self::locks_of( $tree, $off ) );
+		self::assertSame( '*:script meta:_elementor_data', self::locks_of( self::holding( '<p class="a b" onclick="x( 1 )">Neu</p>' )['text'], $off )[0] ?? '' );
+		foreach ( array( array( str_replace( '"widgetType":"text-editor"', '"widgetType":"shortcode"', $tree ), array() ), array( $tree, array( '_elementor_unbekannt' => '1' ) ), array( $tree, array( '_elementor_pro_version' => '3.0' ) ), array( str_replace( '\/', '/', $tree ), array() ) ) as list( $other, $more ) ) {
+			self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_of( $other, $off + $more )[0] ?? '', (string) wp_json_encode( $more ) );
+		}
 		self::assertSame( '*:html_outside_kses meta:_andere_daten', self::locks_of( self::tree( 'Neu' ), array( '_andere_daten' => $tree ) )[0] ?? '' );
 	}
 
@@ -992,7 +1033,10 @@ final class PutLiveElementorTest extends TestCase {
 		$text = static fn( string $text ): string => self::holding( $text )['liste'];
 		self::assertSame( 'unreadable_name', self::held( $text( '<p class="a b" onclick="x( 1 )">Neu</p>' ) ) );
 		self::assertNull( self::held( $text( '<p style="text-align: center;">Neu</p>' ) ) );
-		self::assertSame( 'unreadable_name', self::held( $text( '<p style="text-align: center;">Neu</p>' ), array() ) );
+		// An old tree under a mode that is off: the same, but as it is stored where judge() would not let the page go.
+		self::assertNull( self::held( $text( '<p style="text-align: center;">Neu</p>' ), array() ) );
+		self::assertSame( 'unreadable_name', self::held( $text( '<p class="a b" onclick="x( 1 )">Neu</p>' ), array() ) );
+		self::assertSame( 'unreadable_name', self::held( $text( '<p style="text-align: center;">Neu</p>' ), array( '_elementor_pro_version' => '3.0' ) ) );
 		self::assertSame( 'unreadable_name', self::held( $text( '<p style="text-align: center;">Neu</p>' ), array( '_elementor_edit_mode' => 'builder' ), 'term' ) );
 	}
 

@@ -765,6 +765,18 @@ final class AB_MCP_Sync_Elementor {
 	}
 
 	/**
+	 * The meta rows of a page as they were with the mode on, for judge() of an
+	 * old tree: each row of the mode, or one more.
+	 *
+	 * @param array $meta Meta rows.
+	 * @return array
+	 */
+	public static function with_mode( array $meta ) {
+		$on = array_map( static fn( array $one ): array => self::MODE === $one['key'] ? array( 'value' => 'builder' ) + $one : $one, $meta );
+		return in_array( self::MODE, array_column( $on, 'key' ), true ) ? $on : array_merge( $on, self::rows_of( array( self::MODE => array( 'builder' ) ) ) );
+	}
+
+	/**
 	 * The fields of Elementor of a page: key => its values, the lowest meta_id
 	 * first.
 	 *
