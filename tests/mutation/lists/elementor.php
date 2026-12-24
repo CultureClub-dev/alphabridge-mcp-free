@@ -202,6 +202,15 @@ return array(
 		'expect'  => '/testNothingInATreeTurnsOffTheCheckOfWhatStandsBesideIt/',
 	),
 	array(
+		'id'      => 'elementor/read-again',
+		'clause'  => 'net(): bytes are not read again only where a reading left the accumulator as it was',
+		'file'    => $el,
+		'search'  => "if ( \$acc === \$start && count(",
+		'replace' => "if ( count(",
+		'run'     => $unit( 'testTheSameTreeReadTwiceIsAnsweredTwiceAlike' ),
+		'expect'  => '/testTheSameTreeReadTwiceIsAnsweredTwiceAlike/',
+	),
+	array(
 		'id'      => 'elementor/entry-names',
 		'clause'  => 'texts(): the name an entry gives counts for all under its value',
 		'file'    => $el,

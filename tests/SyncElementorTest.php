@@ -366,6 +366,56 @@ final class SyncElementorTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Elementor::unpacked( '_other_data', $own ) );
 	}
 
+	/* ------------------------------------------- the net over a tree */
+
+	/** The net over a tree of one text, in an accumulator: what it holds after it. */
+	private static function net( array $acc, string $raw, array $tree, bool $references = false ): array {
+		AB_MCP_Sync_Elementor::net( $acc, \AB_MCP_Sync_Net::mark( $acc ), 'post', 'meta:_elementor_data', $raw, $tree, array(), $references );
+		return $acc;
+	}
+
+	/**
+	 * Prüft, the same tree read twice in a request gives the same answer in
+	 * every list of the accumulator, whatever stands in it before: with
+	 * nothing in it, with a text the net does not follow to its end in the
+	 * stored tree, and with a credential only its own text shows. That one is
+	 * found again after a reading whose accumulator already held its lock.
+	 * Sonst: red at bce63c8f, that reading added no lock, so the bytes counted
+	 * as clean and the next one passed the credential.
+	 */
+	public function testTheSameTreeReadTwiceIsAnsweredTwiceAlike(): void {
+		$deep = '{"api_key":"geheim123"}';
+		for ( $i = 0; $i < 4; $i++ ) {
+			$deep = addslashes( $deep );
+		}
+		foreach ( array(
+			'nothing'          => array( 'Neu 1', false ),
+			'not to its end'   => array( '<p>Zürich &amp; Umgebung, <a href="https://example.org/a">mehr</a></p>', false ),
+			'a credential'     => array( $deep, true ),
+		) as $name => $case ) {
+			$tree = array( array( 'settings' => array( 'title' => $case[0] ) ) );
+			$raw  = (string) wp_json_encode( $tree );
+			foreach ( array( false, true ) as $references ) {
+				$once = self::net( AB_MCP_Sync_Canon::acc(), $raw, $tree, $references );
+				self::assertSame( $case[1], in_array( '*:unread_credential', array_column( $once['locks'], 'key' ), true ), $name );
+				self::net( array( 'locks' => $once['locks'] ) + AB_MCP_Sync_Canon::acc(), $raw, $tree, $references );
+				self::assertSame( $once, self::net( AB_MCP_Sync_Canon::acc(), $raw, $tree, $references ), $name );
+			}
+		}
+	}
+
+	/**
+	 * Prüft, only the end of the stored text is left out: code whose braces
+	 * nobody can count (as a pattern PCRE gives up on) keeps its lock and its
+	 * note, which stand at the layer.
+	 * Sonst: what was not read passes as read.
+	 */
+	public function testWhatTheNetCannotDecideInTheStoredTextKeepsItsLock(): void {
+		$acc = self::net( AB_MCP_Sync_Canon::acc(), 'var cfg={r:/}/,api_key:"demo-secret"};', array() );
+		self::assertSame( array( '*:unreadable_value meta:_elementor_data:net:raw' ), array_map( static fn( array $lock ): string => $lock['key'] . ' ' . $lock['at'], $acc['locks'] ) );
+		self::assertSame( array( 'code:meta:_elementor_data:net:raw' ), $acc['unread'] );
+	}
+
 	/* ------------------------------ what this site keeps beside the copy */
 
 	/**

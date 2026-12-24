@@ -213,9 +213,11 @@ final class AB_MCP_Sync_Elementor {
 	 * @param bool   $references As AB_MCP_Sync_Net::check(), for the stored text.
 	 */
 	public static function net( array &$acc, array $mark, $kind, $at, $raw, array $tree, array $ctx, $references ) {
-		// The very same bytes under the same names of this site, once nothing
-		// was found in them: their credentials are not read again.
+		// The very same bytes under the same names of this site, once a reading
+		// of them left every list of the accumulator as it was: their
+		// credentials are not read again.
 		static $clean = array();
+		$start        = $acc;
 		$same         = hash( 'sha256', implode( ' ', AB_MCP_Redactor::extra_keys() ) . "\n" . $raw );
 		if ( isset( $clean[ $same ] ) && ! $references ) {
 			return;
@@ -236,7 +238,7 @@ final class AB_MCP_Sync_Elementor {
 			$known        = $before[ $list ] ?? array();
 			$acc[ $list ] = array_merge( $known, array_values( array_filter( array_slice( $acc[ $list ] ?? array(), count( $known ) ), $other ) ) );
 		}
-		if ( count( $acc['locks'] ) === $mark['locks'] ) {
+		if ( $acc === $start && count( $acc['locks'] ) === $mark['locks'] ) {
 			$clean[ $same ] = true;
 		}
 	}
