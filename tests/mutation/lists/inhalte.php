@@ -713,15 +713,6 @@ return array(
 		'expect'  => '/it stays named/',
 	),
 	array(
-		'id'      => 'inhalte/noted-dates',
-		'clause'  => 'noted(): known as well where only the times of the state are kept',
-		'file'    => $st,
-		'search'  => "'' !== (string) ( \$bound['gid'] ?? \$bound['dates'] ?? '' );",
-		'replace' => "'' !== (string) ( \$bound['gid'] ?? '' );",
-		'run'     => $unit( 'SyncStartCountsTest', 'testItSaysWhetherTheStateOfACopyWasNoted' ),
-		'expect'  => '/for its times alone/',
-	),
-	array(
 		'id'      => 'inhalte/widget-times-person',
 		'clause'  => 'stored(): only a person who may edit widgets counts',
 		'file'    => 'includes/sync/class-sync-widget-times.php',

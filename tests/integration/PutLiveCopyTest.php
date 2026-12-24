@@ -910,7 +910,6 @@ final class PutLiveCopyTest extends TestCase {
 		self::pair();
 		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
 		self::assertSame( '', AB_MCP_Sync_Start::group( AB_MCP_Sync_Anchor::active()['source_id'] ) );
-		self::assertFalse( AB_MCP_Sync_Start::noted( AB_MCP_Sync_Anchor::active()['source_id'] ) );
 		self::fetched( new SyncPickupTestFetcher( array(), true ) );
 		self::assertSame( array( 'unclear', 'active' ), array( self::pair_of( 'post', $page )['state'] ?? null, self::pair_of( 'post', $equal )['state'] ?? null ) );
 		self::assertNull( self::asked()['phase'] ?? null, 'Nothing goes without a decision.' );
@@ -1275,7 +1274,6 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( array( 'page “Leistungen”', 'page “Preise”' ), $list() );
 		self::fetched();
 		self::assertSame( $one, $list(), 'Changed on the copy once more, it stays named.' );
-		self::assertTrue( AB_MCP_Sync_Start::noted( (string) AB_MCP_Sync_Anchor::active()['source_id'] ), 'The state it began from is known after its use as well.' );
 	}
 
 	/**

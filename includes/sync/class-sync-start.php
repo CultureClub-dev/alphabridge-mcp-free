@@ -1011,20 +1011,6 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * Whether this site noted the state the copy with this source began from
-	 * («Make a staging copy»), be it whole still (gid) or for its times alone
-	 * (dates, used()): a copy connected with a code has none. False as well
-	 * where the row does not read. Reads the row only. AlphaBridge Pro asks it.
-	 *
-	 * @param string $source_id The source of the confirmed key.
-	 * @return bool
-	 */
-	public static function noted( $source_id ) {
-		$bound = self::row( self::OPTION );
-		return '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) && '' !== (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
-	}
-
-	/**
 	 * Keep where the noting stands.
 	 *
 	 * @param array $row The row of OPTION_TAKING.
