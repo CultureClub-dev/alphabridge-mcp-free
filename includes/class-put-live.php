@@ -21,7 +21,9 @@
  * its writer reads, as Take all back compares it), goal (every piece n
  * counts and each of set, by its key, with the version the question
  * binds of it on both sites: bound()), print (of the question, over
- * report_id, n, m, set and the newest run of the site), rounds (each with
+ * report_id, n, m, set and the newest run of the site), binds (all the
+ * question says and binds but the report: binds()) and late (that of the
+ * question a late «Yes» confirmed, while this click fetches anew), rounds (each with
  * the report and the print of its chain, kept before its chain begins),
  * fetch (a fetching for the next round goes on), took (every object a run
  * of the click wrote, by key), seen (the runs read for it), kept (what
@@ -422,7 +424,7 @@ final class AB_MCP_Put_Live {
 			return '';
 		}
 		if ( 'go' === $do ) {
-			return self::yes( $entries, $at, $print );
+			return self::yes( $entries, $at, $print, $undos ? null : static fn( array $entries, array $late ) => self::anew( $entries, $fetcher, $late ) );
 		}
 		if ( $undos ) {
 			// While an Undo of the person goes on, no click begins a round and
@@ -444,7 +446,21 @@ final class AB_MCP_Put_Live {
 		if ( null !== $e && in_array( $e['phase'], array( 'check', 'confirm' ), true ) ) {
 			unset( $entries[ $at ] );
 		}
-		$entries = array_merge( array( self::blank() ), self::kept( array_values( $entries ) ) );
+		return self::anew( $entries, $fetcher );
+	}
+
+	/**
+	 * A new click of the person: its entry, and the fetching for its question
+	 * begins. With $late, that of a «Yes» that came late (yes()): what it
+	 * confirmed (late) and its print, by which the same «Yes» again finds it.
+	 *
+	 * @param array[]     $entries The other entries.
+	 * @param object|null $fetcher See step().
+	 * @param array       $late    late and print; none for a new question.
+	 * @return string|WP_Error
+	 */
+	private static function anew( array $entries, $fetcher, array $late = array() ) {
+		$entries = array_merge( array( array_merge( self::blank(), $late ) ), self::kept( array_values( $entries ) ) );
 		// The entry stands before the fetching begins.
 		self::save( $entries );
 		return self::check( $entries, 0, $fetcher, true );
@@ -694,7 +710,10 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The fetching for the question (phase check): begun with the click,
-	 * then on with each step; once it is done, the question. A refusal of
+	 * then on with each step; once it is done, the question. Where a late
+	 * «Yes» began it (late) and the question is the one it confirmed, to
+	 * everything it says and binds (binds()), the click goes on as after
+	 * «Yes» (begin()); else the new question stands. A refusal of
 	 * the fetching ends the click without a run, with its sentence.
 	 *
 	 * @param array[]     $entries The entries.
@@ -728,7 +747,18 @@ final class AB_MCP_Put_Live {
 			self::said( $in );
 			return null !== $rest && $rest['n'] > 0 ? AB_MCP_Transfer_View::nothing_text( $rest['n'], $rest['names'] ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
 		}
-		$entries[ $at ] = array_merge( $entries[ $at ], $question, array( 'phase' => 'confirm' ) );
+		$late           = (string) $entries[ $at ]['late'];
+		$entries[ $at ] = array_merge(
+			$entries[ $at ],
+			$question,
+			array(
+				'phase' => 'confirm',
+				'late'  => '',
+			)
+		);
+		if ( '' !== $late && hash_equals( $late, $question['binds'] ) ) {
+			return self::begin( $entries, $at, $in, true );
+		}
 		self::save( $entries );
 		return '';
 	}
@@ -739,18 +769,35 @@ final class AB_MCP_Put_Live {
 	 * report, the numbers, the fingerprints of set and the newest run of
 	 * the site); else sentence 18 and nothing written. The «Yes» of another
 	 * question leaves the one that stands (stale()). Then round 1 over the
-	 * confirmed report.
+	 * confirmed report (begin()). Where the question stood so long that it
+	 * rests, its report says nothing of now: the same click fetches anew
+	 * ($anew), and goes live only where that gives the same question
+	 * (check()); not while an Undo of the person goes on.
 	 *
-	 * @param array[]  $entries The entries.
-	 * @param int|null $at      The newest entry of the person.
-	 * @param string   $print   The print the form carried.
+	 * @param array[]       $entries The entries.
+	 * @param int|null      $at      The newest entry of the person.
+	 * @param string        $print   The print the form carried.
+	 * @param callable|null $anew    anew() with the other entries and late; null where no new click may begin.
 	 * @return string|WP_Error
 	 */
-	private static function yes( array $entries, $at, $print ) {
+	private static function yes( array $entries, $at, $print, $anew ) {
 		$e = null === $at ? null : $entries[ $at ];
-		if ( null !== $e && in_array( $e['phase'], array( 'take', 'done' ), true ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ) {
+		$its  = null !== $e && '' !== $print && hash_equals( (string) $e['print'], $print );
+		$late = $its && in_array( $e['phase'], array( 'check', 'confirm' ), true ) && self::rests( $e );
+		if ( $its && ! $late && in_array( $e['phase'], array( 'check', 'take', 'done' ), true ) ) {
 			// The same «Yes» again (a second tab): the click goes on by its form.
 			return '';
+		}
+		if ( $late && null !== $anew ) {
+			unset( $entries[ $at ] );
+			return $anew(
+				$entries,
+				array(
+					// Left while it fetched for a late «Yes», what that confirmed.
+					'late'  => (string) $e[ 'check' === $e['phase'] ? 'late' : 'binds' ],
+					'print' => $print,
+				)
+			);
 		}
 		if ( null !== $e && 'confirm' === $e['phase'] && ! self::rests( $e ) && ! hash_equals( (string) $e['print'], $print ) ) {
 			// The «Yes» of a page that showed another question (a second tab):
@@ -768,6 +815,20 @@ final class AB_MCP_Put_Live {
 			}
 			return $stale;
 		}
+		return self::begin( $entries, $at, $now );
+	}
+
+	/**
+	 * Round 1 of a click whose question is confirmed, over the entrance it
+	 * was asked of; kept before it begins.
+	 *
+	 * @param array[] $entries The entries.
+	 * @param int     $at      The entry of the click, with its question.
+	 * @param array   $now     The entrance.
+	 * @param bool    $fetched Whether this request fetched: the first step of an entrance is then the next one's (pro_go()).
+	 * @return string|WP_Error
+	 */
+	private static function begin( array $entries, $at, array $now, $fetched = false ) {
 		$entries[ $at ]['phase'] = 'take';
 		$entries[ $at ]['moved'] = time();
 		if ( is_array( $entries[ $at ]['pro'] ) ) {
@@ -787,7 +848,10 @@ final class AB_MCP_Put_Live {
 			// Not kept: no round begins (A2 after Codex).
 			return self::unkept();
 		}
-		return is_array( $entries[ $at ]['pro'] ) ? self::pro_go( $entries, $at, null, $now ) : self::round( $entries, $at, $now );
+		if ( ! is_array( $entries[ $at ]['pro'] ) ) {
+			return self::round( $entries, $at, $now );
+		}
+		return $fetched ? '' : self::pro_go( $entries, $at, null, $now );
 	}
 
 	/**
@@ -2513,7 +2577,8 @@ final class AB_MCP_Put_Live {
 	 * (how many it says go live, of the pieces and with them) and goes (which
 	 * pieces: no other goes with this click, unnamed()), and the print over
 	 * report_id, n, m, set, the newest run of the site, each thing of the
-	 * lines (key, kind, line) and goes, with pro its list as well. Null without a done report.
+	 * lines (key, kind, line) and goes, with pro its list as well; binds, the
+	 * same and everything it says without the report (binds()). Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
 	 * @return array|null
@@ -2562,7 +2627,8 @@ final class AB_MCP_Put_Live {
 			$listed['list'][ $key ]['bound'] = self::pro_bound( (string) $key, $one, $in, $source );
 		}
 		// What the click leaves on the copy, as the card and the list say it.
-		$out['stay']  = (int) ( self::remains( $in, array(), $listed )['stay'] ?? 0 );
+		$left         = (array) self::remains( $in, array(), $listed );
+		$out['stay']  = (int) ( $left['stay'] ?? 0 );
 		$out['more']  = null === $listed ? $going['more'] : 0;
 		// What it makes and what it replaces there, by name: the words of the page are those of the question, and the print binds every one.
 		$lines        = self::lines( $put, $going, $list );
@@ -2579,10 +2645,29 @@ final class AB_MCP_Put_Live {
 			// What the switch will move, as the question finds it.
 			$out['pro']['places'] = AB_MCP_Put_Live_Theme::places( self::theme_of( $in ) );
 		}
-		$printed      = array( $out['report_id'], $count['n'], $out['count']['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest(), $keys, array_keys( $going['goes'] ) );
+		$latest       = AB_MCP_Transfer_All::latest();
+		$whys         = array_map( static fn( array $one ): string => (string) ( $one['why'] ?? '' ), (array) ( $left['stays'] ?? array() ) );
+		$out['binds'] = self::binds( $out, array( $keys, $whys, $latest, (string) ( AB_MCP_Sync_Anchor::active()['source_id'] ?? '' ) ) );
+		$printed      = array( $out['report_id'], $count['n'], $out['count']['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), $latest, $keys, array_keys( $going['goes'] ) );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
 		return $out;
+	}
+
+	/**
+	 * What a question says and binds, whatever report says it: all question()
+	 * gives but the number of the report, so whatever is added there is bound
+	 * here too, and $more, which only its print holds. Two reports with
+	 * the same give the same question, over the same versions on both sites;
+	 * whatever is not proven the same is another question.
+	 *
+	 * @param array $question question() so far.
+	 * @param array $more     Each thing of its lines, what stays with its reason, the newest run of the site, the source of the copy.
+	 * @return string
+	 */
+	private static function binds( array $question, array $more ) {
+		unset( $question['report_id'], $question['read'] );
+		return hash( 'sha256', serialize( array( $question, $more ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- only hashed, never read back; JSON would refuse what is not UTF-8.
 	}
 
 	/**
@@ -3195,6 +3280,8 @@ final class AB_MCP_Put_Live {
 			'lines'     => array(),
 			'asks'      => null,
 			'goes'      => null,
+			'binds'     => '',
+			'late'      => '',
 			'pro'       => null,
 		);
 	}

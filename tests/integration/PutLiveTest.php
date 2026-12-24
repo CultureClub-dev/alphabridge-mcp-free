@@ -885,6 +885,197 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( self::waits( 2 ), $text, 'Both are still only on the copy.' );
 	}
 
+	/** The question stands for eleven minutes; then «Yes» with $print and the steps the page sends until the click ends or a question stands: every answer. */
+	private static function yes_late( string $print ): array {
+		self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 60 ) );
+		$said = array( self::put( 'go', $print ) );
+		for ( $i = 0; $i < 600; $i++ ) {
+			$e = self::click_now();
+			if ( ! in_array( $e['phase'] ?? null, array( 'check', 'take' ), true ) || ! empty( $e['stop'] ) ) {
+				return $said;
+			}
+			$said[] = self::put();
+		}
+		self::fail( 'The click did not end.' );
+	}
+
+	/**
+	 * «klick-auskunft», «Yes» after more than ten minutes. Prüft, with a page
+	 * changed on both sites and one changed on the copy: where nothing changed
+	 * since the question, both go live with that «Yes», and no second question
+	 * stands. Where something changed (the copy: a page of the question, or a
+	 * setting that stays there; the live site: the page only the copy had
+	 * changed, or the one of both sites once more, so that the question reads
+	 * the same), nothing is written and the new question stands; it names the
+	 * page the live site changed. That one left for eleven minutes as well,
+	 * its «Yes» puts live what it says.
+	 * Sonst: red at c64a86fe, «… the copy or the live site changed in the
+	 * meantime …», though nothing did; or a click writes over what nobody
+	 * confirmed.
+	 */
+	#[TestWith( array( '' ) )]
+	#[TestWith( array( 'copy' ) )]
+	#[TestWith( array( 'copy, stays' ) )]
+	#[TestWith( array( 'live' ) )]
+	#[TestWith( array( 'live, once more' ) )]
+	public function testALateYesFetchesAnewAndPutsLiveOnlyWhatItsQuestionSaid( string $changed ): void {
+		list( $here, $b ) = self::both_changed( array( 'beide' ), null, array( 'nur-kopie' ) );
+		$live  = static fn(): array => array_map( static fn( int $id ): string => get_post( $id )->post_content, $here );
+		$first = self::asked();
+		$text  = self::card();
+		self::assertSame( array( 2, 1 ), array( $first['asks'], $first['count']['m'] ) );
+		switch ( $changed ) {
+			case 'copy':
+				self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['nur-kopie'], 'post_content' => 'Kopie, noch einmal.' ) ) ) );
+				break;
+			case 'copy, stays':
+				self::b( array( array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Auf der Kopie, nach der Frage' ) ) );
+				break;
+			case 'live':
+				wp_update_post( wp_slash( array( 'ID' => $here['nur-kopie'], 'post_content' => 'Hier, nach der Frage.' ) ) );
+				break;
+			case 'live, once more':
+				wp_update_post( wp_slash( array( 'ID' => $here['beide'], 'post_content' => 'Hier, nach der Frage.' ) ) );
+		}
+		$was  = $live();
+		$runs = self::runs();
+		$said = self::yes_late( (string) $first['print'] );
+		$new  = array( 'beide' => 'Kopie: beide.', 'nur-kopie' => 'copy' === $changed ? 'Kopie, noch einmal.' : 'Kopie: nur-kopie.' );
+		if ( '' !== $changed ) {
+			$click = self::click_now();
+			self::assertSame( 'confirm', $click['phase'] ?? null, (string) wp_json_encode( $said ) );
+			self::assertSame( array( $was, $runs ), array( $live(), self::runs() ), 'Nothing written.' );
+			self::assertSame( array( '' ), array_values( array_unique( $said ) ), 'The new question says it all.' );
+			self::assertNotSame( $first['print'], $click['print'] );
+			self::assertSame( 'live' === $changed ? 2 : 1, $click['count']['m'] );
+			self::assertSame( in_array( $changed, array( 'copy', 'live, once more' ), true ), $text === self::card(), 'Another question, also where it reads the same.' );
+			self::assertSame( 'live' === $changed ? 1 : 0, preg_match( '/Also changed on the live site: [^.]*Nur-kopie/', self::card() ) );
+			$said = self::yes_late( (string) $click['print'] );
+		}
+		self::assertSame( 'done', self::click_now()['phase'] ?? null, (string) wp_json_encode( $said ) );
+		self::assertSame( $new, $live() );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+	}
+
+	/**
+	 * «klick-auskunft», what a late «Yes» is held against (binds()). Prüft:
+	 * the same state fetched twice gives the same, though its print is another
+	 * one; and it is another one where, without any other change, a piece goes
+	 * no more, one goes unseen, one that stays does so for another reason, or
+	 * the site has a run since. The versions on both sites, the numbers, the
+	 * list of an entrance: testALateYesFetchesAnewAndPutsLiveOnlyWhatItsQuestionSaid(),
+	 * testALateYesWithAnEntranceBindsItsList().
+	 * Sonst: every late «Yes» asks again, or one goes live with less than its
+	 * question said.
+	 */
+	public function testTheSameQuestionOverAnotherReportIsTheSame(): void {
+		global $wpdb;
+		self::both_changed( array( 'beide' ), null, array( 'nur-kopie' ) );
+		self::b( array( array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Auf der Kopie' ) ) );
+		$ask   = static fn( ?callable $with = null ): array => \AB_MCP_Staging_Gate::as_person(
+			static function () use ( $with ): array {
+				$in = ( new \ReflectionMethod( AB_MCP_Put_Live::class, 'entrance' ) )->invoke( null );
+				if ( null !== $with ) {
+					$with( $in['unpaired']['put'] );
+				}
+				return ( new \ReflectionMethod( AB_MCP_Put_Live::class, 'question' ) )->invoke( null, $in );
+			}
+		);
+		self::fetch();
+		$first = $ask();
+		self::fetch();
+		$again = $ask();
+		self::assertNotSame( array( $first['report_id'], $first['print'] ), array( $again['report_id'], $again['print'] ) );
+		self::assertSame( $first['binds'], $again['binds'], (string) wp_json_encode( array( $first, $again ) ) );
+		$key = (string) array_key_first( array_filter( $first['goal'], static fn( array $one ): bool => '' !== $one['live'] ) );
+		foreach ( array(
+			'a piece that goes no more'       => static function ( array &$put ) use ( $key ): void {
+				foreach ( array( 'goal', 'set' ) as $of ) {
+					foreach ( $put[ $of ] as $at => $one ) {
+						$put[ $of ][ $at ]['goes'] = $one['goes'] && $key !== (string) ( $one['key'] ?? $at );
+					}
+				}
+			},
+			'one that goes unseen'            => static function ( array &$put ) use ( $key ): void {
+				$put['hidden'][ $key ] = true;
+			},
+			'one no visitor sees now either'  => static function ( array &$put ) use ( $key ): void {
+				$put['unseen'][ $key ] = true;
+			},
+			'one that stays for another reason' => static function ( array &$put ): void {
+				$at = array_search( 'unclear', array_column( $put['names'], 'why' ), true );
+				self::assertIsInt( $at );
+				$put['names'][ array_keys( $put['names'] )[ $at ] ]['why'] = '';
+			},
+		) as $case => $with ) {
+			self::assertNotSame( $first['binds'], $ask( $with )['binds'], $case );
+		}
+		$wpdb->insert( \AB_MCP_Sync_Schema::table( 'runs' ), array( 'type' => 'push', 'state' => 'closed_done', 'closed' => time(), 'keep_until' => time() + DAY_IN_SECONDS ) );
+		$id = (int) $wpdb->insert_id;
+		self::assertSame( $id, AB_MCP_Transfer_All::latest() );
+		self::assertNotSame( $first['binds'], $ask()['binds'], 'a run since' );
+		$wpdb->delete( \AB_MCP_Sync_Schema::table( 'runs' ), array( 'run_id' => $id ) );
+		self::assertSame( $first['binds'], $ask()['binds'] );
+	}
+
+	/**
+	 * «klick-auskunft», what happens while the late «Yes» fetches. Prüft:
+	 * nothing is written before the state is there; the same «Yes» again (a
+	 * second tab, a double click) lets it go on; the person who comes back
+	 * within ten minutes goes on with it, and one who comes back later clicks
+	 * anew and is asked again. While a click of another person goes on, the
+	 * late «Yes» says so, as any step does, and changes nothing.
+	 * Sonst: a page closed at the wrong moment puts something live that nobody
+	 * asked for any more, or the person reads that something changed.
+	 */
+	public function testALateYesLeftWhileItFetchesWritesNothing(): void {
+		list( $here ) = self::both_changed( array( 'beide' ) );
+		$late  = static fn() => self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 60 ) );
+		$text  = static fn(): string => get_post( $here['beide'] )->post_content;
+		$click = self::asked();
+		$runs  = self::runs();
+
+		$late();
+		$list  = (array) get_option( AB_MCP_Put_Live::OPTION );
+		$other = array( 'id' => str_repeat( 'f', 16 ), 'user' => 987654, 'phase' => 'take', 'moved' => time() ) + $list[0];
+		update_option( AB_MCP_Put_Live::OPTION, array( $list[0], $other ), false );
+		$said = self::put( 'go', (string) $click['print'] );
+		self::assertSame( 'ab_mcp_put_live_other', is_wp_error( $said ) ? $said->get_error_code() : $said );
+		self::assertSame( array( $list[0], $other ), get_option( AB_MCP_Put_Live::OPTION ), 'The question stands as it was.' );
+		update_option( AB_MCP_Put_Live::OPTION, $list, false );
+
+		// Each request takes one step of the fetching.
+		$at    = 0;
+		\AB_MCP_Sync_Pickup::$clock = static function () use ( &$at ): float {
+			$at += \AB_MCP_Sync_Pickup::BUDGET + 1;
+			return (float) $at;
+		};
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::assertSame( 'check', self::click_now()['phase'] );
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ), 'The same «Yes» again.' );
+		self::assertSame( array( 'check', 'Hier anders: beide.', $runs ), array( self::click_now()['phase'], $text(), self::runs() ) );
+
+		// Left there for more than ten minutes, and the old page says «Yes» once more: it fetches anew again.
+		$late();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::assertSame( array( 'check', true ), array( self::click_now()['phase'], self::click_now()['moved'] > time() - 60 ), 'Never silent.' );
+
+		// Left there, and back after more than ten minutes: a new click, a new question.
+		$late();
+		$again = self::asked();
+		self::assertSame( array( 'Hier anders: beide.', $runs ), array( $text(), self::runs() ) );
+		self::assertNotSame( $click['id'], $again['id'] );
+
+		// Left there, and back before: it goes on.
+		$late();
+		self::assertSame( '', self::put( 'go', (string) $again['print'] ) );
+		self::assertSame( array( 'check', 'Hier anders: beide.' ), array( self::click_now()['phase'], $text() ) );
+		for ( $i = 0; $i < 600 && in_array( self::click_now()['phase'], array( 'check', 'take' ), true ); $i++ ) {
+			self::put();
+		}
+		self::assertSame( array( 'done', 'Kopie: beide.' ), array( self::click_now()['phase'], $text() ) );
+	}
+
 	/* ----------------------------------------- R4 to R6: one Undo (D, H1) */
 
 	/** «Undo» of the click with $print, then the steps the page sends while it goes on: every answer. */
@@ -3372,6 +3563,36 @@ final class PutLiveTest extends TestCase {
 	/** The parts the attrappe was asked for, each «part round». */
 	private static function steps(): array {
 		return array_map( static fn( array $one ): string => $one['part'] . ' ' . $one['round'], PutLiveTestEntrance::$steps );
+	}
+
+	/**
+	 * «klick-auskunft», the late «Yes» with an entrance. Prüft: the same list
+	 * goes live with it, the first part of the entrance in a request of its
+	 * own, after the fetching; another list since the question writes nothing
+	 * and is asked anew.
+	 * Sonst: a plugin goes live that the question did not list.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testALateYesWithAnEntranceBindsItsList( bool $other ): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'] ) ) );
+		$first = self::asked();
+		if ( $other ) {
+			PutLiveTestEntrance::$listed = self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription' ) );
+		}
+		self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 60 ) );
+		$said = self::put( 'go', (string) $first['print'] );
+		for ( $i = 0; $i < 120 && 'check' === ( self::click_now()['phase'] ?? null ); $i++ ) {
+			$said = self::put();
+		}
+		self::assertSame( array( $other ? 'confirm' : 'take', array(), array() ), array( self::click_now()['phase'] ?? null, PutLiveTestEntrance::$steps, self::published() ), is_wp_error( $said ) ? $said->get_error_message() : (string) $said );
+		self::assertCount( $other ? 2 : 1, self::click_now()['pro']['list'] );
+		if ( ! $other ) {
+			self::put_live( '', null, false );
+			self::assertSame( 'code', PutLiveTestEntrance::$steps[0]['part'] );
+			self::assertSame( array( 'done', array( 'neu1', 'neu2' ) ), array( self::click_now()['phase'], self::published() ) );
+		}
 	}
 
 	/**

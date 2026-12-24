@@ -876,6 +876,45 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * What a late «Yes» is held against (binds()). Prüft: the number of the
+	 * report alone changes nothing; each other thing the question gives does,
+	 * also one added later, and each of what only its print holds (the things
+	 * of its lines, what stays with its reason, the newest run, the source of
+	 * the copy).
+	 * Sonst: a «Yes» puts live what its question did not say.
+	 */
+	public function testAQuestionIsAnotherOneWhateverItSaysOtherwise(): void {
+		$binds = static fn( array $question, array $more ): string => ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'binds' ) )->invoke( null, $question, $more );
+		$asked = array(
+			'report_id' => 'a',
+			'read'      => array( 'a', 0, 0 ),
+			'count'     => array( 'n' => 2, 'm' => 1 ),
+			'set'       => array( 'p5' => array( 'pair' => 5, 'hash' => 'h' ) ),
+			'goal'      => array( 'post|7' => array( 'staging' => 's', 'with' => array( 'term|3' => 't' ), 'ref' => 7, 'live' => "\xff" ) ),
+			'asks'      => 2,
+			'goes'      => array( 'post|7' => true ),
+			'hidden'    => 0,
+			'unseen'    => array(),
+			'stay'      => 3,
+			'more'      => 1,
+			'lines'     => array( 'new' => array( 'n' => 0, 'words' => array() ), 'both' => array( 'n' => 1, 'words' => array( 'page “Beide”' ) ) ),
+			'pro'       => null,
+		);
+		$more  = array( array( array( 'post|7', 'post', 'both' ) ), array( 'option|blogname' => 'pro' ), 4, 'source' );
+		$is    = $binds( $asked, $more );
+		self::assertSame( $is, $binds( array_replace( $asked, array( 'report_id' => 'b', 'read' => array( 'b', 0, 0 ) ) ), $more ) );
+		foreach ( array_diff( array_keys( $asked ), array( 'report_id', 'read' ) ) as $key ) {
+			self::assertNotSame( $is, $binds( array_replace( $asked, array( $key => 'other' ) ), $more ), $key );
+		}
+		foreach ( array_keys( $more ) as $at ) {
+			self::assertNotSame( $is, $binds( $asked, array_replace( $more, array( $at => 'other' ) ) ), (string) $at );
+		}
+		self::assertNotSame( $is, $binds( $asked + array( 'later' => 1 ), $more ) );
+		// Another version whose bytes are no text either.
+		self::assertNotSame( $is, $binds( array_replace_recursive( $asked, array( 'goal' => array( 'post|7' => array( 'live' => "\xfe" ) ) ) ), $more ) );
+	}
+
+	/**
 	 * Prüft: the click takes a conflict that waits for the choice alone, not
 	 * one with a lock of its own (an image a file of which is missing on the
 	 * live site), though nothing else holds it.

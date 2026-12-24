@@ -1254,9 +1254,10 @@ final class AB_MCP_Transfer {
 	 * than the one here, not another unit of the code both sites changed, and
 	 * nothing new of a kind no run makes (AB_MCP_Sync_Kinds::lock(): an area
 	 * of widgets, a setting or the additional CSS this site does not have).
-	 * Pro asks more, of the account and of what this site has already: with it
-	 * its own list counts, not this. The number beside «Get Pro» may be too
-	 * low, never promise what stays.
+	 * Pro asks more, and with it its own list counts, not this. So the number
+	 * beside «Get Pro» can still be too high in three rare cases: widgets added
+	 * or removed on this site, a new menu item this site may have already, and
+	 * an account that may not change files.
 	 *
 	 * @param array $entry An entry stayed() gives 2 for, none that waits.
 	 * @return bool

@@ -790,6 +790,16 @@ Grenzen:
   zählt die Rückfrage zu dem, was live geht.
 - Bei mehr als 50 Stücken gilt eine fehlende Bilddatei nur auf der Seite der Liste als erkannt, auf der das Bild steht;
   auf einer anderen fehlt das Bild unter «Stayed on the copy», als könnte der nächste Klick es nehmen.
+- Kommt das «Yes» mehr als zehn Minuten nach der Rückfrage (`AB_MCP_Transfer_All::FRESH`), holt derselbe Klick neu und
+  geht nur live, wenn sich genau dieselbe Rückfrage ergibt (`AB_MCP_Put_Live::binds()`: alles, was sie sagt, und die
+  Fassungen beider Websites). Im Zweifel steht sie neu da, auch wenn sie gleich lautet, etwa nach einem anderen Lauf oder
+  wenn eine schon gezählte Seite noch einmal geändert wurde. Was auf der Kopie bleibt, ist mit Zahl und Grund gebunden,
+  nicht mit seiner Fassung.
+- Wer die Seite während dieses Holens schliesst und innert zehn Minuten wiederkommt, bestätigt nicht noch einmal: Der
+  Klick geht weiter, sobald die Karte offen ist. Wer später kommt, klickt neu und wird wieder gefragt.
+- Hat inzwischen eine andere Person «Put this state live» geklickt oder dieselbe in einem zweiten Fenster, gibt es die alte
+  Rückfrage nicht mehr. Ein spätes «Yes» darauf sagt dann, die Seite sei veraltet oder es habe sich etwas geändert, auch
+  wenn der andere Klick nichts schrieb.
 - «Putting live… 1 of 3» und «Stopped after 1 of 3 changes» zählen weiter alle Stücke des Berichts, auch die, von denen die
   Rückfrage sagte, dass sie bleiben; Mitgebrachtes (eine neue Kategorie) zählen sie nicht.
 - Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause
