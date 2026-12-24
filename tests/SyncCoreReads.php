@@ -494,7 +494,9 @@ trait SyncCoreReads {
 		foreach ( array( 'a[token]', 'password[]', 'v1.a[token][b]', 'a[token.v1]' ) as $name ) {
 			self::assertSame( 'b9', AB_MCP_Sync_Credentials::unit( $name, 'demo-secret', array() )['state'], $name );
 		}
-		self::assertSame( 'b9', AB_MCP_Sync_Credentials::unit( 'a[my_vault]', 'x', array( 'my_vault' ) )['state'], 'A name the site adds.' );
+		foreach ( array( 'a[my_vault]' => 'my_vault', 'a[my.vault]' => 'my.vault', 'my[vault]' => 'my[vault]' ) as $name => $extra ) {
+			self::assertSame( 'b9', AB_MCP_Sync_Credentials::unit( $name, 'x', array( $extra ) )['state'], 'A name the site adds: ' . $name );
+		}
 		foreach ( array( 'fields[name]', 'form[email]', 'items[0]', 'columns[2][width]', 'v1.fields[name]', 'a[hasPassword]' ) as $name ) {
 			self::assertSame( 'clean', AB_MCP_Sync_Credentials::unit( $name, 'x', array() )['state'], $name );
 		}
@@ -848,7 +850,11 @@ trait SyncCoreReads {
 			'A-4 in a data attribute of a plugin'         => array( '<div data-config=\'{"x":{"name":"token","value":"s"},"x":1}\'></div>', 'content', 'raw', 'token' ),
 			'A-4 the name as a JSON escape'               => array( '{"x":{"name":"api\\u005fkey","value":"s"},"x":0}', 'value', 'raw/json', 'api_key' ),
 			'base64 in a meta value'                      => array( 'x ' . base64_encode( 'api_key=demo-secret' ) . ' y', 'value', 'raw/base64', 'api_key' ),
+			// The parts of a name in brackets, where the check does not read the name.
 			'a shortcode attribute in brackets'           => array( '[acme a[token]="demo-secret"]', 'content', 'raw', 'token' ),
+			'a shortcode by its name in brackets'         => array( '[acme name="a[token]" value="demo-secret"]', 'content', 'raw', 'a[token]' ),
+			'a key in brackets in base64'                 => array( base64_encode( '{"a[token][b]":"demo-secret"}' ), 'value', 'raw/base64', 'a[token][b]' ),
+			'a key twice with a name in brackets'         => array( '{"x":{"name":"a[token]","value":"demo-secret"},"x":0}', 'value', 'raw', 'a[token]' ),
 			'a data: text with a pair'                    => array( 'data:text/plain;base64,' . base64_encode( 'api_key=demo-secret' ), 'value', 'raw/data', 'api_key' ),
 			'a data: text in a data attribute'            => array( '<div data-x="data:text/plain;base64,' . base64_encode( '{"token":"x"}' ) . '">x</div>', 'content', 'raw/data', 'token' ),
 			'the text of a raster image'                  => array( 'a{background:url(data:image/png;base64,' . base64_encode( "\x89PNG tEXt api_key=demo-secret" ) . ')}', 'css', 'raw/data', 'api_key' ),
@@ -1264,6 +1270,8 @@ trait SyncCoreReads {
 		return array(
 			'JSON-LD with a site address'       => array( "<script type=\"application/ld+json\">\n{\n  \"@type\": \"Organization\",\n  \"url\": \"https://staging.test/ueber-uns/\"\n}\n</script>", 'content' ),
 			'design tokens'                     => array( '/* design tokens */ a{color:red}', 'css' ),
+			'names in brackets of shortcodes'   => array( '[acme name="fields[name]" value="x"][acme name="form[email]" value="x"][acme name="columns[2][width]" value="50%"]', 'content' ),
+			'a key in brackets in base64'       => array( base64_encode( '{"items[0]":"x","columns[2][width]":"50%"}' ), 'value' ),
 			'a text of an SVG image'            => array( 'img{mask-image:url(data:image/svg+xml;base64,' . base64_encode( self::svg( '<text x="1" y="9">Token: x</text>' ) ) . ')}', 'css' ),
 			'Tailwind'                          => array( '.md\\:flex{display:flex} .w-1\\/2{width:50%} .sm\\:w-1\\/3{width:33%}', 'css' ),
 			'a CDN image beside a local id'     => array( '<!-- wp:group {"style":{"background":{"backgroundImage":{"id":12,"url":"https://cdn.example.org/uploads/bg.jpg","source":"file"}}}} --><div class="wp-block-group"><p>x</p></div><!-- /wp:group -->', 'content' ),

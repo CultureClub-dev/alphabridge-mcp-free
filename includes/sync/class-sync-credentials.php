@@ -546,17 +546,22 @@ final class AB_MCP_Sync_Credentials {
 
 	/**
 	 * Whether a name names a credential (redacts_key()): the whole name or
-	 * any of its parts at "." (api_key.v1, v1.token; a path of fields too)
-	 * and at "[" and "]", as PHP reads a[token] (password[], a[token][b]).
+	 * any of its parts at "[" and "]", as PHP reads a[token] (password[],
+	 * a[token][b]), each whole and in its parts at "." (api_key.v1, v1.token;
+	 * a path of fields too).
 	 *
 	 * @param string   $name  Name.
 	 * @param string[] $extra Extra names.
 	 * @return bool
 	 */
 	public static function names_credential( $name, array $extra ) {
-		foreach ( array_merge( array( (string) $name ), (array) preg_split( '/[.\[\]]/', (string) $name ) ) as $part ) {
-			if ( AB_MCP_Redactor::redacts_key( ltrim( $part, '~' ), $extra ) ) {
-				return true;
+		$name  = (string) $name;
+		$names = false === strpbrk( $name, '[]' ) ? array( $name ) : array_merge( array( $name ), (array) preg_split( '/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY ) );
+		foreach ( $names as $one ) {
+			foreach ( array_unique( array_merge( array( $one ), explode( '.', $one ) ) ) as $part ) {
+				if ( AB_MCP_Redactor::redacts_key( ltrim( $part, '~' ), $extra ) ) {
+					return true;
+				}
 			}
 		}
 		return false;

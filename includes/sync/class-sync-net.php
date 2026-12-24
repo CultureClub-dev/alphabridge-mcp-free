@@ -64,7 +64,9 @@
  *   where a "{" is open before it: the object of a script, a block of CSS,
  *   also --name), at the start of the text name:"value" with the value in
  *   quotes, and a name as the value of a field name or key with a field
- *   value or secret within WINDOW bytes. A value is what is not empty after
+ *   value or secret within WINDOW bytes; the name in quotes before ":" and
+ *   the value of name or key with the parts in brackets after it (BRACKETS:
+ *   a[token]). A value is what is not empty after
  *   its white space is trimmed (" demo" is one). A name without a value, a
  *   word in prose ("design tokens", "Token: x", «Name, Token: "abc"» outside
  *   of braces) counts for nothing. Beside the names, by fixed formats in any
@@ -270,6 +272,13 @@ final class AB_MCP_Sync_Net {
 
 	/** A name as a key is spelled: as FLAT_KEYS of the credential check reads one. */
 	const NAME = '[A-Za-z0-9_\x80-\xFF][A-Za-z0-9_\-.\x80-\xFF]{0,255}';
+
+	/**
+	 * The parts in brackets after a name (a[token], a[token][b], password[]),
+	 * as PHP reads them. Possessive: a text is never read again from the end
+	 * of a part.
+	 */
+	const BRACKETS = '(?:\[[A-Za-z0-9_\-.\x80-\xFF]{0,255}+\]){0,16}+';
 
 	/**
 	 * A value beside a name: in quotes (", ' or `) a character after the
@@ -2207,7 +2216,7 @@ final class AB_MCP_Sync_Net {
 			// 09.11.2026): s:8:"password";s:6:"…"; or i:… in a text that is
 			// not unpacked (a column, a leaf, a fragment in prose).
 			'/s:\d+:"(' . self::NAME . ')";(?:s:[1-9]\d*:"|[id]:)/',
-			'/["\'`](' . self::NAME . ')["\'`]\s*:\s*' . self::VALUE . '/',
+			'/["\'`](' . self::NAME . self::BRACKETS . ')["\'`]\s*:\s*' . self::VALUE . '/',
 			'/\{\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/',
 			'/^\s*(' . self::NAME . ')\s*:\s*["\'`]\s*[^"\'`\s]/',
 		) as $pattern ) {
@@ -2293,7 +2302,7 @@ final class AB_MCP_Sync_Net {
 		}
 		// A name as the value of a field name or key, a field value or
 		// secret beside it.
-		if ( preg_match_all( '/(?<![A-Za-z0-9_])(?:name|key)["\'`]?\s*[:=]>?\s*["\'`]?(' . self::NAME . ')/i', $text, $m, PREG_OFFSET_CAPTURE ) ) {
+		if ( preg_match_all( '/(?<![A-Za-z0-9_])(?:name|key)["\'`]?\s*[:=]>?\s*["\'`]?(' . self::NAME . self::BRACKETS . ')/i', $text, $m, PREG_OFFSET_CAPTURE ) ) {
 			foreach ( $m[1] as $hit ) {
 				$from   = max( 0, (int) $hit[1] - self::WINDOW );
 				$window = (string) substr( $text, $from, (int) $hit[1] - $from + strlen( $hit[0] ) + self::WINDOW );
