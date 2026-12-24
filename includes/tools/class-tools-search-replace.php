@@ -114,7 +114,8 @@ class AB_MCP_Tools_Search_Replace extends AB_MCP_Tools_Base {
 
 	/**
 	 * Option names sanitize_option() treats by name (its switch cases,
-	 * wp-includes/formatting.php, WordPress 7.0.2). update_option() runs that
+	 * wp-includes/formatting.php, WordPress 7.0.2; show_on_front and
+	 * wp_random_base since 7.2). update_option() runs that
 	 * sanitiser for the exact name only: a stored look-alike such as
 	 * "BlogName" is read by get_option('blogname') under the collation, but
 	 * update_option('BlogName') skips the sanitiser blogname gets.
@@ -127,8 +128,8 @@ class AB_MCP_Tools_Search_Replace extends AB_MCP_Tools_Base {
 		'limited_email_domains', 'mailserver_login', 'mailserver_pass', 'mailserver_port', 'mailserver_url',
 		'medium_large_size_h', 'medium_large_size_w', 'medium_size_h', 'medium_size_w', 'moderation_keys', 'new_admin_email',
 		'page_for_posts', 'page_on_front', 'permalink_structure', 'ping_sites', 'posts_per_page', 'posts_per_rss',
-		'rss_excerpt_length', 'site_icon', 'siteurl', 'start_of_week', 'tag_base', 'thread_comments_depth', 'thumbnail_size_h',
-		'thumbnail_size_w', 'time_format', 'timezone_string', 'upload_path', 'users_can_register', 'WPLANG',
+		'rss_excerpt_length', 'show_on_front', 'site_icon', 'siteurl', 'start_of_week', 'tag_base', 'thread_comments_depth', 'thumbnail_size_h',
+		'thumbnail_size_w', 'time_format', 'timezone_string', 'upload_path', 'users_can_register', 'wp_random_base', 'WPLANG',
 	);
 
 	/**

@@ -38,9 +38,9 @@ final class SyncSchemasTest extends TestCase {
 	/** Options the oldest release of the suite does not have yet, by the release that brought each. */
 	private const SINCE = array( 'wp_random_base' => '7.2' );
 
-	/** @return string[] The names of SINCE this WordPress does not have yet. */
-	private static function later(): array {
-		return array_keys( array_filter( self::SINCE, static fn( string $release ): bool => version_compare( get_bloginfo( 'version' ), $release, '<' ) ) );
+	/** @return string[] The names of a list by release (SINCE) this WordPress does not have yet. */
+	private static function later( array $since = self::SINCE ): array {
+		return array_keys( array_filter( $since, static fn( string $release ): bool => version_compare( get_bloginfo( 'version' ), $release, '<' ) ) );
 	}
 
 	public static function setUpBeforeClass(): void {
@@ -127,7 +127,7 @@ final class SyncSchemasTest extends TestCase {
 		preg_match_all( "/^\s*case '([^']+)':/m", $code, $cases );
 		self::assertGreaterThan( 50, count( $cases[1] ), 'The search finds the cases.' );
 		self::assertSame( '', implode( ' ', array_diff( $cases[1], \AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES ) ), 'WordPress ' . get_bloginfo( 'version' ) . ' sanitises these by name, the list does not name them.' );
-		self::assertSame( '', implode( ' ', array_diff( \AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES, $cases[1], self::later() ) ), 'The list names these, WordPress ' . get_bloginfo( 'version' ) . ' has no case for them.' );
+		self::assertSame( '', implode( ' ', array_diff( \AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES, $cases[1], self::later( array( 'show_on_front' => '7.2' ) + self::SINCE ) ) ), 'The list names these, WordPress ' . get_bloginfo( 'version' ) . ' has no case for them.' );
 	}
 
 	/** Each value of a choice, with the place of the core that writes it (support/class-it-core.php). */
