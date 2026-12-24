@@ -99,9 +99,13 @@ geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutr
   Eine Änderung nur am Abzug, ohne Änderung am Baum, ist keine Änderung der Seite.
 - **Zwischenspeicher:** Mit jedem Teil, den der Klick oder «Undo» an einer Seite schreibt, leert die Live-Website CSS,
   gezeichnetes HTML, Videotitel und die Stile von Elementor 4 dieser Seite, wenn sie vorher oder nachher eine von Elementor
-  war; am Ende des Laufs noch einmal. So bleibt nichts Altes stehen, wenn der Klick mittendrin endet. Das gilt auch, wenn
-  Elementor inzwischen aus ist (dann ohne die Dateien von Elementor 4, die nur es selbst löscht). Der nächste Besucher
-  bekommt sie neu.
+  war oder ihr alter Baum im Block-Editor ein anderer wird; am Ende des Laufs noch einmal. So bleibt nichts Altes stehen,
+  wenn der Klick mittendrin endet, auch wenn ein Plugin auf Live beim Speichern ein eigenes Feld schreibt und der Schritt
+  deshalb nach der Zeile anhält. Das gilt auch, wenn Elementor inzwischen aus ist (dann ohne die Dateien von Elementor 4,
+  die nur es selbst löscht). Der nächste Besucher bekommt sie neu.
+- «Undo» leert sie dazu vor seinem ersten Teil, weil eine Anfrage genau zwischen dem Zurückschreiben und dem Leeren enden
+  kann und dieser Schritt dann nicht wiederholt wird. Der Klick tut das nicht: Endet er im ersten Teil einer Seite zwischen
+  Schreiben und Leeren, stehen die alten Zwischenspeicher bis zum «Undo» oder zum nächsten Speichern.
 - Mit ihnen geht der Vermerk, dass der alte Baum auf die Werttypen dieser Fassung umgestellt ist
   (`_elementor_migrations_state…`): Sonst hielte Elementor 4 den neuen Baum für schon umgestellt.
 - Den Textabzug macht Elementor, indem es jedes Element zeichnet, bevor die Seite gesichert und geschrieben wird. Dabei
@@ -124,6 +128,8 @@ geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutr
   weil die Seite vorher für einen Tag geplant war, der vorbei ist, oder ein Menü sie von selbst aufnähme. Das fragt «Undo»
   vor dem ersten Teil. Scheitert erst beim Schreiben ein Teil, bleiben die übrigen stehen; die schon zurückgenommenen
   bleiben zurückgenommen. Andere Felder und Begriffe der Seite entscheidet «Undo» weiterhin je für sich.
+- Dasselbe gilt für eine Seite im Block-Editor, deren alter Baum mit dem Klick ein anderer wurde. Hat sie seither jemand auf
+  Live mit Elementor geöffnet (das schaltet den Modus ein), bleibt sie ganz, wie sie jetzt ist.
 - Eine neue Seite kommt mit «Undo» in den Papierkorb, wie jede neue Seite.
 
 ## Nummern, Links und Adressen
@@ -132,6 +138,8 @@ geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutr
   Karussell, Hintergrund und eigenem Zeichen gleich. Fehlt das Ziel auf der Kopie, ist es gelöscht oder auf Live keine
   Datei, bleibt die Seite liegen. Das gilt auch, wenn nur eine alte Nummer in der Seite steht und Elementor die
   gespeicherte Adresse zeigen würde, und für den alten Baum einer Seite im Block-Editor (am Code gelesen).
+- Gefragt wird das für jeden Baum, den der Klick schreibt, und für einen, der auf Live schon gleich steht, wenn er mit dem
+  Klick sichtbar wird: Liegt das Ziel eines Links seit dem Holen im Papierkorb, bleibt die Seite liegen.
 - Elementor 4 schreibt zu jeder Nummer ihren Typ: `image-attachment-id` und `video-attachment-id` sind Dateien der
   Mediathek, die Nummer in `query` ist die Seite, der Beitrag oder die Datei, auf die ein Link führt (`typed()`). Für sie
   gilt dasselbe. Führt ein solcher Link auf eine Art von Inhalt, die der Klick nicht bringt (etwa ein Produkt), geht er mit

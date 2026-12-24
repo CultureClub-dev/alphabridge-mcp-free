@@ -388,6 +388,32 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( array( 'builder', $tree(), '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data' ) );
 	}
 
+	/**
+	 * Prüft, a page in the block editor whose old tree is another one on the
+	 * copy: the click brings both, and what Elementor made of the old tree is
+	 * gone with it. Once somebody opened the page with Elementor on the live
+	 * site since (it turns the mode on), «Undo» leaves the whole of it.
+	 * Sonst: red at 4909f7c1, «Undo» puts the old tree alone under the mode that
+	 * is on now, and the new tree stands beside the styles of the old one.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testTheOldTreeOfAPageInTheBlockEditorBelongsToItToo( bool $opened ): void {
+		$state = '_elementor_migrations_state_' . substr( md5( '_elementor_data' ), 0, 4 );
+		$id    = self::page( 'frueher', self::tree( 'Alt' ) );
+		delete_post_meta( $id, '_elementor_edit_mode' );
+		update_post_meta( $id, $state, 'Live' );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ) ), self::BLOCKS );
+		self::copy( 'first_click' );
+		self::assertSame( array( '', self::tree( 'Neu' ), '', self::BLOCKS ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data', $state ) );
+		if ( $opened ) {
+			update_post_meta( $id, '_elementor_edit_mode', 'builder' );
+		}
+		self::copy( 'undone' );
+		self::assertSame( $opened ? array( 'builder', self::tree( 'Neu' ), self::BLOCKS ) : array( '', self::tree( 'Alt' ), '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data' ) );
+	}
+
 	/** The HTML of the widget for it, and whether a page with it goes. */
 	#[TestWith( array( '<p class="a">Text <strong>fett</strong> &amp; mehr<br></p>', '' ) )]
 	#[TestWith( array( '<script>let a = 1;</script>', 'html' ) )]
@@ -476,6 +502,29 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( $new( ...$now ), self::on_a( $id, '_elementor_data' )[0], (string) wp_json_encode( self::refused() ) );
 		self::assertSame( self::tree( 'Alt' ), self::on_a( $gone, '_elementor_data' )[0] );
 		self::assertSame( array( 'post|' . $gone ), array_keys( self::copy( 'click' )['open'] ), 'It is named as still on the copy.' );
+	}
+
+	/**
+	 * Prüft, a page of the live site in the block editor whose old tree the copy
+	 * shows again as it is, with a link to a page somebody put in the trash of
+	 * the live site after the report: it stays, since the tree would come to be
+	 * seen with a dead link.
+	 * Sonst: red at 4909f7c1, only a field that differs is judged, and the page
+	 * is live with it.
+	 */
+	public function testATreeThatComesToBeSeenIsJudgedAlsoWhereItIsTheSame(): void {
+		$typed = static fn( string $type, $value ): array => array( '$$type' => $type, 'value' => $value );
+		$goal  = self::copy( 'page_a', 'ziel' );
+		$tree  = self::stored( array( array( 'id' => 'abcdef1', 'elType' => 'widget', 'settings' => array( 'link' => $typed( 'link', array( 'destination' => $typed( 'query', array( 'id' => $typed( 'number', $goal ), 'label' => $typed( 'string', 'Ziel' ) ) ), 'isTargetBlank' => null, 'tag' => $typed( 'string', 'a' ) ) ) ), 'elements' => array(), 'widgetType' => 'e-button', 'styles' => array(), 'editor_settings' => array(), 'interactions' => array(), 'version' => '0.0' ) ) );
+		$id    = self::page( 'wieder', $tree, self::BLOCKS );
+		delete_post_meta( $id, '_elementor_edit_mode' );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_edit_mode' => 'builder' ), '<h2>Abzug</h2>' );
+		self::copy( 'fetched' );
+		self::copy( 'asked' );
+		wp_trash_post( $goal );
+		self::copy( 'yes' );
+		self::assertSame( array( '', $tree, self::BLOCKS ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data' ), (string) wp_json_encode( self::copy( 'click' ) ) );
 	}
 
 	/**
@@ -970,6 +1019,66 @@ final class PutLiveElementorTest extends TestCase {
 		}
 		self::assertSame( self::tree( 'im Undo' === $ends ? 'Alt' : 'Neu' ), self::on_a( $id, '_elementor_data' )[0] );
 		self::assertSame( array( '', '' ), array( get_post_meta( $id, '_elementor_css', true ), get_post_meta( $id, '_elementor_element_cache', true ) ) );
+	}
+
+	/**
+	 * Prüft, a page of which only a colour changed, and an «Undo» that ends in
+	 * the very write of its tree, the first part that goes back: what Elementor
+	 * made of the page is gone all the same.
+	 * Sonst: red at 4909f7c1, the old page shows in the new colour, since no step
+	 * that ended so is put back again.
+	 */
+	public function testWhatWasMadeOfAPageIsGoneBeforeItsFirstPartGoesBack(): void {
+		$id  = self::page( 'team', self::tree( 'Alt' ), self::text_of( self::tree( 'Alt' ) ) );
+		$new = str_replace( '#F4EFE6', '#00AA77', self::tree( 'Alt' ) );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => $new ) );
+		self::copy( 'first_click' );
+		self::assertSame( $new, self::on_a( $id, '_elementor_data' )[0] );
+		update_post_meta( $id, '_elementor_css', array( 'css' => 'Neu' ) );
+		$written = false;
+		$stop    = static function ( $query ) use ( &$written ) {
+			if ( $written ) {
+				throw new \RuntimeException( 'The request ended.' );
+			}
+			$written = 1 === preg_match( '/^\s*UPDATE \S+postmeta SET meta_value = .*#F4EFE6/s', $query );
+			return $query;
+		};
+		add_filter( 'query', $stop );
+		try {
+			self::copy( 'undone' );
+			self::fail( 'The case: it ends there.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'The request ended.', $e->getMessage() );
+		} finally {
+			remove_filter( 'query', $stop );
+		}
+		self::assertSame( array( self::tree( 'Alt' ), '' ), array( self::on_a( $id, '_elementor_data' )[0], get_post_meta( $id, '_elementor_css', true ) ) );
+	}
+
+	/**
+	 * Prüft, a plugin of the live site that notes how long a page takes to read
+	 * in a field of its own as the page is saved: the step ends with the row
+	 * alone, and what Elementor made of the page before is gone all the same.
+	 * Sonst: red at 4909f7c1, the visitor gets the old page out of the cache
+	 * for good, since the end of the run takes no step that ended so.
+	 */
+	public function testWhatWasMadeOfAPageIsGoneWhereAPluginWritesBesideItsRow(): void {
+		$id = self::page( 'team', self::tree( 'Alt' ) );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ) ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_title' => 'Neuer Titel' ) ) ) );
+		update_post_meta( $id, '_elementor_css', array( 'css' => 'Live' ) );
+		$note = static function ( int $post ) use ( $id ): void {
+			$id === $post && update_post_meta( $id, 'lesedauer', '3' );
+		};
+		add_action( 'save_post', $note );
+		try {
+			self::copy( 'first_click' );
+		} finally {
+			remove_action( 'save_post', $note );
+		}
+		self::assertSame( array( 'Neuer Titel', self::tree( 'Alt' ), '' ), array( get_post( $id )->post_title, self::on_a( $id, '_elementor_data' )[0], get_post_meta( $id, '_elementor_css', true ) ), (string) wp_json_encode( self::copy( 'click' ) ) );
 	}
 
 	/**

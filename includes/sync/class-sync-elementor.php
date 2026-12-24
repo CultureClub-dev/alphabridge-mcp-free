@@ -298,19 +298,19 @@ final class AB_MCP_Sync_Elementor {
 	}
 
 	/**
-	 * Whether one of these states of a post is one of Elementor: the caches
-	 * Elementor made of it are emptied then, and all of it goes back together.
+	 * Whether one of two states of a post is one of Elementor, or its tree is
+	 * another one in them, also an old one nobody sees (somebody may open the
+	 * page with Elementor again): the caches Elementor made of it are emptied
+	 * then, and all of it goes back together.
 	 *
-	 * @param array ...$states Meta rows.
+	 * @param array $to   Meta rows after.
+	 * @param array $from Those before.
 	 * @return bool
 	 */
-	public static function built( array ...$states ) {
-		foreach ( $states as $meta ) {
-			if ( ! in_array( self::fields( $meta )[ self::MODE ][0] ?? '', array( '', '0' ), true ) ) {
-				return true;
-			}
-		}
-		return false;
+	public static function built( array $to, array $from ) {
+		$to   = self::fields( $to );
+		$from = self::fields( $from );
+		return ( $to[ self::DATA ] ?? array() ) !== ( $from[ self::DATA ] ?? array() ) || array() !== array_diff( array( $to[ self::MODE ][0] ?? '', $from[ self::MODE ][0] ?? '' ), array( '', '0' ) );
 	}
 
 	/**

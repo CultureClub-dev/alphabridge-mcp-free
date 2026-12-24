@@ -2035,6 +2035,10 @@ final class AB_MCP_Sync_Engine {
 						}
 					}
 					if ( null !== $changed_besides ) {
+						if ( isset( $journal['object']['builder'] ) ) {
+							// The row is written: as below.
+							self::emptied( $w, $live_id, $journal );
+						}
 						/* translators: %s: name of the part, as the tools name it (meta:…, terms:…). */
 						return self::deviated( $journal, $i, sprintf( __( 'The row call changed the part %s besides it, which the step does not write (a hook of this site reacting to the row).', 'alphabridge-mcp' ), $changed_besides ), $live_id, $backup );
 					}
@@ -3073,6 +3077,11 @@ final class AB_MCP_Sync_Engine {
 			$stay[ $g ]      = 'failed';
 			$group_of        = array_fill_keys( $pair, $g ) + $group_of;
 			$group_why[ $g ] = self::group_refusal( $parts, $pair, is_array( $seen ) ? $seen + $fields : null, $backup, $live_id, $w, array(), $stay[ $g ] );
+		}
+		if ( $builder ) {
+			// Before the first part as well as after each: a request that ends
+			// in a write leaves no cache of the page as it was until then.
+			self::emptied( $w, $live_id, $journal );
 		}
 		foreach ( $order as $i ) {
 			$name    = (string) $parts[ $i ]['part'];
@@ -5125,7 +5134,8 @@ final class AB_MCP_Sync_Engine {
 	 * leaves out). Of a post how its fields of ACF read in the target (acf),
 	 * and how those of the post here read before (acf_was), so that «Undo»
 	 * reads and puts back alike whatever became of ACF by then; and whether it
-	 * is a page of Elementor before or after (builder, emptied(), put_back()).
+	 * is a page of Elementor before or after, or its tree is written though the
+	 * page shows its contents (builder, emptied(), put_back()).
 	 *
 	 * @param array      $object   The object of the journal.
 	 * @param array      $prepared target_of().

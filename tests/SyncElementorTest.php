@@ -439,13 +439,16 @@ final class SyncElementorTest extends TestCase {
 
 	/**
 	 * Prüft, what the preview of one page counts: its new title alone, where the
-	 * page shows a tree, since the text beside it is made here and no change of
-	 * the copy; both where it shows its contents.
-	 * Sonst: red at 0ce952a0, «2 further fields change» for a new title.
+	 * page shows a tree on both sites, since the text beside it is made here and
+	 * no change of the copy; both where it shows its contents, or where the
+	 * click writes a tree over contents that are seen here.
+	 * Sonst: red at 0ce952a0, «2 further fields change» for a new title; at
+	 * 4909f7c1, the contents that go with the change of editor are not counted.
 	 */
-	#[TestWith( array( 'builder', array( 'post_title' ) ) )]
-	#[TestWith( array( '', array( 'post_title', 'post_content' ) ) )]
-	public function testThePreviewCountsNoTextElementorMakes( string $mode, array $want ): void {
+	#[TestWith( array( 'builder', 'builder', array( 'post_title' ) ) )]
+	#[TestWith( array( '', '', array( 'post_title', 'post_content' ) ) )]
+	#[TestWith( array( '', 'builder', array( 'post_title', 'post_content' ) ) )]
+	public function testThePreviewCountsNoTextElementorMakes( string $here, string $mode, array $want ): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-push.php';
 		$row      = array( 'post_title' => 'Alt', 'post_content' => 'Ein Text von hier.', 'post_status' => 'publish' );
 		$prepared = array(
@@ -453,7 +456,11 @@ final class SyncElementorTest extends TestCase {
 			'postarr' => array( 'post_title' => 'Neu' ),
 			'meta'    => array( '_elementor_edit_mode' => array( $mode ), '_elementor_data' => array( (string) json_encode( self::tree( self::widget( 'heading' ) ) ) ) ),
 		);
-		$effect   = ( new \ReflectionMethod( \AB_MCP_Sync_Push::class, 'effect_of' ) )->invoke( null, array( 'n' => 1, 'kind' => 'post' ), array(), $prepared, array( 'row' => $row ), array(), array(), array() );
+		$current  = array(
+			'row'  => $row,
+			'meta' => AB_MCP_Sync_Elementor::rows_of( array( '_elementor_edit_mode' => array( $here ) ) + $prepared['meta'] ),
+		);
+		$effect   = ( new \ReflectionMethod( \AB_MCP_Sync_Push::class, 'effect_of' ) )->invoke( null, array( 'n' => 1, 'kind' => 'post' ), array(), $prepared, $current, array(), array(), array() );
 		self::assertSame( $want, array_keys( $effect['columns'] ) );
 	}
 
