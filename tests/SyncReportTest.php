@@ -339,6 +339,26 @@ final class SyncReportTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a field group or a field of Advanced Custom Fields made at
+	 * another time and by another person has the same mapped form, one set up
+	 * another way has another; of a page both count.
+	 * Sonst: a group brought by export and import never counts as the same, or
+	 * a page with another date passes for unchanged.
+	 */
+	public function testASetupOfAcfIsTheSameWhoeverMadeItAndWhen(): void {
+		$ctx  = AB_MCP_Sync_Canon::context( array( 'https://live.example', 'https://staging.example' ) );
+		$hash = static fn( array $row ): ?string => AB_MCP_Sync_Identity::mapped_hash( array( 'row' => $row ), $ctx );
+		$made = array( 'post_date' => '2026-12-01 08:00:00', 'post_date_gmt' => '2026-12-01 07:00:00', 'post_author' => 'login:anna' );
+		$then = array( 'post_date' => '2026-12-24 09:00:00', 'post_date_gmt' => '2026-12-24 08:00:00', 'post_author' => 'login:beat' );
+		foreach ( array( 'acf-field-group' => true, 'acf-field' => true, 'page' => false, 'acf-other' => false ) as $type => $same ) {
+			$row = array( 'post_type' => $type, 'post_name' => 'field_text', 'post_title' => 'Untertitel', 'menu_order' => '0' );
+			self::assertIsString( $hash( $row + $made ) );
+			self::assertSame( $same, $hash( $row + $made ) === $hash( $row + $then ), $type );
+			self::assertNotSame( $hash( $row + $made ), $hash( array( 'menu_order' => '1' ) + $row + $made ), $type );
+		}
+	}
+
+	/**
 	 * Codex round 1 of part 2, A: the pair S34 → L12 began as «team»; here
 	 * L12 is renamed «team-alt» and another page L13 takes the slug «team».
 	 * A paired page moved on both sides, on staging under S34, here under

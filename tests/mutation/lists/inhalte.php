@@ -731,6 +731,15 @@ return array(
 		'expect'  => '/one who may not/',
 	),
 	array(
+		'id'      => 'inhalte/acf-setups-alone',
+		'clause'  => 'mapped_hash(): only a field group and a field of ACF go without their date and author',
+		'file'    => 'includes/sync/class-sync-identity.php',
+		'search'  => "if ( in_array( \$form['row']['post_type'] ?? null, self::SETUPS, true ) ) {",
+		'replace' => "if ( isset( \$form['row']['post_type'] ) ) {",
+		'run'     => $unit( 'SyncReportTest', 'testASetupOfAcfIsTheSameWhoeverMadeItAndWhen' ),
+		'expect'  => '/page/',
+	),
+	array(
 		'id'      => 'inhalte/unseen-area-unread',
 		'clause'  => 'unseen_area(): an area whose widgets were not read is none that is empty',
 		'file'    => 'includes/class-transfer.php',
