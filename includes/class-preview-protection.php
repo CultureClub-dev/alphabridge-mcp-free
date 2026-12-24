@@ -32,6 +32,14 @@
  * private, the same database and salts or not. In doubt between closed and
  * open a copy is closed.
  *
+ * Two named limits: a copy that has not reported to its live site (no way
+ * there, or none yet) stays open until its role is confirmed, for nothing
+ * but that tells it from a live site that moved. And where a host pushes a
+ * shared copy to the live site and clones it back to the same address, and
+ * no connection was made there nor write access switched on in between
+ * (AB_MCP_Settings::cloned_after_push()), nothing tells the clone from the
+ * copy: a sharing that runs is good there until its end.
+ *
  * Where the front-end gate hangs, and why there:
  *
  * - First line: parse_request at priority 1 (gate_parse_request()), the
