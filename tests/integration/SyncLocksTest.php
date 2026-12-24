@@ -98,7 +98,7 @@ final class SyncLocksTest extends TestCase {
 		$out = array();
 		foreach ( $result['locks'] as $lock ) {
 			if ( 'post:builder' === $lock['key'] ) {
-				$out[] = substr( $lock['at'], strlen( 'builder:' ) );
+				$out[] = explode( ':', $lock['at'] )[1];
 			}
 		}
 		sort( $out );
@@ -112,7 +112,8 @@ final class SyncLocksTest extends TestCase {
 			'wpbakery'       => array( '[vc_row][vc_column][vc_column_text]Text[/vc_column_text][/vc_column][/vc_row]', array( '_wpb_vc_js_status' => 'true' ), array( 'wpbakery' ) ),
 			'divi4'          => array( '[et_pb_section][et_pb_row][/et_pb_row][/et_pb_section]', array( '_et_pb_use_builder' => 'on' ), array( 'divi4' ) ),
 			'divi5'          => array( '<!-- wp:divi/section --><div></div><!-- /wp:divi/section -->', array(), array( 'divi5' ) ),
-			'elementor'      => array( '<p>copy</p>', array( '_elementor_edit_mode' => 'builder', '_elementor_data' => '[]' ), array( 'elementor' ) ),
+			'elementor'      => array( '<p>copy</p>', array( '_elementor_edit_mode' => 'builder', '_elementor_data' => '[{"id":"a1b2c3d","elType":"widget","widgetType":"shortcode"}]' ), array( 'elementor' ) ),
+			'elementor, a page the takeover brings' => array( '<p>copy</p>', array( '_elementor_edit_mode' => 'builder', '_elementor_data' => '[{"id":"a1b2c3d","elType":"widget","widgetType":"heading"}]' ), array() ),
 			'kadence'        => array( '<!-- wp:kadence/rowlayout {"uniqueID":"_a1"} --><div></div><!-- /wp:kadence/rowlayout -->', array(), array() ),
 			'spectra'        => array( '<!-- wp:uagb/container {"block_id":"a1"} --><div></div><!-- /wp:uagb/container -->', array(), array() ),
 			'generateblocks' => array( '<!-- wp:generateblocks/container {"uniqueId":"a1"} --><div></div><!-- /wp:generateblocks/container -->', array(), array() ),

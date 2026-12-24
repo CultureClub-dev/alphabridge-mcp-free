@@ -1,0 +1,239 @@
+<?php
+/**
+ * «Put this state live» with pages of the free Elementor
+ * («klick-elementor»): on a real copy (PutLiveCopyTest) a person changes a
+ * page and clicks once. Elementor itself is not here: the pages are stored
+ * as it stores them (tests/fixtures/builders/elementor), which is all
+ * AB_MCP_Sync_Elementor reads.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_Sync_Elementor;
+use AB_MCP_Sync_Pickup;
+use AB_MCP_Sync_Start;
+use AB_MCP_Transfer;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/PutLiveTest.php';
+require_once __DIR__ . '/PutLiveCopyTest.php';
+
+final class PutLiveElementorTest extends TestCase {
+
+	use SyncMediaHelpers {
+		setUp as private media_set_up;
+		tearDown as private media_tear_down;
+	}
+
+	private const LIVE = 'Live. Your visitors see it now.';
+
+	/** Contents of the block editor. */
+	private const BLOCKS = '<!-- wp:paragraph --><p>Im Block-Editor geschrieben.</p><!-- /wp:paragraph -->';
+
+	protected function setUp(): void {
+		self::copy( 'leave_copy' );
+		$this->media_set_up();
+		AB_MCP_Transfer::load();
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-start.php';
+	}
+
+	protected function tearDown(): void {
+		\AB_MCP_Sync_Proposal::$limit = null;
+		AB_MCP_Sync_Start::$clock     = null;
+		AB_MCP_Sync_Pickup::$clock    = null;
+		AB_MCP_Sync_Pickup::cancel();
+		self::copy( 'leave_copy' );
+		$this->media_tear_down();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** A helper of PutLiveCopyTest, by its name. */
+	private static function copy( string $helper, ...$args ) {
+		return ( new \ReflectionMethod( PutLiveCopyTest::class, $helper ) )->invoke( null, ...$args );
+	}
+
+	/** A tree as Elementor stores it: a container with a heading, a text and more widgets (type => settings). */
+	private static function tree( string $title, array $more = array() ): string {
+		$widgets = array();
+		foreach ( array( 'heading' => array( 'title' => $title ), 'text-editor' => array( 'editor' => '<p>Zürich, «' . $title . '» und "mehr".</p>' ) ) + $more as $type => $settings ) {
+			$widgets[] = array( 'id' => substr( md5( $type ), 0, 7 ), 'elType' => 'widget', 'settings' => $settings, 'elements' => array(), 'widgetType' => $type );
+		}
+		return (string) wp_json_encode( array( array( 'id' => 'c0ffee1', 'elType' => 'container', 'settings' => array( 'background_color' => '#F4EFE6' ), 'elements' => $widgets, 'isInner' => false ) ) );
+	}
+
+	/** The fields of a page built with Elementor. */
+	private static function built( string $tree ): array {
+		return array( '_elementor_edit_mode' => 'builder', '_elementor_template_type' => 'wp-page', '_elementor_version' => '4.4.4', '_elementor_data' => $tree );
+	}
+
+	/** A page of A built with Elementor, before the copy is made: its id, the same on both sites. */
+	private static function page( string $name, string $tree, string $content = '<h2>Abzug</h2>' ): int {
+		$id = self::copy( 'page_a', $name, $content );
+		foreach ( self::built( $tree ) as $key => $value ) {
+			update_post_meta( $id, $key, wp_slash( $value ) );
+		}
+		return $id;
+	}
+
+	/** A page of the copy saved there: fields set, or taken away (null), and its contents. */
+	private static function saved( int $id, array $meta, ?string $content = null ): void {
+		$steps = array();
+		foreach ( $meta as $key => $value ) {
+			$steps[] = array( 'op' => null === $value ? 'delete_meta' : 'update_meta', 'post' => $id, 'key' => $key ) + ( null === $value ? array() : array( 'value' => $value ) );
+		}
+		self::b( $steps );
+		if ( null !== $content ) {
+			self::copy( 'edited', array( $id => $content ) );
+		}
+	}
+
+	/** Fields of a page of A as they are stored now, and its contents last. */
+	private static function on_a( int $id, string ...$keys ): array {
+		wp_cache_flush();
+		return array( ...array_map( static fn( string $key ): string => (string) get_post_meta( $id, $key, true ), $keys ), self::copy( 'text_a', $id ) );
+	}
+
+	/** Why the click left pages of the copy behind: id there => lock. */
+	private static function refused(): array {
+		$out = array();
+		foreach ( self::copy( 'click' )['refused'] ?? array() as $key => $why ) {
+			$out[ (int) substr( (string) $key, 5 ) ] = $why['lock'];
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** The locks of a page of the copy, as its line in the inventory names them: each its key and its at. */
+	private static function locks_b( int $id ): array {
+		$home = PutLiveCopyTest::COPY;
+		$read = self::b( array( array( 'op' => 'canonical', 'kind' => 'post', 'ref' => $id, 'addresses' => array( 'home' => $home, 'siteurl' => $home ), 'as' => 'page' ) ) )['page'];
+		return array_map( static fn( array $lock ): string => $lock['key'] . ' ' . $lock['at'], $read['locks'] );
+	}
+
+	/* -------------------------------------------------------------- cases */
+
+	/**
+	 * Prüft, the whole way of a person: a page of a heading, a text and an
+	 * image both sites have, changed on the copy, and a new one there; one
+	 * click brings both, the tree byte for byte as Elementor stored it, and
+	 * «Undo» brings the old one back.
+	 * Sonst: red at 5a3c4463, every page of Elementor stays on the copy.
+	 */
+	public function testAPageOfTheFreeElementorGoesLive(): void {
+		$old = self::tree( 'Alt' );
+		$id  = self::page( 'team', $old );
+		self::copy( 'a_copy' );
+		$new = self::tree( 'Neu', array( 'button' => array( 'text' => 'Los' ) ) );
+		self::saved( $id, array( '_elementor_data' => $new ), '<h2>Neuer Abzug</h2>' );
+		self::on_b( self::args( 'page', 'ganz-neu', '<h2>Abzug</h2>', array( 'meta_input' => self::built( $new ) ) ) );
+
+		self::assertSame( self::LIVE, self::copy( 'first_click' ), (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array(), self::refused() );
+		self::assertSame( array( $new, 'builder', '<h2>Neuer Abzug</h2>' ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
+		$made = get_posts( array( 'name' => 'ganz-neu', 'post_type' => 'page', 'post_status' => 'publish', 'fields' => 'ids' ) );
+		self::assertCount( 1, $made );
+		self::assertSame( array( $new, 'builder', '<h2>Abzug</h2>' ), self::on_a( (int) $made[0], '_elementor_data', '_elementor_edit_mode' ) );
+		self::copy( 'undone' );
+		self::assertSame( array( $old, 'builder', '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
+	}
+
+	/**
+	 * Prüft, three pages changed on the copy the takeover does not bring (an
+	 * element that names a sidebar of the site, HTML with a frame, a field of
+	 * Elementor Pro): each stays with its lock, the live site keeps its
+	 * version, and the plain page beside them goes live in the same click.
+	 * Sonst: a page goes live that would look otherwise there, or the click
+	 * ends at the first of them.
+	 */
+	public function testAPageOfElementorTheTakeoverDoesNotBringHoldsBackNoOther(): void {
+		$ids = array();
+		foreach ( array( 'leiste', 'rahmen', 'pro' ) as $name ) {
+			$ids[ $name ] = self::page( $name, self::tree( 'Alt' ) );
+		}
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		self::saved( $ids['leiste'], array( '_elementor_data' => self::tree( 'Neu', array( 'sidebar' => array( 'sidebar' => 'sidebar-1' ) ) ) ) );
+		self::saved( $ids['rahmen'], array( '_elementor_data' => self::tree( 'Neu', array( 'html' => array( 'html' => '<iframe src="https://example.org/karte"></iframe>' ) ) ) ) );
+		self::saved( $ids['pro'], array( '_elementor_data' => self::tree( 'Neu' ), '_elementor_pro_version' => '4.4.0' ) );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+
+		self::copy( 'first_click' );
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
+		self::assertSame( array( 'leiste' => 'type:sidebar', 'rahmen' => 'html', 'pro' => 'pro' ), array_map( static fn( int $id ): string => str_replace( 'post:builder builder:elementor:', '', self::locks_b( $id )[0] ), $ids ) );
+		foreach ( $ids as $name => $id ) {
+			self::assertSame( array( self::tree( 'Alt' ), '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_data' ), $name );
+		}
+	}
+
+	/**
+	 * Prüft, a page only opened in Elementor (the mode, an empty tree) that is
+	 * written in the block editor, and one whose tree the person emptied on
+	 * the copy to write there: Elementor shows post_content for both, so both
+	 * go live with it; the same page with nothing in post_content stays.
+	 * Sonst: red at 5a3c4463, all three stay; or a page goes live empty.
+	 */
+	public function testAPageWithAnEmptyTreeGoesLiveWithItsContents(): void {
+		$opened  = self::page( 'geoeffnet', '[]', self::BLOCKS );
+		$emptied = self::page( 'geleert', self::tree( 'Alt' ) );
+		$nothing = self::page( 'nichts', self::tree( 'Alt' ) );
+		self::copy( 'a_copy' );
+		$new = str_replace( 'geschrieben', 'geändert', self::BLOCKS );
+		self::saved( $opened, array(), $new );
+		self::saved( $emptied, array( '_elementor_data' => '[]' ), $new );
+		self::saved( $nothing, array( '_elementor_data' => '[]' ), '' );
+
+		self::copy( 'first_click' );
+		self::assertSame( array( 'post:builder builder:elementor:empty' ), self::locks_b( $nothing ) );
+		self::assertSame( array( '[]', $new ), self::on_a( $opened, '_elementor_data' ) );
+		self::assertSame( array( '[]', $new ), self::on_a( $emptied, '_elementor_data' ) );
+		self::assertSame( array( self::tree( 'Alt' ), '<h2>Abzug</h2>' ), self::on_a( $nothing, '_elementor_data' ) );
+	}
+
+	/**
+	 * Prüft, a page the person took back to the block editor on the copy
+	 * (Elementor deletes the mode there and leaves the tree): it goes live
+	 * where the mode goes there too. Where the live site was changed
+	 * meanwhile, nothing proves that the mode was taken away (keeping()), so
+	 * it would stay, and Elementor would go on showing the old tree over the
+	 * new contents: the page stays, also after «Yes».
+	 * Sonst: the click says «Live», and the visitor sees the old page.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAPageTakenBackToTheBlockEditorGoesOnlyWithItsMode( bool $changed ): void {
+		$id    = self::page( 'zurueck', self::tree( 'Alt' ) );
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_edit_mode' => null ), self::BLOCKS );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+		if ( $changed ) {
+			wp_update_post( array( 'ID' => $id, 'post_title' => 'Hier geändert' ) );
+		}
+
+		self::copy( 'first_click' );
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ), 'The other page goes in either case.' );
+		self::assertSame( $changed ? array( 'builder', '<h2>Abzug</h2>' ) : array( '', self::BLOCKS ), self::on_a( $id, '_elementor_edit_mode' ) );
+		self::assertSame( $changed ? array( $id => 'post:builder' ) : array(), self::refused() );
+	}
+
+	/** The HTML of the widget for it, and whether a page with it goes. */
+	#[TestWith( array( '<p class="a">Text <strong>fett</strong> &amp; mehr<br></p>', '' ) )]
+	#[TestWith( array( '<script>let a = 1;</script>', 'html' ) )]
+	#[TestWith( array( '<script type="application/ld+json">{"a":1}</script>', 'html' ) )]
+	#[TestWith( array( '<p>x</p><IFRAME src="https://example.org"></IFRAME>', 'html' ) )]
+	#[TestWith( array( '<form action="/"><input name="s"></form>', 'html' ) )]
+	#[TestWith( array( '<style>body{color:red}</style>', 'html' ) )]
+	#[TestWith( array( '<svg viewBox="0 0 1 1"></svg>', 'html' ) )]
+	#[TestWith( array( '<p>Abgeschnitten <a href="', 'html' ) )]
+	public function testTheWidgetForHtmlGoesOnlyWithTagsOfTheCore( string $html, string $why ): void {
+		$meta = array( array( 'meta_id' => 1, 'key' => '_elementor_data', 'value' => self::tree( 'Neu', array( 'html' => array( 'html' => $html ) ) ) ) );
+		self::assertSame( $why, AB_MCP_Sync_Elementor::judge( array( 'post_content' => '' ), $meta ) );
+	}
+}

@@ -1,0 +1,254 @@
+<?php
+/**
+ * Which pages of the free Elementor the takeover brings
+ * (AB_MCP_Sync_Elementor, asked by AB_MCP_Sync_Builder_Lock): only what the
+ * stored rows say, without Elementor loaded, by closed lists. What stands on
+ * no list stays on the copy, and the lock says why in its at. The pages are
+ * stored as Elementor stores them (fixtures/builders/elementor, 4.3.3; the
+ * keys of an element as Element_Base::get_raw_data() of 4.4.4 writes them).
+ * A widget with HTML needs the reader of WordPress: PutLiveElementorTest.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Builders;
+use AB_MCP_Sync_Builder_Lock;
+use AB_MCP_Sync_Canon;
+use AB_MCP_Sync_Elementor;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../includes/sync/class-sync-builder-lock.php';
+
+final class SyncElementorTest extends TestCase {
+
+	/** @var mixed */
+	private $saved;
+
+	protected function setUp(): void {
+		ab_test_reset();
+		AB_MCP_Builders::reset();
+		// No database and no Elementor: only the rows it is given.
+		$this->saved     = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = null;
+	}
+
+	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->saved;
+		AB_MCP_Builders::reset();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** The rows of a page as AB_MCP_Sync_Rows::meta() gives them; a list of values is several rows of one key. */
+	private static function rows( array $meta ): array {
+		$out = array();
+		$id  = 1;
+		foreach ( $meta as $key => $values ) {
+			foreach ( (array) $values as $value ) {
+				$out[] = array(
+					'meta_id' => $id++,
+					'key'     => (string) $key,
+					'value'   => (string) $value,
+				);
+			}
+		}
+		return $out;
+	}
+
+	/** The fields of a page built with Elementor: its tree, and others (null: without the field). */
+	private static function page( $tree, array $more = array() ): array {
+		return array_filter(
+			$more + array(
+				'_elementor_edit_mode'     => 'builder',
+				'_elementor_template_type' => 'wp-page',
+				'_elementor_version'       => '4.4.4',
+				'_elementor_data'          => is_string( $tree ) ? $tree : (string) json_encode( $tree ),
+			),
+			static fn( $value ): bool => null !== $value
+		);
+	}
+
+	/** A widget as the free Elementor stores it. */
+	private static function widget( string $type, array $settings = array(), array $more = array() ): array {
+		return $more + array(
+			'id'         => 'a1b2c3d',
+			'elType'     => 'widget',
+			'settings'   => $settings,
+			'elements'   => array(),
+			'widgetType' => $type,
+		);
+	}
+
+	/** Elements in a container. */
+	private static function tree( array ...$elements ): array {
+		return array(
+			array(
+				'id'       => 'c0ffee1',
+				'elType'   => 'container',
+				'settings' => array( 'background_background' => 'classic' ),
+				'elements' => $elements,
+				'isInner'  => false,
+			),
+		);
+	}
+
+	/** A tree of so many lists and objects inside one another. */
+	private static function nested( int $levels ): string {
+		$in = 'null';
+		// The list, the element and its settings are the first three.
+		for ( $i = 3; $i < $levels; $i++ ) {
+			$in = '[' . $in . ']';
+		}
+		return '[{"id":"a","elType":"widget","widgetType":"heading","settings":{"x":' . $in . '}}]';
+	}
+
+	/** Why a page stays, as the locks of its line say it: each its key and its at. */
+	private static function locks( array $meta, string $content = 'Text.' ): array {
+		$acc = AB_MCP_Sync_Canon::acc();
+		AB_MCP_Sync_Builder_Lock::note( $acc, array( 'post_content' => $content ), self::rows( $meta ) );
+		return array_map( static fn( array $lock ): string => $lock['key'] . ' ' . $lock['at'], $acc['locks'] );
+	}
+
+	/* ------------------------------------------------------ what goes live */
+
+	public static function goes(): array {
+		$saved = json_decode( (string) file_get_contents( __DIR__ . '/fixtures/builders/elementor/klassisch.json' ), true )['meta'];
+		$image = array( 'image' => array( 'url' => 'https://example.test/a.jpg', 'id' => 12 ) );
+		$with  = static fn( array $settings ): array => self::page( self::tree( self::widget( 'heading', $settings ) ) );
+		$more  = static fn( array $fields ): array => self::page( self::tree( self::widget( 'heading' ) ), $fields );
+		$made  = array( '_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_markdown_cache', '_elementor_controls_usage', '_elementor_data_last_editor', '_elementor_used_global_class', '_elementor_used_global_class_preview', '_elementor_global_class_usage_indexed', '_elementor_global_class_usage_indexed_preview', '_elementor_agents_inline_cache', '_elementor_migrations_state', '_elementor_migrations_state_x' );
+		$out   = array(
+			'a page as Elementor saved it'            => array( $saved + array( '_elementor_edit_mode' => 'builder' ) ),
+			'a heading and an image'                  => array( self::page( self::tree( self::widget( 'heading', array( 'title' => 'Hallo' ) ), self::widget( 'image', $image ) ) ) ),
+			'the kind of a post'                      => array( $more( array( '_elementor_template_type' => 'wp-post' ) ) ),
+			'no kind stored'                          => array( $more( array( '_elementor_template_type' => null ) ) ),
+			'an empty kind'                           => array( $more( array( '_elementor_template_type' => '' ) ) ),
+			'global colours: the kit has to be equal' => array( $with( array( '__globals__' => array( 'title_color' => 'globals/colors?id=primary' ) ) ) ),
+			'no dynamic value, no CSS, no Pro'        => array( self::page( self::tree( self::widget( 'heading', array( '__dynamic__' => array(), 'custom_css' => '' ) ) ), array( '_elementor_pro_version' => '' ) ) ),
+			'settings of the page'                    => array( $more( array( '_elementor_page_settings' => serialize( array( 'hide_title' => 'yes' ) ) ) ) ),
+			'empty settings of the page'              => array( $more( array( '_elementor_page_settings' => 'a:0:{}' ) ) ),
+			'an element the person locked'            => array( self::page( self::tree( self::widget( 'heading', array(), array( 'isLocked' => true ) ) ) ) ),
+			'an element without its empty keys'       => array( self::page( array( array( 'id' => 'a', 'elType' => 'widget', 'widgetType' => 'heading' ) ) ) ),
+			'what Elementor makes by itself'          => array( $more( array_fill_keys( $made, '1' ) ) ),
+			'fields of others'                        => array( $more( array( '_yoast_wpseo_title' => 'x', 'elementor_x' => 'y' ) ) ),
+			'64 levels'                               => array( self::page( self::nested( 64 ) ) ),
+		);
+		foreach ( array( 'section', 'column', 'container' ) as $type ) {
+			$out[ 'the element ' . $type ] = array( self::page( array( array( 'id' => 'a', 'elType' => $type, 'settings' => array(), 'elements' => array(), 'isInner' => true ) ) ) );
+		}
+		foreach ( array( 'heading', 'text-editor', 'image', 'button', 'image-box', 'image-gallery', 'image-carousel', 'divider', 'spacer', 'icon', 'icon-box', 'icon-list', 'star-rating', 'rating', 'counter', 'progress', 'testimonial', 'tabs', 'accordion', 'toggle', 'social-icons', 'alert', 'video', 'audio', 'google_maps', 'menu-anchor', 'text-path', 'html' ) as $type ) {
+			$out[ 'the widget ' . $type ] = array( self::page( self::tree( self::widget( $type ) ) ) );
+		}
+		return $out;
+	}
+
+	#[DataProvider( 'goes' )]
+	public function testAPageOfElementsOnTheListGoes( array $meta ): void {
+		self::assertSame( array(), self::locks( $meta ) );
+	}
+
+	/** Trees that are empty to Elementor, which then shows post_content (own_data_shown() of the adapter). */
+	public static function emptied(): array {
+		return array(
+			'opened in Elementor, never saved' => array( null ),
+			'an empty text'                    => array( '' ),
+			'an empty list'                    => array( '[]' ),
+		);
+	}
+
+	#[DataProvider( 'emptied' )]
+	public function testAPageWithAnEmptyTreeIsAnOrdinaryPageOnlyWhereItsContentsStandInPostContent( ?string $tree ): void {
+		$page = self::page( '', array( '_elementor_data' => $tree ) );
+		self::assertSame( array(), self::locks( $page, '<!-- wp:paragraph --><p>Im Block-Editor.</p><!-- /wp:paragraph -->' ) );
+		self::assertSame( array( 'post:builder builder:elementor:empty' ), self::locks( $page, " \n" ) );
+	}
+
+	/* ------------------------------------------- what stays, with its why */
+
+	public static function stays(): array {
+		$with = static fn( array $settings ): array => self::page( self::tree( self::widget( 'heading', $settings ) ) );
+		$more = static fn( array $fields ): array => self::page( self::tree( self::widget( 'heading' ) ), $fields );
+		$out  = array(
+			'a landing page'                      => array( $more( array( '_elementor_template_type' => 'landing-page' ) ), 'kind:landing-page' ),
+			'a kind that is no name'              => array( $more( array( '_elementor_template_type' => "x y\n" ) ), 'kind:?' ),
+			'a landing page with an empty tree'   => array( self::page( '[]', array( '_elementor_template_type' => 'landing-page' ) ), 'kind:landing-page' ),
+			'saved with Pro'                      => array( $more( array( '_elementor_pro_version' => '3.30.0' ) ), 'pro' ),
+			'a field nobody knows'                => array( $more( array( '_elementor_conditions' => 'x' ) ), 'field:_elementor_conditions' ),
+			'a field that begins as a known one'  => array( $more( array( '_elementor_css_x' => 'x' ) ), 'field:_elementor_css_x' ),
+			'two rows of the tree'                => array( $more( array( '_elementor_data' => array( '[]', '[]' ) ) ), 'rows:_elementor_data' ),
+			'two rows of the settings'            => array( $more( array( '_elementor_page_settings' => array( 'a:0:{}', 'a:0:{}' ) ) ), 'rows:_elementor_page_settings' ),
+			'a tree cut off'                      => array( self::page( '[{"id":"a"' ), 'data' ),
+			'a tree that is no list'              => array( self::page( '{"id":"a","elType":"container"}' ), 'data' ),
+			'a tree that is a text'               => array( self::page( '"[]"' ), 'data' ),
+			'a tree that is a number'             => array( self::page( '0' ), 'data' ),
+			'a tree serialized'                   => array( self::page( 'a:0:{}' ), 'data' ),
+			'65 levels'                           => array( self::page( self::nested( 65 ) ), 'data' ),
+			'an element that is a text'           => array( self::page( '["container"]' ), 'data' ),
+			'elements that are a text'            => array( self::page( array( array( 'id' => 'a', 'elType' => 'container', 'elements' => 'x' ) ) ), 'data' ),
+			'settings that are a text'            => array( self::page( array( array( 'id' => 'a', 'elType' => 'container', 'settings' => 'x' ) ) ), 'data' ),
+			'an element without a type'           => array( self::page( array( array( 'id' => 'a' ) ) ), 'type:?' ),
+			'a type that is no text'              => array( self::page( array( array( 'id' => 'a', 'elType' => array( 'container' ) ) ) ), 'type:?' ),
+			'a widget as a structure'             => array( self::page( array( array( 'id' => 'a', 'elType' => 'heading' ) ) ), 'type:heading' ),
+			'a structure as a widget'             => array( self::page( self::tree( self::widget( 'container' ) ) ), 'type:container' ),
+			'a widget without its type'           => array( self::page( array( array( 'id' => 'a', 'elType' => 'widget' ) ) ), 'type:?' ),
+			'deep in the page'                    => array( self::page( self::tree( self::widget( 'heading' ), self::tree( self::widget( 'sidebar' ) )[0] ) ), 'type:sidebar' ),
+			'a template named at an element'      => array( self::page( self::tree( self::widget( 'heading', array(), array( 'templateID' => 7 ) ) ) ), 'part:templateID' ),
+			'a dynamic value'                     => array( $with( array( '__dynamic__' => array( 'title' => '[elementor-tag id="" name="post-title"]' ) ) ), 'dynamic' ),
+			'a dynamic value in an entry'         => array( self::page( self::tree( self::widget( 'icon-list', array( 'icon_list' => array( array( '_id' => 'x', '__dynamic__' => array( 'text' => 'x' ) ) ) ) ) ) ), 'dynamic' ),
+			'a dynamic value of the page'         => array( $more( array( '_elementor_page_settings' => serialize( array( '__dynamic__' => array( 'background_image' => 'x' ) ) ) ) ), 'dynamic' ),
+			'CSS of its own at an element'        => array( $with( array( 'custom_css' => 'selector{color:red}' ) ), 'custom_css' ),
+			'CSS of its own at the page'          => array( $more( array( '_elementor_page_settings' => serialize( array( 'custom_css' => 'body{color:red}' ) ) ) ), 'custom_css' ),
+			'settings of the page as a text'      => array( $more( array( '_elementor_page_settings' => '{"a":1}' ) ), 'settings' ),
+			'settings of the page with an object' => array( $more( array( '_elementor_page_settings' => 'O:8:"stdClass":0:{}' ) ), 'settings' ),
+			'a typed value in a widget of before' => array( $with( array( 'title' => array( '$$type' => 'string', 'value' => 'x' ) ) ), 'value:string' ),
+			'HTML that is no text'                => array( self::page( self::tree( self::widget( 'html', array( 'html' => array( 'x' ) ) ) ) ), 'html' ),
+			'the mode an object'                  => array( $more( array( '_elementor_edit_mode' => 'O:8:"stdClass":0:{}' ) ), 'mode' ),
+		);
+		foreach ( array( 'shortcode', 'sidebar', 'read-more', 'wp-widget-nav_menu', 'form', 'e-form', 'link-in-bio', 'contact-buttons', 'floating-bars-var-1', 'global', 'template', 'e-component', 'inner-section', 'google-maps', 'eael-post-grid' ) as $type ) {
+			$out[ 'the widget ' . $type ] = array( self::page( self::tree( self::widget( $type ) ) ), 'type:' . $type );
+		}
+		return $out;
+	}
+
+	#[DataProvider( 'stays' )]
+	public function testWhatStandsOnNoListStaysAndSaysWhy( array $meta, string $why ): void {
+		self::assertSame( array( 'post:builder builder:elementor:' . $why ), self::locks( $meta ) );
+	}
+
+	public function testAnotherBuilderOfThePageLocksAsBefore(): void {
+		$page = self::page( self::tree( self::widget( 'heading' ) ), array( '_et_pb_use_builder' => 'on' ) );
+		self::assertSame( array( 'post:builder builder:divi4' ), self::locks( $page ) );
+	}
+
+	/* ------------------------------ what this site keeps beside the copy */
+
+	/**
+	 * What the page is on the live site once the click wrote it, where fields
+	 * only that site has stay there (AB_MCP_Sync_Post_Writer::keeping()).
+	 */
+	public static function kept(): array {
+		$full  = (string) json_encode( self::tree( self::widget( 'heading' ) ) );
+		$built = array( '_elementor_edit_mode' => 'builder', '_elementor_data' => $full );
+		return array(
+			'back to the block editor, the mode stays'    => array( array( '_elementor_data' => $full ), $built, array( '_elementor_edit_mode' ), 'kept:_elementor_edit_mode' ),
+			'the mode stays over an emptied tree'         => array( array( '_elementor_data' => '[]' ), $built, array( '_elementor_edit_mode' ), 'kept:_elementor_edit_mode' ),
+			'nothing of Elementor on the copy, all stays' => array( array(), $built, array( '_elementor_data', '_elementor_edit_mode' ), 'kept:_elementor_edit_mode' ),
+			'the tree emptied on the copy stays full'     => array( array( '_elementor_edit_mode' => 'builder' ), $built, array( '_elementor_data' ), 'kept:_elementor_data' ),
+			'the settings of the page stay'               => array( $built, $built + array( '_elementor_page_settings' => 'a:1:{s:1:"a";s:1:"b";}' ), array( '_elementor_page_settings' ), 'kept:_elementor_page_settings' ),
+			'an old tree stays, no mode on either site'   => array( array(), array( '_elementor_data' => $full ), array( '_elementor_data' ), '' ),
+			'an empty mode stays'                         => array( array(), array( '_elementor_edit_mode' => '' ), array( '_elementor_edit_mode' ), '' ),
+			'a field of another plugin stays'             => array( $built, $built + array( 'views' => '5' ), array( 'views' ), '' ),
+			'nothing stays'                               => array( $built, $built, array(), '' ),
+		);
+	}
+
+	#[DataProvider( 'kept' )]
+	public function testAFieldThatStaysMayNotShowTheOldPageOverTheNew( array $copy, array $live, array $keep, string $why ): void {
+		self::assertSame( $why, AB_MCP_Sync_Elementor::kept( array_map( static fn( string $value ): array => array( $value ), $copy ), self::rows( $live ), $keep ) );
+	}
+}

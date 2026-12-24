@@ -805,7 +805,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * staging site has but leaves out by its name, as a credential (b9 of
 	 * its line), was not taken away there; nor is one it may leave out as a
 	 * counter of page views (AB_MCP_Sync_Exclusions::VIEWS), which its line
-	 * does not say.
+	 * does not say. A post whose old page of Elementor would show on because
+	 * of a field that stays is not written (AB_MCP_Sync_Elementor::kept()).
 	 *
 	 * @param array    $prepared target_of().
 	 * @param array    $line     The line of the staging site (b9).
@@ -843,6 +844,13 @@ class AB_MCP_Sync_Post_Writer {
 		$proven = is_array( $pair ) && 'active' === $pair['state'] && ( 'clone' === $pair['base_origin'] || ( 'push' === $pair['base_origin'] && is_array( $named ) ) )
 			&& hash_equals( (string) $pair['base_live'], (string) ( $item['live_hash'] ?? '' ) );
 		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => in_array( $key, AB_MCP_Sync_Exclusions::VIEWS, true ) || in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
+
+		// The fields of Elementor say together what a page shows: one that stays
+		// here would show the old page over what the staging site wrote.
+		$why = AB_MCP_Sync_Elementor::kept( $prepared['meta'], $current['meta'], $keep );
+		if ( '' !== $why ) {
+			return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
+		}
 
 		$prepared['proven'] = $proven;
 		// A field of ACF taken away with both its rows: its reference goes first,

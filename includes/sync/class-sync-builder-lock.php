@@ -6,6 +6,9 @@
  * only the six block libraries of RELEASED (includes/builders/signatures.php),
  * Z8c widens the list.
  *
+ * One builder is judged page by page: a page of the free Elementor made only
+ * of what the takeover brings does not lock (AB_MCP_Sync_Elementor).
+ *
  * The markers are the signatures of AB_MCP_Builders (signatures.php and the
  * filter ab_mcp_builder_signatures), matched here on the stored rows as
  * AB_MCP_Builders::markers_found() matches them on what WordPress reads:
@@ -27,6 +30,7 @@ defined( 'ABSPATH' ) || exit;
 
 require_once dirname( __DIR__ ) . '/builders/class-builders.php';
 require_once __DIR__ . '/class-sync-canon.php';
+require_once __DIR__ . '/class-sync-elementor.php';
 
 /**
  * Class AB_MCP_Sync_Builder_Lock
@@ -37,16 +41,20 @@ final class AB_MCP_Sync_Builder_Lock {
 	const RELEASED = array( 'kadence', 'spectra', 'generateblocks', 'stackable', 'otter', 'coblocks' );
 
 	/**
-	 * The builders of a post that are not released.
+	 * The builders of a post that are not released; Elementor only where the
+	 * takeover does not bring this page of it, with the why.
 	 *
 	 * @param array $row  The post's row (AB_MCP_Sync_Rows::post()).
 	 * @param array $meta Its meta rows (AB_MCP_Sync_Rows::meta()), by meta_id.
-	 * @return array<int,array{id:string,name:string,detected_by:string[]}>
+	 * @return array<int,array{id:string,name:string,detected_by:string[],why?:string}>
 	 */
 	public static function locked( array $row, array $meta ) {
 		$out = array();
 		foreach ( self::detected( $row, $meta ) as $id => $found ) {
-			if ( ! in_array( $id, self::RELEASED, true ) ) {
+			if ( 'elementor' === $id ) {
+				$found['why'] = AB_MCP_Sync_Elementor::judge( $row, $meta );
+			}
+			if ( ! in_array( $id, self::RELEASED, true ) && '' !== ( $found['why'] ?? null ) ) {
 				$out[] = $found;
 			}
 		}
@@ -100,8 +108,9 @@ final class AB_MCP_Sync_Builder_Lock {
 	}
 
 	/**
-	 * Lock the object of an accumulator for each builder of locked(), and
-	 * for each reader of unknown().
+	 * Lock the object of an accumulator for each builder of locked(), with its
+	 * why in the at (builder:elementor:type:sidebar), and for each reader of
+	 * unknown().
 	 *
 	 * @param array $acc  Accumulator.
 	 * @param array $row  Row of the post.
@@ -114,7 +123,7 @@ final class AB_MCP_Sync_Builder_Lock {
 		}
 		$builders = self::locked( $row, $meta );
 		foreach ( $builders as $builder ) {
-			AB_MCP_Sync_Canon::lock( $acc, 'post', 'builder', 'builder:' . $builder['id'] );
+			AB_MCP_Sync_Canon::lock( $acc, 'post', 'builder', 'builder:' . $builder['id'] . ( isset( $builder['why'] ) ? ':' . $builder['why'] : '' ) );
 		}
 		return $builders;
 	}

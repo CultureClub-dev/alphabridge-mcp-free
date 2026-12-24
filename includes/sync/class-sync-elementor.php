@@ -1,0 +1,261 @@
+<?php
+/**
+ * Which pages of the free Elementor the takeover brings («klick-elementor»):
+ * the one place that decides it, for the click and the AI alike, asked by
+ * AB_MCP_Sync_Builder_Lock. It reads the stored rows alone, never Elementor,
+ * so the copy, the live site and a later «Undo» read a page alike, also where
+ * Elementor is switched off by then.
+ *
+ * Closed lists throughout: what stands on none (an element of an add-on, a
+ * field nobody knows here, a value Elementor Pro stores) keeps the page on
+ * the copy, since a page that looks wrong on the live site is worse than one
+ * that stays. The names are those of Elementor 4.4.4; what each list leaves
+ * out and why is in GRENZEN-ELEMENTOR.md.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/class-sync-canon.php';
+
+/**
+ * Class AB_MCP_Sync_Elementor
+ */
+final class AB_MCP_Sync_Elementor {
+
+	/** The field that says a page is built with Elementor (Document::BUILT_WITH_ELEMENTOR_META_KEY). */
+	const MODE = '_elementor_edit_mode';
+
+	/** The field with the tree of the page, a list in JSON. */
+	const DATA = '_elementor_data';
+
+	/** The field with the settings of the page itself, serialized. */
+	const SETTINGS = '_elementor_page_settings';
+
+	/** The field with the kind of document. */
+	const KIND = '_elementor_template_type';
+
+	/** The fields that decide together what a visitor sees, the mode first. */
+	const SHOWS = array( self::MODE, self::DATA, self::SETTINGS, self::KIND );
+
+	/** The fields Elementor Pro and Elementor note their version in. */
+	const PRO     = '_elementor_pro_version';
+	const VERSION = '_elementor_version';
+
+	/** How the name of every field of Elementor begins. */
+	const PREFIX = '_elementor_';
+
+	/** What Elementor makes by itself from the tree, on each site its own. */
+	const GENERATED = array( '_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_markdown_cache', '_elementor_controls_usage', '_elementor_data_last_editor', '_elementor_used_global_class', '_elementor_used_global_class_preview', '_elementor_global_class_usage_indexed', '_elementor_global_class_usage_indexed_preview', '_elementor_agents_inline_cache' );
+
+	/** The same, by how the name begins (Migrations_Cache). */
+	const GENERATED_PREFIX = '_elementor_migrations_state';
+
+	/** The kinds of document: a page and a post; empty is the kind of the post itself (Documents_Manager::get()). */
+	const KINDS = array( '', 'wp-page', 'wp-post' );
+
+	/** The elements that hold others (elType). */
+	const STRUCTURES = array( 'section', 'column', 'container' );
+
+	/**
+	 * The widgets (widgetType). The first line went live in the measurement of
+	 * 22.12.2026; every other stays on the list only with a line of its own in
+	 * the next one.
+	 */
+	const WIDGETS = array(
+		'heading', 'text-editor', 'image', 'button', 'image-box', 'image-gallery', 'image-carousel',
+		'divider', 'spacer', 'icon', 'icon-box', 'icon-list', 'star-rating', 'rating', 'counter', 'progress', 'testimonial', 'tabs', 'accordion', 'toggle', 'social-icons', 'alert', 'video', 'audio', 'google_maps', 'menu-anchor', 'text-path', 'html',
+	);
+
+	/** The keys of an element (Element_Base::get_raw_data(), Widget_Base::get_raw_data()). */
+	const KEYS = array( 'id', 'elType', 'widgetType', 'isInner', 'isLocked', 'settings', 'elements' );
+
+	/**
+	 * Why a page built with Elementor stays on the copy, as the at of its lock
+	 * names it (type:sidebar, field:…); '' where it goes. With an empty tree
+	 * Elementor shows post_content: an ordinary page, where its contents stand
+	 * there.
+	 *
+	 * @param array $row  The post's row (AB_MCP_Sync_Rows::post()).
+	 * @param array $meta Its meta rows (AB_MCP_Sync_Rows::meta()), by meta_id.
+	 * @return string
+	 */
+	public static function judge( array $row, array $meta ) {
+		$fields = self::fields( $meta );
+		foreach ( $fields as $key => $values ) {
+			$key = (string) $key;
+			if ( ! in_array( $key, array_merge( self::SHOWS, self::GENERATED, array( self::PRO, self::VERSION ) ), true ) && 0 !== strpos( $key, self::GENERATED_PREFIX ) ) {
+				return 'field:' . self::name( $key );
+			}
+			// Elementor reads the first row alone, the takeover brings them all.
+			if ( in_array( $key, self::SHOWS, true ) && 1 < count( $values ) ) {
+				return 'rows:' . $key;
+			}
+		}
+		if ( is_serialized( $fields[ self::MODE ][0] ?? '' ) ) {
+			return 'mode';
+		}
+		if ( ! in_array( $fields[ self::KIND ][0] ?? '', self::KINDS, true ) ) {
+			return 'kind:' . self::name( $fields[ self::KIND ][0] );
+		}
+		if ( '' !== ( $fields[ self::PRO ][0] ?? '' ) ) {
+			return 'pro';
+		}
+		$raw      = $fields[ self::SETTINGS ][0] ?? '';
+		$read     = AB_MCP_Sync_Canon::unserialized( $raw );
+		$settings = '' === $raw ? array() : ( $read['ok'] ? $read['value'] : null );
+		if ( ! is_array( $settings ) ) {
+			return 'settings';
+		}
+		$why = self::values( $settings );
+		if ( '' !== $why ) {
+			return $why;
+		}
+		// json_decode() counts the innermost value as a level of its own.
+		$raw  = $fields[ self::DATA ][0] ?? '';
+		$tree = '' === $raw ? array() : ( '[' === $raw[0] ? json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) : null );
+		if ( array() === $tree ) {
+			return '' === trim( (string) ( $row['post_content'] ?? '' ) ) ? 'empty' : '';
+		}
+		return is_array( $tree ) ? self::elements( $tree ) : 'data';
+	}
+
+	/**
+	 * Why a page may not be written because of what only this site has and
+	 * keeps beside it (AB_MCP_Sync_Post_Writer::keeping()), as judge(); ''
+	 * where nothing speaks against it. A page the copy took back to the block
+	 * editor would go on showing its old tree here while the mode stays, and a
+	 * tree or settings that stay are not those of the copy.
+	 *
+	 * @param array<string,array> $copy The fields to write, key => values.
+	 * @param array               $live The meta rows of the post here.
+	 * @param string[]            $keep The keys that stay here.
+	 * @return string
+	 */
+	public static function kept( array $copy, array $live, array $keep ) {
+		$keep = array_values( array_intersect( self::SHOWS, $keep ) );
+		if ( array() === $keep ) {
+			return '';
+		}
+		$from = self::MODE === $keep[0] ? self::fields( $live ) : $copy;
+		return in_array( $from[ self::MODE ][0] ?? '', array( '', '0' ), true ) ? '' : 'kept:' . $keep[0];
+	}
+
+	/**
+	 * The fields of Elementor of a page: key => its values, the lowest meta_id
+	 * first.
+	 *
+	 * @param array $meta Meta rows.
+	 * @return array<string,string[]>
+	 */
+	private static function fields( array $meta ) {
+		$out = array();
+		foreach ( $meta as $one ) {
+			if ( 0 === strpos( (string) $one['key'], self::PREFIX ) ) {
+				$out[ (string) $one['key'] ][] = (string) $one['value'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Why a list of elements keeps its page on the copy; '' where it does not.
+	 *
+	 * @param array $elements Elements, decoded.
+	 * @return string
+	 */
+	private static function elements( array $elements ) {
+		foreach ( $elements as $element ) {
+			if ( ! is_array( $element ) ) {
+				return 'data';
+			}
+			$widget = 'widget' === ( $element['elType'] ?? null );
+			$type   = $element[ $widget ? 'widgetType' : 'elType' ] ?? null;
+			if ( ! in_array( $type, $widget ? self::WIDGETS : self::STRUCTURES, true ) ) {
+				return 'type:' . self::name( $type );
+			}
+			foreach ( array_keys( $element ) as $key ) {
+				if ( ! in_array( $key, self::KEYS, true ) ) {
+					return 'part:' . self::name( $key );
+				}
+			}
+			$settings = $element['settings'] ?? array();
+			$inside   = $element['elements'] ?? array();
+			if ( ! is_array( $settings ) || ! is_array( $inside ) ) {
+				return 'data';
+			}
+			if ( 'html' === $type && ! self::plain( $settings['html'] ?? '' ) ) {
+				return 'html';
+			}
+			$why = self::values( $settings );
+			$why = '' === $why ? self::elements( $inside ) : $why;
+			if ( '' !== $why ) {
+				return $why;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Why settings keep their page on the copy, wherever in them it stands
+	 * (an entry of a list too); '' where they do not. A colour or a font of
+	 * the kit (__globals__) goes: the takeover asks for the same kit on both
+	 * sites.
+	 *
+	 * @param array $settings Settings of an element or of the page.
+	 * @return string
+	 */
+	private static function values( array $settings ) {
+		foreach ( $settings as $key => $value ) {
+			if ( '$$type' === $key ) {
+				return 'value:' . self::name( $value );
+			}
+			if ( in_array( $key, array( '__dynamic__', 'custom_css' ), true ) && ! in_array( $value, array( null, '', array() ), true ) ) {
+				return 'custom_css' === $key ? 'custom_css' : 'dynamic';
+			}
+			$why = is_array( $value ) ? self::values( $value ) : '';
+			if ( '' !== $why ) {
+				return $why;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the HTML of the widget for it holds only tags of the list of
+	 * the core, so no script, frame, form or style: stricter than
+	 * AB_MCP_Sync_Credentials::note(), which goes over it as over every value.
+	 * The global $allowedposttags as it stands: no filter is asked, which
+	 * could answer otherwise on the other site.
+	 *
+	 * @param mixed $html Value of the setting.
+	 * @return bool
+	 */
+	private static function plain( $html ) {
+		if ( ! is_string( $html ) ) {
+			return false;
+		}
+		if ( ! preg_match( '/<[A-Za-z]/', $html ) ) {
+			return true;
+		}
+		$tags = null;
+		if ( class_exists( 'WP_HTML_Tag_Processor' ) ) {
+			require_once __DIR__ . '/class-sync-html.php';
+			$tags = AB_MCP_Sync_Html::tag_list( $html );
+		}
+		$list = $GLOBALS['allowedposttags'] ?? null;
+		return is_array( $tags ) && is_array( $list ) && array() === array_diff( array_map( 'strtolower', array_column( $tags, 'tag' ) ), array_map( 'strval', array_keys( $list ) ) );
+	}
+
+	/**
+	 * A name for the at of a lock: only what a name of Elementor is made of,
+	 * '?' for anything else.
+	 *
+	 * @param mixed $name Name as stored.
+	 * @return string
+	 */
+	private static function name( $name ) {
+		return is_string( $name ) && 1 === preg_match( '/^[A-Za-z0-9_-]{1,64}\z/', $name ) ? $name : '?';
+	}
+}
