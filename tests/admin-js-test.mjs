@@ -881,6 +881,17 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	cases++;
 }
 {
+	// How far the click is («Checking the copy…», put_html()) stands above the form, and not beside the sentence that it rests.
+	const far  = { hidden: false };
+	const page = runAuto( { store: { 'ab-auto:pk': recent() } } );
+	const form = page.built[ 0 ];
+	form.parentElement = { querySelector: ( sel ) => ( '[data-ab-auto-far]' === sel ? far : null ) };
+	page.click( page.pause( form ) );
+	assert.equal( far.hidden, true, 'it rests: only the sentence of the pause' );
+	assert.equal( page.said( form ), 'Paused: fetching rests until you click Continue fetching.' );
+	cases++;
+}
+{
 	// A stand from the day before: no click in the last ten minutes, not moved: it rests.
 	const stale = runAuto( { store: { 'ab-auto:pk': JSON.stringify( { click: Date.now() - 86400000 } ) } } );
 	stale.tick();
@@ -956,6 +967,13 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	link.click( link.link );
 	link.tick();
 	assert.equal( link.sent.length, 0, 'a link: nothing after it' );
+	// Codex 52d6264731f96045: «Open the copy» opens a tab of its own, and this page goes on; red at 18d7cadd, it stood still without a word.
+	const tab = runAuto( { forms: [ 'run' ] } );
+	tab.link.attrs.target = '_blank';
+	tab.click( tab.link );
+	assert.equal( tab.said( tab.built[ 0 ] ), 'This page goes on by itself.' );
+	tab.tick();
+	assert.equal( tab.sent.length, 1, 'a link into a tab of its own: this page goes on' );
 	const hide = runAuto( { forms: [ 'run' ] } );
 	hide.leave();
 	hide.tick();

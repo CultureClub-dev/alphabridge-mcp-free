@@ -1852,7 +1852,8 @@ final class AB_MCP_Transfer_All {
 	 * wrote it (left of the result, by its key: changed), each once over all
 	 * runs of the click, also beside later; rest, the images
 	 * that stay, only where the Undo took all else of the click back
-	 * (all_else_back()): anything that stays may use them; findings, every
+	 * (all_else_back()): anything that stays may use them; files, how many of
+	 * those are no images (a PDF); findings, every
 	 * other object that stays: what the way back
 	 * could not take back for any other reason, or for one that is not known,
 	 * as in an Undo an older version kept (left, else than changed; it wins
@@ -1888,6 +1889,7 @@ final class AB_MCP_Transfer_All {
 			'later'    => 0,
 			'gone'     => 0,
 			'rest'     => 0,
+			'files'    => 0,
 			'unread'   => 0,
 			'findings' => 0,
 			'moved'    => 0,
@@ -1917,6 +1919,7 @@ final class AB_MCP_Transfer_All {
 			$out['done']     += '' === $is ? 0 : 1;
 			$out['pending']  += '' === $is ? 1 : 0;
 			$out['rest']     += $rest;
+			$out['files']    += is_array( $result ) ? (int) ( $result['files'] ?? 0 ) : 0;
 			$out['unread']   += '' !== $is && null === $result ? 1 : 0;
 			$out['findings'] += $other + ( 'findings' === $is && null !== $result && 0 === $own ? 1 : 0 );
 		}

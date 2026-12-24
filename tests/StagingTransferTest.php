@@ -558,6 +558,9 @@ final class StagingTransferTest extends TestCase {
 			self::assertNull( AB_MCP_Transfer::store()['rule'], 'Outside the web root no rule is needed.' );
 			$proof->setValue( null, array( 'available' => false, 'where' => null, 'message' => 'There is no protected store.' ) + $base );
 			self::assertSame( array( false, null, 'There is no protected store.' ), array( AB_MCP_Transfer::store()['available'], AB_MCP_Transfer::store()['rule'], AB_MCP_Transfer::store()['message'] ) );
+			$none = array( 'available' => false, 'where' => null, 'reason' => 'none', 'findings' => array( 'outside' => 'docroot', 'uploads' => 'not_writable' ), 'message' => 'There is no protected store.' ) + $base;
+			$proof->setValue( null, $none );
+			self::assertSame( array( AB_MCP_Transfer::store_way( $none, false ), false, true ), array( AB_MCP_Transfer::store()['message'], AB_MCP_Transfer::store()['missing'], AB_MCP_Transfer::store( true )['missing'] ), 'The live site says the way as well, as beside its button.' );
 		} finally {
 			$proof->setValue( null, null );
 		}

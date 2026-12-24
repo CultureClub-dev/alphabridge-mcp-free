@@ -309,7 +309,7 @@ return array(
 			'plan' => 'Entscheid 28; Befund R6-5',
 		),
 		'*:meta_without_rule'          => array(
-			'why'  => 'A meta key map_meta_cap refuses and that differs between the sides has no field rule yet.',
+			'why'  => 'A meta key that differs between the sides and that no rule of this site refuses still does not go: a right of its plugin the account lacks (Rank Math), or a field or block of ACF the takeover does not bring.',
 			'plan' => 'Entscheid 28',
 		),
 		'*:meta_refused'               => array(
@@ -377,7 +377,7 @@ return array(
 			'plan' => 'Entscheid 9',
 		),
 		'*:html_outside_kses'          => array(
-			'why'  => 'HTML outside the list of kses (srcdoc, SVG, embed, base …) holds what no reader of the core reads here: locked, taken over by hand (Codex, round 15).',
+			'why'  => 'HTML outside the list of kses (srcdoc, embed, base, a link or an image in an SVG …) holds what no reader of the core reads here: locked, taken over by hand (Codex, round 15).',
 			'plan' => 'Entscheid 9, Entscheid 12',
 		),
 		'*:script'                     => array(

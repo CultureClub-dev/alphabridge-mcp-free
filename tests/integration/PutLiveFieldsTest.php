@@ -754,7 +754,7 @@ final class PutLiveFieldsTest extends TestCase {
 		self::put( 'undo_all', $print );
 		self::assertSame( array( 'publish', 'live' ), self::here( 'neu1', 'stand' ) );
 		$card = self::put( 'card' );
-		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringNotContainsString( 'Before you delete', $card );
 		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
 	}
 
@@ -776,7 +776,7 @@ final class PutLiveFieldsTest extends TestCase {
 		list( $said, $click, $print ) = self::click();
 		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
 		self::put( 'undo_all', $print );
-		$whole = '1 new image stays on the live site, but nothing uses it any more.';
+		$whole = '1 new image stays on the live site. Before you delete it under Media, check whether you still need it.';
 		self::assertStringContainsString( $whole, self::put( 'card' ) );
 		$runs = self::put( 'click_runs', (string) $click['id'] );
 		self::assertCount( 1, $runs );
@@ -798,7 +798,7 @@ final class PutLiveFieldsTest extends TestCase {
 			$was = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `$table` WHERE run_id = %d AND seq = %d", $where['run_id'], $where['seq'] ), ARRAY_A );
 			self::assertSame( 1, $wpdb->update( $table, $set, $where ), $why );
 			$card = self::put( 'card' );
-			self::assertStringNotContainsString( 'nothing uses', $card, $why );
+			self::assertStringNotContainsString( 'Before you delete', $card, $why );
 			self::assertStringContainsString( 'could not be fully undone.', $card, $why );
 			self::assertSame( 1, $wpdb->update( $table, array_intersect_key( $was, $set ), array_intersect_key( $set, $where ) + $where ), $why );
 			self::assertStringContainsString( $whole, self::put( 'card' ), $why );

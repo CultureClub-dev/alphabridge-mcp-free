@@ -692,7 +692,7 @@ final class AB_MCP_Transfer {
 		$view   = array(
 			'side'        => $status['side'],
 			'status'      => $status,
-			'store'       => 'none' === $status['side'] ? null : self::store(),
+			'store'       => 'none' === $status['side'] ? null : self::store( 'staging' === $status['side'] ),
 			'report'      => null,
 			'runs'        => array(),
 			'runs_next'   => null,
@@ -2302,8 +2302,9 @@ final class AB_MCP_Transfer {
 	 * own_rest, the kind of the object of the row where it itself stays as
 	 * a rest of its way back (N5), else ''; images, the rests that are
 	 * images, so that a page or post that stays is never said as a new
-	 * image (Beh-A A3); used, those of them a draft the run left needs, so
-	 * that the Undo never says that nothing uses them; left, what of written and part is still there, each
+	 * image (Beh-A A3); files, those of them that are no image (a PDF); used,
+	 * those of them a draft the run left needs, so that the Undo never says
+	 * that nothing uses them; left, what of written and part is still there, each
 	 * by its one key over every run (one_key()), its name in this run where
 	 * it has none, and why: changed only where every step of it that stays
 	 * says so, its way back that a person changed it (stays()) or, where that
@@ -2352,6 +2353,7 @@ final class AB_MCP_Transfer {
 			'along'    => null,
 			'own_rest' => '',
 			'images'   => 0,
+			'files'    => 0,
 			'left'     => array(),
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
@@ -2388,7 +2390,9 @@ final class AB_MCP_Transfer {
 			$went            = $went || isset( $back[ (int) $step['seq'] ] );
 			$out[ $as ][]    = $name;
 			$out['own_rest'] = '' === $out['own_rest'] && 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) ? (string) $object['kind'] : $out['own_rest'];
-			$out['images']  += 'rest' === $as && 'attachment' === (string) $object['kind'] ? 1 : 0;
+			$file            = 'rest' === $as && 'attachment' === (string) $object['kind'];
+			$out['images']  += $file ? 1 : 0;
+			$out['files']   += $file && 0 !== strpos( (string) get_post_mime_type( $live ), 'image/' ) ? 1 : 0;
 			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
 			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;
@@ -2950,12 +2954,16 @@ final class AB_MCP_Transfer {
 	/**
 	 * The proof of the protected store, as the page shows it (decision 7):
 	 * where it is and since when, or why there is none and the way; for the
-	 * folder in the uploads the rule a host on nginx needs.
+	 * folder in the uploads the rule a host on nginx needs. Where it has none
+	 * for a reason the person can remove, message says how (store_way()), on
+	 * either site; on a staging copy missing says that this is so.
 	 *
-	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null}
+	 * @param bool $copy Whether this site is the staging copy.
+	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null,missing:bool}
 	 */
-	public static function store() {
+	public static function store( $copy = false ) {
 		$proof = AB_MCP_Protected_Store::proof();
+		$way   = self::store_way( $proof, (bool) $copy );
 		$rule  = null;
 		if ( 'uploads' === $proof['where'] ) {
 			$rule = __( 'The store lies in the folder ab-mcp-store-… of the uploads folder, which its .htaccess (Apache, LiteSpeed) or web.config (IIS) closes to the web; the self-check found it closed. On nginx the web server reads neither: there the host adds a rule such as location ~ /ab-mcp-store- { deny all; }. The safe place is the folder ab-mcp-store beside the WordPress folder, outside the web root, where PHP may create it.', 'alphabridge-mcp' );
@@ -2965,8 +2973,42 @@ final class AB_MCP_Transfer {
 			'where'     => $proof['where'],
 			'checked'   => (int) $proof['checked'],
 			'rule'      => $rule,
-			'message'   => $proof['message'],
+			'message'   => $way ?? $proof['message'],
+			'missing'   => $copy && null !== $way,
 		);
+	}
+
+	/**
+	 * What the person does on a site without a protected store: a folder
+	 * beside WordPress, where one there would lie outside the web; where it
+	 * would lie in the web too, the rule of the hosting for it, but where the
+	 * folder in the uploads takes no file, room or its rights
+	 * (AB_MCP_Protected_Store::unwritable()). Then the way on: the button of
+	 * the live site, or from a staging copy back to there.
+	 *
+	 * @param array $proof AB_MCP_Protected_Store::proof().
+	 * @param bool  $copy  Whether this site is the staging copy.
+	 * @return string|null Plain text; null with a store, and for every other reason.
+	 */
+	public static function store_way( array $proof, $copy ) {
+		require_once __DIR__ . '/class-protected-store.php';
+		if ( AB_MCP_Protected_Store::unwritable( $proof ) ) {
+			return $copy
+				? __( 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		$beside = 'none' === ( $proof['reason'] ?? null ) ? (string) ( $proof['findings']['outside'] ?? '' ) : '';
+		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {
+			return $copy
+				? __( 'This site has no protected folder yet, so nothing can be taken over from it. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		if ( 'docroot' === $beside ) {
+			return $copy
+				? __( 'Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		return null;
 	}
 
 	/* ---------------------------------------------- what a person does */

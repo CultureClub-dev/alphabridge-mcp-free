@@ -8995,8 +8995,8 @@ msgstr "Le droit sur les métadonnées d’un nouveau terme ne peut être demand
 msgid "The right to a meta key of a new post that only the object answers can only be asked once the post exists."
 msgstr "Le droit sur une clé méta d’une nouvelle publication, auquel seul l’objet répond, ne peut être demandé qu’une fois la publication créée."
 
-msgid "A meta key map_meta_cap refuses and that differs between the sides waits for its field rule."
-msgstr "Une clé méta que map_meta_cap refuse et qui diffère entre les deux côtés attend sa règle de champ."
+msgid "A meta field differs between the sides and is not taken over, though no rule of this site refuses it: for example, the account lacks a right the plugin of the field asks for (as Rank Math does), or it is a field or a block of Advanced Custom Fields the takeover does not bring."
+msgstr "Un champ méta diffère entre les deux sites et n’est pas repris, bien qu’aucune règle de ce site ne le refuse : par exemple, il manque au compte un droit que l’extension du champ exige (comme Rank Math), ou il s’agit d’un champ ou d’un bloc d’Advanced Custom Fields que la reprise ne prend pas en charge."
 
 msgid "A rule of this site protects this field."
 msgstr "Une règle de ce site protège ce champ."
@@ -9040,8 +9040,8 @@ msgstr "Un champ à l’intérieur de la valeur porte le nom d’un identifiant 
 msgid "The post is protected by a password (post_password): the password is a credential, so the post is taken over by hand only."
 msgstr "La publication est protégée par un mot de passe (post_password) : le mot de passe est un identifiant d’accès, la publication n’est donc reprise qu’à la main."
 
-msgid "The value holds HTML outside the list of tags and attributes WordPress lets through in posts (kses), such as srcdoc, SVG, embed or base: what it names is not read, so it is taken over by hand only."
-msgstr "La valeur contient du HTML hors de la liste des balises et attributs que WordPress laisse passer dans les publications (kses), comme srcdoc, SVG, embed ou base : ce qu’il désigne n’est pas lu, elle n’est donc reprise qu’à la main."
+msgid "The value holds HTML outside the list of tags and attributes WordPress lets through in posts (kses), such as srcdoc, embed, base, or a link, an image or foreignObject inside an SVG: what it names is not read, so it is taken over by hand only."
+msgstr "La valeur contient du HTML hors de la liste des balises et attributs que WordPress laisse passer dans les publications (kses), comme srcdoc, embed, base, ou un lien, une image ou foreignObject dans un SVG : ce qu’il désigne n’est pas lu, elle n’est donc reprise qu’à la main."
 
 msgid "The value holds a script of JavaScript, which no parser of WordPress reads: what it names (ids, addresses, credentials) is not known, so it is taken over by hand only."
 msgstr "La valeur contient un script JavaScript, qu’aucun analyseur de WordPress ne lit : ce qu’il désigne (ID, adresses, identifiants d’accès) n’est pas connu, elle n’est donc reprise qu’à la main."
@@ -11408,8 +11408,11 @@ msgstr "Le site de staging prépare déjà un paquet pour ce site : attendez une
 msgid "On the staging site three exports of the administrator fetching works with are open already (also from the AI connection): try again tomorrow, or on the staging site under AlphaBridge → Staging switch fetching off and on again as another administrator."
 msgstr "Sur le site de staging, trois exports de l’administrateur avec lequel travaille la récupération sont déjà ouverts (y compris depuis la connexion IA) : réessayez demain ou, sur le site de staging sous AlphaBridge → Staging, désactivez puis réactivez la récupération en tant qu’autre administrateur."
 
-msgid "The storage on the staging site is full or cannot be written: check it there, then try again."
-msgstr "Le stockage du site de staging est plein ou non inscriptible : vérifiez-le là-bas, puis réessayez."
+msgid "The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "Le site de staging n’a pas pu enregistrer son état : son espace de stockage est plein ou non inscriptible. Libérez-y de la place, par exemple en supprimant d’anciennes sauvegardes, ou donnez les droits d’écriture à son dossier protégé (ab-mcp-store). Réessayez ensuite."
+
+msgid "The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again."
+msgstr "Le site de staging n’a pas pu enregistrer son état : il lui manque un dossier que les visiteurs ne peuvent pas lire. Ouvrez AlphaBridge → Staging sur le site de staging. La page indique ce qu’il faut faire. Réessayez ensuite."
 
 msgid "The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging."
 msgstr "Le site de staging ne connaît plus cette récupération : recommencez avec Récupérer l’état depuis le staging sur la page AlphaBridge → Staging."
@@ -13128,6 +13131,9 @@ msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, clique
 msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live."
 msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, cliquez sur Mettre cet état en ligne."
 
+msgid "Paused. To go on, click Put this state live."
+msgstr "En pause. Pour continuer, cliquez sur Mettre cet état en ligne."
+
 #, php-format
 msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
 msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
@@ -13143,6 +13149,9 @@ msgstr "Une autre personne met cet état en ligne sur ce site. Attendez que ce s
 msgid "This button puts pages, posts and media live."
 msgstr "Ce bouton met en ligne les pages, les articles et les médias."
 
+msgid "This button puts pages, posts, media, design, plugins and settings live. You see what goes live before you confirm."
+msgstr "Ce bouton met en ligne les pages, les articles, les médias, le design, les extensions et les réglages. Avant de confirmer, vous voyez ce qui sera mis en ligne."
+
 msgid "With Pro, menus, design, plugins and settings go live too."
 msgstr "Avec Pro, les menus, le design, les extensions et les réglages sont aussi mis en ligne."
 
@@ -13151,6 +13160,9 @@ msgid "Not replaced: %s. It was changed on the live site after you confirmed. To
 msgid_plural "Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again."
 msgstr[0] "Non remplacé : %s. Cela a été modifié sur le site de production après votre confirmation. Pour le remplacer aussi, cliquez à nouveau sur Mettre cet état en ligne."
 msgstr[1] "Non remplacés : %s. Ces éléments ont été modifiés sur le site de production après votre confirmation. Pour les remplacer aussi, cliquez à nouveau sur Mettre cet état en ligne."
+
+msgid "Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first."
+msgstr "Votre licence Pro n’est plus valable. Le design, les extensions et les réglages ne peuvent donc pas être mis en ligne pour le moment. Renouvelez-la d’abord."
 
 #, php-format
 msgid "The widgets in “%s” did not go live with the click, because it was not clear which widgets belong there. The other changes are not affected. Please set up this widget area directly on the live site, under Appearance → Widgets."
@@ -13190,10 +13202,16 @@ msgstr[0] "%d modification ne peut plus être annulée, car sa sauvegarde n’ex
 msgstr[1] "%d modifications ne peuvent plus être annulées, car leurs sauvegardes n’existent plus. Autres réglages → Reprise montre lesquelles. Rétablissez-les à la main si nécessaire."
 
 #, php-format
-msgid "%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it."
-msgid_plural "%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them."
-msgstr[0] "%d nouvelle image reste sur le site de production, mais plus rien ne l’utilise. Supprimez-la sous Médias si vous n’en avez pas besoin."
-msgstr[1] "%d nouvelles images restent sur le site de production, mais plus rien ne les utilise. Supprimez-les sous Médias si vous n’en avez pas besoin."
+msgid "%d new image stays on the live site. Before you delete it under Media, check whether you still need it."
+msgid_plural "%d new images stay on the live site. Before you delete them under Media, check whether you still need them."
+msgstr[0] "%d nouvelle image reste sur le site de production. Avant de la supprimer sous Médias, vérifiez si vous en avez encore besoin."
+msgstr[1] "%d nouvelles images restent sur le site de production. Avant de les supprimer sous Médias, vérifiez si vous en avez encore besoin."
+
+#, php-format
+msgid "%d new file stays on the live site. Before you delete it under Media, check whether you still need it."
+msgid_plural "%d new files stay on the live site. Before you delete them under Media, check whether you still need them."
+msgstr[0] "%d nouveau fichier reste sur le site de production. Avant de le supprimer sous Médias, vérifiez si vous en avez encore besoin."
+msgstr[1] "%d nouveaux fichiers restent sur le site de production. Avant de les supprimer sous Médias, vérifiez si vous en avez encore besoin."
 
 #, php-format
 msgid "%d change could not be fully undone. More settings → Takeover shows which one and what to do."
@@ -13259,10 +13277,10 @@ msgid "New theme: %s."
 msgstr "Nouveau thème : %s."
 
 #, php-format
-msgid "With Pro, %d more change (design, plugins, settings) goes live with this button."
-msgid_plural "With Pro, %d more changes (design, plugins, settings) go live with this button."
-msgstr[0] "Avec Pro, %d modification de plus (design, extensions, réglages) passe en production avec ce bouton."
-msgstr[1] "Avec Pro, %d modifications de plus (design, extensions, réglages) passent en production avec ce bouton."
+msgid "With Pro, %d of them goes live with this button."
+msgid_plural "With Pro, %d of them go live with this button."
+msgstr[0] "Avec Pro, %d d’entre elles est mise en ligne avec ce bouton."
+msgstr[1] "Avec Pro, %d d’entre elles sont mises en ligne avec ce bouton."
 
 #, php-format
 msgid "%d change will not go live. See why under More settings → Takeover."
@@ -13276,8 +13294,20 @@ msgstr "Revenir en arrière remet en place les fichiers, les extensions et le th
 msgid "This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again."
 msgstr "Ce site n’a pas encore de dossier protégé, rien ne peut donc être repris d’une copie. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, créez un dossier nommé ab-mcp-store à côté du dossier où se trouve WordPress (pas à l’intérieur) et donnez-lui les droits d’écriture. Cliquez ensuite à nouveau sur Créer une copie de staging."
 
+msgid "This site has no protected folder yet, so nothing can be taken over from it. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then try again on the live site."
+msgstr "Ce site n’a pas encore de dossier protégé, rien ne peut donc en être repris. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, créez un dossier nommé ab-mcp-store à côté du dossier où se trouve WordPress (pas à l’intérieur) et donnez-lui les droits d’écriture. Réessayez ensuite sur le site de production."
+
 msgid "Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again."
 msgstr "Rien ne peut encore être repris d’une copie sur ce site : il manque sur le serveur un emplacement que les visiteurs ne peuvent pas lire. Ce que vous pouvez faire : dans les réglages de votre hébergement, bloquez l’accès depuis le web aux dossiers dont le nom commence par ab-mcp-store. Cliquez ensuite à nouveau sur Créer une copie de staging."
+
+msgid "Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site."
+msgstr "Rien ne peut encore être repris de ce site : il manque sur le serveur un emplacement que les visiteurs ne peuvent pas lire. Ce que vous pouvez faire : dans les réglages de votre hébergement, bloquez l’accès depuis le web aux dossiers dont le nom commence par ab-mcp-store. Réessayez ensuite sur le site de production."
+
+msgid "Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site."
+msgstr "Rien ne peut encore être repris de ce site : son espace de stockage est plein ou non inscriptible. Ce que vous pouvez faire : libérez de la place, par exemple en supprimant d’anciennes sauvegardes, ou donnez les droits d’écriture à son dossier protégé (ab-mcp-store). Réessayez ensuite sur le site de production."
+
+msgid "This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again."
+msgstr "Ce site ne peut encore rien reprendre d’une copie : son espace de stockage est plein ou non inscriptible. Ce que vous pouvez faire : libérez de la place, par exemple en supprimant d’anciennes sauvegardes, ou donnez les droits d’écriture à son dossier protégé (ab-mcp-store). Cliquez ensuite à nouveau sur Créer une copie de staging."
 
 #, php-format
 msgid "Do not make the copy yet. AlphaBridge first notes what this site looks like now (%s items so far), so that your changes on the copy can go live later. This page goes on by itself."
@@ -13418,6 +13448,10 @@ msgstr "Cela est protégé par un mot de passe. Le clic ne reprend jamais les mo
 #, php-format
 msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
 msgstr "Ce qui en a été retiré sur la copie : %s. Le clic ne supprime aucun contenu sur le site de production, tout y reste donc tel quel. Retirez la même chose sur le site de production, puis cliquez de nouveau sur Mettre cet état en ligne."
+
+#, php-format
+msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site."
+msgstr "Ce qui en a été retiré sur la copie : %s. Le clic ne supprime aucun contenu sur le site de production, tout y reste donc tel quel. Veuillez faire vos modifications de ce menu directement sur le site de production."
 
 #, php-format
 msgid "This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s."
