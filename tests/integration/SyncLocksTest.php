@@ -183,6 +183,8 @@ final class SyncLocksTest extends TestCase {
 			'<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->',
 			array(
 				'api_key'          => 'sk_live_123',
+				'ab_it[token]'     => 'demo-secret',
+				'ab_it[title]'     => 'x',
 				'ab_it_settings'   => array( 'title' => 'x', 'clientSecret' => 'geheim' ),
 				'ab_it_json'       => '{"service":{"access_token":"abc"}}',
 				'ab_it_fields'     => array( array( 'name' => 'smtp_pass', 'value' => 'pw' ), array( 'name' => 'title', 'value' => 'ok' ) ),
@@ -194,9 +196,12 @@ final class SyncLocksTest extends TestCase {
 			)
 		);
 		$result = self::canon( 'post', $id );
-		self::assertSame( array( 'meta:api_key' ), $result['credentials']['b9'] );
+		self::assertEqualsCanonicalizing( array( 'meta:api_key', 'meta:ab_it[token]' ), $result['credentials']['b9'] );
 		$keys = array_column( $result['form']['meta'], 0 );
 		self::assertNotContains( 'api_key', $keys, 'A B9 row is not in the form.' );
+		self::assertNotContains( 'ab_it[token]', $keys, 'By a part in brackets as well.' );
+		self::assertContains( 'ab_it[title]', $keys, 'An ordinary name in brackets is.' );
+		self::assertStringNotContainsString( 'demo-secret', json_encode( $result ) );
 		self::assertStringNotContainsString( 'sk_live_123', json_encode( $result ), 'Nor its value anywhere in the result.' );
 		$mixed = array_column( $result['credentials']['mixed'], 'fields', 'unit' );
 		self::assertSame(

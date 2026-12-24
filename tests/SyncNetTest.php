@@ -1129,6 +1129,28 @@ final class SyncNetTest extends TestCase {
 		}
 	}
 
+	public function testANameIsCountedAlsoAsTheValueOfTheNameBefore(): void {
+		// Codex, 24.12.2026: the first hit must not take the start of the next.
+		foreach ( array( '`items[0]`: `farbe`: blau', '`items`: `farbe`: blau', '"a": "farbe": "blau"', 'x="farbe=blau"', 'x=farbe=blau', "a => 'farbe' => 'blau'", '{a:{farbe:"blau"}}', '{x:1,a:";farbe:blau"}' ) as $text ) {
+			self::assertSame( array( 'farbe' ), AB_MCP_Sync_Net::credentials( $text, array( 'farbe' ) ), $text );
+		}
+		self::assertSame( array(), AB_MCP_Sync_Net::credentials( '`items[0]`: `farbe` und mehr', array( 'farbe' ) ), 'Without a value beside it: none.' );
+	}
+
+	public function testAPatternPcreGivesUpOnIsNeverClean(): void {
+		// Codex, 24.12.2026: at its limits PCRE answers false, which is no «none».
+		$open = '-----BEGIN PRIVATE' . ' KEY-----' . str_repeat( ' abc', 300000 );
+		self::assertFalse( @preg_match_all( AB_MCP_Sync_Net::PEM, $open ), 'The case: PCRE gives up here.' );
+		$undecidable = false;
+		self::assertSame( array(), AB_MCP_Sync_Net::credentials( $open, array(), $undecidable ) );
+		self::assertTrue( $undecidable );
+		self::assertSame( array( '*:unreadable_value@u:net:raw' ), self::check( $open )[0] );
+		self::assertSame( 'unreadable', AB_MCP_Sync_Net::over_name( $open, array() ) );
+		$undecidable = false;
+		AB_MCP_Sync_Net::credentials( str_repeat( 'Ein gewöhnlicher Absatz. ', 60000 ), array(), $undecidable );
+		self::assertFalse( $undecidable, 'A long ordinary text is read to its end.' );
+	}
+
 	/* ----------------------------------------------------------- compare */
 
 	/** A unit through its readers (a plain value) and the net. */
