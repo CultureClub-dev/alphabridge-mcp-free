@@ -1735,9 +1735,19 @@ final class AB_MCP_Transfer_View {
 						return in_array( $row['decide']['way'], array( 'refused', 'again' ), true ) ? self::decide_refused( $row, $row['decide'] ) : '';
 					}
 				}
-				// Past the rows the page shows.
-				$one = $put['goal'][ $key ] ?? array_column( (array) ( $put['set'] ?? array() ), null, 'key' )[ $key ] ?? array();
-				if ( ! empty( $one['goes'] ) && ! isset( $put['stays'][ $key ] ) ) {
+				// Past the rows the page shows: what the click found of it (left_rows() of AB_MCP_Transfer).
+				if ( array_key_exists( $key, (array) ( $put['left'] ?? array() ) ) ) {
+					$row = array(
+						'refused'  => $put['left'][ $key ],
+						'held'     => array(),
+						'action'   => (int) $one['live'] > 0 ? '' : 'create',
+						'title'    => $one['name'],
+						'identity' => array(),
+					) + $one;
+					return null === $row['refused'] ? '' : self::refused_text( $row );
+				}
+				$goal = $put['goal'][ $key ] ?? array_column( (array) ( $put['set'] ?? array() ), null, 'key' )[ $key ] ?? array();
+				if ( ! empty( $one['next'] ) && ! empty( $goal['goes'] ) && ! isset( $put['stays'][ $key ] ) ) {
 					return '';
 				}
 		}

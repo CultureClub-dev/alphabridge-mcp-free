@@ -1500,6 +1500,9 @@ final class PutLiveCopyTest extends TestCase {
 		wp_publish_post( $over );
 		self::assertSame( self::LIVE, self::yes() );
 		self::assertSame( array( 'angebote', 'ferien' ), array_values( array_intersect( array_keys( self::public_a() ), array( 'angebote', 'ferien', 'preise' ) ) ) );
+		$view = AB_MCP_Transfer::view( array( 'pieces_after' => 999 ) );
+		self::assertSame( array( array(), array( true ) ), array( $view['entrance']['pieces'], array_column( array_filter( $view['put']['stays'], static fn( array $one ): bool => 'preise' === $one['name'] ), 'next' ) ) );
+		self::assertStringNotContainsString( 'preise', \AB_MCP_Transfer_View::html( $view ), 'Its row stands on another page of the list, with its button.' );
 
 		$click = self::asked();
 		self::assertSame( array( 'page “Preise”' ), $click['lines']['new']['words'] ?? null, self::$answer );

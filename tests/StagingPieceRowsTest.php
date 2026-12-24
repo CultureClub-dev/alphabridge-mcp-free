@@ -364,7 +364,7 @@ final class StagingPieceRowsTest extends TestCase {
 				),
 			),
 		);
-		$taken = array( 'post|104' => $one( '104' ), 'post|105' => $one( '105' ), 'post|300' => $one( '300' ) );
+		$taken = array( 'post|104' => $one( '104' ), 'post|105' => $one( '105' ), 'post|300' => array( 'next' => true ) + $one( '300' ) );
 		self::assertSame( '', AB_MCP_Transfer_View::stays_html( $taken, $in ) );
 		$text = self::text( AB_MCP_Transfer_View::stays_html( $taken + array( 'post|106' => $one( '106' ), 'post|301' => $one( '301' ) ), $in ) );
 		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.page “seite-106”', $text );
@@ -372,6 +372,36 @@ final class StagingPieceRowsTest extends TestCase {
 		foreach ( array( '104', '105', '300' ) as $ref ) {
 			self::assertStringNotContainsString( 'seite-' . $ref, $text );
 		}
+	}
+
+	/**
+	 * What the click left, past the rows the page shows (it shows 50). Prüft:
+	 * each stands with what the click found of it, by its name; one whose
+	 * reason is not known with the general sentence; one that held for a
+	 * reason that is none any more, and one the next click takes, in no line.
+	 * Sonst: red at 0e913910, the card counts it, and nothing names it.
+	 */
+	public function testWhatTheClickLeftPastTheRowsOfThePageStandsWithItsReason(): void {
+		$one = static fn( string $ref, array $over = array() ): array => $over + array( 'kind' => 'post', 'subtype' => 'page', 'live' => '0', 'ref' => $ref, 'name' => 'seite-' . $ref, 'why' => 'row' );
+		$why = static fn( array $why ): array => array( 'code' => 'ab_mcp_sync_locked', 'text' => '', 'why' => $why );
+		$put = array(
+			'goal' => array_fill_keys( array( 'post|301', 'post|302', 'post|303', 'post|304' ), array( 'goes' => true ) ),
+			'set'  => array( 9 => array( 'key' => 'post|305', 'goes' => true ) ),
+			'left' => array(
+				'post|301' => $why( array( 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => 'team' ) ) ),
+				'post|303' => null,
+				'post|305' => $why( array( 'lock' => '*:meta_without_rule', 'facts' => array( 'field' => 'hero', 'space' => '', 'apart' => '1' ) ) ),
+			),
+		);
+		$x   = self::xpath( AB_MCP_Transfer_View::stays_html( array( 'post|301' => $one( '301' ), 'post|302' => $one( '302' ), 'post|303' => $one( '303' ), 'post|304' => $one( '304', array( 'next' => true ) ), 'post|305' => $one( '305' ) ), array( 'pieces' => array( self::piece( 4 ) ), 'unpaired' => array( 'rows' => array(), 'put' => $put ) ) ) );
+		self::assertSame(
+			array(
+				'"seite-301" is not on the live site yet.' . self::ADDRESS => array( 'page “seite-301”' ),
+				'Please make this change directly on the live site.' => array( 'page “seite-302”' ),
+				self::APART => array( 'page “seite-305”' ),
+			),
+			array_combine( array_map( static fn( $p ): string => $p->textContent, iterator_to_array( $x->query( '//li/p' ) ) ), array_map( static fn( $li ): array => array( $li->textContent ), iterator_to_array( $x->query( '//li/ul/li' ) ) ) )
+		);
 	}
 
 	/**

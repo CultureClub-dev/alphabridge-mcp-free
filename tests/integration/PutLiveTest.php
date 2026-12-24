@@ -2744,6 +2744,8 @@ final class PutLiveTest extends TestCase {
 	 * no longer that it is not, and has its button; where that does not
 	 * read, it says the general sentence. The next click tries it again
 	 * though the copy is the same: with the address free it goes live.
+	 * Where the list shows another page of the rows, «Stayed on the copy»
+	 * says that reason as well (red at 0e913910: nothing names it).
 	 * Sonst: after the next fetching the row offers «Take over», which is
 	 * refused again; or the reason stands over a page that is another.
 	 */
@@ -2760,6 +2762,10 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'neu2' ), self::published(), (string) wp_json_encode( self::click_now() ) );
 		$says = 'Neu1 Page · new "Neu1" is not on the live site yet. Its address "neu1" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
 		self::assertSame( $says, $row() );
+		// As with more than 50 left, where its row stands on another page of the list.
+		$view = AB_MCP_Transfer::view( array( 'pieces_after' => self::n_of( AB_MCP_Transfer::view()['entrance'], 'neu1' ) ) );
+		self::assertSame( array( array(), 'row' ), array( $view['entrance']['pieces'], $view['put']['stays'][ 'post|' . $b['neu1'] ]['why'] ?? null ) );
+		self::assertStringContainsString( str_replace( array( 'Neu1 Page · new ', '"Neu1"' ), array( '', '"neu1"' ), $says ) . ' page “neu1”', self::text( AB_MCP_Transfer_View::html( $view ) ) );
 		self::fetch();
 		self::assertSame( $says, $row() );
 		$click = self::asked();

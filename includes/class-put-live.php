@@ -1744,7 +1744,8 @@ final class AB_MCP_Put_Live {
 	 * bring and the report does not name (open), each thing once. goes, how
 	 * many of them the click has not tried; stay, how many a click leaves
 	 * there, those it tried and left among them, and stays, the same by key,
-	 * each with why (AB_MCP_Transfer::why_stays(); without an entrance that
+	 * each with why (AB_MCP_Transfer::why_stays(); next where the next click
+	 * takes it, next(); without an entrance that
 	 * brings it nothing goes «with Pro» that Pro did not list; draft, a new
 	 * post or page of which the click left a draft here,
 	 * AB_MCP_Transfer_Held::draft_here()); ended,
@@ -1767,6 +1768,7 @@ final class AB_MCP_Put_Live {
 		$made  = (int) $in['report']['created'];
 		$gone  = array();
 		$open  = array();
+		$next  = array();
 		$draft = array();
 		$ended = false;
 		foreach ( $entries as $e ) {
@@ -1776,6 +1778,7 @@ final class AB_MCP_Put_Live {
 			}
 			if ( $read && in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 				$gone += array_slice( (array) $e['took'], (int) $e['read'][1], null, true ) + array_slice( (array) ( $e['pro']['took'] ?? array() ), (int) $e['read'][2], null, true );
+				$next += self::next( $e + array( 'new' => null ), array_diff_key( (array) $e['open'], $open ), $in );
 				$open += (array) $e['open'];
 				foreach ( array_intersect_key( self::drafts( $e + array( 'refused' => array(), 'drafts' => array() ) ), (array) $e['open'] ) as $key => $why ) {
 					$id     = AB_MCP_Transfer_Held::draft_here( $why );
@@ -1810,8 +1813,46 @@ final class AB_MCP_Put_Live {
 			'stay'  => $stay,
 			'stays' => array_map(
 				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
-				$draft + array_intersect_key( $names, $tried ) + $left
+				$draft + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
+		);
+	}
+
+	/**
+	 * Of what a click left open (open of remains()) what the next click can
+	 * take, as nothing of its own held it: a click that stopped did not come
+	 * to its end, and one that did left what the question did not name
+	 * (unnamed()), what it wrote and the copy changed again, and what the copy
+	 * changed since the question (open() is the same rule for the whole).
+	 * The rest it could not take, nor can another. Reads only.
+	 *
+	 * @param array      $e    The entry of the click.
+	 * @param array      $open Of its open, by key.
+	 * @param array|null $in   The entrance of the person.
+	 * @return array<string,array{next:true}>
+	 */
+	private static function next( array $e, array $open, $in ) {
+		$parts = array() === $open || ! empty( $e['stop'] ) ? array() : self::parts( $in );
+		$takes = static fn( $key ): bool => ! empty( $e['stop'] ) || isset( $e['again'][ $key ] ) || self::unnamed( $e, $key ) || ( is_array( $parts ) && ! self::as_bound( $e, $key, $parts ) );
+		return array_map( static fn(): array => array( 'next' => true ), array_filter( $open, $takes, ARRAY_FILTER_USE_KEY ) );
+	}
+
+	/**
+	 * Whether the copy still holds what a click bound of a piece (goal): its
+	 * version, and that of what goes with it.
+	 *
+	 * @param array   $e     The entry of the click.
+	 * @param string  $key   The key of the piece.
+	 * @param array[] $parts parts().
+	 * @return bool
+	 */
+	private static function as_bound( array $e, $key, array $parts ) {
+		return isset( $parts[ $key ], $e['goal'][ $key ] ) && '' === self::since(
+			(array) $e['goal'][ $key ],
+			array(
+				'staging' => $parts[ $key ]['staging'],
+				'with'    => $parts[ $key ]['with'],
+			)
 		);
 	}
 
@@ -2025,17 +2066,7 @@ final class AB_MCP_Put_Live {
 				continue;
 			}
 			$parts = array() === (array) $e['refused'] ? array() : (array) self::parts( $in );
-			return array_filter(
-				(array) $e['refused'],
-				static fn( $key ): bool => isset( $parts[ $key ], $e['goal'][ $key ] ) && '' === self::since(
-					(array) $e['goal'][ $key ],
-					array(
-						'staging' => $parts[ $key ]['staging'],
-						'with'    => $parts[ $key ]['with'],
-					)
-				),
-				ARRAY_FILTER_USE_KEY
-			);
+			return array_filter( (array) $e['refused'], static fn( $key ): bool => self::as_bound( $e, $key, $parts ), ARRAY_FILTER_USE_KEY );
 		}
 		return array();
 	}
