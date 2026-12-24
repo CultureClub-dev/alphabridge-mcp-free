@@ -734,13 +734,13 @@ final class AB_MCP_Sync_Start {
 	 * its number and type.
 	 *
 	 * Done: where the state says that it was changed, this site saves it as
-	 * well once the person made the change here, as the list tells her to.
+	 * well once the person made the change here, as the list tells them to.
 	 * So one saved here after it was named and after the copy saved it is
 	 * named no more ($told: the time this site had when it was named first),
 	 * until the copy saves it again. The same once a click named it (0 there,
 	 * said()) for one saved here before it was ever named: nobody can tell
 	 * whether that was the same change, so one click names it, and no other.
-	 * A new one she makes here by hand has
+	 * A new one they make here by hand has
 	 * another number: one of its type and name here, saved after the copy
 	 * saved it, is that one, but only where the state does not know it and no
 	 * pair names it. A page of that name that was here before stands under
@@ -951,6 +951,20 @@ final class AB_MCP_Sync_Start {
 		if ( '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ) {
 			update_option( self::OPTION, array( 'source_id' => (string) $source_id ) + array_filter( $fields + $bound ), false );
 		}
+	}
+
+	/**
+	 * Whether this site noted the state the copy with this source began from
+	 * («Make a staging copy»), be it whole still (gid) or for its times alone
+	 * (dates, used()): a copy connected with a code has none. False as well
+	 * where the row does not read. Reads the row only. AlphaBridge Pro asks it.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return bool
+	 */
+	public static function noted( $source_id ) {
+		$bound = self::row( self::OPTION );
+		return '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) && '' !== (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
 	}
 
 	/**

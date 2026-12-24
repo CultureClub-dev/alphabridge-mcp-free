@@ -25,6 +25,7 @@ require_once __DIR__ . '/../includes/sync/class-sync-proposal.php';
 require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 require_once __DIR__ . '/../includes/sync/class-sync-db-kinds.php';
 require_once __DIR__ . '/../includes/sync/class-sync-report.php';
+require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 require_once __DIR__ . '/../includes/sync/class-sync-start.php';
 
 final class SyncStartCountsTest extends TestCase {
@@ -308,6 +309,32 @@ final class SyncStartCountsTest extends TestCase {
 		self::assertFalse( $named( 200, 300 ), 'A click named it.' );
 		self::assertTrue( $named( 400, 300 ), 'Changed on the copy once more.' );
 		self::assertTrue( $named( 400, 300 ), 'Not saved here since.' );
+	}
+
+	/**
+	 * Prüft: whether this site noted the state of a copy: with its state
+	 * whole and, after the first fetching used it, for its times alone; not
+	 * for another source, nor where nothing was noted. And what a click named
+	 * is kept as named, of that source only (said()).
+	 * Sonst: a copy made with «Make a staging copy» passes for one connected
+	 * with a code.
+	 */
+	public function testItSaysWhetherTheStateOfACopyWasNoted(): void {
+		$had = $GLOBALS['ab_test_options'] ?? array();
+		try {
+			unset( $GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] );
+			self::assertFalse( AB_MCP_Sync_Start::noted( 's1' ), 'Nothing noted.' );
+			$GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] = array( 'source_id' => 's1', 'gid' => 'g1', 'told' => array( 'post|7' => 100, 'post|8' => 100 ) );
+			self::assertSame( array( true, false, false ), array( AB_MCP_Sync_Start::noted( 's1' ), AB_MCP_Sync_Start::noted( 's2' ), AB_MCP_Sync_Start::noted( '' ) ) );
+			// As used() leaves it (PutLiveCopyTest asks it after the first fetching).
+			$GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] = array( 'source_id' => 's1', 'dates' => 'g1', 'told' => array( 'post|7' => 100, 'post|8' => 100 ) );
+			self::assertSame( array( true, false ), array( AB_MCP_Sync_Start::noted( 's1' ), AB_MCP_Sync_Start::noted( 's2' ) ), 'Used, for its times alone.' );
+			AB_MCP_Sync_Start::said( 's2', array( 'post|8' => array() ) );
+			AB_MCP_Sync_Start::said( 's1', array( 'post|7' => array(), 'post|9' => array() ) );
+			self::assertSame( array( 'post|7' => 0, 'post|8' => 100 ), $GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ]['told'] );
+		} finally {
+			$GLOBALS['ab_test_options'] = $had;
+		}
 	}
 
 	/**

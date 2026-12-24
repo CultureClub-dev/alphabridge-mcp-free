@@ -145,6 +145,16 @@ final class CodeFixturesTest extends TestCase {
 		AB_MCP_IT_Code::remove( 'a', 'plugin', 'hello' );
 	}
 
+	public function testListingTheTestsLeavesTheUnitsOfARunningCase(): void {
+		$unit = AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/plugins/ab-it-aktiv';
+		self::assertDirectoryExists( $unit );
+		exec( 'cd ' . escapeshellarg( dirname( __DIR__, 2 ) ) . ' && ' . escapeshellarg( PHP_BINARY ) . ' -d memory_limit=2G vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --list-tests --filter TwoSitesSmokeTest 2>&1', $said, $status );
+		self::assertSame( 0, $status, implode( "\n", $said ) );
+		self::assertStringContainsString( 'TwoSitesSmokeTest::', implode( "\n", $said ) );
+		clearstatcache();
+		self::assertDirectoryExists( $unit, 'Red at 2ac7612f: listing them cleared both sites.' );
+	}
+
 	/* ----------------------------------- versions as the cases need them */
 
 	public function testAnotherVersionRunsAtTheNextRequestAndF39OnlyItsBytesDiffer(): void {
