@@ -914,18 +914,21 @@ final class PutLivePageTest extends TestCase {
 	 * site; removed on the copy, only contents, never a widget area; a setting
 	 * each website has for itself, also what a
 	 * takeover could write, and the language of the site; what goes with Pro,
-	 * not what waits for something else; different without a common state only
+	 * not what waits for something else, nor what Pro leaves too (an older
+	 * version of a plugin, a language file changed on both sites, an area of
+	 * widgets the live site does not have); different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
 	 * anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
 	 */
 	public function testEachReasonAChangeStaysOnTheCopy(): void {
-		$entry = static fn( string $kind, string $action, ?string $result, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => '', 'action' => $action, 'result' => $result );
-		$unit  = static fn( string $subtype, string $action, string $result, string $ref = 'x' ): array => array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => $action, 'result' => $result );
-		$page  = array( 'subtype' => 'page' );
-		$set   = static fn( string $name ): array => array( 'staging' => array( 'ref' => $name ) );
-		$both  = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
+		$entry    = static fn( string $kind, string $action, ?string $result, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => '', 'action' => $action, 'result' => $result );
+		$unit     = static fn( string $subtype, string $action, string $result, string $ref = 'x' ): array => array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => $action, 'result' => $result );
+		$page     = array( 'subtype' => 'page' );
+		$set      = static fn( string $name ): array => array( 'staging' => array( 'ref' => $name ) );
+		$versions = static fn( ?string $there, ?string $here, string $action, string $result ): array => $unit( 'plugin', $action, $result ) + array( 'staging' => array( 'version' => $there ), 'live' => array( 'version' => $here ) );
+		$both     = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
 		foreach ( array(
 			'a page deleted there'          => array( 'gone', $entry( 'post', 'keep', 'deleted_live_changed_staging', $page ), 1 ),
 			'a plugin deleted there'        => array( '', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
@@ -941,6 +944,18 @@ final class PutLivePageTest extends TestCase {
 			'the language of the site'      => array( 'setting', $unit( 'core', 'none', 'differs', 'locale' ), 1 ),
 			'the version of WordPress'      => array( '', $unit( 'core', 'none', 'differs', 'wordpress' ), 0 ),
 			'the tagline'                   => array( 'pro', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'blogdescription' ) ), 2 ),
+			'a plugin older there'          => array( '', $versions( '1.2', '1.10', 'take_over', 'changed_on_staging' ), 2 ),
+			'a plugin older there, both'    => array( '', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
+			'a plugin newer there'          => array( 'pro', $versions( '1.10', '1.2', 'take_over', 'changed_on_staging' ), 2 ),
+			'a plugin changed on both'      => array( 'pro', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
+			'a plugin without a version'    => array( 'pro', $versions( null, null, 'take_over', 'changed_on_staging' ), 2 ),
+			'an older plugin switched on'   => array( 'pro', $versions( '1.2', '1.10', 'switch', 'changed_on_staging' ), 2 ),
+			'a language file of both'       => array( '', $unit( 'language', 'choose', 'conflict' ), 2 ),
+			'a language file'               => array( 'pro', $unit( 'language', 'take_over', 'changed_on_staging' ), 2 ),
+			'an area the live site lacks'   => array( '', $entry( 'widget_area', 'create', 'only_staging' ), 2 ),
+			'a tagline the live site lacks' => array( '', $entry( 'option', 'create', 'only_staging', $set( 'blogdescription' ) ), 2 ),
+			'the first additional CSS'      => array( '', $entry( 'custom_css', 'create', 'only_staging' ), 2 ),
+			'a new category'                => array( 'pro', $entry( 'term', 'create', 'only_staging', array( 'subtype' => 'category' ) ), 2 ),
 			'a menu item that waits'        => array( '', $entry( 'menu_item', 'waits', 'changed_on_staging' ), 2 ),
 			'an unclear menu'               => array( '', $entry( 'menu', 'choose', 'unclear', $both ), 1 ),
 			'an unclear page'               => array( 'unclear', $entry( 'post', 'choose', 'unclear', $page + $both ), 0 ),

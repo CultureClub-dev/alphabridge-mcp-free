@@ -1239,13 +1239,38 @@ final class AB_MCP_Transfer {
 		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
 			return 'setting';
 		}
-		if ( 2 === $stays && 'waits' !== $action ) {
+		if ( 2 === $stays && 'waits' !== $action && self::pro_takes( $entry ) ) {
 			return 'pro';
 		}
 		if ( 'unclear' === $result && AB_MCP_Sync_Push::decidable( $entry ) ) {
 			return 'unclear';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
+	}
+
+	/**
+	 * Whether AlphaBridge Pro takes a change of the copy with the same click,
+	 * as far as its entry says so: not a plugin or theme in an older version
+	 * than the one here, not another unit of the code both sites changed, and
+	 * nothing new of a kind no run makes (AB_MCP_Sync_Kinds::lock(): an area
+	 * of widgets, a setting or the additional CSS this site does not have).
+	 * Pro asks more, of the account and of what this site has already: with it
+	 * its own list counts, not this. The number beside «Get Pro» may be too
+	 * low, never promise what stays.
+	 *
+	 * @param array $entry An entry stayed() gives 2 for, none that waits.
+	 * @return bool
+	 */
+	private static function pro_takes( array $entry ) {
+		$kind   = (string) ( $entry['kind'] ?? '' );
+		$action = $entry['action'] ?? null;
+		if ( 'environment' !== $kind ) {
+			return 'create' !== $action || null === AB_MCP_Sync_Kinds::lock( $kind, 'create' );
+		}
+		if ( ! in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+			return 'choose' !== $action;
+		}
+		return ! in_array( $action, array( 'take_over', 'choose' ), true ) || version_compare( (string) ( $entry['staging']['version'] ?? '' ), (string) ( $entry['live']['version'] ?? '' ), '>=' );
 	}
 
 	/**

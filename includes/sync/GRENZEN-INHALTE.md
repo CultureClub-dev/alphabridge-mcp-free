@@ -676,6 +676,14 @@ nicht geht oder anders ist, als man erwartet:
   die Liste rät, sie auf der Live-Website zu setzen, auch wenn sie nur dort
   geändert wurde. So bleibt es auch bei der Sprache der Website, die der
   Anfangsstand nicht kennt.
+- Die Zahl neben «Get Pro» lässt weg, was Pro sicher nicht mitnimmt: ein
+  Plugin oder Theme, das auf der Kopie älter ist, eine andere Datei des Codes,
+  die beide Websites geändert haben, und einen Widget-Bereich, eine Einstellung
+  oder das zusätzliche CSS, das die Live-Website noch nicht hat. Sie ist in drei
+  seltenen Fällen noch zu hoch: Widgets, die auf der Live-Website dazukamen oder
+  wegfielen, ein neuer Menüeintrag, den die Live-Website vielleicht schon hat,
+  und ein Konto, das Dateien nicht ändern darf. Nimmt Pro einen neuen
+  Widget-Bereich mit dem Wechsel des Themes mit, ist sie zu tief.
 - Ist WordPress auf der Kopie neuer als auf der Live-Website, geht nichts
   live, bis die Live-Website aktualisiert ist; das Holen sagt es. Umgekehrt
   geht es: Was nur die neuere Live-Website kennt, zählt nicht als Änderung.

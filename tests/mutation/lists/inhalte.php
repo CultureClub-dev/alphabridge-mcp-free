@@ -784,4 +784,13 @@ return array(
 		'run'     => $it( 'PutLiveCopyTest', 'testASettingOnlyTheLiveSiteChangedIsNoChangeOfTheCopy' ),
 		'expect'  => '/Changed on the copy, one of them on both/',
 	),
+	array(
+		'id'      => 'inhalte/pro-takes-older',
+		'clause'  => 'pro_takes(): the number beside «Get Pro» promises no older version of a plugin',
+		'file'    => 'includes/class-transfer.php',
+		'search'  => "(string) ( \$entry['live']['version'] ?? '' ), '>=' );",
+		'replace' => "(string) ( \$entry['live']['version'] ?? '' ), '!=' );",
+		'run'     => $unit( 'PutLivePageTest', 'testEachReasonAChangeStaysOnTheCopy' ),
+		'expect'  => '/a plugin older there/',
+	),
 );
