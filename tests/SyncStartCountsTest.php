@@ -17,6 +17,8 @@ use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Proposal;
 use AB_MCP_Sync_Start;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/sync/class-sync-option-schema.php';
@@ -25,7 +27,6 @@ require_once __DIR__ . '/../includes/sync/class-sync-proposal.php';
 require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 require_once __DIR__ . '/../includes/sync/class-sync-db-kinds.php';
 require_once __DIR__ . '/../includes/sync/class-sync-report.php';
-require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 require_once __DIR__ . '/../includes/sync/class-sync-start.php';
 
 final class SyncStartCountsTest extends TestCase {
@@ -319,7 +320,11 @@ final class SyncStartCountsTest extends TestCase {
 	 * Sonst: a copy made with «Make a staging copy» passes for one connected
 	 * with a code.
 	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
 	public function testItSaysWhetherTheStateOfACopyWasNoted(): void {
+		// In a process of its own: with this class loaded the cards of other tests ask it who switched the fetching on.
+		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		$had = $GLOBALS['ab_test_options'] ?? array();
 		try {
 			unset( $GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] );
