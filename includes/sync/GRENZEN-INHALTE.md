@@ -772,16 +772,24 @@ Grenzen:
   langen Liste kann es erst auf einer späteren Seite stehen.
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
   mehr als 50 vielleicht erst auf einer späteren Seite.
-- Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht sie mit ihrem Namen aus der Adresse
-  da, nicht mit dem Titel, ausser ihr Inhalt ist schon geholt. Ihr Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück oder kam ihre Datei
-  nicht mit, steht dort der allgemeine Satz, und den genauen nennt ihre Zeile.
+- Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht eine neue mit ihrem Namen aus der
+  Adresse da, nicht mit dem Titel, ausser ihr Inhalt ist schon geholt. Eine, die es auf Live schon gibt, steht mit ihrem
+  Titel von Live da, wo das Konto sie lesen darf. Der Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück
+  oder kam ihre Datei nicht mit, steht dort der allgemeine Satz, und den genauen nennt ihre Zeile.
 - Je Grund stehen zehn Stücke offen da und bis zu 500 weitere hinter der Zeile «and … more» (`STAYED_MORE`); was darüber
   hinausgeht, nennt die Liste nur als Zahl.
 - Was ein Klick bringt, sagt eine Stelle, `AB_MCP_Put_Live::going()`; Rückfrage, Karte und Liste lesen sie. Alles andere
   zählt zu «will not go live» und geht in diesem Klick auch dann nicht live, wenn seine Sperre unterwegs fällt; erst die
-  nächste Rückfrage zählt es zu dem, was live geht.
+  nächste Rückfrage zählt es zu dem, was live geht. Eine Ausnahme: War die Datei eines neuen Bildes beim ersten Holen
+  nicht lesbar und kommt sie mit, wenn derselbe Klick noch einmal holt, geht das Bild in dieser späteren Runde mit der
+  neuen Unterseite live, die es braucht und auf ihre neue Elternseite wartete, obwohl die Rückfrage es zu dem zählte, was
+  bleibt.
 - Nicht bekannt ist vor dem Klick, was erst sein eigener Lauf findet (eine Seitenvorlage, die auf Live fehlt, eine belegte
-  Adresse), und ab dem 51. Stück eine Bilddatei, die nicht mitkam: Die Rückfrage zählt es zu dem, was live geht.
+  Adresse), und eine Bilddatei, die nicht mitkam, jenseits von zwei getrennten Grenzen: Geprüft sind die ersten 50 Stücke
+  (`AB_MCP_Transfer::PIECES`) und von dem, was beide Websites geändert haben, die ersten 20 (`CHOSEN`). Was darüber liegt,
+  zählt die Rückfrage zu dem, was live geht.
+- Bei mehr als 50 Stücken gilt eine fehlende Bilddatei nur auf der Seite der Liste als erkannt, auf der das Bild steht;
+  auf einer anderen fehlt das Bild unter «Stayed on the copy», als könnte der nächste Klick es nehmen.
 - «Putting live… 1 of 3» und «Stopped after 1 of 3 changes» zählen weiter alle Stücke des Berichts, auch die, von denen die
   Rückfrage sagte, dass sie bleiben; Mitgebrachtes (eine neue Kategorie) zählen sie nicht.
 - Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause
