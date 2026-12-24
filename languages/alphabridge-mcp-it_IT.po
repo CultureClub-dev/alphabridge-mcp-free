@@ -11579,6 +11579,14 @@ msgid "This page does not go live with the click, because it contains something 
 msgstr "Questa pagina non va online con il clic, perché contiene qualcosa che un clic non trasferisce. Le altre modifiche non ne sono interessate. Per favore, aggiungi o modifica questa pagina direttamente sul sito di produzione."
 
 #, php-format
+msgid "This page and “%1$s” are both new and point to each other, so neither can go live first. On the copy, take the link to “%1$s” out of this page, then click Put this state live. After that, put it back in and click once more."
+msgstr "Questa pagina e “%1$s” sono entrambe nuove e rimandano l'una all'altra, perciò nessuna può andare online per prima. Sulla copia, togli da questa pagina il link a “%1$s”, poi fai clic su Metti online questo stato. Dopo, rimettilo e fai clic ancora una volta."
+
+#, php-format
+msgid "This page waits for “%1$s”. What to do is written there."
+msgstr "Questa pagina attende “%1$s”. Lì è scritto cosa fare."
+
+#, php-format
 msgid "Take over %s above first, then use Fetch the state from staging above."
 msgstr "Trasferisci prima %s qui sopra, poi usa Recupera lo stato dallo staging qui sopra."
 
