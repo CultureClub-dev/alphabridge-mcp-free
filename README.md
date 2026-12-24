@@ -152,7 +152,7 @@ Handing an AI access to a site should feel safe, so control comes first:
   capability, including object-level checks. What that user may not do, the AI cannot do.
 - **Scoped connections** — read-only or content-only keys with optional expiry, rotatable in
   one click.
-- **Fine-tuning** — every tool is on, and switching write access on switches every tool on
+- **Single tools** — every tool is on, and switching write access on switches every tool on
   again; switch single tools or whole groups off, and they vanish from the MCP surface until write
   access is switched on the next time. Each tool shows a short name in the admin's language and
   says whether it reads or writes.
@@ -163,7 +163,7 @@ Handing an AI access to a site should feel safe, so control comes first:
   access is switched, `ab_mcp_reset_switches` when a switch from off to on switched everything on
   (add-ons switch their own items on there). The fine-tuning takes an add-on's fields into its one form
   (filter `ab_mcp_fine_group_html`, action `ab_mcp_fine_save`).
-- **WordPress abilities for the MCP Adapter — off out of the box.** A switch under Fine-tuning
+- **WordPress abilities for the MCP Adapter — off out of the box.** A switch under Single tools
   offers the plugin's tools as WordPress abilities (`alphabridge/<tool name with - for _>`) for
   the WordPress MCP Adapter. The adapter is a second way in, without an AlphaBridge connection, its
   token and its access level: every account that signs in there (with an application password,

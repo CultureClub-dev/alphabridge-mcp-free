@@ -519,7 +519,7 @@ class AB_MCP_Connection_Doctor {
 	 * @return string
 	 */
 	private static function token_way() {
-		return __( 'Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection → More settings → Address with token, create a connection and enter its token in the app. For an app without a field for it, tick “Also offer an address that contains the token.” there and use that address.', 'alphabridge-mcp' );
+		return __( 'Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection → More settings → Address with token, create a connection and enter its token in the app. For an app without a field for it, first tick “Also offer an address that contains the token.” there and save, then create the connection and use the address shown with it.', 'alphabridge-mcp' );
 	}
 
 	/**

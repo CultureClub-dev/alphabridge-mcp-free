@@ -1414,7 +1414,7 @@ final class SiteModeTest extends TestCase {
 	public static function switchNotices(): array {
 		return array(
 			'to Read' => array( 'mode_read', 'Write access is off. AI assistants only read now: content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes, and every reading tool noted “only with write access”, is refused.' ),
-			'to Full' => array( 'mode_full', 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Single tools.' ),
+			'to Full' => array( 'mode_full', 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch any of them off under Single tools.' ),
 		);
 	}
 
