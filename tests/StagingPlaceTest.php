@@ -159,7 +159,7 @@ final class StagingPlaceTest extends TestCase {
 			'not writable'         => array( $found( 'none', array( 'outside' => 'not_writable', 'uploads' => 'served' ) ), $folder ),
 			'of another'           => array( $found( 'none', array( 'outside' => 'foreign', 'uploads' => 'served' ) ), $folder ),
 			'inside the web root'  => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'served' ) ), 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.' ),
-			'takes no file'        => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'not_writable' ) ), 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.' ),
+			'takes no file'        => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'not_writable' ) ), 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.' ),
 			'no document root'     => array( $found( 'no_document_root', array( 'outside' => 'not_writable' ) ), 'Its own sentence.' ),
 			'no id'                => array( $found( 'no_id' ), 'Its own sentence.' ),
 			'moved in the request' => array( $found( 'moved' ), 'Its own sentence.' ),
@@ -209,7 +209,7 @@ final class StagingPlaceTest extends TestCase {
 		self::assertSame(
 			array(
 				'store_none' => 'The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again.',
-				'store_full' => 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again.',
+				'store_full' => 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again.',
 			),
 			array_map( static fn( string $one ): string => \AB_MCP_Sync_Pickup::said( $one )->get_error_message(), array( 'store_none' => 'store_none', 'store_full' => 'store_full' ) )
 		);

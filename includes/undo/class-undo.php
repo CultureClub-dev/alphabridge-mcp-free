@@ -1843,7 +1843,7 @@ class AB_MCP_Undo {
 		// write must never leave a half-written snapshot that later reads as a
 		// valid-looking file. rename() within one directory is atomic.
 		if ( ! AB_MCP_Payload_File::write( $path, $blob ) ) {
-			return new WP_Error( 'ab_mcp_undo_write', __( 'Could not store the undo snapshot. What you can do: free some space, for example by deleting old backups, or give the uploads folder write permission. Then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_undo_write', __( 'Could not store the undo snapshot. What you can do: free some space, for example by deleting files you no longer need, or give the uploads folder write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		// sha256 over the RAW (uncompressed) payload, so a corrupted or truncated
 		// file is caught on read regardless of compression.

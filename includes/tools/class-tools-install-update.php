@@ -681,7 +681,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 			return $result;
 		}
 		if ( ! $result ) {
-			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete it over SFTP.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete the plugin over SFTP.', 'alphabridge-mcp' ) );
 		}
 		return array(
 			'deleted' => true,
@@ -1015,7 +1015,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 			return $result;
 		}
 		if ( ! $result ) {
-			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete it over SFTP.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete the theme over SFTP.', 'alphabridge-mcp' ) );
 		}
 		return array(
 			'deleted'    => true,

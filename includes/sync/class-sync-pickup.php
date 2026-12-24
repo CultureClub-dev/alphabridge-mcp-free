@@ -2292,7 +2292,7 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again.', 'alphabridge-mcp' );
 				break;
 			case 'store_full':
-				$text = __( 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' );
+				$text = __( 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting files you no longer need, or give its protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' );
 				break;
 			case 'unknown':
 				$text = __( 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );

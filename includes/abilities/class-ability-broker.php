@@ -1889,7 +1889,7 @@ class AB_MCP_Ability_Broker {
 				'ab_mcp_ability_threw',
 				sprintf(
 					/* translators: 1: ability name, 2: error class */
-					__( '%1$s failed with an error inside the plugin (%2$s). Check the input against the ability\'s input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin: update it, then try again.', 'alphabridge-mcp' ),
+					__( '%1$s failed with an error inside the plugin (%2$s). Check the input against the ability\'s input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin; an update of it may help.', 'alphabridge-mcp' ),
 					(string) $ability->get_name(),
 					get_class( $e )
 				)
@@ -2188,7 +2188,7 @@ class AB_MCP_Ability_Broker {
 				'ab_mcp_ability_threw',
 				sprintf(
 					/* translators: 1: ability name, 2: error class */
-					__( '%1$s failed with an error inside the plugin (%2$s). Check the input against the ability\'s input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin: update it, then try again.', 'alphabridge-mcp' ),
+					__( '%1$s failed with an error inside the plugin (%2$s). Check the input against the ability\'s input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin; an update of it may help.', 'alphabridge-mcp' ),
 					(string) $ability->get_name(),
 					get_class( $e )
 				)
