@@ -54,7 +54,7 @@ $GLOBALS['ab_test_core_delay'] = 0;
  */
 function ab_test_reset(): void {
 	$GLOBALS['ab_test_current_user'] = 0;
-	unset( $GLOBALS['ab_test_ssl'], $GLOBALS['ab_test_viewable'] );
+	unset( $GLOBALS['ab_test_ssl'], $GLOBALS['ab_test_viewable'], $GLOBALS['ab_test_salt'] );
 	$GLOBALS['ab_test_option_reads'] = array();
 	$GLOBALS['ab_test_doing_ajax']   = false;
 	$GLOBALS['ab_test_autoload']     = array();
@@ -689,7 +689,27 @@ function is_super_admin( $user_id = false ) {
 }
 
 function wp_salt( $scheme = 'auth' ) {
-	return 'test-salt-' . $scheme;
+	// Another beginning stands for a site whose salts were changed.
+	return ( $GLOBALS['ab_test_salt'] ?? 'test-salt-' ) . $scheme;
+}
+
+/**
+ * This site is a staging copy: the role staging site, confirmed at this
+ * address, as AB_MCP_Staging::save_locked() stores it.
+ */
+function ab_test_staging_copy(): void {
+	AB_MCP_Settings::store_staging(
+		array(
+			'role' => array(
+				'value'      => 'staging',
+				'user_id'    => 7,
+				'user_login' => 'user7',
+				'source'     => 'form',
+				'at'         => 1700000000,
+			),
+		),
+		false
+	);
 }
 
 function ab_test_add_post( int $id, array $fields = array() ): object {

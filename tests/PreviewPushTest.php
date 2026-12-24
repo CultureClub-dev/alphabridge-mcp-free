@@ -283,11 +283,31 @@ final class PreviewPushTest extends TestCase {
 		self::assertSame( 'staging', AB_MCP_Staging::role() );
 	}
 
-	/** Switch the protection on here, as the page does. */
-	private static function protect(): string {
-		$on = AB_MCP_Preview_Protection::enable( 3, AB_MCP_Preview_Protection::SOURCE_FORM );
-		self::assertTrue( $on['changed'] );
-		return $on['password'];
+	/**
+	 * Switch the protection on here, as the page does on a staging copy. Where
+	 * no role is confirmed, as a build before 4.23.0 stored it, which switched
+	 * it on anywhere: since then only a staging copy is closed (share()).
+	 */
+	private static function protect(): void {
+		if ( 'staging' === AB_MCP_Staging::role() ) {
+			self::assertTrue( AB_MCP_Preview_Protection::enable( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['changed'] );
+			return;
+		}
+		$mark = AB_MCP_Settings::this_site_mark();
+		AB_MCP_Settings::set(
+			AB_MCP_Preview_Protection::KEY,
+			array(
+				'on'          => true,
+				'hash'        => AB_MCP_Preview_Protection::hash_password( 'x' ),
+				'blog_public' => AB_MCP_Preview_Protection::state()['blog_public'] ?? '1',
+				'since'       => time(),
+				'user_id'     => 3,
+				'user_login'  => 'user3',
+				'source'      => 'form',
+			) + ( '' !== $mark ? array( 'site' => $mark ) : array() )
+		);
+		update_option( 'blog_public', 0 );
+		AB_MCP_Preview_Protection::write_loader();
 	}
 
 	/** The four situations of R4 at S, each with the protection on: a, b, c and d. */
@@ -551,18 +571,133 @@ final class PreviewPushTest extends TestCase {
 		self::assertArrayNotHasKey( 'inherited', AB_MCP_Preview_Protection::summary() );
 	}
 
-	public function testR5SwitchingOnOverTheInheritedProtectionAppliesHere(): void {
+	/** Since 4.23.0 only a staging copy is closed: over an inherited protection, once a person confirmed the role staging here. */
+	public function testR5SwitchingOnOverTheInheritedProtectionAppliesOnlyOnceTheSiteIsAStagingCopy(): void {
 		self::situation( 'a' );
 		self::push( false );
 		self::assertNull( AB_MCP_Preview_Protection::renew_password( 3, AB_MCP_Preview_Protection::SOURCE_FORM ), 'A new password stays off.' );
+		self::assertSame( 'not_staging', AB_MCP_Preview_Protection::enable( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['error'], 'Not on the live site.' );
+		self::assertSame( self::OPEN, self::visitor() );
 
-		$password = self::protect();
+		self::assertStringContainsString( 'ab_notice=staging_saved', self::submit( 'staging' ) );
+		self::assertSame( self::OPEN, self::visitor(), 'The role alone closes nothing.' );
+		self::protect();
 		self::assertSame( self::LOCKED, self::visitor(), 'On at L.' );
 		$raw = self::raw( AB_MCP_Preview_Protection::KEY );
 		self::assertSame( self::mark( self::L ), $raw['site'] ?? null, 'With the mark of L.' );
-		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $password, $raw['hash'] ), 'A new password.' );
 		self::assertSame( '1', $raw['blog_public'], 'The 0 was the inherited protection\'s: its remembered value stays.' );
 		self::assertSectionSaysItApplies( self::L );
+	}
+
+	/**
+	 * Prüft: sharing and making private decide on the settings as they are
+	 * stored, not as this request read them, and read them again after.
+	 * Sonst: a window that has been open for a while overwrites what another
+	 * one decided a moment ago.
+	 */
+	public function testSharingAndMakingPrivateReadPastTheCacheBeforeAndAfterTheyWrite(): void {
+		self::copy_at_s();
+		foreach ( array( 'share', 'make_private' ) as $way ) {
+			$GLOBALS['ab_test_cache_deletes'] = array();
+			$before                           = null;
+			add_filter(
+				'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS,
+				static function ( $value ) use ( &$before ) {
+					$before = $before ?? $GLOBALS['ab_test_cache_deletes'];
+					return $value;
+				}
+			);
+			self::assertSame( '', AB_MCP_Preview_Protection::$way( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['error'] );
+			$both = array( 'options:alloptions', 'options:' . AB_MCP_Settings::OPT_OPTIONS );
+			self::assertSame( $both, $before, $way . ': before the write.' );
+			self::assertSame( array_merge( $both, $both ), $GLOBALS['ab_test_cache_deletes'], $way . ': and after it.' );
+		}
+	}
+
+	/* ------------------------------ a new copy begins without the sharing */
+
+	/** Which password and cookie of the copy at S open this site now? */
+	private static function opens( string $password, string $hash ): array {
+		$state  = AB_MCP_Preview_Protection::state();
+		$cookie = AB_MCP_Preview_Protection::cookie_value( $hash, time() + 3600 );
+		return array(
+			'accept' === AB_MCP_Preview_Protection::frontend_decision( array( 'method' => 'POST', 'password' => $password ), $state, time() )['action'],
+			'pass' === AB_MCP_Preview_Protection::frontend_decision( array( 'method' => 'GET', 'cookie' => $cookie ), $state, time() )['action'],
+			AB_MCP_Preview_Protection::share_password() === $password,
+			$state['ended'] > 0,
+		);
+	}
+
+	/** Share the copy at S; its password and its hash. */
+	private static function shared_at_s(): array {
+		self::copy_at_s();
+		$password = AB_MCP_Preview_Protection::share( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['password'];
+		$hash     = AB_MCP_Preview_Protection::state()['hash'];
+		self::assertSame( array( true, true, true, false ), self::opens( $password, $hash ), 'At S it is shared.' );
+		return array( $password, $hash );
+	}
+
+	/**
+	 * Prüft: a copy of the copy at another address, with the same database
+	 * and the same salts, is closed and not shared, also once a person
+	 * confirms its role there; it can be shared anew.
+	 * Sonst: whoever was sent the password of one copy opens the next one.
+	 */
+	public function testACopyAtAnotherAddressBeginsWithoutTheSharing(): void {
+		list( $password, $hash ) = self::shared_at_s();
+		self::at( self::N );
+		self::assertSame( self::LOCKED, self::visitor() );
+		self::assertSame( array( false, false, false, false ), self::opens( $password, $hash ) );
+		self::assertStringContainsString( 'ab_notice=staging_saved', self::submit( 'staging' ) );
+		self::assertSame( array( false, false, false, false ), self::opens( $password, $hash ), 'The confirmed role does not bring it back.' );
+		AB_MCP_Preview_Protection::hook();
+		$raw = self::raw( AB_MCP_Preview_Protection::KEY );
+		self::assertSame( array( true, '!', false, false, false ), array( $raw['on'], $raw['hash'], isset( $raw['share_password'] ), isset( $raw['share_of'] ), isset( $raw['until'] ) ), 'The first load takes hash and seal of the other copy away.' );
+		self::assertSame( self::LOCKED, self::visitor() );
+
+		$new = AB_MCP_Preview_Protection::share( 3, AB_MCP_Preview_Protection::SOURCE_FORM );
+		self::assertSame( array( true, true, true, false ), self::opens( $new['password'], AB_MCP_Preview_Protection::state()['hash'] ) );
+	}
+
+	/** @return array<string,array{0:string}> What happens first on the copy cloned again. */
+	public static function firstOnTheClone(): array {
+		return array(
+			'a request ends, before any load'      => array( 'end' ),
+			'the plugin loads'                     => array( 'load' ),
+			'someone shares, in the first request' => array( 'share' ),
+		);
+	}
+
+	/**
+	 * Prüft: the copy goes to the live site while it is shared, and is cloned
+	 * again from there to the same address: the new copy is not shared, from
+	 * its first request on, and stays so after the clone got its own value.
+	 * Sonst: the client of the last round opens the copy of the next one.
+	 */
+	#[DataProvider( 'firstOnTheClone' )]
+	public function testACopyClonedAgainAfterAPushBeginsWithoutTheSharing( string $first ): void {
+		list( $password, $hash ) = self::shared_at_s();
+		self::push( false );
+		self::assertSame( self::OPEN, self::visitor(), 'The live site is not locked.' );
+		// A connection made on the live site since the push tells the clone (cloned_after_push()).
+		$GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ] = array( AB_MCP_Settings::marked( array( 'id' => 'made-on-live' ) ) );
+		self::at( self::S );
+		self::assertTrue( AB_MCP_Settings::cloned_after_push(), 'S again, from the live site.' );
+
+		if ( 'load' === $first ) {
+			AB_MCP_Preview_Protection::hook();
+		} elseif ( 'share' === $first ) {
+			$password = AB_MCP_Preview_Protection::share( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['password'];
+			$hash     = AB_MCP_Preview_Protection::state()['hash'];
+		}
+		$opens = 'share' === $first ? array( true, true, true, false ) : array( false, false, false, false );
+		self::assertSame( $opens, self::opens( $password, $hash ) );
+		AB_MCP_Staging::at_shutdown();
+		self::assertFalse( AB_MCP_Settings::cloned_after_push(), 'The clone has its own value.' );
+		self::assertSame( $opens, self::opens( $password, $hash ), 'And nothing changes with it.' );
+		AB_MCP_Preview_Protection::hook();
+		self::assertSame( $opens, self::opens( $password, $hash ) );
+		self::assertSame( self::LOCKED, self::visitor() );
 	}
 
 	public function testR5F2WithThePairAsProofSentenceTenWithTwoButtonsAndNothingWritten(): void {

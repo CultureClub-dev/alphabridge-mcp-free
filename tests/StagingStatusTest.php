@@ -617,6 +617,7 @@ final class StagingStatusTest extends TestCase {
 	}
 
 	public function testTheProtectionIsAHintAndItsOwnZeroIsNot(): void {
+		ab_test_staging_copy();
 		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		self::assertSame( '0', (string) get_option( 'blog_public' ) );
 		self::assertSame( array( array( 'source' => 'preview_protection', 'finding' => 'The password protection is on.' ) ), AB_MCP_Staging::suggestion()['hints'], 'The 0 is the protection\'s own and no second hint.' );
@@ -1269,8 +1270,9 @@ final class StagingStatusTest extends TestCase {
 	}
 
 	public function testAProtectedProductionSiteIsWarned(): void {
+		ab_test_staging_copy();
 		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
-		self::assertSame( array(), AB_MCP_Staging::report( false )['warnings'], 'Unconfirmed: the suggestion says staging, no warning.' );
+		self::assertSame( array(), AB_MCP_Staging::report( false )['warnings'], 'A staging copy: no warning.' );
 		self::confirm( 'production' );
 		self::assertSame( array( 'The password protection is on, but this site is confirmed as the production site: its visitors see the password page.' ), AB_MCP_Staging::report( false )['warnings'] );
 		AB_MCP_Preview_Protection::disable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );

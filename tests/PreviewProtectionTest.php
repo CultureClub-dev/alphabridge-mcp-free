@@ -170,6 +170,8 @@ final class PreviewProtectionTest extends TestCase {
 			}
 		);
 		$GLOBALS['ab_test_options']['blog_public'] = '1';
+		// Only a staging copy is shared (PreviewShareTest).
+		ab_test_staging_copy();
 		$_SERVER                                   = array_merge( $_SERVER, array( 'REQUEST_URI' => '/', 'REQUEST_METHOD' => 'GET' ) );
 		$_GET                                      = array();
 		$_POST                                     = array();
@@ -253,8 +255,9 @@ final class PreviewProtectionTest extends TestCase {
 		( new ReflectionProperty( AB_MCP_Auth::class, 'current_scope' ) )->setValue( null, $scope );
 	}
 
-	/** Switch on as the current user, as the tool does; returns the password. */
+	/** Switch on as the current user, as the tool does, on a staging copy at the address of the moment; returns the password. */
 	private function on(): string {
+		ab_test_staging_copy();
 		$result = AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		self::assertTrue( $result['changed'] );
 		return $result['password'];
@@ -964,8 +967,8 @@ final class PreviewProtectionTest extends TestCase {
 			self::assertStringContainsString( 'name="' . AB_MCP_Preview_Protection::FIELD . '"', $exit->detail );
 			self::assertStringContainsString( 'action="https://example.test/about/?draft=1"', $exit->detail, 'The form posts to the address the visitor asked for.' );
 			self::assertStringContainsString( 'type="password"', $exit->detail );
-			self::assertStringContainsString( 'This site is a preview and not public yet.', $exit->detail );
-			self::assertStringNotContainsString( 'not right', $exit->detail, 'No complaint before a password was tried.' );
+			self::assertStringContainsString( 'Enter the password you were sent to see this preview.', $exit->detail );
+			self::assertStringNotContainsString( 'does not work', $exit->detail, 'No complaint before a password was tried.' );
 			self::assertStringContainsString( 'https://example.test/wp-login.php?redirect_to=', $exit->detail, 'Members are led to the login.' );
 		}
 	}
@@ -980,7 +983,7 @@ final class PreviewProtectionTest extends TestCase {
 		} catch ( AbTestExit $exit ) {
 			self::assertSame( 'die', $exit->kind );
 			self::assertSame( 401, $GLOBALS['ab_test_die_args']['response'] );
-			self::assertStringContainsString( 'That password is not right.', $exit->detail );
+			self::assertStringContainsString( 'This password does not work.', $exit->detail );
 		}
 	}
 
@@ -1645,7 +1648,7 @@ final class PreviewProtectionTest extends TestCase {
 			self::assertSame( $cookies[0][1], $cookie[1], 'The same value.' );
 			self::assertTrue( AB_MCP_Preview_Protection::cookie_valid( $cookie[1], AB_MCP_Preview_Protection::state()['hash'], time() ) );
 			self::assertSame( $cookies[0][2]['expires'], $cookie[2]['expires'], 'The same expiry.' );
-			self::assertGreaterThan( time() + 13 * DAY_IN_SECONDS, $cookie[2]['expires'] );
+			self::assertSame( AB_MCP_Preview_Protection::state()['until'], $cookie[2]['expires'], 'With the sharing (PreviewShareTest).' );
 			self::assertSame( '', $cookie[2]['domain'] );
 			self::assertFalse( $cookie[2]['secure'] );
 			self::assertTrue( $cookie[2]['httponly'] );
@@ -2018,6 +2021,7 @@ final class PreviewProtectionTest extends TestCase {
 			switch_to_blog( $site );
 			ab_test_add_user( 7 );
 			$GLOBALS['ab_test_options']['blog_public'] = '1';
+			ab_test_staging_copy();
 			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			$names[ $site ]  = AB_MCP_Preview_Protection::cookie_name();
 			$hashes[ $site ] = AB_MCP_Preview_Protection::state()['hash'];
@@ -2406,6 +2410,7 @@ final class PreviewProtectionTest extends TestCase {
 			switch_to_blog( $site );
 			ab_test_add_user( 7 );
 			$GLOBALS['ab_test_options']['blog_public'] = '1';
+			ab_test_staging_copy();
 			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'] );
 			restore_current_blog();
@@ -2710,6 +2715,7 @@ final class PreviewProtectionTest extends TestCase {
 			ab_test_add_user( 7 );
 			$GLOBALS['ab_test_options']['blog_public']    = '1';
 			$GLOBALS['ab_test_options']['active_plugins'] = array( 'alphabridge-mcp/alphabridge-mcp.php' );
+			ab_test_staging_copy();
 			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			restore_current_blog();
 		}
@@ -2759,6 +2765,7 @@ final class PreviewProtectionTest extends TestCase {
 			ab_test_add_user( 7 );
 			$GLOBALS['ab_test_options']['blog_public']    = '1';
 			$GLOBALS['ab_test_options']['active_plugins'] = 1 === $site ? array( $plugin ) : array();
+			ab_test_staging_copy();
 			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			restore_current_blog();
 		}
@@ -2835,6 +2842,7 @@ final class PreviewProtectionTest extends TestCase {
 			$GLOBALS['ab_test_options']['blog_public']    = '1';
 			// Site 3: a plugin whose folder only begins like this one's.
 			$GLOBALS['ab_test_options']['active_plugins'] = 3 === $site ? array( 'alphabridge-mcp-extra/alphabridge-mcp-extra.php' ) : array( $plugin );
+			ab_test_staging_copy();
 			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			restore_current_blog();
 		}

@@ -1,0 +1,655 @@
+<?php
+/**
+ * Showing a staging copy to someone, for a few days
+ * (AB_MCP_Preview_Protection::share(), make_private(), share_password(),
+ * state(), summary() and the three pages for a visitor).
+ *
+ * The copy is private. Sharing gives a password that opens it until its
+ * end, 3 days later in the free edition; then the copy is private again by
+ * itself, to the second and without a scheduled event. In doubt between
+ * closed and open the copy is closed, and no live site is ever locked by
+ * itself.
+ *
+ * No assertion here hands a password to PHPUnit: a failure would print it.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Preview_Protection as Preview;
+use AB_MCP_Redactor;
+use AB_MCP_Settings;
+use AbTestExit;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\TestCase;
+use WP_Error;
+use WP_REST_Response;
+
+require_once __DIR__ . '/../includes/class-page-cache.php';
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+
+final class PreviewShareTest extends TestCase {
+
+	protected function setUp(): void {
+		ab_test_reset();
+		ab_test_add_user( 7 );
+		$GLOBALS['ab_test_current_user']           = 7;
+		$GLOBALS['ab_test_can']                    = static fn( string $cap ): bool => 'manage_options' === $cap;
+		$GLOBALS['ab_test_options']['blog_public'] = '1';
+		$GLOBALS['ab_test_actions']                = array();
+		$_SERVER = array_merge( $_SERVER, array( 'REQUEST_URI' => '/', 'REQUEST_METHOD' => 'GET' ) );
+		$_GET    = array();
+		$_POST   = array();
+		$_COOKIE = array();
+		unset( $GLOBALS['wp'] );
+		if ( ! \defined( 'WPMU_PLUGIN_DIR' ) ) {
+			\define( 'WPMU_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-mu-plugins-' . getmypid() );
+		}
+		ab_test_staging_copy();
+	}
+
+	protected function tearDown(): void {
+		$_POST   = array();
+		$_COOKIE = array();
+		unset( $_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD'] );
+		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $file ) {
+			unlink( $file );
+		}
+		if ( is_dir( WPMU_PLUGIN_DIR ) ) {
+			rmdir( WPMU_PLUGIN_DIR );
+		}
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** Share the copy; the password. */
+	private static function share(): string {
+		$shared = Preview::share( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( true, '' ), array( $shared['changed'], $shared['error'] ) );
+		return $shared['password'];
+	}
+
+	/** The record of the protection as stored. */
+	private static function raw(): array {
+		$opts = $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ] ?? array();
+		return is_array( $opts[ Preview::KEY ] ?? null ) ? $opts[ Preview::KEY ] : array();
+	}
+
+	/** Change fields of the stored record by hand; null takes one out. */
+	private static function change( array $fields ): void {
+		$raw = array_filter( array_merge( self::raw(), $fields ), static fn( $value ): bool => null !== $value );
+		$GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ Preview::KEY ] = $raw;
+	}
+
+	/** The edition that sets no end: what Pro answers to the filter; -1 takes it away again. */
+	private static function edition( int $days ): void {
+		$GLOBALS['ab_test_filters']['ab_mcp_preview_share_days'] = array();
+		if ( $days >= 0 ) {
+			add_filter( 'ab_mcp_preview_share_days', static fn(): int => $days );
+		}
+	}
+
+	/** The next request: the plugin loads (init). */
+	private static function load(): void {
+		foreach ( array( 'parse_request', 'template_redirect', 'wp', 'wp_loaded', 'admin_init', 'rest_authentication_errors', 'rest_index', 'rest_send_nocache_headers', 'wp_headers', 'admin_bar_menu' ) as $hook ) {
+			unset( $GLOBALS['ab_test_filters'][ $hook ] );
+		}
+		Preview::hook();
+	}
+
+	/** A cookie as a browser that entered the password holds it, for 14 days whatever ended since. */
+	private static function cookie( string $hash ): string {
+		return Preview::cookie_value( $hash, time() + 14 * DAY_IN_SECONDS );
+	}
+
+	/** Which of page, admin-ajax.php, REST API and index let a visitor with this cookie and this password in, at a time. */
+	private static function lets_in( string $cookie, string $password, ?int $now = null ): array {
+		$now   = $now ?? time();
+		$state = Preview::state( $now );
+		$ctx   = array( 'method' => 'GET', 'cookie' => $cookie );
+		$in    = array();
+		if ( 'pass' === Preview::frontend_decision( $ctx, $state, $now )['action'] ) {
+			$in[] = 'page';
+		}
+		if ( 'pass' === Preview::admin_decision( array( 'ajax' => true, 'cookie' => $cookie ), $state, $now )['action'] ) {
+			$in[] = 'ajax';
+		}
+		if ( 'accept' === Preview::frontend_decision( array( 'method' => 'POST', 'cookie' => '', 'password' => $password ), $state, $now )['action'] ) {
+			$in[] = 'password';
+		}
+		return $in;
+	}
+
+	/** Do the REST API and its full index answer a visitor with this cookie now? */
+	private static function rest( string $cookie ): array {
+		$_COOKIE[ Preview::COOKIE ] = $cookie;
+		$_SERVER['REQUEST_URI']     = '/wp-json/wp/v2/posts';
+		$full                       = new WP_REST_Response( array( 'name' => 'A site', 'namespaces' => array( 'wp/v2' ) ), 200 );
+		$out                        = array( ! ( Preview::gate_rest( null ) instanceof WP_Error ), Preview::index( $full ) === $full );
+		$_COOKIE                    = array();
+		$_SERVER['REQUEST_URI']     = '/';
+		return $out;
+	}
+
+	/** The page a visitor without a cookie gets, as text with its links; $post a password they enter. */
+	private static function page( ?string $post = null ): string {
+		$_SERVER['REQUEST_METHOD'] = null === $post ? 'GET' : 'POST';
+		$_POST                     = null === $post ? array() : array( Preview::FIELD => $post );
+		$GLOBALS['ab_test_actions'] = array();
+		try {
+			Preview::gate_frontend();
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'die', $exit->kind );
+			self::assertSame( 401, $GLOBALS['ab_test_die_args']['response'], 'Every page for a visitor is a 401: no cache keeps it.' );
+			return $exit->detail;
+		} finally {
+			$_SERVER['REQUEST_METHOD'] = 'GET';
+			$_POST                     = array();
+		}
+		self::fail( 'The gate let a visitor in.' );
+	}
+
+	/** Is a password anywhere in the options? */
+	private static function stored( string $password ): bool {
+		return str_contains( (string) json_encode( $GLOBALS['ab_test_options'], JSON_UNESCAPED_SLASHES ), $password )
+			|| str_contains( serialize( $GLOBALS['ab_test_options'] ), base64_encode( $password ) );
+	}
+
+	/* ------------------------------------------------------------- sharing */
+
+	/**
+	 * Prüft: every sharing has a password of its own that works for 3 days,
+	 * and ends the one before with every browser it opened.
+	 * Sonst: a client who should no longer see the copy still gets in.
+	 */
+	public function testEverySharingHasANewPasswordAndEndsTheOneBefore(): void {
+		$before = time();
+		$first  = self::share();
+		$state  = Preview::state();
+		self::assertSame( array( true, true, 0 ), array( $state['on'], $state['shared'], $state['ended'] ) );
+		self::assertGreaterThanOrEqual( $before + 3 * DAY_IN_SECONDS, $state['until'] );
+		self::assertLessThanOrEqual( time() + 3 * DAY_IN_SECONDS, $state['until'] );
+		self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'], 'Search engines stay away.' );
+		$cookie = self::cookie( $state['hash'] );
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( $cookie, $first ) );
+
+		$second = self::share();
+		self::assertFalse( $first === $second, 'A new password.' );
+		self::assertSame( array(), self::lets_in( $cookie, $first ), 'The password before and its browsers are out at once.' );
+		self::assertSame( array( false, false ), self::rest( $cookie ) );
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( self::cookie( Preview::state()['hash'] ), $second ) );
+	}
+
+	/**
+	 * Prüft: the sharing ends at the second it names, everywhere at once, also
+	 * for a client whose browser is open and whose cookie would last longer.
+	 * Sonst: the copy stays open after the time the person was told.
+	 */
+	public function testTheSharingEndsAtItsSecondAlsoForAnOpenBrowser(): void {
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		$end      = Preview::state()['until'];
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( $cookie, $password, $end - 1 ), 'One second before.' );
+		self::assertSame( array( true, true ), self::rest( $cookie ) );
+		self::assertSame( array(), self::lets_in( $cookie, $password, $end ), 'At the second it names.' );
+
+		$over  = Preview::state( $end );
+		self::assertSame( array( true, false, 0, $end ), array( $over['on'], $over['shared'], $over['until'], $over['ended'] ), 'Closed, not open.' );
+		self::change( array( 'until' => time() ) );
+		self::assertSame( array( false, false ), self::rest( $cookie ), 'The REST API and its index as well.' );
+	}
+
+	/** @return array<string,array{0:int,1:int}> Days of the edition, days the cookie lasts at most. */
+	public static function cookieDays(): array {
+		return array(
+			'3 days: the end of the sharing' => array( 3, 3 ),
+			'30 days: 14, as always'         => array( 30, 14 ),
+			'no end: 14, as always'          => array( 0, 14 ),
+		);
+	}
+
+	/**
+	 * Prüft: the cookie a visitor gets ends with the sharing at the latest.
+	 * Sonst: a browser holds a key that outlives what the person agreed to.
+	 */
+	#[DataProvider( 'cookieDays' )]
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheCookieLastsNoLongerThanTheSharing( int $edition, int $days ): void {
+		self::edition( $edition );
+		$_POST = array( Preview::FIELD => self::share() );
+		$_SERVER['REQUEST_METHOD']  = 'POST';
+		$GLOBALS['ab_test_actions'] = array();
+		try {
+			Preview::gate_frontend();
+			self::fail( 'No reload after the right password.' );
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'redirect', $exit->kind );
+		}
+		$sent = array_column( array_filter( $GLOBALS['ab_test_actions'], static fn( array $a ): bool => 'ab_mcp_preview_cookie_sent' === $a[0] ), 1 );
+		self::assertCount( 1, $sent );
+		$expires = $sent[0][2]['expires'];
+		self::assertEqualsWithDelta( time() + $days * DAY_IN_SECONDS, $expires, 5 );
+		self::assertSame( (string) $expires, strtok( $sent[0][1], '|' ), 'The value names the same end.' );
+	}
+
+	/* ------------------------------------------------------------- private */
+
+	/**
+	 * Prüft: «Make private again» lets no password and no cookie in, not even
+	 * one signed for what stands in place of the hash, and opens nothing.
+	 * Sonst: the client still sees the copy, or everyone does.
+	 */
+	public function testAPrivateCopyLetsNoPasswordAndNoCookieIn(): void {
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		$private  = Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( true, '' ), array( $private['changed'], $private['error'] ) );
+
+		$state = Preview::state();
+		self::assertSame( array( true, false, 0 ), array( $state['on'], $state['shared'], $state['until'] ) );
+		self::assertEqualsWithDelta( time(), $state['ended'], 5, 'It ended now, not at the end it was given.' );
+		self::assertSame( Preview::LOCKED, self::raw()['hash'], 'Closed, and still counted as on by the loader and uninstall.php.' );
+		foreach ( array( $cookie, self::cookie( Preview::LOCKED ), self::cookie( '' ) ) as $held ) {
+			self::assertSame( array(), self::lets_in( $held, $password ) );
+			self::assertSame( array( false, false ), self::rest( $held ) );
+		}
+		self::assertFalse( Preview::cookie_valid( self::cookie( Preview::LOCKED ), Preview::LOCKED, time() ) );
+		self::assertFalse( Preview::verify_password( Preview::LOCKED, Preview::LOCKED ) );
+		self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'] );
+
+		$again = Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( false, '' ), array( $again['changed'], $again['error'] ), 'Private already: nothing to do, no error.' );
+		self::assertSame( $state['ended'], Preview::state()['ended'] );
+	}
+
+	/**
+	 * Prüft: a copy that is open to everyone becomes private with one call,
+	 * with everything the protection brings, and gives it back when opened.
+	 * Sonst: search engines list a private copy, or never the open one.
+	 */
+	public function testAnOpenCopyBecomesPrivateWithEverythingTheProtectionBrings(): void {
+		$private = Preview::make_private( 7, Preview::SOURCE_TOOL );
+		self::assertSame( array( true, '' ), array( $private['changed'], $private['error'] ) );
+		$state = Preview::state();
+		self::assertSame( array( true, false, 0, '1', 7, 'tool' ), array( $state['on'], $state['shared'], $state['ended'], $state['blog_public'], $state['user_id'], $state['source'] ) );
+		self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'] );
+		self::assertTrue( Preview::loader_current(), 'The loader for the requests without plugins.' );
+		self::assertSame( array(), self::lets_in( '', 'anything' ) );
+
+		self::assertTrue( Preview::disable( 7, Preview::SOURCE_FORM )['changed'] );
+		self::assertFalse( Preview::is_on() );
+		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'] );
+	}
+
+	/* --------------------------------------------------- pages for a visitor */
+
+	/**
+	 * Prüft: a visitor reads one calm page for each of the three situations,
+	 * always with the way in for people with an account and with the mark the
+	 * check after a change of the address looks for.
+	 * Sonst: a client whose time is over meets a password field no password
+	 * opens, or the owner finds no way to the login.
+	 */
+	public function testAVisitorReadsAPageForEachOfTheThreeSituations(): void {
+		$GLOBALS['ab_test_options']['blogname'] = 'Bakery Example';
+		$enter   = 'Enter the password you were sent to see this preview.';
+		$wrong   = 'This password does not work. If you were sent a newer one, use that one.';
+		$ended   = 'This preview has ended';
+		$again   = 'To see it again, ask the person who sent you the link to share it once more. You will get a new password for it.';
+		$private = 'This site is private';
+		$account = 'If you have an account here, log in to see it.';
+		$field   = 'name="' . Preview::FIELD . '"';
+		$says    = static function ( string $page, array $shown, array $not ): void {
+			foreach ( $shown as $text ) {
+				self::assertStringContainsString( $text, $page );
+			}
+			foreach ( array_merge( $not, array( 'Bakery Example', 'rror' ) ) as $text ) {
+				self::assertStringNotContainsString( $text, $page );
+			}
+			self::assertMatchesRegularExpression( '#<a href="https://example\.test/wp-login\.php\?redirect_to=[^"]*">Log in</a>#', $page );
+		};
+
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		$says( self::page(), array( $private, $account ), array( $field, $enter, $ended ) );
+
+		$password = self::share();
+		$says( self::page(), array( $enter, $field ), array( $wrong, $ended, $private ) );
+		$says( self::page( 'nope' ), array( $enter, $wrong, $field ), array( $ended, $private ) );
+
+		self::change( array( 'until' => time() ) );
+		$says( self::page(), array( $ended, $again ), array( $field, $enter, $private ) );
+		$says( self::page( $password ), array( $ended, $again ), array( $field, $wrong ) );
+
+		self::share();
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		$says( self::page(), array( $ended, $again ), array( $field, $private ) );
+
+		$GLOBALS['pagenow'] = 'admin-post.php';
+		try {
+			Preview::gate_admin();
+			self::fail( 'admin-post.php let a visitor in.' );
+		} catch ( AbTestExit $exit ) {
+			$says( $exit->detail, array( $ended, $again ), array( $field, $private ) );
+		}
+	}
+
+	/* ---------------------------------------------------------------- seal */
+
+	/**
+	 * Prüft: the password can be shown again to whoever manages the site while
+	 * it is shared, and nowhere is it stored as it is; under other salts, from
+	 * a damaged seal and for anyone else there is none.
+	 * Sonst: the person has to make a new password to look at the old one, or
+	 * whoever reads the database reads the password.
+	 */
+	public function testThePasswordIsStoredSealedAndShownOnlyWhileItIsShared(): void {
+		self::assertNull( Preview::share_password(), 'Never shared.' );
+		$password = self::share();
+		self::assertFalse( self::stored( $password ), 'Not in the options, neither plain nor merely encoded.' );
+		self::assertTrue( Preview::share_password() === $password );
+		$seal = self::raw()['share_password'];
+		self::assertStringStartsWith( 'v1:', $seal );
+		self::assertTrue( AB_MCP_Redactor::redacts_key( 'share_password' ), 'The redactor hides the seal by its name.' );
+
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		self::assertNull( Preview::share_password(), 'Not for someone who does not manage the site.' );
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+
+		$GLOBALS['ab_test_salt'] = 'other-salt-';
+		self::assertNull( Preview::share_password(), 'Other salts.' );
+		self::assertTrue( Preview::state()['shared'], 'The sharing itself goes on; only the password cannot be shown.' );
+		unset( $GLOBALS['ab_test_salt'] );
+
+		$box = (string) base64_decode( substr( $seal, 3 ), true );
+		foreach ( array( null, '', 7, $password, 'v2:' . substr( $seal, 3 ), 'v1:', 'v1:no base64!', 'v1:' . base64_encode( 'short' ), 'v1:' . base64_encode( substr( $box, 0, -1 ) . ( "\0" === substr( $box, -1 ) ? "\1" : "\0" ) ) ) as $broken ) {
+			self::change( array( 'share_password' => $broken ) );
+			self::assertNull( Preview::share_password(), 'A seal that is none.' );
+		}
+		self::change( array( 'share_password' => $seal, 'until' => time() ) );
+		self::assertNull( Preview::share_password(), 'After the end.' );
+	}
+
+	/**
+	 * Prüft: two sharings have two seals even for one password, and a seal is
+	 * gone once it is replaced, taken back, or read after its end.
+	 * Sonst: a password that opens nothing any more lies around in the database.
+	 */
+	public function testTheSealGoesWithTheSharing(): void {
+		self::share();
+		$first = self::raw()['share_password'];
+		self::share();
+		self::assertNotSame( $first, self::raw()['share_password'] );
+		self::assertStringNotContainsString( $first, serialize( $GLOBALS['ab_test_options'] ) );
+
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertArrayNotHasKey( 'share_password', self::raw() );
+
+		self::share();
+		$hash = self::raw()['hash'];
+		$end  = time() - 5;
+		self::change( array( 'until' => $end ) );
+		self::load();
+		self::assertArrayNotHasKey( 'share_password', self::raw(), 'The first load after the end takes it away.' );
+		self::assertStringNotContainsString( $hash, serialize( $GLOBALS['ab_test_options'] ), 'And the hash of the password.' );
+		self::assertSame( array( true, false, $end ), array( Preview::state()['on'], Preview::state()['shared'], Preview::state()['ended'] ), 'Closed, with the end it had.' );
+		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
+		self::load();
+		self::assertSame( $writes, ab_test_writes( AB_MCP_Settings::OPT_OPTIONS ), 'Once.' );
+	}
+
+	/**
+	 * Prüft: on a server without sodium the copy is shared all the same, the
+	 * password is given once and never stored as it is.
+	 * Sonst: sharing breaks there, or the password lies open in the database.
+	 */
+	public function testWithoutSodiumThePasswordIsNotStoredAtAll(): void {
+		$child = 'error_reporting( E_ALL ); require ' . var_export( __DIR__ . '/bootstrap.php', true ) . ';'
+			. 'require_once ' . var_export( __DIR__ . '/../includes/class-page-cache.php', true ) . ';'
+			. 'define( "WPMU_PLUGIN_DIR", sys_get_temp_dir() . "/ab-mcp-no-sodium-" . getmypid() );'
+			. 'ab_test_reset(); ab_test_add_user( 7 ); $GLOBALS["ab_test_can"] = static fn() => true; ab_test_staging_copy();'
+			. '$s = AB_MCP_Preview_Protection::share( 7, "form" ); $all = serialize( $GLOBALS["ab_test_options"] );'
+			. 'echo json_encode( array( function_exists( "sodium_crypto_secretbox" ), $s["error"], 16 === strlen( $s["password"] ), AB_MCP_Preview_Protection::state()["shared"], str_contains( $all, $s["password"] ), str_contains( $all, base64_encode( $s["password"] ) ), AB_MCP_Preview_Protection::share_password() ) );'
+			. 'AB_MCP_Preview_Protection::remove_loader(); @rmdir( WPMU_PLUGIN_DIR );';
+		exec( escapeshellarg( PHP_BINARY ) . ' -d disable_functions=sodium_crypto_secretbox -r ' . escapeshellarg( $child ) . ' 2>&1', $out, $status );
+		self::assertSame( 0, $status );
+		self::assertSame( '[false,"",true,true,false,false,null]', implode( "\n", $out ) );
+	}
+
+	/* ------------------------------------------------------------- edition */
+
+	/**
+	 * Prüft: a sharing that runs follows the edition: with Pro its end falls,
+	 * without Pro it gets 3 days from then; one that is over stays over.
+	 * Sonst: a client who paid for no limit is locked out after 3 days, or an
+	 * old password opens the copy again the day Pro comes.
+	 */
+	public function testASharingThatRunsFollowsTheEditionAndOneThatEndedStaysEnded(): void {
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		self::edition( 0 );
+		self::load();
+		self::assertSame( array( true, 0 ), array( Preview::state()['shared'], Preview::state()['until'] ), 'Pro: no end.' );
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( $cookie, $password ), 'The same password, the same browsers.' );
+		self::assertSame( array( 'password' ), self::lets_in( $cookie, $password, time() + 400 * DAY_IN_SECONDS ), 'The password a year on; the cookie has its 14 days.' );
+
+		self::edition( -1 );
+		self::load();
+		self::assertTrue( Preview::state()['shared'] );
+		self::assertEqualsWithDelta( time() + 3 * DAY_IN_SECONDS, Preview::state()['until'], 5, 'Pro ended: 3 days from now.' );
+
+		self::change( array( 'until' => time() - 60 ) );
+		self::edition( 0 );
+		self::assertFalse( Preview::state()['shared'], 'Over before Pro came.' );
+		self::load();
+		self::assertSame( array( true, false ), array( Preview::state()['on'], Preview::state()['shared'] ) );
+		self::assertSame( array(), self::lets_in( $cookie, $password ) );
+		self::assertSame( Preview::LOCKED, self::raw()['hash'] );
+	}
+
+	/** @return array<string,array{0:mixed,1:int}> */
+	public static function unreadableEnds(): array {
+		$out = array();
+		foreach ( array( 'none' => null, 'text' => '1999999999', 'negative' => -1, 'a list' => array( 1999999999 ), 'true' => true ) as $name => $end ) {
+			$out[ $name . ', free edition' ] = array( $end, -1 );
+			$out[ $name . ', no limit' ]     = array( $end, 0 );
+		}
+		return $out;
+	}
+
+	/**
+	 * Prüft: a sharing whose end does not read is over, in every edition.
+	 * Sonst: a damaged record leaves the copy open for good.
+	 *
+	 * @param mixed $end
+	 */
+	#[DataProvider( 'unreadableEnds' )]
+	public function testASharingWithoutAReadableEndIsOver( $end, int $edition ): void {
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		self::change( array( 'until' => $end ) );
+		self::edition( $edition );
+		self::assertSame( array(), self::lets_in( $cookie, $password ) );
+		self::load();
+		self::assertSame( array( true, false, Preview::LOCKED ), array( Preview::state()['on'], Preview::state()['shared'], self::raw()['hash'] ) );
+		self::assertSame( array(), self::lets_in( $cookie, $password ) );
+	}
+
+	/**
+	 * Prüft: where a sharing without an end meets the free edition and its
+	 * end cannot be stored, the copy is closed until it can.
+	 * Sonst: the 3 days begin anew with every page, without end.
+	 */
+	public function testWithoutAStoredEndTheFreeEditionLetsNobodyIn(): void {
+		self::edition( 0 );
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		self::edition( -1 );
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => $old, 10, 2 );
+		self::load();
+		self::assertSame( array(), self::lets_in( $cookie, $password ) );
+		$GLOBALS['ab_test_filters'][ 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS ] = array();
+		self::load();
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( $cookie, $password ), 'Stored: 3 days from now.' );
+	}
+
+	/* ------------------------------------------------- writing and two windows */
+
+	/** @return array<string,array{0:string}> */
+	public static function badWrites(): array {
+		return array(
+			'the database refuses the write'         => array( 'refused' ),
+			'another window wrote in the same moment' => array( 'other' ),
+		);
+	}
+
+	/**
+	 * Prüft: a sharing or a taking back that does not read back as stored is
+	 * an error, never a password or a «done».
+	 * Sonst: the person sends a password that opens nothing, or believes the
+	 * copy closed while the client still reads it.
+	 */
+	#[DataProvider( 'badWrites' )]
+	public function testWhatDoesNotReadBackIsAnErrorNotAPassword( string $case ): void {
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		$before   = self::raw();
+		add_filter(
+			'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS,
+			static function ( $value, $old ) use ( $case ) {
+				if ( 'other' === $case ) {
+					$old[ Preview::KEY ]['since'] = 1;
+				}
+				return $old;
+			},
+			10,
+			2
+		);
+		$shared = Preview::share( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( false, 'store', 0 ), array( $shared['changed'], $shared['error'], $shared['until'] ) );
+		self::assertSame( 0, strlen( $shared['password'] ), 'No password.' );
+		$private = Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( false, 'store' ), array( $private['changed'], $private['error'] ) );
+		self::assertSame( $before['hash'], self::raw()['hash'] );
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( $cookie, $password ), 'What stood before still stands.' );
+	}
+
+	/**
+	 * Prüft: a page loaded before someone else decided changes nothing; one
+	 * whose sharing merely ran out in the meantime still works.
+	 * Sonst: the second window ends a sharing its reader never saw, and the
+	 * password just sent to the client is dead.
+	 */
+	public function testAPageFromBeforeADecisionChangesNothing(): void {
+		$open  = Preview::fingerprint();
+		$first = Preview::share( 7, Preview::SOURCE_FORM, $open );
+		self::assertSame( '', $first['error'], 'Nothing decided since the page was loaded.' );
+		$shown = Preview::fingerprint();
+
+		// The second window, loaded with the same sharing, sets a new password.
+		$second = Preview::share( 7, Preview::SOURCE_FORM, $shown );
+		self::assertSame( '', $second['error'] );
+		$stands = $GLOBALS['ab_test_options'];
+		foreach ( array( $shown, $open, '', 'made up' ) as $old ) {
+			$again = Preview::share( 7, Preview::SOURCE_FORM, $old );
+			self::assertSame( array( false, 'stale', 0 ), array( $again['changed'], $again['error'], strlen( $again['password'] ) ) );
+			$private = Preview::make_private( 7, Preview::SOURCE_FORM, $old );
+			self::assertSame( array( false, 'stale' ), array( $private['changed'], $private['error'] ) );
+		}
+		self::assertTrue( $stands === $GLOBALS['ab_test_options'], 'Nothing written.' );
+
+		// The time runs out while the page is open: no decision, so «New password» works.
+		$shown = Preview::fingerprint();
+		self::change( array( 'until' => time() ) );
+		self::load();
+		self::assertSame( '', Preview::share( 7, Preview::SOURCE_FORM, $shown )['error'] );
+	}
+
+	/* --------------------------------------------------- only on a staging copy */
+
+	/** @return array<string,array{0:string}> */
+	public static function otherSites(): array {
+		return array(
+			'nobody confirmed a role'      => array( '' ),
+			'the live site'                => array( 'production' ),
+			'a copy pushed to its live site' => array( 'pushed' ),
+		);
+	}
+
+	/**
+	 * Prüft: outside a confirmed staging copy nothing is shared and nothing
+	 * made private, whoever asks; what is on there can only go off.
+	 * Sonst: a click or an assistant locks the visitors out of a live site.
+	 */
+	#[DataProvider( 'otherSites' )]
+	public function testOutsideAStagingCopyNothingIsLocked( string $case ): void {
+		if ( 'pushed' === $case ) {
+			self::share();
+			$GLOBALS['ab_test_options']['home'] = 'https://live.example.test';
+			$GLOBALS['ab_test_home']            = 'https://live.example.test';
+		} elseif ( '' === $case ) {
+			AB_MCP_Settings::set( AB_MCP_Settings::KEY_STAGING, array() );
+		} else {
+			AB_MCP_Settings::store_staging( array( 'role' => array( 'value' => $case ) ), false );
+		}
+		$GLOBALS['ab_test_options']['blog_public'] = '1';
+		$before = $GLOBALS['ab_test_options'];
+		$loader = Preview::loader_current();
+		foreach ( array( Preview::SOURCE_FORM, Preview::SOURCE_TOOL ) as $source ) {
+			$shared = Preview::share( 7, $source );
+			self::assertSame( array( false, 'not_staging', 0 ), array( $shared['changed'], $shared['error'], strlen( $shared['password'] ) ) );
+			$private = Preview::make_private( 7, $source );
+			self::assertSame( array( false, 'not_staging' ), array( $private['changed'], $private['error'] ) );
+			self::assertFalse( Preview::enable( 7, $source )['changed'], 'Nor on the way of before.' );
+		}
+		self::load();
+		self::assertTrue( $before === $GLOBALS['ab_test_options'], 'Nothing written, search engines included.' );
+		self::assertSame( $loader, Preview::loader_current() );
+		self::assertFalse( Preview::is_on(), 'Visitors see the site.' );
+	}
+
+	/**
+	 * Prüft: a protection that is on where the role is no longer staging can
+	 * be switched off.
+	 * Sonst: the person cannot open their own site again.
+	 */
+	public function testAProtectionOnElsewhereCanBeSwitchedOff(): void {
+		self::share();
+		AB_MCP_Settings::store_staging( array( 'role' => array( 'value' => 'production' ) ), false );
+		self::assertTrue( Preview::is_on() );
+		self::assertSame( 'not_staging', Preview::share( 7, Preview::SOURCE_FORM )['error'] );
+		self::assertTrue( Preview::disable( 7, Preview::SOURCE_FORM )['changed'] );
+		self::assertFalse( Preview::is_on() );
+		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'] );
+	}
+
+	/* ------------------------------------------------------------- summary */
+
+	/**
+	 * Prüft: the report names whether the copy is shared, until when, and when
+	 * it last was, and never the password or its seal.
+	 * Sonst: the assistant tells the person a wrong end, or repeats the password.
+	 */
+	public function testTheReportNamesTheSharingWithoutThePassword(): void {
+		$iso = '/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/';
+		$off = Preview::summary();
+		self::assertSame( array( false, '', '' ), array( $off['shared'], $off['shared_until'], $off['last_shared_until'] ) );
+
+		$password = self::share();
+		$on       = Preview::summary();
+		self::assertSame( array( true, gmdate( 'Y-m-d\TH:i:s\Z', Preview::state()['until'] ), '' ), array( $on['shared'], $on['shared_until'], $on['last_shared_until'] ) );
+		self::assertMatchesRegularExpression( $iso, $on['shared_until'] );
+		$all = (string) json_encode( $on );
+		self::assertFalse( str_contains( $all, $password ) || str_contains( $all, self::raw()['share_password'] ) || str_contains( $all, self::raw()['hash'] ) );
+
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		$private = Preview::summary();
+		self::assertSame( array( true, false, '' ), array( $private['enabled'], $private['shared'], $private['shared_until'] ) );
+		self::assertMatchesRegularExpression( $iso, $private['last_shared_until'] );
+	}
+}

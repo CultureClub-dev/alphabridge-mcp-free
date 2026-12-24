@@ -282,6 +282,7 @@ final class StagingCardTest extends TestCase {
 
 	#[DataProvider( 'handlers' )]
 	public function testEveryActionOfTheCardNeedsItsNonceAndManageOptions( string $handler, string $action, array $post, string $anchor ): void {
+		ab_test_staging_copy();
 		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		Gate::set_setting( Gate::REQUIRE );
 		$post['hash'] = self::connect( 'Claude' );
@@ -315,6 +316,7 @@ final class StagingCardTest extends TestCase {
 
 	#[DataProvider( 'ajaxHandlers' )]
 	public function testTheAjaxOfTheCardNeedsTheNonceAndManageOptions( string $handler, array $post ): void {
+		ab_test_staging_copy();
 		$GLOBALS['ab_test_ajax_strict'] = true;
 		$before                         = serialize( array( $GLOBALS['ab_test_options'], $GLOBALS['ab_test_meta_store'] ) );
 
