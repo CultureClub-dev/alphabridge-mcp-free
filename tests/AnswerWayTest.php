@@ -521,6 +521,10 @@ final class AnswerWayTest extends TestCase {
 	 * 4.10.0, with the writers.
 	 */
 	private const REASON_ONLY = array(
+		// wp_set_preview_protection outside a staging copy: the steps follow
+		// from AB_MCP_Staging::role_steps(), the same as in the checklist
+		// (PreviewProtectionTest holds the whole answer).
+		'That did not work: only a staging copy can be shared or made private. Nothing was changed.',
 		// The refusals of AB_MCP_Outbound::get() (4.15.0), which its caller
 		// turns into a finding with the steps (AB_MCP_Staging::check_partner()).
 		'The address was not asked: its host name has no address.',

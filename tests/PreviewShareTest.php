@@ -56,7 +56,7 @@ final class PreviewShareTest extends TestCase {
 	protected function tearDown(): void {
 		$_POST   = array();
 		$_COOKIE = array();
-		unset( $_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD'] );
+		unset( $_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD'], $GLOBALS['pagenow'] );
 		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $file ) {
 			unlink( $file );
 		}
@@ -337,6 +337,150 @@ final class PreviewShareTest extends TestCase {
 		} catch ( AbTestExit $exit ) {
 			$says( $exit->detail, array( $ended, $again ), array( $field, $private ) );
 		}
+	}
+
+	/**
+	 * Prüft: the REST API says to a visitor what helps: while the copy is
+	 * shared the way with the password, otherwise that the site is private
+	 * and that an account opens it.
+	 * Sonst: a visitor of a private copy looks for a password there is none of.
+	 */
+	public function testTheRestApiNamesThePasswordOnlyWhileThereIsOne(): void {
+		$_SERVER['REQUEST_URI'] = '/wp-json/wp/v2/posts';
+		$says                   = static function (): string {
+			$error = Preview::gate_rest( null );
+			self::assertInstanceOf( WP_Error::class, $error );
+			self::assertSame( array( 'ab_mcp_preview_protected', array( 'status' => 401 ) ), array( $error->get_error_code(), $error->get_error_data() ) );
+			return $error->get_error_message();
+		};
+		$private = 'This site is private. If you have an account here, log in to see it.';
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertSame( $private, $says() );
+		self::share();
+		self::assertStringContainsString( 'visitors who entered the preview password in their browser', $says() );
+		self::change( array( 'until' => time() ) );
+		self::assertSame( $private, $says(), 'After the end.' );
+	}
+
+	/* ---------------------------------------------------------- WP Staging */
+
+	/** A page of the site is asked for: what WP Staging is told when it asks whether its login stays away, whatever others answered before. */
+	private static function login_of_wp_staging_goes(): bool {
+		$answers = array_map( array( Preview::class, 'replaces_login' ), array( false, true, null, '0' ) );
+		self::assertContains( $answers, array( array( true, true, true, true ), array( false, true, null, '0' ) ), 'True, or the answer so far, untouched.' );
+		return true === $answers[0];
+	}
+
+	/** What a visitor gets over the hooks of this request, as WordPress runs them: the page, or '' where they are let in; and the REST API: whether it is closed. */
+	private static function visitor_over_the_hooks(): array {
+		$page = '';
+		try {
+			do_action_ref_array( 'parse_request', array( (object) array( 'query_vars' => array() ) ) );
+		} catch ( AbTestExit $exit ) {
+			$page = $exit->detail;
+		}
+		$_SERVER['REQUEST_URI'] = '/wp-json/wp/v2/posts';
+		$closed                 = apply_filters( 'rest_authentication_errors', null ) instanceof WP_Error;
+		$_SERVER['REQUEST_URI'] = '/';
+		return array( $page, $closed );
+	}
+
+	/**
+	 * Prüft: the login of WP Staging gives way on a copy that is shared or
+	 * once was, and there our own page and the closed REST API stand in the
+	 * same request; a copy that was never shared, one that is open, and a
+	 * copy of the copy keep it.
+	 * Sonst: the client stands before a login for administrators, or a copy
+	 * WP Staging kept closed is open to everyone.
+	 */
+	public function testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared(): void {
+		$GLOBALS['pagenow'] = 'index.php';
+		self::load();
+		self::assertFalse( self::login_of_wp_staging_goes(), 'Open here: its login stays.' );
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertFalse( self::login_of_wp_staging_goes(), 'Private, never shared.' );
+
+		self::share();
+		self::assertTrue( self::login_of_wp_staging_goes(), 'Shared.' );
+		list( $page, $closed ) = self::visitor_over_the_hooks();
+		self::assertStringContainsString( 'name="' . Preview::FIELD . '"', $page );
+		self::assertTrue( $closed );
+
+		self::change( array( 'until' => time() ) );
+		foreach ( array( 'over', 'over, and the plugin loaded again', 'made private again' ) as $when ) {
+			self::assertTrue( self::login_of_wp_staging_goes(), $when );
+			list( $page, $closed ) = self::visitor_over_the_hooks();
+			self::assertStringContainsString( 'This preview has ended', $page, $when );
+			self::assertTrue( $closed, $when );
+			if ( 'over' !== $when ) {
+				self::share();
+				Preview::make_private( 7, Preview::SOURCE_FORM );
+			}
+			self::load();
+		}
+
+		self::change( array( 'share_of' => 'another copy' ) );
+		self::assertFalse( self::login_of_wp_staging_goes(), 'A copy of the copy was never shared.' );
+		self::share();
+		Preview::disable( 7, Preview::SOURCE_FORM );
+		self::assertFalse( self::login_of_wp_staging_goes(), 'Opened here: what WP Staging does is its own.' );
+	}
+
+	/** @return array<string,array{0:string}> */
+	public static function lockNotThere(): array {
+		return array(
+			'asked before the plugin booted'       => array( 'not booted' ),
+			'no first line on the pages'           => array( 'parse_request' ),
+			'no second line on the pages'          => array( 'template_redirect' ),
+			'no gate on the REST API'              => array( 'rest_authentication_errors' ),
+			'no gate on the index of the REST API' => array( 'rest_index' ),
+			'WordPress is installing'              => array( 'installing' ),
+			'xmlrpc.php, which no gate of ours decides' => array( 'xmlrpc.php' ),
+			'wp-comments-post.php, neither'        => array( 'wp-comments-post.php' ),
+			'no script named'                      => array( '' ),
+		);
+	}
+
+	/**
+	 * Prüft: where our own lock does not hold in this very request, the login
+	 * of WP Staging stays, also on a copy that is shared.
+	 * Sonst: neither lock stands, and everyone reads the copy.
+	 */
+	#[DataProvider( 'lockNotThere' )]
+	public function testTheLoginOfWpStagingStaysWhereOurLockDoesNotHold( string $case ): void {
+		$GLOBALS['pagenow'] = 'index.php';
+		self::share();
+		self::load();
+		self::assertTrue( self::login_of_wp_staging_goes(), 'With everything in place it goes.' );
+		if ( 'installing' === $case ) {
+			$GLOBALS['ab_test_installing'] = true;
+		} elseif ( 'not booted' === $case ) {
+			foreach ( array( 'parse_request', 'template_redirect', 'rest_authentication_errors', 'rest_index' ) as $hook ) {
+				unset( $GLOBALS['ab_test_filters'][ $hook ] );
+			}
+		} elseif ( '' === $case ) {
+			unset( $GLOBALS['pagenow'] );
+		} elseif ( str_ends_with( $case, '.php' ) ) {
+			$GLOBALS['pagenow'] = $case;
+		} else {
+			unset( $GLOBALS['ab_test_filters'][ $case ] );
+		}
+		self::assertFalse( self::login_of_wp_staging_goes() );
+		$GLOBALS['ab_test_installing'] = false;
+	}
+
+	/**
+	 * Prüft: the filter stands as the plugin's file loads, before the plugin
+	 * boots on init, where WP Staging asks for the first time.
+	 * Sonst: WP Staging asks before there is an answer, and shows its login.
+	 */
+	public function testTheFilterOfWpStagingStandsAsThePluginLoads(): void {
+		$main   = (string) file_get_contents( dirname( __DIR__ ) . '/alphabridge-mcp.php' );
+		$filter = strpos( $main, "\nadd_filter( 'wpstg.frontend.showLoginForm', array( 'AB_MCP_Preview_Protection', 'replaces_login' ) );\n" );
+		$boot   = strpos( $main, "\nadd_action(\n\t'init',\n\tstatic function () {\n\t\tAB_MCP_Plugin::instance();" );
+		self::assertIsInt( $filter, 'At the top level of the file.' );
+		self::assertIsInt( $boot, 'And the plugin boots on init at 10, added as the file loads too.' );
+		self::assertLessThan( $boot, $filter );
 	}
 
 	/* ---------------------------------------------------------------- seal */

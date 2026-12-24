@@ -1,8 +1,8 @@
 <?php
 /**
  * Showing a staging copy to someone for a few days
- * (AB_MCP_Preview_Protection): what closes the copy again, and what keeps
- * its password out of the database.
+ * (AB_MCP_Preview_Protection): what closes the copy again, what keeps its
+ * password out of the database, and when the login of WP Staging gives way.
  *
  * Without an entry, since the mutant is equivalent: LOCKED in
  * verify_password(). password_verify() takes «!» for no hash and answers
@@ -59,5 +59,14 @@ return array(
 		'replace' => "\t\t} catch ( Throwable \$e ) {\n\t\t\treturn (string) \$password;\n\t\t}",
 		'run'     => $share( 'testWithoutSodiumThePasswordIsNotStoredAtAll' ),
 		'expect'  => '/testWithoutSodiumThePasswordIsNotStoredAtAll/',
+	),
+	array(
+		'id'      => 'preview-share/wp-staging',
+		'clause'  => 'replaces_login(): the login of WP Staging gives way only on a copy that is shared or was',
+		'file'    => $pp,
+		'search'  => "return \$state['on'] && ( \$state['shared'] || \$state['ended'] > 0 ) ? true : \$gone;",
+		'replace' => "return \$state['on'] ? true : \$gone;",
+		'run'     => $share( 'testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared' ),
+		'expect'  => '/testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared/',
 	),
 );

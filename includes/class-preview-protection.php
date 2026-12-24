@@ -996,9 +996,9 @@ class AB_MCP_Preview_Protection {
 	}
 
 	/**
-	 * Switch the protection on: the way of the settings page and the tool
-	 * until they call share() themselves. Already on: nothing changes and no
-	 * password is given (renew_password() sets a new one).
+	 * Switch the protection on: the way of the settings page until it calls
+	 * share() itself. Already on: nothing changes and no password is given
+	 * (renew_password() sets a new one).
 	 *
 	 * @param int    $user_id Who switches.
 	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
@@ -1469,6 +1469,70 @@ class AB_MCP_Preview_Protection {
 			$out['inherited'] = true;
 		}
 		return $out;
+	}
+
+	/**
+	 * A sharing that runs, as a person reads it: until when, in the time zone
+	 * of the site, or only that the copy is shared where it has no end.
+	 *
+	 * @param int $until The end, Unix time; 0 for none (state(), summary()).
+	 * @return string
+	 */
+	public static function shared_text( $until ) {
+		if ( (int) $until <= 0 ) {
+			return __( 'Shared', 'alphabridge-mcp' );
+		}
+		/* translators: date and time format for PHP date(), without the year, for the end of a sharing a few days from now; see https://www.php.net/manual/datetime.format.php */
+		$when = wp_date( _x( 'j M, H:i', 'end of a sharing', 'alphabridge-mcp' ), (int) $until );
+		/* translators: %s: date and time, such as 21 Dec, 14:12. */
+		return sprintf( __( 'Shared until %s', 'alphabridge-mcp' ), $when );
+	}
+
+	/* ----------------------------------------------------- WP Staging */
+
+	/**
+	 * The filter wpstg.frontend.showLoginForm of WP Staging: true takes away
+	 * the login it shows on a copy it made to everyone but an administrator,
+	 * before our page for a visitor could come. True only where our own lock
+	 * holds in this very request, and there is something for a visitor to
+	 * read: the copy is shared (the password), or once was (the preview has
+	 * ended). Everywhere else the answer so far stays, and with it the login
+	 * of WP Staging: on a copy that was never shared or is open here, and
+	 * where one of our gates does not hang, so that never both are gone.
+	 *
+	 * Why the gates hang by the time it is asked (WP Staging 4.25.0,
+	 * Frontend/Frontend.php and freeBootstrap.php): it asks on init at 10, on
+	 * parse_request and on template_redirect at PHP_INT_MIN. Its callback on
+	 * init is added on plugins_loaded at 11; the one that boots this plugin
+	 * and calls hook() is added at 10 as well, but as the plugin's file loads
+	 * (alphabridge-mcp.php), so it runs first, whatever the order of the
+	 * plugins. A version that asks earlier finds no gate, and its login stays.
+	 *
+	 * Only for index.php, the way of every page and of the REST API: what the
+	 * gates do not decide (xmlrpc.php, wp-comments-post.php) keeps the login
+	 * of WP Staging. A handler of another plugin on init or wp_loaded answers
+	 * before the gates, as on every protected site (the header above).
+	 *
+	 * @param mixed $gone The answer so far.
+	 * @return mixed
+	 */
+	public static function replaces_login( $gone ) {
+		if ( wp_installing() || ! isset( $GLOBALS['pagenow'] ) || 'index.php' !== $GLOBALS['pagenow'] ) {
+			return $gone;
+		}
+		$gates = array(
+			'parse_request'              => 'gate_parse_request',
+			'template_redirect'          => 'gate_frontend',
+			'rest_authentication_errors' => 'gate_rest',
+			'rest_index'                 => 'index',
+		);
+		foreach ( $gates as $hook => $gate ) {
+			if ( false === has_filter( $hook, array( __CLASS__, $gate ) ) ) {
+				return $gone;
+			}
+		}
+		$state = self::state();
+		return $state['on'] && ( $state['shared'] || $state['ended'] > 0 ) ? true : $gone;
 	}
 
 	/* --------------------------------------------------------- password */
@@ -2252,7 +2316,8 @@ class AB_MCP_Preview_Protection {
 	 * The REST gate (rest_authentication_errors, after WordPress's own
 	 * checks). An error of theirs passes through as it is; so does every
 	 * request while off, of a signed-in user, to an exempt route, a CORS
-	 * preflight, or with a valid cookie. Anything else is answered 401.
+	 * preflight, or with a valid cookie. Anything else is answered 401, with
+	 * the way in there is: the password only while the copy is shared.
 	 *
 	 * @param WP_Error|true|null $result What the filters before decided.
 	 * @return WP_Error|true|null
@@ -2279,11 +2344,10 @@ class AB_MCP_Preview_Protection {
 		if ( self::holds_cookie( $state['hash'] ) ) {
 			return $result;
 		}
-		return new WP_Error(
-			'ab_mcp_preview_protected',
-			__( 'This site is a preview behind a password, so its REST API answers only signed-in users (a cookie with a nonce, or an application password) and visitors who entered the preview password in their browser. Enter it on the password page of the site, sign in, or ask the site administrator; the MCP endpoint and the sign-in of AlphaBridge MCP are open as always.', 'alphabridge-mcp' ),
-			array( 'status' => 401 )
-		);
+		$says = $state['shared']
+			? __( 'This site is a preview behind a password, so its REST API answers only signed-in users (a cookie with a nonce, or an application password) and visitors who entered the preview password in their browser. Enter it on the password page of the site, sign in, or ask the site administrator; the MCP endpoint and the sign-in of AlphaBridge MCP are open as always.', 'alphabridge-mcp' )
+			: __( 'This site is private', 'alphabridge-mcp' ) . '. ' . __( 'If you have an account here, log in to see it.', 'alphabridge-mcp' );
+		return new WP_Error( 'ab_mcp_preview_protected', $says, array( 'status' => 401 ) );
 	}
 
 	/**

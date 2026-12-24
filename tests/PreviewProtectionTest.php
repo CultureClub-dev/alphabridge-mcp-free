@@ -114,9 +114,9 @@
  *   such a site, and the loader counts only sites whose protection runs
  *   (on, plugin active there, no note of a deactivation).
  * - The tool needs manage_options and write access, is not destructive by
- *   its definition, returns the password exactly once, reports the state
- *   and what is not covered, and refuses to renew a password while off with
- *   the way to switch on.
+ *   its definition, makes a staging copy private, ends a sharing or opens
+ *   the copy, never gives a password, reports the state and what is not
+ *   covered, and answers what it cannot do with the way.
  * - The settings page shows the card between the connection check and the
  *   fine-tuning, with the off form signed, the ajax buttons, and the
  *   password revealed once by the ajax answer, never persisted.
@@ -2232,8 +2232,8 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertFalse( AB_MCP_Tool_Registry::is_mighty( $def ) );
 		self::assertFalse( AB_MCP_Site_Mode::runs_in_read( 'wp_set_preview_protection', $def ) );
 		self::assertSame( 'Switch the password protection on or off', AB_MCP_Tool_Labels::english()['wp_set_preview_protection'] );
-		self::assertSame( array( 'enabled', 'new_password' ), array_keys( $def['inputSchema']['properties'] ) );
-		foreach ( array( '/wp-content/uploads/', 'Cloudflare APO', 'identifies nobody', 'only its hash is stored', '/wp-json/', '/.well-known/', 'application passwords', 'returned once' ) as $said ) {
+		self::assertSame( array( 'enabled', 'private' ), array_keys( $def['inputSchema']['properties'] ) );
+		foreach ( array( '/wp-content/uploads/', 'Cloudflare APO', 'identifies nobody', '/wp-json/', '/.well-known/', 'application passwords', 'This tool never gives a password.', '“Share with a password” on the page AlphaBridge → Staging of this copy' ) as $said ) {
 			self::assertStringContainsString( $said, $def['description'], $said );
 		}
 		self::assertStringNotContainsString( 'Pro', $def['description'] );
@@ -2264,14 +2264,34 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertFalse( AB_MCP_Preview_Protection::is_on(), 'Authorizing switches nothing.' );
 	}
 
-	public function testTheToolSwitchesOnAndReturnsThePasswordExactlyOnce(): void {
-		$out = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => true ) );
+	/** The way to share a copy, as the tool says it. */
+	private const TO_SHARE = 'To share it with a password, a person clicks “Share with a password” on the page AlphaBridge → Staging of this copy.';
+
+	/** Call the tool; no answer, whatever it is asked, may carry a password, its hash or its seal. */
+	private static function tool( array $args, string $password = '' ) {
+		$out = AB_MCP_Tools_Staging::set_preview_protection( $args );
+		$all = $out instanceof WP_Error ? $out->get_error_message() : (string) json_encode( $out, JSON_UNESCAPED_SLASHES );
+		$raw = AB_MCP_Settings::get( AB_MCP_Preview_Protection::KEY, array() );
+		foreach ( array( $password, $raw['hash'] ?? '', $raw['share_password'] ?? '' ) as $secret ) {
+			self::assertFalse( strlen( $secret ) > 1 && str_contains( $all, $secret ), 'A secret stands in the answer of the tool.' );
+		}
+		self::assertSame( 0, preg_match( '/plain ?text|hash|"password/i', $all ), 'Nor a word of where one stands.' );
+		return $out;
+	}
+
+	/**
+	 * Prüft: enabled=true closes an open copy, for accounts alone, and names
+	 * the click with which a person shares it; asked again nothing changes.
+	 * Sonst: the assistant gets a password it can pass on, or the person does
+	 * not learn how to show the copy.
+	 */
+	public function testTheToolMakesAnOpenCopyPrivateAndNamesTheWayToShareIt(): void {
+		$out = self::tool( array( 'enabled' => true ) );
 		self::assertIsArray( $out );
-		self::assertTrue( $out['enabled'] );
-		self::assertTrue( $out['changed'] );
-		self::assertSame( AB_MCP_Preview_Protection::PASSWORD_LENGTH, strlen( $out['password'] ) );
-		self::assertSame( 1, substr_count( json_encode( $out ), $out['password'] ), 'The password stands once in the answer.' );
-		self::assertStringContainsString( 'Shown this once', $out['password_note'] );
+		self::assertSame( array( true, true, false, '', '' ), array( $out['enabled'], $out['changed'], $out['shared'], $out['shared_until'], $out['last_shared_until'] ) );
+		self::assertSame( AB_MCP_Preview_Protection::LOCKED, AB_MCP_Preview_Protection::state()['hash'] );
+		self::assertSame( self::TO_SHARE, $out['to_share'] );
+		self::assertArrayNotHasKey( 'shared_note', $out );
 		self::assertSame( '0', $out['blog_public'] );
 		self::assertSame( '1', $out['blog_public_before'] );
 		self::assertSame( array( 'user_id' => 7, 'user_login' => 'user7', 'source' => 'tool' ), $out['set_by'] );
@@ -2280,56 +2300,145 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertStringContainsString( '/wp-content/uploads/', $out['not_covered'][0] );
 		self::assertStringContainsString( 'Caches outside PHP', $out['not_covered'][1] );
 		self::assertStringContainsString( 'identifies nobody', $out['not_covered'][2] );
-		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $out['password'], AB_MCP_Preview_Protection::state()['hash'] ) );
-		self::assertStringNotContainsString( $out['password'], $this->stored() );
 
-		$again = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => true ) );
-		self::assertFalse( $again['changed'] );
-		self::assertArrayNotHasKey( 'password', $again, 'Not shown a second time.' );
-		self::assertStringContainsString( 'not shown again', $again['password_note'] );
-		self::assertArrayNotHasKey( 'page_cache', $again, 'Nothing was purged.' );
-
-		$status = AB_MCP_Tools_Staging::set_preview_protection( array() );
-		self::assertTrue( $status['enabled'] );
-		self::assertFalse( $status['changed'] );
-		self::assertArrayNotHasKey( 'password', $status );
+		$stands = $GLOBALS['ab_test_options'];
+		foreach ( array( array( 'enabled' => true ), array( 'private' => true ), array(), array( 'enabled' => null ), array( 'new_password' => true ) ) as $args ) {
+			$again = self::tool( $args );
+			self::assertSame( array( true, false, self::TO_SHARE ), array( $again['enabled'], $again['changed'], $again['to_share'] ) );
+			self::assertArrayNotHasKey( 'page_cache', $again, 'Nothing was purged.' );
+		}
+		self::assertTrue( $stands === $GLOBALS['ab_test_options'], 'Private already: nothing written.' );
 	}
 
-	public function testTheToolRenewsThePasswordAndSwitchesOff(): void {
-		$first = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => true ) )['password'];
-		$new   = AB_MCP_Tools_Staging::set_preview_protection( array( 'new_password' => true ) );
-		self::assertTrue( $new['changed'] );
-		self::assertNotSame( $first, $new['password'] );
-		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $new['password'], AB_MCP_Preview_Protection::state()['hash'] ) );
-		$both = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => true, 'new_password' => true ) );
-		self::assertTrue( $both['changed'], 'enabled=true while on with new_password renews.' );
-		self::assertNotSame( $new['password'], $both['password'] );
+	/**
+	 * Prüft: a sharing that runs is left alone by enabled=true and by a call
+	 * that only asks, and the answer says until when; private=true ends it,
+	 * also beside enabled=false.
+	 * Sonst: the assistant locks the client out while the person believes the
+	 * copy shared, or cannot close it when asked to.
+	 */
+	public function testTheToolLeavesASharingAloneAndEndsItOnlyWhenAskedTo(): void {
+		$password = $this->on();
+		$until    = gmdate( 'Y-m-d\TH:i:s\Z', AB_MCP_Preview_Protection::state()['until'] );
+		$stands   = $GLOBALS['ab_test_options'];
+		foreach ( array( array( 'enabled' => true ), array(), array( 'private' => false ), array( 'enabled' => true, 'new_password' => true ) ) as $args ) {
+			$out = self::tool( $args, $password );
+			self::assertSame( array( true, false, true, $until ), array( $out['enabled'], $out['changed'], $out['shared'], $out['shared_until'] ) );
+			self::assertSame( 'This copy is shared until ' . $until . '. private=true ends the sharing at once.', $out['shared_note'] );
+			self::assertArrayNotHasKey( 'to_share', $out, 'It is shared.' );
+		}
+		self::assertTrue( $stands === $GLOBALS['ab_test_options'], 'Nothing written.' );
 
-		$off = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => false ) );
+		foreach ( array( array( 'private' => true ), array( 'enabled' => false, 'private' => true ) ) as $args ) {
+			$password = AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM )['password'];
+			$cookie   = AB_MCP_Preview_Protection::cookie_value( AB_MCP_Preview_Protection::state()['hash'], time() + 3600 );
+			$out      = self::tool( $args, $password );
+			self::assertSame( array( true, true, false, '', self::TO_SHARE ), array( $out['enabled'], $out['changed'], $out['shared'], $out['shared_until'], $out['to_share'] ) );
+			self::assertNotSame( '', $out['last_shared_until'] );
+			$state = AB_MCP_Preview_Protection::state();
+			self::assertSame( 'challenge', AB_MCP_Preview_Protection::frontend_decision( array( 'method' => 'GET', 'cookie' => $cookie ), $state, time() )['action'], 'The browsers it let in are out.' );
+			self::assertSame( 'reject', AB_MCP_Preview_Protection::frontend_decision( array( 'method' => 'POST', 'password' => $password ), $state, time() )['action'] );
+		}
+	}
+
+	public function testTheToolSaysOfASharingWithoutAnEndThatItHasNone(): void {
+		add_filter( 'ab_mcp_preview_share_days', static fn(): int => 0 );
+		$out = self::tool( array( 'enabled' => true ), $this->on() );
+		self::assertSame( array( true, '' ), array( $out['shared'], $out['shared_until'] ) );
+		self::assertSame( 'This copy is shared without an end. private=true ends the sharing at once.', $out['shared_note'] );
+	}
+
+	public function testTheToolOpensTheCopyToEveryone(): void {
+		$password = $this->on();
+		$off      = self::tool( array( 'enabled' => false ), $password );
 		self::assertFalse( $off['enabled'] );
 		self::assertTrue( $off['changed'] );
-		self::assertArrayNotHasKey( 'password', $off );
 		self::assertSame( '1', $off['blog_public'], 'Written back.' );
 		self::assertNull( $off['blog_public_before'] );
 		self::assertNull( $off['set_by'] );
 		self::assertSame( array( 'breeze' ), $off['page_cache']['purged'] );
+		self::assertArrayNotHasKey( 'to_share', $off );
 
-		$still = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => false ) );
+		$still = self::tool( array( 'enabled' => false ) );
 		self::assertFalse( $still['changed'] );
 		self::assertArrayNotHasKey( 'page_cache', $still );
 		self::assertSame( array( 'enabled' => false, 'changed' => false ), array_intersect_key( $still, array( 'enabled' => 1, 'changed' => 1 ) ) );
 	}
 
-	public function testTheToolRefusesToRenewWhileOffWithTheWayToSwitchOn(): void {
-		$result = AB_MCP_Tools_Staging::set_preview_protection( array( 'new_password' => true ) );
-		self::assertInstanceOf( WP_Error::class, $result );
-		self::assertSame( 'ab_mcp_preview_off', $result->get_error_code() );
-		$message = $result->get_error_message();
-		self::assertStringContainsString( 'The password protection is off, so there is no password to renew.', $message );
-		self::assertStringContainsString( '1. Switch it on with enabled=true', $message );
+	/** @return array<string,array{0:string,1:array<string,bool>,2:string,3:string}> What is asked where, the code and the beginning of the answer. */
+	public static function refusedCalls(): array {
+		$only  = 'That did not work: only a staging copy can be shared or made private. Nothing was changed. 1. Open the page AlphaBridge → Staging.';
+		$store = 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later. ';
+		return array(
+			'the live site'                     => array( 'production', array( 'enabled' => true ), 'ab_mcp_preview_not_staging', $only ),
+			'the live site, private'            => array( 'production', array( 'private' => true ), 'ab_mcp_preview_not_staging', $only ),
+			'nobody confirmed a role'           => array( '', array( 'enabled' => true ), 'ab_mcp_preview_not_staging', $only ),
+			'the database refuses'              => array( 'refused', array( 'enabled' => true ), 'ab_mcp_preview_store', $store ),
+			'the database refuses the taking back' => array( 'refused shared', array( 'private' => true ), 'ab_mcp_preview_store', $store ),
+			'a person shares in the same moment' => array( 'window', array( 'enabled' => true ), 'ab_mcp_preview_stale', 'This page was out of date. Nothing was changed. Please try again. ' ),
+		);
+	}
+
+	/**
+	 * Prüft: what the tool cannot do is an error with the way and the link,
+	 * never a «done», and changes nothing: outside a staging copy, where the
+	 * database refuses, and where a person decided in the same moment.
+	 * Sonst: the assistant reports a copy closed that is open, locks a live
+	 * site, or ends the sharing a person just began.
+	 */
+	#[DataProvider( 'refusedCalls' )]
+	public function testWhatTheToolCannotDoIsAnErrorWithTheWay( string $case, array $args, string $code, string $says ): void {
+		$password = '';
+		if ( '' === $case ) {
+			AB_MCP_Settings::set( AB_MCP_Settings::KEY_STAGING, array() );
+		} elseif ( 'production' === $case ) {
+			AB_MCP_Settings::store_staging( array( 'role' => array( 'value' => 'production' ) ), false );
+		} elseif ( 'window' === $case ) {
+			// The person's click arrives as the tool, which has read the
+			// open copy, asks for the role (a read of the option home).
+			$GLOBALS['ab_test_option_reads'] = new class( $password ) implements \ArrayAccess {
+				private bool $done = false;
+				private string $password;
+				public function __construct( string &$password ) {
+					$this->password = &$password;
+				}
+				public function offsetExists( mixed $name ): bool {
+					return false;
+				}
+				public function offsetGet( mixed $name ): mixed {
+					return null;
+				}
+				public function offsetSet( mixed $name, mixed $reads ): void {
+					if ( 'home' === $name && ! $this->done ) {
+						$this->done     = true;
+						$this->password = AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM )['password'];
+					}
+				}
+				public function offsetUnset( mixed $name ): void {
+				}
+			};
+		} else {
+			$password = 'refused shared' === $case ? $this->on() : '';
+			add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => $old, 10, 2 );
+		}
+		$before = AB_MCP_Preview_Protection::state();
+		if ( 'window' === $case ) {
+			self::assertFalse( $before['on'] );
+		}
+		$error = self::tool( $args, $password );
+		self::assertInstanceOf( WP_Error::class, $error );
+		self::assertSame( $code, $error->get_error_code() );
+		$message = $error->get_error_message();
+		self::assertStringStartsWith( $says, $message );
 		self::assertStringContainsString( 'Direct link: ' . AB_MCP_Guidance::settings_url( 'ab-preview' ), $message );
-		self::assertStringContainsString( AB_MCP_Guidance::HANDOVER, $message );
-		self::assertFalse( AB_MCP_Preview_Protection::is_on() );
+		self::assertStringEndsWith( AB_MCP_Guidance::HANDOVER, $message );
+		if ( 'window' === $case ) {
+			self::assertTrue( AB_MCP_Preview_Protection::state()['shared'], 'The sharing of the person runs on.' );
+			self::assertSame( 16, strlen( $password ) );
+			self::assertFalse( str_contains( $message, $password ) );
+		} else {
+			self::assertTrue( $before === AB_MCP_Preview_Protection::state(), 'As it was.' );
+		}
 	}
 
 	public function testTheToolTakesTheBooleansAsTheOtherToolsDo(): void {

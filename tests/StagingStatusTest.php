@@ -1220,21 +1220,58 @@ final class StagingStatusTest extends TestCase {
 		self::assertSame( 'This site is the staging site.', self::item( $out['checklist'], 'staging_connected' )['finding'] );
 		$item = self::item( $out['checklist'], 'protection_on_staging' );
 		self::assertStringContainsString( 'visitors and search engines can read the staging site', $item['finding'] );
-		self::assertStringContainsString( 'wp_set_preview_protection', $item['steps'] );
+		self::assertSame( 'Click «Make this copy private» on the page AlphaBridge → Staging of this copy.', $item['steps'] );
 		self::assertStringStartsWith( $item['finding'], $out['next_step'] );
 		self::assertSame( array(), $out['warnings'] );
 	}
 
 	public function testAProtectedStagingSiteWithoutAPairIsToldToPairIt(): void {
 		self::confirm( 'staging' );
-		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+		AB_MCP_Preview_Protection::make_private( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		$out = AB_MCP_Staging::report( false );
 		self::assertSame( array( true, true, true, false ), array_column( $out['checklist'], 'done' ) );
-		self::assertSame( 'The password protection is on.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
+		self::assertSame( 'This copy is private.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
 		$pair = self::item( $out['checklist'], 'pair_set' );
 		self::assertSame( 'No pair is set yet.', $pair['finding'] );
 		self::assertStringStartsWith( 'No pair is set yet. 1. Confirm the role', $out['next_step'] );
 		self::assertSame( array(), $out['warnings'], 'A protected staging site is as it should be.' );
+	}
+
+	/**
+	 * Prüft: checklist and report name the same state of the copy: until when
+	 * it is shared, in the time of the site for the person and in UTC for the
+	 * assistant, that it is private again, and when it last was shared; never
+	 * the password.
+	 * Sonst: the person reads «private» while the client still sees the copy.
+	 */
+	public function testTheReportAndTheChecklistSayUntilWhenTheCopyIsShared(): void {
+		self::confirm( 'staging' );
+		$GLOBALS['ab_test_options']['timezone_string'] = 'Europe/Zurich';
+		$says                                          = static function (): array {
+			$out  = AB_MCP_Staging::report( false );
+			$item = self::item( $out['checklist'], 'protection_on_staging' );
+			return array( $item['done'], $item['finding'], $out['preview_protection']['shared'], $out['preview_protection']['shared_until'], $out['preview_protection']['last_shared_until'] );
+		};
+		$open = $says();
+		self::assertSame( array( false, false, '', '' ), array( $open[0], $open[2], $open[3], $open[4] ) );
+
+		$password = AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM )['password'];
+		$raw      = AB_MCP_Settings::get( AB_MCP_Preview_Protection::KEY );
+		$end      = AB_MCP_Preview_Protection::state()['until'];
+		$local    = ( new \DateTimeImmutable( '@' . $end ) )->setTimezone( new \DateTimeZone( 'Europe/Zurich' ) )->format( 'j M, H:i' );
+		self::assertSame( array( true, 'Shared until ' . $local, true, gmdate( 'Y-m-d\TH:i:s\Z', $end ), '' ), $says() );
+		$all = (string) json_encode( AB_MCP_Tools_Staging::staging_status( array() ), JSON_UNESCAPED_SLASHES );
+		foreach ( array( $password, $raw['hash'], $raw['share_password'] ) as $secret ) {
+			self::assertFalse( str_contains( $all, $secret ), 'A secret stands in the report.' );
+		}
+
+		$raw['until'] = time() - 60;
+		AB_MCP_Settings::set( AB_MCP_Preview_Protection::KEY, $raw );
+		self::assertSame( array( true, 'This copy is private.', false, '', gmdate( 'Y-m-d\TH:i:s\Z', $raw['until'] ) ), $says(), 'Over.' );
+
+		add_filter( 'ab_mcp_preview_share_days', static fn(): int => 0 );
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+		self::assertSame( array( true, 'Shared', true, '', '' ), $says(), 'Without an end.' );
 	}
 
 	public function testAStagingSiteWithEverythingInPlaceSaysWhatToDoNow(): void {
@@ -1243,7 +1280,7 @@ final class StagingStatusTest extends TestCase {
 		$out = AB_MCP_Staging::report( false );
 		self::assertSame( array( true, true, true, true ), array_column( $out['checklist'], 'done' ) );
 		self::assertSame( 'Paired with the production site https://example.com.au.', self::item( $out['checklist'], 'pair_set' )['finding'] );
-		self::assertSame( 'This site is the protected staging site of https://example.com.au. Make the changes here. To show them to someone, give them the password of the password protection. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', $out['next_step'] );
+		self::assertSame( 'This site is the protected staging site of https://example.com.au. Make the changes here. To show them to someone, click «Share with a password» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', $out['next_step'] );
 	}
 
 	public function testAProductionSiteWhoseStagingSiteAnswersSaysWhatToDoNow(): void {
