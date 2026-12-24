@@ -641,7 +641,7 @@ return array(
 		'id'      => 'inhalte/locked-done',
 		'clause'  => 'locked(): named no more once this site saved it after it was named',
 		'file'    => $st,
-		'search'  => "\t\t\t\tif ( \$now > \$then[ \$key ] && \$now > \$at ) {",
+		'search'  => "\t\t\t\tif ( \$now > \$told[ \$key ] && \$now > \$at ) {",
 		'replace' => "\t\t\t\tif ( false ) {",
 		'run'     => $unit( 'SyncStartCountsTest', 'testWhatThePersonMadeOnTheLiveSiteAsWellIsNamedNoMore' ),
 		'expect'  => '/Made here as well/',
