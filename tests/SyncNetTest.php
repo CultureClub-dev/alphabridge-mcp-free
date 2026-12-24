@@ -1129,9 +1129,9 @@ final class SyncNetTest extends TestCase {
 		}
 	}
 
-	public function testANameInQuotesIsCountedAlsoAsTheValueOfTheNameBefore(): void {
-		// Codex, 24.12.2026: the first hit must not take the quote of the next.
-		foreach ( array( '`items[0]`: `farbe`: blau', '`items`: `farbe`: blau', '"a": "farbe": "blau"' ) as $text ) {
+	public function testANameIsCountedAlsoAsTheValueOfTheNameBefore(): void {
+		// Codex, 24.12.2026: the first hit must not take the start of the next.
+		foreach ( array( '`items[0]`: `farbe`: blau', '`items`: `farbe`: blau', '"a": "farbe": "blau"', 'x="farbe=blau"', 'x=farbe=blau', "a => 'farbe' => 'blau'" ) as $text ) {
 			self::assertSame( array( 'farbe' ), AB_MCP_Sync_Net::credentials( $text, array( 'farbe' ) ), $text );
 		}
 		self::assertSame( array(), AB_MCP_Sync_Net::credentials( '`items[0]`: `farbe` und mehr', array( 'farbe' ) ), 'Without a value beside it: none.' );

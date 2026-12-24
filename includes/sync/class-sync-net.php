@@ -2213,12 +2213,13 @@ final class AB_MCP_Sync_Net {
 		$text  = (string) $text;
 		$found = array();
 		foreach ( array(
-			'/(?<![A-Za-z0-9_\-.\x80-\xFF])(' . self::NAME . ')["\'`]?\s*\]?\s*=(?!=)>?\s*' . self::VALUE . '/',
+			// The value looked at, not taken: it may begin with the next name.
+			'/(?<![A-Za-z0-9_\-.\x80-\xFF])(' . self::NAME . ')["\'`]?\s*\]?\s*=(?!=)>?\s*(?=' . self::VALUE . ')/',
 			// A key of the serialized format with a value (the steering,
 			// 09.11.2026): s:8:"password";s:6:"…"; or i:… in a text that is
 			// not unpacked (a column, a leaf, a fragment in prose).
 			'/s:\d+:"(' . self::NAME . ')";(?:s:[1-9]\d*:"|[id]:)/',
-			// The value looked at, not taken: its quote may open the next name.
+			// So is the value here: its quote may open the next name.
 			'/["\'`](' . self::NAME . self::BRACKETS . ')["\'`]\s*:\s*(?=' . self::VALUE . ')/',
 			'/\{\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/',
 			'/^\s*(' . self::NAME . ')\s*:\s*["\'`]\s*[^"\'`\s]/',
