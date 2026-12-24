@@ -1,6 +1,6 @@
 # Integration suite
 
-Two WordPress 7.1.3 sites on MariaDB, for what the unit suite's stand-ins
+Two WordPress sites on MariaDB, for what the unit suite's stand-ins
 cannot show: rows written and read by SQL, WordPress's own hooks, and two
 sites talking over HTTP (Z8, Entscheid 34).
 
@@ -50,7 +50,7 @@ Another release of WordPress, only to read cases against it: `AB_IT_WP_CORE` wit
 SyncCoreReadsTest`: what its HTML API and its list of kses make of svg, math, select and forms
 (`AB_MCP_Sync_Credentials::ICONS_SINCE`).
 
-The core is the one CI checks:
+The core is the one CI checks for 7.1.3:
 
 ```sh
 cd ~/Entwicklung/wp-core-7.1.3
@@ -62,14 +62,20 @@ find . -type f -not -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasu
 
 Jobs `integration` and `mutation` in `.github/workflows/ci.yml`: MariaDB
 11.4 in a container (`bin/ci-mariadb.sh`), WordPress from its Git mirror `WordPress/WordPress` at
-commit `fc9832bef919c2a08541248db23af90d14ffb082` (tag 7.1.3), checked by
-its tree hash and the SHA-256 above, then `bin/setup.php`, `bin/serve.sh
-start` and the suite (or the mutation probes). The suite runs in six jobs,
-`--testsuite code`, `content` and four times `click`, each with a `--filter`
-of its own by the name of the test (`phpunit.xml.dist`; every new class goes
+the commit of a tag (matrix `wordpress`), checked by its tree hash and a
+SHA-256 over its files, then `bin/setup.php`, `bin/serve.sh
+start` and the suite (or the mutation probes). The suite runs in ten jobs:
+`--testsuite code` and `content` on WordPress 7.2, and four times `click`,
+each with a `--filter` of its own by the name of the test, on 7.1.3 and on
+7.2 (`phpunit.xml.dist`; every new class goes
 into exactly one of the lists and every test of `click` into exactly one of
 its filters, `CiIntegrationSuitesTest`);
-without `--testsuite`, as on a Mac, every class runs.
+without `--testsuite`, as on a Mac, every class runs. The mutation probes
+run on 7.1.3.
+
+So a case has to hold on both releases. What only one of them has is asked
+by `get_bloginfo( 'version' )`; a place in the core is named by its text and
+its function, never held by its line (`support/class-it-core.php`).
 
 ## Writing a case
 
@@ -142,7 +148,8 @@ the file the self-check finds its test files served.
 The sites' `wp-config.php` adds what a test environment needs and the
 plugin never sees: no mail leaves (`pre_wp_mail`), application passwords
 work over http, `WP_HTTP_BLOCK_EXTERNAL` keeps every request local,
-`DISABLE_WP_CRON`. PHP notices go to `AB_IT_ROOT/log/site-*-debug.log`.
+`DISABLE_WP_CRON`; and `WP_DEFAULT_THEME`: Twenty Twenty-Five on every
+release. PHP notices go to `AB_IT_ROOT/log/site-*-debug.log`.
 
 ## Mutation probes
 

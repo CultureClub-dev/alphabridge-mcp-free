@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The integration suite: two WordPress 7.1.3 sites on MariaDB (README.md). -->
+<!-- The integration suite: two WordPress sites on MariaDB (README.md). -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="../../vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="bootstrap.php"
@@ -7,7 +7,8 @@
          failOnWarning="true"
          failOnRisky="true"
          beStrictAboutOutputDuringTests="true">
-    <!-- Three suites, one CI job each, click two (.github/workflows/ci.yml,
+    <!-- Three suites, one CI job each, click four on each release of
+         WordPress (.github/workflows/ci.yml,
          job integration, matrix suite). First cut in main run 44671051881 at
          5227398. Cut again by the time of each class in main run
          50649832145 at 025f84e3 (step «Time of each class of the

@@ -187,11 +187,12 @@ jobs:
       - name: Panels, remembered choice, landing on a block
         run: node tests/admin-js-test.mjs
 
-  # The integration suite (Z8, Entscheid 34): two WordPress 7.1.3 sites on
-  # MariaDB under two table prefixes, each served by `php -S` and running the
-  # plugin of this checkout. tests/integration/README.md has the same on a Mac.
+  # The integration suite (Z8, Entscheid 34): two WordPress sites of one
+  # release on MariaDB under two table prefixes, each served by `php -S` and
+  # running the plugin of this checkout. tests/integration/README.md has the
+  # same on a Mac.
   integration:
-    name: Two WordPress 7.1.3 sites on MariaDB (${{ matrix.suite }})
+    name: Two WordPress ${{ matrix.wordpress }} sites on MariaDB (${{ matrix.suite }})
     runs-on: ubuntu-latest
     # 55: the integration job took 34:39 on free#155 (d1e0c77, run
     # 43477041565; suite 33:53 for 1491 tests), against 21:02 on main at
@@ -220,12 +221,32 @@ jobs:
     # min for 168 and 141 tests (run 51380567863), against 38 of code, the
     # next longest. Each runs the tests whose name its filter takes, and each
     # name is in exactly one of them (tests/CiIntegrationSuitesTest.php).
+    # Two releases since WordPress 7.2: code and content on the newest, click
+    # on both. The names in testA[a-z] went from the first part of click to
+    # the third: 31.0, 19.6, 14.1 and 29.9 min on 7.1.3 (run 51481786597),
+    # and the first took 36.1 and 38.1 min on 7.2.
     timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        suite: [code, 'click --filter /::testA[A-Oa-z]/', 'click --filter /::testA[P-Z]/', 'click --filter /::test[B-T]/', 'click --filter /::test[U-Z]/', content]
+        suite: [code, 'click --filter /::testA[A-O]/', 'click --filter /::testA[P-Z]/', 'click --filter /::test[A-T][a-z]/', 'click --filter /::test[U-Z]/', content]
+        wordpress: ['7.1.3', '7.2']
+        exclude:
+          - { suite: code, wordpress: '7.1.3' }
+          - { suite: content, wordpress: '7.1.3' }
+        # Each release by the commit of its tag in the official Git mirror,
+        # with its tree and a SHA-256 over every file.
+        include:
+          - wordpress: '7.1.3'
+            ref: fc9832bef919c2a08541248db23af90d14ffb082
+            tree: 3cf9bd1d4c80377392a4f3431921683d2633d24c
+            sum: dbe227baf6382418efdc7c2f5587d2341ab12ffea5a027afc383522f674a8ffc
+          - wordpress: '7.2'
+            ref: 911ec97ba04253128a0d7c90a0dad65341a33ca4
+            tree: ff2ff148b22ff7b3e3d28541e3f8a466d958a3fc
+            sum: ebeeb24cd4e23cee41f2ae4edd548f47e85892f34611ee7b13d66e66fbf611ee
     env:
+      AB_IT_WP_VERSION: ${{ matrix.wordpress }}
       AB_IT_WP_CORE: ${{ github.workspace }}/wp-core
       AB_IT_DB_HOST: 127.0.0.1:3306
       AB_IT_DB_USER: root
@@ -242,26 +263,27 @@ jobs:
       - name: Start MariaDB
         run: bash tests/integration/bin/ci-mariadb.sh
 
-      # WordPress 7.1.3 from its official Git mirror, pinned by the commit of
-      # the tag; its tree and a SHA-256 over every file are checked before
-      # anything runs on it. The same digest of ~/Entwicklung/wp-core-7.1.3
-      # is what the Mac runs (tests/integration/README.md).
+      # WordPress from its official Git mirror, pinned by the commit of the
+      # tag; its tree and a SHA-256 over every file are checked before
+      # anything runs on it. The digest of 7.1.3 is that of
+      # ~/Entwicklung/wp-core-7.1.3, what the Mac runs
+      # (tests/integration/README.md).
       - uses: actions/checkout@v4
         with:
           repository: WordPress/WordPress
-          ref: fc9832bef919c2a08541248db23af90d14ffb082
+          ref: ${{ matrix.ref }}
           path: wp-core
           persist-credentials: false
 
-      - name: WordPress is exactly 7.1.3
+      - name: WordPress is exactly ${{ matrix.wordpress }}
         working-directory: wp-core
         run: |
           set -e
-          test "$(git rev-parse 'HEAD^{tree}')" = 3cf9bd1d4c80377392a4f3431921683d2633d24c
+          test "$(git rev-parse 'HEAD^{tree}')" = ${{ matrix.tree }}
           sum=$(find . -type f -not -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)
           echo "SHA-256 over the files: $sum"
-          test "$sum" = dbe227baf6382418efdc7c2f5587d2341ab12ffea5a027afc383522f674a8ffc
-          grep -q "^\$wp_version = '7.1.3';" wp-includes/version.php
+          test "$sum" = ${{ matrix.sum }}
+          grep -Fqx "\$wp_version = '${{ matrix.wordpress }}';" wp-includes/version.php
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -348,7 +370,8 @@ jobs:
   # heikel/ branches ask the integration suite, so the sites run here too.
   # Fifteen jobs share the entries (--shard). With three, one job reached the
   # time limit on the lists of Z8 branch 5 (about 1540 entries); with six, each
-  # job took 12.7 to 15.6 minutes (06.11.2026).
+  # job took 12.7 to 15.6 minutes (06.11.2026). On WordPress 7.1.3 only: a
+  # probe asks whether a test holds a clause, not what a release does.
   mutation:
     name: Every listed clause is held by a test (${{ matrix.shard }}/15)
     runs-on: ubuntu-latest

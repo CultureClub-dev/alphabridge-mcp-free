@@ -11,6 +11,8 @@
  * - AB_MCP_Sync_Refs::PLAIN_NUMBERS, ::BLOCKS and ::UNMAPPED against the
  *   block.json of every core block: each numeric attribute is in exactly one
  *   of them, and none names an attribute the core does not have;
+ * - the names sanitize_option() treats by name, as «Search and replace»
+ *   lists them (AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES);
  * - the core's parser and serializer round-trip what the rewriter writes.
  *
  * @package AlphaBridge_MCP
@@ -33,8 +35,13 @@ require_once __DIR__ . '/support/class-it-core.php';
 
 final class SyncSchemasTest extends TestCase {
 
-	/** Options of CORE the oldest release of the suite does not have yet, by the release that brought each. */
+	/** Options the oldest release of the suite does not have yet, by the release that brought each. */
 	private const SINCE = array( 'wp_random_base' => '7.2' );
+
+	/** @return string[] The names of SINCE this WordPress does not have yet. */
+	private static function later(): array {
+		return array_keys( array_filter( self::SINCE, static fn( string $release ): bool => version_compare( get_bloginfo( 'version' ), $release, '<' ) ) );
+	}
 
 	public static function setUpBeforeClass(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
@@ -98,9 +105,7 @@ final class SyncSchemasTest extends TestCase {
 			$reasons[ $name ] = $why;
 		}
 		self::assertSame( array(), $unknown, 'Created by populate_options(), neither in the schema nor left out for a reason.' );
-		$later = array_filter( self::SINCE, static fn( string $release ): bool => version_compare( get_bloginfo( 'version' ), $release, '<' ) );
-		self::assertSame( array(), array_intersect_key( $later, $created ), 'Not there yet, as SINCE says.' );
-		self::assertSame( array_keys( $later ), array_keys( array_diff_key( AB_MCP_Sync_Option_Schema::CORE, $created ) ), 'Every other name of the schema is an option populate_options() creates.' );
+		self::assertSame( self::later(), array_keys( array_diff_key( AB_MCP_Sync_Option_Schema::CORE, $created ) ), 'populate_options() creates every name of the schema but those of a later release.' );
 		// The ones the guard refuses and nothing else leaves out: mail.
 		foreach ( array( 'mailserver_url', 'mailserver_login', 'mailserver_pass', 'mailserver_port' ) as $name ) {
 			self::assertSame( array( 'guard' ), $reasons[ $name ], $name );
@@ -108,6 +113,21 @@ final class SyncSchemasTest extends TestCase {
 		}
 		self::assertSame( array( 'owner option:widget_*' ), $reasons['widget_text'] );
 		self::assertContains( 'group B', $reasons['initial_db_version'] );
+	}
+
+	/**
+	 * Prüft: the list of «Search and replace» names exactly the options
+	 * sanitize_option() has a case for.
+	 * Sonst: a row whose name only looks like one of them is written past the
+	 * sanitiser of that option.
+	 */
+	public function testSearchAndReplaceKnowsEveryNameTheCoreSanitises(): void {
+		$body = new \ReflectionFunction( 'sanitize_option' );
+		$code = implode( '', array_slice( file( $body->getFileName() ), $body->getStartLine() - 1, $body->getEndLine() - $body->getStartLine() + 1 ) );
+		preg_match_all( "/^\s*case '([^']+)':/m", $code, $cases );
+		self::assertGreaterThan( 50, count( $cases[1] ), 'The search finds the cases.' );
+		self::assertSame( '', implode( ' ', array_diff( $cases[1], \AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES ) ), 'WordPress ' . get_bloginfo( 'version' ) . ' sanitises these by name, the list does not name them.' );
+		self::assertSame( '', implode( ' ', array_diff( \AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES, $cases[1], self::later() ) ), 'The list names these, WordPress ' . get_bloginfo( 'version' ) . ' has no case for them.' );
 	}
 
 	/** Each value of a choice, with the place of the core that writes it (support/class-it-core.php). */
