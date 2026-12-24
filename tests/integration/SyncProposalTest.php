@@ -619,7 +619,7 @@ final class SyncProposalTest extends TestCase {
 			self::assertIsInt( $id );
 			$a[ $key ] = (string) $id;
 		}
-		update_post_meta( (int) $a['landing'], '_elementor_data', wp_slash( '[{"id":"1a2b3c","elType":"section","elements":[]}]' ) );
+		update_post_meta( (int) $a['landing'], '_elementor_data', wp_slash( '[{"id":"1a2b3c","elType":"widget","widgetType":"sidebar"}]' ) );
 		update_post_meta( (int) $a['landing'], '_elementor_edit_mode', 'builder' );
 		update_option( 'woocommerce_currency', 'CHF' );
 		update_option( 'wpseo_titles', array( 'title-home-wpseo' => '%%sitename%%', 'separator' => 'sc-dash' ) );
@@ -631,7 +631,7 @@ final class SyncProposalTest extends TestCase {
 				'as'   => $key,
 			);
 		}
-		$steps[] = array( 'op' => 'add_meta', 'post' => '$landing', 'key' => '_elementor_data', 'value' => '[{"id":"1a2b3c","elType":"section","elements":[]}]' );
+		$steps[] = array( 'op' => 'add_meta', 'post' => '$landing', 'key' => '_elementor_data', 'value' => '[{"id":"1a2b3c","elType":"widget","widgetType":"sidebar"}]' );
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$landing', 'key' => '_elementor_edit_mode', 'value' => 'builder' );
 		$steps[] = array( 'op' => 'update_option', 'name' => 'woocommerce_currency', 'value' => 'CHF' );
 		$steps[] = array( 'op' => 'update_option', 'name' => 'wpseo_titles', 'value' => array( 'title-home-wpseo' => '%%sitename%%', 'separator' => 'sc-dash' ) );
