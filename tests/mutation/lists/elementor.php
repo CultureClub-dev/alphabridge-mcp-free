@@ -160,7 +160,7 @@ return array(
 		'id'      => 'elementor/each-text',
 		'clause'  => 'net(): each text of the tree is read to its own end',
 		'file'    => $el,
-		'search'  => "foreach ( self::texts( \$tree ) as \$text ) {",
+		'search'  => "foreach ( isset( \$clean[ \$same ] ) ? array() : self::texts( \$tree ) as \$text ) {",
 		'replace' => "foreach ( array() as \$text ) {",
 		'run'     => $integration( 'testATextTheNetFollowsToItsEndGoesAndWhatItFindsStays' ),
 		'expect'  => '/testATextTheNetFollowsToItsEndGoesAndWhatItFindsStays/',
