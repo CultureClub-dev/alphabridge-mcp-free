@@ -72,20 +72,39 @@ final class SyncCoreReasonsTest extends TestCase {
 
 	/* ------------------------------------------------------- citations */
 
+	/** Test branch: where a text of the core stands now, instead of stopping at the first difference. */
+	private static function moved( string $label, string $file, int $line, string $text ): ?string {
+		$lines = file( ABSPATH . $file );
+		if ( ! is_array( $lines ) ) {
+			return "$label: $file is gone";
+		}
+		if ( false !== strpos( (string) ( $lines[ $line - 1 ] ?? '' ), $text ) ) {
+			return null;
+		}
+		$at = array();
+		foreach ( $lines as $n => $one ) {
+			if ( false !== strpos( $one, $text ) ) {
+				$at[] = $n + 1;
+			}
+		}
+		usort( $at, static fn( int $a, int $b ): int => abs( $a - $line ) <=> abs( $b - $line ) );
+		return "$label: $file:$line -> " . ( $at ? implode( ', ', array_slice( $at, 0, 3 ) ) : 'NOT FOUND' ) . "  [$text]";
+	}
+
 	public function testEveryPlaceOfTheCoreAReasonNamesSaysWhatTheReasonSays(): void {
 		self::assertSame( '7.2', get_bloginfo( 'version' ) );
+		$moved = array();
 		$count = 0;
 		foreach ( self::reasons() as $group => $entries ) {
 			foreach ( $entries as $key => $entry ) {
 				foreach ( $entry['core'] ?? array() as list( $file, $line, $text ) ) {
-					$lines = file( ABSPATH . $file );
-					self::assertIsArray( $lines, $file );
-					self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$group $key: $file:$line" );
+					$moved[] = self::moved( "$group $key", $file, $line, $text );
 					++$count;
 				}
 			}
 		}
 		self::assertGreaterThan( 70, $count, 'The scan finds them.' );
+		self::assertSame( '', implode( "\n", array_filter( $moved ) ) );
 	}
 
 	public function testEveryPostTypeAndTaxonomyOfTheCoreHasItsOwnEntry(): void {
