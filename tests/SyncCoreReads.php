@@ -361,7 +361,7 @@ trait SyncCoreReads {
 			'a caption'                   => '[caption id="attachment_5" width="300"]<img src="/a.jpg" alt="A"> Bild[/caption]',
 			'a shortcode with HTML in it' => '[knopf text="<strong>Los</strong>" ziel="/a/"]',
 			'the mark for more in a paragraph' => '<div class="a"><p>Eins<!--more--></p><p>Zwei</p></div>',
-			'JSON of a plugin'            => '<script type="application/json" id="meine-karte">{"a":[1,2]}</script>',
+			'JSON of a plugin'            => '<script type="application/json" class="meine-karte">{"a":[1,2]}</script>',
 			'JSON-LD with HTML in it'     => '<script type="application/ld+json">{"name":"[Neu] Frage","text":"<p class=\"a b\">Antwort<br \/><\/p>"}</script>',
 			'directives of the core'      => '<div data-wp-interactive="acme" data-wp-context=\'{"open":false}\'><button data-wp-on--click="actions.open" data-wp-bind--hidden="!state.open">Mehr</button></div>',
 			'a style between end tags'    => '</div></div></mtext><style><b>x</b></style>',
@@ -440,8 +440,10 @@ trait SyncCoreReads {
 			'a tag in what is no comment'             => '<p><!<p class="q onfocus=x() tabindex=1 z">',
 			'a tag in a section'                      => '<p><![CDATA[<p title="x">',
 			'a form without an end'                   => '<form action="https://example.org/x" method="post"><p>Text</p>',
+			'JSON with an id'                         => '<script type="application/ld+json" id="karte">{"a":1}</script>',
 			'JSON with an id of the core'             => '<script type="application/json" id="wp-emoji-settings">{"source":{}}</script>',
 			'an address a directive sets'             => '<div data-wp-interactive="acme" data-wp-context=\'{"u":"/a/"}\'><a data-wp-bind--href="context.u">x</a></div>',
+			'any other attribute a directive sets'    => '<div data-wp-interactive="acme"><iframe src="/v" data-wp-bind--srcdoc="context.u"></iframe><button data-wp-bind--formaction="context.u">x</button></div>',
 			'an address a directive with an id sets'  => '<div data-wp-interactive="acme"><object type="text/html" data-wp-bind--data---eins="context.u"></object></div>',
 		);
 	}
@@ -462,11 +464,13 @@ trait SyncCoreReads {
 	/**
 	 * Prüft, a sign alone is a comparison where it is a value with a name (a
 	 * field, a setting): it goes. As a title or as contents it may begin a tag
-	 * with what the page prints behind it.
+	 * with what the page prints behind it, and so may it at the end of any
+	 * other value.
 	 */
 	public function testASignAloneIsAValue(): void {
 		$state = static fn( string $name, $value ): string => AB_MCP_Sync_Credentials::unit( $name, $value, array() )['state'];
 		self::assertSame( array( 'clean', 'clean', 'unreadable' ), array( $state( '_compare', '<' ), $state( 'acme', array( 'operator' => '<', 'arrows' => array( '<', '>' ) ) ), $state( '', '<' ) ) );
+		self::assertSame( array( 'unreadable', 'unreadable', 'unreadable' ), array( $state( '_compare', ' <' ), $state( '_compare', 'a <' ), $state( 'acme', array( 'operator' => 'a <' ) ) ) );
 	}
 
 	/**

@@ -160,11 +160,14 @@ SyncNetTest, SyncCanonFormTest).
 - Gleicht WordPress die Tags eines Texts aus (vor «Weiterlesen» in Listen,
   oder beim Speichern, wenn die Website es so einstellt), darf danach kein Tag
   dastehen, das vorher keines war (`AB_MCP_Sync_Html::balances()`).
-- Was WordPress im Browser selbst einsetzt, liest hier niemand:
-  `data-wp-bind--href` und jede andere Adresse dieser Art, dazu Daten mit
-  einer Kennung `wp-…` bleiben liegen. Andere Angaben `data-wp-…` gehen.
+- Was WordPress im Browser selbst einsetzt, liest hier niemand: Unter
+  `data-wp-bind--…` gehen nur `aria-…` und die Attribute der Liste `BOUND`
+  mit (etwa `hidden`), sie tragen weder Adresse noch Code noch Stil. Ein
+  Daten-Skript mit einer `id` bleibt liegen, weil ein Skript es daran als
+  seines liest.
 - Ein Wert, der nur aus `<` besteht (ein Vergleich in den Einstellungen
-  eines Plugins), geht mit; als Titel oder Inhalt bleibt er liegen.
+  eines Plugins), geht mit; ` <`, `a <` und das Zeichen als Titel oder
+  Inhalt bleiben liegen.
 - Nicht gelesen wird, was Filter und Kurzformen von Plugins aus einem Text
   machen.
 - Eine Formel (`math`), deren Elemente nicht in ihrer Reihenfolge schliessen,
