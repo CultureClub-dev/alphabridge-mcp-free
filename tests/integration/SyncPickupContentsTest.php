@@ -376,5 +376,9 @@ final class SyncPickupContentsTest extends TestCase {
 		$pickup = self::entrance()['pickup'];
 		self::assertSame( array( AB_MCP_Sync_Pickup::said( 'media_unread' )->get_error_message() ), $pickup['notes'], 'The reason is noted.' );
 		self::assertNull( $pickup['way'], 'Done: no way to name.' );
+		$rows = implode( "\n", array_map( static fn( array $row ): string => $row['text'], self::page()['rows'] ) );
+		for ( $i = 1; $i <= 21; $i++ ) {
+			self::assertSame( $i <= 20, str_contains( $rows, sprintf( 'The file bild-%02d.jpg of this image did not come along', $i ) ), $rows );
+		}
 	}
 }

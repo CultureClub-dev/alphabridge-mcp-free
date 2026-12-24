@@ -1445,8 +1445,10 @@ final class StagingPieceRowsTest extends TestCase {
 	 * Behebung L6. Prüft: an image offered on its own whose file is not in
 	 * the packages of media (the check the plan makes for an image that
 	 * goes with a piece, AB_MCP_Sync_Attachment_Writer::media_missing()) has
-	 * no «Take over»; its row says the file is missing, by name, and the way.
-	 * Sonst: a button whose run stops at its check.
+	 * no «Take over»; its row says the file is missing, by name, and the way,
+	 * also where its plan has nothing to write for want of that file, and only
+	 * then. Sonst: a button whose run stops at its check, or a row that sends
+	 * the person to fetch again without a word of the file.
 	 */
 	public function testAnImageWithoutItsFileHasNoButtonButItsReasonAndTheWay(): void {
 		$image = self::piece( 6, array( 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'identity' => array( 'file' => '2026/10/team.jpg' ), 'ref' => '7', 'form' => str_repeat( 'f', 64 ) ) );
@@ -1464,6 +1466,19 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 		$lines['media'] = array( "7\0" . '2026/10/team.jpg' => array( 'sha256' => str_repeat( 'a', 64 ), 'size' => 10 ) );
 		self::assertSame( str_repeat( 'f', 64 ), AB_MCP_Transfer::without_files( array( $image ), $lines )[0]['form'], 'Its file in the packages: the button stays.' );
+
+		// Its plan has nothing to write without the file: the row names the file. The same refusal for any other reason, or another refusal, stays as it is.
+		$nothing = static fn( string $code ): array => array( 'form' => null, 'refused' => array( 'code' => $code, 'text' => '', 'image' => false ) ) + $image;
+		$said    = static fn( array $piece, array $lines ): array => array( AB_MCP_Transfer::without_files( array( $piece ), $lines )[0], self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( AB_MCP_Transfer::without_files( array( $piece ), $lines ) ) ) ), 6 ) );
+		$missing = array( 'media' => array() ) + $lines;
+		list( $piece, $row ) = $said( $nothing( 'ab_mcp_sync_push_nothing' ), $missing );
+		self::assertSame( array( 'ab_mcp_sync_media_missing', 'team.jpg' ), array( $piece['refused']['code'], $piece['refused']['file'] ?? null ) );
+		self::assertStringContainsString( 'The file team.jpg of this image did not come along', $row );
+		foreach ( array( 'its file came along' => array( 'ab_mcp_sync_push_nothing', $lines ), 'its contents are not here' => array( 'ab_mcp_sync_push_nothing', array( 'lines' => array( 'x' => array() ) ) + $missing ), 'another refusal' => array( 'ab_mcp_sync_push_kept', $missing ) ) as $case => list( $code, $with ) ) {
+			list( $piece, $row ) = $said( $nothing( $code ), $with );
+			self::assertSame( $nothing( $code ), $piece, $case );
+			self::assertStringNotContainsString( 'did not come along', $row, $case );
+		}
 	}
 
 	/* ------------------------------------------------ Behebung K1 to K4 */
