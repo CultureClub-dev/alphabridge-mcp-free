@@ -83,7 +83,24 @@ final class PutLiveElementorTest extends TestCase {
 				return PutLiveElementorTest::plain( $data );
 			}
 		};
+		$plugin->documents           = self::kits();
 		\Elementor\Plugin::$instance = $plugin;
+	}
+
+	/** The documents of «Elementor»: a site kit whose controls have these defaults, as Elementor has its colours and fonts. */
+	public static function kits(): object {
+		return new class() {
+			public function get( int $id ): self {
+				return $this;
+			}
+			public function get_controls( string $key ): ?array {
+				$default = array(
+					'system_typography'   => array( array( '_id' => 'primary', 'title' => 'Primary', 'typography_font_family' => 'Roboto' ) ),
+					'page_title_selector' => 'h1.entry-title',
+				)[ $key ] ?? null;
+				return 'fremder_regler' === $key ? null : array( 'type' => 'x' ) + ( null === $default ? array() : array( 'default' => $default ) );
+			}
+		};
 	}
 
 	/**
@@ -126,6 +143,7 @@ final class PutLiveElementorTest extends TestCase {
 		$code = explode( "// Elementor\n", (string) file_get_contents( $file ) )[0];
 		$runs = "// Elementor\nrequire_once " . var_export( dirname( __DIR__ ) . '/elementor-plugin-stub.php', true ) . ";\ndefine( 'ELEMENTOR_VERSION', " . var_export( $version, true ) . " );\n"
 			. "\\Elementor\\Plugin::\$instance = new \\Elementor\\Plugin();\n\\Elementor\\Plugin::\$instance->elements_manager = new class { public function get_element( \$type, \$widget = null ) { return in_array( \$widget ?? \$type, " . var_export( $unknown, true ) . ", true ) ? null : \$this; } };\n"
+			. "\\Elementor\\Plugin::\$instance->documents = new class { public function get( \$id ) { return \$this; } public function get_controls( \$key ) { return 'fremder_regler' === \$key ? null : array( 'default' => " . var_export( array( 'system_typography' => self::kits()->get_controls( 'system_typography' )['default'], 'page_title_selector' => 'h1.entry-title' ), true ) . "[ \$key ] ?? null ); } };\n"
 			. "\\Elementor\\Plugin::\$instance->db = new class { public function get_plain_text_from_data( \$data ) { return ''; } };\n";
 		self::assertNotFalse( file_put_contents( $file, $code . ( null === $version ? '' : $runs ) ) );
 	}
@@ -508,23 +526,26 @@ final class PutLiveElementorTest extends TestCase {
 	 * Prüft, a page of the live site in the block editor whose old tree the copy
 	 * shows again as it is, with a link to a page somebody put in the trash of
 	 * the live site after the report: it stays, since the tree would come to be
-	 * seen with a dead link.
+	 * seen with a dead link; so does a draft of Elementor the copy publishes.
 	 * Sonst: red at 4909f7c1, only a field that differs is judged, and the page
-	 * is live with it.
+	 * is live with it; the draft at ed1e5ca2.
 	 */
-	public function testATreeThatComesToBeSeenIsJudgedAlsoWhereItIsTheSame(): void {
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testATreeThatComesToBeSeenIsJudgedAlsoWhereItIsTheSame( bool $draft ): void {
 		$typed = static fn( string $type, $value ): array => array( '$$type' => $type, 'value' => $value );
 		$goal  = self::copy( 'page_a', 'ziel' );
 		$tree  = self::stored( array( array( 'id' => 'abcdef1', 'elType' => 'widget', 'settings' => array( 'link' => $typed( 'link', array( 'destination' => $typed( 'query', array( 'id' => $typed( 'number', $goal ), 'label' => $typed( 'string', 'Ziel' ) ) ), 'isTargetBlank' => null, 'tag' => $typed( 'string', 'a' ) ) ) ), 'elements' => array(), 'widgetType' => 'e-button', 'styles' => array(), 'editor_settings' => array(), 'interactions' => array(), 'version' => '0.0' ) ) );
 		$id    = self::page( 'wieder', $tree, self::BLOCKS );
-		delete_post_meta( $id, '_elementor_edit_mode' );
+		$draft ? wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) ) : delete_post_meta( $id, '_elementor_edit_mode' );
 		self::copy( 'a_copy' );
-		self::saved( $id, array( '_elementor_edit_mode' => 'builder' ), '<h2>Abzug</h2>' );
+		$draft ? self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => 'publish' ) ) ) ) : self::saved( $id, array( '_elementor_edit_mode' => 'builder' ), '<h2>Abzug</h2>' );
 		self::copy( 'fetched' );
 		self::copy( 'asked' );
 		wp_trash_post( $goal );
 		self::copy( 'yes' );
-		self::assertSame( array( '', $tree, self::BLOCKS ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data' ), (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $draft ? 'builder' : '', $tree, self::BLOCKS ), self::on_a( $id, '_elementor_edit_mode', '_elementor_data' ), (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( $draft ? 'draft' : 'publish', get_post( $id )->post_status );
 	}
 
 	/**
@@ -734,12 +755,16 @@ final class PutLiveElementorTest extends TestCase {
 	 * Google fonts off on one. A page changed on the copy and a new one stay,
 	 * counted and named, each time with the one sentence that holds; the plain
 	 * page is not among them. An image of the kit under the address of each
-	 * site, and a site name of its own, are no difference. Once both sites
-	 * are alike, both go live with the next click, saved by nobody again.
-	 * Sonst: red at daeeed53, both go live and look otherwise there.
+	 * site, and a site name of its own, are no difference; nor is what
+	 * Elementor writes besides as somebody saves the site settings on one site
+	 * (its defaults, and two values made from others), a colour renamed or
+	 * moved in its list, or when a variable of Elementor 4 was saved. Once both
+	 * sites are alike, both go live with the next click, saved by nobody again.
+	 * Sonst: red at daeeed53, both go live and look otherwise there; at
+	 * ed1e5ca2, saving the logo on one site holds back every page.
 	 */
 	public function testAPageGoesLiveOnlyWhereElementorShowsItAlikeOnBothSites(): void {
-		$kit = static fn( string $site, string $name, string $colour ): array => array( 'site_name' => $name, 'system_colors' => array( array( '_id' => 'primary', 'title' => 'Primary', 'color' => $colour ) ), 'body_background_image' => array( 'url' => $site . '/wp-content/uploads/2026/10/grund.jpg', 'id' => 'Live' === $name ? 7 : 8 ) );
+		$kit = static fn( string $site, string $name, string $colour ): array => array( 'site_name' => $name, 'system_colors' => array( array( '_id' => 'primary', 'title' => 'Primary', 'color' => $colour ) ), 'custom_colors' => array( array( '_id' => 'a', 'title' => 'Eins', 'color' => '#111111' ), array( '_id' => 'b', 'title' => 'Zwei', 'color' => '#222222' ) ), 'body_background_image' => array( 'url' => $site . '/wp-content/uploads/2026/10/grund.jpg', 'id' => 'Live' === $name ? 7 : 8 ) );
 		$id  = self::page( 'team', self::tree( 'Alt' ) );
 		$of  = self::copy( 'page_a', 'kit', '' );
 		update_post_meta( $of, '_elementor_page_settings', $kit( \AB_MCP_IT_Sites::url( 'a' ), 'Live', '#111111' ) );
@@ -748,8 +773,13 @@ final class PutLiveElementorTest extends TestCase {
 		update_option( 'elementor_active_kit', $of );
 		$plain = self::copy( 'page_a', 'zuletzt' );
 		self::copy( 'a_copy' );
-		$there = static fn( string $colour ): mixed => self::b( array( array( 'op' => 'update_meta', 'post' => $of, 'key' => '_elementor_page_settings', 'value' => $kit( PutLiveCopyTest::COPY, 'Kopie', $colour ) ) ) );
+		$saved = array( 'viewport_md' => 768, 'viewport_lg' => 1025, 'custom_typography' => array(), 'page_title_selector' => 'h1.entry-title', 'system_typography' => array( array( '_id' => 'primary', 'title' => 'Haupt', 'typography_font_family' => 'Roboto' ) ), 'custom_colors' => array( array( '_id' => 'b', 'title' => 'Zwei', 'color' => '#222222' ), array( '_id' => 'a', 'title' => 'Umbenannt', 'color' => '#111111' ) ) );
+		$there = static fn( string $colour, array $more = array() ): mixed => self::b( array( array( 'op' => 'update_meta', 'post' => $of, 'key' => '_elementor_page_settings', 'value' => $more + $saved + $kit( PutLiveCopyTest::COPY, 'Kopie', $colour ) ) ) );
 		$there( '#111111' );
+		$variable = static fn( string $colour, string $at, int $count ): string => (string) wp_json_encode( array( 'data' => array( 'e-gv-1' => array( 'type' => 'global-color-variable', 'label' => 'ton', 'value' => array( '$$type' => 'color', 'value' => $colour ), 'order' => $count, 'created_at' => $at, 'updated_at' => $at ) ), 'watermark' => $count, 'version' => 2 ) );
+		$vary     = static fn( string $colour ): mixed => self::b( array( array( 'op' => 'update_meta', 'post' => $of, 'key' => '_elementor_global_variables', 'value' => $variable( $colour, '2026-12-24 10:00:00', 5 ) ) ) );
+		update_post_meta( $of, '_elementor_global_variables', $variable( '#333333', '2026-12-01 09:00:00', 1 ) );
+		$vary( '#333333' );
 		$new = self::tree( 'Neu', array( 'button' => array( 'text' => 'Los' ) ) );
 		self::saved( $id, array( '_elementor_data' => $new ) );
 		self::on_b( self::args( 'page', 'ganz-neu', 'Abzug', array( 'meta_input' => self::built( $new ) ) ) );
@@ -768,6 +798,10 @@ final class PutLiveElementorTest extends TestCase {
 			'older on the live site, an element' => array( self::MISSING, static fn() => array( self::elementor_b( '4.5.0' ), self::elementor( array( 'button' ) ) ), static fn() => array( self::elementor_b(), self::elementor() ) ),
 			'switched off on the live site'      => array( self::OFF, static fn() => array( update_option( 'elementor_disabled_elements', array( 'button' ) ), self::elementor( array( 'button' ) ) ), static fn() => array( delete_option( 'elementor_disabled_elements' ), self::elementor() ) ),
 			'switched off on the copy'           => array( self::APART, static fn() => self::elementor_b( '4.4.4', array( 'button' ) ), static fn() => self::elementor_b() ),
+			'another value of a variable'        => array( self::APART, static fn() => $vary( '#444444' ), static fn() => $vary( '#333333' ) ),
+			'another width of a phone'           => array( self::APART, static fn() => $there( '#111111', array( 'viewport_mobile' => 600 ) ), static fn() => $there( '#111111' ) ),
+			'a setting Elementor does not know'  => array( self::APART, static fn() => $there( '#111111', array( 'fremder_regler' => array() ) ), static fn() => $there( '#111111' ) ),
+			'another font than the default'      => array( self::APART, static fn() => $there( '#111111', array( 'system_typography' => array( array( '_id' => 'primary', 'title' => 'Haupt', 'typography_font_family' => 'Lora' ) ) ) ), static fn() => $there( '#111111' ) ),
 			'other colours'                      => array( self::APART, static fn() => $there( '#ff0000' ), static fn() => $there( '#111111' ) ),
 			'Google fonts'                       => array( self::APART, static fn() => $fonts( '0' ), static fn() => $fonts( '1' ) ),
 			'no right to unfiltered HTML'        => array( 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.', static fn() => $right( false ), static fn() => $right( true ) ),

@@ -56,9 +56,20 @@ geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutr
 
 - **Einstellungen** (`design()`): das aktive Website-Kit samt Farben, Schriften und Abständen, ohne Name, Beschreibung,
   Logo und Symbol der Website; ob Google-Schriften laden; die zwei Schalter für Farben und Schriften des Themes; die
-  Standardstile von Elementor 4. Die Adressen beider Websites zählen gleich, eine Datei zählt nach ihrer Adresse, nicht
-  nach ihrer Nummer. Verglichen wird nur ein Abdruck (SHA-256). Die übrigen Schalter von Elementor (etwa «Optimized
-  Markup», die Art der CSS-Ausgabe) vergleicht niemand.
+  Standardstile und die globalen Variablen von Elementor 4 (ohne Zeitpunkte, Zähler und Reihenfolge). Die Adressen beider
+  Websites zählen gleich, eine Datei zählt nach ihrer Adresse, nicht nach ihrer Nummer. Verglichen wird nur ein Abdruck
+  (SHA-256). Die übrigen Schalter von Elementor (etwa «Optimized Markup», die Art der CSS-Ausgabe) vergleicht niemand.
+- **Was beim Speichern der Website-Einstellungen von selbst dazukommt, zählt nicht:** Wer sie zum ersten Mal speichert,
+  und sei es nur das Logo, speichert auch Farben, Schriften und zwei weitere Werte in ihrer Vorgabe. Ein Wert, der gleich
+  der Vorgabe seines Reglers ist, zählt darum wie keiner; die Vorgabe sagt Elementor selbst (`preset()`). Kennt es den
+  Regler nicht, zählt der gespeicherte Wert. `viewport_md` und `viewport_lg` leitet Elementor jedes Mal aus den
+  Umbruchpunkten ab; es zählen nur diese.
+- Eine globale Farbe oder Schrift zählt nach ihrer `_id`, wie die Seiten sie nennen: Umbenennen und Umsortieren ändert
+  nichts, auch nicht der Titel in einer andern Sprache. Der Name einer Variablen von Elementor 4 zählt, weil eigenes CSS ihn
+  nennen kann.
+- Ein Bild in einem Standardstil von Elementor 4 steht dort mit seiner Nummer. Dieselbe Nummer kann auf Live ein anderes
+  Bild sein (dann geht die Seite und sieht dort anders aus), und dasselbe Bild kann eine andere Nummer haben (dann bleibt
+  sie mit Satz A).
 - Eine globale Farbe auf der Kopie geändert heisst: Keine geänderte Seite aus Elementor geht mit, bis beide Kits gleich sind.
 - Fassung und Kit gehören nicht zur Prüfsumme einer Seite. Sind beide Websites angeglichen, geht sie mit dem nächsten
   Klick, ohne dass jemand sie noch einmal speichert.
@@ -139,7 +150,8 @@ geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutr
   Datei, bleibt die Seite liegen. Das gilt auch, wenn nur eine alte Nummer in der Seite steht und Elementor die
   gespeicherte Adresse zeigen würde, und für den alten Baum einer Seite im Block-Editor (am Code gelesen).
 - Gefragt wird das für jeden Baum, den der Klick schreibt, und für einen, der auf Live schon gleich steht, wenn er mit dem
-  Klick sichtbar wird: Liegt das Ziel eines Links seit dem Holen im Papierkorb, bleibt die Seite liegen.
+  Klick sichtbar wird, weil der Modus angeht oder ein Entwurf veröffentlicht wird: Liegt das Ziel eines Links seit dem
+  Holen im Papierkorb, bleibt die Seite liegen.
 - Elementor 4 schreibt zu jeder Nummer ihren Typ: `image-attachment-id` und `video-attachment-id` sind Dateien der
   Mediathek, die Nummer in `query` ist die Seite, der Beitrag oder die Datei, auf die ein Link führt (`typed()`). Für sie
   gilt dasselbe. Führt ein solcher Link auf eine Art von Inhalt, die der Klick nicht bringt (etwa ein Produkt), geht er mit

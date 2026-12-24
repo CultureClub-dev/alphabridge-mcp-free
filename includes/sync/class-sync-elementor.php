@@ -152,6 +152,15 @@ final class AB_MCP_Sync_Elementor {
 	/** The settings of the site kit that are the site's own, no design of a page (Settings_Site_Identity, each export false). */
 	const IDENTITY = array( 'site_name', 'site_description', 'site_logo', 'site_favicon' );
 
+	/** Those Elementor makes from others each time the site settings are saved (Settings_Layout::before_save()): the breakpoints they come from count. */
+	const DERIVED = array( 'viewport_md', 'viewport_lg' );
+
+	/** Its lists of colours and fonts, each entry with an id and a title. */
+	const PALETTES = array( 'system_colors', 'custom_colors', 'system_typography', 'custom_typography' );
+
+	/** What a variable of Elementor 4 says of its list and its times, no value of it (Variables_Collection, Variable). */
+	const NOTED = array( 'order', 'created_at', 'updated_at', 'deleted_at' );
+
 	/** A version as Elementor names its own. */
 	const RELEASE = '/^[0-9A-Za-z.+-]{1,40}\z/';
 
@@ -501,10 +510,11 @@ final class AB_MCP_Sync_Elementor {
 
 	/**
 	 * What of the settings of Elementor says how a page looks: those of the
-	 * active site kit, its fonts and colours, whether Google fonts load, and
-	 * the default styles of Elementor 4. The addresses of both sites are
-	 * neutral, and a file of the kit counts by its address alone: its number
-	 * is each site's own.
+	 * active site kit, its fonts and colours, whether Google fonts load, the
+	 * default styles of Elementor 4 and its variables. The addresses of both
+	 * sites are neutral, and a file of the kit counts by its address alone: its
+	 * number is each site's own. A colour or a font of the kit counts by its
+	 * id, as the pages name it, not by its title or its place in the list.
 	 *
 	 * @return string SHA-256.
 	 */
@@ -519,13 +529,46 @@ final class AB_MCP_Sync_Elementor {
 		};
 		$acc   = AB_MCP_Sync_Canon::acc();
 		$ctx   = AB_MCP_Sync_Canon::context( array( home_url(), (string) ( AB_MCP_Staging::record()['pair']['partner_url'] ?? '' ) ) );
+		$by_id = static fn( $value, $key ) => is_array( $value ) && in_array( $key, self::PALETTES, true ) ? array_map( static fn( $one ) => is_array( $one ) ? array_diff_key( $one, array( 'title' => 1 ) ) : $one, array_column( $value, null, '_id' ) ) : $value;
+		$look  = array();
+		foreach ( array_diff_key( $field( $kit, self::SETTINGS ), array_flip( array_merge( self::IDENTITY, self::DERIVED ) ) ) as $key => $value ) {
+			// One saved as its default is none: the editor sends some along whoever saves what.
+			$value  = $by_id( $value, $key );
+			$preset = self::preset( $kit, (string) $key );
+			if ( null === $preset || $value !== $by_id( $preset[0], $key ) ) {
+				$look[ $key ] = $value;
+			}
+		}
+		$own   = json_decode( AB_MCP_Sync_Rows::meta_values( 'post', $kit, '_elementor_global_variables' )[0] ?? '', true );
+		$own   = is_array( $own['data'] ?? null ) ? $own['data'] : array();
 		$looks = array(
-			'kit'    => $plain( array_diff_key( $field( $kit, self::SETTINGS ), array_flip( self::IDENTITY ) ) ),
+			'kit'    => $plain( $look ),
+			'vars'   => array_map( static fn( $one ) => is_array( $one ) ? array( 'gone' => isset( $one['deleted_at'] ) ) + array_diff_key( $one, array_flip( self::NOTED ) ) : $one, $own ),
 			'styles' => array_map( static fn( $id ) => $field( $id, '_elementor_default_style_data' ), $field( $kit, '_elementor_default_styles_post_ids' ) ),
 			'fonts'  => '1' === (string) ( self::stored( 'elementor_google_font' ) ?? '1' ),
 			'own'    => array( ! empty( self::stored( 'elementor_disable_color_schemes' ) ), ! empty( self::stored( 'elementor_disable_typography_schemes' ) ) ),
 		);
 		return hash( 'sha256', AB_MCP_Sync_Canon::encode( AB_MCP_Sync_Canon::value( serialize( $looks ), $ctx, $acc, 'post', self::SETTINGS ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as the walk of a stored value takes it, nothing stored.
+	}
+
+	/**
+	 * What Elementor takes for a setting of the site kit nobody saved, asked
+	 * of Elementor itself (the default of its control).
+	 *
+	 * @param int    $kit The kit.
+	 * @param string $key Its setting.
+	 * @return array|null In a list of its own, [] where the control has none; null where Elementor does not know the control here: what is saved counts then.
+	 */
+	private static function preset( $kit, $key ) {
+		$documents = self::plugin()->documents ?? null;
+		try {
+			$document = is_object( $documents ) ? $documents->get( $kit ) : null;
+			$control  = is_object( $document ) ? $document->get_controls( $key ) : null;
+			return is_array( $control ) ? array( $control['default'] ?? array() ) : null;
+		} catch ( \Throwable $e ) {
+			unset( $e );
+			return null;
+		}
 	}
 
 	/**

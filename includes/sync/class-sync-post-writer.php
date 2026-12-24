@@ -976,7 +976,7 @@ class AB_MCP_Sync_Post_Writer {
 		// right before each call, write_part()).
 		$keys = is_array( $current ) ? self::differing( $prepared, $current ) : array_keys( $prepared['meta'] );
 		// A tree that comes to be seen is judged as well, also the one this site has already.
-		$tree = in_array( AB_MCP_Sync_Elementor::MODE, $keys, true ) && null !== AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) ) ? array( AB_MCP_Sync_Elementor::DATA, AB_MCP_Sync_Elementor::SETTINGS ) : array();
+		$tree = ( in_array( AB_MCP_Sync_Elementor::MODE, $keys, true ) || ( in_array( $status, array( 'publish', 'future', 'private' ), true ) && ( $live['post_status'] ?? '' ) !== $status ) ) && null !== AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) ) ? array( AB_MCP_Sync_Elementor::DATA, AB_MCP_Sync_Elementor::SETTINGS ) : array();
 		$held = self::acf_refusal( $prepared, $keys, $live_id, $live, $current ) ?? self::numbers_refusal( $prepared, array_merge( $keys, $tree ) );
 		if ( null !== $held ) {
 			return $held;

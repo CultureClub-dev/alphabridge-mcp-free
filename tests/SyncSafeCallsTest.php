@@ -393,6 +393,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'->get_element'              => array( 1, 'lacking(): whether Elementor has an element on this site; no stored value compared.' ),
 			'->get_features'             => array( 1, 'switched_off(): whether Elementor knows the container or the elements of Elementor 4 as a feature, for the sentence of a page that stays; nothing compared.' ),
 			'->is_feature_active'        => array( 1, 'switched_off(): whether that feature is on.' ),
+			'->get_controls'             => array( 1, 'preset(): the default of a setting of the site kit, asked of Elementor on each site; both compare only where their versions are the same, and one Elementor does not know counts as stored.' ),
 			'AB_MCP_Builders::markup_meta_refusal' => array( 1, 'apart(): whether the account may store unfiltered HTML, asked as the writer asks it.' ),
 			'AB_MCP_Staging::record'     => array( 1, 'design(): the address of the other site, neutral in the settings of the site kit.' ),
 			'home_url'                   => array( 1, 'design(): the own address, neutral there as well.' ),
