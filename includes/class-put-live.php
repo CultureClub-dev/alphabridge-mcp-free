@@ -1402,7 +1402,8 @@ final class AB_MCP_Put_Live {
 	 * stands (after wrote over a fresh fetching); step: it goes on; a
 	 * refusal stops the click with its sentence (R5: what was written stays
 	 * for the Undo). Without an entrance (its licence ended in the click,
-	 * R4) every part is left out, and what it lists waits (sentence 17).
+	 * R4) every part is left out, and what it lists waits (licence_ended(),
+	 * else sentence 17).
 	 *
 	 * @param array[] $entries The entries (changed).
 	 * @param int     $at      The entry of the click.
@@ -1701,8 +1702,9 @@ final class AB_MCP_Put_Live {
 			return is_array( $again['pro'] ) ? self::pro_round( $entries, $at ) : ( self::save( $entries ) ? '' : self::unkept() );
 		}
 		if ( empty( $e['stop'] ) ) {
-			$in = $in ?? self::entrance( $e );
-			$e  = self::open( $e, $in ) ? self::stopped( $e, '' ) : $e;
+			$in    = $in ?? self::entrance( $e );
+			$ended = self::licence_ended( $e );
+			$e     = '' !== $ended || self::open( $e, $in ) ? self::stopped( $e, $ended ) : $e;
 		}
 		$e['phase'] = 'done';
 		$e['fetch'] = false;

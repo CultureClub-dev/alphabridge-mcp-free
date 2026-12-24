@@ -3791,6 +3791,79 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * «klick-saetze», Punkt 4. Prüft, the entrance gone between «Yes» and the
+	 * parts: the pages go live as without it. Where Pro says that its licence
+	 * ended and something it listed is open, the click ends with that as the
+	 * cause, «Undo» beside it. Without that word of Pro, and where nothing it
+	 * listed is open, it ends as before.
+	 * Sonst: red at 18d7cadd, «Live. Your visitors see it now.», and nobody
+	 * says why the design did not.
+	 */
+	#[TestWith( array( true, true ) )]
+	#[TestWith( array( false, true ) )]
+	#[TestWith( array( true, false ) )]
+	public function testALicenceThatEndsInTheClickSaysSoWherePartOfItsListIsOpen( bool $ended, bool $open ): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( $open ? 'option|blogdescription' : 'post|' . (int) $b['neu2'] ) ) );
+		$click = self::asked();
+		$pro   = static fn(): bool => $ended;
+		add_filter( 'ab_mcp_pro_licence_ended', $pro );
+		try {
+			$said = self::put_live( (string) $click['print'], static fn() => AB_MCP_Put_Live::admit( null ) );
+		} finally {
+			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
+		}
+		$card = self::card();
+		self::assertSame( array( 'neu1', 'neu2' ), self::published(), 'It holds nothing up. ' . $card );
+		self::assertSame( array( 'done', $ended && $open ), array( self::click_now()['phase'], ! empty( self::click_now()['stop'] ) ) );
+		if ( $ended && $open ) {
+			self::assertSame( '', end( $said ) );
+			self::assertStringContainsString( 'Stopped after 2 of 3 changes. Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first. To go on, click Put this state live. To take back what went live, click Undo.', $card );
+		} else {
+			self::assertStringStartsWith( 'Live. Your visitors see it now.', (string) end( $said ) );
+			self::assertStringNotContainsString( 'licence', $card );
+		}
+	}
+
+	/**
+	 * «klick-saetze», Punkt 4. Prüft, a click that stopped with a run of its
+	 * entrance open, which began to write, and the entrance gone as the person
+	 * goes on: that run holds up every fetching. Where Pro says that its
+	 * licence ended, that is the cause; else the one the site gives, as before.
+	 * Sonst: red at 18d7cadd, only that a takeover is open, not why.
+	 */
+	#[TestWith( array( true ) )]
+	#[TestWith( array( false ) )]
+	public function testAnOpenRunOfAnEntranceWhoseLicenceEndedSaysSo( bool $ended ): void {
+		$b   = self::new_pages( 2 );
+		$run = 0;
+		self::entrance( self::listing( array( 'option|blogdescription', 'post|' . (int) $b['neu2'] ) ) );
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run ) {
+			$in    = self::entrance_now();
+			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu2' ) ];
+			$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
+			$run   = is_wp_error( $begun ) ? 0 : (int) $begun['run_id'];
+			return $run > 0 && true === $keep( $run ) ? new \WP_Error( 'x', 'Stopped by the test.' ) : 'end';
+		};
+		$click = self::asked();
+		self::put( 'go', (string) $click['print'] );
+		self::assertSame( array( 'take', true, 'Stopped by the test.' ), array( self::click_now()['phase'], self::click_now()['stop'], self::click_now()['held'] ) );
+		self::assertGreaterThan( 0, $GLOBALS['wpdb']->update( AB_MCP_Sync_Schema::table( 'steps' ), array( 'state' => 'begun' ), array( 'run_id' => $run, 'op' => 'write' ) ) ); // phpcs:ignore WordPress.DB
+		$pro = static fn(): bool => $ended;
+		add_filter( 'ab_mcp_pro_licence_ended', $pro );
+		AB_MCP_Put_Live::admit( null );
+		try {
+			self::put();
+			self::put_live( (string) $click['print'], null, false );
+		} finally {
+			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
+		}
+		$gone = 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.';
+		self::assertSame( array( true, $ended ? $gone : \AB_MCP_Sync_Pickup::said( 'run' )->get_error_message() ), array( self::click_now()['stop'], self::click_now()['held'] ) );
+		self::assertSame( $run, (int) AB_MCP_Sync_Run::open_run()['run_id'], 'Left as it is: only a person or Pro ends it.' );
+	}
+
+	/**
 	 * T3 (5) of «Pro-Klick», R5. Prüft, with a new page and an entrance
 	 * whose part content refuses once: the chain puts neu1 live, then the
 	 * click stops with the sentence of the entrance (sentence 16 counts
