@@ -1719,6 +1719,44 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, two new pages that link to each other: after a click that put
+	 * another page live, the list says at one of them the way out, by the
+	 * name of the other, and at the other that it waits for that one. The
+	 * link taken out on the copy, the next click brings both; put back in,
+	 * the one after it brings the link, to the page of the live site.
+	 * Sonst: red at 4e92adb4, each says to take over the other one first.
+	 */
+	public function testTwoNewPagesThatLinkToEachOtherSayTheWayOut(): void {
+		self::page_a( 'andere-nummern' );
+		self::a_copy();
+		self::page_a( 'nur-live' );
+		$one  = self::on_b( self::args( 'page', 'eins', 'Neu.' ) );
+		$two  = self::on_b( self::args( 'page', 'zwei', 'Neu.' ) );
+		$link = static fn( string $to, int $id, string $site = self::COPY ): string => '<!-- wp:paragraph --><p><a href="' . $site . '/?page_id=' . $id . '">' . $to . '</a></p><!-- /wp:paragraph -->';
+		self::edited( array( $one => $link( 'Zwei', $two ), $two => $link( 'Eins', $one ) ) );
+		self::on_b( self::args( 'page', 'neu', 'Neu auf der Kopie.' ) );
+		self::first_click();
+		self::assertSame( array( 'neu' ), array_values( array_intersect( array_keys( self::public_a() ), array( 'neu', 'eins', 'zwei' ) ) ) );
+		$said = array_filter( self::stayed(), static fn( array $names ): bool => array() !== array_intersect( $names, array( 'page “eins”', 'page “zwei”' ) ) );
+		self::assertSame(
+			array(
+				'This page and “zwei” are both new and point to each other, so neither can go live first. On the copy, take every link to “zwei” out of this page, then click Put this state live. After that, put the links back in and click once more.' => array( 'page “eins”' ),
+				'This page waits for “eins”. What to do is written there.' => array( 'page “zwei”' ),
+			),
+			$said
+		);
+
+		self::edited( array( $one => 'Neu.' ) );
+		self::first_click();
+		$live = static fn( string $name ): int => (int) ( get_page_by_path( $name )->ID ?? 0 );
+		self::assertSame( array( 'Neu.', $link( 'Eins', $live( 'eins' ), AB_MCP_IT_Sites::url( 'a' ) ) ), array( self::public_a()['eins'] ?? null, self::public_a()['zwei'] ?? null ) );
+		self::edited( array( $one => $link( 'Zwei', $two ) ) );
+		self::first_click();
+		self::assertSame( $link( 'Zwei', $live( 'zwei' ), AB_MCP_IT_Sites::url( 'a' ) ), self::public_a()['eins'] );
+		self::assertNotSame( $two, $live( 'zwei' ), 'The case: another number on the live site.' );
+	}
+
+	/**
 	 * Prüft, a new page, a page changed on both sites and one changed only on
 	 * the copy: the question names the first as new and the second as
 	 * replaced, never the third, and keeps the names: a title changed on the
