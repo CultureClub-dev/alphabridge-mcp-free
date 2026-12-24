@@ -7498,15 +7498,9 @@ return array(
 		'run'     => $it_reads,
 		'expect'  => '/a password in its field/',
 	),
-	array(
-		'id'      => 'kanon/html-alike-closed',
-		'clause'  => 'reads_alike(): an svg that is not closed locks',
-		'file'    => $h,
-		'search'  => "\t\treturn array() === \$open && array() === \$held;",
-		'replace' => "\t\treturn array() === \$held;",
-		'run'     => $it_reads,
-		'expect'  => '/an svg that is not closed/',
-	),
+	// That an svg is closed at the end of a text is asked twice since
+	// holds_together() (kanon/html-holds-together): the clause in
+	// reads_alike() alone decides nothing any more, and has no entry.
 	array(
 		'id'      => 'kanon/html-alike-math',
 		'clause'  => 'reads_alike(): an element of text in or after math locks («klick-svg»)',
