@@ -783,6 +783,11 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return new WP_Error( 'ab_mcp_sync_objects_changed', sprintf( __( 'The %1$s %2$s in the package of objects is not the one the report compared (its hash differs: it changed on the staging site since). Make a new report (wp_site_diff), export the objects again and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ) );
 		}
+		if ( isset( $line['form']['meta'] ) && is_array( $line['form']['meta'] ) && ( isset( $line['identity']['post_type'] ) || isset( $line['form']['menus'] ) ) ) {
+			// A post, an attachment or a menu item: a field only this site leaves
+			// out (AB_MCP_Sync_Exclusions::VIEWS) is never written, nor read back.
+			$line['form']['meta'] = array_values( array_filter( $line['form']['meta'], static fn( $node ) => ! AB_MCP_Sync_Exclusions::post_meta( is_string( $node[0] ?? null ) ? $node[0] : '' ) ) );
+		}
 		return $line;
 	}
 
@@ -1495,7 +1500,7 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s of the staging site has a pair here since the plan; it is not created anew.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ), $journal );
 		}
-		$journal['object'] = self::aimed( $journal['object'], $prepared );
+		$journal['object'] = self::aimed( $journal['object'], $prepared, $current );
 		// (5) The backup, checked by its hash; without it no mutation. First
 		// whether it fits what the run booked beside the backups it holds
 		// (AB_MCP_Sync_Backup::fits(); GitHub Codex round 6 on free#137, P2:
@@ -3036,6 +3041,20 @@ final class AB_MCP_Sync_Engine {
 		if ( null !== $held ) {
 			return $held;
 		}
+		// The value of a field of ACF and its reference go back only together
+		// as well, asked before the first part goes back; one of the two changed
+		// since holds these two, not the object. The rights to them by how the
+		// step read the field (AB_MCP_Sync_Acf::back()).
+		$object = (array) ( $journal['object'] ?? array() );
+		$fields = array_intersect_key( $object, array_flip( array( 'acf', 'acf_was' ) ) );
+		$stay   = array();
+		foreach ( AB_MCP_Sync_Acf::pairs( $object ) as $pair ) {
+			$g               = count( $groups );
+			$groups[ $g ]    = $pair;
+			$stay[ $g ]      = 'failed';
+			$group_of        = array_fill_keys( $pair, $g ) + $group_of;
+			$group_why[ $g ] = self::group_refusal( $parts, $pair, is_array( $seen ) ? $seen + $fields : null, $backup, $live_id, $w, array(), $stay[ $g ] );
+		}
 		foreach ( $order as $i ) {
 			$name    = (string) $parts[ $i ]['part'];
 			$now     = null === $seen ? null : $w::part_hash( $seen, $name );
@@ -3065,6 +3084,7 @@ final class AB_MCP_Sync_Engine {
 				}
 				if ( null !== $group_why[ $g ] ) {
 					$decided = array(
+						'stays' => $stay[ $g ] ?? 'failed',
 						'state' => 'left',
 						/* translators: 1: the names of the parts that go back only together, separated by commas, 2: why one of them does not go back, one or more whole sentences, 3: name of this part; names as the tools name them (meta:…). */
 						'why'   => sprintf( __( 'Not put back: the parts %1$s go back only together, and one of them does not. %2$s So the part %3$s is left as it is, its value before stands beside it (value_before). Set them by hand in wp-admin.', 'alphabridge-mcp' ), implode( ', ', $groups[ $g ] ), $group_why[ $g ], $name ),
@@ -3077,7 +3097,7 @@ final class AB_MCP_Sync_Engine {
 				// owner of the run may have lost the right to this post, key or
 				// taxonomy since the run wrote. Without it the part is left with
 				// its value before, fail closed; the run goes on.
-				$may = $w::restore_right( $name, $live_id, $backup, is_array( $seen ) ? $seen : array() );
+				$may = $w::restore_right( $name, $live_id, $backup, is_array( $seen ) ? $seen + $fields : array() );
 				if ( true !== $may ) {
 					$decided = array(
 						'state' => 'left',
@@ -3150,7 +3170,7 @@ final class AB_MCP_Sync_Engine {
 				$one['value_before'] = $w::before_value( $name, $backup, $seen, $live_id );
 				$one['value_rules']  = $w::VALUE_RULES;
 				$why[ $i ]           = $decided['stays'] ?? 'failed';
-				if ( 'changed' === $why[ $i ] && ! $since ) {
+				if ( 'changed' === $why[ $i ] && ! $since && 'changed' !== ( $stay[ $group_of[ $name ] ?? -1 ] ?? '' ) ) {
 					// Changed before the way back wrote, or only by it?
 					$was       = self::decide( $parts[ $i ], null === $first ? null : $w::part_hash( $first, $name ), (string) $w::part_hash( $backup, $name ) );
 					$why[ $i ] = 'changed' === ( $was['stays'] ?? '' ) ? 'changed' : 'failed';
@@ -4336,7 +4356,7 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $backup ) ) {
 			return $backup->get_error_message();
 		}
-		$hash = $w::live_hash( $live_id, $source );
+		$hash = $w::live_hash( $live_id, AB_MCP_Sync_Acf::source( $source, $object ) );
 		if ( null === $hash || ! isset( $object['target'] ) || ! hash_equals( (string) $object['target'], $hash ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 			return sprintf( __( 'The %1$s %2$s no longer hashes to the target of step %3$d (changed since it was written, or not readable whole).', 'alphabridge-mcp' ), $object['kind'], $live_id, (int) $took['record']['seq'] );
@@ -5054,15 +5074,22 @@ final class AB_MCP_Sync_Engine {
 	 * checked): the hash and identity of the target, and beside them what
 	 * the step leaves out (left_of(), T2-P3), only where it leaves something
 	 * out. Not the left_out of a plan (left_out_of(): the steps a way back
-	 * leaves out).
+	 * leaves out). Of a post how its fields of ACF read in the target (acf),
+	 * and how those of the post here read before (acf_was), so that «Undo»
+	 * reads and puts back alike whatever became of ACF by then.
 	 *
-	 * @param array $object   The object of the journal.
-	 * @param array $prepared target_of().
+	 * @param array      $object   The object of the journal.
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current() before; null for a new object.
 	 * @return array
 	 */
-	private static function aimed( array $object, array $prepared ) {
+	private static function aimed( array $object, array $prepared, $current = null ) {
 		$object['target']   = $prepared['target_hash'];
 		$object['identity'] = $prepared['identity'];
+		if ( isset( $prepared['acf'] ) ) {
+			$object['acf']     = AB_MCP_Sync_Acf::read( $prepared['target_form'] );
+			$object['acf_was'] = is_array( $current ) ? AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? '' ) : array();
+		}
 		return $object + self::left_of( $prepared );
 	}
 
@@ -5512,9 +5539,18 @@ final class AB_MCP_Sync_Engine {
 	 * @param int        $live_id The object.
 	 * @param string     $w       The write side of the kind.
 	 * @param array      $journal The journal of the step, where the files go back after this (files_held(); its rule restore_right() reads the files it moved into the backup).
+	 * @param string     $stays   Set where not: decide() (stays).
 	 * @return string|null Why not, as one or more whole sentences.
 	 */
-	private static function group_refusal( array $parts, array $members, $seen, array $backup, $live_id, $w, array $journal = array() ) {
+	private static function group_refusal( array $parts, array $members, $seen, array $backup, $live_id, $w, array $journal = array(), &$stays = 'failed' ) {
+		// One the step did not write counts as well: its own state is the one before.
+		foreach ( array_diff( $members, array_filter( array_column( $parts, 'part' ), 'is_string' ) ) as $member ) {
+			$parts[] = array(
+				'part'      => $member,
+				'own'       => true,
+				'own_after' => $w::part_hash( $backup, $member ),
+			);
+		}
 		foreach ( $parts as $part ) {
 			$member = is_string( $part['part'] ) ? $part['part'] : '';
 			if ( ! in_array( $member, $members, true ) ) {
@@ -5522,6 +5558,7 @@ final class AB_MCP_Sync_Engine {
 			}
 			$decided = self::decide( $part, null === $seen ? null : $w::part_hash( $seen, $member ), (string) $w::part_hash( $backup, $member ) );
 			if ( 'left' === $decided['state'] ) {
+				$stays = $decided['stays'] ?? 'failed';
 				/* translators: 1: name of the part, as the tools name it (meta:…), 2: why, one or more whole sentences. */
 				return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, (string) $decided['why'] );
 			}

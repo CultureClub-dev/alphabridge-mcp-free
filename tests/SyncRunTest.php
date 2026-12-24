@@ -855,6 +855,27 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( AB_MCP_Sync_Post_Writer::row_hash( $got['columns'] ), AB_MCP_Sync_Post_Writer::row_hash( array_reverse( $got['columns'], true ) ) );
 	}
 
+	/**
+	 * Prüft, a form that names its page by its number (Kadence Blocks) goes
+	 * only where the page has the same number here: not with a new page, not
+	 * with one whose number here is another, nor where it names a page
+	 * without a counterpart.
+	 * Sonst: red at 64388cb2, the form on the live site names a foreign page.
+	 */
+	public function testAFormThatNamesItsPageGoesOnlyWithTheSameNumber(): void {
+		$form = static fn( string $number ): array => self::line( array( 'post_content' => '<!-- wp:kadence/form {"uniqueID":"' . $number . '_315f45-b4","postID":"' . $number . '"} /-->' ) );
+		$to   = static fn( array $line, array $item, array $posts ) => AB_MCP_Sync_Post_Writer::target_of( $line, $item, self::ctx( array( 'post' => $posts ) ) );
+		self::assertSame( '*:possible_reference', self::lock_of( $to( $form( '12' ), self::item( 'create' ), array() ) ), 'A new page.' );
+		self::assertSame( '*:possible_reference', self::lock_of( $to( $form( '12' ), self::item(), array( 12 => 34 ) ) ), 'Another number here.' );
+		self::assertSame( '*:possible_reference', self::lock_of( $to( $form( '13' ), self::item(), array( 12 => 12 ) ) ), 'A page nobody knows here.' );
+		foreach ( array( '12' => array( 12 => 12 ), '13' => array( 12 => 34, 13 => 13 ) ) as $number => $posts ) {
+			$line = $form( (string) $number );
+			$got  = $to( $line, self::item(), $posts );
+			self::assertIsArray( $got, is_wp_error( $got ) ? $got->get_error_message() : '' );
+			self::assertSame( $line['content']['row']['post_content'], $got['postarr']['post_content'], 'The same number: as it is.' );
+		}
+	}
+
 	public function testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock(): void {
 		$ctx = self::ctx( array( 'post' => array( 7 => 70 ), 'term' => array( 3 => 30 ) ) );
 		// The five core types of branch 9b of Z8, locked with post:engine_type
@@ -1071,6 +1092,7 @@ final class SyncRunTest extends TestCase {
 			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array( 'neu' ), array() ) );
 			self::assertSame( 'delete_post_meta', AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array(), array( 'alt' ) ), 'Only this site has it.' );
 			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, 'plain', array(), array( 'alt' ) ), 'WordPress itself says yes.' );
+			self::assertSame( array( 'delete_post_meta', 'delete_post_meta', true ), array( AB_MCP_Sync_Post_Writer::meta_right( 12, 'views', array(), array( 'Bergblick' ), true ), AB_MCP_Sync_Post_Writer::meta_right( 12, 'views', array(), array( 'Bergblick' ) ), AB_MCP_Sync_Post_Writer::meta_right( 12, 'plain', array(), array( 'alt' ), true ) ), 'views, which the copy may count in and leave out, is removed by no writer, also none of Pro.' );
 			self::assertSame( 'edit_post_meta', AB_MCP_Sync_Post_Writer::meta_right( 12, '_regel', array( 'neu' ), array( 'alt' ) ) );
 			$state = static fn( array $values ): array => array( 'row' => array( 'post_type' => 'post' ), 'meta' => array_map( static fn( $value, $i ): array => array( 'meta_id' => $i + 1, 'key' => '_paket', 'value' => $value ), $values, array_keys( $values ) ), 'terms' => array() );
 			foreach ( array( array( array( 'alt' ), array( 'neu' ) ), array( array(), array( 'neu' ) ), array( array( 'alt' ), array() ) ) as list( $was, $now ) ) {

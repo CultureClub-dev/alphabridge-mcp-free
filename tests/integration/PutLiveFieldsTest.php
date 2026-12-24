@@ -19,6 +19,7 @@ use AB_MCP_Sync_Pickup;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_Held;
 use AB_MCP_Transfer_View;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -333,6 +334,106 @@ final class PutLiveFieldsTest extends TestCase {
 		self::assertSame( array( 'publish', '', '', '', '', array( 'uagb/register-password' => 1 ), '1' ), self::here( 'alt2', ...array_keys( $own ) ) );
 		self::put( 'fetch' );
 		self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
+	}
+
+	/** WP-PostViews on these sites, as the click tells it: by the option it keeps (the one before 2.0.0 on the copy). */
+	private static function post_views( bool $a, bool $b ): void {
+		$a ? update_option( 'wp_postviews_options', array( 'count' => 1 ) ) : delete_option( 'wp_postviews_options' );
+		\AB_MCP_Sync_Exclusions::forget();
+		self::b( array( array( 'op' => $b ? 'update_option' : 'delete_option', 'name' => 'views_options' ) + ( $b ? array( 'value' => array( 'count' => 1 ) ) : array() ) ) );
+	}
+
+	/**
+	 * Prüft, the counters of page views of four plugins: they rise on the live
+	 * site while the post changes on the copy. The question does not say that
+	 * both sites changed it, and after the click and «Undo» the live site has
+	 * its own count, also where a text stands under the same name.
+	 * Sonst: red at 5d16fe59, every post a visitor opened counts as changed on
+	 * both sites, and the click sets its count back; at e215e4ee it deletes the
+	 * count beside a text.
+	 */
+	public function testACounterOfPageViewsStaysThatOfTheLiveSite(): void {
+		$counted = array( '_eael_post_view_count', '_ultp_post_views_count', 'tpg-post-view-count', 'views' );
+		try {
+			self::post_views( true, true );
+			self::posts( array(), array( 'alt' => array_fill_keys( $counted, '3' ) ), array( 'alt' => array( 'views' => 'Talblick' ) ) );
+			$post = self::put( 'post_a', 'alt' );
+			foreach ( $counted as $key ) {
+				update_post_meta( $post, $key, '17' );
+			}
+			add_post_meta( $post, 'views', 'Bergblick' );
+			self::assertSame( 0, (int) ( self::put( 'asked' )['count']['m'] ?? 0 ), 'No post is said to be changed on both sites.' );
+			list( $said, $click, $print ) = self::click();
+			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+			self::assertSame( array( 'Neu.', '17', '17', '17', '17' ), self::text_and( 'alt', ...$counted ) );
+			update_post_meta( $post, 'views', '18', '17' );
+			self::put( 'undo_all', $print );
+			self::assertSame( array( 'Gleich.', '18' ), self::text_and( 'alt', 'views' ) );
+			self::assertSame( array( '18', 'Bergblick' ), get_post_meta( $post, 'views' ) );
+		} finally {
+			self::post_views( false, false );
+		}
+	}
+
+	public static function sites_with_post_views(): array {
+		return array(
+			'on none'          => array( false, false ),
+			'on the copy only' => array( false, true ),
+			'on the live only' => array( true, false ),
+		);
+	}
+
+	/**
+	 * Prüft, fields named views someone made (a text, a number, two rows, one
+	 * taken away on the copy, one of Advanced Custom Fields with its
+	 * reference): without WP-PostViews they go along like any field; where it
+	 * is on one of the two sites, none on the live site is changed or taken
+	 * away, though the pair proves what the person took away, and each post
+	 * goes live. One missing on the copy stays in any case. A new comparison
+	 * finds nothing left; «Undo» brings all of it back.
+	 * Sonst: red at e215e4ee, a whole number never goes along; and by the name
+	 * alone, without the rule for one missing on the copy, the text of the
+	 * live site would be deleted.
+	 */
+	#[DataProvider( 'sites_with_post_views' )]
+	public function testAFieldNamedViewsGoesAlongOnlyWhereNoSiteCountsInIt( bool $a, bool $b ): void {
+		$names = array( 'alt1', 'alt2', 'alt3', 'alt4', 'alt5' );
+		$all   = static fn(): array => array_map( static fn( string $name ): array => array( get_post( self::put( 'post_a', $name ) )->post_content, get_post_meta( self::put( 'post_a', $name ), 'views' ), get_post_meta( self::put( 'post_a', $name ), '_views' ), get_post_meta( self::put( 'post_a', $name ), 'weg' ) ), $names );
+		try {
+			self::post_views( false, false );
+			$ids = self::posts( array(), array( 'alt1' => array( 'views' => 'Bergblick' ), 'alt2' => array( 'views' => '10' ), 'alt3' => array( 'views' => '734' ), 'alt4' => array( 'views' => 'Bergblick', 'weg' => 'eins' ), 'alt5' => array( 'views' => 'Bergblick', '_views' => 'field_views' ) ) );
+			add_post_meta( self::put( 'post_a', 'alt3' ), 'views', 'Bergblick' );
+			self::b( array( array( 'op' => 'add_meta', 'post' => $ids['alt3'], 'key' => 'views', 'value' => 'Bergblick' ) ) );
+			self::put( 'fetch' );
+			$was = $all();
+			foreach ( array( 'alt1' => 'Seesicht', 'alt2' => '25', 'alt3' => 'Seesicht' ) as $name => $value ) {
+				self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $name ], 'post_content' => 'Neu.' ) ), array( 'op' => 'update_meta', 'post' => $ids[ $name ], 'key' => 'views', 'value' => $value ) ) );
+			}
+			self::change_b( $ids['alt4'], 'Neu.', 'views', 'weg' );
+			self::change_b( $ids['alt5'], 'Neu.', 'views', '_views' );
+			self::post_views( $a, $b );
+			self::put( 'fetch' );
+			list( $said, $click, $print ) = self::click();
+			self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+			$go = ! $a && ! $b;
+			self::assertSame(
+				array(
+					array( 'Neu.', array( $go ? 'Seesicht' : 'Bergblick' ), array(), array() ),
+					array( 'Neu.', array( $go ? '25' : '10' ), array(), array() ),
+					array( 'Neu.', $go ? array( 'Seesicht', 'Seesicht' ) : array( '734', 'Bergblick' ), array(), array() ),
+					// Once this site alone counts in it, it reads as changed since: no proof that weg was taken away.
+					array( 'Neu.', array( 'Bergblick' ), array(), $a ? array( 'eins' ) : array() ),
+					array( 'Neu.', array( 'Bergblick' ), array( 'field_views' ), array() ),
+				),
+				$all()
+			);
+			self::put( 'fetch' );
+			self::assertStringContainsString( self::nothing(), self::put( 'card' ) );
+			self::put( 'undo_all', $print );
+			self::assertSame( $was, $all() );
+		} finally {
+			self::post_views( false, false );
+		}
 	}
 
 	/** The text of the post of A with this name, and these of its fields. */

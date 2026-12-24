@@ -2275,6 +2275,13 @@ final class AB_MCP_Sync_Net {
 			$blanked = self::blanked( $text );
 			$first   = null;
 			foreach ( $m[1] as $hit ) {
+				// Asked for the name of a credential only: any other is none,
+				// inside braces or not. The end of a block of a plugin
+				// (<!-- /wp:acme/box -->) reads as a literal of code, and a
+				// style attribute after it (a:1;b:2) as names.
+				if ( ! AB_MCP_Sync_Credentials::names_credential( (string) $hit[0], $extra ) ) {
+					continue;
+				}
 				$before = (string) substr( $blanked, 0, (int) $hit[1] );
 				$open   = substr_count( $before, '{' ) - substr_count( $before, '}' );
 				if ( $open > 0 ) {

@@ -98,6 +98,8 @@ final class SyncSafeCallsTest extends TestCase {
 		'->get_token_type'                     => 'WP_HTML_Tag_Processor.',
 		'->is_tag_closer'                      => 'WP_HTML_Tag_Processor.',
 		'->get_modifiable_text'                => 'WP_HTML_Tag_Processor.',
+		'->get_comment_type'                   => 'WP_HTML_Tag_Processor.',
+		'->has_self_closing_flag'              => 'WP_HTML_Tag_Processor.',
 		'->paused_at_incomplete_token'         => 'WP_HTML_Tag_Processor.',
 		'WP_HTML_Decoder::decode_attribute'    => 'The HTML API: decodes the text it is given as an attribute value.',
 		'WP_HTML_Decoder::decode_text_node'    => 'The HTML API: decodes the text it is given as text.',
@@ -177,6 +179,21 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_mkdir_p'                           => array( 1, 'folder(): a missing folder under the uploads for a file to lay, one level under its checked parent at a time, each checked again (decision 26: «fehlende Ordner darunter mit wp_mkdir_p()»; Codex round 1 of branch 10, A1).' ),
 			'wp_slash'                             => array( 3, 'precheck() and write_row(): the slashing wp_insert_post() expects.' ),
 			'wp_update_post'                       => array( 1, 'write_row(): the way forward of the row of an attachment here (decision 17).' ),
+		),
+		// The fields of Advanced Custom Fields («klick-acf»): how ACF of this
+		// site knows them, and the one exception to its no.
+		'class-sync-acf.php' => array(
+			'acf_get_field'     => array( 1, 'field(): the type and name of a field by its key, as the ACF of this site knows it; no stored value of a post.' ),
+			'wp_strip_all_tags' => array( 1, 'label(): the label of a field for a sentence to a person, which ACF lets hold HTML; compared with nothing and never written.' ),
+		),
+		'class-sync-acf-right.php' => array(
+			'AB_MCP_Staging_Gate::connection' => array( 1, 'person(): only a person at the click, never an assistant.' ),
+			'acf_get_setting'                  => array( 1, 'person(): the capability ACF lets a person manage its field groups with.' ),
+			'acf_is_pro'                       => array( 1, 'person(): only the free edition of ACF, the one measured.' ),
+			'acf_map_post_meta_caps'           => array( 1, 'may(): the answer of ACF to any other question a filter asks within the second one; the capabilities it demands, no stored value.' ),
+			'current_user_can'                 => array( 3, 'person() and may(): that capability, the right to the post, and what WordPress says to the operation without the answer of ACF to it.' ),
+			'get_post_type'                    => array( 1, 'may(): only a post or page, never an attachment.' ),
+			'map_meta_cap'                     => array( 2, 'may(): the capabilities WordPress demands with the answer of ACF and without it, compared; no stored value.' ),
 		),
 		'class-sync-db-kinds.php' => array(
 			'__' => array( 1, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
@@ -323,7 +340,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Protected_Store::delete_path' => array( 1, 'measure(): the temp file goes again through the one remover of the store (Z37); no stored value.' ),
 		),
 		'class-sync-post-writer.php' => array(
-			'__' => array( 127, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). the refusals and the preview of wp_site_push, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). trash_out() and held(): why a new post or page of a run is not laid into the trash (what hangs on it, or an account that may not delete it: GitHub Codex on free#184, P2), or did not end there (T2-P4); moved() and stuck(): a part that no longer reads as its step wrote it, a sticky post (Codex on T2-P4).' ),
+			'__' => array( 130, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). the refusals and the preview of wp_site_push, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). trash_out() and held(): why a new post or page of a run is not laid into the trash (what hangs on it, or an account that may not delete it: GitHub Codex on free#184, P2), or did not end there (T2-P4); moved() and stuck(): a part that no longer reads as its step wrote it, a sticky post (Codex on T2-P4).' ),
 			'_n' => array( 4, 'The same texts where a count decides the form: the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'AB_MCP_Builder_Caches::clear'             => array( 1, 'post_write(): the builder caches of the written post (decision 33).' ),
 			'remove_filter'                            => array( 3, 'keeping_revisions(): the filters wp_revisions_to_keep and wp_{$post_type}_revisions_to_keep of the one call that saves a post go again (Codex rounds 1 and 2 of branch 11, A3 and A7; every writer of the engine); write_draft(): the filter wp_insert_post_data of the one call that makes the draft of a new post goes again.' ),
@@ -337,7 +354,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'acf_map_post_meta_caps'                   => array( 1, 'acf_keys(): what the ACF of this site says to a field of its own by its name, before a new post is made; the refusal of its rule, no stored value.' ),
 			'add_metadata'                             => array( 1, 'write_meta(): the way forward of meta (decision 17).' ),
 			'clean_post_cache'                         => array( 1, 'post_write(): the caches of the written post.' ),
-			'current_user_can'                         => array( 15, 'precheck(): the rights of the account for each operation (decision 17, step 4); ops_right(): edit_, add_ and delete_term_meta, those of a post through AB_MCP_Meta_Right::ask(), per key that differs, exactly the operations write_meta() makes (meta_ops()), through map_meta_cap at the object (decision 28; branch 9; Codex round 1, A2); slug_refusal(): whether the account may publish a pending post, without which WordPress drops its slug; term_right(): the right of a taxonomy to assign its terms, assign_term for each term, the right to make a term for a slug this site has no term of; restore_right(): the same rights asked again right before a part goes back on the way back, edit_post first for every part (GitHub Codex round 2 on free#137; Codex round 18); trash_out(): delete_post, asked before anything is kept and before wp_trash_post(), which asks no right (GitHub Codex on free#184, P2).' ),
+			'current_user_can'                         => array( 16, 'precheck(): the rights of the account for each operation (decision 17, step 4), and unfiltered_html, without which the texts of the fields of ACF are asked as the content is (klick-acf); ops_right(): edit_, add_ and delete_term_meta, those of a post through AB_MCP_Meta_Right::ask(), per key that differs, exactly the operations write_meta() makes (meta_ops()), through map_meta_cap at the object (decision 28; branch 9; Codex round 1, A2); slug_refusal(): whether the account may publish a pending post, without which WordPress drops its slug; term_right(): the right of a taxonomy to assign its terms, assign_term for each term, the right to make a term for a slug this site has no term of; restore_right(): the same rights asked again right before a part goes back on the way back, edit_post first for every part (GitHub Codex round 2 on free#137; Codex round 18); trash_out(): delete_post, asked before anything is kept and before wp_trash_post(), which asks no right (GitHub Codex on free#184, P2).' ),
 			'delete_post_thumbnail'                    => array( 1, 'write_thumbnail(): the featured image removed through the core\'s own API (decision 28).' ),
 			'delete_metadata'                          => array( 1, 'write_meta(): the way forward of meta.' ),
 			'get_block_file_template'                  => array( 1, 'parts_refusal(): whether the active theme has a template part a content names by theme and slug as a file, as render_block_core_template_part() asks it (branch 9b); a file of the theme, no stored value compared.' ),
@@ -351,7 +368,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'is_protected_meta'                        => array( 2, 'new_meta_allowed(): whether a key of a new object of another kind is protected (decision 28; branch 9); rank_math_right(): whether Rank Math is set up, which then calls its keys protected.' ),
 			'maybe_serialize'                          => array( 1, 'db_form(): the bytes WordPress stores for what sanitize_meta() gives back, as update_metadata() serializes it (Codex round 1 on branch 9, B3); a calculation, no stored value.' ),
 			'sanitize_meta'                            => array( 1, 'precheck(): the sanitizer ahead of each written meta value, as update_metadata() runs it (decision 17; branch 9).' ),
-			'sanitize_post'                            => array( 1, 'precheck(): the sanitizers ahead, as wp_insert_post() runs them (decision 17).' ),
+			'sanitize_post'                            => array( 1, 'sanitizer_changes(), for precheck(): the sanitizers ahead, as wp_insert_post() runs them (decision 17).' ),
 			'sanitize_title'                           => array( 2, 'slug_refusal(): the slug as wp_insert_post() makes it, in the old sanitizing for an update and the new one (branch 9); a string function with its filters.' ),
 			'set_post_thumbnail'                       => array( 1, 'write_thumbnail(): the featured image through the core\'s own API (decision 28).' ),
 			'taxonomy_exists'                          => array( 2, 'precheck() and restore_right(): whether a taxonomy is registered here.' ),

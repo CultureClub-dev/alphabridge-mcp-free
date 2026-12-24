@@ -58,6 +58,7 @@
             <file>PutLiveNewPostTest.php</file>
             <file>PutLiveCopyTest.php</file>
             <file>PutLiveFieldsTest.php</file>
+            <file>PutLiveAcfTest.php</file>
         </testsuite>
         <testsuite name="content">
             <file>SyncSinglePieceTest.php</file>

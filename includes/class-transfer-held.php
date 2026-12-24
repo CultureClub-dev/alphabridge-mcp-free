@@ -418,9 +418,10 @@ final class AB_MCP_Transfer_Held {
 
 	/**
 	 * The sentence of a piece that stays behind, for its person: its address
-	 * is not free on this site; its field would name a page or an image that
-	 * is not here, or a plugin here protects it, only for a piece that is
-	 * here already; of a new one a draft is here (draft_here()); else, also where nothing says which, the general one.
+	 * is not free on this site; the two sites read a field of Advanced Custom
+	 * Fields apart, with the way to have it alike; its field would name a page
+	 * or an image that is not here, or a plugin here protects it, only for a
+	 * piece that is here already; of a new one a draft is here (draft_here()); else, also where nothing says which, the general one.
 	 *
 	 * @param array  $why  why(); none for a piece an image of which stays.
 	 * @param string $name Its name; '' where it is not known.
@@ -444,13 +445,20 @@ final class AB_MCP_Transfer_Held {
 				$facts['slug']
 			);
 		}
+		// The field by the name the person knows, where the plugin that made it has one.
+		$field = (string) ( $facts['label'] ?? $facts['field'] ?? '' );
+		if ( '' !== $field && isset( $facts['apart'] ) ) {
+			// Without the name of the page: every page with this field stands under the one sentence.
+			/* translators: %s: the name of the field. ACF → Tools: the menu of Advanced Custom Fields, as the plugin names it in this language. */
+			return sprintf( __( 'The field “%s” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.', 'alphabridge-mcp' ), $field );
+		}
 		if ( in_array( $lock, array( 'post:field_unmapped', '*:possible_reference' ), true ) && 'post' === ( $facts['space'] ?? null ) && isset( $facts['field'] ) && ! $new ) {
 			/* translators: 1: the name of the page, post or image, 2: the name of the field. */
-			return sprintf( __( '"%1$s" was not changed on the live site. Its field "%2$s" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $facts['field'] );
+			return sprintf( __( '"%1$s" was not changed on the live site. Its field "%2$s" could point to the wrong image or page there, so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $field );
 		}
 		if ( '*:meta_refused' === $lock && isset( $facts['field'] ) && ! $new ) {
 			/* translators: 1: the name of the page, post or image, 2: the name of the field. */
-			return sprintf( __( '"%1$s" was not changed on the live site. A plugin there protects the field "%2$s", so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $facts['field'] );
+			return sprintf( __( '"%1$s" was not changed on the live site. A plugin there protects the field "%2$s", so everything stayed as it is. Please make this change directly on the live site.', 'alphabridge-mcp' ), $name, $field );
 		}
 		return __( 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.', 'alphabridge-mcp' );
 	}

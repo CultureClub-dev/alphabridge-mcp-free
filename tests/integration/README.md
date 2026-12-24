@@ -45,6 +45,11 @@ exceed 103 characters. Ports: `AB_IT_DB_PORT`, `AB_IT_PORT_A`,
 `AB_IT_PORT_B`. The script ends only the processes it started, by their
 PIDs.
 
+Another release of WordPress, only to read cases against it: `AB_IT_WP_CORE` with its folder and
+`AB_IT_WP_VERSION` with its number, in an `AB_IT_ROOT` of its own, then `local.sh test --filter
+SyncCoreReadsTest`: what its HTML API and its list of kses make of svg, math, select and forms
+(`AB_MCP_Sync_Credentials::ICONS_SINCE`).
+
 The core is the one CI checks:
 
 ```sh

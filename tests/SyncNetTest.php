@@ -559,7 +559,7 @@ final class SyncNetTest extends TestCase {
 			"x = 1, y = / 2\nz = a / b, token:\"x\"",
 			'a = 1, token:"x"; r = /}/',
 			'while; (a) / 2 / 3, token:"x"',
-			'<p>Siehe <a href="https://example.test/">hier</a> und <em>dort</em>, Ort: "Zürich"</p>',
+			'<p>Siehe <a href="https://example.test/">hier</a> und <em>dort</em>, Token: "Zürich"</p>',
 			// Codex, round 26: a property named as a keyword; identifiers of
 			// Unicode (of ASCII where the text is no UTF-8).
 			'x = obj.if(a) / 2 / 3, token:"x"',
@@ -1232,14 +1232,14 @@ final class SyncNetTest extends TestCase {
 			self::assertSame( array( '*:unreadable_value@u:net:raw/code' ), $locks, $raw );
 		}
 		foreach ( array(
-			'const o={}; let x=4; x++ / 2 / 3; label: "x";',
-			'const o={}; a/b/c; (1)/2/3; 6/2; label: "x";',
-			'<p>Siehe <a href="https://example.test/">hier</a> und <em>dort</em>, Ort: Zürich</p>',
+			'const o={}; let x=4; x++ / 2 / 3; token: "x";',
+			'const o={}; a/b/c; (1)/2/3; 6/2; token: "x";',
+			'<p>Siehe <a href="https://example.test/">hier</a> und <em>dort</em>, Token: Zürich</p>',
 			// Codex, round 26.
-			'<pre><code>const o={}; x = obj.if(a) / 2 / 3; label: "x";</code></pre>',
-			'<pre><code>const o={}; x = obj.while(a) / 2 / 3; label: "x";</code></pre>',
-			'<pre><code>const o={}; x = 1 / π / 3; label: "x";</code></pre>',
-			'<pre><code>const o={}; x = ä / 2; label: "x";</code></pre>',
+			'<pre><code>const o={}; x = obj.if(a) / 2 / 3; token: "x";</code></pre>',
+			'<pre><code>const o={}; x = obj.while(a) / 2 / 3; token: "x";</code></pre>',
+			'<pre><code>const o={}; x = 1 / π / 3; token: "x";</code></pre>',
+			'<pre><code>const o={}; x = ä / 2; token: "x";</code></pre>',
 		) as $raw ) {
 			list( $locks ) = self::check( $raw );
 			self::assertSame( array(), $locks, $raw );

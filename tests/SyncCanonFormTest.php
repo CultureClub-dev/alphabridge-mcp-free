@@ -300,6 +300,19 @@ final class SyncCanonFormTest extends TestCase {
 
 	/* ------------------------------------------------------- references */
 
+	/**
+	 * Prüft, a lock is no part of the checksum: a page with an icon, locked
+	 * before «klick-svg» and free since, keeps the one its pair was made with.
+	 */
+	public function testALockIsNoPartOfTheChecksum(): void {
+		$free   = AB_MCP_Sync_Canon::acc();
+		$locked = $free;
+		AB_MCP_Sync_Canon::lock( $locked, 'post', 'html_outside_kses', 'post_content' );
+		self::assertSame( array( '*:html_outside_kses' ), array_column( $locked['locks'], 'key' ) );
+		$hash = static fn( array $acc ): string => AB_MCP_Sync_Canon::finish( 'post', '7', array(), array( 'content' => '<svg><path d="M0 0"></path></svg>' ), $acc )['hash'];
+		self::assertSame( $hash( $free ), $hash( $locked ) );
+	}
+
 	public function testTheMappedFormPutsTheIdsIntoTheOtherIdSpace(): void {
 		$form = array(
 			'parent' => AB_MCP_Sync_Canon::ref( 'post', 12 ),

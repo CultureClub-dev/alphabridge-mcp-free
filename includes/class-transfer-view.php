@@ -200,6 +200,7 @@ final class AB_MCP_Transfer_View {
 		'show_on_front'                => 'Your homepage displays',
 		'page_on_front'                => 'Your homepage displays',
 		'page_for_posts'               => 'Your homepage displays',
+		'sticky_posts'                 => 'Sticky',
 		'posts_per_page'               => 'Number of recent posts shown on archive pages',
 		'posts_per_rss'                => 'Number of recent items shown in syndication feeds',
 		'rss_use_excerpt'              => 'For each post in a feed, include',

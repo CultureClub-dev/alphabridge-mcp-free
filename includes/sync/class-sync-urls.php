@@ -204,6 +204,12 @@ final class AB_MCP_Sync_Urls {
 						}
 						continue;
 					}
+					// Where a form sends to, on the way to the live site
+					// (AB_MCP_Sync_Refs::plan()): never to the copy.
+					if ( 'action' === $name && isset( $ctx['subs'] ) && self::stays_copy( $value, $stored, $ctx ) ) {
+						$out[] = self::lock( $tag['at'], $tag['len'], ':action' );
+						continue;
+					}
 					$out = array_merge( $out, null === $stored ? self::address( $value, $ctx, null, $text ) : self::address( $stored, $ctx, $tag['at'] + $span[0], $text ) );
 				}
 				$done = array_merge( $done, self::element_done( $text, $ctx, $tag, $out ) );
@@ -242,6 +248,35 @@ final class AB_MCP_Sync_Urls {
 			$out = array_merge( $out, self::text_ids( $node['text'], $ctx, $node['at'], $node['len'], $text, $done ) );
 		}
 		return array_merge( $out, self::prose( $text, $ctx, $addresses, $done, true ) );
+	}
+
+	/**
+	 * Whether an address is one of the copy that the rewrite of the content
+	 * for the live site leaves as it is («klick-svg»): from the root where the
+	 * two sites do not share it (a copy in a folder), or with a host of the
+	 * copy that is not stored in a spelling AB_MCP_Sync_Canon::address_cuts()
+	 * finds (Staging.test, its port).
+	 *
+	 * @param string      $value  The address, decoded.
+	 * @param string|null $stored The same as stored; null where it is not stored as it is read.
+	 * @param array       $ctx    AB_MCP_Sync_Refs::plan(): its sites are the copy.
+	 * @return bool
+	 */
+	private static function stays_copy( $value, $stored, array $ctx ) {
+		$read = self::read( trim( str_replace( array( "\t", "\n", "\r" ), '', $value ), "\x00..\x20" ), $ctx );
+		if ( ! $read['own'] || 'page' === $read['form'] ) {
+			return false;
+		}
+		if ( 'root' === $read['form'] ) {
+			return empty( $ctx['one_root'] );
+		}
+		if ( null === $stored ) {
+			return true;
+		}
+		// The host is rewritten where a cut begins with it, or with its scheme.
+		preg_match( '#^[\x00-\x20]*(?:https?:)?#i', $stored, $lead );
+		$cuts = AB_MCP_Sync_Canon::address_cuts( $stored, $ctx );
+		return ! isset( $cuts[0] ) || $cuts[0]['at'] > strlen( $lead[0] );
 	}
 
 	/**
