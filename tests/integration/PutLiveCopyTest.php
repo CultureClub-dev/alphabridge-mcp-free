@@ -326,6 +326,68 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( $was, $live(), '«Undo» brings everything back.' );
 	}
 
+	/** What a block plugin stored (tests/fixtures/sync-block-markup.json): its content, with $new for the text $was of it. */
+	private static function markup( string $name, string $was = '', string $new = '' ): string {
+		$text = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/sync-block-markup.json' ), true )['contents'][ $name ];
+		self::assertSame( 1, '' === $was ? 1 : substr_count( $text, $was ), $was );
+		return '' === $was ? $text : str_replace( $was, $new, $text );
+	}
+
+	/**
+	 * Prüft, a page with an icon of Spectra and an ordinary paragraph after
+	 * it, one with a form of Kadence Blocks and one with an accordion of
+	 * Stackable, their text changed on the copy, and a new page with an icon:
+	 * all of it goes live with the click, byte for byte as on the copy, and
+	 * «Undo» brings the state of before back.
+	 * Sonst: red at 745e79a4, none of them goes live and nothing says so.
+	 */
+	public function testAPageWithAnIconOrAFormGoesLive(): void {
+		$after = "\n\n<!-- wp:paragraph {\"style\":{\"spacing\":{\"margin\":{\"top\":\"0\",\"bottom\":\"0\"}}}} -->\n<p style=\"margin-top:0;margin-bottom:0\">Text</p>\n<!-- /wp:paragraph -->";
+		$word  = 'Auf der Kopie geändert.';
+		$new   = array(
+			self::page_a( 'leistungen', self::markup( 'Spectra Info Box' ) . $after )      => self::markup( 'Spectra Info Box', '>Info Box<', ">$word<" ) . $after,
+			self::page_a( 'kontakt', self::markup( 'Kadence Form (alt)' ) )                => self::markup( 'Kadence Form (alt)', '>Submit<', ">$word<" ),
+			self::page_a( 'fragen', self::markup( 'Stackable Accordion mit Inhalt' ) )     => self::markup( 'Stackable Accordion mit Inhalt', 'Title for This Block', $word ),
+		);
+		$now   = static fn(): array => array_map( array( self::class, 'text_a' ), array_combine( array_keys( $new ), array_keys( $new ) ) );
+		$was   = $now();
+		self::a_copy();
+		self::edited( $new );
+		self::on_b( self::args( 'page', 'angebot', self::markup( 'Spectra Info Box' ) ) );
+		self::assertSame( self::LIVE, self::first_click() );
+		self::assertSame( $new, $now() );
+		self::assertSame( self::markup( 'Spectra Info Box' ), self::public_a()['angebot'] ?? null, 'The new page.' );
+		self::undone();
+		self::assertSame( $was, $now(), '«Undo» brings everything back.' );
+		self::assertArrayNotHasKey( 'angebot', self::public_a() );
+	}
+
+	/**
+	 * Prüft, the same page where the account of the live site may not store
+	 * such HTML (without unfiltered_html): WordPress would take the icon out,
+	 * so the page stays as it is and is named with its reason.
+	 */
+	public function testAnIconStaysWhereTheAccountMayNotStoreIt(): void {
+		$was  = self::markup( 'Spectra Info Box' );
+		$page = self::page_a( 'leistungen', $was );
+		self::a_copy();
+		self::edited( array( $page => self::markup( 'Spectra Info Box', '>Info Box<', '>Auf der Kopie geändert.<' ) ) );
+		self::fetched();
+		$deny = static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+		kses_init();
+		try {
+			self::asked();
+			$said = self::yes();
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+			kses_init();
+		}
+		self::assertSame( $was, self::text_a( $page ) );
+		self::assertStringStartsWith( 'Nothing changed for your visitors. ', $said );
+		self::assertContains( array( 'page “Leistungen”' ), self::stayed() );
+	}
+
 	/**
 	 * Prüft, a page changed on the live site only, after the copy was made:
 	 * the click leaves it as it is.

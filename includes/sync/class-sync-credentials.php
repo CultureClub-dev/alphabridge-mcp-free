@@ -22,8 +22,10 @@
  * is taken over by hand): every script but one of JSON on a short list, an
  * event attribute, a javascript: address. Every other tag and attribute
  * must be on the list of the core ($allowedposttags of kses.php, and iframe
- * for embeds), else the unit locks (*:html_outside_kses: srcdoc, SVG,
- * embed, base …). A script of JSON is read as JSON, its fields as any
+ * for embeds) or on one of the lists beside it here (RESPONSIVE, SVG, FORMS:
+ * the icons and forms the block plugins store), else the unit locks
+ * (*:html_outside_kses: srcdoc, embed, base, a link, an image or
+ * foreignObject in svg …). A script of JSON is read as JSON, its fields as any
  * structure. In style, a style attribute and in a value of an
  * attribute of a block or a shortcode with "{" or "=>" name: counts as
  * well (CSS as AB_MCP_Sync_Css reads it: without its comments, decoded;
@@ -135,6 +137,70 @@ final class AB_MCP_Sync_Credentials {
 		'img'     => array( 'srcset', 'sizes' ),
 		'picture' => array( 'class', 'id', 'style', 'data-*' ),
 		'source'  => array( 'src', 'srcset', 'sizes', 'type', 'media', 'width', 'height', 'class', 'id', 'data-*' ),
+	);
+
+	/**
+	 * Icons beside the list of kses, which has no svg: svg and the tags that
+	 * may stand in it, each with its own attributes; SVG_ALL goes with every
+	 * one of them. Names in lower case, as AB_MCP_Sync_Html::tag_list() gives
+	 * them. Measured on 24.12.2026 in what the editor stores for the blocks
+	 * of Spectra 2.20.10, Stackable 3.20.5 and GenerateBlocks 2.5.2 ("focussable"
+	 * is a spelling of Spectra), with the other plain shapes, their size and
+	 * position. Not here, so they lock: script, style, a, image,
+	 * foreignObject, animate, set, text, filter, pattern, marker, every on…
+	 * These tags stand only inside svg, and nothing else stands in there
+	 * (AB_MCP_Sync_Html::reads_alike()); an address in them is one of the same
+	 * text, "#…" (own_place()).
+	 */
+	const SVG = array(
+		'svg'            => array( 'xmlns', 'xmlns:xlink', 'xml:space', 'version', 'viewbox', 'preserveaspectratio', 'x', 'y', 'width', 'height', 'focusable', 'focussable' ),
+		'g'              => array(),
+		'defs'           => array(),
+		'symbol'         => array( 'viewbox', 'preserveaspectratio', 'x', 'y', 'width', 'height' ),
+		'title'          => array(),
+		'desc'           => array(),
+		'path'           => array( 'd', 'pathlength' ),
+		'polygon'        => array( 'points' ),
+		'polyline'       => array( 'points' ),
+		'line'           => array( 'x1', 'y1', 'x2', 'y2' ),
+		'rect'           => array( 'x', 'y', 'width', 'height', 'rx', 'ry' ),
+		'circle'         => array( 'cx', 'cy', 'r' ),
+		'ellipse'        => array( 'cx', 'cy', 'rx', 'ry' ),
+		'lineargradient' => array( 'x1', 'y1', 'x2', 'y2', 'gradientunits', 'gradienttransform', 'spreadmethod', 'href', 'xlink:href' ),
+		'radialgradient' => array( 'cx', 'cy', 'r', 'fx', 'fy', 'fr', 'gradientunits', 'gradienttransform', 'spreadmethod', 'href', 'xlink:href' ),
+		'stop'           => array( 'offset', 'stop-color', 'stop-opacity' ),
+		'clippath'       => array( 'clippathunits' ),
+		'mask'           => array( 'x', 'y', 'width', 'height', 'maskunits', 'maskcontentunits' ),
+		'use'            => array( 'x', 'y', 'width', 'height', 'href', 'xlink:href' ),
+	);
+
+	/** The attributes of every tag of SVG: its name and label, its colour, its line, its place. */
+	const SVG_ALL = array(
+		'class', 'id', 'style', 'role', 'aria-hidden', 'aria-label', 'aria-labelledby', 'aria-describedby', 'data-*',
+		'fill', 'fill-opacity', 'fill-rule', 'color', 'opacity',
+		'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
+		'transform', 'clip-path', 'clip-rule', 'mask',
+	);
+
+	/**
+	 * Forms beside the list of kses, which has no form, input, select, option
+	 * and optgroup and names few attributes of textarea (label, button,
+	 * fieldset and legend are on it); measured as SVG, in the forms of
+	 * Spectra, Kadence Blocks 3.9.5, Essential Blocks 6.6.1 and Otter 3.2.16.
+	 * And single attributes: icon on i (Essential Blocks), three of iframe
+	 * (the embeds of Google Calendar and Google Forms), beside IFRAME. The
+	 * name and id of a field are read (FORM_TAGS), an address in action as
+	 * every address; formaction, src and list are not here, so they lock.
+	 */
+	const FORMS = array(
+		'form'     => array( 'action', 'accept-charset', 'autocomplete', 'enctype', 'method', 'name', 'novalidate', 'target', 'class', 'id', 'style', 'role', 'aria-label', 'aria-labelledby', 'aria-describedby', 'data-*' ),
+		'input'    => array( 'autocomplete', 'checked', 'disabled', 'inputmode', 'max', 'maxlength', 'min', 'minlength', 'multiple', 'name', 'pattern', 'placeholder', 'readonly', 'required', 'size', 'step', 'tabindex', 'title', 'type', 'value', 'class', 'id', 'style', 'aria-hidden', 'aria-invalid', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-required', 'data-*' ),
+		'textarea' => array( 'autocomplete', 'maxlength', 'minlength', 'placeholder', 'required', 'type', 'aria-invalid', 'aria-required' ),
+		'select'   => array( 'autocomplete', 'disabled', 'multiple', 'name', 'required', 'size', 'tabindex', 'title', 'class', 'id', 'style', 'aria-hidden', 'aria-invalid', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-required', 'data-*' ),
+		'option'   => array( 'disabled', 'label', 'selected', 'value', 'class', 'id', 'data-*' ),
+		'optgroup' => array( 'disabled', 'label', 'class', 'id', 'data-*' ),
+		'i'        => array( 'icon' ),
+		'iframe'   => array( 'scrolling', 'marginheight', 'marginwidth' ),
 	);
 
 	/** The raster images of a data: address: type => its magic bytes and where they stand (WebP: RIFF…WEBP). */
@@ -330,7 +396,9 @@ final class AB_MCP_Sync_Credentials {
 	 * script of JSON (read as JSON); the content of style and the value of
 	 * every style attribute (code); whether a tag or an attribute stands
 	 * outside the list of the core (the global $allowedposttags of kses.php,
-	 * iframe with IFRAME): the unit locks, *:html_outside_kses; the names of
+	 * iframe with IFRAME) and the lists beside it (RESPONSIVE, SVG, FORMS),
+	 * or a password is stored in its field: the unit locks,
+	 * *:html_outside_kses; the names of
 	 * its fields of a form (name and id of FORM_TAGS, with a value or
 	 * without). Null where the
 	 * text holds a tag and the HTML API is not there or cannot read it to
@@ -361,6 +429,10 @@ final class AB_MCP_Sync_Credentials {
 		if ( null === $tags ) {
 			return null;
 		}
+		// svg and select, which the browser reads by rules of their own.
+		if ( array() !== array_intersect( array_map( 'strtolower', array_column( $tags, 'tag' ) ), array_merge( array( 'select' ), array_keys( self::SVG ) ) ) && ! AB_MCP_Sync_Html::reads_alike( $text, array_keys( self::SVG ) ) ) {
+			$out['outside'] = true;
+		}
 		foreach ( $tags as $tag ) {
 			// Data in JSON on the list, every other script runs.
 			if ( 'SCRIPT' === $tag['tag'] ) {
@@ -386,7 +458,15 @@ final class AB_MCP_Sync_Credentials {
 			if ( isset( self::RESPONSIVE[ $tag_name ] ) ) {
 				$allowed = array_fill_keys( self::RESPONSIVE[ $tag_name ], true ) + ( null === $allowed ? array() : $allowed );
 			}
-			if ( null === $allowed ) {
+			$svg = isset( self::SVG[ $tag_name ] );
+			if ( $svg ) {
+				$allowed = array_fill_keys( array_merge( self::SVG[ $tag_name ], self::SVG_ALL ), true ) + ( null === $allowed ? array() : $allowed );
+			} elseif ( isset( self::FORMS[ $tag_name ] ) ) {
+				$allowed = array_fill_keys( self::FORMS[ $tag_name ], true ) + ( null === $allowed ? array() : $allowed );
+			}
+			// A field for a password that holds one: a credential, whatever its name.
+			$type = isset( $tag['attrs']['type'] ) ? $tag['attrs']['type'] : '';
+			if ( null === $allowed || ( 'input' === $tag_name && 'password' === strtolower( trim( (string) $type ) ) && isset( $tag['attrs']['value'] ) && ! in_array( $tag['attrs']['value'], array( '', true ), true ) ) ) {
 				$out['outside'] = true;
 			}
 			foreach ( $tag['attrs'] as $name => $value ) {
@@ -395,6 +475,9 @@ final class AB_MCP_Sync_Credentials {
 				}
 				if ( ! is_string( $value ) ) {
 					continue;
+				}
+				if ( $svg && ! self::own_place( (string) $name, $value ) ) {
+					$out['outside'] = true;
 				}
 				// The CSS of a style attribute as that of style.
 				if ( 'style' === $name ) {
@@ -515,6 +598,33 @@ final class AB_MCP_Sync_Credentials {
 			return true;
 		}
 		return 0 === strpos( $name, 'data-' ) && ! empty( $allowed['data-*'] ) && 1 === preg_match( '/^data-[a-z0-9_-]+$/', $name );
+	}
+
+	/**
+	 * Whether an attribute of a tag of SVG names no address but a place in
+	 * the same text: href and xlink:href only as "#…", and every address of
+	 * CSS in any other value (url(…) in a colour, a mask, style, as
+	 * AB_MCP_Sync_Css reads it) the same way. What that reader does not read
+	 * to its end (an escaped name of a function) is none.
+	 *
+	 * @param string $name  The attribute, in lower case.
+	 * @param string $value Its value, decoded.
+	 * @return bool
+	 */
+	private static function own_place( $name, $value ) {
+		if ( 'href' === $name || 'xlink:href' === $name ) {
+			return 0 === strpos( $value, '#' );
+		}
+		if ( false === strpos( $value, '(' ) ) {
+			return true;
+		}
+		$read = AB_MCP_Sync_Css::read( $value );
+		foreach ( $read['urls'] as $url ) {
+			if ( 0 !== strpos( $url['url'], '#' ) ) {
+				return false;
+			}
+		}
+		return ! $read['lock'];
 	}
 
 	/**

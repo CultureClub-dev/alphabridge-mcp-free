@@ -123,8 +123,10 @@ SyncNetTest, SyncCanonFormTest).
   `void /}/`, nach einer Division `x:1/2+/}/.test("x")`, `6/2 + /}/`, nach
   der Klammer von `if (a) /}/`) oder mehr geschlossene als geöffnete
   Klammern – sperrt, weil das Netz nicht entscheidet, ob ein Name in einem
-  offenen Objekt steht. In der Code-Schicht liest ein Scanner Token für
-  Token; ein `/` nach einem Operanden (Bezeichner ausser Schlüsselwörtern,
+  offenen Objekt steht. Gefragt wird nur für den Namen eines Zugangs; jeder
+  andere sperrt so nicht (ein `style="a:1;b:2"` nach dem Ende eines Blocks
+  eines Plugins, `<!-- /wp:acme/box -->`; «klick-svg»). In der
+  Code-Schicht liest ein Scanner Token für Token; ein `/` nach einem Operanden (Bezeichner ausser Schlüsselwörtern,
   auch in Unicode, nach `.` jeder Name als Eigenschaft; Zahl, `)`, `]`,
   String-Ende, Postfix `++`/`--`) ist eine Division, der `/` eines
   HTML-Endtags (`</a>`) beginnt nichts: `a/b/c`, `(1)/2/3`, `x++ / 2 / 3`,
@@ -138,8 +140,20 @@ SyncNetTest, SyncCanonFormTest).
 
 - Tags und Attribute ausserhalb von `$allowedposttags` (ergänzt um iframe,
   script/style als Daten, img/picture/source mit srcset, sizes, class,
-  data-*) sperren als `html_outside_kses`, weil der Kern sie beim Speichern
-  ohne `unfiltered_html` entfernte (Runden 16, 23, 24).
+  data-*, dazu Symbole und Formulare, nächster Punkt) sperren als
+  `html_outside_kses`, weil der Kern sie beim Speichern ohne
+  `unfiltered_html` entfernte (Runden 16, 23, 24).
+- Symbole und Formulare der Block-Plugins gehen mit, Tag für Tag und Attribut
+  für Attribut nach den Listen `SVG` und `FORMS` in
+  class-sync-credentials.php («klick-svg»). Gesperrt bleiben in svg: script,
+  style, a, image, foreignObject, animate, set, text, filter, pattern,
+  marker, jedes on…, jede Adresse ausser `#…` (use, Verlauf, `url(…)`, auch
+  in style). In Formularen: `formaction`, `src`, `list`, ein Kennwortfeld mit
+  einem Wert und jedes Feld, dessen Name oder Kennung wie ein Zugang heisst.
+- svg und select sperren auch dort, wo der Browser sie anders lesen kann als
+  die HTML-API: ein Tag darin, das nicht zu ihnen gehört, ein Tag im Text von
+  title oder desc, CDATA, ein Tag ohne sein Ende (`<path …>` ohne `/>` und
+  ohne `</path>`, sonst erlaubtes HTML), ein leeres `<svg/>`.
 - Eine data:-Adresse in `href` oder ein data:-Bild, dessen Bytes nicht zu
   seinem Typ passen (`data:image/png` mit SVG-Bytes), sperrt, weil ein
   eingebettetes Dokument mehr tragen kann als ein Bild (Runden 16, 22).
