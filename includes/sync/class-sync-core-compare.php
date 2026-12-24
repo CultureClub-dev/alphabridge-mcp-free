@@ -140,7 +140,7 @@ final class AB_MCP_Sync_Core_Compare {
 			)
 		);
 		if ( is_wp_error( $response ) || ! is_array( $response ) ) {
-			return new WP_Error( 'ab_mcp_sync_core_unreachable', __( 'api.wordpress.org was not reached. Check that the host lets this site ask api.wordpress.org over https, then make the report again (wp_site_diff).', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_core_unreachable', __( 'api.wordpress.org was not reached. Once this server reaches api.wordpress.org over https, make the report again (wp_site_diff).', 'alphabridge-mcp' ) );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$body   = wp_remote_retrieve_body( $response );

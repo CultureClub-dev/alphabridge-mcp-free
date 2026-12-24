@@ -411,7 +411,7 @@ final class SyncRunTest extends TestCase {
 		self::assertStringContainsString( 'max_execution_time) to at least 30 s (today 10 s)', $check['criteria'][1]['change'] );
 		$refusal = AB_MCP_Sync_Resources::refusal( $check );
 		self::assertSame( 'ab_mcp_sync_run_resources', $refusal->get_error_code() );
-		foreach ( array( 'Nothing began', '1. Set staging up with the host first:', 'max_execution_time', '2. Work directly on the live site', 'Staging first', 'staging_acknowledged' ) as $says ) {
+		foreach ( array( 'Nothing began', '1. First change what is missing here:', 'max_execution_time', '2. Work directly on the live site', 'Staging first', 'staging_acknowledged' ) as $says ) {
 			self::assertStringContainsString( $says, $refusal->get_error_message() );
 		}
 		self::assertSame( $check, $refusal->get_error_data()['resources'] );

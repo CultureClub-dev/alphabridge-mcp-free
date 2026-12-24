@@ -2316,7 +2316,7 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The packages fetched so far or their report are no longer on this site: they are removed a day after they arrived, or the pair of the sites changed since. Begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
 				break;
 			case 'store_here':
-				$text = __( 'The storage of this site is full or cannot be written: wait until older packages are removed (normally a day after they arrived), or ask the host to check the free space; then use Continue fetching.', 'alphabridge-mcp' );
+				$text = __( 'The storage of this site is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, or wait until older packages are removed (normally a day after they arrived). Then use Continue fetching.', 'alphabridge-mcp' );
 				break;
 			case 'chunks':
 				$text = __( 'Part of the package did not arrive from the staging site: try again; if it stays so, check its address and https on the page AlphaBridge → Staging.', 'alphabridge-mcp' );

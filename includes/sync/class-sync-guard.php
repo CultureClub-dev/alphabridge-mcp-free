@@ -170,7 +170,7 @@ final class AB_MCP_Sync_Guard {
 		$read = get_option( self::OPTION );
 		if ( ! is_array( $read ) || (int) $read['run_id'] !== (int) $run_id || (int) $read['seq'] !== (int) $seq || ( $read['posts'] ?? null ) !== $record['posts'] ) {
 			self::$owner = false;
-			return new WP_Error( self::CODE . '_write', __( 'The lock of the write boundary could not be written to the options of this site, so the step writes nothing. Ask the host to check that the database accepts writes to the options, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( self::CODE . '_write', __( 'The lock of the write boundary could not be written to the options of this site, so the step writes nothing. Once the database of this site accepts changes again, call again.', 'alphabridge-mcp' ) );
 		}
 		foreach ( $mark ? array_keys( $record['posts'] ) : array() as $id ) {
 			// The edit lock of wp-admin: an editor sees the post taken.

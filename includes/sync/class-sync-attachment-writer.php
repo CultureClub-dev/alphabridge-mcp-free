@@ -1534,7 +1534,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 	private static function provide( array $taken, array $file, array $prepared ) {
 		$tmp = @tempnam( get_temp_dir(), 'abmcp' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failure is answered.
 		if ( ! is_string( $tmp ) || '' === $tmp ) {
-			return new WP_Error( 'ab_mcp_sync_media_temp', __( 'No temporary file could be made for a file of the attachment, so nothing of it was laid. Ask the host to check that PHP may write to its temporary folder (get_temp_dir()), then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_media_temp', __( 'No temporary file could be made for a file of the attachment, so nothing of it was laid. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then call again.', 'alphabridge-mcp' ) );
 		}
 		$index = null;
 		foreach ( $taken['files'] as $entry ) {
@@ -1603,7 +1603,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				// above, as for an upload (decision 26).
 				if ( ! is_dir( $above ) || ! wp_mkdir_p( $at ) ) {
 					/* translators: %s: the path of a file under the uploads. */
-					return new WP_Error( 'ab_mcp_sync_media_folder', sprintf( __( 'The folder of the file %s could not be made in the uploads of this site, so it was not laid. Ask the host to check that the uploads are writable, then call again.', 'alphabridge-mcp' ), $path ) );
+					return new WP_Error( 'ab_mcp_sync_media_folder', sprintf( __( 'The folder of the file %s could not be made in the uploads of this site, so it was not laid. Give the uploads folder write permission in the file manager of your hosting, then call again.', 'alphabridge-mcp' ), $path ) );
 				}
 				clearstatcache( true );
 			}

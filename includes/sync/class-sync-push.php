@@ -389,7 +389,7 @@ final class AB_MCP_Sync_Push {
 		$status = AB_MCP_Sync_Schema::status();
 		if ( ! $status['available'] ) {
 			/* translators: %s: why the tables are not there, as the schema names it (multisite, missing, …). */
-			return new WP_Error( 'ab_mcp_staging_unavailable', sprintf( __( 'The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, or ask the host to let the database user create tables.', 'alphabridge-mcp' ), (string) $status['reason'] ) );
+			return new WP_Error( 'ab_mcp_staging_unavailable', sprintf( __( 'The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, then call again. This works once the database user of WordPress may create tables.', 'alphabridge-mcp' ), (string) $status['reason'] ) );
 		}
 		return AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'begin' ) : null;
 	}

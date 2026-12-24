@@ -3298,7 +3298,7 @@ final class PutLiveTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run stays open.' );
 		$e = self::click_now();
 		self::assertNotEmpty( $e['stop'], 'It does not go on by itself.' );
-		self::assertStringContainsString( 'Stopped after 0 of 2 changes. That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', self::card() );
+		self::assertStringContainsString( 'Stopped after 0 of 2 changes. That did not work: your live site could not save its progress. Wait a minute, then reload this page.', self::card() );
 
 		self::assertSame( '', self::put() );
 		self::put_live( (string) $click['print'], null, false );

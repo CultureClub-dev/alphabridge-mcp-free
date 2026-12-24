@@ -357,7 +357,7 @@ final class AB_MCP_Sync_Run {
 		foreach ( $runs as $i => $of ) {
 			if ( isset( $of['unread'] ) || ! is_array( $of['plan'] ) || ( 'revert' === $of['type'] && ( $i > 0 || $id === (int) $of['run_id'] ) ) ) {
 				/* translators: 1: run number, 2: the fields of its record that do not read back, as the tools name them (plan, budget, …), separated by commas. */
-				return new WP_Error( 'ab_mcp_sync_run_unread', sprintf( __( 'The record of run %1$d (%2$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned, put back or closed as checked. Ask the host to check the table of the runs; where it swapped a plugin or theme, put the old version back by hand in wp-admin with the version of before.', 'alphabridge-mcp' ), (int) $of['run_id'], implode( ', ', $of['unread'] ?? array( 'plan' ) ) ) );
+				return new WP_Error( 'ab_mcp_sync_run_unread', sprintf( __( 'The record of run %1$d (%2$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned, put back or closed as checked. That record is damaged. Check the objects of the run by hand in wp-admin; where it swapped a plugin or theme, put the old version back there with the version of before.', 'alphabridge-mcp' ), (int) $of['run_id'], implode( ', ', $of['unread'] ?? array( 'plan' ) ) ) );
 			}
 		}
 		if ( null === $step ) {
@@ -394,7 +394,7 @@ final class AB_MCP_Sync_Run {
 	 */
 	private static function step_unread( $seq, $run_id, array $fields ) {
 		/* translators: 1: step number, 2: run number, 3: the fields of its record that do not read back, as the tools name them (parts, result, …), separated by commas. */
-		return new WP_Error( 'ab_mcp_sync_revert_unread', sprintf( __( 'The record of step %1$d of run %2$d (%3$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned or put back. Ask the host to check the table of the steps, and check its object by hand in wp-admin.', 'alphabridge-mcp' ), $seq, $run_id, implode( ', ', $fields ) ) );
+		return new WP_Error( 'ab_mcp_sync_revert_unread', sprintf( __( 'The record of step %1$d of run %2$d (%3$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned or put back. That record is damaged. Check its object by hand in wp-admin.', 'alphabridge-mcp' ), $seq, $run_id, implode( ', ', $fields ) ) );
 	}
 
 	/* ------------------------------------------------------------- write */
@@ -598,7 +598,7 @@ final class AB_MCP_Sync_Run {
 				return new WP_Error(
 					'ab_mcp_sync_run_engine',
 					/* translators: 1: name of a database table, 2: its storage engine (MyISAM, …, or unknown). */
-					sprintf( __( 'The table %1$s of the runs of the takeover is stored with the engine %2$s, which keeps no transactions, so nothing of the run is changed: a run is made with all its steps or not at all, and a way back begins with all of its steps or not at all. Ask the host to convert the table to InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), then call again.', 'alphabridge-mcp' ), $table, isset( $by[ $table ] ) ? $by[ $table ] : 'unknown' ),
+					sprintf( __( 'The table %1$s of the runs of the takeover is stored with the engine %2$s, which keeps no transactions, so nothing of the run is changed: a run is made with all its steps or not at all, and a way back begins with all of its steps or not at all. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again.', 'alphabridge-mcp' ), $table, isset( $by[ $table ] ) ? $by[ $table ] : 'unknown' ),
 					array( 'engine' => isset( $by[ $table ] ) ? $by[ $table ] : null )
 				);
 			}
@@ -2235,7 +2235,7 @@ final class AB_MCP_Sync_Run {
 			return true;
 		}
 		/* translators: %s: why the tables are not available, as the code names it (missing, multisite, …). */
-		return new WP_Error( 'ab_mcp_staging_unavailable', sprintf( __( 'The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, or ask the host to let the database user create tables.', 'alphabridge-mcp' ), (string) $status['reason'] ), array( 'reason' => $status['reason'] ) );
+		return new WP_Error( 'ab_mcp_staging_unavailable', sprintf( __( 'The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, then call again. This works once the database user of WordPress may create tables.', 'alphabridge-mcp' ), (string) $status['reason'] ), array( 'reason' => $status['reason'] ) );
 	}
 
 	/**

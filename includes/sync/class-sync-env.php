@@ -557,7 +557,7 @@ final class AB_MCP_Sync_Env {
 		),
 		'font:no_fileinfo' => array(
 			'stage'  => 'Z8',
-			'reason' => 'This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Ask the host to activate the PHP extension fileinfo, or install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report.',
+			'reason' => 'This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report; or make one once the extension is there.',
 		),
 		'font:no_remove' => array(
 			'stage'  => 'Z8',
@@ -581,7 +581,7 @@ final class AB_MCP_Sync_Env {
 	const WORDS = array(
 		'equal'        => 'Equal on both sides, by the SHA-256 of the file.',
 		'core_equal'   => 'Equal on both sides: the core files of each site are those api.wordpress.org gives for its version and language.',
-		'core_differs' => 'Differs: core files of a site are not those api.wordpress.org gives for its version and language. WordPress itself is never taken over: install it anew at the host or in wp-admin (Dashboard → Updates → Re-install).',
+		'core_differs' => 'Differs: core files of a site are not those api.wordpress.org gives for its version and language. WordPress itself is never taken over: install it anew in wp-admin (Dashboard → Updates → Re-install).',
 		'same_value'   => 'The same value on both sides, shown only: what lies behind it (how the host builds and sets up PHP, the database or the server) is not compared.',
 		'differs'      => 'Differs between the sides.',
 		'counted'      => 'Counted, contents not compared: the same version, rows or count on both sides says nothing about the contents.',
@@ -591,7 +591,7 @@ final class AB_MCP_Sync_Env {
 	);
 
 	/** What the action host says. */
-	const HOST_WORDS = 'Change at the host: nothing of this is taken over.';
+	const HOST_WORDS = 'Change this in the settings of your hosting: nothing of it is taken over.';
 
 	/** The order of the kinds of entries. */
 	const ORDER = array( 'environment', 'core', 'core_files', 'plugin', 'theme', 'mu_plugin', 'language', 'font', 'upload', 'theme_choice', 'dropin', 'host', 'table', 'files' );
@@ -626,7 +626,7 @@ final class AB_MCP_Sync_Env {
 			try {
 				$walk = bin2hex( random_bytes( 16 ) );
 			} catch ( Throwable $e ) {
-				return new WP_Error( 'ab_mcp_sync_env_random', __( 'The environment was not read: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_env_random', __( 'The environment was not read: PHP has no source of random bytes on this server. Once PHP has one, call again.', 'alphabridge-mcp' ) );
 			}
 			$state = self::fresh( $walk, 1 );
 		} elseif ( ! self::state_shaped( $state ) ) {
@@ -3847,7 +3847,7 @@ final class AB_MCP_Sync_Env {
 			'answer'          => 'the answer of api.wordpress.org held no checksums',
 			'unknown_version' => 'api.wordpress.org knows no checksums of its version and language',
 			'no_version'      => 'its version of WordPress could not be read',
-			'too_slow'        => 'they could not all be checked within the time of one call; check them at the host (wp core verify-checksums), or make the report again (wp_site_diff)',
+			'too_slow'        => 'they could not all be checked within the time of one call; check them on the server (wp core verify-checksums), or make the report again (wp_site_diff)',
 		);
 		return $say[ $why ] ?? 'not known why';
 	}

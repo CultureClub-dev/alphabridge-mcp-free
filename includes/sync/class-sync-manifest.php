@@ -358,7 +358,7 @@ final class AB_MCP_Sync_Manifest {
 			return new WP_Error( 'ab_mcp_sync_manifest_expired', __( 'The package expired: a package is read for 24 hours after the staging site made it. Export it again on the staging site (wp_site_export).', 'alphabridge-mcp' ), array( 'expires' => $manifest['expires'] ) );
 		}
 		if ( $manifest['created'] > $now + self::SKEW ) {
-			return new WP_Error( 'ab_mcp_sync_manifest_future', __( 'The package says it was made later than the clock of this site says it is now, by more than five minutes, so the clock of one of the two sites is wrong. Ask the host of the site whose time is wrong to correct its clock, then export the package again.', 'alphabridge-mcp' ), array( 'created' => $manifest['created'] ) );
+			return new WP_Error( 'ab_mcp_sync_manifest_future', __( 'The package says it was made later than the clock of this site says it is now, by more than five minutes, so the clock of one of the two sites is wrong. Check the time of both servers. Once both clocks are right, export the package again (wp_site_export).', 'alphabridge-mcp' ), array( 'created' => $manifest['created'] ) );
 		}
 
 		// For what the caller reads it.
@@ -457,7 +457,7 @@ final class AB_MCP_Sync_Manifest {
 	 * @return WP_Error No time: nothing is signed or read.
 	 */
 	private static function clock_refusal() {
-		return new WP_Error( 'ab_mcp_sync_manifest_clock', __( 'The clock of this site gives no time (a whole number of seconds), so no package is signed or read: whether a package is still valid is decided by its time only. Try again; if it keeps failing, ask the host to check the clock of the server.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_sync_manifest_clock', __( 'The clock of this site gives no time (a whole number of seconds), so no package is signed or read: whether a package is still valid is decided by its time only. Try again; it works once the clock of the server gives the time again.', 'alphabridge-mcp' ) );
 	}
 
 	/**

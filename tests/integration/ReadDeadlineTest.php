@@ -95,13 +95,13 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-file-manifest.php';
 final class ReadDeadlineTest extends TestCase {
 
 	/** The deadline is over (ab_mcp_read_late), in full. */
-	const LATE_TEXT = 'The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, ask the host for a longer time limit of PHP (max_execution_time).';
+	const LATE_TEXT = 'The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, raise the time limit of PHP (max_execution_time) in the settings of your hosting.';
 
 	/** The clock gave no time (ab_mcp_read_clock), in full. */
 	const CLOCK_TEXT = 'The time of this call could not be measured during its reading, so the reading stopped before its next step and what it read is not used. Call again.';
 
 	/** A deadline that is not one (ab_mcp_read_deadline), in full. */
-	const DEADLINE_TEXT = 'The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP or report it to its makers.';
+	const DEADLINE_TEXT = 'The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP.';
 
 	/** The store not decided in this request (ab_mcp_store_undecided), in full. */
 	const UNDECIDED_TEXT = 'Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again. Where it keeps failing, it is a fault of AlphaBridge MCP, not of the site (the caller decides the store before such a reading): update AlphaBridge MCP.';

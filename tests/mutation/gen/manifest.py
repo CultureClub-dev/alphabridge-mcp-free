@@ -294,7 +294,7 @@ e('core-too-slow', 'check(): with the whole time of a call and not through: not 
 e('core-first-passed', 'read(): the check of the core told it has the whole time of the call (G-M7)', EN,
   "AB_MCP_Sync_Core_Compare::check( max( $deadline, self::now() + self::UNIT_BUDGET ), $first );", "AB_MCP_Sync_Core_Compare::check( max( $deadline, self::now() + self::UNIT_BUDGET ) );", 'it', 'testACoreTooSlowForAWholeCallIsNotComparedAndTheRestOfTheEnvironmentIsRead')
 e('core-too-slow-way', 'why_core(): too_slow says why and names the way (G-M7)', EN,
-  "\t\t\t'too_slow'        => 'they could not all be checked within the time of one call; check them at the host (wp core verify-checksums), or make the report again (wp_site_diff)',", '', 'core', 'testTheTimeOfTheCallOverLeavesNoLine')
+  "\t\t\t'too_slow'        => 'they could not all be checked within the time of one call; check them on the server (wp core verify-checksums), or make the report again (wp_site_diff)',", '', 'core', 'testTheTimeOfTheCallOverLeavesNoLine')
 # ------------------------------------------------ Z38: rebase() by its part
 e('z38-owner', 'Z38 rebase(): only the kind responsible for the part', PA,
   "\t\tif ( ! self::responsible( $kind, (string) $raw['kind'], (string) $part ) ) {", "\t\tif ( false ) {", 'it', 'testRebaseMovesOnOnlyThePartOfTheKindResponsibleForIt')

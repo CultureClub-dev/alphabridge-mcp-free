@@ -3361,8 +3361,8 @@ final class AB_MCP_Put_Live {
 	 * @return WP_Error
 	 */
 	public static function unkept() {
-		// The line for the person, then the line for the host.
-		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', 'alphabridge-mcp' ) . ' ' . __( 'For your host: the database of this site refused a write to its options table.', 'alphabridge-mcp' ) );
+		// The line for the person, then the technical detail.
+		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'That did not work: your live site could not save its progress. Wait a minute, then reload this page.', 'alphabridge-mcp' ) . ' ' . __( 'Technical detail: the database of this site refused a write to its options table.', 'alphabridge-mcp' ) );
 	}
 
 	/**

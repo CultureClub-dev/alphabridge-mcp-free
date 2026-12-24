@@ -156,7 +156,7 @@ final class AB_MCP_Sync_Code_Stage {
 		);
 		if ( is_wp_error( $answer ) ) {
 			/* translators: %s: why the download failed. */
-			return self::refusal( 'code:org_fetch', sprintf( __( 'The package could not be fetched from wordpress.org (%s). Try again later; if it fails again, ask the host whether this server can reach downloads.wordpress.org over https.', 'alphabridge-mcp' ), $answer->get_error_message() ) );
+			return self::refusal( 'code:org_fetch', sprintf( __( 'The package could not be fetched from wordpress.org (%s). Try again later. It works once this server reaches downloads.wordpress.org over https.', 'alphabridge-mcp' ), $answer->get_error_message() ) );
 		}
 		$status = wp_remote_retrieve_response_code( $answer );
 		if ( 200 !== $status ) {

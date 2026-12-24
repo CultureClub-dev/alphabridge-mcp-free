@@ -1275,9 +1275,9 @@ final class AB_MCP_Sync_Pairs {
 				'ab_mcp_staging_pairs_engine',
 				is_string( $engine )
 					/* translators: 1: the name of the table, 2: its storage engine (MyISAM, …). */
-					? sprintf( __( 'The table of the object pairs (%1$s) is stored with the engine %2$s, which keeps no transactions, so pairs are not written: a confirmation writes all of its pairs or none. Ask the host to convert the table to InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), then call again.', 'alphabridge-mcp' ), $table, $engine )
+					? sprintf( __( 'The table of the object pairs (%1$s) is stored with the engine %2$s, which keeps no transactions, so pairs are not written: a confirmation writes all of its pairs or none. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again.', 'alphabridge-mcp' ), $table, $engine )
 					/* translators: 1: the name of the table. */
-					: sprintf( __( 'The table of the object pairs (%1$s) is stored with an engine the database does not name, so pairs are not written: a confirmation writes all of its pairs or none, and only InnoDB keeps transactions. Ask the host to convert the table to InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), then call again.', 'alphabridge-mcp' ), $table ),
+					: sprintf( __( 'The table of the object pairs (%1$s) is stored with an engine the database does not name, so pairs are not written: a confirmation writes all of its pairs or none, and only InnoDB keeps transactions. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again.', 'alphabridge-mcp' ), $table ),
 				array( 'engine' => is_string( $engine ) ? $engine : null )
 			);
 		}
