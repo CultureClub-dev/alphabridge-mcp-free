@@ -783,7 +783,55 @@ Grenzen:
   selbst hochgeladene Symbole.
 - Darf das Konto auf der Live-Site kein solches HTML speichern (ohne `unfiltered_html`), bleibt die Seite auf der Kopie
   und steht mit Grund in der Liste: WordPress nähme das Symbol heraus.
+- Eine gesperrte Seite, die auf der Kopie geändert oder neu ist, steht in der Liste (nächster Abschnitt).
 - Vorlagen und wiederverwendbare Blöcke mit einem Symbol gehen wie alle Vorlagen nur mit AlphaBridge Pro mit.
+
+## Was der Klick nicht lesen darf (Zweig «klick-nie-stumm»)
+
+Eine Seite mit einem Skript, einem Kennwort oder sonst einer Sperre aus `CREDENTIAL_LOCKS` geht nie mit, und ihre
+Prüfsumme verlässt die Kopie nicht. Mit geht nur das Datum der letzten Speicherung. Ob ein Mensch sie auf der Kopie
+geändert hat oder neu angelegt, sagt eine Stelle: `AB_MCP_Sync_Start::locked()`, gerechnet am Ende jedes Berichts.
+`AB_MCP_Transfer::unpaired()` legt das Ergebnis zu dem, was auf der Kopie bleibt; Karte, Rückfrage und Liste lesen es dort.
+
+- **Geändert:** auf der Kopie nach dem Abdruck gespeichert («Make a staging copy» hält das Datum je Seite und Bild fest).
+  Nach dem ersten Holen dient der Abdruck nur noch dafür und bleibt so lange liegen wie seine Kopie, höchstens 180 Tage.
+  Dasselbe Datum auf beiden Sites ist dieselbe Speicherung und zählt nie.
+- **Neu:** Der Abdruck kennt die Nummer nicht, und kein Paar nennt sie.
+- **Nur was ein Mensch macht** (`by_hand()`): Bilder, die Arten von WordPress selbst, und von Plugins nur Arten, deren
+  Einträge eine eigene Seite für Besucher haben (`is_post_type_viewable()`, etwa ein Produkt). Eine Bestellung, ein
+  Formular-Eintrag, ein Protokoll oder ein Zwischenspeicher erscheint nie.
+- **Erledigt:** Speichert Live die Seite, nachdem sie genannt wurde und nach der Kopie, wird sie nicht mehr genannt, bis
+  die Kopie sie wieder speichert. Dafür steht je genannter Seite ein Datum in der Zeile des Abdrucks (`told`). Eine neue
+  Seite, auf Live von Hand nachgebaut, erkennt Live an Art und Adressnamen, wenn sie später gespeichert ist und der
+  Abdruck sie nicht kennt; eine andere Seite mit demselben Namen (`/berlin/team/`, `/hamburg/team/`) war schon da.
+- Was gesperrt ist, zählt nur hier: Für den Bericht ist ein gesperrter Entwurf ohne Adressnamen «zu entscheiden», auch
+  wenn ihn niemand geändert hat; `unpaired()` lässt einen solchen Eintrag weg.
+
+Grenzen:
+
+- Ohne Abdruck (Verbindung mit dem Code, Live ohne geschützte Ablage, ein Abdruck aus einer Fassung ohne Datum) nur, was
+  sicher ist: auf der Kopie später gespeichert als auf Live, oder auf Live nichts unter dieser Nummer und Art. Hat Live
+  die Seite danach gespeichert, bleibt sie still.
+- Eine Kopie mit einer älteren Fassung schickt das Datum nicht mit; über ihre gesperrten Seiten sagt niemand etwas.
+  Dasselbe gilt, wenn eine KI die Pakete von Hand überträgt.
+- Wer eine Seite auf Live schon nachgezogen hat, bevor sie zum ersten Mal genannt wurde, liest trotzdem davon, bis Live
+  sie noch einmal speichert.
+- Speichert jemand die Seite auf Live aus einem anderen Grund, nachdem sie genannt wurde, hört die Erinnerung zu früh auf.
+  Das gilt auch, wenn es in den Sekunden des Holens geschieht, bevor die Person die Liste gesehen hat.
+- Legt ein Plugin auf der Kopie von sich aus eine gewöhnliche Seite an, die gesperrt ist, sieht das aus wie die Arbeit
+  eines Menschen.
+- Ohne Abdruck: Haben beide Sites seit dem Kopieren je eine neue Seite derselben Art unter derselben Nummer und ist die
+  auf Live später gespeichert, bleibt die der Kopie still. Eine neue Seite, auf Live von Hand nachgebaut, wird weiter
+  genannt.
+- Speichert jemand auf der Kopie, ohne etwas zu ändern, gilt die Seite als geändert. Ändert sich nur ein Feld, ohne dass
+  der Beitrag gespeichert wird, oder schreibt ein Plugin am Datum vorbei, bleibt sie still; speichert ein Plugin eine Seite von sich aus neu, wird sie genannt.
+- Auf der Kopie ganz gelöscht: Es gibt keine Zeile mehr, also liest niemand davon. Im Papierkorb der Kopie erkennt Live
+  sie am Namen (`…__trashed`); ein Entwurf ohne Namen im Papierkorb bleibt still.
+- Eine neue Seite steht mit ihrem Namen aus der Adresse da, nicht mit dem Titel, und ohne Link; ein Entwurf ohne Namen mit
+  seiner Nummer.
+- Ein Formular oder ein anderer Eintrag eines Plugins ohne eigene Seite für Besucher, der gesperrt ist, bleibt still.
+- Kategorien, Menüeinträge, zusätzliches CSS, Einstellungen und Widget-Bereiche haben kein Datum; sind sie gesperrt, bleiben
+  sie still.
 
 ## Nicht als Mutation geführt
 

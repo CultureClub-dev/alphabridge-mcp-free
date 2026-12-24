@@ -136,7 +136,7 @@ final class SyncModifiedTest extends TestCase {
 	 * Sonst (red before «Datum»): the line never carries the field, and the
 	 * import refuses a line that does.
 	 */
-	public function testWithTheAnnouncementOnlyAnOpenLineCarriesTheDateAndTheImportTakesItWithAndWithout(): void {
+	public function testWithTheAnnouncementOnlyALineCarriesTheDateAndTheImportTakesItWithAndWithout(): void {
 		$at    = gmmktime( 8, 0, 0, 10, 1, 2026 );
 		$entry = AB_MCP_Sync_Inventory::entry( self::read_post( self::AT ) );
 		$with  = AB_MCP_Sync_Export::line( $entry, true );
@@ -146,21 +146,27 @@ final class SyncModifiedTest extends TestCase {
 		self::assertSame( AB_MCP_Sync_Export::line( $entry ), array_diff_key( $with, array( 'modified' => 0 ) ), 'Nothing else changes.' );
 		// The image of this test is held: without a database its uploads do
 		// not read (a lock of the credential check, uploads:upload_path).
-		// Its reader gave the date; its held line carries none.
+		// Its reader gave the date, and its held line carries it and nothing else («klick-nie-stumm»).
 		$image = AB_MCP_Sync_Inventory::entry( self::read_attachment( self::AT ) );
 		self::assertSame( $at, $image['modified'] ?? null );
 		self::assertTrue( AB_MCP_Sync_Export::credential_locked( $image['locks'] ) );
-		self::assertArrayNotHasKey( 'modified', AB_MCP_Sync_Export::line( $image, true ), 'A held line of an image carries no date.' );
-		// A line a credential holds: never, announced or not.
-		$held = AB_MCP_Sync_Export::line( array( 'credentials' => array( 'b9' => array(), 'mixed' => array( array( 'unit' => 'post_content', 'fields' => array( 'api_key' ) ) ) ) ) + $entry, true );
-		self::assertArrayNotHasKey( 'hash', $held );
-		self::assertArrayNotHasKey( 'modified', $held, 'A held line carries no date.' );
+		self::assertSame( AB_MCP_Sync_Export::line( $image ) + array( 'modified' => $at ), AB_MCP_Sync_Export::line( $image, true ), 'A held line carries its date and nothing else.' );
+		self::assertArrayNotHasKey( 'modified', AB_MCP_Sync_Export::line( $image ), 'Not announced: none.' );
+		$mixed = array( 'credentials' => array( 'b9' => array(), 'mixed' => array( array( 'unit' => 'post_content', 'fields' => array( 'api_key' ) ) ) ) ) + $entry;
+		$held  = AB_MCP_Sync_Export::line( $mixed, true );
+		self::assertSame( array( 'kind', 'ref', 'identity', 'status', 'locks', 'modified' ), array_keys( $held ), 'A page a credential holds.' );
+		// Never what the live site could not tell from a page: one WordPress made for the editor, one in the trash without a name; nor one whose name is a credential.
+		$named = static fn( string $name ): array => array( 'identity' => array( 'post_name' => $name ) + $entry['identity'] );
+		foreach ( array( 'auto-draft' => array( 'post_status' => 'auto-draft' ), 'trash' => array( 'post_status' => 'trash' ) + $named( '' ), 'b9' => array( 'status' => 'b9' ), 'no status' => array( 'status' => null ) ) as $case => $over ) {
+			self::assertArrayNotHasKey( 'modified', AB_MCP_Sync_Export::line( $over + $mixed, true ), $case );
+		}
+		self::assertSame( $at, AB_MCP_Sync_Export::line( array( 'post_status' => 'trash' ) + $named( 'team__trashed' ) + $mixed, true )['modified'] ?? null, 'Its name says that it is in the trash.' );
 		// A package of objects: never.
 		$object = AB_MCP_Sync_Export::object_line( self::read_post( self::AT ) + array( 'content' => array() ) );
 		self::assertArrayHasKey( 'form', $object );
 		self::assertArrayNotHasKey( 'modified', $object, 'No date in a package of objects.' );
 
-		// The new import: with and without the field; not as text, negative, or on a held line.
+		// The new import: with and without the field; not as text or negative; on a held line nothing beside it.
 		self::assertTrue( self::shaped( $with ), 'With the date.' );
 		self::assertTrue( self::shaped( AB_MCP_Sync_Export::line( $entry ) ), 'Without it: never required.' );
 		self::assertTrue( self::shaped( array( 'modified' => 0 ) + $with ) );
@@ -168,8 +174,10 @@ final class SyncModifiedTest extends TestCase {
 			self::assertFalse( self::shaped( array( 'modified' => $value ) + $with ), 'Refused ' . $case . '.' );
 		}
 		$held = AB_MCP_Sync_Export::line( $image, true );
-		self::assertTrue( self::shaped( $held ), 'The held line of the image as it is made.' );
-		self::assertFalse( self::shaped( $held + array( 'modified' => $at ) ), 'A held line with a date is no line of this site.' );
+		self::assertTrue( self::shaped( $held ), 'The held line of the image with its date.' );
+		self::assertTrue( self::shaped( AB_MCP_Sync_Export::line( $image ) ), 'And without, as an older copy sends it.' );
+		self::assertFalse( self::shaped( array( 'modified' => (string) $at ) + $held ), 'Refused as text on it too.' );
+		self::assertFalse( self::shaped( $held + array( 'hash' => str_repeat( 'a', 64 ) ) ), 'A held line with a hash is no line of this site.' );
 	}
 
 	/* ------------------------------------------ PA-9 (a) the old import */

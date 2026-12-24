@@ -931,7 +931,8 @@ final class AB_MCP_Sync_Proposal {
 				$b9_refs[] = array( (string) $object['kind'], hash( 'sha256', AB_MCP_Sync_Canon::encode( (string) $object['ref'] ) ) );
 				continue;
 			}
-			$line = AB_MCP_Sync_Export::line( $object );
+			// With the time of the last save, as the copy sends it (AB_MCP_Sync_Start::short(), ::locked()).
+			$line = AB_MCP_Sync_Export::line( $object, true );
 			$code = AB_MCP_Sync_Import::held_reason( $line );
 			// A held line is reduced before it is stored (Codex A3).
 			$lines[] = null === $code ? $line : self::reduced( $line, $code );
