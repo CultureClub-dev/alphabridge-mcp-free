@@ -2336,12 +2336,16 @@
 	list-style: none;
 }
 
-/* The section «Takeover»: room above each of its parts, whose heading else
- * stands right at the text before it. */
+/* The section «Takeover»: room above each of its parts and tables, which
+ * else stand right at the text before them. */
 .ab-mcp .ab-staging-transfer > .ab-staging,
 .ab-mcp .ab-staging-transfer__technical,
 .ab-mcp .ab-staging-transfer__technical > .ab-staging {
 	margin: 18px 0 0;
+}
+
+.ab-mcp .ab-staging-transfer .ab-note + .ab-table-wrap {
+	margin-top: 10px;
 }
 
 /* The one box before «Make a staging copy»: the same yellow field as the
