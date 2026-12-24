@@ -17,7 +17,9 @@
 # --skip-grant-tables, on 127.0.0.1:AB_IT_DB_PORT as in CI. Its socket is
 # named relative (mysqld.sock), so it lands in the data directory: an
 # absolute one under AB_IT_ROOT would pass the 103 characters a socket path
-# may have. Every process this script starts is ended by its own PID only,
+# may have. Its temporary files go to AB_IT_ROOT/tmp: as it starts, MariaDB
+# removes every #sql… file of its temporary directory, so two of them in the
+# one of the Mac take each other's away in the middle of a query. Every process this script starts is ended by its own PID only,
 # after checking its command line; nothing else on the Mac is touched.
 set -euo pipefail
 
@@ -41,6 +43,7 @@ export AB_IT_WP_CORE=${AB_IT_WP_CORE:-$HOME/Entwicklung/wp-core-7.1.3}
 db_port=${AB_IT_DB_PORT:-3407}
 export AB_IT_DB_HOST="127.0.0.1:$db_port" AB_IT_DB_USER=root AB_IT_DB_PASSWORD=''
 datadir="$root/db"
+tmpdir="$root/tmp"
 pidfile="$root/run/mariadbd.pid"
 
 # db_pid: the PID of this suite's MariaDB from the PID file, or nothing. The
@@ -73,7 +76,7 @@ db_pid() {
 }
 
 db_up() {
-	mkdir -p "$root/run" "$root/log"
+	mkdir -p "$root/run" "$root/log" "$tmpdir"
 	local running
 	running=$(db_pid)
 	if [ -n "$running" ]; then
@@ -85,10 +88,10 @@ db_up() {
 		exit 1
 	fi
 	if [ ! -d "$datadir/mysql" ]; then
-		mariadb-install-db --no-defaults --datadir="$datadir" --auth-root-authentication-method=normal \
+		mariadb-install-db --no-defaults --datadir="$datadir" --tmpdir="$tmpdir" --auth-root-authentication-method=normal \
 			--skip-test-db >"$root/log/mariadb-install.log" 2>&1
 	fi
-	mariadbd --no-defaults --datadir="$datadir" --port="$db_port" --bind-address=127.0.0.1 \
+	mariadbd --no-defaults --datadir="$datadir" --port="$db_port" --bind-address=127.0.0.1 --tmpdir="$tmpdir" \
 		--socket=mysqld.sock --skip-grant-tables --pid-file="$pidfile" \
 		--log-error="$root/log/mariadb.err" >/dev/null 2>&1 &
 	local started=$!
@@ -163,7 +166,7 @@ purge)
 	# protected store the plugin of both sites keeps beside their WordPress
 	# folders, ProtectedStoreTest); the directory itself
 	# goes with rmdir, which keeps it, and says so, if anything else is in it.
-	for entry in db run log site-a site-b state.json ab-mcp-store; do
+	for entry in db tmp run log site-a site-b state.json ab-mcp-store; do
 		[ -e "$root/$entry" ] || [ -L "$root/$entry" ] || continue
 		if holds "$root/$entry" "$repo" || holds "$root/$entry" "$HOME"; then
 			echo "local: will not remove $root/$entry, it holds the checkout or the home directory" >&2
