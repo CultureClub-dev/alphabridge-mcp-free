@@ -736,11 +736,27 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
   `ab_mcp_redact_keys` (`xpassword:`, `my-auth:`, `my vault=`), oder sein
   letztes Wort nennt eine Zugangsangabe so, wie die übrige Prüfung es liest
   (`names_credential()`: `CREDENTIAL_NEEDLES` an jeder Stelle des Wortes,
-  also auch am Ende, `EXTRA_LAST`; `oauth_server:`, `api_key.v1:`). Grund:
+  also auch am Ende, `EXTRA_LAST`; `oauth_server:`, `api_key.v1:`).
+  `names_credential()` liest einen Namen ganz und in seinen Teilen an `.`,
+  `[` und `]` (`a[token]`, «klick-zugang-in-klammern»); das letzte Wort
+  dieser Regel endet aber an einer Klammer, `a[token]=…` hält sie nicht.
+  Ein Name eines Plugins, eines Themes oder einer Tabelle hat gewöhnlich
+  keine. Grund:
   ein Datei- oder Tabellenname ist keine Prosa; eine Regel ohne Blick auf
   den Wert lässt keine Schreibweise nach dem Zeichen offen. Bei den Namen
   des Inventars (darunter Titel, `held_code()` im Import) bleibt die Regel
   der Werte, nach der «Token: x» in Prosa nichts hält.
+- Namen mit Klammern in gespeicherten Inhalten: `a[token]` sperrt als Angabe
+  eines Blocks, als Feld von JSON oder eines serialisierten Werts, als Name
+  neben einem Wert (`"name":"a[token]","value":…`) und als Feld eines
+  Formulars; als Schlüssel einer Meta-Zeile geht nur diese Zeile nicht mit,
+  wie jeder Name einer Zugangsangabe. Jeder Teil zählt, wo immer er steht:
+  auch `design[tokens]` sperrt, wie `{"design":{"tokens":…}}` schon vorher.
+  `a[token]="…"` in einem Shortcode sperrt über das Netz. Nicht gelesen
+  werden solche Namen dort, wo ihn der Leser davor nicht ganz liefert: in
+  `[acme name="a[token]" value="…"]` (WordPress beendet den Shortcode an der
+  ersten `]`) und im Netz, das Namen ohne Klammern liest (JSON in base64,
+  ein doppelter Schlüssel in JSON).
 - Das Muster `BARE` der Runde 2 (Name, `:`, ein Wert) ist entfernt. Die
   Regel oben prüft dasselbe letzte Wort vor dem Doppelpunkt mit
   `names_credential()`, dazu jedes Wortende, ohne einen Wert zu verlangen

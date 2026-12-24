@@ -420,8 +420,7 @@ final class AB_MCP_Sync_Credentials {
 	 * or a password is stored in its field: the unit locks,
 	 * *:html_outside_kses; the names of
 	 * its fields of a form (name and id of FORM_TAGS, with a value or
-	 * without), each whole and in its parts at "[" and "]", as PHP reads
-	 * a[token]. Null where the
+	 * without). Null where the
 	 * text holds a tag and the HTML API is not there or cannot read it to
 	 * its end: what is not read is never clean.
 	 *
@@ -538,7 +537,7 @@ final class AB_MCP_Sync_Credentials {
 					$out['script'] = true;
 				}
 				if ( ( 'name' === $name || 'id' === $name ) && in_array( $tag['tag'], self::FORM_TAGS, true ) ) {
-					$out['fields'] = array_merge( $out['fields'], array( $value ), (array) preg_split( '/[\[\]]+/', $value, -1, PREG_SPLIT_NO_EMPTY ) );
+					$out['fields'][] = $value;
 				}
 			}
 		}
@@ -547,14 +546,15 @@ final class AB_MCP_Sync_Credentials {
 
 	/**
 	 * Whether a name names a credential (redacts_key()): the whole name or
-	 * any of its parts at "." (api_key.v1, v1.token; a path of fields too).
+	 * any of its parts at "." (api_key.v1, v1.token; a path of fields too)
+	 * and at "[" and "]", as PHP reads a[token] (password[], a[token][b]).
 	 *
 	 * @param string   $name  Name.
 	 * @param string[] $extra Extra names.
 	 * @return bool
 	 */
 	public static function names_credential( $name, array $extra ) {
-		foreach ( array_merge( array( (string) $name ), explode( '.', (string) $name ) ) as $part ) {
+		foreach ( array_merge( array( (string) $name ), (array) preg_split( '/[.\[\]]/', (string) $name ) ) as $part ) {
 			if ( AB_MCP_Redactor::redacts_key( ltrim( $part, '~' ), $extra ) ) {
 				return true;
 			}
