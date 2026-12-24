@@ -146,7 +146,8 @@ Vorlagenteile, globale Stile, Navigationen und wiederverwendbare Blöcke
 - Neue Beiträge und Seiten: Ihr Entwurf wird vor dem ersten Feld nach jedem
   Schlüssel gefragt (`precheck()`), darum sperren vor dem Anlegen nur
   Felder von ACF, wo ACF sie jedem anderen Werkzeug verweigert
-  (`acf_keys()`), Schlüssel von Rank Math ohne dessen Recht und Schlüssel,
+  (`acf_keys()`; nicht für die Person am Klick, siehe «Felder von Advanced
+  Custom Fields»), Schlüssel von Rank Math ohne dessen Recht und Schlüssel,
   deren Regel jedem nein sagt: `__return_false`, das `register_meta()` für
   einen geschützten Schlüssel ohne eigene Rechteprüfung einhängt. Geht der
   Beitrag nicht live (Entwurf, ausstehend, privat), fragt der Schritt erst
@@ -218,6 +219,50 @@ Paar wird nur geprüft, ob sein Objekt hier noch da ist, in einem Status, den se
   dasselbe Bild liegt.
 - Ein zweiter Lesefehler der Paare gleich nach dem Anlegen eines Bildes bricht den Lauf ab: Das Bild steht hier, sein
   Paar fehlt.
+
+## Felder von Advanced Custom Fields (Zweig «klick-acf»)
+
+Ein Feld sind zwei Zeilen, der Wert (`bild`) und der Verweis auf das Feld (`_bild` = `field_…`), und die beiden gelten
+überall als ein Ding. `AB_MCP_Sync_Acf` erkennt die Art nur am Verweis und liest den Wert auf beiden Seiten gleich;
+`AB_MCP_Sync_Post_Writer::acf_refusal()` beurteilt vor dem ersten Schreiben immer beide Zeilen; das Journal hält die
+Lesart fest (`acf`, `acf_was`), und «Undo» liest und schreibt damit, auch wenn ACF, die Feldgruppe oder ein Bild
+inzwischen fehlt. ACF verweigert seit 6.8.11 jedem anderen Werkzeug seine Felder; die Ausnahme davon
+(`AB_MCP_Sync_Acf_Right`) gilt nur für die Person am Klick und nur für das eine geprüfte Feld, nie für die KI.
+
+Grenzen:
+
+- Ein fremder Filter, der genau dann verweigert, wenn ACF es tut, ist von ACF allein nicht zu unterscheiden.
+- Mit ACF Pro geht dort, wo ACF das Schreiben verweigert, kein geändertes Feld mit. Vor 6.8.11 verweigert ACF nichts:
+  Dort gelten seine Felder als Felder ohne Regel, auch für die KI; die Nummern werden trotzdem umgerechnet.
+- Eine Feldgruppe geht nicht mit. Gibt es sie nur auf der Kopie, oder ist sie dort eine andere, bleibt jede Seite
+  liegen, die sie nutzt, auch wenn dort nur der Text geändert ist, bis beide Seiten ihre Felder gleich lesen.
+- `relationship`, mehrere Beiträge in einem Feld, `page_link`, `taxonomy`, `user`, `password`, `gallery` und weitere
+  Arten ausserhalb von `KINDS` bleiben liegen, wo sie geändert sind; leer gehen sie mit, ausser `password`. Dasselbe gilt
+  für jedes Feld in einer Gruppe. Felder in einem Wiederholer (`repeater`, `flexible_content`) gehen auch leer nicht mit.
+- Steht im geänderten Inhalt ein Block von ACF, bleibt die ganze Seite liegen.
+- Ein Text oder WYSIWYG, das ein Bild nennt, das auf Live fehlt, hält seinen Beitrag auf wie der Inhalt, auch
+  unverändert; ebenso ein Bildfeld, dessen Bild auf Live fehlt oder dort im Papierkorb liegt.
+- Hat die Person auf Live nur den Wert oder nur den Verweis eines Felds seit dem Klick geändert, lässt «Undo» beide
+  stehen.
+- Zeigte der Verweis vor dem Klick auf ein Feld, das ACF auf Live nicht mehr kannte, und verweigert ACF dort das
+  Schreiben, bringt «Undo» das Feld nicht zurück; Wert und Verweis bleiben beide, wie der Klick sie schrieb.
+- Nicht gemessen: Secure Custom Fields, Felder an Bildern, Kategorien und Benutzern, eigene Beitragsarten, ein ACF, das
+  ein Theme mitbringt.
+
+## Zähler der Seitenaufrufe
+
+`AB_MCP_Sync_Exclusions` lässt die Zähler von vier Plugins aus (dort mit Fassung und Datei): nie verglichen, nie
+geschrieben, Live behält seinen Stand. `views` zählt nur auf einer Website mit einer Option von WP-PostViews
+(`VIEWS_OPTIONS`); überall sonst ist es ein gewöhnliches Feld und geht mit.
+
+- Auf einer Website mit WP-PostViews geht kein Feld `views` mit, auch kein eigenes und nicht der Verweis von ACF daneben.
+  Die Option bleibt nach dem Abschalten des Plugins stehen; erst das Löschen des Plugins nimmt sie weg.
+- Hat nur eine der beiden Seiten WP-PostViews, bleibt ein Feld `views` auf Live, wie es ist.
+- Wer ein eigenes Feld `views` auf der Kopie entfernt, entfernt es damit auf Live nicht: Fehlt es in dem, was die Kopie
+  bringt, kann dort auch das Plugin zählen. Ein Schreiber, der es nicht behält (Vorlagen, wiederverwendbare Blöcke und
+  Menüpunkte in Pro), lässt sein Stück liegen.
+- The Post Grid lässt seinen Feldnamen einstellen; erkannt wird nur der ab Werk.
+- Ein selbst geschriebener Zähler in einem Theme, meist `post_views_count`, ist nicht erfasst; er geht mit wie jedes Feld.
 
 ## Post: Beitragsbild
 
@@ -556,10 +601,11 @@ nicht geht oder anders ist, als man erwartet:
   dort als geändert. Hat Live dasselbe Bild inzwischen ersetzt, nennt die
   Rückfrage es als auf beiden geändert; nach «Yes» gilt die nachgelieferte
   Datei, «Undo» bringt die von Live zurück.
-- Felder, die ein Plugin auf Live laufend selbst schreibt, etwa ein Zähler
-  der Aufrufe, machen einen auf der Kopie geänderten Beitrag zu «auf beiden
-  geändert»; nach «Yes» gilt der Zählerstand der Kopie, «Undo» bringt den von
-  Live zurück.
+- Felder, die ein Plugin auf Live laufend selbst schreibt, machen einen auf
+  der Kopie geänderten Beitrag zu «auf beiden geändert»; nach «Yes» gilt der
+  Stand der Kopie, «Undo» bringt den von Live zurück. Ausgenommen sind die
+  bekannten Zähler der Seitenaufrufe (unten); ein Zähler, den jemand selbst in
+  ein Theme geschrieben hat (oft `post_views_count`), wird nicht erkannt.
 - Nach dem ersten Holen gilt wieder die Zuordnung nach dem Namen: Wer auf der
   Kopie eine Seite durch eine neue mit derselben Adresse ersetzt, entscheidet
   beim nächsten Holen selbst. Eine Seite, die beim ersten Holen auf der Kopie

@@ -65,9 +65,35 @@ final class AB_MCP_Sync_Exclusions {
 	 * blocks, the names of the files made of them, the headings of its table
 	 * of contents, and how often each block stands in the post, for the
 	 * statistics of the site (Spectra; the last at every save of any post,
-	 * with a name in it that reads as a credential).
+	 * with a name in it that reads as a credential), and that the editor
+	 * changed a field, until the post is saved the next time (Advanced
+	 * Custom Fields, which deletes the note as the post is published); and
+	 * the counters of page views, which the plugin writes at every view, so
+	 * the live site keeps its own: _eael_post_view_count (Essential Addons for
+	 * Elementor 6.8.14, includes/Traits/Helper.php, eael_post_view_count()),
+	 * _ultp_post_views_count (PostX 5.2.8, classes/Initialization.php,
+	 * increase_post_view_count()), tpg-post-view-count (The Post Grid 7.9.12,
+	 * app/Helpers/Fns.php, update_post_views_count()).
 	 */
-	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id', 'rank_math_internal_links_processed', '_uag_page_assets', '_uag_css_file_name', '_uag_js_file_name', '_uagb_toc_options', '_uagb_previous_block_counts' );
+	const POST_META_KEYS = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug', '_encloseme', '_pingme', '_trackbackme', 'rank_math_og_content_image', 'yoast-structured-data-blocks-images-cache', 'rank_math_analytic_object_id', 'rank_math_internal_links_processed', '_uag_page_assets', '_uag_css_file_name', '_uag_js_file_name', '_uagb_toc_options', '_uagb_previous_block_counts', '_acf_changed', '_eael_post_view_count', '_ultp_post_views_count', 'tpg-post-view-count' );
+
+	/**
+	 * The counter of page views of WP-PostViews, whose name others give a
+	 * field with contents, and the reference beside a field of Advanced Custom
+	 * Fields of that name: left out only on a site with an option of the plugin
+	 * (VIEWS_OPTIONS), then whatever is in it. Where only one of the two sites
+	 * has it, no field of that name is lost on this one: one the staging site
+	 * does not bring stays (AB_MCP_Sync_Post_Writer::keeping(), meta_right()),
+	 * and one this site leaves out is no part of what the staging site brings
+	 * (AB_MCP_Sync_Engine::line_of()).
+	 */
+	const VIEWS = array( 'views', '_views' );
+
+	/** The options of WP-PostViews 2.0.1 (includes/class-wp-postviews-options.php): its own, and the one before 2.0.0. It deletes both, and every field views, as it is uninstalled. */
+	const VIEWS_OPTIONS = array( 'wp_postviews_options', 'views_options' );
+
+	/** @var bool|null Whether this site has one of VIEWS_OPTIONS, once asked (views()). */
+	private static $views = null;
 
 	/**
 	 * Post meta keys that begin so: the state the trash keeps, oEmbed caches
@@ -109,7 +135,28 @@ final class AB_MCP_Sync_Exclusions {
 	 */
 	public static function post_meta( $key ) {
 		$key = (string) $key;
-		return in_array( $key, self::POST_META_KEYS, true ) || self::starts( $key, self::POST_META_PREFIXES );
+		return in_array( $key, self::POST_META_KEYS, true ) || self::starts( $key, self::POST_META_PREFIXES ) || ( in_array( $key, self::VIEWS, true ) && self::views() );
+	}
+
+	/**
+	 * Whether WP-PostViews counts on this site: one of its options is in the
+	 * table, read once in a request. An option that could not be read counts
+	 * as there, so that nothing is written over a field of that name.
+	 *
+	 * @return bool
+	 */
+	private static function views() {
+		if ( null === self::$views ) {
+			self::$views = array() !== array_filter( self::VIEWS_OPTIONS, static fn( $name ) => false !== AB_MCP_Sync_Rows::option( $name ) );
+		}
+		return self::$views;
+	}
+
+	/**
+	 * Forget what views() read (a test that changes it).
+	 */
+	public static function forget() {
+		self::$views = null;
 	}
 
 	/**

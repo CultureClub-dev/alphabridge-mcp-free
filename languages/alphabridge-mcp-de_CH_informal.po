@@ -8126,6 +8126,17 @@ msgid "Meta key %1$s of the post on this site: %2$s refused."
 msgstr "Meta-Schlüssel %1$s des Beitrags auf dieser Website: %2$s verweigert."
 
 #, php-format
+msgid "The staging site and this site read the field %s of Advanced Custom Fields differently (switched off on one of them, or another field group). Activate the plugin on both sites, export the field group under ACF → Tools on the site that has the current one (usually the staging site), import it on the other one and take the page over again."
+msgstr "Die Staging-Website und diese Website lesen das Feld %s von Advanced Custom Fields verschieden (auf einer der beiden ausgeschaltet oder eine andere Feldgruppe). Aktiviere das Plugin auf beiden Websites, exportiere die Feldgruppe unter ACF → Werkzeuge auf der Website mit der aktuellen Fassung (meist die Staging-Website), importiere sie auf der anderen und übernimm die Seite nochmals."
+
+#, php-format
+msgid "The field %s of Advanced Custom Fields is of a type the takeover does not bring, or only one of its two rows would go."
+msgstr "Das Feld %s von Advanced Custom Fields hat einen Typ, den die Übernahme nicht mitnimmt, oder nur eine seiner zwei Zeilen ginge mit."
+
+msgid "The content holds a block of Advanced Custom Fields, whose fields the takeover does not read."
+msgstr "Der Inhalt enthält einen Block von Advanced Custom Fields, dessen Felder die Übernahme nicht liest."
+
+#, php-format
 msgid "This account may not write the page-builder meta key %s on this site (unfiltered_html)."
 msgstr "Dieses Konto darf den Page-Builder-Meta-Schlüssel %s auf dieser Website nicht schreiben (unfiltered_html)."
 
@@ -11556,6 +11567,10 @@ msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Das Feld «%2$s» k
 
 msgid "\"%1$s\" was not changed on the live site. A plugin there protects the field \"%2$s\", so everything stayed as it is. Please make this change directly on the live site."
 msgstr "«%1$s» wurde auf der Live-Website nicht geändert. Ein Plugin schützt dort das Feld «%2$s», darum blieb alles, wie es ist. Mach diese Änderung bitte direkt auf der Live-Website."
+
+#, php-format
+msgid "The field “%s” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again."
+msgstr "Das Feld «%s» von Advanced Custom Fields ist auf der Kopie und auf der Live-Website nicht gleich eingerichtet, darum bleibt das auf der Kopie. Das Plugin muss auf beiden Websites aktiv sein und dieselbe Feldgruppe haben: Exportiere sie unter ACF → Werkzeuge auf der Website, auf der sie aktuell ist (meist die Kopie), und importiere sie auf der anderen. Klick dann nochmals auf «Diesen Stand live stellen»."
 
 msgid "This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site."
 msgstr "Diese Seite geht mit dem Klick nicht live, weil sie etwas enthält, das ein Klick nicht übernimmt. Die anderen Änderungen sind davon nicht betroffen. Leg diese Seite bitte direkt auf der Live-Website an oder ändere sie dort."

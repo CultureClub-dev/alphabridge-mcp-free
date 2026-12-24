@@ -838,6 +838,17 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: every setting a click can take live has a word on the card.
+	 * Sonst: it says «setting “sticky_posts”».
+	 */
+	public function testEverySettingAClickTakesHasAWord(): void {
+		foreach ( \AB_MCP_Sync_Option_Schema::EVERYDAY as $name ) {
+			$word = AB_MCP_Transfer_View::change_word( array( 'kind' => 'option', 'subtype' => '', 'live' => '0', 'ref' => $name, 'name' => '' ) );
+			self::assertTrue( '' !== $word && false === strpos( $word, $name ), $name . ': ' . $word );
+		}
+	}
+
+	/**
 	 * Why a change stays on the copy, one word for each reason, the first
 	 * that holds. Prüft, each case the report can give: deleted on the live
 	 * site; removed on the copy, only contents, never a widget area; a setting
