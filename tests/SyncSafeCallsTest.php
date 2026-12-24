@@ -98,6 +98,8 @@ final class SyncSafeCallsTest extends TestCase {
 		'->get_token_type'                     => 'WP_HTML_Tag_Processor.',
 		'->is_tag_closer'                      => 'WP_HTML_Tag_Processor.',
 		'->get_modifiable_text'                => 'WP_HTML_Tag_Processor.',
+		'->get_comment_type'                   => 'WP_HTML_Tag_Processor.',
+		'->has_self_closing_flag'              => 'WP_HTML_Tag_Processor.',
 		'->paused_at_incomplete_token'         => 'WP_HTML_Tag_Processor.',
 		'WP_HTML_Decoder::decode_attribute'    => 'The HTML API: decodes the text it is given as an attribute value.',
 		'WP_HTML_Decoder::decode_text_node'    => 'The HTML API: decodes the text it is given as text.',
