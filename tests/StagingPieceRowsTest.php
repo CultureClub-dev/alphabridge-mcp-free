@@ -1404,6 +1404,18 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertFalse( AB_MCP_Transfer::result_of( $run, $steps, array(), true )['way_back'] );
 		self::assertStringContainsString( 'team.jpg', $row( $run, $steps ) );
 		self::assertStringNotContainsString( 'With Undo you take back', $row( $run, $steps ) );
+
+		// Beside it the page whose step ended halfway: its backup is there, so the way to it stays, without a list that names the image alone.
+		$steps[2]['state']           = 'unclear';
+		$steps[2]['result']          = array( 'closed_checked_by' => 3 );
+		$steps[2]['parts']['backup'] = array( 'ref' => 'x' );
+		self::assertTrue( AB_MCP_Transfer::result_of( $run, $steps, array(), true )['way_back'] );
+		self::assertStringContainsString( 'Undo', $row( $run, $steps ) );
+		self::assertStringNotContainsString( 'With Undo you take back', $row( $run, $steps ) );
+		$reverts = array( array( 'seq' => 2, 'op' => 'revert', 'state' => 'done', 'parts' => array( 'forward_run' => 7, 'forward_seq' => 3 ), 'result' => null ) );
+		self::assertFalse( AB_MCP_Transfer::result_of( $run, $steps, $reverts, true )['way_back'], 'Taken back once: nothing is left to take back.' );
+		unset( $steps[2]['parts']['backup'] );
+		self::assertFalse( AB_MCP_Transfer::result_of( $run, $steps, array(), true )['way_back'], 'Without a backup it wrote nothing.' );
 	}
 
 	/**

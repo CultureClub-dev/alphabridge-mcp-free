@@ -2450,7 +2450,10 @@ final class AB_MCP_Transfer {
 			$unit   = null === $object ? ( $units[ (int) ( $step['seq'] ?? 0 ) ] ?? null ) : null;
 			$as     = null === $object && null === $unit ? null : self::written_as( $step, $back );
 			if ( null === $as ) {
-				$out['unsure'] = $out['unsure'] || ( 'write' === ( $step['op'] ?? null ) && in_array( $step['state'] ?? null, array( 'begun', 'unclear' ), true ) );
+				$half          = 'write' === ( $step['op'] ?? null ) && in_array( $step['state'] ?? null, array( 'begun', 'unclear' ), true );
+				$out['unsure'] = $out['unsure'] || $half;
+				// What it wrote before it ended goes back from its backup, as way_back_open() counts it.
+				$undo = $undo || ( $half && is_array( $step['parts']['backup'] ?? null ) && ! isset( $back[ (int) $step['seq'] ] ) && ! AB_MCP_Sync_Revert::only_rest( $step ) );
 				continue;
 			}
 			$undo = $undo || ( in_array( $as, array( 'written', 'unclear', 'differs' ), true ) && ! AB_MCP_Sync_Revert::only_rest( $step ) );
