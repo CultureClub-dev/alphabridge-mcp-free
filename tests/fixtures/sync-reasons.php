@@ -2,11 +2,15 @@
 /**
  * Why each entry of the takeover's tables stands where it stands
  * (AB_MCP_Sync_Kinds::OWNERSHIP and ::LOCKS, AB_MCP_Sync_Exclusions): one
- * reason per entry, with where WordPress 7.1.3 or this plugin shows it.
+ * reason per entry, with where WordPress or this plugin shows it.
  *
  *   'why'    the reason, in one sentence;
- *   'core'   [file under ABSPATH, line, text on that line] — checked against
- *            the core in tests/integration/SyncCoreReasonsTest.php;
+ *   'core'   [file under ABSPATH, line, text on that line, the function it
+ *            stands in where the file has the text several times] — the text
+ *            is checked against the core in
+ *            tests/integration/SyncCoreReasonsTest.php; the line is that of
+ *            WordPress 7.1.3, only shows the way and is never checked
+ *            (tests/integration/support/class-it-core.php);
  *   'plugin' [file of this repo, line, text on that line] — checked in
  *            tests/SyncKindsTest.php;
  *   'plan'   the decision of the Z8 plan of 01.11.2026.
@@ -26,12 +30,12 @@ return array(
 	'ownership'  => array(
 		'post_type:post'                 => array(
 			'why'  => 'A post of the core (A1): its row, meta, terms, author and featured image go with the post kind.',
-			'core' => array( array( 'wp-includes/post.php', 24, "'post'," ) ),
+			'core' => array( array( 'wp-includes/post.php', 24, "'post',", 'create_initial_post_types 1/4' ) ),
 			'plan' => 'Entscheid 25 (post: A1)',
 		),
 		'post_type:page'                 => array(
 			'why'  => 'A page of the core (A1), the same store as a post.',
-			'core' => array( array( 'wp-includes/post.php', 59, "'page'," ) ),
+			'core' => array( array( 'wp-includes/post.php', 59, "'page',", 'create_initial_post_types 1/2' ) ),
 			'plan' => 'Entscheid 25 (post: A1)',
 		),
 		'post_type:attachment'           => array(
@@ -51,12 +55,12 @@ return array(
 		),
 		'post_type:customize_changeset'  => array(
 			'why'  => 'Publishing a changeset runs its settings through the Customizer (a hook on every status change), not as a post: locked until its schema (Z8d).',
-			'core' => array( array( 'wp-includes/post.php', 221, "'customize_changeset'," ), array( 'wp-includes/default-filters.php', 570, "'_wp_customize_publish_changeset'" ) ),
+			'core' => array( array( 'wp-includes/post.php', 221, "'customize_changeset',", 'create_initial_post_types 1/2' ), array( 'wp-includes/default-filters.php', 570, "'_wp_customize_publish_changeset'" ) ),
 			'plan' => 'Entscheid 30; Erhebung 1.5',
 		),
 		'post_type:wp_block'             => array(
 			'why'  => 'A pattern (A10) is a post; its content goes with the post kind.',
-			'core' => array( array( 'wp-includes/post.php', 303, "'wp_block'," ) ),
+			'core' => array( array( 'wp-includes/post.php', 303, "'wp_block',", 'create_initial_post_types' ) ),
 			'plan' => 'Entscheid 25 (post: A10)',
 		),
 		'post_type:wp_template'          => array(
@@ -71,7 +75,7 @@ return array(
 		),
 		'post_type:wp_global_styles'     => array(
 			'why'  => 'The global styles (A10) are a post per theme.',
-			'core' => array( array( 'wp-includes/post.php', 497, "'wp_global_styles'," ) ),
+			'core' => array( array( 'wp-includes/post.php', 497, "'wp_global_styles',", 'create_initial_post_types 1/2' ) ),
 			'plan' => 'Entscheid 25 (post: globale Stile über Typ, Theme, Slug)',
 		),
 		'post_type:wp_navigation'        => array(
@@ -81,12 +85,12 @@ return array(
 		),
 		'post_type:wp_font_family'       => array(
 			'why'  => 'A font family (A20) comes with files under uploads/fonts that are no attachments: with the files of Z8b.',
-			'core' => array( array( 'wp-includes/post.php', 597, "'wp_font_family'," ), array( 'wp-includes/fonts.php', 179, "'/fonts'" ) ),
+			'core' => array( array( 'wp-includes/post.php', 597, "'wp_font_family'," ), array( 'wp-includes/fonts.php', 179, "'/fonts'", '_wp_filter_font_directory 1/4' ) ),
 			'plan' => 'Erhebung 1.1 (A20, Z8b)',
 		),
 		'post_type:wp_font_face'         => array(
 			'why'  => 'A font face (A20) names a file under uploads/fonts: with the files of Z8b.',
-			'core' => array( array( 'wp-includes/post.php', 629, "'wp_font_face'," ), array( 'wp-includes/fonts.php', 179, "'/fonts'" ) ),
+			'core' => array( array( 'wp-includes/post.php', 629, "'wp_font_face'," ), array( 'wp-includes/fonts.php', 179, "'/fonts'", '_wp_filter_font_directory 1/4' ) ),
 			'plan' => 'Erhebung 1.1 (A20, Z8b)',
 		),
 		'post_type:*'                    => array(
@@ -95,12 +99,12 @@ return array(
 		),
 		'taxonomy:category'              => array(
 			'why'  => 'Categories are terms of the core (A4).',
-			'core' => array( array( 'wp-includes/taxonomy.php', 64, "'category'," ) ),
+			'core' => array( array( 'wp-includes/taxonomy.php', 64, "'category',", 'create_initial_taxonomies 2/2' ) ),
 			'plan' => 'Entscheid 25 (term: A4)',
 		),
 		'taxonomy:post_tag'              => array(
 			'why'  => 'Tags are terms of the core (A4).',
-			'core' => array( array( 'wp-includes/taxonomy.php', 87, "'post_tag'," ) ),
+			'core' => array( array( 'wp-includes/taxonomy.php', 87, "'post_tag',", 'create_initial_taxonomies' ) ),
 			'plan' => 'Entscheid 25 (term: A4)',
 		),
 		'taxonomy:wp_pattern_category'   => array(
@@ -120,7 +124,7 @@ return array(
 		),
 		'taxonomy:post_format'           => array(
 			'why'  => 'The post formats are a fixed list of WordPress without a screen (show_ui false): the format is a field of the post.',
-			'core' => array( array( 'wp-includes/taxonomy.php', 171, "'post_format'," ), array( 'wp-includes/taxonomy.php', 182, "'show_ui'           => false," ) ),
+			'core' => array( array( 'wp-includes/taxonomy.php', 171, "'post_format'," ), array( 'wp-includes/taxonomy.php', 182, "'show_ui'           => false,", 'create_initial_taxonomies 1/3' ) ),
 			'plan' => 'Erhebung 1.1 (Teil der Identität des Objekts)',
 		),
 		'taxonomy:wp_theme'              => array(
@@ -139,7 +143,7 @@ return array(
 		),
 		'option:sidebars_widgets'        => array(
 			'why'  => 'The assignment of widgets to areas is one row of all areas: the widget_area kind writes its field of each area.',
-			'core' => array( array( 'wp-includes/widgets.php', 1104, "update_option( 'sidebars_widgets', \$sidebars_widgets );" ) ),
+			'core' => array( array( 'wp-includes/widgets.php', 1104, "update_option( 'sidebars_widgets', \$sidebars_widgets );", 'wp_set_sidebars_widgets' ) ),
 			'plan' => 'Entscheid 24 und 25 (widget_area: A7)',
 		),
 		'option:widget_*'                => array(
@@ -149,7 +153,7 @@ return array(
 		),
 		'option:theme_mods_*'            => array(
 			'why'  => 'The theme mods of a theme are one row; each key is its own object (theme_mod:…), and set_theme_mod() writes the whole row.',
-			'core' => array( array( 'wp-includes/theme.php', 1028, 'get_option( "theme_mods_$theme_slug" )' ), array( 'wp-includes/theme.php', 1125, 'update_option( "theme_mods_$theme", $mods )' ) ),
+			'core' => array( array( 'wp-includes/theme.php', 1028, 'get_option( "theme_mods_$theme_slug" )' ), array( 'wp-includes/theme.php', 1125, 'update_option( "theme_mods_$theme", $mods )', 'set_theme_mod' ) ),
 			'plan' => 'Entscheid 24 (Feld je Objekt)',
 		),
 		'option:{prefix}user_roles'      => array(
@@ -177,12 +181,12 @@ return array(
 		),
 		'option:template'                => array(
 			'why'  => 'The parent theme: a theme switch is a phase of the code (Z8b).',
-			'core' => array( array( 'wp-admin/includes/schema.php', 457, "'template'" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 457, "'template'", 'populate_options' ) ),
 			'plan' => 'Was nicht Z8 ist: Z8b Theme-Wechsel',
 		),
 		'option:stylesheet'              => array(
 			'why'  => 'The active theme: a theme switch is a phase of the code (Z8b).',
-			'core' => array( array( 'wp-admin/includes/schema.php', 458, "'stylesheet'" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 458, "'stylesheet'", 'populate_options' ) ),
 			'plan' => 'Was nicht Z8 ist: Z8b Theme-Wechsel',
 		),
 		'option:nav_menu_options'        => array(
@@ -197,7 +201,7 @@ return array(
 		),
 		'theme_mod:nav_menu_locations'   => array(
 			'why'  => 'The menu positions are a field of the theme mods that the menu screen writes: they go with the menu kind.',
-			'core' => array( array( 'wp-admin/nav-menus.php', 68, "set_theme_mod( 'nav_menu_locations'" ), array( 'wp-includes/nav-menu.php', 163, "get_theme_mod( 'nav_menu_locations' )" ) ),
+			'core' => array( array( 'wp-admin/nav-menus.php', 68, "set_theme_mod( 'nav_menu_locations'", '1/6' ), array( 'wp-includes/nav-menu.php', 163, "get_theme_mod( 'nav_menu_locations' )" ) ),
 			'plan' => 'Entscheid 17, 24 und 25 (Positionen als Feld der Menü-Art)',
 		),
 		'theme_mod:custom_css_post_id'   => array(
@@ -623,7 +627,7 @@ return array(
 		),
 		'option:sanitizer'             => array(
 			'why'  => 'update_option() stores what sanitize_option() makes of the value; what it would store otherwise than the staging site is refused ahead.',
-			'core' => array( array( 'wp-includes/option.php', 886, 'sanitize_option( $option, $value );' ) ),
+			'core' => array( array( 'wp-includes/option.php', 886, 'sanitize_option( $option, $value );', 'update_option' ) ),
 			'plan' => 'Entscheid 17 (Sanitizer vorab: sanitize_option())',
 		),
 		'option:reference_unmapped'    => array(
@@ -648,18 +652,18 @@ return array(
 		),
 		'post_type:user_request'                 => array(
 			'why'  => 'A request to export or erase personal data is a record of the live site (B).',
-			'core' => array( array( 'wp-includes/post.php', 285, "'user_request'," ), array( 'wp-includes/user.php', 4848, "'post_type'     => 'user_request'," ) ),
+			'core' => array( array( 'wp-includes/post.php', 285, "'user_request'," ), array( 'wp-includes/user.php', 4848, "'post_type'     => 'user_request',", 'wp_create_user_request 2/2' ) ),
 			'plan' => 'Erhebung 1.1 (B)',
 		),
 		'option:siteurl'                         => array(
 			'why'  => 'The address of WordPress is the identity of each site (B6).',
-			'core' => array( array( 'wp-admin/includes/schema.php', 412, "'siteurl'" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 412, "'siteurl'", 'populate_options' ) ),
 			'plugin' => array( array( 'includes/class-option-guard.php', 355, "'siteurl'                      => 'address'," ) ),
 			'plan' => 'Konzept 3 (Optionen, nie übernehmen)',
 		),
 		'option:home'                            => array(
 			'why'  => 'The address of the site is the identity of each site (B6).',
-			'core' => array( array( 'wp-admin/includes/schema.php', 413, "'home'" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 413, "'home'", 'populate_options 1/3' ) ),
 			'plugin' => array( array( 'includes/class-option-guard.php', 356, "'home'                         => 'address'," ) ),
 			'plan' => 'Konzept 3',
 		),
@@ -671,7 +675,7 @@ return array(
 		),
 		'option:admin_email'                     => array(
 			'why'  => 'The address the site mails its administrator: of each site (B6, the mail settings of a copy).',
-			'core' => array( array( 'wp-admin/includes/schema.php', 417, "'admin_email'" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 417, "'admin_email'", 'populate_options' ) ),
 			'plan' => 'Konzept 3',
 		),
 		'option:cron'                            => array(
@@ -687,7 +691,7 @@ return array(
 		),
 		'option:recently_activated'              => array(
 			'why'  => 'The plugins deactivated lately, for the plugin screen of this site.',
-			'core' => array( array( 'wp-admin/plugins.php', 74, "update_option( 'recently_activated', \$recent, false );" ) ),
+			'core' => array( array( 'wp-admin/plugins.php', 74, "update_option( 'recently_activated', \$recent, false );", '1/2' ) ),
 			'plan' => 'Konzept 3',
 		),
 		'option:recently_edited'                 => array(
@@ -727,7 +731,7 @@ return array(
 		),
 		'option:finished_splitting_shared_terms' => array(
 			'why'  => 'Whether the core has split its shared terms on this site, written by the core itself.',
-			'core' => array( array( 'wp-admin/includes/schema.php', 528, "'finished_splitting_shared_terms'" ), array( 'wp-includes/taxonomy.php', 4422, "update_option( 'finished_splitting_shared_terms', true );" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 528, "'finished_splitting_shared_terms'" ), array( 'wp-includes/taxonomy.php', 4422, "update_option( 'finished_splitting_shared_terms', true );", '_split_shared_term' ) ),
 			'plan' => 'Entscheid 27',
 		),
 		'option:admin_email_lifespan'            => array(
@@ -737,7 +741,7 @@ return array(
 		),
 		'option:auto_plugin_theme_update_emails' => array(
 			'why'  => 'The mails about failed automatic updates this site sent, noted by the core.',
-			'core' => array( array( 'wp-admin/includes/schema.php', 547, "'auto_plugin_theme_update_emails'" ), array( 'wp-admin/includes/class-plugin-upgrader.php', 445, "update_option( 'auto_plugin_theme_update_emails', \$past_failure_emails );" ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 547, "'auto_plugin_theme_update_emails'", 'populate_options 1/2' ), array( 'wp-admin/includes/class-plugin-upgrader.php', 445, "update_option( 'auto_plugin_theme_update_emails', \$past_failure_emails );", 'bulk_upgrade' ) ),
 			'plan' => 'Entscheid 27',
 		),
 		'option:wp_force_deactivated_plugins'    => array(
@@ -752,12 +756,12 @@ return array(
 		),
 		'option_prefix:_transient_'              => array(
 			'why'  => 'Transients are caches (B5).',
-			'core' => array( array( 'wp-includes/option.php', 1545, "'_transient_' . \$transient;" ) ),
+			'core' => array( array( 'wp-includes/option.php', 1545, "'_transient_' . \$transient;", 'set_transient' ) ),
 			'plan' => 'Konzept 3',
 		),
 		'option_prefix:_site_transient_'         => array(
 			'why'  => 'Transients of the network or the single site, caches (B5).',
-			'core' => array( array( 'wp-includes/option.php', 2675, "'_site_transient_' . \$transient;" ) ),
+			'core' => array( array( 'wp-includes/option.php', 2675, "'_site_transient_' . \$transient;", 'set_site_transient' ) ),
 			'plan' => 'Konzept 3',
 		),
 		'option_prefix:ab_mcp_'                  => array(
@@ -778,7 +782,7 @@ return array(
 		),
 		'post_meta:_edit_last'                   => array(
 			'why'  => 'Who edited the post last on this site.',
-			'core' => array( array( 'wp-admin/includes/post.php', 461, "update_post_meta( \$post_id, '_edit_last', get_current_user_id() );" ) ),
+			'core' => array( array( 'wp-admin/includes/post.php', 461, "update_post_meta( \$post_id, '_edit_last', get_current_user_id() );", 'edit_post' ) ),
 			'plugin' => array( array( 'includes/tools/class-duplicate-meta.php', 48, "'_edit_last'" ) ),
 			'plan' => 'Konzept 3',
 		),
@@ -910,7 +914,7 @@ return array(
 		),
 		'column:posts.ID'                        => array(
 			'why'  => 'Each site counts its own ids (two ID spaces): an id is never an identity across the sites.',
-			'core' => array( array( 'wp-admin/includes/schema.php', 160, 'ID bigint(20) unsigned NOT NULL auto_increment,' ) ),
+			'core' => array( array( 'wp-admin/includes/schema.php', 160, 'ID bigint(20) unsigned NOT NULL auto_increment,', 'wp_get_db_schema 2/5' ) ),
 			'plan' => 'Entscheid 11; Erhebung 4',
 		),
 		'column:posts.guid'                      => array(
@@ -945,7 +949,7 @@ return array(
 		),
 		'column:term_taxonomy.count'             => array(
 			'why'  => 'The core counts the objects of a term again on every status change of a post.',
-			'core' => array( array( 'wp-includes/taxonomy.php', 4253, "compact( 'count' )" ), array( 'wp-includes/default-filters.php', 449, "'_update_term_count_on_transition_post_status'" ) ),
+			'core' => array( array( 'wp-includes/taxonomy.php', 4253, "compact( 'count' )", '_update_post_term_count' ), array( 'wp-includes/default-filters.php', 449, "'_update_term_count_on_transition_post_status'" ) ),
 			'plan' => 'Entscheid 21 (Termzähler)',
 		),
 	),

@@ -1,11 +1,13 @@
 <?php
 /**
- * The schemas of the canonical form against WordPress 7.1.3 itself:
+ * The schemas of the canonical form against WordPress itself, on each
+ * release the suite runs on:
  *
  * - AB_MCP_Sync_Option_Schema::CORE against populate_options(), run into an
  *   empty copy of the options table: every name it creates is in CORE or
  *   left out for its reason (group B, another owner, the option guard),
- *   CORE names nothing else, and each default keeps its rule;
+ *   CORE names nothing else but what a later release brought (SINCE), and
+ *   each default keeps its rule;
  * - AB_MCP_Sync_Refs::PLAIN_NUMBERS, ::BLOCKS and ::UNMAPPED against the
  *   block.json of every core block: each numeric attribute is in exactly one
  *   of them, and none names an attribute the core does not have;
@@ -18,6 +20,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_IT_Core;
 use AB_MCP_IT_Sites;
 use AB_MCP_Option_Guard;
 use AB_MCP_Sync_Exclusions;
@@ -26,7 +29,12 @@ use AB_MCP_Sync_Option_Schema;
 use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/support/class-it-core.php';
+
 final class SyncSchemasTest extends TestCase {
+
+	/** Options of CORE the oldest release of the suite does not have yet, by the release that brought each. */
+	private const SINCE = array( 'wp_random_base' => '7.2' );
 
 	public static function setUpBeforeClass(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
@@ -59,11 +67,11 @@ final class SyncSchemasTest extends TestCase {
 	}
 
 	public function testTheCoreOptionSchemaIsWhatPopulateOptionsCreatesWithoutTheOthers(): void {
-		self::assertSame( '7.1.3', get_bloginfo( 'version' ) );
 		$created = self::populated();
 		self::assertGreaterThan( 90, count( $created ), 'populate_options() ran into the copy.' );
 
 		$reasons = array();
+		$unknown = array();
 		foreach ( $created as $name => $value ) {
 			$why = array();
 			if ( isset( AB_MCP_Sync_Option_Schema::CORE[ $name ] ) ) {
@@ -79,7 +87,9 @@ final class SyncSchemasTest extends TestCase {
 			if ( is_wp_error( AB_MCP_Option_Guard::option_write_refused( $name ) ) ) {
 				$why[] = 'guard';
 			}
-			self::assertNotSame( array(), $why, "$name, created by populate_options(), is neither in the schema nor left out for a reason." );
+			if ( array() === $why ) {
+				$unknown[ $name ] = $value;
+			}
 			if ( in_array( 'schema', $why, true ) ) {
 				self::assertSame( array( 'schema' ), $why, "$name is in the schema and left out at once." );
 				self::assertTrue( AB_MCP_Sync_Option_Schema::fits( AB_MCP_Sync_Option_Schema::CORE[ $name ], (string) $value ), "The default of $name keeps the rule of its type." );
@@ -87,9 +97,10 @@ final class SyncSchemasTest extends TestCase {
 			}
 			$reasons[ $name ] = $why;
 		}
-		foreach ( array_keys( AB_MCP_Sync_Option_Schema::CORE ) as $name ) {
-			self::assertArrayHasKey( $name, $created, "$name of the schema is an option populate_options() creates." );
-		}
+		self::assertSame( array(), $unknown, 'Created by populate_options(), neither in the schema nor left out for a reason.' );
+		$later = array_filter( self::SINCE, static fn( string $release ): bool => version_compare( get_bloginfo( 'version' ), $release, '<' ) );
+		self::assertSame( array(), array_intersect_key( $later, $created ), 'Not there yet, as SINCE says.' );
+		self::assertSame( array_keys( $later ), array_keys( array_diff_key( AB_MCP_Sync_Option_Schema::CORE, $created ) ), 'Every other name of the schema is an option populate_options() creates.' );
 		// The ones the guard refuses and nothing else leaves out: mail.
 		foreach ( array( 'mailserver_url', 'mailserver_login', 'mailserver_pass', 'mailserver_port' ) as $name ) {
 			self::assertSame( array( 'guard' ), $reasons[ $name ], $name );
@@ -99,10 +110,7 @@ final class SyncSchemasTest extends TestCase {
 		self::assertContains( 'group B', $reasons['initial_db_version'] );
 	}
 
-	/**
-	 * Each value of a choice, with the place of the core that writes it
-	 * (file, line, text on that line).
-	 */
+	/** Each value of a choice, with the place of the core that writes it (support/class-it-core.php). */
 	private const CHOICES = array(
 		'default_comment_status' => array(
 			'open'   => array( 'wp-admin/options-discussion.php', 59, 'name="default_comment_status" type="checkbox" id="default_comment_status" value="open"' ),
@@ -151,13 +159,14 @@ final class SyncSchemasTest extends TestCase {
 			}
 		}
 		self::assertSame( array_keys( self::CHOICES ), array_keys( $choices ), 'A list of places for each choice of the schema.' );
+		$places = array();
 		foreach ( self::CHOICES as $name => $values ) {
 			self::assertSame( array_keys( $values ), $choices[ $name ], "$name: exactly the values the core writes." );
-			foreach ( $values as $value => list( $file, $line, $text ) ) {
-				$lines = file( ABSPATH . $file );
-				self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$name $value: $file:$line" );
+			foreach ( $values as $value => $place ) {
+				$places[] = array( "$name $value", $place );
 			}
 		}
+		self::assertSame( '', AB_MCP_IT_Core::wrong( $places ) );
 		// The checkbox left empty is stored as closed, never as ''.
 		update_option( 'default_comment_status', '' );
 		self::assertSame( 'closed', \AB_MCP_IT_Sites::option_row( 'a', 'default_comment_status' )['option_value'] );
@@ -236,32 +245,30 @@ final class SyncSchemasTest extends TestCase {
 	}
 
 	public function testTheCitationsOfTheSchemasSayWhatTheySay(): void {
-		foreach ( array(
+		$places = array(
 			array( 'wp-includes/js/dist/block-library.js', 23880, 'cover/save.mjs' ),
-			array( 'wp-includes/js/dist/block-library.js', 23940, 'wp-image-${id}' ),
+			array( 'wp-includes/js/dist/block-library.js', 23940, 'wp-image-${id}', 'cover/save.mjs' ),
 			array( 'wp-includes/js/dist/block-library.js', 38039, 'image/save.mjs' ),
-			array( 'wp-includes/js/dist/block-library.js', 38075, 'wp-image-${id}' ),
+			array( 'wp-includes/js/dist/block-library.js', 38075, 'wp-image-${id}', 'image/save.mjs' ),
 			array( 'wp-includes/js/dist/block-library.js', 43422, 'media-text/save.mjs' ),
-			array( 'wp-includes/js/dist/block-library.js', 43448, 'wp-image-${mediaId}' ),
-			array( 'wp-includes/js/dist/block-library.js', 28656, '"data-id": image.id' ),
-			array( 'wp-includes/js/dist/block-library.js', 28659, 'wp-image-${image.id}' ),
+			array( 'wp-includes/js/dist/block-library.js', 43448, 'wp-image-${mediaId}', 'media-text/save.mjs' ),
+			array( 'wp-includes/js/dist/block-library.js', 28656, '"data-id": image.id', 'gallery/deprecated.mjs 1/6' ),
+			array( 'wp-includes/js/dist/block-library.js', 28659, 'wp-image-${image.id}', 'gallery/deprecated.mjs 1/5' ),
 			array( 'wp-includes/media.php', 408, "' wp-image-' . \$id" ),
 			array( 'wp-includes/media.php', 2628, 'function img_caption_shortcode( $attr, $content = \'\' ) {' ),
 			array( 'wp-includes/media.php', 2828, 'function gallery_shortcode( $attr ) {' ),
 			array( 'wp-includes/media.php', 3797, "'width'    => 640," ),
 			array( 'wp-includes/media.php', 3798, "'height'   => 360," ),
-			array( 'wp-includes/class-wp-embed.php', 211, 'wp_embed_defaults( $url )' ),
-			array( 'wp-includes/media.php', 2834, "! empty( \$attr['ids'] )" ),
-			array( 'wp-includes/media.php', 3201, "! empty( \$attr['ids'] )" ),
+			array( 'wp-includes/class-wp-embed.php', 211, 'wp_embed_defaults( $url )', 'shortcode' ),
+			array( 'wp-includes/media.php', 2834, "! empty( \$attr['ids'] )", 'gallery_shortcode' ),
+			array( 'wp-includes/media.php', 3201, "! empty( \$attr['ids'] )", 'wp_playlist_shortcode' ),
 			array( 'wp-admin/includes/media.php', 220, "'attachment_' . \$id" ),
 			array( 'wp-includes/blocks.php', 3038, "explode( ',', \$block->context['query']['author'] )" ),
 			array( 'wp-includes/blocks.php', 2906, '"taxQuery":{"category":[4]}' ),
-			array( 'wp-includes/blocks.php', 2855, "\$block->context['query']['exclude']" ),
-			array( 'wp-includes/blocks.php', 3047, "\$block->context['query']['parents']" ),
-		) as list( $file, $line, $text ) ) {
-			$lines = file( ABSPATH . $file );
-			self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$file:$line" );
-		}
+			array( 'wp-includes/blocks.php', 2855, "\$block->context['query']['exclude']", 'build_query_vars_from_query_block 2/2' ),
+			array( 'wp-includes/blocks.php', 3047, "\$block->context['query']['parents']", 'build_query_vars_from_query_block 2/2' ),
+		);
+		self::assertSame( '', AB_MCP_IT_Core::wrong( array_map( static fn( array $place ): array => array( 'schemas', $place ), $places ) ) );
 	}
 
 	public function testTheRewriterWritesWhatTheCoreParsesAgain(): void {
