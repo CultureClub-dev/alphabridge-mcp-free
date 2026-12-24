@@ -288,11 +288,390 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( array( 0, 0 ), array( self::found( 'neu' ), self::found( 'ziel' ) ) );
 	}
 
+	/** A category of one site by its slug: its id. */
+	private static function term( string $site, string $slug, string $name ): int {
+		if ( 'a' === $site ) {
+			return (int) wp_insert_term( $name, 'category', array( 'slug' => $slug ) )['term_id'];
+		}
+		return (int) self::b( array( array( 'op' => 'insert_term', 'name' => $name, 'taxonomy' => 'category', 'args' => array( 'slug' => $slug ), 'as' => 'term' ) ) )['term'];
+	}
+
+	/** The slug of the category a field of a post of A names. */
+	private static function term_a( int $id, string $name ): string {
+		$term = get_term( (int) self::field_a( $id, $name ), 'category' );
+		return $term instanceof \WP_Term ? $term->slug : '';
+	}
+
+	/** The slugs of the categories a post of A is in. */
+	private static function terms_a( int $id ): array {
+		wp_cache_flush();
+		return wp_get_object_terms( $id, 'category', array( 'fields' => 'slugs' ) );
+	}
+
+	/** A group with an image and a password, in it a group with one field of each kind that names something or holds a text. */
+	private const GROUPS = array(
+		'field_box'    => array( 'type' => 'group', 'name' => 'box' ),
+		'field_foto'   => array( 'type' => 'image', 'name' => 'foto', 'parent' => 'field_box', 'label' => 'Foto' ),
+		'field_geheim' => array( 'type' => 'password', 'name' => 'geheim', 'parent' => 'field_box' ),
+		'field_innen'  => array( 'type' => 'group', 'name' => 'innen', 'parent' => 'field_box' ),
+		'field_bild'   => array( 'type' => 'image', 'name' => 'bild', 'parent' => 'field_innen' ),
+		'field_verw'   => array( 'type' => 'post_object', 'name' => 'verw', 'parent' => 'field_innen' ),
+		'field_text'   => array( 'type' => 'wysiwyg', 'name' => 'text', 'parent' => 'field_innen' ),
+		'field_wahl'   => array( 'type' => 'select', 'name' => 'wahl', 'parent' => 'field_innen' ),
+		'field_rubrik' => array( 'type' => 'taxonomy', 'name' => 'rubrik', 'taxonomy' => 'category', 'field_type' => 'select', 'parent' => 'field_innen' ),
+		'field_reihe'  => array( 'type' => 'repeater', 'name' => 'reihe', 'parent' => 'field_innen' ),
+		'field_zelle'  => array( 'type' => 'image', 'name' => 'zelle', 'parent' => 'field_reihe' ),
+	);
+
+	/** The rows of GROUPS as ACF stores them: the names of the groups before the name of a field. */
+	private static function in_groups( array $values ): array {
+		$out = array( 'box' => '', '_box' => 'field_box', 'box_innen' => '', '_box_innen' => 'field_innen' );
+		foreach ( $values as $name => $value ) {
+			$out[ $name ]       = $value;
+			$out[ '_' . $name ] = 'field_' . preg_replace( '/^box_(innen_)?/', '', $name );
+		}
+		return $out;
+	}
+
+	/**
+	 * Prüft, a field in a group, and in a group in a group, goes live as the
+	 * same field outside of one: at a page both sites have and at a new one,
+	 * with a new image, a new page and a category of the copy whose numbers
+	 * are others there. Each number is the one of the live site; «Undo» brings
+	 * the old values back. A password in a group stays with its page, also
+	 * beside a changed image; unchanged beside a changed text it holds nothing.
+	 * Sonst: red at eb99549b, every page with a changed field in a group stays
+	 * on the copy; or an image goes live with the number of the copy.
+	 */
+	public function testAFieldInAGroupOfAcfGoesLiveAsOutsideOfOne(): void {
+		self::acf_a( self::GROUPS );
+		$first = (string) self::image( 'a', 'alt.jpg', array( 20, 20, 20 ) );
+		$goal  = (string) self::page( 'altziel', array() );
+		$old   = (string) self::term( 'a', 'alt', 'Alt' );
+		$was   = self::in_groups( array( 'box_foto' => $first, 'box_innen_bild' => $first, 'box_innen_verw' => $goal, 'box_innen_text' => 'Alt', 'box_innen_wahl' => 'rot', 'box_innen_rubrik' => $old ) );
+		$pass  = self::in_groups( array( 'box_foto' => $first, 'box_geheim' => 'offen' ) );
+		$page  = self::page( 'team', $was );
+		$held  = self::page( 'geheim', $pass );
+		$still = self::page( 'still', $pass );
+		self::copied( self::GROUPS );
+		self::term( 'a', 'nur-live', 'Nur live' );
+		self::term( 'a', 'rezepte', 'Rezepte' );
+		$term  = self::term( 'b', 'rezepte', 'Rezepte' );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		$to    = self::on_b( self::args( 'page', 'ziel', 'Das Ziel.' ) );
+		$there = self::in_groups( array( 'box_foto' => (string) $image, 'box_innen_bild' => (string) $image, 'box_innen_verw' => (string) $to, 'box_innen_text' => '[gallery ids="' . $image . '"]', 'box_innen_wahl' => 'blau', 'box_innen_rubrik' => (string) $term ) );
+		self::set_b( $page, $there );
+		self::set_b( $held, array( 'box_foto' => (string) $image, 'box_geheim' => 'neu' ) );
+		self::copy( 'edited', array( $still => 'Neu.' ) );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $there ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $held => '*:meta_refused box_geheim' ), self::refused() );
+		foreach ( array( $page, self::found( 'neu' ) ) as $id ) {
+			$shown = self::field_a( $id, 'box_innen_bild' );
+			self::assertNotSame( (string) $image, $shown, 'The case: the numbers part.' );
+			self::assertSame( array( 'dort.jpg', 'dort.jpg', (string) self::found( 'ziel' ), '[gallery ids="' . $shown . '"]', 'blau', 'rezepte' ), array( self::image_a( $id, 'box_foto' ), self::image_a( $id, 'box_innen_bild' ), self::field_a( $id, 'box_innen_verw' ), self::field_a( $id, 'box_innen_text' ), self::field_a( $id, 'box_innen_wahl' ), self::term_a( $id, 'box_innen_rubrik' ) ), 'Post ' . $id );
+			self::assertNotSame( (string) $term, self::field_a( $id, 'box_innen_rubrik' ), 'The case: the category has another number.' );
+			foreach ( preg_grep( '/^_/', array_keys( $was ) ) as $key ) {
+				self::assertSame( $was[ $key ], self::field_a( $id, $key ) );
+			}
+		}
+		self::assertSame( array( $first, 'offen', 'Neu.' ), array( self::field_a( $held, 'box_foto' ), self::field_a( $held, 'box_geheim' ), self::copy( 'text_a', $still ) ) );
+		self::copy( 'undone' );
+		foreach ( $was as $key => $value ) {
+			self::assertSame( $value, self::field_a( $page, $key ), 'undone ' . $key );
+		}
+		self::assertSame( 0, self::found( 'neu' ) );
+	}
+
+	/**
+	 * Prüft, what holds a page at a field in a group: a row of a repeater in
+	 * one; an image that is gone on the copy, by the label of the field; a
+	 * field an older AlphaBridge on the other site still reads as one the
+	 * takeover does not bring. The page stays as it was there.
+	 * Sonst: a number the takeover cannot place goes live.
+	 */
+	public function testAFieldInAGroupHoldsItsPageWhereItsNumberIsNotKnown(): void {
+		self::acf_a( self::GROUPS );
+		$rows = array( 'box_innen_reihe' => '1', '_box_innen_reihe' => 'field_reihe', 'box_innen_reihe_0_zelle' => '7', '_box_innen_reihe_0_zelle' => 'field_zelle' );
+		$ids  = array( 'reihe' => self::page( 'reihe', self::in_groups( array() ) + $rows ), 'weg' => self::page( 'weg', self::in_groups( array( 'box_foto' => '' ) ) ) );
+		self::copied( self::GROUPS );
+		self::set_b( $ids['reihe'], array( 'box_innen_reihe_0_zelle' => '8' ) );
+		self::set_b( $ids['weg'], array( 'box_foto' => '99999' ) );
+		self::copy( 'first_click' );
+		self::assertSame( array( $ids['reihe'] => '*:meta_refused box_innen_reihe_0_zelle', $ids['weg'] => 'post:field_unmapped box_foto' ), self::refused() );
+		self::assertSame( 'Foto', self::copy( 'click' )['refused'][ 'post|' . $ids['weg'] ]['facts']['label'] ?? null );
+		self::assertSame( array( '7', '' ), array( self::field_a( $ids['reihe'], 'box_innen_reihe_0_zelle' ), self::field_a( $ids['weg'], 'box_foto' ) ) );
+		// The mark an AlphaBridge before this one gave the same field.
+		$form = array( 'meta' => array( array( '_box_foto', array( '~acf' => array( 'field_foto', 'other' ) ) ) ) );
+		self::assertSame( array( 'box_foto', true ), \AB_MCP_Sync_Acf::apart( $form, \AB_MCP_Sync_Acf::fields( array( array( 'key' => '_box_foto', 'value' => 'field_foto' ) ), 'page' ) ) );
+	}
+
+	/**
+	 * Prüft, a field that names one category, with «Save Terms», which puts
+	 * the post in that category as well: at a post both sites have and at a
+	 * new one the field and the category of the post are the same one after
+	 * the click, by its number of the live site, and the old one of both after
+	 * «Undo». A category only the copy has holds its post, and so does the
+	 * number of a tag, which is no category there.
+	 * Sonst: red at eb99549b, every such post stays; or a field names another
+	 * category than the post is in.
+	 */
+	public function testAFieldOfAcfThatNamesACategoryAgreesWithTheCategoryOfItsPost(): void {
+		$acf = array( 'field_rubrik' => array( 'type' => 'taxonomy', 'name' => 'rubrik', 'taxonomy' => 'category', 'field_type' => 'radio', 'save_terms' => 1 ) );
+		self::acf_a( $acf );
+		$old = self::term( 'a', 'alt', 'Alt' );
+		$ids = array();
+		foreach ( array( 'eins', 'zwei', 'drei' ) as $name ) {
+			$ids[ $name ] = (int) wp_insert_post( self::args( 'post', $name, 'Alt.', array( 'post_category' => array( $old ), 'meta_input' => self::field( 'rubrik', (string) $old ) ) ) );
+		}
+		self::copied( $acf );
+		self::term( 'a', 'nur-live', 'Nur live' );
+		self::term( 'a', 'rezepte', 'Rezepte' );
+		$term = self::term( 'b', 'rezepte', 'Rezepte' );
+		$new  = self::term( 'b', 'frisch', 'Frisch' );
+		$tag  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Marke', 'taxonomy' => 'post_tag', 'as' => 'term' ) ) )['term'];
+		foreach ( array( 'eins' => $term, 'zwei' => $new, 'drei' => $tag ) as $name => $id ) {
+			self::set_b( $ids[ $name ], array( 'rubrik' => (string) $id ) );
+			if ( 'drei' !== $name ) {
+				self::b( array( array( 'op' => 'set_terms', 'post' => $ids[ $name ], 'terms' => array( $id ), 'taxonomy' => 'category' ) ) );
+			}
+		}
+		self::on_b( self::args( 'post', 'neu', 'Neu.', array( 'post_category' => array( $term ), 'meta_input' => self::field( 'rubrik', (string) $term ) ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		$neu = (int) ( get_posts( array( 'name' => 'neu', 'post_type' => 'post', 'post_status' => 'publish', 'fields' => 'ids' ) )[0] ?? 0 );
+		foreach ( array( $ids['eins'], $neu ) as $id ) {
+			self::assertSame( array( 'rezepte', array( 'rezepte' ) ), array( self::term_a( $id, 'rubrik' ), self::terms_a( $id ) ), 'Post ' . $id );
+			self::assertNotSame( (string) $term, self::field_a( $id, 'rubrik' ), 'The case: another number.' );
+		}
+		foreach ( array( 'zwei', 'drei' ) as $name ) {
+			self::assertSame( array( 'alt', array( 'alt' ) ), array( self::term_a( $ids[ $name ], 'rubrik' ), self::terms_a( $ids[ $name ] ) ), $name );
+		}
+		self::assertSame( array( $ids['drei'] => 'post:field_unmapped rubrik' ), self::refused() );
+		self::assertSame( array( 'post “Zwei”' ), self::copy( 'stayed' )['It needs category frisch, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above.'] ?? null );
+		self::copy( 'undone' );
+		self::assertSame( array( 'alt', array( 'alt' ) ), array( self::term_a( $ids['eins'], 'rubrik' ), self::terms_a( $ids['eins'] ) ) );
+		self::assertSame( 'trash', get_post_status( $neu ) );
+	}
+
+	/** The names of the posts a list in a field of a post of A names, in its order. */
+	private static function names_a( int $id, string $name ): array {
+		wp_cache_flush();
+		return array_map( static fn( $one ): string => is_numeric( $one ) ? (string) get_post_field( 'post_name', (int) $one ) : (string) $one, (array) get_post_meta( $id, $name, true ) );
+	}
+
+	/**
+	 * Prüft, «Related posts» of a page, the whole way of a person: three
+	 * pages in the field, one of them new on the copy, whose number is by then
+	 * another page of the live site. One click: the new page is live, and the
+	 * field names the three, in the order of the copy and as texts, as ACF
+	 * stores them; also at a page that is new itself. «Undo» brings the old
+	 * list back and takes the new pages away.
+	 * Sonst: red at 44d3c6d1, the page stays on the copy; or the live site
+	 * shows a page there nobody chose.
+	 */
+	public function testRelatedPostsOfAcfGoLiveWithTheNewPageOfTheCopyAmongThem(): void {
+		$acf = array(
+			'field_team' => array( 'type' => 'relationship', 'name' => 'team' ),
+			'field_mehr' => array( 'type' => 'post_object', 'name' => 'mehr', 'multiple' => 1 ),
+		);
+		self::acf_a( $acf );
+		$one  = self::page( 'eins', array() );
+		$two  = self::page( 'zwei', array() );
+		$was  = self::field( 'team', array( (string) $one ) ) + self::field( 'mehr', '' );
+		$page = self::page( 'team', $was );
+		self::copied( $acf );
+		$here  = self::page( 'fremd', array() );
+		$three = self::on_b( self::args( 'page', 'drei', 'Neu auf der Kopie.', array( 'import_id' => $here ) ) );
+		self::assertSame( $here, $three, 'The case: one number, two pages.' );
+		$list = array( (string) $two, (string) $three, (string) $one );
+		self::set_b( $page, self::field( 'team', $list ) + self::field( 'mehr', array( (string) $three, (string) $two ) ) );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => self::field( 'team', $list ) ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array(), self::refused() );
+		foreach ( array( $page, self::found( 'neu' ) ) as $id ) {
+			self::assertSame( array( 'zwei', 'drei', 'eins' ), self::names_a( $id, 'team' ), 'Post ' . $id );
+			self::assertSame( array( (string) $two, (string) self::found( 'drei' ), (string) $one ), get_post_meta( $id, 'team', true ) );
+			self::assertSame( 'field_team', self::field_a( $id, '_team' ) );
+		}
+		self::assertSame( array( 'drei', 'zwei' ), self::names_a( $page, 'mehr' ) );
+		self::assertSame( 'fremd', get_post_field( 'post_name', $here ) );
+		self::copy( 'undone' );
+		wp_cache_flush();
+		self::assertSame( array( array( (string) $one ), '' ), array( get_post_meta( $page, 'team', true ), get_post_meta( $page, 'mehr', true ) ) );
+		self::assertSame( array( 0, 0 ), array( self::found( 'neu' ), self::found( 'drei' ) ) );
+	}
+
+	/**
+	 * Prüft, a list goes live whole or not at all: with one page that stays on
+	 * the copy itself, with one the copy deleted, with one in the trash of the
+	 * live site, or with a word instead of a number, its page stays as it is
+	 * there. The same deleted page in a list nobody changed, also where the
+	 * live site has another page under its number, holds nothing beside a
+	 * changed text. And the writer itself, asked past the plan, refuses a list
+	 * with one page that has no counterpart, or one in the trash.
+	 * Sonst: a shorter list goes live, or one with a page nobody chose; or a
+	 * list nobody touched keeps a page on the copy.
+	 */
+	public function testAListOfAcfGoesLiveWholeOrNotAtAll(): void {
+		$acf = array( 'field_team' => array( 'type' => 'relationship', 'name' => 'team' ) );
+		self::acf_a( $acf );
+		$one  = (string) self::page( 'eins', array() );
+		$gone = (string) self::page( 'weg', array() );
+		$bin  = (string) self::page( 'tonne', array() );
+		$ids  = array();
+		foreach ( array( 'bleibt' => array( $one ), 'geloescht' => array( $one ), 'korb' => array( $one ), 'wort' => array( $one ), 'still' => array( $one, $gone ), 'still-fremd' => array( $one, '9100' ) ) as $name => $list ) {
+			$ids[ $name ] = self::page( $name, self::field( 'team', $list ) );
+		}
+		self::copied( $acf );
+		self::b( array( array( 'op' => 'delete_post', 'post' => (int) $gone ) ) );
+		self::assertSame( 9100, wp_insert_post( self::args( 'page', 'fremd', 'Nur live.', array( 'import_id' => 9100 ) ) ) );
+		$shut = self::on_b( self::args( 'page', 'zu', 'Neu.', array( 'post_password' => 'geheim' ) ) );
+		self::set_b( $ids['bleibt'], array( 'team' => array( $one, (string) $shut ) ) );
+		self::set_b( $ids['geloescht'], array( 'team' => array( $gone, $one ) ) );
+		self::set_b( $ids['wort'], array( 'team' => array( $one, '7 Seiten' ) ) );
+		self::set_b( $ids['korb'], array( 'team' => array( $bin, $one ) ) );
+		wp_trash_post( (int) $bin );
+		self::copy( 'edited', array( $ids['still'] => 'Neu.', $ids['still-fremd'] => 'Neu.' ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $ids['geloescht'] => 'post:field_unmapped team', $ids['wort'] => '*:reference_spelling ' ), self::refused() );
+		$stays = (string) wp_json_encode( self::copy( 'stayed' ), JSON_UNESCAPED_UNICODE );
+		self::assertStringContainsString( 'page “Bleibt”', $stays );
+		self::assertStringContainsString( 'page “Korb”', $stays );
+		foreach ( array( 'bleibt', 'geloescht', 'korb', 'wort' ) as $name ) {
+			self::assertSame( array( $one ), get_post_meta( $ids[ $name ], 'team', true ), $name );
+		}
+		self::assertSame( array( 'Neu.', 'Neu.' ), array( self::copy( 'text_a', $ids['still'] ), self::copy( 'text_a', $ids['still-fremd'] ) ) );
+		self::assertSame( array( array( $one, $gone ), array( $one, '9100' ) ), array( get_post_meta( $ids['still'], 'team', true ), get_post_meta( $ids['still-fremd'], 'team', true ) ) );
+
+		$two  = (string) self::page( 'zwei', array() );
+		$line = \AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->export( array( array( 'ref' => self::page( 'liste', self::field( 'team', array( $two, $one ) ) ), 'source' => \AB_MCP_Sync_Inventory::source( array( home_url(), PutLiveCopyTest::COPY ) ) ) ) )[0];
+		$to   = static fn( array $map ) => \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Post_Writer::target_of( $line, array( 'op' => 'create' ), array( 'map' => array( 'post' => $map ), 'addresses' => array(), 'now' => time() ) ) );
+		self::assertSame( array( array( $one, $two ) ), $to( array( (int) $two => (int) $one, (int) $one => (int) $two ) )['meta']['team'] );
+		self::assertWPErrorLock( 'post:field_unmapped', $to( array( (int) $one => (int) $one ) ) );
+		self::assertWPErrorLock( 'post:field_unmapped', $to( array( (int) $one => (int) $one, (int) $two => (int) $bin ) ) );
+	}
+
+	/**
+	 * Prüft, fields that keep each other (bidirectional), where ACF writes the
+	 * other page as well: a page both sites have and a new one name each other
+	 * on the live site after one click, by their numbers there, and the old
+	 * values are back after «Undo». Where the other page stays on the copy for
+	 * a reason of its own, the one that goes names it, and it stays as it was.
+	 * Sonst: red at a90e2d39, every such page stays; or one names a page the
+	 * copy has under that number.
+	 */
+	public function testFieldsOfAcfThatKeepEachOtherGoLiveOnBothPages(): void {
+		$acf = array( 'field_paar' => array( 'type' => 'relationship', 'name' => 'paar', 'bidirectional' => 1, 'bidirectional_target' => array( 'field_paar' ) ) );
+		self::acf_a( $acf );
+		$ids = array();
+		foreach ( array( 'anna', 'berta', 'dora' ) as $name ) {
+			$ids[ $name ] = self::page( $name, self::field( 'paar', '' ) );
+		}
+		self::copied( $acf );
+		$ids['clara'] = self::on_b( self::args( 'page', 'clara', 'Neu.' ) );
+		foreach ( array( 'anna' => 'clara', 'clara' => 'anna', 'berta' => 'dora', 'dora' => 'berta' ) as $name => $other ) {
+			self::set_b( $ids[ $name ], self::field( 'paar', array( (string) $ids[ $other ] ) ) );
+		}
+		self::copy( 'edited', array( $ids['dora'] => 'Neu. <script>alert(1)</script>' ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		$new = self::found( 'clara' );
+		self::assertNotSame( $ids['clara'], $new, 'The case: the numbers part.' );
+		self::assertSame( array( array( 'clara' ), array( 'anna' ), array( 'dora' ), array( '' ) ), array( self::names_a( $ids['anna'], 'paar' ), self::names_a( $new, 'paar' ), self::names_a( $ids['berta'], 'paar' ), self::names_a( $ids['dora'], 'paar' ) ) );
+		self::copy( 'undone' );
+		self::assertSame( array( '', '', 0 ), array( self::field_a( $ids['anna'], 'paar' ), self::field_a( $ids['berta'], 'paar' ), self::found( 'clara' ) ) );
+	}
+
+	/**
+	 * Prüft, the other fields that name something in a list or beside other
+	 * texts: several categories, stored as numbers and as texts, a link to a
+	 * page by its number or by an address, several of both, and an icon from
+	 * the media library, of the set of WordPress and by its address. At a page
+	 * both sites have and at a new one, with a new image, page and category
+	 * number of the copy, each names the same thing on the live site, in the
+	 * type and order it had; «Undo» brings the old values back. A category
+	 * only the copy has, beside one both have, holds its page and is named to
+	 * the person; so does an icon whose image is gone.
+	 * Sonst: red at a90e2d39, each such page stays; or an address or a number
+	 * of the copy goes live, or a list without its new category.
+	 */
+	public function testCategoriesPageLinksAndIconsOfAcfGoLiveAsWhatTheyName(): void {
+		$acf = array(
+			'field_themen'  => array( 'type' => 'taxonomy', 'name' => 'themen', 'taxonomy' => 'category', 'field_type' => 'checkbox' ),
+			'field_seite'   => array( 'type' => 'page_link', 'name' => 'seite' ),
+			'field_adresse' => array( 'type' => 'page_link', 'name' => 'adresse' ),
+			'field_seiten'  => array( 'type' => 'page_link', 'name' => 'seiten', 'multiple' => 1 ),
+			'field_symbol'  => array( 'type' => 'icon_picker', 'name' => 'symbol' ),
+			'field_zeichen' => array( 'type' => 'icon_picker', 'name' => 'zeichen' ),
+			'field_datei'   => array( 'type' => 'icon_picker', 'name' => 'datei' ),
+		);
+		self::acf_a( $acf );
+		$old  = self::term( 'a', 'alt', 'Alt' );
+		$was  = array();
+		foreach ( $acf as $field ) {
+			$was += self::field( $field['name'], '' );
+		}
+		$was  = array( 'themen' => array( $old ) ) + $was;
+		$page = self::page( 'team', $was );
+		$held = array( 'thema' => self::page( 'thema', $was ), 'symbol' => self::page( 'symbol', $was ) );
+		self::copied( $acf );
+		self::term( 'a', 'nur-live', 'Nur live' );
+		self::term( 'a', 'rezepte', 'Rezepte' );
+		$term  = self::term( 'b', 'rezepte', 'Rezepte' );
+		$fresh = self::term( 'b', 'frisch', 'Frisch' );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		$goal  = self::on_b( self::args( 'page', 'ziel', 'Das Ziel.' ) );
+		$now   = static fn( int $term, int $goal, int $image, string $site ): array => array(
+			'themen'  => array( (string) $term, $old ),
+			'seite'   => (string) $goal,
+			'adresse' => $site . '/?page_id=' . $goal,
+			'seiten'  => array( $site . '/?page_id=' . $goal, (string) $goal, 'https://example.org/archiv/' ),
+			'symbol'  => array( 'type' => 'media_library', 'value' => (string) $image ),
+			'zeichen' => array( 'type' => 'dashicons', 'value' => 'dashicons-admin-home' ),
+			'datei'   => array( 'type' => 'url', 'value' => $site . '/zeichen.png' ),
+		);
+		$there = $now( $term, $goal, $image, PutLiveCopyTest::COPY );
+		self::set_b( $page, $there );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $there + $was ) ) );
+		self::set_b( $held['thema'], array( 'themen' => array( $old, $fresh ) ) );
+		self::set_b( $held['symbol'], array( 'symbol' => array( 'type' => 'media_library', 'value' => '99999' ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $held['symbol'] => 'post:field_unmapped symbol' ), self::refused() );
+		foreach ( array( $page, self::found( 'neu' ) ) as $id ) {
+			$shown = get_post_meta( $id, 'symbol', true );
+			self::assertSame( 'dort.jpg', basename( (string) get_attached_file( (int) $shown['value'] ) ) );
+			$want = $now( (int) get_term_by( 'slug', 'rezepte', 'category' )->term_id, self::found( 'ziel' ), (int) $shown['value'], AB_MCP_IT_Sites::url( 'a' ) );
+			self::assertNotSame( array( $there['themen'], $there['seite'], $there['symbol'] ), array( $want['themen'], $want['seite'], $want['symbol'] ), 'The case: the numbers part.' );
+			foreach ( $want as $key => $value ) {
+				self::assertSame( $value, get_post_meta( $id, $key, true ), $id . ' ' . $key );
+			}
+		}
+		self::assertSame( array( 'page “Thema”' ), self::copy( 'stayed' )['It needs category frisch, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above.'] ?? null );
+		self::assertSame( array( array( $old ), '' ), array( get_post_meta( $held['thema'], 'themen', true ), self::field_a( $held['symbol'], 'symbol' ) ) );
+		self::copy( 'undone' );
+		wp_cache_flush();
+		foreach ( $was as $key => $value ) {
+			self::assertSame( $value, get_post_meta( $page, $key, true ), 'undone ' . $key );
+		}
+		self::assertSame( 0, self::found( 'neu' ) );
+	}
+
 	/** Fields of the cases below, beside those of every_type(). */
 	private const MORE = array(
-		'field_team'   => array( 'type' => 'relationship', 'name' => 'team', 'label' => 'Unser <b>Team</b>' ),
+		'field_team'   => array( 'type' => 'user', 'name' => 'team', 'multiple' => 1, 'label' => 'Unser <b>Team</b>' ),
 		'field_zugang' => array( 'type' => 'password', 'name' => 'zugang' ),
-		'field_mehr'   => array( 'type' => 'post_object', 'name' => 'mehr', 'multiple' => 1 ),
+		'field_mehr'   => array( 'type' => 'gallery', 'name' => 'mehr' ),
 	);
 
 	/** A block of ACF in a group, as ACF Pro writes one. */
@@ -515,10 +894,10 @@ final class PutLiveAcfTest extends TestCase {
 	 * have, took one away and made a new page, to which a plugin of the live
 	 * site added a field of its own: with ACF as it was, with ACF switched off
 	 * since, with the field group deleted since, and with the old image and
-	 * the page its fields name gone since. The old values and references are
-	 * back, and the new page is in the trash. Where a person chose another
-	 * image since, the value and its reference both stay, and so does each new
-	 * page she changed, if only in the reference of a field.
+	 * the page its fields name, also in a list, gone since. The old values and
+	 * references are back, and the new page is in the trash. Where a person
+	 * chose another image since, the value and its reference both stay, and so
+	 * does each new page she changed, if only in the reference of a field.
 	 * Sonst: the new page stays public, a value stays without its reference,
 	 * or the work of a person goes.
 	 */
@@ -533,6 +912,7 @@ final class PutLiveAcfTest extends TestCase {
 			'field_weg'   => array( 'type' => 'text', 'name' => 'weg' ),
 			'field_alt'   => array( 'type' => 'image', 'name' => 'alt' ),
 			'field_mehr'  => array( 'type' => 'post_object', 'name' => 'mehr' ),
+			'field_liste' => array( 'type' => 'relationship', 'name' => 'liste' ),
 			'field_intro' => array( 'type' => 'textarea', 'name' => 'intro' ),
 		);
 		self::acf_a( $acf );
@@ -552,7 +932,7 @@ final class PutLiveAcfTest extends TestCase {
 			$steps[] = array( 'op' => 'delete_meta', 'post' => $page, 'key' => $key );
 		}
 		self::b( $steps );
-		$names = self::field( 'alt', (string) $old ) + self::field( 'mehr', (string) $goal );
+		$names = self::field( 'alt', (string) $old ) + self::field( 'mehr', (string) $goal ) + self::field( 'liste', array( (string) $goal, (string) $page ) );
 		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $names + self::field( 'bild', (string) $image ) + self::field( 'text', 'Neu [gallery ids="' . $image . '"]' ) ) ) );
 		self::on_b( self::args( 'page', 'neu2', 'Neu.', array( 'meta_input' => $names ) ) );
 		self::on_b( self::args( 'page', 'neu3', 'Neu.' ) );
@@ -616,7 +996,7 @@ final class PutLiveAcfTest extends TestCase {
 			'field_zahl'  => array( 'type' => 'number', 'name' => 'bild' ),
 			'field_bild'  => array( 'type' => 'image', 'name' => 'bild' ),
 			'field_lose'  => array( 'type' => 'text', 'name' => 'team' ),
-			'field_team'  => array( 'type' => 'relationship', 'name' => 'team' ),
+			'field_team'  => array( 'type' => 'user', 'name' => 'team' ),
 			'field_kurz'  => array( 'type' => 'text', 'name' => 'titel' ),
 			'field_lang'  => array( 'type' => 'textarea', 'name' => 'titel' ),
 			'field_intro' => array( 'type' => 'textarea', 'name' => 'intro' ),

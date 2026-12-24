@@ -244,9 +244,24 @@ Grenzen:
   (`AB_MCP_Sync_Identity::SETUPS`), denn der Import legt es neu an. Hat eine der Websites eine ältere Fassung von
   AlphaBridge, steht es weiter in der Liste. Optionsseiten gibt es nur mit ACF Pro; nicht gemessen. Haben die beiden
   schon ein aktives Paar, zählt eine Änderung allein des Datums weiter.
-- `relationship`, mehrere Beiträge in einem Feld, `page_link`, `taxonomy`, `user`, `password`, `gallery` und weitere
-  Arten ausserhalb von `KINDS` bleiben liegen, wo sie geändert sind; leer gehen sie mit, ausser `password`. Dasselbe gilt
-  für jedes Feld in einer Gruppe. Felder in einem Wiederholer (`repeater`, `flexible_content`) gehen auch leer nicht mit.
+- `user`, `password`, `gallery`, `repeater`, `flexible_content`, `clone` und weitere Arten ausserhalb von `KINDS` bleiben
+  liegen, wo sie geändert sind, auch in einer Gruppe; leer gehen sie mit, ausser `password`. Felder in einem Wiederholer
+  gehen auch leer nicht mit.
+- Eine Liste (`relationship`, mehrere Beiträge oder Kategorien, `page_link`) geht ganz mit oder gar nicht. Fehlt auf Live
+  das Gegenstück eines einzigen Eintrags, bleibt die Seite liegen, wie bei einem einzelnen Bild auch dann, wenn die Liste
+  unverändert ist. Ein Eintrag, den die Kopie selbst gelöscht hat, hält nur eine geänderte Liste auf.
+- Nennt ein Feld einen Eintrag einer anderen Beitragsart als Beitrag, Seite oder Bild (ein Produkt, ein Teammitglied),
+  bleibt die Seite liegen, wo das Feld geändert ist.
+- Eine Kategorie, die es nur auf der Kopie gibt, legt der Klick nicht an; die Seite wartet und nennt sie.
+- Felder, die sich gegenseitig nachführen (`bidirectional`), gehen zwischen Beiträgen mit. Bleibt die andere Seite aus
+  eigenem Grund liegen, zeigt Live die Verbindung bis dahin nur auf der einen. Bei `taxonomy` bleiben sie liegen, wo sie
+  einen Wert haben: Die andere Seite ist ein Feld der Kategorie, und das bringt kein Klick. Leer geht ein solches Feld mit
+  wie jede andere Art ausserhalb von `KINDS`; das Feld der Kategorie auf Live nennt den Beitrag dann weiter.
+- Nennen sich zwei neue Seiten gegenseitig, bleiben beide liegen (`*:mutual_references`, GRENZEN-LAUF.md), ob über ein Feld
+  oder im Text. «Takeover» rät dann bei jeder, zuerst die andere zu übernehmen («Take over … above first, then use Fetch
+  the state from staging above.»); das geht bei keiner.
+- Liest eine der Websites mit einer älteren Fassung von AlphaBridge, bleibt jede Seite mit einem Feld in einer Gruppe oder
+  einer dieser Arten liegen, auch wenn dort nur der Text geändert ist, bis beide dieselbe Fassung haben.
 - Steht im geänderten Inhalt ein Block von ACF, bleibt die ganze Seite liegen.
 - Ein Text oder WYSIWYG, das ein Bild nennt, das auf Live fehlt, hält seinen Beitrag auf wie der Inhalt, auch
   unverändert; ebenso ein Bildfeld, dessen Bild auf Live fehlt oder dort im Papierkorb liegt.
@@ -254,8 +269,8 @@ Grenzen:
   stehen.
 - Zeigte der Verweis vor dem Klick auf ein Feld, das ACF auf Live nicht mehr kannte, und verweigert ACF dort das
   Schreiben, bringt «Undo» das Feld nicht zurück; Wert und Verweis bleiben beide, wie der Klick sie schrieb.
-- Nicht gemessen: Secure Custom Fields, Felder an Bildern, Kategorien und Benutzern, eigene Beitragsarten, ein ACF, das
-  ein Theme mitbringt.
+- Nicht gemessen: Secure Custom Fields, Felder an Bildern, Kategorien und Benutzern, eigene Beitragsarten, Felder mit
+  Begriffen einer eigenen Taxonomie, ein ACF, das ein Theme mitbringt.
 
 ## Zähler der Seitenaufrufe
 
