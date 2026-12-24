@@ -742,14 +742,15 @@ final class AB_MCP_Sync_Start {
 	 * said()) for one saved here before it was ever named: nobody can tell
 	 * whether that was the same change, so one click names it, and no other.
 	 * A new one they make here by hand has
-	 * another number: one of its type and name here, saved after the copy
+	 * another number: one of its type, name and language here, saved after the copy
 	 * saved it, is that one, but only where the state does not know it and no
 	 * pair names it. A page of that name that was here before stands under
 	 * another parent or in another language, so without a state nothing says it.
 	 *
 	 * A widget area is what its name says, on both sites, and has a time only
 	 * once a person saved it (AB_MCP_Sync_Widget_Times): none in the state is
-	 * the start of time. One this site has not says nothing: another theme there.
+	 * the start of time. One this site has not says nothing: another theme
+	 * there; one of the theme here that nobody ever filled is here, and empty.
 	 *
 	 * Every other object here nothing may read is null: whoever counts what
 	 * waits or stays leaves it to this one place, for the report can tell
@@ -765,7 +766,7 @@ final class AB_MCP_Sync_Start {
 	 */
 	public static function locked( array $copy, array $live, array $pairs, $state, array &$told ) {
 		$here = array();
-		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
+		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . $is['language'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
 		$hand = array();
 		$to   = array();
 		$made = array();
@@ -796,6 +797,10 @@ final class AB_MCP_Sync_Start {
 			$known = $area || null !== $was || isset( $to[ $key ] );
 			$lref  = (string) ( $to[ $key ]['live_ref'] ?? $ref );
 			$there = $here[ $is['kind'] . "\0" . $lref ] ?? null;
+			if ( $area && null === $there && isset( $GLOBALS['wp_registered_sidebars'][ $ref ] ) ) {
+				// An area of the theme here that never held a widget has no line.
+				$there = array( 'identity' => $line['identity'] );
+			}
 			$at    = $line['modified'] ?? null;
 			if ( ! $known && null !== $there && ( self::is( $there )['subtype'] !== $is['subtype'] || ( null !== $state && $at !== ( $there['modified'] ?? null ) ) ) ) {
 				// Another object that has its number here; of the same time it is the same one, made here before the site was copied.
@@ -826,7 +831,7 @@ final class AB_MCP_Sync_Start {
 			if ( ( $trash && ( $gone || ! $known ) ) || ( ! $new && ( null === $base || $at <= $base ) ) ) {
 				continue;
 			}
-			if ( $new && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
+			if ( $new && '?' !== $is['language'] && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
 				continue;
 			}
 			if ( ! $gone && null !== $began ) {

@@ -31,8 +31,9 @@ final class AB_MCP_Sync_Widget_Times {
 	 * of a takeover or its way back, which write as the copy or the backup has
 	 * it, nor WordPress itself, which moves the widgets into the areas of
 	 * another theme: a click that switched the theme here would pass for the
-	 * person who made the change by hand, and the list would name it no more. Whatever fails here is left: the widgets are saved, and an area
-	 * without a time is one nobody says anything about.
+	 * person who made the change by hand, and the list would name it no more.
+	 * Whatever fails here is left: the widgets are saved, and an area without
+	 * a time is one nobody says anything about.
 	 *
 	 * @param string $option The option.
 	 * @param mixed  $old    Its value before.
@@ -43,6 +44,9 @@ final class AB_MCP_Sync_Widget_Times {
 		if ( 'sidebars_widgets' !== $option && 0 !== strpos( $option, 'widget_' ) ) {
 			return;
 		}
+		global $wpdb;
+		// A database that refuses a row says nothing to the person who saves their widgets.
+		$quiet = is_object( $wpdb ) && method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : null;
 		try {
 			if ( ! did_action( 'init' ) || doing_action( 'after_switch_theme' ) || ! current_user_can( 'edit_theme_options' ) || ( class_exists( 'AB_MCP_Sync_Guard', false ) && AB_MCP_Sync_Guard::$owner ) ) {
 				return;
@@ -50,10 +54,14 @@ final class AB_MCP_Sync_Widget_Times {
 			$lists = (array) ( 'sidebars_widgets' === $option ? $new : get_option( 'sidebars_widgets', array() ) );
 			$areas = 'sidebars_widgets' === $option ? self::listed( (array) $old, $lists ) : self::holding( substr( $option, 7 ), (array) $old, (array) $new, $lists );
 			if ( array() !== $areas ) {
-				self::keep( array_intersect_key( array_fill_keys( $areas, time() ) + (array) get_option( self::OPTION, array() ), $lists ) );
+				update_option( self::OPTION, array_intersect_key( array_fill_keys( $areas, time() ) + (array) get_option( self::OPTION, array() ), $lists ), false );
 			}
 		} catch ( Throwable $e ) {
 			unset( $e );
+		} finally {
+			if ( null !== $quiet ) {
+				$wpdb->suppress_errors( $quiet );
+			}
 		}
 	}
 
@@ -107,23 +115,5 @@ final class AB_MCP_Sync_Widget_Times {
 	 */
 	private static function shown( $area, $ids ) {
 		return is_array( $ids ) && 'wp_inactive_widgets' !== $area && 0 !== strpos( (string) $area, 'orphaned_widgets' );
-	}
-
-	/**
-	 * Keep the times; a database that refuses the row says nothing to the
-	 * person who saves their widgets.
-	 *
-	 * @param array<string,int> $times The areas, each with its time.
-	 */
-	private static function keep( array $times ) {
-		global $wpdb;
-		$quiet = is_object( $wpdb ) && method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : null;
-		try {
-			update_option( self::OPTION, $times, false );
-		} finally {
-			if ( null !== $quiet ) {
-				$wpdb->suppress_errors( $quiet );
-			}
-		}
 	}
 }

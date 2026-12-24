@@ -210,6 +210,7 @@ final class SyncStartCountsTest extends TestCase {
 		$other = array( "post\0" . '1' => array( 'modified' => 1 ) );
 		$pair  = array( array( 'kind' => 'post', 'staging_ref' => '7', 'live_ref' => '70' ) );
 		$image = array( 'kind' => 'attachment', 'identity' => array( 'post_type' => 'attachment', 'file' => 'haus.svg' ) );
+		$tongue = static fn( string $language ): array => array( 'identity' => array( 'post_type' => 'page', 'post_name' => 'leistungen', 'language' => $language ) );
 		$area  = static fn( ?int $at ): array => self::shut( $at, array( 'kind' => 'widget_area', 'ref' => 'sidebar-1', 'identity' => array( 'area' => 'sidebar-1' ) ) );
 		$began = static fn( ?int $at ): array => array( "widget_area\0sidebar-1" => array( 'modified' => $at ) );
 		return array(
@@ -227,6 +228,11 @@ final class SyncStartCountsTest extends TestCase {
 			'new, its number another page here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, $name( 'andere' ) ), $other ),
 			'new, made here by hand since'           => array( null, self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
 			'new, made here, saved there again'      => array( array( 'locked', null ), self::shut( 400 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			// In another language it is another page; where one site does not say the language, nothing tells.
+			'new, in German, a French one here since' => array( array( 'locked', null ), self::shut( 200, $tongue( 'de' ) ), self::shut( 300, array( 'ref' => '70' ) + $tongue( 'fr' ) ), $other ),
+			'new, in German, made here by hand'      => array( null, self::shut( 200, $tongue( 'de' ) ), self::shut( 300, array( 'ref' => '70' ) + $tongue( 'de' ) ), $other ),
+			'new, in German, here without a language' => array( array( 'locked', null ), self::shut( 200, $tongue( 'de' ) ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			'new, a language neither site reads'     => array( array( 'locked', null ), self::shut( 200, $tongue( '?' ) ), self::shut( 300, array( 'ref' => '70' ) + $tongue( '?' ) ), $other ),
 			// Another page of the same name under another parent or in another language: there when the copy was made, or made by a click.
 			'new, a page of its name here before'    => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other + array( "post\0" . '70' => array( 'modified' => 100 ) ) ),
 			'new, a page of its name by a click'     => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other, array( array( 'kind' => 'post', 'staging_ref' => '90', 'live_ref' => '70' ) ) ),
@@ -272,6 +278,8 @@ final class SyncStartCountsTest extends TestCase {
 			'widgets, saved only here'               => array( null, $area( null ), $area( 300 ), $began( null ) ),
 			'widgets, saved here before named'       => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 300 ), $began( null ) ),
 			'widgets, an area this site has not'     => array( null, $area( 200 ), null, $began( 100 ) ),
+			'widgets, in an area empty here'         => array( array( 'locked', 'footer' ), array( 'ref' => 'footer', 'identity' => array( 'area' => 'footer' ) ) + $area( 200 ), null, $other ),
+			'widgets, in one empty here, no state'   => array( array( 'locked', 'footer' ), array( 'ref' => 'footer', 'identity' => array( 'area' => 'footer' ) ) + $area( 200 ), null, null ),
 			'widgets, no state'                      => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( null ), null ),
 			'widgets, no state, saved here last'     => array( null, $area( 200 ), $area( 300 ), null ),
 			'widgets, no state, not here'            => array( null, $area( 200 ), null, null ),
@@ -291,7 +299,13 @@ final class SyncStartCountsTest extends TestCase {
 	#[DataProvider( 'shutCases' )]
 	public function testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy( ?array $says, ?array $copy, ?array $live, ?array $state, array $pairs = array() ): void {
 		$GLOBALS['ab_test_viewable'] = array( 'product' );
-		self::assertSame( $says, self::why( $copy, $live, $state, array(), $pairs ) );
+		// The theme here has this area, and nobody ever put a widget into it.
+		$GLOBALS['wp_registered_sidebars'] = array( 'footer' => array( 'name' => 'Fusszeile' ) );
+		try {
+			self::assertSame( $says, self::why( $copy, $live, $state, array(), $pairs ) );
+		} finally {
+			unset( $GLOBALS['wp_registered_sidebars'] );
+		}
 	}
 
 	/**

@@ -811,13 +811,14 @@ geändert hat oder neu angelegt, sagt eine Stelle: `AB_MCP_Sync_Start::locked()`
   Live schon später gespeichert, bevor sie zum ersten Mal genannt wurde, kann niemand sagen, ob das dieselbe Änderung war:
   Ein Klick nennt sie an seinem Ende (dann steht dort 0), danach keiner mehr. Ein Bericht allein, ein abgebrochenes Holen,
   ein angehaltener Klick und «Cancel» setzen nichts. Eine neue
-  Seite, auf Live von Hand nachgebaut, erkennt Live an Art und Adressnamen, wenn sie später gespeichert ist und der
+  Seite, auf Live von Hand nachgebaut, erkennt Live an Art, Sprache und Adressnamen, wenn sie später gespeichert ist und der
   Abdruck sie nicht kennt; eine andere Seite mit demselben Namen (`/berlin/team/`, `/hamburg/team/`) war schon da.
 - **Widget-Bereiche** (Fusszeile, Seitenleiste) haben in WordPress kein Datum. Darum merkt sich jede Site selbst, wann ein
   angemeldeter Mensch mit dem Recht `edit_theme_options` die Widgets eines Bereichs zuletzt gespeichert hat
   (`AB_MCP_Sync_Widget_Times`, Option `ab_mcp_widget_times`, nicht automatisch geladen, weg beim Deinstallieren). Diese
   Zeit geht mit wie das Datum einer Seite und steht wie dieses im Abdruck; ohne Zeit im Abdruck gilt jede spätere als
-  neu. Gleich ist ein Bereich, wenn er gleich heisst; hat ihn Live nicht, bleibt er still. «Inaktive Widgets» zählen
+  neu. Gleich ist ein Bereich, wenn er gleich heisst. Kennt das Theme auf Live ihn, und niemand hat dort je etwas
+  hineingelegt, gilt er als leer; kennt es ihn nicht, bleibt er still. «Inaktive Widgets» zählen
   nicht. Die Schritte einer Übernahme und ihres Rückwegs setzen keine Zeit, und auch nicht, was WordPress beim Wechsel des
   Themes selbst verschiebt: Sonst gälte ein Klick, der auf Live das Theme wechselt, als Nachziehen von Hand.
 - Was gesperrt ist, zählt nur hier: Für den Bericht ist ein gesperrter Entwurf ohne Adressnamen «zu entscheiden», auch
@@ -828,6 +829,8 @@ Grenzen:
 - Ohne Abdruck (Verbindung mit dem Code, Live ohne geschützte Ablage, ein Abdruck aus einer Fassung ohne Datum) nur, was
   sicher ist: auf der Kopie später gespeichert als auf Live, oder auf Live nichts unter dieser Nummer und Art. Hat Live
   die Seite danach gespeichert, bleibt sie still.
+- War die Seite auf Live schon nachgezogen und bricht die Verbindung genau am Ende des Klicks ab, bevor die Antwort da
+  ist, gilt sie als genannt, obwohl die Person es vielleicht nicht gelesen hat. Die Karte zeigt es bis zum nächsten Holen.
 - Eine Kopie mit einer älteren Fassung schickt das Datum nicht mit; über ihre gesperrten Seiten sagt niemand etwas.
   Dasselbe gilt, wenn eine KI die Pakete von Hand überträgt.
 - Speichert jemand die Seite auf Live aus einem anderen Grund, nachdem sie genannt wurde, hört die Erinnerung zu früh auf.
@@ -849,6 +852,10 @@ Grenzen:
   angemeldeten Menschen geschah (WP-CLI, ein geplanter Vorgang) oder an WordPress vorbei direkt in die Datenbank ging.
 - Widget-Bereiche: Wer auf der Kopie das Theme wechselt, liest nichts von den Bereichen, in die WordPress dabei Widgets
   verschiebt, bis jemand sie speichert.
+- Widget-Bereiche: Nimmt jemand auf der Kopie die Änderung eines KI-Assistenten zurück, ist der Inhalt wieder der alte, die Zeit
+  bleibt; der Bereich wird trotzdem genannt.
+- Widget-Bereiche: Ändert Live einen Bereich zwischen dem Abdruck und dem Kopieren und danach noch einmal, gilt die erste
+  Änderung als eine der Kopie, und er wird genannt.
 - Widget-Bereiche: Räumt WordPress beim Öffnen der Widget-Seite die Widgets eines abgeschalteten Plugins weg, oder
   speichert ein Plugin in der Anfrage eines angemeldeten Menschen selbst Widgets, gilt das als Arbeit dieses Menschen.
 - Ein Widget-Bereich, den das Theme auf Live nicht kennt, steht mit seinem Kürzel da statt mit seinem Namen.

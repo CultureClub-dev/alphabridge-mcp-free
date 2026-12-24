@@ -126,5 +126,27 @@ final class SyncWidgetTimesTest extends TestCase {
 			throw new \RuntimeException( 'refused' );
 		};
 		self::assertSame( array(), self::after( 'widget_text', array(), array( 2 => array( 'text' => 'x' ) ) ) );
+
+		// What the database refuses is silent from the first read on, and as it was before after it.
+		$had             = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = new class() {
+			public bool $quiet = false;
+			public function suppress_errors( $quiet = true ): bool {
+				$was         = $this->quiet;
+				$this->quiet = (bool) $quiet;
+				return $was;
+			}
+		};
+		$seen                       = array();
+		$GLOBALS['ab_test_can']     = static function () use ( &$seen ): bool {
+			$seen[] = $GLOBALS['wpdb']->quiet;
+			return true;
+		};
+		try {
+			self::assertSame( array( 'footer' ), self::after( 'widget_text', array(), array( 2 => array( 'text' => 'x' ) ) ) );
+			self::assertSame( array( array( true ), false ), array( $seen, $GLOBALS['wpdb']->quiet ) );
+		} finally {
+			$GLOBALS['wpdb'] = $had;
+		}
 	}
 }

@@ -462,7 +462,7 @@ final class StagingPieceRowsTest extends TestCase {
 	 * herself. Prüft: two images of the same name are two lines, each with the
 	 * way to its own; a page she may not edit stands without one; a menu item
 	 * is named with its menu; past ten each has its way as well. Eleven menus
-	 * something was removed from: each by name.
+	 * something was removed from: each by itself.
 	 * Sonst: red at e4ee57be, they remove the wrong one of two images, for
 	 * good, or the link of the other menu, and never learn of the eleventh.
 	 */
@@ -487,7 +487,25 @@ final class StagingPieceRowsTest extends TestCase {
 		for ( $i = 1; $i < 12; $i++ ) {
 			$menus[ 'menu|' . $i ] = array( 'why' => 'part', 'name' => 'm' . $i, 'parts' => array( $one( 'post', '73', array( 'name' => 'Team' ) ) ) ) + $one( 'menu', '0' );
 		}
-		self::assertStringEndsWith( ', menu “m10”, menu “m11”', (string) self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) )->query( '//strong' )->item( 0 )?->textContent );
+		$x = self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) );
+		self::assertSame( array_map( static fn( int $i ): string => 'menu “m' . $i . '”', range( 1, 11 ) ), array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( '//strong' ) ) ) );
+	}
+
+	/**
+	 * Prüft: of two menus the same first three items were removed, and one
+	 * more of each: each menu stands by itself with what was removed from it.
+	 * Sonst: red at e003a91a, both stand under one sentence, and behind it only
+	 * what was removed from the first: the person removes the wrong item of the
+	 * second on the live site.
+	 */
+	public function testEachMenuStandsWithWhatWasRemovedFromIt(): void {
+		$one  = static fn( string $kind, string $name, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => 'post' === $kind ? 'page' : '', 'live' => '0', 'ref' => '', 'name' => $name, 'why' => 'part' );
+		$menu = static fn( string $name, string $last ): array => $one( 'menu', $name, array( 'parts' => array_map( static fn( string $part ): array => $one( 'post', $part ), array( 'a', 'b', 'c', $last ) ) ) );
+		$x    = self::xpath( AB_MCP_Transfer_View::stays_html( array( 'menu|1' => $menu( 'oben', 'x' ), 'menu|2' => $menu( 'unten', 'y' ) ), array() ) );
+		self::assertSame(
+			array( array( 'menu “oben”', 'page “x”' ), array( 'menu “unten”', 'page “y”' ) ),
+			array_map( static fn( $li ): array => array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( './p/strong | .//details/ul/li', $li ) ) ), iterator_to_array( $x->query( '//li[p]' ) ) )
+		);
 	}
 
 	/**

@@ -281,8 +281,8 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * A change of the copy as the card names it: its kind in a word and its
-	 * name as a person knows it (its title on this site, else what the report
-	 * calls it). '' for what has no word here (a table, the server): the
+	 * name as a person knows it (its title on this site, where this account
+	 * may read it, else what the report calls it). '' for what has no word here (a table, the server): the
 	 * sentence counts it only.
 	 *
 	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()).
@@ -295,7 +295,9 @@ final class AB_MCP_Transfer_View {
 		$name    = 'attachment' === $kind ? wp_basename( (string) $one['name'] ) : (string) $one['name'];
 		if ( in_array( $kind, array( 'post', 'attachment' ), true ) ) {
 			$post = $live > 0 ? get_post( $live ) : null;
-			$name = $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : $name;
+			// Some plugins register a type whose right to read nobody has.
+			$may  = $post instanceof WP_Post && ( current_user_can( 'read_post', $live ) || current_user_can( 'edit_post', $live ) );
+			$name = $may && '' !== (string) $post->post_title ? (string) $post->post_title : $name;
 		} elseif ( in_array( $kind, array( 'term', 'menu' ), true ) ) {
 			$term = $live > 0 ? get_term( $live ) : null;
 			$name = $term instanceof WP_Term ? (string) $term->name : $name;
@@ -1644,7 +1646,10 @@ final class AB_MCP_Transfer_View {
 		}
 		$groups = array_fill_keys( self::REASONS, array() );
 		foreach ( $stays as $key => $one ) {
-			$groups[ (string) ( $one['why'] ?? '' ) ][ self::stays_text( (string) $key, $one, $in ) ][] = $one;
+			$why  = (string) ( $one['why'] ?? '' );
+			$text = self::stays_text( (string) $key, $one, $in );
+			// Two menus can have one sentence, but each what was removed from it.
+			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = $one;
 		}
 		// What the next click takes has its row above, or on a later page of it.
 		unset( $groups['row'][''] );
@@ -1663,10 +1668,10 @@ final class AB_MCP_Transfer_View {
 				}
 				$n     = count( $all );
 				$words = array();
-				$text  = '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+				$text  = '<p class="ab-direct__status">' . esc_html( explode( "\0", (string) $text, 2 )[0] ) . '</p>';
 				if ( 'part' === $why ) {
 					// Its sentence says «it»: first what it is.
-					$text = '<p><strong>' . esc_html( self::words_list( self::words_of( $all, $room ), $n ) ) . '</strong></p>' . $text . self::stays_parts( (array) ( $all[0]['parts'] ?? array() ) );
+					$text = '<p><strong>' . esc_html( self::words_list( self::words_of( $all, $n ), $n ) ) . '</strong></p>' . $text . self::stays_parts( (array) ( $all[0]['parts'] ?? array() ) );
 				} elseif ( 'theme' !== $why ) {
 					// What the person opens or removes themselves: each with the way to this very one.
 					$words = self::stays_items( $all, $room - count( $rows ), in_array( $why, array( 'draft', 'removed', 'locked', 'password' ), true ) );

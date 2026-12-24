@@ -12,9 +12,15 @@
  */
 final class AB_MCP_IT_Widgets {
 
-	/** The areas of the theme: WordPress puts the widgets of an area no theme registers among the inactive ones. */
-	private static function areas() {
-		foreach ( array( 'footer-1', 'footer-2' ) as $id ) {
+	/**
+	 * The areas of the theme: WordPress puts the widgets of an area no theme
+	 * registers among the inactive ones, and writes each it registers, also
+	 * an empty one, as it stores a widget.
+	 *
+	 * @param int $n How many.
+	 */
+	private static function areas( $n = 2 ) {
+		foreach ( array_slice( array( 'footer-1', 'footer-2', 'footer-3' ), 0, $n ) as $id ) {
 			register_sidebar(
 				array(
 					'id'   => $id,
@@ -34,6 +40,22 @@ final class AB_MCP_IT_Widgets {
 	public static function rest( $n, $content ) {
 		self::areas();
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/widgets/custom_html-' . (int) $n );
+		$request->set_param( 'instance', array( 'raw' => array( 'title' => '', 'content' => $content ) ) );
+		return rest_do_request( $request )->get_status();
+	}
+
+	/**
+	 * A new «Custom HTML» widget in the area footer-<n>, by the REST API.
+	 *
+	 * @param int    $n       The number of the area.
+	 * @param string $content Its content.
+	 * @return int The status of the answer.
+	 */
+	public static function added( $n, $content ) {
+		self::areas( $n );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/widgets' );
+		$request->set_param( 'id_base', 'custom_html' );
+		$request->set_param( 'sidebar', 'footer-' . (int) $n );
 		$request->set_param( 'instance', array( 'raw' => array( 'title' => '', 'content' => $content ) ) );
 		return rest_do_request( $request )->get_status();
 	}

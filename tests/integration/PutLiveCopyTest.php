@@ -1277,7 +1277,40 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertTrue( AB_MCP_Sync_Start::noted( (string) AB_MCP_Sync_Anchor::active()['source_id'] ), 'The state it began from is known after its use as well.' );
 	}
 
-	/** A widget saved on a site as a person saves it (support/class-it-widgets.php): by rest or by customizer. */
+	/**
+	 * Prüft, the name of a change as the card and the list say it: the title
+	 * of a private page only for an account that may read it, else the name of
+	 * its address; that of a public page for everybody; and for an
+	 * administrator also that of a type whose right to read nobody has, as
+	 * Advanced Custom Fields registers its own.
+	 * Sonst: red at e003a91a, the list shows an account the title of a page it
+	 * may not open.
+	 */
+	public function testATitleTheAccountMayNotReadIsNotShown(): void {
+		register_post_type( 'ab_it_field', array( 'public' => false, 'label' => 'Feld', 'capabilities' => array( 'edit_post' => 'manage_options', 'delete_post' => 'manage_options', 'edit_posts' => 'manage_options', 'delete_posts' => 'manage_options' ) ) );
+		$admin = get_current_user_id();
+		$word  = static function ( int $id ): string {
+			$post = get_post( $id );
+			return \AB_MCP_Transfer_View::change_word( array( 'kind' => 'post', 'subtype' => $post->post_type, 'live' => (string) $id, 'ref' => (string) $id, 'name' => $post->post_name ) );
+		};
+		$page  = self::page_a( 'angebot' );
+		$shut  = self::page_a( 'intern' );
+		$field = (int) wp_insert_post( array( 'post_type' => 'ab_it_field', 'post_status' => 'publish', 'post_title' => 'Preisliste', 'post_name' => 'field_1' ) );
+		wp_update_post( array( 'ID' => $shut, 'post_status' => 'private', 'post_title' => 'Kündigung' ) );
+		try {
+			self::assertFalse( current_user_can( 'read_post', $field ), 'The case.' );
+			self::assertSame( array( 'page “Angebot”', 'page “Kündigung”' ), array( $word( $page ), $word( $shut ) ) );
+			self::assertStringContainsString( '“Preisliste”', $word( $field ) );
+			wp_set_current_user( (int) wp_insert_user( array( 'user_login' => 'ab-it-leser', 'user_pass' => wp_generate_password(), 'role' => 'subscriber' ) ) );
+			self::assertSame( array( 'page “Angebot”', 'page “intern”' ), array( $word( $page ), $word( $shut ) ) );
+			self::assertStringNotContainsString( 'Preisliste', $word( $field ) );
+		} finally {
+			wp_set_current_user( $admin );
+			unregister_post_type( 'ab_it_field' );
+		}
+	}
+
+	/** A widget saved on a site as a person saves it (support/class-it-widgets.php): by rest, by added or by customizer. */
 	private static function widget_saved( string $site, string $by, int $n, string $text ) {
 		return AB_MCP_IT_Process::calls(
 			$site,
@@ -1296,7 +1329,8 @@ final class PutLiveCopyTest extends TestCase {
 	 * by the answer of the click and in the list, by its name and its
 	 * sentence, and the other is not. Changed on the live site as well (in the
 	 * Customizer), it is named no more; changed on the copy once more (in the
-	 * Customizer), it is again.
+	 * Customizer), it is again. A script put into an area of the theme that
+	 * never held a widget is named as well.
 	 * Sonst: red at 2ac7612f, the footer stays on the copy and nobody says so.
 	 */
 	public function testAWidgetAreaNoClickMayReadIsNamedWhereAPersonChangedItOnTheCopy(): void {
@@ -1307,6 +1341,7 @@ final class PutLiveCopyTest extends TestCase {
 		update_option( 'widget_custom_html', array( 2 => array( 'title' => '', 'content' => $html( 'Wie am Anfang.' ) ), 3 => array( 'title' => '', 'content' => $html( AB_MCP_IT_Sites::url( 'a' ) ) ), '_multiwidget' => 1 ) );
 		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'footer-1' => array( 'custom_html-2' ), 'footer-2' => array( 'custom_html-3' ), 'array_version' => 3 ) );
 		register_sidebar( array( 'id' => 'footer-1', 'name' => 'Fusszeile' ) );
+		register_sidebar( array( 'id' => 'footer-3', 'name' => 'Newsletter' ) );
 		try {
 			self::a_copy();
 			self::fetched();
@@ -1317,16 +1352,21 @@ final class PutLiveCopyTest extends TestCase {
 			self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
 			self::assertSame( 'Nothing changed for your visitors. 2 changes are still only on the copy: widgets in “Fusszeile” and 1 more. Why, and what to do, is under More settings → Takeover.', self::$answer, 'With the must-use plugin that makes the copy.' );
 			self::assertStringContainsString( self::$answer, self::of( PutLiveTest::class, 'card' ) );
+			// Into an area of the theme that never held a widget: the live site has no line of it.
+			self::assertSame( 201, self::widget_saved( 'b', 'added', 3, $html( 'Newsletter' ) ) );
+			self::fetched();
+			self::assertSame( array( 'widgets in “Fusszeile”', 'widgets in “Newsletter”' ), $list() );
 			sleep( 1 );
 			self::assertSame( $html( 'Auf der Kopie geändert.' ), self::widget_saved( 'a', 'customizer', 2, $html( 'Auf der Kopie geändert.' ) ) );
 			self::fetched();
-			self::assertNull( $list(), 'Made on the live site as well.' );
+			self::assertSame( array( 'widgets in “Newsletter”' ), $list(), 'Made on the live site as well.' );
 			sleep( 1 );
 			self::assertSame( $html( 'Noch einmal geändert.' ), self::widget_saved( 'b', 'customizer', 2, $html( 'Noch einmal geändert.' ) ) );
 			self::fetched();
-			self::assertSame( array( 'widgets in “Fusszeile”' ), $list(), 'Changed on the copy once more.' );
+			self::assertSame( array( 'widgets in “Fusszeile”', 'widgets in “Newsletter”' ), $list(), 'Changed on the copy once more.' );
 		} finally {
 			unregister_sidebar( 'footer-1' );
+			unregister_sidebar( 'footer-3' );
 		}
 	}
 
