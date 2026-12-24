@@ -1242,7 +1242,7 @@ final class StagingStatusTest extends TestCase {
 		$out = AB_MCP_Staging::report( false );
 		self::assertSame( array( true, true, true, true ), array_column( $out['checklist'], 'done' ) );
 		self::assertSame( 'Paired with the production site https://example.com.au.', self::item( $out['checklist'], 'pair_set' )['finding'] );
-		self::assertSame( 'The staging way is in place: this site is the protected staging site of https://example.com.au. Make the changes here and show them with the preview password; carry them over to the production site one at a time once they are approved.', $out['next_step'] );
+		self::assertSame( 'This site is the protected staging site of https://example.com.au. Make the changes here. To show them to someone, give them the password of the password protection. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', $out['next_step'] );
 	}
 
 	public function testAProductionSiteWhoseStagingSiteAnswersSaysWhatToDoNow(): void {
@@ -1272,7 +1272,7 @@ final class StagingStatusTest extends TestCase {
 		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		self::assertSame( array(), AB_MCP_Staging::report( false )['warnings'], 'Unconfirmed: the suggestion says staging, no warning.' );
 		self::confirm( 'production' );
-		self::assertSame( array( 'The preview protection is on, but this site is confirmed as the production site: its visitors see the password page.' ), AB_MCP_Staging::report( false )['warnings'] );
+		self::assertSame( array( 'The password protection is on, but this site is confirmed as the production site: its visitors see the password page.' ), AB_MCP_Staging::report( false )['warnings'] );
 		AB_MCP_Preview_Protection::disable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		self::assertSame( array(), AB_MCP_Staging::report( false )['warnings'] );
 	}

@@ -83,7 +83,7 @@ final class ToolDescriptionsTest extends TestCase {
 		$free   = $this->tools();
 		$push   = $free['wp_site_push'];
 		$revert = $free['wp_site_revert'];
-		self::assertStringStartsWith( 'On the production site: in this edition the person takes over on the page AlphaBridge → Staging', $push['description'] );
+		self::assertStringStartsWith( 'On the production site: in this edition the person puts the staging state live on the page AlphaBridge → Staging («Put this state live», then «Yes, put live») and takes the last click back there («Undo»); every write has a backup, a journal and a check. This tool shows a run', $push['description'] );
 		self::assertStringContainsString( 'action=plan, next and step write nothing and answer with the way of the person', $push['description'] );
 		self::assertStringContainsString( 'status and abort run at once; plan, next and step change nothing in this edition.', $push['description'] );
 		self::assertStringNotContainsString( 'confirm_token', $push['description'] );

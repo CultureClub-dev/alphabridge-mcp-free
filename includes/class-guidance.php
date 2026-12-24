@@ -14,8 +14,9 @@
  * or its Agency plan is answered differently: a call of one of those names
  * is answered with the edition it belongs to (unavailable_tool()) instead
  * of «Unknown tool», and the server instructions of a site without Pro say
- * the same (instructions_paragraph()). Facts only, no steps, no link and no
- * request to pass anything on: assistant platforms review these texts, and
+ * the same (instructions_paragraph()), with the way that goes without the
+ * tool first. Facts only, no price, no link and no request to buy or to pass
+ * anything on: assistant platforms review these texts, and
  * ChatGPT's directory allows saying that a feature needs another edition,
  * but not promoting an upgrade; its review remarked on the link to the page
  * about the editions these texts carried until October 2026.
@@ -328,9 +329,9 @@ class AB_MCP_Guidance {
 		}
 		$reason = 'agency' === $edition
 			/* translators: %s: tool name */
-			? __( 'The tool "%s" is not on this site: it belongs to the Agency plan of AlphaBridge MCP Pro, a separate plugin that is not active here.', 'alphabridge-mcp' )
+			? __( 'The tool "%s" is not on this site: it belongs to the Agency plan of AlphaBridge Pro, a separate plugin that is not active here.', 'alphabridge-mcp' )
 			/* translators: %s: tool name */
-			: __( 'The tool "%s" is not on this site: it belongs to AlphaBridge MCP Pro, a separate plugin that is not active here.', 'alphabridge-mcp' );
+			: __( 'The tool "%s" is not on this site: it belongs to AlphaBridge Pro, a separate plugin that is not active here.', 'alphabridge-mcp' );
 		$message = sprintf( $reason, (string) $name );
 		/**
 		 * The answer to a call of a tool of AlphaBridge MCP Pro or its Agency
@@ -352,15 +353,15 @@ class AB_MCP_Guidance {
 	/**
 	 * The paragraph of the server instructions on a site without the tools
 	 * of AlphaBridge MCP Pro: what is not on this site, so an assistant asked
-	 * for one of those things can say so
-	 * instead of trying the impossible or failing without a word. Facts only,
-	 * no request to point the person to Pro (see the head of this class);
-	 * written for the assistant, in the language of the rest of the
-	 * instructions.
+	 * for one of those things can say what goes here or in wp-admin instead,
+	 * and which edition the tool belongs to, rather than trying the
+	 * impossible or failing without a word. Facts only, no price, no link and
+	 * no request to buy Pro (see the head of this class); written for the
+	 * assistant, in the language of the rest of the instructions.
 	 *
 	 * @return string
 	 */
 	public static function instructions_paragraph() {
-		return 'NOT ON THIS SITE: theme and plugin files, PHP snippets, database queries, export, multisite, applying blueprints and Site Deploy over FTP/SFTP. These tools belong to AlphaBridge MCP Pro and its Agency plan, which are not active here. When the person asks for one of these, say that the edition of AlphaBridge MCP on this site does not include it.';
+		return 'NOT ON THIS SITE: theme and plugin files, direct access to files in the uploads folder, PHP snippets, database queries, settings of other plugins, adding or removing scheduled tasks, exporting content, multisite, applying blueprints and Site Deploy over FTP/SFTP. These tools belong to AlphaBridge Pro and its Agency plan, which are not active here. When the person asks for one of these, tell them what you can do here towards it, or how they can do it in wp-admin, and that the tool itself is part of AlphaBridge Pro, which this site does not have.';
 	}
 }

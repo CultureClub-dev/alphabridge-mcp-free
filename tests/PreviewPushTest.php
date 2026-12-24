@@ -96,7 +96,7 @@ final class PreviewPushTest extends TestCase {
 	const SATZ_2     = 'This site has a new address. Is it your live site or a staging copy? Choose below.';
 	const SATZ_3     = 'The password protection of your staging copy is off here. Visitors can see this site.';
 	const SATZ_4     = self::SATZ_3;
-	const KI_4       = 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.';
+	const KI_4       = 'A password protection is stored on this site, but it does not apply at this address. Visitors see this site.';
 	const SATZ_4B    = 'Search engines are still blocked on this site, as they were on your staging copy. To allow them again, click “Switch off” under Password protection.';
 	const SATZ_4B_WP = 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.';
 	const SATZ_5     = 'Open Password protection';

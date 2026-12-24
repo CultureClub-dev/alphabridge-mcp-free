@@ -121,7 +121,7 @@ return array(
 	),
 	array(
 		'id'      => 'karte/paired-staging',
-		'clause'  => 'paired_way(): the staging site is told that the production site takes over',
+		'clause'  => 'paired_way(): the staging site is told how its changes go live, and what does not',
 		'file'    => $st,
 		'search'  => "\t\tif ( ! \$production ) {\n\t\t\treturn ' This site is the staging site of a pair",
 		'replace' => "\t\tif ( false ) {\n\t\t\treturn ' This site is the staging site of a pair",

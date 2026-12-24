@@ -132,7 +132,7 @@ e('paired-tool-on', 'paired_way(): the tool switched on', ST,
   "! AB_MCP_Settings::is_tool_enabled( $tool, $def ) || ", "", 'flow', F_NOWAY)
 e('paired-scope', 'paired_way(): the tool allowed for the access level of the token', ST,
   " || ! AB_MCP_Tool_Registry::scope_allows( AB_MCP_Auth::current_scope(), $tool, $def ) ) {", " ) {", 'flow', F_NOWAY)
-e('paired-staging', 'paired_way(): the staging site is told that the production site takes over', ST,
+e('paired-staging', 'paired_way(): the staging site is told how its changes go live, and what does not', ST,
   "\t\tif ( ! $production ) {\n\t\t\treturn ' This site is the staging site of a pair", "\t\tif ( false ) {\n\t\t\treturn ' This site is the staging site of a pair", 'flow', F_STAGING)
 e('paired-first', 'paired_way(): while no key is confirmed, that comes first', ST,
   "\t\t$first = null === AB_MCP_Sync_Anchor::active() ? ", "\t\t$first = false ? ", 'flow', F_LIVE)

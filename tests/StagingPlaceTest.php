@@ -19,7 +19,7 @@
  *   the prepared key, the staging site of a form and of a copy.
  * - Points 1 and 2 of the checklist name the button first; a fifth point
  *   key_confirmed stands only for a production site with a pair. After the
- *   key, next_step() names «Fetch the state from staging», also where the
+ *   key, next_step() names «Put this state live», also where the
  *   check would come next; wp_staging_status says the same.
  * - The notice after «Save» names the next step.
  * - K4b: while the live site waits (L1) its place looks again (the look of
@@ -384,13 +384,13 @@ final class StagingPlaceTest extends TestCase {
 		self::assertCount( 4, AB_MCP_Staging::report( false )['checklist'], 'No fifth point on the staging site.' );
 	}
 
-	public function testAfterTheKeyTheNextStepIsToFetchTheState(): void {
+	public function testAfterTheKeyTheNextStepIsToPutTheStateLive(): void {
 		$this->paired();
 		$this->anchored();
 		$out = AB_MCP_Staging::report( false );
 		self::assertTrue( self::item( $out['checklist'], 'key_confirmed' )['done'] );
 		self::assertSame( AB_MCP_Staging::NEXT_IN_PLACE, AB_MCP_Staging::next_item( $out['checklist'] )['kind'], 'Not the check: the key proves the staging site answered.' );
-		self::assertStringContainsString( 'Fetch the state from staging', $out['next_step'] );
+		self::assertSame( 'The staging site https://staging.example.com is paired with this site. Make the changes there. Once they are approved, open AlphaBridge → Staging on this site and click «Put this state live».', $out['next_step'] );
 		self::assertStringNotContainsString( 'in place', $out['next_step'] );
 		self::assertSame( $out['next_step'], \AB_MCP_Tools_Staging::staging_status( array() )['next_step'] );
 	}

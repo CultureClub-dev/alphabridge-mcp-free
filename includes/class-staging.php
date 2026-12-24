@@ -1341,10 +1341,10 @@ class AB_MCP_Staging {
 
 		$out['warnings'] = array();
 		if ( self::ROLE_PRODUCTION === $out['role']['value'] && $protection['enabled'] ) {
-			$out['warnings'][] = __( 'The preview protection is on, but this site is confirmed as the production site: its visitors see the password page.', 'alphabridge-mcp' );
+			$out['warnings'][] = __( 'The password protection is on, but this site is confirmed as the production site: its visitors see the password page.', 'alphabridge-mcp' );
 		}
 		if ( ! empty( $protection['inherited'] ) ) {
-			$out['warnings'][] = __( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' );
+			$out['warnings'][] = __( 'A password protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' );
 		}
 		// The takeover (Z8, decision 35, branch 12): the key, the anchor,
 		// the run that is not closed, an interrupted one with its journal,
@@ -1637,9 +1637,9 @@ class AB_MCP_Staging {
 		$other = null !== $pair ? $pair['partner_url'] : '';
 		return self::ROLE_STAGING === $role
 			/* translators: %s: address of the production site. */
-			? sprintf( __( 'The staging way is in place: this site is the protected staging site of %s. Make the changes here and show them with the preview password; carry them over to the production site one at a time once they are approved.', 'alphabridge-mcp' ), $other )
+			? sprintf( __( 'This site is the protected staging site of %s. Make the changes here. To show them to someone, give them the password of the password protection. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', 'alphabridge-mcp' ), $other )
 			/* translators: %s: address of the staging site. */
-			: sprintf( __( 'The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over.', 'alphabridge-mcp' ), $other );
+			: sprintf( __( 'The staging site %s is paired with this site. Make the changes there. Once they are approved, open AlphaBridge → Staging on this site and click «Put this state live».', 'alphabridge-mcp' ), $other );
 	}
 
 	/* ----------------------------------------------------------- drafts */
@@ -1666,7 +1666,7 @@ class AB_MCP_Staging {
 	 * @return string
 	 */
 	public static function drafts_in_prompt() {
-		return 'For changes to posts and pages alone, drafts and previews published once approved are a way too; media, menus, settings and the other changes take effect at once, so for them staging.';
+		return 'For changes to posts and pages alone, drafts and previews published once approved are a way too. Media, menus, settings and the other changes take effect at once, so try them on staging first; without AlphaBridge Pro on the production site, only pages, posts and media go live from there, and the rest is made again on the production site.';
 	}
 
 	/**
@@ -1727,7 +1727,10 @@ class AB_MCP_Staging {
 	 * The sentence of the server instructions for a site of a pair (Z8,
 	 * decision 35 of the plan of 01.11.2026, branch 12): the way a change
 	 * goes from the staging site to the production site, report, approval,
-	 * takeover, check and way back. Under the condition of offered() (the
+	 * takeover, check and way back; in Free the click of the person («Put
+	 * this state live»), and on the staging site what goes live from there:
+	 * the copy does not know the edition of its production site, so the
+	 * condition stands in the text. Under the condition of offered() (the
 	 * caller asks it), only for a confirmed role with a pair, and only where
 	 * the tool it names first is in the registry and switched on for this
 	 * connection (on the production site wp_site_push, on the staging site
@@ -1753,13 +1756,13 @@ class AB_MCP_Staging {
 			return '';
 		}
 		if ( ! $production ) {
-			return ' This site is the staging site of a pair: make the changes here; the production site takes them over (wp_site_export here gives it the packages, and there come the report, the approval of the person, the takeover, its check and the way back). The prompt staging_workflow has the steps.';
+			return ' This site is the staging site of a pair: make the changes here, then they are put live on the production site (there, on the page AlphaBridge → Staging, the person clicks «Put this state live»; with AlphaBridge Pro active there you can carry it over yourself: wp_site_export here gives the packages, and the report, the approval of the person, the takeover, its check and the way back come there). Unless AlphaBridge Pro is active on the production site, only new and changed pages, posts and media go live from here; what you delete here stays there. So before you begin, tell the person which part of the change is something else, such as menus, design, plugins or settings: try it here, and once they approve, make it again on the production site if you are connected to it with write access, or tell them how to do it in wp-admin. The prompt staging_workflow has the steps.';
 		}
 		$first = null === AB_MCP_Sync_Anchor::active() ? ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.' : '';
 		require_once __DIR__ . '/sync/class-sync-ai-run.php';
 		if ( ! AB_MCP_Sync_AI_Run::allowed() ) {
 			// In Free the takeover is the click of the person («KI nur mit Pro», N6).
-			return ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff) says what will change, then the person takes over on the page AlphaBridge → Staging of this site (Fetch the state from staging, then Take over or Take over all), each step checked, and takes pairs back there pair by pair; wp_site_push shows a run (action=status), wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.' . $first;
+			return ' This site is the production site of a pair: changes are made on its staging site. Once the person has approved them, the person puts them live on the page AlphaBridge → Staging of this site: «Put this state live» shows what will go live, «Yes, put live» begins, and «Undo» there takes the last click back. You cannot do this step for them, and you need no access to this site for it. wp_staging_status reports the pair under transfer, and the prompt staging_workflow has the steps.' . $first;
 		}
 		return ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, step by step), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.' . $first;
 	}
