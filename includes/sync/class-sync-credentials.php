@@ -305,14 +305,11 @@ final class AB_MCP_Sync_Credentials {
 			if ( null === $joined ) {
 				return null;
 			}
-			$texts[] = $joined['text'];
-			// WordPress cuts contents at these marks and prints each part on
-			// its own (WP_Query::generate_postdata(), get_the_content()).
-			$parts = preg_split( '/<!--(?:nextpage|more.*?)-->/', $text );
-			if ( false === $parts ) {
+			$printed = self::printed( $text );
+			if ( null === $printed ) {
 				return null;
 			}
-			$texts = 1 < count( $parts ) ? array_merge( $texts, $parts ) : $texts;
+			$texts = array_unique( array_merge( $texts, array( $joined['text'] ), $printed ) );
 		}
 		$found = array();
 		$code  = $code && preg_match( self::LOOKS_LIKE_CODE, $text );
@@ -414,6 +411,81 @@ final class AB_MCP_Sync_Credentials {
 			}
 		}
 		return array_values( $out );
+	}
+
+	/**
+	 * A text as WordPress prints it: whole, and cut at the marks for a page
+	 * and for more as WP_Query::generate_postdata() and get_the_content() cut
+	 * it, with the delimiters they take out; each as it is cut, and as
+	 * do_blocks() puts it together. That is not always the text without its
+	 * delimiters (AB_MCP_Sync_Refs::joined()): where a block ends that never
+	 * began, the parser of the core leaves all that follows as it stands.
+	 *
+	 * @param string $text Text as stored.
+	 * @return string[]|null Null where it cannot be told.
+	 */
+	private static function printed( $text ) {
+		if ( ! class_exists( 'WP_Block_Parser' ) ) {
+			return null;
+		}
+		$pages = array( $text );
+		if ( false !== strpos( $text, '<!--nextpage-->' ) ) {
+			$page  = str_replace( array( "\n<!--nextpage-->\n", "\n<!--nextpage-->", "<!--nextpage-->\n" ), '<!--nextpage-->', $text );
+			$page  = str_replace( array( '<!-- wp:nextpage -->', '<!-- /wp:nextpage -->' ), '', $page );
+			$pages = array_merge( $pages, explode( '<!--nextpage-->', $page ) );
+		}
+		$cut = array();
+		foreach ( $pages as $page ) {
+			$cut[] = $page;
+			$more  = preg_match( '/<!--more(.*?)?-->/', $page, $mark );
+			$whole = $more ? preg_replace( '/<!-- \/?wp:more(.*?) -->/', '', $page ) : $page;
+			if ( false === $more || null === $whole ) {
+				return null;
+			}
+			// The core takes the delimiters out only where it finds a block for more: read both.
+			foreach ( $more ? array_unique( array( $page, $whole ) ) : array() as $one ) {
+				// The span the core puts between them stands after a part complete in itself: it changes nothing.
+				$parts = explode( $mark[0], $one, 2 );
+				$cut   = array_merge( $cut, $parts, array( implode( '', $parts ) ) );
+			}
+		}
+		$out = array();
+		foreach ( array_unique( $cut ) as $one ) {
+			$parser = new WP_Block_Parser();
+			$blocks = self::block_text( $parser->parse( $one ), 0 );
+			if ( null === $blocks ) {
+				return null;
+			}
+			$out[] = $one;
+			$out[] = $blocks;
+		}
+		return $out;
+	}
+
+	/**
+	 * The text of parsed blocks, as render_block() puts it together.
+	 *
+	 * @param array[] $blocks Blocks of WP_Block_Parser.
+	 * @param int     $depth  How deep they stand.
+	 * @return string|null Null where they stand deeper than is read.
+	 */
+	private static function block_text( array $blocks, $depth ) {
+		if ( $depth > AB_MCP_Sync_Canon::MAX_DEPTH ) {
+			return null;
+		}
+		$out = '';
+		foreach ( $blocks as $block ) {
+			$block = (array) $block;
+			$inner = 0;
+			foreach ( (array) $block['innerContent'] as $piece ) {
+				$piece = is_string( $piece ) ? $piece : self::block_text( array( $block['innerBlocks'][ $inner++ ] ), $depth + 1 );
+				if ( null === $piece ) {
+					return null;
+				}
+				$out .= $piece;
+			}
+		}
+		return $out;
 	}
 
 	/**

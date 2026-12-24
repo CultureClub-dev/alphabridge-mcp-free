@@ -392,6 +392,43 @@ trait SyncCoreReads {
 		}
 	}
 
+	/** Texts whose printed form is neither the stored one nor the one without block delimiters: each holds a script there alone. */
+	public static function printedOtherwise(): array {
+		$open = "<!-- wp:y {--><p title='} /-->";
+		$rest = "<!-- wp:z {--><script>x()</script>'>} /-->";
+		return array(
+			'after the end of a block that never began'          => $open . '<!-- /wp:x -->' . $rest,
+			'the same with attributes in JSON'                   => str_replace( array( '{-->', "'} /", "'>} /" ), array( '{"a":"-->', "'\"} /", "'>\"} /" ), $open . '<!-- /wp:x -->' . $rest ),
+			'the same on the second page'                        => '<p>Eins</p><!--nextpage-->' . $open . '<!-- /wp:x -->' . $rest,
+			'the same after the mark for more'                   => '<p>Eins</p><!--more-->' . $open . '<!-- /wp:x -->' . $rest,
+			'where the core takes out the delimiters of more'    => "<!-- wp:more --><!--more--><!-- /wp:more --><!-- wp:more--><p title=' --><script>x()</script>'>",
+			'a field closed across a delimiter'                  => '<textarea>x</text<!-- wp:y /-->area><!-- /wp:x --><!-<!-- wp:z /-->- <script>x()</script> --></textarea>',
+			'a tag across a delimiter on the second page'        => '<<!-- wp:y /-->p title="x<!--nextpage--><<!-- wp:z /-->script>x()</script>">',
+		);
+	}
+
+	/**
+	 * Prüft, a text is read as WordPress prints it as well: cut into its
+	 * pages and at the mark for more, each part put together from its blocks
+	 * by the parser of the core. An ordinary text with these marks goes, and
+	 * one with the end of a block that never began.
+	 * Sonst: red at 65a97de8.
+	 */
+	public function testATextIsReadAsWordPressPrintsIt(): void {
+		$state = static fn( string $text ): string => AB_MCP_Sync_Credentials::unit( '', $text, array() )['state'];
+		foreach ( self::printedOtherwise() as $name => $text ) {
+			self::assertSame( 'unreadable', $state( $text ), $name );
+		}
+		$block = static fn( string $text ): string => "<!-- wp:paragraph -->\n<p>$text</p>\n<!-- /wp:paragraph -->";
+		foreach ( array(
+			$block( 'Eins' ) . "\n\n<!-- wp:more {\"customText\":\"Weiter\"} -->\n<!--more Weiter-->\n<!-- /wp:more -->\n\n" . $block( 'Zwei' ),
+			"<!-- wp:group -->\n<div class=\"wp-block-group\">" . $block( 'Eins' ) . "\n\n<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n\n" . $block( 'Zwei' ) . "</div>\n<!-- /wp:group -->",
+			"<p>Text</p>\n<!-- /wp:paragraph -->",
+		) as $text ) {
+			self::assertSame( self::closed( $text ) ? 'unreadable' : 'clean', $state( $text ), $text );
+		}
+	}
+
 	/**
 	 * Prüft, CSS stored under its name is read as CSS, and what ends the
 	 * element it is printed in is read as HTML as well.

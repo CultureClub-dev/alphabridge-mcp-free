@@ -3951,6 +3951,15 @@ return array(
 		'expect'  => '/testATextIsCompleteInItself/',
 	),
 	array(
+		'id'      => 'kanon/cred-printed',
+		'clause'  => 'flat(): a text is read as WordPress prints it as well, not only stored and without its delimiters',
+		'file'    => $cr,
+		'search'  => "array_merge( \$texts, array( \$joined['text'] ), \$printed ) );",
+		'replace' => "array_merge( \$texts, array( \$joined['text'] ) ) );",
+		'run'     => $it_reads,
+		'expect'  => '/testATextIsReadAsWordPressPrintsIt/',
+	),
+	array(
 		'id'      => 'kanon/html-data-type',
 		'clause'  => 'is_data_script(): only with a type of the list',
 		'file'    => $h,
