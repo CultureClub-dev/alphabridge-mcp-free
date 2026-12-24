@@ -90,6 +90,11 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertNotFalse( file_put_contents( self::mu(), "<?php\nrequire_once " . var_export( __DIR__ . '/fixtures/acf-meta-caps.php', true ) . ";\n\$GLOBALS['ab_it_acf'] = " . var_export( $fields, true ) . ";\nadd_filter( 'map_meta_cap', 'acf_map_post_meta_caps', 10, 4 );\n" ) );
 	}
 
+	/** The field group of the copy exported there and imported on the live site, as ACF does it: with its keys. */
+	private static function brought( array $fields ): void {
+		self::acf_a( $fields );
+	}
+
 	/** A field as ACF stores it at a post: its value and the reference beside it. */
 	private static function field( string $name, $value ): array {
 		return array( $name => $value, '_' . $name => 'field_' . $name );
@@ -285,7 +290,7 @@ final class PutLiveAcfTest extends TestCase {
 
 	/** Fields of the cases below, beside those of every_type(). */
 	private const MORE = array(
-		'field_team'   => array( 'type' => 'relationship', 'name' => 'team' ),
+		'field_team'   => array( 'type' => 'relationship', 'name' => 'team', 'label' => 'Unser <b>Team</b>' ),
 		'field_zugang' => array( 'type' => 'password', 'name' => 'zugang' ),
 		'field_mehr'   => array( 'type' => 'post_object', 'name' => 'mehr', 'multiple' => 1 ),
 	);
@@ -378,6 +383,7 @@ final class PutLiveAcfTest extends TestCase {
 		ksort( $want );
 		ksort( $got );
 		self::assertSame( $want, $got );
+		self::assertSame( 'Unser Team', self::copy( 'click' )['refused'][ 'post|' . $ids['team-neu'] ]['facts']['label'] ?? null, 'The person reads the field by its label.' );
 		self::assertSame( array( '1', '2' ), get_post_meta( $ids['team-neu'], 'team', true ) );
 		self::assertSame( array( '', 'offen', 'offen', 'rot', 'Neu', '' ), array( self::field_a( $ids['team-leer'], 'team' ), self::field_a( $ids['pass-neu'], 'zugang' ), self::field_a( $ids['pass-leer'], 'zugang' ), self::field_a( $ids['auswahl'], 'select' ), self::field_a( $ids['block-still'], 'text' ), self::field_a( $ids['bild-wort'], 'image' ) ) );
 		foreach ( $free as $name ) {
@@ -426,6 +432,35 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( self::LIVE, self::copy( 'first_click' ) );
 		self::assertSame( array( $bild => '*:possible_reference bild', $text => '*:meta_without_rule text' ), self::refused() );
 		self::assertSame( array( (string) $old, 'Wie am Anfang.', 'Neu.' ), array( self::field_a( $bild, 'bild' ), self::copy( 'text_a', $text ), self::copy( 'text_a', $zart ) ) );
+	}
+
+	/**
+	 * Prüft, the way the list names: the person makes a field group on the copy
+	 * and fills it at two pages. Both stay, under one sentence that names the
+	 * field; the group exported there and imported on the live site, the next
+	 * click takes both live.
+	 * Sonst: the way does not help, or it stands there once for each page.
+	 */
+	public function testTheFieldGroupBroughtToTheLiveSiteLetsItsPagesGo(): void {
+		$acf = array( 'field_text' => array( 'type' => 'text', 'name' => 'text', 'label' => 'Untertitel' ) );
+		self::acf_a( array() );
+		$ids = array( self::page( 'eins', array() ), self::page( 'zwei', array() ) );
+		self::copied( $acf );
+		foreach ( $ids as $id ) {
+			self::set_b( $id, self::field( 'text', 'Neu ' . $id ) );
+		}
+		self::copy( 'first_click' );
+		self::assertSame( array( $ids[0] => '*:meta_without_rule text', $ids[1] => '*:meta_without_rule text' ), self::refused() );
+		$says  = 'The field “text” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.';
+		$lines = self::copy( 'stayed' )[ $says ] ?? array();
+		sort( $lines );
+		self::assertSame( array( 'page “Eins”', 'page “Zwei”' ), $lines );
+		self::assertSame( '', self::field_a( $ids[0], 'text' ) );
+		self::brought( $acf );
+		self::copy( 'asked' );
+		self::assertSame( self::LIVE, self::copy( 'yes' ) );
+		self::assertSame( array( 'Neu ' . $ids[0], 'field_text', 'Neu ' . $ids[1], 'field_text' ), array( self::field_a( $ids[0], 'text' ), self::field_a( $ids[0], '_text' ), self::field_a( $ids[1], 'text' ), self::field_a( $ids[1], '_text' ) ) );
+		self::assertArrayNotHasKey( $says, self::copy( 'stayed' ) );
 	}
 
 	/**

@@ -278,6 +278,20 @@ final class AB_MCP_Sync_Acf {
 	}
 
 	/**
+	 * What ACF calls the field with this meta key for a person: the label of
+	 * the one field of that name asked for in this request (fields()), as
+	 * plain text; '' for none, or where two of that name have two labels.
+	 *
+	 * @param string $name Meta key of the value.
+	 * @return string
+	 */
+	public static function label( $name ) {
+		$found = array_filter( self::$asked, static fn( $field ) => is_array( $field ) && ( $field['name'] ?? null ) === (string) $name );
+		$found = array_unique( array_map( static fn( $field ) => trim( wp_strip_all_tags( (string) ( $field['label'] ?? '' ) ) ), $found ) );
+		return 1 === count( $found ) ? (string) reset( $found ) : '';
+	}
+
+	/**
 	 * Forget the fields asked for (a test that changes them).
 	 */
 	public static function forget() {

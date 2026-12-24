@@ -620,8 +620,9 @@ class AB_MCP_Sync_Post_Writer {
 		$fields = AB_MCP_Sync_Acf::fields( array_map( static fn( $pair ) => array( 'key' => self::bytes( $pair[0] ), 'value' => self::bytes( $pair[1] ) ), $line['content']['meta'] ), $type );
 		$apart  = AB_MCP_Sync_Acf::apart( $line['form'], $fields );
 		if ( null !== $apart ) {
-			/* translators: %s: the name of a field. */
-			return self::locked( $apart[1] ? '*:possible_reference' : '*:meta_without_rule', sprintf( __( 'The staging site and this site read the field %s of Advanced Custom Fields differently (switched off on one of them, or another field group).', 'alphabridge-mcp' ), $apart[0] ), self::field_facts( $apart[0], $apart[1] ? array( array( 'space' => 'post' ) ) : array() ) );
+			// The way is the export, which keeps the key of a field (a group made anew by hand has others), from the site with the current group: the import writes over that of the other.
+			/* translators: %s: the name of a field. ACF → Tools: the menu of Advanced Custom Fields, as the plugin names it in this language. */
+			return self::locked( $apart[1] ? '*:possible_reference' : '*:meta_without_rule', sprintf( __( 'The staging site and this site read the field %s of Advanced Custom Fields differently (switched off on one of them, or another field group). Activate the plugin on both sites, export the field group under ACF → Tools on the site that has the current one (usually the staging site), import it on the other one and take the page over again.', 'alphabridge-mcp' ), $apart[0] ), self::field_facts( $apart[0], $apart[1] ? array( array( 'space' => 'post' ) ) : array() ) + array( 'apart' => '1' ) );
 		}
 		// The meta by its field rule (decision 28): every key of the staging
 		// post; which of them a step writes, and with which right, decides the
@@ -4378,18 +4379,19 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * The facts of a lock at a meta field (locked()): its key, and what it
 	 * names that has no counterpart here: post for a page, a post or an image
-	 * alone, else term, or '' for nothing.
+	 * alone, else term, or '' for nothing; and what Advanced Custom Fields
+	 * calls the field for a person, where it knows it here.
 	 *
 	 * @param string  $key     Meta key.
 	 * @param array[] $missing The references without a counterpart (unresolved()).
-	 * @return array{field:string,space:string}
+	 * @return array{field:string,space:string,label?:string}
 	 */
 	public static function field_facts( $key, array $missing ) {
 		$spaces = array_values( array_unique( array_map( static fn( $one ): string => (string) ( $one['space'] ?? '' ), $missing ) ) );
 		return array(
 			'field' => (string) $key,
 			'space' => array() === $spaces ? '' : ( array( 'post' ) === $spaces ? 'post' : 'term' ),
-		);
+		) + array_filter( array( 'label' => AB_MCP_Sync_Acf::label( $key ) ), 'strlen' );
 	}
 
 	/**
