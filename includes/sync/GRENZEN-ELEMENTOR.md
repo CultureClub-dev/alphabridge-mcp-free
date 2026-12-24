@@ -75,7 +75,8 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   Website eine andere Fassung hat), hält es diese eine Seite zurück, nicht das Paket. Der Grund ist dort heute nur ein
   Code (`credential_field`, `unreadable_name`), keine Zeile der Tabelle.
 - Entpackt geht durch, was auch im Inhalt eines gewöhnlichen Beitrags durchgeht: `style` als Tag, Zeichen als `svg` und
-  Formulare im Textfeld. Im Widget für HTML bleiben sie gesperrt.
+  Formulare im Textfeld. Im Widget für HTML bleiben sie gesperrt. Und es bleibt liegen, was dort liegen bleibt: Jeder Text
+  muss für sich vollständig sein (`GRENZEN.md`), denn der Browser liest die Texte einer Seite am Stück.
 
 ## Das Widget für HTML
 

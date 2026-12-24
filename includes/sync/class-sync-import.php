@@ -1388,10 +1388,8 @@ final class AB_MCP_Sync_Import {
 				return 'credential_field';
 			}
 			// The additional CSS as CSS, as the staging site checks it
-			// (AB_MCP_Sync_Export::checked_content()); with an end of STYLE in
-			// it as HTML, for what stands behind it.
-			$css = 'custom_css' === $kind && 'post_content' === $column && false === stripos( $bytes, '</style' );
-			$why = $code( AB_MCP_Sync_Credentials::unit( '', $bytes, $extra, $css ) );
+			// (AB_MCP_Sync_Export::checked_content()).
+			$why = $code( AB_MCP_Sync_Credentials::unit( '', $bytes, $extra, 'custom_css' === $kind && 'post_content' === $column ) );
 			if ( null !== $why ) {
 				return $why;
 			}

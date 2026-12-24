@@ -388,6 +388,8 @@ final class PutLiveElementorTest extends TestCase {
 	#[TestWith( array( '<p><a href="javascript:alert(1)">Neu</a></p>', 'post:builder builder:elementor:unread:script' ) )]
 	#[TestWith( array( '<p>Neu</p><script>alert(1)</script>', 'post:builder builder:elementor:unread:script' ) )]
 	#[TestWith( array( '<p><iframe src="https://example.org/video"></iframe></p>', 'post:builder builder:elementor:frame' ) )]
+	#[TestWith( array( '<p>Neu</p><!--', 'post:builder builder:elementor:unread:unreadable_value' ) )]
+	#[TestWith( array( '<p>Neu</p><script type="importmap">{"imports":{}}</script>', 'post:builder builder:elementor:unread:script' ) )]
 	#[TestWith( array( '<p data-api-key="abcdef">Neu</p>', '*:credential_field meta:_elementor_data' ) )]
 	#[TestWith( array( '<p>TOKEN</p>', '*:unread_credential meta:_elementor_data:net:raw' ) )]
 	public function testTheGeneralCheckReadsATextAsItIsShown( string $text, string $first ): void {
@@ -570,8 +572,9 @@ final class PutLiveElementorTest extends TestCase {
 	/**
 	 * Prüft, the additional CSS of a package is read as CSS by the live site,
 	 * as the copy reads it: a «<» or a comment of HTML in a value holds
-	 * nothing, a credential in a property holds it, and so does a tag after
-	 * the end of STYLE; the same text in a post is read as HTML.
+	 * nothing, a credential in a property holds it, and so does an end of
+	 * STYLE, with a tag behind it or without; the same text in a post is read
+	 * as HTML.
 	 * Sonst: red at the commit before, the first one was held and the
 	 * credential was not.
 	 */
@@ -581,7 +584,7 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertNull( $held( '.a::before{content:"<!--"}' ) );
 		self::assertSame( 'credential_field', $held( '.a{--api-key:geheim123}' ) );
 		self::assertSame( 'unreadable_name', $held( '.a::before{content:"<!--"}</style><script>x()</script>' ) );
-		self::assertSame( 'unreadable_name', $held( '.a{color:red}</STYLE><p onclick="x()">' ) );
+		self::assertSame( 'unreadable_name', $held( '.a{color:red}</STYLE>' ) );
 		self::assertSame( 'unreadable_name', $held( '.a>b::before{content:"a<b"}', 'post' ) );
 	}
 
