@@ -1168,7 +1168,7 @@ final class StagingStatusTest extends TestCase {
 			self::answer( $case[0] );
 			$steps[ $case[1] ] = self::item( AB_MCP_Staging::report( true )['checklist'], 'staging_connected' )['steps'];
 		}
-		self::assertSame( '1. Click «Make this copy private» on the page AlphaBridge → Staging of this copy. 2. Switch off the host\'s password protection for the staging site.', $steps['login'], 'Closed by our own lock first, so the copy never stands open between the two.' );
+		self::assertSame( '1. On the page AlphaBridge → Staging of this copy, click «Make this copy private», unless it is private already. 2. Switch off the host\'s password protection for the staging site.', $steps['login'], 'Closed by our own lock first, so the copy never stands open between the two.' );
 		self::assertStringContainsString( 'enter that address', $steps['redirect'] );
 		self::assertStringContainsString( 'Install and activate AlphaBridge MCP on the staging site', $steps['not_alphabridge'] );
 		self::assertStringContainsString( 'Open the address in a browser', $steps['unreachable'] );

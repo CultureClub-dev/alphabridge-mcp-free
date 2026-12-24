@@ -1519,7 +1519,7 @@ class AB_MCP_Staging {
 			case 'unbound':
 				return self::item( 'staging_connected', $title, null, $check['finding'] );
 			case 'login':
-				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. Click «Make this copy private» on the page AlphaBridge → Staging of this copy. 2. Switch off the host\'s password protection for the staging site.', 'alphabridge-mcp' ) );
+				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. On the page AlphaBridge → Staging of this copy, click «Make this copy private», unless it is private already. 2. Switch off the host\'s password protection for the staging site.', 'alphabridge-mcp' ) );
 			case 'redirect':
 				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. If that is the staging site, enter that address on the page AlphaBridge → Staging. 2. Check again.', 'alphabridge-mcp' ) );
 			case 'proxy':
