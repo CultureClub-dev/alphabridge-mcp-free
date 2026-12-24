@@ -1086,6 +1086,23 @@ final class PutLiveCopyTest extends TestCase {
 		return $out;
 	}
 
+	/** The rows under «On both sites» that say why the click leaves them: by their sentence the names. */
+	private static function in_rows(): array {
+		$doc = new \DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$x   = new \DOMXPath( $doc );
+		$out = array();
+		foreach ( $x->query( '//ul[contains(@class, "list-of-pairs")]/li[not(.//button)]' ) as $li ) {
+			$out[ trim( (string) $x->query( './p[@class="ab-direct__status"]', $li )->item( 0 )?->textContent ) ][] = trim( (string) $x->query( './p/strong', $li )->item( 0 )?->textContent );
+		}
+		return $out;
+	}
+
+	/** How many the list «Stayed on the copy» names, and the rows under «On both sites» that say why, together. */
+	private static function named(): int {
+		return count( array_merge( array(), ...array_values( self::stayed() ), ...array_values( self::in_rows() ) ) );
+	}
+
 	/**
 	 * Prüft, on a copy with a menu whose items are renamed and removed, the
 	 * tagline and the permalinks changed, a page changed there and deleted on
@@ -1660,7 +1677,8 @@ final class PutLiveCopyTest extends TestCase {
 	 * to do there, and after a click that put another page live the list of
 	 * what stayed says it too; the image taken out on the copy, the page
 	 * goes live with the next click. One changed on the live site as well is
-	 * among what stays, with this reason, never among what the click replaces.
+	 * counted among what stays, its row says this reason, and the list not
+	 * once more; never is it among what the click replaces.
 	 * Sonst: red at 85019040, «Take over … above first», and nothing above
 	 * takes the image over; red at e4ee57be, the question says that the
 	 * version of the copy replaces the other one.
@@ -1684,9 +1702,15 @@ final class PutLiveCopyTest extends TestCase {
 		// Changed on both sites as well: the click cannot replace it, so the question neither counts nor names it among what it replaces.
 		$click = self::asked();
 		self::assertSame( array( 1, 0, array() ), array( $click['asks'] ?? null, $click['count']['m'] ?? null, $click['lines']['both']['words'] ?? null ), self::$answer );
-		self::assertEqualsCanonicalizing( array( 'page “Angebot”', 'page “Beide”' ), self::stayed()[ $says ] ?? null, 'Both stay, and the list says why.' );
+		// Both stay, and each says why in one place: the one changed on both sites in its row under «On both sites».
+		$said = static fn(): array => array( self::stayed()[ $says ] ?? null, count( self::in_rows()[ $says ] ?? array() ) );
+		self::assertSame( array( array( 'page “Angebot”' ), 1 ), $said(), 'At the question.' );
+		self::assertSame( 1, preg_match( '/(\d+) changes will not go live\./', self::of( PutLiveTest::class, 'card' ), $n ) );
+		self::assertSame( (int) $n[1], self::named(), 'The number of the question is what the list and the rows name.' );
 		self::assertSame( self::LIVE, self::yes() );
-		self::assertEqualsCanonicalizing( array( 'page “Angebot”', 'page “Beide”' ), self::stayed()[ $says ] ?? null, (string) wp_json_encode( self::stayed() ) );
+		self::assertSame( array( array( 'page “Angebot”' ), 1 ), $said(), 'After the click.' );
+		self::assertSame( 1, preg_match( '/(\d+) changes are still only on the copy/', self::of( PutLiveTest::class, 'card' ), $n ) );
+		self::assertSame( (int) $n[1], self::named(), 'And that of the card.' );
 		self::assertSame( 'Auf der Live-Site geändert.', self::text_a( $both ) );
 
 		self::edited( array( $page => '<p>Neu.</p>' ) );

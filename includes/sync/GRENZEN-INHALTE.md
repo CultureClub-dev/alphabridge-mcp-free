@@ -734,6 +734,8 @@ Eine Auswahl, drei Leser: `AB_MCP_Transfer::unpaired()` gibt jedem Stück seinen
 `AB_MCP_Put_Live::remains()` gibt daraus die Stücke, die ein Klick auf der Kopie lässt, an die Karte, die Rückfrage und
 die Liste «Stayed on the copy». Die Rückfrage nennt mit Namen, was auf Live neu entsteht und was dort ersetzt wird;
 ihr Ja gilt für genau diese Stücke.
+Eine Seite, ein Grund, eine Stelle: Nennt schon die Zeile unter «On both sites» den Grund, steht das Stück nicht auch
+in der Liste; Rückfrage und Karte zählen es weiter.
 
 Ob ein Stück auf der Kopie entfernt wurde, sagt eine Stelle: `AB_MCP_Sync_Start::removed()`, gerechnet am Ende jedes
 Berichts, für Stücke mit und ohne Paar. Der Satz dazu rät, es auf Live selbst zu entfernen, darum gilt: im Zweifel
