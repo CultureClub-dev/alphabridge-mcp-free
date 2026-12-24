@@ -1168,6 +1168,16 @@ final class AB_MCP_Transfer {
 				}
 			}
 		}
+		// What a person changed on the copy and no click may read, as the report works it out: no entry of it says so. In the order it was made.
+		$locked = (array) ( $found['index']['locked'] ?? array() );
+		uksort( $locked, 'strnatcmp' );
+		foreach ( $locked as $key => $one ) {
+			if ( isset( $out['put']['goal'][ $key ] ) ) {
+				continue;
+			}
+			$out['put']['stay']         += isset( $out['put']['names'][ $key ] ) ? 0 : 1;
+			$out['put']['names'][ $key ] = self::named_by( $one ) + array( 'why' => $one['why'] );
+		}
 		$out['put'] = self::in_menus( $out['put'], $menus );
 		foreach ( $out['put']['goal'] + array_column( $out['put']['set'], null, 'key' ) as $one ) {
 			foreach ( $one['goes'] ? $one['with'] : array() as $key ) {

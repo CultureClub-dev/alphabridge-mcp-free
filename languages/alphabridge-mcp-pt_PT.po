@@ -13409,6 +13409,12 @@ msgstr "Isto foi eliminado no site de produção, por isso o clique não o traz 
 msgid "This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself."
 msgstr "Isto foi removido na cópia. O clique não elimina conteúdos no site de produção, por isso continua aí. Se já não precisar dele, remova-o diretamente aí."
 
+msgid "This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site."
+msgstr "Isto contém algo que o clique não consegue verificar, por exemplo um script, por isso fica na cópia. Faça, por favor, esta alteração diretamente no site de produção."
+
+msgid "This is protected by a password. The click never takes passwords along, so it stays on the copy. Please make this change directly on the live site."
+msgstr "Isto está protegido por uma palavra-passe. O clique nunca leva palavras-passe, por isso fica na cópia. Faça, por favor, esta alteração diretamente no site de produção."
+
 #, php-format
 msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
 msgstr "Na cópia foi removido daí: %s. O clique não elimina conteúdos no site de produção, por isso aí tudo fica como está. Remova o mesmo no site de produção e depois clique de novo em Publicar este estado."

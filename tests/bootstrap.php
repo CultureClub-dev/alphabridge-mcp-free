@@ -54,7 +54,7 @@ $GLOBALS['ab_test_core_delay'] = 0;
  */
 function ab_test_reset(): void {
 	$GLOBALS['ab_test_current_user'] = 0;
-	unset( $GLOBALS['ab_test_ssl'] );
+	unset( $GLOBALS['ab_test_ssl'], $GLOBALS['ab_test_viewable'] );
 	$GLOBALS['ab_test_option_reads'] = array();
 	$GLOBALS['ab_test_doing_ajax']   = false;
 	$GLOBALS['ab_test_autoload']     = array();
@@ -1119,6 +1119,11 @@ function get_post_type_object( $type ) {
 			'edit_others_posts' => 'edit_others_posts',
 		),
 	);
+}
+
+/** Of the types of WordPress those with a page of their own, and each a test names in ab_test_viewable. */
+function is_post_type_viewable( $type ) {
+	return in_array( $type, array_merge( array( 'post', 'page', 'attachment' ), $GLOBALS['ab_test_viewable'] ?? array() ), true );
 }
 
 /** wp_slash() and wp_insert_post() as a pair: core slashes on the way in and unslashes inside. */

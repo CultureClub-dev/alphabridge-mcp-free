@@ -259,8 +259,8 @@ final class AB_MCP_Transfer_View {
 	/** How many things removed from a menu its sentence names before it counts the rest. */
 	const REMOVED = 3;
 
-	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'part', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
+	const REASONS = array( 'draft', 'gone', 'removed', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
 
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
@@ -1659,7 +1659,7 @@ final class AB_MCP_Transfer_View {
 					continue;
 				}
 				// What the person opens or removes herself: each by itself, with the way to this very one.
-				$items = in_array( $why, array( 'draft', 'removed' ), true ) ? array_values( array_filter( array_map( array( __CLASS__, 'stays_link' ), array_slice( $all, 0, self::STAYED ) ) ) ) : array_map( 'esc_html', $words );
+				$items = in_array( $why, array( 'draft', 'removed', 'locked', 'password' ), true ) ? array_values( array_filter( array_map( array( __CLASS__, 'stays_link' ), array_slice( $all, 0, self::STAYED ) ) ) ) : array_map( 'esc_html', $words );
 				$more  = count( $all ) - count( $items );
 				if ( $more > 0 && 'theme' !== $why ) {
 					/* translators: %d: how many. */
@@ -1685,13 +1685,13 @@ final class AB_MCP_Transfer_View {
 			$menus = array_map( static fn( $menu ): array => array( 'kind' => 'menu', 'subtype' => '', 'live' => (string) $menu, 'ref' => (string) $menu, 'name' => '' ), (array) ( $one['menus'] ?? array() ) );
 			$word  = implode( ', ', array_merge( self::words_of( $menus, self::REMOVED ), array( $word ) ) );
 		}
-		$url = '' !== $word && in_array( $one['kind'], array( 'post', 'attachment' ), true ) ? (string) get_edit_post_link( (int) $one['live'], 'raw' ) : '';
+		$url = '' !== $word && (int) $one['live'] > 0 && in_array( $one['kind'], array( 'post', 'attachment' ), true ) ? (string) get_edit_post_link( (int) $one['live'], 'raw' ) : '';
 		return '' === $url ? esc_html( $word ) : '<a href="' . esc_url( $url ) . '">' . esc_html( $word ) . '</a>';
 	}
 
 	/**
 	 * Why a change stays on the copy and what the person can do, by its
-	 * reason (AB_MCP_Transfer::why_stays()).
+	 * reason (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()).
 	 *
 	 * @param string $key Its key.
 	 * @param array  $one What it is, with why and parts.
@@ -1710,6 +1710,10 @@ final class AB_MCP_Transfer_View {
 				$parts = (array) ( $one['parts'] ?? array() );
 				/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
 				return sprintf( __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' ), self::words_list( self::words_of( $parts, self::REMOVED ), count( $parts ) ) );
+			case 'locked':
+				return __( 'This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site.', 'alphabridge-mcp' );
+			case 'password':
+				return __( 'This is protected by a password. The click never takes passwords along, so it stays on the copy. Please make this change directly on the live site.', 'alphabridge-mcp' );
 			case 'setting':
 				/* translators: %s: where in wp-admin, e.g. Settings → Permalinks. */
 				return sprintf( __( 'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s.', 'alphabridge-mcp' ), self::setting_page( (string) $one['ref'] ) );

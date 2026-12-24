@@ -626,6 +626,7 @@ final class AB_MCP_Sync_Report {
 		);
 		require_once __DIR__ . '/class-sync-start.php';
 		$removed = AB_MCP_Sync_Start::removed( AB_MCP_Sync_Start::had( $head['source_id'], $pairs ), $staging, $live['lines'] );
+		$locked  = AB_MCP_Sync_Start::locked_now( $head['source_id'], $staging['lines'], $live['lines'], $pairs );
 		unset( $live['lines'] );
 		require_once __DIR__ . '/class-sync-engine.php';
 		$takes = array(
@@ -686,6 +687,8 @@ final class AB_MCP_Sync_Report {
 				'objects'     => array_sum( array_column( $found['parts'], 'objects' ) ),
 				'credentials' => (int) $live['b9'],
 			),
+			// What a person changed on the copy and no click may read (AB_MCP_Sync_Start::locked()). For the page only.
+			'locked'      => $locked,
 			'pairs'       => $report['pairs'],
 			'parts'       => $parts,
 			// What a person removed on the copy (AB_MCP_Sync_Start::removed()). For the page only.

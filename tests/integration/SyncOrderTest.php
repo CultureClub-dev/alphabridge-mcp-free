@@ -473,8 +473,11 @@ final class SyncOrderTest extends TestCase {
 		self::pair();
 		$page  = self::on_b( array( 'post_type' => 'page', 'post_title' => 'Datum', 'post_name' => 'datum', 'post_status' => 'publish', 'post_content' => 'Inhalt.' ) );
 		$image = self::upload_b( 'datum.jpg', 'image/jpeg', self::jpeg( 4, 4, array( 10, 20, 30 ) ) );
+		// One no click may read: of it only the date goes, and only where it was announced («klick-nie-stumm»).
+		$shut = self::on_b( array( 'post_type' => 'page', 'post_title' => 'Kennwort', 'post_name' => 'kennwort', 'post_status' => 'publish', 'post_content' => 'Inhalt.', 'post_password' => 'geheim' ) );
 		self::b(
 			array(
+				array( 'op' => 'raw_post', 'post' => $shut, 'set' => array( 'post_modified_gmt' => '2026-10-03 07:15:00' ) ),
 				array( 'op' => 'raw_post', 'post' => $page, 'set' => array( 'post_modified_gmt' => '2026-10-01 08:00:00' ) ),
 				array( 'op' => 'raw_post', 'post' => $image, 'set' => array( 'post_modified_gmt' => '2026-10-02 09:30:00' ) ),
 			)
@@ -482,6 +485,7 @@ final class SyncOrderTest extends TestCase {
 		$dated = array(
 			'post:' . $page       => gmmktime( 8, 0, 0, 10, 1, 2026 ),
 			'attachment:' . $image => gmmktime( 9, 30, 0, 10, 2, 2026 ),
+			'post:' . $shut        => gmmktime( 7, 15, 0, 10, 3, 2026 ),
 		);
 		$header = 'X-AlphaBridge-Order-Accepts';
 		$cases  = array(
@@ -523,7 +527,7 @@ final class SyncOrderTest extends TestCase {
 				$key = $line['kind'] . ':' . $line['ref'];
 				self::assertSame( array(), array_values( array_diff( array_keys( $line ), self::OLD_FIELDS, $announced ? array( 'modified' ) : array() ) ), $case . ': ' . $key );
 				if ( isset( $dated[ $key ] ) ) {
-					self::assertArrayHasKey( 'hash', $line, $case . ': ' . $key . ' is an open line.' );
+					self::assertSame( 'post:' . $shut !== $key, isset( $line['hash'] ), $case . ': ' . $key . ' is an open line, or one held.' );
 					self::assertSame( $announced ? $dated[ $key ] : null, $line['modified'] ?? null, $case . ': ' . $key );
 				}
 				unset( $line['modified'] );
