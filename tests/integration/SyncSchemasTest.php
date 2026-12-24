@@ -130,6 +130,26 @@ final class SyncSchemasTest extends TestCase {
 		self::assertSame( '', implode( ' ', array_diff( \AB_MCP_Tools_Search_Replace::SANITIZED_OPTION_NAMES, $cases[1], self::later( array( 'show_on_front' => '7.2' ) + self::SINCE ) ) ), 'The list names these, WordPress ' . get_bloginfo( 'version' ) . ' has no case for them.' );
 	}
 
+	/**
+	 * Prüft: each setting the card can name among what stays on the copy has
+	 * its word and its page there, and the word of a base of the permalinks
+	 * is the one WordPress writes beside its field, so WordPress translates it.
+	 * Sonst: the card names the option instead of the field, or sends the
+	 * person to Settings → General.
+	 */
+	public function testEachSettingOfFieldsIsNamedAsOnItsPage(): void {
+		self::assertSame( array(), array_diff( AB_MCP_Sync_Option_Schema::FIELDS, array_keys( \AB_MCP_Transfer_View::OPTION_WORDS ) ), 'Without a word.' );
+		self::assertSame( array(), array_diff( AB_MCP_Sync_Option_Schema::FIELDS, array_keys( \AB_MCP_Transfer_View::SETTING_PAGES ) ), 'Without a page.' );
+		$source = (string) file_get_contents( ABSPATH . 'wp-admin/options-permalink.php' );
+		$bases  = array_diff( array( 'category_base', 'tag_base', 'wp_random_base' ), self::later() );
+		foreach ( $bases as $name ) {
+			self::assertSame( 'Permalinks', \AB_MCP_Transfer_View::SETTING_PAGES[ $name ] );
+			self::assertSame( 1, preg_match( '~<label for="' . $name . '">(.*?)</label>~s', $source, $label ), "The label of $name: " . implode( "\n", preg_grep( "/$name/", explode( "\n", $source ) ) ) );
+			self::assertSame( 1, preg_match( "~_e\\(\\s*'([^']+)'~", $label[1], $word ), $label[1] );
+			self::assertSame( $word[1], \AB_MCP_Transfer_View::OPTION_WORDS[ $name ], $name );
+		}
+	}
+
 	/** Each value of a choice, with the place of the core that writes it (support/class-it-core.php). */
 	private const CHOICES = array(
 		'default_comment_status' => array(

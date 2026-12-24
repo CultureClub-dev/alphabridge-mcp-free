@@ -204,7 +204,7 @@ final class AB_MCP_Sync_Credentials {
 	/**
 	 * The oldest WordPress on which svg, select, math and forms are read: how
 	 * its HTML API reads them and what its list of kses holds was checked
-	 * with 7.0.2 and 7.1.3 (SyncCoreReadsTest). On an older one they lock,
+	 * with 7.0.2, 7.1.3 and 7.2 (SyncCoreReadsTest). On an older one they lock,
 	 * unchecked; this goes down once the cases pass there.
 	 */
 	const ICONS_SINCE = '7.0';

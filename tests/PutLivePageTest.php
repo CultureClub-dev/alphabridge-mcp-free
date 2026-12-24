@@ -290,8 +290,8 @@ final class PutLivePageTest extends TestCase {
 			'report'   => array( 'done' => true, 'report_id' => 'r2', 'created' => 1000 ),
 			'unpaired' => array(
 				'put' => array(
-					'goal'  => array( 'post|1' => array(), 'post|2' => array() ),
-					'set'   => array( 7 => array( 'key' => 'post|3' ) ),
+					'goal'  => array( 'post|1' => array( 'goes' => true ), 'post|2' => array( 'goes' => true ) ),
+					'set'   => array( 7 => array( 'key' => 'post|3', 'goes' => true ) ),
 					'wait'  => 1,
 					'stay'  => 1,
 					'names' => array_map( $name, array( 'post|1' => '1', 'post|2' => '2', 'post|3' => '3', 'post|4' => '4', 'option|blogname' => 'blogname' ) ),
@@ -737,11 +737,10 @@ final class PutLivePageTest extends TestCase {
 		$named = static fn( string $kind, string $subtype, string $ref, string $live, string $name ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => $live, 'ref' => $ref, 'name' => $name, 'why' => 'row' );
 		$part  = static fn( int $live, bool $goes = true, array $with = array() ): array => array( 'live' => $live, 'goes' => $goes, 'with' => $with );
 		$put   = array(
-			'goal'    => array( 'attachment|4' => $part( 0 ), 'post|1' => $part( 0, true, array( 'attachment|4', 'term|5' ) ), 'post|2' => $part( 2 ), 'post|3' => $part( 0, false ), 'post|6' => $part( 0 ) ),
+			'goal'    => array( 'attachment|4' => $part( 0 ), 'post|1' => $part( 0, true, array( 'attachment|4', 'term|5', 'term|8' ) ), 'post|2' => $part( 2 ), 'post|3' => $part( 0, false ), 'post|6' => $part( 0 ) ),
 			'set'     => array( 7 => array( 'key' => 'post|7' ) + $part( 7 ) ),
-			'brought' => array( 'term|5' => true, 'term|8' => true ),
 			'stays'   => array( 'post|6' => true ),
-			'stay'    => 0,
+			'stay'    => 2,
 			'names'   => array(
 				'attachment|4' => $named( 'attachment', 'image/jpeg', '4', '0', '2026/10/team.jpg' ),
 				'post|1'       => $named( 'post', 'page', '1', '0', 'Preise' ),
@@ -749,8 +748,8 @@ final class PutLivePageTest extends TestCase {
 				'post|3'       => $named( 'post', 'page', '3', '0', 'geht-nicht' ),
 				'post|6'       => $named( 'post', 'page', '6', '0', 'bild-bleibt' ),
 				'post|7'       => $named( 'post', 'page', '7', '0', 'team' ),
-				'term|5'       => $named( 'term', 'category', '5', '0', 'aktuell' ),
-				'term|8'       => $named( 'term', 'category', '8', '8', 'da' ),
+				'term|5'       => array( 'why' => 'pro' ) + $named( 'term', 'category', '5', '0', 'aktuell' ),
+				'term|8'       => array( 'why' => 'pro' ) + $named( 'term', 'category', '8', '8', 'da' ),
 			),
 		);
 		$list  = array(
@@ -758,13 +757,14 @@ final class PutLivePageTest extends TestCase {
 			'menu|3'         => array( 'kind' => 'menu', 'staging' => array( 'ref' => '3' ), 'name' => 'Haupt', 'line' => 'both' ),
 			'menu|9'         => array( 'kind' => 'menu', 'name' => 'Ohne Zeile' ),
 		);
-		$lines = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'lines' ) )->invoke( null, $put, $list );
+		$in    = array( 'report' => array( 'done' => true, 'report_id' => 'r2', 'created' => 1000 ), 'unpaired' => array( 'put' => $put ) );
+		$going = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'going' ) )->invoke( null, $in, $list );
+		$lines = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'lines' ) )->invoke( null, $put, $going, $list );
 		self::assertSame( array( 'post|1', 'attachment|4', 'term|5', 'plugin|akismet' ), array_keys( $lines['new'] ) );
 		self::assertSame( array( 'post|7', 'menu|3' ), array_keys( $lines['both'] ) );
 		self::assertSame( array( 'page “team”', 'menu “Haupt”' ), AB_MCP_Transfer_View::first_words( $lines['both'] ) );
-		$in = array( 'report' => array( 'done' => true, 'report_id' => 'r2', 'created' => 1000 ), 'unpaired' => array( 'put' => $put ) );
 		$is = ( new ReflectionMethod( AB_MCP_Put_Live::class, 'remains' ) )->invoke( null, $in, array() );
-		self::assertSame( array( 0, array() ), array( $is['stay'], $is['stays'] ) );
+		self::assertSame( array( 2, array( 'post|3', 'post|6' ) ), array( $is['stay'], array_keys( $is['stays'] ) ), 'The two that do not go.' );
 
 		$asks = static fn( array $over ): string => AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array_replace( array( 'phase' => 'confirm', 'n' => 9 ), $over ) ) ) ) );
 		$html = $asks( array( 'm' => 1, 'lines' => array( 'new' => array( 'n' => 8, 'words' => array( 'page “a<b>c”', 'image “d”' ) ), 'both' => array( 'n' => 1, 'words' => array( 'page “team”' ) ) ) ) );
@@ -781,8 +781,9 @@ final class PutLivePageTest extends TestCase {
 	 * and a page under a new page that goes, and one under that; not one that
 	 * waits for anything else, nor one an image holds up, nor what hangs
 	 * under those. A new menu item an entrance names keeps this name, as the
-	 * live site has none for it. A new piece the lines did not name does not
-	 * go with the click; a click of a version before kept no names.
+	 * live site has none for it. A piece the question did not count among
+	 * what goes does not go with the click; a click of a version before kept
+	 * none.
 	 * Sonst: red at e4ee57be, a page goes live with a later round and nobody
 	 * named it, and the question says only «menu item».
 	 */
@@ -806,12 +807,111 @@ final class PutLivePageTest extends TestCase {
 			$put['names'][ $key ] = array( 'kind' => 'post', 'subtype' => 'page', 'live' => '0', 'ref' => '', 'name' => 'x' );
 		}
 		$list  = array( 'menu_item|9' => array( 'kind' => 'menu_item', 'name' => 'Preise', \AB_MCP_Put_Live::LINE => 'new' ) );
-		$lines = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'lines' ) )->invoke( null, $put, $list );
+		$going = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'going' ) )->invoke( null, array( 'unpaired' => array( 'put' => $put ) ), $list );
+		$lines = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'lines' ) )->invoke( null, $put, $going, $list );
 		self::assertEqualsCanonicalizing( array( 'post|1', 'post|2', 'post|3', 'menu_item|9' ), array_keys( $lines['new'] ) );
 		self::assertSame( 'menu item “Preise”', AB_MCP_Transfer_View::change_word( $lines['new']['menu_item|9'] ) );
 
-		$unnamed = static fn( ?array $new, int $ref = 0 ): bool => ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'unnamed' ) )->invoke( null, array( 'new' => $new, 'goal' => array( 'post|4' => array( 'ref' => $ref ) ) ), 'post|4' );
-		self::assertSame( array( true, false, false, false ), array( $unnamed( array( 'post|1' => true ) ), $unnamed( array( 'post|4' => true ) ), $unnamed( array(), 40 ), $unnamed( null ) ) );
+		$unnamed = static fn( ?array $goes ): bool => ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'unnamed' ) )->invoke( null, array( 'goes' => $goes ), 'post|4' );
+		self::assertSame( array( true, false, false ), array( $unnamed( array( 'post|1' => true ) ), $unnamed( array( 'post|4' => true ) ), $unnamed( null ) ) );
+	}
+
+	/**
+	 * The one number of what a click brings. Prüft: a page under a new page
+	 * brings its new pattern along as well; a page that is held, one an image
+	 * holds up, one whose own file or whose image did not come along, and a
+	 * conflict whose plan refuses it, for a rule of its own or for a file that
+	 * did not come along, stay, with what would go with them; one
+	 * another piece may set free goes; a page that waits for what an entrance
+	 * lists goes. What goes with drafts alone is not seen, what a public page
+	 * brings too is. The numbers add up to all there is.
+	 * Sonst: the question promises what the click does not do, or a pattern
+	 * goes live and nobody named it.
+	 */
+	public function testOneNumberSaysWhatAClickBrings(): void {
+		$part  = static fn( string $kind, bool $goes, array $more = array() ): array => array( 'why' => 'row' === $kind ? 'row' : $kind, 'goes' => $goes ) + $more + array( 'live' => 0, 'with' => array(), 'after' => array() );
+		$goal  = array(
+			'post|1'       => $part( 'row', true ),
+			'post|2'       => $part( 'row', false, array( 'after' => array( 'post|1' ), 'with' => array( 'post|20' ) ) ),
+			'post|3'       => $part( 'row', false, array( 'with' => array( 'term|30' ) ) ),
+			'post|4'       => $part( 'row', true, array( 'with' => array( 'term|30' ) ) ),
+			'post|5'       => $part( 'row', true ),
+			'attachment|6' => $part( 'row', true ),
+			'post|7'       => $part( 'row', true ),
+			'post|8'       => $part( 'row', true, array( 'with' => array( 'term|31', 'term|32' ) ) ),
+			'post|9'       => $part( 'row', true, array( 'with' => array( 'term|32' ) ) ),
+			'post|10'      => $part( 'row', false, array( 'after' => array( 'post|90' ), 'live' => 10 ) ),
+		);
+		$set   = array( 1 => array( 'key' => 'post|11' ) + $part( 'row', true ), 2 => array( 'key' => 'post|12' ) + $part( 'row', true ), 3 => array( 'key' => 'attachment|13' ) + $part( 'row', true ) );
+		$names = array();
+		foreach ( array( 'post|20' => 'pro', 'term|30' => 'pro', 'term|31' => 'pro', 'term|32' => 'pro', 'option|blogname' => 'pro' ) + array_fill_keys( array_merge( array_keys( $goal ), array( 'post|11', 'post|12', 'attachment|13' ) ), 'row' ) as $key => $why ) {
+			$names[ $key ] = array( 'kind' => explode( '|', $key )[0], 'subtype' => '', 'live' => '0', 'ref' => explode( '|', $key )[1], 'name' => $key, 'why' => $why );
+		}
+		$refused = static fn( string $lock ): array => array( 'way' => 'refused', 'refused' => array( 'code' => 'ab_mcp_sync_locked', 'why' => array( 'lock' => $lock ) ) );
+		$in      = array(
+			'pieces'   => array( array( 'kind' => 'post', 'ref' => '5', 'refused' => array( 'code' => 'ab_mcp_sync_push_piece' ) ), array( 'kind' => 'attachment', 'ref' => '6', 'refused' => array( 'code' => 'ab_mcp_sync_media_missing' ) ), array( 'kind' => 'post', 'ref' => '1', 'refused' => null ) ),
+			'unpaired' => array(
+				'rows' => array( array( 'n' => 1, 'decide' => $refused( 'post:slug_collision' ) ), array( 'n' => 2, 'decide' => $refused( 'post:meta_refused' ) ), array( 'n' => 3, 'decide' => array( 'way' => 'refused', 'refused' => array( 'code' => 'ab_mcp_sync_push_nothing', 'why' => null ) ) ) ),
+				'put'  => array(
+					'goal'   => $goal,
+					'set'    => $set,
+					'rows'   => array( 1 => array( 'key' => 'post|11' ), 2 => array( 'key' => 'post|12' ), 3 => array( 'key' => 'attachment|13' ) ),
+					'stays'  => array( 'post|4' => true ),
+					'needs'  => array( 'post|7' => array( 'attachment|6' => 1 ), 'post|1' => array( 'attachment|60' => 2 ) ),
+					'hidden' => array( 'post|8' => true, 'post|3' => true ),
+					'unseen' => array( 'post|8' => true ),
+					'stay'   => 5,
+					'names'  => $names,
+				),
+			),
+		);
+		$going = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'going' ) )->invoke( null, $in, array( 'post|90' => array() ) );
+		$goes  = array( 'post|1', 'post|2', 'post|8', 'post|9', 'post|10', 'post|11' );
+		self::assertEqualsCanonicalizing( $goes, array_keys( $going['goes'] ) );
+		self::assertEqualsCanonicalizing( array( 'post|20', 'term|31', 'term|32' ), array_keys( $going['brought'] ) );
+		self::assertSame( array( 7, 9, 2, array( 'post|8', 'term|31' ), 2 ), array( $going['held'], $going['stay'], $going['hidden'], array_keys( $going['unseen'] ), $going['more'] ) );
+		self::assertSame( count( $names ), count( $going['goes'] ) + count( $going['brought'] ) + $going['stay'] );
+		$listed = ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'going' ) )->invoke( null, $in, array( 'post|90' => array(), 'term|31' => array() ) );
+		self::assertEqualsCanonicalizing( array( 'post|20', 'term|32' ), array_keys( $listed['brought'] ), 'What an entrance lists itself counts once.' );
+	}
+
+	/**
+	 * What a late «Yes» is held against (binds()). Prüft: the number of the
+	 * report alone changes nothing; each other thing the question gives does,
+	 * also one added later, and each of what only its print holds (the things
+	 * of its lines, what stays with its reason, the newest run, the source of
+	 * the copy).
+	 * Sonst: a «Yes» puts live what its question did not say.
+	 */
+	public function testAQuestionIsAnotherOneWhateverItSaysOtherwise(): void {
+		$binds = static fn( array $question, array $more ): string => ( new ReflectionMethod( \AB_MCP_Put_Live::class, 'binds' ) )->invoke( null, $question, $more );
+		$asked = array(
+			'report_id' => 'a',
+			'read'      => array( 'a', 0, 0 ),
+			'count'     => array( 'n' => 2, 'm' => 1 ),
+			'set'       => array( 'p5' => array( 'pair' => 5, 'hash' => 'h' ) ),
+			'goal'      => array( 'post|7' => array( 'staging' => 's', 'with' => array( 'term|3' => 't' ), 'ref' => 7, 'live' => "\xff" ) ),
+			'asks'      => 2,
+			'goes'      => array( 'post|7' => true ),
+			'hidden'    => 0,
+			'unseen'    => array(),
+			'stay'      => 3,
+			'more'      => 1,
+			'lines'     => array( 'new' => array( 'n' => 0, 'words' => array() ), 'both' => array( 'n' => 1, 'words' => array( 'page “Beide”' ) ) ),
+			'pro'       => null,
+		);
+		$more  = array( array( array( 'post|7', 'post', 'both' ) ), array( 'option|blogname' => 'pro' ), 4, 'source' );
+		$is    = $binds( $asked, $more );
+		self::assertSame( $is, $binds( array_replace( $asked, array( 'report_id' => 'b', 'read' => array( 'b', 0, 0 ) ) ), $more ) );
+		foreach ( array_diff( array_keys( $asked ), array( 'report_id', 'read' ) ) as $key ) {
+			self::assertNotSame( $is, $binds( array_replace( $asked, array( $key => 'other' ) ), $more ), $key );
+		}
+		foreach ( array_keys( $more ) as $at ) {
+			self::assertNotSame( $is, $binds( $asked, array_replace( $more, array( $at => 'other' ) ) ), (string) $at );
+		}
+		self::assertNotSame( $is, $binds( $asked + array( 'later' => 1 ), $more ) );
+		// Another version whose bytes are no text either.
+		self::assertNotSame( $is, $binds( array_replace_recursive( $asked, array( 'goal' => array( 'post|7' => array( 'live' => "\xfe" ) ) ) ), $more ) );
 	}
 
 	/**
@@ -854,18 +954,21 @@ final class PutLivePageTest extends TestCase {
 	 * site; removed on the copy, only contents, never a widget area; a setting
 	 * each website has for itself, also what a
 	 * takeover could write, and the language of the site; what goes with Pro,
-	 * not what waits for something else; different without a common state only
+	 * not what waits for something else, nor what Pro leaves too (an older
+	 * version of a plugin, one without a version, a language file changed on both sites, an area of
+	 * widgets the live site does not have); different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
 	 * anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
 	 */
 	public function testEachReasonAChangeStaysOnTheCopy(): void {
-		$entry = static fn( string $kind, string $action, ?string $result, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => '', 'action' => $action, 'result' => $result );
-		$unit  = static fn( string $subtype, string $action, string $result, string $ref = 'x' ): array => array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => $action, 'result' => $result );
-		$page  = array( 'subtype' => 'page' );
-		$set   = static fn( string $name ): array => array( 'staging' => array( 'ref' => $name ) );
-		$both  = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
+		$entry    = static fn( string $kind, string $action, ?string $result, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => '', 'action' => $action, 'result' => $result );
+		$unit     = static fn( string $subtype, string $action, string $result, string $ref = 'x' ): array => array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => $action, 'result' => $result );
+		$page     = array( 'subtype' => 'page' );
+		$set      = static fn( string $name ): array => array( 'staging' => array( 'ref' => $name ) );
+		$versions = static fn( ?string $there, ?string $here, string $action, string $result ): array => $unit( 'plugin', $action, $result ) + array( 'staging' => array( 'version' => $there ), 'live' => array( 'version' => $here ) );
+		$both     = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
 		foreach ( array(
 			'a page deleted there'          => array( 'gone', $entry( 'post', 'keep', 'deleted_live_changed_staging', $page ), 1 ),
 			'a plugin deleted there'        => array( '', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
@@ -879,8 +982,23 @@ final class PutLivePageTest extends TestCase {
 			'the permalinks'                => array( 'setting', $entry( 'option', 'pair', 'new_both', $set( 'permalink_structure' ) + array( 'proposal' => 'differs' ) ), 1 ),
 			'the permalinks with a pair'    => array( 'setting', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'permalink_structure' ) ), 2 ),
 			'the language of the site'      => array( 'setting', $unit( 'core', 'none', 'differs', 'locale' ), 1 ),
-			'the version of WordPress'      => array( '', $unit( 'core', 'none', 'differs', 'wordpress' ), 1 ),
+			'the version of WordPress'      => array( '', $unit( 'core', 'none', 'differs', 'wordpress' ), 0 ),
 			'the tagline'                   => array( 'pro', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'blogdescription' ) ), 2 ),
+			'a plugin older there'          => array( '', $versions( '1.2', '1.10', 'take_over', 'changed_on_staging' ), 2 ),
+			'a plugin older there, both'    => array( '', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
+			'a plugin newer there'          => array( 'pro', $versions( '1.10', '1.2', 'take_over', 'changed_on_staging' ), 2 ),
+			'a plugin changed on both'      => array( 'pro', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
+			'a plugin without a version'    => array( '', $versions( null, null, 'take_over', 'changed_on_staging' ), 2 ),
+			'one whose version is no number' => array( '', $versions( 'dev', 'dev', 'choose', 'conflict' ), 2 ),
+			'a new plugin'                  => array( 'pro', $versions( '1.2', null, 'create', 'only_staging' ), 2 ),
+			'a new one without a version'   => array( '', $versions( '', null, 'create', 'only_staging' ), 2 ),
+			'an older plugin switched on'   => array( 'pro', $versions( '1.2', '1.10', 'switch', 'changed_on_staging' ), 2 ),
+			'a language file of both'       => array( '', $unit( 'language', 'choose', 'conflict' ), 2 ),
+			'a language file'               => array( 'pro', $unit( 'language', 'take_over', 'changed_on_staging' ), 2 ),
+			'an area the live site lacks'   => array( '', $entry( 'widget_area', 'create', 'only_staging' ), 2 ),
+			'a tagline the live site lacks' => array( '', $entry( 'option', 'create', 'only_staging', $set( 'blogdescription' ) ), 2 ),
+			'the first additional CSS'      => array( '', $entry( 'custom_css', 'create', 'only_staging' ), 2 ),
+			'a new category'                => array( 'pro', $entry( 'term', 'create', 'only_staging', array( 'subtype' => 'category' ) ), 2 ),
 			'a menu item that waits'        => array( '', $entry( 'menu_item', 'waits', 'changed_on_staging' ), 2 ),
 			'an unclear menu'               => array( '', $entry( 'menu', 'choose', 'unclear', $both ), 1 ),
 			'an unclear page'               => array( 'unclear', $entry( 'post', 'choose', 'unclear', $page + $both ), 0 ),
@@ -890,6 +1008,40 @@ final class PutLivePageTest extends TestCase {
 			'a locked template'             => array( '', $entry( 'post', 'locked', 'changed_on_staging', array( 'subtype' => 'wp_template' ) ), 1 ),
 		) as $case => $one ) {
 			self::assertSame( $one[0], \AB_MCP_Transfer::why_stays( $one[1], $one[2] ), $case );
+		}
+		// WordPress updates itself on the live site: no change of the copy. A copy newer than the live site gives no report at all.
+		self::assertSame( array( 0, 1 ), array( \AB_MCP_Transfer::stayed( $unit( 'core', 'none', 'differs', 'wordpress' ) ), \AB_MCP_Transfer::stayed( $unit( 'core', 'none', 'differs', 'locale' ) ) ) );
+	}
+
+	/**
+	 * Prüft, an area of widgets counts as a change of the copy only where a
+	 * visitor could see one: not the widgets in no area, nor an area empty on
+	 * both sites, or empty on one and not there on the other. Where a side
+	 * was not read (no list of its widgets), it counts as before.
+	 * Sonst: the card names a change nobody finds, or keeps silent about one
+	 * it could not read.
+	 */
+	public function testAnAreaOfWidgetsNobodySeesIsNoChange(): void {
+		$side = static fn( ?array $ids, string $ref = 'footer-1' ): array => array( 'ref' => $ref, 'identity' => array( 'area' => $ref ), 'status' => 'z8' ) + ( null === $ids ? array() : array( 'instances' => $ids ) );
+		$gone = array( 'ref' => 'footer-1' );
+		foreach ( array(
+			'the widgets in none'             => array( 0, 'take_over', 'changed_on_staging', $side( array( 'block-2' ), 'wp_inactive_widgets' ), $side( array( 'block-3' ), 'wp_inactive_widgets' ) ),
+			'one of them removed'             => array( 0, 'locked', 'changed_on_staging', $side( array(), 'wp_inactive_widgets' ), $side( array( 'block-3' ), 'wp_inactive_widgets' ) ),
+			'those of a theme that is gone'   => array( 0, 'create', 'only_staging', $side( array( 'block-2' ), 'orphaned_widgets_1' ), null ),
+			'gone on the copy'                => array( 0, 'locked', 'deleted_on_staging', array( 'ref' => 'orphaned_widgets_1' ), $side( array( 'block-2' ), 'orphaned_widgets_1' ) ),
+			'empty, not on the live site'     => array( 0, 'create', 'only_staging', $side( array() ), null ),
+			'empty, gone from the live site'  => array( 0, 'keep', 'deleted_live_changed_staging', $side( array() ), $gone ),
+			'empty there, gone from the copy' => array( 0, 'locked', 'deleted_on_staging', $gone, $side( array() ) ),
+			'empty on both'                   => array( 0, 'pair', 'new_both', $side( array() ), $side( array() ) ),
+			'filled on the copy'              => array( 2, 'take_over', 'changed_on_staging', $side( array( 'block-2' ) ), $side( array() ) ),
+			'emptied on the copy'             => array( 1, 'locked', 'changed_on_staging', $side( array() ), $side( array( 'block-2' ) ) ),
+			'new with a widget'               => array( 2, 'create', 'only_staging', $side( array( 'block-2' ) ), null ),
+			'gone with its widget'            => array( 1, 'locked', 'deleted_on_staging', $gone, $side( array( 'block-2' ) ) ),
+			'not read on the copy'            => array( 1, 'locked', 'conflict', $side( null ), $side( array() ) ),
+			'not read on the live site'       => array( 1, 'locked', 'conflict', $side( array() ), $side( null ) ),
+			'held on the live site'           => array( 1, 'locked', 'conflict', $side( array() ), array( 'held' => 'credential_name', 'ref_sha256' => str_repeat( 'a', 64 ) ) ),
+		) as $case => $one ) {
+			self::assertSame( $one[0], \AB_MCP_Transfer::stayed( array( 'kind' => 'widget_area', 'subtype' => '', 'action' => $one[1], 'result' => $one[2], 'proposal' => 'differs', 'staging' => $one[3], 'live' => $one[4] ) ), $case );
 		}
 	}
 
