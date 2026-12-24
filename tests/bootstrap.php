@@ -704,6 +704,11 @@ function get_post( $post = null ) {
 	return $GLOBALS['ab_test_posts'][ (int) $post ] ?? null;
 }
 
+// As WordPress: none for who may not edit it.
+function get_edit_post_link( $post = 0, $context = 'display' ) {
+	return null !== get_post( $post ) && current_user_can( 'edit_post', (int) $post ) ? admin_url( 'post.php?post=' . (int) $post . '&action=edit' ) : null;
+}
+
 class WP_Error {
 	private $code;
 	private $message;
@@ -1473,6 +1478,15 @@ function _x( $text, $context, $domain = '' ) {
 	// then the one of the domain.
 	$translation = apply_filters( 'gettext_with_context', $translation, $text, $context, $domain );
 	return apply_filters( "gettext_with_context_{$domain}", $translation, $text, $context, $domain );
+}
+
+// The texts of WordPress itself, untranslated.
+function translate( $text, $domain = 'default' ) {
+	return $text;
+}
+
+function translate_with_gettext_context( $text, $context, $domain = 'default' ) {
+	return $text;
 }
 
 function get_user_locale( $user = 0 ) {

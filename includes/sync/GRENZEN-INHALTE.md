@@ -606,10 +606,6 @@ nicht geht oder anders ist, als man erwartet:
   Stand der Kopie, «Undo» bringt den von Live zurück. Ausgenommen sind die
   bekannten Zähler der Seitenaufrufe (unten); ein Zähler, den jemand selbst in
   ein Theme geschrieben hat (oft `post_views_count`), wird nicht erkannt.
-- Mailadressen: All-in-One WP Migration schreibt Adressen mit der Domain der
-  Website in den Inhalten um. Die Seite gilt damit als auf der Kopie
-  geändert, und der Klick brächte die umgeschriebene Adresse auf Live
-  (eigener Zweig; vorher kein Release).
 - Nach dem ersten Holen gilt wieder die Zuordnung nach dem Namen: Wer auf der
   Kopie eine Seite durch eine neue mit derselben Adresse ersetzt, entscheidet
   beim nächsten Holen selbst. Eine Seite, die beim ersten Holen auf der Kopie
@@ -618,7 +614,8 @@ nicht geht oder anders ist, als man erwartet:
 - Wechselt eine Seite auf Live nach dem Kopieren ihre Sprache oder ihre Art,
   passt der Abdruck nicht mehr zu ihr, und die Fassung der Kopie gilt als neu.
 - Auf der Kopie gelöscht heisst nicht auf Live gelöscht: Die Seite bleibt
-  live, und die Karte nennt sie nicht (der nächste Schritt sagt es).
+  live, die Karte zählt sie, und die Liste unter «Übernahme» sagt es (unten,
+  «Was auf der Kopie blieb»).
 - Vergleich mit der Adresse der Kopie: Stand die Adresse der Kopie schon vor
   dem Kopieren in einem Inhalt von Live, gilt dieses Stück als auf der Kopie
   geändert.
@@ -683,6 +680,57 @@ gültigen Ausweis antwortet jede mit ihrer Absage und ohne Inhalt.
 - Geprüft mit einer nachgebauten Sperre nach dem Code von WP Staging 4.25.0,
   nicht mit dem Plugin selbst.
 
+## Was auf der Kopie blieb (Zweig «klick-liegengeblieben»)
+
+Eine Auswahl, drei Leser: `AB_MCP_Transfer::unpaired()` gibt jedem Stück seinen Grund (`why_stays()`), und
+`AB_MCP_Put_Live::remains()` gibt daraus die Stücke, die ein Klick auf der Kopie lässt, an die Karte, die Rückfrage und
+die Liste «Stayed on the copy». Die Rückfrage nennt mit Namen, was auf Live neu entsteht und was dort ersetzt wird;
+ihr Ja gilt für genau diese Stücke.
+
+Ob ein Stück auf der Kopie entfernt wurde, sagt eine Stelle: `AB_MCP_Sync_Start::removed()`, gerechnet am Ende jedes
+Berichts, für Stücke mit und ohne Paar. Der Satz dazu rät, es auf Live selbst zu entfernen, darum gilt: im Zweifel
+schweigen. Genannt werden nur Seite, Beitrag, Bild, Menü und Menüeintrag, die auf der Kopie nachweislich fehlen oder dort
+im Papierkorb liegen und auf Live noch dieselben sind. Eine nicht ganz gelesene Art, eine zurückgehaltene, gesperrte oder
+unlesbare Zeile und etwas anderes unter derselben Nummer gelten als vorhanden. Seiten, Beiträge, Bilder und
+Menüeinträge teilen sich ihre Nummern: Hält der Export auch nur ein Stück irgendeiner Beitragsart zurück, gilt keines
+von ihnen als entfernt (ausser bei den Zwischenständen des Customizers, die er immer zurückhält). Was vor dem ersten
+Holen entfernt wurde, hat kein Paar; davon bleiben Art, Nummer und Prüfsumme aus dem Abdruck, und jedes Holen streicht,
+was es nicht mehr belegt.
+
+Grenzen:
+
+- Ohne Abdruck (Verbindung mit dem Code, Live ohne geschützte Ablage) sagt niemand, was vor dem ersten Holen entfernt
+  wurde; es zählt als nur auf Live geändert.
+- Ändert jemand auf Live ein Stück, das auf der Kopie vor dem ersten Holen entfernt wurde, liest niemand mehr davon. Bei
+  Bildern gilt das auch mit Paar: Unter derselben Nummer kann ein anderes Bild liegen.
+- Lässt ein Kopierwerkzeug eine ganze Beitragsart weg, gilt nichts davon als entfernt; darum liest auch niemand davon, wer
+  vor dem ersten Holen den letzten Beitrag löscht. Lässt es nur einzelne Seiten oder Menüeinträge weg, nennt die Liste
+  sie als «auf der Kopie entfernt», obwohl niemand sie entfernt hat, und der Satz rät, sie auf Live zu entfernen, wenn
+  man sie nicht mehr braucht.
+- Ersetzt jemand auf Live nach dem letzten Holen ein Bild unter derselben Nummer, steht bis zum nächsten Holen noch der
+  alte Hinweis, mit dem Namen und dem Link des neuen Bilds.
+- Ein entferntes Stück ohne Titel erscheint nur als «1 weiteres Element», ohne Link.
+- Ein Bild im Papierkorb der Kopie (nur mit `MEDIA_TRASH`) gilt als vorhanden.
+- Wer auf der Kopie das letzte Bild oder das letzte Menü entfernt, liest nichts davon: Ohne ein Stück dieser Art sagt
+  das Paket nicht, dass sie ganz gelesen wurde. Dasselbe gilt für eine Art, die sich auf einer sehr grossen Website über
+  mehr als ein Paket verteilt (je 4000 Stücke). Beides gilt auch für Stücke mit Paar.
+- Ein Widget-Bereich gilt nie als entfernt, und ein daraus entferntes Widget nennt niemand: Ein anderes Theme auf der
+  Kopie nimmt Bereiche weg und verschiebt Widgets, ohne dass jemand etwas entfernt. Die Liste nennt den Bereich und sagt,
+  dass man die Änderung auf Live selbst macht.
+- Bei einem Menü sagt die Liste, was daraus entfernt wurde; entfernt die Person dasselbe auf Live, ist die Sperre beim
+  nächsten Klick weg. Den Rest des Menüs überträgt nur AlphaBridge Pro.
+- Ein vor dem ersten Holen entfernter Menüeintrag steht allein in der Liste, sein Menü nicht: Es ist nicht gesperrt.
+- Eine Seite, auf beiden Sites neu und verschieden, hat keinen Knopf; die Liste sagt dort, dass man sie auf Live selbst
+  ändert.
+- Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
+- «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
+  langen Liste kann es erst auf einer späteren Seite stehen.
+- Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf.
+- Eine neue Seite, die bei der Rückfrage noch festgehalten war, geht in diesem Klick nicht live, auch wenn sie es
+  unterwegs könnte; erst die nächste Rückfrage nennt sie. Die Zahl der Rückfrage zählt sie schon mit.
+- Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause
+  dieses Klicks, und nur, solange er auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
+
 ## Mailadressen mit der Domain der Kopie (Zweig «klick-mailadressen»)
 
 Verbreitete Kopier-Plugins schreiben mit der Adresse der Website auch «@domain» um: aus info@shop.example.com wird auf
@@ -691,10 +739,15 @@ Schreiben auf Live als «@» mit der Domain von Live, beide ohne «www.», Port 
 Eine Regel für beide Orte: `AB_MCP_Sync_Canon::mail_rule()` und `mail_cuts()`, gefragt in `text()` (nur beim Export der
 Kopie) und in `AB_MCP_Sync_Refs::rewrite_text()`. Live liest sich selbst nicht so. Die einzige Ausnahme ist das erste
 Holen (`AB_MCP_Sync_Pickup::pairs_made()`): Nennt Live selbst eine Adresse mit der Domain der Kopie, etwa die der
-Agentur, auf deren Website die Kopie liegt, erkennt es damit, dass auf der Kopie niemand etwas geändert hat.
+Agentur, auf deren Website die Kopie liegt, erkennt es damit, dass auf der Kopie niemand etwas geändert hat. Ein Bild,
+dessen Datei der Kopie fehlt, liest es dafür nicht noch einmal; es könnte nie gleich sein.
 
 Grenzen:
 
+- Das erste Holen erkennt den Fall der Agentur nur mit Abdruck («Der Stand vor der Kopie»). Ohne ihn, also nach einer
+  Verbindung mit dem Code, wartet eine solche Seite auf einen Entscheid, obwohl sie niemand geändert hat.
+- Derselbe Fall trifft auch eine Kopie in einem Ordner der Hauptdomain (`https://example.com/test`), wenn Live auf
+  einer Subdomain liegt (`https://shop.example.com`): Die gewöhnliche Kontaktadresse hat dann die Domain der Kopie.
 - Wird genau dieser Beitrag auf der Kopie geändert, wird die Adresse mit ersetzt; «Undo» bringt sie zurück. Hat Live
   ihn seit dem Kopieren geändert, nennt ihn die Frage als auf beiden Seiten geändert.
 - Steht auf Live eine Adresse mit der Domain der Kopie und ersetzt jemand auf der Kopie vor dem ersten Holen genau nur

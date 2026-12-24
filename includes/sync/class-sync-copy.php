@@ -410,14 +410,14 @@ final class AB_MCP_Sync_Copy {
 	 * order of M3: connected (a receipt of the pair and the anchor that stand;
 	 * address: the copy; whether the copy keeps the key is not said here),
 	 * before it taking and stopped (this person's noting of the state of this
-	 * site goes on, or a step of it was refused; objects so far), waiting (a secret; until), expired (something past its end, removed by
+	 * site goes on, or a step of it was refused; objects and parts so far), waiting (a secret; until), expired (something past its end, removed by
 	 * this call), none;
 	 * unread where a row does not read. Under the lock, where it is free, it
 	 * first removes a secret beside a receipt (A2) and what is past its end.
 	 * On a copy the place of the copy instead (copy_state(), M3 of part K2b),
 	 * never that of a live site.
 	 *
-	 * @return array{state:string,until:int,address:string,at:int,objects?:int}
+	 * @return array{state:string,until:int,address:string,at:int,objects?:int,parts?:int}
 	 */
 	public static function state() {
 		$past = false;
@@ -439,7 +439,10 @@ final class AB_MCP_Sync_Copy {
 		require_once __DIR__ . '/class-sync-start.php';
 		$taking = self::taking( get_current_user_id(), self::own() );
 		if ( null !== $taking ) {
-			return self::lage( '' === $taking['code'] ? 'taking' : 'stopped' ) + array( 'objects' => $taking['objects'] );
+			return self::lage( '' === $taking['code'] ? 'taking' : 'stopped' ) + array(
+				'objects' => $taking['objects'],
+				'parts'   => $taking['parts'],
+			);
 		}
 		$done = self::receipt();
 		$prep = self::prep();
@@ -1243,6 +1246,9 @@ final class AB_MCP_Sync_Copy {
 			$active = AB_MCP_Sync_Anchor::active( $stand );
 			$same   = hash_equals( $done['claim'], $sum );
 			if ( ! $same || ( null !== $active && $claim['key_id'] === $active['key_id'] ) ) {
+				if ( $same && ! self::bound( $done['start'], $claim['source_id'] ) ) {
+					return null;
+				}
 				self::tidy();
 				return self::respond(
 					$same
@@ -1295,6 +1301,7 @@ final class AB_MCP_Sync_Copy {
 			'from'   => $claim['from'],
 			'key_id' => $claim['key_id'],
 			'until'  => $prep['until'],
+			'start'  => $prep['start'],
 		);
 		$write   = static function () use ( $receipt ) {
 			return self::put_receipt( $receipt );
@@ -1302,13 +1309,28 @@ final class AB_MCP_Sync_Copy {
 		if ( ! self::couple( $claim, $prep, $write ) ) {
 			return null;
 		}
-		// Only now, with this secret: the state noted before it is the one this copy began from.
-		require_once __DIR__ . '/class-sync-start.php';
-		AB_MCP_Sync_Start::bind( $prep['start'], $claim['source_id'] );
+		if ( ! self::bound( $prep['start'], $claim['source_id'] ) ) {
+			return null;
+		}
 		// Gone only where it reads back as no row; else ok all the same, and
 		// tidy() removes it again (A2, N3).
 		self::drop( self::OPTION_SECRET );
 		return self::respond( (array) json_decode( $answer, true ) );
+	}
+
+	/**
+	 * The state noted before the secret bound to the copy that reported with
+	 * it, for it is the one this copy began from; read back. No ok before it:
+	 * where the request ended after its receipt or the row was not written,
+	 * the same report binds it as it comes again (the receipt names it).
+	 *
+	 * @param string $start     The group of the state, or ''.
+	 * @param string $source_id The source of the copy.
+	 * @return bool
+	 */
+	private static function bound( $start, $source_id ) {
+		require_once __DIR__ . '/class-sync-start.php';
+		return AB_MCP_Sync_Start::bind( $start, $source_id );
 	}
 
 	/**
@@ -1802,9 +1824,9 @@ final class AB_MCP_Sync_Copy {
 	 * where it does not read or is not as answer_locked() writes it (then
 	 * nothing is taken). A receipt without key_id (written before it named
 	 * the key, a32025da) counts as past its end, so tidy() takes it away
-	 * (5 of Beh-3).
+	 * (5 of Beh-3). One of a version before it names no state.
 	 *
-	 * @return array{tag:string,claim:string,answer:string,used:string,from:string,key_id:string,until:int}|null|false
+	 * @return array{tag:string,claim:string,answer:string,used:string,from:string,key_id:string,until:int,start:string}|null|false
 	 */
 	private static function receipt() {
 		$row = self::row( self::OPTION_DONE );
@@ -1822,7 +1844,7 @@ final class AB_MCP_Sync_Copy {
 			&& is_string( $row['claim'] ) && 1 === preg_match( self::HEX64, $row['claim'] )
 			&& is_string( $row['used'] ) && 1 === preg_match( self::HEX64, $row['used'] )
 			&& is_string( $row['answer'] ) && is_string( $row['from'] ) && is_int( $row['until'] );
-		return $ok ? $row : false;
+		return $ok ? array( 'start' => is_string( $row['start'] ?? null ) ? $row['start'] : '' ) + $row : false;
 	}
 
 	/**

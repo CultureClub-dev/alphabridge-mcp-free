@@ -13370,3 +13370,57 @@ msgstr "réglage « %s »"
 msgctxt "a change on the copy"
 msgid "%1$s “%2$s”"
 msgstr "%1$s « %2$s »"
+
+msgid "This did not go live completely: on the live site it is a draft your visitors do not see. Open the draft, compare it with the copy and publish it."
+msgstr "Cela n’a pas été entièrement mis en ligne : sur le site de production, c’est un brouillon que vos visiteurs ne voient pas. Ouvrez le brouillon, comparez-le avec la copie et publiez-le."
+
+#, php-format
+msgid "New on your live site: %s."
+msgstr "Nouveau sur votre site de production : %s."
+
+#, php-format
+msgid "Also changed on the live site: %s. The version from the copy replaces them there."
+msgstr "Aussi modifié sur le site de production : %s. La version de la copie les y remplace."
+
+msgid "Stayed on the copy"
+msgstr "Resté sur la copie"
+
+msgid "The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site."
+msgstr "Le clic ne reprend ni les réglages des extensions ni les données qu’elles gardent pour elles, par exemple les entrées d’un formulaire. Les données de votre site de production restent ainsi intactes. Ce que vous avez réglé dans une extension sur la copie, réglez-le dans la même extension sur le site de production."
+
+msgid "This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew."
+msgstr "Cela a été supprimé sur le site de production, le clic ne le rétablit donc pas. Si vous voulez l’y retrouver, restaurez-le depuis la corbeille du site de production ou créez-le de nouveau sur ce site."
+
+msgid "This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself."
+msgstr "Cela a été retiré sur la copie. Le clic ne supprime aucun contenu sur le site de production, cela y reste donc. Si vous n’en avez plus besoin, retirez-le vous-même sur le site de production."
+
+#, php-format
+msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
+msgstr "Ce qui en a été retiré sur la copie : %s. Le clic ne supprime aucun contenu sur le site de production, tout y reste donc tel quel. Retirez la même chose sur le site de production, puis cliquez de nouveau sur Mettre cet état en ligne."
+
+#, php-format
+msgid "This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s."
+msgstr "Ce réglage se fait séparément pour chaque site, il n’est donc jamais mis en ligne de lui-même. Si vous le voulez aussi sur le site de production, réglez-le là-bas sous %s."
+
+msgid "AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site."
+msgstr "AlphaBridge Pro met ces modifications en ligne avec le même clic. Sans Pro, faites-les directement sur le site de production."
+
+msgid "This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts."
+msgstr "C’est différent sur la copie et sur le site de production, et rien ne montre où la modification a été faite. Décidez quelle version compte."
+
+msgid "The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize."
+msgstr "Le clic ne reprend pas les réglages de votre thème. Si vous en avez modifié un sur la copie, réglez-le vous-même sur le site de production, sous Apparence → Personnaliser."
+
+msgid "Please make this change directly on the live site."
+msgstr "Veuillez faire cette modification directement sur le site de production."
+
+#, php-format
+msgctxt "a page of wp-admin"
+msgid "%1$s → %2$s"
+msgstr "%1$s → %2$s"
+
+#, php-format
+msgid "Deleted on the live site but still used on the copy: %s. On the copy, replace it or take it out, then click Put this state live again."
+msgid_plural "Deleted on the live site but still used on the copy: %s. On the copy, replace them or take them out, then click Put this state live again."
+msgstr[0] "Supprimée sur le site de production, mais encore utilisée sur la copie : %s. Sur la copie, remplacez-la ou retirez-la, puis cliquez de nouveau sur Mettre cet état en ligne."
+msgstr[1] "Supprimées sur le site de production, mais encore utilisées sur la copie : %s. Sur la copie, remplacez-les ou retirez-les, puis cliquez de nouveau sur Mettre cet état en ligne."

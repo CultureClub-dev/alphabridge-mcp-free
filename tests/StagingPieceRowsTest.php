@@ -227,7 +227,7 @@ final class StagingPieceRowsTest extends TestCase {
 			array(
 				'identity' => array( 'post_name' => 'events' ),
 				'verdict'  => 'waits',
-				'held'     => array( array( 'at' => 'post_parent', 'space' => 'post', 'id' => 30, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page parent-page', 'case' => 5, 'verdict' => 'waits', 'why' => 'The parent page waits (case 5).' ) ),
+				'held'     => array( array( 'at' => 'post_parent', 'space' => 'post', 'id' => 30, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page parent-page', 'case' => 0, 'verdict' => 'locked', 'why' => 'The parent page is new (case 0).', 'listed' => true ) ),
 			)
 		);
 		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $goes, $held ) ) ) );
@@ -272,6 +272,139 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'decide which version counts', $row );
 		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+
+	/**
+	 * «Stayed on the copy», right before «On both sites». Prüft: each reason
+	 * has its sentence once and under it what it holds for by the words of
+	 * the card, ten at most and the rest counted; a menu something was
+	 * removed from says first which one, with three names at most; a setting
+	 * its place in wp-admin; what the click tried says what its row above
+	 * says; one without a word is counted; the settings of a theme have the
+	 * one sentence; at the end the one note about plugins. Names escaped, no
+	 * button. Nothing stayed: no heading and no note.
+	 * Sonst: red at 4084c871, the card sends the person here to read why, and
+	 * nothing here says it.
+	 */
+	public function testWhatStayedOnTheCopyIsListedByItsReason(): void {
+		$one   = static fn( string $why, string $kind, string $ref, string $subtype = '', string $name = '' ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => '0', 'ref' => $ref, 'name' => $name, 'why' => $why );
+		$held  = self::piece( 9, array( 'verdict' => 'waits', 'held' => array( array( 'at' => 'post_parent', 'kind' => 'post', 'name' => 'page parent-page', 'case' => 0, 'listed' => true ) ) ) );
+		$stays = array(
+			'post|109'                   => $one( 'row', 'post', '109', 'page', 'about' ),
+			'theme_mod|astra/a'          => $one( 'theme', 'theme_mod', 'astra/a' ),
+			'mu_plugin|x'                => $one( '', 'mu_plugin', 'x' ),
+			'option|blogdescription'     => $one( 'pro', 'option', 'blogdescription' ),
+			'mu_plugin|y'                => $one( 'pro', 'mu_plugin', 'y' ),
+			'option|permalink_structure' => $one( 'setting', 'option', 'permalink_structure' ),
+			'option|tag_base'            => $one( 'setting', 'option', 'tag_base' ),
+			'core|locale'                => $one( 'setting', 'core', 'locale' ),
+			'menu|3'                     => $one( 'part', 'menu', '3', 'nav_menu', 'haupt' ) + array( 'parts' => array( $one( '', 'post', '1', 'page', 'a<b>c' ), $one( '', 'post', '2', 'page', 'b' ), $one( '', 'post', '3', 'page', 'c' ), $one( '', 'post', '4', 'page', 'd' ), $one( '', 'post', '5', 'page', 'e' ) ) ),
+			'#7'                         => $one( 'removed', 'post', '', 'page', 'weg' ),
+			'post|8'                     => $one( 'gone', 'post', '8', 'page', 'dort-weg' ),
+		);
+		for ( $i = 1; $i < 13; $i++ ) {
+			$stays[ 'post|3' . $i ] = $one( 'unclear', 'post', '3' . $i, 'page', 'seite-' . $i );
+		}
+		$both = array( 'same' => 0, 'live' => 0, 'count' => 1, 'rows' => array( array( 'n' => 11, 'kind' => 'post', 'subtype' => 'page', 'identity' => array( 'post_name' => 'contact' ), 'why' => 'choose' ) ) );
+		$page = static fn( array $stays ): string => AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ), array( 'put' => array( 'stays' => $stays, 'marks' => false ) ) ) );
+		$html = $page( $stays );
+		$x    = self::xpath( $html );
+		$list = $x->query( '//h4[.="Stayed on the copy"]/following-sibling::ul[1]' )->item( 0 );
+		self::assertNotNull( $list, self::text( $html ) );
+		$said = array();
+		foreach ( $x->query( './li', $list ) as $li ) {
+			$said[] = trim( (string) preg_replace( '/\s+/u', ' ', implode( ' | ', array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( './p | ./ul/li', $li ) ) ) ) ) );
+		}
+		self::assertSame(
+			array(
+				'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew. | page “dort-weg”',
+				'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself. | page “weg”',
+				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.',
+				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
+				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
+				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
+				'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts. | ' . implode( ' | ', array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( 1, 10 ) ) ) . ' | and 2 more',
+				'Take over page parent-page above first, then use Fetch the state from staging above. | page “about”',
+				'Please make this change directly on the live site. | 1 other item',
+				'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.',
+			),
+			$said
+		);
+		self::assertStringNotContainsString( '<b>', $html );
+		self::assertCount( 0, $x->query( './/button', $list ) );
+		$note = $x->query( './following-sibling::*[1]', $list )->item( 0 );
+		self::assertStringStartsWith( 'The click does not take over settings of plugins', (string) $note?->textContent );
+		self::assertStringStartsWith( 'On both sites:', (string) $x->query( './following-sibling::*[1]', $note )->item( 0 )?->textContent, 'Right before it.' );
+
+		$html = $page( array() );
+		self::assertStringNotContainsString( 'Stayed on the copy', $html );
+		self::assertStringNotContainsString( 'settings of plugins', $html );
+	}
+
+	/**
+	 * What the click tried and left, in the list «Stayed on the copy». Prüft:
+	 * a piece that has its button above, a conflict that has its own, and one
+	 * past the first page the next click takes stand in no line of it, and
+	 * where nothing else stayed there is no list; a conflict without a button
+	 * says what its row says.
+	 * Sonst: red at e4ee57be, the person is told to make by hand what the
+	 * button above takes over.
+	 */
+	public function testWhatTheNextClickTakesIsNotListedAsStayed(): void {
+		$one = static fn( string $ref ): array => array( 'kind' => 'post', 'subtype' => 'page', 'live' => '0', 'ref' => $ref, 'name' => 'seite-' . $ref, 'why' => 'row' );
+		$row = static fn( int $n, array $decide ): array => array( 'n' => $n, 'kind' => 'post', 'subtype' => 'page', 'identity' => array(), 'why' => 'choose', 'decide' => $decide );
+		$in  = array(
+			'pieces'   => array( self::piece( 4, array( 'form' => str_repeat( 'f', 64 ) ) ) ),
+			'unpaired' => array(
+				'rows' => array( $row( 5, array( 'way' => 'form' ) ), $row( 6, array( 'way' => 'refused', 'gone' => false, 'refused' => null, 'held' => array( array( 'kind' => 'attachment', 'id' => 7, 'case' => 4, 'name' => 'attachment 2026/12/haus.jpg' ) ) ) ) ),
+				'put'  => array(
+					'goal'  => array( 'post|104' => array( 'goes' => true ), 'post|300' => array( 'goes' => true ), 'post|301' => array( 'goes' => true ) ),
+					'rows'  => array( 5 => array( 'key' => 'post|105' ), 6 => array( 'key' => 'post|106' ) ),
+					'stays' => array( 'post|301' => true ),
+				),
+			),
+		);
+		$taken = array( 'post|104' => $one( '104' ), 'post|105' => $one( '105' ), 'post|300' => $one( '300' ) );
+		self::assertSame( '', AB_MCP_Transfer_View::stays_html( $taken, $in ) );
+		$text = self::text( AB_MCP_Transfer_View::stays_html( $taken + array( 'post|106' => $one( '106' ), 'post|301' => $one( '301' ) ), $in ) );
+		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.page “seite-106”', $text );
+		self::assertStringContainsString( 'page “seite-301”', $text );
+		foreach ( array( '104', '105', '300' ) as $ref ) {
+			self::assertStringNotContainsString( 'seite-' . $ref, $text );
+		}
+	}
+
+	/**
+	 * What was removed on the copy the person removes on the live site
+	 * herself. Prüft: two images of the same name are two lines, each with the
+	 * way to its own; a page she may not edit stands without one; a menu item
+	 * is named with its menu; after ten the rest is counted. Eleven menus
+	 * something was removed from: ten by name, and that there is one more.
+	 * Sonst: red at e4ee57be, she removes the wrong one of two images, for
+	 * good, or the link of the other menu, and never learns of the eleventh.
+	 */
+	public function testWhatWasRemovedLeadsToThisVeryOne(): void {
+		$one  = static fn( string $kind, string $live, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => 'post' === $kind ? 'page' : '', 'live' => $live, 'ref' => '', 'name' => '', 'why' => 'removed' );
+		$list = static function ( array $stays ): array {
+			$x = self::xpath( AB_MCP_Transfer_View::stays_html( $stays, array() ) );
+			return array_map( static fn( $li ): string => $li->textContent . rtrim( ' ' . (string) $x->query( './a/@href', $li )->item( 0 )?->textContent ), iterator_to_array( $x->query( '//li/ul/li' ) ) );
+		};
+		foreach ( array( 71, 72, 73 ) as $id ) {
+			ab_test_add_post( $id );
+		}
+		$GLOBALS['ab_test_can'] = static fn( string $cap, array $args ): bool => 'edit_post' === $cap && 73 !== ( $args[0] ?? 0 );
+		$way = static fn( int $id ): string => ' https://example.test/wp-admin/post.php?post=' . $id . '&action=edit';
+		self::assertSame(
+			array( 'image “logo”' . $way( 71 ), 'image “logo”' . $way( 72 ), 'page “Team”', 'menu “#3”, menu item' ),
+			$list( array( 'a' => $one( 'attachment', '71', array( 'name' => 'logo' ) ), 'b' => $one( 'attachment', '72', array( 'name' => 'logo' ) ), 'c' => $one( 'post', '73', array( 'name' => 'Team' ) ), 'd' => $one( 'menu_item', '9', array( 'menus' => array( 3 ) ) ) ) )
+		);
+		$many = $list( array_fill( 0, 12, $one( 'attachment', '71', array( 'name' => 'logo' ) ) ) );
+		self::assertSame( array( 11, 'and 2 more' ), array( count( $many ), end( $many ) ) );
+		$menus = array();
+		for ( $i = 1; $i < 12; $i++ ) {
+			$menus[ 'menu|' . $i ] = array( 'why' => 'part', 'name' => 'm' . $i, 'parts' => array( $one( 'post', '73', array( 'name' => 'Team' ) ) ) ) + $one( 'menu', '0' );
+		}
+		self::assertStringEndsWith( 'menu “m10” and 1 more', (string) self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) )->query( '//strong' )->item( 0 )?->textContent );
 	}
 
 	/* ---------------------------------------------------------------- B-8 */
@@ -1230,6 +1363,29 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'older than a day', $aged->get_error_message() );
 		self::assertStringNotContainsString( 'changed since', $aged->get_error_message() );
 		self::assertMatchesRegularExpression( self::WAY, $aged->get_error_message() );
+	}
+
+	/**
+	 * Prüft: a page that still uses an image deleted on the live site says
+	 * so with the name of the image and what to do on the copy, one or more
+	 * of them, also beside something else it waits for; «Take over … above
+	 * first» stands only for what this list has (listed), else the way on the
+	 * live site.
+	 * Sonst: red at 85019040, the row sends the person to take over an image
+	 * no row has.
+	 */
+	public function testAPageThatUsesAnImageDeletedOnTheLiveSiteSaysWhatToDo(): void {
+		$image = static fn( int $id, string $file, int $case = 4 ): array => array( 'at' => 'post_content:html:wp-image', 'space' => 'post', 'id' => $id, 'kind' => 'attachment', 'subtype' => 'attachment', 'class' => 'I', 'name' => 'attachment 2026/12/' . $file, 'case' => $case, 'verdict' => 'locked', 'why' => 'x' );
+		$page  = static fn( int $id, int $case, array $more = array() ): array => array( 'at' => 'post_parent', 'space' => 'post', 'id' => $id, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page eltern', 'case' => $case ) + $more;
+		$row   = static fn( array ...$held ): string => self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'verdict' => 'locked', 'held' => $held ) ) ) ) ) ), 4 );
+		$one   = 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.';
+		self::assertStringContainsString( $one, $row( $image( 7, 'haus.jpg' ), $image( 7, 'haus.jpg' ) ) );
+		self::assertStringContainsString( $one, $row( $page( 30, 0, array( 'listed' => true ) ), $image( 7, 'haus.jpg' ), $image( 8, 'neu.jpg', 7 ) ) );
+		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”, image “der see.jpg”. On the copy, replace them or take them out, then click Put this state live again.', $row( $image( 7, 'haus.jpg' ), $image( 9, 'der see.jpg' ) ) );
+		self::assertStringContainsString( 'Take over page eltern above first', $row( $page( 30, 0, array( 'listed' => true ) ) ) );
+		$gone = $row( $page( 30, 4 ) );
+		self::assertStringNotContainsString( 'above first', $gone );
+		self::assertStringContainsString( 'Please add or change this page directly on the live site.', $gone );
 	}
 
 	/**

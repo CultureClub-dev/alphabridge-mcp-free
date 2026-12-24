@@ -383,6 +383,10 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			// A new item, or (item) one there changed as the menu screen saves it.
 			$ab_it_out = wp_update_nav_menu_item( (int) $ab_it_step['menu'], isset( $ab_it_step['item'] ) ? (int) $ab_it_step['item'] : 0, $ab_it_step['args'] );
 			break;
+		case 'delete_nav_menu':
+			// A menu with its items, as «Delete Menu» of the menu screen.
+			$ab_it_out = wp_delete_nav_menu( (int) $ab_it_step['menu'] );
+			break;
 		case 'custom_css':
 			// The Additional CSS of the active theme, as the Customizer saves it.
 			$ab_it_out = wp_update_custom_css_post( $ab_it_step['css'] );
