@@ -522,8 +522,9 @@ Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
 - Die Umgebung wird nicht verglichen; Pakete des Codes gehen nicht über
   diesen Weg.
 - Live kündigt in der Kopfzeile `X-AlphaBridge-Order-Accepts: modified` an,
-  dass es das Änderungsdatum liest; Staging legt es nur dann und nur den
-  offenen Zeilen des Inventars bei, ohne Bindung der Kopfzeile an das
+  dass es das Änderungsdatum liest; Staging legt es nur dann den Zeilen des
+  Inventars bei, auch einer, die ein Zugang sperrt; von ihr geht sonst nichts
+  mit (Zweig «klick-nie-stumm»). Das geschieht ohne Bindung der Kopfzeile an das
   Geheimnis (wer sie ändert, bewirkt nur, dass das Datum fehlt oder dasteht;
   es geht in keinen Hash, Vergleich, kein Paar und keinen Formularstand).
 - Je Holen die Inhalte der Stücke der ersten Seite (50) und dessen, was mit

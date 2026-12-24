@@ -1152,6 +1152,125 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertContains( 'menu item “Anfahrt”', $said['AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.'] ?? array() );
 	}
 
+	/** The sentences of what no click may read. */
+	private const SHUT = array(
+		'script'   => 'This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site.',
+		'password' => 'This is protected by a password. The click never takes passwords along, so it stays on the copy. Please make this change directly on the live site.',
+	);
+
+	/** The arguments of a page no click may read: with a script, or protected by a password. */
+	private static function shut( string $by, string $name, string $text = 'Wie am Anfang.' ): array {
+		return 'password' === $by ? self::args( 'page', $name, $text, array( 'post_password' => 'geheim' ) ) : self::args( 'page', $name, self::with_script( $text ) );
+	}
+
+	/** A text beside a script, as the block HTML holds one. */
+	private static function with_script( string $text ): string {
+		return "<!-- wp:html -->\n<script>document.title = 'Leistungen';</script>\n<!-- /wp:html -->\n\n<!-- wp:paragraph -->\n<p>$text</p>\n<!-- /wp:paragraph -->";
+	}
+
+	/**
+	 * Prüft, with a script and with a password: a page no click may read,
+	 * changed on the copy and the only change there, is named on the card, by
+	 * the answer of the click and in the list, with its sentence and the way
+	 * to it; never «No new pages …». One nobody changed and one changed only
+	 * on the live site are not. Beside another change and a new page of the
+	 * same kind the question, the card and the list count and name the same,
+	 * before and after the click, which says «Live.» of the other. The change
+	 * made on the live site as well, the page is named no more; changed on
+	 * the copy once more, it is again.
+	 * Sonst: red at 0b130b83, the page stays on the copy and nobody says so.
+	 */
+	#[TestWith( array( 'script' ) )]
+	#[TestWith( array( 'password' ) )]
+	public function testAPageNoClickMayReadIsNamedWhereItWasChangedOnTheCopy( string $by ): void {
+		$make = static fn( string $name ): int => (int) wp_insert_post( wp_slash( self::shut( $by, $name ) ), true );
+		$text = static fn( string $text ): string => self::shut( $by, '', $text )['post_content'];
+		$page = $make( 'leistungen' );
+		$make( 'ruhig' );
+		$here = $make( 'hier' );
+		$else = self::page_a( 'kontakt' );
+		self::a_copy();
+		self::edited( array( $page => $text( 'Auf der Kopie geändert.' ) ) );
+		wp_update_post( wp_slash( array( 'ID' => $here, 'post_content' => $text( 'Auf der Live-Site geändert.' ) ) ) );
+		self::fetched();
+		$all = 'Nothing changed for your visitors. 2 changes are still only on the copy: page “Leistungen” and 1 more. Why, and what to do, is under More settings → Takeover.';
+		self::assertStringContainsString( $all, self::of( PutLiveTest::class, 'card' ), 'With the must-use plugin that makes the copy.' );
+		self::assertSame( array( 'page “Leistungen”' ), self::stayed()[ self::SHUT[ $by ] ] ?? null );
+		self::assertStringContainsString( '<a href="' . esc_url( admin_url( 'post.php?post=' . $page . '&action=edit' ) ) . '">page “Leistungen”</a>', \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
+		self::assertSame( $all, self::$answer );
+
+		self::edited( array( $else => 'Auf der Kopie geändert.' ) );
+		self::on_b( self::shut( $by, 'neu' ) );
+		$two = array( 'page “Leistungen”', 'page “neu”' );
+		self::assertSame( array( 1, 3 ), array( self::asked()['count']['n'] ?? null, self::click()['stay'] ?? null ), self::$answer );
+		self::assertStringContainsString( '3 changes will not go live.', self::of( PutLiveTest::class, 'card' ) );
+		self::assertSame( $two, self::stayed()[ self::SHUT[ $by ] ] ?? null, 'At the question.' );
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertStringContainsString( '3 changes are still only on the copy: page “Leistungen”, page “neu” and 1 more.', self::of( PutLiveTest::class, 'card' ) );
+		self::assertSame( $two, self::stayed()[ self::SHUT[ $by ] ] ?? null, 'After the click.' );
+		self::assertCount( 3, AB_MCP_Transfer::view()['put']['stays'] );
+		self::assertSame( array( $text( 'Wie am Anfang.' ), 'Auf der Kopie geändert.', false ), array( self::text_a( $page ), self::text_a( $else ), isset( self::public_a()['neu'] ) ) );
+
+		wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => $text( 'Auf der Kopie geändert.' ) ) ) );
+		self::fetched();
+		self::assertSame( array( 'page “neu”' ), self::stayed()[ self::SHUT[ $by ] ] ?? null, 'Made on the live site as well.' );
+		self::edited( array( $page => $text( 'Noch einmal geändert.' ) ) );
+		self::fetched();
+		self::assertSame( $two, self::stayed()[ self::SHUT[ $by ] ] ?? null, 'Changed on the copy once more.' );
+
+		$hand = (int) wp_insert_post( wp_slash( array_diff_key( self::shut( $by, 'neu' ), array( 'post_date' => 0, 'post_date_gmt' => 0 ) ) ), true );
+		self::assertSame( 'neu', get_post( $hand )->post_name );
+		self::fetched();
+		self::assertSame( array( 'page “Leistungen”' ), self::stayed()[ self::SHUT[ $by ] ] ?? null, 'The new page made by hand on the live site.' );
+	}
+
+	/**
+	 * Prüft, a draft with a script, which has no name in its address yet: as
+	 * it was when the copy was made it counts nowhere and has no row; changed
+	 * on the copy it counts once.
+	 * Sonst: red at d15f7a51, the unchanged draft counts as one to decide, and
+	 * the changed one twice.
+	 */
+	public function testADraftNoClickMayReadCountsOnlyOnceChanged(): void {
+		$draft = (int) wp_insert_post( wp_slash( array( 'post_status' => 'draft', 'post_name' => '' ) + self::shut( 'script', 'entwurf' ) ), true );
+		self::assertSame( '', get_post( $draft )->post_name, 'The case.' );
+		self::a_copy();
+		self::fetched();
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( array( 0, 0, 1 ), array( $view['entrance']['unpaired']['count'], $view['entrance']['unpaired']['put']['wait'], $view['put']['rest']['n'] ?? null ), 'Only the must-use plugin that makes the copy.' );
+		self::edited( array( $draft => self::with_script( 'Auf der Kopie geändert.' ) ) );
+		self::fetched();
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( array( 0, 0, 2 ), array( $view['entrance']['unpaired']['count'], $view['entrance']['unpaired']['put']['wait'], $view['put']['rest']['n'] ?? null ) );
+		self::assertSame( array( 'page “Entwurf”' ), self::stayed()[ self::SHUT['script'] ] ?? null );
+	}
+
+	/**
+	 * Prüft, with a copy connected with a code, which has no state it began
+	 * from: of the pages with a script only the one saved on the copy last and
+	 * the new one are named. An older copy, which sends no time of such a
+	 * page, is fetched as before and nothing is said of one.
+	 * Sonst: a page is named that nobody changed on the copy, or an older
+	 * copy cannot be fetched.
+	 */
+	public function testWithoutAStateOnlyWhatIsCertainIsNamed(): void {
+		$page = (int) wp_insert_post( wp_slash( self::shut( 'script', 'leistungen' ) ), true );
+		$here = (int) wp_insert_post( wp_slash( self::shut( 'script', 'hier' ) ), true );
+		wp_insert_post( wp_slash( self::shut( 'script', 'ruhig' ) ), true );
+		self::button();
+		self::copied( AB_MCP_IT_Sites::url( 'b' ) );
+		self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK ) ) );
+		self::pair();
+		self::edited( array( $page => self::with_script( 'Auf der Kopie geändert.' ) ) );
+		self::on_b( self::shut( 'script', 'neu' ) );
+		wp_update_post( wp_slash( array( 'ID' => $here, 'post_content' => self::with_script( 'Auf der Live-Site geändert.' ) ) ) );
+		self::fetched( new SyncPickupTestFetcher( array(), false ) );
+		self::assertArrayNotHasKey( self::SHUT['script'], self::stayed(), 'An older copy.' );
+		self::fetched( new SyncPickupTestFetcher( array(), true ) );
+		self::assertSame( array( 'page “Leistungen”', 'page “neu”' ), self::stayed()[ self::SHUT['script'] ] ?? null );
+	}
+
 	/**
 	 * Prüft, after the first fetching a page deleted on the copy, one put in
 	 * the trash there and changed on the live site, and an image deleted
@@ -1231,8 +1350,8 @@ final class PutLiveCopyTest extends TestCase {
 		foreach ( array( $gone, $trash, $image ) as $id ) {
 			self::assertStringContainsString( '<a href="' . esc_url( admin_url( 'post.php?post=' . $id . '&action=edit' ) ) . '">', $html, 'The way to this very one.' );
 		}
-		self::assertSame( array( 'source_id', 'removed' ), array_keys( (array) self::row_a( AB_MCP_Sync_Start::OPTION ) ) );
-		self::assertSame( array(), self::kept_states()[0] );
+		self::assertSame( array( 'source_id', 'dates', 'removed' ), array_keys( (array) self::row_a( AB_MCP_Sync_Start::OPTION ) ), 'Used up: only its times are asked.' );
+		self::assertSame( array( self::row_a( AB_MCP_Sync_Start::OPTION )['dates'] ), self::kept_states()[0] );
 
 		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $trash, 'post_status' => 'publish', 'post_name' => 'papierkorb' ) ) ) );
 		wp_delete_post( $gone, true );
@@ -1513,7 +1632,7 @@ PHP;
 		AB_MCP_Sync_Pickup::$clock = null;
 		self::of( SyncPickupPairsTest::class, 'until_done', $fetcher, AB_MCP_Sync_Pickup::go_on( $fetcher ) );
 		self::assertSame( '', AB_MCP_Sync_Start::group( $source ) );
-		self::assertSame( array(), self::kept_states()[0] );
+		self::assertSame( array( self::row_a( AB_MCP_Sync_Start::OPTION )['dates'] ?? null ), self::kept_states()[0], 'Used up: only its times are asked.' );
 		self::assertSame( 1, self::asked()['count']['m'] ?? null );
 	}
 

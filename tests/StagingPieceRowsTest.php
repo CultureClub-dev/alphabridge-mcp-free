@@ -421,6 +421,31 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringEndsWith( 'menu “m10” and 1 more', (string) self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) )->query( '//strong' )->item( 0 )?->textContent );
 	}
 
+	/**
+	 * What no click may read (AB_MCP_Sync_Start::locked()). Prüft: one
+	 * sentence for a script and one for a password, each over what it holds
+	 * for by kind and name, never alone; a page both sites have is the way to
+	 * it here, a new one has none.
+	 * Sonst: the person reads that something stays, and not what.
+	 */
+	public function testWhatNoClickMayReadIsNamedUnderItsSentence(): void {
+		$one = static fn( string $why, string $live, string $name, string $type = 'page' ): array => array( 'kind' => 'post', 'subtype' => $type, 'live' => $live, 'ref' => $live, 'name' => $name, 'why' => $why );
+		ab_test_add_post( 71 );
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		$x = self::xpath( AB_MCP_Transfer_View::stays_html( array( 'a' => $one( 'password', '71', 'intern' ), 'b' => $one( 'locked', '71', 'leistungen' ), 'c' => $one( 'locked', '0', 'neu', 'post' ) ), array() ) );
+		$out = array();
+		foreach ( $x->query( '//ul[@class]/li' ) as $li ) {
+			$out[ (string) $x->query( './p', $li )->item( 0 )?->textContent ] = array_map( static fn( $item ): array => array( $item->textContent, $x->query( './a', $item )->length ), iterator_to_array( $x->query( './ul/li', $li ) ) );
+		}
+		self::assertSame(
+			array(
+				'This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site.' => array( array( 'page “leistungen”', 1 ), array( 'post “neu”', 0 ) ),
+				'This is protected by a password. The click never takes passwords along, so it stays on the copy. Please make this change directly on the live site.' => array( array( 'page “intern”', 1 ) ),
+			),
+			$out
+		);
+	}
+
 	/* ---------------------------------------------------------------- B-8 */
 
 	/**

@@ -409,6 +409,22 @@ final class SyncReportTest extends TestCase {
 
 	/* ---------------------------------------------------------------- MCP */
 
+	/**
+	 * Prüft, a report an assistant makes over MCP, in a request of its own
+	 * that loads only what it needs, of a page protected by a password on
+	 * both sites: it comes to its end.
+	 * Sonst: the request ends in a class that is not loaded yet.
+	 */
+	public function testAReportOverMcpOfAPageNoClickMayReadGoesThrough(): void {
+		self::pair();
+		$args = self::page( 'leistungen', 'Geschützt.', array( 'post_password' => 'geheim' ) );
+		self::assertIsInt( wp_insert_post( wp_slash( $args ), true ) );
+		self::b( array( array( 'op' => 'insert_post', 'args' => $args ) ) );
+		$answer = self::tool( 'wp_site_diff', array( 'packages' => self::staged( array(), true ) ) );
+		self::assertIsArray( $answer, is_string( $answer ) ? $answer : '' );
+		self::assertTrue( $answer['done'] );
+	}
+
 	public function testAReportOverMcpDecidesEachObjectAndWritesNothingButTheReport(): void {
 		self::pair();
 		$a = self::pages_on_a(

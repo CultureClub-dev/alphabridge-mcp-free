@@ -186,6 +186,121 @@ final class SyncStartCountsTest extends TestCase {
 		self::assertSame( array(), self::removed( array( $was ), $copy, null === $live ? array() : array( $live ), $unread, $paired ) );
 	}
 
+	/** A page a click may not read, last saved at $at. */
+	private static function shut( ?int $at, array $over = array(), string $lock = '*:script' ): array {
+		return $over + array( 'kind' => 'post', 'ref' => '7', 'identity' => array( 'post_type' => 'page', 'post_name' => 'leistungen' ), 'locks' => array( array( 'key' => $lock ) ) ) + ( null === $at ? array() : array( 'modified' => $at ) );
+	}
+
+	/** What locked() says of one line of each site: why, and the ref on this site; null for nothing. */
+	private static function why( ?array $copy, ?array $live, ?array $state, array $told = array(), array $pairs = array() ): ?array {
+		$out = array_filter( AB_MCP_Sync_Start::locked( null === $copy ? array() : array( $copy ), null === $live ? array() : array( $live ), $pairs, $state, $told ) );
+		return array() === $out ? null : array( current( $out )['why'], current( $out )['live']['ref'] ?? null );
+	}
+
+	/** The state of a page last saved at $at, null as one of before the times kept it. */
+	private static function then( ?int $at ): array {
+		return array( "post\0" . '7' => self::was( self::shut( $at ), null ) + array( 'modified' => $at ), "post\0" . '1' => array( 'modified' => 1 ) );
+	}
+
+	public static function shutCases(): array {
+		$name  = static fn( string $name, string $type = 'page' ): array => array( 'identity' => array( 'post_type' => $type, 'post_name' => $name ) );
+		$open  = static fn( int $at ): array => array( 'locks' => array(), 'hash' => 'x', 'complete' => true, 'post_status' => 'publish' ) + self::shut( $at );
+		$other = array( "post\0" . '1' => array( 'modified' => 1 ) );
+		$pair  = array( array( 'kind' => 'post', 'staging_ref' => '7', 'live_ref' => '70' ) );
+		$image = array( 'kind' => 'attachment', 'identity' => array( 'post_type' => 'attachment', 'file' => 'haus.svg' ) );
+		return array(
+			// With the state the copy began from.
+			'changed'                                => array( array( 'locked', '7' ), self::shut( 200 ), self::shut( 100 ), self::then( 100 ) ),
+			'changed, protected by a password'       => array( array( 'password', '7' ), self::shut( 200, array(), 'post:password_protected' ), self::shut( 100 ), self::then( 100 ) ),
+			'changed, with a password in it'         => array( array( 'locked', '7' ), self::shut( 200, array(), '*:credential_field' ), self::shut( 100 ), self::then( 100 ) ),
+			'changed, and here before it was named'  => array( array( 'locked', '7' ), self::shut( 200 ), self::shut( 300 ), self::then( 100 ) ),
+			'unchanged'                              => array( null, self::shut( 100 ), self::shut( 100 ), self::then( 100 ) ),
+			'changed only here'                      => array( null, self::shut( 100 ), self::shut( 300 ), self::then( 100 ) ),
+			'the script only on the copy'            => array( array( 'locked', '7' ), self::shut( 200 ), $open( 100 ), self::then( 100 ) ),
+			'the script taken out on the copy'       => array( array( 'locked', '7' ), $open( 200 ), self::shut( 100 ), self::then( 100 ) ),
+			'a lock that is none of a credential'    => array( null, self::shut( 200, array(), 'post:status' ), $open( 100 ), self::then( 100 ) ),
+			'new'                                    => array( array( 'locked', null ), self::shut( 200 ), null, $other ),
+			'new, its number another page here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, $name( 'andere' ) ), $other ),
+			'new, made here by hand since'           => array( null, self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			'new, made here, saved there again'      => array( array( 'locked', null ), self::shut( 400 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			// Another page of the same name under another parent or in another language: there when the copy was made, or made by a click.
+			'new, a page of its name here before'    => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other + array( "post\0" . '70' => array( 'modified' => 100 ) ) ),
+			'new, a page of its name by a click'     => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other, array( array( 'kind' => 'post', 'staging_ref' => '90', 'live_ref' => '70' ) ) ),
+			'no state: a page of its name here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), null ),
+			'made here after the state, then copied' => array( null, self::shut( 200 ), self::shut( 200 ), $other ),
+			'new, a post of its name here'           => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) + $name( 'leistungen', 'post' ) ), $other ),
+			'new, two without a name'                => array( array( 'locked', null ), self::shut( 200, $name( '' ) ), self::shut( 300, array( 'ref' => '70' ) + $name( '' ) ), $other ),
+			'saved here before the site was copied'  => array( null, self::shut( 200 ), self::shut( 200 ), self::then( 100 ) ),
+			'new, in the trash there again'          => array( null, self::shut( 200, $name( 'leistungen__trashed' ) ), null, $other ),
+			'deleted here, unchanged there'          => array( null, self::shut( 100 ), null, self::then( 100 ) ),
+			'deleted here, changed there'            => array( array( 'gone', null ), self::shut( 200 ), null, self::then( 100 ) ),
+			'in the trash here, changed there'       => array( array( 'gone', '7' ), self::shut( 200 ), self::shut( 150, $name( 'leistungen__trashed' ) ), self::then( 100 ) ),
+			'in the trash there'                     => array( array( 'removed', '7' ), self::shut( 200, $name( 'leistungen__trashed' ) ), self::shut( 100 ), self::then( 100 ) ),
+			'in the trash on both'                   => array( null, self::shut( 200, $name( 'leistungen__trashed' ) ), self::shut( 150, $name( 'leistungen__trashed' ) ), self::then( 100 ) ),
+			'an image'                               => array( array( 'locked', '7' ), self::shut( 200, $image ), self::shut( 100, $image ), array( "attachment\0" . '7' => array( 'modified' => 100 ) ) ),
+			// Its pair says which page it is here, not its number.
+			'changed since a click made it here'     => array( array( 'locked', '70' ), self::shut( 200 ), self::shut( 100, array( 'ref' => '70' ) ), $other, $pair ),
+			'as a click made it here'                => array( null, self::shut( 90 ), self::shut( 100, array( 'ref' => '70' ) ), $other, $pair ),
+			'as a click took it, a script here since' => array( null, $open( 200 ), self::shut( 300 ), self::then( 100 ), array( array( 'live_ref' => '7', 'base_staging' => 'x' ) + $pair[0] ) ),
+			'changed since, a script here since'     => array( array( 'locked', '7' ), $open( 200 ), self::shut( 300 ), self::then( 100 ), array( array( 'live_ref' => '7', 'base_staging' => 'y' ) + $pair[0] ) ),
+			// Without one, or with one of before the times: only what is certain.
+			'no state: saved there last'             => array( array( 'locked', '7' ), self::shut( 200 ), self::shut( 100 ), null ),
+			'no state: saved here last'              => array( null, self::shut( 200 ), self::shut( 300 ), null ),
+			'no state: the same'                     => array( null, self::shut( 100 ), self::shut( 100 ), null ),
+			'no state: nothing here'                 => array( array( 'locked', null ), self::shut( 200 ), null, null ),
+			'no state: a post here'                  => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, $name( 'neues', 'post' ) ), null ),
+			'no state: another name here'            => array( array( 'locked', null ), self::shut( 200 ), self::shut( 100, $name( 'andere' ) ), null ),
+			'no state: in the trash here'            => array( null, self::shut( 200 ), self::shut( 100, $name( 'leistungen__trashed' ) ), null ),
+			'no state: in the trash there'           => array( null, self::shut( 200, $name( 'leistungen__trashed' ) ), self::shut( 100 ), null ),
+			'no state: the live date does not read'  => array( null, self::shut( 200 ), self::shut( null ), null ),
+			'a state without its time'               => array( array( 'locked', '7' ), self::shut( 200 ), self::shut( 100 ), self::then( null ) ),
+			'a state without its time, saved here'   => array( null, self::shut( 200 ), self::shut( 300 ), self::then( null ) ),
+			'a state without its time, deleted here' => array( null, self::shut( 200 ), null, self::then( null ) ),
+			// A copy of an older version sends no time.
+			'an older copy, changed or not'          => array( null, self::shut( null ), self::shut( 100 ), self::then( 100 ) ),
+			'an older copy, new'                     => array( null, self::shut( null ), null, $other ),
+			// What a plugin writes by itself.
+			'a new order'                            => array( null, self::shut( 200, $name( 'order-1', 'shop_order' ) ), null, $other ),
+			'a new product'                          => array( array( 'locked', null ), self::shut( 200, $name( 'ware', 'product' ) ), null, $other ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: what a person changed or made on the copy and
+	 * no click may read is named, with the reason, and nothing else is.
+	 * Sonst: the page stays on the copy and nobody says it, or the list names
+	 * a page nobody changed.
+	 */
+	#[DataProvider( 'shutCases' )]
+	public function testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy( ?array $says, ?array $copy, ?array $live, ?array $state, array $pairs = array() ): void {
+		$GLOBALS['ab_test_viewable'] = array( 'product' );
+		self::assertSame( $says, self::why( $copy, $live, $state, array(), $pairs ) );
+	}
+
+	/**
+	 * Prüft: the person follows the list and makes the change on the live
+	 * site: the page is named no more, also not by the report after that. She
+	 * changes it on the copy once more: named again.
+	 * Sonst: the list tells her for ever to do what she did.
+	 */
+	public function testWhatThePersonMadeOnTheLiveSiteAsWellIsNamedNoMore(): void {
+		$told  = array();
+		$named = static function ( int $copy, int $live ) use ( &$told ): bool {
+			return array() !== array_filter( AB_MCP_Sync_Start::locked( array( self::shut( $copy ) ), array( self::shut( $live ) ), array(), self::then( 100 ), $told ) );
+		};
+		self::assertTrue( $named( 200, 100 ), 'Changed on the copy.' );
+		self::assertSame( array( 'post|7' => 100 ), $told );
+		self::assertTrue( $named( 200, 100 ), 'Still.' );
+		self::assertFalse( $named( 200, 300 ), 'Made here as well.' );
+		self::assertFalse( $named( 200, 300 ), 'And by the next report.' );
+		AB_MCP_Sync_Start::locked( array( self::shut( null ) ), array( self::shut( 300 ) ), array(), self::then( 100 ), $told );
+		self::assertFalse( $named( 200, 300 ), 'A report without the times (an AI makes it) forgets nothing.' );
+		self::assertTrue( $named( 400, 300 ), 'Changed on the copy once more.' );
+		self::assertFalse( $named( 400, 500 ), 'Made here once more.' );
+		self::assertFalse( $named( 100, 500 ), 'A page as it was when the copy was made.' );
+		self::assertSame( array(), $told, 'Nothing is kept for it.' );
+	}
+
 	/**
 	 * Prüft: the front page of the copy is another page than that of the live
 	 * site, and the two pages swapped their addresses on the copy: by its
