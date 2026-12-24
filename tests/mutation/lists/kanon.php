@@ -7496,7 +7496,7 @@ return array(
 		'search'  => "\t\t\t} elseif ( null !== \$math && in_array( \$tag, self::TEXT_ELEMENTS, true )",
 		'replace' => "\t\t\t} elseif ( false && in_array( \$tag, self::TEXT_ELEMENTS, true )",
 		'run'     => $it_reads,
-		'expect'  => '/a tag in a title of math/',
+		'expect'  => '/a tag in a title after a formula/',
 	),
 	array(
 		'id'      => 'kanon/urls-form-action',

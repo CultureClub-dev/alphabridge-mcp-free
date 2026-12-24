@@ -287,6 +287,7 @@ trait SyncCoreReads {
 			'a tag in a title in annotation-xml' => array( '<math><semantics><annotation-xml encoding="text/html"><title><img src=x onerror=x()></title></annotation-xml></semantics></math>' ),
 			'a title in math, only text' => array( '<math><title>Formel</title><mi>x</mi></math>' ),
 			'a tag in a title after an end tag of math that ends nothing' => array( '<math><mtext><p></math></p></mtext><title><img src=x onerror=x()></title></math>' ),
+			'a tag in a title after a formula' => array( '<math><mi>x</mi></math><title><b>x</b></title>' ),
 			'a tag in a title of svg' => array( '<svg><title><img src=x onerror=x()></title></svg>' ),
 			'a tag in a textarea in svg' => array( '<svg><textarea><img src=x onerror=x()></textarea></svg>' ),
 			'a tag in an iframe in svg' => array( '<svg><iframe><img src=x onerror=x()></iframe></svg>' ),
