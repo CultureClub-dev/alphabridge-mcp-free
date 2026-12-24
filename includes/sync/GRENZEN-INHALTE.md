@@ -647,6 +647,16 @@ nicht geht oder anders ist, als man erwartet:
   Tabellen, andere Dateien in uploads, Optionen von Plugins und Optionen von
   WordPress ohne Feld auf einer Einstellungsseite. Eine von Hand geänderte
   Einstellung eines Plugins nennt die Karte also nicht.
+- «Random base» (`wp_random_base`, ab WordPress 7.2) gilt wie die anderen
+  Einstellungen der Permalinks: Sie geht nie mit, auf der Kopie geändert steht
+  sie in der Liste. Ihr Feld zeigt WordPress nur, wo die zufällige
+  Weiterleitung eingeschaltet ist. Wer sie auf der Kopie setzt und danach
+  ausschaltet, liest den Hinweis auf Einstellungen → Permalinks, findet das
+  Feld dort aber nicht. Auch eine Website, die von 7.2 auf eine ältere
+  Fassung zurückging, kann die Zeile noch haben.
+- Ist WordPress auf der Kopie neuer als auf der Live-Website, geht nichts
+  live, bis die Live-Website aktualisiert ist; das Holen sagt es. Umgekehrt
+  geht es: Was nur die neuere Live-Website kennt, zählt nicht als Änderung.
 - Ein mu-Plugin, das ein Kopierwerkzeug auf der Kopie anlegt, zählt als eine
   Änderung, ohne Namen.
 - Ein neuer Menüeintrag, den nur die Kopie hat, heisst ohne Pro bloss «menu

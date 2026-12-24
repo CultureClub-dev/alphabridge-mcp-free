@@ -1,6 +1,6 @@
 <?php
 /**
- * Bootstrap of the integration suite: WordPress 7.1.3 of site A, loaded
+ * Bootstrap of the integration suite: the WordPress of site A, loaded
  * into the test process with its database and the plugin of the working
  * tree, and the test version of the partner fetcher.
  *
