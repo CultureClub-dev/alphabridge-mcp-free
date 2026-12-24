@@ -2221,7 +2221,8 @@ final class AB_MCP_Sync_Net {
 			'/s:\d+:"(' . self::NAME . ')";(?:s:[1-9]\d*:"|[id]:)/',
 			// So is the value here: its quote may open the next name.
 			'/["\'`](' . self::NAME . self::BRACKETS . ')["\'`]\s*:\s*(?=' . self::VALUE . ')/',
-			'/\{\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/',
+			// And here: the brace of an object in it ({a:{token:x}}).
+			'/\{\s*-{0,2}(' . self::NAME . ')\s*:\s*(?=' . self::VALUE . ')/',
 			'/^\s*(' . self::NAME . ')\s*:\s*["\'`]\s*[^"\'`\s]/',
 		) as $pattern ) {
 			if ( self::hits( $pattern, $text, $m, 0, $undecidable ) ) {
@@ -2284,7 +2285,7 @@ final class AB_MCP_Sync_Net {
 		// round 22, A-4). Where the count cannot decide – more closed than
 		// opened, or a RegExp literal before the name, whose braces are
 		// none (Codex, round 23, A-4) – it is undecidable: the net locks.
-		if ( self::hits( '/[,;]\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/', $text, $m, PREG_OFFSET_CAPTURE, $undecidable ) ) {
+		if ( self::hits( '/[,;]\s*-{0,2}(' . self::NAME . ')\s*:\s*(?=' . self::VALUE . ')/', $text, $m, PREG_OFFSET_CAPTURE, $undecidable ) ) {
 			$blanked = self::blanked( $text );
 			$first   = null;
 			foreach ( $m[1] as $hit ) {
