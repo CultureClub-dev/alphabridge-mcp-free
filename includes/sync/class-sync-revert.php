@@ -969,7 +969,7 @@ final class AB_MCP_Sync_Revert {
 		}
 		if ( $free ) {
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
-			return sprintf( __( 'On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Take this pair back» on the steps of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
+			return sprintf( __( 'On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Undo this change» in the details of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
 		}
 		return $page
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */

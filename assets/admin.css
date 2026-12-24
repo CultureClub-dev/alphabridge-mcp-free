@@ -2336,6 +2336,14 @@
 	list-style: none;
 }
 
+/* The section «Takeover»: room above each of its parts, whose heading else
+ * stands right at the text before it. */
+.ab-mcp .ab-staging-transfer > .ab-staging,
+.ab-mcp .ab-staging-transfer__technical,
+.ab-mcp .ab-staging-transfer__technical > .ab-staging {
+	margin: 18px 0 0;
+}
+
 /* The one box before «Make a staging copy»: the same yellow field as the
  * box under the switch for write access. */
 .ab-mcp .ab-place__agree {
@@ -2912,8 +2920,10 @@
 }
 
 /* What «Back to» does not take back, folded in the question (a), and what
- * stands behind «and 41 more» in «Stayed on the copy». */
+ * stands behind «and 41 more» in «Stayed on the copy», and the technical
+ * details of the section «Takeover». */
 .ab-mcp .ab-staging-transfer__rest summary,
+.ab-mcp .ab-staging-transfer__technical > summary,
 .ab-mcp .ab-rp__more > summary {
 	color: var(--ab-acc-deep);
 	cursor: pointer;
@@ -2921,6 +2931,7 @@
 }
 
 .ab-mcp .ab-staging-transfer__rest summary:focus-visible,
+.ab-mcp .ab-staging-transfer__technical > summary:focus-visible,
 .ab-mcp .ab-rp__more > summary:focus-visible {
 	outline: 2px solid var(--ab-acc);
 	outline-offset: 2px;

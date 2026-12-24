@@ -942,7 +942,8 @@ final class AB_MCP_Transfer {
 	 * What holds back a piece or a row that waits for a decision (held), each
 	 * marked listed where the person can take it over in this list itself: a
 	 * piece of the report, or a row with its choice. Only there a row may
-	 * send her («Take over … above first»).
+	 * send her. Each with its name as «Stayed on the copy» has it (named,
+	 * named_by()), where it is a change of the copy.
 	 *
 	 * @param array $out The entrance so far (entrance_read()).
 	 * @return array
@@ -950,7 +951,14 @@ final class AB_MCP_Transfer {
 	private static function listed( array $out ) {
 		$put  = (array) ( $out['unpaired']['put'] ?? array() );
 		$has  = (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['rows'] ?? array() ), null, 'key' );
-		$mark = static fn( array $held ): array => array_map( static fn( array $site ): array => isset( $has[ ( $site['kind'] ?? '' ) . '|' . ( $site['id'] ?? '' ) ] ) ? $site + array( 'listed' => true ) : $site, $held );
+		$mark = static fn( array $held ): array => array_map(
+			static function ( array $site ) use ( $has, $put ): array {
+				$key  = ( $site['kind'] ?? '' ) . '|' . ( $site['id'] ?? '' );
+				$site = isset( $has[ $key ] ) ? $site + array( 'listed' => true ) : $site;
+				return isset( $put['names'][ $key ] ) ? $site + array( 'named' => $put['names'][ $key ] ) : $site;
+			},
+			$held
+		);
 		foreach ( $out['pieces'] as $i => $piece ) {
 			$out['pieces'][ $i ]['held'] = $mark( (array) $piece['held'] );
 		}
@@ -2740,7 +2748,7 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * A run in the list: its state, its steps by state, how long its backups
-	 * are kept, M2, whether a person may abort it here or go on with it, and
+	 * are kept, whether a person may abort it here or go on with it, and
 	 * the print of «Close as checked» for a way back of the code that stands
 	 * still (checked, else null; such a way back is not gone on with here,
 	 * it has no entrance to go on with, Codex on 5.2).
@@ -2770,16 +2778,11 @@ final class AB_MCP_Transfer {
 			'counts'  => self::counts( $steps ),
 			'steps'   => count( $steps ),
 			'backups' => self::backups( $run, $keep, $now ),
-			'm2'      => AB_MCP_Transfer_Moments::m2( $run, count( $steps ) ),
 			'abort'   => 'push' === $run['type'] && 'open' === $run['state'],
 			// A way back of this person, or the takeover of one piece of this
 			// person (goes_on()).
 			'go_on'   => self::goes_on( $run, $checked ),
 			'checked' => $checked,
-			// Where the way back of a takeover goes for not every step it
-			// would take now (plan ohne-lizenz-wege, part 8.1a): some or
-			// none (AB_MCP_Sync_Revert::reach()); null otherwise.
-			'left'    => self::left_of( $run, $steps ),
 			// Before «Abort» or «Close as checked»: the period that close
 			// stores (plan ohne-lizenz-wege, part 8.1b).
 			'period'  => ( 'push' === $run['type'] && 'open' === $run['state'] ) || null !== $checked ? self::ahead( $run ) : null,
@@ -2834,20 +2837,6 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * Whether the way back of a run of the type push goes for not every
-	 * step it would take now (AB_MCP_Sync_Revert::reach()): some, none, or
-	 * null where each goes, none is left or nothing is read.
-	 *
-	 * @param array   $run   The run.
-	 * @param array[] $steps Its steps.
-	 * @return string|null
-	 */
-	private static function left_of( array $run, array $steps ) {
-		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
-		return null !== $reach && in_array( $reach['back'], array( 'some', 'none' ), true ) ? $reach['back'] : null;
-	}
-
-	/**
 	 * How long the backups of a run are kept, by the retention contract
 	 * (decision 20; AB_MCP_Sync_Schema::backup_rows()): open (kept while the
 	 * run is not closed), last_three (the period its close got is reached,
@@ -2890,7 +2879,7 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * One run with its steps (the journal, AB_MCP_Sync_Run::shown()), its
-	 * rest, M2 and M3, and, with $forms, the way back of each pair a person
+	 * rest, M3, and, with $forms, the way back of each pair a person
 	 * can take here (a closed run of the type push), each with the state of
 	 * its plan for the form.
 	 *
@@ -2922,7 +2911,6 @@ final class AB_MCP_Transfer {
 			'error'   => is_wp_error( $shown ) ? $shown->get_error_message() : null,
 			'rest'    => self::rest( $run, $steps ),
 			'back'    => $back,
-			'm2'      => AB_MCP_Transfer_Moments::m2( $run, count( $steps ) ),
 			'm3'      => 'push' === $run['type'] ? AB_MCP_Transfer_Moments::m3( (int) $run['run_id'], $back ) : null,
 			'pairs'   => array(),
 			'no_back' => null,
@@ -2941,14 +2929,15 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $plan ) ) {
 			// Another run open: a sentence for a person, not the words of the tool with its number (H1).
 			$out['no_back'] = 'ab_mcp_sync_run_open' === $plan->get_error_code()
-				? __( 'Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here.', 'alphabridge-mcp' )
+				? __( 'Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list below; then its pairs show here.', 'alphabridge-mcp' )
 				: $plan->get_error_message();
 			return $out;
 		}
-		// The kinds the plan leaves out, for the line above the pairs (plan
-		// ohne-lizenz-wege, part 8.1a).
-		$reach        = AB_MCP_Sync_Revert::reach( $run, $steps );
-		$out['kinds'] = null !== $reach && 'some' === $reach['back'] ? $reach['kinds'] : null;
+		// The name each object has in the journal of its step, for its row.
+		$known = array();
+		foreach ( $steps as $step ) {
+			$known[ (int) $step['seq'] ] = is_array( $step['parts'] ) ? ( $step['parts']['object']['identity'] ?? null ) : null;
+		}
 		foreach ( array_slice( $plan['shown'], 0, self::TAKE_BACK ) as $entry ) {
 			$one             = AB_MCP_Sync_Revert::plan_for_person(
 				array(
@@ -2956,18 +2945,21 @@ final class AB_MCP_Transfer {
 					'steps'  => array( (int) $entry['seq'] ),
 				)
 			);
-			$out['pairs'][] = $entry + array( 'plan_state' => is_wp_error( $one ) ? null : (string) $one['state'] );
+			$out['pairs'][] = $entry + array(
+				'identity'   => $known[ (int) $entry['seq'] ] ?? null,
+				'plan_state' => is_wp_error( $one ) ? null : (string) $one['state'],
+			);
 		}
 		return $out;
 	}
 
 	/**
 	 * For each step of the way back of a run: the step it takes back and that
-	 * step's object (kind, ref here), by seq.
+	 * step's object (kind, ref here, its name in the journal), by seq.
 	 *
 	 * @param array   $run   The run.
 	 * @param array[] $steps Its steps.
-	 * @return array<int,array{run:int,seq:int,kind:string,live_ref:string}>
+	 * @return array<int,array{run:int,seq:int,kind:string,live_ref:string,identity:array|null}>
 	 */
 	public static function back_of( array $run, array $steps ) {
 		$out = array();
@@ -2983,6 +2975,7 @@ final class AB_MCP_Transfer {
 				'seq'      => (int) $step['parts']['forward_seq'],
 				'kind'     => (string) ( $object['kind'] ?? '' ),
 				'live_ref' => isset( $object['live_ref'] ) && null !== $object['live_ref'] ? (string) $object['live_ref'] : '',
+				'identity' => is_array( $object['identity'] ?? null ) ? $object['identity'] : null,
 			);
 		}
 		return $out;
@@ -3022,7 +3015,9 @@ final class AB_MCP_Transfer {
 	/**
 	 * The proof of the protected store, as the page shows it (decision 7):
 	 * where it is and since when, or why there is none and the way; for the
-	 * folder in the uploads the rule a host on nginx needs. Where it has none
+	 * folder in the uploads (rule) what a move to nginx asks for: its guard
+	 * files do nothing there, and the self-check chooses the folder only where
+	 * the server refuses it (AB_MCP_Protected_Store::judge()). Where it has none
 	 * for a reason the person can remove, message says how (store_way()), on
 	 * either site; on a staging copy missing says that this is so.
 	 *
@@ -3034,7 +3029,7 @@ final class AB_MCP_Transfer {
 		$way   = self::store_way( $proof, (bool) $copy );
 		$rule  = null;
 		if ( 'uploads' === $proof['where'] ) {
-			$rule = __( 'The store lies in the folder ab-mcp-store-… of the uploads folder, which its .htaccess (Apache, LiteSpeed) or web.config (IIS) closes to the web; the self-check found it closed. On nginx the web server reads neither: there the host adds a rule such as location ~ /ab-mcp-store- { deny all; }. The safe place is the folder ab-mcp-store beside the WordPress folder, outside the web root, where PHP may create it.', 'alphabridge-mcp' );
+			$rule = __( 'The folder lies in your uploads folder. If you move this site to a server with nginx, its settings must block web access to folders whose name begins with ab-mcp-store.', 'alphabridge-mcp' );
 		}
 		return array(
 			'available' => (bool) $proof['available'],
@@ -3376,7 +3371,7 @@ final class AB_MCP_Transfer {
 		if ( 'ab_mcp_sync_run_open' !== $refused->get_error_code() ) {
 			return $refused;
 		}
-		return new WP_Error( 'ab_mcp_sync_run_open', __( 'Another takeover or way back is still open, so this pair was not taken back and nothing was written. Go on with it or abort it in its row or in the list of the runs below, then use Take this pair back again.', 'alphabridge-mcp' ), $refused->get_error_data() );
+		return new WP_Error( 'ab_mcp_sync_run_open', __( 'Another takeover or way back is still open, so this pair was not taken back and nothing was written. Go on with it or abort it in its row or in the list below, then use Undo this change again.', 'alphabridge-mcp' ), $refused->get_error_data() );
 	}
 
 	/**
@@ -3553,7 +3548,7 @@ final class AB_MCP_Transfer {
 	public static function refusal_for_person( WP_Error $refused ) {
 		$code = (string) $refused->get_error_code();
 		if ( 'ab_mcp_sync_run_open' === $code ) {
-			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Put live again.', 'alphabridge-mcp' );
+			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list below, then use Put live again.', 'alphabridge-mcp' );
 		} elseif ( 'ab_mcp_sync_pickup_lock' === $code ) {
 			// Its own sentence holds no tool and no number (AB_MCP_Sync_Run::create(), H1).
 			return $refused;
@@ -3608,7 +3603,7 @@ final class AB_MCP_Transfer {
 		}
 		if ( ! is_array( $answer ) || ! in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
 			/* translators: %d: run number. */
-			return sprintf( __( 'The way back (run %d) goes on: it is not closed yet. Go on with it in the list of the runs.', 'alphabridge-mcp' ), (int) $run_id );
+			return sprintf( __( 'The way back (run %d) goes on: it is not closed yet. Go on with it in the list below.', 'alphabridge-mcp' ), (int) $run_id );
 		}
 		$rests = isset( $answer['rests'] ) && is_array( $answer['rests'] ) ? count( $answer['rests'] ) : 0;
 		if ( 'closed_reverted' === $answer['state'] ) {
@@ -3673,7 +3668,7 @@ final class AB_MCP_Transfer {
 			$steps  = AB_MCP_Sync_Run::steps( (int) $run_id );
 			$steps  = is_array( $steps ) ? $steps : array();
 			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
-			return sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on»).', 'alphabridge-mcp' ), (int) $run_id, self::counts( $steps )['done'], count( $steps ) );
+			return sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list below («Go on»).', 'alphabridge-mcp' ), (int) $run_id, self::counts( $steps )['done'], count( $steps ) );
 		}
 		return self::piece_said( $run );
 	}

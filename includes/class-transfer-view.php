@@ -6,14 +6,15 @@
  * one sentence with the one way to put changes live; the outcome of the last
  * form; an interrupted run with its journal, its parts, its rest and «Close
  * as checked»; what stayed on the copy and why; what needs a decision; what
- * was changed on the copy, with its buttons; the proof of the protected
- * store with the rule for the host; the notice of a moment (one at most,
- * AB_MCP_Transfer_Moments); the run whose steps were asked for, with
- * a form per pair to take it back; the last report with M1; the runs with
- * their state, steps, the time their backups are kept, M2 and «Abort»; the
- * pairs of the source with «Discard»; the switch «Hide edition notes»,
- * where an edition note can show at all. On the staging site, the way and
- * the proof of the store; on any other site one line.
+ * was changed on the copy, with its buttons; the notice of a moment (one
+ * at most, AB_MCP_Transfer_Moments); the run whose details were asked for,
+ * with a form per change to undo it; what went live so far, the runs with
+ * their state, steps, the time their backups are kept and «Abort»; the
+ * technical details, folded (technical_html()): the proof of the protected
+ * store, the last report, the pairs of the source with «Discard»; the
+ * switch «Hide edition notes», where an edition note can show at all. On
+ * the staging site, the way and the technical details with the store; on
+ * any other site one line.
  *
  * Every form posts to admin-post.php with an action of its own and a nonce
  * bound to its object (the run, the step, the pair), which AB_MCP_Admin
@@ -23,8 +24,8 @@
  * translated in the nine bundled languages (branch 13, text/z8), each a
  * whole sentence with its placeholders. What the journal and the tables
  * show of the tools themselves (the operation, the kind, the state of a
- * step, a part or a pair, the references of objects) stays as the tools
- * name it.
+ * step, a part or a pair) stays as the tools name it; an object stands by
+ * its name (object_word()).
  *
  * @package AlphaBridge_MCP
  */
@@ -109,21 +110,21 @@ final class AB_MCP_Transfer_View {
 	public static function run_state( $state ) {
 		switch ( (string) $state ) {
 			case 'open':
-				return _x( 'open', 'state of a run', 'alphabridge-mcp' );
+				return _x( 'not finished', 'state of a run', 'alphabridge-mcp' );
 			case 'interrupted':
 				return _x( 'interrupted', 'state of a run', 'alphabridge-mcp' );
 			case 'reverting':
-				return _x( 'going back', 'state of a run', 'alphabridge-mcp' );
+				return _x( 'being undone', 'state of a run', 'alphabridge-mcp' );
 			case 'closed_done':
 				return _x( 'done', 'state of a run', 'alphabridge-mcp' );
 			case 'closed_findings':
-				return _x( 'closed with findings', 'state of a run', 'alphabridge-mcp' );
+				return _x( 'finished, please check', 'state of a run', 'alphabridge-mcp' );
 			case 'closed_aborted':
 				return _x( 'aborted', 'state of a run', 'alphabridge-mcp' );
 			case 'closed_checked':
 				return _x( 'closed as checked', 'state of a run', 'alphabridge-mcp' );
 			case 'closed_reverted':
-				return _x( 'taken back', 'state of a run', 'alphabridge-mcp' );
+				return _x( 'undone', 'state of a run', 'alphabridge-mcp' );
 		}
 		return (string) $state;
 	}
@@ -384,6 +385,41 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * What a step wrote or takes back, by kind and name (change_word()): its
+	 * title on this site, else the name its journal keeps, else its number.
+	 * Text of the sites, escaped where it is shown.
+	 *
+	 * @param array $object kind, live_ref, staging_ref and identity, each where it is known.
+	 * @return string Plain text.
+	 */
+	private static function object_word( array $object ) {
+		$kind     = (string) ( $object['kind'] ?? '' );
+		$live     = (string) ( $object['live_ref'] ?? '' );
+		$ref      = '' !== $live ? $live : (string) ( $object['staging_ref'] ?? '' );
+		$identity = is_array( $object['identity'] ?? null ) ? $object['identity'] : array();
+		$subtype  = $identity['post_type'] ?? $identity['taxonomy'] ?? '';
+		if ( '' === $subtype && (int) $live > 0 ) {
+			// The journal of a step that did not get that far, or of the way back, names the kind only.
+			$here    = 'post' === $kind ? get_post( (int) $live ) : ( 'term' === $kind ? get_term( (int) $live ) : null );
+			$subtype = $here instanceof WP_Post ? $here->post_type : ( $here instanceof WP_Term ? $here->taxonomy : '' );
+		}
+		$name = '';
+		foreach ( array( 'post_name', 'slug', 'file' ) as $field ) {
+			$name = '' === $name && is_string( $identity[ $field ] ?? null ) ? $identity[ $field ] : $name;
+		}
+		$word = self::change_word(
+			array(
+				'kind'    => $kind,
+				'subtype' => is_string( $subtype ) ? $subtype : '',
+				'live'    => $live,
+				'ref'     => $ref,
+				'name'    => $name,
+			)
+		);
+		return '' !== $word ? $word : trim( self::kind( $kind ) . ' ' . $ref );
+	}
+
+	/**
 	 * The name of a setting as WordPress shows it on its page, in the
 	 * language WordPress has it in; the name of the option where it has none.
 	 *
@@ -579,7 +615,7 @@ final class AB_MCP_Transfer_View {
 			$keyed = null !== ( $view['status']['key'] ?? null );
 			// Without a store nothing is taken over from here: its sentence says so, not the opposite above it.
 			$html .= $keyed && empty( $view['store']['available'] ) ? '' : '<p class="ab-direct__status">' . esc_html( $keyed ? __( 'Your live site gets its changes from here. To put them live, open AlphaBridge → Staging on your live site and click Put this state live there.', 'alphabridge-mcp' ) : $view['status']['next'] ) . '</p>';
-			return $html . self::outcome_html( $view ) . self::store_html( $view['store'] ) . '</section>';
+			return $html . self::outcome_html( $view ) . self::technical_html( $view, self::store_html( $view['store'] ) ) . '</section>';
 		}
 		$active = 'production' === $view['side'] ? $view['status']['anchor']['active'] : null;
 		$runs   = array() !== $view['runs'] || array() !== ( $view['pinned'] ?? array() ) || null !== $view['interrupted'] || null !== $view['run'];
@@ -606,25 +642,43 @@ final class AB_MCP_Transfer_View {
 			$html .= self::interrupted_html( $view['interrupted'] );
 		}
 		$html .= null === $in ? '' : self::pieces_html( $view, $in, $chain[0], $chain[1] );
-		$html .= null !== $active || 'production' === $view['side'] ? self::store_html( $view['store'] ) : '';
+		$store = null !== $active || 'production' === $view['side'] ? self::store_html( $view['store'] ) : '';
 		if ( null !== $active && ! $view['status']['tables'] ) {
-			return $html . '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p></section>';
+			return $html . '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>' . self::technical_html( $view, $store ) . '</section>';
 		}
 		if ( null === $active && ! $runs ) {
-			return $html . '</section>';
+			return $html . self::technical_html( $view, $store ) . '</section>';
 		}
 		$html .= self::notice_html( $view['notice'], $view['notes'] );
 		if ( null !== $view['run'] && ( null === $view['interrupted'] || (int) $view['run']['run']['run_id'] !== (int) $view['interrupted']['run']['run_id'] ) ) {
-			$html .= self::run_html( $view['run'], $view['notice'], null !== $view['outcome'] );
+			$html .= self::run_html( $view['run'], null !== $view['outcome'] );
 		}
-		if ( null !== $active && null === ( $view['entrance']['report'] ?? null ) ) {
-			$html .= self::report_html( $view['report'], $view['notice'] );
-		}
-		$html .= self::runs_html( $view['runs'], $view['pinned'] ?? array(), $view['runs_next'] ?? null, (int) ( $view['pinned_more'] ?? 0 ) );
-		$html .= self::pairs_html( $view['pairs'] );
+		$html  .= self::runs_html( $view['runs'], $view['pinned'] ?? array(), $view['runs_next'] ?? null, (int) ( $view['pinned_more'] ?? 0 ) );
+		$report = null !== $active && null === ( $view['entrance']['report'] ?? null ) ? self::report_html( $view['report'] ) : '';
+		$html  .= self::technical_html( $view, $store . $report . self::pairs_html( $view['pairs'] ) );
 		// The switch stands in the notice where one shows, else here.
 		$html .= null === $view['notice'] ? self::notes_html( $view['notes'] ) : '';
 		return $html . '</section>';
+	}
+
+	/**
+	 * The technical details at the end of the section, folded: where the
+	 * backups are, the last report, what belongs together on both sites.
+	 * Open on a later page of the pairs and after an answer, which can be
+	 * that of «Discard», and where this site has no protected store: what
+	 * the person can do about it stands there. A link to a part of it opens
+	 * it in the browser (admin.js, unfold()). '' without a part.
+	 *
+	 * @param array  $view  AB_MCP_Transfer::view().
+	 * @param string $parts HTML, escaped.
+	 * @return string HTML, escaped.
+	 */
+	private static function technical_html( array $view, $parts ) {
+		if ( '' === $parts ) {
+			return '';
+		}
+		$open = null !== $view['outcome'] || (int) ( $view['pairs']['after'] ?? 0 ) > 0 || ( is_array( $view['store'] ) && empty( $view['store']['available'] ) );
+		return '<details class="ab-staging-transfer__technical"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html__( 'Technical details', 'alphabridge-mcp' ) . '</summary>' . $parts . '</details>';
 	}
 
 	/**
@@ -896,7 +950,7 @@ final class AB_MCP_Transfer_View {
 		if ( is_array( $own ) && 'open' === $own['state'] && empty( $own['halt'] ) && empty( $own['unknown'] ) && (int) $own['run_id'] === (int) $view['open']['run_id'] ) {
 			return array_replace( $is, array( 'said' => __( 'A takeover is open on this site: fetching goes on by itself once it is done.', 'alphabridge-mcp' ), 'buttons' => '' ) );
 		}
-		return array_replace( $is, array( 'said' => __( 'A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list of the runs below, then use Continue fetching.', 'alphabridge-mcp' ), 'buttons' => 'go_on' ) );
+		return array_replace( $is, array( 'said' => __( 'A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list below, then use Continue fetching.', 'alphabridge-mcp' ), 'buttons' => 'go_on' ) );
 	}
 
 	/**
@@ -1674,8 +1728,8 @@ final class AB_MCP_Transfer_View {
 			// Two menus can have one sentence, but each what was removed from it.
 			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = $one;
 		}
-		// What the next click takes has its row above, or on a later page of it.
-		unset( $groups['row'][''] );
+		// What the next click takes has its row above, or on a later page of it; what waits for a decision its row there.
+		unset( $groups['row'][''], $groups['unclear'][''] );
 		if ( array() === array_filter( $groups ) ) {
 			return '';
 		}
@@ -1818,6 +1872,7 @@ final class AB_MCP_Transfer_View {
 	 * @return string Plain text; '' for what the next click can take or its row under «Needs your decision» says.
 	 */
 	private static function stays_text( $key, array $one, array $in ) {
+		$put = (array) ( $in['unpaired']['put'] ?? array() );
 		switch ( (string) ( $one['why'] ?? '' ) ) {
 			case 'draft':
 				return AB_MCP_Transfer_Held::text( array( 'lock' => AB_MCP_Transfer_Held::DRAFT, 'facts' => array( 'live_ref' => (int) $one['live'] ) ) );
@@ -1844,21 +1899,17 @@ final class AB_MCP_Transfer_View {
 			case 'pro':
 				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
 			case 'unclear':
-				return __( 'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts.', 'alphabridge-mcp' );
+				return self::decided_in_row( $key, $in ) ? '' : __( 'This is different on the copy and on the live site, and nothing shows where it was changed. If the version on the copy is the right one, make the change directly on the live site.', 'alphabridge-mcp' );
 			case 'theme':
 				return __( 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.', 'alphabridge-mcp' );
 			case 'row':
-				$put = (array) ( $in['unpaired']['put'] ?? array() );
 				foreach ( (array) ( $in['pieces'] ?? array() ) as $piece ) {
 					if ( $key === $piece['kind'] . '|' . $piece['ref'] ) {
 						return null === $piece['form'] ? self::refused_text( $piece ) : '';
 					}
 				}
-				foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
-					if ( $key === ( $put['rows'][ (int) $row['n'] ]['key'] ?? null ) && is_array( $row['decide'] ?? null ) ) {
-						// Its row right below says why, or has the button: one page, one reason, one place.
-						return '';
-					}
+				if ( self::decided_in_row( $key, $in ) ) {
+					return '';
 				}
 				if ( is_array( $one['held'] ?? null ) ) {
 					// Past the rows the page shows: locked in the report for its page builder.
@@ -1881,6 +1932,24 @@ final class AB_MCP_Transfer_View {
 				}
 		}
 		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * Whether a change has its row under «Needs your decision», right below
+	 * the list of what stayed on the copy, with its button or why it has
+	 * none: one page, one reason, one place.
+	 *
+	 * @param string $key Its key.
+	 * @param array  $in  The entrance.
+	 * @return bool
+	 */
+	private static function decided_in_row( $key, array $in ) {
+		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
+			if ( $key === ( $in['unpaired']['put']['rows'][ (int) $row['n'] ]['key'] ?? null ) && is_array( $row['decide'] ?? null ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1935,8 +2004,15 @@ final class AB_MCP_Transfer_View {
 			$goes[] = sprintf( _n( '%d change from the copy can go live.', '%d changes from the copy can go live.', $count['goes'], 'alphabridge-mcp' ), $count['goes'] );
 		}
 		if ( $count['public'] > 0 ) {
-			/* translators: %d: how many. */
-			$goes[] = sprintf( _n( 'Your visitors see %d of them at once.', 'Your visitors see %d of them at once.', $count['public'], 'alphabridge-mcp' ), $count['public'] );
+			$goes[] = sprintf(
+				// Those changed on both sites count below, not here: with them it can be more.
+				$count['both'] > 0
+					/* translators: %d: how many. */
+					? _n( 'Your visitors see at least %d of them at once.', 'Your visitors see at least %d of them at once.', $count['public'], 'alphabridge-mcp' )
+					/* translators: %d: how many. */
+					: _n( 'Your visitors see %d of them at once.', 'Your visitors see %d of them at once.', $count['public'], 'alphabridge-mcp' ),
+				$count['public']
+			);
 		}
 		if ( $count['replaces'] > 0 ) {
 			/* translators: %d: how many. */
@@ -2020,9 +2096,9 @@ final class AB_MCP_Transfer_View {
 			$notes[] = sprintf( __( 'It stopped there: %s', 'alphabridge-mcp' ), $chain['held'] );
 		} elseif ( $ended && $chain['closed'] > 0 ) {
 			/* translators: %d: run number. */
-			$notes[] = sprintf( __( 'It stopped at no. %d. The list below shows what happened.', 'alphabridge-mcp' ), (int) $chain['closed'] );
+			$notes[] = sprintf( __( 'It stopped at no. %d. The list “What went live so far” below shows what happened.', 'alphabridge-mcp' ), (int) $chain['closed'] );
 		} elseif ( $ended && $chain['left'] > 0 ) {
-			$notes[] = __( 'Nothing happened for ten minutes, so it ended there. For the rest, click Put this state live above.', 'alphabridge-mcp' );
+			$notes[] = self::rested_text( $in );
 		}
 		if ( $chain['waits'] > 0 ) {
 			/* translators: %d: how many. */
@@ -2046,6 +2122,25 @@ final class AB_MCP_Transfer_View {
 		$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'all' . self::auto_key( 'all|' . $print ) ) . '"' . ( $marks ? self::auto_attrs( $stand, self::AUTO_FRESH - ( time() - (int) $chain['moved'] ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
 		$html  .= '<input type="hidden" name="action" value="ab_mcp_transfer_all"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="do" value="go">';
 		return $html . '<p><button class="ab-btn" value="go_on">' . esc_html__( 'Go on', 'alphabridge-mcp' ) . '</button></p>' . ( $marks ? self::auto_line( $rest ) : '' ) . '</form>';
+	}
+
+	/**
+	 * That a chain ended after ten minutes without a step, with the button
+	 * for the rest as the page has it now: «Put this state live» only with a
+	 * current state (has_state()); without one «Fetch the state from
+	 * staging», which pickup_start() always shows; while a fetching goes on
+	 * neither is sure (pickup_buttons()), so none is named.
+	 *
+	 * @param array $in The entrance.
+	 * @return string Plain text.
+	 */
+	private static function rested_text( array $in ) {
+		if ( self::has_state( $in ) ) {
+			return __( 'Nothing happened for ten minutes, so it ended there. For the rest, click Put this state live above.', 'alphabridge-mcp' );
+		}
+		return is_array( $in['pickup'] ?? null ) && 'done' !== $in['pickup']['stage']
+			? __( 'Nothing happened for ten minutes, so it ended there.', 'alphabridge-mcp' )
+			: __( 'Nothing happened for ten minutes, so it ended there. For the rest, click Fetch the state from staging above.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -2134,7 +2229,7 @@ final class AB_MCP_Transfer_View {
 			}
 			if ( $said['not'] > 0 ) {
 				/* translators: %d: how many. */
-				$lines[] = sprintf( _n( '%d was not undone. Use Undo in its row below.', '%d were not undone. Use Undo in their rows below.', $said['not'], 'alphabridge-mcp' ), $said['not'] );
+				$lines[] = sprintf( _n( '%d was not undone. To undo it, open Details in its row under “What went live so far”.', '%d were not undone. To undo them, open Details in their rows under “What went live so far”.', $said['not'], 'alphabridge-mcp' ), $said['not'] );
 			}
 			if ( $said['rest'] > 0 ) {
 				$lines[] = self::rest_text( $said['rest'] );
@@ -2156,13 +2251,13 @@ final class AB_MCP_Transfer_View {
 				'changed' => _n( '%d was changed on the live site since then. What was changed there stays.', '%d were changed on the live site since then. What was changed there stays.', $preview['changed'], 'alphabridge-mcp' ),
 				'rest'    => self::rest_text( $preview['rest'] ),
 				/* translators: %d: how many. */
-				'later'   => _n( '%d went live again later and stays as it is. To undo it, use Undo in its later row below.', '%d went live again later and stay as they are. To undo them, use Undo in their later rows below.', $preview['later'], 'alphabridge-mcp' ),
+				'later'   => _n( '%d went live again later and stays as it is. To undo it, open Details in its later row under “What went live so far”.', '%d went live again later and stay as they are. To undo them, open Details in their later rows under “What went live so far”.', $preview['later'], 'alphabridge-mcp' ),
 				/* translators: %d: how many. */
 				'gone'    => _n( '%d can no longer be undone, because its backup is gone.', '%d can no longer be undone, because their backups are gone.', $preview['gone'], 'alphabridge-mcp' ),
 				/* translators: %d: how many. */
 				'already' => null === $said ? _n( '%d was undone before.', '%d were undone before.', $preview['already'], 'alphabridge-mcp' ) : '',
 				/* translators: %d: how many. */
-				'unread'  => _n( '%d cannot be undone here at the moment. Use Undo in its row below.', '%d cannot be undone here at the moment. Use Undo in their rows below.', $preview['unread'], 'alphabridge-mcp' ),
+				'unread'  => _n( '%d cannot be undone here at the moment. Try it with Details in its row under “What went live so far”.', '%d cannot be undone here at the moment. Try it with Details in their rows under “What went live so far”.', $preview['unread'], 'alphabridge-mcp' ),
 			);
 			foreach ( $counts as $key => $text ) {
 				if ( $preview[ $key ] > 0 && '' !== $text ) {
@@ -2315,7 +2410,10 @@ final class AB_MCP_Transfer_View {
 		// Changed on both sites only where both sides are (B4 of the Behebung at the end of «Paaren»): an unclear pair of the first fetching says which differs, not which is newer.
 		$sides = (array) ( $row['sides'] ?? array() );
 		$both  = 'changed' === ( $sides['staging'] ?? null ) && 'changed' === ( $sides['live'] ?? null );
-		$html  = '<p>' . esc_html( $both ? __( 'This was changed on the copy and on the live site. If you put the version from the copy live, this changes on the live site:', 'alphabridge-mcp' ) : __( 'This is different on the copy and on the live site. If you put the version from the copy live, this changes on the live site:', 'alphabridge-mcp' ) ) . '</p>' . self::effect_html( (array) $decide['effect'], (int) $row['n'] );
+		$lead  = $both ? __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) : __( 'This is different on the copy and on the live site.', 'alphabridge-mcp' );
+		// Empty where the pair is unclear and the two sites hold the same by now: then no colon without a list.
+		$items = self::effect_html( (array) $decide['effect'], (int) $row['n'] );
+		$html  = '<p>' . esc_html( $lead . ( '' === $items ? '' : ' ' . __( 'If you put the version from the copy live, this changes on the live site:', 'alphabridge-mcp' ) ) ) . '</p>' . $items;
 		if ( (int) ( $decide['live'] ?? 0 ) > 0 ) {
 			/* translators: %s: date and time. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last changed on the live site: %s.', 'alphabridge-mcp' ), self::when( (int) $decide['live'] ) ) ) . '</p>';
@@ -2575,6 +2673,8 @@ final class AB_MCP_Transfer_View {
 			// It follows the result (Behebung L7).
 			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
 			$text = esc_html( sprintf( __( '%1$s %2$s: its row below says what was undone and what stayed.', 'alphabridge-mcp' ), $type, $name ) );
+		} elseif ( null !== $result && 'unread' === $result['state'] ) {
+			$text = '<strong>' . esc_html( $name ) . '</strong> ' . esc_html( self::unread_text() );
 		} elseif ( null !== $result ) {
 			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
 			$text = esc_html( sprintf( __( '%1$s %2$s could not be put live completely. Its row below says what to do.', 'alphabridge-mcp' ), $type, $name ) );
@@ -2588,6 +2688,16 @@ final class AB_MCP_Transfer_View {
 			);
 		}
 		return '<div class="notice inline notice-' . ( null !== $result && 'done' === $result['state'] ? 'success' : 'warning' ) . ' ab-staging-transfer__outcome"><p>' . $text . '</p></div>';
+	}
+
+	/**
+	 * That a piece went live and its result cannot be read now, above the
+	 * list (said_html()) and in its row (result_html()).
+	 *
+	 * @return string Plain text.
+	 */
+	private static function unread_text() {
+		return __( 'This was put live before, but the details cannot be read at the moment. Look at it on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -2605,7 +2715,7 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function result_html( array $result ) {
 		if ( 'unread' === $result['state'] ) {
-			return '<p class="ab-direct__status">' . esc_html__( 'This was put live before, but the details cannot be read at the moment. Look at it on the live site.', 'alphabridge-mcp' ) . '</p>';
+			return '<p class="ab-direct__status">' . esc_html( self::unread_text() ) . '</p>';
 		}
 		$lines = array();
 		if ( 'done' === $result['state'] ) {
@@ -2815,17 +2925,16 @@ final class AB_MCP_Transfer_View {
 		$pieces  = true;
 		$listed  = true;
 		foreach ( (array) $piece['held'] as $site ) {
-			$names[] = self::place( (array) $site );
+			$names[] = self::held_word( (array) $site );
 			$pieces  = $pieces && in_array( $site['kind'] ?? '', array( 'post', 'attachment' ), true );
 			$listed  = $listed && ! empty( $site['listed'] );
 			if ( 4 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ) {
-				// Its name is «type file» (AB_MCP_Sync_Single::label()).
-				$gone[] = self::change_word( array( 'kind' => 'attachment', 'subtype' => '', 'live' => '0', 'ref' => (string) ( $site['id'] ?? '' ), 'name' => (string) preg_replace( '/^\S+ /', '', (string) ( $site['name'] ?? '' ) ) ) );
+				$gone[] = self::held_word( (array) $site );
 			}
 			// New on both sites without a pair (case 7): no button takes it over (Behebung L9).
-			$pair = 7 === ( $site['case'] ?? null ) ? array_merge( $pair, array( self::place( (array) $site ) ) ) : $pair;
+			$pair = 7 === ( $site['case'] ?? null ) ? array_merge( $pair, array( self::held_word( (array) $site ) ) ) : $pair;
 			// An image whose pair is unclear (case 1) has its row with the button (M4 of «Paaren»).
-			$unclear = 1 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ? array_merge( $unclear, array( self::place( (array) $site ) ) ) : $unclear;
+			$unclear = 1 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ? array_merge( $unclear, array( self::held_name( (array) $site ) ) ) : $unclear;
 		}
 		if ( array() !== $gone ) {
 			// Deleted on this site: no row takes it over, and nothing else helps before it (case 4).
@@ -2836,7 +2945,7 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $pair ) {
 			// By name in the row itself: one with the proposal equal is only
 			// counted under «Needs your decision», never listed (Behebung K3).
-			/* translators: %s: what it needs first, by name, separated by commas. */
+			/* translators: %s: what it needs first, by kind and name, separated by commas, e.g. image “team.jpg”. */
 			return sprintf( __( 'This needs %s, which is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. Make your change directly on the live site, or let your AI assistant link the two and then click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', array_unique( $pair ) ) );
 		}
 		if ( array() !== $unclear ) {
@@ -2861,11 +2970,55 @@ final class AB_MCP_Transfer_View {
 				$piece['mutual']['name']
 			);
 		}
+		$names = array_values( array_unique( $names ) );
 		return $pieces
-			/* translators: %s: the pages, posts or images it needs first, by name, separated by commas. */
-			? sprintf( __( '%s has to go live first. Once that is done, click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', array_unique( $names ) ) )
-			/* translators: %s: what it needs first, by name, separated by commas. */
-			: sprintf( __( 'This needs %s, which the click does not put live. Create it on the live site yourself, then click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', array_unique( $names ) ) );
+			/* translators: %s: the pages, posts or images it needs first, by kind and name, separated by commas, e.g. page “Team”. */
+			? sprintf( _n( 'This waits for %s, which has to go live first. Once that is done, click Put this state live again.', 'This waits for %s, which have to go live first. Once that is done, click Put this state live again.', count( $names ), 'alphabridge-mcp' ), implode( ', ', $names ) )
+			/* translators: %s: what it needs first, by kind and name, separated by commas, e.g. category “News”. */
+			: sprintf( __( 'This needs %s, which the click does not put live. Create it on the live site yourself, then click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', $names ) );
+	}
+
+	/**
+	 * What holds a piece back as a change by its name (change_word()): as the
+	 * list names it (AB_MCP_Transfer::listed(), named), else by the name the
+	 * report gives it, which is «type name» (AB_MCP_Sync_Single::label());
+	 * the place in words (place()) where it is no object of its own.
+	 *
+	 * @param array $site The place that holds it back.
+	 * @return array As change_word() takes it.
+	 */
+	private static function held_as( array $site ) {
+		return is_array( $site['named'] ?? null ) ? $site['named'] : array(
+			'kind'    => (string) ( $site['kind'] ?? '' ),
+			'subtype' => (string) ( $site['subtype'] ?? '' ),
+			'live'    => '0',
+			'ref'     => (string) ( $site['id'] ?? '' ),
+			'name'    => (string) preg_replace( '/^\S+ /', '', (string) ( $site['name'] ?? '' ) ),
+		);
+	}
+
+	/**
+	 * What holds a piece back, by kind and name (held_as()).
+	 *
+	 * @param array $site The place that holds it back.
+	 * @return string Plain text.
+	 */
+	private static function held_word( array $site ) {
+		$word = isset( $site['kind'] ) ? self::change_word( self::held_as( $site ) ) : '';
+		return '' !== $word ? $word : self::place( $site );
+	}
+
+	/**
+	 * An image that holds a piece back by its name alone, for a sentence that
+	 * says «image» itself: its title here, else its file (change_word()).
+	 *
+	 * @param array $site The place that holds it back.
+	 * @return string Plain text.
+	 */
+	private static function held_name( array $site ) {
+		$one  = self::held_as( $site );
+		$name = self::title_here( (int) $one['live'], wp_basename( (string) $one['name'] ) );
+		return '' !== $name ? $name : '#' . (string) $one['ref'];
 	}
 
 	/**
@@ -2926,7 +3079,7 @@ final class AB_MCP_Transfer_View {
 			return '';
 		}
 		/* translators: %d: run number. */
-		$line = sprintf( __( 'Something was interrupted while changes went live (no. %d). Nothing more goes live until you have checked it.', 'alphabridge-mcp' ), (int) $open['run_id'] );
+		$line = sprintf( __( 'Something was interrupted on this site (no. %d). Nothing more goes live until you have checked it.', 'alphabridge-mcp' ), (int) $open['run_id'] );
 		return '<div class="notice notice-warning inline ab-staging-transfer__alert"><p>' . esc_html( $line ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Check it now', 'alphabridge-mcp' ) . '</a></p></div>';
 	}
 
@@ -2990,21 +3143,14 @@ final class AB_MCP_Transfer_View {
 		if ( ! is_array( $store ) ) {
 			return '';
 		}
-		$html = '<div class="ab-staging ab-staging-transfer__store"><h3 class="ab-setting__title">' . esc_html__( 'Protected store', 'alphabridge-mcp' ) . '</h3>';
+		$html = '<div class="ab-staging ab-staging-transfer__store"><h3 class="ab-setting__title">' . esc_html__( 'Where the backups are', 'alphabridge-mcp' ) . '</h3>';
 		if ( ! $store['available'] ) {
 			return $html . '<p class="ab-direct__status">' . esc_html( (string) $store['message'] ) . '</p></div>';
 		}
-		if ( 'outside' === $store['where'] ) {
-			$where = $store['checked'] > 0
-				/* translators: %s: date and time of the self-check. */
-				? sprintf( __( 'Beside the WordPress folder, outside the web root: no web request reaches the packages, reports and backups, checked on %s.', 'alphabridge-mcp' ), self::when( $store['checked'] ) )
-				: __( 'Beside the WordPress folder, outside the web root: no web request reaches the packages, reports and backups.', 'alphabridge-mcp' );
-		} else {
-			$where = $store['checked'] > 0
-				/* translators: %s: date and time of the self-check. */
-				? sprintf( __( 'In the uploads folder, closed to the web, checked on %s.', 'alphabridge-mcp' ), self::when( $store['checked'] ) )
-				: __( 'In the uploads folder, closed to the web.', 'alphabridge-mcp' );
-		}
+		$where = $store['checked'] > 0
+			/* translators: %s: date and time of the self-check. */
+			? sprintf( __( 'AlphaBridge keeps its backups in a protected folder (ab-mcp-store) that visitors cannot open. Checked on %s.', 'alphabridge-mcp' ), self::when( $store['checked'] ) )
+			: __( 'AlphaBridge keeps its backups in a protected folder (ab-mcp-store) that visitors cannot open.', 'alphabridge-mcp' );
 		$html .= '<p class="ab-direct__status">' . esc_html( $where ) . '</p>';
 		if ( null !== $store['rule'] ) {
 			$html .= '<p class="ab-note ab-staging-transfer__rule">' . esc_html( $store['rule'] ) . '</p>';
@@ -3048,7 +3194,7 @@ final class AB_MCP_Transfer_View {
 		// Why its way back does not go (plan ohne-lizenz-wege, part 8.1a), only where Pro is the reason: what no_way_b() says in Free otherwise is for the assistant.
 		$none  = AB_MCP_Sync_Run::no_way_b( $run['run'] );
 		$none  = null === $none || AB_MCP_Sync_AI_Run::after_close( $run['run'] ) === $none ? '' : ' ' . $none;
-		$html .= '<p class="ab-direct__status">' . esc_html( __( 'This stopped in the middle, so something may be only half done. 1. Open the pages and images listed in the table on the live site and look at them. If one is not right, correct it there. 2. Click Close as checked. That changes nothing on your site. After it you can put changes live again.', 'alphabridge-mcp' ) . $none ) . '</p>';
+		$html .= '<p class="ab-direct__status">' . esc_html( __( 'This stopped in the middle, so something may be only half done. 1. Open the pages and images named in the table on the live site and look at them. If one is not right, correct it there. 2. Click Close as checked. That changes nothing on your site. After it you can put changes live again.', 'alphabridge-mcp' ) . $none ) . '</p>';
 		$html .= self::journal_html( $run );
 		// The period the close stores (plan ohne-lizenz-wege, part 8.1b).
 		$html .= '<p class="ab-note ab-staging-transfer__period">' . esc_html( AB_MCP_Transfer::ahead( $run['run'] ) ) . '</p>';
@@ -3071,50 +3217,40 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * One run with its steps; for a closed run of the type push a form per
-	 * pair to take it back, with what the way back would do.
+	 * The details of one run: its steps; for a closed run of the type push
+	 * a form per change to undo it, with what that would do.
 	 *
-	 * @param array      $run    AB_MCP_Transfer::run_view().
-	 * @param array|null $notice The notice of this view.
+	 * @param array $run  AB_MCP_Transfer::run_view().
+	 * @param bool  $fold Whether the run of one piece folds its details (after an answer).
 	 * @return string
 	 */
-	private static function run_html( array $run, $notice, $fold = false ) {
+	private static function run_html( array $run, $fold = false ) {
 		$id   = (int) $run['run']['run_id'];
 		$fold = $fold && isset( $run['run']['plan']['selection']['single_item'] );
-		/* translators: 1: run number, 2: its state (open, done, …). */
-		$html = '<div class="ab-staging ab-staging-transfer__run"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'Run %1$d (%2$s): its steps', 'alphabridge-mcp' ), $id, self::run_state( $run['run']['state'] ) ) ) . '</h3>' . ( $fold ? '<details class="ab-staging-transfer__steps"><summary>' . esc_html__( 'The steps of this takeover', 'alphabridge-mcp' ) . '</summary>' : '' );
-		if ( null !== $run['m2'] ) {
-			$html .= '<p class="ab-note ab-staging-transfer__m2">' . esc_html( $run['m2'] ) . '</p>';
-		}
-		if ( null !== $run['m3'] && ! ( is_array( $notice ) && 'm3' === $notice['moment'] ) ) {
-			$html .= '<p class="ab-note ab-staging-transfer__m3">' . esc_html( $run['m3'] ) . '</p>';
-		}
+		/* translators: 1: run number, 2: its state (not finished, done, …). */
+		$html  = '<div class="ab-staging ab-staging-transfer__run"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'No. %1$d (%2$s)', 'alphabridge-mcp' ), $id, self::run_state( $run['run']['state'] ) ) ) . '</h3>' . ( $fold ? '<details class="ab-staging-transfer__steps"><summary>' . esc_html__( 'What happened, step by step', 'alphabridge-mcp' ) . '</summary>' : '' );
 		$html .= self::journal_html( $run );
 		if ( array() !== $run['pairs'] ) {
-			$kinds = $run['kinds'] ?? null;
-			$html .= '<h4>' . esc_html__( 'The way back, pair by pair', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . ( null === $kinds
-				? esc_html__( 'Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so.', 'alphabridge-mcp' )
-				/* translators: %s: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
-				: esc_html( sprintf( __( 'Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $kinds ) ) ) . ' ' . esc_html__( 'A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest.', 'alphabridge-mcp' ) . '</p>';
-			$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__back"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Object', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'The way back', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
+			$html .= '<h4>' . esc_html__( 'Undo single changes', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . esc_html__( 'You can undo each change on its own. The table says what happens to it. What was changed on the live site since then stays as it is.', 'alphabridge-mcp' ) . ' ' . esc_html__( 'New pages and posts go to the trash if nothing depends on them; you can restore them from there. New images stay on the live site.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__back"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Change', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'What Undo does', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
 			$will  = array(
-				'back'                => __( 'goes back', 'alphabridge-mcp' ),
-				'back where own'      => __( 'goes back where a part is still the run\'s', 'alphabridge-mcp' ),
-				'stays'               => __( 'stays as it is (it deviated within its step): check it by hand', 'alphabridge-mcp' ),
-				'rest'                => __( 'made by the run: stays as a rest', 'alphabridge-mcp' ),
+				'back'                => __( 'goes back to the version before', 'alphabridge-mcp' ),
+				'back where own'      => __( 'goes back, except for what was changed since then', 'alphabridge-mcp' ),
+				'stays'               => __( 'stays as it is, because it is not as planned: check it on the live site', 'alphabridge-mcp' ),
+				'rest'                => __( 'is new and stays on the live site', 'alphabridge-mcp' ),
 				// The two of Z8b limits 15 and 10 (Codex on F6/F7, 10).
-				'out where unchanged' => __( 'made by the run: taken out where it is unchanged since its step, what it holds into the backup first; else it stays as a rest', 'alphabridge-mcp' ),
+				'out where unchanged' => __( 'is new and is removed, unless it was changed since then', 'alphabridge-mcp' ),
 				// A new post or page (T2-P4, decision 3C).
-				'trash where unchanged' => __( 'made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest', 'alphabridge-mcp' ),
-				'back in where gone'  => __( 'taken out by the run: laid in again from the backup where its place is still empty', 'alphabridge-mcp' ),
-				'left out'            => __( 'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here', 'alphabridge-mcp' ),
+				'trash where unchanged' => __( 'is new and goes to the trash, unless it was changed since then or something depends on it (comments, menu items, pages under it, the front page)', 'alphabridge-mcp' ),
+				'back in where gone'  => __( 'was removed and comes back, if its place is still free', 'alphabridge-mcp' ),
+				'left out'            => __( 'can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here', 'alphabridge-mcp' ),
 			);
 			foreach ( $run['pairs'] as $pair ) {
-				$html .= '<tr><td>' . esc_html( (string) $pair['seq'] ) . '</td><td>' . esc_html( self::kind( $pair['kind'] ) . ' ' . ( null !== $pair['live_ref'] ? $pair['live_ref'] : '' ) ) . '</td><td>' . esc_html( $will[ $pair['will'] ] ?? $pair['will'] ) . '</td><td>';
+				$html .= '<tr><td>' . esc_html( (string) $pair['seq'] ) . '</td><td>' . esc_html( self::object_word( $pair ) ) . '</td><td>' . esc_html( $will[ $pair['will'] ] ?? $pair['will'] ) . '</td><td>';
 				if ( null !== $pair['plan_state'] ) {
 					$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_back_' . $id . '_' . (int) $pair['seq'], '_wpnonce', true, false );
 					$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_back"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><input type="hidden" name="seq" value="' . esc_attr( (string) (int) $pair['seq'] ) . '"><input type="hidden" name="state" value="' . esc_attr( $pair['plan_state'] ) . '">';
-					$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html__( 'Take this pair back', 'alphabridge-mcp' ) . '</button></form>';
+					$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html__( 'Undo this change', 'alphabridge-mcp' ) . '</button></form>';
 				}
 				$html .= '</td></tr>';
 			}
@@ -3140,17 +3276,16 @@ final class AB_MCP_Transfer_View {
 		$html = '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__journal"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'What', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'State', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Parts', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Finding', 'alphabridge-mcp' ) . '</th></tr></thead><tbody>';
 		foreach ( $run['shown']['steps'] as $step ) {
 			$object = is_array( $step['parts'] ) && is_array( $step['parts']['object'] ?? null ) ? $step['parts']['object'] : null;
-			// A label, no sentence: the word of the operation, the word of
-			// the kind and the reference of the object.
-			$what   = self::op( $step['op'] ) . ( null !== $object ? ': ' . self::kind( (string) ( $object['kind'] ?? '' ) ) . ' ' . ( isset( $object['live_ref'] ) && null !== $object['live_ref'] ? (string) $object['live_ref'] : (string) ( $object['staging_ref'] ?? '' ) ) : '' );
+			// A label, no sentence: the word of the operation and what it is of.
+			$what   = self::op( $step['op'] ) . ( null !== $object ? ': ' . self::object_word( $object ) : '' );
 			$back   = $run['back_of'][ (int) $step['seq'] ] ?? null;
 			if ( null !== $back ) {
 				// A step of the way back: the step it takes back and its object.
 				$what = (int) $back['run'] !== (int) $run['run']['run_id']
-					/* translators: 1: step taken back, 2: its run, 3: kind of the object, 4: its reference on this site. */
-					? sprintf( __( 'revert of step %1$d of run %2$d: %3$s %4$s', 'alphabridge-mcp' ), $back['seq'], $back['run'], self::kind( $back['kind'] ), $back['live_ref'] )
-					/* translators: 1: step taken back, 2: kind of the object, 3: its reference on this site. */
-					: sprintf( __( 'revert of step %1$d: %2$s %3$s', 'alphabridge-mcp' ), $back['seq'], self::kind( $back['kind'] ), $back['live_ref'] );
+					/* translators: 1: the step it undoes, 2: the number of its run, 3: what it is, by kind and name, e.g. page “Prices”. */
+					? sprintf( __( 'undo step %1$d of no. %2$d: %3$s', 'alphabridge-mcp' ), $back['seq'], $back['run'], self::object_word( $back ) )
+					/* translators: 1: the step it undoes, 2: what it is, by kind and name, e.g. page “Prices”. */
+					: sprintf( __( 'undo step %1$d: %2$s', 'alphabridge-mcp' ), $back['seq'], self::object_word( $back ) );
 			}
 			$parts = array();
 			foreach ( is_array( $step['parts'] ) && isset( $step['parts']['parts'] ) && is_array( $step['parts']['parts'] ) ? $step['parts']['parts'] : array() as $part ) {
@@ -3174,15 +3309,12 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $run['rest'] ) {
 			$left = array();
 			foreach ( $run['rest'] as $entry ) {
-				if ( isset( $entry['object'] ) ) {
-					/* translators: 1: step, 2: its operation, 3: the kind of its object, 4: its reference. */
-					$left[] = sprintf( __( 'step %1$d (%2$s: %3$s %4$s)', 'alphabridge-mcp' ), $entry['seq'], self::op( $entry['op'] ), self::kind( (string) $entry['object']['kind'] ), (string) ( $entry['object']['live_ref'] ?? $entry['object']['staging_ref'] ) );
-				} elseif ( isset( $entry['takes_back'] ) ) {
+				if ( isset( $entry['takes_back'] ) ) {
 					/* translators: 1: step, 2: its operation, 3: the step it takes back. */
 					$left[] = sprintf( __( 'step %1$d (%2$s, takes step %3$d back)', 'alphabridge-mcp' ), $entry['seq'], self::op( $entry['op'] ), $entry['takes_back'] );
 				} else {
-					/* translators: 1: step, 2: its operation. */
-					$left[] = sprintf( __( 'step %1$d (%2$s)', 'alphabridge-mcp' ), $entry['seq'], self::op( $entry['op'] ) );
+					/* translators: 1: step, 2: its operation, where it has one with what it is of, e.g. write: page “Prices”. */
+					$left[] = sprintf( __( 'step %1$d (%2$s)', 'alphabridge-mcp' ), $entry['seq'], self::op( $entry['op'] ) . ( isset( $entry['object'] ) ? ': ' . self::object_word( $entry['object'] ) : '' ) );
 				}
 			}
 			/* translators: %s: the steps not run, separated by semicolons. */
@@ -3191,26 +3323,26 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $run['shown']['rests'] ) {
 			$rests = array();
 			foreach ( $run['shown']['rests'] as $rest ) {
-				$rests[] = ( is_array( $rest ) ? self::kind( (string) ( $rest['kind'] ?? '' ) ) . ' ' . (string) ( $rest['live_ref'] ?? '' ) : (string) $rest );
+				$rests[] = is_array( $rest ) ? self::object_word( $rest ) : (string) $rest;
 			}
-			/* translators: %s: the objects left as a rest, separated by commas. */
-			$html .= '<p class="ab-note ab-staging-transfer__rests">' . esc_html( sprintf( __( 'Left as a rest (made by the run; remove by hand in wp-admin where it should go): %s.', 'alphabridge-mcp' ), implode( ', ', $rests ) ) ) . '</p>';
+			/* translators: %s: the objects that stay on the live site as a rest, by name, separated by commas. */
+			$html .= '<p class="ab-note ab-staging-transfer__rests">' . esc_html( sprintf( __( 'New on the live site and still there: %s. Before you delete it, check whether you still need it.', 'alphabridge-mcp' ), implode( ', ', $rests ) ) ) . '</p>';
 		}
 		return $html;
 	}
 
 	/**
-	 * The last report, with M1.
+	 * The last report; '' for none: what to do then stands at the list of the
+	 * changes (pieces_html()).
 	 *
 	 * @param array|null $report AB_MCP_Transfer::report_view(), or error.
-	 * @param array|null $notice The notice of this view.
 	 * @return string
 	 */
-	private static function report_html( $report, $notice ) {
-		$html = '<div class="ab-staging ab-staging-transfer__report"><h3 class="ab-setting__title">' . esc_html__( 'Last report', 'alphabridge-mcp' ) . '</h3>';
+	private static function report_html( $report ) {
 		if ( null === $report ) {
-			return $html . '<p class="ab-note">' . esc_html__( 'No report is kept on this site (a report holds a day at most). An assistant makes one with wp_site_diff from the packages of the staging site.', 'alphabridge-mcp' ) . '</p></div>';
+			return '';
 		}
+		$html = '<div class="ab-staging ab-staging-transfer__report"><h3 class="ab-setting__title">' . esc_html__( 'Last report', 'alphabridge-mcp' ) . '</h3>';
 		if ( isset( $report['error'] ) ) {
 			return $html . '<p class="ab-direct__status">' . esc_html( $report['error'] ) . '</p></div>';
 		}
@@ -3221,19 +3353,16 @@ final class AB_MCP_Transfer_View {
 		$a     = $report['actions'];
 		/* translators: 1: date and time made, 2: date and time it holds until, 3: entries, 4: entries that can be taken over, 5: of them changed on the staging site, 6: of them only there, 7: entries waiting for a choice, 8: entries waiting for another object, 9: locked entries. */
 		$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Made on %1$s, holds until %2$s: %3$d entries; %4$d can be taken over (%5$d changed on the staging site, %6$d only there), %7$d wait for a choice, %8$d wait for another object, %9$d are locked.', 'alphabridge-mcp' ), self::when( $report['created'] ), self::when( $report['expires'] ), $report['total'], $report['takeable'], (int) ( $a['take_over'] ?? 0 ), (int) ( $a['create'] ?? 0 ), (int) ( $a['choose'] ?? 0 ), (int) ( $a['waits'] ?? 0 ), (int) ( $a['locked'] ?? 0 ) ) ) . '</p>';
-		if ( null !== $report['m1'] && ! ( is_array( $notice ) && 'm1' === $notice['moment'] ) ) {
-			$html .= '<p class="ab-note ab-staging-transfer__m1">' . esc_html( $report['m1'] ) . '</p>';
-		}
 		return $html . '</div>';
 	}
 
 	/**
-	 * The runs: those to act on whatever page of the list it is on (the run
-	 * that is not closed, a run that wrote with a way back still open and
-	 * its backups kept; AB_MCP_Transfer::pinned()), then a page of the list,
-	 * the newest first, with the way to the next page. Each with its state,
-	 * steps, backups, M2, the steps link and «Abort», «Go on» or «Close as
-	 * checked».
+	 * What went live so far, the runs: those to act on whatever page of the
+	 * list it is on (the run that is not closed, a run that wrote with a way
+	 * back still open and its backups kept; AB_MCP_Transfer::pinned()), then a
+	 * page of the list, the newest first, with the way to the next page. Each
+	 * with its state, steps, backups, the link «Details» and «Abort», «Go on»
+	 * or «Close as checked».
 	 *
 	 * @param array[]  $runs   AB_MCP_Transfer::run_row() each, a page of the list.
 	 * @param array[]  $pinned The runs to act on that are not on the page.
@@ -3242,32 +3371,25 @@ final class AB_MCP_Transfer_View {
 	 * @return string
 	 */
 	private static function runs_html( array $runs, array $pinned = array(), $next = null, $more = 0 ) {
-		$html = '<div class="ab-staging ab-staging-transfer__runs"><h3 class="ab-setting__title">' . esc_html__( 'Runs', 'alphabridge-mcp' ) . '</h3>';
+		$html = '<div class="ab-staging ab-staging-transfer__runs"><h3 class="ab-setting__title">' . esc_html__( 'What went live so far', 'alphabridge-mcp' ) . '</h3>';
 		if ( array() === $runs && array() === $pinned ) {
-			// In Free a run begins with the button above («KI nur mit Pro»).
-			$none = AB_MCP_Sync_AI_Run::allowed() ? __( 'No run yet. A run takes over what a person approved from a report, step by step through calls of the assistant (wp_site_push).', 'alphabridge-mcp' ) : __( 'No run yet. A run begins with «Take over» in the row of a change above and takes over step by step, each step checked.', 'alphabridge-mcp' );
-			return $html . '<p class="ab-note">' . esc_html( $none ) . '</p></div>';
+			return $html . '<p class="ab-note">' . esc_html__( 'Nothing went live from the copy yet.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		if ( array() !== $pinned ) {
-			$html .= '<p class="ab-note">' . esc_html__( 'To act on: a run that is not closed, or a takeover whose pairs can still be taken back.', 'alphabridge-mcp' ) . ( in_array( 'none', array_column( $pinned, 'left' ), true ) ? ' ' . esc_html__( 'A takeover listed here may have pairs this installation of AlphaBridge cannot take back now (of kinds it does not write, or of plugins or themes without the way back for code): its run names why.', 'alphabridge-mcp' ) : '' ) . '</p>';
+			$html .= '<p class="ab-note">' . esc_html__( 'Not finished yet, or can still be undone:', 'alphabridge-mcp' ) . '</p>';
 			$html .= self::runs_table( $pinned, 'ab-staging-transfer__pinned' );
 			if ( $more > 0 ) {
 				/* translators: 1: runs listed at most, 2: further runs not looked at. */
-				$html .= '<p class="ab-note ab-staging-transfer__more">' . esc_html( sprintf( __( 'At most %1$d runs to act on are listed here; %2$d further runs whose backups are kept were not looked at. They are in the list below (Older runs), and wp_staging_status names the run that is not closed.', 'alphabridge-mcp' ), AB_MCP_Transfer::PINNED, (int) $more ) ) . '</p>';
+				$html .= '<p class="ab-note ab-staging-transfer__more">' . esc_html( sprintf( __( 'Only %1$d are shown here. Up to %2$d more may be in the list below, under Older.', 'alphabridge-mcp' ), AB_MCP_Transfer::PINNED, (int) $more ) ) . '</p>';
 			}
 		}
 		if ( array() !== $runs ) {
 			$html .= self::runs_table( $runs, 'ab-staging-transfer__list' );
 		}
 		if ( null !== $next ) {
-			$html .= '<p><a href="' . esc_url( self::url( array( 'runs_after' => (int) $next ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Older runs', 'alphabridge-mcp' ) . '</a></p>';
+			$html .= '<p><a href="' . esc_url( self::url( array( 'runs_after' => (int) $next ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Older', 'alphabridge-mcp' ) . '</a></p>';
 		}
-		// Where a listed takeover's way back goes for not every step (plan
-		// ohne-lizenz-wege, part 8.1a), the note promises no way back.
-		$left = array() !== array_filter( array_merge( array_column( $runs, 'left' ), array_column( $pinned, 'left' ) ) );
-		return $html . '<p class="ab-note">' . ( $left
-			? esc_html__( 'Aborting closes an open run: what its steps wrote stays; a pair goes back here where this installation of AlphaBridge has its way back. For a kind it does not write, renew the licence or activate AlphaBridge Pro; a plugin or theme without the way back for code is put back by hand. The backups of the last three completed takeovers are kept without an age; others for the period their close got.', 'alphabridge-mcp' )
-			: esc_html__( 'Aborting closes an open run: what its steps wrote stays, and its pairs can be taken back one by one. The backups of the last three completed takeovers are kept without an age; others for the period their close got.', 'alphabridge-mcp' ) ) . '</p></div>';
+		return $html . '<p class="ab-note">' . esc_html__( 'Abort ends what is not finished. What is already live stays live, and you can undo it here one by one as long as its backup is kept.', 'alphabridge-mcp' ) . '</p></div>';
 	}
 
 	/**
@@ -3278,18 +3400,18 @@ final class AB_MCP_Transfer_View {
 	 * @return string
 	 */
 	private static function runs_table( array $runs, $class ) {
-		$html = '<div class="ab-table-wrap"><table class="ab-table ' . esc_attr( $class ) . '"><thead><tr><th scope="col">' . esc_html__( 'Run', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'State', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Steps', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Backups', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
+		$html = '<div class="ab-table-wrap"><table class="ab-table ' . esc_attr( $class ) . '"><thead><tr><th scope="col">' . esc_html__( 'What', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'State', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Steps', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Backups', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
 		foreach ( $runs as $run ) {
 			$id    = (int) $run['run_id'];
 			$what  = 'revert' === $run['type']
 				/* translators: 1: run number, 2: date and time it was made. */
-				? sprintf( __( '%1$d, way back, %2$s', 'alphabridge-mcp' ), $id, self::when( $run['created'] ) )
+				? sprintf( __( 'No. %1$d, Undo, %2$s', 'alphabridge-mcp' ), $id, self::when( $run['created'] ) )
 				/* translators: 1: run number, 2: date and time it was made. */
-				: sprintf( __( '%1$d, takeover, %2$s', 'alphabridge-mcp' ), $id, self::when( $run['created'] ) );
+				: sprintf( __( 'No. %1$d, from the copy, %2$s', 'alphabridge-mcp' ), $id, self::when( $run['created'] ) );
 			/* translators: 1: steps done, 2: steps of the run. */
 			$steps = sprintf( __( '%1$d of %2$d done', 'alphabridge-mcp' ), (int) $run['counts']['done'], (int) $run['steps'] );
-			$html .= '<tr><td>' . esc_html( $what ) . '</td><td>' . esc_html( self::run_state( $run['state'] ) ) . ( null !== $run['m2'] ? '<br><span class="ab-note ab-staging-transfer__m2">' . esc_html( $run['m2'] ) . '</span>' : '' ) . '</td><td>' . esc_html( $steps ) . '</td><td>' . esc_html( self::backups_text( $run['backups'] ) ) . '</td><td>';
-			$html .= '<a href="' . esc_url( self::url( array( 'run' => $id ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Steps', 'alphabridge-mcp' ) . '</a>';
+			$html .= '<tr><td>' . esc_html( $what ) . '</td><td>' . esc_html( self::run_state( $run['state'] ) ) . '</td><td>' . esc_html( $steps ) . '</td><td>' . esc_html( self::backups_text( $run['backups'] ) ) . '</td><td>';
+			$html .= '<a href="' . esc_url( self::url( array( 'run' => $id ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Details', 'alphabridge-mcp' ) . '</a>';
 			if ( $run['abort'] ) {
 				$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_abort_' . $id, '_wpnonce', true, false );
 				$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_abort"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '">';
@@ -3322,20 +3444,16 @@ final class AB_MCP_Transfer_View {
 	public static function backups_text( array $backups ) {
 		switch ( $backups['state'] ) {
 			case 'open':
-				return __( 'kept while the run is not closed', 'alphabridge-mcp' );
-			case 'last_three':
-				return __( 'kept: one of the last three completed takeovers', 'alphabridge-mcp' );
+			case 'way_back':
+				return __( 'kept until this is finished', 'alphabridge-mcp' );
 			case 'until':
 				/* translators: %s: date and time. */
 				return sprintf( __( 'kept until %s', 'alphabridge-mcp' ), self::when( $backups['until'] ) );
-			case 'kept':
-				return __( 'kept (closed before periods were stored)', 'alphabridge-mcp' );
-			case 'way_back':
-				return __( 'kept for a way back that is not closed', 'alphabridge-mcp' );
 			case 'gone':
-				return __( 'no longer kept', 'alphabridge-mcp' );
+				return __( 'gone, this can no longer be undone', 'alphabridge-mcp' );
 		}
-		return __( 'kept (the runs could not be read)', 'alphabridge-mcp' );
+		// One of the last three (last_three), closed without a period (kept), or the runs could not be read.
+		return __( 'kept for now', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -3348,11 +3466,11 @@ final class AB_MCP_Transfer_View {
 		if ( ! is_array( $pairs ) ) {
 			return '';
 		}
-		$html = '<div class="ab-staging ab-staging-transfer__pairs"><h3 class="ab-setting__title">' . esc_html__( 'Object pairs', 'alphabridge-mcp' ) . '</h3>';
+		$html = '<div class="ab-staging ab-staging-transfer__pairs"><h3 class="ab-setting__title">' . esc_html__( 'What belongs together on both sites', 'alphabridge-mcp' ) . '</h3>';
 		if ( array() === $pairs['pairs'] ) {
-			return $html . '<p class="ab-note">' . ( $pairs['after'] > 0 ? esc_html__( 'No pair of the staging site whose key is confirmed here after these.', 'alphabridge-mcp' ) : esc_html__( 'No pair of the staging site whose key is confirmed here. An assistant pairs objects with wp_site_pairs, or a run pairs what it takes over.', 'alphabridge-mcp' ) ) . '</p></div>';
+			return $html . '<p class="ab-note">' . ( $pairs['after'] > 0 ? esc_html__( 'No pair of the staging site whose key is confirmed here after these.', 'alphabridge-mcp' ) : esc_html__( 'Nothing is linked yet. AlphaBridge links the pages of both sites by itself when it looks at the copy.', 'alphabridge-mcp' ) ) . '</p></div>';
 		}
-		$html .= '<p class="ab-note">' . esc_html__( 'Discarding a pair changes no content: its objects stay as they are on both sites, each without a pair from then on.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p class="ab-note">' . esc_html__( 'AlphaBridge remembers here what belongs together on the copy and on the live site. Discard ends that. Nothing changes on either site, but later changes to it then stay on the copy.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__pair-list"><thead><tr><th scope="col">' . esc_html__( 'Pair', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Kind', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Here', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'On the staging site', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'State', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
 		foreach ( $pairs['pairs'] as $pair ) {
 			/* translators: 1: state of the pair (active, ended, …), 2: the run that last touched it. */
