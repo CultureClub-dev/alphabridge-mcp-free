@@ -8120,7 +8120,7 @@ msgid "Meta key %1$s of the post on this site: %2$s refused."
 msgstr "Clave meta %1$s de la entrada en este sitio: %2$s rechazado."
 
 #, php-format
-msgid "The staging site and this site read the field %s of Advanced Custom Fields differently (another version of AlphaBridge on one of them, the plugin switched off on one of them, or another field group). 1. Bring AlphaBridge to the same version on both sites. 2. Activate the plugin on both sites, export the field group under ACF → Tools on the site that has the current one (usually the staging site) and import it on the other one. 3. Take the page over again."
+msgid "The staging site and this site read the field %s of Advanced Custom Fields differently (another version of AlphaBridge on one of them, Advanced Custom Fields switched off on one of them, or another field group). 1. Bring AlphaBridge to the same version on both sites. 2. Activate Advanced Custom Fields on both sites, export the field group under ACF → Tools on the site that has the current one (usually the staging site) and import it on the other one. 3. Take the page over again."
 msgstr "El sitio de staging y este sitio leen de forma distinta el campo %s de Advanced Custom Fields (otra versión de AlphaBridge en uno de los dos, Advanced Custom Fields desactivado en uno de los dos, u otro grupo de campos). 1. Pon AlphaBridge en la misma versión en los dos sitios. 2. Activa Advanced Custom Fields en los dos sitios, exporta el grupo de campos en ACF → Herramientas en el sitio que tiene la versión actual (normalmente el sitio de staging) e impórtalo en el otro. 3. Traspasa la página de nuevo."
 
 #, php-format
