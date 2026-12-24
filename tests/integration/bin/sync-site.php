@@ -703,6 +703,16 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 					throw new RuntimeException( 'The clock of the inventory threw (test).' );
 				};
 			}
+			if ( ! empty( $ab_it_step['unmarked'] ) ) {
+				// The database does not take the mark of the package, which is written by then.
+				$ab_it_filters[] = array(
+					'query',
+					static function ( $sql ) {
+						return false !== strpos( (string) $sql, 'INSERT INTO' ) && false !== strpos( (string) $sql, "'ab_mcp_sync_order_made'" ) ? 'SELECT ab_it_unread' : $sql;
+					},
+					1,
+				);
+			}
 			if ( class_exists( 'AB_MCP_Sync_Order', false ) ) {
 				remove_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Order', 'serve' ), 10 );
 				$ab_it_filters[] = array(

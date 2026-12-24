@@ -1569,6 +1569,31 @@ final class PutLiveTest extends TestCase {
 		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
 	}
 
+	/**
+	 * «klick-saetze», Punkt 10. Prüft, a new PDF of the copy put live and
+	 * taken back, alone and beside a new image: the sentence speaks of files
+	 * as soon as one of those that stay is no image, and counts them once.
+	 * Sonst: red at 83410229, a PDF reads «1 new image stays».
+	 */
+	#[TestWith( array( false, '1 new file stays on the live site. Before you delete it under Media, check whether you still need it.' ) )]
+	#[TestWith( array( true, '2 new files stay on the live site. Before you delete them under Media, check whether you still need them.' ) )]
+	public function testAFileThatStaysAfterUndoIsNoImage( bool $beside, string $says ): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::upload_b( 'plan.pdf', 'application/pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", array( 'post_title' => 'Plan' ) );
+		if ( $beside ) {
+			self::upload_b( 'bild.jpg', 'image/jpeg', self::jpeg( 400, 300, array( 40, 120, 200 ) ), array( 'post_title' => 'Bild' ), 'Ein Bild' );
+		}
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertCount( 1, get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'title' => 'Plan' ) ), (string) wp_json_encode( self::click_now() ) );
+		self::undo_all( (string) $click['print'] );
+		$text = self::card();
+		self::assertStringContainsString( $says, $text );
+		self::assertStringNotContainsString( 'new image', $text );
+	}
+
 	/* ----------------------------- after Codex at the end of P (19.12.2026) */
 
 	/**
@@ -3790,14 +3815,19 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 
+	/** The sentence of a licence of Pro that ended. */
+	private const LICENCE = 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.';
+
 	/**
 	 * «klick-saetze», Punkt 4. Prüft, the entrance gone between «Yes» and the
-	 * parts: the pages go live as without it. Where Pro says that its licence
-	 * ended and something it listed is open, the click ends with that as the
-	 * cause, «Undo» beside it. Without that word of Pro, and where nothing it
-	 * listed is open, it ends as before.
-	 * Sonst: red at 18d7cadd, «Live. Your visitors see it now.», and nobody
-	 * says why the design did not.
+	 * parts: the pages go live as without it, and the click ends as one that
+	 * went through. Where Pro says that its licence ended and something it
+	 * listed is open, the card says so beside the click, as long as Pro says
+	 * it: no more once the licence holds again, or Pro takes part. Without
+	 * that word of Pro, and where nothing it listed is open, it says nothing.
+	 * Sonst: red at 18d7cadd, nobody says why the design did not go live; red
+	 * at 83410229, a click nothing held up reads «Stopped after», and asks for
+	 * a renewal after it.
 	 */
 	#[TestWith( array( true, true ) )]
 	#[TestWith( array( false, true ) )]
@@ -3815,22 +3845,31 @@ final class PutLiveTest extends TestCase {
 		}
 		$card = self::card();
 		self::assertSame( array( 'neu1', 'neu2' ), self::published(), 'It holds nothing up. ' . $card );
-		self::assertSame( array( 'done', $ended && $open ), array( self::click_now()['phase'], ! empty( self::click_now()['stop'] ) ) );
-		if ( $ended && $open ) {
-			self::assertSame( '', end( $said ) );
-			self::assertStringContainsString( 'Stopped after 2 of 3 changes. Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first. To go on, click Put this state live. To take back what went live, click Undo.', $card );
-		} else {
-			self::assertStringStartsWith( 'Live. Your visitors see it now.', (string) end( $said ) );
-			self::assertStringNotContainsString( 'licence', $card );
+		self::assertSame( array( 'done', false, '' ), array( self::click_now()['phase'], ! empty( self::click_now()['stop'] ), (string) self::click_now()['held'] ), 'Nothing stopped.' );
+		self::assertStringStartsWith( 'Live. Your visitors see it now.', (string) end( $said ) );
+		self::assertStringNotContainsString( 'licence', $card, 'Pro says nothing now.' );
+		add_filter( 'ab_mcp_pro_licence_ended', $pro );
+		try {
+			$card = self::card();
+			AB_MCP_Put_Live::admit( PutLiveTestEntrance::class );
+			$back = self::card();
+		} finally {
+			AB_MCP_Put_Live::admit( null );
+			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
 		}
+		self::assertSame( $ended && $open ? 1 : 0, substr_count( $card, self::LICENCE ), $card );
+		self::assertStringNotContainsString( 'Stopped after', $card );
+		self::assertStringNotContainsString( 'licence', $back, 'Pro takes part again.' );
 	}
 
 	/**
 	 * «klick-saetze», Punkt 4. Prüft, a click that stopped with a run of its
 	 * entrance open, which began to write, and the entrance gone as the person
-	 * goes on: that run holds up every fetching. Where Pro says that its
-	 * licence ended, that is the cause; else the one the site gives, as before.
-	 * Sonst: red at 18d7cadd, only that a takeover is open, not why.
+	 * goes on: that run holds up every fetching, and the cause stays the one
+	 * the site gives, with its way out. Where Pro says that its licence
+	 * ended, the card says that beside it.
+	 * Sonst: red at 18d7cadd, only that a takeover is open; red at 83410229,
+	 * only the licence, and no word of the takeover to finish or abort.
 	 */
 	#[TestWith( array( true ) )]
 	#[TestWith( array( false ) )]
@@ -3855,11 +3894,14 @@ final class PutLiveTest extends TestCase {
 		try {
 			self::put();
 			self::put_live( (string) $click['print'], null, false );
+			$card = self::card();
 		} finally {
 			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
 		}
-		$gone = 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.';
-		self::assertSame( array( true, $ended ? $gone : \AB_MCP_Sync_Pickup::said( 'run' )->get_error_message() ), array( self::click_now()['stop'], self::click_now()['held'] ) );
+		$held = \AB_MCP_Sync_Pickup::said( 'run' )->get_error_message();
+		self::assertSame( array( true, $held ), array( self::click_now()['stop'], self::click_now()['held'] ) );
+		self::assertSame( $ended ? 1 : 0, substr_count( $card, self::LICENCE ), $card );
+		self::assertStringContainsString( 'Stopped after', $card );
 		self::assertSame( $run, (int) AB_MCP_Sync_Run::open_run()['run_id'], 'Left as it is: only a person or Pro ends it.' );
 	}
 

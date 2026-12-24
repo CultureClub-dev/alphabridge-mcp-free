@@ -132,6 +132,7 @@ final class SyncSafeCallsTest extends TestCase {
 		'AB_MCP_Shape::field'                  => 'A field of the array it is given, or null.',
 		'AB_MCP_Protected_Store::files'        => 'The files of a group, by name.',
 		'AB_MCP_Protected_Store::remove'       => 'Removes a group of the store.',
+		'AB_MCP_Protected_Store::unwritable'   => 'Reads the reason and the findings of a proof it is given; no stored value.',
 		'AB_MCP_Protected_Store::close'        => 'Marks a group of the store as closed (its sidecar).',
 		'AB_MCP_Store_Budget::unpack_refusal'  => 'Compares the counts it is given with the limits of unpacking (UNPACK); no stored value.',
 		'AB_MCP_Outbound::public_addresses'    => 'Looks the host of this site up in the DNS (or the filter ab_mcp_outbound_addresses); no stored value.',

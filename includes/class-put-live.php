@@ -1402,8 +1402,7 @@ final class AB_MCP_Put_Live {
 	 * stands (after wrote over a fresh fetching); step: it goes on; a
 	 * refusal stops the click with its sentence (R5: what was written stays
 	 * for the Undo). Without an entrance (its licence ended in the click,
-	 * R4) every part is left out, and what it lists waits (licence_ended(),
-	 * else sentence 17).
+	 * R4) every part is left out, and what it lists waits (sentence 17).
 	 *
 	 * @param array[] $entries The entries (changed).
 	 * @param int     $at      The entry of the click.
@@ -1702,9 +1701,8 @@ final class AB_MCP_Put_Live {
 			return is_array( $again['pro'] ) ? self::pro_round( $entries, $at ) : ( self::save( $entries ) ? '' : self::unkept() );
 		}
 		if ( empty( $e['stop'] ) ) {
-			$in    = $in ?? self::entrance( $e );
-			$ended = self::licence_ended( $e );
-			$e     = '' !== $ended || self::open( $e, $in ) ? self::stopped( $e, $ended ) : $e;
+			$in = $in ?? self::entrance( $e );
+			$e  = self::open( $e, $in ) ? self::stopped( $e, '' ) : $e;
 		}
 		$e['phase'] = 'done';
 		$e['fetch'] = false;
@@ -2029,23 +2027,24 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * Why what the entrance listed does not go live with this click any more:
-	 * it began with one, something of its list is open, this request has none,
-	 * and Pro says that its licence ended. Pro alone knows that; without its
-	 * word the click says what it said before. It holds nothing up: the pages,
-	 * posts and media of the click go live as without Pro.
+	 * Why what the entrance listed did not go live with a click that ended or
+	 * stopped: it began with one, something of its list is open, this request
+	 * has none, and Pro says that its licence ended. Pro alone knows that;
+	 * without its word the card says nothing of it. Asked each time the card
+	 * is drawn, never stored: no more once the licence holds again. A sentence
+	 * beside the click, no cause: it stops nothing and stands in for none.
 	 *
-	 * @param array $e The entry, took() read.
+	 * @param array $e The entry.
 	 * @return string The sentence, '' for none.
 	 */
 	private static function licence_ended( array $e ) {
-		if ( null !== self::$entrance || ! is_array( $e['pro'] ) || array() === array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], (array) $e['took'], (array) $e['pro']['took'] ) ) {
+		if ( self::runs( $e ) || ! in_array( $e['phase'], array( 'take', 'done' ), true ) || null !== self::$entrance || ! is_array( $e['pro'] ) || array() === array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], (array) $e['took'], (array) $e['pro']['took'] ) ) {
 			return '';
 		}
 		/**
 		 * Filters whether the licence of AlphaBridge Pro on this site ended.
-		 * Asked only for a sentence, where a click began with Pro and goes on
-		 * without it; nothing is locked by it.
+		 * Asked only for a sentence on the card, where a click began with Pro
+		 * and ended or stopped without it; nothing is locked by it.
 		 *
 		 * @param bool $ended Whether it ended. Default false.
 		 */
@@ -2053,19 +2052,15 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * A click that stops (sentence 16): the cause, '' for none; where an open
-	 * run of the entrance holds it up, which only Pro takes to its end,
-	 * licence_ended() where that is so.
+	 * A click that stops (sentence 16): the cause, '' for none.
 	 *
 	 * @param array  $e     The entry.
 	 * @param string $cause The sentence of the cause.
 	 * @return array
 	 */
 	private static function stopped( array $e, $cause ) {
-		$open       = null === self::$entrance && is_array( $e['pro'] ) ? AB_MCP_Sync_Run::open_run() : null;
-		$ended      = is_array( $open ) && isset( $e['pro']['runs'][ (int) $open['run_id'] ] ) ? self::licence_ended( $e ) : '';
 		$e['stop']  = true;
-		$e['held']  = '' === $ended ? (string) $cause : $ended;
+		$e['held']  = (string) $cause;
 		$e['fetch'] = false;
 		// The bases its theme switch gave go back; going on gives them anew.
 		return is_array( $e['pro'] ) ? AB_MCP_Put_Live_Theme::back( $e ) : $e;
@@ -3524,6 +3519,7 @@ final class AB_MCP_Put_Live {
 			'rests'  => self::rests( $e ),
 			'stop'   => $stopped,
 			'held'   => (string) $e['held'],
+			'lapsed' => self::licence_ended( $e ),
 			'print'  => (string) $e['print'],
 			'n'      => (int) $e['count']['n'],
 			// What the entrance listed beside the pieces (sentences 9 and 16 count it).

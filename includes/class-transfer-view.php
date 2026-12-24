@@ -579,7 +579,8 @@ final class AB_MCP_Transfer_View {
 		$html .= '<h2 class="ab-card__title" id="ab-staging-transfer-title">' . esc_html__( 'Take changes over from the staging site', 'alphabridge-mcp' ) . '</h2>';
 		$html .= self::outcome_html( $view, null === ( $view['entrance'] ?? null ) );
 		if ( 'staging' === $view['side'] ) {
-			$html .= '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>';
+			// Without a store nothing is taken over from here: its sentence says so, not the opposite above it.
+			$html .= null !== ( $view['status']['key'] ?? null ) && empty( $view['store']['available'] ) ? '' : '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>';
 			$html .= self::store_html( $view['store'] );
 			return $html . '</section>';
 		}
@@ -1049,7 +1050,7 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
 			$undo  = self::undo_form( $click, false );
-			$html .= self::put_stopped( $click, '' !== $undo ) . $undo;
+			$html .= self::put_stopped( $click, '' !== $undo ) . $undo . self::put_licence( $click );
 		}
 		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
 	}
@@ -1386,12 +1387,24 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * Beside a click that ended or stopped: that the licence of Pro ended, so
+	 * what Pro listed did not go live with it (AB_MCP_Put_Live::licence_ended()).
+	 *
+	 * @param array $click AB_MCP_Put_Live::shown() click or line.
+	 * @return string HTML, escaped; '' where Pro says no such thing now.
+	 */
+	private static function put_licence( array $click ) {
+		return '' === (string) ( $click['lapsed'] ?? '' ) ? '' : '<p class="ab-note">' . esc_html( (string) $click['lapsed'] ) . '</p>';
+	}
+
+	/**
 	 * The line of the newest click of the site that ended: sentence 10 with
 	 * its time and what went live, then for the person whose newest click
 	 * it is «Undo» (sentence 11; D), while it goes on with the mark, and
 	 * once it took every run back sentence 12 with its time; sentence 16
 	 * where the guard stopped it, until its Undo is at its end (it names
-	 * «Undo»), sentence 21 with the titles, and one for each
+	 * «Undo»), that of the licence of Pro (put_licence()), sentence 21 with
+	 * the titles, and one for each
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
@@ -1422,6 +1435,7 @@ final class AB_MCP_Transfer_View {
 		if ( 'undone' === $line['phase'] ) {
 			return $html . ( null === $undo || $undo['open'] ? '' : self::undo_end( $undo ) );
 		}
+		$html .= empty( $line['back'] ) ? self::put_licence( $line ) : '';
 		$named = array_values( array_filter( array_map( 'strval', (array) $line['named'] ) ) );
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
@@ -1505,8 +1519,14 @@ final class AB_MCP_Transfer_View {
 			$said[] = sprintf( _n( '%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed.', '%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed.', (int) $undo['gone'], 'alphabridge-mcp' ), (int) $undo['gone'] );
 		}
 		if ( (int) $undo['rest'] > 0 ) {
-			/* translators: %d: new images that stay. */
-			$said[] = sprintf( _n( '%d new image stays on the live site. Before you delete it under Media, check whether you still need it.', '%d new images stay on the live site. Before you delete them under Media, check whether you still need them.', (int) $undo['rest'], 'alphabridge-mcp' ), (int) $undo['rest'] );
+			$said[] = sprintf(
+				(int) ( $undo['files'] ?? 0 ) > 0
+					/* translators: %d: new files (images, PDFs and others) that stay. */
+					? _n( '%d new file stays on the live site. Before you delete it under Media, check whether you still need it.', '%d new files stay on the live site. Before you delete them under Media, check whether you still need them.', (int) $undo['rest'], 'alphabridge-mcp' )
+					/* translators: %d: new images that stay. */
+					: _n( '%d new image stays on the live site. Before you delete it under Media, check whether you still need it.', '%d new images stay on the live site. Before you delete them under Media, check whether you still need them.', (int) $undo['rest'], 'alphabridge-mcp' ),
+				(int) $undo['rest']
+			);
 		}
 		if ( $partly > 0 ) {
 			/* translators: %d: changes not undone in full. */

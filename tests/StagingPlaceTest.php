@@ -159,6 +159,7 @@ final class StagingPlaceTest extends TestCase {
 			'not writable'         => array( $found( 'none', array( 'outside' => 'not_writable', 'uploads' => 'served' ) ), $folder ),
 			'of another'           => array( $found( 'none', array( 'outside' => 'foreign', 'uploads' => 'served' ) ), $folder ),
 			'inside the web root'  => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'served' ) ), 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.' ),
+			'takes no file'        => array( $found( 'none', array( 'outside' => 'docroot', 'uploads' => 'not_writable' ) ), 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.' ),
 			'no document root'     => array( $found( 'no_document_root', array( 'outside' => 'not_writable' ) ), 'Its own sentence.' ),
 			'no id'                => array( $found( 'no_id' ), 'Its own sentence.' ),
 			'moved in the request' => array( $found( 'moved' ), 'Its own sentence.' ),
@@ -177,7 +178,8 @@ final class StagingPlaceTest extends TestCase {
 
 	/**
 	 * Prüft, the copy says apart why it could not store a package: no folder
-	 * visitors cannot read (store_none), or a write that failed (store_full);
+	 * visitors cannot read (store_none), or a write that failed (store_full),
+	 * also where the folder it has takes no file;
 	 * anything else of the store, as a lock just held, is neither. The live
 	 * site has a sentence of its own for each.
 	 * Sonst: red at 18d7cadd, one sentence for all, which named a full storage
@@ -189,8 +191,8 @@ final class StagingPlaceTest extends TestCase {
 		$proof   = new \ReflectionProperty( \AB_MCP_Protected_Store::class, 'proof' );
 		$refusal = new ReflectionMethod( \AB_MCP_Sync_Order::class, 'refusal' );
 		$code    = static fn( \WP_Error $error ): string => (string) $refusal->invoke( null, $error )->get_data()['refused'];
-		$none    = static function ( string $reason ) use ( $proof ): \WP_Error {
-			$proof->setValue( null, array( 'available' => false, 'where' => null, 'reason' => $reason, 'findings' => array( 'outside' => 'docroot' ), 'message' => 'No store.' ) );
+		$none    = static function ( string $reason, array $found = array( 'outside' => 'docroot', 'uploads' => 'served' ) ) use ( $proof ): \WP_Error {
+			$proof->setValue( null, array( 'available' => false, 'where' => null, 'reason' => $reason, 'findings' => $found, 'message' => 'No store.' ) );
 			return \AB_MCP_Protected_Store::refusal();
 		};
 		try {
@@ -198,6 +200,9 @@ final class StagingPlaceTest extends TestCase {
 				array( 'store_none', 'failed', 'store_full', 'failed', 'quota' ),
 				array( $code( $none( 'none' ) ), $code( $none( 'moved' ) ), $code( new \WP_Error( 'ab_mcp_store_write', 'x' ) ), $code( new \WP_Error( 'ab_mcp_store_lock', 'x' ) ), $code( new \WP_Error( 'ab_mcp_store_quota', 'x' ) ) )
 			);
+			// The folder in the uploads takes no file, and one beside WordPress would lie in the web: no folder is missing.
+			self::assertSame( 'store_full', $code( $none( 'none', array( 'outside' => 'docroot', 'uploads' => 'not_writable' ) ) ) );
+			self::assertSame( 'store_none', $code( $none( 'none', array( 'outside' => 'not_writable', 'uploads' => 'not_writable' ) ) ), 'A folder beside WordPress helps.' );
 		} finally {
 			$proof->setValue( null, null );
 		}

@@ -1378,6 +1378,8 @@ final class PutLivePageTest extends TestCase {
 			'later'    => array( array( 'changed' => 1, 'later' => 1 ), 'Undone, except for 2 changes: they were edited on the live site since then and stay as they are.' ),
 			'gone'     => array( array( 'gone' => 1 ), '1 change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed.' ),
 			'rest'     => array( array( 'rest' => 2 ), '2 new images stay on the live site. Before you delete them under Media, check whether you still need them.' ),
+			'a file'   => array( array( 'rest' => 1, 'files' => 1 ), '1 new file stays on the live site. Before you delete it under Media, check whether you still need it.' ),
+			'files'    => array( array( 'rest' => 3, 'files' => 1 ), '3 new files stay on the live site. Before you delete them under Media, check whether you still need them.' ),
 			'one rest' => array( array( 'rest' => 1 ), '1 new image stays on the live site. Before you delete it under Media, check whether you still need it.' ),
 			'unread'   => array( array( 'unread' => 1 ), '1 change could not be fully undone. More settings → Takeover shows which one and what to do.' ),
 			'findings' => array( array( 'findings' => 2 ), '2 changes could not be fully undone. More settings → Takeover shows which ones and what to do.' ),

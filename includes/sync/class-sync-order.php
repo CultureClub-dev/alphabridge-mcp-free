@@ -482,8 +482,9 @@ final class AB_MCP_Sync_Order {
 		// for it (AB_MCP_Sync_Export::binding()) is the one to hold to.
 		$bind = null === $bind ? self::bound() : $bind;
 		if ( ! self::mark( $package, null === $series ? $package : $series, $bind ) ) {
+			// Its package was written: the database did not take the mark, so the storage is no reason.
 			AB_MCP_Protected_Store::remove( 'out', $package );
-			return self::refused( 'store_full' );
+			return self::refused( 'failed' );
 		}
 		// Switched off, another pair or another account meanwhile (B4):
 		// marked first, then read past every cache.
@@ -555,7 +556,7 @@ final class AB_MCP_Sync_Order {
 		}
 		if ( 'ab_mcp_store_unavailable' === $code && 'none' === ( ( (array) $error->get_error_data() )['reason'] ?? null ) ) {
 			// No place for the store: this site says on its page what the person does (AB_MCP_Transfer::store_way()).
-			return self::refused( 'store_none' );
+			return self::refused( AB_MCP_Protected_Store::unwritable( (array) $error->get_error_data() ) ? 'store_full' : 'store_none' );
 		}
 		if ( 'ab_mcp_store_write' === $code ) {
 			return self::refused( 'store_full' );
