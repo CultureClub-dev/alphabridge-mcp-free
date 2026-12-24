@@ -187,11 +187,15 @@ SyncNetTest, SyncCanonFormTest).
   (`https://Staging.test/suche/`, mit www. oder Port), ein Pfad ab «/» in
   den Ordner einer Kopie (`/kopie/suche/`). An jedem anderen Tag, etwa in
   einem Link, bleibt eine solche Adresse ohne Nummer stehen, wie sie ist.
+  Ein Ziel, das relativ in den Ordner der Kopie führt
+  (`../kopie/wp-admin/admin-post.php`), geht unverändert mit.
 - Ein Formular von Kadence Blocks nennt seine Seite mit ihrer Nummer
   (postID, `_kb_form_post_id`, der Anfang von uniqueID und `_kb_form_id`).
   Hat die Seite auf der Live-Site eine andere Nummer oder noch keine (eine
   neue Seite), sperrt sie als `*:possible_reference` und bleibt auf der
-  Kopie.
+  Kopie. Auf einer Kopie ohne «Make a staging copy» bleibt eine Seite mit
+  einem solchen Formular, die auf beiden Websites verschieden ist, liegen,
+  ohne dass die Person dort wählen kann, auch bei gleicher Nummer.
 - Ein Auswahlfeld, das Seiten mit ihrer Nummer anbietet (`<select
   name="page_id"><option value="12">`), geht mit den Nummern der Kopie mit;
   auf einer Seite, die es dort neu gibt, stimmen sie nicht.
