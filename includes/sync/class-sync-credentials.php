@@ -306,6 +306,13 @@ final class AB_MCP_Sync_Credentials {
 				return null;
 			}
 			$texts[] = $joined['text'];
+			// WordPress cuts contents at these marks and prints each part on
+			// its own (WP_Query::generate_postdata(), get_the_content()).
+			$parts = preg_split( '/<!--(?:nextpage|more.*?)-->/', $text );
+			if ( false === $parts ) {
+				return null;
+			}
+			$texts = 1 < count( $parts ) ? array_merge( $texts, $parts ) : $texts;
 		}
 		$found = array();
 		$code  = $code && preg_match( self::LOOKS_LIKE_CODE, $text );
@@ -323,8 +330,9 @@ final class AB_MCP_Sync_Credentials {
 			}
 			// The tags as the browser parses the stored text, once; CSS holds
 			// none (custom_css goes out through wp_custom_css_cb() into the
-			// modifiable text of a style element: its text as text).
-			$html = self::html( $css ? '' : $one );
+			// modifiable text of a style element: its text as text), but for
+			// CSS with the end tag of that element: read as HTML as well.
+			$html = self::html( $css && false === stripos( $one, '</style' ) ? '' : $one );
 			if ( null === $html ) {
 				return null;
 			}

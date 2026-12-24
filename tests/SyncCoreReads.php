@@ -320,6 +320,10 @@ trait SyncCoreReads {
 			'a formula with an empty tag'     => '<math><mtext><p/>x</mtext></math>',
 			'an svg'                          => '<svg><g>',
 			'a select'                        => '<select><option>x',
+			// WordPress cuts a text at these marks and prints each part on its own.
+			'an attribute at the end of a page' => '<p title="Eins<!--nextpage-->Zwei">Text</p>',
+			'an attribute at the mark for more' => '<p title="Eins<!--more-->Zwei">Text</p>',
+			'a formula at the end of a page'  => '<math><mi>x</mi><!--nextpage--><mi>y</mi></math>',
 		);
 		foreach ( array( 'script type="application/json"', 'style', 'textarea', 'title', 'iframe', 'xmp', 'noembed', 'noframes' ) as $tag ) {
 			$out[ 'the text of ' . strtok( $tag, ' ' ) ] = "<$tag>x";
@@ -338,6 +342,8 @@ trait SyncCoreReads {
 			'blocks'                      => "<!-- wp:paragraph {\"align\":\"center\"} -->\n<p class=\"has-text-align-center\">Text</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:latest-posts /-->",
 			'the mark for more'           => 'Anfang<!--more-->Rest',
 			'the mark for a page'         => '<p>Eins</p><!--nextpage--><p>Zwei</p>',
+			'the mark for a page in a box' => "<div class=\"a\">\n<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n<p>Zwei</p></div>",
+			'the mark for more with words' => '<p>Eins</p><!--more Weiterlesen--><p>Zwei</p>',
 			'a comment'                   => 'Vorher <!-- Hinweis --> nachher',
 			'a comment for a browser'     => '<!--[if IE]> x <![endif]-->',
 			'a box open'                  => '<div class="rahmen"><p>Text</p>',
@@ -383,6 +389,17 @@ trait SyncCoreReads {
 		foreach ( $said as $expected => $states ) {
 			self::assertSame( array(), array_diff( $states, array( $expected ) ), "Each is $expected." );
 		}
+	}
+
+	/**
+	 * Prüft, CSS stored under its name is read as CSS, and what ends the
+	 * element it is printed in is read as HTML as well.
+	 */
+	public function testCssThatEndsItsElementIsReadAsHtml(): void {
+		$state = static fn( string $css ): string => AB_MCP_Sync_Credentials::unit( '', array( 'css' => $css ), array() )['why'] ?? 'clean';
+		self::assertSame( 'clean', $state( 'a > b{color:red}/* a < b, <p> */' ) );
+		self::assertSame( self::core() ? 'script' : 'unreadable_value', $state( 'a{color:red}</style><script>x()</script>' ) );
+		self::assertSame( 'unreadable_value', $state( 'a{color:red}</STYLE' ) );
 	}
 
 	#[DataProvider( 'outsideKses' )]
