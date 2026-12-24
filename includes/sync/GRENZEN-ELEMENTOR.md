@@ -49,6 +49,11 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   der Modus stehen oder, bei einer Seite mit Modus, ein alter Baum oder alte Einstellungen, wird die Seite nicht
   geschrieben, auch nicht nach «Yes». Jedes andere Feld von Elementor, das stehen bliebe, wird mit dem Neuen zusammen
   beurteilt wie eine Seite der Kopie: `_elementor_pro_version` oder ein unbekanntes Feld hält sie mit seinem eigenen Grund.
+- Der alte Baum einer solchen Seite bleibt gespeichert und wird gelesen, wie er gespeichert ist («Wie der Baum geprüft
+  wird»). Steht darin ein Text mit einem Attribut mit Leerschlag, etwa ein zentrierter Absatz oder ein Bild im Textfeld,
+  hält die allgemeine Prüfung die Seite auf der Kopie (`*:html_outside_kses`), auch bei jeder späteren Änderung ihres
+  Inhalts. Die Person liest, dass sie die Änderung direkt auf der Live-Website machen soll. Ohne solche Texte geht die
+  Seite. Beides ist mit echtem Elementor gemessen, die späteren Änderungen am Code gelesen.
 - Darf das Konto auf Live kein ungefiltertes HTML speichern (`unfiltered_html`), bleibt jede Seite liegen, an der ein Feld
   von Elementor zu schreiben oder wegzunehmen wäre. Der Rest des Klicks geht weiter.
 
@@ -122,6 +127,19 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 - Gefragt wird die Liste der Tags des Kerns (`$allowedposttags`) auf dem geparsten HTML, nicht `wp_kses_post()`: Dessen
   Filter kann ein Plugin auf einer der beiden Websites anders beantworten, und er dürfte in `includes/sync/` nicht
   laufen (`SyncSafeCallsTest`). Attribute prüft weiterhin die allgemeine Prüfung (`AB_MCP_Sync_Credentials`).
+
+## Gemessen mit echtem Elementor (4.4.4, WordPress 7.1.3, 24.12.2026)
+
+- Auf der Kopie geändert, neu und umgebaut, ein Klick: Seiten aus Containern, eine aus Abschnitten und Spalten, Beiträge,
+  eine Seite mit Hintergrundbild und Vorlage «Canvas» in ihren Einstellungen. Auf Live steht derselbe Baum mit den
+  Nummern und Adressen von Live, der Abzug ist Zeichen für Zeichen der, den Elementor dort selbst macht, und die Seiten
+  sehen im Browser gleich aus. «Undo» bringt Daten und Bild zurück, auch wenn Elementor inzwischen aus ist.
+- Eine Seite, die niemand geändert hat, behält auf Live jede Zeile, jedes Feld und jede Datei.
+- Nach dem Klick im Editor geöffnet und unverändert gespeichert, bleibt der Baum Byte für Byte derselbe, und ein zweiter
+  Klick findet keine Änderung.
+- Elementors eigene Haken ändern beim Schreiben kein Feld, das nicht in `GENERATED` steht.
+- Ist auf Live der Container, Elementor 4 oder ein einzelnes Element (Element Manager) ausgeschaltet, meldet `site:<Name>`
+  das vor dem Schreiben.
 
 ## Nicht gemessen
 
