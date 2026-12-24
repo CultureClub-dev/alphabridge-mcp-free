@@ -1169,6 +1169,26 @@ final class AB_MCP_Sync_Revert {
 	}
 
 	/**
+	 * Whether the way back of a write step changes nothing on this site: a
+	 * new object that stays (new_will(): rest) and set no field other
+	 * objects share (AB_MCP_Sync_Engine::shared_parts()); it would only end
+	 * its pair. The page offers no way back for it (AB_MCP_Transfer). Not
+	 * one no writer here writes (AB_MCP_Sync_Engine::unwritten()): the plan
+	 * leaves it out, and with its writer it may go back.
+	 *
+	 * @param array $step The write step.
+	 * @return bool
+	 */
+	public static function only_rest( array $step ) {
+		$journal = is_array( $step['parts'] ) ? $step['parts'] : array();
+		$object  = is_array( $journal['object'] ?? null ) ? $journal['object'] : array();
+		return 'create' === ( $object['op'] ?? null )
+			&& null === AB_MCP_Sync_Engine::unwritten( array( 'object' => $object ) )
+			&& 'rest' === self::new_will( $step, $object )
+			&& array() === AB_MCP_Sync_Engine::shared_parts( $journal );
+	}
+
+	/**
 	 * What a step of the way back still planned does with its object, as its
 	 * entry names it (continuation()): back in where gone (in), out where
 	 * unchanged (out), into the trash where unchanged (trash; T2-P4); else

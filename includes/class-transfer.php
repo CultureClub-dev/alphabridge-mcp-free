@@ -2647,7 +2647,8 @@ final class AB_MCP_Transfer {
 	 * that wrote off the list): every run that is not closed (open,
 	 * interrupted, going back), and every closed run of the type push whose
 	 * backups the retention contract keeps and which still has a write step
-	 * no way back named. Not the ones on the page already ($on). The newest
+	 * no way back named, other than a new object that stays (way_back_open()).
+	 * Not the ones on the page already ($on). The newest
 	 * first; at most PINNED of them, and how many runs whose backups are
 	 * kept were not read beyond (more), each once.
 	 *
@@ -2686,7 +2687,9 @@ final class AB_MCP_Transfer {
 	 * with a journal and a backup (it wrote), whose seq no step of the way
 	 * back takes back, in the run itself or in a run of the type revert made
 	 * for it, where it counts as taken back (a step goes back once; the rule
-	 * of AB_MCP_Sync_Revert::takes_back()).
+	 * of AB_MCP_Sync_Revert::takes_back()). Not a step whose way back would
+	 * leave its new object as it is (only_rest() there): nothing to do for
+	 * the person, the details have no button for it either.
 	 *
 	 * @param array $run The run.
 	 * @return bool
@@ -2712,7 +2715,7 @@ final class AB_MCP_Transfer {
 		}
 		foreach ( $steps as $step ) {
 			$journal = is_array( $step['parts'] ) && isset( $step['parts']['object'] ) ? $step['parts'] : null;
-			if ( 'write' === $step['op'] && null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ?? null ) && ! isset( $named[ (int) $step['seq'] ] ) ) {
+			if ( 'write' === $step['op'] && null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ?? null ) && ! isset( $named[ (int) $step['seq'] ] ) && ! AB_MCP_Sync_Revert::only_rest( $step ) ) {
 				return true;
 			}
 		}
@@ -3041,21 +3044,18 @@ final class AB_MCP_Transfer {
 				: $plan->get_error_message();
 			return $out;
 		}
-		// The journal of each step, for the name of its object in its row.
-		$known = array();
-		foreach ( $steps as $step ) {
-			$known[ (int) $step['seq'] ] = is_array( $step['parts'] ) && is_array( $step['parts']['object'] ?? null ) ? $step['parts'] : null;
-		}
+		// Each step, for the name of its object in its row and whether it only stays.
+		$known = array_column( $steps, null, 'seq' );
 		foreach ( array_slice( $plan['shown'], 0, self::TAKE_BACK ) as $entry ) {
-			$journal = $known[ (int) $entry['seq'] ] ?? null;
-			$one     = 'rest' === $entry['will'] && null !== $journal && array() === AB_MCP_Sync_Engine::shared_parts( $journal ) ? null : AB_MCP_Sync_Revert::plan_for_person(
+			$step = $known[ (int) $entry['seq'] ] ?? null;
+			$one  = null !== $step && AB_MCP_Sync_Revert::only_rest( $step ) ? null : AB_MCP_Sync_Revert::plan_for_person(
 				array(
 					'run_id' => (int) $run['run_id'],
 					'steps'  => array( (int) $entry['seq'] ),
 				)
 			);
 			$out['pairs'][] = $entry + array(
-				'identity'   => $journal['object']['identity'] ?? null,
+				'identity'   => $step['parts']['object']['identity'] ?? null,
 				'plan_state' => null === $one || is_wp_error( $one ) ? null : (string) $one['state'],
 			);
 		}

@@ -1659,8 +1659,8 @@ final class StagingPieceRowsTest extends TestCase {
 	 * between the two sites and does not say which version is newer; only a
 	 * row whose two sides are both changed says «Changed on both sites».
 	 * That «Put this state live» takes it says the row of a conflict alone,
-	 * and only the others say that they need their button; one whose pair is
-	 * unclear though both sides changed says neither.
+	 * and only the others say that they need their button, also one whose
+	 * pair is unclear though both sides changed (A8).
 	 * Each row with the button says sentence R before it («Paaren 2»), with
 	 * the period the clean-up gives every close since «alles übernehmen»
 	 * (Thomas 17.12.2026, W-R (b)): at least 7 days without the filter, 30
@@ -1723,16 +1723,16 @@ final class StagingPieceRowsTest extends TestCase {
 			$none['rows'][0]['decide']['effect']['objects'] = array();
 			$bare = static fn( array $both ): string => self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) ), 11 );
 			if ( array( 'changed', 'changed' ) === $sides ) {
-				self::assertStringContainsString( 'This was changed on the copy and on the live site. If you put the version from the copy live, this changes on the live site:1 detail is removed.', $row, $said );
+				self::assertStringContainsString( 'This was changed on the copy and on the live site. It goes live only with the button here. This changes on the live site:1 detail is removed.' . $r, $row, $said );
 				self::assertStringNotContainsString( 'Put this state live takes', $row, $said );
-				self::assertStringNotContainsString( 'only with the button', $row, $said );
-				self::assertStringContainsString( 'This was changed on the copy and on the live site.The click replaces', $bare( $none ), $said );
+				self::assertStringContainsString( 'This was changed on the copy and on the live site. It goes live only with the button here.' . $r, $bare( $none ), $said );
 				foreach ( array( &$both, &$none ) as &$one ) {
 					$one['rows'][0]['decide']['conflict'] = true;
 				}
 				unset( $one );
 				self::assertStringContainsString( 'This was changed on the copy and on the live site. Put this state live takes the version from the copy. This changes on the live site:1 detail is removed.' . $r, $bare( $both ), $said );
 				self::assertStringContainsString( 'This was changed on the copy and on the live site. Put this state live takes the version from the copy.' . $r, $bare( $none ), $said );
+				self::assertStringNotContainsString( 'only with the button', $bare( $both ), $said );
 				continue;
 			}
 			self::assertStringNotContainsString( 'was changed on the copy and', $row, $said );

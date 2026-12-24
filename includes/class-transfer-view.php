@@ -2455,7 +2455,7 @@ final class AB_MCP_Transfer_View {
 			return __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) . ' ' . __( 'Put this state live takes the version from the copy.', 'alphabridge-mcp' ) . ( $listed ? ' ' . __( 'This changes on the live site:', 'alphabridge-mcp' ) : '' );
 		}
 		if ( $both ) {
-			return __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) . ( $listed ? ' ' . __( 'If you put the version from the copy live, this changes on the live site:', 'alphabridge-mcp' ) : '' );
+			return __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) . ' ' . __( 'It goes live only with the button here.', 'alphabridge-mcp' ) . ( $listed ? ' ' . __( 'This changes on the live site:', 'alphabridge-mcp' ) : '' );
 		}
 		return $listed
 			? __( 'This is different on the copy and on the live site, and AlphaBridge cannot tell where it was changed. It goes live only with the button here.', 'alphabridge-mcp' ) . ' ' . __( 'This changes on the live site:', 'alphabridge-mcp' )
@@ -3259,7 +3259,9 @@ final class AB_MCP_Transfer_View {
 		/* translators: 1: run number, 2: its state (not finished, done, …). */
 		$html = '<div class="ab-staging ab-staging-transfer__run" id="' . esc_attr( AB_MCP_Transfer::ANCHOR_RUN ) . '"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'No. %1$d (%2$s)', 'alphabridge-mcp' ), $id, self::run_state( $run['run']['state'] ) ) ) . '</h3>';
 		if ( array() !== $run['pairs'] ) {
-			$html .= '<h4>' . esc_html__( 'Undo single changes', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . esc_html__( 'You can undo each change on its own. The table says what happens to it. What was changed on the live site since then stays as it is.', 'alphabridge-mcp' ) . ' ' . esc_html__( 'New pages and posts go to the trash if nothing depends on them; you can restore them from there. New images stay on the live site.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<h4>' . esc_html__( 'Undo single changes', 'alphabridge-mcp' ) . '</h4>';
+			// How to undo one only where a row below has its button.
+			$html .= array() === array_filter( array_column( $run['pairs'], 'plan_state' ) ) ? '' : '<p class="ab-note">' . esc_html__( 'You can undo each change on its own. The table says what happens to it. What was changed on the live site since then stays as it is.', 'alphabridge-mcp' ) . ' ' . esc_html__( 'New pages and posts go to the trash if nothing depends on them; you can restore them from there. New images stay on the live site.', 'alphabridge-mcp' ) . '</p>';
 			$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__back"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Change', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'What Undo does', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
 			$will  = array(
 				'back'                => __( 'goes back to the version before', 'alphabridge-mcp' ),

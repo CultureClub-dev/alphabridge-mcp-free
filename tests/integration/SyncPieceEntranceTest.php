@@ -616,10 +616,13 @@ final class SyncPieceEntranceTest extends TestCase {
 	 * new image, which stays either way, has no form: its way back changes
 	 * nothing on this site. The list names the page and its image in the run,
 	 * and the page alone in its way back, read in one reading with the rows
-	 * where that run is on another page of the list.
+	 * where that run is on another page of the list. Among the runs to act
+	 * on (pinned()) is the run until the page went back, not for the image
+	 * that stays alone (A10).
 	 * Sonst: the click does nothing or leaves the run open, or «Back»
 	 * promises more than it does; a button does nothing the person sees; the
-	 * list says no name, or that the image went back.
+	 * list says no name, or that the image went back; the run stands on top
+	 * as one that can be undone, and nothing in it can.
 	 */
 	public function testAClickWritesAPairedPageWithANewImageOverAndBackSetsThePageAsItWas(): void {
 		list( $here, $there ) = self::paired_page( 'kontakt' );
@@ -650,9 +653,13 @@ final class SyncPieceEntranceTest extends TestCase {
 		};
 		$page = 'page “' . esc_html( get_post_field( 'post_title', $here, 'raw' ) ) . '”';
 		self::assertSame( array( $page . ', image “Kontakt”' ), $rows( AB_MCP_Transfer::view() ) );
+		$act  = static fn(): array => array_column( AB_MCP_Transfer::pinned( AB_MCP_Sync_Schema::backup_rows(), array() )['runs'], 'run_id' );
+		self::assertSame( array( $run_id ), $act() );
 		$done = AB_MCP_Transfer::take_back( $run_id, $seq, (string) $forms[ $seq ], true );
 		self::assertIsString( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
 		self::assertStringStartsWith( 'Taken back', $done );
+		self::assertTrue( AB_MCP_Sync_Schema::backup_rows()[ $run_id ] ?? null, 'Its backups are kept.' );
+		self::assertSame( array(), $act(), 'Only the image that stays is left of it.' );
 		clean_post_cache( $here );
 		self::assertStringContainsString( 'Eins', get_post( $here )->post_content, $done );
 		self::assertSame( '', (string) get_post_meta( $here, '_thumbnail_id', true ), 'The page as it was before the run.' );

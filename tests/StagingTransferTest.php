@@ -789,9 +789,11 @@ final class StagingTransferTest extends TestCase {
 	 * here, plan_state null) shows its step, its object (the word of its kind
 	 * and its live_ref where it has one) and the label with why and the way
 	 * on, and has no form; the pair that goes back keeps its form, so the
-	 * page has exactly one form ab_mcp_transfer_back.
+	 * page has exactly one form ab_mcp_transfer_back. How to undo one stands
+	 * above the table only where one of its rows has its button (A9).
 	 * Sonst: the person would read the raw value left out without why and
-	 * way, or get a button the beginning of the way back refuses.
+	 * way, or get a button the beginning of the way back refuses, or read
+	 * that each change can be undone where none can.
 	 */
 	public function testAPairThePlanLeftOutSaysWhyAndTheWayAndHasNoForm(): void {
 		$label = 'can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here';
@@ -800,7 +802,8 @@ final class StagingTransferTest extends TestCase {
 			array( 'seq' => 3, 'kind' => 'option', 'op' => 'update', 'live_ref' => 'blogdescription', 'will' => 'left out', 'plan_state' => null ),
 			array( 'seq' => 2, 'kind' => 'custom_css', 'op' => 'update', 'live_ref' => null, 'will' => 'left out', 'plan_state' => null ),
 		);
-		$html  = AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 7, 'closed_done' ), array( 'pairs' => $pairs ) ) ) ) );
+		$page  = static fn( array $pairs ): string => AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 7, 'closed_done' ), array( 'pairs' => $pairs ) ) ) ) );
+		$html  = $page( $pairs );
 		$x     = self::xpath( $html );
 		$rows  = array();
 		foreach ( $x->query( '//table[contains(@class, "ab-staging-transfer__back")]/tbody/tr' ) as $tr ) {
@@ -808,6 +811,11 @@ final class StagingTransferTest extends TestCase {
 		}
 		self::assertSame( array( array( array( '4', 'post 12', 'goes back to the version before', 'Undo this change' ), 1 ), array( array( '3', 'tagline', $label, '' ), 0 ), array( array( '2', 'additional CSS', $label, '' ), 0 ) ), $rows, 'Step, object and the way back of each pair; a form only for the pair that goes back.' );
 		self::assertSame( array( '4' ), array_column( array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_back' === ( $f['action'] ?? '' ) ), 'seq' ), 'Exactly one form to take a pair back on the page.' );
+		self::assertStringContainsString( 'You can undo each change on its own.', $html );
+		$none = $page( array_slice( $pairs, 1 ) );
+		self::assertStringContainsString( $label, $none );
+		self::assertStringNotContainsString( 'You can undo each change on its own.', $none, 'No row has a button.' );
+		self::assertStringNotContainsString( 'New pages and posts go to the trash', $none );
 	}
 
 	/**
