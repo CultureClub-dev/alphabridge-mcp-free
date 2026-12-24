@@ -560,6 +560,24 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, the additional CSS of a package is read as CSS by the live site,
+	 * as the copy reads it: a «<» or a comment of HTML in a value holds
+	 * nothing, a credential in a property holds it, and so does a tag after
+	 * the end of STYLE; the same text in a post is read as HTML.
+	 * Sonst: red at the commit before, the first one was held and the
+	 * credential was not.
+	 */
+	public function testTheLiveSiteReadsTheAdditionalCssOfAPackageAsCss(): void {
+		$held = static fn( string $css, string $kind = 'custom_css' ): ?string => ( new \ReflectionMethod( \AB_MCP_Sync_Import::class, 'content_held' ) )->invoke( null, array( 'row' => array( 'post_content' => $css ), 'meta' => array(), 'terms' => array() ), array(), $kind, array() );
+		self::assertNull( $held( '.a>b::before{content:"a<b"}' ) );
+		self::assertNull( $held( '.a::before{content:"<!--"}' ) );
+		self::assertSame( 'credential_field', $held( '.a{--api-key:geheim123}' ) );
+		self::assertSame( 'unreadable_name', $held( '.a::before{content:"<!--"}</style><script>x()</script>' ) );
+		self::assertSame( 'unreadable_name', $held( '.a{color:red}</STYLE><p onclick="x()">' ) );
+		self::assertSame( 'unreadable_name', $held( '.a>b::before{content:"a<b"}', 'post' ) );
+	}
+
+	/**
 	 * Prüft, the whole way: a page with a centred text and an image with
 	 * classes and a text goes live with one click, the image that of the
 	 * copy; beside it stay a page with an event attribute and one with an

@@ -1387,7 +1387,11 @@ final class AB_MCP_Sync_Import {
 			if ( '' !== $bytes && AB_MCP_Sync_Credentials::names_credential( (string) $column, $extra ) ) {
 				return 'credential_field';
 			}
-			$why = $code( AB_MCP_Sync_Credentials::unit( '', $bytes, $extra ) );
+			// The additional CSS as CSS, as the staging site checks it
+			// (AB_MCP_Sync_Export::checked_content()); with an end of STYLE in
+			// it as HTML, for what stands behind it.
+			$css = 'custom_css' === $kind && 'post_content' === $column && false === stripos( $bytes, '</style' );
+			$why = $code( AB_MCP_Sync_Credentials::unit( '', $bytes, $extra, $css ) );
 			if ( null !== $why ) {
 				return $why;
 			}
