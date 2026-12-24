@@ -479,14 +479,18 @@ function wp_get_current_user() {
 	return $GLOBALS['ab_test_users'][ get_current_user_id() ] ?? new WP_User( 0 );
 }
 
-/** Every action ran already, unless a test says how often one did. */
-function did_action( $hook ) {
-	return (int) ( $GLOBALS['ab_test_did'][ $hook ] ?? 1 );
+// Some of the standalone scripts have their own of these two before they load this file.
+if ( ! function_exists( 'did_action' ) ) {
+	/** Every action ran already, unless a test says how often one did. */
+	function did_action( $hook ) {
+		return (int) ( $GLOBALS['ab_test_did'][ $hook ] ?? 1 );
+	}
 }
-
-/** None is running, unless a test says that one is. */
-function doing_action( $hook = null ) {
-	return ( $GLOBALS['ab_test_doing'] ?? '' ) === $hook;
+if ( ! function_exists( 'doing_action' ) ) {
+	/** None is running, unless a test says that one is. */
+	function doing_action( $hook = null ) {
+		return ( $GLOBALS['ab_test_doing'] ?? '' ) === $hook;
+	}
 }
 
 /**
