@@ -248,7 +248,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'*:meta_without_rule'          => array(
 			'stage'  => 'Z8d',
-			'reason' => 'A meta key map_meta_cap refuses and that differs between the sides waits for its field rule.',
+			'reason' => 'A meta field differs between the sides and is not taken over, though no rule of this site refuses it: the account lacks a right the plugin of the field asks for (as Rank Math does), or it is a field or a block of Advanced Custom Fields the takeover does not bring.',
 		),
 		'*:meta_refused'               => array(
 			'stage'  => 'Z8d',
@@ -313,7 +313,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'*:html_outside_kses'          => array(
 			'stage'  => 'Z8d',
-			'reason' => 'The value holds HTML outside the list of tags and attributes WordPress lets through in posts (kses), such as srcdoc, SVG, embed or base: what it names is not read, so it is taken over by hand only.',
+			'reason' => 'The value holds HTML outside the list of tags and attributes WordPress lets through in posts (kses), such as srcdoc, embed, base, or a link, an image or foreignObject inside an SVG: what it names is not read, so it is taken over by hand only.',
 		),
 		'*:script'                     => array(
 			'stage'  => 'Z8d',
