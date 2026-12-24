@@ -132,6 +132,88 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	}
 
 	/**
+	 * Whether the browser reads every svg, math and select of a text as the
+	 * HTML API does. That reads a text as HTML throughout; inside these
+	 * the browser goes by rules of their own: in svg and math the content of
+	 * title, textarea, style or iframe (TEXT_ELEMENTS) is markup, <![CDATA[
+	 * goes on past ">", and desc holds HTML again; in select a tag it does
+	 * not know is dropped, and what the HTML API takes for its text is read
+	 * on. So a tag could run that no reader here has seen. Both read alike
+	 * where svg holds only the tags given, each closed by its own end tag or
+	 * by itself, title and desc only text, no comment but <!-- -->, and
+	 * select only option and optgroup; outside of svg none of these tags
+	 * stands (title but for the list of the core); and where math holds none
+	 * of TEXT_ELEMENTS and no such comment. Where math ends is the browser's
+	 * to say (</math> ends nothing inside a paragraph in mtext), so after
+	 * it, to the end of the text, no "<" stands in one of TEXT_ELEMENTS
+	 * either. Everything else: false.
+	 *
+	 * @param string   $text Text, read to its end by tag_list().
+	 * @param string[] $svg  The tags that may stand in svg, in lower case.
+	 * @return bool
+	 */
+	public static function reads_alike( $text, array $svg ) {
+		$p    = new self( (string) $text );
+		$open = array();
+		$math = null; // How many math are open; null before the first.
+		while ( $p->next_token() ) {
+			$type = $p->get_token_type();
+			if ( ( null !== $math || array() !== $open ) && '#comment' === $type && self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() ) {
+				return false;
+			}
+			if ( '#tag' !== $type ) {
+				continue;
+			}
+			$tag    = (string) $p->get_tag();
+			$closer = $p->is_tag_closer();
+			$listed = in_array( strtolower( $tag ), $svg, true );
+			if ( 'MATH' === $tag ) {
+				$math = max( 0, (int) $math ) + ( $closer ? -1 : 1 );
+			} elseif ( null !== $math && in_array( $tag, self::TEXT_ELEMENTS, true ) && ( $math > 0 || false !== strpos( $p->get_modifiable_text(), '<' ) ) ) {
+				return false;
+			}
+			if ( array() === $open ) {
+				if ( ! $closer && $listed && 'SVG' !== $tag && 'TITLE' !== $tag ) {
+					return false;
+				}
+				if ( $closer || ( 'SVG' !== $tag && 'SELECT' !== $tag ) ) {
+					continue;
+				}
+			} elseif ( 'SELECT' === $open[0] ) {
+				if ( $closer && 'SELECT' === $tag ) {
+					$open = array();
+				} elseif ( 'OPTION' !== $tag && 'OPTGROUP' !== $tag ) {
+					return false;
+				}
+				continue;
+			} elseif ( $closer ) {
+				if ( array_pop( $open ) !== $tag ) {
+					return false;
+				}
+				continue;
+			} elseif ( ! $listed || 'DESC' === end( $open ) ) {
+				return false;
+			} elseif ( 'TITLE' === $tag ) {
+				// Its text and its end tag are read with it.
+				if ( false !== strpos( $p->get_modifiable_text(), '<' ) ) {
+					return false;
+				}
+				continue;
+			}
+			if ( 'SELECT' !== $tag && $p->has_self_closing_flag() ) {
+				// An svg or a desc that closes itself holds nothing; older
+				// versions of the HTML API also take <svg a=b/> for one.
+				if ( 'SVG' === $tag || 'DESC' === $tag ) {
+					return false;
+				}
+				continue;
+			}
+			$open[] = $tag;
+		}
+		return array() === $open;
+	}
+
+	/**
 	 * The text nodes of a text as the HTML API reads them (Codex, round 22,
 	 * B-1): each with its span in the stored text and its text decoded
 	 * (get_modifiable_text()); the content of a raw text element (script,

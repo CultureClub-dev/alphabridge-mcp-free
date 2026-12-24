@@ -606,6 +606,15 @@ class AB_MCP_Sync_Post_Writer {
 		if ( null !== $held ) {
 			return $held;
 		}
+		// The pages its forms name by their number: only where it is the same
+		// here. Not read, it counts as the page itself without a counterpart.
+		$own   = (int) ( $line['ref'] ?? 0 );
+		$named = self::form_numbers( $row['post_content'], $own );
+		foreach ( $named ?? array( $own ) as $id ) {
+			if ( null === $named || $id !== (int) ( $ctx['map']['post'][ $id ] ?? 0 ) ) {
+				return self::locked( '*:possible_reference', self::missing_text( array( array( 'space' => 'post', 'id' => $id ) ) ) );
+			}
+		}
 		$texts = array();
 		foreach ( array( 'post_title', 'post_excerpt', 'post_content_filtered' ) as $column ) {
 			$texts[ $column ] = AB_MCP_Sync_Refs::rewrite_text( $row[ $column ], $plan, array(), $changed );
@@ -1936,6 +1945,71 @@ class AB_MCP_Sync_Post_Writer {
 		};
 		$walk( $parser->parse( $content ), 0 );
 		return $out;
+	}
+
+	/**
+	 * The numbers of pages the forms of Kadence Blocks in a content name
+	 * («klick-svg»), which it sends along with what a visitor writes and
+	 * nothing here rewrites: postID of the block kadence/form and the hidden
+	 * field _kb_form_post_id name a page; uniqueID and the hidden field
+	 * _kb_form_id are a name that begins with the number of the page it was
+	 * made on (40_315f45-b4), which counts where that is this page. The
+	 * uniqueID of any other block is not asked: no form sends it.
+	 *
+	 * @param string $content Content, as stored on the staging site.
+	 * @param int    $own     The number of its page there.
+	 * @return int[]|null Null where the HTML with such a field is not read.
+	 */
+	public static function form_numbers( $content, $own ) {
+		$content = (string) $content;
+		$pages   = array();
+		$made    = array();
+		if ( false !== strpos( $content, 'wp:kadence/form' ) ) {
+			$parser = new WP_Block_Parser();
+			$walk   = static function ( array $blocks, $depth ) use ( &$walk, &$pages, &$made ) {
+				foreach ( $blocks as $block ) {
+					if ( ! is_array( $block ) ) {
+						continue;
+					}
+					if ( 'kadence/form' === ( $block['blockName'] ?? null ) ) {
+						$pages[] = $block['attrs']['postID'] ?? null;
+						$made[]  = $block['attrs']['uniqueID'] ?? null;
+					}
+					if ( isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) && $depth < AB_MCP_Sync_Canon::MAX_DEPTH ) {
+						$walk( $block['innerBlocks'], $depth + 1 );
+					}
+				}
+			};
+			$walk( $parser->parse( $content ), 0 );
+		}
+		if ( false !== strpos( $content, '_kb_form_' ) ) {
+			if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
+				return null;
+			}
+			require_once __DIR__ . '/class-sync-html.php';
+			$tags = AB_MCP_Sync_Html::tag_list( $content );
+			if ( null === $tags ) {
+				return null;
+			}
+			foreach ( $tags as $tag ) {
+				$name = $tag['attrs']['name'] ?? null;
+				if ( '_kb_form_post_id' === $name ) {
+					$pages[] = $tag['attrs']['value'] ?? null;
+				} elseif ( '_kb_form_id' === $name ) {
+					$made[] = $tag['attrs']['value'] ?? null;
+				}
+			}
+		}
+		$out = array();
+		foreach ( $pages as $page ) {
+			$out = array_merge( $out, AB_MCP_Sync_Refs::numbers( $page ) );
+		}
+		foreach ( $made as $name ) {
+			if ( is_string( $name ) && 1 === preg_match( '/^([0-9]+)_/', $name, $m ) && (int) $m[1] === (int) $own ) {
+				$out[] = (int) $own;
+			}
+		}
+		return array_values( array_unique( $out ) );
 	}
 
 	/**

@@ -194,8 +194,9 @@ Regeln und Listen: `AB_MCP_Sync_Field_Refs`. Bekannte Felder werden umgerechnet,
 Beitrag oder Bild liegen, wenn eine Zahl auf der Kopie ein Objekt nennt, das hier ein anderes ist
 (`*:possible_reference`). Nicht erkannt werden:
 
-- Zahlen in anderer Schreibweise (`5|7`, `5.0`), Nummern als Schlüssel, Nummern in Blöcken fremder Bibliotheken,
-  Nummern von Benutzern und von Einträgen eines Menüs, Felder an Kategorien und Schlagwörtern.
+- Zahlen in anderer Schreibweise (`5|7`, `5.0`), Nummern als Schlüssel, Nummern in Blöcken fremder Bibliotheken
+  (ausser dem Formular von Kadence Blocks, «Seiten mit Symbolen und Formularen»), Nummern von Benutzern und von
+  Einträgen eines Menüs, Felder an Kategorien und Schlagwörtern.
 - Ein Objekt ohne Paar, das die Kopie dem Konto nicht zeigt (fehlende Rechte): Seine Nummer steht nicht im Inventar.
 
 Unnötig liegen bleibt ein Beitrag, wenn eine gewöhnliche Zahl zufällig die Nummer eines neuen Objekts ist (auf
@@ -236,6 +237,8 @@ Grenzen:
   Dort gelten seine Felder als Felder ohne Regel, auch für die KI; die Nummern werden trotzdem umgerechnet.
 - Eine Feldgruppe geht nicht mit. Gibt es sie nur auf der Kopie, oder ist sie dort eine andere, bleibt jede Seite
   liegen, die sie nutzt, auch wenn dort nur der Text geändert ist, bis beide Seiten ihre Felder gleich lesen.
+- Haben beide Websites eine Feldgruppe seit dem Kopieren weiterentwickelt, überschreibt der Import auf der einen deren
+  Fassung.
 - `relationship`, mehrere Beiträge in einem Feld, `page_link`, `taxonomy`, `user`, `password`, `gallery` und weitere
   Arten ausserhalb von `KINDS` bleiben liegen, wo sie geändert sind; leer gehen sie mit, ausser `password`. Dasselbe gilt
   für jedes Feld in einer Gruppe. Felder in einem Wiederholer (`repeater`, `flexible_content`) gehen auch leer nicht mit.
@@ -766,6 +769,21 @@ Grenzen:
   Wert enthält, wird wie gewöhnlicher Text behandelt.
 - Steht die eigene Domain auf Live in Grossbuchstaben und schreibt das Plugin sie um, gilt der Beitrag als geändert und
   kommt mit kleingeschriebener Domain.
+
+## Seiten mit Symbolen und Formularen (Zweig «klick-svg»)
+
+- Seiten mit Symbolen (svg) und Formularen der verbreiteten Block-Plugins gehen mit dem Klick live, ab WordPress 7.0.
+  Was in svg und in Formularen gesperrt bleibt, steht in `GRENZEN.md`, «HTML ausserhalb der kses-Liste». Eine solche
+  Seite bleibt auf der Kopie.
+- Ein Formular von Kadence Blocks nennt seine Seite mit ihrer Nummer. Eine neue Seite mit einem solchen Formular bekommt
+  auf der Live-Site eine andere; sie bleibt darum auf der Kopie und steht mit Grund in der Liste.
+- Gemessen ist, was der Block-Editor am 24.12.2026 für die Blöcke von Spectra, Spectra Blocks, Stackable,
+  GenerateBlocks, Essential Blocks, Kadence Blocks und Otter mit ihren Vorgaben speicherte
+  (`tests/fixtures/sync-block-markup.json`). Nicht gemessen: Pro-Fassungen, ältere Fassungen, Muster-Bibliotheken,
+  selbst hochgeladene Symbole.
+- Darf das Konto auf der Live-Site kein solches HTML speichern (ohne `unfiltered_html`), bleibt die Seite auf der Kopie
+  und steht mit Grund in der Liste: WordPress nähme das Symbol heraus.
+- Vorlagen und wiederverwendbare Blöcke mit einem Symbol gehen wie alle Vorlagen nur mit AlphaBridge Pro mit.
 
 ## Nicht als Mutation geführt
 
