@@ -792,6 +792,11 @@ Grenzen:
 - Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
 - «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
   langen Liste kann es erst auf einer späteren Seite stehen.
+- Verweisen zwei neue Seiten aufeinander, bringt der Klick sie nicht zusammen: Bei der einen steht der Weg (jeden Verweis
+  auf der Kopie herausnehmen, klicken, wieder eintragen, nochmals klicken), bei der andern, dass sie auf die erste wartet.
+  Das steht nur, wo beide auf derselben Seite der Liste stehen und keine noch auf etwas Drittes wartet; sonst, und bei
+  drei Seiten im Kreis, steht bei jeder weiter «Take over … above first». Sie heissen dort wie in der ganzen Liste: mit
+  dem Namen aus der Adresse, denn ihr Inhalt wird nie geholt, solange sie keinen Knopf haben.
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
   mehr als 50 vielleicht erst auf einer späteren Seite.
 - Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht eine neue mit ihrem Namen aus der

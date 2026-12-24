@@ -2820,7 +2820,8 @@ final class AB_MCP_Transfer_View {
 	 * its file, by name (L6); an image of it without its file; what it
 	 * needs first, by name (an image deleted on this site: replace it or take
 	 * it out on the copy; new on both sites: pair it first, L9; a page,
-	 * post or image of this list: take that over first; an image whose pair is unclear:
+	 * post or image of this list: take that over first, or, where that waits
+	 * for this one in turn, the way out at one of the two; an image whose pair is unclear:
 	 * decide it first, it is in this list, then fetch again, M4 of
 	 * «Paaren»; anything else: by hand); a lock; any other refusal of its
 	 * plan.
@@ -2896,6 +2897,17 @@ final class AB_MCP_Transfer_View {
 		if ( array() === $names || ( $pieces && ! $listed ) ) {
 			// What it needs first is in no row (AB_MCP_Transfer::listed()): none to send the person to.
 			return AB_MCP_Transfer_Held::text();
+		}
+		if ( isset( $piece['mutual'] ) ) {
+			// Each needs the other first (AB_MCP_Transfer::mutual()): the way stands at one of the two.
+			return sprintf(
+				$piece['mutual']['way']
+					/* translators: %1$s: the name of the other page. */
+					? __( 'This page and “%1$s” are both new and point to each other, so neither can go live first. On the copy, take every link to “%1$s” out of this page, then click Put this state live. After that, put the links back in and click once more.', 'alphabridge-mcp' )
+					/* translators: %1$s: the name of the other page. */
+					: __( 'This page waits for “%1$s”. What to do is written there.', 'alphabridge-mcp' ),
+				$piece['mutual']['name']
+			);
 		}
 		return $pieces
 			/* translators: %s: the pages, posts or images it needs first, by name, separated by commas. */
