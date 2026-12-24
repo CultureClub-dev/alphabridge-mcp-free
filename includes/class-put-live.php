@@ -1820,7 +1820,8 @@ final class AB_MCP_Put_Live {
 	 * brings it nothing goes «with Pro» that Pro did not list; draft, a new
 	 * post or page of which the click left a draft here,
 	 * AB_MCP_Transfer_Held::draft_here()); ended,
-	 * whether a click came to its end over this report. The card, the question
+	 * whether a click came to its end over this report; listed, whether an
+	 * entrance lists something of it. The card, the question
 	 * (over its report alone) and the list under «Takeover» read this and
 	 * nothing else. Null without a done report, and where an «Undo»
 	 * went on after it was made: then more is only on the copy than it says.
@@ -1829,7 +1830,7 @@ final class AB_MCP_Put_Live {
 	 * @param array|null       $in      The entrance of the person.
 	 * @param array[]          $entries The entries.
 	 * @param array|null|false $listed  listed() of it; false to ask.
-	 * @return array{n:int,goes:int,ended:bool,names:array[],stay:int,stays:array<string,array>}|null
+	 * @return array{n:int,goes:int,ended:bool,listed:bool,names:array[],stay:int,stays:array<string,array>}|null
 	 */
 	private static function remains( $in, array $entries, $listed = false ) {
 		$put = is_array( $in ) && ! empty( $in['report']['done'] ) ? ( $in['unpaired']['put'] ?? null ) : null;
@@ -1878,12 +1879,13 @@ final class AB_MCP_Put_Live {
 		$left   = array_diff_key( $names, $counts, $quiet );
 		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
 		return array(
-			'n'     => count( $goes ) - count( $tried ) + $stay,
-			'goes'  => count( $goes ) - count( $tried ),
-			'ended' => $ended,
-			'names' => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
-			'stay'  => $stay,
-			'stays' => array_map(
+			'n'      => count( $goes ) - count( $tried ) + $stay,
+			'goes'   => count( $goes ) - count( $tried ),
+			'ended'  => $ended,
+			'listed' => array() !== $list,
+			'names'  => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
+			'stay'   => $stay,
+			'stays'  => array_map(
 				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
 				$draft + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
@@ -2022,6 +2024,31 @@ final class AB_MCP_Put_Live {
 			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ $one['staging']['ref'] ]['name'] ?? '' );
 		}
 		return '' === $name ? self::pro_name( $key, $one ) : $name;
+	}
+
+	/**
+	 * Why what the entrance listed did not go live with a click that ended or
+	 * stopped: it began with one, something of its list is open, this request
+	 * has none, and Pro says that its licence ended. Pro alone knows that;
+	 * without its word the card says nothing of it. Asked each time the card
+	 * is drawn, never stored: no more once the licence holds again. A sentence
+	 * beside the click, no cause: it stops nothing and stands in for none.
+	 *
+	 * @param array $e The entry.
+	 * @return string The sentence, '' for none.
+	 */
+	private static function licence_ended( array $e ) {
+		if ( self::runs( $e ) || ! in_array( $e['phase'], array( 'take', 'done' ), true ) || null !== self::$entrance || ! is_array( $e['pro'] ) || array() === array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], (array) $e['took'], (array) $e['pro']['took'] ) ) {
+			return '';
+		}
+		/**
+		 * Filters whether the licence of AlphaBridge Pro on this site ended.
+		 * Asked only for a sentence on the card, where a click began with Pro
+		 * and ended or stopped without it; nothing is locked by it.
+		 *
+		 * @param bool $ended Whether it ended. Default false.
+		 */
+		return true === apply_filters( 'ab_mcp_pro_licence_ended', false ) ? __( 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.', 'alphabridge-mcp' ) : '';
 	}
 
 	/**
@@ -3400,7 +3427,8 @@ final class AB_MCP_Put_Live {
 	 * live» (E): of what is still only on the copy (remains()) either n, its
 	 * number alone (sentence 2 or 3; null where no report says it), or rest,
 	 * with the names and the way to why: where a click brings none of it, and
-	 * where one came to its end over this report; n is 0 then; stays, what
+	 * where one came to its end over this report; n is 0 then; listed,
+	 * whether an entrance lists something of that report; stays, what
 	 * a click leaves there, by key with why (the list under «Takeover»); other,
 	 * whether a click of another person goes on (sentence 19); marks,
 	 * whether the click of the person goes on and does not rest (its form
@@ -3413,7 +3441,7 @@ final class AB_MCP_Put_Live {
 	 * newest is not offered beside it. Reads only.
 	 *
 	 * @param array|null $in The entrance of the person.
-	 * @return array{n:int|null,rest:array|null,stays:array[],other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
+	 * @return array{n:int|null,rest:array|null,listed:bool,stays:array[],other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
 	 */
 	public static function shown( $in = null ) {
 		require_once __DIR__ . '/sync/class-sync-pickup.php';
@@ -3422,14 +3450,15 @@ final class AB_MCP_Put_Live {
 		$is    = is_array( $is ) ? $is : null;
 		$named = null !== $is && $is['n'] > 0 && ( 0 === $is['goes'] || $is['ended'] );
 		$out   = array(
-			'n'     => null === $is ? null : ( $named ? 0 : $is['n'] ),
-			'rest'  => $named ? $is : null,
-			'stays' => null === $is ? array() : $is['stays'],
-			'other' => false,
-			'marks' => false,
-			'click' => null,
-			'line'  => null,
-			'back'  => null,
+			'n'      => null === $is ? null : ( $named ? 0 : $is['n'] ),
+			'rest'   => $named ? $is : null,
+			'listed' => null !== $is && $is['listed'],
+			'stays'  => null === $is ? array() : $is['stays'],
+			'other'  => false,
+			'marks'  => false,
+			'click'  => null,
+			'line'   => null,
+			'back'   => null,
 		);
 		$me    = (int) get_current_user_id();
 		$lined = static fn( array $one ): bool => in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) );
@@ -3490,6 +3519,7 @@ final class AB_MCP_Put_Live {
 			'rests'  => self::rests( $e ),
 			'stop'   => $stopped,
 			'held'   => (string) $e['held'],
+			'lapsed' => self::licence_ended( $e ),
 			'print'  => (string) $e['print'],
 			'n'      => (int) $e['count']['n'],
 			// What the entrance listed beside the pieces (sentences 9 and 16 count it).

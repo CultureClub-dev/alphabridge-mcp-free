@@ -1108,6 +1108,11 @@
 			if ( pause ) {
 				pause.hidden = 'goes' !== what;
 			}
+			// How far it is («Checking the copy…»), above the form: not beside the sentence that it rests.
+			var far = form.parentElement ? form.parentElement.querySelector( '[data-ab-auto-far]' ) : null;
+			if ( far ) {
+				far.hidden = 'rest' === what;
+			}
 		}
 		function stop() {
 			if ( timer ) {
@@ -1188,7 +1193,9 @@
 			}
 		} );
 		document.addEventListener( 'click', function ( e ) {
-			if ( e.target && e.target.closest && e.target.closest( 'a[href]' ) ) {
+			var link = e.target && e.target.closest ? e.target.closest( 'a[href]' ) : null;
+			// A link that opens a tab of its own («Open the copy») leaves this page as it is.
+			if ( link && '_blank' !== link.getAttribute( 'target' ) ) {
 				leave( true );
 			}
 		} );

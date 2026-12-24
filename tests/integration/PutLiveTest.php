@@ -1565,8 +1565,33 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Bild', get_post( $live[0]->ID )->post_title );
 		self::assertSame( 0, (int) get_post( $live[0]->ID )->post_parent );
 		$text = self::card();
-		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it.', $text );
+		self::assertStringContainsString( '1 new image stays on the live site. Before you delete it under Media, check whether you still need it.', $text );
 		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
+	}
+
+	/**
+	 * «klick-saetze», Punkt 10. Prüft, a new PDF of the copy put live and
+	 * taken back, alone and beside a new image: the sentence speaks of files
+	 * as soon as one of those that stay is no image, and counts them once.
+	 * Sonst: red at 83410229, a PDF reads «1 new image stays».
+	 */
+	#[TestWith( array( false, '1 new file stays on the live site. Before you delete it under Media, check whether you still need it.' ) )]
+	#[TestWith( array( true, '2 new files stay on the live site. Before you delete them under Media, check whether you still need them.' ) )]
+	public function testAFileThatStaysAfterUndoIsNoImage( bool $beside, string $says ): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::upload_b( 'plan.pdf', 'application/pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", array( 'post_title' => 'Plan' ) );
+		if ( $beside ) {
+			self::upload_b( 'bild.jpg', 'image/jpeg', self::jpeg( 400, 300, array( 40, 120, 200 ) ), array( 'post_title' => 'Bild' ), 'Ein Bild' );
+		}
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertCount( 1, get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'title' => 'Plan' ) ), (string) wp_json_encode( self::click_now() ) );
+		self::undo_all( (string) $click['print'] );
+		$text = self::card();
+		self::assertStringContainsString( $says, $text );
+		self::assertStringNotContainsString( 'new image', $text );
 	}
 
 	/* ----------------------------- after Codex at the end of P (19.12.2026) */
@@ -3795,6 +3820,96 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
 	}
 
+	/** The sentence of a licence of Pro that ended. */
+	private const LICENCE = 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.';
+
+	/**
+	 * «klick-saetze», Punkt 4. Prüft, the entrance gone between «Yes» and the
+	 * parts: the pages go live as without it, and the click ends as one that
+	 * went through. Where Pro says that its licence ended and something it
+	 * listed is open, the card says so beside the click, as long as Pro says
+	 * it: no more once the licence holds again, or Pro takes part. Without
+	 * that word of Pro, and where nothing it listed is open, it says nothing.
+	 * Sonst: red at 18d7cadd, nobody says why the design did not go live; red
+	 * at 83410229, a click nothing held up reads «Stopped after», and asks for
+	 * a renewal after it.
+	 */
+	#[TestWith( array( true, true ) )]
+	#[TestWith( array( false, true ) )]
+	#[TestWith( array( true, false ) )]
+	public function testALicenceThatEndsInTheClickSaysSoWherePartOfItsListIsOpen( bool $ended, bool $open ): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( $open ? 'option|blogdescription' : 'post|' . (int) $b['neu2'] ) ) );
+		$click = self::asked();
+		$pro   = static fn(): bool => $ended;
+		add_filter( 'ab_mcp_pro_licence_ended', $pro );
+		try {
+			$said = self::put_live( (string) $click['print'], static fn() => AB_MCP_Put_Live::admit( null ) );
+		} finally {
+			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
+		}
+		$card = self::card();
+		self::assertSame( array( 'neu1', 'neu2' ), self::published(), 'It holds nothing up. ' . $card );
+		self::assertSame( array( 'done', false, '' ), array( self::click_now()['phase'], ! empty( self::click_now()['stop'] ), (string) self::click_now()['held'] ), 'Nothing stopped.' );
+		self::assertStringStartsWith( 'Live. Your visitors see it now.', (string) end( $said ) );
+		self::assertStringNotContainsString( 'licence', $card, 'Pro says nothing now.' );
+		add_filter( 'ab_mcp_pro_licence_ended', $pro );
+		try {
+			$card = self::card();
+			AB_MCP_Put_Live::admit( PutLiveTestEntrance::class );
+			$back = self::card();
+		} finally {
+			AB_MCP_Put_Live::admit( null );
+			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
+		}
+		self::assertSame( $ended && $open ? 1 : 0, substr_count( $card, self::LICENCE ), $card );
+		self::assertStringNotContainsString( 'Stopped after', $card );
+		self::assertStringNotContainsString( 'licence', $back, 'Pro takes part again.' );
+	}
+
+	/**
+	 * «klick-saetze», Punkt 4. Prüft, a click that stopped with a run of its
+	 * entrance open, which began to write, and the entrance gone as the person
+	 * goes on: that run holds up every fetching, and the cause stays the one
+	 * the site gives, with its way out. Where Pro says that its licence
+	 * ended, the card says that beside it.
+	 * Sonst: red at 18d7cadd, only that a takeover is open; red at 83410229,
+	 * only the licence, and no word of the takeover to finish or abort.
+	 */
+	#[TestWith( array( true ) )]
+	#[TestWith( array( false ) )]
+	public function testAnOpenRunOfAnEntranceWhoseLicenceEndedSaysSo( bool $ended ): void {
+		$b   = self::new_pages( 2 );
+		$run = 0;
+		self::entrance( self::listing( array( 'option|blogdescription', 'post|' . (int) $b['neu2'] ) ) );
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$run ) {
+			$in    = self::entrance_now();
+			$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu2' ) ];
+			$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
+			$run   = is_wp_error( $begun ) ? 0 : (int) $begun['run_id'];
+			return $run > 0 && true === $keep( $run ) ? new \WP_Error( 'x', 'Stopped by the test.' ) : 'end';
+		};
+		$click = self::asked();
+		self::put( 'go', (string) $click['print'] );
+		self::assertSame( array( 'take', true, 'Stopped by the test.' ), array( self::click_now()['phase'], self::click_now()['stop'], self::click_now()['held'] ) );
+		self::assertGreaterThan( 0, $GLOBALS['wpdb']->update( AB_MCP_Sync_Schema::table( 'steps' ), array( 'state' => 'begun' ), array( 'run_id' => $run, 'op' => 'write' ) ) ); // phpcs:ignore WordPress.DB
+		$pro = static fn(): bool => $ended;
+		add_filter( 'ab_mcp_pro_licence_ended', $pro );
+		AB_MCP_Put_Live::admit( null );
+		try {
+			self::put();
+			self::put_live( (string) $click['print'], null, false );
+			$card = self::card();
+		} finally {
+			remove_filter( 'ab_mcp_pro_licence_ended', $pro );
+		}
+		$held = \AB_MCP_Sync_Pickup::said( 'run' )->get_error_message();
+		self::assertSame( array( true, $held ), array( self::click_now()['stop'], self::click_now()['held'] ) );
+		self::assertSame( $ended ? 1 : 0, substr_count( $card, self::LICENCE ), $card );
+		self::assertStringContainsString( 'Stopped after', $card );
+		self::assertSame( $run, (int) AB_MCP_Sync_Run::open_run()['run_id'], 'Left as it is: only a person or Pro ends it.' );
+	}
+
 	/**
 	 * T3 (5) of «Pro-Klick», R5. Prüft, with a new page and an entrance
 	 * whose part content refuses once: the chain puts neu1 live, then the
@@ -3898,8 +4013,8 @@ final class PutLiveTest extends TestCase {
 			self::assertGreaterThanOrEqual( 1, $click['more'], 'The plugin only the copy has would go with Pro.' );
 			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
 			$text = self::text( $html );
-			self::assertStringContainsString( sprintf( 'With Pro, %d more change%s (design, plugins, settings) go%s live with this button. Get Pro', $click['more'], 1 === $click['more'] ? '' : 's', 1 === $click['more'] ? 'es' : '' ), $text );
-			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] ), $text );
+			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover. With Pro, %d of them go%s live with this button. Get Pro', $click['stay'], $click['more'], 1 === $click['more'] ? 'es' : '' ), $text );
+			self::assertLessThanOrEqual( $click['stay'], $click['more'], 'A part of what stays.' );
 			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes will not go live', $html );
 			\AB_MCP_IT_Edition::pro();
 			$text = self::card();
