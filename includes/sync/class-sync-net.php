@@ -649,7 +649,8 @@ final class AB_MCP_Sync_Net {
 				}
 			}
 			// The braces of code cannot be counted (a RegExp literal, more
-			// closed than opened; Codex, round 23, A-4): never clean.
+			// closed than opened; Codex, round 23, A-4), or PCRE gave up on
+			// a pattern (hits()): never clean.
 			if ( $undecidable ) {
 				AB_MCP_Sync_Canon::lock( $acc, $kind, 'unreadable_value', $place . $path );
 				$acc['unread'][] = 'code:' . $place . $path;
@@ -2201,7 +2202,8 @@ final class AB_MCP_Sync_Net {
 	 *
 	 * @param string   $text        A layer.
 	 * @param string[] $extra       AB_MCP_Redactor::extra_keys().
-	 * @param bool     $undecidable Set where the braces of code cannot be counted.
+	 * @param bool     $undecidable Set where the braces of code cannot be
+	 *                              counted, or PCRE gives up at a limit.
 	 * @param bool     $code        Whether the layer is one of code.
 	 * @param bool     $basic       Whether Basic in the header Authorization
 	 *                              counts (prose_unit(): not in post_content).
@@ -2216,11 +2218,12 @@ final class AB_MCP_Sync_Net {
 			// 09.11.2026): s:8:"password";s:6:"…"; or i:… in a text that is
 			// not unpacked (a column, a leaf, a fragment in prose).
 			'/s:\d+:"(' . self::NAME . ')";(?:s:[1-9]\d*:"|[id]:)/',
-			'/["\'`](' . self::NAME . self::BRACKETS . ')["\'`]\s*:\s*' . self::VALUE . '/',
+			// The value looked at, not taken: its quote may open the next name.
+			'/["\'`](' . self::NAME . self::BRACKETS . ')["\'`]\s*:\s*(?=' . self::VALUE . ')/',
 			'/\{\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/',
 			'/^\s*(' . self::NAME . ')\s*:\s*["\'`]\s*[^"\'`\s]/',
 		) as $pattern ) {
-			if ( preg_match_all( $pattern, $text, $m ) ) {
+			if ( self::hits( $pattern, $text, $m, 0, $undecidable ) ) {
 				$found = array_merge( $found, $m[1] );
 			}
 		}
@@ -2228,7 +2231,7 @@ final class AB_MCP_Sync_Net {
 		// their form (the steering, 09.11.2026).
 		// A documented example frees only itself, as the whole value (EXAMPLES).
 		foreach ( self::TOKENS as $pattern => $name ) {
-			if ( preg_match_all( $pattern, $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			if ( self::hits( $pattern, $text, $m, PREG_OFFSET_CAPTURE, $undecidable ) ) {
 				foreach ( $m[0] as $hit ) {
 					if ( ! self::example( self::whole( $text, (int) $hit[1], 'aws_access_key_id' === $name ? '/' : '' ) ) ) {
 						$found[] = $name;
@@ -2237,7 +2240,7 @@ final class AB_MCP_Sync_Net {
 				}
 			}
 		}
-		if ( preg_match_all( self::JWT, $text, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+		if ( self::hits( self::JWT, $text, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE, $undecidable ) ) {
 			foreach ( $m as $hit ) {
 				if ( self::jwt( $hit[1][0], $hit[2][0], $hit[3][0] ) && ! self::example( self::whole( $text, (int) $hit[0][1] ) ) ) {
 					$found[] = 'access_token';
@@ -2247,7 +2250,7 @@ final class AB_MCP_Sync_Net {
 		}
 		// A private key in PEM by its frame and its body (the steering,
 		// 09.11.2026): «...», «…», «(dein Schlüssel)» in it are no base64.
-		if ( preg_match_all( self::PEM, $text, $m ) ) {
+		if ( self::hits( self::PEM, $text, $m, 0, $undecidable ) ) {
 			foreach ( $m[3] as $body ) {
 				if ( self::pem( $body ) ) {
 					$found[] = 'private_key';
@@ -2266,7 +2269,7 @@ final class AB_MCP_Sync_Net {
 		// 09.11.2026): Bearer with a value in the form of a token, Basic with
 		// the base64 of user:password where the place counts Basic ($basic,
 		// prose_unit(); Thomas, 09.11.2026 vormittags), bearer() and basic().
-		if ( preg_match_all( self::AUTHORIZATION, $text, $m, PREG_SET_ORDER ) ) {
+		if ( self::hits( self::AUTHORIZATION, $text, $m, PREG_SET_ORDER, $undecidable ) ) {
 			foreach ( $m as $hit ) {
 				if ( 'basic' === strtolower( $hit[1] ) ? $basic && self::basic( $hit[2] ) : self::bearer( $hit[2] ) ) {
 					$found[] = 'authorization';
@@ -2280,7 +2283,7 @@ final class AB_MCP_Sync_Net {
 		// round 22, A-4). Where the count cannot decide – more closed than
 		// opened, or a RegExp literal before the name, whose braces are
 		// none (Codex, round 23, A-4) – it is undecidable: the net locks.
-		if ( preg_match_all( '/[,;]\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/', $text, $m, PREG_OFFSET_CAPTURE ) ) {
+		if ( self::hits( '/[,;]\s*-{0,2}(' . self::NAME . ')\s*:\s*' . self::VALUE . '/', $text, $m, PREG_OFFSET_CAPTURE, $undecidable ) ) {
 			$blanked = self::blanked( $text );
 			$first   = null;
 			foreach ( $m[1] as $hit ) {
@@ -2302,7 +2305,7 @@ final class AB_MCP_Sync_Net {
 		}
 		// A name as the value of a field name or key, a field value or
 		// secret beside it.
-		if ( preg_match_all( '/(?<![A-Za-z0-9_])(?:name|key)["\'`]?\s*[:=]>?\s*["\'`]?(' . self::NAME . self::BRACKETS . ')/i', $text, $m, PREG_OFFSET_CAPTURE ) ) {
+		if ( self::hits( '/(?<![A-Za-z0-9_])(?:name|key)["\'`]?\s*[:=]>?\s*["\'`]?(' . self::NAME . self::BRACKETS . ')/i', $text, $m, PREG_OFFSET_CAPTURE, $undecidable ) ) {
 			foreach ( $m[1] as $hit ) {
 				$from   = max( 0, (int) $hit[1] - self::WINDOW );
 				$window = (string) substr( $text, $from, (int) $hit[1] - $from + strlen( $hit[0] ) + self::WINDOW );
@@ -2318,6 +2321,26 @@ final class AB_MCP_Sync_Net {
 			}
 		}
 		return array_keys( $out );
+	}
+
+	/**
+	 * The hits of a pattern in a text, as preg_match_all() counts them. Where
+	 * PCRE gives up at one of its limits there is no answer, which is not
+	 * «none»: undecidable, never clean.
+	 *
+	 * @param string $pattern     Pattern.
+	 * @param string $text        Text.
+	 * @param array  $m           The hits.
+	 * @param int    $flags       Flags of preg_match_all().
+	 * @param bool   $undecidable Set where PCRE gave up.
+	 * @return int
+	 */
+	private static function hits( $pattern, $text, &$m, $flags, &$undecidable ) {
+		$count = preg_match_all( $pattern, $text, $m, $flags );
+		if ( false === $count ) {
+			$undecidable = true;
+		}
+		return (int) $count;
 	}
 
 	/**

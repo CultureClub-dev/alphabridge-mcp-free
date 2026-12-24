@@ -762,6 +762,17 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
   mitten im Text und `'a[token]' => …` in einem Codebeispiel liest es nicht. Ein
   serialisierter Wert, der als ganzer gespeichert ist, wird ausgepackt und
   gelesen.
+- Bricht PCRE ein Muster von `AB_MCP_Sync_Net::credentials()` an einer seiner
+  Grenzen ab, sperrt die Einheit als nicht zu Ende gelesen
+  (`*:unreadable_value`), statt als leer zu gelten. Gemessen nur bei einem
+  Text von rund 1 MB: ein Rahmen «BEGIN PRIVATE KEY» ohne Ende oder ein Wort
+  mit 1 MB Leerraum danach; eingebettete Bilder und Schriften bis 3 MB nicht.
+  Die Muster für Verweise im Netz und die der Inhaltsprüfung haben diese
+  Regel nicht.
+- Ein Name, den eine Site selbst mit «~» am Anfang ergänzt
+  (`ab_mcp_redact_keys`), wird nicht erkannt: `names_credential()` nimmt die
+  Tilde am Anfang jedes Teils weg, weil die Prüfung ihre eigenen Funde so
+  kennzeichnet.
 - Das Muster `BARE` der Runde 2 (Name, `:`, ein Wert) ist entfernt. Die
   Regel oben prüft dasselbe letzte Wort vor dem Doppelpunkt mit
   `names_credential()`, dazu jedes Wortende, ohne einen Wert zu verlangen
