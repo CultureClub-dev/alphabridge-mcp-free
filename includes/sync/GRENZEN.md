@@ -147,9 +147,7 @@ SyncNetTest, SyncCanonFormTest).
   am Stück gelesen. Endet er mitten in einem Kommentar, einem Tag oder einem
   Element, dessen Inhalt anders gelesen wird, oder mit `<` als letztem
   Zeichen, bleibt er liegen (`*:unreadable_value`), auch wo er harmlos wäre
-  (ein vergessenes `-->`). Gelesen wird er, wie er gespeichert ist, ohne
-  Block-Kommentare und so, wie WordPress ihn ausgibt: je Seite, vor und nach
-  «Weiterlesen», von seinem eigenen Leser zusammengesetzt.
+  (ein vergessenes `-->`).
 - WordPress darf einen Text nur zwischen seinen Tags schneiden
   (`AB_MCP_Sync_Html::holds_together()`). Ein rohes `<` oder `>` in einem
   Attribut, eine Blockgrenze oder der Anfang oder das Ende einer Kurzform in

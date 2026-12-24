@@ -473,10 +473,10 @@ trait SyncCoreReads {
 	}
 
 	/**
-	 * Prüft, a text is read as WordPress prints it as well: cut into its
-	 * pages and at the mark for more, each part put together from its blocks
-	 * by the parser of the core. An ordinary text with these marks goes, and
-	 * one with the end of a block that never began.
+	 * Prüft, a text whose printed form shows a tag the stored one does not
+	 * locks: cut into its pages and at the mark for more, each part put
+	 * together from its blocks by the parser of the core. An ordinary text
+	 * with these marks goes, and one with the end of a block that never began.
 	 * Sonst: red at 65a97de8.
 	 */
 	public function testATextIsReadAsWordPressPrintsIt(): void {
