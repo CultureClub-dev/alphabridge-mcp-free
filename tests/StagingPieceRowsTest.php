@@ -345,8 +345,7 @@ final class StagingPieceRowsTest extends TestCase {
 	 * What the click tried and left, in the list «Stayed on the copy». Prüft:
 	 * a piece that has its button above, a conflict that has its own, and one
 	 * past the first page the next click takes stand in no line of it, and
-	 * where nothing else stayed there is no list; a conflict without a button
-	 * says what its row says.
+	 * where nothing else stayed there is no list.
 	 * Sonst: red at e4ee57be, the person is told to make by hand what the
 	 * button above takes over.
 	 */
@@ -356,22 +355,60 @@ final class StagingPieceRowsTest extends TestCase {
 		$in  = array(
 			'pieces'   => array( self::piece( 4, array( 'form' => str_repeat( 'f', 64 ) ) ) ),
 			'unpaired' => array(
-				'rows' => array( $row( 5, array( 'way' => 'form' ) ), $row( 6, array( 'way' => 'refused', 'gone' => false, 'refused' => null, 'held' => array( array( 'kind' => 'attachment', 'id' => 7, 'case' => 4, 'name' => 'attachment 2026/12/haus.jpg' ) ) ) ) ),
+				'rows' => array( $row( 5, array( 'way' => 'form' ) ) ),
 				'put'  => array(
 					'goal'  => array( 'post|104' => array( 'goes' => true ), 'post|300' => array( 'goes' => true ), 'post|301' => array( 'goes' => true ) ),
-					'rows'  => array( 5 => array( 'key' => 'post|105' ), 6 => array( 'key' => 'post|106' ) ),
+					'rows'  => array( 5 => array( 'key' => 'post|105' ) ),
 					'stays' => array( 'post|301' => true ),
 				),
 			),
 		);
 		$taken = array( 'post|104' => $one( '104' ), 'post|105' => $one( '105' ), 'post|300' => array( 'next' => true ) + $one( '300' ) );
 		self::assertSame( '', AB_MCP_Transfer_View::stays_html( $taken, $in ) );
-		$text = self::text( AB_MCP_Transfer_View::stays_html( $taken + array( 'post|106' => $one( '106' ), 'post|301' => $one( '301' ) ), $in ) );
-		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.page “seite-106”', $text );
+		$text = self::text( AB_MCP_Transfer_View::stays_html( $taken + array( 'post|301' => $one( '301' ) ), $in ) );
 		self::assertStringContainsString( 'page “seite-301”', $text );
 		foreach ( array( '104', '105', '300' ) as $ref ) {
 			self::assertStringNotContainsString( 'seite-' . $ref, $text );
 		}
+	}
+
+	/**
+	 * One page, one reason, one place. Prüft, on the whole page: a page changed
+	 * on both sites whose row under «On both sites» says why the click leaves
+	 * it, by a rule of its own, by an image deleted here or as it changed
+	 * since, is not in «Stayed on the copy» as well. There stand one whose
+	 * row says no reason, one past the rows shown, and a page whose image did
+	 * not come along; the list and those rows together are as many as the
+	 * card counts.
+	 * Sonst: red at a4e5de4d, the same sentence for the same page twice.
+	 */
+	public function testAPageWhoseRowSaysWhyIsNotInTheListAsWell(): void {
+		$one  = static fn( string $ref, string $name ): array => array( 'kind' => 'post', 'subtype' => 'page', 'live' => '7', 'ref' => $ref, 'name' => $name, 'why' => 'row' );
+		$row  = static fn( int $n, string $name, ?array $decide ): array => array( 'n' => $n, 'kind' => 'post', 'subtype' => 'page', 'identity' => array( 'post_name' => $name ), 'why' => 'choose', 'decide' => $decide );
+		$no   = static fn( array $over ): array => $over + array( 'way' => 'refused', 'gone' => false, 'refused' => null, 'held' => array(), 'effect' => array() );
+		$lock = array( 'code' => 'ab_mcp_sync_locked', 'text' => '', 'why' => array( 'lock' => '*:meta_without_rule', 'facts' => array() ) );
+		$gone = array( array( 'kind' => 'attachment', 'id' => 7, 'case' => 4, 'name' => 'attachment 2026/12/haus.jpg' ) );
+		$both = array(
+			'same'  => 0,
+			'live'  => 0,
+			'count' => 23,
+			'rows'  => array( $row( 11, 'regel', $no( array( 'refused' => $lock ) ) ), $row( 12, 'bild-weg', $no( array( 'held' => $gone ) ) ), $row( 13, 'anders', $no( array( 'way' => 'again' ) ) ), $row( 14, 'ohne-grund', null ) ),
+			'put'   => array(
+				'rows' => array( 11 => array( 'key' => 'post|11' ), 12 => array( 'key' => 'post|12' ), 13 => array( 'key' => 'post|13' ), 14 => array( 'key' => 'post|14' ) ),
+				'left' => array( 'post|40' => $lock ),
+			),
+		);
+		$stays = array( 'post|11' => $one( '11', 'regel' ), 'post|12' => $one( '12', 'bild-weg' ), 'post|13' => $one( '13', 'anders' ), 'post|14' => $one( '14', 'ohne-grund' ), 'post|40' => $one( '40', 'ohne-zeile' ), 'post|109' => $one( '109', 'mit-bild' ) );
+		$piece = self::piece( 9, array( 'refused' => array( 'code' => 'ab_mcp_sync_media_missing', 'text' => '', 'image' => true ) ) );
+		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ), array( 'unpaired' => $both ) ), array( 'put' => array( 'stays' => $stays, 'marks' => false ) ) ) );
+		$x     = self::xpath( $html );
+		$text  = static fn( string $path ): array => array_map( static fn( $node ): string => trim( $node->textContent ), iterator_to_array( $x->query( $path ) ) );
+		$list  = $text( '//ul[contains(@class, "list-of-stays")]//li[not(.//li)]' );
+		self::assertEqualsCanonicalizing( array( 'page “ohne-grund”', 'page “ohne-zeile”', 'page “mit-bild”' ), $list );
+		$rows = array_filter( $text( '//ul[contains(@class, "list-of-pairs")]/li/p[@class="ab-direct__status"]' ), static fn( string $said ): bool => ! str_contains( $said, 'your AI assistant can decide' ) );
+		self::assertSame( array( self::STAYS, 'Deleted on the live site but still used on the copy: image “haus.jpg”. On the copy, replace it or take it out, then click Put this state live again.', 'This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again.' ), $rows );
+		self::assertCount( count( $stays ), array_merge( $list, $rows ), 'The number of the card.' );
+		self::assertSame( 2, substr_count( self::text( $html ), self::STAYS ), 'Of the page with a row, and of the one without.' );
 	}
 
 	/**

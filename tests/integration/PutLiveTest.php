@@ -3045,7 +3045,8 @@ final class PutLiveTest extends TestCase {
 	 * after the question ($hand), and where the new file is past the limit of
 	 * a package and does not come along ($big; F2 of the Behebung), also with
 	 * an image the live site changed too ($both): the question promises
-	 * neither, and the list names both.
+	 * neither, and the list names both, but such an image, whose row under
+	 * «On both sites» says why.
 	 * Sonst: the page goes live with an empty place for its image, or the
 	 * click stops; red at 7bfa68bb, the question says that the image of the
 	 * copy replaces that of the live site, and the list leaves the page out.
@@ -3087,7 +3088,10 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( $big ? 1 : 3, 0 ), array( $click['asks'], $click['count']['m'] ), 'A file that did not come along is known before the click.' );
 		$list = static fn(): array => array_merge( array(), ...array_values( ( new \ReflectionMethod( PutLiveCopyTest::class, 'stayed' ) )->invoke( null ) ) );
 		if ( $big ) {
-			self::assertEqualsCanonicalizing( array( 'page “Mit-bild”', $both ? 'image “Hier anders”' : 'image “Fest”' ), array_values( preg_grep( '/Mit-bild|Fest|Hier anders/', $list() ) ), 'At the question.' );
+			$stay = array_merge( array( 'page “Mit-bild”' ), $both ? array() : array( 'image “Fest”' ) );
+			$rows = static fn(): array => array_keys( ( new \ReflectionMethod( PutLiveCopyTest::class, 'in_rows' ) )->invoke( null ) );
+			self::assertEqualsCanonicalizing( $stay, array_values( preg_grep( '/Mit-bild|Fest|Hier anders/', $list() ) ), 'At the question.' );
+			self::assertCount( (int) $both, $rows(), 'Its row says why.' );
 		}
 		if ( $hand ) {
 			wp_update_post( wp_slash( array( 'ID' => $image, 'post_title' => 'Von Hand' ) ) );
@@ -3100,7 +3104,8 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 1, ( $big ? 0 : 2 ) + self::UNCLEAR, $hand ? array( 'Von Hand' ) : array() ), array( $click['done'], self::left_now(), $click['named'] ) );
 		self::assertSame( $hand || $big ? array() : array( 'attachment|' . $there ), array_keys( $click['refused'] ) );
 		if ( $big ) {
-			self::assertCount( 2, preg_grep( '/Mit-bild|Fest|Hier anders/', $list() ), 'After the click.' );
+			self::assertCount( count( $stay ), preg_grep( '/Mit-bild|Fest|Hier anders/', $list() ), 'After the click.' );
+			self::assertCount( (int) $both, $rows(), 'After the click, its row.' );
 		}
 	}
 
