@@ -178,6 +178,15 @@ return array(
 		'expect'  => '/testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock/',
 	),
 	array(
+		'id'      => 'inhalte/post-form-number',
+		'clause'  => 'target_of(): a form that names a page by a number that is another here locks («klick-svg»)',
+		'file'    => $pw,
+		'search'  => "\t\t\tif ( null === \$named || \$id !== (int) ( \$ctx['map']['post'][ \$id ] ?? 0 ) ) {",
+		'replace' => "\t\t\tif ( null === \$named ) {",
+		'run'     => $unit( 'SyncRunTest', 'testAFormThatNamesItsPageGoesOnlyWithTheSameNumber' ),
+		'expect'  => '/testAFormThatNamesItsPageGoesOnlyWithTheSameNumber/',
+	),
+	array(
 		'id'      => 'inhalte/post-thumbnail-pair',
 		'clause'  => 'target_of(): the featured image by the pair of its attachment',
 		'file'    => $pw,
