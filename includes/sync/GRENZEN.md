@@ -157,6 +157,9 @@ SyncNetTest, SyncCanonFormTest).
   (`*:html_outside_kses`), auch wo es harmlos wäre: ein Alternativtext
   `a>b` aus einem Import, ein Textfeld mit `<!--more-->`. Die Editoren
   schreiben dort `&lt;` und `&gt;`. Ebenso ein Formular ohne sein Ende.
+- Gleicht WordPress die Tags eines Texts aus (vor «Weiterlesen» in Listen,
+  oder beim Speichern, wenn die Website es so einstellt), darf danach kein Tag
+  dastehen, das vorher keines war (`AB_MCP_Sync_Html::balances()`).
 - Was WordPress im Browser selbst einsetzt, liest hier niemand:
   `data-wp-bind--href` und jede andere Adresse dieser Art, dazu Daten mit
   einer Kennung `wp-…` bleiben liegen. Andere Angaben `data-wp-…` gehen.

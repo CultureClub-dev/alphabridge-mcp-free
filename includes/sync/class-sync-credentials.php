@@ -457,7 +457,6 @@ final class AB_MCP_Sync_Credentials {
 				// The span the core puts between them stands after a part complete in itself: it changes nothing.
 				$parts = explode( $mark[0], $one, 2 );
 				$cut   = array_merge( $cut, $parts, array( implode( '', $parts ) ) );
-				$cut[] = function_exists( 'force_balance_tags' ) ? force_balance_tags( $parts[0] ) : $parts[0];
 			}
 		}
 		$out = array();
@@ -541,15 +540,15 @@ final class AB_MCP_Sync_Credentials {
 			return null;
 		}
 		if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
-			// Comments that end (the delimiters of blocks) hold no tag; anything else is not read.
-			return preg_match( '~<<!--~', $text ) || preg_match( '~<[A-Za-z!/?\[]~', (string) preg_replace( '/<!--(?!-?>)(?:(?!--)[\s\S])*+-->/', '', $text ) ) ? null : $out;
+			// Comments that end and hold nothing like a tag (the delimiters of blocks) are none; anything else is not read.
+			return preg_match( '~<<!--~', $text ) || preg_match( '~<[A-Za-z!/?\[]~', (string) preg_replace( '/<!--(?!-?>)(?:(?!--|<\/?[A-Za-z])[\s\S])*+-->/', '', $text ) ) ? null : $out;
 		}
 		require_once __DIR__ . '/class-sync-html.php';
 		$tags = AB_MCP_Sync_Html::tag_list( $text );
 		if ( null === $tags ) {
 			return null;
 		}
-		if ( ! AB_MCP_Sync_Html::holds_together( $text ) ) {
+		if ( ! AB_MCP_Sync_Html::holds_together( $text ) || ! AB_MCP_Sync_Html::balances( $text, $tags ) ) {
 			$out['outside'] = true;
 		}
 		// svg, math and select, which the browser reads by rules of their own.

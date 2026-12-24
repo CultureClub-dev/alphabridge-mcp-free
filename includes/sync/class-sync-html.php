@@ -53,7 +53,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	const DATA_SCRIPTS = array( 'application/ld+json', 'application/json' );
 
 	/** The marks at which WordPress cuts a text or takes a part of it out: the delimiters of blocks, the marks for a page and for more. */
-	const CUTS = '~<!--(?:\s+/?wp:|nextpage|more)~';
+	const CUTS = '~<!--(?:\s+/?wp:|nextpage-->|more)~';
 
 	/** The elements of HTML that hold nothing and have no end tag. */
 	const VOID_ELEMENTS = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
@@ -150,16 +150,17 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 * holds no "<" and no ">" of its own (editors store &lt; and &gt;); a
 	 * delimiter of a block is one comment to the browser as well; no mark
 	 * stands in another comment, in an element whose content is read by rules
-	 * of its own (TEXT_ELEMENTS, svg, math, select), nor right behind a "<",
-	 * and no shortcode begins or ends across such an element. A form ends in
-	 * its own text: the browser drops the next one of the page otherwise.
+	 * of its own (TEXT_ELEMENTS, svg, math, select), and no shortcode begins
+	 * or ends across such an element; and nothing the core may take out, a
+	 * tag neither, stands right behind a "<". A form ends in its own text:
+	 * the browser drops the next one of the page otherwise.
 	 *
 	 * @param string $text Text, read to its end by tag_list().
 	 * @return bool
 	 */
 	public static function holds_together( $text ) {
 		$text = (string) $text;
-		if ( 0 !== preg_match( '~<(?=\[|<!--)~', $text ) || false === preg_match_all( AB_MCP_Sync_Refs::BLOCK_DELIMITER, $text, $marks ) || false === preg_match_all( '~\[/([^<>&/\[\]\x00-\x20=]++)\]~', $text, $ends ) ) {
+		if ( 0 !== preg_match( '~<(?=[\[<])~', $text ) || false === preg_match_all( AB_MCP_Sync_Refs::BLOCK_DELIMITER, $text, $marks ) || false === preg_match_all( '~\[/([^<>&/\[\]\x00-\x20=]++)\]~', $text, $ends ) ) {
 			return false;
 		}
 		foreach ( $marks[0] as $mark ) {
@@ -188,7 +189,8 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 				return false;
 			}
 			if ( '#tag' !== $type ) {
-				if ( 0 !== preg_match( self::CUTS, $one, $m, 0, 1 ) || ( null !== $own && 0 !== preg_match( self::CUTS, $one ) ) ) {
+				// What is a comment only to the browser («<!x>», «</ x>») is a tag to the core.
+				if ( ( self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() && false !== strpos( $one, '<', 1 ) ) || 0 !== preg_match( self::CUTS, $one, $m, 0, 1 ) || ( null !== $own && 0 !== preg_match( self::CUTS, $one ) ) ) {
 					return false;
 				}
 				continue;
@@ -222,6 +224,29 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			}
 		}
 		return ! $form && null === $own;
+	}
+
+	/**
+	 * Whether a text shows no other tag where the core balances its tags:
+	 * the part before the mark for more, and every text it saves where the
+	 * site is set so. To force_balance_tags() the content of TEXT_ELEMENTS
+	 * and of a comment is no text, so an end tag in it may end either before
+	 * its time.
+	 *
+	 * @param string $text Text.
+	 * @param array  $tags tag_list() of it.
+	 * @return bool
+	 */
+	public static function balances( $text, array $tags ) {
+		if ( ! function_exists( 'force_balance_tags' ) || ( array() === array_intersect( array_column( $tags, 'tag' ), self::TEXT_ELEMENTS ) && 0 === preg_match( '~<!--(?!\s+/?wp:)~', (string) $text ) ) ) {
+			return true;
+		}
+		$after = self::tag_list( force_balance_tags( (string) $text ) );
+		$said  = static function ( array $tag ) {
+			// A tag that closes itself gets its "/", also behind a value without quotes.
+			return $tag['tag'] . serialize( array_map( static fn( $value ) => is_string( $value ) ? rtrim( $value, '/ ' ) : $value, $tag['attrs'] ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- to compare, never stored.
+		};
+		return null !== $after && array() === array_diff( array_map( $said, $after ), array_map( $said, $tags ) );
 	}
 
 	/**
