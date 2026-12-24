@@ -692,7 +692,7 @@ final class AB_MCP_Transfer {
 		$view   = array(
 			'side'        => $status['side'],
 			'status'      => $status,
-			'store'       => 'none' === $status['side'] ? null : self::store(),
+			'store'       => 'none' === $status['side'] ? null : self::store( 'staging' === $status['side'] ),
 			'report'      => null,
 			'runs'        => array(),
 			'runs_next'   => null,
@@ -914,16 +914,18 @@ final class AB_MCP_Transfer {
 			$out['said'] = self::said( $page );
 			return $out;
 		}
-		$out['pieces']   = self::titled( $found, $page['pieces'] );
+		$lines           = self::fetched( $found );
+		$out['pieces']   = self::titled( $page['pieces'], $lines );
 		$out['next']     = $page['next'];
 		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves, (array) $images['stays'] );
 		if ( null !== $out['unpaired'] ) {
 			$out['unpaired']['put'] += $images;
-			foreach ( $out['pieces'] as $piece ) {
-				// A new page or post by its title on the copy, where the report has only its address.
-				$key = $piece['kind'] . '|' . $piece['ref'];
-				if ( 'post' === $piece['kind'] && '' !== (string) $piece['title'] && '0' === ( $out['unpaired']['put']['names'][ $key ]['live'] ?? null ) ) {
-					$out['unpaired']['put']['names'][ $key ]['name'] = (string) $piece['title'];
+			foreach ( $out['unpaired']['put']['names'] as $key => $one ) {
+				// A new page, post, pattern or category by its name on the copy, where the report has only its address.
+				$row  = '0' === $one['live'] && in_array( $one['kind'], array( 'post', 'term' ), true ) ? ( $lines['lines'][ $one['kind'] . "\0" . $one['ref'] ]['content']['row'] ?? array() ) : array();
+				$name = is_array( $row ) ? AB_MCP_Sync_Post_Writer::bytes( $row[ 'term' === $one['kind'] ? 'name' : 'post_title' ] ?? '' ) : '';
+				if ( '' !== $name ) {
+					$out['unpaired']['put']['names'][ $key ]['name'] = $name;
 				}
 			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
@@ -960,17 +962,14 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * The pieces with the title and the status each has on the staging site,
-	 * read from the packages of objects the person fetched for the report
-	 * (one reading for the page; AB_MCP_Sync_Engine::lines()): title and
-	 * status null where its object is not in them; an image offered on its
-	 * own without its file loses its form (without_files()). Reads only.
+	 * The packages of objects the person fetched for the report, read once for
+	 * the page (AB_MCP_Sync_Engine::lines()); none where there are none, or
+	 * where they do not read. Reads only.
 	 *
-	 * @param array   $found  AB_MCP_Sync_Report::find(), done.
-	 * @param array[] $pieces piece_shown() each.
-	 * @return array[]
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @return array
 	 */
-	private static function titled( array $found, array $pieces ) {
+	private static function fetched( array $found ) {
 		$hash     = (string) $found['index']['report_hash'];
 		$packages = AB_MCP_Sync_Import::own_for( $hash );
 		$lines    = is_array( $packages ) && array() !== $packages ? AB_MCP_Sync_Engine::lines(
@@ -979,12 +978,26 @@ final class AB_MCP_Transfer {
 				'report_hash' => $hash,
 			)
 		) : array();
+		return is_array( $lines ) ? $lines : array();
+	}
+
+	/**
+	 * The pieces with the title and the status each has on the staging site,
+	 * read from what the person fetched for the report (fetched()): title and
+	 * status null where its object is not in it; an image offered on its
+	 * own without its file loses its form (without_files()). Reads only.
+	 *
+	 * @param array[] $pieces piece_shown() each.
+	 * @param array   $lines  fetched().
+	 * @return array[]
+	 */
+	private static function titled( array $pieces, array $lines ) {
 		foreach ( $pieces as $i => $piece ) {
-			$row                     = is_array( $lines ) ? ( $lines['lines'][ $piece['kind'] . "\0" . $piece['ref'] ]['content']['row'] ?? null ) : null;
+			$row                    = $lines['lines'][ $piece['kind'] . "\0" . $piece['ref'] ]['content']['row'] ?? null;
 			$pieces[ $i ]['title']  = is_array( $row ) && isset( $row['post_title'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_title'] ) : null;
 			$pieces[ $i ]['status'] = is_array( $row ) && isset( $row['post_status'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_status'] ) : null;
 		}
-		return is_array( $lines ) && array() !== $lines ? self::without_files( $pieces, $lines ) : $pieces;
+		return array() !== $lines ? self::without_files( $pieces, $lines ) : $pieces;
 	}
 
 	/**
@@ -1045,25 +1058,22 @@ final class AB_MCP_Transfer {
 	 * the pair and key of each row of rows changed on both by its
 	 * entry; wait, how many entries of count (all, past the first PIECES as
 	 * well) wait for a button of their own, neither a piece nor in set
-	 * (sentence 17 of P; B7 after Codex at the end of P); hidden, how many
-	 * of goal and set are not published on the copy (a draft, pending,
-	 * private or scheduled) and go live as they are there, unseen by the
-	 * visitors (B8 after Codex); stay, how many entries that are no piece
+	 * (sentence 17 of P; B7 after Codex at the end of P); hidden, the keys
+	 * of those of goal and set that are not published on the copy (a draft,
+	 * pending, private or scheduled) and go live as they are there, unseen by
+	 * the visitors (B8 after Codex); stay, how many entries that are no piece
 	 * (no page, post or image) the copy changed (stayed()), which the click
 	 * of Free leaves as they are on the live site, and how many pages, posts
 	 * and images deleted on this site it changed, which stay deleted there
-	 * and count in stay alone, not in live; more, how many of the names have
-	 * the reason pro (Pz of «Pro-Klick»: with Pro the click puts
-	 * them live; not what waits for something Pro does not bring); names, what each entry counted in goal,
+	 * and count in stay alone, not in live; names, what each entry counted in goal,
 	 * set, wait and stay is (named_by()), by its key, that of the list of an
 	 * entrance (name_key()), for the sentence that names what is still only
 	 * on the copy, each with why a click leaves it there (why(), why_stays());
 	 * what a menu holds that stays as a whole counts with that menu alone
-	 * (in_menus()); brought, the keys of those among names that go live with
-	 * a piece the click can take (a new category, a pattern), so they count
-	 * with what goes, neither in stay nor in more; unseen, the keys of those hidden counts that the live site
+	 * (in_menus()); unseen, the keys of those of hidden that the live site
 	 * does not show now; needs and stays, images_of() (entrance_read()).
-	 * Reads only.
+	 * Which of goal and set a click brings, and what goes live with them, says
+	 * AB_MCP_Put_Live::going(). Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -1084,11 +1094,9 @@ final class AB_MCP_Transfer {
 				'set'    => array(),
 				'rows'   => array(),
 				'wait'   => 0,
-				'hidden' => 0,
+				'hidden' => array(),
 				'stay'   => 0,
-				'more'   => 0,
 				'names'  => array(),
-				'brought' => array(),
 				'unseen' => array(),
 			),
 		);
@@ -1096,6 +1104,7 @@ final class AB_MCP_Transfer {
 		$menus  = array();
 		$gone   = (array) ( $found['index']['removed'] ?? array() );
 		$locked = (array) ( $found['index']['locked'] ?? array() );
+		$began  = (array) ( $found['index']['as_began'] ?? array() );
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
@@ -1118,8 +1127,9 @@ final class AB_MCP_Transfer {
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
-				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes.
-				$stays               = is_array( $entry ) && ! $silent && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
+				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes;
+				// no setting the copy still has as it began (AB_MCP_Sync_Start::as_began()); with a pair the base of that pair says it.
+				$stays               = is_array( $entry ) && ! $silent && ( ! isset( $began[ self::key_of( $entry ) ] ) || ! empty( $entry['pair']['id'] ) ) && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? self::key_of( $entry ) : '';
@@ -1128,15 +1138,16 @@ final class AB_MCP_Transfer {
 				if ( $piece ) {
 					++$out['pieces'];
 					$out['put']['goal'][ $key ] = self::put_part( $entry );
-					$out['put']['hidden']      += $hidden ? 1 : 0;
 				}
 				$set   = $out['put']['set'];
 				$clash = 'choose' === $action && 'conflict' === $result;
 				if ( $clash && self::can_go( $entry ) && ! isset( $bare[ $key ] ) ) {
-					$out['put']['set']     = self::put_set( $set, $entry, $key );
-					$out['put']['hidden'] += $hidden && count( $out['put']['set'] ) > count( $set ) ? 1 : 0;
+					$out['put']['set'] = self::put_set( $set, $entry, $key );
 				}
 				$into = count( $out['put']['set'] ) > count( $set );
+				if ( $hidden && ( $piece || $into ) ) {
+					$out['put']['hidden'][ $key ] = true;
+				}
 				$wait = ! $piece && ! $into && in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true );
 				if ( $wait ) {
 					++$out['put']['wait'];
@@ -1180,15 +1191,6 @@ final class AB_MCP_Transfer {
 			$out['put']['names'][ $key ] = self::named_by( $one ) + array( 'why' => $one['why'] );
 		}
 		$out['put'] = self::in_menus( $out['put'], $menus );
-		foreach ( $out['put']['goal'] + array_column( $out['put']['set'], null, 'key' ) as $one ) {
-			foreach ( $one['goes'] ? $one['with'] : array() as $key ) {
-				if ( isset( $out['put']['names'][ $key ] ) && 'row' !== $out['put']['names'][ $key ]['why'] && ! isset( $out['put']['brought'][ $key ] ) ) {
-					$out['put']['brought'][ $key ] = true;
-					--$out['put']['stay'];
-				}
-			}
-		}
-		$out['put']['more'] = count( array_keys( array_column( array_diff_key( $out['put']['names'], $out['put']['brought'] ), 'why' ), 'pro', true ) );
 		return $out;
 	}
 
@@ -1237,13 +1239,44 @@ final class AB_MCP_Transfer {
 		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
 			return 'setting';
 		}
-		if ( 2 === $stays && 'waits' !== $action ) {
+		if ( 2 === $stays && 'waits' !== $action && self::pro_takes( $entry ) ) {
 			return 'pro';
 		}
 		if ( 'unclear' === $result && AB_MCP_Sync_Push::decidable( $entry ) ) {
 			return 'unclear';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
+	}
+
+	/**
+	 * Whether AlphaBridge Pro takes a change of the copy with the same click,
+	 * as far as its entry says so: not a plugin or theme in an older version
+	 * than the one here, or without a version that reads as one, not another unit of the code both sites changed, and
+	 * nothing new of a kind no run makes (AB_MCP_Sync_Kinds::lock(): an area
+	 * of widgets, a setting or the additional CSS this site does not have).
+	 * Pro asks more, and with it its own list counts, not this. So the number
+	 * beside «Get Pro» can still be too high in three rare cases: widgets added
+	 * or removed on this site, a new menu item this site may have already, and
+	 * an account that may not change files.
+	 *
+	 * @param array $entry An entry stayed() gives 2 for, none that waits.
+	 * @return bool
+	 */
+	private static function pro_takes( array $entry ) {
+		$kind   = (string) ( $entry['kind'] ?? '' );
+		$action = $entry['action'] ?? null;
+		if ( 'environment' !== $kind ) {
+			return 'create' !== $action || null === AB_MCP_Sync_Kinds::lock( $kind, 'create' );
+		}
+		if ( ! in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+			return 'choose' !== $action;
+		}
+		$there = AB_MCP_Store_Inputs::read( 'unit.version', $entry['staging']['version'] ?? null );
+		$here  = AB_MCP_Store_Inputs::read( 'unit.version', $entry['live']['version'] ?? null );
+		if ( in_array( $action, array( 'take_over', 'choose' ), true ) ) {
+			return null !== $there && null !== $here && version_compare( $there, $here, '>=' );
+		}
+		return 'create' !== $action || null !== $there;
 	}
 
 	/**
@@ -1352,7 +1385,7 @@ final class AB_MCP_Transfer {
 	private static function left_rows( array $out, array $taken ) {
 		$put  = (array) $out['unpaired']['put'];
 		$left = AB_MCP_Put_Live::left( $out );
-		$bare = array_column( array_filter( $out['pieces'], static fn( array $one ): bool => isset( $one['refused']['file'] ) ), 'n' );
+		$bare = AB_MCP_Put_Live::bare( $out );
 		$own  = static fn( $key, $n ) => AB_MCP_Transfer_Held::now( isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null ) );
 		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
 			$why   = $own( $key, $n );
@@ -1360,7 +1393,7 @@ final class AB_MCP_Transfer {
 			foreach ( $needs as $image => $i ) {
 				$why = isset( $put['stays'][ $key ] ) || null !== $own( $image, $i ) ? array() : $why;
 			}
-			if ( null === $why && array() === array_intersect( $needs, $bare ) ) {
+			if ( null === $why && array() === array_intersect_key( $needs, $bare ) ) {
 				return null;
 			}
 			return array(
@@ -1580,7 +1613,8 @@ final class AB_MCP_Transfer {
 	 * of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
 	 * after Codex on 107682e2). 0 as well for what changes without a person
-	 * (the first lines below; the steering, 23.12.2026). Public: Pro asks
+	 * (the first lines below; the steering, 23.12.2026), and for widgets no
+	 * visitor sees (unseen_area()). Public: Pro asks
 	 * this same rule instead of a copy of its own. Reads only.
 	 *
 	 * @param array $entry An entry of the report, no piece, or one deleted on one of the sites.
@@ -1588,12 +1622,17 @@ final class AB_MCP_Transfer {
 	 */
 	public static function stayed( array $entry ) {
 		// What changes without a person is no change of the copy: a value of its
-		// server, a table (a plugin writes its own as it runs), the other files
+		// server, the version of WordPress (it updates itself on this site; a
+		// newer one on the copy gives no report), a table (a plugin writes its own as it runs), the other files
 		// of the uploads (a page builder writes its styles there anew), an option
 		// that is no setting of WordPress with a field of its own.
 		$unit = (string) ( $entry['subtype'] ?? '' );
 		if ( in_array( $unit, array( 'host', 'table', 'files' ), true )
+			|| ( 'core' === $unit && 'wordpress' === ( $entry['ref'] ?? null ) )
 			|| ( 'option' === ( $entry['kind'] ?? null ) && ! in_array( (string) ( $entry['staging']['ref'] ?? '' ), array_merge( AB_MCP_Sync_Option_Schema::EVERYDAY, AB_MCP_Sync_Option_Schema::FIELDS ), true ) ) ) {
+			return 0;
+		}
+		if ( 'widget_area' === ( $entry['kind'] ?? null ) && self::unseen_area( $entry ) ) {
 			return 0;
 		}
 		$action = (string) ( $entry['action'] ?? '' );
@@ -1604,6 +1643,31 @@ final class AB_MCP_Transfer {
 		$shown = in_array( $result, self::COPY_CHANGED, true );
 		$kept  = 'keep' === $action && in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true );
 		return $kept || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+	}
+
+	/**
+	 * Whether no visitor sees an area of widgets of the report on either site:
+	 * it is none of a theme (AB_MCP_Sync_Widget_Times::area()), or it holds no
+	 * widget on one site and none on the other, or is not there: WordPress
+	 * writes the empty ones by itself as it saves a widget. A side whose
+	 * widgets were not read says nothing.
+	 *
+	 * @param array $entry The entry of a widget area.
+	 * @return bool
+	 */
+	private static function unseen_area( array $entry ) {
+		$lists = array();
+		foreach ( array( 'staging', 'live' ) as $side ) {
+			$one = $entry[ $side ] ?? null;
+			if ( isset( $one['ref'] ) && ! AB_MCP_Sync_Widget_Times::area( $one['ref'] ) ) {
+				return true;
+			}
+			if ( null !== $one && array( 'ref' ) !== array_keys( $one ) ) {
+				// It is there; without a line its pair gives the ref alone.
+				$lists[] = $one['instances'] ?? null;
+			}
+		}
+		return array() !== $lists && array() === array_filter( $lists, static fn( $ids ): bool => array() !== $ids );
 	}
 
 	/**
@@ -2238,8 +2302,9 @@ final class AB_MCP_Transfer {
 	 * own_rest, the kind of the object of the row where it itself stays as
 	 * a rest of its way back (N5), else ''; images, the rests that are
 	 * images, so that a page or post that stays is never said as a new
-	 * image (Beh-A A3); used, those of them a draft the run left needs, so
-	 * that the Undo never says that nothing uses them; left, what of written and part is still there, each
+	 * image (Beh-A A3); files, those of them that are no image (a PDF); used,
+	 * those of them a draft the run left needs, so that the Undo never says
+	 * that nothing uses them; left, what of written and part is still there, each
 	 * by its one key over every run (one_key()), its name in this run where
 	 * it has none, and why: changed only where every step of it that stays
 	 * says so, its way back that a person changed it (stays()) or, where that
@@ -2288,6 +2353,7 @@ final class AB_MCP_Transfer {
 			'along'    => null,
 			'own_rest' => '',
 			'images'   => 0,
+			'files'    => 0,
 			'left'     => array(),
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
@@ -2324,7 +2390,9 @@ final class AB_MCP_Transfer {
 			$went            = $went || isset( $back[ (int) $step['seq'] ] );
 			$out[ $as ][]    = $name;
 			$out['own_rest'] = '' === $out['own_rest'] && 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) ? (string) $object['kind'] : $out['own_rest'];
-			$out['images']  += 'rest' === $as && 'attachment' === (string) $object['kind'] ? 1 : 0;
+			$file            = 'rest' === $as && 'attachment' === (string) $object['kind'];
+			$out['images']  += $file ? 1 : 0;
+			$out['files']   += $file && 0 !== strpos( (string) get_post_mime_type( $live ), 'image/' ) ? 1 : 0;
 			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
 			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;
@@ -2886,12 +2954,16 @@ final class AB_MCP_Transfer {
 	/**
 	 * The proof of the protected store, as the page shows it (decision 7):
 	 * where it is and since when, or why there is none and the way; for the
-	 * folder in the uploads the rule a host on nginx needs.
+	 * folder in the uploads the rule a host on nginx needs. Where it has none
+	 * for a reason the person can remove, message says how (store_way()), on
+	 * either site; on a staging copy missing says that this is so.
 	 *
-	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null}
+	 * @param bool $copy Whether this site is the staging copy.
+	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null,missing:bool}
 	 */
-	public static function store() {
+	public static function store( $copy = false ) {
 		$proof = AB_MCP_Protected_Store::proof();
+		$way   = self::store_way( $proof, (bool) $copy );
 		$rule  = null;
 		if ( 'uploads' === $proof['where'] ) {
 			$rule = __( 'The store lies in the folder ab-mcp-store-… of the uploads folder, which its .htaccess (Apache, LiteSpeed) or web.config (IIS) closes to the web; the self-check found it closed. On nginx the web server reads neither: there the host adds a rule such as location ~ /ab-mcp-store- { deny all; }. The safe place is the folder ab-mcp-store beside the WordPress folder, outside the web root, where PHP may create it.', 'alphabridge-mcp' );
@@ -2901,8 +2973,42 @@ final class AB_MCP_Transfer {
 			'where'     => $proof['where'],
 			'checked'   => (int) $proof['checked'],
 			'rule'      => $rule,
-			'message'   => $proof['message'],
+			'message'   => $way ?? $proof['message'],
+			'missing'   => $copy && null !== $way,
 		);
+	}
+
+	/**
+	 * What the person does on a site without a protected store: a folder
+	 * beside WordPress, where one there would lie outside the web; where it
+	 * would lie in the web too, the rule of the hosting for it, but where the
+	 * folder in the uploads takes no file, room or its rights
+	 * (AB_MCP_Protected_Store::unwritable()). Then the way on: the button of
+	 * the live site, or from a staging copy back to there.
+	 *
+	 * @param array $proof AB_MCP_Protected_Store::proof().
+	 * @param bool  $copy  Whether this site is the staging copy.
+	 * @return string|null Plain text; null with a store, and for every other reason.
+	 */
+	public static function store_way( array $proof, $copy ) {
+		require_once __DIR__ . '/class-protected-store.php';
+		if ( AB_MCP_Protected_Store::unwritable( $proof ) ) {
+			return $copy
+				? __( 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site cannot take anything over from a copy yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		$beside = 'none' === ( $proof['reason'] ?? null ) ? (string) ( $proof['findings']['outside'] ?? '' ) : '';
+		if ( in_array( $beside, array( 'not_writable', 'foreign' ), true ) ) {
+			return $copy
+				? __( 'This site has no protected folder yet, so nothing can be taken over from it. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'This site has no protected folder yet, so nothing can be taken over from a copy. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		if ( 'docroot' === $beside ) {
+			return $copy
+				? __( 'Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site.', 'alphabridge-mcp' )
+				: __( 'Nothing can be taken over from a copy on this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then click Make a staging copy again.', 'alphabridge-mcp' );
+		}
+		return null;
 	}
 
 	/* ---------------------------------------------- what a person does */

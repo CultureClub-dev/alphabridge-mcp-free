@@ -123,7 +123,7 @@ final class AB_MCP_Sync_Order {
 	const SERIES = array( 'inventory', 'env' );
 
 	/** The codes after the question back (code_none: no file of the units of an order of code is packed here, or no packer of code makes it). */
-	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store', 'unknown', 'media_none', 'code_none', 'failed' );
+	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store_none', 'store_full', 'unknown', 'media_none', 'code_none', 'failed' );
 
 	/** The refusals of make() that read as unknown: the series is gone or stale. */
 	const UNKNOWN = array( 'ab_mcp_sync_export_unknown', 'ab_mcp_sync_export_stale', 'ab_mcp_sync_cursor_invalid', 'ab_mcp_sync_export_index' );
@@ -482,8 +482,9 @@ final class AB_MCP_Sync_Order {
 		// for it (AB_MCP_Sync_Export::binding()) is the one to hold to.
 		$bind = null === $bind ? self::bound() : $bind;
 		if ( ! self::mark( $package, null === $series ? $package : $series, $bind ) ) {
+			// Its package was written: the database did not take the mark, so the storage is no reason.
 			AB_MCP_Protected_Store::remove( 'out', $package );
-			return self::refused( 'store' );
+			return self::refused( 'failed' );
 		}
 		// Switched off, another pair or another account meanwhile (B4):
 		// marked first, then read past every cache.
@@ -553,8 +554,12 @@ final class AB_MCP_Sync_Order {
 			$data = $error->get_error_data();
 			return self::refused( 'quota', array( 'limit' => is_array( $data ) && 'exports' === ( $data['quota'] ?? null ) ? 'account' : 'site' ) );
 		}
-		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
-			return self::refused( 'store' );
+		if ( 'ab_mcp_store_unavailable' === $code && 'none' === ( ( (array) $error->get_error_data() )['reason'] ?? null ) ) {
+			// No place for the store: this site says on its page what the person does (AB_MCP_Transfer::store_way()).
+			return self::refused( AB_MCP_Protected_Store::unwritable( (array) $error->get_error_data() ) ? 'store_full' : 'store_none' );
+		}
+		if ( 'ab_mcp_store_write' === $code ) {
+			return self::refused( 'store_full' );
 		}
 		if ( in_array( $code, self::UNKNOWN, true ) ) {
 			return self::refused( 'unknown' );

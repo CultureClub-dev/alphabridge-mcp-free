@@ -774,7 +774,7 @@ final class SyncPickupTest extends TestCase {
 	public function testTheCodesNoQuestionBackCanShowEachSayTheirOwnWay(): void {
 		self::pair();
 		$said = array();
-		foreach ( array( 'key', 'store', 'unknown', 'failed' ) as $code ) {
+		foreach ( array( 'key', 'store_none', 'store_full', 'unknown', 'failed' ) as $code ) {
 			$said[ $code ] = self::refused( $code, new SyncPickupCannedFetcher( 409, array( 'refused' => $code ) ) );
 		}
 		$said['media_too_large'] = self::refused(
@@ -828,7 +828,7 @@ final class SyncPickupTest extends TestCase {
 		// A code this version does not know, or a 200 without a package: not confirmed.
 		self::refused( 'not_confirmed', new SyncPickupCannedFetcher( 409, array( 'refused' => 'refs' ) ) );
 		self::refused( 'not_confirmed', new SyncPickupCannedFetcher( 200, array( 'package_id' => 'x' ) ) );
-		self::assertCount( 8, array_unique( $said ), 'Each code its own sentence.' );
+		self::assertCount( 9, array_unique( $said ), 'Each code its own sentence.' );
 	}
 
 	/* --------------------------------------------- H1 of «Holen» (R4) */

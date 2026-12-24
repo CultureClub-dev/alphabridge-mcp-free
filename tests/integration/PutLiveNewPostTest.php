@@ -375,7 +375,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertStringContainsString( '1 was not taken over: ' . self::L9, self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 		self::put( 'undo_all', $print );
 		$card = self::put( 'card' );
-		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringNotContainsString( 'Before you delete', $card );
 		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
 	}
 
@@ -397,7 +397,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertCount( 2, self::put( 'click_runs', (string) self::put( 'click_now' )['id'] ), 'Two rounds.' );
 		self::put( 'undo_all', $print );
 		$card = self::put( 'card' );
-		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringNotContainsString( 'Before you delete', $card );
 		self::assertStringContainsString( '2 changes could not be fully undone.', $card );
 	}
 
@@ -454,7 +454,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::put( 'undo_all', $print );
 		self::assertSame( array( 'draft', self::WHOLE ), array( get_post_status( $first ), self::stands( $first ) ), 'With its image.' );
 		$card = self::put( 'card' );
-		self::assertStringNotContainsString( 'nothing uses', $card );
+		self::assertStringNotContainsString( 'Before you delete', $card );
 		self::assertStringContainsString( '3 changes could not be fully undone.', $card );
 	}
 

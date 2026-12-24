@@ -1,10 +1,11 @@
 <?php
 /**
  * What a release of WordPress brings of its own, with «Put this state live»:
- * its default theme. The suite click runs on the releases of the matrix in
- * .github/workflows/ci.yml, and every other case of it on Twenty Twenty-Five;
- * nothing here names a theme, so a new release needs no change. Site B is
- * the copy as PutLiveCopyTest makes it, whose helpers these cases use.
+ * its default theme and its new settings. The suite click runs on the
+ * releases of the matrix in .github/workflows/ci.yml, and every other case of
+ * it on Twenty Twenty-Five; nothing here names a theme, so a new release
+ * needs no change for it. Site B is the copy as PutLiveCopyTest makes it,
+ * whose helpers these cases use.
  *
  * @package AlphaBridge_MCP
  */
@@ -72,6 +73,37 @@ final class ClickCoreReleaseTest extends TestCase {
 		$own            = array_filter( $all, static fn( string $name ): bool => 0 === strpos( $name, $theme . '/' ), ARRAY_FILTER_USE_KEY );
 		self::assertNotEmpty( $own, "The patterns of $theme." );
 		return array_map( static fn( array $some ): string => implode( "\n\n", $some ), array_chunk( $own, 14 ) );
+	}
+
+	/**
+	 * Prüft, the base WordPress 7.2 brings for the address of a random post
+	 * (wp_random_base; before 7.2 the case makes the row itself): set on the
+	 * copy, it is named among what stays there, with its page in wp-admin,
+	 * and the live site keeps its own. Nothing is said of it where both
+	 * sites have it empty, as WordPress makes it, and where only the live
+	 * site has it, the copy being on an older WordPress.
+	 * Sonst: red at 0cc46700, what the person set on the copy stays there
+	 * without a word; or a setting is named nobody touched.
+	 */
+	public function testTheRandomBaseIsNamedOnlyWhereItWasSetOnTheCopy(): void {
+		$page = self::copy( 'page_a', 'angebot' );
+		update_option( 'wp_random_base', '' );
+		self::assertSame( '', AB_MCP_IT_Sites::option_row( 'a', 'wp_random_base' )['option_value'] ?? null );
+		self::copy( 'a_copy' );
+		$named = static function ( array $steps ): array {
+			self::b( $steps );
+			self::copy( 'fetched' );
+			return array_keys( array_filter( self::copy( 'stayed' ), static fn( array $names ): bool => (bool) preg_grep( '/andom.base/', $names ) ) );
+		};
+		self::copy( 'edited', array( $page => 'Auf der Kopie geändert.' ) );
+		self::assertSame( array(), $named( array() ), 'Empty on both.' );
+		self::assertSame( array(), $named( array( array( 'op' => 'delete_option', 'name' => 'wp_random_base' ) ) ), 'Only on the live site.' );
+		$why = 'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks.';
+		self::assertSame( array( $why ), $named( array( array( 'op' => 'update_option', 'name' => 'wp_random_base', 'value' => 'zufall' ) ) ) );
+		self::assertContains( 'setting “Random base”', self::copy( 'stayed' )[ $why ] );
+		self::copy( 'asked' );
+		self::assertStringStartsWith( self::LIVE, self::copy( 'yes' ) );
+		self::assertSame( array( 'Auf der Kopie geändert.', '' ), array( self::copy( 'text_a', $page ), AB_MCP_IT_Sites::option_row( 'a', 'wp_random_base' )['option_value'] ) );
 	}
 
 	/**

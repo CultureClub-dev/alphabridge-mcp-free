@@ -287,7 +287,9 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # 8.4 in the job of the cases bound to 7.1.3 below: SyncCoreReadsTest
+          # compares there with the reader of HTML5 that came with it.
+          php-version: ${{ matrix.wordpress == '7.1.3' && matrix.suite == 'click --filter /::testA[P-Z]/' && '8.4' || '8.3' }}
           # posix, pcntl and zip for the helpers of Z8b branch 1: the hard
           # abort without shutdown, child processes in a process group of
           # their own, the packages of the stand-in for downloads.wordpress.org.
@@ -328,14 +330,16 @@ jobs:
 
       # What code or content holds of 7.1.3 alone and skips on 7.2, once per
       # run in the shortest job on 7.1.3 (tests/CiIntegrationSuitesTest.php
-      # holds that each such case is named here); then, as for the suite, that
-      # every one of them ran.
+      # holds that each such case is named here); with them the whole class
+      # SyncCoreReadsTest of content, a few seconds: each release reads HTML in
+      # its own way, and what it reads keeps scripts off the live site. Then,
+      # as for the suite, that every one of them ran.
       - name: The cases bound to WordPress 7.1.3
         if: matrix.wordpress == '7.1.3' && matrix.suite == 'click --filter /::testA[P-Z]/'
         run: |
           set -e
-          vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$/' --testdox --log-junit "$RUNNER_TEMP/junit-bound.xml" --log-events-text "$RUNNER_TEMP/events-bound.txt"
-          php tests/integration/bin/run-complete.php "$RUNNER_TEMP/junit-bound.xml" "$RUNNER_TEMP/events-bound.txt" vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$/'
+          vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$|SyncCoreReadsTest::/' --testdox --log-junit "$RUNNER_TEMP/junit-bound.xml" --log-events-text "$RUNNER_TEMP/events-bound.txt"
+          php tests/integration/bin/run-complete.php "$RUNNER_TEMP/junit-bound.xml" "$RUNNER_TEMP/events-bound.txt" vendor/bin/phpunit -c tests/integration/phpunit.xml.dist --fail-on-skipped --fail-on-empty-test-suite --filter '/::(testTheCoreFilesOfThisSiteAreCheckedAgainstTheStoredChecksums)$|SyncCoreReadsTest::/'
 
       # Seconds of each test class from the JUnit log, longest first, so a
       # change of the time limit above follows a measurement. Only reads.

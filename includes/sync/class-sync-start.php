@@ -29,9 +29,10 @@
  * that copy (bind()); a copy connected with a pairing code has none, and the
  * next click takes it from the copy that stands only once the new copy
  * reported. Used up by the stage pairs of the first fetching (used()): no
- * pair comes of it after that. Its times stay as long as that copy stands: what
- * a click may not read gets no pair, and only its time says whether a person
- * changed it on the copy (locked()).
+ * pair comes of it after that. It stays as long as that copy stands, for what
+ * gets no pair: only its time says whether a person changed on the copy what a
+ * click may not read (locked()), and only its hash which site changed a setting
+ * no click takes along (as_began()).
  *
  * Nothing here is refused to the person: where this site has no protected
  * store, or its reading stops at the same place TRIES times, the copy is
@@ -872,10 +873,7 @@ final class AB_MCP_Sync_Start {
 			return array();
 		}
 		$bound = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? $bound : array();
-		$gid   = (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
-		$state = '' === $gid ? null : self::lines_of( $gid );
-		// One that does not read, or that the store keeps no longer, is none.
-		$state = is_array( $state ) && array() !== $state ? $state : null;
+		$state = self::state( $bound );
 		$had   = (array) ( $bound['told'] ?? array() );
 		$told  = $had;
 		$out   = self::locked( $copy, $live, $pairs, $state, $told );
@@ -883,6 +881,53 @@ final class AB_MCP_Sync_Start {
 			self::note_of( $source_id, array( 'told' => $told ) );
 		}
 		return $out;
+	}
+
+	/**
+	 * Of the settings each website has for itself
+	 * (AB_MCP_Sync_Option_Schema::FIELDS), which no click takes along and no
+	 * pair names, those that differ now and that the copy still has as it
+	 * began: only this site changed them, so they are no change of the copy.
+	 * Empty where no state says it.
+	 *
+	 * @param string  $source_id The source of the confirmed key.
+	 * @param array[] $copy      The lines of the copy.
+	 * @param array[] $live      The lines of this site.
+	 * @return array<string,true> By kind|ref on the copy.
+	 */
+	public static function as_began( $source_id, array $copy, array $live ) {
+		$read = static function ( array $lines ): array {
+			$own = array_filter( $lines, static fn( array $line ): bool => 'option' === ( $line['kind'] ?? null ) && in_array( $line['ref'] ?? null, AB_MCP_Sync_Option_Schema::FIELDS, true ) && ! empty( $line['complete'] ) );
+			return array_filter( array_column( $own, 'hash', 'ref' ), 'is_string' );
+		};
+		$here = $read( $live );
+		$now  = array_filter( $read( $copy ), static fn( $hash, $ref ): bool => ( $here[ $ref ] ?? null ) !== $hash, ARRAY_FILTER_USE_BOTH );
+		if ( array() === $now ) {
+			return array();
+		}
+		$bound = self::row( self::OPTION );
+		$state = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? self::state( $bound ) : null;
+		$out   = array();
+		foreach ( $now as $ref => $hash ) {
+			if ( ( $state[ "option\0" . $ref ]['hash'] ?? null ) === $hash ) {
+				$out[ 'option|' . $ref ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The lines of the state a row of OPTION names, whole still or used up
+	 * (used()): null for none, also where it does not read or the store keeps
+	 * it no longer.
+	 *
+	 * @param array $bound The row.
+	 * @return array<string,array>|null lines_of().
+	 */
+	private static function state( array $bound ) {
+		$gid   = (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
+		$state = '' === $gid ? null : self::lines_of( $gid );
+		return is_array( $state ) && array() !== $state ? $state : null;
 	}
 
 	/**
@@ -963,20 +1008,6 @@ final class AB_MCP_Sync_Start {
 		if ( '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ) {
 			update_option( self::OPTION, array( 'source_id' => (string) $source_id ) + array_filter( $fields + $bound ), false );
 		}
-	}
-
-	/**
-	 * Whether this site noted the state the copy with this source began from
-	 * («Make a staging copy»), be it whole still (gid) or for its times alone
-	 * (dates, used()): a copy connected with a code has none. False as well
-	 * where the row does not read. Reads the row only. AlphaBridge Pro asks it.
-	 *
-	 * @param string $source_id The source of the confirmed key.
-	 * @return bool
-	 */
-	public static function noted( $source_id ) {
-		$bound = self::row( self::OPTION );
-		return '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) && '' !== (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
 	}
 
 	/**

@@ -157,6 +157,7 @@ final class SyncOrderTest extends TestCase {
 					'op'   => 'delete_option',
 					'name' => 'ab_mcp_sync_order_making',
 				),
+				self::step( self::sheet(), 'failed', array( 'unmarked' => true ) ),
 				array(
 					'op'      => 'export',
 					'purpose' => 'inventory',
@@ -177,7 +178,8 @@ final class SyncOrderTest extends TestCase {
 			)
 		);
 		self::assertTrue( $got['off'] );
-		foreach ( array( 'no_permit', 'key', 'busy', 'quota' ) as $code ) {
+		// «failed»: the package was written, the database did not take its mark; no word of a full storage.
+		foreach ( array( 'no_permit', 'key', 'busy', 'failed', 'quota' ) as $code ) {
 			self::assertSame( 409, $got[ $code ]['status'], $code . ' (before the route: rest_no_route). ' . wp_json_encode( $got[ $code ]['data'] ) );
 			// Three exports of the account: the limit of the account, not of the site.
 			self::assertSame( array( 'refused' => $code ) + ( 'quota' === $code ? array( 'limit' => 'account' ) : array() ), $got[ $code ]['data'], $code );

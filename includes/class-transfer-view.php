@@ -69,7 +69,9 @@ final class AB_MCP_Transfer_View {
 		// The limits clear after hours: once after a long pause.
 		'quota'           => array( 'self', 1, 15 ),
 		'quota_site'      => array( 'self', 1, 15 ),
-		'store'           => array( 'self', 2, 1 ),
+		// A folder the person makes on the staging site first: no try before it helps.
+		'store_none'      => array( 'person', 0, 0 ),
+		'store_full'      => array( 'self', 2, 1 ),
 		'store_here'      => array( 'self', 2, 1 ),
 		'failed'          => array( 'self', 2, 1 ),
 		'report'          => array( 'self', 2, 1 ),
@@ -208,6 +210,7 @@ final class AB_MCP_Transfer_View {
 		'permalink_structure'          => 'Permalink structure',
 		'category_base'                => 'Category base',
 		'tag_base'                     => 'Tag base',
+		'wp_random_base'               => 'Random base',
 		'wp_page_for_privacy_policy'   => 'Privacy Policy',
 		'uploads_use_yearmonth_folders' => 'Organize my uploads into month- and year-based folders',
 		'use_smilies'                  => 'Formatting',
@@ -271,6 +274,7 @@ final class AB_MCP_Transfer_View {
 		'permalink_structure'           => 'Permalinks',
 		'category_base'                 => 'Permalinks',
 		'tag_base'                      => 'Permalinks',
+		'wp_random_base'                => 'Permalinks',
 		'uploads_use_yearmonth_folders' => 'Media',
 		'default_email_category'        => 'Writing',
 		'ping_sites'                    => 'Writing',
@@ -575,7 +579,8 @@ final class AB_MCP_Transfer_View {
 		$html .= '<h2 class="ab-card__title" id="ab-staging-transfer-title">' . esc_html__( 'Take changes over from the staging site', 'alphabridge-mcp' ) . '</h2>';
 		$html .= self::outcome_html( $view, null === ( $view['entrance'] ?? null ) );
 		if ( 'staging' === $view['side'] ) {
-			$html .= '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>';
+			// Without a store nothing is taken over from here: its sentence says so, not the opposite above it.
+			$html .= null !== ( $view['status']['key'] ?? null ) && empty( $view['store']['available'] ) ? '' : '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>';
 			$html .= self::store_html( $view['store'] );
 			return $html . '</section>';
 		}
@@ -1036,7 +1041,7 @@ final class AB_MCP_Transfer_View {
 		} else {
 			if ( $goes ) {
 				/* translators: 1: changes put live so far, 2: changes of the question. */
-				$html .= '<p class="ab-direct__status">' . esc_html( 'check' === $click['phase'] ? __( 'Checking the copy…', 'alphabridge-mcp' ) : sprintf( __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ), $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ) ) ) . '</p>';
+				$html .= '<p class="ab-direct__status" data-ab-auto-far>' . esc_html( 'check' === $click['phase'] ? __( 'Checking the copy…', 'alphabridge-mcp' ) : sprintf( __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ), $click['taken'], (int) $click['n'] + (int) ( $click['p'] ?? 0 ) ) ) . '</p>';
 			}
 			$html .= self::put_form( $goes ? $click : null, $goes && $put['marks'] && $ok );
 			if ( ! $goes && ! $told && null !== $put['n'] ) {
@@ -1045,7 +1050,7 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
 			$undo  = self::undo_form( $click, false );
-			$html .= self::put_stopped( $click, '' !== $undo ) . $undo;
+			$html .= self::put_stopped( $click, '' !== $undo ) . $undo . self::put_licence( $click );
 		}
 		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
 	}
@@ -1054,10 +1059,11 @@ final class AB_MCP_Transfer_View {
 	 * What is still only on the copy, under the button, the one place of the
 	 * card beside the answer of a step (sentences 2 and 3): its number (n), or
 	 * with its names and the way to why (rest), so that «No new pages, posts
-	 * or media» never stands beside a menu or a setting changed there.
+	 * or media» never stands beside a menu or a setting changed there; nor
+	 * where an entrance lists something of this report (listed).
 	 *
 	 * @param array $put AB_MCP_Put_Live::shown().
-	 * @return string HTML, escaped.
+	 * @return string HTML, escaped; '' for nothing to say.
 	 */
 	private static function put_state( array $put ) {
 		$line = is_array( $put['line'] ) && 'done' === $put['line']['phase'] ? $put['line'] : array();
@@ -1068,6 +1074,8 @@ final class AB_MCP_Transfer_View {
 		} elseif ( $rest['n'] > 0 ) {
 			// After a click that went live, only what is still on the copy.
 			$text = (int) ( $line['done'] ?? 0 ) > 0 ? self::changes_text( $rest['n'], $rest['names'] ) : self::nothing_text( $rest['n'], $rest['names'] );
+		} elseif ( ! empty( $put['listed'] ) ) {
+			return '';
 		} else {
 			$text = __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
 		}
@@ -1172,8 +1180,9 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function put_question( array $click ) {
 		$print  = (string) $click['print'];
-		$hidden = min( (int) $click['n'], (int) ( $click['h'] ?? 0 ) );
-		$seen   = (int) $click['n'] - $hidden;
+		$goes   = (int) ( $click['asks'] ?? $click['n'] );
+		$hidden = min( $goes, (int) ( $click['h'] ?? 0 ) );
+		$seen   = $goes - $hidden;
 		$said   = array();
 		$both   = '';
 		// Without a piece, a question of the entrance alone says nothing of pieces (F2).
@@ -1220,9 +1229,10 @@ final class AB_MCP_Transfer_View {
 	 * with an entrance (pro) the groups that go live as well, the plugins
 	 * and themes that go live in a new version and those removed into a
 	 * backup, the plugins turned on and off and the new theme, by name;
-	 * without one, where Pro is offered, Pz with «Get Pro»
-	 * (more); then how many changes stay as they are on the live site
-	 * (stay), as a link to «More settings» → «Takeover»; with an entrance,
+	 * then how many changes stay as they are on the live site
+	 * (stay), as a link to «More settings» → «Takeover»; right after it,
+	 * without an entrance and where Pro is offered, how many of them go with
+	 * Pro (Pz, more) with «Get Pro»; with an entrance,
 	 * last, what Undo puts back and what can stay.
 	 *
 	 * @param array  $click AB_MCP_Put_Live::shown() click.
@@ -1283,16 +1293,18 @@ final class AB_MCP_Transfer_View {
 				$said[] = sprintf( __( 'New theme: %s.', 'alphabridge-mcp' ), implode( ', ', $theme ) );
 			}
 			$html .= array() === $said ? '' : '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
-		} elseif ( $more > 0 && class_exists( 'AB_MCP_Admin' ) ) {
-			// Pz as the small card about Pro: the bold line and «Get Pro»,
-			// nothing where Pro runs (Thomas 19.12.2026 23:42:49).
-			/* translators: %d: changes that go live with Pro beside the pages, posts and images. */
-			$html .= AB_MCP_Admin::pro_hint_html( sprintf( _n( 'With Pro, %d more change (design, plugins, settings) goes live with this button.', 'With Pro, %d more changes (design, plugins, settings) go live with this button.', $more, 'alphabridge-mcp' ), $more ) );
 		}
 		if ( $stay > 0 ) {
 			// Sentence 4 in the wording of Thomas (20.12.2026 13:34:08), its link kept.
 			/* translators: %d: changes of the copy that do not go live with this click and stay as they are on the live site. */
 			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( sprintf( _n( '%d change will not go live. See why under More settings → Takeover.', '%d changes will not go live. See why under More settings → Takeover.', $stay, 'alphabridge-mcp' ), $stay ) ) . '</a></p>';
+			if ( null === $pro && $more > 0 && class_exists( 'AB_MCP_Admin' ) ) {
+				// Pz as the small card about Pro: the bold line and «Get Pro»,
+				// nothing where Pro runs. Its «of them» are those of the sentence
+				// before it (more is a part of stay).
+				/* translators: %d: how many of the changes named right before go live with Pro. */
+				$html .= AB_MCP_Admin::pro_hint_html( sprintf( _n( 'With Pro, %d of them goes live with this button.', 'With Pro, %d of them go live with this button.', $more, 'alphabridge-mcp' ), $more ) );
+			}
 		}
 		if ( null !== $pro ) {
 			$html .= '<p class="ab-ready__small">' . esc_html__( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' ) . '</p>';
@@ -1318,7 +1330,7 @@ final class AB_MCP_Transfer_View {
 		$html .= '>' . wp_nonce_field( 'ab_mcp_put_live', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_put_live">';
 		$html .= '<p><button class="ab-btn ab-btn--big" name="put" value="go_on">' . esc_html__( 'Put this state live', 'alphabridge-mcp' ) . '</button></p>';
 		if ( $marks && is_array( $click ) ) {
-			$html .= self::auto_line( 'check' === $click['phase'] ? '' : self::put_stop_text( $click, false ) );
+			$html .= self::auto_line( 'check' === $click['phase'] ? __( 'Paused. To go on, click Put this state live.', 'alphabridge-mcp' ) : self::put_stop_text( $click, false ) );
 		}
 		return $html . '</form>';
 	}
@@ -1375,12 +1387,24 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * Beside a click that ended or stopped: that the licence of Pro ended, so
+	 * what Pro listed did not go live with it (AB_MCP_Put_Live::licence_ended()).
+	 *
+	 * @param array $click AB_MCP_Put_Live::shown() click or line.
+	 * @return string HTML, escaped; '' where Pro says no such thing now.
+	 */
+	private static function put_licence( array $click ) {
+		return '' === (string) ( $click['lapsed'] ?? '' ) ? '' : '<p class="ab-note">' . esc_html( (string) $click['lapsed'] ) . '</p>';
+	}
+
+	/**
 	 * The line of the newest click of the site that ended: sentence 10 with
 	 * its time and what went live, then for the person whose newest click
 	 * it is «Undo» (sentence 11; D), while it goes on with the mark, and
 	 * once it took every run back sentence 12 with its time; sentence 16
 	 * where the guard stopped it, until its Undo is at its end (it names
-	 * «Undo»), sentence 21 with the titles, and one for each
+	 * «Undo»), that of the licence of Pro (put_licence()), sentence 21 with
+	 * the titles, and one for each
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
@@ -1411,6 +1435,7 @@ final class AB_MCP_Transfer_View {
 		if ( 'undone' === $line['phase'] ) {
 			return $html . ( null === $undo || $undo['open'] ? '' : self::undo_end( $undo ) );
 		}
+		$html .= empty( $line['back'] ) ? self::put_licence( $line ) : '';
 		$named = array_values( array_filter( array_map( 'strval', (array) $line['named'] ) ) );
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
@@ -1494,8 +1519,14 @@ final class AB_MCP_Transfer_View {
 			$said[] = sprintf( _n( '%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed.', '%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed.', (int) $undo['gone'], 'alphabridge-mcp' ), (int) $undo['gone'] );
 		}
 		if ( (int) $undo['rest'] > 0 ) {
-			/* translators: %d: new images that stay. */
-			$said[] = sprintf( _n( '%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it.', '%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them.', (int) $undo['rest'], 'alphabridge-mcp' ), (int) $undo['rest'] );
+			$said[] = sprintf(
+				(int) ( $undo['files'] ?? 0 ) > 0
+					/* translators: %d: new files (images, PDFs and others) that stay. */
+					? _n( '%d new file stays on the live site. Before you delete it under Media, check whether you still need it.', '%d new files stay on the live site. Before you delete them under Media, check whether you still need them.', (int) $undo['rest'], 'alphabridge-mcp' )
+					/* translators: %d: new images that stay. */
+					: _n( '%d new image stays on the live site. Before you delete it under Media, check whether you still need it.', '%d new images stay on the live site. Before you delete them under Media, check whether you still need them.', (int) $undo['rest'], 'alphabridge-mcp' ),
+				(int) $undo['rest']
+			);
 		}
 		if ( $partly > 0 ) {
 			/* translators: %d: changes not undone in full. */
@@ -1632,7 +1663,8 @@ final class AB_MCP_Transfer_View {
 	 * card and its question count (AB_MCP_Put_Live::remains()), under each
 	 * reason its sentence once and what it holds for by kind and name
 	 * (stays_rows()); the settings of a theme have their sentence only;
-	 * what the next click can take is not listed, only counted.
+	 * what the next click can take is not listed, only counted, nor is what
+	 * has its button or its reason in its row under «On both sites».
 	 * At the end what is in no number: the settings and the data of plugins.
 	 * '' where nothing stays.
 	 *
@@ -1792,7 +1824,7 @@ final class AB_MCP_Transfer_View {
 	 * @param string $key Its key.
 	 * @param array  $one What it is, with why and parts.
 	 * @param array  $in  The entrance.
-	 * @return string Plain text; '' for what the next click can take.
+	 * @return string Plain text; '' for what the next click can take or its row under «On both sites» says.
 	 */
 	private static function stays_text( $key, array $one, array $in ) {
 		switch ( (string) ( $one['why'] ?? '' ) ) {
@@ -1804,8 +1836,13 @@ final class AB_MCP_Transfer_View {
 				return __( 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
 			case 'part':
 				$parts = (array) ( $one['parts'] ?? array() );
-				/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
-				return sprintf( __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' ), self::words_list( self::words_of( $parts, self::REMOVED ), count( $parts ) ) );
+				// Only with an entrance the next click brings the rest of it.
+				$said = null === AB_MCP_Put_Live::admitted()
+					/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
+					? __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.', 'alphabridge-mcp' )
+					/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
+					: __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' );
+				return sprintf( $said, self::words_list( self::words_of( $parts, self::REMOVED ), count( $parts ) ) );
 			case 'locked':
 				return __( 'This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site.', 'alphabridge-mcp' );
 			case 'password':
@@ -1828,7 +1865,8 @@ final class AB_MCP_Transfer_View {
 				}
 				foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
 					if ( $key === ( $put['rows'][ (int) $row['n'] ]['key'] ?? null ) && is_array( $row['decide'] ?? null ) ) {
-						return in_array( $row['decide']['way'], array( 'refused', 'again' ), true ) ? self::decide_refused( $row, $row['decide'] ) : '';
+						// Its row right below says why, or has the button: one page, one reason, one place.
+						return '';
 					}
 				}
 				// Past the rows the page shows: what the click found of it (left_rows() of AB_MCP_Transfer).
@@ -2270,7 +2308,7 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * Why a row of a piece changed on both sites has no button, with the way
-	 * (decide_html(), and the list of what stayed on the copy).
+	 * (decide_html()); the list of what stayed on the copy leaves it to the row.
 	 *
 	 * @param array $row    The row.
 	 * @param array $decide Its decide, with the way again or refused.

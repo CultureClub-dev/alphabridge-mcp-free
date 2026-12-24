@@ -1998,7 +1998,7 @@ final class AB_MCP_Sync_Pickup {
 			} elseif ( ! empty( $data['unread'] ) ) {
 				$said = self::said( 'media_unread' );
 			} else {
-				$said = self::said( empty( $data['withheld'] ) ? 'store' : 'media_withheld' );
+				$said = self::said( empty( $data['withheld'] ) ? 'failed' : 'media_withheld' );
 			}
 			// The lists, for the stage of media: it notes them and goes on.
 			return new WP_Error(
@@ -2288,8 +2288,11 @@ final class AB_MCP_Sync_Pickup {
 			case 'quota_site':
 				$text = __( 'The staging site keeps as many packages as it may (normally 5, or 512 MiB in all): wait until older packages are removed there, normally a day after they were made, then try again.', 'alphabridge-mcp' );
 				break;
-			case 'store':
-				$text = __( 'The storage on the staging site is full or cannot be written: check it there, then try again.', 'alphabridge-mcp' );
+			case 'store_none':
+				$text = __( 'The staging site could not store its state: it has no folder that visitors cannot read. Open AlphaBridge → Staging on the staging site. It says there what to do. Then try again.', 'alphabridge-mcp' );
+				break;
+			case 'store_full':
+				$text = __( 'The staging site could not store its state: its storage is full or cannot be written. Free some space there, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' );
 				break;
 			case 'unknown':
 				$text = __( 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );

@@ -457,6 +457,10 @@ function get_user_by( $field, $value ) {
 	return $GLOBALS['ab_test_users'][ (int) $value ] ?? false;
 }
 
+function get_userdata( $user_id ) {
+	return get_user_by( 'id', $user_id );
+}
+
 /* ------------------------------------------- users, capabilities, posts */
 
 /** @var int $ab_test_current_user */

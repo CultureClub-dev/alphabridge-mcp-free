@@ -463,6 +463,53 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertArrayNotHasKey( $says, self::copy( 'stayed' ) );
 	}
 
+	/** A field group with one field in the database of a site, as the editor or the import of ACF stores it, by the user with the id. */
+	private static function group_in( string $site, string $label, int $by, int $was = 0 ): int {
+		$row = static fn( string $type, string $key, string $title, string $name, array $set ): array => array( 'post_type' => $type, 'post_status' => 'publish', 'comment_status' => 'closed', 'ping_status' => 'closed', 'post_author' => $by, 'post_title' => $title, 'post_name' => $key, 'post_excerpt' => $name, 'post_content' => serialize( $set ) );
+		$put = static fn( array $args ): int => 'a' === $site ? (int) wp_insert_post( wp_slash( $args ) ) : (int) self::b( array( array( 'op' => 'insert_post', 'args' => $args, 'as' => 'id' ) ) )['id'];
+		$id  = $put( $row( 'acf-field-group', 'group_ab', 'AB', 'ab', array( 'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'page' ) ) ), 'position' => 'normal' ) ) );
+		return $put( array( 'post_parent' => $id ) + $row( 'acf-field', 'field_text', $label, 'text', array( 'type' => 'text', 'required' => 0 ) ) );
+	}
+
+	/**
+	 * Prüft, a field group made on the copy and brought to the live site by
+	 * hand, as the sentence of its pages says it: before that the list names
+	 * the group and its field; after the import, which gives both other
+	 * numbers, another date and another author, nothing of them counts or
+	 * stands in the list. Set up another way on the copy since, the field is
+	 * named again, and the group is not.
+	 * Sonst: red at 789e510d, the group and each of its fields stay in the
+	 * list for good, with the advice to do what the person just did.
+	 */
+	public function testTheFieldGroupBroughtToTheLiveSiteIsNoChangeOfTheCopy(): void {
+		$name = static fn( string $type, string $label ) => register_post_type( $type, array( 'public' => false, 'labels' => array( 'singular_name' => $label ) ) );
+		$name( 'acf-field-group', 'Field Group' );
+		$name( 'acf-field', 'Field' );
+		try {
+			self::page( 'eins', array() );
+			self::copied( array() );
+			$field = self::group_in( 'b', 'Untertitel', 1 );
+			$named = static function (): array {
+				self::copy( 'fetched' );
+				$put = AB_MCP_Transfer::entrance( (string) \AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+				return array( array_values( preg_grep( '/^Field/', array_merge( array(), ...array_values( self::copy( 'stayed' ) ) ) ) ), count( preg_grep( '/^post\|/', array_keys( $put['names'] ) ) ), $put['stay'] );
+			};
+			list( $list, $count, $stay ) = $named();
+			sort( $list );
+			self::assertSame( array( array( 'Field Group “group_ab”', 'Field “field_text”' ), 2 ), array( $list, $count ) );
+			// The import on the live site: another number, a later time, another person.
+			sleep( 1 );
+			self::page( 'inzwischen', array() );
+			self::group_in( 'a', 'Untertitel', (int) wp_insert_user( array( 'user_login' => 'ab-it-import', 'user_pass' => wp_generate_password(), 'role' => 'administrator' ) ) );
+			self::assertSame( array( array(), 0, $stay - 2 ), $named(), 'As it was brought.' );
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $field, 'post_title' => 'Zweiter Titel' ) ) ) );
+			self::assertSame( array( array( 'Field “Untertitel”' ), 1, $stay - 1 ), $named(), 'Set up another way on the copy.' );
+		} finally {
+			unregister_post_type( 'acf-field-group' );
+			unregister_post_type( 'acf-field' );
+		}
+	}
+
 	/**
 	 * Prüft, «Undo» of a click that changed a field, set one a page did not
 	 * have, took one away and made a new page, to which a plugin of the live

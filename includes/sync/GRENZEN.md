@@ -143,6 +143,36 @@ SyncNetTest, SyncCanonFormTest).
   data-*, dazu Symbole und Formulare, nächster Punkt) sperren als
   `html_outside_kses`, weil der Kern sie beim Speichern ohne
   `unfiltered_html` entfernte (Runden 16, 23, 24).
+- Jeder Text mit HTML muss für sich abgeschlossen sein, denn die Seite wird
+  am Stück gelesen. Endet er mitten in einem Kommentar, einem Tag oder einem
+  Element, dessen Inhalt anders gelesen wird, oder mit `<` als letztem
+  Zeichen, bleibt er liegen (`*:unreadable_value`), auch wo er harmlos wäre
+  (ein vergessenes `-->`).
+- WordPress darf einen Text nur zwischen seinen Tags schneiden
+  (`AB_MCP_Sync_Html::holds_together()`). Ein rohes `<` oder `>` in einem
+  Attribut, eine Blockgrenze oder der Anfang oder das Ende einer Kurzform in
+  einem Textfeld, einem Symbol oder einem Kommentar hält ihn
+  (`*:html_outside_kses`), auch wo es harmlos wäre: ein Alternativtext
+  `a>b` aus einem Import, ein Textfeld mit `<!--more-->`. Die Editoren
+  schreiben dort `&lt;` und `&gt;`. Ebenso ein Formular ohne sein Ende
+  auf derselben Seite, im selben Block und in derselben Kurzform.
+- Gleicht WordPress die Tags eines Texts aus (vor «Weiterlesen» in Listen,
+  oder beim Speichern, wenn die Website es so einstellt), darf danach kein Tag
+  dastehen, das vorher keines war (`AB_MCP_Sync_Html::balances()`).
+- Was WordPress im Browser selbst einsetzt, liest hier niemand: Setzt eine
+  Angabe `data-wp-bind--…` eine Adresse, ein Ereignis oder `srcdoc`, bleibt
+  der Text liegen, ebenso ein Daten-Skript mit einer Kennung `wp-…`. Andere
+  Angaben `data-wp-…` gehen (etwa `hidden`, `aria-expanded`).
+- Ein Wert, der nur aus `<` besteht (ein Vergleich in den Einstellungen
+  eines Plugins), geht mit; ` <`, `a <` und das Zeichen als Titel oder
+  Inhalt bleiben liegen.
+- Nicht gelesen wird, was Filter und Kurzformen von Plugins aus einem Text
+  machen.
+- Eine Formel (`math`), deren Elemente nicht in ihrer Reihenfolge schliessen,
+  bleibt liegen (`*:html_outside_kses`), auch wo der Browser sie zeigt.
+- Von den Skripten gehen nur Daten mit, `application/ld+json` und
+  `application/json`; `importmap` und `speculationrules` sagen dem Browser,
+  was er laden soll, und bleiben wie jedes Skript liegen (`*:script`).
 - Symbole und Formulare der Block-Plugins gehen mit, Tag für Tag und Attribut
   für Attribut nach den Listen `SVG` und `FORMS` in
   class-sync-credentials.php («klick-svg»). Gesperrt bleiben in svg: script,
@@ -175,7 +205,8 @@ SyncNetTest, SyncCanonFormTest).
   | 6.9 | nicht geprüft, darum gesperrt; `ICONS_SINCE` sinkt, sobald die Fälle dort bestehen |
   | 7.0.2 | alle Fälle bestehen |
   | 7.1.3 | alle Fälle bestehen |
-  | 7.2 | noch nicht geprüft, wird gelesen (keine obere Grenze) |
+  | 7.2 | alle Fälle bestehen |
+  | neuer | nicht geprüft, wird gelesen (keine obere Grenze) |
 
   Wer die WordPress-Fassung der CI hebt, fährt diese Fälle mit und trägt sie
   hier ein; einen Ordner einer anderen Fassung nimmt die Umgebung auf dem Mac

@@ -114,6 +114,19 @@ final class AB_MCP_Sync_Widget_Times {
 	 * @return bool
 	 */
 	private static function shown( $area, $ids ) {
-		return is_array( $ids ) && 'wp_inactive_widgets' !== $area && 0 !== strpos( (string) $area, 'orphaned_widgets' );
+		return is_array( $ids ) && self::area( $area );
+	}
+
+	/**
+	 * Whether a name of sidebars_widgets is that of an area of a theme: not the
+	 * widgets in none, nor those WordPress keeps of an area that is gone. No
+	 * visitor sees one of those, and the card counts and names none
+	 * (AB_MCP_Transfer::stayed()).
+	 *
+	 * @param string|int $name The name.
+	 * @return bool
+	 */
+	public static function area( $name ) {
+		return 'wp_inactive_widgets' !== $name && 0 !== strpos( (string) $name, 'orphaned_widgets' );
 	}
 }
