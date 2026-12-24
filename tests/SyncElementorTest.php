@@ -136,6 +136,7 @@ final class SyncElementorTest extends TestCase {
 			'an element the person locked'            => array( self::page( self::tree( self::widget( 'heading', array(), array( 'isLocked' => true ) ) ) ) ),
 			'an element without its empty keys'       => array( self::page( array( array( 'id' => 'a', 'elType' => 'widget', 'widgetType' => 'heading' ) ) ) ),
 			'what Elementor makes by itself'          => array( $more( array_fill_keys( $made, '1' ) ) ),
+			'a text about JavaScript'                 => array( $with( array( 'title' => 'JavaScript: eine Einführung', 'link' => array( 'url' => 'https://example.test/?q=javascript:x' ) ) ) ),
 			'fields of others'                        => array( $more( array( '_yoast_wpseo_title' => 'x', 'elementor_x' => 'y' ) ) ),
 			'64 levels'                               => array( self::page( self::nested( 64 ) ) ),
 		);
@@ -211,6 +212,14 @@ final class SyncElementorTest extends TestCase {
 			'HTML that is no text'                => array( self::page( self::tree( self::widget( 'html', array( 'html' => array( 'x' ) ) ) ) ), 'html' ),
 			'the mode an object'                  => array( $more( array( '_elementor_edit_mode' => 'O:8:"stdClass":0:{}' ) ), 'mode' ),
 		);
+		// As the browser reads an address, whatever Elementor makes of it as it shows it.
+		foreach ( array( 'javascript:alert(1)', " \n JavaScript:alert(1)", "java\tscript:alert(1)", "java\nscri\rpt:alert(1)", "\x01javascript:alert(1)", 'javascript&#58;alert(1)', 'java&Tab;script:alert(1)', 'VBScript:x', 'data:text/html,<b>x</b>', ' data:text/html;base64,PGI+' ) as $i => $address ) {
+			$out[ "an address that runs, $i" ]         = array( $with( array( 'link' => array( 'url' => $address, 'is_external' => '' ) ) ), 'address' );
+			$out[ "an address that runs, $i, deeper" ] = array( self::page( self::tree( self::widget( 'icon-list', array( 'icon_list' => array( array( '_id' => 'x', 'link' => array( 'url' => $address ) ) ) ) ) ) ), 'address' );
+		}
+		$out['an image stored in its field']              = array( self::page( self::tree( self::widget( 'image', array( 'image' => array( 'id' => '', 'url' => 'data:image/png;base64,iVBORw0KGgo=' ) ) ) ) ), 'address' );
+		$out['an address that runs, in a key of its own'] = array( $with( array( 'button_url' => 'javascript:x' ) ), 'address' );
+		$out['a frame in a text']                         = array( $with( array( 'title' => 'a <IFRAME src="https://example.test">' ) ), 'frame' );
 		foreach ( array( 'shortcode', 'sidebar', 'read-more', 'wp-widget-nav_menu', 'form', 'e-form', 'link-in-bio', 'contact-buttons', 'floating-bars-var-1', 'global', 'template', 'e-component', 'inner-section', 'google-maps', 'eael-post-grid' ) as $type ) {
 			$out[ 'the widget ' . $type ] = array( self::page( self::tree( self::widget( $type ) ) ), 'type:' . $type );
 		}
@@ -339,6 +348,22 @@ final class SyncElementorTest extends TestCase {
 		$other = '[ {"id":"a","elType":"container","settings":{"x":1.0,"url":"/ä"}} ]';
 		self::assertSame( array( $other, false, array() ), $write( $other ) );
 		self::assertNull( $write( str_replace( '"url"', '"id":12,"url"', $other ) )[0] );
+	}
+
+	/* ------------------------------------- the general check of the tree */
+
+	/**
+	 * The tree goes to the general check unpacked only where the stored text
+	 * is what Elementor writes for it, byte for byte, {} and [] apart.
+	 */
+	public function testTheTreeIsUnpackedOnlyInTheSpellingOfElementor(): void {
+		$tree = self::tree( self::widget( 'heading', array( 'title' => 'ä/b', 'none' => new \stdClass(), 'list' => array() ) ) );
+		$own  = (string) json_encode( $tree );
+		self::assertSame( json_decode( $own, true ), AB_MCP_Sync_Elementor::unpacked( '_elementor_data', $own ) );
+		foreach ( array( json_encode( $tree, JSON_UNESCAPED_SLASHES ), json_encode( $tree, JSON_PRETTY_PRINT ), str_replace( '"title":', '"title":"x","title":', $own ), $own . ' ', '{"a":1}', '' ) as $other ) {
+			self::assertNull( AB_MCP_Sync_Elementor::unpacked( '_elementor_data', (string) $other ) );
+		}
+		self::assertNull( AB_MCP_Sync_Elementor::unpacked( '_other_data', $own ) );
 	}
 
 	/* ------------------------------ what this site keeps beside the copy */

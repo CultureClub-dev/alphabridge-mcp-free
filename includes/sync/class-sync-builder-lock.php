@@ -129,6 +129,53 @@ final class AB_MCP_Sync_Builder_Lock {
 	}
 
 	/**
+	 * The tree of a page of Elementor unpacked for the general check
+	 * (AB_MCP_Sync_Elementor::unpacked()); null for any other field and for a
+	 * post Elementor does not show. Asked where the canonical form is read,
+	 * before a package is made, and by the live site as it takes one in, each
+	 * from the rows it has.
+	 *
+	 * @param array  $row  Row of the post.
+	 * @param array  $meta Its meta rows: each key and value, by name or in this order.
+	 * @param string $key  Meta key.
+	 * @param string $raw  As stored.
+	 * @return array|null
+	 */
+	public static function unpacked( array $row, array $meta, $key, $raw ) {
+		if ( AB_MCP_Sync_Elementor::DATA !== $key ) {
+			return null;
+		}
+		$rows = array_map(
+			static fn( array $one ): array => array(
+				'key'   => $one['key'] ?? $one[0],
+				'value' => $one['value'] ?? $one[1],
+			),
+			$meta
+		);
+		return isset( self::detected( $row, $rows )['elementor'] ) ? AB_MCP_Sync_Elementor::unpacked( $key, $raw ) : null;
+	}
+
+	/**
+	 * Lock a page of Elementor for the builder, before every other lock, where
+	 * the general check did not take its tree or its settings
+	 * (AB_MCP_Sync_Elementor::unread()): the click leaves a page of a builder
+	 * and goes on, at what does not read it stops.
+	 *
+	 * @param array $acc  Accumulator, after the page was read.
+	 * @param array $row  Row of the post.
+	 * @param array $meta Its meta rows.
+	 */
+	public static function unread( array &$acc, array $row, array $meta ) {
+		$why = AB_MCP_Sync_Elementor::unread( $acc );
+		if ( '' === $why || ! isset( self::detected( $row, $meta )['elementor'] ) ) {
+			return;
+		}
+		$first = array( 'locks' => array() );
+		AB_MCP_Sync_Canon::lock( $first, 'post', 'builder', 'builder:elementor:' . $why );
+		$acc['locks'] = array_merge( array_filter( $acc['locks'], static fn( $lock ) => 'post:builder' === $lock['key'] ), $first['locks'], array_filter( $acc['locks'], static fn( $lock ) => 'post:builder' !== $lock['key'] ) );
+	}
+
+	/**
 	 * The markers of a list a post carries, as the evidence strings of
 	 * AB_MCP_Builders::markers_found().
 	 *

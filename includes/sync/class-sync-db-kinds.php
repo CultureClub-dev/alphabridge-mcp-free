@@ -186,9 +186,10 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 	 * @param string   $kind   Kind.
 	 * @param bool     $post   Whether these are post meta (the exclusions of post meta apply).
 	 * @param callable $schema function( string $key, string $raw, array &$acc ): mixed|null.
+	 * @param callable $unpack function( string $key, string $raw ): array|null, a value the checks read unpacked (AB_MCP_Sync_Builder_Lock::unpacked()).
 	 * @return array
 	 */
-	protected static function meta_form( array $rows, array $ctx, array &$acc, $kind, $post, $schema = null ) {
+	protected static function meta_form( array $rows, array $ctx, array &$acc, $kind, $post, $schema = null, $unpack = null ) {
 		usort(
 			$rows,
 			static function ( $a, $b ) {
@@ -202,7 +203,8 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 			}
 			$at   = 'meta:' . $row['key'];
 			$mark = AB_MCP_Sync_Net::mark( $acc );
-			if ( ! AB_MCP_Sync_Credentials::note( $acc, $kind, $at, AB_MCP_Sync_Credentials::unit( $row['key'], $row['value'] ) ) ) {
+			$tree = null === $unpack ? null : call_user_func( $unpack, $row['key'], $row['value'] );
+			if ( ! AB_MCP_Sync_Credentials::note( $acc, $kind, $at, AB_MCP_Sync_Credentials::unit( $row['key'], $tree ?? $row['value'] ) ) ) {
 				continue;
 			}
 			$value = null === $schema ? null : call_user_func_array( $schema, array( $row['key'], $row['value'], &$acc ) );
@@ -211,7 +213,11 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 			}
 			// The net over the raw value, after the readers of the unit: a
 			// meta value as WordPress reads it, unpacked (branch 11b).
-			AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $row['value'], $ctx, true, true );
+			if ( null === $tree ) {
+				AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $row['value'], $ctx, true, true );
+			} else {
+				AB_MCP_Sync_Elementor::net( $acc, $mark, $kind, $at, $row['value'], $tree, $ctx, true );
+			}
 			$out[] = array( $row['key'], $value );
 		}
 		return $out;
@@ -521,10 +527,12 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 				true,
 				static function ( $key, $raw, &$acc ) use ( $fields, $ctx ) {
 					return AB_MCP_Sync_Elementor::form( $key, $raw, $ctx, $acc ) ?? self::field_form( $key, $raw, $acc, $fields, $ctx );
-				}
+				},
+				static fn( $key, $raw ) => AB_MCP_Sync_Builder_Lock::unpacked( $row, $meta, $key, $raw )
 			),
 			'terms' => self::terms_form( $tax, $acc ),
 		);
+		AB_MCP_Sync_Builder_Lock::unread( $acc, $row, $meta );
 		$theme = '';
 		foreach ( $tax as $term ) {
 			if ( 'wp_theme' === $term['taxonomy'] ) {

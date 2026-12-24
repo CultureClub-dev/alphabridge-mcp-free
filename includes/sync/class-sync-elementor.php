@@ -24,6 +24,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-json.php';
 require_once __DIR__ . '/class-sync-refs.php';
+require_once __DIR__ . '/class-sync-net.php';
 
 /**
  * Class AB_MCP_Sync_Elementor
@@ -98,6 +99,9 @@ final class AB_MCP_Sync_Elementor {
 		'selection-size', 'shadow', 'size', 'span', 'string', 'string-array', 'stroke', 'svg-src', 'time-range', 'time-string', 'transform', 'transform-functions', 'transform-move', 'transform-origin', 'transform-rotate', 'transform-scale', 'transform-skew', 'transition', 'union', 'url', 'video-attachment-id', 'video-src',
 	);
 
+	/** The locks of the general check of a value it could not take: the page stays for the builder, with one of them as its reason (unread()). */
+	const UNREAD = array( 'unreadable_value', 'php_object', 'script', 'html_outside_kses' );
+
 	/** The types of post the number of an image, a video or an icon of its own may name. */
 	const FILE = array( 'attachment' );
 
@@ -152,6 +156,99 @@ final class AB_MCP_Sync_Elementor {
 			return '' === trim( (string) ( $row['post_content'] ?? '' ) ) ? 'empty' : '';
 		}
 		return is_array( $tree ) && null !== self::read( self::DATA, $raw ) ? self::elements( $tree ) : 'data';
+	}
+
+	/* ------------------------------------- the general check of the tree */
+
+	/**
+	 * The tree unpacked, for the check of its credentials, scripts and tags
+	 * (AB_MCP_Sync_Credentials::unit()), which would read the stored JSON as
+	 * HTML: there every quote stands behind a backslash, so an attribute with
+	 * a space in it (style="text-align: center;") falls apart into names no
+	 * list has. Only where the stored text is byte for byte what Elementor
+	 * writes for this tree, objects and lists apart: a key stored twice, whose
+	 * first value unpacking drops, is still in the bytes that go live.
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @return array|null Null for any other field, and for a tree in another spelling: read as it is stored.
+	 */
+	public static function unpacked( $key, $raw ) {
+		$tree = self::DATA === $key ? self::read( $key, $raw ) : null;
+		return null !== $tree && AB_MCP_Sync_Json::encode( $tree, 'wp_json_encode' ) === (string) $raw ? json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) : null;
+	}
+
+	/**
+	 * The net (AB_MCP_Sync_Net::check()) over a tree unpacked(): over the
+	 * stored text as over any other, and over each of its texts() to its end.
+	 *
+	 * @param array  $acc        Accumulator.
+	 * @param array  $mark       AB_MCP_Sync_Net::mark() before the unit was read.
+	 * @param string $kind       Kind.
+	 * @param string $at         The unit.
+	 * @param string $raw        As stored.
+	 * @param array  $tree       unpacked().
+	 * @param array  $ctx        Context.
+	 * @param bool   $references As AB_MCP_Sync_Net::check(), for the stored text.
+	 */
+	public static function net( array &$acc, array $mark, $kind, $at, $raw, array $tree, array $ctx, $references ) {
+		foreach ( self::texts( $tree ) as $text ) {
+			AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $text, $ctx, false, true );
+		}
+		AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $raw, $ctx, $references, true );
+	}
+
+	/**
+	 * Every text of a tree the net reads on its own: each name, each value,
+	 * and each value beside its name with the path above it, and beside the
+	 * name an entry gives it (name or key, and value), as they stand in plain
+	 * text.
+	 *
+	 * @param array  $value Unpacked.
+	 * @param string $path  Its path.
+	 * @return string[] Each once.
+	 */
+	private static function texts( array $value, $path = '' ) {
+		$out = array();
+		foreach ( $value as $key => $item ) {
+			$at = '' === $path ? (string) $key : $path . '.' . $key;
+			if ( is_string( $key ) ) {
+				$out[ $key ] = $key;
+			}
+			if ( is_array( $item ) ) {
+				$out += self::texts( $item, $at );
+			} elseif ( is_scalar( $item ) && '' !== (string) $item ) {
+				$names = array( $at );
+				foreach ( 'value' === $key ? array( 'name', 'key' ) : array() as $name ) {
+					$names[] = is_string( $value[ $name ] ?? null ) ? $value[ $name ] : '';
+				}
+				$out[ (string) $item ] = (string) $item;
+				foreach ( array_filter( $names, 'strlen' ) as $name ) {
+					// A name of the net has 256 characters at most: the end of a longer path.
+					$text         = '"' . substr( $name, -200 ) . '": "' . $item . '"';
+					$out[ $text ] = $text;
+				}
+			}
+		}
+		return array_map( 'strval', $out );
+	}
+
+	/**
+	 * Why a page stays for what the general check could not take in its tree
+	 * or its settings, as judge(); '' where it took all of it.
+	 *
+	 * @param array $acc Accumulator, after the page was read (locks, deep).
+	 * @return string
+	 */
+	public static function unread( array $acc ) {
+		$ours = static fn( $at ): bool => 1 === preg_match( '/^meta:(?:' . self::DATA . '|' . self::SETTINGS . ')(?![A-Za-z0-9_-])/', (string) $at );
+		foreach ( $acc['locks'] as $lock ) {
+			$op = (string) substr( (string) strrchr( $lock['key'], ':' ), 1 );
+			if ( in_array( $op, self::UNREAD, true ) && $ours( $lock['at'] ) ) {
+				return 'unread:' . $op;
+			}
+		}
+		return array() === array_filter( $acc['deep'] ?? array(), $ours ) ? '' : 'unread:unreadable_value';
 	}
 
 	/* -------------------------------------------- what a page names */
@@ -406,8 +503,34 @@ final class AB_MCP_Sync_Elementor {
 			if ( '' !== $why ) {
 				return $why;
 			}
+			if ( is_string( $value ) && 1 === preg_match( '/<iframe/i', $value ) ) {
+				return 'frame';
+			}
+			if ( is_string( $value ) && ( 1 === preg_match( '/(?:^|[_-])(?:url|href|link|src)\z/i', (string) $key ) || ( 'url' === $type && 'value' === $key ) ) && self::runs( $value ) ) {
+				return 'address';
+			}
 		}
 		return '';
+	}
+
+	/**
+	 * Whether an address runs a script or holds a document in itself
+	 * (javascript:, vbscript:, data:), read as the browser reads it: in any
+	 * case, without tabs and line breaks anywhere and without controls and
+	 * spaces before it, its character references read too. A value alone holds
+	 * no tag, so the general check says nothing of it. An image as data: is
+	 * none it reads in JSON either (AB_MCP_Sync_Net), so it stays as well.
+	 *
+	 * @param string $value Address as stored.
+	 * @return bool
+	 */
+	private static function runs( $value ) {
+		foreach ( array( $value, html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) as $one ) {
+			if ( 1 === preg_match( '/^(?:javascript|vbscript|data):/i', ltrim( str_replace( array( "\t", "\n", "\r" ), '', $one ), "\x00..\x20" ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

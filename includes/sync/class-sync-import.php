@@ -66,6 +66,7 @@ require_once __DIR__ . '/class-sync-export.php';
 require_once __DIR__ . '/class-sync-fetcher.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
+require_once __DIR__ . '/class-sync-builder-lock.php';
 require_once __DIR__ . '/class-sync-option-schema.php';
 require_once __DIR__ . '/class-sync-media-package.php';
 require_once __DIR__ . '/class-sync-packers.php';
@@ -1386,8 +1387,11 @@ final class AB_MCP_Sync_Import {
 				return $why;
 			}
 		}
-		foreach ( $content['meta'] as $row ) {
-			$why = $code( AB_MCP_Sync_Credentials::unit( (string) self::bytes( $row[0] ), (string) self::bytes( $row[1] ), $extra ) );
+		$rows = array_map( static fn( array $row ): array => array( (string) self::bytes( $row[0] ), (string) self::bytes( $row[1] ) ), $content['meta'] );
+		foreach ( $rows as $row ) {
+			// The tree of a page of Elementor unpacked, where it is one by the
+			// rows of the package, whatever the staging site made of it.
+			$why = $code( AB_MCP_Sync_Credentials::unit( $row[0], AB_MCP_Sync_Builder_Lock::unpacked( array( 'post_content' => (string) self::bytes( $content['row']['post_content'] ?? '' ) ), $rows, $row[0], $row[1] ) ?? $row[1], $extra ) );
 			if ( null !== $why ) {
 				return $why;
 			}

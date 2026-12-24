@@ -1246,6 +1246,15 @@ final class AB_MCP_Sync_Export {
 						// the content and named in b9, as the kinds leave it out of
 						// form and content (Codex round 3 of branch 11, C).
 						list( $name, $input ) = $reader::checked_meta( (string) $pair[0], $pair[1] );
+						// The tree of a page of Elementor as its kind checks it.
+						$tree = 'post' === $kind && is_array( $object['content']['row'] ?? null ) ? AB_MCP_Sync_Builder_Lock::unpacked( $object['content']['row'], array_filter( $value, static fn( $one ) => isset( $one[0], $one[1] ) ), (string) $pair[0], $pair[1] ) : null;
+						if ( null !== $tree ) {
+							$mark = AB_MCP_Sync_Net::mark( $acc );
+							AB_MCP_Sync_Credentials::note( $acc, $kind, 'meta:' . (string) $pair[0], AB_MCP_Sync_Credentials::unit( $name, $tree ) );
+							AB_MCP_Sync_Elementor::net( $acc, $mark, $kind, 'meta:' . (string) $pair[0], $pair[1], $tree, array(), false );
+							$kept[] = $pair;
+							continue;
+						}
 						// A meta value as WordPress reads it, unpacked, as the
 						// kinds read it (meta_form(); branch 11b).
 						if ( ! self::check_unit( $acc, $kind, 'meta:' . (string) $pair[0], $input, $name, false, true ) ) {

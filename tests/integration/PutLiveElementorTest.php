@@ -351,4 +351,122 @@ final class PutLiveElementorTest extends TestCase {
 		}
 		self::assertSame( 'post:field_unmapped', self::refused()[ $wrong ] ?? null );
 	}
+
+	/* ------------------------------------- the general check of the tree */
+
+	/** The locks of a page of A with this tree, as its canonical form has them: each its key and its at. */
+	private static function locks_of( string $tree, array $more = array() ): array {
+		$id = self::page( 'geprueft', $tree );
+		foreach ( $more as $key => $value ) {
+			null === $value ? delete_post_meta( $id, $key ) : update_post_meta( $id, $key, wp_slash( $value ) );
+		}
+		$read = \AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->canonical( array( 'kind' => 'post', 'ref' => (string) $id, 'source' => \AB_MCP_Sync_Inventory::source( array( \AB_MCP_IT_Sites::url( 'a' ) ) ) ) );
+		return array_map( static fn( array $lock ): string => $lock['key'] . ' ' . $lock['at'], $read['locks'] );
+	}
+
+	/** A page with this text in the widget for text, and one with it deep in a list. */
+	private static function holding( string $text ): array {
+		return array(
+			'text'  => self::stored( array( self::widget( 'text-editor', array( 'editor' => $text ) ) ) ),
+			'liste' => self::stored( array( self::widget( 'divider', new \stdClass() ), self::widget( 'accordion', array( 'tabs' => array( array( '_id' => 'a1', 'tab_title' => 'Eins', 'tab_content' => 'x' ), array( '_id' => 'a2', 'tab_title' => 'Zwei', 'tab_content' => $text ) ) ) ) ) ),
+		);
+	}
+
+	/**
+	 * Prüft, what an ordinary text holds goes, and what the general check
+	 * takes nowhere stays, in the widget for text and deep in a list alike;
+	 * the first lock is the one of the builder with its reason, or that of a
+	 * credential.
+	 * Sonst: red at 81580f53 for the first three, the check read the quotes of
+	 * the stored JSON as part of the attributes; or a page with a script goes.
+	 */
+	#[TestWith( array( '<p style="text-align: center;">Neu</p>', '' ) )]
+	#[TestWith( array( '<p><a href="https://example.org/a" target="_blank" rel="noopener noreferrer">mehr</a></p>', '' ) )]
+	#[TestWith( array( '<p><img class="alignnone size-medium" src="https://example.org/a.jpg" alt="Ein Bild" width="300"></p>', '' ) )]
+	#[TestWith( array( '<p onclick="x()">Neu</p>', 'post:builder builder:elementor:unread:script' ) )]
+	#[TestWith( array( '<p class="a b" onclick="x( 1 )">Neu</p>', 'post:builder builder:elementor:unread:script' ) )]
+	#[TestWith( array( '<p><a href="javascript:alert(1)">Neu</a></p>', 'post:builder builder:elementor:unread:script' ) )]
+	#[TestWith( array( '<p>Neu</p><script>alert(1)</script>', 'post:builder builder:elementor:unread:script' ) )]
+	#[TestWith( array( '<p><iframe src="https://example.org/video"></iframe></p>', 'post:builder builder:elementor:frame' ) )]
+	#[TestWith( array( '<p data-api-key="abcdef">Neu</p>', '*:credential_field meta:_elementor_data' ) )]
+	#[TestWith( array( '<p>TOKEN</p>', '*:unread_credential meta:_elementor_data:net:raw' ) )]
+	public function testTheGeneralCheckReadsATextAsItIsShown( string $text, string $first ): void {
+		foreach ( self::holding( str_replace( 'TOKEN', 'ghp' . '_' . str_repeat( 'a1B2c3', 6 ), $text ) ) as $where => $tree ) {
+			self::assertSame( $first, self::locks_of( $tree )[0] ?? '', $where );
+		}
+	}
+
+	/**
+	 * Prüft, a key stored twice whose first value unpacking drops, a tree in
+	 * another spelling, the old tree of a page taken back to the block editor
+	 * and the JSON of another plugin: all of them are read as they are stored,
+	 * as before.
+	 * Sonst: a script stands in the bytes that go live, and nobody read it.
+	 */
+	public function testOnlyTheTreeOfAPageInTheSpellingOfElementorIsReadUnpacked(): void {
+		$tree  = self::holding( '<p style="text-align: center;">Neu</p>' )['text'];
+		$twice = str_replace( '"editor":', '"editor":"<script>alert(1)<\/script>","editor":', self::holding( '<p>Neu</p>' )['text'] );
+		self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', self::locks_of( $twice )[0] ?? '' );
+		self::assertSame( 'post:builder builder:elementor:unread:html_outside_kses', self::locks_of( str_replace( '\/', '/', $tree ) )[0] ?? '' );
+		self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_of( $tree, array( '_elementor_edit_mode' => null ) )[0] ?? '' );
+		self::assertSame( '*:html_outside_kses meta:_andere_daten', self::locks_of( self::tree( 'Neu' ), array( '_andere_daten' => $tree ) )[0] ?? '' );
+	}
+
+	/**
+	 * Prüft, a package the copy let through: the live site unpacks the tree by
+	 * the rows of the package itself and holds the one with a script in an
+	 * attribute; one whose text is centred it takes, but not where the rows
+	 * name no page of Elementor.
+	 */
+	public function testTheLiveSiteReadsTheTreeOfAPackageItself(): void {
+		$held = static function ( string $text, bool $built = true ): ?string {
+			$meta = array_merge( $built ? array( array( '_elementor_edit_mode', 'builder' ) ) : array(), array( array( '_elementor_data', self::holding( $text )['liste'] ) ) );
+			return ( new \ReflectionMethod( \AB_MCP_Sync_Import::class, 'content_held' ) )->invoke( null, array( 'row' => array( 'post_content' => 'x' ), 'meta' => $meta, 'terms' => array() ), array() );
+		};
+		self::assertSame( 'unreadable_name', $held( '<p class="a b" onclick="x( 1 )">Neu</p>' ) );
+		self::assertNull( $held( '<p style="text-align: center;">Neu</p>' ) );
+		self::assertSame( 'unreadable_name', $held( '<p style="text-align: center;">Neu</p>', false ) );
+	}
+
+	/**
+	 * Prüft, the whole way: a page with a centred text and an image with
+	 * classes and a text goes live with one click, the image that of the
+	 * copy; beside it stay a page with an event attribute and one with an
+	 * address that runs JavaScript, each in the widget for text and in the one
+	 * for HTML, and one with a frame; the plain page goes live, so the click
+	 * never stops.
+	 * Sonst: red at 81580f53, the first lock is one the click stops at.
+	 */
+	public function testAPageWithAScriptOrAFrameStaysAndTheClickGoesOn(): void {
+		$cases = array(
+			'text-klick'  => array( 'text-editor', 'editor', '<p onclick="x()">Neu</p>' ),
+			'text-link'   => array( 'text-editor', 'editor', '<p><a href="javascript:alert(1)">Neu</a></p>' ),
+			'text-rahmen' => array( 'text-editor', 'editor', '<p><iframe src="https://example.org/video"></iframe></p>' ),
+			'html-klick'  => array( 'html', 'html', '<p onclick="x()">Neu</p>' ),
+			'html-link'   => array( 'html', 'html', '<p><a href="javascript:alert(1)">Neu</a></p>' ),
+		);
+		$ids   = array( 'mitte' => self::page( 'mitte', self::tree( 'Alt' ) ) );
+		foreach ( array_keys( $cases ) as $name ) {
+			$ids[ $name ] = self::page( $name, self::tree( 'Alt' ) );
+		}
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		$here  = self::image( 'a', 'hier.jpg' );
+		$image = self::image( 'b', 'eins.jpg' );
+		self::assertSame( $here, $image, 'The case: one number, two images.' );
+		$text = static fn( int $image, string $site ): string => self::holding( '<p style="text-align: center;">Neu <img class="alignnone size-medium wp-image-' . $image . '" src="' . $site . '/wp-content/uploads/2026/10/eins.jpg" alt="Ein Bild"></p>' )['liste'];
+		self::saved( $ids['mitte'], array( '_elementor_data' => $text( $image, PutLiveCopyTest::COPY ) ) );
+		foreach ( $cases as $name => $case ) {
+			self::saved( $ids[ $name ], array( '_elementor_data' => self::stored( array( self::widget( $case[0], array( $case[1] => $case[2] ) ) ) ) ) );
+		}
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+
+		self::copy( 'first_click' );
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
+		self::assertSame( $text( self::found( 'eins.jpg', 'attachment' ), \AB_MCP_IT_Sites::url( 'a' ) ), self::on_a( $ids['mitte'], '_elementor_data' )[0] );
+		foreach ( array_keys( $cases ) as $name ) {
+			self::assertSame( 'post:builder builder:elementor:' . ( 'text-rahmen' === $name ? 'frame' : 'unread:script' ), self::locks_b( $ids[ $name ] )[0] ?? null, $name );
+			self::assertSame( self::tree( 'Alt' ), self::on_a( $ids[ $name ], '_elementor_data' )[0], $name );
+		}
+	}
 }
