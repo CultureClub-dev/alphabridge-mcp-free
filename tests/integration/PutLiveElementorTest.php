@@ -413,7 +413,8 @@ final class PutLiveElementorTest extends TestCase {
 	 * beside them keeps the page all the same: a token near the surface, a
 	 * credential by its name or by the name an entry gives it, one the stored
 	 * text holds a decoding deeper than the net goes there, and a text that is
-	 * nested deeper than that by itself; in the text and deep in a list.
+	 * nested deeper than that by itself; in the text and deep in a list. So
+	 * does an address in a text in base64.
 	 * Sonst: red at the commit before for the first ones, nearly every page in
 	 * German with a link and an «&» stays; or a credential goes live.
 	 */
@@ -444,28 +445,33 @@ final class PutLiveElementorTest extends TestCase {
 			self::assertSame( '*:credential_field meta:_elementor_data', self::locks_of( self::stored( array_merge( $beside, array( self::widget( 'icon-list', $settings ) ) ) ) )[0] ?? '' );
 		}
 		self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array_merge( array( self::widget( 'heading', array( 'title' => 'ghp' . '_' . str_repeat( 'a1B2c3', 6 ) ) ) ), $beside ) ) )[0] ?? '', 'Found near the surface, the end not reached elsewhere.' );
+		$coded = base64_encode( '<p><a href="' . \AB_MCP_IT_Sites::url( 'a' ) . '/?page_id=5">Zur Seite</a></p>' );
+		self::assertStringStartsWith( '*:unread_reference', self::locks_of( self::stored( array_merge( $beside, array( self::widget( 'heading', array( 'title' => $coded ) ) ) ) ) )[0] ?? '', 'An address in base64, which nobody rewrites, counted in the stored text alone.' );
 	}
 
 	/**
 	 * Prüft, no name and no value of a tree turns off the check of what stands
 	 * beside it: with a name that reads like a stored value, with a text the
-	 * net does not follow to its end, before the token or after it, the token
-	 * is found and the page stays; the lock of what was not read stays too.
+	 * net does not follow to its end, before a credential or after it, the
+	 * credential is found and the page stays; the lock of what was not read
+	 * stays too.
 	 * Sonst: red at a56767bb, the first lock ended the check, and the clause
 	 * for the end of the stored text took that lock away.
 	 */
 	public function testNothingInATreeTurnsOffTheCheckOfWhatStandsBesideIt(): void {
-		$token = array( 'editor' => '<p>ghp' . '_' . str_repeat( 'a1B2c3', 6 ) . '</p>' );
 		foreach ( array(
 			'a name like a stored value' => array( 'b:5;' => 'x' ),
 			'a text deeper than read'    => array( 'title' => self::wrapped( '{"farbe":"rot"}', 6 ) ),
 		) as $name => $settings ) {
-			$one = self::widget( 'heading', $settings );
-			$two = self::widget( 'text-editor', $token );
-			foreach ( array( 'before' => array( $one, $two ), 'after' => array( $two, $one ), 'beside' => array( self::widget( 'text-editor', $settings + $token ) ) ) as $where => $widgets ) {
-				$locks = self::locks_of( self::stored( $widgets ) );
-				self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', $locks[0] ?? '', "$name, $where" );
-				self::assertNotSame( array(), preg_grep( '/^\*:unread_credential /', $locks ), "$name, $where" );
+			// The second one the net reads in its own text alone, not in the stored tree.
+			foreach ( array( '<p>ghp' . '_' . str_repeat( 'a1B2c3', 6 ) . '</p>', self::wrapped( '{"api_key":"geheim123"}', 4 ) ) as $n => $found ) {
+				$one = self::widget( 'heading', $settings );
+				$two = self::widget( 'text-editor', array( 'editor' => $found ) );
+				foreach ( array( 'before' => array( $one, $two ), 'after' => array( $two, $one ), 'beside' => array( self::widget( 'text-editor', $settings + array( 'editor' => $found ) ) ) ) as $where => $widgets ) {
+					$locks = self::locks_of( self::stored( $widgets ) );
+					self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', $locks[0] ?? '', "$name, $where, $n" );
+					self::assertNotSame( array(), preg_grep( '/^\*:unread_credential /', $locks ), "$name, $where, $n" );
+				}
 			}
 		}
 	}
@@ -473,9 +479,10 @@ final class PutLiveElementorTest extends TestCase {
 	/**
 	 * Prüft, the name an entry gives its value (name or key) counts for every
 	 * text under that value, in a list and in an object too, also where the name
-	 * itself is encoded; an ordinary entry goes.
-	 * Sonst: red at a56767bb for the encoded name, it stood beside a plain
-	 * value alone.
+	 * itself is encoded, and a name counts whatever the names above it hold;
+	 * an ordinary entry goes.
+	 * Sonst: red at a56767bb for the encoded name: it stood beside a plain
+	 * value alone, and not below a name with a space.
 	 */
 	public function testTheNameOfAnEntryCountsForEveryTextOfItsValue(): void {
 		$name = 'api' . str_repeat( '\\', 8 ) . 'u005fkey';
@@ -485,6 +492,7 @@ final class PutLiveElementorTest extends TestCase {
 				self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'icon_list' => array( $entry ) ) ) ) ) )[0] ?? '', (string) wp_json_encode( $entry ) );
 			}
 		}
+		self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'eine Liste' => array( $name => array( 'geheim123' ) ) ) ) ) ) )[0] ?? '', 'Below a name with a space.' );
 		self::assertSame( array(), self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'icon_list' => array( array( 'key' => 'farbe', 'value' => array( 'rot', 'blau' ) ) ) ) ) ) ) ) );
 	}
 

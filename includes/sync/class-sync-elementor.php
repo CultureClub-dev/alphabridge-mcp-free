@@ -244,7 +244,9 @@ final class AB_MCP_Sync_Elementor {
 		$out  = array();
 		$here = array_filter( array_intersect_key( $value, array_flip( AB_MCP_Sync_Credentials::NAME_KEYS ) ), static fn( $name ): bool => is_string( $name ) && '' !== $name );
 		foreach ( $value as $key => $item ) {
-			$at    = '' === $path ? (string) $key : $path . '.' . $key;
+			// A path ends where a name of the net does, at a space or a quote in
+			// it: below one it begins anew, so that every name counts.
+			$at    = '' === $path || preg_match( '/[^A-Za-z0-9_\-.\\\\%&#;\x80-\xFF]/', $path ) ? (string) $key : $path . '.' . $key;
 			$names = 'value' === $key ? array_merge( $given, array_values( $here ) ) : $given;
 			if ( is_string( $key ) ) {
 				$out[ $key ] = $key;
