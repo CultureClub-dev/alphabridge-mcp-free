@@ -45,6 +45,7 @@ final class SyncSafeCallsTest extends TestCase {
 	 */
 	private const ALLOWED = array(
 		// Functions of WordPress: parsers and calculators.
+		'force_balance_tags'                   => 'Closes the tags of the text it is given, without a filter or an option (wp-includes/formatting.php).',
 		'is_serialized'                        => 'Reads the text it is given (wp-includes/functions.php).',
 		'is_wp_error'                          => 'instanceof WP_Error.',
 		'wp_basename'                          => 'A string function (wp-includes/formatting.php).',

@@ -45,10 +45,21 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	const TEXT_ELEMENTS = array( 'IFRAME', 'NOEMBED', 'NOFRAMES', 'SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'XMP' );
 
 	/**
-	 * The types of a script that is data, not run, read as JSON: the only
-	 * scripts read (AB_MCP_Sync_Credentials::html()); any other locks.
+	 * The types of a script that is nothing but data, read as JSON: the only
+	 * scripts read (AB_MCP_Sync_Credentials::html()); any other locks. An
+	 * importmap and speculationrules are JSON too, but tell the browser what
+	 * to load.
 	 */
-	const DATA_SCRIPTS = array( 'application/ld+json', 'application/json', 'importmap', 'speculationrules' );
+	const DATA_SCRIPTS = array( 'application/ld+json', 'application/json' );
+
+	/** The marks at which WordPress cuts a text or takes a part of it out: the delimiters of blocks, the marks for a page and for more. */
+	const CUTS = '~<!--(?:\s+/?wp:|nextpage-->|more)~';
+
+	/** The elements of HTML that hold nothing and have no end tag. */
+	const VOID_ELEMENTS = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
+
+	/** The elements of MathML whose content the browser reads as HTML: there a tag that closes itself in MathML closes nothing. */
+	const MATH_TEXTS = array( 'ANNOTATION-XML', 'MI', 'MN', 'MO', 'MS', 'MTEXT' );
 
 	/** What value_span() puts in place of a value to see the HTML API read it there. */
 	const PROBE = 'ab-mcp-sync-probe';
@@ -132,6 +143,207 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	}
 
 	/**
+	 * Whether a text holds together however WordPress prints it. The core
+	 * reads a tag to its first ">", cuts contents at the marks of CUTS and
+	 * takes shortcodes and blocks out of them. Where every such place stands
+	 * between the tags, only tags read here are left on the page. So: a tag
+	 * holds no "<" and no ">" of its own (editors store &lt; and &gt;); a
+	 * delimiter of a block is one comment to the browser as well; no mark
+	 * stands in another comment, in an element whose content is read by rules
+	 * of its own (TEXT_ELEMENTS, svg, math, select), and no shortcode begins
+	 * or ends across such an element; and nothing the core may take out, a
+	 * tag neither, stands right behind a "<". A form ends in its own text:
+	 * the browser drops the next one of the page otherwise; so it ends
+	 * on its page, and where its begin does, in the same block and shortcode.
+	 *
+	 * @param string $text Text, read to its end by tag_list().
+	 * @return bool
+	 */
+	public static function holds_together( $text ) {
+		$text = (string) $text;
+		if ( 0 !== preg_match( '~<(?=[\[<])~', $text ) || false === preg_match_all( AB_MCP_Sync_Refs::BLOCK_DELIMITER, $text, $marks ) || false === preg_match_all( '~\[/([^<>&/\[\]\x00-\x20=]++)\]~', $text, $ends ) ) {
+			return false;
+		}
+		foreach ( $marks[0] as $mark ) {
+			if ( 0 !== preg_match( '/--!?>(?!\z)/', $mark ) ) {
+				return false;
+			}
+		}
+		$names = array_unique( $ends[1] );
+		$form  = null; // Where the form that is open began.
+		$own   = null; // The svg, math or select that is open: its name, where it began, how many of it.
+		$p     = new self( $text );
+		while ( $p->next_token() ) {
+			$type = $p->get_token_type();
+			if ( '#text' === $type ) {
+				continue;
+			}
+			if ( ! $p->set_bookmark( self::MARK ) ) {
+				return false;
+			}
+			$at  = (int) $p->bookmarks[ self::MARK ]->start;
+			$one = substr( $text, $at, (int) $p->bookmarks[ self::MARK ]->length );
+			$end = (int) strpos( $one, '>' );
+			$p->release_bookmark( self::MARK );
+			// the_content() writes "]]>" as "]]&gt;", also where the ">" ends a tag.
+			if ( ']]' === substr( $one, max( 0, $end - 2 ), 2 ) ) {
+				return false;
+			}
+			if ( '#tag' !== $type ) {
+				// To the core a sign alone («5 < 6») begins a tag that goes on to the next ">": not into a comment.
+				$sign = $at > 0 && $end < strlen( $one ) - 1 ? strrpos( $text, '<', $at - 1 - strlen( $text ) ) : false;
+				if ( false !== $sign && (int) strrpos( $text, '>', $at - 1 - strlen( $text ) ) <= $sign ) {
+					return false;
+				}
+				// What is a comment only to the browser («<!x>», «</ x>») is a tag to the core.
+				if ( ( self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() && false !== strpos( $one, '<', 1 ) ) || 0 !== preg_match( self::CUTS, $one, $m, 0, 1 ) || ( null !== $own && 0 !== preg_match( self::CUTS, $one ) ) ) {
+					return false;
+				}
+				continue;
+			}
+			$tag    = (string) $p->get_tag();
+			$closer = $p->is_tag_closer();
+			$inner  = (string) substr( $one, $end + 1 );
+			if ( false !== strpos( substr( $one, 0, $end ), '<', 1 ) ) {
+				return false;
+			}
+			if ( '' !== $inner ) {
+				// Its text goes with it, or it goes on past its first ">".
+				$alone = new self( substr( $one, 0, $end + 1 ) . '</' . $tag . '>' );
+				if ( $closer || ! in_array( $tag, self::TEXT_ELEMENTS, true ) || ! $alone->next_tag() || self::cut_in( $inner, $text, $at, strlen( $one ) - strlen( strrchr( $one, '<' ) ), $names ) ) {
+					return false;
+				}
+			}
+			if ( 'FORM' === $tag ) {
+				if ( $closer && null !== $form && ( self::form_cut( substr( $text, $form, $at - $form ), $names ) || self::runs_out( $text, $form, $at ) ) ) {
+					return false;
+				}
+				$form = $closer ? null : ( $form ?? $at );
+			}
+			if ( null === $own ) {
+				$own = ! $closer && ! $p->has_self_closing_flag() && in_array( $tag, array( 'SVG', 'MATH', 'SELECT' ), true ) ? array( $tag, $at, 1 ) : null;
+			} elseif ( $tag === $own[0] && ( $closer || ! $p->has_self_closing_flag() ) ) {
+				$own[2] += $closer ? -1 : 1;
+				if ( 0 === $own[2] ) {
+					if ( self::cut_in( substr( $text, $own[1], $at - $own[1] ), $text, $own[1], $at - $own[1], $names ) ) {
+						return false;
+					}
+					$own = null;
+				}
+			}
+		}
+		return null === $form && null === $own;
+	}
+
+	/**
+	 * Whether a shortcode that has an end begins in a part of a text and does
+	 * not end there, or the other way round.
+	 *
+	 * @param string   $inner The part.
+	 * @param string[] $names The shortcodes that have an end somewhere in the text.
+	 * @return bool
+	 */
+	private static function uneven( $inner, array $names ) {
+		foreach ( $names as $name ) {
+			$name = preg_quote( $name, '~' );
+			// One that closes itself has no end.
+			if ( preg_match_all( '~\[' . $name . '(?![\w-])(?![^\]]*/\])~', $inner ) !== preg_match_all( '~\[/' . $name . '\]~', $inner ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a shortcode begins in a part of a text and its "]" stands behind
+	 * it: the end tag of the part is in the shortcode, and may leave with it.
+	 *
+	 * @param string $text The text.
+	 * @param int    $from Where the part begins.
+	 * @param int    $to   Where its end tag begins.
+	 * @return bool
+	 */
+	private static function runs_out( $text, $from, $to ) {
+		$part = substr( $text, $from, $to - $from );
+		$last = strrpos( $part, ']' );
+		return 0 !== preg_match( '~\[/?[^<>&/\[\]\x00-\x20=]~', false === $last ? $part : substr( $part, $last + 1 ) ) && false !== strpos( $text, ']', $to );
+	}
+
+	/**
+	 * Whether the page may show the begin of a form without its end: a page
+	 * ends in it, or a block or a shortcode, which may have no output, does
+	 * not stand in it whole. The blocks of a form plugin do.
+	 *
+	 * @param string   $inner The form up to its end tag.
+	 * @param string[] $names As in uneven().
+	 * @return bool
+	 */
+	private static function form_cut( $inner, array $names ) {
+		if ( false !== strpos( $inner, '<!--nextpage-->' ) || self::uneven( $inner, $names ) || false === preg_match_all( AB_MCP_Sync_Refs::BLOCK_DELIMITER, $inner, $marks, PREG_SET_ORDER ) ) {
+			return true;
+		}
+		$depth = 0;
+		foreach ( $marks as $mark ) {
+			$depth += '' !== ( $mark['closer'] ?? '' ) ? -1 : ( '' !== ( $mark['void'] ?? '' ) ? 0 : 1 );
+			if ( $depth < 0 ) {
+				return true;
+			}
+		}
+		return 0 !== $depth;
+	}
+
+	/**
+	 * Whether a text shows no other tag where the core balances its tags:
+	 * the part before the mark for more, and every text it saves where the
+	 * site is set so. To force_balance_tags() the content of TEXT_ELEMENTS
+	 * and of a comment is no text, so an end tag in it may end either before
+	 * its time.
+	 *
+	 * @param string $text Text.
+	 * @param array  $tags tag_list() of it.
+	 * @return bool
+	 */
+	public static function balances( $text, array $tags ) {
+		if ( ! function_exists( 'force_balance_tags' ) || ( array() === array_intersect( array_column( $tags, 'tag' ), self::TEXT_ELEMENTS ) && 0 === preg_match( '~<!--(?!\s+/?wp:[^<]*?-->)~', (string) $text ) ) ) {
+			return true;
+		}
+		$after = self::tag_list( force_balance_tags( (string) $text ) );
+		$said  = static function ( array $tag ) {
+			// A tag that closes itself gets its "/", also behind a value without quotes.
+			return $tag['tag'] . serialize( array_map( static fn( $value ) => is_string( $value ) ? rtrim( $value, '/ ' ) : $value, $tag['attrs'] ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- to compare, never stored.
+		};
+		return null !== $after && array() === array_diff( array_map( $said, $after ), array_map( $said, $tags ) );
+	}
+
+	/**
+	 * Whether WordPress may cut in an element, or take out a part that begins
+	 * or ends in it: it holds a mark of CUTS, a shortcode that has an end
+	 * begins in it and does not end there (or the other way round), or it
+	 * holds the "]" of one that began before it.
+	 *
+	 * @param string   $inner The element, or its content.
+	 * @param string   $text  The text it stands in.
+	 * @param int      $at    Where it begins there.
+	 * @param int      $length How long it is there, up to its end tag or with it.
+	 * @param string[] $names The shortcodes that have an end somewhere in the text.
+	 * @return bool
+	 */
+	private static function cut_in( $inner, $text, $at, $length, array $names ) {
+		if ( 0 !== preg_match( self::CUTS, $inner ) ) {
+			return true;
+		}
+		if ( self::uneven( $inner, $names ) || self::runs_out( $text, $at, $at + $length ) ) {
+			return true;
+		}
+		if ( false === strpos( $inner, ']' ) ) {
+			return false;
+		}
+		$from = $at - strlen( $text );
+		$open = $at > 0 ? strrpos( $text, '[', $from ) : false;
+		return false !== $open && $open < $at && (int) strrpos( $text, ']', $from ) <= $open && 0 !== preg_match( '~\G\[\[?/?[^<>&/\[\]\x00-\x20=]~', $text, $m, 0, $open );
+	}
+
+	/**
 	 * Whether the browser reads every svg, math and select of a text as the
 	 * HTML API does. That reads a text as HTML throughout; inside these
 	 * the browser goes by rules of their own: in svg and math the content of
@@ -146,7 +358,10 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 * of TEXT_ELEMENTS and no such comment. Where math ends is the browser's
 	 * to say (</math> ends nothing inside a paragraph in mtext), so after
 	 * it, to the end of the text, no "<" stands in one of TEXT_ELEMENTS
-	 * either. Everything else: false.
+	 * either; and so that it ends in this text, not in the next one of the
+	 * page, each element in it is closed by its own end tag, in their order
+	 * (one that holds nothing, and one of MathML that closes itself, by
+	 * itself). Everything else: false.
 	 *
 	 * @param string   $text Text, read to its end by tag_list().
 	 * @param string[] $svg  The tags that may stand in svg, in lower case.
@@ -156,6 +371,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 		$p    = new self( (string) $text );
 		$open = array();
 		$math = null; // How many math are open; null before the first.
+		$held = array(); // The elements open in math, itself the first.
 		while ( $p->next_token() ) {
 			$type = $p->get_token_type();
 			if ( ( null !== $math || array() !== $open ) && '#comment' === $type && self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() ) {
@@ -171,6 +387,13 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 				$math = max( 0, (int) $math ) + ( $closer ? -1 : 1 );
 			} elseif ( null !== $math && in_array( $tag, self::TEXT_ELEMENTS, true ) && ( $math > 0 || false !== strpos( $p->get_modifiable_text(), '<' ) ) ) {
 				return false;
+			}
+			if ( array() !== $held && $closer ) {
+				if ( array_pop( $held ) !== $tag ) {
+					return false;
+				}
+			} elseif ( ( array() !== $held || 'MATH' === $tag ) && ! $closer && ! in_array( $tag, self::VOID_ELEMENTS, true ) && ( ! $p->has_self_closing_flag() || array() !== array_intersect( self::MATH_TEXTS, $held ) ) ) {
+				$held[] = $tag;
 			}
 			if ( array() === $open ) {
 				if ( ! $closer && $listed && 'SVG' !== $tag && 'TITLE' !== $tag ) {
@@ -210,7 +433,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			}
 			$open[] = $tag;
 		}
-		return array() === $open;
+		return array() === $open && array() === $held;
 	}
 
 	/**

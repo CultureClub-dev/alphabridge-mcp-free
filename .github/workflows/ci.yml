@@ -287,7 +287,9 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # 8.4 in the job of the cases bound to 7.1.3 below: SyncCoreReadsTest
+          # compares there with the reader of HTML5 that came with it.
+          php-version: ${{ matrix.wordpress == '7.1.3' && matrix.suite == 'click --filter /::testA[P-Z]/' && '8.4' || '8.3' }}
           # posix, pcntl and zip for the helpers of Z8b branch 1: the hard
           # abort without shutdown, child processes in a process group of
           # their own, the packages of the stand-in for downloads.wordpress.org.
