@@ -435,8 +435,8 @@ final class PutLiveAcfTest extends TestCase {
 	 * since, with the field group deleted since, and with the old image and
 	 * the page its fields name gone since. The old values and references are
 	 * back, and the new page is in the trash. Where a person chose another
-	 * image since, the value and its reference both stay, and so does the new
-	 * page she changed.
+	 * image since, the value and its reference both stay, and so does each new
+	 * page she changed, if only in the reference of a field.
 	 * Sonst: the new page stays public, a value stays without its reference,
 	 * or the work of a person goes.
 	 */
@@ -473,6 +473,7 @@ final class PutLiveAcfTest extends TestCase {
 		$names = self::field( 'alt', (string) $old ) + self::field( 'mehr', (string) $goal );
 		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $names + self::field( 'bild', (string) $image ) + self::field( 'text', 'Neu [gallery ids="' . $image . '"]' ) ) ) );
 		self::on_b( self::args( 'page', 'neu2', 'Neu.', array( 'meta_input' => $names ) ) );
+		self::on_b( self::args( 'page', 'neu3', 'Neu.' ) );
 		$keys = array( 'bild', '_bild', 'text', '_text', 'weg', '_weg' );
 		$now  = static fn(): array => array_map( static fn( string $key ): string => self::field_a( $page, $key ), $keys );
 		$was  = $now();
@@ -492,12 +493,14 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( array( 'field_bild', 'Neu', 'field_text', '', '' ), array_slice( $now(), 1 ) );
 		$new  = self::found( 'neu' );
 		$kept = self::found( 'neu2' );
+		$ref  = self::found( 'neu3' );
 		self::assertSame( array( 'dort.jpg', 'alt.jpg', 'Von der Live-Site.', 'Von der Live-Site.' ), array( self::image_a( $new, 'bild' ), self::image_a( $new, 'alt' ), self::field_a( $new, 'intro' ), self::field_a( $kept, 'intro' ) ) );
 
 		// What a person does on the live site since.
 		$other = (string) self::image( 'a', 'andere.jpg', array( 9, 90, 9 ) );
 		update_post_meta( $later, 'bild', $other );
 		update_post_meta( $kept, 'alt', $other );
+		update_post_meta( $ref, '_intro', 'field_text' );
 		if ( 'off' === $since ) {
 			self::acf_off();
 		} elseif ( 'group gone' === $since ) {
@@ -510,6 +513,7 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( $was, $now() );
 		self::assertFalse( metadata_exists( 'post', $page, 'bild' ) );
 		self::assertSame( array( 0, $kept, $other ), array( self::found( 'neu' ), self::found( 'neu2' ), self::field_a( $kept, 'alt' ) ), 'The new page is in the trash, the one she changed is not.' );
+		self::assertSame( array( $ref, 'field_text' ), array( self::found( 'neu3' ), self::field_a( $ref, '_intro' ) ), 'Nor one where she changed only the reference of a field the live site made.' );
 		self::assertSame( array( $other, 'field_bild', 'Alt' ), array( self::field_a( $later, 'bild' ), self::field_a( $later, '_bild' ), self::field_a( $later, 'text' ) ), 'The image a person chose since keeps its reference.' );
 	}
 

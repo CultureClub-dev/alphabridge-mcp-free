@@ -106,15 +106,17 @@ final class AB_MCP_Sync_Acf {
 
 	/**
 	 * What stands in the canonical form in place of a reference; null for a
-	 * key that is none, or whose field is unknown here (its text then stays).
+	 * key that is none, or whose field is unknown here (its text then stays),
+	 * also for one that names another field by now than as it was read (read()).
 	 *
 	 * @param array  $fields fields().
 	 * @param string $key    Meta key.
+	 * @param string $raw    As stored.
 	 * @return array|null
 	 */
-	public static function mark( array $fields, $key ) {
+	public static function mark( array $fields, $key, $raw ) {
 		$field = '_' === substr( (string) $key, 0, 1 ) ? ( $fields[ substr( (string) $key, 1 ) ] ?? null ) : null;
-		return null === $field || 'unknown' === $field[1] ? null : array( '~acf' => array( $field[0], $field[1] ) );
+		return null === $field || 'unknown' === $field[1] || (string) $raw !== $field[0] ? null : array( '~acf' => array( $field[0], $field[1] ) );
 	}
 
 	/**

@@ -261,7 +261,7 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 	 * @return mixed
 	 */
 	protected static function field_form( $key, $raw, array &$acc, array $fields = array(), array $ctx = array() ) {
-		$mark = AB_MCP_Sync_Acf::mark( $fields, $key );
+		$mark = AB_MCP_Sync_Acf::mark( $fields, $key, $raw );
 		if ( null !== $mark ) {
 			return $mark;
 		}
