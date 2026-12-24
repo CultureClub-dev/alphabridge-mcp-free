@@ -253,6 +253,13 @@ final class AB_MCP_Sync_Credentials {
 				'fields' => array(),
 			);
 		}
+		// A sign alone, as a value with a name of its own (a comparison): nothing stands right behind it.
+		if ( '' !== (string) $name && is_string( $value ) && '<' === trim( $value ) ) {
+			return array(
+				'state'  => 'clean',
+				'fields' => array(),
+			);
+		}
 		$fields   = array();
 		$why      = 'unreadable_value';
 		$readable = self::walk( $value, '', $extra, $fields, 0, 0, $why, false, $css );
@@ -299,6 +306,10 @@ final class AB_MCP_Sync_Credentials {
 		if ( ! $css && false === strpbrk( $text, '=:%&\\<' ) ) {
 			return array();
 		}
+		// CSS with the end tag of the element it is printed in is no CSS there.
+		if ( $css && false !== stripos( $text, '</style' ) ) {
+			return null;
+		}
 		$texts = array( $text );
 		if ( false !== strpos( $text, '<!--' ) ) {
 			$joined = AB_MCP_Sync_Refs::joined( $text );
@@ -327,9 +338,8 @@ final class AB_MCP_Sync_Credentials {
 			}
 			// The tags as the browser parses the stored text, once; CSS holds
 			// none (custom_css goes out through wp_custom_css_cb() into the
-			// modifiable text of a style element: its text as text), but for
-			// CSS with the end tag of that element: read as HTML as well.
-			$html = self::html( $css && false === stripos( $one, '</style' ) ? '' : $one );
+			// modifiable text of a style element: its text as text).
+			$html = self::html( $css ? '' : $one );
 			if ( null === $html ) {
 				return null;
 			}
@@ -447,6 +457,7 @@ final class AB_MCP_Sync_Credentials {
 				// The span the core puts between them stands after a part complete in itself: it changes nothing.
 				$parts = explode( $mark[0], $one, 2 );
 				$cut   = array_merge( $cut, $parts, array( implode( '', $parts ) ) );
+				$cut[] = function_exists( 'force_balance_tags' ) ? force_balance_tags( $parts[0] ) : $parts[0];
 			}
 		}
 		$out = array();
@@ -523,7 +534,7 @@ final class AB_MCP_Sync_Credentials {
 		// No "<" that begins a tag, an end tag, a comment or a declaration
 		// («a < b», «<3»): text. At the end of the text it may begin one with
 		// the text that follows it on the page.
-		if ( ! preg_match( '~<(?:[A-Za-z!/?]|\z)~', $text ) ) {
+		if ( ! preg_match( '~<(?:[A-Za-z!/?\[]|\z)~', $text ) ) {
 			return $out;
 		}
 		if ( '<' === substr( $text, -1 ) ) {
@@ -531,12 +542,15 @@ final class AB_MCP_Sync_Credentials {
 		}
 		if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
 			// Comments that end (the delimiters of blocks) hold no tag; anything else is not read.
-			return preg_match( '~<[A-Za-z!/?]~', (string) preg_replace( '/<!--(?!-?>)(?:(?!--)[\s\S])*+-->/', '', $text ) ) ? null : $out;
+			return preg_match( '~<<!--~', $text ) || preg_match( '~<[A-Za-z!/?\[]~', (string) preg_replace( '/<!--(?!-?>)(?:(?!--)[\s\S])*+-->/', '', $text ) ) ? null : $out;
 		}
 		require_once __DIR__ . '/class-sync-html.php';
 		$tags = AB_MCP_Sync_Html::tag_list( $text );
 		if ( null === $tags ) {
 			return null;
+		}
+		if ( ! AB_MCP_Sync_Html::holds_together( $text ) ) {
+			$out['outside'] = true;
 		}
 		// svg, math and select, which the browser reads by rules of their own.
 		$icons = self::reads_icons( $GLOBALS['wp_version'] ?? '' );
@@ -547,7 +561,8 @@ final class AB_MCP_Sync_Credentials {
 		foreach ( $tags as $tag ) {
 			// Data in JSON on the list, every other script runs.
 			if ( 'SCRIPT' === $tag['tag'] ) {
-				if ( AB_MCP_Sync_Html::is_data_script( $tag['attrs'] ) ) {
+				// One with an id of the core is read by a script of the core as its own.
+				if ( AB_MCP_Sync_Html::is_data_script( $tag['attrs'] ) && 0 !== stripos( trim( (string) ( $tag['attrs']['id'] ?? '' ) ), 'wp-' ) ) {
 					$out['json'][] = (string) $tag['text'];
 				} else {
 					$out['script'] = true;
@@ -583,7 +598,9 @@ final class AB_MCP_Sync_Credentials {
 				$out['outside'] = true;
 			}
 			foreach ( $tag['attrs'] as $name => $value ) {
-				if ( null !== $allowed && ! self::kses_attribute( $allowed, (string) $name ) ) {
+				// An address or an event the script of the core sets in the browser (data-wp-bind--href): no reader here sees its value.
+				$bound = 0 === strpos( (string) $name, 'data-wp-bind--' ) ? explode( '--', (string) $name )[1] : '';
+				if ( ( null !== $allowed && ! self::kses_attribute( $allowed, (string) $name ) ) || 0 === strpos( $bound, 'on' ) || in_array( $bound, array_merge( AB_MCP_Sync_Urls::URL_ATTRIBUTES, array( 'srcdoc', 'xlink:href' ) ), true ) ) {
 					$out['outside'] = true;
 				}
 				if ( ! is_string( $value ) ) {
@@ -907,6 +924,10 @@ final class AB_MCP_Sync_Credentials {
 		if ( $depth > AB_MCP_Sync_Canon::MAX_DEPTH || $layers > AB_MCP_Sync_Canon::MAX_LAYERS ) {
 			$why = 'unreadable_value';
 			return false;
+		}
+		// A sign alone as a value inside of a structure, as in unit().
+		if ( '' !== $path && is_string( $value ) && '<' === trim( $value ) ) {
+			return true;
 		}
 		if ( is_string( $value ) ) {
 			$flat = self::flat( $value, $extra, $code, $why, $css );

@@ -353,9 +353,17 @@ trait SyncCoreReads {
 			'a list'                      => '<ul><li>Eins</li><li>5 < 6</li></ul>',
 			'a script of data'            => '<script type="application/ld+json">{"@type":"Thing","name":"x"}</script>',
 			'a script of JSON'            => '<script type="application/json">{"a":1}</script>',
-			'an attribute with a tag'     => '<p title="--><b>x</b>">Text</p>',
-			'an attribute with quotes'    => '<p title="\'><b>x</b>">Text</p>',
 			'a field'                     => '<textarea>--><b>x</b></textarea>',
+			'a field with a name in brackets' => '<form action="/a/"><textarea name="t">Hallo [Name]</textarea></form>',
+			'an attribute with signs'     => '<p title="&lt;b&gt; 5 &gt; 3">Text</p>',
+			'a paragraph in a comment'    => '<p>A</p><!-- <p title="x">alt</p> --><p>B</p>',
+			'a style in a comment'        => '<style><!-- p.MsoNormal {margin:0} --></style><p class="MsoNormal">Text</p>',
+			'a caption'                   => '[caption id="attachment_5" width="300"]<img src="/a.jpg" alt="A"> Bild[/caption]',
+			'a shortcode with HTML in it' => '[knopf text="<strong>Los</strong>" ziel="/a/"]',
+			'the mark for more in a paragraph' => '<div class="a"><p>Eins<!--more--></p><p>Zwei</p></div>',
+			'JSON of a plugin'            => '<script type="application/json" id="meine-karte">{"a":[1,2]}</script>',
+			'JSON-LD with HTML in it'     => '<script type="application/ld+json">{"name":"[Neu] Frage","text":"<p class=\"a b\">Antwort<br \/><\/p>"}</script>',
+			'directives of the core'      => '<div data-wp-interactive="acme" data-wp-context=\'{"open":false}\'><button data-wp-on--click="actions.open" data-wp-bind--hidden="!state.open">Mehr</button></div>',
 			'a style between end tags'    => '</div></div></mtext><style><b>x</b></style>',
 		);
 	}
@@ -407,6 +415,55 @@ trait SyncCoreReads {
 		);
 	}
 
+	/** Texts in which WordPress would cut inside of an element, or whose tag it reads to another end; and what a script of the core reads as its own. */
+	public static function cutInside(): array {
+		$x = '<img src=x onerror=x()>';
+		return array(
+			'a sign in an attribute'                  => '<p title=">">Eins</p><p title="' . '>' . $x . '">Zwei</p>',
+			'a sign in an attribute, the next one'    => '<p title=">">A<i class="onfocus=x() tabindex=1 x">B</i></p>',
+			'a tag in an attribute'                   => '<p title="<img tabindex=1 onfocus=x() " class=\' src="x\'>Text</p>',
+			'a tag in an attribute of an iframe'      => '<iframe title="<b>x</b>" src="https://example.org/v"></iframe>',
+			'a sign before a shortcode'               => '<[embed][/embed]img src=x onerror=x()>',
+			'a sign before a block'                   => '<<!-- wp:block --> <!-- /wp:block -->img src=x onerror=x()>',
+			'the end of a shortcode in a field'       => "[gallery]<textarea>[/gallery]$x</textarea>",
+			'the begin of a shortcode in a field'     => "<textarea>[gallery]</textarea>[/gallery]<!-- </textarea>$x -->",
+			'a field in an attribute of a shortcode'  => "[gallery a=\"<textarea>\"]$x</textarea>",
+			'the end of a block in a field'           => "<!-- wp:block --><textarea><!-- /wp:block -->$x</textarea>",
+			'a block in a comment'                    => '<!-- a <!-- wp:y --><p>x</p>',
+			'the end of a shortcode in an icon'       => '<svg><path d="M0"/>[gallery]</svg>[/gallery]<style>' . $x . '</style>',
+			'the end of a box in a field, with more'  => "<div><textarea></div>$x</textarea><!--more-->Rest",
+			'a tag that ends in brackets'             => '<p title=x]]>A onfocus=x() tabindex=1 <b>B</b></p>',
+			'a section that ends in brackets'         => "<![CDATA[x]]> <textarea>$x</textarea>",
+			'a form without an end'                   => '<form action="https://example.org/x" method="post"><p>Text</p>',
+			'JSON with an id of the core'             => '<script type="application/json" id="wp-emoji-settings">{"source":{}}</script>',
+			'an address a directive sets'             => '<div data-wp-interactive="acme" data-wp-context=\'{"u":"/a/"}\'><a data-wp-bind--href="context.u">x</a></div>',
+			'an address a directive with an id sets'  => '<div data-wp-interactive="acme"><object type="text/html" data-wp-bind--data---eins="context.u"></object></div>',
+		);
+	}
+
+	/**
+	 * Prüft, a text goes only where every place at which WordPress cuts it,
+	 * or takes a part out, stands between its tags, and every tag ends at its
+	 * first ">": then the page shows no tag that was not read here. The
+	 * ordinary ones of wholeTexts() go.
+	 * Sonst: red at ebb1d8e4.
+	 */
+	public function testATextHoldsTogetherHoweverItIsPrinted(): void {
+		foreach ( self::cutInside() as $name => $text ) {
+			self::assertSame( 'unreadable', AB_MCP_Sync_Credentials::unit( '', $text, array() )['state'], $name );
+		}
+	}
+
+	/**
+	 * Prüft, a sign alone is a comparison where it is a value with a name (a
+	 * field, a setting): it goes. As a title or as contents it may begin a tag
+	 * with what the page prints behind it.
+	 */
+	public function testASignAloneIsAValue(): void {
+		$state = static fn( string $name, $value ): string => AB_MCP_Sync_Credentials::unit( $name, $value, array() )['state'];
+		self::assertSame( array( 'clean', 'clean', 'unreadable' ), array( $state( '_compare', '<' ), $state( 'acme', array( 'operator' => '<', 'arrows' => array( '<', '>' ) ) ), $state( '', '<' ) ) );
+	}
+
 	/**
 	 * Prüft, a text is read as WordPress prints it as well: cut into its
 	 * pages and at the mark for more, each part put together from its blocks
@@ -430,13 +487,14 @@ trait SyncCoreReads {
 	}
 
 	/**
-	 * Prüft, CSS stored under its name is read as CSS, and what ends the
-	 * element it is printed in is read as HTML as well.
+	 * Prüft, CSS stored under its name is read as CSS, and locks where it
+	 * ends the element it is printed in.
 	 */
-	public function testCssThatEndsItsElementIsReadAsHtml(): void {
+	public function testCssThatEndsItsElementLocks(): void {
 		$state = static fn( string $css ): string => AB_MCP_Sync_Credentials::unit( '', array( 'css' => $css ), array() )['why'] ?? 'clean';
 		self::assertSame( 'clean', $state( 'a > b{color:red}/* a < b, <p> */' ) );
-		self::assertSame( self::core() ? 'script' : 'unreadable_value', $state( 'a{color:red}</style><script>x()</script>' ) );
+		self::assertSame( 'unreadable_value', $state( 'a{color:red}</style><script>x()</script>' ) );
+		self::assertSame( 'unreadable_value', $state( 'a{color:red}</style>' ) );
 		self::assertSame( 'unreadable_value', $state( 'a{color:red}</STYLE' ) );
 	}
 
@@ -934,7 +992,7 @@ trait SyncCoreReads {
 			'an SVG with a link in url()'               => array( 'a{mask:url(data:image/svg+xml;base64,' . base64_encode( $svg_link ) . ')}', 'css', 'raw/data' ),
 			'an SVG with a link, percent-encoded'       => array( 'a{mask:url("data:image/svg+xml,' . rawurlencode( $svg_link ) . '")}', 'css', 'raw/data' ),
 			'an SVG with style in url()'                => array( 'a{mask:url(data:image/svg+xml;base64,' . base64_encode( self::svg( '<style>a{background:url(/?p=12)}</style>' ) ) . ')}', 'css', 'raw/data' ),
-			'an SVG with an address in a style attribute' => array( '<p style="mask-image:url(\'data:image/svg+xml;utf8,<svg xmlns=&quot;http://www.w3.org/2000/svg&quot;><a href=&quot;/?p=12&quot;/></svg>\')">x</p>', 'content', 'raw' ),
+			'an SVG with an address in a style attribute' => array( '<p style="mask-image:url(\'data:image/svg+xml;utf8,&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot;&gt;&lt;a href=&quot;/?p=12&quot;/&gt;&lt;/svg&gt;\')">x</p>', 'content', 'raw' ),
 			'a JSON escape of the slash'                => array( '<p title="\\/?p=12">x</p>', 'content', 'raw/json' ),
 			// Codex, round 21 (A-1): a query wherever it stands, relative to
 			// the page.

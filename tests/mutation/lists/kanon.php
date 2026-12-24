@@ -3960,6 +3960,15 @@ return array(
 		'expect'  => '/testATextIsReadAsWordPressPrintsIt/',
 	),
 	array(
+		'id'      => 'kanon/html-holds-together',
+		'clause'  => 'html(): WordPress cuts a text only between its tags, and every tag ends at its first ">"',
+		'file'    => $cr,
+		'search'  => "\t\tif ( ! AB_MCP_Sync_Html::holds_together( \$text ) ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $it_reads,
+		'expect'  => '/testATextHoldsTogetherHoweverItIsPrinted/',
+	),
+	array(
 		'id'      => 'kanon/html-data-type',
 		'clause'  => 'is_data_script(): only with a type of the list',
 		'file'    => $h,

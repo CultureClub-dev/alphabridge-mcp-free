@@ -150,6 +150,20 @@ SyncNetTest, SyncCanonFormTest).
   (ein vergessenes `-->`). Gelesen wird er, wie er gespeichert ist, ohne
   Block-Kommentare und so, wie WordPress ihn ausgibt: je Seite, vor und nach
   «Weiterlesen», von seinem eigenen Leser zusammengesetzt.
+- WordPress darf einen Text nur zwischen seinen Tags schneiden
+  (`AB_MCP_Sync_Html::holds_together()`). Ein rohes `<` oder `>` in einem
+  Attribut, eine Blockgrenze oder der Anfang oder das Ende einer Kurzform in
+  einem Textfeld, einem Symbol oder einem Kommentar hält ihn
+  (`*:html_outside_kses`), auch wo es harmlos wäre: ein Alternativtext
+  `a>b` aus einem Import, ein Textfeld mit `<!--more-->`. Die Editoren
+  schreiben dort `&lt;` und `&gt;`. Ebenso ein Formular ohne sein Ende.
+- Was WordPress im Browser selbst einsetzt, liest hier niemand:
+  `data-wp-bind--href` und jede andere Adresse dieser Art, dazu Daten mit
+  einer Kennung `wp-…` bleiben liegen. Andere Angaben `data-wp-…` gehen.
+- Ein Wert, der nur aus `<` besteht (ein Vergleich in den Einstellungen
+  eines Plugins), geht mit; als Titel oder Inhalt bleibt er liegen.
+- Nicht gelesen wird, was Filter und Kurzformen von Plugins aus einem Text
+  machen.
 - Eine Formel (`math`), deren Elemente nicht in ihrer Reihenfolge schliessen,
   bleibt liegen (`*:html_outside_kses`), auch wo der Browser sie zeigt.
 - Von den Skripten gehen nur Daten mit, `application/ld+json` und

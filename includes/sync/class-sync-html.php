@@ -52,6 +52,9 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 */
 	const DATA_SCRIPTS = array( 'application/ld+json', 'application/json' );
 
+	/** The marks at which WordPress cuts a text or takes a part of it out: the delimiters of blocks, the marks for a page and for more. */
+	const CUTS = '~<!--(?:\s+/?wp:|nextpage|more)~';
+
 	/** The elements of HTML that hold nothing and have no end tag. */
 	const VOID_ELEMENTS = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
 
@@ -137,6 +140,118 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			);
 		}
 		return $p->paused_at_incomplete_token() ? null : $out;
+	}
+
+	/**
+	 * Whether a text holds together however WordPress prints it. The core
+	 * reads a tag to its first ">", cuts contents at the marks of CUTS and
+	 * takes shortcodes and blocks out of them. Where every such place stands
+	 * between the tags, only tags read here are left on the page. So: a tag
+	 * holds no "<" and no ">" of its own (editors store &lt; and &gt;); a
+	 * delimiter of a block is one comment to the browser as well; no mark
+	 * stands in another comment, in an element whose content is read by rules
+	 * of its own (TEXT_ELEMENTS, svg, math, select), nor right behind a "<",
+	 * and no shortcode begins or ends across such an element. A form ends in
+	 * its own text: the browser drops the next one of the page otherwise.
+	 *
+	 * @param string $text Text, read to its end by tag_list().
+	 * @return bool
+	 */
+	public static function holds_together( $text ) {
+		$text = (string) $text;
+		if ( 0 !== preg_match( '~<(?=\[|<!--)~', $text ) || false === preg_match_all( AB_MCP_Sync_Refs::BLOCK_DELIMITER, $text, $marks ) || false === preg_match_all( '~\[/([^<>&/\[\]\x00-\x20=]++)\]~', $text, $ends ) ) {
+			return false;
+		}
+		foreach ( $marks[0] as $mark ) {
+			if ( 0 !== preg_match( '/--!?>(?!\z)/', $mark ) ) {
+				return false;
+			}
+		}
+		$names = array_unique( $ends[1] );
+		$form  = false;
+		$own   = null; // The svg, math or select that is open: its name, where it began, how many of it.
+		$p     = new self( $text );
+		while ( $p->next_token() ) {
+			$type = $p->get_token_type();
+			if ( '#text' === $type ) {
+				continue;
+			}
+			if ( ! $p->set_bookmark( self::MARK ) ) {
+				return false;
+			}
+			$at  = (int) $p->bookmarks[ self::MARK ]->start;
+			$one = substr( $text, $at, (int) $p->bookmarks[ self::MARK ]->length );
+			$end = (int) strpos( $one, '>' );
+			$p->release_bookmark( self::MARK );
+			// the_content() writes "]]>" as "]]&gt;", also where the ">" ends a tag.
+			if ( ']]' === substr( $one, max( 0, $end - 2 ), 2 ) ) {
+				return false;
+			}
+			if ( '#tag' !== $type ) {
+				if ( 0 !== preg_match( self::CUTS, $one, $m, 0, 1 ) || ( null !== $own && 0 !== preg_match( self::CUTS, $one ) ) ) {
+					return false;
+				}
+				continue;
+			}
+			$tag    = (string) $p->get_tag();
+			$closer = $p->is_tag_closer();
+			$inner  = (string) substr( $one, $end + 1 );
+			if ( false !== strpos( substr( $one, 0, $end ), '<', 1 ) ) {
+				return false;
+			}
+			if ( '' !== $inner ) {
+				// Its text goes with it, or it goes on past its first ">".
+				$alone = new self( substr( $one, 0, $end + 1 ) . '</' . $tag . '>' );
+				if ( $closer || ! in_array( $tag, self::TEXT_ELEMENTS, true ) || ! $alone->next_tag() || self::cut_in( $inner, $text, $at, $names ) ) {
+					return false;
+				}
+			}
+			if ( 'FORM' === $tag ) {
+				$form = ! $closer;
+			}
+			if ( null === $own ) {
+				$own = ! $closer && ! $p->has_self_closing_flag() && in_array( $tag, array( 'SVG', 'MATH', 'SELECT' ), true ) ? array( $tag, $at, 1 ) : null;
+			} elseif ( $tag === $own[0] && ( $closer || ! $p->has_self_closing_flag() ) ) {
+				$own[2] += $closer ? -1 : 1;
+				if ( 0 === $own[2] ) {
+					if ( self::cut_in( substr( $text, $own[1], $at - $own[1] ), $text, $own[1], $names ) ) {
+						return false;
+					}
+					$own = null;
+				}
+			}
+		}
+		return ! $form && null === $own;
+	}
+
+	/**
+	 * Whether WordPress may cut in an element, or take out a part that begins
+	 * or ends in it: it holds a mark of CUTS, a shortcode that has an end
+	 * begins in it and does not end there (or the other way round), or it
+	 * holds the "]" of one that began before it.
+	 *
+	 * @param string   $inner The element, or its content.
+	 * @param string   $text  The text it stands in.
+	 * @param int      $at    Where it begins there.
+	 * @param string[] $names The shortcodes that have an end somewhere in the text.
+	 * @return bool
+	 */
+	private static function cut_in( $inner, $text, $at, array $names ) {
+		if ( 0 !== preg_match( self::CUTS, $inner ) ) {
+			return true;
+		}
+		foreach ( $names as $name ) {
+			$name = preg_quote( $name, '~' );
+			if ( preg_match_all( '~\[' . $name . '(?![\w-])~', $inner ) !== preg_match_all( '~\[/' . $name . '\]~', $inner ) ) {
+				return true;
+			}
+		}
+		if ( false === strpos( $inner, ']' ) ) {
+			return false;
+		}
+		$from = $at - strlen( $text );
+		$open = $at > 0 ? strrpos( $text, '[', $from ) : false;
+		return false !== $open && $open < $at && (int) strrpos( $text, ']', $from ) <= $open && 0 !== preg_match( '~\G\[\[?/?[^<>&/\[\]\x00-\x20=]~', $text, $m, 0, $open );
 	}
 
 	/**
