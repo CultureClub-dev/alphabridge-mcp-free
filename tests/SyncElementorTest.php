@@ -378,6 +378,32 @@ final class SyncElementorTest extends TestCase {
 
 	/* ------------------------------------------- the net over a tree */
 
+	/**
+	 * Prüft, a page larger than one click reads in its time stays and says so,
+	 * and its credentials are not looked for: it is not read as clean. The
+	 * size is the same on both sites, whatever their addresses and numbers
+	 * are, so a page that goes never locks once it is written there.
+	 * Sonst: red at the commit before, the click reads such a page for
+	 * minutes; or it stops in the middle of the writing.
+	 */
+	public function testAPageLargerThanTheClickReadsStaysOnBothSitesAlike(): void {
+		$page = static function ( string $home, int $id, int $texts ): string {
+			$list = array();
+			for ( $i = 0; $i < 2000; $i++ ) {
+				$list[] = array( '_id' => 'a', 'image' => array( 'url' => "$home/bild.jpg", 'id' => $id + $i ), 'text' => $i < $texts ? str_repeat( 'Wort ', 20 ) : '' );
+			}
+			return (string) json_encode( self::tree( self::widget( 'icon-list', array( 'icon_list' => $list ) ) ) );
+		};
+		foreach ( array( 'goes' => array( 900, array() ), 'stays' => array( 2000, array( 'post:builder builder:elementor:size' ) ) ) as $name => $case ) {
+			$copy = $page( 'http://a.test', 7, $case[0] );
+			$live = $page( 'https://die-live-website.example/unterordner', 9000000, $case[0] );
+			self::assertGreaterThan( AB_MCP_Sync_Elementor::MAX_BYTES, strlen( $live ), 'The case: larger as it is stored there.' );
+			self::assertSame( array( $case[1], $case[1] ), array( self::locks( self::page( $copy ) ), self::locks( self::page( $live ) ) ), $name );
+		}
+		$acc = self::net( AB_MCP_Sync_Canon::acc(), $copy, json_decode( $copy, true ) );
+		self::assertSame( array( '*:unreadable_value', array( 'depth:meta:_elementor_data:net' ) ), array( $acc['locks'][0]['key'] ?? '', $acc['unread'] ) );
+	}
+
 	/** The net over a tree of one text, in an accumulator: what it holds after it. */
 	private static function net( array $acc, string $raw, array $tree, bool $references = false ): array {
 		AB_MCP_Sync_Elementor::net( $acc, \AB_MCP_Sync_Net::mark( $acc ), 'post', 'meta:_elementor_data', $raw, $tree, array(), $references );

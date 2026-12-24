@@ -105,6 +105,9 @@ final class AB_MCP_Sync_Elementor {
 	/** The types of post the number of an image, a video or an icon of its own may name. */
 	const FILE = array( 'attachment' );
 
+	/** How large a tree may be (large()): what one click reads in about five seconds, its nine readings together. */
+	const MAX_BYTES = 300000;
+
 	/** How the id of a class of the whole site begins (Global Classes); one of the element itself begins with e-. */
 	const SITE_CLASS = 'g-';
 
@@ -149,13 +152,33 @@ final class AB_MCP_Sync_Elementor {
 		if ( '' !== $why ) {
 			return $why;
 		}
+		$raw = $fields[ self::DATA ][0] ?? '';
+		if ( self::large( $raw ) ) {
+			return 'size';
+		}
 		// json_decode() counts the innermost value as a level of its own.
-		$raw  = $fields[ self::DATA ][0] ?? '';
 		$tree = '' === $raw ? array() : ( '[' === $raw[0] ? json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) : null );
 		if ( array() === $tree ) {
 			return '' === trim( (string) ( $row['post_content'] ?? '' ) ) ? 'empty' : '';
 		}
 		return is_array( $tree ) && null !== self::read( self::DATA, $raw ) ? self::elements( $tree ) : 'data';
+	}
+
+	/**
+	 * Whether a tree is larger than one click reads in its time (MAX_BYTES):
+	 * every address counted alike and no number, since those are others on the
+	 * other site. A page near the limit would else go on the copy and lock on
+	 * the live site as soon as it is written.
+	 *
+	 * @param string $raw As stored.
+	 * @return bool Also where PCRE gives up.
+	 */
+	private static function large( $raw ) {
+		if ( strlen( $raw ) <= self::MAX_BYTES / 2 ) {
+			return false;
+		}
+		$alike = preg_replace( array( '~https?:(?:\\\\?/){2}(?:[^"\\\\]|\\\\/)*+~', '~\d++~' ), array( str_repeat( 'u', 40 ), '' ), $raw );
+		return ! is_string( $alike ) || strlen( $alike ) > self::MAX_BYTES;
 	}
 
 	/* ------------------------------------- the general check of the tree */
@@ -205,6 +228,11 @@ final class AB_MCP_Sync_Elementor {
 	 * @param bool   $references As AB_MCP_Sync_Net::check(), for the stored text.
 	 */
 	public static function net( array &$acc, array $mark, $kind, $at, $raw, array $tree, array $ctx, $references ) {
+		if ( self::large( $raw ) ) {
+			// The page stays for its size (judge()): not read, so never clean.
+			AB_MCP_Sync_Canon::too_deep( $acc, $at . ':net', $kind );
+			return;
+		}
 		// The very same bytes under the same names of this site, once a reading
 		// of them left every list of the accumulator as it was: their
 		// credentials are not read again.

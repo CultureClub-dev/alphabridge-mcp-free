@@ -29,6 +29,7 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `kind:<Art>` | das Dokument weder Seite noch Beitrag ist |
 | `field:<Name>` | ein Feld `_elementor_…` steht, das hier niemand kennt |
 | `rows:<Feld>` | ein Feld, das die Anzeige bestimmt, mehrfach gespeichert ist. Elementor liest die erste Zeile, übernommen würden alle |
+| `size` | der Baum grösser ist als 300 000 Bytes. Gezählt wird jede Adresse mit 40 Bytes und keine Zahl, damit Kopie und Live gleich zählen. So viel liest ein Klick in rund fünf Sekunden, alle neun Lesungen zusammen (gemessen auf einem MacBook mit M3). Gewöhnliche Seiten haben einen Bruchteil davon; wer die Grenze erreicht, kann die Seite in zwei teilen |
 | `data`, `settings`, `mode` | Baum, Einstellungen oder Bearbeitungsmodus nicht so gespeichert sind, wie Elementor sie schreibt, oder der Baum tiefer als 64 Ebenen reicht |
 | `empty` | der Baum leer ist und auch in `post_content` nichts steht |
 | `kept:<Feld>` | auf der Live-Website ein Feld stehen bliebe, das die alte Seite weiter zeigt (nächster Abschnitt) |
