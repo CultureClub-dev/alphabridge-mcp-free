@@ -237,13 +237,13 @@ final class AB_MCP_Store_Budget {
 				}
 				$free = AB_MCP_Protected_Store::free_space( $root );
 				if ( null === $free ) {
-					return new WP_Error( 'ab_mcp_store_space_unknown', 'This site does not say how much space its disk has free (disk_free_space() gives no answer), so no run books its space and none starts. Ask the host to allow disk_free_space() for PHP, then try again.' );
+					return new WP_Error( 'ab_mcp_store_space_unknown', 'This site does not say how much space its disk has free (disk_free_space() gives no answer), so no run books its space and none starts. Once PHP on this server may use disk_free_space(), try again.' );
 				}
 				if ( $others + $bytes + self::RESERVE > $free ) {
 					return new WP_Error(
 						'ab_mcp_store_space',
 						/* translators: 1: bytes the run needs, 2: bytes other runs have booked, 3: bytes that must stay free, 4: free bytes of the disk. */
-						sprintf( __( 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.', 'alphabridge-mcp' ), $bytes, $others, self::RESERVE, (int) $free ),
+						sprintf( __( 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Free some space on that disk, for example by deleting old backups, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.', 'alphabridge-mcp' ), $bytes, $others, self::RESERVE, (int) $free ),
 						array(
 							'needed' => $bytes,
 							'others' => $others,
@@ -261,7 +261,7 @@ final class AB_MCP_Store_Budget {
 					'user_id' => get_current_user_id(),
 				);
 				if ( ! self::write_bookings( $root, $book ) ) {
-					return new WP_Error( 'ab_mcp_store_write', 'The booking could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.' );
+					return new WP_Error( 'ab_mcp_store_write', 'The booking could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				return array(
 					'run_id' => $run_id,
@@ -300,7 +300,7 @@ final class AB_MCP_Store_Budget {
 				}
 				unset( $book[ $run_id ] );
 				if ( ! self::write_bookings( $root, $book ) ) {
-					return new WP_Error( 'ab_mcp_store_write', 'The booking could not be given back in the protected store. Ask the host to check that the folder is writable, then try again.' );
+					return new WP_Error( 'ab_mcp_store_write', 'The booking could not be given back in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				return true;
 			}
@@ -388,7 +388,7 @@ final class AB_MCP_Store_Budget {
 			AB_MCP_Protected_Store::delete_path( $root, $path );
 		}
 		if ( ! $ok ) {
-			return new WP_Error( 'ab_mcp_store_test_write', 'A test write of 1 MB to the protected store failed, so the run does not start: its backups could not be written either. Ask the host to check the free space and the rights of the folder, then try again.' );
+			return new WP_Error( 'ab_mcp_store_test_write', 'A test write of 1 MB to the protected store failed, so the run does not start: its backups could not be written either. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 		}
 		return true;
 	}
@@ -433,7 +433,7 @@ final class AB_MCP_Store_Budget {
 	 * @return WP_Error
 	 */
 	private static function unread() {
-		return new WP_Error( 'ab_mcp_store_bookings_unread', __( 'The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. Ask the host to check that file: its rights, or whether something else wrote into it; then try again.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_store_bookings_unread', __( 'The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. What you can do: in the file manager of your hosting, give that file read and write permission. Then try again. If this message returns, the file is damaged: something else wrote into it.', 'alphabridge-mcp' ) );
 	}
 
 	/**

@@ -294,7 +294,7 @@ final class CimdTest extends TestCase {
 		$GLOBALS['ab_test_http_transport'] = 'fsockopen';
 		$refusal                           = $this->refusal();
 		self::assertStringContainsString( 'without cURL', $refusal );
-		self::assertStringContainsString( 'curl extension', $refusal, 'The way.' );
+		self::assertStringContainsString( 'the PHP extension curl is missing on this server', $refusal, 'The way.' );
 		self::assertSame( 0, $this->fetches(), 'Refused before the transport connects.' );
 		self::assertFalse( has_action( 'requests-fsockopen.before_request' ) );
 	}

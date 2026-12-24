@@ -4086,12 +4086,12 @@ final class AB_MCP_Restore_Points {
 			case 'busy':
 				return new WP_Error( 'ab_mcp_restore_point_busy', __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' ) );
 			case 'engine':
-				// The line for the person, then the line for the host.
+				// The line for the person, then the technical line.
 				return new WP_Error(
 					'ab_mcp_restore_engine',
-					__( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', 'alphabridge-mcp' ) . ' '
+					__( 'Restore points do not work on this copy yet: its database lacks something they need. Once it is there, reload this page and try again.', 'alphabridge-mcp' ) . ' '
 					/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
-					. sprintf( __( 'For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $done['table'], $done['engine'] )
+					. sprintf( __( 'Technical detail: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $done['table'], $done['engine'] )
 				);
 			case 'incomplete':
 				/* translators: %s: date and time of the change that could not be recorded. */

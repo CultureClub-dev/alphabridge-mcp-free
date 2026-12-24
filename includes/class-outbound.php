@@ -100,8 +100,8 @@ class AB_MCP_Outbound {
 	 */
 	const SAY_BOUND = array(
 		'proxy'     => 'The address was not asked: this site sends its requests through a proxy (WP_PROXY_HOST), which looks the name up itself, so the request could not be tied to the checked addresses. Add the host to WP_PROXY_BYPASS_HOSTS in wp-config.php, then try again.',
-		'unbound'   => 'Not sent: without cURL the request cannot be tied to the checked addresses. Ask the host to enable the curl extension of PHP, then try again.',
-		'discarded' => 'The answer was discarded: the request went out without cURL, so it was not tied to the checked addresses. Ask the host to enable the curl extension of PHP, or look for a plugin that answers outgoing requests itself (the filter pre_http_request); then try again.',
+		'unbound'   => 'Not sent: without cURL the request cannot be tied to the checked addresses. The PHP extension curl is missing on this server. Once it is there, try again.',
+		'discarded' => 'The answer was discarded: the request went out without cURL, so it was not tied to the checked addresses. Either the PHP extension curl is missing on this server, or a plugin answers outgoing requests itself (the filter pre_http_request). Once the extension is there or that plugin is off, try again.',
 	);
 
 	/**

@@ -116,7 +116,7 @@ final class ConnectionsPushTest extends TestCase {
 	const REMOVE_WAY = 'Nothing was removed. Open AlphaBridge → AI Connection and click “Remove old connections” there.';
 	const REMOVED    = 'Old connections removed. The connections you made on this site are still there.';
 	const STALE      = 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.';
-	const UNSAVED    = 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.';
+	const UNSAVED    = 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.';
 	const OFF     = 'Off. Your AI assistant can read, but not change anything.';
 	const ON_LIVE = 'On. Your AI assistant can read and change this live site.';
 	const WAY_401 = 'Invalid or missing bearer token. Send the connection\'s token as "Authorization: Bearer …" or connect again; an administrator manages connections under AlphaBridge → AI Connection.';

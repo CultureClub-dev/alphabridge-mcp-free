@@ -1358,7 +1358,7 @@ final class SyncReportTest extends TestCase {
 		self::assertFalse( AB_MCP_Staging_Gate::concerns( 'wp_site_diff', $def ), 'A reader stands outside «Staging first».' );
 		self::assertArrayNotHasKey( 'confirm', $def );
 		self::assertSame( array( 'packages', 'environment', 'report_id', 'cursor' ), array_keys( $def['inputSchema']['properties'] ) );
-		foreach ( array( 'wp_update_core', 'multisite', 'Z8d', 'purpose=env', 'counted, contents not compared', 'never equal', 'Tables are locked (stage Z8d)', 'changed at the host', 'no constant that holds a secret', 'not compared, with the way', 'no object is deleted', 'as a whole', 'roles, Customizer changesets, options of plugins, theme mods other than the menu positions', 'creating additional CSS and creating terms with meta', 'mutual references', 'residual', '60 seconds', 'the first 200 entries', 'cursor', 'SHA-256 of its ref only', 'Needs manage_options' ) as $says ) {
+		foreach ( array( 'wp_update_core', 'multisite', 'Z8d', 'purpose=env', 'counted, contents not compared', 'never equal', 'Tables are locked (stage Z8d)', 'the values of the host are changed on the server, WordPress itself in wp-admin', 'no constant that holds a secret', 'not compared, with the way', 'no object is deleted', 'as a whole', 'roles, Customizer changesets, options of plugins, theme mods other than the menu positions', 'creating additional CSS and creating terms with meta', 'mutual references', 'residual', '60 seconds', 'the first 200 entries', 'cursor', 'SHA-256 of its ref only', 'Needs manage_options' ) as $says ) {
 			self::assertStringContainsString( $says, $def['description'] );
 		}
 		foreach ( array( 'Pro', 'Agency', 'upgrade' ) as $never ) {

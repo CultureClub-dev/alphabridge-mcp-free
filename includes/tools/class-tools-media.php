@@ -435,7 +435,7 @@ class AB_MCP_Tools_Media extends AB_MCP_Tools_Base {
 					)
 				);
 			case 'ab_mcp_outbound_unbound':
-				return new WP_Error( 'ab_mcp_unbound', __( 'WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. Ask the host to enable the curl extension of PHP. 2. Until then, send the file\'s content with wp_upload_media.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_unbound', __( 'WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. The PHP extension curl is missing on this server; once it is there, try again. 2. Until then, send the file\'s content with wp_upload_media.', 'alphabridge-mcp' ) );
 			case 'ab_mcp_outbound_redirects':
 				/* translators: %d: how many redirects are followed at most. */
 				return new WP_Error( 'ab_mcp_fetch_failed', sprintf( __( 'The address redirected more than %d times, so nothing was downloaded. 1. Open it in a browser and use the address the browser ends on, the file itself. 2. Or send the file\'s content with wp_upload_media.', 'alphabridge-mcp' ), self::REDIRECTS ) );
@@ -499,11 +499,11 @@ class AB_MCP_Tools_Media extends AB_MCP_Tools_Base {
 
 		$tmp = wp_tempnam( $name );
 		if ( ! $tmp ) {
-			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file, so nothing was uploaded; the server\'s temporary folder is likely not writable. The site administrator or host can fix that (WordPress uses WP_TEMP_DIR or the system\'s temporary folder).', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file, so nothing was uploaded; the server\'s temporary folder is likely not writable. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		if ( false === file_put_contents( $tmp, $bytes ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			wp_delete_file( $tmp );
-			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the file, so nothing was uploaded; the server\'s temporary folder is likely full or not writable. The site administrator or host can fix that.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the file, so nothing was uploaded; the server\'s temporary folder is likely full or not writable. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 
 		$shrunk = self::shrink( $tmp, $name, self::i( $a, 'max_size', 0 ) );

@@ -1602,7 +1602,7 @@ class AB_MCP_Update_Guard {
 			if ( $v['stopped'] ) {
 				$warnings[] = sprintf(
 					/* translators: %s: result per target */
-					__( 'Kept, but %s: the code after that point was not checked. A login wall or a maintenance mode does that on purpose; if the new version does it unasked, ask its vendor.', 'alphabridge-mcp' ),
+					__( 'Kept, but %s: the code after that point was not checked. A login wall or a maintenance mode does that on purpose. If neither is on, open the site in a browser and check that it shows as it should.', 'alphabridge-mcp' ),
 					AB_MCP_Own_Files::summary( $v['stopped'] )
 				);
 			}
@@ -1764,8 +1764,8 @@ class AB_MCP_Update_Guard {
 			);
 		}
 		$advice = ( 'fatal' === $v['why'] )
-			? __( 'Wait for a fixed release, or report the error to the vendor.', 'alphabridge-mcp' )
-			: __( 'The new version ends requests to AlphaBridge\'s REST route before AlphaBridge checks its token; report that to its vendor.', 'alphabridge-mcp' );
+			? __( 'Wait for a fixed release, then update again.', 'alphabridge-mcp' )
+			: __( 'The new version ends requests to AlphaBridge\'s REST route before AlphaBridge checks its token. Wait for a release that no longer does, then update again.', 'alphabridge-mcp' );
 		// WordPress's list of automatic updates is all that answers on the
 		// main site here, and WP_Automatic_Updater::should_update() reads it
 		// only for an offer without the mark autoupdate, which wordpress.org
@@ -1813,7 +1813,7 @@ class AB_MCP_Update_Guard {
 			foreach ( $v['blamed'] as $row ) {
 				$hang = $hang || ( 'unreachable' === $row['result'] && empty( $row['no_report'] ) );
 			}
-			$parts[] = __( 'With the new version the site answered without WordPress\'s test report. Most often its code ends the answer itself before WordPress has finished (fastcgi_finish_request() or litespeed_finish_request(), or exit or die in the shutdown action), fails at the very end of the request, or cuts the page off; an HTTP 502 or 504 means PHP or the web server ended the request, for example after a crash. The update stays offered: try again later, or report it to its vendor if it stays so.', 'alphabridge-mcp' );
+			$parts[] = __( 'With the new version the site answered without WordPress\'s test report. Most often its code ends the answer itself before WordPress has finished (fastcgi_finish_request() or litespeed_finish_request(), or exit or die in the shutdown action), fails at the very end of the request, or cuts the page off; an HTTP 502 or 504 means PHP or the web server ended the request, for example after a crash. The update stays offered: try again later, or with the next version.', 'alphabridge-mcp' );
 			if ( $hang ) {
 				$parts[] = __( 'If the site is only slow, an administrator can give the test requests more time with the ab_mcp_php_probe_request_args filter (timeout, at most 60 seconds).', 'alphabridge-mcp' );
 			}
@@ -1893,7 +1893,7 @@ class AB_MCP_Update_Guard {
 			'ab_mcp_update_fs',
 			sprintf(
 				/* translators: 1: plugin or theme, 2: method */
-				__( 'Not updated: WordPress may not write its files directly on this host (file system method "%2$s") and no FTP access is set in wp-config.php, so it cannot install %1$s without asking for FTP credentials. Nothing was changed. The host can give the web server write access to wp-content, or an administrator sets FS_METHOD and the FTP constants in wp-config.php.', 'alphabridge-mcp' ),
+				__( 'Not updated: WordPress may not write its files directly on this host (file system method "%2$s") and no FTP access is set in wp-config.php, so it cannot install %1$s without asking for FTP credentials. Nothing was changed. An administrator can set FS_METHOD and the FTP constants in wp-config.php, or give the web server write access to wp-content.', 'alphabridge-mcp' ),
 				self::what( $job ),
 				'' !== $method ? $method : '?'
 			)

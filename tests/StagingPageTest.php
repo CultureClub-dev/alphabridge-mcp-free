@@ -340,7 +340,7 @@ final class StagingPageTest extends TestCase {
 		[ , $said ] = self::click( $fields );
 		self::assertNothingPrepared( 'Saving failed' );
 		self::assertFalse( $said['ok'] );
-		self::assertSame( 'No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site.', $said['text'] );
+		self::assertSame( 'No staging copy was prepared: your agreement could not be saved, because the database of this site is not accepting changes at the moment. Try again later on the page AlphaBridge → Staging.', $said['text'] );
 		self::assertNull( AB_MCP_Site_Mode::copy_consent() );
 	}
 

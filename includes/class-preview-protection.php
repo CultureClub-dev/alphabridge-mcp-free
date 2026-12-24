@@ -1933,8 +1933,8 @@ class AB_MCP_Preview_Protection {
 	 */
 	public static function limits() {
 		return array(
-			'Files under /wp-content/uploads/ are delivered by the web server without PHP and stay reachable by their address unless the host adds a rule for that folder.',
-			'Caches outside PHP (a host cache such as at Kinsta, WP Engine or SiteGround, Cloudflare APO, a CDN) are not emptied by this plugin; purge them at the host when a page still shows without the password.',
+			'Files under /wp-content/uploads/ are delivered by the web server without PHP and stay reachable by their address unless a rule of the server closes that folder.',
+			'Caches outside PHP (a host cache such as at Kinsta, WP Engine or SiteGround, Cloudflare APO, a CDN) are not emptied by this plugin; purge them in their own settings when a page still shows without the password.',
 			'The shared password identifies nobody: it suits a staging site shown to a client, not confidential data.',
 		);
 	}

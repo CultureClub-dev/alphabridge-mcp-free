@@ -269,7 +269,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 			$tmp = wp_tempnam( 'ab-package.zip' );
 			if ( ! $tmp || ! copy( $src, $tmp ) ) {
-				return new WP_Error( 'ab_mcp_tmp', __( 'Could not stage the package. The server\'s temporary folder is not writable or is full; the host can check it.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_tmp', __( 'Could not stage the package. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 			}
 			return $tmp;
 		}
@@ -321,11 +321,11 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		$tmp = wp_tempnam( 'ab-package.zip' );
 		if ( ! $tmp ) {
-			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full; the host can check it.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		if ( false === file_put_contents( $tmp, $raw ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the package. The server\'s temporary folder is not writable or is full; the host can check it.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the package. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		return $tmp;
 	}
@@ -367,7 +367,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 					)
 				);
 			case 'ab_mcp_outbound_unbound':
-				return new WP_Error( 'ab_mcp_unbound', __( 'WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. Ask the host to enable the curl extension of PHP. 2. Until then, pass the ZIP base64-encoded as "content".', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_unbound', __( 'WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. The PHP extension curl is missing on this server; once it is there, try again. 2. Until then, pass the ZIP base64-encoded as "content".', 'alphabridge-mcp' ) );
 			case 'ab_mcp_outbound_redirects':
 				/* translators: %d: how many redirects are followed at most. */
 				return new WP_Error( 'ab_mcp_fetch_failed', sprintf( __( 'The address redirected more than %d times, so nothing was downloaded. 1. Open it in a browser and use the address the browser ends on, the ZIP itself. 2. Or pass the ZIP base64-encoded as "content".', 'alphabridge-mcp' ), self::REDIRECTS ) );
@@ -681,7 +681,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 			return $result;
 		}
 		if ( ! $result ) {
-			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder; the host can grant it, or delete it over SFTP.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete it over SFTP.', 'alphabridge-mcp' ) );
 		}
 		return array(
 			'deleted' => true,
@@ -712,7 +712,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		}
 		$tmp = wp_tempnam( 'ab-package.zip' );
 		if ( ! $tmp ) {
-			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full; the host can check it.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		$url = AB_MCP_Sync_Code_Stage::ORG_URL . $type . '/' . $slug . '.' . $version . '.zip';
 		$got = AB_MCP_Sync_Code_Stage::fetch_zip( $url, $tmp, AB_MCP_Sync_Code_Stage::ORG_MAX );
@@ -1015,7 +1015,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 			return $result;
 		}
 		if ( ! $result ) {
-			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder; the host can grant it, or delete it over SFTP.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_delete_failed', __( 'Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete it over SFTP.', 'alphabridge-mcp' ) );
 		}
 		return array(
 			'deleted'    => true,
@@ -1052,7 +1052,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		// one can enter here), before anything is copied; the new version
 		// as a string otherwise (Codex, 30.10.2026).
 		if ( ! $result ) {
-			return new WP_Error( 'ab_mcp_update_failed', __( 'Not updated: WordPress could not reach its own files; this host asks for FTP or SSH access, which a call through AlphaBridge cannot enter. Nothing was changed. Ask the host to give the web server write access to the WordPress files, or update it in wp-admin under Dashboard › Updates.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_update_failed', __( 'Not updated: WordPress could not reach its own files; this host asks for FTP or SSH access, which a call through AlphaBridge cannot enter. Nothing was changed. Update it in wp-admin under Dashboard › Updates, where a person can enter that access; or try again once the web server may write to the WordPress files.', 'alphabridge-mcp' ) );
 		}
 		return array(
 			'updated'     => true,

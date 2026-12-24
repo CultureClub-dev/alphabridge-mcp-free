@@ -273,7 +273,7 @@ final class ConnectionDoctorTest extends TestCase {
 		$plain = AB_MCP_Connection_Doctor::interpret_well_known( self::answer( 404 ), true, true );
 		self::assertStringContainsString( 'Post name', $plain['steps'][0] );
 		$pretty = AB_MCP_Connection_Doctor::interpret_well_known( self::answer( 404 ), true, false );
-		self::assertStringStartsWith( 'Ask your host', $pretty['steps'][0] );
+		self::assertStringStartsWith( 'The server must pass the addresses that begin with /.well-known/oauth-', $pretty['steps'][0] );
 		// The hub reads the same addresses, so it is no way round a 404 here.
 		self::assertStringContainsString( 'the AlphaBridge hub cannot find the sign-in', $pretty['finding'] );
 		self::assertStringContainsString( 'connect with a token', $pretty['steps'][1] );

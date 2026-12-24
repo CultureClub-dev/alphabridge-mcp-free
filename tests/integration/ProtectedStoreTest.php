@@ -55,7 +55,7 @@ final class ProtectedStoreTest extends TestCase {
 	private const PROBE = 'ab-it-store-probe.php';
 
 	/** The refusal of a booking without room on the disk, as book() words it. */
-	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
+	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Free some space on that disk, for example by deleting old backups, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -588,13 +588,13 @@ final class ProtectedStoreTest extends TestCase {
 		self::assertSame( 'ab_mcp_store_corrupt', AB_MCP_Protected_Store::get( 'backups', $gid, 'post-12', $put['sha256'] )->get_error_code(), 'A changed file is not used.' );
 		$missing = AB_MCP_Protected_Store::get( 'backups', $gid, 'post-13', $put['sha256'] );
 		self::assertSame( 'ab_mcp_store_missing', $missing->get_error_code() );
-		self::assertSame( 'The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or ask the host whether a backup of the site holds it. Where the file should still be there, ask the host to check the folder of the protected store and the rights on it.', $missing->get_error_message(), 'A file the group does not hold.' );
+		self::assertSame( 'The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or look for it in a backup of the site. Where the file should still be there, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting, then try again.', $missing->get_error_message(), 'A file the group does not hold.' );
 		// K4g: no cause as the only one (a file taken out alone or rights
 		// lead here too), and no way that does not go for a backup.
 		foreach ( array( 'The file is not in the protected store', 'it was never written', 'its group was removed', 'Make it again' ) as $gone ) {
 			self::assertStringNotContainsString( $gone, $missing->get_error_message(), 'Not said any more (K4g): ' . $gone );
 		}
-		self::assertMatchesRegularExpression( '/\b[Aa]sk the host\b/', $missing->get_error_message(), 'A way that goes in every case.' );
+		self::assertMatchesRegularExpression( '/\bgive the protected folder \(ab-mcp-store\).*\btry again\b/', $missing->get_error_message(), 'A way that goes in every case.' );
 		self::assertStringNotContainsString( 'kept a day', $missing->get_error_message(), 'Nothing on how long a group is kept (K4f).' );
 		self::assertStringNotContainsString( 'as many days', $missing->get_error_message(), 'Nothing on how long a group is kept (K4f).' );
 
@@ -653,7 +653,7 @@ final class ProtectedStoreTest extends TestCase {
 			self::assertStringNotContainsString( 'kept a day', $message, "$what: nothing on how long a group is kept (K4f)." );
 			self::assertStringNotContainsString( 'as many days', $message, "$what: nothing on how long a group is kept (K4f)." );
 			self::assertStringContainsString( 'Where it is gone, open a new one with open()', $message, "$what: the way of a group that is gone." );
-			self::assertStringContainsString( 'Where it should still be there, try again; if it keeps failing, ask the host to check the folder of the protected store and the rights on it', $message, "$what: the way of a group that is there." );
+			self::assertStringContainsString( 'Where it should still be there, try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting.', $message, "$what: the way of a group that is there." );
 			self::assertStringNotContainsString( 'The group is not in the protected store', $message, "$what: never the claim that it is gone." );
 			self::assertStringNotContainsString( 'The group is in the protected store', $message, "$what: never the claim that it is there." );
 		};

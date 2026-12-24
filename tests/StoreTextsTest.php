@@ -3,11 +3,13 @@
  * The texts of the protected store that can reach an answer go through
  * gettext with the text domain (Z8b branch 3, Behebung 1, B4): every
  * message of a WP_Error in the files of the store is a gettext call, or
- * one of the texts the store had before branch 3, unchanged (OLD: the list
- * only shrinks; a text that is changed or new is translated in the nine
- * languages, which BundledTranslationsTest checks). Read from the
- * source, so a new message without gettext fails without a case of its
- * own. That each refusal names a way is AnswerWayTest's.
+ * one of the texts the store had before branch 3 (OLD: the list only
+ * shrinks; a text that is new is translated in the nine languages, which
+ * BundledTranslationsTest checks). On 24.12.2026 the ways in OLD changed,
+ * as no text sends anyone to the host any more (NoHostReferralTest); the
+ * texts stayed plain. Read from the source, so a new message without
+ * gettext fails without a case of its own. That each refusal names a way
+ * is AnswerWayTest's.
  *
  * @package AlphaBridge_MCP
  */
@@ -23,32 +25,32 @@ final class StoreTextsTest extends TestCase {
 	/** The files of the store. */
 	const FILES = array( 'includes/class-protected-store.php', 'includes/class-store-budget.php' );
 
-	/** The plain texts of the store from before branch 3 (40a282c), unchanged. */
+	/** The plain texts of the store from before branch 3 (40a282c), their ways as of 24.12.2026. */
 	const OLD = array(
 		'A booking names its run and the bytes the run needs, zero or more. Pass both.',
 		'A file of the protected store is named with up to 64 of a-z, 0-9, ".", "_" and "-", starting with a letter or a digit, not ending in .tmp. Use such a name.',
-		'A folder or file of the protected store is a link, or lies outside the store, so nothing there is read, written or removed. Ask the host to remove the link from the folder of the store, then try again.',
+		'A folder or file of the protected store is a link, or lies outside the store, so nothing there is read, written or removed. What you can do: in the file manager of your hosting, remove the link from the protected folder (ab-mcp-store). Then try again.',
 		'A group of the protected store is named by the 32 hex characters open() returned. Pass that id.',
 		'A package is opened with the number of bytes it will hold, and it never grows past them. Pass the size as declared when you open it.',
-		'A test write of 1 MB to the protected store failed, so the run does not start: its backups could not be written either. Ask the host to check the free space and the rights of the folder, then try again.',
+		'A test write of 1 MB to the protected store failed, so the run does not start: its backups could not be written either. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
 		'One file of the protected store holds at most %d bytes. Split it into parts and use a name of its own for each.',
-		'The booking could not be given back in the protected store. Ask the host to check that the folder is writable, then try again.',
-		'The booking could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-		'The file could not be recorded in the protected store, so it was taken out again. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-		'The file could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-		'The file of the protected store could not be read. Try again; if it keeps failing, ask the host to check the rights of the folder.',
-		'The file of the protected store failed its check against its SHA-256, so it is not used. Make it again; if it keeps failing, ask the host whether something else writes into the folder.',
-		'The group could not be bound to its run in the protected store. Ask the host to check that the folder is writable, then try again.',
-		'The group could not be closed in the protected store. Ask the host to check that the folder is writable, then try again.',
-		'The group could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
+		'The booking could not be given back in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
+		'The booking could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
+		'The file could not be recorded in the protected store, so it was taken out again. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
+		'The file could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
+		'The file of the protected store could not be read. Try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting.',
+		'The file of the protected store failed its check against its SHA-256, so it is not used. Make it again. If it keeps failing, something else may be writing into the protected folder (ab-mcp-store); once that is over, try again.',
+		'The group could not be bound to its run in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
+		'The group could not be closed in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
+		'The group could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again.',
 		'The label of a group holds up to 191 of the characters A-Z, a-z, 0-9, ".", "_", ":" and "-". Pass one of those, or none.',
-		'The lock of the protected store could not be taken. Try again in a moment; if it keeps failing, ask the host whether PHP may lock files in that folder.',
+		'The lock of the protected store could not be taken. Try again in a moment. If it keeps failing, give the protected folder (ab-mcp-store) write permission in the file manager of your hosting; it must also lie on a disk where PHP can lock files.',
 		'The package passes the limit for %1$s (%2$d, at most %3$d), so it is not unpacked and nothing of it is used; a staging site of this version never makes such a package. 1. Update AlphaBridge MCP on the staging site to the version of this site. 2. Export the package again there (wp_site_export). 3. Import it again with the new package_id and manifest.',
 		'The package was opened for %1$d bytes and holds %2$d; this file (%3$d bytes) would take it past them. Use a package opened with the size it needs.',
 		'The protected store is no longer in the place this request chose: another request moved it, because that place could not be used any more. Nothing was read or written. Call it again.',
 		'The protection of the store is not proved any more: a later check failed, or the last proof is older than a day. Nothing was read or written. Call it again over the web, through the MCP endpoint or in wp-admin: that request checks the store anew.',
 		'This group holds a file of that name already, and a file of the protected store is written once. Use another name for it.',
-		'This site does not say how much space its disk has free (disk_free_space() gives no answer), so no run books its space and none starts. Ask the host to allow disk_free_space() for PHP, then try again.',
+		'This site does not say how much space its disk has free (disk_free_space() gives no answer), so no run books its space and none starts. Once PHP on this server may use disk_free_space(), try again.',
 	);
 
 	/**
