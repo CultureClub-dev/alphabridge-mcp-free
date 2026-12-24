@@ -1108,6 +1108,11 @@
 			if ( pause ) {
 				pause.hidden = 'goes' !== what;
 			}
+			// How far it is («Checking the copy…»), above the form: not beside the sentence that it rests.
+			var far = form.parentElement ? form.parentElement.querySelector( '[data-ab-auto-far]' ) : null;
+			if ( far ) {
+				far.hidden = 'rest' === what;
+			}
 		}
 		function stop() {
 			if ( timer ) {
