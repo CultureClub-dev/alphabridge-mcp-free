@@ -95,7 +95,7 @@ final class PutLiveElementorTest extends TestCase {
 			}
 			public function get_controls( string $key ): ?array {
 				$default = array(
-					'system_typography'   => array( array( '_id' => 'primary', 'title' => 'Primary', 'typography_font_family' => 'Roboto' ) ),
+					'system_typography'   => array( array( '_id' => 'primary', 'title' => 'Primary', 'typography_font_family' => 'Roboto' ), array( '_id' => 'secondary', 'title' => 'Secondary', 'typography_font_family' => 'Roboto Slab' ) ),
 					'page_title_selector' => 'h1.entry-title',
 				)[ $key ] ?? null;
 				return 'fremder_regler' === $key ? null : array( 'type' => 'x' ) + ( null === $default ? array() : array( 'default' => $default ) );
@@ -758,7 +758,7 @@ final class PutLiveElementorTest extends TestCase {
 	 * site, and a site name of its own, are no difference; nor is what
 	 * Elementor writes besides as somebody saves the site settings on one site
 	 * (its defaults, and two values made from others), a colour renamed or
-	 * moved in its list, or when a variable of Elementor 4 was saved. Once both
+	 * moved in its list, also in one of defaults, or when a variable of Elementor 4 was saved. Once both
 	 * sites are alike, both go live with the next click, saved by nobody again.
 	 * Sonst: red at daeeed53, both go live and look otherwise there; at
 	 * ed1e5ca2, saving the logo on one site holds back every page.
@@ -773,7 +773,7 @@ final class PutLiveElementorTest extends TestCase {
 		update_option( 'elementor_active_kit', $of );
 		$plain = self::copy( 'page_a', 'zuletzt' );
 		self::copy( 'a_copy' );
-		$saved = array( 'viewport_md' => 768, 'viewport_lg' => 1025, 'custom_typography' => array(), 'page_title_selector' => 'h1.entry-title', 'system_typography' => array( array( '_id' => 'primary', 'title' => 'Haupt', 'typography_font_family' => 'Roboto' ) ), 'custom_colors' => array( array( '_id' => 'b', 'title' => 'Zwei', 'color' => '#222222' ), array( '_id' => 'a', 'title' => 'Umbenannt', 'color' => '#111111' ) ) );
+		$saved = array( 'viewport_md' => 768, 'viewport_lg' => 1025, 'custom_typography' => array(), 'page_title_selector' => 'h1.entry-title', 'system_typography' => array( array( '_id' => 'secondary', 'title' => 'Zweite', 'typography_font_family' => 'Roboto Slab' ), array( '_id' => 'primary', 'title' => 'Haupt', 'typography_font_family' => 'Roboto' ) ), 'custom_colors' => array( array( '_id' => 'b', 'title' => 'Zwei', 'color' => '#222222' ), array( '_id' => 'a', 'title' => 'Umbenannt', 'color' => '#111111' ) ) );
 		$there = static fn( string $colour, array $more = array() ): mixed => self::b( array( array( 'op' => 'update_meta', 'post' => $of, 'key' => '_elementor_page_settings', 'value' => $more + $saved + $kit( PutLiveCopyTest::COPY, 'Kopie', $colour ) ) ) );
 		$there( '#111111' );
 		$variable = static fn( string $colour, string $at, int $count ): string => (string) wp_json_encode( array( 'data' => array( 'e-gv-1' => array( 'type' => 'global-color-variable', 'label' => 'ton', 'value' => array( '$$type' => 'color', 'value' => $colour ), 'order' => $count, 'created_at' => $at, 'updated_at' => $at ) ), 'watermark' => $count, 'version' => 2 ) );

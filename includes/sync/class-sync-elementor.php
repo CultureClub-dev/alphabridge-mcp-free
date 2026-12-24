@@ -71,9 +71,9 @@ final class AB_MCP_Sync_Elementor {
 	const STRUCTURES = array( 'section', 'column', 'container' );
 
 	/**
-	 * The widgets (widgetType). The first line went live in the measurement of
-	 * 22.12.2026; every other stays on the list only with a line of its own in
-	 * the next one.
+	 * The widgets (widgetType). Each went live on a page of its own in the
+	 * measurement with Elementor 4.4.4 of 24.12.2026 and looked the same there
+	 * (GRENZEN-ELEMENTOR.md); a new one needs that first.
 	 */
 	const WIDGETS = array(
 		'heading', 'text-editor', 'image', 'button', 'image-box', 'image-gallery', 'image-carousel',
@@ -83,7 +83,7 @@ final class AB_MCP_Sync_Elementor {
 	/** The keys of an element (Element_Base::get_raw_data(), Widget_Base::get_raw_data()). */
 	const KEYS = array( 'id', 'elType', 'widgetType', 'isInner', 'isLocked', 'settings', 'elements' );
 
-	/** The same of Elementor 4, whose values carry a type each: the four that went live in the measurement of 22.12.2026. */
+	/** The same of Elementor 4, whose values carry a type each: the four that went live in the measurement of 24.12.2026. */
 	const ATOMIC_STRUCTURES = array( 'e-flexbox' );
 	const ATOMIC_WIDGETS    = array( 'e-heading', 'e-image', 'e-button' );
 
@@ -529,7 +529,13 @@ final class AB_MCP_Sync_Elementor {
 		};
 		$acc   = AB_MCP_Sync_Canon::acc();
 		$ctx   = AB_MCP_Sync_Canon::context( array( home_url(), (string) ( AB_MCP_Staging::record()['pair']['partner_url'] ?? '' ) ) );
-		$by_id = static fn( $value, $key ) => is_array( $value ) && in_array( $key, self::PALETTES, true ) ? array_map( static fn( $one ) => is_array( $one ) ? array_diff_key( $one, array( 'title' => 1 ) ) : $one, array_column( $value, null, '_id' ) ) : $value;
+		$by_id = static function ( $value, $key ) {
+			if ( is_array( $value ) && in_array( $key, self::PALETTES, true ) ) {
+				$value = array_map( static fn( $one ) => is_array( $one ) ? array_diff_key( $one, array( 'title' => 1 ) ) : $one, array_column( $value, null, '_id' ) );
+				ksort( $value, SORT_STRING );
+			}
+			return $value;
+		};
 		$look  = array();
 		foreach ( array_diff_key( $field( $kit, self::SETTINGS ), array_flip( array_merge( self::IDENTITY, self::DERIVED ) ) ) as $key => $value ) {
 			// One saved as its default is none: the editor sends some along whoever saves what.

@@ -210,10 +210,24 @@ geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutr
 - Elementors eigene Haken ändern beim Schreiben kein Feld, das nicht in `GENERATED` steht.
 - Ist auf Live der Container, Elementor 4 oder ein einzelnes Element (Element Manager) ausgeschaltet, meldet `site:<Name>`
   das vor dem Schreiben.
+- **Jedes Element der Listen auf einer eigenen neuen Seite** (28 Widgets, Abschnitt mit Spalten, Container, vier von
+  Elementor 4), mit neuem Bild und neuem Linkziel der Kopie, wo es sie nennt: Alle 34 gehen, Baum und Felder gleich, im
+  Browser höchstens 75 Bildpunkte anders (grösster Abstand 20 von 255; dieselbe Seite zweimal aufgenommen streut ebenso).
+  Verglichen ist, was die eigene Website zeichnet, dazu die Adresse fremder Rahmen und der Google-Schriften; Karte, Film und
+  Schriften selbst lädt die Messung nicht. Beim Audio-Element antwortete anstelle von SoundCloud eine nachgestellte Antwort.
+- Bilder, Hintergrundbild und Links von Elementor 4 zeigen auf Live die Dateien und Seiten von Live.
+- Klick, Besuch abgemeldet, Besuch angemeldet, «Undo»: Jeder Teil geht zurück, bei klassischen Seiten, solchen von
+  Elementor 4 und gemischten. Der Baum bleibt durch die Besuche Byte für Byte gleich.
+- Verschiedene Einstellungen, je Lage ein Klick: Google-Schriften nur auf Live aus, eine Farbe des Kits nur auf der Kopie, ein
+  Element oder der Container nur auf Live aus, Live mit älterer Fassung (dieselben Dateien, die sich 4.3.6 nennen). Die
+  betroffenen Seiten bleiben mit ihrem Satz, die übrigen gehen; angeglichen gehen auch sie, ohne neu gespeichert zu sein.
+- Der Abdruck der Einstellungen ist als Website, über REST, in WP-Cron, in wp-admin und in admin-ajax derselbe, auf beiden
+  Websites; auch nachdem jemand die Website-Einstellungen nur auf einer gespeichert hat, ohne etwas zu ändern.
 
 ## Nicht gemessen
 
 - Elementor Pro und Erweiterungen; sie bleiben nach den Listen oben liegen.
-- Elemente, die noch keine Messung mit echtem Elementor haben, sind in `WIDGETS` von den gemessenen getrennt.
+- Eine wirklich andere Fassung von Elementor; ein eigenes Zeichen als SVG-Datei (Elementor nimmt es nur nach einer
+  Freigabe an).
 - Von Elementor 4 stehen nur die vier gemessenen Elemente auf der Liste: `e-flexbox`, `e-heading`, `e-image`,
   `e-button`. Die andern (`e-div-block`, `e-paragraph`, `e-divider`, `e-svg`, `e-youtube` und jedes weitere) bleiben.
