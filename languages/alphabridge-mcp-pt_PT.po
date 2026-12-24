@@ -9004,8 +9004,29 @@ msgstr "Um campo de metadados difere entre os sites e não é assumido, embora n
 msgid "A rule of this site protects this field."
 msgstr "Uma regra deste site protege este campo."
 
-msgid "A document of a page builder other than the six released block libraries."
-msgstr "Um documento de um construtor de páginas que não seja uma das seis bibliotecas de blocos lançadas."
+msgid "A document of a page builder the takeover does not bring, or a page of Elementor with something in it that it does not bring."
+msgstr "Um documento de um construtor de páginas que a transferência não leva, ou uma página do Elementor com algo que ela não leva."
+
+msgid "The page is built with Elementor, and this account may not store unfiltered HTML on this site (unfiltered_html)."
+msgstr "A página foi feita com o Elementor, e esta conta não pode guardar HTML não filtrado neste site (unfiltered_html)."
+
+msgid "The page is built with Elementor, and Elementor is not active on this site. Install and activate it here, then make a new report (wp_site_diff)."
+msgstr "A página foi feita com o Elementor, e o Elementor não está ativo neste site. Instale-o e ative-o aqui e depois faça um novo relatório (wp_site_diff)."
+
+msgid "The page is built with Elementor, and Elementor is not active in the same version on both sites. Bring both to the same version, then make a new report (wp_site_diff)."
+msgstr "A página foi feita com o Elementor, e o Elementor não está ativo na mesma versão em ambos os sites. Ponha ambos na mesma versão e depois faça um novo relatório (wp_site_diff)."
+
+msgid "Elementor on this site does not have an element of the page. Update it here to the version of the staging site, then make a new report (wp_site_diff)."
+msgstr "O Elementor neste site não tem um elemento da página. Atualize-o aqui para a versão do site de staging e depois faça um novo relatório (wp_site_diff)."
+
+msgid "An element of the page is switched off in Elementor on this site. Switch it on here, then make a new report (wp_site_diff)."
+msgstr "Um elemento da página está desativado no Elementor neste site. Ative-o aqui e depois faça um novo relatório (wp_site_diff)."
+
+msgid "Elementor does not show the page alike on both sites: its site settings or its Google fonts differ, or an element of the page is not available on one of them."
+msgstr "O Elementor não mostra a página da mesma forma em ambos os sites: as definições do site ou as fontes do Google são diferentes, ou um elemento da página não está disponível num deles."
+
+msgid "Elementor on this site could not make the text of the page from its elements, or a filter here changes that text whenever it is saved."
+msgstr "O Elementor neste site não conseguiu criar o texto da página a partir dos elementos dela, ou um filtro daqui altera esse texto sempre que é guardado."
 
 msgid "A plugin registers a reader for a page builder that has no signature here; which posts it built only that reader's code tells, so no post is taken over while it is registered."
 msgstr "Um plugin regista um leitor para um construtor de páginas que aqui não tem assinatura; só o código desse leitor diz que artigos ele construiu, por isso nenhum artigo é assumido enquanto ele estiver registado."
@@ -11576,6 +11597,25 @@ msgstr "«%1$s» não foi alterado no site de produção. O seu campo «%2$s» p
 
 msgid "\"%1$s\" was not changed on the live site. A plugin there protects the field \"%2$s\", so everything stayed as it is. Please make this change directly on the live site."
 msgstr "«%1$s» não foi alterado no site de produção. Nele, um plugin protege o campo «%2$s», por isso tudo ficou como estava. Faça, por favor, esta alteração diretamente no site de produção."
+
+#, php-format
+msgid "“%1$s” stays on the copy: it is built with Elementor, and Elementor is not active on the live site. Install and activate Elementor there, then click Put this state live again."
+msgstr "«%1$s» fica na cópia: foi feita com o Elementor, e o Elementor não está ativo no site de produção. Instale e ative o Elementor lá e depois clique de novo em Publicar este estado."
+
+#, php-format
+msgid "“%1$s” stays on the copy: Elementor on the live site does not have one of its elements. Update Elementor there to the version of the copy, then click Put this state live again."
+msgstr "«%1$s» fica na cópia: o Elementor no site de produção não tem um dos elementos dela. Atualize o Elementor lá para a versão da cópia e depois clique de novo em Publicar este estado."
+
+#, php-format
+msgid "“%1$s” stays on the copy: one of its elements is switched off in Elementor on the live site. Switch it on there, then click Put this state live again."
+msgstr "«%1$s» fica na cópia: um dos elementos dela está desativado no Elementor no site de produção. Ative-o lá e depois clique de novo em Publicar este estado."
+
+msgid "This page is built with Elementor and does not go live with the click, because Elementor is not active in the same version on both sites. The other changes are not affected. Please make sure Elementor is active on the copy and on the live site, in the same version, then click Put this state live again."
+msgstr "Esta página foi feita com o Elementor e não é publicada com o clique, porque o Elementor não está ativo na mesma versão em ambos os sites. As outras alterações não são afetadas. Verifique, por favor, se o Elementor está ativo na cópia e no site de produção, na mesma versão, e depois clique de novo em Publicar este estado."
+
+#, php-format
+msgid "This page is built with %s and does not go live with the click, because it could look different there than on the copy. The other changes are not affected. Please add or change this page directly on the live site."
+msgstr "Esta página foi feita com %s e não é publicada com o clique, porque lá poderia ter um aspeto diferente do da cópia. As outras alterações não são afetadas. Adicione ou altere, por favor, esta página diretamente no site de produção."
 
 #, php-format
 msgid "The field “%s” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again."
