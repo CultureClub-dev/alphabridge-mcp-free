@@ -1917,7 +1917,7 @@ final class StagingPieceRowsTest extends TestCase {
 	private const STAYS = 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.';
 	private const ADDRESS = ' Its address "team" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
 
-	private const APART = 'The copy and the live site read the field “hero” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.';
+	private const APART = 'The copy and the live site read the field “hero” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. The import replaces the group there, so if it has changes of its own, export it first. Then click Put this state live again.';
 
 	/** Why a piece stays (its lock and the facts of it), whether it is new, and the sentence of its row. */
 	public static function reasons(): array {

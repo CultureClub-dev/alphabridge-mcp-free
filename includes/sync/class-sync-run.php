@@ -598,7 +598,7 @@ final class AB_MCP_Sync_Run {
 				return new WP_Error(
 					'ab_mcp_sync_run_engine',
 					/* translators: 1: name of a database table, 2: its storage engine (MyISAM, …, or unknown). */
-					sprintf( __( 'The table %1$s of the runs of the takeover is stored with the engine %2$s, which keeps no transactions, so nothing of the run is changed: a run is made with all its steps or not at all, and a way back begins with all of its steps or not at all. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again.', 'alphabridge-mcp' ), $table, isset( $by[ $table ] ) ? $by[ $table ] : 'unknown' ),
+					sprintf( __( 'The table %1$s of the runs of the takeover is stored with the engine %2$s, which keeps no transactions, so nothing of the run is changed: a run is made with all its steps or not at all, and a way back begins with all of its steps or not at all. First make a backup of the database. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again.', 'alphabridge-mcp' ), $table, isset( $by[ $table ] ) ? $by[ $table ] : 'unknown' ),
 					array( 'engine' => isset( $by[ $table ] ) ? $by[ $table ] : null )
 				);
 			}

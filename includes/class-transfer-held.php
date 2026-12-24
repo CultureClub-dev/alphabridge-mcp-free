@@ -505,7 +505,7 @@ final class AB_MCP_Transfer_Held {
 		if ( '' !== $field && isset( $facts['apart'] ) ) {
 			// Without the name of the page: every page with this field stands under the one sentence.
 			/* translators: %s: the name of the field. ACF → Tools: the menu of Advanced Custom Fields, as the plugin names it in this language. */
-			return sprintf( __( 'The copy and the live site read the field “%s” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.', 'alphabridge-mcp' ), $field );
+			return sprintf( __( 'The copy and the live site read the field “%s” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. The import replaces the group there, so if it has changes of its own, export it first. Then click Put this state live again.', 'alphabridge-mcp' ), $field );
 		}
 		if ( in_array( $lock, array( 'post:field_unmapped', '*:possible_reference' ), true ) && 'post' === ( $facts['space'] ?? null ) && isset( $facts['field'] ) && ! $new ) {
 			/* translators: 1: the name of the page, post or image, 2: the name of the field. */
