@@ -1363,7 +1363,7 @@ final class AB_MCP_Sync_Net {
 	private static function decoded( $text ) {
 		$out = array();
 		if ( false !== strpos( $text, '&' ) && class_exists( 'WP_HTML_Decoder' ) ) {
-			$out['html'] = (string) WP_HTML_Decoder::decode_text_node( $text );
+			$out['html'] = self::html_decoded( $text );
 		}
 		if ( false !== strpos( $text, '\\' ) ) {
 			$out['json']    = AB_MCP_Sync_Urls::json_unescaped( $text );
@@ -1384,6 +1384,24 @@ final class AB_MCP_Sync_Net {
 			$out['code'] = self::uncommented( $text );
 		}
 		return $out;
+	}
+
+	/**
+	 * A text as WP_HTML_Decoder::decode_text_node() decodes it, asked for each
+	 * "&" with what follows it up to the next: no reference holds another "&",
+	 * and in a text node none depends on what stands before it. Asked for the
+	 * whole text, the core looks at a "&" that begins no reference once more
+	 * for every byte before it.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function html_decoded( $text ) {
+		$out = array();
+		foreach ( explode( '&', $text ) as $n => $part ) {
+			$out[] = 0 === $n ? $part : (string) WP_HTML_Decoder::decode_text_node( '&' . $part );
+		}
+		return implode( '', $out );
 	}
 
 	/**
@@ -1424,6 +1442,14 @@ final class AB_MCP_Sync_Net {
 		$quote = '';
 		$n     = strlen( $text );
 		for ( $i = 0; $i < $n; ) {
+			// Up to the next character that says anything here, taken at once: in
+			// a string a backslash and its end (" and ' end with their line too).
+			$run = strcspn( $text, '' === $quote ? "\\\"'`/" : '\\' . $quote . ( '`' === $quote ? '' : "\n\r" ), $i );
+			if ( $run > 0 ) {
+				$out .= substr( $text, $i, $run );
+				$i   += $run;
+				continue;
+			}
 			$c = $text[ $i ];
 			if ( '\\' === $c ) {
 				$out .= substr( $text, $i, 2 );
@@ -1431,9 +1457,7 @@ final class AB_MCP_Sync_Net {
 				continue;
 			}
 			if ( '' !== $quote ) {
-				if ( $c === $quote || ( '`' !== $quote && ( "\n" === $c || "\r" === $c ) ) ) {
-					$quote = '';
-				}
+				$quote = '';
 			} elseif ( '"' === $c || "'" === $c || '`' === $c ) {
 				$quote = $c;
 			} elseif ( '/' === $c && '*' === substr( $text, $i + 1, 1 ) ) {
@@ -1572,6 +1596,14 @@ final class AB_MCP_Sync_Net {
 		$quote = '';
 		$n     = strlen( $text );
 		for ( $i = 0; $i < $n; $i++ ) {
+			// Up to the next character that says anything here, taken at once: in
+			// a string a backslash and its end (" and ' end with their line too).
+			$run = strcspn( $text, '' === $quote ? "\"'`/" : '\\' . $quote . ( '`' === $quote ? '' : "\n\r" ), $i );
+			if ( $run > 0 ) {
+				$out .= '' === $quote ? substr( $text, $i, $run ) : str_repeat( ' ', $run );
+				$i   += $run - 1;
+				continue;
+			}
 			$c = $text[ $i ];
 			if ( '' === $quote && '/' === $c && '*' === substr( $text, $i + 1, 1 ) ) {
 				$end  = strpos( $text, '*/', $i + 2 );
@@ -1592,12 +1624,8 @@ final class AB_MCP_Sync_Net {
 					++$i;
 					continue;
 				}
-				if ( $c === $quote || ( '`' !== $quote && ( "\n" === $c || "\r" === $c ) ) ) {
-					$quote = '';
-					$out  .= $c;
-					continue;
-				}
-				$out .= ' ';
+				$quote = '';
+				$out  .= $c;
 				continue;
 			}
 			if ( '"' === $c || "'" === $c || '`' === $c ) {
@@ -2351,7 +2379,8 @@ final class AB_MCP_Sync_Net {
 			}
 		}
 		$out = array();
-		foreach ( $found as $name ) {
+		// Each name asked once: a long text of JSON holds the same few over and over.
+		foreach ( array_unique( $found ) as $name ) {
 			if ( AB_MCP_Sync_Credentials::names_credential( (string) $name, $extra ) ) {
 				$out[ AB_MCP_Redactor::normalize_key( (string) $name ) ] = true;
 			}
