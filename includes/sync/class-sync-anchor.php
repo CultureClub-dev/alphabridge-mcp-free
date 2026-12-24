@@ -1064,7 +1064,7 @@ final class AB_MCP_Sync_Anchor {
 		return new WP_Error(
 			'ab_mcp_sync_anchor_retired_unclear',
 			/* translators: %s: name of the option. */
-			sprintf( __( 'The key of the staging site was not accepted: the list of the keys replaced or revoked here could not be read from the option %s (the database did not answer, or the value stored there is empty or no list), and without it a replaced key could be accepted again. Try again later on the page AlphaBridge → Staging. If it stays so, the value stored in that option is damaged and must be put right in the database of this site.', 'alphabridge-mcp' ), self::OPTION_RETIRED ),
+			sprintf( __( 'The key of the staging site was not accepted: the list of the keys replaced or revoked here could not be read from the option %s (the database did not answer, or the value stored there is empty or no list), and without it a replaced key could be accepted again. Try again later on the page AlphaBridge → Staging. If it stays so, the database of this site does not answer, or the value stored in that option is damaged and must be put right there.', 'alphabridge-mcp' ), self::OPTION_RETIRED ),
 			array( 'option' => self::OPTION_RETIRED )
 		);
 	}

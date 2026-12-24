@@ -206,7 +206,7 @@ final class AB_MCP_Sync_Key {
 			);
 			return true;
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_key_failed', __( 'No key was made: PHP could not make an Ed25519 key pair or random bytes on this server. That needs the PHP extension sodium. Once it is there, make the key on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_key_failed', __( 'No key was made: PHP could not make an Ed25519 key pair or random bytes on this server. Once PHP on this server can make both (the PHP extension sodium makes key pairs), make the key on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
 		}
 	}
 
@@ -355,7 +355,7 @@ final class AB_MCP_Sync_Key {
 		return new WP_Error(
 			'ab_mcp_sync_mac_failed',
 			/* translators: %s: name of the option. */
-			sprintf( __( 'This staging site has its key, but the secret its fetch addresses are signed with is missing and could not be stored in the option %s (the database refused or changed the write, or PHP has no random bytes). Once the database of this site accepts changes again, call again; the key and its confirmation on the production site stay.', 'alphabridge-mcp' ), self::OPTION_MAC ),
+			sprintf( __( 'This staging site has its key, but the secret its fetch addresses are signed with is missing and could not be stored in the option %s (the database refused or changed the write, or PHP has no random bytes). Once the database of this site accepts changes again and PHP has random bytes, call again; the key and its confirmation on the production site stay.', 'alphabridge-mcp' ), self::OPTION_MAC ),
 			array( 'option' => self::OPTION_MAC )
 		);
 	}
@@ -404,7 +404,7 @@ final class AB_MCP_Sync_Key {
 		try {
 			return sodium_crypto_sign_detached( (string) $message, $found['secret'] );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_key_failed', __( 'Nothing was signed: PHP could not sign with the key of this site. That needs the PHP extension sodium. Once it is there, call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_key_failed', __( 'Nothing was signed: PHP could not sign with the key of this site. Once PHP on this server can sign (the PHP extension sodium does that), call again.', 'alphabridge-mcp' ) );
 		}
 	}
 

@@ -464,7 +464,7 @@ final class AB_MCP_Sync_Said {
 			'The list of tables could not be read whole on this site.' => __( 'The list of tables could not be read whole on this site.', 'alphabridge-mcp' ),
 			'The list of tables could not be read whole on the staging site.' => __( 'The list of tables could not be read whole on the staging site.', 'alphabridge-mcp' ),
 			'Shown only: the language is the option WPLANG, compared with the options; its files are counted under languages.' => __( 'Shown only: the language is the option WPLANG, compared with the options; its files are counted under languages.', 'alphabridge-mcp' ),
-			'Change this in the settings of your hosting: nothing of it is taken over.' => __( 'Change this in the settings of your hosting: nothing of it is taken over.', 'alphabridge-mcp' ),
+			'Change this on the server or in the settings of your hosting: nothing of it is taken over.' => __( 'Change this on the server or in the settings of your hosting: nothing of it is taken over.', 'alphabridge-mcp' ),
 			'This kind of line is not known here.' => __( 'This kind of line is not known here.', 'alphabridge-mcp' ),
 			'A value of it could not be read on the staging site.' => __( 'A value of it could not be read on the staging site.', 'alphabridge-mcp' ),
 			'A value of it could not be read on this site.' => __( 'A value of it could not be read on this site.', 'alphabridge-mcp' ),

@@ -830,7 +830,7 @@ final class PutLiveAcfTest extends TestCase {
 		}
 		self::copy( 'first_click' );
 		self::assertSame( array( $ids[0] => '*:meta_without_rule text', $ids[1] => '*:meta_without_rule text' ), self::refused() );
-		$says  = 'The field “text” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.';
+		$says  = 'The copy and the live site read the field “text” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.';
 		$lines = self::copy( 'stayed' )[ $says ] ?? array();
 		sort( $lines );
 		self::assertSame( array( 'page “Eins”', 'page “Zwei”' ), $lines );

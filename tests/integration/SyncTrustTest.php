@@ -851,7 +851,7 @@ final class SyncTrustTest extends TestCase {
 				remove_filter( 'query', $break );
 			}
 			self::assertStringContainsString( 'the option ' . AB_MCP_Sync_Anchor::OPTION_RETIRED, $refused->get_error_message(), $fault );
-			self::assertStringContainsString( 'Try again later on the page AlphaBridge → Staging. If it stays so, the value stored in that option is damaged', $refused->get_error_message(), $fault . ': B2, the way.' );
+			self::assertStringContainsString( 'Try again later on the page AlphaBridge → Staging. If it stays so, the database of this site does not answer, or the value stored in that option is damaged', $refused->get_error_message(), $fault . ': B2, the way.' );
 			self::assertSame( array( 'error', $refused->get_error_message() ), AB_MCP_Admin::trust_notices()['staging_trust_sync_anchor_retired_unclear'] ?? null, 'The page shows it.' );
 			self::assertSame( $value ?? $list, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION_RETIRED )['option_value'], $fault . ': the list is not written.' );
 			self::assertSame( $anchor, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION )['option_value'], $fault . ': the anchor stays, next with it.' );

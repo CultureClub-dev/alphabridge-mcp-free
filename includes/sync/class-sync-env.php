@@ -591,7 +591,7 @@ final class AB_MCP_Sync_Env {
 	);
 
 	/** What the action host says. */
-	const HOST_WORDS = 'Change this in the settings of your hosting: nothing of it is taken over.';
+	const HOST_WORDS = 'Change this on the server or in the settings of your hosting: nothing of it is taken over.';
 
 	/** The order of the kinds of entries. */
 	const ORDER = array( 'environment', 'core', 'core_files', 'plugin', 'theme', 'mu_plugin', 'language', 'font', 'upload', 'theme_choice', 'dropin', 'host', 'table', 'files' );
