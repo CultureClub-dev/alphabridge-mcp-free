@@ -429,6 +429,28 @@ final class SyncNetTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft, the time references() takes grows with the text, not with the
+	 * square of its addresses: 20000 of them, each naming a page, are read
+	 * well within the limit, each pair once and in the order of the text.
+	 * Sonst: a page of a builder with many images and links keeps the click
+	 * busy for minutes, several times over.
+	 */
+	public function testManyAddressesAreReadInATimeThatGrowsWithTheText(): void {
+		$ctx   = self::ctx();
+		$text  = '';
+		$pairs = array();
+		for ( $n = 1; $n <= 20000; $n++ ) {
+			$text   .= ' <a href="https://staging.test/?p=' . $n . '">x</a> <img src="/b.jpg">';
+			$pairs[] = 'post:' . $n;
+		}
+		$start = hrtime( true );
+		$read  = AB_MCP_Sync_Net::references( $text, $ctx );
+		$took  = ( hrtime( true ) - $start ) / 1e9;
+		self::assertSame( $pairs, $read );
+		self::assertLessThan( 10.0, $took );
+	}
+
 	public function testTheNamesOfCredentialsWithAValueBesideThemAreCounted(): void {
 		$extra = array();
 		foreach ( array(
