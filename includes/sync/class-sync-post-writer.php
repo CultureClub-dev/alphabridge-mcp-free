@@ -3266,36 +3266,7 @@ class AB_MCP_Sync_Post_Writer {
 				'note'  => __( 'The row was changed since the step wrote it, so it is left as it is.', 'alphabridge-mcp' ),
 			);
 		}
-		$gmt   = $backup['post_date_gmt'];
-		$saved = AB_MCP_Tools_Content::saved_status( $backup['post_type'], $backup['post_status'], $gmt, (int) $now );
-		if ( $saved !== $backup['post_status'] || '' !== AB_MCP_Tools_Content::status_date_refusal( $backup['post_type'], $current['row']['post_status'], $backup['post_status'], $gmt, true, (int) $now ) ) {
-			return array(
-				'state' => 'check_needed',
-				/* translators: 1: the backed-up post status, 2: its date (UTC), 3: the post status WordPress would store now. */
-				'note'  => sprintf( __( 'Check needed: the backed-up status %1$s dated %2$s UTC would be stored as %3$s now (the scheduled date passed). Set the date anew in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'], $gmt, $saved ),
-			);
-		}
-		// Putting a page of the top level back to publish or future while a
-		// menu of this site adds pages by itself (decisions 21 and 23): the
-		// automatic would add it (now, or by the cron for future), unplanned
-		// and unjournaled, so the row is left and named (A3).
-		if ( 'page' === $backup['post_type'] && 0 === (int) $backup['post_parent'] && in_array( $backup['post_status'], array( 'publish', 'future' ), true ) && $backup['post_status'] !== $current['row']['post_status'] && self::menu_adds_pages() ) {
-			return array(
-				'state' => 'check_needed',
-				/* translators: %s: the backed-up post status. */
-				'note'  => sprintf( __( 'Check needed: putting the page back to %s at the top level would make a menu of this site add it by itself (automatic page addition). Switch the automatic off under Appearance → Menus and plan the way back again, or set the status by hand in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'] ),
-			);
-		}
-		// The checks of the way back of a type of a subclass (type_restore();
-		// none of this class): what it leaves the row in (left or
-		// check_needed, and its note) is the answer; any other answer than
-		// null refuses (fail closed, hook_breach()), a state restored as well:
-		// only this method puts the row back.
-		$held = static::type_restore( $live_id, $backup, $current );
-		$flaw = self::hook_breach( 'type_restore', $held );
-		if ( null !== $flaw ) {
-			return self::hook_refusal( $flaw );
-		}
+		$held = self::row_held( (int) $live_id, $backup, $current, (int) $now );
 		if ( null !== $held ) {
 			return $held;
 		}
@@ -3345,6 +3316,52 @@ class AB_MCP_Sync_Post_Writer {
 			);
 		}
 		return array( 'state' => 'restored' );
+	}
+
+	/**
+	 * Why the row of a post, still as the step wrote it, does not go back all
+	 * the same (restore_row()): its day is over, a menu of this site would add
+	 * the page, or a subclass says so. Asked before any part of a group goes
+	 * back as well (AB_MCP_Sync_Engine::group_refusal()).
+	 *
+	 * @param int   $live_id Post.
+	 * @param array $backup  The backed-up columns.
+	 * @param array $current current() now.
+	 * @param int   $now     Time.
+	 * @return array{state:string,note:string}|WP_Error|null Null where it may.
+	 */
+	public static function row_held( $live_id, array $backup, array $current, $now ) {
+		$gmt   = $backup['post_date_gmt'];
+		$saved = AB_MCP_Tools_Content::saved_status( $backup['post_type'], $backup['post_status'], $gmt, (int) $now );
+		if ( $saved !== $backup['post_status'] || '' !== AB_MCP_Tools_Content::status_date_refusal( $backup['post_type'], $current['row']['post_status'], $backup['post_status'], $gmt, true, (int) $now ) ) {
+			return array(
+				'state' => 'check_needed',
+				/* translators: 1: the backed-up post status, 2: its date (UTC), 3: the post status WordPress would store now. */
+				'note'  => sprintf( __( 'Check needed: the backed-up status %1$s dated %2$s UTC would be stored as %3$s now (the scheduled date passed). Set the date anew in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'], $gmt, $saved ),
+			);
+		}
+		// Putting a page of the top level back to publish or future while a
+		// menu of this site adds pages by itself (decisions 21 and 23): the
+		// automatic would add it (now, or by the cron for future), unplanned
+		// and unjournaled, so the row is left and named (A3).
+		if ( 'page' === $backup['post_type'] && 0 === (int) $backup['post_parent'] && in_array( $backup['post_status'], array( 'publish', 'future' ), true ) && $backup['post_status'] !== $current['row']['post_status'] && self::menu_adds_pages() ) {
+			return array(
+				'state' => 'check_needed',
+				/* translators: %s: the backed-up post status. */
+				'note'  => sprintf( __( 'Check needed: putting the page back to %s at the top level would make a menu of this site add it by itself (automatic page addition). Switch the automatic off under Appearance → Menus and plan the way back again, or set the status by hand in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'] ),
+			);
+		}
+		// The checks of the way back of a type of a subclass (type_restore();
+		// none of this class): what it leaves the row in (left or
+		// check_needed, and its note) is the answer; any other answer than
+		// null refuses (fail closed, hook_breach()), a state restored as well:
+		// only restore_row() puts the row back.
+		$held = static::type_restore( $live_id, $backup, $current );
+		$flaw = self::hook_breach( 'type_restore', $held );
+		if ( null !== $flaw ) {
+			return self::hook_refusal( $flaw );
+		}
+		return $held;
 	}
 
 	/**

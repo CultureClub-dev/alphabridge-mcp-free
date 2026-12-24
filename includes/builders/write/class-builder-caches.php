@@ -92,6 +92,10 @@ class AB_MCP_Builder_Caches {
 				// Elementor keeps by address (includes/embed.php:268-288 in
 				// 4.4.4): the old ones would stand beside the new page.
 				delete_post_meta( $post_id, '_elementor_oembed_cache' );
+				// That its tree was already brought to the types of values of
+				// this version (Migrations_Cache, of Document::
+				// ELEMENTOR_DATA_META_KEY): not the new one.
+				delete_post_meta( $post_id, '_elementor_migrations_state_' . substr( md5( '_elementor_data' ), 0, 4 ) );
 				// Elementor 4 atomic styles are files made from the class
 				// styles in the JSON; Elementor's own save empties them
 				// through this action.

@@ -612,18 +612,54 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a page planned for tomorrow on the live site, which the copy
+	 * published and rebuilt in the other editor: the click brings it, and
+	 * «Undo» after that day leaves the whole of it, since its row cannot go
+	 * back to a day that is over; both ways between the editors. The version
+	 * of Elementor noted at it shows no visitor anything and goes back alone.
+	 * Sonst: red at 0ce952a0, the mode goes back without the row, and the
+	 * visitor sees the bare text of the page, or the old tree over the new
+	 * contents.
+	 */
+	#[TestWith( array( true ) )]
+	#[TestWith( array( false ) )]
+	public function testUndoLeavesAPageWholeWhoseDayOfBeforeIsOver( bool $to_elementor ): void {
+		$id   = $to_elementor ? self::copy( 'page_a', 'termin', self::BLOCKS ) : self::page( 'termin', self::tree( 'Alt' ) );
+		$at   = static fn( int $days ): array => array( 'ID' => $id, 'post_date' => gmdate( 'Y-m-d H:i:s', time() + $days * DAY_IN_SECONDS ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() + $days * DAY_IN_SECONDS ), 'edit_date' => true );
+		wp_update_post( array( 'post_status' => 'future' ) + $at( 1 ) );
+		self::assertSame( 'future', get_post( $id )->post_status );
+		self::copy( 'a_copy' );
+		self::saved( $id, $to_elementor ? self::built( self::tree( 'Neu' ) ) : array( '_elementor_edit_mode' => null ), $to_elementor ? '<h2>Abzug</h2>' : self::BLOCKS );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'post_status' => 'publish' ) + $at( -1 ) ) ) );
+		self::copy( 'first_click' );
+		$state = static fn(): array => array( array_diff_key( get_post_meta( $id ), array( '_edit_lock' => 1, '_elementor_version' => 1 ) ), get_post( $id )->post_status, self::on_a( $id ) );
+		$now   = $state();
+		self::assertSame( array( 'publish', array( $to_elementor ? self::text_of( self::tree( 'Neu' ) ) : self::BLOCKS ) ), array_slice( $now, 1 ), (string) wp_json_encode( self::copy( 'click' ) ) );
+
+		\AB_MCP_Sync_Run::$clock = static fn(): int => time() + 2 * DAY_IN_SECONDS;
+		try {
+			self::copy( 'undone' );
+		} finally {
+			\AB_MCP_Sync_Run::$clock = null;
+		}
+		self::assertSame( $now, $state() );
+	}
+
+	/**
 	 * Prüft, what Elementor makes by itself of a page on each site (its CSS,
 	 * the title and picture of a video, the page as HTML): another one on the
 	 * copy is no change of the page and does not come along; after the click
 	 * and after «Undo» that of the live site is gone, so the next visitor gets
-	 * it anew, that of Elementor 4 too; also with Elementor switched off since.
+	 * it anew, that of Elementor 4 too, with the mark that the old tree was
+	 * brought to its types of values; also with Elementor switched off since.
 	 * Sonst: red at c821b6cd, the CSS of the copy is live; or the page shows
 	 * the old picture of a video beside the new title.
 	 */
 	public function testWhatElementorMakesOfAPageStaysOnItsSiteAndIsMadeAnew(): void {
-		$made = static fn( string $site ): array => array( '_elementor_css' => array( 'time' => 1, 'css' => $site ), '_elementor_oembed_cache' => array( 'x' => $site ), '_elementor_element_cache' => $site, '_elementor_migrations_state_x' => $site );
-		$id   = self::page( 'team', self::tree( 'Alt' ) );
-		$same = self::page( 'gleich', self::tree( 'Gleich' ) );
+		$state = '_elementor_migrations_state_' . substr( md5( '_elementor_data' ), 0, 4 );
+		$made  = static fn( string $site ): array => array( '_elementor_css' => array( 'time' => 1, 'css' => $site ), '_elementor_oembed_cache' => array( 'x' => $site ), '_elementor_element_cache' => $site, $state => $site );
+		$id    = self::page( 'team', self::tree( 'Alt' ) );
+		$same  = self::page( 'gleich', self::tree( 'Gleich' ) );
 		self::copy( 'a_copy' );
 		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ) ) + $made( 'Kopie' ) );
 		self::saved( $same, $made( 'Kopie' ) );
@@ -633,7 +669,7 @@ final class PutLiveElementorTest extends TestCase {
 				update_post_meta( $same, $key, $value );
 			}
 		};
-		$left    = static fn( int $page ): array => array_map( static fn( string $key ) => get_post_meta( $page, $key, true ), array( '_elementor_css', '_elementor_oembed_cache', '_elementor_element_cache', '_elementor_migrations_state_x' ) );
+		$left    = static fn( int $page ): array => array_map( static fn( string $key ) => get_post_meta( $page, $key, true ), array( '_elementor_css', '_elementor_oembed_cache', '_elementor_element_cache', $state ) );
 		$cleared = array();
 		$clear   = static function ( $keys ) use ( &$cleared ): void {
 			$cleared[] = $keys;
@@ -643,18 +679,85 @@ final class PutLiveElementorTest extends TestCase {
 			$put();
 			self::copy( 'first_click' );
 			self::assertSame( self::tree( 'Neu' ), self::on_a( $id, '_elementor_data' )[0] );
-			self::assertSame( array( '', '', '', 'Live' ), $left( $id ) );
+			self::assertSame( array( '', '', '', '' ), $left( $id ) );
 			self::assertSame( array_values( $made( 'Live' ) ), $left( $same ), 'The page that did not change keeps its own.' );
-			self::assertSame( array( array( 'local', $id ) ), $cleared );
+			self::assertSame( array( array( 'local', $id ) ), array_unique( $cleared, SORT_REGULAR ) );
+			$cleared = array();
 			$put();
 			\Elementor\Plugin::$instance = null;
 			self::copy( 'undone' );
 			self::assertSame( self::tree( 'Alt' ), self::on_a( $id, '_elementor_data' )[0] );
-			self::assertSame( array( '', '', '', 'Live' ), $left( $id ) );
-			self::assertSame( array( array( 'local', $id ), array( 'local', $id ) ), $cleared );
+			self::assertSame( array( '', '', '', '' ), $left( $id ) );
+			self::assertSame( array( array( 'local', $id ) ), array_unique( $cleared, SORT_REGULAR ) );
 		} finally {
 			remove_action( 'elementor/atomic-widgets/styles/clear', $clear );
 		}
+	}
+
+	/**
+	 * Prüft, a click that ends right after this page, or in the middle of it,
+	 * and an «Undo» in the middle of it: what Elementor made of the page before
+	 * is gone with the first part written, so no visitor gets the old page out
+	 * of it, and nothing waits for the end of the run.
+	 * Sonst: red at 0ce952a0, the new page shows with the old CSS and the old
+	 * HTML until somebody goes on with the click, or for good.
+	 */
+	#[TestWith( array( 'danach' ) )]
+	#[TestWith( array( 'mittendrin' ) )]
+	#[TestWith( array( 'im Undo' ) )]
+	public function testWhatWasMadeOfAPageIsGoneAsSoonAsAPartOfItIsWritten( string $ends ): void {
+		$id = self::page( 'team', self::tree( 'Alt' ) );
+		update_post_meta( $id, '_elementor_page_settings', array( 'background_color' => '#111111' ) );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ), '_elementor_page_settings' => array( 'background_color' => '#222222' ) ) );
+		$put  = static function () use ( $id ): void {
+			update_post_meta( $id, '_elementor_css', array( 'css' => 'Live' ) );
+			update_post_meta( $id, '_elementor_element_cache', 'Live' );
+		};
+		$at   = array( 'danach' => 'was written as', 'mittendrin' => '#222222', 'im Undo' => '#111111' )[ $ends ];
+		$stop = static function ( $query ) use ( $at ) {
+			if ( 1 === preg_match( '/^\s*UPDATE\b.*(?:postmeta|steps)`? /s', $query ) && str_contains( $query, $at ) ) {
+				throw new \RuntimeException( 'The request ended.' );
+			}
+			return $query;
+		};
+		if ( 'im Undo' === $ends ) {
+			self::copy( 'first_click' );
+		}
+		$put();
+		add_filter( 'query', $stop );
+		try {
+			self::copy( 'im Undo' === $ends ? 'undone' : 'first_click' );
+			self::fail( 'The case: it ends there.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'The request ended.', $e->getMessage() );
+		} finally {
+			remove_filter( 'query', $stop );
+		}
+		self::assertSame( self::tree( 'im Undo' === $ends ? 'Alt' : 'Neu' ), self::on_a( $id, '_elementor_data' )[0] );
+		self::assertSame( array( '', '' ), array( get_post_meta( $id, '_elementor_css', true ), get_post_meta( $id, '_elementor_element_cache', true ) ) );
+	}
+
+	/**
+	 * Prüft, a plugin of the live site that refuses the settings of a page once
+	 * its tree is written: the step ends half, and what Elementor made of the
+	 * page before is gone all the same.
+	 * Sonst: red at 0ce952a0, the visitor gets the old page out of the cache.
+	 */
+	public function testWhatWasMadeOfAPageWrittenInPartIsGoneToo(): void {
+		$id = self::page( 'team', self::tree( 'Alt' ) );
+		update_post_meta( $id, '_elementor_page_settings', array( 'background_color' => '#111111' ) );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ), '_elementor_page_settings' => array( 'background_color' => '#222222' ) ) );
+		update_post_meta( $id, '_elementor_css', array( 'css' => 'Live' ) );
+		$refuse = static fn( $check, $post, $key ) => '_elementor_page_settings' === $key ? false : $check;
+		add_filter( 'update_post_metadata', $refuse, 10, 3 );
+		try {
+			self::copy( 'first_click' );
+		} finally {
+			remove_filter( 'update_post_metadata', $refuse, 10 );
+		}
+		self::assertSame( array( self::tree( 'Neu' ), array( 'background_color' => '#111111' ), '' ), array( self::on_a( $id, '_elementor_data' )[0], get_post_meta( $id, '_elementor_page_settings', true ), get_post_meta( $id, '_elementor_css', true ) ) );
 	}
 
 	/* ------------------------------------- the general check of the tree */

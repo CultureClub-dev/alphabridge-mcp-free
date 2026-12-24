@@ -2089,6 +2089,11 @@ final class AB_MCP_Sync_Engine {
 					$journal['parts'][ $i ] = self::seen_after( $journal['parts'][ $i ], is_array( $post_all ) ? $post_all : null, $refused ? null : $target, false, $w );
 				}
 			}
+			if ( isset( $journal['object']['builder'] ) && null !== $live_id && ! $through_row ) {
+				// With each part, not only at the end of the run (run_post()): a
+				// step or a run that ends early would leave the old page in them.
+				self::emptied( $w, $live_id, $journal );
+			}
 			if ( array() !== $nested ) {
 				// A write to the row the step's own call wrote, by another
 				// hand as the call ran (a hook or filter of this site), refused
@@ -3142,6 +3147,10 @@ final class AB_MCP_Sync_Engine {
 				);
 			} else {
 				$one = self::restore_part( $parts[ $i ], $live_id, $backup, $decided['hash'], $w );
+				if ( $builder ) {
+					// As on the way there (write_parts()).
+					self::emptied( $w, $live_id, $journal );
+				}
 				AB_MCP_Change_Lock::touch();
 				$again = $w::current( $live_id );
 				$again = is_array( $again ) ? $again : null;
@@ -3175,6 +3184,12 @@ final class AB_MCP_Sync_Engine {
 					$files_seen = $files_again;
 				}
 				$seen = $again;
+			}
+			$g = $group_of[ $name ] ?? null;
+			if ( null !== $g && ! isset( $group_why[ $g ] ) && ! in_array( $one['state'], array( 'restored', 'unchanged' ), true ) ) {
+				// Asked before, yet one of the group did not go back: the others stay with it.
+				/* translators: 1: name of the part, as the tools name it (meta:…), 2: why, one or more whole sentences. */
+				$group_why[ $g ] = sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $name, (string) ( $one['note'] ?? '' ) );
 			}
 			if ( 'left' === $one['state'] ) {
 				$one['value_before'] = $w::before_value( $name, $backup, $seen, $live_id );
@@ -5561,9 +5576,10 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Why a group of parts that go back only together may not (together()):
 	 * a member of the journal that the way back leaves by its rule (decide():
-	 * not the step's own, changed since, never read back) or that this
-	 * account may not put back (restore_right()); null where every member
-	 * goes back or is as the backup already.
+	 * not the step's own, changed since, never read back), that this account
+	 * may not put back (restore_right()), or a row its writer leaves
+	 * (row_held()); null where every member goes back or is as the backup
+	 * already.
 	 *
 	 * @param array      $parts   The parts of the journal.
 	 * @param string[]   $members The group.
@@ -5600,6 +5616,12 @@ final class AB_MCP_Sync_Engine {
 				if ( true !== $may ) {
 					/* translators: 1: name of the part, as the tools name it (meta:…), 2: what this account may not do, a whole sentence in the language of the site with its capability. */
 					return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, (string) $may );
+				}
+				$now  = 'row' === $member && is_array( $seen ) ? AB_MCP_Sync_Run::now() : null;
+				$held = null === $now ? null : $w::row_held( $live_id, $backup['row'], $seen, $now );
+				if ( null !== $held ) {
+					/* translators: 1: name of the part, as the tools name it (meta:…), 2: why, one or more whole sentences. */
+					return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, is_wp_error( $held ) ? $held->get_error_message() : $held['note'] );
 				}
 			}
 		}
