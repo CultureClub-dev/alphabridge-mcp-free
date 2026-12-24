@@ -254,8 +254,9 @@ Grenzen:
   bleibt die Seite liegen, wo das Feld geändert ist.
 - Eine Kategorie, die es nur auf der Kopie gibt, legt der Klick nicht an; die Seite wartet und nennt sie.
 - Felder, die sich gegenseitig nachführen (`bidirectional`), gehen zwischen Beiträgen mit. Bleibt die andere Seite aus
-  eigenem Grund liegen, zeigt Live die Verbindung bis dahin nur auf der einen. Bei `taxonomy` bleiben sie liegen: Die
-  andere Seite ist ein Feld der Kategorie, und das bringt kein Klick.
+  eigenem Grund liegen, zeigt Live die Verbindung bis dahin nur auf der einen. Bei `taxonomy` bleiben sie liegen, wo sie
+  einen Wert haben: Die andere Seite ist ein Feld der Kategorie, und das bringt kein Klick. Leer geht ein solches Feld mit
+  wie jede andere Art ausserhalb von `KINDS`; das Feld der Kategorie auf Live nennt den Beitrag dann weiter.
 - Nennen sich zwei neue Seiten gegenseitig, bleiben beide liegen (`*:mutual_references`, GRENZEN-LAUF.md), ob über ein Feld
   oder im Text. «Takeover» rät dann bei jeder, zuerst die andere zu übernehmen («Take over … above first, then use Fetch
   the state from staging above.»); das geht bei keiner.
