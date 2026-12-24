@@ -299,6 +299,33 @@ final class AB_MCP_Sync_Run {
 	}
 
 	/**
+	 * Some steps of several runs, in one reading (the list of the runs on the
+	 * page «Staging»).
+	 *
+	 * @param array<int,int[]> $of The seqs of each run, by its id; none empty.
+	 * @return array[]|WP_Error
+	 */
+	public static function steps_of( array $of ) {
+		$ready = self::ready();
+		if ( true !== $ready || array() === $of ) {
+			return true === $ready ? array() : $ready;
+		}
+		$where = array();
+		$ids   = array();
+		foreach ( $of as $run_id => $seqs ) {
+			$where[] = '( run_id = %d AND seq IN ( ' . implode( ', ', array_fill( 0, count( $seqs ), '%d' ) ) . ' ) )';
+			$ids     = array_merge( $ids, array( (int) $run_id ), array_map( 'intval', array_values( $seqs ) ) );
+		}
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- the table name is ours, the conditions hold placeholders only.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE ' . implode( ' OR ', $where ), $ids ), ARRAY_A );
+		if ( '' !== (string) $wpdb->last_error || ! is_array( $rows ) ) {
+			return self::db_error();
+		}
+		return array_map( array( __CLASS__, 'decode_step' ), $rows );
+	}
+
+	/**
 	 * One step of a run.
 	 *
 	 * @param int $run_id Run.

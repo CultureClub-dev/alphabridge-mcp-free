@@ -2774,7 +2774,7 @@ final class AB_MCP_Sync_Push {
 	 * Why the page shows no form for a piece whose plan has its run open
 	 * already (the run of the person, plan(): the same report, selection,
 	 * account and connection): that run, its steps done, and the way on
-	 * («Go on with the takeover» in the list of the runs), in the words the
+	 * («Go on» in the list of what went live), in the words the
 	 * tool and the page give for it.
 	 *
 	 * @param int $run_id The run of the plan.
@@ -2786,7 +2786,7 @@ final class AB_MCP_Sync_Push {
 		$done  = count( array_filter( $steps, static fn( $step ) => 'done' === $step['state'] ) );
 		$said  = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' '
 			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
-			. sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', 'alphabridge-mcp' ), (int) $run_id, $done, count( $steps ) );
+			. sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list below («Go on»).', 'alphabridge-mcp' ), (int) $run_id, $done, count( $steps ) );
 		return new WP_Error(
 			'ab_mcp_sync_run_open',
 			$said,

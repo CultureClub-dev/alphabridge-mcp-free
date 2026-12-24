@@ -600,7 +600,7 @@ final class StagingWorkflowTest extends TestCase {
 	 * the production site with and without the key and of the staging site,
 	 * the prompt, the next step of wp_staging_status on both sites, the
 	 * refusal without a key and every tool this plugin registers. Only
-	 * wp_site_revert names «Take this pair back», for an earlier run of an
+	 * wp_site_revert names «Undo this change», for an earlier run of an
 	 * assistant.
 	 * Sonst (Rot): the assistant sends the person to the closed section
 	 * instead of «Put this state live».
@@ -621,8 +621,8 @@ final class StagingWorkflowTest extends TestCase {
 			$texts[ $name ] = (string) json_encode( $def, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
 		}
 		self::assertStringContainsString( '«Put this state live»', $texts['wp_site_push'] );
-		self::assertStringContainsString( '«Take this pair back»', $texts['wp_site_revert'], 'For a run that is there.' );
-		$texts['wp_site_revert'] = str_replace( '«Take this pair back»', '', $texts['wp_site_revert'] );
+		self::assertStringContainsString( '«Undo this change»', $texts['wp_site_revert'], 'For a run that is there.' );
+		$texts['wp_site_revert'] = str_replace( '«Undo this change»', '', $texts['wp_site_revert'] );
 
 		$this->paired();
 		$texts['live without a key'] = self::instructions( self::staging_registry() );
@@ -640,7 +640,7 @@ final class StagingWorkflowTest extends TestCase {
 		}
 		self::assertStringContainsString( 'Direct link: ' . \AB_MCP_Guidance::settings_url( 'ab-staging-trust', 'staging' ), $texts['no key'], 'Where the key is confirmed.' );
 		foreach ( $texts as $what => $text ) {
-			self::assertDoesNotMatchRegularExpression( '/Fetch the state from staging|«Take over»|Take over all|Take this pair back/', $text, $what );
+			self::assertDoesNotMatchRegularExpression( '/Fetch the state from staging|«Take over»|Take over all|«Put live»|Put all live|Undo all|Take this pair back|Undo this change/', $text, $what );
 		}
 	}
 

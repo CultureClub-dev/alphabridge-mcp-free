@@ -742,6 +742,15 @@ function get_post( $post = null ) {
 	return $GLOBALS['ab_test_posts'][ (int) $post ] ?? null;
 }
 
+// Which posts and terms were read in one reading, a list per call.
+function _prime_post_caches( $ids, $term_cache = true, $meta_cache = true ) {
+	$GLOBALS['ab_test_primed'][] = array_values( $ids );
+}
+
+function _prime_term_caches( $ids, $meta_cache = true ) {
+	$GLOBALS['ab_test_primed'][] = array_values( $ids );
+}
+
 // As WordPress: none for who may not edit it.
 function get_edit_post_link( $post = 0, $context = 'display' ) {
 	return null !== get_post( $post ) && current_user_can( 'edit_post', (int) $post ) ? admin_url( 'post.php?post=' . (int) $post . '&action=edit' ) : null;

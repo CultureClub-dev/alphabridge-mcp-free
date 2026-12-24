@@ -58,6 +58,8 @@ use AbTestExit;
 use DOMDocument;
 use DOMXPath;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/class-page-cache.php';
@@ -192,7 +194,6 @@ final class StagingTransferTest extends TestCase {
 				'counts'  => array( 'done' => 2, 'planned' => 3 ),
 				'steps'   => 5,
 				'backups' => array( 'state' => 'open', 'until' => 0 ),
-				'm2'      => null,
 				'abort'   => false,
 				'go_on'   => false,
 			),
@@ -233,7 +234,6 @@ final class StagingTransferTest extends TestCase {
 					),
 				),
 				'back'    => 0,
-				'm2'      => null,
 				'm3'      => null,
 				'pairs'   => array(),
 				'no_back' => null,
@@ -329,16 +329,6 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( '37 changes ready.', Moments::m1( 37 ) );
 	}
 
-	public function testM2ForAQualifiedCloseWithStepsCallsAndTheDurationOfTheRun(): void {
-		$run = self::a_run( 9, 'closed_done', array( 'forward_closed_at' => 1762681380 ) );
-		self::assertSame( 'Run 9: 37 steps, 41 calls since the run was made, duration 23 minutes.', Moments::m2( $run, 37 ) );
-		self::assertNull( Moments::m2( array( 'forward_closed_at' => 0 ) + $run, 37 ), 'Not qualified: no line.' );
-		self::assertNull( Moments::m2( array( 'closed' => 0 ) + $run, 37 ), 'Not closed.' );
-		self::assertSame( '45 seconds', Moments::duration( 45 ) );
-		self::assertSame( '1 minute', Moments::duration( 60 ) );
-		self::assertSame( '3 h 10 min', Moments::duration( 3 * 3600 + 600 ), 'Interruptions count: closed − created.' );
-	}
-
 	public function testM3FromTheThirdPairOfARunTakenBack(): void {
 		self::assertNull( Moments::m3( 9, 2 ) );
 		self::assertSame( 'You are taking run 9 back pair by pair.', Moments::m3( 9, 3 ) );
@@ -412,7 +402,6 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( array( 'm1' => 1762690000 ), Moments::state()['shown'] );
 		self::assertSame( 'm3', Moments::notice( array( 'm3', 'm1' ) ), 'M1 shown: M3 now.' );
 		self::assertNull( Moments::notice( array( 'm3', 'm1' ) ), 'Both once.' );
-		self::assertNull( Moments::notice( array( 'm2' ) ), 'M2 is a quiet line, never a notice.' );
 	}
 
 	public function testTheFirstReportSeenStaysTheFirst(): void {
@@ -427,14 +416,14 @@ final class StagingTransferTest extends TestCase {
 	public static function retention(): array {
 		$now = 1762700000;
 		return array(
-			'open'           => array( self::a_run( 1, 'open' ), array(), 'open', 'kept while the run is not closed' ),
-			'interrupted'    => array( self::a_run( 1, 'interrupted' ), array(), 'open', 'kept while the run is not closed' ),
-			'table unread'   => array( self::a_run( 1, 'closed_done' ), null, 'unknown', 'kept (the runs could not be read)' ),
-			'gone'           => array( self::a_run( 1, 'closed_done', array( 'keep_until' => $now - 1 ) ), array( 1 => false ), 'gone', 'no longer kept' ),
+			'open'           => array( self::a_run( 1, 'open' ), array(), 'open', 'kept until this is finished' ),
+			'interrupted'    => array( self::a_run( 1, 'interrupted' ), array(), 'open', 'kept until this is finished' ),
+			'table unread'   => array( self::a_run( 1, 'closed_done' ), null, 'unknown', 'kept for now' ),
+			'gone'           => array( self::a_run( 1, 'closed_done', array( 'keep_until' => $now - 1 ) ), array( 1 => false ), 'gone', 'gone, this can no longer be undone' ),
 			'until'          => array( self::a_run( 1, 'closed_aborted', array( 'keep_until' => $now + 86400 ) ), array( 1 => true ), 'until', 'kept until ' . wp_date( 'Y-m-d H:i', $now + 86400 ) ),
-			'last three'     => array( self::a_run( 1, 'closed_done', array( 'keep_until' => $now - 1, 'forward_closed_at' => $now - 9 ) ), array( 1 => true ), 'last_three', 'kept: one of the last three completed takeovers' ),
-			'no period'      => array( self::a_run( 1, 'closed_done' ), array( 1 => true ), 'kept', 'kept (closed before periods were stored)' ),
-			'for a way back' => array( self::a_run( 1, 'closed_aborted', array( 'keep_until' => $now - 1 ) ), array( 1 => true ), 'way_back', 'kept for a way back that is not closed' ),
+			'last three'     => array( self::a_run( 1, 'closed_done', array( 'keep_until' => $now - 1, 'forward_closed_at' => $now - 9 ) ), array( 1 => true ), 'last_three', 'kept for now' ),
+			'no period'      => array( self::a_run( 1, 'closed_done' ), array( 1 => true ), 'kept', 'kept for now' ),
+			'for a way back' => array( self::a_run( 1, 'closed_aborted', array( 'keep_until' => $now - 1 ) ), array( 1 => true ), 'way_back', 'kept until this is finished' ),
 		);
 	}
 
@@ -503,14 +492,20 @@ final class StagingTransferTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( self::view( 'none' ) );
 		self::assertSame( 1, self::xpath( $html )->query( '//section[@id="ab-staging-transfer"][@aria-labelledby="ab-staging-transfer-title"]' )->length );
 		self::assertSame( array(), self::forms( $html ) );
-		self::assertStringContainsString( 'Shown here once this site is the confirmed production site paired with a staging site', self::text( $html ) );
+		self::assertStringContainsString( 'Nothing to show yet: this site is not connected to a staging copy.', self::text( $html ) );
 	}
 
 	public function testTheStagingSiteShowsTheWayAndTheStore(): void {
 		$html = AB_MCP_Transfer_View::html( self::view( 'staging' ) );
 		self::assertStringContainsString( 'The way on.', self::text( $html ) );
-		self::assertStringContainsString( 'Beside the WordPress folder, outside the web root', self::text( $html ) );
+		self::assertStringContainsString( 'AlphaBridge keeps its backups in a protected folder (ab-mcp-store) that visitors cannot open. Checked on ' . wp_date( 'Y-m-d H:i', 1762682400 ) . '.', self::text( $html ) );
 		self::assertSame( array(), self::forms( $html ) );
+		// With its key: where the changes go live, for the person, not the way of the assistant.
+		$view                  = self::view( 'staging' );
+		$view['status']['key'] = array( 'fingerprint' => 'aaaa' );
+		$text                  = self::text( AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( 'Your live site gets its changes from here. To put them live, open AlphaBridge → Staging on your live site and click Put this state live there.', $text );
+		self::assertStringNotContainsString( 'The way on.', $text );
 	}
 
 	public function testWithoutAConfirmedKeyTheWayToIt(): void {
@@ -532,9 +527,7 @@ final class StagingTransferTest extends TestCase {
 			'message'   => null,
 		);
 		$text          = self::text( AB_MCP_Transfer_View::html( $view ) );
-		self::assertStringContainsString( 'In the uploads folder, closed to the web, checked on ' . wp_date( 'Y-m-d H:i', 1762682400 ), $text );
-		$view['store']['rule'] = 'location ~ /ab-mcp-store- { deny all; }';
-		self::assertStringContainsString( 'location ~ /ab-mcp-store- { deny all; }', self::text( AB_MCP_Transfer_View::html( $view ) ) );
+		self::assertStringContainsString( 'AlphaBridge keeps its backups in a protected folder (ab-mcp-store) that visitors cannot open. Checked on ' . wp_date( 'Y-m-d H:i', 1762682400 ) . '.The rule.', $text );
 		$view['store'] = array(
 			'available' => false,
 			'where'     => null,
@@ -552,8 +545,7 @@ final class StagingTransferTest extends TestCase {
 			$proof->setValue( null, array( 'where' => 'uploads' ) + $base );
 			$store = AB_MCP_Transfer::store();
 			self::assertSame( array( true, 'uploads', 1762682400 ), array( $store['available'], $store['where'], $store['checked'] ) );
-			self::assertStringContainsString( 'location ~ /ab-mcp-store- { deny all; }', (string) $store['rule'], 'nginx reads neither .htaccess nor web.config.' );
-			self::assertStringContainsString( 'outside the web root', (string) $store['rule'], 'And the safe place.' );
+			self::assertSame( 'The folder lies in your uploads folder. If you move this site to a server with nginx, its settings must block web access to folders whose name begins with ab-mcp-store.', $store['rule'], 'nginx reads neither .htaccess nor web.config.' );
 			$proof->setValue( null, array( 'where' => 'outside' ) + $base );
 			self::assertNull( AB_MCP_Transfer::store()['rule'], 'Outside the web root no rule is needed.' );
 			$proof->setValue( null, array( 'available' => false, 'where' => null, 'message' => 'There is no protected store.' ) + $base );
@@ -579,18 +571,21 @@ final class StagingTransferTest extends TestCase {
 		);
 		$html = AB_MCP_Transfer_View::html( $view );
 		$text = self::text( $html );
-		self::assertLessThan( strpos( $text, 'Last report' ), strpos( $text, 'Run 4 is interrupted' ), 'First in the section.' );
+		self::assertLessThan( strpos( $text, 'What went live so far' ), strpos( $text, 'No. 4 was interrupted' ), 'First in the section.' );
+		self::assertLessThan( strpos( $text, 'Last report' ), strpos( $text, 'Where the backups are' ) );
+		self::assertStringContainsString( 'This stopped in the middle, so something may be only half done. 1. Open the pages and images named in the table on the live site and look at them. If one is not right, correct it there. 2. Click Close as checked. That changes nothing on your site. After it you can put changes live again.', $text );
+		self::assertStringNotContainsString( 'AI assistant', $text, 'What Free says to the assistant stays out.' );
 		$x = self::xpath( $html );
 		self::assertSame( array( '1', 'check', 'done', '', '' ), array_map( static fn( $td ) => trim( $td->textContent ), iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/tbody/tr[1]/td' ) ) ) );
 		self::assertSame( array( '2', 'write: post 12', 'begun', 'row: written, read back other than its target; meta:note: planned', '' ), array_map( static fn( $td ) => trim( $td->textContent ), iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/tbody/tr[2]/td' ) ) ), 'Each part with its state.' );
 		self::assertStringContainsString( 'Not run: step 3 (write: term 9).', $text, 'The rest, named.' );
-		self::assertStringContainsString( 'Left as a rest (made by the run; remove by hand in wp-admin where it should go): post 40.', $text );
+		self::assertStringContainsString( 'New on the live site and still there: post 40. Before you delete it, check whether you still need it.', $text );
 		$forms = self::forms( $html );
 		unset( $forms[0]['_wp_http_referer'] );
 		self::assertSame( array( '_wpnonce' => 'nonce-ab_mcp_transfer_checked_4', 'action' => 'ab_mcp_transfer_checked', 'run_id' => '4', 'state' => str_repeat( 'e', 64 ) ), $forms[0], 'Bound to the interruption the page shows (Codex round 1 of branch 12, A).' );
 		self::assertCount( 1, $forms, 'One form: close as checked.' );
 		self::assertSame( 'Close as checked', trim( $x->query( '//div[contains(@class, "ab-staging-transfer__interrupted")]//button' )->item( 0 )->textContent ) );
-		self::assertStringContainsString( 'Read its journal', self::text( AB_MCP_Transfer_View::interrupted_line( $run ) ) );
+		self::assertSame( 'Something was interrupted on this site (no. 4). Nothing more goes live until you have checked it. Check it now', self::text( AB_MCP_Transfer_View::interrupted_line( $run ) ) );
 		self::assertSame( '', AB_MCP_Transfer_View::interrupted_line( self::a_run( 4, 'open' ) ) );
 		self::assertSame( '', AB_MCP_Transfer_View::interrupted_line( null ) );
 	}
@@ -614,12 +609,13 @@ final class StagingTransferTest extends TestCase {
 			$html    = AB_MCP_Transfer_View::html( $view );
 			$actions = array_column( self::forms( $html ), 'action' );
 			self::assertSame( array( 'ab_mcp_transfer_checked', 'ab_mcp_transfer_abort' ), $actions, $side . ': close as checked and abort, without the key.' );
-			self::assertStringContainsString( 'Run 4 is interrupted', self::text( $html ) );
-			self::assertStringContainsString( 'The report, the object pairs, taking a pair back and going on with a way back need the confirmed key of the staging site', self::text( $html ), $side . ': why the rest is not shown.' );
+			self::assertStringContainsString( 'No. 4 was interrupted', self::text( $html ) );
+			self::assertStringContainsString( 'The connection to the copy is not confirmed at the moment, so you see only what went live before. To undo something, confirm the connection first.', self::text( $html ), $side . ': why the rest is not shown.' );
+			self::assertStringNotContainsString( 'Nothing to show yet', self::text( $html ), $side . ': not beside what is shown.' );
 			self::assertStringNotContainsString( 'Last report', self::text( $html ) );
 		}
 		$none = AB_MCP_Transfer_View::html( self::view( 'none' ) );
-		self::assertStringNotContainsString( 'need the confirmed key', self::text( $none ), 'Without a run: one line, as before.' );
+		self::assertStringNotContainsString( 'The connection to the copy is not confirmed', self::text( $none ), 'Without a run: one line, as before.' );
 	}
 
 	public function testTheRunsToActOnStandAboveThePageOfTheListWithTheWayToOlderRuns(): void {
@@ -636,13 +632,13 @@ final class StagingTransferTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( $view );
 		$x    = self::xpath( $html );
 		self::assertSame( 1, $x->query( '//table[contains(@class, "ab-staging-transfer__pinned")]/tbody/tr' )->length );
-		self::assertStringStartsWith( '2, takeover', trim( $x->query( '//table[contains(@class, "ab-staging-transfer__pinned")]/tbody/tr/td' )->item( 0 )->textContent ) );
+		self::assertStringStartsWith( 'No. 2, from the copy, ', trim( $x->query( '//table[contains(@class, "ab-staging-transfer__pinned")]/tbody/tr/td' )->item( 0 )->textContent ) );
 		self::assertLessThan( strpos( $html, 'ab-staging-transfer__list' ), strpos( $html, 'ab-staging-transfer__pinned' ) );
 		$older = $x->query( '//div[contains(@class, "ab-staging-transfer__runs")]//p/a' );
-		self::assertSame( 'Older runs', $older->item( 0 )->textContent );
+		self::assertSame( 'Older', $older->item( 0 )->textContent );
 		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&runs_after=14#ab-staging-transfer', $older->item( 0 )->getAttribute( 'href' ) );
 		$view['runs_next'] = null;
-		self::assertStringNotContainsString( 'Older runs', AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringNotContainsString( 'runs_after', AB_MCP_Transfer_View::html( $view ) );
 	}
 
 	public function testBeyondTheFixedNumberOfRunsToActOnASentenceCountsTheRestAndNamesTheWay(): void {
@@ -655,10 +651,10 @@ final class StagingTransferTest extends TestCase {
 			)
 		);
 		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
-		self::assertStringContainsString( 'At most 20 runs to act on are listed here; 7 further runs whose backups are kept were not looked at. They are in the list below (Older runs), and wp_staging_status names the run that is not closed.', $text );
+		self::assertStringContainsString( 'Only 20 are shown here. Up to 7 more may be in the list below, under Older.', $text );
 		self::assertSame( 20, AB_MCP_Transfer::PINNED );
 		$view['pinned_more'] = 0;
-		self::assertStringNotContainsString( 'further runs', self::text( AB_MCP_Transfer_View::html( $view ) ) );
+		self::assertStringNotContainsString( 'are shown here', self::text( AB_MCP_Transfer_View::html( $view ) ) );
 	}
 
 	public function testTheJournalShowsTheOutcomeOfAStepOfTheWayBackAsTheToolReportsIt(): void {
@@ -693,7 +689,7 @@ final class StagingTransferTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => $view ) ) );
 		$x    = self::xpath( $html );
 		$tds  = array_map( static fn( $td ) => trim( $td->textContent ), iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/tbody/tr[1]/td' ) ) );
-		self::assertSame( array( '1', 'revert of step 2 of run 7: post 12', 'unclear', 'row: left as it is – changed here since the run wrote it (before: post_content: 12 bytes <b>x</b>)', 'The post 12 went back only in part.' ), $tds, 'Object, state of the part, why, the value before, the finding.' );
+		self::assertSame( array( '1', 'undo step 2 of no. 7: post 12', 'unclear', 'row: left as it is – changed here since the run wrote it (before: post_content: 12 bytes <b>x</b>)', 'The post 12 went back only in part.' ), $tds, 'Object, state of the part, why, the value before, the finding.' );
 		self::assertStringNotContainsString( '<b>x</b>', $html, 'Escaped.' );
 	}
 
@@ -722,9 +718,9 @@ final class StagingTransferTest extends TestCase {
 			)
 		);
 		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
-		self::assertStringContainsString( 'made by the run: taken out where it is unchanged since its step', $text );
-		self::assertStringContainsString( 'taken out by the run: laid in again from the backup where its place is still empty', $text );
-		self::assertStringContainsString( 'except where the table says it is taken out', $text, 'The note names the exception.' );
+		self::assertStringContainsString( 'is new and is removed, unless it was changed since then', $text );
+		self::assertStringContainsString( 'was removed and comes back, if its place is still free', $text );
+		self::assertStringContainsString( 'The table says what happens to it.', $text, 'The note promises nothing the table does not.' );
 		self::assertStringNotContainsString( 'out where unchanged', $text, 'No bare value of will.' );
 	}
 
@@ -740,13 +736,12 @@ final class StagingTransferTest extends TestCase {
 							array( 'seq' => 2, 'kind' => 'post', 'op' => 'update', 'live_ref' => '12', 'will' => 'back', 'plan_state' => str_repeat( 'b', 64 ) ),
 							array( 'seq' => 3, 'kind' => 'post', 'op' => 'create', 'live_ref' => '40', 'will' => 'rest', 'plan_state' => str_repeat( 'c', 64 ) ),
 						),
-						'm2'    => 'Run 7: 5 steps, 6 calls since the run was made, duration 2 minutes.',
 					)
 				),
 				'runs'   => array(
 					self::row( 8, 'open', array( 'abort' => true ) ),
 					self::row( 9, 'open', array( 'type' => 'revert', 'go_on' => true ) ),
-					self::row( 7, 'closed_done', array( 'm2' => 'Run 7: 5 steps, 6 calls since the run was made, duration 2 minutes.', 'backups' => array( 'state' => 'last_three', 'until' => 0 ) ) ),
+					self::row( 7, 'closed_done', array( 'backups' => array( 'state' => 'last_three', 'until' => 0 ) ) ),
 				),
 				'pairs'  => array(
 					'source' => 's',
@@ -777,15 +772,14 @@ final class StagingTransferTest extends TestCase {
 			'The way back per pair, abort, go on, discard; no form of another object.'
 		);
 		$text = self::text( $html );
-		self::assertStringContainsString( 'goes back', $text );
-		self::assertStringContainsString( 'made by the run: stays as a rest', $text );
-		self::assertSame( 2, substr_count( $text, 'Run 7: 5 steps, 6 calls since the run was made, duration 2 minutes.' ), 'M2 in the list and with the steps of the run.' );
-		self::assertStringContainsString( '12 changes ready.', $text, 'M1 as a quiet line.' );
+		self::assertStringContainsString( 'goes back to the version before', $text );
+		self::assertStringContainsString( 'is new and stays on the live site', $text );
+		self::assertStringNotContainsString( '12 changes ready.', $text, 'M1 only as a notice.' );
 		self::assertStringContainsString( '12 can be taken over (9 changed on the staging site, 3 only there), 1 wait for a choice, 2 wait for another object, 4 are locked.', $text );
-		self::assertStringContainsString( 'kept: one of the last three completed takeovers', $text );
+		self::assertStringContainsString( 'kept for now', $text );
 		self::assertDoesNotMatchRegularExpression( self::EDITION, $html, 'Without a notice nothing names an edition.' );
 		$x = self::xpath( $html );
-		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&run=7#ab-staging-transfer', $x->query( '//table[contains(@class, "ab-staging-transfer__list")]//a' )->item( 2 )->getAttribute( 'href' ) );
+		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&run=7#ab-staging-run', $x->query( '//table[contains(@class, "ab-staging-transfer__list")]//a' )->item( 2 )->getAttribute( 'href' ) );
 		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&pairs_after=21#ab-staging-transfer', $x->query( '//div[contains(@class, "ab-staging-transfer__pairs")]//p/a' )->item( 0 )->getAttribute( 'href' ) );
 		self::assertSame( 0, $x->query( '//*[@disabled]' )->length, 'No grey switch.' );
 	}
@@ -795,25 +789,210 @@ final class StagingTransferTest extends TestCase {
 	 * here, plan_state null) shows its step, its object (the word of its kind
 	 * and its live_ref where it has one) and the label with why and the way
 	 * on, and has no form; the pair that goes back keeps its form, so the
-	 * page has exactly one form ab_mcp_transfer_back.
+	 * page has exactly one form ab_mcp_transfer_back. How to undo one stands
+	 * above the table only where one of its rows has its button (A9).
 	 * Sonst: the person would read the raw value left out without why and
-	 * way, or get a button the beginning of the way back refuses.
+	 * way, or get a button the beginning of the way back refuses, or read
+	 * that each change can be undone where none can.
 	 */
 	public function testAPairThePlanLeftOutSaysWhyAndTheWayAndHasNoForm(): void {
-		$label = 'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here';
+		$label = 'can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here';
 		$pairs = array(
 			array( 'seq' => 4, 'kind' => 'post', 'op' => 'update', 'live_ref' => '12', 'will' => 'back', 'plan_state' => str_repeat( 'b', 64 ) ),
 			array( 'seq' => 3, 'kind' => 'option', 'op' => 'update', 'live_ref' => 'blogdescription', 'will' => 'left out', 'plan_state' => null ),
 			array( 'seq' => 2, 'kind' => 'custom_css', 'op' => 'update', 'live_ref' => null, 'will' => 'left out', 'plan_state' => null ),
 		);
-		$html  = AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 7, 'closed_done' ), array( 'pairs' => $pairs ) ) ) ) );
+		$page  = static fn( array $pairs ): string => AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 7, 'closed_done' ), array( 'pairs' => $pairs ) ) ) ) );
+		$html  = $page( $pairs );
 		$x     = self::xpath( $html );
 		$rows  = array();
 		foreach ( $x->query( '//table[contains(@class, "ab-staging-transfer__back")]/tbody/tr' ) as $tr ) {
 			$rows[] = array( array_map( static fn( $td ) => trim( $td->textContent ), iterator_to_array( $x->query( './td', $tr ) ) ), $x->query( './/form', $tr )->length );
 		}
-		self::assertSame( array( array( array( '4', 'post 12', 'goes back', 'Take this pair back' ), 1 ), array( array( '3', 'option blogdescription', $label, '' ), 0 ), array( array( '2', 'additional CSS', $label, '' ), 0 ) ), $rows, 'Step, object and the way back of each pair; a form only for the pair that goes back.' );
+		self::assertSame( array( array( array( '4', 'post 12', 'goes back to the version before', 'Undo this change' ), 1 ), array( array( '3', 'tagline', $label, '' ), 0 ), array( array( '2', 'additional CSS', $label, '' ), 0 ) ), $rows, 'Step, object and the way back of each pair; a form only for the pair that goes back.' );
 		self::assertSame( array( '4' ), array_column( array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_back' === ( $f['action'] ?? '' ) ), 'seq' ), 'Exactly one form to take a pair back on the page.' );
+		self::assertStringContainsString( 'You can undo each change on its own.', $html );
+		$none = $page( array_slice( $pairs, 1 ) );
+		self::assertStringContainsString( $label, $none );
+		self::assertStringNotContainsString( 'You can undo each change on its own.', $none, 'No row has a button.' );
+		self::assertStringNotContainsString( 'New pages and posts go to the trash', $none );
+	}
+
+	/**
+	 * Prüft: the details name each page by its title here, else by the name
+	 * its journal keeps, else by its number: in the steps, in the steps that
+	 * undo one, in the table of the changes and in what stayed; a title is
+	 * text. Sonst: «post 45» says nothing to the person, or a title brings
+	 * markup of its own.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheDetailsNameWhatTheyChangedAndATitleIsText(): void {
+		// A title counts only of a post of WordPress, whose class the other cases do without.
+		class_alias( get_class( new class() extends \stdClass {} ), 'WP_Post' );
+		$post = new \WP_Post();
+		foreach ( (array) ab_test_add_post( 45, array( 'post_type' => 'page', 'post_title' => 'Preise <b onclick="x()">neu</b> & "alt"' ) ) as $field => $value ) {
+			$post->$field = $value;
+		}
+		$GLOBALS['ab_test_posts'][45] = $post;
+		$gone = array( 'kind' => 'post', 'live_ref' => '46', 'identity' => array( 'post_type' => 'page', 'post_name' => 'kontakt' ) );
+		$step = static fn( int $seq, string $op, $object ): array => array( 'seq' => $seq, 'op' => $op, 'state' => 'done', 'parts' => array( 'object' => $object, 'parts' => array() ) );
+		$view = self::run_view(
+			self::a_run( 7, 'closed_done' ),
+			array(
+				'shown'   => array(
+					'steps'   => array( $step( 1, 'write', array( 'kind' => 'post', 'live_ref' => '45' ) ), $step( 2, 'write', $gone ), $step( 3, 'write', array( 'kind' => 'post', 'live_ref' => '47' ) ), $step( 4, 'revert', null ) ),
+					'rests'   => array( array( 'kind' => 'post', 'live_ref' => '45' ) ),
+					'unclear' => array(),
+				),
+				'rest'    => array( array( 'seq' => 5, 'op' => 'write', 'object' => array( 'kind' => 'post', 'op' => 'update', 'staging_ref' => '7', 'live_ref' => '45' ) ) ),
+				'back_of' => array( 4 => array( 'run' => 7, 'seq' => 1, 'kind' => 'post', 'live_ref' => '45' ) ),
+				'pairs'   => array( array( 'seq' => 1, 'kind' => 'post', 'op' => 'update', 'live_ref' => '45', 'will' => 'back', 'plan_state' => 'x' ), array( 'seq' => 2, 'op' => 'update', 'will' => 'back', 'plan_state' => 'x' ) + $gone ),
+			)
+		);
+		$html = AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => $view ) ) );
+		$name = 'page “Preise neu & "alt"”';
+		$x    = self::xpath( $html );
+		$tds  = static fn( string $class ): array => array_map( static fn( $td ): string => trim( $td->textContent ), iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__' . $class . '")]/tbody/tr/td[2]' ) ) );
+		self::assertSame( array( 'write: ' . $name, 'write: page “kontakt”', 'write: post 47', 'undo step 1: ' . $name ), $tds( 'journal' ) );
+		self::assertSame( array( $name, 'page “kontakt”' ), $tds( 'back' ) );
+		self::assertStringContainsString( 'Not run: step 5 (write: ' . $name . ').', self::text( $html ) );
+		self::assertStringContainsString( 'New on the live site and still there: ' . $name . '.', self::text( $html ) );
+		self::assertStringNotContainsString( 'onclick', $html );
+		self::assertSame( 0, $x->query( '//td/b' )->length );
+	}
+
+	/**
+	 * Prüft: each row of the list names what went live in it, or back with
+	 * it: pages and posts first, then what went with them, each once, three
+	 * at most and how many more; a title is text, one that is gone keeps the
+	 * name of its journal, else its number; a row that knows nothing names
+	 * nothing. The titles of all rows are read in one reading. Sonst: the
+	 * person sees «No. 13, from the copy» and not that it was her page, a
+	 * title brings markup of its own, or a page with many images hides
+	 * behind them.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheListNamesWhatWentLiveAndATitleIsText(): void {
+		require_once __DIR__ . '/sync-canon-stubs.php';
+		class_alias( get_class( new class() extends \stdClass {} ), 'WP_Post' );
+		foreach ( array( 45 => array( 'page', 'Preise <b onclick="x()">neu</b> & "alt"' ), 47 => array( 'attachment', 'Team' ), 48 => array( 'attachment', 'Garten' ) ) as $id => list( $type, $title ) ) {
+			$post = new \WP_Post();
+			foreach ( (array) ab_test_add_post( $id, array( 'post_type' => $type, 'post_title' => $title ) ) as $field => $value ) {
+				$post->$field = $value;
+			}
+			$GLOBALS['ab_test_posts'][ $id ] = $post;
+		}
+		$one                      = static fn( string $kind, string $live, ?array $identity = null ): array => array( 'kind' => $kind, 'live_ref' => $live, 'staging_ref' => '9' . $live, 'identity' => $identity );
+		$went                     = array( 2 => $one( 'attachment', '47' ), 3 => $one( 'attachment', '48' ), 4 => $one( 'post', '45' ), 5 => $one( 'attachment', '49' ), 6 => $one( 'post', '45' ), 7 => $one( 'option', 'blogname' ) );
+		$GLOBALS['ab_test_primed'] = array();
+		$html                     = AB_MCP_Transfer_View::html(
+			self::view(
+				'production',
+				array(
+					'runs'   => array(
+						self::row( 14, 'closed_reverted', array( 'type' => 'revert', 'went' => array( $went[4] ) ) ),
+						self::row( 13, 'closed_done', array( 'went' => $went ) ),
+						self::row( 12, 'closed_done', array( 'went' => array( $one( 'post', '46', array( 'post_type' => 'page', 'post_name' => 'kontakt' ) ), $one( 'post', '44' ) ) ) ),
+						self::row( 11, 'closed_aborted', array( 'went' => array() ) ),
+					),
+					'pinned' => array( self::row( 2, 'closed_done', array( 'went' => array( $went[2] ) ) ) ),
+				)
+			)
+		);
+		$x                        = self::xpath( $html );
+		$rows                     = static fn( string $class ): array => array_map(
+			static fn( $td ): array => array_map( static fn( $p ): string => $p->textContent, iterator_to_array( $x->query( './p', $td ) ) ),
+			iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__' . $class . '")]/tbody/tr/td[1]' ) )
+		);
+		$page                     = 'page “Preise neu & "alt"”';
+		self::assertSame( array( array( $page ), array( $page . ', image “Team”, image “Garten” and 2 more' ), array( 'page “kontakt”, post 44' ), array() ), $rows( 'list' ) );
+		self::assertSame( array( array( 'image “Team”' ) ), $rows( 'pinned' ) );
+		self::assertStringNotContainsString( 'onclick', $html );
+		self::assertSame( 0, $x->query( '//td//b' )->length );
+		self::assertSame( array( array( 47, 45, 48, 46, 44 ) ), $GLOBALS['ab_test_primed'], 'One reading for all rows.' );
+	}
+
+	/**
+	 * Prüft: «Details» leads to the block of its run, not to the start of
+	 * the section, also where that run was interrupted and has its block
+	 * above; the page has the target once, and none without details. Sonst:
+	 * the person clicks and sees the start of the section again.
+	 */
+	public function testDetailsLeadsToTheBlockOfItsRun(): void {
+		$target = static function ( array $over ): array {
+			$x    = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', $over ) ) );
+			$link = $x->query( '//table[contains(@class, "ab-staging-transfer__list")]//a[.="Details"]' )->item( 0 )->getAttribute( 'href' );
+			self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&run=4#ab-staging-run', $link );
+			return array_map( static fn( $el ): string => $el->getAttribute( 'class' ), iterator_to_array( $x->query( '//*[@id="ab-staging-run"]' ) ) );
+		};
+		$done = self::run_view( self::a_run( 4, 'closed_done' ) );
+		$stop = self::run_view( self::a_run( 4, 'interrupted' ) );
+		self::assertSame( array(), $target( array( 'runs' => array( self::row( 4, 'closed_done' ) ) ) ) );
+		self::assertSame( array( 'ab-staging ab-staging-transfer__run' ), $target( array( 'runs' => array( self::row( 4, 'closed_done' ) ), 'run' => $done ) ) );
+		self::assertSame( array( 'ab-staging ab-staging-transfer__interrupted' ), $target( array( 'runs' => array( self::row( 4, 'interrupted' ) ), 'run' => $stop, 'interrupted' => $stop ) ) );
+		self::assertSame( array(), $target( array( 'runs' => array( self::row( 4, 'interrupted' ) ), 'interrupted' => $stop ) ) );
+	}
+
+	/**
+	 * Prüft: the details of a run show first what can be undone, then its
+	 * steps, folded where it is done and open where it is not or its steps
+	 * do not read; an interrupted run keeps its table open, for the person
+	 * has to look at what it names. Sonst: the button she came for stands
+	 * under a table of steps, or what went wrong is folded away.
+	 */
+	public function testTheDetailsShowWhatCanBeUndoneBeforeTheSteps(): void {
+		$pairs = array( 'pairs' => array( array( 'seq' => 2, 'kind' => 'post', 'op' => 'update', 'live_ref' => '12', 'will' => 'back', 'plan_state' => 'x' ) ) );
+		foreach ( array( 'closed_done' => false, 'closed_findings' => true, 'closed_aborted' => true, 'open' => true ) as $state => $open ) {
+			$x = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 4, $state ), $pairs ) ) ) ) );
+			self::assertSame( array( 'h3', 'h4', 'p', 'div', 'details' ), array_map( static fn( $el ): string => $el->nodeName, iterator_to_array( $x->query( '//*[@id="ab-staging-run"]/*' ) ) ), $state );
+			$steps = $x->query( '//*[@id="ab-staging-run"]/details[.//table[contains(@class, "ab-staging-transfer__journal")]]' )->item( 0 );
+			self::assertSame( 'What happened, step by step', $x->query( './summary', $steps )->item( 0 )->textContent );
+			self::assertSame( $open, $steps->hasAttribute( 'open' ), $state );
+		}
+		$x = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 4, 'closed_done' ), array( 'shown' => null, 'error' => 'The steps do not read.' ) ) ) ) ) );
+		self::assertSame( 1, $x->query( '//details[@open][contains(., "The steps do not read.")]' )->length );
+		$x = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'interrupted' => self::run_view( self::a_run( 4, 'interrupted' ) ) ) ) ) );
+		self::assertSame( 0, $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/ancestor::details' )->length );
+	}
+
+	/**
+	 * Prüft: what «Abort» does stands under the list only where a row of it,
+	 * also one above it, has that button; the way to what can be undone
+	 * always. Sonst: the page explains a button that is not there.
+	 */
+	public function testAbortIsExplainedOnlyWhereARowHasIt(): void {
+		$note = static function ( array $over ): string {
+			return self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', $over ) ) )->query( '//div[contains(@class, "ab-staging-transfer__runs")]/p[last()]' )->item( 0 )->textContent;
+		};
+		$row  = self::row( 3, 'closed_done' );
+		$has  = self::row( 4, 'open', array( 'abort' => true ) );
+		$way  = 'Under Details you see what you can undo, as long as its backup is kept.';
+		self::assertSame( $way, $note( array( 'runs' => array( $row ) ) ) );
+		self::assertSame( 'Abort ends what is not finished. What is already live stays live. ' . $way, $note( array( 'runs' => array( $has, $row ) ) ) );
+		self::assertSame( 'Abort ends what is not finished. What is already live stays live. ' . $way, $note( array( 'runs' => array( $row ), 'pinned' => array( $has ) ) ) );
+	}
+
+	/**
+	 * Prüft: the technical details stand folded at the end of the section
+	 * and hold the store and the pairs, not what went live; open on a later
+	 * page of the pairs, after an answer and without a store. Sonst: the
+	 * person who turned a page, or who has to do something, sees nothing.
+	 */
+	public function testTheTechnicalDetailsAreFoldedAndOpenWhereThePersonIsSentThere(): void {
+		$pairs = static fn( int $after ): array => array( 'pairs' => array( 'source' => 's', 'pairs' => array(), 'next' => null, 'after' => $after ) );
+		$open  = static function ( string $side, array $over ): array {
+			$x = self::xpath( AB_MCP_Transfer_View::html( self::view( $side, $over ) ) );
+			self::assertSame( 1, $x->query( '//section/details[@class="ab-staging-transfer__technical"]' )->length );
+			self::assertSame( 0, $x->query( '//section/details/following-sibling::*' )->length, 'At the end.' );
+			return array( $x->query( '//section/details[@open]' )->length > 0, array_map( static fn( $h ): string => $h->textContent, iterator_to_array( $x->query( '//section/details//h3' ) ) ) );
+		};
+		self::assertSame( array( false, array( 'Where the backups are', 'What belongs together on both sites' ) ), $open( 'production', $pairs( 0 ) ) );
+		self::assertTrue( $open( 'production', $pairs( 21 ) )[0], 'A later page of the pairs.' );
+		self::assertTrue( $open( 'production', array( 'outcome' => array( 'ok' => true, 'text' => 'Done.' ) ) + $pairs( 0 ) )[0], 'After an answer.' );
+		self::assertSame( array( false, array( 'Where the backups are' ) ), $open( 'staging', array() ) );
+		self::assertTrue( $open( 'staging', array( 'store' => array( 'available' => false, 'message' => 'Make a folder.' ) ) )[0], 'What the person can do stands in it.' );
 	}
 
 	public function testANoticeCarriesBothPartsTheLinksAndTheSwitchOnce(): void {

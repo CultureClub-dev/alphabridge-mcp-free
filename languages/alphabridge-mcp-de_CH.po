@@ -5918,24 +5918,8 @@ msgid_plural "%d changes ready."
 msgstr[0] "%d Änderung bereit."
 msgstr[1] "%d Änderungen bereit."
 
-msgid "Run %1$d: %2$d steps, %3$d calls since the run was made, duration %4$s."
-msgstr "Lauf %1$d: %2$d Schritte, %3$d Aufrufe ab Laufanlage, Dauer %4$s."
-
 msgid "You are taking run %d back pair by pair."
 msgstr "Sie nehmen Lauf %d Paar für Paar zurück."
-
-msgid "%d second"
-msgid_plural "%d seconds"
-msgstr[0] "%d Sekunde"
-msgstr[1] "%d Sekunden"
-
-msgid "%d minute"
-msgid_plural "%d minutes"
-msgstr[0] "%d Minute"
-msgstr[1] "%d Minuten"
-
-msgid "%1$d h %2$d min"
-msgstr "%1$d Std. %2$d Min."
 
 msgid "Pro monthly, 9 USD"
 msgstr "Pro monatlich, 9 USD"
@@ -5950,24 +5934,24 @@ msgid "Free works this way so that every object pair is checked. Pro takes the s
 msgstr "Free arbeitet so, damit jedes Objektpaar geprüft ist. Pro nimmt die unterstützten Änderungen eines Laufs gesammelt zurück. Was hier seither geändert wurde und was sich nicht zurücknehmen lässt, bleibt in beiden Editionen als Befund stehen."
 
 msgctxt "state of a run"
-msgid "open"
-msgstr "offen"
+msgid "not finished"
+msgstr "nicht fertig"
 
 msgctxt "state of a run"
 msgid "interrupted"
 msgstr "unterbrochen"
 
 msgctxt "state of a run"
-msgid "going back"
-msgstr "auf dem Rückweg"
+msgid "being undone"
+msgstr "wird rückgängig gemacht"
 
 msgctxt "state of a run"
 msgid "done"
 msgstr "erledigt"
 
 msgctxt "state of a run"
-msgid "closed with findings"
-msgstr "mit Befunden abgeschlossen"
+msgid "finished, please check"
+msgstr "fertig, bitte prüfen"
 
 msgctxt "state of a run"
 msgid "aborted"
@@ -5978,86 +5962,87 @@ msgid "closed as checked"
 msgstr "als geprüft abgeschlossen"
 
 msgctxt "state of a run"
-msgid "taken back"
-msgstr "zurückgenommen"
+msgid "undone"
+msgstr "rückgängig gemacht"
 
 msgid "Takeover"
 msgstr "Übernahme"
 
-msgid "Take changes over from the staging site"
-msgstr "Änderungen von der Staging-Website übernehmen"
+msgid "What stayed on the copy, and what went live"
+msgstr "Was auf der Kopie blieb und was live ging"
 
-msgid "The key of the staging site is confirmed (fingerprint %s): this site reads its packages and takes over what a person approves."
-msgstr "Der Schlüssel der Staging-Website ist bestätigt (Fingerabdruck %s): Diese Website liest ihre Pakete und übernimmt, was eine Person freigibt."
+msgid "Your live site gets its changes from here. To put them live, open AlphaBridge → Staging on your live site and click Put this state live there."
+msgstr "Ihre Live-Website holt sich die Änderungen von hier. Um sie live zu stellen, öffnen Sie auf Ihrer Live-Website AlphaBridge → Staging und klicken Sie dort auf «Diesen Stand live stellen»."
 
-msgid "Shown here once this site is the confirmed production site paired with a staging site: the report of what differs, the runs that take changes over, and the way back pair by pair."
-msgstr "Erscheint hier, sobald diese Website die bestätigte Produktiv-Website ist, die mit einer Staging-Website gekoppelt ist: der Bericht über die Unterschiede, die Läufe, die Änderungen übernehmen, und der Rückweg Paar für Paar."
+msgid "To put changes live, use Put this state live above."
+msgstr "Um Änderungen live zu stellen, nehmen Sie oben «Diesen Stand live stellen»."
 
-msgid "The report, the object pairs, taking a pair back and going on with a way back need the confirmed key of the staging site, so they are not shown while there is none. The runs of this site stay: their journal, «Close as checked» and «Abort» need no key."
-msgstr "Der Bericht, die Objektpaare, das Zurücknehmen eines Paars und das Fortsetzen eines Rückwegs brauchen den bestätigten Schlüssel der Staging-Website; darum erscheinen sie nicht, solange keiner bestätigt ist. Die Läufe dieser Website bleiben: Deren Journal, «Als geprüft abschliessen» und «Abbrechen» brauchen keinen Schlüssel."
+msgid "Here you see what stayed on the copy and why, and what already went live."
+msgstr "Hier sehen Sie, was auf der Kopie blieb und warum, und was schon live ging."
 
-msgid "Run %d is interrupted: no step runs and no new run begins until a person closes it as checked or the way back leads it on."
-msgstr "Lauf %d ist unterbrochen: Kein Schritt läuft und kein neuer Lauf beginnt, bis eine Person ihn als geprüft abschliesst oder der Rückweg ihn weiterführt."
+msgid "Nothing to show yet: this site is not connected to a staging copy."
+msgstr "Hier steht noch nichts: Diese Website ist mit keiner Staging-Kopie verbunden."
 
-msgid "Read its journal"
-msgstr "Sein Journal lesen"
+msgid "The connection to the copy is not confirmed at the moment, so you see only what went live before. To undo something, confirm the connection first."
+msgstr "Die Verbindung zur Kopie ist zurzeit nicht bestätigt, darum sehen Sie nur, was früher live ging. Möchten Sie etwas rückgängig machen, bestätigen Sie zuerst die Verbindung."
 
-msgid "Protected store"
-msgstr "Geschützte Ablage"
-
-msgid "Beside the WordPress folder, outside the web root: no web request reaches the packages, reports and backups, checked on %s."
-msgstr "Neben dem WordPress-Ordner, ausserhalb des Web-Roots: Keine Web-Anfrage erreicht die Pakete, Berichte und Sicherungen; geprüft am %s."
-
-msgid "Beside the WordPress folder, outside the web root: no web request reaches the packages, reports and backups."
-msgstr "Neben dem WordPress-Ordner, ausserhalb des Web-Roots: Keine Web-Anfrage erreicht die Pakete, Berichte und Sicherungen."
-
-msgid "In the uploads folder, closed to the web, checked on %s."
-msgstr "Im Upload-Ordner, für das Web gesperrt; geprüft am %s."
-
-msgid "In the uploads folder, closed to the web."
-msgstr "Im Upload-Ordner, für das Web gesperrt."
-
-msgid "Run %d is interrupted"
-msgstr "Lauf %d ist unterbrochen"
-
-msgid "A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear), or let the connection that made it lead its way back (wp_site_revert action=plan with this run, confirmed with its token)."
-msgstr "Ein Schritt hat begonnen, und die Anfrage, die ihn ausführte, endete, bevor er fertig war. Nichts weiter wird geschrieben, bis eine Person entscheidet: das Journal unten lesen, die darin genannten Objekte in wp-admin prüfen, dann den Lauf hier als geprüft abschliessen (nichts wird geschrieben; die Paare seiner begonnen gebliebenen Schritte werden unklar) oder die Verbindung, die ihn angelegt hat, seinen Rückweg führen lassen (wp_site_revert action=plan mit diesem Lauf, bestätigt mit seinem Token)."
+msgid "Technical details"
+msgstr "Technische Angaben"
 
 msgid "Close as checked"
 msgstr "Als geprüft abschliessen"
 
-msgid "Run %1$d (%2$s): its steps"
-msgstr "Lauf %1$d (%2$s): seine Schritte"
+#, php-format
+msgid "No. %1$d (%2$s)"
+msgstr "Nr. %1$d (%2$s)"
 
-msgid "The way back, pair by pair"
-msgstr "Der Rückweg, Paar für Paar"
+msgid "Undo single changes"
+msgstr "Einzelne Änderungen rückgängig machen"
 
-msgid "Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so."
-msgstr "Jedes Paar geht für sich zurück, Byte für Byte, wo ein Teil noch ist, was der Lauf geschrieben hat. Ein seither hier geänderter Teil bleibt mit seinem Wert davor; ein vom Lauf angelegtes Objekt bleibt als Rest, ausser wo die Tabelle sagt, dass es herausgenommen wird (seine Art nimmt es heraus, wo es seit seinem Schritt unverändert ist, zuerst in die Sicherung), und ein vom Lauf herausgenommenes Objekt (eine Schrift) wird wieder angelegt, wo die Tabelle es sagt."
+msgid "You can undo each change on its own. The table says what happens to it. What was changed on the live site since then stays as it is."
+msgstr "Sie können jede Änderung einzeln rückgängig machen. Die Tabelle sagt, was mit ihr geschieht. Was seither auf der Live-Website geändert wurde, bleibt, wie es ist."
+
+msgid "New pages and posts go to the trash if nothing depends on them; you can restore them from there. New images stay on the live site."
+msgstr "Neue Seiten und Beiträge kommen in den Papierkorb, wenn nichts an ihnen hängt; von dort können Sie sie zurückholen. Neue Bilder bleiben auf der Live-Website."
 
 msgid "Step"
 msgstr "Schritt"
 
-msgid "Object"
-msgstr "Objekt"
+msgid "Change"
+msgstr "Änderung"
 
-msgid "The way back"
-msgstr "Der Rückweg"
+msgid "What Undo does"
+msgstr "Was «Rückgängig» tut"
 
-msgid "goes back"
-msgstr "geht zurück"
+msgid "goes back to the version before"
+msgstr "kommt auf den Stand davor zurück"
 
-msgid "goes back where a part is still the run's"
-msgstr "geht zurück, wo ein Teil noch der des Laufs ist"
+msgid "goes back, except for what was changed since then"
+msgstr "kommt zurück, ausser was seither geändert wurde"
 
-msgid "stays as it is (it deviated within its step): check it by hand"
-msgstr "bleibt, wie es ist (es wich innerhalb seines Schritts ab): von Hand prüfen"
+msgid "stays as it is, because it is not as planned: check it on the live site"
+msgstr "bleibt, wie es ist, weil es nicht wie geplant ist: Prüfen Sie es auf der Live-Website"
 
-msgid "made by the run: stays as a rest"
-msgstr "vom Lauf angelegt: bleibt als Rest"
+msgid "is new and stays on the live site"
+msgstr "ist neu und bleibt auf der Live-Website"
 
-msgid "Take this pair back"
-msgstr "Dieses Paar zurücknehmen"
+msgid "is new and is removed, unless it was changed since then"
+msgstr "ist neu und wird entfernt, ausser es wurde seither geändert"
+
+msgid "is new and goes to the trash, unless it was changed since then or something depends on it (comments, menu items, pages under it, the front page)"
+msgstr "ist neu und kommt in den Papierkorb, ausser es wurde seither geändert oder etwas hängt daran (Kommentare, Menüeinträge, Unterseiten, die Startseite)"
+
+msgid "was removed and comes back, if its place is still free"
+msgstr "wurde entfernt und kommt zurück, wenn der Platz noch frei ist"
+
+msgid "can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here"
+msgstr "lässt sich nur mit AlphaBridge Pro rückgängig machen: Erneuern Sie die Lizenz oder aktivieren Sie Pro, dann geht es hier"
+
+msgid "Undo this change"
+msgstr "Diese Änderung rückgängig machen"
+
+msgid "What happened, step by step"
+msgstr "Was geschah, Schritt für Schritt"
 
 msgid "What"
 msgstr "Was"
@@ -6071,11 +6056,13 @@ msgstr "Teile"
 msgid "Finding"
 msgstr "Befund"
 
-msgid "revert of step %1$d of run %2$d: %3$s %4$s"
-msgstr "Rücknahme von Schritt %1$d aus Lauf %2$d: %3$s %4$s"
+#, php-format
+msgid "undo step %1$d of no. %2$d: %3$s"
+msgstr "Schritt %1$d von Nr. %2$d rückgängig: %3$s"
 
-msgid "revert of step %1$d: %2$s %3$s"
-msgstr "Rücknahme von Schritt %1$d: %2$s %3$s"
+#, php-format
+msgid "undo step %1$d: %2$s"
+msgstr "Schritt %1$d rückgängig: %2$s"
 
 msgid "(before: %s)"
 msgstr "(vorher: %s)"
@@ -6089,14 +6076,8 @@ msgstr "Schritt %1$d (%2$s)"
 msgid "Not run: %s."
 msgstr "Nicht ausgeführt: %s."
 
-msgid "Left as a rest (made by the run; remove by hand in wp-admin where it should go): %s."
-msgstr "Als Rest geblieben (vom Lauf angelegt; in wp-admin von Hand entfernen, wo es weg soll): %s."
-
 msgid "Last report"
 msgstr "Letzter Bericht"
-
-msgid "No report is kept on this site (a report holds a day at most). An assistant makes one with wp_site_diff from the packages of the staging site."
-msgstr "Auf dieser Website ist kein Bericht vorhanden (ein Bericht gilt höchstens einen Tag). Ein Assistent erstellt einen mit wp_site_diff aus den Paketen der Staging-Website."
 
 msgid "A report begun on %s is not done yet: the assistant goes on with it (wp_site_diff with its report_id)."
 msgstr "Ein am %s begonnener Bericht ist noch nicht fertig: Der Assistent setzt ihn fort (wp_site_diff mit seiner report_id)."
@@ -6104,26 +6085,27 @@ msgstr "Ein am %s begonnener Bericht ist noch nicht fertig: Der Assistent setzt 
 msgid "Made on %1$s, holds until %2$s: %3$d entries; %4$d can be taken over (%5$d changed on the staging site, %6$d only there), %7$d wait for a choice, %8$d wait for another object, %9$d are locked."
 msgstr "Erstellt am %1$s, gilt bis %2$s: %3$d Einträge; %4$d lassen sich übernehmen (%5$d auf der Staging-Website geändert, %6$d nur dort), %7$d warten auf eine Wahl, %8$d warten auf ein anderes Objekt, %9$d sind gesperrt."
 
-msgid "Runs"
-msgstr "Läufe"
+msgid "What went live so far"
+msgstr "Was bisher live ging"
 
-msgid "No run yet. A run takes over what a person approved from a report, step by step through calls of the assistant (wp_site_push)."
-msgstr "Noch kein Lauf. Ein Lauf übernimmt, was eine Person aus einem Bericht freigegeben hat, Schritt für Schritt über Aufrufe des Assistenten (wp_site_push)."
+msgid "Nothing went live from the copy yet."
+msgstr "Von der Kopie ging noch nichts live."
 
-msgid "To act on: a run that is not closed, or a takeover whose pairs can still be taken back."
-msgstr "Zu bearbeiten: ein Lauf, der nicht abgeschlossen ist, oder eine Übernahme, deren Paare sich noch zurücknehmen lassen."
+msgid "Not finished yet, or can still be undone:"
+msgstr "Noch nicht fertig, oder lässt sich noch rückgängig machen:"
 
-msgid "At most %1$d runs to act on are listed here; %2$d further runs whose backups are kept were not looked at. They are in the list below (Older runs), and wp_staging_status names the run that is not closed."
-msgstr "Hier stehen höchstens %1$d zu bearbeitende Läufe; %2$d weitere Läufe, deren Sicherungen aufbewahrt werden, wurden nicht angesehen. Diese stehen in der Liste unten (Ältere Läufe), und wp_staging_status nennt den Lauf, der nicht abgeschlossen ist."
+#, php-format
+msgid "Only %1$d are shown here. Up to %2$d more may be in the list below, under Older."
+msgstr "Hier stehen nur %1$d. Bis zu %2$d weitere stehen vielleicht unten in der Liste, unter «Ältere»."
 
-msgid "Older runs"
-msgstr "Ältere Läufe"
+msgid "Older"
+msgstr "Ältere"
 
-msgid "Aborting closes an open run: what its steps wrote stays, and its pairs can be taken back one by one. The backups of the last three completed takeovers are kept without an age; others for the period their close got."
-msgstr "Abbrechen schliesst einen offenen Lauf: Was seine Schritte geschrieben haben, bleibt, und seine Paare lassen sich einzeln zurücknehmen. Die Sicherungen der letzten drei abgeschlossenen Übernahmen bleiben ohne Altersgrenze; andere für die Frist, die ihr Abschluss erhalten hat."
+msgid "Abort ends what is not finished. What is already live stays live."
+msgstr "«Abbrechen» beendet, was noch nicht fertig ist. Was schon live ist, bleibt live."
 
-msgid "Run"
-msgstr "Lauf"
+msgid "Under Details you see what you can undo, as long as its backup is kept."
+msgstr "Unter «Einzelheiten» sehen Sie, was Sie rückgängig machen können, solange die Sicherung da ist."
 
 msgid "Steps"
 msgstr "Schritte"
@@ -6131,53 +6113,53 @@ msgstr "Schritte"
 msgid "Backups"
 msgstr "Sicherungen"
 
-msgid "%1$d, way back, %2$s"
-msgstr "%1$d, Rückweg, %2$s"
+#, php-format
+msgid "No. %1$d, Undo, %2$s"
+msgstr "Nr. %1$d, Rückgängig, %2$s"
 
-msgid "%1$d, takeover, %2$s"
-msgstr "%1$d, Übernahme, %2$s"
+#, php-format
+msgid "No. %1$d, from the copy, %2$s"
+msgstr "Nr. %1$d, von der Kopie, %2$s"
 
 msgid "%1$d of %2$d done"
 msgstr "%1$d von %2$d erledigt"
 
+msgid "Details"
+msgstr "Einzelheiten"
+
+msgid "kept until this is finished"
+msgstr "bleibt, bis das fertig ist"
+
 msgid "Abort"
 msgstr "Abbrechen"
 
-msgid "Go on with the way back"
-msgstr "Rückweg fortsetzen"
+#, php-format
+msgid "Something was interrupted on this site (no. %d). Nothing more goes live until you have checked it."
+msgstr "Auf dieser Website wurde etwas unterbrochen (Nr. %d). Bis Sie es geprüft haben, geht nichts mehr live."
 
-msgid "kept while the run is not closed"
-msgstr "aufbewahrt, solange der Lauf nicht abgeschlossen ist"
-
-msgid "kept: one of the last three completed takeovers"
-msgstr "aufbewahrt: eine der letzten drei abgeschlossenen Übernahmen"
+msgid "Check it now"
+msgstr "Jetzt prüfen"
 
 msgid "kept until %s"
 msgstr "aufbewahrt bis %s"
 
-msgid "kept (closed before periods were stored)"
-msgstr "aufbewahrt (abgeschlossen, bevor Fristen gespeichert wurden)"
+msgid "gone, this can no longer be undone"
+msgstr "weg, das lässt sich nicht mehr rückgängig machen"
 
-msgid "kept for a way back that is not closed"
-msgstr "aufbewahrt für einen Rückweg, der nicht abgeschlossen ist"
+msgid "kept for now"
+msgstr "bleibt vorerst"
 
-msgid "no longer kept"
-msgstr "nicht mehr aufbewahrt"
-
-msgid "kept (the runs could not be read)"
-msgstr "aufbewahrt (die Läufe liessen sich nicht lesen)"
-
-msgid "Object pairs"
-msgstr "Objektpaare"
+msgid "What belongs together on both sites"
+msgstr "Was auf beiden Websites zusammengehört"
 
 msgid "No pair of the staging site whose key is confirmed here after these."
 msgstr "Nach diesen kein Paar der Staging-Website, deren Schlüssel hier bestätigt ist."
 
-msgid "No pair of the staging site whose key is confirmed here. An assistant pairs objects with wp_site_pairs, or a run pairs what it takes over."
-msgstr "Kein Paar der Staging-Website, deren Schlüssel hier bestätigt ist. Ein Assistent koppelt Objekte mit wp_site_pairs, oder ein Lauf koppelt, was er übernimmt."
+msgid "Nothing is linked yet. AlphaBridge links the pages of both sites by itself when it looks at the copy."
+msgstr "Noch ist nichts verbunden. AlphaBridge verbindet die Seiten beider Websites von selbst, wenn es sich die Kopie ansieht."
 
-msgid "Discarding a pair changes no content: its objects stay as they are on both sites, each without a pair from then on."
-msgstr "Das Verwerfen eines Paars ändert keinen Inhalt: Seine Objekte bleiben auf beiden Websites, wie sie sind, jedes von da an ohne Paar."
+msgid "AlphaBridge remembers here what belongs together on the copy and on the live site. Discard ends that. Nothing changes on either site, but later changes to it then stay on the copy."
+msgstr "AlphaBridge merkt sich hier, was auf der Kopie und auf der Live-Website zusammengehört. «Verwerfen» beendet das. An beiden Websites ändert sich nichts, aber spätere Änderungen daran bleiben dann auf der Kopie."
 
 msgid "Pair"
 msgstr "Paar"
@@ -6239,11 +6221,9 @@ msgstr "Lauf %d ist offen, und hier ist kein Schlüssel der Staging-Website best
 msgid "The way back of run %d waits: no key of the staging site is confirmed here. It goes on once a person confirms the key again on the page AlphaBridge → Staging."
 msgstr "Der Rückweg von Lauf %d wartet: Hier ist kein Schlüssel der Staging-Website bestätigt. Er geht weiter, sobald eine Person den Schlüssel auf der Seite AlphaBridge → Staging erneut bestätigt."
 
-msgid "The store lies in the folder ab-mcp-store-… of the uploads folder, which its .htaccess (Apache, LiteSpeed) or web.config (IIS) closes to the web; the self-check found it closed. On nginx the web server reads neither: there the host adds a rule such as location ~ /ab-mcp-store- { deny all; }. The safe place is the folder ab-mcp-store beside the WordPress folder, outside the web root, where PHP may create it."
-msgstr "Die Ablage liegt im Ordner ab-mcp-store-… des Upload-Ordners, den dessen .htaccess (Apache, LiteSpeed) oder web.config (IIS) für das Web sperrt; die Selbstprüfung hat ihn gesperrt vorgefunden. Unter nginx liest der Webserver keine der beiden: Dort ergänzt der Hoster eine Regel wie location ~ /ab-mcp-store- { deny all; }. Der sichere Ort ist der Ordner ab-mcp-store neben dem WordPress-Ordner, ausserhalb des Web-Roots, wo PHP ihn anlegen darf."
-
-msgid "Run %d is a run of the way back: it is not aborted, it runs to its end. Go on with it with wp_site_revert action=next over the connection that began it, or with «Go on with the way back» on the page AlphaBridge → Staging where it was begun there."
-msgstr "Lauf %d ist ein Lauf des Rückwegs: Er wird nicht abgebrochen, er läuft bis zu seinem Ende. Ihn mit wp_site_revert action=next über die Verbindung fortsetzen, die ihn begonnen hat, oder mit «Rückweg fortsetzen» auf der Seite AlphaBridge → Staging, wo er dort begonnen wurde."
+#, php-format
+msgid "Run %d is a run of the way back: it is not aborted, it runs to its end. Go on with it with wp_site_revert action=next over the connection that began it, or with «Go on» on the page AlphaBridge → Staging where it was begun there."
+msgstr "Lauf %d ist ein Lauf des Rückwegs: Er wird nicht abgebrochen, er läuft bis zu seinem Ende. Ihn mit wp_site_revert action=next über die Verbindung fortsetzen, die ihn begonnen hat, oder mit «Weiter» auf der Seite AlphaBridge → Staging, wo er dort begonnen wurde."
 
 msgid "Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below."
 msgstr "Lauf %d ist als abgebrochen abgeschlossen. Was seine Schritte geschrieben haben, bleibt wie geschrieben; seine Paare lassen sich unten einzeln zurücknehmen."
@@ -6251,8 +6231,9 @@ msgstr "Lauf %d ist als abgebrochen abgeschlossen. Was seine Schritte geschriebe
 msgid "Run %d is closed as checked. Nothing was written; the pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again."
 msgstr "Lauf %d ist als geprüft abgeschlossen. Nichts wurde geschrieben; die Paare seiner begonnen gebliebenen Schritte sind unklar, bis eine Person sie abgleicht (wp_site_pairs), und die Website nimmt wieder einen neuen Lauf an."
 
-msgid "The way back (run %d) goes on: it is not closed yet. Go on with it in the list of the runs."
-msgstr "Der Rückweg (Lauf %d) geht weiter: Er ist noch nicht abgeschlossen. Ihn in der Liste der Läufe fortsetzen."
+#, php-format
+msgid "The way back (run %d) goes on: it is not closed yet. Go on with it in the list below."
+msgstr "Der Rückweg (Lauf %d) geht weiter: Er ist noch nicht abgeschlossen. Ihn unten in der Liste fortsetzen."
 
 msgid "Taken back (run %d of the way back): the pair is as it was before the run."
 msgstr "Zurückgenommen (Lauf %d des Rückwegs): Das Paar ist so, wie es vor dem Lauf war."
@@ -6448,10 +6429,6 @@ msgstr "unklar"
 msgctxt "state of an object pair"
 msgid "rest"
 msgstr "Rest"
-
-#, php-format
-msgid "step %1$d (%2$s: %3$s %4$s)"
-msgstr "Schritt %1$d (%2$s: %3$s %4$s)"
 
 msgid "The key of the staging site is fetched only over https, and the address of the staging site stored here is not an https:// address. Enter the pairing code the staging site shows on its page AlphaBridge → Staging instead, or store its https:// address on both sites."
 msgstr "Der Schlüssel der Staging-Website wird nur über https abgerufen, und die hier gespeicherte Adresse der Staging-Website ist keine https://-Adresse. Stattdessen den Kopplungscode eingeben, den die Staging-Website auf ihrer Seite AlphaBridge → Staging zeigt, oder ihre https://-Adresse auf beiden Websites speichern."
@@ -9696,23 +9673,6 @@ msgid "Run %d is closed as checked without the way back for code (its entrance i
 msgstr "Lauf %d ist ohne den Rückweg für Code als geprüft abgeschlossen (sein Eingang ist nicht geladen): Nichts wurde getauscht oder zurückgelegt. Die Markierung seines Tauschs, wo sie noch offen ist, und ihre Anleitung bleiben in der geschützten Ablage; die alte Version von Hand dorthin zurücklegen, wo sie hingehört. Die Paare seiner begonnen gebliebenen Schritte sind unklar, bis eine Person sie abgleicht (wp_site_pairs), und die Website nimmt wieder einen neuen Lauf an."
 
 #, php-format
-msgid "Run %d is interrupted: no step runs and no new run begins until a person closes it as checked."
-msgstr "Lauf %d ist unterbrochen: Kein Schritt läuft und kein neuer Lauf beginnt, bis eine Person ihn als geprüft abschliesst."
-
-msgid "A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear)."
-msgstr "Ein Schritt hat begonnen, und die Anfrage, die ihn ausführte, endete, bevor er fertig war. Es wird nichts mehr geschrieben, bis eine Person entscheidet: das Journal unten lesen, die Objekte, die es nennt, in wp-admin prüfen, dann den Lauf hier als geprüft abschliessen (nichts wird geschrieben; die Paare seiner begonnen gebliebenen Schritte werden unklar)."
-
-#, php-format
-msgid "Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here."
-msgstr "Jedes Paar einer Art, die diese Installation von AlphaBridge schreibt, geht für sich zurück, Byte für Byte, wo ein Teil noch ist, was der Lauf geschrieben hat. Ein seither hier geänderter Teil bleibt mit seinem Wert davor; ein vom Lauf angelegtes Objekt bleibt als Rest, ausser wo die Tabelle sagt, dass es herausgenommen wird (seine Art nimmt es heraus, wo es seit seinem Schritt unverändert ist, zuerst in die Sicherung), und ein vom Lauf herausgenommenes Objekt (eine Schrift) wird wieder angelegt, wo die Tabelle es sagt. Die Paare der Arten %s werden ausgelassen: die Lizenz erneuern oder AlphaBridge Pro aktivieren, dann sie hier zurücknehmen."
-
-msgid "A takeover listed here may have pairs this installation of AlphaBridge cannot take back now (of kinds it does not write, or of plugins or themes without the way back for code): its run names why."
-msgstr "Eine hier aufgeführte Übernahme kann Paare haben, die diese Installation von AlphaBridge jetzt nicht zurücknehmen kann (von Arten, die sie nicht schreibt, oder von Plugins oder Themes ohne den Rückweg für Code): Der Lauf der Übernahme nennt den Grund."
-
-msgid "Aborting closes an open run: what its steps wrote stays; a pair goes back here where this installation of AlphaBridge has its way back. For a kind it does not write, renew the licence or activate AlphaBridge Pro; a plugin or theme without the way back for code is put back by hand. The backups of the last three completed takeovers are kept without an age; others for the period their close got."
-msgstr "Abbrechen schliesst einen offenen Lauf ab: Was seine Schritte geschrieben haben, bleibt; ein Paar geht hier zurück, wo diese Installation von AlphaBridge ihren Rückweg hat. Für eine Art, die sie nicht schreibt, die Lizenz erneuern oder AlphaBridge Pro aktivieren; ein Plugin oder Theme ohne den Rückweg für Code wird von Hand zurückgelegt. Die Sicherungen der letzten drei vollendeten Übernahmen werden ohne Alter aufbewahrt, andere für die Frist, die ihr Abschluss erhalten hat."
-
-#, php-format
 msgid "Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging."
 msgstr "Schritt %1$d von Lauf %2$d wurde von einer Anfrage begonnen, die endete, bevor er fertig war (die Sperre wird nicht mehr gehalten): Der nächste Aufruf, der den Lauf mit der Sperre liest (wp_site_push action=status), markiert ihn als unterbrochen. Dann schliesst eine Person ihn auf der Seite AlphaBridge → Staging als geprüft ab."
 
@@ -10155,6 +10115,23 @@ msgstr "Platz der Sicherung: %s"
 #, php-format
 msgid "Instruction: %s"
 msgstr "Anleitung: %s"
+
+msgid "Where the backups are"
+msgstr "Wo die Sicherungen liegen"
+
+#, php-format
+msgid "AlphaBridge keeps its backups in a protected folder (ab-mcp-store) that visitors cannot open. Checked on %s."
+msgstr "AlphaBridge bewahrt die Sicherungen in einem geschützten Ordner (ab-mcp-store) auf, den Besucher nicht öffnen können. Geprüft am %s."
+
+msgid "AlphaBridge keeps its backups in a protected folder (ab-mcp-store) that visitors cannot open."
+msgstr "AlphaBridge bewahrt die Sicherungen in einem geschützten Ordner (ab-mcp-store) auf, den Besucher nicht öffnen können."
+
+#, php-format
+msgid "No. %d was interrupted"
+msgstr "Nr. %d wurde unterbrochen"
+
+msgid "This stopped in the middle, so something may be only half done. 1. Open the pages and images named in the table on the live site and look at them. If one is not right, correct it there. 2. Click Close as checked. That changes nothing on your site. After it you can put changes live again."
+msgstr "Das brach mittendrin ab, darum ist etwas vielleicht nur halb gemacht. 1. Öffnen Sie die Seiten und Bilder aus der Tabelle auf der Live-Website und sehen Sie sie sich an. Stimmt etwas nicht, bringen Sie es dort in Ordnung. 2. Klicken Sie auf «Als geprüft abschliessen». Das ändert nichts an Ihrer Website. Danach können Sie wieder Änderungen live stellen."
 
 #, php-format
 msgid "Its instruction (WIEDERHERSTELLEN.txt in the folder marks of the protected store) does not read, so no command of it is named here. Check over SFTP where its versions are before moving anything: its target is %1$s, and the place of its other version in the protected store is %2$s (the backup of the old version, or the stage of a unit made new). The way back of run %3$d through AlphaBridge, where it goes, is the one the page AlphaBridge → Staging names with the run."
@@ -10781,9 +10758,6 @@ msgstr "Schritt %1$d ist von der Art %2$s, und diese Installation von AlphaBridg
 msgid "Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again."
 msgstr "Lauf %1$d hat geschriebene Schritte zum Zurücknehmen, und diese Installation von AlphaBridge schreibt keine ihrer Arten (%2$s): Kein Rückweg wird geplant, und kein Schritt gilt als zurückgenommen. Die Lizenz erneuern oder AlphaBridge Pro aktivieren, dann den Rückweg erneut planen."
 
-msgid "left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here"
-msgstr "ausgelassen (diese Installation von AlphaBridge schreibt seine Art nicht): die Lizenz erneuern oder AlphaBridge Pro aktivieren, dann dieses Paar hier zurücknehmen"
-
 #, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
@@ -11141,12 +11115,6 @@ msgstr "Das Objekt %1$s %2$s wurde vom Lauf angelegt und wird vom Rückweg herau
 msgid "The %1$s %2$s, which step %3$d took out, is not laid in again by this way back: its preview did not name it «back in where gone», or no writer here lays it in (AlphaBridge Pro not active with its licence, or a version that does not lay fonts in). That step stays open: plan the way back again (wp_site_revert action=plan) once a writer here lays it in; what its writer kept of it is in the backup of that step."
 msgstr "Das Objekt %1$s %2$s, das Schritt %3$d herausgenommen hat, wird von diesem Rückweg nicht wieder angelegt: Seine Vorschau hat es nicht mit «back in where gone» genannt, oder keine Art hier legt es wieder an (AlphaBridge Pro nicht mit seiner Lizenz aktiv, oder eine Version, die keine Schriften wieder anlegt). Jener Schritt bleibt offen: den Rückweg neu planen (wp_site_revert action=plan), sobald eine Art hier es wieder anlegt; was seine Art davon gesichert hat, liegt in der Sicherung jenes Schritts."
 
-msgid "made by the run: taken out where it is unchanged since its step, what it holds into the backup first; else it stays as a rest"
-msgstr "vom Lauf angelegt: herausgenommen, wo es seit seinem Schritt unverändert ist, was es enthält, zuerst in die Sicherung; sonst bleibt es als Rest"
-
-msgid "taken out by the run: laid in again from the backup where its place is still empty"
-msgstr "vom Lauf herausgenommen: aus der Sicherung wieder angelegt, wo sein Platz noch leer ist"
-
 msgid "The plan is no longer the one whose first page was shown (an old size of an image, a file or a step of it changed since), so this is its first page anew: read the pages again from here; the token of a page before releases nothing."
 msgstr "Der Plan ist nicht mehr der, dessen erste Seite gezeigt wurde (eine alte Grösse eines Bildes, eine Datei oder ein Schritt davon hat sich seither geändert), daher ist dies seine erste Seite neu: die Seiten von hier an neu lesen; das Token einer Seite davor gibt nichts frei."
 
@@ -11258,12 +11226,6 @@ msgstr "Die Beiträge %s hängen darunter, und ihre Adressen würden sich mit ih
 msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
 msgstr "Es ist die Startseite oder die Beitragsseite dieser Website (Einstellungen → Lesen), die WordPress zurücksetzt, wenn es sie in den Papierkorb legt, darum wird es nicht in den Papierkorb gelegt."
 
-msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
-msgstr "Ein Beitrag oder eine Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Tabelle es sagt; von dort in wp-admin wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Bilder bleiben als Rest."
-
-msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
-msgstr "vom Lauf angelegt: in den Papierkorb dieser Website, wo es seit seinem Schritt unverändert ist und nichts an ihm hängt (Kommentare, Menüeinträge, Seiten darunter, die Startseite), was es enthält, zuerst in die Sicherung; sonst bleibt es als Rest"
-
 msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
 msgstr "Ein neuer Beitrag oder eine neue Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Vorschau es mit will «trash where unchanged» nennt: wo es noch so ist, wie sein Schritt es hinterliess, und nichts an ihm hängt, das seine Sicherung nicht enthält (Kommentare, Menüeinträge, die es nennen, Beiträge darunter, die Startseite oder die Beitragsseite), was es enthält, zuerst in die Sicherung seines Schritts, zurückgelesen, und sein Paar wird verworfen; es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Sonst, und wo diese Website keinen Papierkorb führt, bleibt es als Rest, und die Antwort nennt den Grund. Bilder und alle anderen Arten bleiben als Rest."
 
@@ -11296,11 +11258,8 @@ msgid "The takeover of entry %1$d does not begin: the %2$s %3$s of the staging s
 msgstr "Die Übernahme von Eintrag %1$d beginnt nicht: Das Objekt %2$s %3$s der Staging-Website, das sie hier anlegt, hat seit dem Bericht hier ein Paar (Paar %4$d); darum wird es nicht neu angelegt. Nichts wurde geschrieben. Einen neuen Bericht erstellen (wp_site_diff), der es mit seinem Paar vergleicht, und den Eintrag noch einmal ansehen."
 
 #, php-format
-msgid "The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»)."
-msgstr "Die Übernahme (Lauf %1$d) geht weiter: %2$d von %3$d Schritten sind erledigt. In der Liste der Läufe mit «Übernahme fortsetzen» weitermachen."
-
-msgid "Go on with the takeover"
-msgstr "Übernahme fortsetzen"
+msgid "The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list below («Go on»)."
+msgstr "Die Übernahme (Lauf %1$d) geht weiter: %2$d von %3$d Schritten sind erledigt. Unten in der Liste mit «Weiter» fortsetzen."
 
 #, php-format
 msgid "The takeover (run %d) is done: the piece is on this site."
@@ -11462,6 +11421,12 @@ msgstr "Weiter abholen"
 msgid "Fetch the state from staging"
 msgstr "Stand von Staging holen"
 
+msgid "Undo all"
+msgstr "Alles rückgängig"
+
+msgid "Put live"
+msgstr "Live stellen"
+
 msgid "No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging."
 msgstr "Auf dieser Website ist kein aktueller Stand der Staging-Website: Stand von Staging holen auf der Seite AlphaBridge → Staging klicken."
 
@@ -11470,22 +11435,6 @@ msgstr "Die Inhalte der Stücke sind noch nicht auf dieser Website oder stammen 
 
 msgid "Content on the staging site changed since it was fetched: use Fetch the state from staging on the page AlphaBridge → Staging to fetch it again."
 msgstr "Inhalt auf der Staging-Website seit dem Holen geändert: Stand von Staging holen auf der Seite AlphaBridge → Staging klicken, um ihn neu zu holen."
-
-msgid "Changed on staging"
-msgstr "Auf Staging geändert"
-
-msgid "The list waits until the state of the staging site is fetched: the fetching goes on above."
-msgstr "Die Liste wartet, bis der Stand der Staging-Website abgeholt ist: Das Abholen läuft oben weiter."
-
-msgid "No current state of the staging site is on this site. Use Fetch the state from staging above to see what changed there."
-msgstr "Auf dieser Website ist kein aktueller Stand der Staging-Website. Oben Stand von Staging holen klicken, um zu sehen, was sich dort geändert hat."
-
-#, php-format
-msgid "State of the staging site from %1$s, valid until %2$s."
-msgstr "Stand der Staging-Website vom %1$s, gültig bis %2$s."
-
-msgid "The contents of these pages are not on this site yet: use Fetch the state from staging above."
-msgstr "Die Inhalte dieser Seiten sind noch nicht auf dieser Website: oben Stand von Staging holen klicken."
 
 msgctxt "kind of a piece"
 msgid "Image"
@@ -11499,6 +11448,10 @@ msgctxt "kind of a piece"
 msgid "Post"
 msgstr "Beitrag"
 
+#, php-format
+msgid "%1$s %2$s is on the live site now."
+msgstr "%1$s %2$s ist jetzt auf der Live-Website."
+
 msgctxt "a piece on staging"
 msgid "new"
 msgstr "neu"
@@ -11506,19 +11459,6 @@ msgstr "neu"
 msgctxt "a piece on staging"
 msgid "changed"
 msgstr "geändert"
-
-msgid "Take over"
-msgstr "Übernehmen"
-
-msgid "Waits until the takeover that runs now is done."
-msgstr "Wartet, bis die laufende Übernahme fertig ist."
-
-msgid "Published on staging: it will be public on the live site at once."
-msgstr "Auf Staging veröffentlicht: Auf der Live-Website ist es sofort öffentlich."
-
-#, php-format
-msgid "%s on staging: it goes to the live site with this status."
-msgstr "%s auf Staging: Es geht mit diesem Status auf die Live-Website."
 
 #, php-format
 msgid "%d image"
@@ -11556,20 +11496,11 @@ msgstr "Bleibt auf der Live-Website, wie es ist: %s."
 msgid "The image file %s did not come along; it stays as it is on the live site."
 msgstr "Die Bilddatei %s ist nicht mitgekommen; sie bleibt auf der Live-Website, wie sie ist."
 
-msgid "Its image file on the live site is replaced; the old file and its sizes go into the backup."
-msgstr "Seine Bilddatei auf der Live-Website wird ersetzt; die alte Datei und ihre Grössen kommen in die Sicherung."
-
 msgid "featured image"
 msgstr "Beitragsbild"
 
-msgid "Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since."
-msgstr "Zuerst oben Stand von Staging holen klicken: Der Inhalt dieser Seite ist noch nicht auf dieser Website, oder er hat sich seither auf Staging geändert."
-
 msgid "An image of this page did not come along, so the page cannot go live yet. If all sizes of the image together have more than 48 MB, put a smaller version on the copy; otherwise check there that it opens. Then click Put this state live again."
 msgstr "Ein Bild dieser Seite ist nicht mitgekommen, darum kann die Seite noch nicht live gehen. Haben alle Grössen des Bilds zusammen mehr als 48 MB, legen Sie auf der Kopie eine kleinere Fassung ab; sonst prüfen Sie dort, ob es sich öffnen lässt. Klicken Sie dann nochmals auf «Diesen Stand live stellen»."
-
-msgid "This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over."
-msgstr "Diese Seite lässt sich aus diesem Stand nicht übernehmen. Oben Stand von Staging holen klicken, dann übernehmen."
 
 #, php-format
 msgid "\"%1$s\" is not on the live site yet. Its address \"%2$s\" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again."
@@ -11621,121 +11552,126 @@ msgid "This page waits for “%1$s”. What to do is written there."
 msgstr "Diese Seite wartet auf «%1$s». Was zu tun ist, steht dort."
 
 #, php-format
-msgid "Take over %s above first, then use Fetch the state from staging above."
-msgstr "Zuerst %s oben übernehmen, dann oben Stand von Staging holen klicken."
+msgid "This waits for %s, which has to go live first. Once that is done, click Put this state live again."
+msgid_plural "This waits for %s, which have to go live first. Once that is done, click Put this state live again."
+msgstr[0] "Zuerst muss %s live gehen. Klicken Sie danach nochmals auf «Diesen Stand live stellen»."
+msgstr[1] "Zuerst müssen %s live gehen. Klicken Sie danach nochmals auf «Diesen Stand live stellen»."
 
 #, php-format
-msgid "It needs %s, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above."
-msgstr "Es braucht %s, was dieser Klick nicht übernimmt: es auf der Live-Website von Hand anlegen, dann oben Stand von Staging holen klicken."
+msgid "This needs %s, which the click does not put live. If it is not on the live site yet, create it there yourself. Then click Put this state live again."
+msgstr "Dafür braucht es %s. Das stellt der Klick nicht live. Gibt es das auf der Live-Website noch nicht, legen Sie es dort selbst an. Klicken Sie dann nochmals auf «Diesen Stand live stellen»."
 
-msgid "This takeover was interrupted. Read the line at the top of the page and close it as checked there."
-msgstr "Diese Übernahme wurde unterbrochen. Die Zeile oben auf der Seite lesen und sie dort als geprüft abschliessen."
+msgid "AlphaBridge has to look at the copy again before this can go live. Click Put this state live above."
+msgstr "AlphaBridge muss sich die Kopie nochmals ansehen, bevor das live gehen kann. Klicken Sie oben auf «Diesen Stand live stellen»."
 
-#, php-format
-msgid "Taking over: %1$d of %2$d steps done."
-msgstr "Übernahme läuft: %1$d von %2$d Schritten erledigt."
+msgid "This was interrupted. What to do is written at the top of this section."
+msgstr "Das wurde unterbrochen. Was zu tun ist, steht oben in diesem Abschnitt."
 
-msgid "No page, post or image waits to be taken over."
-msgstr "Keine Seite, kein Beitrag und kein Bild wartet auf die Übernahme."
+msgid "How far this is cannot be read at the moment. Reload this page in a minute, or click Go on."
+msgstr "Wie weit das ist, lässt sich gerade nicht lesen. Laden Sie diese Seite in einer Minute neu, oder klicken Sie auf «Weiter»."
 
 msgid "Next 50"
 msgstr "Nächste 50"
 
-msgid "Take over the pages above first; fetching the state again then brings the next ones."
-msgstr "Zuerst die Seiten oben übernehmen; erneutes Abholen des Stands bringt dann die nächsten."
-
-#, php-format
-msgid "%1$s %2$s taken over."
-msgstr "%1$s %2$s übernommen."
-
-#, php-format
-msgid "%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below."
-msgstr "%1$s %2$s: Die Übernahme läuft weiter. In ihrer Zeile unten Übernahme fortsetzen klicken."
-
-#, php-format
-msgid "%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on."
-msgstr "%1$s %2$s: Die Übernahme hat vor dem Ende angehalten. Die Zeile unten sagt, was bleibt und wie es weitergeht."
-
-#, php-format
-msgid "%d page, post or image is new or changed only on the live site; it stays as it is."
-msgid_plural "%d pages, posts and images are new or changed only on the live site; they stay as they are."
-msgstr[0] "%d Seite, Beitrag oder Bild ist nur auf der Live-Website neu oder geändert; es bleibt, wie es ist."
-msgstr[1] "%d Seiten, Beiträge und Bilder sind nur auf der Live-Website neu oder geändert; sie bleiben, wie sie sind."
-
-#, php-format
-msgid "%d page, post or image is the same on both sites."
-msgid_plural "%d pages, posts and images are the same on both sites."
-msgstr[0] "%d Seite, Beitrag oder Bild ist auf beiden Websites gleich."
-msgstr[1] "%d Seiten, Beiträge und Bilder sind auf beiden Websites gleich."
-
-msgid "Changed on both sites: your AI assistant can decide which version counts. Then use Fetch the state from staging above."
-msgstr "Auf beiden Websites geändert: Der KI-Assistent kann entscheiden, welche Fassung gilt. Danach oben Stand von Staging holen klicken."
-
-msgid "New on both sites with other contents: your AI assistant can pair it. Then use Fetch the state from staging above."
-msgstr "Auf beiden Websites neu, mit anderem Inhalt: Der KI-Assistent kann es zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
-
-msgid "New on both sites, perhaps the same: your AI assistant can pair it. Then use Fetch the state from staging above."
-msgstr "Auf beiden Websites neu, vielleicht dasselbe: Der KI-Assistent kann es zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
+msgid "The list shows 50 at a time. Put this state live above looks at the whole list, not only at this page."
+msgstr "Die Liste zeigt je 50. «Diesen Stand live stellen» oben berücksichtigt die ganze Liste, nicht nur diese Seite."
 
 #, php-format
 msgid "New on the live site with it: %s."
 msgstr "Damit neu auf der Live-Website: %s."
 
-msgid "Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above."
-msgstr "Oben lässt sich noch nichts übernehmen, darum bringt erneutes Abholen keine nächsten: zuerst den Weg in jeder Zeile oben gehen."
+#, php-format
+msgid "New on the live site and still there: %s. Before you delete it, check whether you still need it."
+msgstr "Neu auf der Live-Website und noch da: %s. Prüfen Sie vor dem Löschen, ob Sie es noch brauchen."
+
+msgid "To put it live again, click Put this state live above."
+msgstr "Um es nochmals live zu stellen, klicken Sie oben auf «Diesen Stand live stellen»."
 
 #, php-format
-msgid "On both sites: %d page, post or image needs a decision first"
-msgid_plural "On both sites: %d pages, posts and images need a decision first"
-msgstr[0] "Auf beiden Websites: %d Seite, Beitrag oder Bild braucht zuerst eine Entscheidung"
-msgstr[1] "Auf beiden Websites: %d Seiten, Beiträge und Bilder brauchen zuerst eine Entscheidung"
+msgid "With Undo you take back each of these on its own: %s. New images stay on the live site."
+msgstr "Mit «Rückgängig» nehmen Sie jedes davon einzeln zurück: %s. Neue Bilder bleiben auf der Live-Website."
+
+msgid "Your visitors see it at once."
+msgstr "Ihre Besucher sehen es sofort."
 
 #, php-format
-msgid "Partly taken back: %1$s as before; %2$s stays as taken over."
-msgstr "Teilweise zurückgenommen: %1$s wie zuvor; %2$s bleibt wie übernommen."
+msgid "It goes to the live site as it is on the copy: %s."
+msgstr "Es kommt so auf die Live-Website, wie es auf der Kopie ist: %s."
 
 msgid "See it on the live site"
 msgstr "Auf der Live-Website ansehen"
 
 #, php-format
-msgid "Stays on the live site as a rest: %s. Remove it in wp-admin where it should not stay."
-msgstr "Bleibt als Rest auf der Live-Website: %s. In wp-admin entfernen, wo es nicht bleiben soll."
-
-msgid "Taken back."
-msgstr "Zurückgenommen."
+msgid "%1$s %2$s: its row below says what was undone and what stayed."
+msgstr "%1$s %2$s: Die Zeile unten sagt, was rückgängig gemacht wurde und was blieb."
 
 #, php-format
-msgid "Taken over with %s."
-msgstr "Mit %s übernommen."
+msgid "%1$s %2$s could not be put live completely. Its row below says what to do."
+msgstr "%1$s %2$s liess sich nicht ganz live stellen. Die Zeile unten sagt, was zu tun ist."
 
-msgid "Taken over."
-msgstr "Übernommen."
+#, php-format
+msgid "%1$s %2$s is not finished yet. Click Go on in its row below."
+msgstr "%1$s %2$s ist noch nicht fertig. Klicken Sie unten in der Zeile auf «Weiter»."
+
+#, php-format
+msgid "%1$s %2$s is going live. Its row below shows how far it is."
+msgstr "%1$s %2$s geht gerade live. Die Zeile unten zeigt, wie weit es ist."
+
+msgid "This was put live before, but the details cannot be read at the moment. Look at it on the live site."
+msgstr "Das wurde schon live gestellt, aber die Einzelheiten lassen sich gerade nicht lesen. Sehen Sie es sich auf der Live-Website an."
+
+msgid "Put live."
+msgstr "Live gestellt."
+
+#, php-format
+msgid "Put live together with %s."
+msgstr "Zusammen mit %s live gestellt."
+
+#, php-format
+msgid "This stopped before the end. What is already on the live site stays there: %s."
+msgstr "Das hielt vor dem Ende an. Was schon auf der Live-Website ist, bleibt dort: %s."
+
+msgid "This stopped before the end. Nothing changed on the live site."
+msgstr "Das hielt vor dem Ende an. Auf der Live-Website hat sich nichts geändert."
+
+msgid "This stopped before the end."
+msgstr "Das hielt vor dem Ende an."
+
+msgid "Undone."
+msgstr "Rückgängig gemacht."
+
+#, php-format
+msgid "Undone in part: %1$s is as before, %2$s stays live."
+msgstr "Teilweise rückgängig gemacht: %1$s ist wie vorher, %2$s bleibt live."
+
+#, php-format
+msgid "%s stays live."
+msgstr "%s bleibt live."
+
+#, php-format
+msgid "%s could only be undone in part: what was changed on the live site since then stays. Look at it there."
+msgstr "%s liess sich nur teilweise rückgängig machen: Was seither auf der Live-Website geändert wurde, bleibt. Sehen Sie es sich dort an."
+
+#, php-format
+msgid "%s is on the live site, but AlphaBridge could not link it to the copy. Later changes to it may stay on the copy. Your AI assistant can link the two."
+msgstr "%s ist auf der Live-Website, aber AlphaBridge konnte es nicht mit der Kopie verbinden. Spätere Änderungen daran bleiben vielleicht auf der Kopie. Ihr KI-Assistent kann die beiden verbinden."
+
+#, php-format
+msgid "%s is on the live site, but not exactly as on the copy. Open it there and check it."
+msgstr "%s ist auf der Live-Website, aber nicht genau wie auf der Kopie. Öffnen Sie es dort und prüfen Sie es."
 
 #, php-format
 msgid "The first %d are shown; your AI assistant can name the others."
 msgstr "Die ersten %d sind gezeigt; der KI-Assistent kann die übrigen nennen."
 
-msgid "The steps of this takeover"
-msgstr "Die Schritte dieser Übernahme"
-
-msgid "This page was taken over before, but its result cannot be read now. Check the list of the runs below."
-msgstr "Diese Seite wurde schon übernommen, aber ihr Ergebnis lässt sich gerade nicht lesen. Die Liste der Läufe unten prüfen."
-
-#, php-format
-msgid "This takeover stopped before its end. What it wrote stays on the live site: %s."
-msgstr "Diese Übernahme hat vor dem Ende angehalten. Was sie geschrieben hat, bleibt auf der Live-Website: %s."
-
-msgid "This takeover stopped before its end; it wrote nothing on the live site."
-msgstr "Diese Übernahme hat vor dem Ende angehalten; sie hat nichts auf die Live-Website geschrieben."
-
-msgid "Use Fetch the state from staging above to take it over again."
-msgstr "Um es erneut zu übernehmen, oben Stand von Staging holen klicken."
-
-msgid "Way back"
-msgstr "Rückweg"
+msgid "This is in the trash or deleted on one of the two sites, so it cannot go live. If you still need it, restore it there. Then click Put this state live again."
+msgstr "Das liegt auf einer der beiden Websites im Papierkorb oder ist dort gelöscht, darum kann es nicht live gehen. Brauchen Sie es noch, holen Sie es dort zurück. Klicken Sie dann nochmals auf «Diesen Stand live stellen»."
 
 msgid "the page it belongs to"
 msgstr "die Seite, zu der es gehört"
+
+msgid "This gets its button once you have decided the ones above and clicked Put this state live again."
+msgstr "Das bekommt seinen Knopf, sobald Sie die oberen entschieden und nochmals auf «Diesen Stand live stellen» geklickt haben."
 
 #, php-format
 msgid "Fetching the state of the staging site: %d package is here so far."
@@ -11755,20 +11691,6 @@ msgstr "Das dauert länger als üblich. Weitermachen, wenn es passt."
 msgid "Pause here"
 msgstr "Hier anhalten"
 
-#, php-format
-msgid "Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover."
-msgstr "Angehalten bei Schritt %1$d von %2$d: Die Übernahme ruht, bis Übernahme fortsetzen geklickt wird."
-
-msgid "The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover."
-msgstr "Die Schritte dieser Übernahme lassen sich gerade nicht lesen: Seite in einer Minute neu laden oder Übernahme fortsetzen klicken."
-
-#, php-format
-msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
-msgstr "%1$s %2$s: Die Übernahme läuft weiter; ihre Zeile unten zeigt, wie weit sie ist."
-
-msgid "Use Fetch the state from staging above again: it brings the next ones in place of those taken over."
-msgstr "Oben erneut Stand von Staging holen klicken: Das bringt anstelle der übernommenen die nächsten."
-
 msgid "First page"
 msgstr "Erste Seite"
 
@@ -11776,36 +11698,11 @@ msgstr "Erste Seite"
 msgid "The file %s of this image did not come along, so the image cannot go live yet. If all its sizes together have more than 48 MB, put a smaller version on the copy; otherwise check there that the image opens. Then click Put this state live again."
 msgstr "Die Datei %s dieses Bilds ist nicht mitgekommen, darum kann das Bild noch nicht live gehen. Haben alle seine Grössen zusammen mehr als 48 MB, legen Sie auf der Kopie eine kleinere Fassung ab; sonst prüfen Sie dort, ob sich das Bild öffnen lässt. Klicken Sie dann nochmals auf «Diesen Stand live stellen»."
 
-#, php-format
-msgid "%1$s %2$s: its row below says what is taken back and what stays."
-msgstr "%1$s %2$s: Die Zeile unten sagt, was zurückgenommen ist und was bleibt."
+msgid "Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list below, then use Put live again."
+msgstr "Eine andere Übernahme ist noch offen, deshalb wurde diese Seite nicht übernommen. Die offene Übernahme in ihrer Zeile oder unten in der Liste fortsetzen oder abbrechen, danach erneut auf «Live stellen» klicken."
 
-msgid "This takeover stopped before its end."
-msgstr "Diese Übernahme hat vor dem Ende angehalten."
-
-#, php-format
-msgid "%s stays as taken over."
-msgstr "%s bleibt wie übernommen."
-
-#, php-format
-msgid "%s went back only in part: what changed on the live site since the takeover stays as it is. Check it on the live site; your AI assistant can pair it again."
-msgstr "%s ist nur teilweise zurückgegangen: Was sich seit der Übernahme auf der Live-Website geändert hat, bleibt, wie es ist. Auf der Live-Website prüfen; der KI-Assistent kann es wieder zu einem Paar verbinden."
-
-#, php-format
-msgid "%s is on the live site, but its pair could not be noted: your AI assistant can pair it."
-msgstr "%s steht auf der Live-Website, aber sein Paar konnte nicht vermerkt werden: Der KI-Assistent kann es zu einem Paar verbinden."
-
-msgid "Old sizes of its image file on the live site go into the backup."
-msgstr "Alte Grössen seiner Bilddatei auf der Live-Website kommen in die Sicherung."
-
-msgid "On both sites, not paired yet: your AI assistant can check it and pair it. Then use Fetch the state from staging above."
-msgstr "Auf beiden Websites, noch kein Paar: Der KI-Assistent kann es prüfen und zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
-
-msgid "Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again."
-msgstr "Eine andere Übernahme ist noch offen, deshalb wurde diese Seite nicht übernommen. Die offene Übernahme in ihrer Zeile oder in der Liste der Läufe unten fortsetzen oder abbrechen, danach erneut Übernehmen klicken."
-
-msgid "Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again."
-msgstr "Gerade läuft eine andere Übernahme, deshalb wurde diese Seite nicht übernommen. Warten, bis sie fertig ist, danach erneut Übernehmen klicken."
+msgid "Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Put live again."
+msgstr "Gerade läuft eine andere Übernahme, deshalb wurde diese Seite nicht übernommen. Warten, bis sie fertig ist, danach erneut auf «Live stellen» klicken."
 
 msgid "This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over."
 msgstr "Diese Seite wurde nicht übernommen, und nichts wurde geschrieben: Die Seite oder ihre Inhalte haben sich seit dem Abholen des Stands geändert. Oben Stand von Staging holen klicken, danach übernehmen."
@@ -11816,38 +11713,17 @@ msgstr "Diese Seite wurde nicht übernommen. Oben Stand von Staging holen klicke
 msgid "The packages fetched so far or their report are no longer on this site: they are removed a day after they arrived, or the pair of the sites changed since. Begin again with Fetch the state from staging on the page AlphaBridge → Staging."
 msgstr "Die bisher abgeholten Pakete oder ihr Bericht sind nicht mehr auf dieser Website: Pakete werden einen Tag nach ihrer Ankunft entfernt, oder das Paar der Websites hat sich seither geändert. Mit Stand von Staging holen auf der Seite AlphaBridge → Staging neu beginnen."
 
-msgid "Another takeover or way back is still open, so this pair was not taken back and nothing was written. Go on with it or abort it in its row or in the list of the runs below, then use Take this pair back again."
-msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb wurde dieses Paar nicht zurückgenommen, und nichts wurde geschrieben. Den offenen Lauf in seiner Zeile oder in der Liste der Läufe unten fortsetzen oder abbrechen, danach erneut Dieses Paar zurücknehmen klicken."
+msgid "Another takeover or way back is still open, so this pair was not taken back and nothing was written. Go on with it or abort it in its row or in the list below, then use Undo this change again."
+msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb wurde dieses Paar nicht zurückgenommen, und nichts wurde geschrieben. Den offenen Lauf in seiner Zeile oder unten in der Liste fortsetzen oder abbrechen, danach erneut auf «Diese Änderung rückgängig machen» klicken."
 
 msgid "This page was not taken over and nothing was written: the fetched state is older than a day. Use Fetch the state from staging above, then take it over."
 msgstr "Diese Seite wurde nicht übernommen, und nichts wurde geschrieben: Der abgeholte Stand ist älter als ein Tag. Oben Stand von Staging holen klicken, danach übernehmen."
 
-#, php-format
-msgid "%s is on both sites and needs pairing first: your AI assistant can pair it. Then use Fetch the state from staging above."
-msgstr "%s ist auf beiden Websites und braucht zuerst ein Paar: Der KI-Assistent kann es zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
-
-msgid "Sizes of its image file on the live site are replaced, the image file itself stays; the old sizes go into the backup."
-msgstr "Grössen seiner Bilddatei auf der Live-Website werden ersetzt, die Bilddatei selbst bleibt; die alten Grössen kommen in die Sicherung."
-
-#, php-format
-msgid "Way back takes back one pair at a time, each with its button «Take this pair back»: %s. Images this takeover made new stay on the live site as a rest."
-msgstr "Der Rückweg nimmt ein Paar nach dem anderen zurück, jedes mit seinem Knopf «Dieses Paar zurücknehmen»: %s. Bilder, die diese Übernahme neu angelegt hat, bleiben als Rest auf der Live-Website."
-
-msgid "Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next pages, posts and images."
-msgstr "Zuerst die Seiten auf der ersten Seite übernehmen, dann erneut abholen: Jedes Abholen bringt die Inhalte der nächsten Seiten, Beiträge und Bilder."
-
-msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next pages, posts and images."
-msgstr "Die Seiten auf der ersten Seite übernehmen, dann oben erneut Stand von Staging holen klicken: Jedes Abholen bringt die Inhalte der nächsten Seiten, Beiträge und Bilder."
-
-#, php-format
-msgid "%s is on the live site, but the result differs from what was planned (perhaps a filter of this site changed it): check it on the live site."
-msgstr "%s steht auf der Live-Website, aber das Ergebnis weicht vom Geplanten ab (vielleicht hat ein Filter dieser Website es geändert): Auf der Live-Website prüfen."
-
 msgid "A takeover is open on this site: fetching goes on by itself once it is done."
 msgstr "Auf dieser Website ist eine Übernahme offen: Das Abholen geht von selbst weiter, sobald sie fertig ist."
 
-msgid "A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list of the runs below, then use Continue fetching."
-msgstr "Auf dieser Website ist noch eine Übernahme offen, deshalb wartet das Abholen: Die Übernahme in ihrer Zeile oder in der Liste der Läufe unten fortsetzen oder abbrechen, danach Weiter abholen klicken."
+msgid "A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list below, then use Continue fetching."
+msgstr "Auf dieser Website ist noch eine Übernahme offen, deshalb wartet das Abholen: Die Übernahme in ihrer Zeile oder unten in der Liste fortsetzen oder abbrechen, danach auf «Weiter abholen» klicken."
 
 msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
 msgstr "Das Abholen ist diesmal nicht durchgegangen: Diese Seite versucht es in wenigen Minuten von selbst erneut."
@@ -11861,8 +11737,11 @@ msgstr "WordPress auf der Staging-Website ist neuer als auf dieser Website (oder
 msgid "Paused: use Fetch the state from staging when you are ready."
 msgstr "Angehalten: Stand von Staging holen klicken, wenn es passt."
 
-msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here."
-msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb können die Paare dieses Laufs jetzt nicht zurückgenommen werden. Den offenen Lauf in seiner Zeile oder in der Liste der Läufe unten fortsetzen oder abbrechen; danach erscheinen die Paare hier."
+msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list below; then its pairs show here."
+msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb können die Paare dieses Laufs jetzt nicht zurückgenommen werden. Den offenen Lauf in seiner Zeile oder unten in der Liste fortsetzen oder abbrechen; danach erscheinen die Paare hier."
+
+msgid "The folder lies in your uploads folder. If you move this site to a server with nginx, its settings must block web access to folders whose name begins with ab-mcp-store."
+msgstr "Der Ordner liegt in Ihrem Upload-Ordner. Ziehen Sie mit dieser Website auf einen Server mit nginx um, müssen dessen Einstellungen den Zugriff aus dem Web auf Ordner sperren, deren Name mit ab-mcp-store beginnt."
 
 msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
 msgstr "Auf dieser Website wird gerade der Stand der Staging-Website abgeholt, deshalb wurde nichts begonnen und nichts geschrieben. Warten, bis das Abholen fertig ist, dann erneut versuchen."
@@ -11872,12 +11751,6 @@ msgstr "Diese Website konnte die Seiten, Beiträge, Bilder und Kategorien, die a
 
 msgid "The pages, posts, images and categories that are the same on both sites could not be marked as one and the same this time, so fetching went on without it: use Fetch the state from staging again later to try once more."
 msgstr "Die Seiten, Beiträge, Bilder und Kategorien, die auf beiden Websites gleich sind, konnten diesmal nicht als ein und dasselbe gekennzeichnet werden, deshalb ging das Abholen ohne dies weiter: später erneut Stand von Staging holen klicken, um es noch einmal zu versuchen."
-
-#, php-format
-msgid "%d page, post, image or category is the same on both sites. AlphaBridge treats it as one and the same from now on."
-msgid_plural "%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on."
-msgstr[0] "%d Seite, Beitrag, Bild oder Kategorie ist auf beiden Websites gleich. AlphaBridge behandelt sie ab jetzt als ein und dasselbe."
-msgstr[1] "%d Seiten, Beiträge, Bilder und Kategorien sind auf beiden Websites gleich. AlphaBridge behandelt jede davon ab jetzt als ein und dasselbe."
 
 #, php-format
 msgid "The takeover of entry %d knows one choice only, the staging version. Nothing was written. Load the page AlphaBridge → Staging again and use the button of the entry."
@@ -11898,25 +11771,40 @@ msgstr "Ihre Wahl bleibt: Die Fassung von Staging gilt. Es wurde nichts geschrie
 msgid "Your choice is kept: the staging version counts. Nothing was written: %s Load the page AlphaBridge → Staging again."
 msgstr "Ihre Wahl bleibt: Die Fassung von Staging gilt. Es wurde nichts geschrieben: %s Die Seite AlphaBridge → Staging neu laden."
 
-msgid "This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again."
-msgstr "Diese Seite hat sich seit dem Abholen des Stands geändert, deshalb hat sie jetzt keinen Knopf. Oben erneut Stand von Staging holen klicken."
-
-msgid "This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again."
-msgstr "Diese Seite liegt auf einer der beiden Websites im Papierkorb oder ist dort gelöscht, deshalb kann der Klick sie nicht übernehmen. Dort wiederherstellen, dann oben erneut Stand von Staging holen klicken."
-
-msgid "Changed on both sites. The button takes the staging version over; on the live site this changes:"
-msgstr "Auf beiden Websites geändert. Der Knopf übernimmt die Fassung von Staging; auf der Live-Website ändert sich damit:"
-
 #, php-format
 msgid "Last changed on the live site: %s."
 msgstr "Zuletzt auf der Live-Website geändert: %s."
 
 #, php-format
-msgid "Last changed on the staging site: %s."
-msgstr "Zuletzt auf der Staging-Website geändert: %s."
+msgid "Last changed on the copy: %s."
+msgstr "Zuletzt auf der Kopie geändert: %s."
 
-msgid "Take over the staging version"
-msgstr "Fassung von Staging übernehmen"
+msgid "Put the version from the copy live"
+msgstr "Fassung der Kopie live stellen"
+
+msgid "This was changed on the copy and on the live site."
+msgstr "Das wurde auf der Kopie und auf der Live-Website geändert."
+
+msgid "Put this state live takes the version from the copy."
+msgstr "«Diesen Stand live stellen» nimmt die Fassung der Kopie."
+
+msgid "This changes on the live site:"
+msgstr "Das ändert sich auf der Live-Website:"
+
+msgid "It goes live only with the button here."
+msgstr "Es geht nur mit dem Knopf hier live."
+
+msgid "This is different on the copy and on the live site, and AlphaBridge cannot tell where it was changed. It goes live only with the button here."
+msgstr "Das ist auf der Kopie und auf der Live-Website verschieden, und AlphaBridge erkennt nicht, wo es geändert wurde. Es geht nur mit dem Knopf hier live."
+
+msgid "AlphaBridge cannot tell for sure whether this is the same on the copy and on the live site. If the copy has the right version, put it live."
+msgstr "AlphaBridge kann nicht sicher sagen, ob das auf der Kopie und auf der Live-Website gleich ist. Hat die Kopie die richtige Fassung, stellen Sie sie live."
+
+#, php-format
+msgid "The old version is kept for at least %d day. Until then you can bring it back with Undo."
+msgid_plural "The old version is kept for at least %d days. Until then you can bring it back with Undo."
+msgstr[0] "Die alte Fassung bleibt mindestens %d Tag gesichert. So lange holen Sie sie mit «Rückgängig» zurück."
+msgstr[1] "Die alte Fassung bleibt mindestens %d Tage gesichert. So lange holen Sie sie mit «Rückgängig» zurück."
 
 #, php-format
 msgid "Status: %1$s becomes %2$s."
@@ -11938,28 +11826,19 @@ msgid "Added to: %s."
 msgstr "Hinzugefügt zu: %s."
 
 #, php-format
-msgid "%d further field changes."
-msgid_plural "%d further fields change."
-msgstr[0] "%d weiteres Feld ändert sich."
-msgstr[1] "%d weitere Felder ändern sich."
+msgid "%d more detail changes."
+msgid_plural "%d more details change."
+msgstr[0] "%d weitere Angabe ändert sich."
+msgstr[1] "%d weitere Angaben ändern sich."
 
 #, php-format
-msgid "%d field is removed."
-msgid_plural "%d fields are removed."
-msgstr[0] "%d Feld wird entfernt."
-msgstr[1] "%d Felder werden entfernt."
+msgid "%d detail is removed."
+msgid_plural "%d details are removed."
+msgstr[0] "%d Angabe wird entfernt."
+msgstr[1] "%d Angaben werden entfernt."
 
 msgid "This page was not taken over and nothing was written: the state of the staging site is being fetched right now, or another state was fetched since the page was loaded. Wait until the fetching is done, load the page AlphaBridge → Staging again, then use the button of the page."
 msgstr "Diese Seite wurde nicht übernommen, und es wurde nichts geschrieben: Gerade wird der Stand der Staging-Website abgeholt, oder seit dem Laden der Seite wurde ein anderer Stand abgeholt. Warten, bis das Abholen fertig ist, die Seite AlphaBridge → Staging neu laden, dann den Knopf der Seite verwenden."
-
-#, php-format
-msgid "Decide the image \"%s\" first (it is in this list), then fetch the state from staging again."
-msgid_plural "Decide the images %s first (they are in this list), then fetch the state from staging again."
-msgstr[0] "Zuerst das Bild «%s» entscheiden (es steht in dieser Liste), dann den Stand von Staging erneut holen."
-msgstr[1] "Zuerst die Bilder %s entscheiden (sie stehen in dieser Liste), dann den Stand von Staging erneut holen."
-
-msgid "This page differs between the two sites. The button takes the staging version over; on the live site this changes:"
-msgstr "Diese Seite unterscheidet sich auf den beiden Websites. Der Knopf übernimmt die Fassung von Staging; auf der Live-Website ändert sich damit:"
 
 #, php-format
 msgid "Also adds the image \"%s\" to the live site."
@@ -11971,21 +11850,15 @@ msgstr[1] "Fügt ausserdem die Bilder %s auf der Live-Website hinzu."
 msgid "Also adds %s to the live site."
 msgstr "Fügt ausserdem %s auf der Live-Website hinzu."
 
+msgid "The image file on the live site is replaced. The old one is kept in the backup."
+msgstr "Die Bilddatei auf der Live-Website wird ersetzt. Die alte bleibt in der Sicherung."
+
 msgid "The click replaces the version on the live site."
 msgstr "Der Klick ersetzt die Fassung auf der Live-Website."
 
 #, php-format
-msgid "That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it."
-msgid_plural "That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it."
-msgstr[0] "Diese Fassung bleibt in der Sicherung dieser Übernahme mindestens %d Tag erhalten; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
-msgstr[1] "Diese Fassung bleibt in der Sicherung dieser Übernahme mindestens %d Tage erhalten; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
-
-#, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "Der Klick ersetzt die Fassung auf der Live-Website, die Seite «%s»."
-
-msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
-msgstr "Diese Seite erhält ihren Knopf, sobald eine Seite darüber entschieden ist – übernommen oder ihr Paar unter Objektpaare verworfen – und danach oben erneut Stand von Staging holen geklickt wird."
 
 #, php-format
 msgid "Ready until %s: make the staging copy now, with the staging function of your host or a staging plugin. The copy connects to this site by itself when it first runs at its new address."
@@ -12118,259 +11991,44 @@ msgstr "Legen Sie eine Staging-Kopie an, um die Staging-Website %1$s abzulösen:
 msgid "by the copy itself"
 msgstr "von der Kopie selbst"
 
-#, php-format
-msgid "%d page, post or image is new on staging or changed only there, and goes to the live site with one click."
-msgid_plural "%d pages, posts and images are new on staging or changed only there, and go to the live site with one click."
-msgstr[0] "%d Seite, Beitrag oder Bild ist neu auf Staging oder nur dort geändert und kommt mit einem Klick auf die Live-Website."
-msgstr[1] "%d Seiten, Beiträge und Bilder sind neu auf Staging oder nur dort geändert und kommen mit einem Klick auf die Live-Website."
-
-#, php-format
-msgid "%d of them is published on staging: it is public on the live site at once."
-msgid_plural "%d of them are published on staging: they are public on the live site at once."
-msgstr[0] "%d davon ist auf Staging veröffentlicht: Auf der Live-Website ist es sofort öffentlich."
-msgstr[1] "%d davon sind auf Staging veröffentlicht: Auf der Live-Website sind sie sofort öffentlich."
-
-#, php-format
-msgid "%d of them replaces its version on the live site, where that version is still as the state read it."
-msgid_plural "%d of them replace their version on the live site, where that version is still as the state read it."
-msgstr[0] "%d davon ersetzt seine Fassung auf der Live-Website, wo diese Fassung noch so ist, wie der Stand sie las."
-msgstr[1] "%d davon ersetzen ihre Fassung auf der Live-Website, wo diese Fassung noch so ist, wie der Stand sie las."
-
-#, php-format
-msgid "%d was also changed on the live site. The staging version replaces it there."
-msgid_plural "%d were also changed on the live site. The staging versions replace them there."
-msgstr[0] "%d wurde auch auf der Live-Website geändert. Die Fassung der Staging-Site ersetzt sie dort."
-msgstr[1] "%d wurden auch auf der Live-Website geändert. Die Fassungen der Staging-Site ersetzen sie dort."
-
-#, php-format
-msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
-msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
-msgstr[0] "Jede ersetzte Fassung bleibt in der Sicherung ihrer Übernahme mindestens %d Tag erhalten; bis dahin kann Alle zurücknehmen sie zurückholen."
-msgstr[1] "Jede ersetzte Fassung bleibt in der Sicherung ihrer Übernahme mindestens %d Tage erhalten; bis dahin kann Alle zurücknehmen sie zurückholen."
-
-#, php-format
-msgid "For %d of them the image file on the live site is replaced; the old file and its sizes go into the backup."
-msgid_plural "For %d of them the image file on the live site is replaced; the old files and their sizes go into the backup."
-msgstr[0] "Bei %d davon wird die Bilddatei auf der Live-Website ersetzt; die alte Datei und ihre Grössen kommen in die Sicherung."
-msgstr[1] "Bei %d davon wird die Bilddatei auf der Live-Website ersetzt; die alten Dateien und ihre Grössen kommen in die Sicherung."
-
-#, php-format
-msgid "For %d of them the image file on the live site stays; only its sizes are replaced, or old sizes go into the backup."
-msgid_plural "For %d of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup."
-msgstr[0] "Bei %d davon bleibt die Bilddatei auf der Live-Website; nur ihre Grössen werden ersetzt, oder alte Grössen kommen in die Sicherung."
-msgstr[1] "Bei %d davon bleiben die Bilddateien auf der Live-Website; nur ihre Grössen werden ersetzt, oder alte Grössen kommen in die Sicherung."
-
-#, php-format
-msgid "%d waits for its own button below: the two sites differ there, and its row shows what taking over changes."
-msgid_plural "%d wait for their own button below: the two sites differ there, and each row shows what taking over changes."
-msgstr[0] "%d wartet unten auf seinen eigenen Knopf: Die beiden Websites unterscheiden sich dort, und seine Zeile zeigt, was die Übernahme ändert."
-msgstr[1] "%d warten unten auf ihren eigenen Knopf: Die beiden Websites unterscheiden sich dort, und jede Zeile zeigt, was die Übernahme ändert."
-
-#, php-format
-msgid "%d more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again."
-msgid_plural "%d more changed on both sites get their button once the rows with a button are decided: then use Fetch the state from staging above again."
-msgstr[0] "%d weiteres auf beiden Websites Geändertes bekommt seinen Knopf, sobald die Zeilen mit Knopf entschieden sind: danach oben erneut Stand von Staging holen klicken."
-msgstr[1] "%d weitere auf beiden Websites Geänderte bekommen ihren Knopf, sobald die Zeilen mit Knopf entschieden sind: danach oben erneut Stand von Staging holen klicken."
-
-#, php-format
-msgid "%d more on both sites is not shown below; your AI assistant can name it."
-msgid_plural "%d more on both sites are not shown below; your AI assistant can name them."
-msgstr[0] "%d weiteres auf beiden Websites steht nicht unten; der KI-Assistent kann es nennen."
-msgstr[1] "%d weitere auf beiden Websites stehen nicht unten; der KI-Assistent kann sie nennen."
-
-#, php-format
-msgid "%d brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
-msgid_plural "%d bring a new image or item that one before them brings as well, so they wait for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
-msgstr[0] "%d bringt ein neues Bild oder Element mit, das schon ein früheres mitbringt, und wartet darum auf das nächste Abholen: nach dieser Übernahme oben Stand von Staging holen klicken, dann erneut Alle übernehmen."
-msgstr[1] "%d bringen ein neues Bild oder Element mit, das schon ein früheres mitbringt, und warten darum auf das nächste Abholen: nach dieser Übernahme oben Stand von Staging holen klicken, dann erneut Alle übernehmen."
-
-#, php-format
-msgid "%d more page, post or image is past the first 50."
-msgid_plural "%d more pages, posts and images are past the first 50."
-msgstr[0] "%d weitere Seite, Beitrag oder Bild liegt nach den ersten 50."
-msgstr[1] "%d weitere Seiten, Beiträge und Bilder liegen nach den ersten 50."
-
-msgid "Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again."
-msgstr "Sobald diese übernommen sind, oben erneut Stand von Staging holen klicken: Jedes Abholen bringt die nächsten. Danach erneut Alle übernehmen."
-
-msgid "Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below."
-msgstr "Auf dieser Seite lässt sich noch nichts übernehmen, darum bringt erneutes Abholen keine nächsten: zuerst den Weg in jeder Zeile unten gehen."
-
-#, php-format
-msgid "%d has no button yet: its row below says why and the way."
-msgid_plural "%d have no button yet: each row below says why and the way."
-msgstr[0] "%d hat noch keinen Knopf: Seine Zeile unten sagt, warum, und den Weg."
-msgstr[1] "%d haben noch keinen Knopf: Jede Zeile unten sagt, warum, und den Weg."
-
-#, php-format
-msgid "Take over all %d"
-msgstr "Alle übernehmen (%d)"
-
 msgid "Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
 msgstr "Hier wurde nichts geschrieben: Alle übernehmen läuft schon in einem anderen Tab, oder eine Anfrage endete vorzeitig; das löst sich innerhalb von fünf Minuten von selbst. Einen Moment warten, dann diese Seite neu laden."
 
 #, php-format
-msgid "Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
-msgstr "Nichts wurde übernommen: Auf dieser Website läuft ein anderes Alle übernehmen, längstens bis %s UTC. Warten, bis es fertig ist, dann die Seite AlphaBridge → Staging neu laden."
+msgid "Nothing was taken over: another Put all live goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Nichts wurde übernommen: Auf dieser Website läuft ein anderes «Alle live stellen», längstens bis %s UTC. Warten, bis es fertig ist, dann die Seite AlphaBridge → Staging neu laden."
 
 #, php-format
-msgid "Taken over: %1$d of %2$d."
-msgstr "Übernommen: %1$d von %2$d."
+msgid "%1$d of %2$d changes went live."
+msgstr "%1$d von %2$d Änderungen gingen live."
 
-msgid "Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there."
-msgstr "Nichts wurde übernommen und nichts geschrieben: Was Alle übernehmen übernimmt, hat sich seit dem Laden der Seite geändert. Die Seite AlphaBridge → Staging neu laden und dort Alle übernehmen verwenden."
-
-#, php-format
-msgid "Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s."
-msgstr "Eine andere Person führt auf dieser Website Alle übernehmen aus: %1$d von %2$d erledigt. Alle übernehmen wartet hier, bis das fertig ist, längstens bis %3$s."
-
-#, php-format
-msgid "Taking over all: %1$d of %2$d done."
-msgstr "Alle übernehmen: %1$d von %2$d erledigt."
-
-#, php-format
-msgid "Take over all stopped: %s"
-msgstr "Alle übernehmen hat angehalten: %s"
-
-#, php-format
-msgid "Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why."
-msgstr "Alle übernehmen hat bei Lauf %d angehalten: Er wurde nicht als erledigt abgeschlossen. Die Liste der Läufe unten sagt, was er getan hat und warum."
-
-msgid "Take over all rested for ten minutes and ended there: use Take over all again for the rest."
-msgstr "Alle übernehmen ruhte zehn Minuten und endete dort: Für den Rest erneut Alle übernehmen verwenden."
-
-msgid "What was taken over stays; Take all back takes it back."
-msgstr "Was übernommen wurde, bleibt; Alle zurücknehmen nimmt es zurück."
-
-#, php-format
-msgid "Taking over all rests at %1$d of %2$d until you click Go on with taking over all."
-msgstr "Alle übernehmen ruht bei %1$d von %2$d, bis Alle übernehmen fortsetzen geklickt wird."
-
-msgid "Go on with taking over all"
-msgstr "Alle übernehmen fortsetzen"
-
-#, php-format
-msgid "%d was not taken over:"
-msgid_plural "%d were not taken over:"
-msgstr[0] "%d wurde nicht übernommen:"
-msgstr[1] "%d wurden nicht übernommen:"
+msgid "Nothing was taken over and nothing was written: what Put all live takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Put all live there."
+msgstr "Nichts wurde übernommen und nichts geschrieben: Was «Alle live stellen» übernimmt, hat sich seit dem Laden der Seite geändert. Die Seite AlphaBridge → Staging neu laden und dort «Alle live stellen» verwenden."
 
 msgid "Nothing was written here: taking all back is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
 msgstr "Hier wurde nichts geschrieben: Alle zurücknehmen läuft schon in einem anderen Tab, oder eine Anfrage endete vorzeitig; das löst sich innerhalb von fünf Minuten von selbst. Einen Moment warten, dann diese Seite neu laden."
 
 #, php-format
-msgid "Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again."
-msgstr "Lauf %d ist noch offen: Ihn zuerst in seiner Zeile auf der Seite AlphaBridge → Staging fortsetzen oder abbrechen, danach erneut Alle zurücknehmen verwenden."
+msgid "No. %d is not finished yet. Click Go on or Abort in its row below, then click Undo all again."
+msgstr "Nr. %d ist noch nicht fertig. Klicken Sie unten in der Zeile auf «Weiter» oder «Abbrechen», danach nochmals auf «Alles rückgängig»."
 
 #, php-format
-msgid "Taking all back: %1$d of %2$d done."
-msgstr "Alle zurücknehmen: %1$d von %2$d erledigt."
+msgid "Undoing… %1$d of %2$d"
+msgstr "Wird rückgängig gemacht… %1$d von %2$d"
 
 #, php-format
-msgid "Taken back whole: %1$d of %2$d."
-msgstr "Ganz zurückgenommen: %1$d von %2$d."
+msgid "Undone completely: %1$d of %2$d."
+msgstr "Ganz rückgängig gemacht: %1$d von %2$d."
 
 #, php-format
-msgid "Nothing was written: another Take over all or Take all back goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
-msgstr "Nichts wurde geschrieben: Auf dieser Website läuft ein anderes Alle übernehmen oder Alle zurücknehmen, längstens bis %s UTC. Warten, bis es fertig ist, dann die Seite AlphaBridge → Staging neu laden."
+msgid "Nothing was written: another Put all live or Undo all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Nichts wurde geschrieben: Auf dieser Website läuft ein anderes «Alle live stellen» oder «Alles rückgängig», längstens bis %s UTC. Warten, bis es fertig ist, dann die Seite AlphaBridge → Staging neu laden."
 
-msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
-msgstr "Nichts wurde zurückgenommen und nichts geschrieben: Was Alle zurücknehmen zurücknimmt, hat sich seit dem Laden der Seite geändert. Die Seite AlphaBridge → Staging neu laden und dort Alle zurücknehmen verwenden."
+msgid "Nothing was taken back and nothing was written: what Undo all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Undo all there."
+msgstr "Nichts wurde zurückgenommen und nichts geschrieben: Was «Alles rückgängig» zurücknimmt, hat sich seit dem Laden der Seite geändert. Die Seite AlphaBridge → Staging neu laden und dort «Alles rückgängig» verwenden."
 
-msgid "Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there."
-msgstr "Noch nichts wurde zurückgenommen: Die Seite zeigt jetzt, was Alle zurücknehmen dieser Übernahme zurücknimmt. Das prüfen, dann dort auf Alle zurücknehmen klicken."
-
-#, php-format
-msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
-msgstr "Eine andere Person führt auf dieser Website Alle zurücknehmen aus. Alle übernehmen wartet hier, bis das fertig ist, längstens bis %s."
-
-#, php-format
-msgid "Taking all back rests at %1$d of %2$d until you click Go on with taking all back."
-msgstr "Alle zurücknehmen ruht bei %1$d von %2$d, bis Alle zurücknehmen fortsetzen geklickt wird."
-
-msgid "Go on with taking all back"
-msgstr "Alle zurücknehmen fortsetzen"
-
-#, php-format
-msgid "Take all back stopped: %s"
-msgstr "Alle zurücknehmen hat angehalten: %s"
-
-#, php-format
-msgid "%d went back only in part: what changed on the live site since stays as it is now."
-msgid_plural "%d went back only in part: what changed on the live site since stays as it is now."
-msgstr[0] "%d ist nur teilweise zurückgegangen: Was sich seither auf der Live-Website geändert hat, bleibt, wie es jetzt ist."
-msgstr[1] "%d sind nur teilweise zurückgegangen: Was sich seither auf der Live-Website geändert hat, bleibt, wie es jetzt ist."
-
-#, php-format
-msgid "%d was not taken back: use Way back in its row below."
-msgid_plural "%d were not taken back: use Way back in their rows below."
-msgstr[0] "%d wurde nicht zurückgenommen: Rückweg in seiner Zeile unten verwenden."
-msgstr[1] "%d wurden nicht zurückgenommen: Rückweg in ihren Zeilen unten verwenden."
-
-#, php-format
-msgid "%d page, post or image goes back with Take all back as it was before the takeover."
-msgid_plural "%d pages, posts and images go back with Take all back as they were before the takeover."
-msgstr[0] "%d Seite, Beitrag oder Bild geht mit Alle zurücknehmen so zurück, wie es vor der Übernahme war."
-msgstr[1] "%d Seiten, Beiträge und Bilder gehen mit Alle zurücknehmen so zurück, wie sie vor der Übernahme waren."
-
-#, php-format
-msgid "%d of them is new and goes into the trash of this site; restore it from there where it should stay."
-msgid_plural "%d of them are new and go into the trash of this site; restore them from there where they should stay."
-msgstr[0] "%d davon ist neu und kommt in den Papierkorb dieser Website; dort wiederherstellen, wo es bleiben soll."
-msgstr[1] "%d davon sind neu und kommen in den Papierkorb dieser Website; dort wiederherstellen, wo sie bleiben sollen."
-
-#, php-format
-msgid "%d was changed on the live site since: it stays as it is now, whole or in the parts that changed."
-msgid_plural "%d were changed on the live site since: each stays as it is now, whole or in the parts that changed."
-msgstr[0] "%d wurde seither auf der Live-Website geändert: Es bleibt, wie es jetzt ist, ganz oder in den geänderten Teilen."
-msgstr[1] "%d wurden seither auf der Live-Website geändert: Jedes bleibt, wie es jetzt ist, ganz oder in den geänderten Teilen."
-
-#, php-format
-msgid "%d takeover is not part of it: its backups are no longer kept."
-msgid_plural "%d takeovers are not part of it: their backups are no longer kept."
-msgstr[0] "%d Übernahme ist nicht dabei, weil ihre Sicherungen nicht mehr aufbewahrt werden."
-msgstr[1] "%d Übernahmen sind nicht dabei, weil ihre Sicherungen nicht mehr aufbewahrt werden."
-
-#, php-format
-msgid "%d takeover is not part of it: it was taken back already."
-msgid_plural "%d takeovers are not part of it: they were taken back already."
-msgstr[0] "%d Übernahme ist nicht dabei, weil sie schon zurückgenommen wurde."
-msgstr[1] "%d Übernahmen sind nicht dabei, weil sie schon zurückgenommen wurden."
-
-#, php-format
-msgid "%d takeover is not part of it: its way back cannot be read now. Use Way back in its row below."
-msgid_plural "%d takeovers are not part of it: their way back cannot be read now. Use Way back in their rows below."
-msgstr[0] "%d Übernahme ist nicht dabei, weil sich ihr Rückweg gerade nicht lesen lässt. Rückweg in ihrer Zeile unten verwenden."
-msgstr[1] "%d Übernahmen sind nicht dabei, weil sich ihr Rückweg gerade nicht lesen lässt. Rückweg in ihren Zeilen unten verwenden."
-
-#, php-format
-msgid "Their backups are kept at least until %s; until then Take all back can return them."
-msgstr "Die Sicherungen dieser Übernahmen werden mindestens bis %s aufbewahrt; bis dahin kann Alle zurücknehmen sie zurückgeben."
-
-msgid "Take all back"
-msgstr "Alle zurücknehmen"
-
-#, php-format
-msgid "%d new image stays on the live site; delete it under Media where it should go."
-msgid_plural "%d new images stay on the live site; delete them under Media where they should go."
-msgstr[0] "%d neues Bild bleibt auf der Live-Website; unter Medien löschen, wo es weg soll."
-msgstr[1] "%d neue Bilder bleiben auf der Live-Website; unter Medien löschen, wo sie weg sollen."
-
-#, php-format
-msgid "%d page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below."
-msgid_plural "%d pages, posts and images are not part of it: a later takeover wrote them again. They stay as they are now; use Way back in the rows of those takeovers below."
-msgstr[0] "%d Seite, Beitrag oder Bild ist nicht dabei, weil eine spätere Übernahme es erneut geschrieben hat, und bleibt, wie es jetzt ist. Rückweg in der Zeile dieser Übernahme unten verwenden."
-msgstr[1] "%d Seiten, Beiträge und Bilder sind nicht dabei, weil eine spätere Übernahme sie erneut geschrieben hat, und bleiben, wie sie jetzt sind. Rückweg in den Zeilen dieser Übernahmen unten verwenden."
-
-#, php-format
-msgid "Take over all from %s:"
-msgstr "Alle übernehmen vom %s:"
-
-#, php-format
-msgid "%d new page or post stays on the live site; delete it under Pages or Posts where it should go."
-msgid_plural "%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go."
-msgstr[0] "%d neue Seite oder neuer Beitrag bleibt auf der Live-Website; wo nötig unter Seiten oder Beiträge löschen."
-msgstr[1] "%d neue Seiten und Beiträge bleiben auf der Live-Website; wo nötig unter Seiten oder Beiträge löschen."
+msgid "Nothing was taken back yet: the page now shows what Undo all of that takeover takes. Check it, then click Undo all there."
+msgstr "Noch nichts wurde zurückgenommen: Die Seite zeigt jetzt, was «Alles rückgängig» bei dieser Übernahme zurücknimmt. Das prüfen, dann dort auf «Alles rückgängig» klicken."
 
 msgid "This is the pairing code of this site. Paste it on the live site, on its page AlphaBridge → Staging."
 msgstr "Das ist der Kopplungscode dieser Website. Ihn auf der Live-Website einfügen, auf deren Seite AlphaBridge → Staging."
@@ -12452,15 +12110,15 @@ msgstr "Lauf %d dieser Verbindung ist noch nicht abgeschlossen: wp_site_push act
 msgid "After that the page AlphaBridge → Staging says of its pairs: %s"
 msgstr "Danach sagt die Seite AlphaBridge → Staging zu seinen Paaren: %s"
 
-msgid "After that the person finds it in the list of runs on the page AlphaBridge → Staging, with the way back that goes for its pairs."
-msgstr "Danach findet die Person ihn in der Liste der Läufe auf der Seite AlphaBridge → Staging, mit dem Rückweg, der für seine Paare geht."
+msgid "After that the person finds it under “What went live so far” on the page AlphaBridge → Staging, with the way back that goes for its pairs."
+msgstr "Danach findet die Person ihn unter «Was bisher live ging» auf der Seite AlphaBridge → Staging, mit dem Rückweg, der für seine Paare geht."
 
 #, php-format
 msgid "No step of run %d wrote anything to take back so far."
 msgstr "Kein Schritt von Lauf %d hat bisher etwas geschrieben, das zurückzunehmen ist."
 
-msgid "After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Take this pair back»."
-msgstr "Danach nimmt die Person seine geschriebenen Paare auf der Seite AlphaBridge → Staging zurück, jedes mit «Dieses Paar zurücknehmen»."
+msgid "After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Undo this change»."
+msgstr "Danach nimmt die Person seine geschriebenen Paare auf der Seite AlphaBridge → Staging zurück, jedes mit «Diese Änderung rückgängig machen»."
 
 msgid "First close it with wp_site_push action=abort and this run_id: what its steps wrote stays as written."
 msgstr "Ihn zuerst mit wp_site_push action=abort und dieser run_id abschliessen: Was seine Schritte geschrieben haben, bleibt wie geschrieben."
@@ -12473,26 +12131,23 @@ msgid "No way back was planned for run %d: in this edition of AlphaBridge a new 
 msgstr "Für Lauf %d wurde kein Rückweg geplant: In dieser Edition von AlphaBridge geht die Person auf der Seite AlphaBridge → Staging einen neuen Rückweg, nicht die Verbindung eines KI-Assistenten."
 
 #, php-format
-msgid "On the page AlphaBridge → Staging the person opens run %d with «Steps» in the list of runs."
-msgstr "Auf der Seite AlphaBridge → Staging öffnet die Person Lauf %d mit «Schritte» in der Liste der Läufe."
+msgid "On the page AlphaBridge → Staging the person opens run %d with «Details» under “What went live so far”."
+msgstr "Auf der Seite AlphaBridge → Staging öffnet die Person Lauf %d mit «Einzelheiten» unter «Was bisher live ging»."
 
 #, php-format
-msgid "Only an interrupted run is closed as checked; this run is %s. On the page AlphaBridge → Staging an open run is aborted in its row of the list of runs, and the pairs of a closed run are taken back on its steps («Steps» in its row)."
-msgstr "Nur ein unterbrochener Lauf wird als geprüft abgeschlossen; dieser Lauf ist %s. Auf der Seite AlphaBridge → Staging wird ein offener Lauf in seiner Zeile der Liste der Läufe abgebrochen, und die Paare eines abgeschlossenen Laufs werden bei seinen Schritten zurückgenommen («Schritte» in seiner Zeile)."
+msgid "Only an interrupted run is closed as checked; this run is %s. On the page AlphaBridge → Staging an open run is aborted in its row under “What went live so far”, and the pairs of a closed run are taken back in its details («Details» in its row)."
+msgstr "Nur ein unterbrochener Lauf wird als geprüft abgeschlossen; dieser Lauf hat den Zustand «%s». Auf der Seite AlphaBridge → Staging wird ein offener Lauf in seiner Zeile unter «Was bisher live ging» abgebrochen, und die Paare eines abgeschlossenen Laufs werden in seinen Einzelheiten zurückgenommen («Einzelheiten» in seiner Zeile)."
 
 msgid "With AlphaBridge Pro, active with a licence, the AI assistant plans the way back itself."
 msgstr "Mit AlphaBridge Pro, aktiv mit Lizenz, plant der KI-Assistent den Rückweg selbst."
-
-msgid "No run yet. A run begins with «Take over» in the row of a change above and takes over step by step, each step checked."
-msgstr "Noch kein Lauf. Ein Lauf beginnt mit «Übernehmen» in der Zeile einer Änderung oben und übernimmt Schritt für Schritt, jeder Schritt geprüft."
 
 #, php-format
 msgid "No run is open. In this edition the person puts the state of the staging site live on the page AlphaBridge → Staging with «Put this state live», which first shows what will go live; «Undo» there takes the last click back. The page: %s"
 msgstr "Kein Lauf ist offen. In dieser Edition stellt die Person den Stand der Staging-Website auf der Seite AlphaBridge → Staging mit «Diesen Stand live stellen» live; vorher zeigt die Seite, was live geht. «Rückgängig» nimmt dort den letzten Klick zurück. Die Seite: %s"
 
 #, php-format
-msgid "Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it or aborts it. The page: %2$s"
-msgstr "Lauf %1$d wurde von einer Person auf der Seite AlphaBridge → Staging begonnen und geht dort weiter, nicht über die Verbindung eines KI-Assistenten: In seiner Zeile der Liste der Läufe setzt eine Person ihn fort oder bricht ihn ab. Die Seite: %2$s"
+msgid "Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row under “What went live so far” a person goes on with it or aborts it. The page: %2$s"
+msgstr "Lauf %1$d wurde von einer Person auf der Seite AlphaBridge → Staging begonnen und geht dort weiter, nicht über die Verbindung eines KI-Assistenten: In seiner Zeile unter «Was bisher live ging» setzt eine Person ihn fort oder bricht ihn ab. Die Seite: %2$s"
 
 #, php-format
 msgid "Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted."
@@ -12516,8 +12171,8 @@ msgid "Step %d of the run is being written right now (its lock is held); wait fo
 msgstr "Schritt %d des Laufs wird gerade geschrieben (seine Sperre wird gehalten); auf seine Antwort warten. In dieser Edition nimmt die Person die Paare danach auf der Seite AlphaBridge → Staging zurück."
 
 #, php-format
-msgid "On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Take this pair back» on the steps of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there."
-msgstr "Auf der Seite AlphaBridge → Staging nimmt die Person die Paare von Lauf %1$d der Arten zurück, die diese Installation von AlphaBridge schreibt, jedes mit «Dieses Paar zurücknehmen» bei den Schritten des Laufs; die der Arten %2$s bleiben aussen vor. Die Lizenz erneuern oder AlphaBridge Pro aktivieren, dann diese dort zurücknehmen."
+msgid "On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Undo this change» in the details of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there."
+msgstr "Auf der Seite AlphaBridge → Staging nimmt die Person die Paare von Lauf %1$d der Arten zurück, die diese Installation von AlphaBridge schreibt, jedes mit «Diese Änderung rückgängig machen» in den Einzelheiten des Laufs; die der Arten %2$s bleiben aussen vor. Die Lizenz erneuern oder AlphaBridge Pro aktivieren, dann diese dort zurücknehmen."
 
 msgid "This run takes no step in this edition: with AlphaBridge Pro, active with a licence, action=next goes on; or action=abort closes it, as «Abort» in its row on the page AlphaBridge → Staging does."
 msgstr "Dieser Lauf macht in dieser Edition keinen Schritt: Mit AlphaBridge Pro, aktiv mit Lizenz, geht es mit action=next weiter; oder action=abort schliesst ihn ab, wie es «Abbrechen» in seiner Zeile auf der Seite AlphaBridge → Staging tut."
@@ -12527,8 +12182,8 @@ msgid "This site has no run %d. Ask for the runs with wp_site_push action=status
 msgstr "Diese Website hat keinen Lauf %d. Die Läufe mit wp_site_push action=status ohne run_id abfragen (der offene Lauf); in dieser Edition beginnt eine Übernahme bei der Person auf der Seite AlphaBridge → Staging."
 
 #, php-format
-msgid "Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on with the way back»). The page: %2$s"
-msgstr "Lauf %1$d ist ein Rückweg, den eine Person auf der Seite AlphaBridge → Staging begonnen hat, und geht dort weiter, nicht über die Verbindung eines KI-Assistenten: In seiner Zeile der Liste der Läufe setzt eine Person ihn fort («Rückweg fortsetzen»). Die Seite: %2$s"
+msgid "Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row under “What went live so far” a person goes on with it («Go on»). The page: %2$s"
+msgstr "Lauf %1$d ist ein Rückweg, den eine Person auf der Seite AlphaBridge → Staging begonnen hat, und geht dort weiter, nicht über die Verbindung eines KI-Assistenten: In seiner Zeile unter «Was bisher live ging» setzt eine Person ihn fort («Weiter»). Die Seite: %2$s"
 
 #, php-format
 msgid "Run %d is closed as checked: nothing was put back, and the site takes a new run again. What its way back had not taken back yet stays as written; take it back with the steps of the run that wrote on this page while its backups are kept."
@@ -13231,6 +12886,28 @@ msgstr "rückgängig gemacht um %s"
 msgid "Undone. Your live site is as it was before."
 msgstr "Rückgängig gemacht. Ihre Live-Website ist wie vorher."
 
+msgid "Changed on the copy"
+msgstr "Auf der Kopie geändert"
+
+msgid "The list appears here once AlphaBridge has looked at the whole copy. That goes on above."
+msgstr "Die Liste erscheint hier, sobald sich AlphaBridge die ganze Kopie angesehen hat. Das läuft oben weiter."
+
+msgid "AlphaBridge has to look at the copy again to see what changed there. Click Fetch the state from staging above."
+msgstr "AlphaBridge muss sich die Kopie nochmals ansehen, um zu sehen, was sich dort geändert hat. Klicken Sie oben auf «Stand von Staging holen»."
+
+#, php-format
+msgid "State of the copy on %s."
+msgstr "Stand der Kopie vom %s."
+
+#, php-format
+msgid "%d change made only on the live site stays as it is."
+msgid_plural "%d changes made only on the live site stay as they are."
+msgstr[0] "%d Änderung, die nur auf der Live-Website gemacht wurde, bleibt."
+msgstr[1] "%d Änderungen, die nur auf der Live-Website gemacht wurden, bleiben."
+
+msgid "No page, post or image is waiting to go live."
+msgstr "Keine Seite, kein Beitrag und kein Bild wartet darauf, live zu gehen."
+
 #, php-format
 msgid "Undone, except for %d change: it was edited on the live site since then and stays as it is."
 msgid_plural "Undone, except for %d changes: they were edited on the live site since then and stay as they are."
@@ -13272,6 +12949,10 @@ msgstr "Das hat nicht geklappt: Ihre Live-Website konnte ihren Fortschritt nicht
 
 msgid "Technical detail: the database of this site refused a write to its options table."
 msgstr "Technische Angabe: Die Datenbank dieser Website hat einen Schreibvorgang in ihre Options-Tabelle abgelehnt."
+
+#, php-format
+msgid "Put all live (%d)"
+msgstr "Alle live stellen (%d)"
 
 #, php-format
 msgid "%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it."
@@ -13508,8 +13189,8 @@ msgstr "Diese Einstellung stellt man für jede Website einzeln ein, darum geht s
 msgid "AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site."
 msgstr "Mit AlphaBridge Pro gehen diese Änderungen mit demselben Klick live. Ohne Pro machen Sie sie direkt auf der Live-Website."
 
-msgid "This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts."
-msgstr "Das ist auf der Kopie und auf der Live-Website verschieden, und nichts zeigt, wo es geändert wurde. Entscheiden Sie, welche Fassung gilt."
+msgid "This is different on the copy and on the live site, and nothing shows where it was changed. If the version on the copy is the right one, make the change directly on the live site."
+msgstr "Das ist auf der Kopie und auf der Live-Website verschieden, und es ist nicht zu erkennen, wo es geändert wurde. Ist die Fassung der Kopie die richtige, machen Sie die Änderung direkt auf der Live-Website."
 
 msgid "The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize."
 msgstr "Einstellungen Ihres Themes übernimmt der Klick nicht. Haben Sie auf der Kopie eine geändert, stellen Sie sie auf der Live-Website selbst ein, unter «Design» → «Customizer»."
@@ -13523,7 +13204,179 @@ msgid "%1$s → %2$s"
 msgstr "«%1$s» → «%2$s»"
 
 #, php-format
+msgid "%d change from the copy can go live."
+msgid_plural "%d changes from the copy can go live."
+msgstr[0] "%d Änderung von der Kopie kann live gehen."
+msgstr[1] "%d Änderungen von der Kopie können live gehen."
+
+#, php-format
+msgid "Your visitors see at least %d of them at once."
+msgid_plural "Your visitors see at least %d of them at once."
+msgstr[0] "Mindestens %d davon sehen Ihre Besucher sofort."
+msgstr[1] "Mindestens %d davon sehen Ihre Besucher sofort."
+
+#, php-format
+msgid "Your visitors see %d of them at once."
+msgid_plural "Your visitors see %d of them at once."
+msgstr[0] "%d davon sehen Ihre Besucher sofort."
+msgstr[1] "%d davon sehen Ihre Besucher sofort."
+
+#, php-format
+msgid "%d of them replaces the version on the live site."
+msgid_plural "%d of them replace the version on the live site."
+msgstr[0] "%d davon ersetzt die Fassung auf der Live-Website."
+msgstr[1] "%d davon ersetzen die Fassung auf der Live-Website."
+
+#, php-format
+msgid "The old versions are kept for at least %d day. Until then Undo all brings them back."
+msgid_plural "The old versions are kept for at least %d days. Until then Undo all brings them back."
+msgstr[0] "Die alten Fassungen bleiben mindestens %d Tag gesichert. So lange bringt «Alles rückgängig» sie zurück."
+msgstr[1] "Die alten Fassungen bleiben mindestens %d Tage gesichert. So lange bringt «Alles rückgängig» sie zurück."
+
+#, php-format
+msgid "%d needs your decision: its row has a button."
+msgid_plural "%d need your decision: their rows have a button."
+msgstr[0] "%d braucht Ihren Entscheid: Die Zeile hat einen Knopf."
+msgstr[1] "%d brauchen Ihren Entscheid: Die Zeilen haben einen Knopf."
+
+#, php-format
+msgid "%d more comes after these. Put this state live above looks at it as well."
+msgid_plural "%d more come after these. Put this state live above looks at them as well."
+msgstr[0] "%d weitere kommt nach diesen. «Diesen Stand live stellen» oben berücksichtigt auch sie."
+msgstr[1] "%d weitere kommen nach diesen. «Diesen Stand live stellen» oben berücksichtigt auch sie."
+
+#, php-format
+msgid "%d cannot go live yet. Its row says why and what to do."
+msgid_plural "%d cannot go live yet. Their rows say why and what to do."
+msgstr[0] "%d kann noch nicht live gehen. Die Zeile sagt, warum und was zu tun ist."
+msgstr[1] "%d können noch nicht live gehen. Die Zeilen sagen, warum und was zu tun ist."
+
+msgid "This waits until what was started before is finished."
+msgstr "Das wartet, bis fertig ist, was vorher begonnen wurde."
+
+msgid "Another person is undoing changes on this site at the moment. Wait until that is done, then reload this page."
+msgstr "Eine andere Person macht auf dieser Website gerade Änderungen rückgängig. Warten Sie, bis das fertig ist, und laden Sie dann diese Seite neu."
+
+#, php-format
+msgid "It stopped there: %s"
+msgstr "Dort hielt es an: %s"
+
+#, php-format
+msgid "It stopped at no. %d. The list “What went live so far” below shows what happened."
+msgstr "Bei Nr. %d hielt es an. Was geschah, zeigt unten die Liste «Was bisher live ging»."
+
+#, php-format
+msgid "%d did not go live:"
+msgid_plural "%d did not go live:"
+msgstr[0] "%d ging nicht live:"
+msgstr[1] "%d gingen nicht live:"
+
+msgid "What went live stays live."
+msgstr "Was live ging, bleibt live."
+
+msgid "Undo all takes it back."
+msgstr "«Alles rückgängig» nimmt es zurück."
+
+#, php-format
+msgid "Stopped at %1$d of %2$d. Click Go on to continue."
+msgstr "Angehalten bei %1$d von %2$d. Mit «Weiter» geht es weiter."
+
+msgid "Nothing happened for ten minutes, so it ended there. For the rest, click Put this state live above."
+msgstr "Zehn Minuten lang geschah nichts, darum endete es dort. Klicken Sie für den Rest oben auf «Diesen Stand live stellen»."
+
+msgid "Nothing happened for ten minutes, so it ended there."
+msgstr "Zehn Minuten lang geschah nichts, darum endete es dort."
+
+msgid "Nothing happened for ten minutes, so it ended there. For the rest, click Fetch the state from staging above."
+msgstr "Zehn Minuten lang geschah nichts, darum endete es dort. Klicken Sie für den Rest oben auf «Stand von Staging holen»."
+
+#, php-format
+msgid "Put live on %s:"
+msgstr "Live gestellt am %s:"
+
+#, php-format
+msgid "%d could only be undone in part: what was changed on the live site since then stays as it is now."
+msgid_plural "%d could only be undone in part: what was changed on the live site since then stays as it is now."
+msgstr[0] "%d liess sich nur teilweise rückgängig machen: Was seither auf der Live-Website geändert wurde, bleibt, wie es jetzt ist."
+msgstr[1] "%d liessen sich nur teilweise rückgängig machen: Was seither auf der Live-Website geändert wurde, bleibt, wie es jetzt ist."
+
+#, php-format
+msgid "%d was not undone. To undo it, open Details in its row under “What went live so far”."
+msgid_plural "%d were not undone. To undo them, open Details in their rows under “What went live so far”."
+msgstr[0] "%d wurde nicht rückgängig gemacht. Öffnen Sie dafür «Einzelheiten» in der Zeile unter «Was bisher live ging»."
+msgstr[1] "%d wurden nicht rückgängig gemacht. Öffnen Sie dafür «Einzelheiten» in ihren Zeilen unter «Was bisher live ging»."
+
+#, php-format
+msgid "%d new page or post stays on the live site. Before you delete it, check whether you still need it."
+msgid_plural "%d new pages and posts stay on the live site. Before you delete them, check whether you still need them."
+msgstr[0] "%d neue Seite oder neuer Beitrag bleibt auf der Live-Website. Prüfen Sie vor dem Löschen, ob Sie sie noch brauchen."
+msgstr[1] "%d neue Seiten und Beiträge bleiben auf der Live-Website. Prüfen Sie vor dem Löschen, ob Sie sie noch brauchen."
+
+#, php-format
+msgid "Undo all puts %d change back as it was before."
+msgid_plural "Undo all puts %d changes back as they were before."
+msgstr[0] "«Alles rückgängig» setzt %d Änderung auf den Stand davor zurück."
+msgstr[1] "«Alles rückgängig» setzt %d Änderungen auf den Stand davor zurück."
+
+#, php-format
+msgid "%d of them is new. It goes to the trash, and you can restore it from there."
+msgid_plural "%d of them are new. They go to the trash, and you can restore them from there."
+msgstr[0] "%d davon ist neu und kommt in den Papierkorb. Von dort können Sie sie zurückholen."
+msgstr[1] "%d davon sind neu und kommen in den Papierkorb. Von dort können Sie sie zurückholen."
+
+#, php-format
+msgid "%d was changed on the live site since then. What was changed there stays."
+msgid_plural "%d were changed on the live site since then. What was changed there stays."
+msgstr[0] "%d wurde seither auf der Live-Website geändert. Was dort geändert wurde, bleibt."
+msgstr[1] "%d wurden seither auf der Live-Website geändert. Was dort geändert wurde, bleibt."
+
+#, php-format
+msgid "%d went live again later and stays as it is. To undo it, open Details in its later row under “What went live so far”."
+msgid_plural "%d went live again later and stay as they are. To undo them, open Details in their later rows under “What went live so far”."
+msgstr[0] "%d ging später nochmals live und bleibt, wie sie ist. Um sie rückgängig zu machen, öffnen Sie «Einzelheiten» in ihrer späteren Zeile unter «Was bisher live ging»."
+msgstr[1] "%d gingen später nochmals live und bleiben, wie sie sind. Um sie rückgängig zu machen, öffnen Sie «Einzelheiten» in ihren späteren Zeilen unter «Was bisher live ging»."
+
+#, php-format
+msgid "%d can no longer be undone, because its backup is gone."
+msgid_plural "%d can no longer be undone, because their backups are gone."
+msgstr[0] "%d lässt sich nicht mehr rückgängig machen, weil ihre Sicherung weg ist."
+msgstr[1] "%d lassen sich nicht mehr rückgängig machen, weil ihre Sicherungen weg sind."
+
+#, php-format
+msgid "%d was undone before."
+msgid_plural "%d were undone before."
+msgstr[0] "%d wurde schon rückgängig gemacht."
+msgstr[1] "%d wurden schon rückgängig gemacht."
+
+#, php-format
+msgid "%d cannot be undone here at the moment. Try it with Details in its row under “What went live so far”."
+msgid_plural "%d cannot be undone here at the moment. Try it with Details in their rows under “What went live so far”."
+msgstr[0] "%d lässt sich hier gerade nicht rückgängig machen. Versuchen Sie es mit «Einzelheiten» in der Zeile unter «Was bisher live ging»."
+msgstr[1] "%d lassen sich hier gerade nicht rückgängig machen. Versuchen Sie es mit «Einzelheiten» in ihren Zeilen unter «Was bisher live ging»."
+
+#, php-format
+msgid "The backups are kept at least until %s. After that it may no longer be possible to undo this."
+msgstr "Die Sicherungen bleiben mindestens bis %s. Danach lässt sich das vielleicht nicht mehr rückgängig machen."
+
+msgid "This is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. So the live site stays as it is. Make your change directly there, or let your AI assistant link the two and then click Put this state live again."
+msgstr "Das gibt es auf der Kopie und auf der Live-Website, und AlphaBridge erkennt nicht, ob die beiden zusammengehören. Darum bleibt die Live-Website, wie sie ist. Machen Sie Ihre Änderung direkt dort, oder lassen Sie Ihren KI-Assistenten die beiden verbinden und klicken Sie dann nochmals auf «Diesen Stand live stellen»."
+
+#, php-format
+msgid "Different on the copy and on the live site (%d)"
+msgstr "Auf der Kopie und auf der Live-Website verschieden (%d)"
+
+#, php-format
 msgid "Deleted on the live site but still used on the copy: %s. On the copy, replace it or take it out, then click Put this state live again."
 msgid_plural "Deleted on the live site but still used on the copy: %s. On the copy, replace them or take them out, then click Put this state live again."
 msgstr[0] "Auf der Live-Website gelöscht, auf der Kopie aber noch verwendet: %s. Ersetzen Sie es auf der Kopie oder nehmen Sie es dort heraus und klicken Sie dann nochmals auf «Diesen Stand live stellen»."
 msgstr[1] "Auf der Live-Website gelöscht, auf der Kopie aber noch verwendet: %s. Ersetzen Sie sie auf der Kopie oder nehmen Sie sie dort heraus und klicken Sie dann nochmals auf «Diesen Stand live stellen»."
+
+#, php-format
+msgid "This needs %s, which is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. Make your change directly on the live site, or let your AI assistant link the two and then click Put this state live again."
+msgstr "Dafür braucht es %s. Das gibt es auf der Kopie und auf der Live-Website, und AlphaBridge erkennt nicht, ob die beiden zusammengehören. Machen Sie Ihre Änderung direkt auf der Live-Website, oder lassen Sie Ihren KI-Assistenten die beiden verbinden und klicken Sie dann nochmals auf «Diesen Stand live stellen»."
+
+#, php-format
+msgid "First decide about the image “%s”: its row under “Different on the copy and on the live site” has a button. Then click Put this state live again."
+msgid_plural "First decide about the images %s: their rows under “Different on the copy and on the live site” have a button. Then click Put this state live again."
+msgstr[0] "Entscheiden Sie zuerst über das Bild «%s»: Die Zeile unter «Auf der Kopie und auf der Live-Website verschieden» hat einen Knopf. Klicken Sie danach nochmals auf «Diesen Stand live stellen»."
+msgstr[1] "Entscheiden Sie zuerst über die Bilder %s: Die Zeilen unter «Auf der Kopie und auf der Live-Website verschieden» haben einen Knopf. Klicken Sie danach nochmals auf «Diesen Stand live stellen»."

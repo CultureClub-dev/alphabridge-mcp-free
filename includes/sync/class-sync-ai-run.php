@@ -12,7 +12,7 @@
  *
  * Part 2, the way back: over the tool a connection plans no new way back
  * (AB_MCP_Sync_Revert::plan() with no run passed, before way_back()); the
- * person takes the pairs back on the page («Take this pair back»), which
+ * person takes the pairs back on the page («Undo this change»), which
  * passes the run it read. A way back that has begun runs to its end, and
  * «Close as checked» and abort stay (N1): nothing that ends a run is locked.
  *
@@ -193,10 +193,10 @@ final class AB_MCP_Sync_AI_Run {
 	public static function person_open( array $run ) {
 		if ( 'revert' === $run['type'] ) {
 			/* translators: 1: run number, 2: the address of the page AlphaBridge → Staging. */
-			return sprintf( __( 'Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on with the way back»). The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
+			return sprintf( __( 'Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row under “What went live so far” a person goes on with it («Go on»). The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
 		}
 		/* translators: 1: run number, 2: the address of the page AlphaBridge → Staging. */
-		return sprintf( __( 'Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it or aborts it. The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
+		return sprintf( __( 'Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row under “What went live so far” a person goes on with it or aborts it. The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
 	}
 
 	/**
@@ -210,7 +210,7 @@ final class AB_MCP_Sync_AI_Run {
 	 */
 	public static function pairs_back( array $run ) {
 		/* translators: %d: run number. */
-		return sprintf( __( 'On the page AlphaBridge → Staging the person opens run %d with «Steps» in the list of runs.', 'alphabridge-mcp' ), (int) $run['run_id'] ) . ' ' . self::back( $run );
+		return sprintf( __( 'On the page AlphaBridge → Staging the person opens run %d with «Details» under “What went live so far”.', 'alphabridge-mcp' ), (int) $run['run_id'] ) . ' ' . self::back( $run );
 	}
 
 	/**
@@ -235,7 +235,7 @@ final class AB_MCP_Sync_AI_Run {
 	 */
 	public static function not_interrupted( $state ) {
 		/* translators: %s: the state of the run, as the tools name it (open, closed_done, …). */
-		return sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. On the page AlphaBridge → Staging an open run is aborted in its row of the list of runs, and the pairs of a closed run are taken back on its steps («Steps» in its row).', 'alphabridge-mcp' ), (string) $state );
+		return sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. On the page AlphaBridge → Staging an open run is aborted in its row under “What went live so far”, and the pairs of a closed run are taken back in its details («Details» in its row).', 'alphabridge-mcp' ), (string) $state );
 	}
 
 	/** The sentence that an assistant plans the way back with Pro. */
@@ -280,12 +280,12 @@ final class AB_MCP_Sync_AI_Run {
 			return sprintf( __( 'After that the page AlphaBridge → Staging says of its pairs: %s', 'alphabridge-mcp' ), $left );
 		}
 		if ( null === $reach ) {
-			return __( 'After that the person finds it in the list of runs on the page AlphaBridge → Staging, with the way back that goes for its pairs.', 'alphabridge-mcp' );
+			return __( 'After that the person finds it under “What went live so far” on the page AlphaBridge → Staging, with the way back that goes for its pairs.', 'alphabridge-mcp' );
 		}
 		if ( 'nothing' === $reach['back'] ) {
 			/* translators: %d: run number. */
 			return sprintf( __( 'No step of run %d wrote anything to take back so far.', 'alphabridge-mcp' ), (int) $run['run_id'] );
 		}
-		return __( 'After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Take this pair back».', 'alphabridge-mcp' );
+		return __( 'After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Undo this change».', 'alphabridge-mcp' );
 	}
 }

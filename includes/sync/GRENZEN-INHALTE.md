@@ -391,7 +391,7 @@ Menü-Schreiber in der Liste der Struktur dort
 
 ## Paaren (Zweige «Paaren», P1 und P2, und «Paaren 2», PW)
 
-- Umfang (§3): Eine Zeile mit dem Knopf «Take over the staging version»
+- Umfang (§3): Eine Zeile mit dem Knopf «Put the version from the copy live»
   gibt es nur für eine Seite, einen Beitrag oder ein Bild, dessen Paar
   `unclear` ist oder dessen aktives Paar einen Konflikt hat (auf beiden
   Sites geändert, seit es angeglichen ist; «Paaren 2») und das nur auf
@@ -440,8 +440,8 @@ Menü-Schreiber in der Liste der Struktur dort
   Live, `base_staging` ungleich dem Hash der Zeile von Staging (am Ende von
   `AB_MCP_Sync_Push::person_plan()`, nur ohne offenen eigenen Lauf; ein
   offener Lauf geht wie in «Paaren» über `goes_on_with()` weiter). Sonst
-  wird nichts geschrieben, die Zeile hat keinen Knopf und nennt «Fetch the
-  state from staging» als Weg. Ein Paar, das sich nicht lesen lässt, sagt
+  wird nichts geschrieben, die Zeile hat keinen Knopf und nennt «Put this
+  state live» als Weg. Ein Paar, das sich nicht lesen lässt, sagt
   mit seinem Fehler ab; ein fehlendes Item oder ein leerer Hash sagt ab und
   gilt nie als «ungleich»
   (`testTheClickOnAConflictWritesNothingWhereItsPlanNoLongerHolds`).
@@ -451,9 +451,8 @@ Menü-Schreiber in der Liste der Struktur dort
   der KI-Assistent die Live-Fassung wählt.
 - Je Abholen kommen die Inhalte der ersten 20 solchen Zeilen
   (`AB_MCP_Transfer::CHOSEN`, F7b); die späteren zeigen keinen Knopf und
-  sagen «This page gets its button once a page above is decided – taken
-  over, or its pair discarded under Object pairs – and you use Fetch the
-  state from staging above again.» (T1); ihr Klick wird ohne Schreiben
+  sagen «This gets its button once you have decided the ones above and
+  clicked Put this state live again.» (T1); ihr Klick wird ohne Schreiben
   abgesagt
   (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`,
   `testTheRowAfterTheFirstTwentyConflictsWaitsForTheDecisionsAbove`).
@@ -462,9 +461,9 @@ Menü-Schreiber in der Liste der Struktur dort
   erst, wenn frühere entschieden sind und neu abgeholt ist, nicht schon
   beim nächsten Abholen (§5 (5) nach Prüfstelle N2). Der Satz dieser
   Zeilen rät nicht zum Übernehmen und damit nicht zum Überschreiben der
-  Fassungen auf Live (B2); der Satz «Take over the pages on the first page
-  first, then fetch again …» bleibt den Stücken der Liste ohne Konflikt
-  (nach der ersten Seite der Liste). Konflikte von
+  Fassungen auf Live (B2); der Satz «AlphaBridge has to look at the copy
+  again …» bleibt den Stücken der Liste ohne Konflikt (nach der ersten
+  Seite der Liste). Konflikte von
   Kategorien und anderem, das kein eigenes Stück ist, bleiben beim
   KI-Assistenten.
 - «Alles übernehmen» (eigener Zweig, später) nimmt ein Stück mit neuerer
@@ -479,7 +478,7 @@ Menü-Schreiber in der Liste der Struktur dort
   Status nur für Beiträge nennt (M1, F2d). Das entscheidet nichts: Der Plan
   der Wahl sagt ab (`post:in_trash` im Schreiber der Bilder), die Zeile
   hat keinen Knopf.
-- Der Rückweg («Way back» in der Zeile, dort «Take this pair back») stellt
+- Der Rückweg («Undo» in der Zeile, dort «Undo this change») stellt
   nicht her (M2, F3e): was auf Live seither geändert wurde, einen Status,
   dessen Termin inzwischen abgelaufen ist, eine Seite der obersten Ebene
   bei einem Menü, das Seiten selbst ergänzt, und ein Paar, das inzwischen
@@ -551,9 +550,8 @@ Menü-Schreiber in der Liste der Struktur dort
   (`AB_MCP_Sync_Pickup`, `same()`): Der Knopf nimmt das Neue, jede so
   geänderte Seite braucht ihren eigenen Klick (E3; der Block sagt die Zahl).
 - Die ersten 50 (`AB_MCP_Transfer::PIECES`): Der Knopf nimmt nur die erste
-  Seite der Liste; die weiteren zählt der Block unter `later` mit dem Weg:
-  nach der Übernahme «Fetch the state from staging», dann wieder «Take
-  over all» (AU-5).
+  Seite der Liste; die weiteren zählt der Block unter `later` mit dem Weg
+  «Put this state live», das die ganze Liste ansieht (AU-5).
 - Zwei Stücke, die dasselbe Neue mitbringen (Messung (c)): Das erste nimmt
   es mit, das Neue kommt als eigenes Stück mit ihm an (`arrived`, kein
   eigener Lauf); das zweite wartet unter `next` auf das nächste Holen,
@@ -562,10 +560,10 @@ Menü-Schreiber in der Liste der Struktur dort
   Ketten (`LOCK`, 300 Sekunden), dann geht genau ein Stück oder ein Lauf
   des Rückwegs. Die Seite schickt die nächste Anfrage selbst, solange die
   Kette in den letzten zehn Minuten weiterkam (`FRESH`); danach gilt sie
-  als beendet, ihr Formular schreibt nichts, und «Take over all» steht für
+  als beendet, ihr Formular schreibt nichts, und «Put all live» steht für
   den Rest neu da (M2). Eine Absage vor dem Beginn oder ein offen
   bleibender Lauf beendet die Kette mit ihrem Satz (M1).
-- «Take all back» nimmt nur die Läufe, die der Eintrag der Kette hält, den
+- «Undo all» nimmt nur die Läufe, die der Eintrag der Kette hält, den
   jüngsten zuerst, je Anfrage einen ganzen Lauf mit dem Stand, den die
   Seite zeigte (`back_of()`, beim ersten Klick verglichen und gespeichert);
   ein fremder Lauf dazwischen (Werkzeug oder andere Person) bleibt. Nicht
@@ -577,12 +575,12 @@ Menü-Schreiber in der Liste der Struktur dort
   (`gone`), schon zurückgenommen oder nicht lesbar ist, wird gezählt und
   nicht genommen; eine neue Kategorie nimmt Free gar nicht erst mit
   (Fall 11 der Zeile), also auch nicht zurück (N1). Ist ein Lauf der Site
-  offen, sagt «Take all back» mit seiner Nummer ab (N6).
+  offen, sagt «Undo all» mit seiner Nummer ab (N6).
 - Die Frist: Jeder Abschluss behält seine Sicherung mindestens
   `AB_MCP_Sync_Schema::kept_days()` (Free 7, Pro 30 Tage), darüber hinaus
   nur unter den letzten `KEEP_LAST` (3); der Block nennt das früheste Ende
   der Läufe (`until`). Beginnt eine neue Kette, behält die Option jede
-  ältere, deren «Take all back» noch einen Lauf mit Sicherung hat, der
+  ältere, deren «Undo all» noch einen Lauf mit Sicherung hat, der
   nicht ganz zurückgenommen ist (`kept()`, Beh-C A4); eine ohne Lauf oder
   ohne solchen verliert ihren Eintrag, der Rückweg je Lauf bleibt in seiner
   Zeile (AU-3 (8), AU-6).
@@ -720,7 +718,7 @@ nicht geht oder anders ist, als man erwartet:
 - Die Namen von Widget-Bereichen, Plugins und Themes kommen von dieser
   Website, wie wp-admin sie zeigt; steht dort eine Zugangsangabe im Namen,
   steht sie auch auf der Karte (nur für Administratoren).
-- «Object pairs» zeigt Kategorien und Schlagwörter auch ohne Pro, obwohl Free
+- «What belongs together on both sites» zeigt Kategorien und Schlagwörter auch ohne Pro, obwohl Free
   sie nicht schreibt.
 - Schreibt ein Plugin auf Live beim Anlegen eines Beitrags ein Feld, dessen
   Name als Zugangsangabe zählt (endet etwa auf `token`), geht der neue
@@ -790,12 +788,12 @@ Grenzen:
 - Eine Seite, auf beiden Sites neu und verschieden, hat keinen Knopf; die Liste sagt dort, dass man sie auf Live selbst
   ändert.
 - Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
-- «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
+- «This waits for …, which has to go live first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
   langen Liste kann es erst auf einer späteren Seite stehen.
 - Verweisen zwei neue Seiten aufeinander, bringt der Klick sie nicht zusammen: Bei der einen steht der Weg (jeden Verweis
   auf der Kopie herausnehmen, klicken, wieder eintragen, nochmals klicken), bei der andern, dass sie auf die erste wartet.
   Das steht nur, wo beide auf derselben Seite der Liste stehen und keine noch auf etwas Drittes wartet; sonst, und bei
-  drei Seiten im Kreis, steht bei jeder weiter «Take over … above first». Sie heissen dort wie in der ganzen Liste: mit
+  drei Seiten im Kreis, steht bei jeder weiter «This waits for …, which has to go live first». Sie heissen dort wie in der ganzen Liste: mit
   dem Namen aus der Adresse, denn ihr Inhalt wird nie geholt, solange sie keinen Knopf haben.
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
   mehr als 50 vielleicht erst auf einer späteren Seite.

@@ -612,9 +612,17 @@ final class SyncPieceEntranceTest extends TestCase {
 	 * page over and creates the image in the one request, the run of the
 	 * person closed done, its sentence without a part left out. «Back» on
 	 * the step of the page (take_back() with the state its form on the page
-	 * shows, the switch closed) sets the page as it was before the run.
+	 * shows, the switch closed) sets the page as it was before the run. The
+	 * new image, which stays either way, has no form: its way back changes
+	 * nothing on this site. The list names the page and its image in the run,
+	 * and the page alone in its way back, read in one reading with the rows
+	 * where that run is on another page of the list. Among the runs to act
+	 * on (pinned()) is the run until the page went back, not for the image
+	 * that stays alone (A10).
 	 * Sonst: the click does nothing or leaves the run open, or «Back»
-	 * promises more than it does.
+	 * promises more than it does; a button does nothing the person sees; the
+	 * list says no name, or that the image went back; the run stands on top
+	 * as one that can be undone, and nothing in it can.
 	 */
 	public function testAClickWritesAPairedPageWithANewImageOverAndBackSetsThePageAsItWas(): void {
 		list( $here, $there ) = self::paired_page( 'kontakt' );
@@ -637,12 +645,38 @@ final class SyncPieceEntranceTest extends TestCase {
 		$seq   = self::seq_of( $run_id, $here );
 		$forms = array_column( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'], 'plan_state', 'seq' );
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) ( $forms[ $seq ] ?? '' ) );
+		self::assertCount( 2, $forms, 'The page and the image.' );
+		self::assertSame( array( $seq ), array_keys( array_filter( $forms ) ), 'The image that stays has no form.' );
+		$rows = static function ( array $view ): array {
+			preg_match_all( '#ab-staging-transfer__went">(.*?)</p>#', \AB_MCP_Transfer_View::html( $view ), $m );
+			return $m[1];
+		};
+		$page = 'page “' . esc_html( get_post_field( 'post_title', $here, 'raw' ) ) . '”';
+		self::assertSame( array( $page . ', image “Kontakt”' ), $rows( AB_MCP_Transfer::view() ) );
+		$act  = static fn(): array => array_column( AB_MCP_Transfer::pinned( AB_MCP_Sync_Schema::backup_rows(), array() )['runs'], 'run_id' );
+		self::assertSame( array( $run_id ), $act() );
 		$done = AB_MCP_Transfer::take_back( $run_id, $seq, (string) $forms[ $seq ], true );
 		self::assertIsString( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
 		self::assertStringStartsWith( 'Taken back', $done );
+		self::assertTrue( AB_MCP_Sync_Schema::backup_rows()[ $run_id ] ?? null, 'Its backups are kept.' );
+		self::assertSame( array(), $act(), 'Only the image that stays is left of it.' );
 		clean_post_cache( $here );
 		self::assertStringContainsString( 'Eins', get_post( $here )->post_content, $done );
 		self::assertSame( '', (string) get_post_meta( $here, '_thumbnail_id', true ), 'The page as it was before the run.' );
+		$page = 'page “' . esc_html( get_post_field( 'post_title', $here, 'raw' ) ) . '”';
+		self::assertSame( array( $page, $page . ', image “Kontakt”' ), $rows( AB_MCP_Transfer::view() ), 'The way back first: the page went back, the image stayed.' );
+		$way  = (int) AB_MCP_Transfer::view()['runs'][0]['run_id'];
+		$asks = array();
+		$hear = static function ( $query ) use ( &$asks ) {
+			$asks[] = false !== strpos( (string) $query, ' AND seq IN ( ' ) ? $query : null;
+			return $query;
+		};
+		$row  = AB_MCP_Transfer::run_row( AB_MCP_Sync_Run::get( $way ), null );
+		add_filter( 'query', $hear );
+		$read = ( new \ReflectionMethod( AB_MCP_Transfer::class, 'rows_named' ) )->invoke( null, array( $row, $row ) );
+		remove_filter( 'query', $hear );
+		self::assertCount( 1, array_filter( $asks ), 'One reading for both rows.' );
+		self::assertSame( array( (string) $here ), array_column( $read[1]['went'], 'live_ref' ) );
 	}
 
 	/* ------------------------------------------------------------ T1-4 */
@@ -680,7 +714,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$run_id = (int) $run['run_id'];
 		$steps  = self::step_states( $run_id );
 		self::assertSame( array( 1 => 'done' ), array_filter( $steps, static fn( $s ) => 'planned' !== $s ), 'One call: the check.' );
-		self::assertSame( sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', $run_id, 1, count( $steps ) ), $said );
+		self::assertSame( sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list below («Go on»).', $run_id, 1, count( $steps ) ), $said );
 
 		// The page: the open run with its steps, and the form «Go on».
 		$view = AB_MCP_Transfer::view();
@@ -689,8 +723,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( sprintf( '%1$d of %2$d done', 1, count( $steps ) ), $html );
 		self::assertStringContainsString( '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . $run_id . '">', $html );
-		self::assertStringContainsString( 'Go on with the takeover', $html );
-		self::assertStringNotContainsString( 'Go on with the way back', $html );
+		self::assertStringContainsString( '>Go on</button>', $html );
 
 		// A click on another piece meanwhile.
 		$refused = AB_MCP_Transfer::take_over( $report_id, $other, $state_o, true );
@@ -709,7 +742,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is done', $run_id ), $kept['text'] );
 		self::assertIsObject( get_page_by_path( 'herbstfest', OBJECT, 'post' ) );
 
-		// An open way back keeps its label.
+		// An open way back has the same button.
 		$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run_id ) );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => $run_id ), $plan['state'], true );
@@ -717,8 +750,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$view = AB_MCP_Transfer::view();
 		self::assertSame( array( (int) $begun['run_id'], true ), array( $view['runs'][0]['run_id'], $view['runs'][0]['go_on'] ) );
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( 'Go on with the way back', $html );
-		self::assertStringNotContainsString( 'Go on with the takeover', $html );
+		self::assertSame( 1, substr_count( $html, '>Go on</button>' ) );
 	}
 
 	/* ------------------------------------------------------------ T1-5 */
@@ -789,7 +821,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertSame( 'begun', $journal[ $seq ] ?? null, (string) json_encode( $journal ) );
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $view['interrupted']['print'] );
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( sprintf( 'Run %d is interrupted', $run_id ), $html );
+		self::assertStringContainsString( sprintf( 'No. %d was interrupted', $run_id ), $html );
 		self::assertStringContainsString( 'value="ab_mcp_transfer_checked"', $html );
 
 		// Closed as checked on the page, then the way back of its step.
@@ -1089,7 +1121,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertSame( (string) $run_id, $query['run'] ?? null, 'The address names the run: ' . $took[1] );
 		$view = AB_MCP_Transfer::view( array( 'run' => (int) $query['run'] ) );
 		self::assertSame( $run_id, (int) ( $view['run']['run']['run_id'] ?? 0 ) );
-		self::assertStringContainsString( sprintf( 'Run %d (closed with findings): its steps', $run_id ), AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( sprintf( 'No. %d (finished, please check)', $run_id ), AB_MCP_Transfer_View::html( $view ) );
 	}
 
 	/**
@@ -1123,7 +1155,7 @@ final class SyncPieceEntranceTest extends TestCase {
 			$piece = self::piece_of( self::entrance(), $n );
 			self::assertNull( $piece['form'], 'No form while its run is open: ' . json_encode( $piece ) );
 			self::assertSame( 'ab_mcp_sync_run_open', $piece['refused']['code'] ?? null, (string) json_encode( $piece ) );
-			self::assertSame( 'This plan has its run already (the same report, selection, account and connection). ' . sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', $run_id, $done, $steps ), $piece['refused']['text'] );
+			self::assertSame( 'This plan has its run already (the same report, selection, account and connection). ' . sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list below («Go on»).', $run_id, $done, $steps ), $piece['refused']['text'] );
 		};
 		$named( 1 );
 

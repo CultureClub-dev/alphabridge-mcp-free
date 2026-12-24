@@ -60,7 +60,7 @@ final class SyncPickupDecideTest extends TestCase {
 	}
 
 	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, AB_MCP_Sync_Schema::kept_days() 7 for every close since «alles übernehmen»). */
-	const R = 'The click replaces the version on the live site. That version is kept in the backup of this takeover for at least 7 days; until then the Way back in this row can return it.';
+	const R = 'The click replaces the version on the live site. The old version is kept for at least 7 days. Until then you can bring it back with Undo.';
 
 	protected function tearDown(): void {
 		AB_MCP_Sync_Pickup::$clock = null;
@@ -156,7 +156,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::fail( "No entry $n" );
 	}
 
-	/** The row of entry $n in the block «On both sites» of the page. */
+	/** The row of entry $n in the block «Different on the copy and on the live site» of the page. */
 	private static function row( int $n ): array {
 		$view = AB_MCP_Transfer::view();
 		foreach ( $view['entrance']['unpaired']['rows'] ?? array() as $row ) {
@@ -175,7 +175,7 @@ final class SyncPickupDecideTest extends TestCase {
 	}
 
 	/**
-	 * Every row of the page with the button «Take over the staging version»
+	 * Every row of the page with the button «Put the version from the copy live»
 	 * says sentence R before it, and the button is never the main button
 	 * (M1, M2 of the Fable check 1 of «Paaren 2»); a row without the button
 	 * does not say R. The number of rows with the button.
@@ -184,12 +184,12 @@ final class SyncPickupDecideTest extends TestCase {
 		preg_match_all( '#<li class="ab-staging-transfer__piece" data-entry="\d+">.*?</li>#s', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), $rows );
 		$with = 0;
 		foreach ( $rows[0] as $row ) {
-			if ( false === strpos( $row, 'Take over the staging version' ) ) {
+			if ( false === strpos( $row, 'Put the version from the copy live' ) ) {
 				self::assertStringNotContainsString( self::R, $row, 'Sentence R only with the button.' );
 				continue;
 			}
 			++$with;
-			self::assertMatchesRegularExpression( '#' . preg_quote( self::R, '#' ) . '.*<button class="ab-btn ab-btn--ghost">Take over the staging version</button>#s', $row );
+			self::assertMatchesRegularExpression( '#' . preg_quote( self::R, '#' ) . '.*<button class="ab-btn ab-btn--ghost">Put the version from the copy live</button>#s', $row );
 			self::assertStringNotContainsString( '<button class="ab-btn">', $row, 'Never the main button: ' . $row );
 		}
 		return $with;
@@ -372,7 +372,7 @@ final class SyncPickupDecideTest extends TestCase {
 		return AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report, 'entry' => $n, 'choice' => 'staging' ) ) );
 	}
 
-	/** The way back of the one pair of run $run_id, as the button «Take this pair back» asks it. */
+	/** The way back of the one pair of run $run_id, as the button «Undo this change» asks it. */
 	private static function way_back( int $run_id ): void {
 		$back = null;
 		foreach ( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'] ?? array() as $one ) {
@@ -407,7 +407,7 @@ final class SyncPickupDecideTest extends TestCase {
 		$state            = self::form_of( $n );
 		$html             = self::row_html( $n );
 		self::assertStringContainsString( 'name="action" value="ab_mcp_transfer_decide"', $html );
-		self::assertStringContainsString( 'Take over the staging version', $html );
+		self::assertStringContainsString( 'Put the version from the copy live', $html );
 		self::assertStringNotContainsString( 'data-ab-auto', $html, 'The click of the person, no run by itself.' );
 		$post    = self::post_of( $n, $state );
 		$pair    = self::pair_of( 'post', $page );
@@ -754,8 +754,7 @@ final class SyncPickupDecideTest extends TestCase {
 		$html = self::row_html( $n );
 		self::assertSame( 'refused', $late[0]['decide']['way'] );
 		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringNotContainsString( 'Take over the pages on the first page first', $html, 'Never a hint to write over the live versions above (B2 of the Behebung at the end of «Paaren 2»).' );
-		self::assertStringContainsString( 'This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again.', $html );
+		self::assertStringContainsString( 'This gets its button once you have decided the ones above and clicked Put this state live again.', $html );
 
 		// Its POST, with the state of a form of the page: the packages hold no contents of it.
 		$page   = self::live_of( $n );
@@ -820,16 +819,18 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'unclear', $pair['state'] );
 		$state = self::form_of( $n );
 		$html  = self::row_html( $n );
-		self::assertStringContainsString( 'Take over the staging version', $html );
+		self::assertStringContainsString( 'Put the version from the copy live', $html );
+		self::assertStringContainsString( 'It goes live only with the button here.', $html );
+		self::assertNotContains( $n, array_map( 'intval', array_column( (array) ( AB_MCP_Transfer::view()['entrance']['all']['goes'] ?? array() ), 'n' ) ), 'As the row says, the click of the card leaves it.' );
 		self::assertStringContainsString( 'image file on the live site is replaced', $html );
+		self::assertStringContainsString( '<strong>Foto</strong>', $html );
 
-		// The page that shows it: no button, both steps (M4).
+		// The page that shows it: no button, both steps (M4), the image by the name of its row.
 		$m    = (int) self::entry_of( 'post', 'galerie' )['n'];
 		$html = self::row_html( $m );
 		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringContainsString( 'Decide the image', $html, $html );
-		self::assertStringContainsString( 'foto.jpg', $html );
-		self::assertStringContainsString( 'then fetch the state from staging again', $html );
+		self::assertStringContainsString( 'First decide about the image “Foto”', $html, $html );
+		self::assertStringContainsString( ': its row under “Different on the copy and on the live site” has a button. Then click Put this state live again.', $html );
 
 		// The click takes the image over; the page waits until fetching again.
 		$file   = (string) self::meta_a( $photo[0], '_wp_attached_file' )[0];
@@ -837,7 +838,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
 		self::assertSame( hash( 'sha256', $bytes ), self::uploads_of( 'a' )[ $file ] ?? null, 'The file on the live site has the bytes of staging.' );
 		self::assertSame( 'active', self::pair_of( 'attachment', $photo[0] )['state'] );
-		self::assertStringContainsString( 'Decide the image', self::row_html( $m ) );
+		self::assertStringContainsString( 'First decide about the image', self::row_html( $m ) );
 		self::fetch();
 		$m = (int) self::entry_of( 'post', 'galerie' )['n'];
 		self::assertStringContainsString( 'name="action" value="ab_mcp_transfer_decide"', self::row_html( $m ) );
@@ -981,7 +982,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'unclear', self::pair_of( 'attachment', $photo )['state'] );
 		self::assertSame( 'unclear', self::pair_of( 'post', $gallery )['state'] );
 		$m = (int) self::entry_of( 'post', 'galerie' )['n'];
-		self::assertStringContainsString( 'Decide the image', self::row_html( $m ) );
+		self::assertStringContainsString( 'First decide about the image', self::row_html( $m ) );
 
 		// The image: its button although its parent page waits; the click ends the wait.
 		$n      = (int) self::entry_of( 'attachment', 'foto.jpg' )['n'];
@@ -1059,7 +1060,7 @@ final class SyncPickupDecideTest extends TestCase {
 	 * PA-7 of «Paaren 2» (W2). Prüft: a page on both sites whose pair is
 	 * active and that changed on both since (a conflict: base_live is not
 	 * the hash here) has a row with what the click writes on the live site,
-	 * sentence R and the button «Take over the staging version», never the
+	 * sentence R and the button «Put the version from the copy live», never the
 	 * main button (ab-btn ab-btn--ghost); the click closes its
 	 * run, the live site has the staging version, the pair new bases, and
 	 * the backup of the step holds the changed live version, not the base;
@@ -1085,13 +1086,14 @@ final class SyncPickupDecideTest extends TestCase {
 		$state = self::form_of( $n );
 		$html  = self::row_html( $n );
 		self::assertStringContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringContainsString( 'Changed on both sites. The button takes the staging version over', $html );
-		self::assertStringContainsString( 'Take over the staging version', $html );
+		self::assertStringContainsString( 'This was changed on the copy and on the live site. Put this state live takes the version from the copy. This changes on the live site:', $html );
+		self::assertContains( $n, array_map( 'intval', array_column( (array) ( AB_MCP_Transfer::view()['entrance']['all']['goes'] ?? array() ), 'n' ) ), 'As the row says, the click of the card takes it.' );
+		self::assertStringContainsString( 'Put the version from the copy live', $html );
 		self::assertStringNotContainsString( 'AI assistant', $html );
 		self::assertContains( $n, array_map( 'intval', array_column( (array) ( self::row( $n )['decide']['effect']['objects'] ?? array() ), 'n' ) ), 'The effect names the piece.' );
 		self::assertStringContainsString( self::R, $html, 'The same title on both sites: sentence R as it is.' );
-		self::assertLessThan( strpos( $html, 'Take over the staging version' ), strpos( $html, self::R ), 'Sentence R before the button: ' . $html );
-		self::assertStringContainsString( '<button class="ab-btn ab-btn--ghost">Take over the staging version</button>', $html, 'Without the date of staging never the main button.' );
+		self::assertLessThan( strpos( $html, 'Put the version from the copy live' ), strpos( $html, self::R ), 'Sentence R before the button: ' . $html );
+		self::assertStringContainsString( '<button class="ab-btn ab-btn--ghost">Put the version from the copy live</button>', $html, 'Without the date of staging never the main button.' );
 		self::assertStringNotContainsString( '<button class="ab-btn">', $html );
 
 		// The click: the staging version on the live site, the changed live version in the backup.
@@ -1151,7 +1153,7 @@ final class SyncPickupDecideTest extends TestCase {
 				self::assertSame( $value, get_post( $page )->post_modified_gmt, 'The live version carries the value.' );
 				self::assertSame( 0, self::row( $n )['decide']['live'] ?? null, '«' . $value . '»: no date.' );
 				$html = self::row_html( $n );
-				self::assertStringContainsString( 'Take over the staging version', $html, '«' . $value . '»: the row as before.' );
+				self::assertStringContainsString( 'Put the version from the copy live', $html, '«' . $value . '»: the row as before.' );
 				self::assertStringNotContainsString( 'Last changed on the live site', $html, '«' . $value . '»: no sentence of a date.' );
 			}
 		} finally {
@@ -1204,7 +1206,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( $staging, self::row( $n )['decide']['staging'] ?? null, 'The time B stores.' );
 		self::assertSame( $live, self::row( $n )['decide']['live'] ?? null );
 		$html = self::row_html( $n );
-		$says = 'Last changed on the staging site: ' . wp_date( 'Y-m-d H:i', $staging ) . '.';
+		$says = 'Last changed on the copy: ' . wp_date( 'Y-m-d H:i', $staging ) . '.';
 		self::assertStringContainsString( $says, $html );
 		self::assertLessThan( (int) strpos( $html, $says ), (int) strpos( $html, $said ), 'Below the date of the live site: ' . $html );
 		self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', wp_strip_all_tags( $html ) );
@@ -1229,8 +1231,8 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'Impressum', self::row_a( $page )['post_title'] );
 		$html = self::row_html( $n );
 		self::assertStringContainsString( '<strong>Kontakt</strong>', $html, 'The row names the staging version.' );
-		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. That version is kept in the backup of this takeover for at least 7 days', $html );
-		self::assertLessThan( strpos( $html, 'Take over the staging version' ), (int) strpos( $html, 'Impressum' ), 'Before the button: ' . $html );
+		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. The old version is kept for at least 7 days.', $html );
+		self::assertLessThan( strpos( $html, 'Put the version from the copy live' ), (int) strpos( $html, 'Impressum' ), 'Before the button: ' . $html );
 		$run_id = self::decided( self::post_of( $n, self::form_of( $n ) ) );
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
 		self::assertSame( 'Kontakt', self::row_a( $page )['post_title'], 'The click wrote over the page «Impressum».' );
@@ -1329,7 +1331,7 @@ final class SyncPickupDecideTest extends TestCase {
 			self::assertSame( 'ab_mcp_sync_push_shown', $fresh->get_error_code(), $case . ': ' . $fresh->get_error_message() );
 			$html = self::row_html( $n );
 			self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html, $case . ': ' . $html );
-			self::assertStringContainsString( 'Fetch the state from staging', $html, $case . ': the way.' );
+			self::assertStringContainsString( 'AlphaBridge has to look at the copy again before this can go live. Click Put this state live above.', $html, $case . ': the way.' );
 			self::every_button_says_r();
 
 			// Gegenprobe: the bases of before aligned again, the fresh form takes the page over.

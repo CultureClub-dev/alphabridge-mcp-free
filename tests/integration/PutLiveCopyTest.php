@@ -1079,14 +1079,14 @@ final class PutLiveCopyTest extends TestCase {
 		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$x   = new \DOMXPath( $doc );
 		$out = array();
-		foreach ( $x->query( '//h4[.="Stayed on the copy"]/following-sibling::ul[1]/li' ) as $li ) {
+		foreach ( $x->query( '//h3[.="Stayed on the copy"]/following-sibling::ul[1]/li' ) as $li ) {
 			$text         = trim( (string) $x->query( './p[@class]', $li )->item( 0 )?->textContent );
 			$out[ $text ] = array_map( static fn( $node ): string => trim( $node->textContent ), iterator_to_array( $x->query( './p/strong | ./ul/li', $li ) ) );
 		}
 		return $out;
 	}
 
-	/** The rows under «On both sites» that say why the click leaves them: by their sentence the names. */
+	/** The rows under «Different on the copy and on the live site» that say why the click leaves them: by their sentence the names. */
 	private static function in_rows(): array {
 		$doc = new \DOMDocument();
 		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), LIBXML_NOERROR | LIBXML_NOWARNING );
@@ -1098,7 +1098,7 @@ final class PutLiveCopyTest extends TestCase {
 		return $out;
 	}
 
-	/** How many the list «Stayed on the copy» names, and the rows under «On both sites» that say why, together. */
+	/** How many the list «Stayed on the copy» names, and the rows under «Different on the copy and on the live site» that say why, together. */
 	private static function named(): int {
 		return count( array_merge( array(), ...array_values( self::stayed() ), ...array_values( self::in_rows() ) ) );
 	}
@@ -1702,7 +1702,7 @@ final class PutLiveCopyTest extends TestCase {
 		// Changed on both sites as well: the click cannot replace it, so the question neither counts nor names it among what it replaces.
 		$click = self::asked();
 		self::assertSame( array( 1, 0, array() ), array( $click['asks'] ?? null, $click['count']['m'] ?? null, $click['lines']['both']['words'] ?? null ), self::$answer );
-		// Both stay, and each says why in one place: the one changed on both sites in its row under «On both sites».
+		// Both stay, and each says why in one place: the one changed on both sites in its row under «Different on the copy and on the live site».
 		$said = static fn(): array => array( self::stayed()[ $says ] ?? null, count( self::in_rows()[ $says ] ?? array() ) );
 		self::assertSame( array( array( 'page “Angebot”' ), 1 ), $said(), 'At the question.' );
 		self::assertSame( 1, preg_match( '/(\d+) changes will not go live\./', self::of( PutLiveTest::class, 'card' ), $n ) );

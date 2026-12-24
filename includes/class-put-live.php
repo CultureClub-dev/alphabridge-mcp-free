@@ -103,7 +103,7 @@ final class AB_MCP_Put_Live {
 	 * The buttons the card never names as a way (H3): they stand under
 	 * «More settings» → «Takeover» only.
 	 */
-	const NAMES = array( 'Fetch the state from staging', 'Take over all', 'Take all back' );
+	const NAMES = array( 'Fetch the state from staging', 'Put all live', 'Undo all', 'Put live' );
 
 	/**
 	 * The parts of what the question binds of a thing it counts (bound())
@@ -3593,17 +3593,20 @@ final class AB_MCP_Put_Live {
 	 * stands only under «More settings» → «Takeover» (H3), in English or in
 	 * the language of the site, elsewhere() in its place (the cause stands
 	 * there, in its row or in the form of the fetching; P2-B1 of Prüfstelle
-	 * 2), so the card keeps an answer and a way.
+	 * 2), so the card keeps an answer and a way. Its own button is none of
+	 * them, though its name begins like one in some languages (Spanish
+	 * «Publicar» and «Publicar este estado»).
 	 *
 	 * @param string $text The sentence.
 	 * @return string
 	 */
 	public static function plain( $text ) {
-		/* translators: %d: how many pages, posts and images the click takes over. */
-		$all   = trim( str_replace( array( '(%d)', '%d' ), '', __( 'Take over all %d', 'alphabridge-mcp' ) ) );
-		$names = array_merge( self::NAMES, array( __( 'Fetch the state from staging', 'alphabridge-mcp' ), $all, __( 'Take all back', 'alphabridge-mcp' ) ) );
+		/* translators: %d: how many pages, posts and images the click puts live. The number stands last, in brackets: AB_MCP_Put_Live::plain() finds the name of the button without it. */
+		$all   = trim( str_replace( array( '(%d)', '%d' ), '', __( 'Put all live (%d)', 'alphabridge-mcp' ) ) );
+		$names = array_merge( self::NAMES, array( __( 'Fetch the state from staging', 'alphabridge-mcp' ), $all, __( 'Undo all', 'alphabridge-mcp' ), __( 'Put live', 'alphabridge-mcp' ) ) );
+		$else  = str_replace( array( 'Put this state live', __( 'Put this state live', 'alphabridge-mcp' ) ), '', (string) $text );
 		foreach ( array_filter( $names ) as $name ) {
-			if ( false !== strpos( (string) $text, (string) $name ) ) {
+			if ( false !== strpos( $else, (string) $name ) ) {
 				return self::elsewhere();
 			}
 		}

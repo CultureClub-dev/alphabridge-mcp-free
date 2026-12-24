@@ -9,9 +9,6 @@
  * «ask an administrator», who belongs to the site. By the same scan: no text
  * says «Fine-tuning» or «AlphaBridge MCP Pro», the names of before.
  *
- * LATER holds the one place that waits: the rule for nginx of the section
- * «Takeover», which gets its new sentence with that section.
- *
  * @package AlphaBridge_MCP
  */
 
@@ -26,9 +23,6 @@ final class NoHostReferralTest extends TestCase {
 	/** A request to turn to someone outside the site. */
 	const REFERRAL = '/\b([Aa]sk|[Tt]ell|[Cc]ontact|[Rr]eport [a-z ]{0,20}to|[Hh]elp from) ((the|your|its|their) )?((site )?administrator or the )?(host|hoster|hosting provider|provider|support|vendor|makers?|authors?|developers?)\b'
 		. '|\b[Ff]rom your host\b|\b([Hh]ost|maker|author|vendor) can\b|\b[Ff]or your host:|\bat the host\b|\bhost (adds|lets|first)\b/';
-
-	/** What waits for its new sentence: file => the words found there. */
-	const LATER = array( 'includes/class-transfer.php' => array( 'host adds' ) );
 
 	/**
 	 * The text literals of a source that hold a referral, as line: the words.
@@ -70,9 +64,7 @@ final class NoHostReferralTest extends TestCase {
 	}
 
 	public function testNoTextSendsAnyoneToTheirHostOrToASupport(): void {
-		$hits  = self::plugin();
-		$words = array_map( static fn( array $found ): array => preg_replace( '/^\d+: /', '', $found ), $hits );
-		self::assertSame( self::LATER, $words, 'Say what the person can do themselves instead: ' . print_r( $hits, true ) );
+		self::assertSame( array(), self::plugin(), 'Say what the person can do themselves instead.' );
 	}
 
 	public function testNoTextSaysAnOldName(): void {

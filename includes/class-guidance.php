@@ -161,8 +161,9 @@ class AB_MCP_Guidance {
 		'ab-preview',
 		'ab-staging-first',
 		// The section «Takeover» below the card (Z8, decision 35,
-		// AB_MCP_Transfer::ANCHOR); its parts carry no id of their own, so
-		// every id stays on the page whatever the state of the site.
+		// AB_MCP_Transfer::ANCHOR); of its parts only the details of a run
+		// carry an id of their own (below), so every id up to here stays on
+		// the page whatever the state of the site.
 		'ab-staging-transfer',
 		'ab-staging-transfer-title',
 		// The card of the state with «Make a staging copy» and the card
@@ -170,6 +171,9 @@ class AB_MCP_Guidance {
 		// stands only in its state.
 		'ab-staging-place',
 		'ab-ready-title',
+		// The details of a run (AB_MCP_Transfer::ANCHOR_RUN), where the page
+		// shows one.
+		'ab-staging-run',
 		// The card «Restore points» on a staging copy (S1).
 		'ab-restore-points',
 	);

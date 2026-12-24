@@ -305,7 +305,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertArrayHasKey( 'post|' . $b['neu2'], $click['took'] );
 		self::assertSame( 2, $click['done'] );
 		$text = self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
-		self::assertStringContainsString( '1 was not taken over: ' . self::L9, $text );
+		self::assertStringContainsString( '1 did not go live: ' . self::L9, $text );
 		$draft = self::put( 'post_a', 'neu1' );
 		$html  = static fn(): string => AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
 		$link  = '>' . self::L9 . '</p><ul><li><a href="' . esc_url( admin_url( 'post.php?post=' . $draft . '&action=edit' ) ) . '">post “Neu1”</a></li></ul>';
@@ -372,7 +372,7 @@ final class PutLiveNewPostTest extends TestCase {
 		self::assertStringNotContainsString( self::LIVE, $card );
 		self::assertStringContainsString( '(0 changes)', $card );
 		self::assertStringContainsString( ' still only on the copy: ', $card );
-		self::assertStringContainsString( '1 was not taken over: ' . self::L9, self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::assertStringContainsString( '1 did not go live: ' . self::L9, self::put( 'text', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 		self::put( 'undo_all', $print );
 		$card = self::put( 'card' );
 		self::assertStringNotContainsString( 'Before you delete', $card );

@@ -969,7 +969,7 @@ final class AB_MCP_Sync_Revert {
 		}
 		if ( $free ) {
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
-			return sprintf( __( 'On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Take this pair back» on the steps of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
+			return sprintf( __( 'On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Undo this change» in the details of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
 		}
 		return $page
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
@@ -1166,6 +1166,26 @@ final class AB_MCP_Sync_Revert {
 			return self::TRASH;
 		}
 		return 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) ? self::OUT : 'rest';
+	}
+
+	/**
+	 * Whether the way back of a write step changes nothing on this site: a
+	 * new object that stays (new_will(): rest) and set no field other
+	 * objects share (AB_MCP_Sync_Engine::shared_parts()); it would only end
+	 * its pair. The page offers no way back for it (AB_MCP_Transfer). Not
+	 * one no writer here writes (AB_MCP_Sync_Engine::unwritten()): the plan
+	 * leaves it out, and with its writer it may go back.
+	 *
+	 * @param array $step The write step.
+	 * @return bool
+	 */
+	public static function only_rest( array $step ) {
+		$journal = is_array( $step['parts'] ) ? $step['parts'] : array();
+		$object  = is_array( $journal['object'] ?? null ) ? $journal['object'] : array();
+		return 'create' === ( $object['op'] ?? null )
+			&& null === AB_MCP_Sync_Engine::unwritten( array( 'object' => $object ) )
+			&& 'rest' === self::new_will( $step, $object )
+			&& array() === AB_MCP_Sync_Engine::shared_parts( $journal );
 	}
 
 	/**
