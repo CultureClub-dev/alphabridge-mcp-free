@@ -44,6 +44,9 @@ final class AB_MCP_Sync_Acf {
 	 *
 	 * content: read and rewritten like the content of a post; attachment and
 	 * post: the id of one image or file, of one post, page or attachment;
+	 * posts, links and icon: a list of such ids, or one beside other texts
+	 * (LISTS); a field with categories has a kind of its own for each
+	 * taxonomy, term: for one term, terms: for a list (kind());
 	 * value: like the field of any plugin, its numbers looked at
 	 * (AB_MCP_Sync_Field_Refs::stays()); plain: the same, but its numbers are
 	 * never an id; password: never taken over.
@@ -56,6 +59,8 @@ final class AB_MCP_Sync_Acf {
 		'file'             => 'attachment',
 		'post_object'      => 'post',
 		'relationship'     => 'posts',
+		'page_link'        => 'links',
+		'icon_picker'      => 'icon',
 		'select'           => 'value',
 		'checkbox'         => 'value',
 		'radio'            => 'value',
@@ -398,7 +403,7 @@ final class AB_MCP_Sync_Acf {
 	public static function list_nodes( array $target, array $numbers ) {
 		foreach ( isset( $target['meta'] ) && is_array( $target['meta'] ) ? $target['meta'] : array() as $i => $node ) {
 			foreach ( is_string( $node[0] ?? null ) ? $numbers[ $node[0] ]['leaves'] ?? array() : array() as $path => list( $was, $is ) ) {
-				if ( '' === $path && $was === $node[1] ) {
+				if ( '' === $path && $was === ( $node[1] ?? null ) ) {
 					$target['meta'][ $i ][1] = $is;
 				} elseif ( '' !== $path && $was === ( $node[1]['~php'][ $path ] ?? null ) ) {
 					$target['meta'][ $i ][1]['~php'][ $path ] = $is;
@@ -430,7 +435,7 @@ final class AB_MCP_Sync_Acf {
 	 * @return array|null
 	 */
 	private static function numbers( $kind, $raw ) {
-		$read = null === self::each( $kind ) ? array( 'ok' => false ) : AB_MCP_Sync_Canon::unserialized( $raw );
+		$read = '' === $raw || null === self::each( $kind ) ? array( 'ok' => false ) : AB_MCP_Sync_Canon::unserialized( $raw );
 		if ( ! $read['ok'] ) {
 			return null;
 		}
@@ -574,8 +579,8 @@ final class AB_MCP_Sync_Acf {
 		// Fields that keep each other (bidirectional): ACF wrote the other post
 		// as well, which goes live as a changed one of its own; the other side
 		// of a term is a field of the term, which no click brings.
-		if ( 'taxonomy' === $type && empty( $field['bidirectional'] ) && in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ) {
-			$kind = 'term:' . (string) ( $field['taxonomy'] ?? '' );
+		if ( 'taxonomy' === $type && empty( $field['bidirectional'] ) ) {
+			$kind = ( in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ? 'term:' : 'terms:' ) . (string) ( $field['taxonomy'] ?? '' );
 		}
 		return self::stored_as( $field ) === $name ? $kind : 'unknown';
 	}

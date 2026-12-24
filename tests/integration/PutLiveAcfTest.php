@@ -451,7 +451,7 @@ final class PutLiveAcfTest extends TestCase {
 			self::assertSame( array( 'alt', array( 'alt' ) ), array( self::term_a( $ids[ $name ], 'rubrik' ), self::terms_a( $ids[ $name ] ) ), $name );
 		}
 		self::assertSame( array( $ids['drei'] => 'post:field_unmapped rubrik' ), self::refused() );
-		self::assertStringContainsString( 'post “Zwei”', (string) wp_json_encode( self::copy( 'stayed' ), JSON_UNESCAPED_UNICODE ) );
+		self::assertSame( array( 'post “Zwei”' ), self::copy( 'stayed' )['It needs category frisch, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above.'] ?? null );
 		self::copy( 'undone' );
 		self::assertSame( array( 'alt', array( 'alt' ) ), array( self::term_a( $ids['eins'], 'rubrik' ), self::terms_a( $ids['eins'] ) ) );
 		self::assertSame( 'trash', get_post_status( $neu ) );
@@ -575,6 +575,82 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( array( array( 'clara' ), array( 'anna' ), array( 'dora' ), array( '' ) ), array( self::names_a( $ids['anna'], 'paar' ), self::names_a( $new, 'paar' ), self::names_a( $ids['berta'], 'paar' ), self::names_a( $ids['dora'], 'paar' ) ) );
 		self::copy( 'undone' );
 		self::assertSame( array( '', '', 0 ), array( self::field_a( $ids['anna'], 'paar' ), self::field_a( $ids['berta'], 'paar' ), self::found( 'clara' ) ) );
+	}
+
+	/**
+	 * Prüft, the other fields that name something in a list or beside other
+	 * texts: several categories, stored as numbers and as texts, a link to a
+	 * page by its number or by an address, several of both, and an icon from
+	 * the media library, of the set of WordPress and by its address. At a page
+	 * both sites have and at a new one, with a new image, page and category
+	 * number of the copy, each names the same thing on the live site, in the
+	 * type and order it had; «Undo» brings the old values back. A category
+	 * only the copy has, beside one both have, holds its page and is named to
+	 * the person; so does an icon whose image is gone.
+	 * Sonst: red at a90e2d39, each such page stays; or an address or a number
+	 * of the copy goes live, or a list without its new category.
+	 */
+	public function testCategoriesPageLinksAndIconsOfAcfGoLiveAsWhatTheyName(): void {
+		$acf = array(
+			'field_themen'  => array( 'type' => 'taxonomy', 'name' => 'themen', 'taxonomy' => 'category', 'field_type' => 'checkbox' ),
+			'field_seite'   => array( 'type' => 'page_link', 'name' => 'seite' ),
+			'field_adresse' => array( 'type' => 'page_link', 'name' => 'adresse' ),
+			'field_seiten'  => array( 'type' => 'page_link', 'name' => 'seiten', 'multiple' => 1 ),
+			'field_symbol'  => array( 'type' => 'icon_picker', 'name' => 'symbol' ),
+			'field_zeichen' => array( 'type' => 'icon_picker', 'name' => 'zeichen' ),
+			'field_datei'   => array( 'type' => 'icon_picker', 'name' => 'datei' ),
+		);
+		self::acf_a( $acf );
+		$old  = self::term( 'a', 'alt', 'Alt' );
+		$was  = array();
+		foreach ( $acf as $field ) {
+			$was += self::field( $field['name'], '' );
+		}
+		$was  = array( 'themen' => array( $old ) ) + $was;
+		$page = self::page( 'team', $was );
+		$held = array( 'thema' => self::page( 'thema', $was ), 'symbol' => self::page( 'symbol', $was ) );
+		self::copied( $acf );
+		self::term( 'a', 'nur-live', 'Nur live' );
+		self::term( 'a', 'rezepte', 'Rezepte' );
+		$term  = self::term( 'b', 'rezepte', 'Rezepte' );
+		$fresh = self::term( 'b', 'frisch', 'Frisch' );
+		$image = self::image( 'b', 'dort.jpg', array( 200, 90, 20 ) );
+		$goal  = self::on_b( self::args( 'page', 'ziel', 'Das Ziel.' ) );
+		$now   = static fn( int $term, int $goal, int $image, string $site ): array => array(
+			'themen'  => array( (string) $term, $old ),
+			'seite'   => (string) $goal,
+			'adresse' => $site . '/?page_id=' . $goal,
+			'seiten'  => array( $site . '/?page_id=' . $goal, (string) $goal, 'https://example.org/archiv/' ),
+			'symbol'  => array( 'type' => 'media_library', 'value' => (string) $image ),
+			'zeichen' => array( 'type' => 'dashicons', 'value' => 'dashicons-admin-home' ),
+			'datei'   => array( 'type' => 'url', 'value' => $site . '/zeichen.png' ),
+		);
+		$there = $now( $term, $goal, $image, PutLiveCopyTest::COPY );
+		self::set_b( $page, $there );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $there + $was ) ) );
+		self::set_b( $held['thema'], array( 'themen' => array( $old, $fresh ) ) );
+		self::set_b( $held['symbol'], array( 'symbol' => array( 'type' => 'media_library', 'value' => '99999' ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $held['symbol'] => 'post:field_unmapped symbol' ), self::refused() );
+		foreach ( array( $page, self::found( 'neu' ) ) as $id ) {
+			$shown = get_post_meta( $id, 'symbol', true );
+			self::assertSame( 'dort.jpg', basename( (string) get_attached_file( (int) $shown['value'] ) ) );
+			$want = $now( (int) get_term_by( 'slug', 'rezepte', 'category' )->term_id, self::found( 'ziel' ), (int) $shown['value'], AB_MCP_IT_Sites::url( 'a' ) );
+			self::assertNotSame( array( $there['themen'], $there['seite'], $there['symbol'] ), array( $want['themen'], $want['seite'], $want['symbol'] ), 'The case: the numbers part.' );
+			foreach ( $want as $key => $value ) {
+				self::assertSame( $value, get_post_meta( $id, $key, true ), $id . ' ' . $key );
+			}
+		}
+		self::assertSame( array( 'page “Thema”' ), self::copy( 'stayed' )['It needs category frisch, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above.'] ?? null );
+		self::assertSame( array( array( $old ), '' ), array( get_post_meta( $held['thema'], 'themen', true ), self::field_a( $held['symbol'], 'symbol' ) ) );
+		self::copy( 'undone' );
+		wp_cache_flush();
+		foreach ( $was as $key => $value ) {
+			self::assertSame( $value, get_post_meta( $page, $key, true ), 'undone ' . $key );
+		}
+		self::assertSame( 0, self::found( 'neu' ) );
 	}
 
 	/** Fields of the cases below, beside those of every_type(). */
