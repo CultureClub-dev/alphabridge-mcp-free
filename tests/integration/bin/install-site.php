@@ -113,7 +113,8 @@ exit( 0 );
  * test environment that the shipped plugin never sees as such: no mail
  * leaves (pre_wp_mail), application passwords work over http (the sites
  * have no TLS), and WordPress asks no host but the two sites
- * (WP_HTTP_BLOCK_EXTERNAL: update checks and the like stay local).
+ * (WP_HTTP_BLOCK_EXTERNAL: update checks and the like stay local). The theme
+ * is Twenty Twenty-Five on every release, the one the cases name.
  *
  * @param string $key   Site.
  * @param array  $site  Its entry of the state.
@@ -142,6 +143,7 @@ function ab_it_write_config( $key, array $site, array $state ) {
 	$config .= $define( 'DISABLE_WP_CRON', true );
 	$config .= $define( 'AUTOMATIC_UPDATER_DISABLED', true );
 	$config .= $define( 'WP_HTTP_BLOCK_EXTERNAL', true );
+	$config .= $define( 'WP_DEFAULT_THEME', 'twentytwentyfive' );
 	$config .= "// The test environment: hooks WordPress takes from here before any plugin loads.\n";
 	$config .= "\$GLOBALS['wp_filter']['pre_wp_mail'][10]['ab_it_no_mail'] = array( 'function' => static function () { return true; }, 'accepted_args' => 1 );\n";
 	$config .= "\$GLOBALS['wp_filter']['wp_is_application_passwords_available'][10]['ab_it_app_passwords'] = array( 'function' => '__return_true', 'accepted_args' => 1 );\n";

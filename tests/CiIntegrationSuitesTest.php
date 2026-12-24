@@ -7,7 +7,9 @@
  * names a file that is gone or takes a whole directory, and the matrix of the
  * job integration in .github/workflows/ci.yml names exactly these suites,
  * each job running its own, those of click each what its filter takes: every
- * test of click is taken by exactly one of the filters in that file.
+ * test of click is taken by exactly one of the filters in that file. Each
+ * suite runs on the newest of the releases of WordPress in that matrix,
+ * click on every one.
  *
  * @package AlphaBridge_MCP
  */
@@ -116,8 +118,30 @@ final class CiIntegrationSuitesTest extends TestCase {
 
 	public function testTheJobIntegrationRunsEachSuiteInAJobOfItsOwn(): void {
 		self::assertSame( array( 'code', 'content' ), array_values( preg_grep( '/^click /', self::matrix(), PREG_GREP_INVERT ) ) );
-		self::assertSame( 2, substr_count( self::job(), self::RUN ), 'The suite and the check that it ran every test.' );
+		self::assertSame( 4, substr_count( self::job(), self::RUN ), 'The suite and the cases bound to one release, each with the check that every test ran.' );
 		self::assertSame( 2, substr_count( self::job(), self::RUN . ' --testsuite ${{ matrix.suite }}' ), 'Each job runs and checks its own suite, not every class.' );
+	}
+
+	/** A case that skips itself on every release but 7.1.3 runs in no job of code or content: the step for these cases names it. */
+	public function testACaseBoundToTheOlderReleaseRunsThere(): void {
+		$bound = array();
+		foreach ( self::classes() as $class ) {
+			preg_match_all( "/function (test\\w+)\\([^)]*\\): void \\{\\s+if \\( '7\\.1\\.3' !== get_bloginfo\\( 'version' \\) \\) \\{\\s+self::markTestSkipped/", (string) file_get_contents( self::root() . '/tests/integration/' . $class ), $names );
+			$bound = array_merge( $bound, $names[1] );
+		}
+		self::assertSame( 1, preg_match( "#        if: matrix\\.wordpress == '7\\.1\\.3' && matrix\\.suite == '([^']+)'\\n        run: \\|\\n          set -e\\n          " . preg_quote( self::RUN, '#' ) . " [a-z -]+ --filter '/::\\(([\\w|]+)\\)\\$/' #", self::job(), $step ) );
+		self::assertContains( $step[1], self::matrix(), 'The step runs in a job there is.' );
+		self::assertSame( $bound, explode( '|', $step[2] ) );
+	}
+
+	/** Each release is pinned by commit, tree and digest, and only code and content leave one out. */
+	public function testTheJobIntegrationRunsClickOnEveryReleaseAndTheOthersOnTheNewest(): void {
+		self::assertSame( 1, preg_match( "#^        wordpress: \\['([0-9.]+)', '([0-9.]+)'\\]\n        exclude:\n((?:          - .*\n)+)#m", self::job(), $on ), 'Two releases in the matrix.' );
+		self::assertTrue( version_compare( $on[1], $on[2], '<' ), 'The newest last.' );
+		self::assertSame( "          - { suite: code, wordpress: '$on[1]' }\n          - { suite: content, wordpress: '$on[1]' }\n", $on[3] );
+		preg_match_all( "#^          - wordpress: '([0-9.]+)'\n            ref: [0-9a-f]{40}\n            tree: [0-9a-f]{40}\n            sum: [0-9a-f]{64}$#m", self::job(), $pinned );
+		self::assertSame( array( $on[1], $on[2] ), $pinned[1] );
+		self::assertStringContainsString( "\n      AB_IT_WP_VERSION: \${{ matrix.wordpress }}\n", self::job(), 'setup.php refuses another core.' );
 	}
 
 	public function testEveryTestOfClickRunsInExactlyOneOfItsJobs(): void {
