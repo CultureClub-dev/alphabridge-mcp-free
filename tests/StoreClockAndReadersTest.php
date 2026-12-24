@@ -140,6 +140,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Sync_Backup::group'             => array( array( 'backup.run' ), array( self::IT ) ),
 		'AB_MCP_Sync_Backup::has'               => array( array( 'backup.run' ), array( self::HAS ) ),
 		'AB_MCP_Sync_Engine::context'           => array( array( 'period.clock' ), array( self::RUN ) ),
+		'AB_MCP_Sync_Engine::group_refusal'     => array( array( 'period.clock' ), array(), 'whether the row of a page may go back, asked before the first part of its group so that all of it stays; without a time it asks nothing, and restore_part() (driven) refuses the row right before it would be written' ),
 		'AB_MCP_Sync_Engine::restore_part'      => array( array( 'period.clock' ), array( self::RUN ) ),
 		'AB_MCP_Sync_Deadline::at'              => array( array( 'read.until' ), array( self::UNIT ) ),
 		'AB_MCP_Change_Lock::held_elsewhere'    => array( array( 'swap.lock' ), array( self::IT ), 'its one consumer is the words of ab_mcp_change_busy: a time not of its form names no time; driven through take() in the integration (StoreInputsTest there)' ),
