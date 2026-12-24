@@ -149,11 +149,56 @@ SyncNetTest, SyncCanonFormTest).
   style, a, image, foreignObject, animate, set, text, filter, pattern,
   marker, jedes on…, jede Adresse ausser `#…` (use, Verlauf, `url(…)`, auch
   in style). In Formularen: `formaction`, `src`, `list`, ein Kennwortfeld mit
-  einem Wert und jedes Feld, dessen Name oder Kennung wie ein Zugang heisst.
+  einem Wert und jedes Feld, dessen Name oder Kennung wie ein Zugang heisst,
+  ganz oder in einem Teil zwischen Klammern (`a[token]`, `a[token][b]`;
+  `fields[name]` ist frei).
+- In CSS stehen in svg nur diese Funktionen (Liste `SVG_FUNCTIONS`): url mit
+  `#…`, var, calc, min, max, clamp; rgb, rgba, hsl, hsla, hwb, lab, lch,
+  oklab, oklch, color, color-mix; matrix, translate, translateX, translateY,
+  scale, scaleX, scaleY, rotate, skew, skewX, skewY. Jede andere sperrt:
+  image-set, image und src machen aus einem Text eine Adresse, auch über
+  eine Variable (`--b:'https://…'`, `image-set(var(--b) 1x)`).
 - svg und select sperren auch dort, wo der Browser sie anders lesen kann als
   die HTML-API: ein Tag darin, das nicht zu ihnen gehört, ein Tag im Text von
-  title oder desc, CDATA, ein Tag ohne sein Ende (`<path …>` ohne `/>` und
-  ohne `</path>`, sonst erlaubtes HTML), ein leeres `<svg/>`.
+  title oder desc, CDATA, in svg ein Tag ohne sein Ende (`<path …>` ohne
+  `/>` und ohne `</path>`, sonst erlaubtes HTML; in select ist das Ende von
+  option und optgroup freigestellt), ein leeres `<svg/>`.
+- math ebenso: title, textarea, style, script oder iframe darin, CDATA; und
+  nach einer Formel jedes dieser Tags, dessen Inhalt ein `<` hat, weil der
+  Browser `</math>` übergehen kann. Gewöhnliche Formeln gehen mit.
+- svg, math, select und Formulare werden ab WordPress 7.0 gelesen
+  (`ICONS_SINCE`); darunter sperren sie. Geprüft an den Fällen von
+  SyncCoreReadsTest:
+
+  | WordPress | Ergebnis |
+  |---|---|
+  | 6.9 | nicht geprüft, darum gesperrt; `ICONS_SINCE` sinkt, sobald die Fälle dort bestehen |
+  | 7.0.2 | alle Fälle bestehen |
+  | 7.1.3 | alle Fälle bestehen |
+  | 7.2 | noch nicht geprüft, wird gelesen (keine obere Grenze) |
+
+  Wer die WordPress-Fassung der CI hebt, fährt diese Fälle mit und trägt sie
+  hier ein; einen Ordner einer anderen Fassung nimmt die Umgebung auf dem Mac
+  mit `AB_IT_WP_CORE` und `AB_IT_WP_VERSION` (tests/integration/README.md).
+  Verglichen ist mit einem HTML-Parser nach dem Standard, nicht mit einem
+  Browser.
+- `action` eines Formulars sperrt, wo es auf die Kopie zeigt und nicht
+  umgeschrieben wird: der Host in anderer Schreibweise
+  (`https://Staging.test/suche/`, mit www. oder Port), ein Pfad ab «/» in
+  den Ordner einer Kopie (`/kopie/suche/`). An jedem anderen Tag, etwa in
+  einem Link, bleibt eine solche Adresse ohne Nummer stehen, wie sie ist.
+- Ein Formular von Kadence Blocks nennt seine Seite mit ihrer Nummer
+  (postID, `_kb_form_post_id`, der Anfang von uniqueID und `_kb_form_id`).
+  Hat die Seite auf der Live-Site eine andere Nummer oder noch keine (eine
+  neue Seite), sperrt sie als `*:possible_reference` und bleibt auf der
+  Kopie.
+- Ein Auswahlfeld, das Seiten mit ihrer Nummer anbietet (`<select
+  name="page_id"><option value="12">`), geht mit den Nummern der Kopie mit;
+  auf einer Seite, die es dort neu gibt, stimmen sie nicht.
+- Ein Zugang, dessen Name nicht am Feld selbst steht, wird nicht erkannt:
+  der Name nur in placeholder, title oder label, ein Kennwort in einem
+  anderen Attribut als value (`data-value`). Bekannte Formen eines Zugangs
+  (`sk_live_…`, JWT, PEM) sperren auch dort.
 - Eine data:-Adresse in `href` oder ein data:-Bild, dessen Bytes nicht zu
   seinem Typ passen (`data:image/png` mit SVG-Bytes), sperrt, weil ein
   eingebettetes Dokument mehr tragen kann als ein Bild (Runden 16, 22).

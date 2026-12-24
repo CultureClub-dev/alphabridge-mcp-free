@@ -150,7 +150,7 @@ final class AB_MCP_Sync_Credentials {
 	 * foreignObject, animate, set, text, filter, pattern, marker, every on…
 	 * These tags stand only inside svg, and nothing else stands in there
 	 * (AB_MCP_Sync_Html::reads_alike()); an address in them is one of the same
-	 * text, "#…" (own_place()).
+	 * text, "#…" (own_place()). Read from ICONS_SINCE on.
 	 */
 	const SVG = array(
 		'svg'            => array( 'xmlns', 'xmlns:xlink', 'xml:space', 'version', 'viewbox', 'preserveaspectratio', 'x', 'y', 'width', 'height', 'focusable', 'focussable' ),
@@ -181,6 +181,26 @@ final class AB_MCP_Sync_Credentials {
 		'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
 		'transform', 'clip-path', 'clip-rule', 'mask',
 	);
+
+	/**
+	 * The functions of CSS that may stand in svg (own_place()), in lower
+	 * case: an address ("#…" only), colours, sums, a property, shifts. Any
+	 * other locks: image-set(), image() and src() make an address of a
+	 * string, also of one a property holds (image-set(var(--x))).
+	 */
+	const SVG_FUNCTIONS = array(
+		'url', 'var', 'calc', 'min', 'max', 'clamp',
+		'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix',
+		'matrix', 'translate', 'translatex', 'translatey', 'scale', 'scalex', 'scaley', 'rotate', 'skew', 'skewx', 'skewy',
+	);
+
+	/**
+	 * The oldest WordPress on which svg, select, math and forms are read: how
+	 * its HTML API reads them and what its list of kses holds was checked
+	 * with 7.0.2 and 7.1.3 (SyncCoreReadsTest). On an older one they lock,
+	 * unchecked; this goes down once the cases pass there.
+	 */
+	const ICONS_SINCE = '7.0';
 
 	/**
 	 * Forms beside the list of kses, which has no form, input, select, option
@@ -400,7 +420,8 @@ final class AB_MCP_Sync_Credentials {
 	 * or a password is stored in its field: the unit locks,
 	 * *:html_outside_kses; the names of
 	 * its fields of a form (name and id of FORM_TAGS, with a value or
-	 * without). Null where the
+	 * without), each whole and in its parts at "[" and "]", as PHP reads
+	 * a[token]. Null where the
 	 * text holds a tag and the HTML API is not there or cannot read it to
 	 * its end: what is not read is never clean.
 	 *
@@ -429,8 +450,10 @@ final class AB_MCP_Sync_Credentials {
 		if ( null === $tags ) {
 			return null;
 		}
-		// svg and select, which the browser reads by rules of their own.
-		if ( array() !== array_intersect( array_map( 'strtolower', array_column( $tags, 'tag' ) ), array_merge( array( 'select' ), array_keys( self::SVG ) ) ) && ! AB_MCP_Sync_Html::reads_alike( $text, array_keys( self::SVG ) ) ) {
+		// svg, math and select, which the browser reads by rules of their own.
+		$icons = self::reads_icons( $GLOBALS['wp_version'] ?? '' );
+		$names = array_map( 'strtolower', array_column( $tags, 'tag' ) );
+		if ( $icons ? array() !== array_intersect( $names, array_merge( array( 'select', 'math' ), array_keys( self::SVG ) ) ) && ! AB_MCP_Sync_Html::reads_alike( $text, array_keys( self::SVG ) ) : in_array( 'math', $names, true ) ) {
 			$out['outside'] = true;
 		}
 		foreach ( $tags as $tag ) {
@@ -458,10 +481,10 @@ final class AB_MCP_Sync_Credentials {
 			if ( isset( self::RESPONSIVE[ $tag_name ] ) ) {
 				$allowed = array_fill_keys( self::RESPONSIVE[ $tag_name ], true ) + ( null === $allowed ? array() : $allowed );
 			}
-			$svg = isset( self::SVG[ $tag_name ] );
+			$svg = $icons && isset( self::SVG[ $tag_name ] );
 			if ( $svg ) {
 				$allowed = array_fill_keys( array_merge( self::SVG[ $tag_name ], self::SVG_ALL ), true ) + ( null === $allowed ? array() : $allowed );
-			} elseif ( isset( self::FORMS[ $tag_name ] ) ) {
+			} elseif ( $icons && isset( self::FORMS[ $tag_name ] ) ) {
 				$allowed = array_fill_keys( self::FORMS[ $tag_name ], true ) + ( null === $allowed ? array() : $allowed );
 			}
 			if ( null === $allowed ) {
@@ -478,7 +501,8 @@ final class AB_MCP_Sync_Credentials {
 				if ( ! is_string( $value ) ) {
 					continue;
 				}
-				if ( $svg && ! self::own_place( (string) $name, $value ) ) {
+				// A title stands outside of svg as well, and shows nothing in it.
+				if ( $svg && 'title' !== $tag_name && ! self::own_place( (string) $name, $value ) ) {
 					$out['outside'] = true;
 				}
 				// The CSS of a style attribute as that of style.
@@ -514,7 +538,7 @@ final class AB_MCP_Sync_Credentials {
 					$out['script'] = true;
 				}
 				if ( ( 'name' === $name || 'id' === $name ) && in_array( $tag['tag'], self::FORM_TAGS, true ) ) {
-					$out['fields'][] = $value;
+					$out['fields'] = array_merge( $out['fields'], array( $value ), (array) preg_split( '/[\[\]]+/', $value, -1, PREG_SPLIT_NO_EMPTY ) );
 				}
 			}
 		}
@@ -603,11 +627,23 @@ final class AB_MCP_Sync_Credentials {
 	}
 
 	/**
+	 * Whether the lists SVG and FORMS hold on a version of WordPress.
+	 *
+	 * @param mixed $version The version, as the core names it.
+	 * @return bool
+	 */
+	public static function reads_icons( $version ) {
+		return is_string( $version ) && version_compare( $version, self::ICONS_SINCE, '>=' );
+	}
+
+	/**
 	 * Whether an attribute of a tag of SVG names no address but a place in
 	 * the same text: href and xlink:href only as "#…", and every address of
 	 * CSS in any other value (url(…) in a colour, a mask, style, as
 	 * AB_MCP_Sync_Css reads it) the same way. What that reader does not read
-	 * to its end (an escaped name of a function) is none.
+	 * to its end (an escaped name of a function) is none, nor is a value of
+	 * CSS with a function that is not on SVG_FUNCTIONS; class, id, role,
+	 * aria-* and data-* are text.
 	 *
 	 * @param string $name  The attribute, in lower case.
 	 * @param string $value Its value, decoded.
@@ -626,7 +662,15 @@ final class AB_MCP_Sync_Credentials {
 				return false;
 			}
 		}
-		return ! $read['lock'];
+		if ( $read['lock'] ) {
+			return false;
+		}
+		if ( in_array( $name, array( 'class', 'id', 'role' ), true ) || 0 === strpos( $name, 'aria-' ) || 0 === strpos( $name, 'data-' ) ) {
+			return true;
+		}
+		// What stands before each "(": the name of a function, or nothing (and "-") in a sum.
+		preg_match_all( '#([^\s(),;:+*/"\'{}]*)\s*\(#', $read['plain'], $names );
+		return array() === array_diff( array_map( 'strtolower', $names[1] ), array( '', '-' ), self::SVG_FUNCTIONS );
 	}
 
 	/**

@@ -132,17 +132,21 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	}
 
 	/**
-	 * Whether the browser reads every svg and every select of a text as the
-	 * HTML API does. That reads a text as HTML throughout; inside these two
-	 * the browser goes by rules of their own: in svg the content of title,
-	 * textarea, style or iframe is markup, <![CDATA[ goes on past ">", and
-	 * desc holds HTML again; in select a tag it does not know is dropped,
-	 * and what the HTML API takes for its text is read on. So a tag could
-	 * run that no reader here has seen. Both read alike where svg holds only
-	 * the tags given, each closed by its own end tag or by itself, title and
-	 * desc only text, no comment but <!-- -->, and select only option and
-	 * optgroup; outside of svg none of these tags stands (title but for the
-	 * list of the core). Everything else: false.
+	 * Whether the browser reads every svg, math and select of a text as the
+	 * HTML API does. That reads a text as HTML throughout; inside these
+	 * the browser goes by rules of their own: in svg and math the content of
+	 * title, textarea, style or iframe (TEXT_ELEMENTS) is markup, <![CDATA[
+	 * goes on past ">", and desc holds HTML again; in select a tag it does
+	 * not know is dropped, and what the HTML API takes for its text is read
+	 * on. So a tag could run that no reader here has seen. Both read alike
+	 * where svg holds only the tags given, each closed by its own end tag or
+	 * by itself, title and desc only text, no comment but <!-- -->, and
+	 * select only option and optgroup; outside of svg none of these tags
+	 * stands (title but for the list of the core); and where math holds none
+	 * of TEXT_ELEMENTS and no such comment. Where math ends is the browser's
+	 * to say (</math> ends nothing inside a paragraph in mtext), so after
+	 * it, to the end of the text, no "<" stands in one of TEXT_ELEMENTS
+	 * either. Everything else: false.
 	 *
 	 * @param string   $text Text, read to its end by tag_list().
 	 * @param string[] $svg  The tags that may stand in svg, in lower case.
@@ -151,9 +155,10 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	public static function reads_alike( $text, array $svg ) {
 		$p    = new self( (string) $text );
 		$open = array();
+		$math = null; // How many math are open; null before the first.
 		while ( $p->next_token() ) {
 			$type = $p->get_token_type();
-			if ( array() !== $open && '#comment' === $type && self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() ) {
+			if ( ( null !== $math || array() !== $open ) && '#comment' === $type && self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() ) {
 				return false;
 			}
 			if ( '#tag' !== $type ) {
@@ -162,6 +167,11 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			$tag    = (string) $p->get_tag();
 			$closer = $p->is_tag_closer();
 			$listed = in_array( strtolower( $tag ), $svg, true );
+			if ( 'MATH' === $tag ) {
+				$math = max( 0, (int) $math ) + ( $closer ? -1 : 1 );
+			} elseif ( null !== $math && in_array( $tag, self::TEXT_ELEMENTS, true ) && ( $math > 0 || false !== strpos( $p->get_modifiable_text(), '<' ) ) ) {
+				return false;
+			}
 			if ( array() === $open ) {
 				if ( ! $closer && $listed && 'SVG' !== $tag && 'TITLE' !== $tag ) {
 					return false;

@@ -346,11 +346,14 @@ final class PutLiveCopyTest extends TestCase {
 		$word  = 'Auf der Kopie geändert.';
 		$new   = array(
 			self::page_a( 'leistungen', self::markup( 'Spectra Info Box' ) . $after )      => self::markup( 'Spectra Info Box', '>Info Box<', ">$word<" ) . $after,
-			self::page_a( 'kontakt', self::markup( 'Kadence Form (alt)' ) )                => self::markup( 'Kadence Form (alt)', '>Submit<', ">$word<" ),
 			self::page_a( 'fragen', self::markup( 'Stackable Accordion mit Inhalt' ) )     => self::markup( 'Stackable Accordion mit Inhalt', 'Title for This Block', $word ),
 		);
-		$now   = static fn(): array => array_map( array( self::class, 'text_a' ), array_combine( array_keys( $new ), array_keys( $new ) ) );
-		$was   = $now();
+		// The form names its page by its number, which is the same on the copy.
+		$form = self::page_a( 'kontakt' );
+		self::assertSame( $form, wp_update_post( wp_slash( array( 'ID' => $form, 'post_content' => self::form_of( $form ) ) ) ) );
+		$new[ $form ] = str_replace( '>Submit<', ">$word<", self::form_of( $form ) );
+		$now          = static fn(): array => array_map( array( self::class, 'text_a' ), array_combine( array_keys( $new ), array_keys( $new ) ) );
+		$was          = $now();
 		self::a_copy();
 		self::edited( $new );
 		self::on_b( self::args( 'page', 'angebot', self::markup( 'Spectra Info Box' ) ) );
@@ -360,6 +363,35 @@ final class PutLiveCopyTest extends TestCase {
 		self::undone();
 		self::assertSame( $was, $now(), '«Undo» brings everything back.' );
 		self::assertArrayNotHasKey( 'angebot', self::public_a() );
+	}
+
+	/** The form of Kadence Blocks as the editor stores it on the page of this number, which it names four times over. */
+	private static function form_of( int $page ): string {
+		$text = str_replace( array( '"40"', '40_' ), array( '"' . $page . '"', $page . '_' ), self::markup( 'Kadence Form (alt)' ) );
+		self::assertStringContainsString( '{"uniqueID":"' . $page . '_315f45-b4","postID":"' . $page . '"}', $text );
+		self::assertStringContainsString( 'name="_kb_form_post_id" value="' . $page . '"', $text );
+		return $text;
+	}
+
+	/**
+	 * Prüft, a new page with a form of Kadence Blocks, which names its page
+	 * by the number it has on the copy, where that number is another page on
+	 * the live site: it stays on the copy and is named under «Stayed on the
+	 * copy» with its reason; the new page beside it goes live.
+	 * Sonst: red at 64388cb2, it goes live and its form names a foreign page.
+	 */
+	public function testANewPageWhoseFormNamesItsNumberStays(): void {
+		self::a_copy();
+		$here  = self::page_a( 'hier-neu' );
+		$there = self::on_b( self::args( 'page', 'kontakt', 'Neu.' ) );
+		self::assertSame( $here, $there, 'The case: that number is another page on the live site.' );
+		self::edited( array( $there => self::form_of( $there ) ) );
+		self::on_b( self::args( 'page', 'angebot', self::markup( 'Spectra Info Box' ) ) );
+		self::assertStringStartsWith( self::LIVE, self::first_click() );
+		self::assertArrayHasKey( 'angebot', self::public_a() );
+		self::assertArrayNotHasKey( 'kontakt', self::public_a() );
+		self::assertSame( '*:possible_reference', self::click()['refused'][ 'post|' . $there ]['lock'] ?? null );
+		self::assertSame( array( 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.' ), array_keys( self::stayed(), array( 'page “Kontakt”' ), true ) );
 	}
 
 	/**

@@ -9,6 +9,8 @@
  *                      (created; the sites in it are replaced by each setup).
  *   AB_IT_WP_CORE      A WordPress 7.1.3 core (CI: the checkout of the pinned
  *                      commit; Mac: ~/Entwicklung/wp-core-7.1.3).
+ *   AB_IT_WP_VERSION   The release that core must be, default 7.1.3; another
+ *                      one only to read the cases of a class against it.
  *   AB_IT_DB_HOST      Default 127.0.0.1:3306; a socket as localhost:/path.
  *   AB_IT_DB_USER      Default root.
  *   AB_IT_DB_PASSWORD  Default empty.
@@ -116,8 +118,9 @@ foreach ( array( 'a', 'b' ) as $key ) {
 // The core must be the release the plan names, read from its own version file.
 $version_file = $core . '/wp-includes/version.php';
 $version      = is_file( $version_file ) && preg_match( "/\\\$wp_version = '([^']+)'/", (string) file_get_contents( $version_file ), $m ) ? $m[1] : '';
-if ( '7.1.3' !== $version ) {
-	ab_it_fail( "AB_IT_WP_CORE ($core) is not WordPress 7.1.3 (found '$version')." );
+$release      = ab_it_env( 'AB_IT_WP_VERSION', '7.1.3' );
+if ( $release !== $version ) {
+	ab_it_fail( "AB_IT_WP_CORE ($core) is not WordPress $release (found '$version')." );
 }
 
 $db = array(

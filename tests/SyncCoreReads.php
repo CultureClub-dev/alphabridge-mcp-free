@@ -23,11 +23,13 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Credentials;
 use AB_MCP_Sync_Net;
+use AB_MCP_Sync_Post_Writer;
 use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/../includes/sync/class-sync-net.php';
 require_once __DIR__ . '/../includes/sync/class-sync-export.php';
+require_once __DIR__ . '/../includes/sync/class-sync-post-writer.php';
 
 trait SyncCoreReads {
 
@@ -150,6 +152,13 @@ trait SyncCoreReads {
 			'an option by its id'                => array( '<select><option id="client_secret">x</option></select>' ),
 			'the field of the login form'        => array( '<input type="password" name="pwd" class="token-field">' ),
 			'a field of a measured form'         => array( '<form class="kb-form" action="" method="post"><label for="f">Name</label><input name="kb_field_0" id="f" type="text" value=""/><input type="hidden" name="api_key" value="EXAMPLE_SECRET"/></form>' ),
+			// The parts of a name in brackets, as PHP reads a[token] (a reader of «klick-svg»).
+			'a name in brackets'                 => array( '<input type="hidden" name="a[token]" value="q7Rk2vXz9TbLm4Wd">' ),
+			'a name before brackets'             => array( '<input type="hidden" name="password[]" value="x">' ),
+			'a name in brackets, not the last'   => array( '<input type="hidden" name="a[secret][b]" value="x">' ),
+			'an id in brackets'                  => array( '<input type="text" id="a[pass]" value="x">' ),
+			'a name in brackets of a select'     => array( '<select name="a[password]"><option value="x">x</option></select>' ),
+			'a name in brackets of a textarea'   => array( '<textarea name="a[token]">x</textarea>' ),
 			'a token in data-* of a field'       => array( '<input type="text" name="q" data-access-token="x">' ),
 			'a token in data-* in svg'           => array( '<svg data-api-token="x"><path d="M0 0"></path></svg>' ),
 		);
@@ -255,7 +264,20 @@ trait SyncCoreReads {
 			'an address in quotes in mask' => array( '<svg><g mask="URL( \'//cdn.test/a.svg#x\' )"></g></svg>' ),
 			'an escaped address in clip-path' => array( '<svg><g clip-path="u\\72l(https://cdn.test/a.svg#x)"></g></svg>' ),
 			'an address in style in svg' => array( '<svg style="background:url(https://cdn.test/a.png)"><path d="M0 0"></path></svg>' ),
-			// Where the browser reads svg and select otherwise than the HTML API: a tag it runs stands in what that takes for text.
+			// An address a string of CSS becomes through a function: only the functions of SVG_FUNCTIONS stand in svg.
+			'an address through image-set in svg' => array( '<svg style="--b:\'https://cdn.test/a.png\';background-image:image-set(var(--b) 1x)"></svg>' ),
+			'an address through image in svg' => array( '<svg style="background-image:image(\'https://cdn.test/a.png\')"></svg>' ),
+			'an address through src in svg' => array( '<svg><path fill="SRC( \'https://cdn.test/a.svg#x\')" d="M0 0"></path></svg>' ),
+			'an unknown function in svg' => array( '<svg><path style="fill:acme(1)" d="M0 0"></path></svg>' ),
+			// Where the browser reads svg, math and select otherwise than the HTML API: a tag it runs stands in what that takes for text.
+			'a tag in a title of math' => array( '<math><title><img src=x onerror=x()></title></math>' ),
+			'a tag in a textarea in math' => array( '<math><mrow><textarea><img src=x onerror=x()></textarea></mrow></math>' ),
+			'a tag in a style in math' => array( '<math><style><img src=x onerror=x()></style></math>' ),
+			'a tag in an iframe in math' => array( '<math><iframe><img src=x onerror=x()></iframe></math>' ),
+			'a tag after a section of CDATA in math' => array( '<math><![CDATA[ ><mi class="]]><img src=x onerror=x()>"></mi></math>' ),
+			'a tag in a title in annotation-xml' => array( '<math><semantics><annotation-xml encoding="text/html"><title><img src=x onerror=x()></title></annotation-xml></semantics></math>' ),
+			'a title in math, only text' => array( '<math><title>Formel</title><mi>x</mi></math>' ),
+			'a tag in a title after an end tag of math that ends nothing' => array( '<math><mtext><p></math></p></mtext><title><img src=x onerror=x()></title></math>' ),
 			'a tag in a title of svg' => array( '<svg><title><img src=x onerror=x()></title></svg>' ),
 			'a tag in a textarea in svg' => array( '<svg><textarea><img src=x onerror=x()></textarea></svg>' ),
 			'a tag in an iframe in svg' => array( '<svg><iframe><img src=x onerror=x()></iframe></svg>' ),
@@ -357,6 +379,11 @@ trait SyncCoreReads {
 			'an svg in an svg'               => array( '<svg><svg x="1"><path d="M0 0"/></svg><g><g></g></g></svg><p>x</p>' ),
 			'a form with a choice'           => array( '<form action="/danke/" method="post"><fieldset><legend>Wahl</legend><select name="ort" required><optgroup label="CH"><option value="be" selected>Bern<option>Basel</optgroup></select></fieldset><input type="password" name="feld" value=""><input type="checkbox" name="ja" checked required></form>' ),
 			'a field of another name'        => array( '<input type="text" name="login" class="token-field">' ),
+			'fields with names in brackets'  => array( '<form action="" method="post"><input type="text" name="fields[name]" id="fields[name]"><input type="checkbox" name="tags[]" value="a"><select name="wahl[ort][0]"><option value="be">Bern</option></select><textarea name="form_fields[message]"></textarea></form>' ),
+			'colours and shifts in svg'      => array( '<svg style="color:var(--x,rgba(0,0,0,.5));width:calc(1em + (2px * 2));transform:translateX(1px) scale(1.5)"><path fill="hsl(10 20% 30% / .5)" stroke="RGB(1,2,3)" transform="matrix(1 0 0 1 0 0) skewX (4)" aria-label="Menü (offen)" d="M0 0"></path></svg>' ),
+			'a title outside of svg'         => array( '<title data-hinweis="Schreibweise url(Beispiel)">Hilfe</title>' ),
+			'a formula'                      => array( '<p>Es gilt <math data-latex="a &lt; \\frac{1}{2}" display="block"><semantics><mrow><mi>a</mi><mo>&lt;</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mspace width="1em"/><mtext>für alle a</mtext></mrow><annotation encoding="application/x-tex">a &lt; \\frac{1}{2}</annotation></semantics></math>.</p>' ),
+			'a formula and a form'           => array( '<math><mi>x</mi></math><!-- Formular --><form action="" method="post"><textarea name="text">Guten Tag</textarea></form><svg><title>Pfeil</title><path d="M0 0"/></svg>' ),
 			'a field with a pattern'         => array( '<input type="text" name="plz" pattern="[0-9]{4}" title="[1000]">' ),
 		);
 	}
@@ -369,6 +396,31 @@ trait SyncCoreReads {
 			return;
 		}
 		self::assertSame( array( array(), array() ), array( $locks, $acc['spelling'] ), $text );
+	}
+
+	/**
+	 * Prüft, on a WordPress older than AB_MCP_Sync_Credentials::ICONS_SINCE,
+	 * whose HTML API nobody checked, svg, math, select and the fields of a
+	 * form lock; what the list of the core has always held is read.
+	 */
+	public function testOnAnOlderWordPressIconsAndFormsLock(): void {
+		$since = AB_MCP_Sync_Credentials::ICONS_SINCE;
+		self::assertSame( array( false, false, false, false, true, true, true ), array_map( array( AB_MCP_Sync_Credentials::class, 'reads_icons' ), array( null, '', '6.9.4', $since . '-RC1', $since, $since . '.2', '99.0' ) ) );
+		if ( ! self::core() ) {
+			return;
+		}
+		$is = $GLOBALS['wp_version'];
+		self::assertTrue( AB_MCP_Sync_Credentials::reads_icons( $is ) );
+		$state = static fn( string $text ): string => AB_MCP_Sync_Credentials::unit( '', $text, array() )['why'] ?? 'clean';
+		$texts = array( '<svg><path d="M0 0"></path></svg>', '<math><mi>x</mi></math>', '<select><option>x</option></select>', '<form><input type="text" name="q"></form>', '<i icon="x"></i>' );
+		self::assertSame( array_fill( 0, 5, 'clean' ), array_map( $state, $texts ) );
+		$GLOBALS['wp_version'] = '6.9.4'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back below.
+		try {
+			self::assertSame( array_fill( 0, 5, 'html_outside_kses' ), array_map( $state, $texts ) );
+			self::assertSame( 'clean', $state( '<p>x</p><textarea name="text">x</textarea><title>x</title>' ) );
+		} finally {
+			$GLOBALS['wp_version'] = $is; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
 	}
 
 	#[DataProvider( 'scripts' )]
@@ -1434,6 +1486,77 @@ trait SyncCoreReads {
 			list( $refs, $acc ) = self::reads_scan( $text );
 			self::assertSame( array( array(), array() ), array( $refs, $acc['spelling'] ), $text );
 			self::assertSame( $text, AB_MCP_Sync_Refs::rewrite_content( $text, self::reads_plan() )['content'], $text );
+		}
+	}
+
+	/** Where a form sends to: the addresses of the copy and of the live site, the address stored, what is written; null: it locks. */
+	public static function formAddresses(): array {
+		$own    = array( 'https://staging.test', 'https://www.live.test' );
+		$folder = array( 'https://live.test/kopie', 'https://live.test' );
+		return array(
+			'of the copy'                     => array( $own, 'https://staging.test/suche/', 'https://www.live.test/suche/' ),
+			'of the copy, http'               => array( $own, 'http://staging.test/suche/', 'http://www.live.test/suche/' ),
+			'of the copy, without a scheme'   => array( $own, '//staging.test/suche/', '//www.live.test/suche/' ),
+			'from the root'                   => array( $own, '/suche/', '/suche/' ),
+			'none'                            => array( $own, '', '' ),
+			'of another site'                 => array( $own, 'https://example.org/suche/', 'https://example.org/suche/' ),
+			'of the live site in capitals'    => array( $own, 'https://WWW.Live.test/suche/', 'https://WWW.Live.test/suche/' ),
+			'of the copy in capitals'         => array( $own, 'https://Staging.test/suche/', null ),
+			'of the copy with www.'           => array( $own, 'https://www.staging.test/suche/', null ),
+			'of the copy with its port'       => array( $own, 'https://staging.test:443/suche/', null ),
+			'of the copy as a reference'      => array( $own, 'https&#58;//staging.test/suche/', null ),
+			'of the copy in capitals, another in its query' => array( $own, 'https://Staging.test/?u=https://staging.test/', null ),
+			'of a copy in a folder'           => array( $folder, 'https://live.test/kopie/suche/', 'https://live.test/suche/' ),
+			'of the live site beside a copy in a folder' => array( $folder, 'https://Live.test/suche/', 'https://Live.test/suche/' ),
+			'from the root, beside the folder of the copy' => array( $folder, '/suche/', '/suche/' ),
+			'from the root, in the folder of the copy' => array( $folder, '/kopie/suche/', null ),
+			'of a copy in a folder in capitals' => array( $folder, 'https://Live.test/kopie/suche/', null ),
+		);
+	}
+
+	/**
+	 * Prüft, a form that sends to an address of the copy sends to the same
+	 * one of the live site after the takeover, or the page stays: an address
+	 * the reader knows as one of the copy and the rewrite leaves as it is
+	 * (the host in capitals, from the root of a copy in a folder) locks. A
+	 * link to it is as it was (GRENZEN.md).
+	 * Sonst: red at 64388cb2, the search of the live site asks the copy.
+	 */
+	#[DataProvider( 'formAddresses' )]
+	public function testAFormNeverSendsToTheCopy( array $sites, string $stored, ?string $written ): void {
+		$plan = AB_MCP_Sync_Refs::plan( array(), array( $sites[0] => $sites[1] ) );
+		$form = static fn( string $address ): string => '<form class="x" action="' . $address . '" method="get"><input type="text" name="s"></form>';
+		$out  = AB_MCP_Sync_Refs::rewrite_content( $form( $stored ), $plan );
+		if ( ! self::core() || null === $written ) {
+			self::assertContains( 'spelling', array_column( $out['missing'], 'space' ), $stored );
+		} else {
+			self::assertSame( array( $form( $written ), array() ), array( $out['content'], $out['missing'] ) );
+		}
+		if ( self::core() && null === $written ) {
+			self::assertSame( array(), AB_MCP_Sync_Refs::rewrite_content( '<a href="' . str_replace( '?u=https://staging.test/', '', $stored ) . '">x</a>', $plan )['missing'], 'A link.' );
+		}
+	}
+
+	/** The form of Kadence Blocks as measured, the number of its page given. */
+	private static function kadence_form( string $number ): string {
+		return str_replace( array( '"40"', '40_' ), array( '"' . $number . '"', $number . '_' ), self::markup()['Kadence Form (alt)'] );
+	}
+
+	public function testTheNumbersOfPagesAFormNames(): void {
+		$of = static fn( string $content ) => AB_MCP_Sync_Post_Writer::form_numbers( $content, 40 );
+		self::assertSame( array(), $of( '<!-- wp:kadence/column {"uniqueID":"40_1"} /-->' ), 'The name of any other block is none.' );
+		self::assertSame( array( 40 ), $of( '<!-- wp:group --><!-- wp:kadence/form {"uniqueID":"40_1"} /--><!-- /wp:group -->' ), 'The page itself, in the name.' );
+		self::assertSame( array(), $of( '<!-- wp:kadence/form {"uniqueID":"12_1"} /-->' ), 'A name made on another page is a name.' );
+		self::assertSame( array( 12 ), $of( '<!-- wp:kadence/form {"uniqueID":"12_1","postID":12} /-->' ) );
+		if ( ! self::core() ) {
+			self::assertNull( $of( self::kadence_form( '40' ) ), 'Not read, so it stays.' );
+			return;
+		}
+		self::assertSame( array( 40 ), $of( self::kadence_form( '40' ) ) );
+		self::assertSame( array( 7 ), $of( '<form><input type="hidden" name="_kb_form_post_id" value="7"/><input type="hidden" name="_kb_form_id" value="7_a"/></form>' ), 'The hidden field alone.' );
+		self::assertSame( array( 40 ), $of( '<form><input type="hidden" name="_kb_form_id" value="40_a"/></form>' ) );
+		foreach ( self::markup() as $name => $content ) {
+			self::assertSame( 'Kadence Form (alt)' === $name ? array( 40 ) : array(), $of( $content ), $name );
 		}
 	}
 
