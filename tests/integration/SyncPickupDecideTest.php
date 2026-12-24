@@ -372,7 +372,7 @@ final class SyncPickupDecideTest extends TestCase {
 		return AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report, 'entry' => $n, 'choice' => 'staging' ) ) );
 	}
 
-	/** The way back of the one pair of run $run_id, as the button «Take this pair back» asks it. */
+	/** The way back of the one pair of run $run_id, as the button «Undo this change» asks it. */
 	private static function way_back( int $run_id ): void {
 		$back = null;
 		foreach ( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'] ?? array() as $one ) {
@@ -821,13 +821,13 @@ final class SyncPickupDecideTest extends TestCase {
 		$html  = self::row_html( $n );
 		self::assertStringContainsString( 'Put the version from the copy live', $html );
 		self::assertStringContainsString( 'image file on the live site is replaced', $html );
+		self::assertStringContainsString( '<strong>Foto</strong>', $html );
 
-		// The page that shows it: no button, both steps (M4).
+		// The page that shows it: no button, both steps (M4), the image by the name of its row.
 		$m    = (int) self::entry_of( 'post', 'galerie' )['n'];
 		$html = self::row_html( $m );
 		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringContainsString( 'First decide about the image', $html, $html );
-		self::assertStringContainsString( 'foto.jpg', $html );
+		self::assertStringContainsString( 'First decide about the image “Foto”', $html, $html );
 		self::assertStringContainsString( ': its row under “Needs your decision” has a button. Then click Put this state live again.', $html );
 
 		// The click takes the image over; the page waits until fetching again.

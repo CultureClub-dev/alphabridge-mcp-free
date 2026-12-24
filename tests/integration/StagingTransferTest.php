@@ -8,14 +8,14 @@
  * page call behind their nonces.
  *
  * - The normal case: after a report the page shows it (its counts, what a
- *   run can take over), the run with its state, steps, the time its
- *   backups are kept and M2 (steps, calls since the run was made, duration
- *   closed − created); the steps of the run with a form per pair; a pair
+ *   run can take over), the run with its state, steps and the time its
+ *   backups are kept; the details of the run, each change by its name, with
+ *   a form per pair; a pair
  *   taken back as the page showed it goes back byte for byte in a run of
  *   the way back of the person's own, closed as reverted; a form on a plan
  *   that changed since writes nothing.
- * - M3: from the third pair of a run taken back the line, and the notice
- *   only once its feature is published, once.
+ * - M3: from the third pair of a run taken back the notice, only once its
+ *   feature is published, once.
  * - M1: a report with ten object pairs a run can take over.
  * - A person aborts an open run another connection made (decision 15); the
  *   owner's way stays refused to other connections.
@@ -467,9 +467,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( 5, $row['counts']['done'] );
 		self::assertFalse( $row['abort'] );
 		self::assertContains( $row['backups']['state'], array( 'last_three', 'until' ), 'A qualified close: kept as one of the last three.' );
-		self::assertSame( sprintf( 'Run %1$d: 5 steps, %2$d calls since the run was made, duration %3$s.', $run_id, (int) $stored['calls'], AB_MCP_Transfer_Moments::duration( (int) $stored['closed'] - (int) $stored['created'] ) ), $row['m2'], 'M2 from the record of the run.' );
 		self::assertGreaterThanOrEqual( 6, (int) $stored['calls'], 'Its making and five steps.' );
-		self::assertSame( $row['m2'], $view['run']['m2'] );
 
 		// The steps, with a form per pair.
 		$contact = self::seq_of( $run_id, $p['contact'][0] );
@@ -482,6 +480,9 @@ final class StagingTransferTest extends TestCase {
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $entry['plan_state'] );
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( 'name="state" value="' . $entry['plan_state'] . '"', $html );
+		$name = 'page “' . get_post_field( 'post_title', $p['contact'][0], 'raw' ) . '”';
+		self::assertStringContainsString( esc_html( 'write: ' . $name ), $html, 'By its name, not its number.' );
+		self::assertStringContainsString( '<td>' . esc_html( $name ) . '</td>', $html );
 		self::assertStringContainsString( 'nonce', $html );
 
 		// A form on a plan that changed since writes nothing.
@@ -554,8 +555,8 @@ final class StagingTransferTest extends TestCase {
 		$view = AB_MCP_Transfer::view( array( 'run' => $run_id ) );
 		self::assertSame( 3, $view['run']['back'] );
 		self::assertSame( sprintf( 'You are taking run %d back pair by pair.', $run_id ), $view['run']['m3'] );
-		self::assertNull( $view['notice'], 'Its feature is not published: the quiet line only.' );
-		self::assertStringContainsString( $view['run']['m3'], AB_MCP_Transfer_View::html( $view ) );
+		self::assertNull( $view['notice'], 'Its feature is not published.' );
+		self::assertStringNotContainsString( $view['run']['m3'], AB_MCP_Transfer_View::html( $view ) );
 
 		AB_MCP_Transfer_Moments::$published = array( 'run_revert' );
 		$view                               = AB_MCP_Transfer::view( array( 'run' => $run_id ) );
@@ -585,7 +586,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( 10, $view['report']['takeable'] );
 		self::assertSame( '10 changes ready.', $view['report']['m1'] );
 		self::assertNull( $view['notice'] );
-		self::assertStringContainsString( '10 changes ready.', AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringNotContainsString( '10 changes ready.', AB_MCP_Transfer_View::html( $view ) );
 		self::assertGreaterThan( 0, AB_MCP_Transfer_Moments::state()['first_report'], 'The first report seen, without a run.' );
 		AB_MCP_Transfer_Moments::$published = array( 'site_sync' );
 		$view                               = AB_MCP_Transfer::view();
@@ -642,7 +643,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( array( 3, 4, 5 ), array_column( $view['interrupted']['rest'], 'seq' ) );
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( 'value="ab_mcp_transfer_checked"', $html );
-		self::assertStringContainsString( sprintf( 'Something was interrupted while changes went live (no. %d).', $run_id ), AB_MCP_Transfer_View::interrupted_line( $view['open'] ) );
+		self::assertStringContainsString( sprintf( 'Something was interrupted on this site (no. %d).', $run_id ), AB_MCP_Transfer_View::interrupted_line( $view['open'] ) );
 		$status = AB_MCP_Staging::report( false )['transfer'];
 		self::assertSame( 'interrupted', $status['run']['state'] );
 		self::assertArrayHasKey( 'journal', $status['run'] );
@@ -824,7 +825,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( $run_id, (int) $view['runs'][0]['run_id'], 'The runs.' );
 		self::assertNull( $view['report'] );
 		self::assertNull( $view['pairs'] );
-		self::assertStringContainsString( 'need the confirmed key of the staging site', $view['run']['no_back'] . ' ' . AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( 'The connection to the copy is not confirmed at the moment, so you see only what went live before.', AB_MCP_Transfer_View::html( $view ) );
 		self::assertStringContainsString( 'value="ab_mcp_transfer_checked"', AB_MCP_Transfer_View::html( $view ) );
 		$status = AB_MCP_Staging::report( false )['transfer'];
 		self::assertSame( $run_id, $status['run']['run_id'], 'wp_staging_status names it too.' );
@@ -1195,7 +1196,7 @@ final class StagingTransferTest extends TestCase {
 		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$rows = ( new \DOMXPath( $doc ) )->query( '//table[contains(@class, "ab-staging-transfer__list")]/tbody/tr/td[1]' );
 		self::assertSame( 1, $rows->length, 'The page after the second newest run: the oldest one only.' );
-		self::assertStringStartsWith( $ids[0] . ', way back', trim( $rows->item( 0 )->textContent ) );
+		self::assertStringStartsWith( 'No. ' . $ids[0] . ', Undo, ', trim( $rows->item( 0 )->textContent ) );
 	}
 
 	/** A closed run made directly, of the type given; with $wrote a write step that wrote, so its way back is open. */
@@ -1254,6 +1255,6 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( 3, $view['pinned_more'] );
 		$listed = array_merge( array_column( $view['runs'], 'run_id' ), array_column( $view['pinned'], 'run_id' ) );
 		self::assertSame( $listed, array_values( array_unique( $listed ) ), 'No run twice.' );
-		self::assertStringContainsString( 'At most 20 runs to act on are listed here; 3 further runs', AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( 'Only 20 are shown here. Up to 3 more may be in the list below, under Older.', AB_MCP_Transfer_View::html( $view ) );
 	}
 }

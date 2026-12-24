@@ -94,7 +94,7 @@ final class ToolDescriptionsTest extends TestCase {
 		}
 		self::assertDoesNotMatchRegularExpression( '/\bPro\b|Agency|licen[cs]e|price|https?:/', $push['description'] );
 		self::assertStringStartsWith( 'On the production site: go on with a way back that has begun (action=next, to its end), lead an interrupted way back on (action=plan with its run_id and without steps', $revert['description'] );
-		self::assertStringContainsString( 'a new way back is taken by the person on the page AlphaBridge → Staging («Take this pair back»', $revert['description'] );
+		self::assertStringContainsString( 'a new way back is taken by the person on the page AlphaBridge → Staging («Undo this change»', $revert['description'] );
 		self::assertStringContainsString( 'action=next takes one pair back under the lock of AlphaBridge', $revert['description'], 'The rest stays.' );
 		self::assertStringContainsString( 'for an interrupted way back that is led on', $revert['description'] );
 		self::assertStringContainsString( 'an interrupted way back is led on without steps', $revert['inputSchema']['properties']['steps']['description'] );

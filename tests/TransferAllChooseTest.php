@@ -425,6 +425,11 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertStringContainsString( $said, $block );
 		}
 		self::assertStringNotContainsString( 'both dates', $block );
+		// Those changed on both sites are not in that number: with them it can be more.
+		$in['all']['counts']['both'] = 1;
+		$block                       = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( 'Your visitors see at least 1 of them at once.', $block );
+		$in['all']['counts']['both'] = 0;
 		$forms = array_values( array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_all' === ( $f['action'] ?? null ) ) );
 		self::assertSame(
 			array(
@@ -802,6 +807,11 @@ final class TransferAllChooseTest extends TestCase {
 		$block = self::text( self::block( $html ) );
 		self::assertStringContainsString( '1 of 3 changes are on the live site.', $block );
 		self::assertStringContainsString( 'Nothing happened for ten minutes, so it ended there. For the rest, click Put this state live above.', $block );
+		// Without a current state the card has no such button; the form of the fetching has its own, but not surely while it goes on.
+		$old  = array( 'report' => null, 'all' => null, 'pieces' => array() ) + $in;
+		$text = static fn( array $in ): string => self::text( AB_MCP_Transfer_View::html( self::view( $in, array( 'chain' => $chain ) ) ) );
+		self::assertStringContainsString( 'so it ended there. For the rest, click Fetch the state from staging above.', $text( $old ) );
+		self::assertMatchesRegularExpression( '/so it ended there\.(?! For the rest)/', $text( array( 'pickup' => array( 'stage' => 'objects', 'notes' => array() ) ) + $old ) );
 		self::assertStringContainsString( 'Put all live (3)', $block );
 		// (6)
 		$chain['back'] = array(

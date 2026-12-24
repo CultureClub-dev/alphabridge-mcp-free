@@ -666,7 +666,7 @@ final class TransferAllTest extends TestCase {
 		$other  = self::as_person( static fn() => AB_MCP_Sync_Push::begin_for_person( array( 'report_id' => (string) $all['report_id'], 'entry' => (int) $second['n'] ), (string) $second['state'], true ) );
 		$said  = self::click( $all );
 		self::assertInstanceOf( \WP_Error::class, $said, '(7) ' . ( is_string( $said ) ? $said : '' ) );
-		self::assertSame( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Put live again.', $said->get_error_message() );
+		self::assertSame( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list below, then use Put live again.', $said->get_error_message() );
 		$chain = self::chains()[0];
 		self::assertSame( array( (int) $first['run_id'], 'done', 0, '', $said->get_error_message() ), array( (int) $chain['goes'][0]['run'], $chain['goes'][0]['is'], (int) $chain['goes'][1]['run'], $chain['goes'][1]['is'], $chain['held'] ), '(7) ' . wp_json_encode( $chain['goes'] ) );
 		self::assertSame( array( 2, 'open' ), array( self::runs(), AB_MCP_Sync_Run::get( (int) $other['run_id'] )['state'] ), '(7) its run stays open for its row.' );
@@ -1179,7 +1179,7 @@ final class TransferAllTest extends TestCase {
 		self::assertStringContainsString( 'Undo all puts 2 changes back as they were before.', $text );
 		self::assertStringContainsString( '2 were changed on the live site since then. What was changed there stays.', $text );
 		self::assertStringContainsString( '1 new image stays on the live site. Before you delete it under Media, check whether you still need it.', $text );
-		self::assertStringContainsString( '1 went live again later and stays as it is. To undo it, use Undo in its later row below.', $text, '(5)' );
+		self::assertStringContainsString( '1 went live again later and stays as it is. To undo it, open Details in its later row under “What went live so far”.', $text, '(5)' );
 
 		// (8) The first run meets the lock of a fetching before its way back
 		// begins (Beh-B B1): the way back of all ends without one; with the

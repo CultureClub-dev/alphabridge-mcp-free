@@ -65,7 +65,6 @@ U_NONE = 'testASiteWithoutAPairIsOnNoSide'
 U_KEY = 'testTheStagingSiteReportsItsKeyWithTheFingerprint'
 U_ANCHOR = 'testTheProductionSiteReportsTheAnchorPreparedThenActiveAndTheTables'
 U_M1 = 'testM1FromTenObjectPairsARunCanTakeOver'
-U_M2 = 'testM2ForAQualifiedCloseWithStepsCallsAndTheDurationOfTheRun'
 U_M3 = 'testM3FromTheThirdPairOfARunTakenBack'
 U_UNPUB = 'testNoEditionPartShowsWhileNoFeatureIsPublished'
 U_RULES = 'testTheEditionPartShowsOnlyWhereEveryRuleHolds'
@@ -271,14 +270,8 @@ e('latest-index', 'latest(): the index of a report done', RP,
 # ---------------------------------------------------------- the moments
 e('m1-threshold', 'M1 from 10 object pairs (O14)', MO,
   "\tconst THRESHOLD = 10;", "\tconst THRESHOLD = 11;", 'u', U_M1)
-e('m2-qualified', 'M2 for a qualified close only', MO,
-  "\t\tif ( (int) ( $run['forward_closed_at'] ?? 0 ) <= 0 || ", "\t\tif ( ", 'u', U_M2)
-e('m2-duration', 'M2: the duration closed − created', MO,
-  "self::duration( (int) $run['closed'] - (int) $run['created'] )", "self::duration( (int) $run['updated'] - (int) $run['created'] )", 'u', U_M2)
 e('m3-third', 'M3 from the third pair', MO,
   "\tconst PAIRS_BACK = 3;", "\tconst PAIRS_BACK = 2;", 'u', U_M3)
-e('duration-minutes', 'duration(): minutes under an hour', MO,
-  "\t\tif ( $minutes < 60 ) {", "\t\tif ( false ) {", 'u', U_M2)
 e('priority', 'notice(): M1 before M3', MO,
   "\tconst PRIORITY = array( 'm1', 'm3' );", "\tconst PRIORITY = array( 'm3', 'm1' );", 'u', U_ONE)
 e('notice-may-show', 'notice(): only a moment whose edition part may show', MO,
@@ -303,8 +296,6 @@ e('report-seen-first', 'report_seen(): the first report stays the first', MO,
 # ------------------------------------------------------------- the view
 e('view-interrupted-first', 'html(): an interrupted run in the section', VW,
   "\t\t\t$html .= self::interrupted_html( $view['interrupted'] );\n", "", 'u', U_INT)
-e('view-m1-once', 'report_html(): M1 not as a quiet line beside its notice', VW,
-  "\t\tif ( null !== $report['m1'] && ! ( is_array( $notice ) && 'm1' === $notice['moment'] ) ) {", "\t\tif ( null !== $report['m1'] ) {", 'u', U_NOTICE)
 e('view-switch-once', 'html(): the switch in the notice where one shows, else at the end', VW,
   "\t\t$html .= null === $view['notice'] ? self::notes_html( $view['notes'] ) : '';", "\t\t$html .= self::notes_html( $view['notes'] );", 'u', U_NOTICE)
 e('view-switch-possible', 'notes_html(): offered only where a note can show', VW,

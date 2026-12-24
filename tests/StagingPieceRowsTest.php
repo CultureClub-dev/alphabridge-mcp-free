@@ -253,7 +253,7 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'Your visitors see it at once.', $row, 'What the click does stands before the click.' );
 		self::assertStringContainsString( '1 image', $row );
 		$row = self::row( $html, 9 );
-		self::assertStringContainsString( 'page parent-page', $row, 'The reason by name.' );
+		self::assertStringContainsString( 'This waits for page “parent-page”, which has to go live first.', $row, 'The reason by name.' );
 		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 		self::assertStringContainsString( 'State of the copy on ', self::text( $html ) );
@@ -289,7 +289,7 @@ final class StagingPieceRowsTest extends TestCase {
 	 */
 	public function testWhatStayedOnTheCopyIsListedByItsReason(): void {
 		$one   = static fn( string $why, string $kind, string $ref, string $subtype = '', string $name = '' ): array => array( 'kind' => $kind, 'subtype' => $subtype, 'live' => '0', 'ref' => $ref, 'name' => $name, 'why' => $why );
-		$held  = self::piece( 9, array( 'verdict' => 'waits', 'held' => array( array( 'at' => 'post_parent', 'kind' => 'post', 'name' => 'page parent-page', 'case' => 0, 'listed' => true ) ) ) );
+		$held  = self::piece( 9, array( 'verdict' => 'waits', 'held' => array( array( 'at' => 'post_parent', 'kind' => 'post', 'subtype' => 'page', 'name' => 'page parent-page', 'case' => 0, 'listed' => true ) ) ) );
 		$stays = array(
 			'post|109'                   => $one( 'row', 'post', '109', 'page', 'about' ),
 			'theme_mod|astra/a'          => $one( 'theme', 'theme_mod', 'astra/a' ),
@@ -324,8 +324,8 @@ final class StagingPieceRowsTest extends TestCase {
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
 				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
-				'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts. | ' . implode( ' | ', array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( 1, 10 ) ) ) . ' | and 2 more | page “seite-11” | page “seite-12”',
-				'page parent-page has to go live first. Once that is done, click Put this state live again. | page “about”',
+				'This is different on the copy and on the live site, and nothing shows where it was changed. If the version on the copy is the right one, make the change directly on the live site. | ' . implode( ' | ', array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( 1, 10 ) ) ) . ' | and 2 more | page “seite-11” | page “seite-12”',
+				'This waits for page “parent-page”, which has to go live first. Once that is done, click Put this state live again. | page “about”',
 				'Please make this change directly on the live site. | 1 other item',
 				'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.',
 			),
@@ -335,7 +335,7 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertCount( 0, $x->query( './/button', $list ) );
 		$note = $x->query( './following-sibling::*[1]', $list )->item( 0 );
 		self::assertStringStartsWith( 'The click does not take over settings of plugins', (string) $note?->textContent );
-		self::assertSame( array( 'Stayed on the copy', 'Needs your decision (1)', 'Changed on the copy', 'Runs' ), array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( '//h3' ) ) ), 'The answer first, then what waits for the person, then the list; each a heading of the section.' );
+		self::assertSame( array( 'Stayed on the copy', 'Needs your decision (1)', 'Changed on the copy', 'What went live so far' ), array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( '//h3' ) ) ), 'The answer first, then what waits for the person, then the list; each a heading of the section.' );
 
 		// With Pro the next click brings the rest of the menu, so its way is another one.
 		self::assertTrue( \AB_MCP_Put_Live::admit( StagingPieceRowsTestEntrance::class ) );
@@ -346,6 +346,13 @@ final class StagingPieceRowsTest extends TestCase {
 		}
 		self::assertStringContainsString( 'The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', $text );
 		self::assertStringNotContainsString( 'Please make your changes to it directly', $text );
+
+		// One with its row right below, under «Needs your decision»: not here as well.
+		$put                       = static fn( $decide ): array => array( 'rows' => array( array( 'decide' => $decide ) + $both['rows'][0] ), 'put' => array( 'rows' => array( 11 => array( 'key' => 'post|311' ) ) ) ) + $both;
+		$form                      = array( 'way' => 'form', 'form' => 'f', 'effect' => array(), 'live' => 0 );
+		$list                      = static fn( array $both ): string => AB_MCP_Transfer_View::stays_html( array( 'post|311' => $stays['post|311'] ), self::entrance( array(), array( 'unpaired' => $both ) ) );
+		self::assertSame( '', $list( $put( $form ) ), 'One page, one reason, one place.' );
+		self::assertStringContainsString( 'page “seite-11”', $list( $put( null ) ), 'Without a decision of its own it stays here.' );
 
 		$html = $page( array() );
 		self::assertStringNotContainsString( 'Stayed on the copy', $html );
@@ -954,7 +961,7 @@ final class StagingPieceRowsTest extends TestCase {
 		// One that stopped: the sentence names its row, one button.
 		$view = self::view( self::entrance( array(), array( 'run' => self::progress( array( 'halt' => true ) ) ) ), array( 'open' => $open, 'outcome' => array( 'ok' => false, 'text' => $refused->get_error_message(), 'code' => $refused->get_error_code() ) ) );
 		$html = AB_MCP_Transfer_View::pickup_html( array( 'code' => '' ) + $goes, $view, 'f00d', 'k1' );
-		self::assertStringContainsString( 'in its row or in the list of the runs below, then use Continue fetching', self::text( $html ) );
+		self::assertStringContainsString( 'in its row or in the list below, then use Continue fetching', self::text( $html ) );
 		self::assertSame( 1, self::xpath( $html )->query( '//button' )->length );
 		// Another tab finished the fetching: the state, no refusal.
 		$nothing = \AB_MCP_Sync_Pickup::said( 'nothing' );
@@ -1425,6 +1432,11 @@ final class StagingPieceRowsTest extends TestCase {
 		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Taken back.' ) ) ), $in ) );
 		self::assertStringNotContainsString( 'could not be put live completely', $text );
 		self::assertStringContainsString( 'Page About us: its row below says what was undone and what stayed.', $text );
+		// Its result cannot be read: neither that it stopped nor that its row says what to do.
+		$in   = self::entrance( array( self::piece( 4, array( 'title' => 'About <i>us</i>', 'result' => array( 'state' => 'unread' ) ) ) ) );
+		$html = (string) $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Done.' ) ) ), $in );
+		self::assertSame( 'About <i>us</i> This was put live before, but the details cannot be read at the moment. Look at it on the live site.', self::text( $html ) );
+		self::assertStringNotContainsString( '<i>', $html, 'A title of the other site is text.' );
 
 		$cases = array(
 			'ab_mcp_sync_push_shown' => 'The takeover of entry 4 does not begin: the report changed. Nothing was written. Load the page AlphaBridge → Staging again.',
@@ -1568,7 +1580,7 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( $one, $row( $image( 7, 'haus.jpg' ), $image( 7, 'haus.jpg' ) ) );
 		self::assertStringContainsString( $one, $row( $page( 30, 0, array( 'listed' => true ) ), $image( 7, 'haus.jpg' ), $image( 8, 'neu.jpg', 7 ) ) );
 		self::assertStringContainsString( 'Deleted on the live site but still used on the copy: image “haus.jpg”, image “der see.jpg”. On the copy, replace them or take them out, then click Put this state live again.', $row( $image( 7, 'haus.jpg' ), $image( 9, 'der see.jpg' ) ) );
-		self::assertStringContainsString( 'page eltern has to go live first. Once that is done, click Put this state live again.', $row( $page( 30, 0, array( 'listed' => true ) ) ) );
+		self::assertStringContainsString( 'This waits for page “eltern”, which has to go live first. Once that is done, click Put this state live again.', $row( $page( 30, 0, array( 'listed' => true ) ) ) );
 		$gone = $row( $page( 30, 4 ) );
 		self::assertStringNotContainsString( 'has to go live first', $gone );
 		self::assertStringContainsString( 'Please add or change this page directly on the live site.', $gone );
@@ -1590,7 +1602,7 @@ final class StagingPieceRowsTest extends TestCase {
 			$html = AB_MCP_Transfer_View::html( self::view( self::entrance( ( new \ReflectionMethod( AB_MCP_Transfer::class, 'mutual' ) )->invoke( null, $pieces ) ) ) );
 			return array_map(
 				static function ( array $piece ) use ( $html ): string {
-					preg_match( '/This page and .*|This page waits .*|page seite-.* has to go live first.*/', self::row( $html, $piece['n'] ), $said );
+					preg_match( '/This page and .*|This page waits .*|This waits for page .*/', self::row( $html, $piece['n'] ), $said );
 					return trim( (string) ( $said[0] ?? '' ) );
 				},
 				$pieces
@@ -1598,7 +1610,7 @@ final class StagingPieceRowsTest extends TestCase {
 		};
 		$way   = static fn( string $name ): string => 'This page and “' . $name . '” are both new and point to each other, so neither can go live first. On the copy, take every link to “' . $name . '” out of this page, then click Put this state live. After that, put the links back in and click once more.';
 		$waits = static fn( string $name ): string => 'This page waits for “' . $name . '”. What to do is written there.';
-		$first = static fn( int ...$ids ): string => implode( ', ', array_map( static fn( int $id ): string => 'page seite-' . $id, $ids ) ) . ' has to go live first. Once that is done, click Put this state live again.';
+		$first = static fn( int ...$ids ): string => 'This waits for ' . implode( ', ', array_map( static fn( int $id ): string => 'page “seite-' . $id . '”', $ids ) ) . ( 1 === count( $ids ) ? ', which has to go live first.' : ', which have to go live first.' ) . ' Once that is done, click Put this state live again.';
 
 		self::assertSame( array( $way( 'Zwei' ), $waits( 'Eins' ) ), $rows( $piece( 4, 'Eins', $held( 109 ), $held( 109, 'meta:verwandt' ) ), $piece( 9, 'Zwei', $held( 104 ) ) ) );
 		self::assertSame( array( $waits( 'Eltern' ), $way( 'Kind' ) ), $rows( $piece( 4, 'Kind', $held( 109, 'post_parent' ) ), $piece( 9, 'Eltern', $held( 104 ) ) ) );
@@ -1634,7 +1646,7 @@ final class StagingPieceRowsTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ) ) );
 		$row  = self::row( $html, 4 );
 		self::assertStringContainsString( 'team-photo', $row, 'The entry by name.' );
-		self::assertStringContainsString( 'This needs image/jpeg team-photo, which is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. Make your change directly on the live site, or let your AI assistant link the two and then click Put this state live again.', $row );
+		self::assertStringContainsString( 'This needs image “team-photo”, which is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. Make your change directly on the live site, or let your AI assistant link the two and then click Put this state live again.', $row );
 		self::assertStringNotContainsString( 'below', $row, 'No list that does not show it: ' . $row );
 		self::assertMatchesRegularExpression( self::WAY, $row );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
@@ -1662,7 +1674,7 @@ final class StagingPieceRowsTest extends TestCase {
 			'way'    => 'form',
 			'form'   => str_repeat( 'a', 64 ),
 			'effect' => array(
-				'objects' => array(),
+				'objects' => array( array( 'n' => 11, 'name' => 'Contact', 'fields' => array( 'gone' => 1 ) ) ),
 				'images'  => array(),
 				'out'     => array(),
 			),
@@ -1704,12 +1716,16 @@ final class StagingPieceRowsTest extends TestCase {
 			self::assertStringContainsString( 'The click replaces the version on the live site. The old version is kept for at least 30 days. Until then you can bring it back with Undo in this row.', $days, $said );
 			self::assertStringNotContainsString( 'more takeovers', $days, $said );
 			if ( array( 'changed', 'changed' ) === $sides ) {
-				self::assertStringContainsString( 'This was changed on the copy and on the live site. If you put the version from the copy live, this changes on the live site:', $row, $said );
+				self::assertStringContainsString( 'This was changed on the copy and on the live site. If you put the version from the copy live, this changes on the live site:1 detail is removed.', $row, $said );
 				continue;
 			}
 			self::assertStringNotContainsString( 'was changed on the copy and', $row, $said );
 			self::assertStringContainsString( 'This is different on the copy and on the live site. If you put the version from the copy live, this changes on the live site:', $row, $said );
 			self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', $row, $said );
+			// The two sites hold the same by now: no colon without a list.
+			$both['rows'][0]['decide']['effect']['objects'] = array();
+			$row = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) ), 11 );
+			self::assertStringContainsString( 'This is different on the copy and on the live site.The click replaces', $row, $said );
 		}
 	}
 

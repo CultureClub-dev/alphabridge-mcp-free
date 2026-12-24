@@ -371,7 +371,7 @@ final class SyncAiRunTest extends TestCase {
 	 * T5. Prüft: in Free the person is free: with the edition Free (no
 	 * filter at all) the click of the person on the page («Take over» with
 	 * its form, the switch of the person open) begins and closes its run,
-	 * while the same account over the tool is refused; «Take this pair back»
+	 * while the same account over the tool is refused; «Undo this change»
 	 * on the page takes the pair back to the end of its way back.
 	 * Sonst (Rot): the condition hangs on the mode of one piece or on the
 	 * head of call() instead of the connection, and the click is refused.
@@ -467,7 +467,7 @@ final class SyncAiRunTest extends TestCase {
 	 * for a run of the assistant whose way back has not begun, and answers
 	 * with the way of the person on the page «Staging» as it goes for the
 	 * run (N4): open, first action=abort; interrupted, first «Close as
-	 * checked»; closed, «Take this pair back» per pair from its steps; a
+	 * checked»; closed, «Undo this change» per pair from its steps; a
 	 * closed run that wrote nothing, that there is nothing to take back.
 	 * Each with the address of the page and the closing sentence without
 	 * «try again»; no token and no run of the way back come of it.
@@ -485,7 +485,7 @@ final class SyncAiRunTest extends TestCase {
 		$says = self::refused( self::revert( $plan ), 'Open' );
 		self::assertStringContainsString( sprintf( 'run %d', $run_id ), $says );
 		self::assertStringContainsString( 'wp_site_push action=abort', $says, 'Open: first the abort.' );
-		self::assertStringContainsString( '«Take this pair back»', $says );
+		self::assertStringContainsString( '«Undo this change»', $says );
 		self::assertStringContainsString( $url, $says, 'The address of the page.' );
 		self::assertStringContainsString( 'Do not call this again in this edition', $says );
 		self::assertStringNotContainsString( 'try again', $says );
@@ -496,14 +496,14 @@ final class SyncAiRunTest extends TestCase {
 		self::assertSame( 'interrupted', AB_MCP_Sync_Run::get( $run_id )['state'] );
 		self::assertStringContainsString( '«Close as checked»', $says, 'Interrupted: first the close of the person.' );
 		self::assertStringNotContainsString( 'action=abort', $says );
-		self::assertStringContainsString( '«Take this pair back»', $says );
+		self::assertStringContainsString( '«Undo this change»', $says );
 		self::assertStringContainsString( $url, $says );
 
 		$done = AB_MCP_Transfer::close_checked( $run_id, (string) AB_MCP_Transfer::view()['interrupted']['print'], true );
 		self::assertIsString( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
 		$says = self::refused( self::revert( $plan ), 'Closed' );
-		self::assertStringContainsString( '«Steps»', $says, 'Closed: its steps on the page.' );
-		self::assertStringContainsString( '«Take this pair back»', $says );
+		self::assertStringContainsString( '«Details»', $says, 'Closed: its details on the page.' );
+		self::assertStringContainsString( '«Undo this change»', $says );
 		self::assertStringContainsString( $url, $says );
 		self::assertSame( $runs, self::runs(), 'No run of the way back.' );
 
@@ -563,7 +563,7 @@ final class SyncAiRunTest extends TestCase {
 		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $way )['state'] );
 		self::assertStringNotContainsString( 'wp_site_revert action=plan', $aborted['next'], '(c) No call that is refused in Free.' );
 		self::assertStringContainsString( sprintf( 'run %d', $run_id ), $aborted['next'], '(c) The run that wrote.' );
-		self::assertStringContainsString( '«Take this pair back»', $aborted['next'] );
+		self::assertStringContainsString( '«Undo this change»', $aborted['next'] );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'The site takes a new run.' );
 	}
 
@@ -575,7 +575,7 @@ final class SyncAiRunTest extends TestCase {
 	 * name the takeover of the person on the page with its address, not
 	 * action=plan; an open run of the assistant is named as standing (with
 	 * Pro action=next, or action=abort), a closed one with the way of the
-	 * person on the page («Steps»), never wp_site_revert action=plan; a run
+	 * person on the page («Details»), never wp_site_revert action=plan; a run
 	 * that is not there is named without action=plan. With Pro the words of
 	 * before.
 	 * Sonst (Rot): the old wording sends the assistant to a call Free
@@ -605,12 +605,12 @@ final class SyncAiRunTest extends TestCase {
 		$aborted = self::push( array( 'action' => 'abort', 'run_id' => $run_id ) );
 		self::assertIsArray( $aborted, is_wp_error( $aborted ) ? $aborted->get_error_message() : '' );
 		$closed = AB_MCP_Sync_Run::way( AB_MCP_Sync_Run::get( $run_id ) );
-		self::assertStringStartsWith( sprintf( 'The run is closed. On the page AlphaBridge → Staging the person opens run %d with «Steps» in the list of runs.', $run_id ), $closed );
+		self::assertStringStartsWith( sprintf( 'The run is closed. On the page AlphaBridge → Staging the person opens run %d with «Details» under “What went live so far”.', $run_id ), $closed );
 		self::assertStringNotContainsString( 'wp_site_revert action=plan', $closed );
 		$next = self::revert( array( 'action' => 'next', 'run_id' => $run_id ) );
 		self::assertInstanceOf( \WP_Error::class, $next );
 		self::assertStringNotContainsString( 'action=plan', $next->get_error_message(), 'No way back is running: the way of the person.' );
-		self::assertStringContainsString( '«Steps»', $next->get_error_message() );
+		self::assertStringContainsString( '«Details»', $next->get_error_message() );
 	}
 
 	/**
@@ -653,7 +653,7 @@ final class SyncAiRunTest extends TestCase {
 	/**
 	 * H1 (Codex at the end of the branch, 1). Prüft: a way back the person
 	 * begins on the page belongs to the person (the switch of the person
-	 * open, as a takeover): «Take this pair back» makes a run of the person;
+	 * open, as a takeover): «Undo this change» makes a run of the person;
 	 * the WordPress adapter of the same account (connection user) is refused
 	 * action=next on such a way back with its way on the page and writes
 	 * nothing, its status names no action=next; the person goes on with it
@@ -672,7 +672,7 @@ final class SyncAiRunTest extends TestCase {
 		self::assertStringStartsWith( 'Taken back', $back );
 		$way = AB_MCP_Sync_Run::get( (int) $GLOBALS['wpdb']->get_var( 'SELECT MAX(run_id) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ); // phpcs:ignore WordPress.DB
 		self::assertSame( 'revert', $way['type'] );
-		self::assertTrue( AB_MCP_Sync_AI_Run::of_person( $way ), 'The way back of «Take this pair back» is the person\'s.' );
+		self::assertTrue( AB_MCP_Sync_AI_Run::of_person( $way ), 'The way back of «Undo this change» is the person\'s.' );
 
 		// Open, as the page begins it before it goes on with it.
 		$run_id        = self::person_took_over( 'post:kontakt' );
