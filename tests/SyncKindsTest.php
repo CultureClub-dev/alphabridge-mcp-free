@@ -425,7 +425,8 @@ final class SyncKindsTest extends TestCase {
 			'post_meta:_eael_post_view_count' => array( 'post_meta', '_eael_post_view_count' ),
 			'post_meta:_ultp_post_views_count' => array( 'post_meta', '_ultp_post_views_count' ),
 			'post_meta:tpg-post-view-count' => array( 'post_meta', 'tpg-post-view-count' ),
-			'post_meta_number:views' => array( 'post_meta_number', 'views' ),
+			'post_meta_views:views'  => array( 'post_meta_views', 'views' ),
+			'post_meta_views:_views' => array( 'post_meta_views', '_views' ),
 			'post_meta_prefix:_wp_trash_meta_' => array( 'post_meta', '_wp_trash_meta_comments_status' ),
 			'post_meta_prefix:_oembed_'        => array( 'post_meta', '_oembed_time_0123456789abcdef0123456789abcdef' ),
 			'post_meta_prefix:_ab_mcp_'        => array( 'post_meta', '_ab_mcp_sha256' ),
@@ -455,15 +456,43 @@ final class SyncKindsTest extends TestCase {
 			case 'post_meta':
 				self::assertTrue( AB_MCP_Sync_Exclusions::post_meta( $name ) );
 				break;
-			case 'post_meta_number':
-				self::assertSame( array( true, true ), array_map( static fn( $value ) => AB_MCP_Sync_Exclusions::post_meta( $name, $value ), array( '0', '1234' ) ) );
-				self::assertSame( array_fill( 0, 7, false ), array_map( static fn( $value ) => AB_MCP_Sync_Exclusions::post_meta( $name, $value ), array( null, '', 'Seesicht', '1.5', '-1', '3 ', "3\n" ) ), 'Not a whole number: a field like any other.' );
+			case 'post_meta_views':
+				self::assertSame( array( false, true, true, true ), array_map( static fn( $options ) => self::with_options( $options, static fn() => AB_MCP_Sync_Exclusions::post_meta( $name ) ), array( array( 'views' ), array( 'wp_postviews_options' ), array( 'views_options' ), null ) ), 'Only with an option of WP-PostViews, or where the table could not be read.' );
 				break;
 			case 'column':
 				self::assertTrue( AB_MCP_Sync_Exclusions::column( strtok( $name, '.' ), substr( $name, strpos( $name, '.' ) + 1 ) ) );
 				break;
 		}
 		$this->assertReason( 'exclusions', $key );
+	}
+
+	/** What $ask says with these options in the table, null for a table that cannot be read. */
+	private static function with_options( ?array $names, callable $ask ) {
+		$was             = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = new class( $names ) {
+			public $options     = 'wp_options';
+			public $last_error  = '';
+			public $last_result = array();
+			private $names;
+			public function __construct( ?array $names ) {
+				$this->names = $names;
+			}
+			public function prepare( $query, ...$args ) {
+				return vsprintf( str_replace( '%s', "'%s'", $query ), $args );
+			}
+			public function query( $query ) {
+				preg_match( "/option_name = '([^']*)'/", $query, $m );
+				$this->last_result = in_array( $m[1], (array) $this->names, true ) ? array( (object) array( 'option_name' => $m[1], 'option_value' => '', 'autoload' => 'yes' ) ) : array();
+				return null === $this->names ? false : count( $this->last_result );
+			}
+		};
+		AB_MCP_Sync_Exclusions::forget();
+		try {
+			return $ask();
+		} finally {
+			$GLOBALS['wpdb'] = $was;
+			AB_MCP_Sync_Exclusions::forget();
+		}
 	}
 
 	public function testWhatDescribesTheContentIsNotExcluded(): void {
@@ -510,7 +539,7 @@ final class SyncKindsTest extends TestCase {
 			'option_prefix'    => AB_MCP_Sync_Exclusions::OPTION_PREFIXES,
 			'option_suffix'    => AB_MCP_Sync_Exclusions::OPTION_SUFFIXES,
 			'post_meta'        => AB_MCP_Sync_Exclusions::POST_META_KEYS,
-			'post_meta_number' => AB_MCP_Sync_Exclusions::POST_META_NUMBERS,
+			'post_meta_views'  => AB_MCP_Sync_Exclusions::VIEWS,
 			'post_meta_prefix' => AB_MCP_Sync_Exclusions::POST_META_PREFIXES,
 		) as $list => $names ) {
 			foreach ( $names as $name ) {

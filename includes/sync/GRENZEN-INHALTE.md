@@ -252,13 +252,17 @@ Grenzen:
 ## Zähler der Seitenaufrufe
 
 `AB_MCP_Sync_Exclusions` lässt die Zähler von vier Plugins aus (dort mit Fassung und Datei): nie verglichen, nie
-geschrieben, Live behält seinen Stand. `views` zählt nur dort, wo der Wert eine ganze Zahl ist.
+geschrieben, Live behält seinen Stand. `views` zählt nur auf einer Website mit einer Option von WP-PostViews
+(`VIEWS_OPTIONS`); überall sonst ist es ein gewöhnliches Feld und geht mit.
 
-- Ein anderes Feld namens `views` mit einer ganzen Zahl geht darum nie mit, auch ein Zahlenfeld von ACF.
-- Steht unter `views` auf Live ein Text und auf der Kopie eine Zahl oder nichts, bleibt der Text von Live; umgekehrt
-  bleibt der Beitrag auf der Kopie, mit Grund.
+- Auf einer Website mit WP-PostViews geht kein Feld `views` mit, auch kein eigenes und nicht der Verweis von ACF daneben.
+  Die Option bleibt nach dem Abschalten des Plugins stehen; erst das Löschen des Plugins nimmt sie weg.
+- Hat nur eine der beiden Seiten WP-PostViews, bleibt ein Feld `views` auf Live, wie es ist.
+- Wer ein eigenes Feld `views` auf der Kopie entfernt, entfernt es damit auf Live nicht: Fehlt es in dem, was die Kopie
+  bringt, kann dort auch das Plugin zählen. Ein Schreiber, der es nicht behält (Vorlagen, wiederverwendbare Blöcke und
+  Menüpunkte in Pro), lässt sein Stück liegen.
 - The Post Grid lässt seinen Feldnamen einstellen; erkannt wird nur der ab Werk.
-- Ein selbst geschriebener Zähler in einem Theme wird nicht erkannt.
+- Ein selbst geschriebener Zähler in einem Theme, meist `post_views_count`, ist nicht erfasst; er geht mit wie jedes Feld.
 
 ## Post: Beitragsbild
 

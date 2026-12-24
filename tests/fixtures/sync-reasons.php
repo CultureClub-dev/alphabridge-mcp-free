@@ -882,10 +882,15 @@ return array(
 			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 78, "'tpg-post-view-count'" ) ),
 			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 23.12.2026)',
 		),
-		'post_meta_number:views' => array(
-			'why'  => 'How often the post was opened on this site, as WP-PostViews 2.0.1 counts it (includes/class-wp-postviews-counter.php, increment()). A field with contents may have the name as well: left out only where the value is a whole number.',
-			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 85, "'views'" ) ),
-			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 23.12.2026)',
+		'post_meta_views:views' => array(
+			'why'  => 'How often the post was opened on this site, as WP-PostViews 2.0.1 counts it (includes/class-wp-postviews-counter.php, increment()). A field with contents may have the name as well: left out only on a site with an option of the plugin (includes/class-wp-postviews-options.php), which goes with every field views as the plugin is uninstalled (uninstall.php).',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 90, "'views'" ) ),
+			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 24.12.2026)',
+		),
+		'post_meta_views:_views' => array(
+			'why'  => 'The reference beside a field of Advanced Custom Fields named views, which goes only with its value: left out with it.',
+			'plugin' => array( array( 'includes/sync/class-sync-exclusions.php', 90, "'_views'" ) ),
+			'plan' => 'klick-acf (Zähler der Seitenaufrufe, je Site; Steuerung, 24.12.2026)',
 		),
 		'post_meta_prefix:_wp_trash_meta_'       => array(
 			'why'  => 'What the trash keeps to restore a post: its status, the time, the status of its comments.',

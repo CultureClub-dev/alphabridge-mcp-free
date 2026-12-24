@@ -98,7 +98,7 @@ return array(
 		'id'      => 'kanon/exclude-post-meta',
 		'clause'  => 'meta_form(): without the post meta the core writes by itself (_edit_lock, _wp_old_slug, …)',
 		'file'    => $k,
-		'search'  => "			if ( \$post && AB_MCP_Sync_Exclusions::post_meta( \$row['key'], \$row['value'] ) ) {",
+		'search'  => "			if ( \$post && AB_MCP_Sync_Exclusions::post_meta( \$row['key'] ) ) {",
 		'replace' => "			if ( false ) {",
 		'run'     => $it_canon,
 		'expect'  => '/testWhatTheExclusionsNameAndWhatTheCoreHooksWriteDoNotChangeTheHash/',

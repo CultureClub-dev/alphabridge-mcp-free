@@ -783,6 +783,11 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return new WP_Error( 'ab_mcp_sync_objects_changed', sprintf( __( 'The %1$s %2$s in the package of objects is not the one the report compared (its hash differs: it changed on the staging site since). Make a new report (wp_site_diff), export the objects again and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ) );
 		}
+		if ( isset( $line['form']['meta'] ) && is_array( $line['form']['meta'] ) && ( isset( $line['identity']['post_type'] ) || isset( $line['form']['menus'] ) ) ) {
+			// A post, an attachment or a menu item: a field only this site leaves
+			// out (AB_MCP_Sync_Exclusions::VIEWS) is never written, nor read back.
+			$line['form']['meta'] = array_values( array_filter( $line['form']['meta'], static fn( $node ) => ! AB_MCP_Sync_Exclusions::post_meta( is_string( $node[0] ?? null ) ? $node[0] : '' ) ) );
+		}
 		return $line;
 	}
 
