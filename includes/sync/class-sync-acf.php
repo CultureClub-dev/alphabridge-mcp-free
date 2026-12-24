@@ -568,14 +568,14 @@ final class AB_MCP_Sync_Acf {
 		}
 		$type = (string) ( $field['type'] ?? '' );
 		$kind = self::KINDS[ $type ] ?? 'other';
-		if ( 'taxonomy' === $type && in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ) {
-			$kind = 'term:' . (string) ( $field['taxonomy'] ?? '' );
-		}
 		if ( 'post_object' === $type && ! empty( $field['multiple'] ) ) {
 			$kind = 'posts';
 		}
-		if ( ! empty( $field['bidirectional'] ) ) {
-			$kind = 'other';
+		// Fields that keep each other (bidirectional): ACF wrote the other post
+		// as well, which goes live as a changed one of its own; the other side
+		// of a term is a field of the term, which no click brings.
+		if ( 'taxonomy' === $type && empty( $field['bidirectional'] ) && in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ) {
+			$kind = 'term:' . (string) ( $field['taxonomy'] ?? '' );
 		}
 		return self::stored_as( $field ) === $name ? $kind : 'unknown';
 	}

@@ -545,6 +545,38 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( array( array( $one, $gone ), array( $one, '9100' ) ), array( get_post_meta( $ids['still'], 'team', true ), get_post_meta( $ids['still-fremd'], 'team', true ) ) );
 	}
 
+	/**
+	 * Prüft, fields that keep each other (bidirectional), where ACF writes the
+	 * other page as well: a page both sites have and a new one name each other
+	 * on the live site after one click, by their numbers there, and the old
+	 * values are back after «Undo». Where the other page stays on the copy for
+	 * a reason of its own, the one that goes names it, and it stays as it was.
+	 * Sonst: red at a90e2d39, every such page stays; or one names a page the
+	 * copy has under that number.
+	 */
+	public function testFieldsOfAcfThatKeepEachOtherGoLiveOnBothPages(): void {
+		$acf = array( 'field_paar' => array( 'type' => 'relationship', 'name' => 'paar', 'bidirectional' => 1, 'bidirectional_target' => array( 'field_paar' ) ) );
+		self::acf_a( $acf );
+		$ids = array();
+		foreach ( array( 'anna', 'berta', 'dora' ) as $name ) {
+			$ids[ $name ] = self::page( $name, self::field( 'paar', '' ) );
+		}
+		self::copied( $acf );
+		$ids['clara'] = self::on_b( self::args( 'page', 'clara', 'Neu.' ) );
+		foreach ( array( 'anna' => 'clara', 'clara' => 'anna', 'berta' => 'dora', 'dora' => 'berta' ) as $name => $other ) {
+			self::set_b( $ids[ $name ], self::field( 'paar', array( (string) $ids[ $other ] ) ) );
+		}
+		self::copy( 'edited', array( $ids['dora'] => 'Neu. <script>alert(1)</script>' ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		$new = self::found( 'clara' );
+		self::assertNotSame( $ids['clara'], $new, 'The case: the numbers part.' );
+		self::assertSame( array( array( 'clara' ), array( 'anna' ), array( 'dora' ), array( '' ) ), array( self::names_a( $ids['anna'], 'paar' ), self::names_a( $new, 'paar' ), self::names_a( $ids['berta'], 'paar' ), self::names_a( $ids['dora'], 'paar' ) ) );
+		self::copy( 'undone' );
+		self::assertSame( array( '', '', 0 ), array( self::field_a( $ids['anna'], 'paar' ), self::field_a( $ids['berta'], 'paar' ), self::found( 'clara' ) ) );
+	}
+
 	/** Fields of the cases below, beside those of every_type(). */
 	private const MORE = array(
 		'field_team'   => array( 'type' => 'user', 'name' => 'team', 'multiple' => 1, 'label' => 'Unser <b>Team</b>' ),
