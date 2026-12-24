@@ -24,7 +24,7 @@ final class SyncWidgetTimesTest extends TestCase {
 	private array $had = array();
 
 	protected function setUp(): void {
-		foreach ( array( 'ab_test_options', 'ab_test_can', 'ab_test_did' ) as $name ) {
+		foreach ( array( 'ab_test_options', 'ab_test_can', 'ab_test_did', 'ab_test_doing' ) as $name ) {
 			$this->had[ $name ] = $GLOBALS[ $name ] ?? null;
 		}
 		$GLOBALS['ab_test_can']     = static fn( string $cap ): bool => 'edit_theme_options' === $cap;
@@ -85,7 +85,8 @@ final class SyncWidgetTimesTest extends TestCase {
 
 	/**
 	 * Prüft: only a person who may edit widgets counts, once WordPress knows
-	 * who asks; not a step of a takeover. The other areas keep their time, one
+	 * who asks; not a step of a takeover, nor WordPress as it switches the
+	 * theme. The other areas keep their time, one
 	 * that is gone loses it.
 	 * Sonst: a plugin that counts in its widget at night passes for a person.
 	 */
@@ -95,6 +96,9 @@ final class SyncWidgetTimesTest extends TestCase {
 		$GLOBALS['ab_test_did'] = array( 'init' => 0 );
 		self::assertSame( array(), $save(), 'Before WordPress knows who asks.' );
 		$GLOBALS['ab_test_did'] = array();
+		$GLOBALS['ab_test_doing'] = 'after_switch_theme';
+		self::assertSame( array(), $save(), 'WordPress moves the widgets into the areas of another theme.' );
+		$GLOBALS['ab_test_doing'] = '';
 		$GLOBALS['ab_test_can'] = static fn(): bool => false;
 		self::assertSame( array(), $save(), 'Nobody, or one who may not.' );
 		$GLOBALS['ab_test_can'] = static fn(): bool => true;

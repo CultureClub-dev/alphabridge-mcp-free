@@ -29,7 +29,9 @@ final class AB_MCP_Sync_Widget_Times {
 	 * person who may edit them saved it, the time of the areas it changed. Not a
 	 * request without a person (a scheduled event, a visitor), nor the steps
 	 * of a takeover or its way back, which write as the copy or the backup has
-	 * it. Whatever fails here is left: the widgets are saved, and an area
+	 * it, nor WordPress itself, which moves the widgets into the areas of
+	 * another theme: a click that switched the theme here would pass for the
+	 * person who made the change by hand, and the list would name it no more. Whatever fails here is left: the widgets are saved, and an area
 	 * without a time is one nobody says anything about.
 	 *
 	 * @param string $option The option.
@@ -42,7 +44,7 @@ final class AB_MCP_Sync_Widget_Times {
 			return;
 		}
 		try {
-			if ( ! did_action( 'init' ) || ! current_user_can( 'edit_theme_options' ) || ( class_exists( 'AB_MCP_Sync_Guard', false ) && AB_MCP_Sync_Guard::$owner ) ) {
+			if ( ! did_action( 'init' ) || doing_action( 'after_switch_theme' ) || ! current_user_can( 'edit_theme_options' ) || ( class_exists( 'AB_MCP_Sync_Guard', false ) && AB_MCP_Sync_Guard::$owner ) ) {
 				return;
 			}
 			$lists = (array) ( 'sidebars_widgets' === $option ? $new : get_option( 'sidebars_widgets', array() ) );

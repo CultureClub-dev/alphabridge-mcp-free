@@ -818,7 +818,8 @@ geändert hat oder neu angelegt, sagt eine Stelle: `AB_MCP_Sync_Start::locked()`
   (`AB_MCP_Sync_Widget_Times`, Option `ab_mcp_widget_times`, nicht automatisch geladen, weg beim Deinstallieren). Diese
   Zeit geht mit wie das Datum einer Seite und steht wie dieses im Abdruck; ohne Zeit im Abdruck gilt jede spätere als
   neu. Gleich ist ein Bereich, wenn er gleich heisst; hat ihn Live nicht, bleibt er still. «Inaktive Widgets» zählen
-  nicht. Die Schritte einer Übernahme und ihres Rückwegs setzen keine Zeit.
+  nicht. Die Schritte einer Übernahme und ihres Rückwegs setzen keine Zeit, und auch nicht, was WordPress beim Wechsel des
+  Themes selbst verschiebt: Sonst gälte ein Klick, der auf Live das Theme wechselt, als Nachziehen von Hand.
 - Was gesperrt ist, zählt nur hier: Für den Bericht ist ein gesperrter Entwurf ohne Adressnamen «zu entscheiden», auch
   wenn ihn niemand geändert hat; `unpaired()` lässt einen solchen Eintrag weg.
 
@@ -846,9 +847,10 @@ Grenzen:
 - Kategorien, Menüeinträge, zusätzliches CSS und Einstellungen haben kein Datum; sind sie gesperrt, bleiben sie still.
 - Widget-Bereiche: Was jemand auf der Kopie änderte, bevor sie diese Fassung hatte, bleibt still. Ebenso, was ohne
   angemeldeten Menschen geschah (WP-CLI, ein geplanter Vorgang) oder an WordPress vorbei direkt in die Datenbank ging.
-- Widget-Bereiche: Ein Wechsel des Themes auf der Kopie verschiebt Widgets und zählt als Änderung der Bereiche. Dasselbe
-  gilt, wenn WordPress beim Öffnen der Widget-Seite die Widgets eines abgeschalteten Plugins wegräumt oder ein Plugin in
-  der Anfrage eines angemeldeten Menschen selbst Widgets speichert.
+- Widget-Bereiche: Wer auf der Kopie das Theme wechselt, liest nichts von den Bereichen, in die WordPress dabei Widgets
+  verschiebt, bis jemand sie speichert.
+- Widget-Bereiche: Räumt WordPress beim Öffnen der Widget-Seite die Widgets eines abgeschalteten Plugins weg, oder
+  speichert ein Plugin in der Anfrage eines angemeldeten Menschen selbst Widgets, gilt das als Arbeit dieses Menschen.
 - Ein Widget-Bereich, den das Theme auf Live nicht kennt, steht mit seinem Kürzel da statt mit seinem Namen.
 
 ## Nicht als Mutation geführt
