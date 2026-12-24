@@ -697,7 +697,8 @@ final class AB_MCP_Sync_Proposal {
 			'objects'  => count( $lines ),
 			'held'     => $held,
 			'expires'  => PHP_INT_MAX === $expires ? time() : $expires,
-			'guards'   => self::guards_of( $taken ),
+			'builders' => self::said_once( $taken, 'builders' ),
+			'guards'   => self::said_once( $taken, 'guards' ),
 			'entire'   => $entire,
 		);
 	}
@@ -737,18 +738,20 @@ final class AB_MCP_Sync_Proposal {
 	/**
 	 * The field guards of a series (AB_MCP_Sync_Media::guards_field(), in the
 	 * manifest of its first package; Z8b, the media path after limit 12,
-	 * Steuerung 14.12. 11:15 (c2)), or null where no package carries it (a
-	 * staging site of a version before it, or uploads not walked whole) or
-	 * more than one does.
+	 * Steuerung 14.12. 11:15 (c2)), or how Elementor runs on the staging site
+	 * (builders, AB_MCP_Sync_Elementor::here()), or null where no package
+	 * carries it (a staging site of a version before it, or uploads not walked
+	 * whole) or more than one does.
 	 *
 	 * @param array[] $taken AB_MCP_Sync_Import::taken() of each package.
-	 * @return array[]|null
+	 * @param string  $field guards or builders.
+	 * @return array|null
 	 */
-	private static function guards_of( array $taken ) {
+	private static function said_once( array $taken, $field ) {
 		$found = array();
 		foreach ( $taken as $one ) {
-			if ( isset( $one['manifest']['guards'] ) ) {
-				$found[] = $one['manifest']['guards'];
+			if ( isset( $one['manifest'][ $field ] ) ) {
+				$found[] = $one['manifest'][ $field ];
 			}
 		}
 		return 1 === count( $found ) ? $found[0] : null;

@@ -298,10 +298,7 @@ final class AB_MCP_Transfer_View {
 		$live    = (int) $one['live'];
 		$name    = 'attachment' === $kind ? wp_basename( (string) $one['name'] ) : (string) $one['name'];
 		if ( in_array( $kind, array( 'post', 'attachment' ), true ) ) {
-			$post = $live > 0 ? get_post( $live ) : null;
-			// Some plugins register a type whose right to read nobody has.
-			$may  = $post instanceof WP_Post && ( current_user_can( 'read_post', $live ) || current_user_can( 'edit_post', $live ) );
-			$name = $may && '' !== (string) $post->post_title ? (string) $post->post_title : $name;
+			$name = self::title_here( $live, $name );
 		} elseif ( in_array( $kind, array( 'term', 'menu' ), true ) ) {
 			$term = $live > 0 ? get_term( $live ) : null;
 			$name = $term instanceof WP_Term ? (string) $term->name : $name;
@@ -1869,6 +1866,10 @@ final class AB_MCP_Transfer_View {
 						return '';
 					}
 				}
+				if ( is_array( $one['held'] ?? null ) ) {
+					// Past the rows the page shows: locked in the report for its page builder.
+					return AB_MCP_Transfer_Held::text( $one['held'], self::title_here( (int) $one['live'], (string) $one['name'] ), (int) $one['live'] < 1 );
+				}
 				// Past the rows the page shows: what the click found of it (left_rows() of AB_MCP_Transfer).
 				if ( array_key_exists( $key, (array) ( $put['left'] ?? array() ) ) ) {
 					$row = array(
@@ -2562,6 +2563,20 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The title of a post of this site, for whoever may read it.
+	 *
+	 * @param int    $live Its number here, 0 for none.
+	 * @param string $else What it is called where there is no title to show.
+	 * @return string
+	 */
+	private static function title_here( $live, $else ) {
+		$post = $live > 0 ? get_post( $live ) : null;
+		// Some plugins register a type whose right to read nobody has.
+		$may = $post instanceof WP_Post && ( current_user_can( 'read_post', $live ) || current_user_can( 'edit_post', $live ) );
+		return $may && '' !== (string) $post->post_title ? (string) $post->post_title : (string) $else;
+	}
+
+	/**
 	 * A piece by its kind in words (Page, Post, Image) and its name: its
 	 * title on the staging site, else its name in the report.
 	 *
@@ -2832,7 +2847,9 @@ final class AB_MCP_Transfer_View {
 	private static function refused_text( array $piece ) {
 		$refused = $piece['refused'];
 		if ( is_array( $refused['why'] ?? null ) ) {
-			return AB_MCP_Transfer_Held::text( $refused['why'], self::piece_name( $piece )[1], 'create' === ( $piece['action'] ?? null ) );
+			// The contents of one the report locks are not here: its title on this site, else its address, as the list beside it calls it.
+			$name = isset( $refused['live'] ) && is_string( $piece['identity']['post_name'] ?? null ) ? self::title_here( $refused['live'], $piece['identity']['post_name'] ) : self::piece_name( $piece )[1];
+			return AB_MCP_Transfer_Held::text( $refused['why'], $name, 'create' === ( $piece['action'] ?? null ) );
 		}
 		if ( is_array( $refused ) && null !== ( $refused['way'] ?? null ) ) {
 			// After the first page fetching brings nothing of it (Behebung L2).

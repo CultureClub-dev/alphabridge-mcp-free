@@ -775,6 +775,9 @@ final class AB_MCP_Sync_Engine {
 		}
 		$line = $lines['lines'][ $key ];
 		$sha  = hash( 'sha256', AB_MCP_Sync_Canon::encode( (string) $item['staging_ref'] ) );
+		if ( 'page_builder' === ( $lines['held'][ (string) $item['kind'] . "\0" . $sha ] ?? null ) ) {
+			return AB_MCP_Sync_Post_Writer::line_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor' ) ) ) );
+		}
 		if ( isset( $lines['held'][ (string) $item['kind'] . "\0" . $sha ] ) || ! isset( $line['hash'] ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return new WP_Error( 'ab_mcp_sync_objects_held', sprintf( __( 'The %1$s %2$s of the staging site is held by the credential check of this site, so it is not written. Take it over by hand in wp-admin, or leave it out of the plan.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ) );
@@ -1502,7 +1505,8 @@ final class AB_MCP_Sync_Engine {
 		}
 		$prepared = method_exists( $w, 'with_text' ) ? $w::with_text( $prepared, $current ) : $prepared;
 		if ( is_wp_error( $prepared ) ) {
-			return self::fail_step( $run_id, $seq, 'begun', $prepared->get_error_message(), $journal );
+			// A rule of the page itself, found only here: the click leaves it and goes on (AB_MCP_Transfer_Held::drafts()).
+			return self::fail_step( $run_id, $seq, 'begun', $prepared->get_error_message(), $journal, false, self::finding( $item + array( 'seq' => $seq ), $prepared->get_error_message(), $prepared ) );
 		}
 		$journal['object'] = self::aimed( $journal['object'], $prepared, $current );
 		// (5) The backup, checked by its hash; without it no mutation. First
@@ -5420,14 +5424,17 @@ final class AB_MCP_Sync_Engine {
 	 *                            (revert_out()): marked again, so the step
 	 *                            it takes back stays open for a later way
 	 *                            back (AB_MCP_Sync_Revert::takes_back()).
+	 * @param array|null $left    Where a rule of the object itself refused it
+	 *                            and nothing else hangs on it, finding(), so
+	 *                            that only its piece stays behind.
 	 * @return array|WP_Error
 	 */
-	private static function fail_step( $run_id, $seq, $from, $message, $journal = null, $again = false ) {
+	private static function fail_step( $run_id, $seq, $from, $message, $journal = null, $again = false, $left = null ) {
 		/* translators: %s: why, one or more whole sentences. */
 		$why = sprintf( __( 'Not written: %s', 'alphabridge-mcp' ), $message );
 		$set = array(
 			'state'  => 'failed',
-			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ) + ( $again ? array( 'again' => true ) : array() ),
+			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ) + ( $again ? array( 'again' => true ) : array() ) + ( null === $left ? array() : array( 'left' => $left ) ),
 		);
 		if ( null !== $journal ) {
 			$set['parts'] = $journal;

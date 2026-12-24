@@ -3,8 +3,9 @@
 Was «Put this state live» und die Übernahme durch die KI von Seiten aus dem kostenlosen Elementor nicht mitnehmen, und
 warum. Der Code dazu steht an einer Stelle: `AB_MCP_Sync_Elementor` (`class-sync-elementor.php`), gefragt von
 `AB_MCP_Sync_Builder_Lock::locked()`. Geprüft werden nur die gespeicherten Zeilen einer Seite, nie Elementor selbst; so
-lesen Kopie, Live-Website und ein späteres «Undo» dieselbe Seite gleich. Nur vor dem Schreiben fragt die Live-Website ihr
-eigenes Elementor (`site`, `text`). Die Namen sind aus Elementor 4.4.4 abgeschrieben.
+lesen Kopie, Live-Website und ein späteres «Undo» dieselbe Seite gleich. Ihr eigenes Elementor fragen beide Websites nur für
+den Vergleich («Beide Websites vergleichen»), die Live-Website noch einmal vor dem Schreiben (`site`, `text`). Die Namen sind
+aus Elementor 4.4.4 abgeschrieben.
 
 **Grundsatz:** geschlossene Listen. Was auf keiner steht, hält die Seite auf der Kopie. Eine Seite, die auf der
 Live-Website falsch aussähe, ist schlimmer als eine, die liegen bleibt. Die übrigen Änderungen gehen trotzdem live.
@@ -36,8 +37,38 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `data`, `settings`, `mode` | Baum, Einstellungen oder Bearbeitungsmodus nicht so gespeichert sind, wie Elementor sie schreibt (etwa eine Liste unter `id` oder `isInner` eines Elements), oder der Baum tiefer als 64 Ebenen reicht |
 | `empty` | der Baum leer ist und auch in `post_content` nichts steht |
 | `kept:<Feld>` | auf der Live-Website ein Feld stehen bliebe, das die alte Seite weiter zeigt (nächster Abschnitt) |
-| `site`, `site:<Name>` | Elementor auf der Live-Website nicht läuft oder ein Element der Seite dort nicht kennt (ausgeschaltet, anderer Umfang). Gefragt vor dem ersten Schreiben, auch wenn nur der Titel sich ändert |
-| `text` | Elementor auf der Live-Website den Textabzug der Seite nicht herstellen kann (es bricht ab, oder ein Filter dort ändert ihn bei jedem Speichern). Erst im Schreibschritt bekannt, an der Seite geschrieben ist dann noch nichts |
+| `site`, `site:<Name>` | Elementor auf der Live-Website nicht läuft oder ein Element der Seite dort nicht kennt (ausgeschaltet, anderer Umfang). Sperre `post:builder_inactive`, `post:builder_off` oder `post:builder_missing`. Gefragt vor dem ersten Schreiben, auch wenn nur der Titel sich ändert |
+| `text` | Elementor auf der Live-Website den Textabzug der Seite nicht herstellen kann (es bricht ab, oder ein Filter dort ändert ihn bei jedem Speichern). Sperre `post:builder_text`. Erst im Schreibschritt bekannt, an der Seite geschrieben ist dann noch nichts; der Klick lässt sie liegen und geht weiter |
+
+## Beide Websites vergleichen
+
+Vor der Frage an die Person vergleicht die Live-Website, wie Elementor auf beiden läuft (`here()`, `apart()`). Für jede
+geänderte oder neue Seite, die ihren Baum zeigt, gilt der erste Grund, der zutrifft; je Lage steht ein Satz.
+
+| Sperre | Die Seite bleibt, weil | Satz |
+|---|---|---|
+| `post:builder_right` | das Konto auf Live kein ungefiltertes HTML speichern darf; auch wenn nur der Titel sich ändert | der allgemeine |
+| `post:builder_inactive` | Elementor auf Live nicht läuft | eigener |
+| `post:builder_missing` | Live ein Element der Seite nicht hat und die ältere Fassung | eigener |
+| `post:builder_site` | die Fassungen nicht genau gleich sind, oder Elementor auf der Kopie nicht läuft | B |
+| `post:builder_design` | die Einstellungen verschieden sind oder ein Element der Seite auf der Kopie fehlt oder ausgeschaltet ist; auch, wenn das Paket nichts davon sagt | A |
+| `post:builder_off` | ein Element der Seite nur auf Live ausgeschaltet ist | eigener |
+
+- **Einstellungen** (`design()`): das aktive Website-Kit samt Farben, Schriften und Abständen, ohne Name, Beschreibung,
+  Logo und Symbol der Website; ob Google-Schriften laden; die zwei Schalter für Farben und Schriften des Themes; die
+  Standardstile von Elementor 4. Die Adressen beider Websites zählen gleich, eine Datei zählt nach ihrer Adresse, nicht
+  nach ihrer Nummer. Verglichen wird nur ein Abdruck (SHA-256). Die übrigen Schalter von Elementor (etwa «Optimized
+  Markup», die Art der CSS-Ausgabe) vergleicht niemand.
+- Eine globale Farbe auf der Kopie geändert heisst: Keine geänderte Seite aus Elementor geht mit, bis beide Kits gleich sind.
+- Fassung und Kit gehören nicht zur Prüfsumme einer Seite. Sind beide Websites angeglichen, geht sie mit dem nächsten
+  Klick, ohne dass jemand sie noch einmal speichert.
+- Eine Seite, die auf der Kopie zum Block-Editor zurückging, braucht den Vergleich nicht.
+- Der Bericht hält fest, was beim Holen galt. Ändert sich Elementor auf Live danach, fragt der Klick vor dem Schreiben nur
+  noch, ob es läuft und die Elemente kennt.
+- **Ausnahme, befristet** (Steuerung, 24.12.2026, wie bei `series`): Das Feld `builders` im Paket und die Elementnamen an den
+  Zeilen (`builder`) gehen immer mit, auch ohne Ankündigung der Live-Website, damit auch der Export der KI sie trägt. Eine
+  Live-Website mit älterer Fassung von AlphaBridge lehnt das Paket ab. Vor dem ersten Release mit dem Abgleich fällt die
+  Ausnahme.
 
 ## Leerer Baum und Rückkehr zum Block-Editor
 
@@ -134,8 +165,9 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 - Kopie und Live entscheiden je selbst aus den Zeilen, die sie haben: beim Lesen, vor dem Packen und auf Live beim
   Einlesen des Pakets (`AB_MCP_Sync_Builder_Lock::taken()`). Live geht dort die ganze Tabelle oben noch einmal durch, samt
   Rahmen und Adresse, und sucht im Baum nach Zugangsdaten. Findet es etwas, das die Kopie durchliess (etwa weil eine
-  Website eine andere Fassung hat), hält es diese eine Seite zurück, nicht das Paket. Der Grund ist dort heute nur ein
-  Code (`credential_field`, `unreadable_name`), keine Zeile der Tabelle.
+  Website eine andere Fassung hat), hält es diese eine Seite zurück, nicht das Paket: wegen der Tabelle mit
+  `post:builder` und Satz A (`page_builder`), wegen Zugangsdaten oder einem Skript mit einem Code
+  (`credential_field`, `unreadable_name`).
 - Entpackt geht durch, was auch im Inhalt eines gewöhnlichen Beitrags durchgeht: `style` als Tag, Zeichen als `svg` und
   Formulare im Textfeld. Im Widget für HTML bleiben sie gesperrt. Und es bleibt liegen, was dort liegen bleibt: Jeder Text
   muss für sich vollständig sein (`GRENZEN.md`), denn der Browser liest die Texte einer Seite am Stück.

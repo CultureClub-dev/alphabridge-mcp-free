@@ -77,6 +77,7 @@ require_once __DIR__ . '/class-sync-key.php';
 require_once __DIR__ . '/class-sync-anchor.php';
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-deadline.php';
+require_once __DIR__ . '/class-sync-elementor.php';
 
 /**
  * Class AB_MCP_Sync_Manifest
@@ -143,10 +144,11 @@ final class AB_MCP_Sync_Manifest {
 	 * The fields a manifest may hold besides those: guards, the folders of
 	 * the uploads with a file of the server, in a package of the inventory
 	 * (AB_MCP_Sync_Media::guards_field(); Z8b, the media path after limit 12,
-	 * Steuerung 14.12. 11:15 (c2)), and series, the place of such a package
-	 * in its series. A manifest without them is read as before.
+	 * Steuerung 14.12. 11:15 (c2)), series, the place of such a package
+	 * in its series, and builders, how Elementor runs on the site that made it
+	 * (AB_MCP_Sync_Elementor::here()). A manifest without them is read as before.
 	 */
-	const OPTIONAL = array( 'guards', 'series' );
+	const OPTIONAL = array( 'builders', 'guards', 'series' );
 
 	/* --------------------------------------------------------------- sign */
 
@@ -582,6 +584,9 @@ final class AB_MCP_Sync_Manifest {
 		}
 		if ( array_key_exists( 'guards', $m ) && ( 'inventory' !== $m['purpose'] || ! AB_MCP_Sync_Media::guards_shaped( $m['guards'] ) ) ) {
 			return self::shape_refusal( 'guards' );
+		}
+		if ( array_key_exists( 'builders', $m ) && ( 'inventory' !== $m['purpose'] || ! AB_MCP_Sync_Elementor::shaped( $m['builders'] ) ) ) {
+			return self::shape_refusal( 'builders' );
 		}
 		if ( array_key_exists( 'series', $m ) ) {
 			$series = $m['series'];

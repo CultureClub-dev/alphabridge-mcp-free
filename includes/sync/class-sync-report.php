@@ -614,6 +614,7 @@ final class AB_MCP_Sync_Report {
 		// and of the field guards of the inventory (Z8b, the media path after
 		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.
 		$guarded = AB_MCP_Sync_Media::guarded_of( $environment['guarded'] ?? null, $staging['guards'], ! empty( $environment['guards_known'] ) );
+		$here    = null;
 		$report  = AB_MCP_Sync_Decision::report(
 			$staging['lines'],
 			$live['lines'],
@@ -622,7 +623,12 @@ final class AB_MCP_Sync_Report {
 				return self::complete( $staging, $kind, $subtype );
 			},
 			$live['b9_refs'],
-			$guarded
+			$guarded,
+			// How Elementor runs here, read once and only where a page asks.
+			static function ( array $names ) use ( $staging, &$here ) {
+				$here = $here ?? AB_MCP_Sync_Elementor::here();
+				return AB_MCP_Sync_Elementor::apart( $names, $staging['builders'], $here );
+			}
 		);
 		// The engine as well, whose classes these two and the count below ask: a report over MCP loads neither before.
 		require_once __DIR__ . '/class-sync-engine.php';

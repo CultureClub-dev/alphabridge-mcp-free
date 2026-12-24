@@ -62,6 +62,16 @@ final class AB_MCP_Sync_Builder_Lock {
 	}
 
 	/**
+	 * The builder a lock names (note(), its at).
+	 *
+	 * @param array $lock Lock.
+	 * @return string Its id; '' for any other lock.
+	 */
+	public static function named( array $lock ) {
+		return 'post:builder' === ( $lock['key'] ?? null ) && 1 === preg_match( '/^builder:([^:]+)/', (string) ( $lock['at'] ?? '' ), $found ) ? $found[1] : '';
+	}
+
+	/**
 	 * Every builder whose markers the stored rows of a post carry, in the
 	 * order of the signatures.
 	 *

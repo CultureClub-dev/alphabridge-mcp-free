@@ -324,6 +324,34 @@ return array(
 			'why'  => 'A reader for a builder without a signature recognises its pages only with its own code, which reads stored values unchecked: every post waits while one is registered.',
 			'plan' => 'Entscheid 31; Entscheid 11',
 		),
+		'post:builder_right'            => array(
+			'why'  => 'The fields of Elementor hold markup, so writing them takes an account that may store unfiltered HTML; a page is left before the click instead of stopping it.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
+		'post:builder_inactive'         => array(
+			'why'  => 'Where Elementor does not run on the live site, a visitor would see the bare text of the page.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
+		'post:builder_site'             => array(
+			'why'  => 'Another version of Elementor may draw the same tree otherwise, and one that does not run draws nothing.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
+		'post:builder_missing'          => array(
+			'why'  => 'Elementor leaves out an element it does not have; an older version here is brought up to that of the copy.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
+		'post:builder_off'              => array(
+			'why'  => 'An element switched off in Elementor is not drawn on the live site; the person can switch it on there.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
+		'post:builder_design'           => array(
+			'why'  => 'The colours, fonts and distances of a page come from the site kit, which the click does not bring, and an element switched off on the copy would show on the live site.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
+		'post:builder_text'             => array(
+			'why'  => 'The text of the page in post_content is made here from its tree before anything is written; without it the page stays as it is.',
+			'plan' => 'Auftrag klick-elementor-klein, Teil 4b',
+		),
 		'attachment:replace_file'      => array(
 			'why'  => 'No file is overwritten but by the replacer of media files (a plain file the list of the attachment here names, which the confirmed plan names in replaces, its old version backed up first; Z8b branch 9); any other file at the path locks the attachment.',
 			'plan' => 'Entscheid 26; Z8b E15, Z33',

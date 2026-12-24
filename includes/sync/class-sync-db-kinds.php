@@ -555,7 +555,9 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		if ( '' !== $language ) {
 			$identity['language'] = null === $language ? '?' : (string) $language;
 		}
-		return self::with_modified( AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc ), $row );
+		// The elements a visitor sees it through, beside its form like the time of its last save.
+		$used = AB_MCP_Sync_Elementor::used( $meta );
+		return self::with_modified( AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc ), $row ) + ( array() === $used ? array() : array( 'builder' => $used ) );
 	}
 
 	/**

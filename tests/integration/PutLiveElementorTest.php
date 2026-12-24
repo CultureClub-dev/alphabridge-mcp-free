@@ -47,6 +47,7 @@ final class PutLiveElementorTest extends TestCase {
 
 	protected function tearDown(): void {
 		\Elementor\Plugin::$instance  = null;
+		post_type_exists( 'elementor_library' ) && unregister_post_type( 'elementor_library' );
 		\AB_MCP_Sync_Proposal::$limit = null;
 		AB_MCP_Sync_Start::$clock     = null;
 		AB_MCP_Sync_Pickup::$clock    = null;
@@ -62,6 +63,7 @@ final class PutLiveElementorTest extends TestCase {
 	 * makes the text of a page (plain()), or throws as it does.
 	 */
 	private static function elementor( array $unknown = array(), bool $throws = false ): void {
+		defined( 'ELEMENTOR_VERSION' ) || define( 'ELEMENTOR_VERSION', '4.4.4' );
 		$plugin                   = new \Elementor\Plugin();
 		$plugin->elements_manager = new class( $unknown ) {
 			public function __construct( private array $unknown ) {}
@@ -109,9 +111,33 @@ final class PutLiveElementorTest extends TestCase {
 		return self::plain( json_decode( $tree, true ) );
 	}
 
-	/** A helper of PutLiveCopyTest, by its name. */
+	/** A helper of PutLiveCopyTest, by its name; on a copy just made Elementor runs as on the live site. */
 	private static function copy( string $helper, ...$args ) {
-		return ( new \ReflectionMethod( PutLiveCopyTest::class, $helper ) )->invoke( null, ...$args );
+		$out = ( new \ReflectionMethod( PutLiveCopyTest::class, $helper ) )->invoke( null, ...$args );
+		if ( 'a_copy' === $helper ) {
+			self::elementor_b();
+		}
+		return $out;
+	}
+
+	/** «Elementor runs on the copy», in this version and without these elements, in every request to it; null: it is off there. */
+	private static function elementor_b( ?string $version = '4.4.4', array $unknown = array() ): void {
+		$file = self::copy( 'mu' );
+		$code = explode( "// Elementor\n", (string) file_get_contents( $file ) )[0];
+		$runs = "// Elementor\nrequire_once " . var_export( dirname( __DIR__ ) . '/elementor-plugin-stub.php', true ) . ";\ndefine( 'ELEMENTOR_VERSION', " . var_export( $version, true ) . " );\n"
+			. "\\Elementor\\Plugin::\$instance = new \\Elementor\\Plugin();\n\\Elementor\\Plugin::\$instance->elements_manager = new class { public function get_element( \$type, \$widget = null ) { return in_array( \$widget ?? \$type, " . var_export( $unknown, true ) . ", true ) ? null : \$this; } };\n"
+			. "\\Elementor\\Plugin::\$instance->db = new class { public function get_plain_text_from_data( \$data ) { return ''; } };\n";
+		self::assertNotFalse( file_put_contents( $file, $code . ( null === $version ? '' : $runs ) ) );
+	}
+
+	/** Where a page of the copy stands on the page of the live site as staying there: its sentence; '' where it does not. */
+	private static function stays_with( string $name ): string {
+		foreach ( self::copy( 'stayed' ) as $said => $names ) {
+			if ( array() !== array_filter( $names, static fn( string $one ): bool => str_contains( strtolower( $one ), '“' . $name . '”' ) ) ) {
+				return (string) $said;
+			}
+		}
+		return '';
 	}
 
 	/** A tree as Elementor stores it: a container with a heading, a text and more widgets (type => settings). */
@@ -571,7 +597,7 @@ final class PutLiveElementorTest extends TestCase {
 			kses_init();
 		}
 		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
-		self::assertSame( array( $page => 'post:builder', $back => 'post:builder' ), self::refused() );
+		self::assertSame( array( $back => 'post:builder_right' ), self::refused(), 'The other one stays before the click.' );
 		self::assertSame( array( self::tree( 'Alt' ), 'builder' ), array( self::on_a( $page, '_elementor_data' )[0], self::on_a( $back, '_elementor_edit_mode' )[0] ) );
 	}
 
@@ -616,14 +642,15 @@ final class PutLiveElementorTest extends TestCase {
 	 * of the page, or breaks as it makes the text of it: the page stays as it
 	 * is, a new one is not made, and the plain page goes live.
 	 * Sonst: red at c821b6cd, the page is live without its design, or without
-	 * the element.
+	 * the element; and at daeeed53, the click stops at the page whose text
+	 * breaks off, at every click again, where it comes before the plain one.
 	 */
 	#[TestWith( array( 'aus' ) )]
 	#[TestWith( array( 'Element fehlt' ) )]
 	#[TestWith( array( 'bricht ab' ) )]
 	public function testAPageElementorCannotShowOnTheLiveSiteStays( string $case ): void {
 		$id    = self::page( 'team', self::tree( 'Alt' ) );
-		$plain = self::copy( 'page_a', 'schlicht' );
+		$plain = self::copy( 'page_a', 'zuletzt' );
 		self::copy( 'a_copy' );
 		$new = self::tree( 'Neu', array( 'button' => array( 'text' => 'Los' ) ) );
 		self::saved( $id, array( '_elementor_data' => $new ) );
@@ -635,14 +662,117 @@ final class PutLiveElementorTest extends TestCase {
 		}
 		$level = ob_get_level();
 
-		self::copy( 'first_click' );
+		self::assertSame( self::LIVE, self::copy( 'first_click' ) );
 		self::assertSame( $level, ob_get_level(), 'What Elementor began to print is closed.' );
 		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
 		self::assertSame( array( self::tree( 'Alt' ), '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_data' ) );
 		self::assertSame( 0, self::found( 'ganz-neu' ) );
-		if ( 'bricht ab' !== $case ) {
-			self::assertSame( 'post:builder', self::refused()[ $id ] ?? null );
+		self::assertSame( 'bricht ab' === $case ? 'post:builder_text' : null, self::refused()[ $id ] ?? null, 'The others stay before the click.' );
+		self::assertSame( array( 'aus' => self::INACTIVE, 'Element fehlt' => self::APART, 'bricht ab' => self::APART )[ $case ], str_replace( 'Team', '%s', self::stays_with( 'team' ) ) );
+	}
+
+	/** What the person reads of a page that stays: Elementor is off on the live site; it is not in the same version; an element is not there, or switched off; it could look different there. */
+	private const INACTIVE = '“%s” stays on the copy: it is built with Elementor, and Elementor is not active on the live site. Install and activate Elementor there, then click Put this state live again.';
+	private const VERSIONS = 'This page is built with Elementor and does not go live with the click, because Elementor is not active in the same version on both sites. The other changes are not affected. Please make sure Elementor is active on the copy and on the live site, in the same version, then click Put this state live again.';
+	private const MISSING  = '“%s” stays on the copy: Elementor on the live site does not have one of its elements. Update Elementor there to the version of the copy, then click Put this state live again.';
+	private const OFF      = '“%s” stays on the copy: one of its elements is switched off in Elementor on the live site. Switch it on there, then click Put this state live again.';
+	private const APART    = 'This page is built with Elementor and does not go live with the click, because it could look different there than on the copy. The other changes are not affected. Please add or change this page directly on the live site.';
+
+	/**
+	 * Prüft, before the click, one difference of the two sites after the
+	 * other: Elementor off on one of them, in another version, an element of
+	 * the page not there or switched off, other settings of its site kit,
+	 * Google fonts off on one. A page changed on the copy and a new one stay,
+	 * counted and named, each time with the one sentence that holds; the plain
+	 * page is not among them. An image of the kit under the address of each
+	 * site, and a site name of its own, are no difference. Once both sites
+	 * are alike, both go live with the next click, saved by nobody again.
+	 * Sonst: red at daeeed53, both go live and look otherwise there.
+	 */
+	public function testAPageGoesLiveOnlyWhereElementorShowsItAlikeOnBothSites(): void {
+		$kit = static fn( string $site, string $name, string $colour ): array => array( 'site_name' => $name, 'system_colors' => array( array( '_id' => 'primary', 'title' => 'Primary', 'color' => $colour ) ), 'body_background_image' => array( 'url' => $site . '/wp-content/uploads/2026/10/grund.jpg', 'id' => 'Live' === $name ? 7 : 8 ) );
+		$id  = self::page( 'team', self::tree( 'Alt' ) );
+		$of  = self::copy( 'page_a', 'kit', '' );
+		update_post_meta( $of, '_elementor_page_settings', $kit( \AB_MCP_IT_Sites::url( 'a' ), 'Live', '#111111' ) );
+		register_post_type( 'elementor_library', array( 'public' => false ) );
+		set_post_type( $of, 'elementor_library' );
+		update_option( 'elementor_active_kit', $of );
+		$plain = self::copy( 'page_a', 'zuletzt' );
+		self::copy( 'a_copy' );
+		$there = static fn( string $colour ): mixed => self::b( array( array( 'op' => 'update_meta', 'post' => $of, 'key' => '_elementor_page_settings', 'value' => $kit( PutLiveCopyTest::COPY, 'Kopie', $colour ) ) ) );
+		$there( '#111111' );
+		$new = self::tree( 'Neu', array( 'button' => array( 'text' => 'Los' ) ) );
+		self::saved( $id, array( '_elementor_data' => $new ) );
+		self::on_b( self::args( 'page', 'ganz-neu', 'Abzug', array( 'meta_input' => self::built( $new ) ) ) );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+
+		$fonts = static fn( string $on ): mixed => self::copy( 'set_on_the_copy', array( 'elementor_google_font' => $on ) );
+		$deny  = static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps;
+		$right = static function ( bool $may ) use ( $deny ): void {
+			$may ? remove_filter( 'map_meta_cap', $deny, 10 ) : add_filter( 'map_meta_cap', $deny, 10, 2 );
+			kses_init();
+		};
+		foreach ( array(
+			'off on the live site'               => array( self::INACTIVE, static function (): void { \Elementor\Plugin::$instance = null; }, static fn() => self::elementor() ),
+			'off on the copy'                    => array( self::VERSIONS, static fn() => self::elementor_b( null ), static fn() => self::elementor_b() ),
+			'older on the copy'                  => array( self::VERSIONS, static fn() => self::elementor_b( '4.3.6' ), static fn() => self::elementor_b() ),
+			'older on the live site, an element' => array( self::MISSING, static fn() => array( self::elementor_b( '4.5.0' ), self::elementor( array( 'button' ) ) ), static fn() => array( self::elementor_b(), self::elementor() ) ),
+			'switched off on the live site'      => array( self::OFF, static fn() => array( update_option( 'elementor_disabled_elements', array( 'button' ) ), self::elementor( array( 'button' ) ) ), static fn() => array( delete_option( 'elementor_disabled_elements' ), self::elementor() ) ),
+			'switched off on the copy'           => array( self::APART, static fn() => self::elementor_b( '4.4.4', array( 'button' ) ), static fn() => self::elementor_b() ),
+			'other colours'                      => array( self::APART, static fn() => $there( '#ff0000' ), static fn() => $there( '#111111' ) ),
+			'Google fonts'                       => array( self::APART, static fn() => $fonts( '0' ), static fn() => $fonts( '1' ) ),
+			'no right to unfiltered HTML'        => array( 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.', static fn() => $right( false ), static fn() => $right( true ) ),
+		) as $case => list( $said, $apart, $alike ) ) {
+			$apart();
+			try {
+				self::copy( 'fetched' );
+				$click = self::copy( 'asked' );
+				self::assertSame( array( sprintf( $said, 'Team' ), sprintf( $said, 'ganz-neu' ), '' ), array( self::stays_with( 'team' ), self::stays_with( 'ganz-neu' ), self::stays_with( 'zuletzt' ) ), $case );
+				self::assertSame( array( 'post|' . $plain ), array_keys( $click['goes'] ?? array() ), $case . ': only the plain page goes.' );
+			} finally {
+				$alike();
+			}
+			( new \ReflectionMethod( PutLiveTest::class, 'put' ) )->invoke( null, 'cancel', (string) $click['print'] );
 		}
+		self::assertSame( self::LIVE, self::copy( 'first_click' ), (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $new, 'Neu.' ), array( self::on_a( $id, '_elementor_data' )[0], self::copy( 'text_a', $plain ) ) );
+		self::assertNotSame( 0, self::found( 'ganz-neu' ) );
+	}
+
+	/**
+	 * Prüft, a page of another page builder: it stays, and the person reads
+	 * the name of that builder.
+	 * Sonst: red at daeeed53, only the general sentence.
+	 */
+	public function testAPageOfAnotherBuilderStaysWithTheNameOfIt(): void {
+		$id = self::copy( 'page_a', 'divi' );
+		update_post_meta( $id, '_et_pb_use_builder', 'on' );
+		self::copy( 'a_copy' );
+		self::copy( 'edited', array( $id => 'Neu.' ) );
+		self::copy( 'fetched' );
+		self::assertSame( str_replace( 'built with Elementor', 'built with Divi 4', self::APART ), self::stays_with( 'divi' ) );
+	}
+
+	/**
+	 * Prüft, a package the copy made without an order, as the AI asks for it
+	 * (wp_site_export): it says how Elementor is there, and which elements the
+	 * page has, so the live site compares and the page goes. Without what the
+	 * copy says it stays.
+	 * Sonst: red at daeeed53, nothing says it.
+	 */
+	public function testAnExportWithoutAnOrderSaysHowElementorIsOnTheCopy(): void {
+		self::pair();
+		$file = \AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/mu-plugins/ab-it-copy.php';
+		wp_mkdir_p( dirname( $file ) );
+		file_put_contents( $file, "<?php\n" );
+		self::elementor_b();
+		self::on_b( self::args( 'page', 'ganz-neu', 'Abzug', array( 'meta_input' => self::built( self::tree( 'Neu' ) ) ) ) );
+		$ids   = self::staged();
+		$entry = self::entry( self::report( $ids )['all'], 'post:ganz-neu' );
+		self::assertSame( array( 'create', array() ), array( $entry['action'], $entry['locks'] ?? array() ) );
+		$taken = \AB_MCP_Sync_Import::taken( $ids[0] );
+		self::assertSame( array( array(), '4.4.4' ), array( $taken['manifest']['builders']['off'] ?? null, $taken['manifest']['builders']['version'] ?? null ) );
+		self::assertSame( 'builder_design', AB_MCP_Sync_Elementor::apart( array( 'heading' ), null, AB_MCP_Sync_Elementor::here() ) );
 	}
 
 	/**
@@ -1087,11 +1217,11 @@ final class PutLiveElementorTest extends TestCase {
 		$token = $one( 'text-editor', array( 'editor' => '<p>ghp' . '_' . str_repeat( 'a1B2c3', 6 ) . '</p>' ) );
 		$mode  = array( '_elementor_edit_mode' => 'builder' );
 		foreach ( array(
-			'a frame'                => array( 'unreadable_name', $one( 'text-editor', array( 'editor' => '<p><iframe src="https://example.org/video"></iframe></p>' ) ) ),
-			'an address'             => array( 'unreadable_name', $one( 'button', array( 'text' => 'Los', 'link' => array( 'url' => 'javascript:alert(1)' ) ) ) ),
-			'an element on no list'  => array( 'unreadable_name', $one( 'sidebar', array() ) ),
-			'a field on no list'     => array( 'unreadable_name', $one( 'heading', array( 'title' => 'Neu' ) ), $mode + array( '_elementor_conditions' => 'x' ) ),
-			'the settings'           => array( 'unreadable_name', $one( 'heading', array( 'title' => 'Neu' ) ), $mode + array( '_elementor_page_settings' => serialize( array( 'custom_css' => 'a{}' ) ) ) ),
+			'a frame'                => array( 'page_builder', $one( 'text-editor', array( 'editor' => '<p><iframe src="https://example.org/video"></iframe></p>' ) ) ),
+			'an address'             => array( 'page_builder', $one( 'button', array( 'text' => 'Los', 'link' => array( 'url' => 'javascript:alert(1)' ) ) ) ),
+			'an element on no list'  => array( 'page_builder', $one( 'sidebar', array() ) ),
+			'a field on no list'     => array( 'page_builder', $one( 'heading', array( 'title' => 'Neu' ) ), $mode + array( '_elementor_conditions' => 'x' ) ),
+			'the settings'           => array( 'page_builder', $one( 'heading', array( 'title' => 'Neu' ) ), $mode + array( '_elementor_page_settings' => serialize( array( 'custom_css' => 'a{}' ) ) ) ),
 			'a token'                => array( 'credential_field', $token ),
 			'in another spelling'    => array( 'credential_field', str_replace( '\/', '/', $token ) ),
 			'a text deeper than read' => array( 'unreadable_name', $one( 'heading', array( 'title' => self::wrapped( '{"farbe":"rot"}', 6 ) ) ) ),

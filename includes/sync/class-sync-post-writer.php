@@ -849,7 +849,7 @@ class AB_MCP_Sync_Post_Writer {
 		// here would show the old page over what the staging site wrote.
 		$why = AB_MCP_Sync_Elementor::kept( $prepared['meta'], $current['meta'], $keep, (string) ( $prepared['postarr']['post_content'] ?? '' ) );
 		if ( '' !== $why ) {
-			return self::elementor_lock( $why );
+			return self::elementor_lock( 'builder', $why );
 		}
 
 		$prepared['proven'] = $proven;
@@ -864,11 +864,12 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * The refusal of a page of Elementor for what this site is or has.
 	 *
+	 * @param string $op  The operation of its lock.
 	 * @param string $why As AB_MCP_Sync_Elementor::judge().
 	 * @return WP_Error
 	 */
-	private static function elementor_lock( $why ) {
-		return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
+	private static function elementor_lock( $op, $why ) {
+		return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', $op ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -894,7 +895,7 @@ class AB_MCP_Sync_Post_Writer {
 			$text = null === $text ? null : wp_unslash( ( (array) sanitize_post( wp_slash( array( 'post_content' => $text ) ) + array( 'post_type' => $prepared['type'] ), 'db' ) )['post_content'] );
 		}
 		if ( null === $text || null !== self::sanitizer_changes( array( 'post_content' => $text ), array( 'post_content' ), $prepared['type'] ) ) {
-			return self::elementor_lock( 'text' );
+			return self::elementor_lock( 'builder_text', 'text' );
 		}
 		$prepared['postarr']['post_content'] = $text;
 		$prepared['columns']['post_content'] = $text;
@@ -994,15 +995,15 @@ class AB_MCP_Sync_Post_Writer {
 				/* translators: %s: meta key. */
 				$what = sprintf( __( 'This account may not write the page-builder meta key %s on this site (unfiltered_html).', 'alphabridge-mcp' ), $key );
 				// A page of Elementor stays, also where a field is only taken away; the click goes on.
-				return 0 === strpos( $key, AB_MCP_Sync_Elementor::PREFIX ) ? self::locked( 'post:builder', $what ) : self::rights( $what );
+				return 0 === strpos( $key, AB_MCP_Sync_Elementor::PREFIX ) ? self::locked( 'post:builder_right', $what ) : self::rights( $what );
 			}
 		}
 		// A page a visitor sees through its tree: Elementor runs here and has
 		// every element of it.
-		$tree = AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) );
-		$why  = null === $tree ? '' : AB_MCP_Sync_Elementor::missing_here( $tree );
-		if ( '' !== $why ) {
-			return self::elementor_lock( $why );
+		$used = AB_MCP_Sync_Elementor::used( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) );
+		$why  = array() === $used ? null : AB_MCP_Sync_Elementor::missing_here( $used );
+		if ( null !== $why ) {
+			return self::elementor_lock( ...$why );
 		}
 		// The featured image (decision 28): set_post_thumbnail() keeps the id
 		// only where it is an attachment WordPress shows as an image, and
@@ -4452,7 +4453,8 @@ class AB_MCP_Sync_Post_Writer {
 					isset( $lock['at'] ) && is_string( $lock['at'] )
 						/* translators: %s: where the lock lies in the object, as the canonical form names it (meta:…, post_content). */
 						? sprintf( __( 'The object of the staging site, at %s.', 'alphabridge-mcp' ), $lock['at'] )
-						: __( 'The object of the staging site, at its form.', 'alphabridge-mcp' )
+						: __( 'The object of the staging site, at its form.', 'alphabridge-mcp' ),
+					array_filter( array( 'builder' => AB_MCP_Sync_Builder_Lock::named( $lock ) ) )
 				);
 			}
 		}
@@ -4486,7 +4488,8 @@ class AB_MCP_Sync_Post_Writer {
 						/* translators: 1: the object, a whole sentence in the language of the site (The object is the menu 4 of this site.), 2: where the lock lies in it, as the canonical form names it (meta:…). */
 						? sprintf( __( '%1$s The lock lies at %2$s.', 'alphabridge-mcp' ), (string) $what, $lock['at'] )
 						/* translators: %s: the object, a whole sentence in the language of the site (The object is the menu 4 of this site.). */
-						: sprintf( __( '%s The lock lies at its form.', 'alphabridge-mcp' ), (string) $what )
+						: sprintf( __( '%s The lock lies at its form.', 'alphabridge-mcp' ), (string) $what ),
+					array_filter( array( 'builder' => AB_MCP_Sync_Builder_Lock::named( $lock ) ) )
 				);
 			}
 		}

@@ -331,7 +331,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'update_post_meta'    => array( 1, 'begin(): the edit lock _edit_lock of a covered post, so an editor sees it taken (decision 19); excluded from every comparison.' ),
 		),
 		'class-sync-said.php' => array(
-			'__' => array( 291, 'text(): the reasons of the report, the locks of the environment among them, of the proposal of the pairs, the words and notes of the results and of the environment and the messages of AB_MCP_Outbound, said to a person in the language of the site where they are set into a refusal or a note or the copy of an answer (shown()); the stored English text is only the key, and the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex rounds 2, 3 and 5; SyncSaidScanTest finds every such text).' ),
+			'__' => array( 298, 'text(): the reasons of the report, the locks of the environment among them, of the proposal of the pairs, the words and notes of the results and of the environment and the messages of AB_MCP_Outbound, said to a person in the language of the site where they are set into a refusal or a note or the copy of an answer (shown()); the stored English text is only the key, and the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex rounds 2, 3 and 5; SyncSaidScanTest finds every such text).' ),
 			'_x' => array( 8, 'kind(): the word of a kind of an object in a note of the journal, as the page «Staging» says it; the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex round 2, B1).' ),
 		),
 		'class-sync-resources.php' => array(
@@ -388,9 +388,14 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_unique_post_slug'                      => array( 2, 'slug_refusal(): the slug WordPress would store, read before anything is written, and slug_free(), the same where a row says that it is taken, with the filters of the core and the plugins (branch 9).' ),
 			'wp_update_post'                           => array( 2, 'write_row() and restore_row(): the way forward and back of the row (decisions 17 and 23).' ),
 		),
-		// Elementor itself, asked only by the site a page goes to, right before it is written.
+		// Elementor itself, asked by the site a page goes to right before it is written, and by both how it runs there (here()).
 		'class-sync-elementor.php' => array(
-			'->get_element'              => array( 1, 'missing_here(): whether Elementor has an element of the page on this site, before anything is written; no stored value compared.' ),
+			'->get_element'              => array( 1, 'lacking(): whether Elementor has an element on this site; no stored value compared.' ),
+			'->get_features'             => array( 1, 'switched_off(): whether Elementor knows the container or the elements of Elementor 4 as a feature, for the sentence of a page that stays; nothing compared.' ),
+			'->is_feature_active'        => array( 1, 'switched_off(): whether that feature is on.' ),
+			'AB_MCP_Builders::markup_meta_refusal' => array( 1, 'apart(): whether the account may store unfiltered HTML, asked as the writer asks it.' ),
+			'AB_MCP_Staging::record'     => array( 1, 'design(): the address of the other site, neutral in the settings of the site kit.' ),
+			'home_url'                   => array( 1, 'design(): the own address, neutral there as well.' ),
 			'->get_plain_text_from_data' => array( 1, 'text_here(): the text Elementor keeps of a page in post_content, made from the tree the step writes; written with the row and read back, never compared with the copy.' ),
 		),
 		'class-sync-engine.php' => array(

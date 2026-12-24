@@ -17,13 +17,15 @@
  * (form()) and writing (written()). So is what a visitor sees of it
  * (shown()). Only what is made of the page on the live site asks Elementor
  * itself: whether it knows the elements (missing_here()) and the text of the
- * page (text_here()).
+ * page (text_here()). And how it runs on a site, for the comparison of both
+ * before the click (here(), apart()).
  *
  * @package AlphaBridge_MCP
  */
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/builders/class-builders.php';
 require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-json.php';
 require_once __DIR__ . '/class-sync-refs.php';
@@ -146,6 +148,12 @@ final class AB_MCP_Sync_Elementor {
 	 * (Breakpoints_Manager).
 	 */
 	const COUNTS = '/^(?:_?(?:z_index|animation_delay|grid_row|grid_column)|_inline_size|_column_size|space_between_widgets|structure|_?flex_(?:grow|shrink|order_custom)|(?:\w+_)?(?:font_weight|slideshow_slide_duration|slideshow_transition_duration|video_start|video_end)|starting_number|ending_number|duration|autoplay_speed|speed|slides_to_show|slides_to_scroll|gallery_columns|columns|text_columns|rating|rating_value|rating_scale|aspect_ratio|start|end)(?:_(?:widescreen|laptop|tablet_extra|tablet|mobile_extra|mobile))?\z/';
+
+	/** The settings of the site kit that are the site's own, no design of a page (Settings_Site_Identity, each export false). */
+	const IDENTITY = array( 'site_name', 'site_description', 'site_logo', 'site_favicon' );
+
+	/** A version as Elementor names its own. */
+	const RELEASE = '/^[0-9A-Za-z.+-]{1,40}\z/';
 
 	/** How the id of a class of the whole site begins (Global Classes); one of the element itself begins with e-. */
 	const SITE_CLASS = 'g-';
@@ -345,39 +353,190 @@ final class AB_MCP_Sync_Elementor {
 		return array_merge( $first, array_values( $parts ) );
 	}
 
+	/* ------------------------------------ how it runs on the two sites */
+
 	/**
-	 * Why this site cannot show a tree, as judge(): Elementor does not run
-	 * here (site), or does not have an element of it (site:button). '' where it
-	 * can.
+	 * The elements a visitor sees a page through, each name once; none for a
+	 * post that shows its contents (shown()).
 	 *
-	 * @param string $raw shown().
-	 * @return string
+	 * @param array $meta Meta rows.
+	 * @return string[]
 	 */
-	public static function missing_here( $raw ) {
-		$plugin = self::plugin();
-		if ( null === $plugin ) {
-			return 'site';
-		}
-		$ask = static function ( array $elements ) use ( &$ask, $plugin ) {
-			foreach ( $elements as $element ) {
-				$type   = (string) $element['elType'];
-				$widget = 'widget' === $type ? (string) $element['widgetType'] : null;
-				if ( ! is_object( $plugin->elements_manager->get_element( $type, $widget ) ) ) {
-					return 'site:' . self::name( $widget ?? $type );
-				}
-				$why = $ask( $element['elements'] ?? array() );
-				if ( '' !== $why ) {
-					return $why;
+	public static function used( array $meta ) {
+		$out  = array();
+		$walk = static function ( $elements ) use ( &$walk, &$out ) {
+			foreach ( is_array( $elements ) ? $elements : array() as $one ) {
+				if ( is_array( $one ) ) {
+					$name         = self::name( $one['widgetType'] ?? $one['elType'] ?? null );
+					$out[ $name ] = $name;
+					$walk( $one['elements'] ?? null );
 				}
 			}
-			return '';
 		};
+		$walk( json_decode( (string) self::shown( $meta ), true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) );
+		sort( $out );
+		return $out;
+	}
+
+	/**
+	 * How Elementor runs on this site, for the other one to compare
+	 * (apart()): its version, null where it does not run; the elements of the
+	 * lists above it does not have here (switched off, or not in this
+	 * version); and the SHA-256 of what of its settings says how a page looks.
+	 *
+	 * @return array{design:string,off:string[],version:string|null}
+	 */
+	public static function here() {
+		$off     = self::lacking( array_merge( self::STRUCTURES, self::WIDGETS, self::ATOMIC_STRUCTURES, self::ATOMIC_WIDGETS ) );
+		$version = null === $off || ! defined( 'ELEMENTOR_VERSION' ) ? '' : (string) ELEMENTOR_VERSION;
+		return array(
+			'design'  => self::design(),
+			'off'     => (array) $off,
+			'version' => 1 === preg_match( self::RELEASE, $version ) ? $version : null,
+		);
+	}
+
+	/**
+	 * Whether a value is one here() gives.
+	 *
+	 * @param mixed $value Of a manifest.
+	 * @return bool
+	 */
+	public static function shaped( $value ) {
+		return is_array( $value ) && array( 'design', 'off', 'version' ) === array_keys( $value )
+			&& is_string( $value['design'] ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $value['design'] )
+			&& is_array( $value['off'] ) && array_is_list( $value['off'] ) && count( $value['off'] ) <= 200 && ! in_array( '?', array_map( array( __CLASS__, 'name' ), $value['off'] ), true )
+			&& ( null === $value['version'] || ( is_string( $value['version'] ) && 1 === preg_match( self::RELEASE, $value['version'] ) ) );
+	}
+
+	/**
+	 * Why a page would look otherwise on this site than on the copy, as the
+	 * operation of its lock (AB_MCP_Sync_Kinds::LOCKS); '' where it would not.
+	 * One answer, the first that holds, each with a sentence of its own: what
+	 * a person cannot lift first, then what helps most.
+	 *
+	 * @param string[]   $names used() of the page on the copy.
+	 * @param array|null $there here() of the copy; null where it does not say it.
+	 * @param array      $here  here() of this site.
+	 * @return string
+	 */
+	public static function apart( array $names, $there, array $here ) {
+		if ( null !== AB_MCP_Builders::markup_meta_refusal( self::DATA ) ) {
+			return 'builder_right';
+		}
+		if ( null === $here['version'] ) {
+			return 'builder_inactive';
+		}
+		$off = array_values( array_intersect( $names, $here['off'] ) );
+		if ( ! is_array( $there ) ) {
+			return 'builder_design';
+		}
+		if ( $there['version'] !== $here['version'] ) {
+			// An older version here is what lacks it: the sentence that says so.
+			return array() !== $off && ! self::switched_off( $off[0] ) && version_compare( $here['version'], (string) $there['version'], '<' ) ? 'builder_missing' : 'builder_site';
+		}
+		if ( array() !== array_intersect( $names, $there['off'] ) || $there['design'] !== $here['design'] ) {
+			return 'builder_design';
+		}
+		return array() === $off ? '' : ( self::switched_off( $off[0] ) ? 'builder_off' : 'builder_design' );
+	}
+
+	/**
+	 * Why this site cannot show a page, asked once more right before it is
+	 * written: the operation of its lock and its at, as judge(): Elementor
+	 * does not run here (site), or does not have an element of it
+	 * (site:button).
+	 *
+	 * @param string[] $names used().
+	 * @return array{0:string,1:string}|null Null where it can.
+	 */
+	public static function missing_here( array $names ) {
+		$off = self::lacking( $names );
+		if ( null === $off ) {
+			return array( 'builder_inactive', 'site' );
+		}
+		return array() === $off ? null : array( self::switched_off( $off[0] ) ? 'builder_off' : 'builder_missing', 'site:' . $off[0] );
+	}
+
+	/**
+	 * The elements of these Elementor does not have on this site.
+	 *
+	 * @param string[] $names Names.
+	 * @return string[]|null Null where Elementor does not run here or breaks.
+	 */
+	private static function lacking( array $names ) {
+		$plugin = self::plugin();
 		try {
-			return $ask( (array) json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) );
+			return null === $plugin ? null : array_values(
+				array_filter(
+					$names,
+					static function ( $name ) use ( $plugin ): bool {
+						$holds = in_array( $name, array_merge( self::STRUCTURES, self::ATOMIC_STRUCTURES ), true );
+						return ! is_object( $plugin->elements_manager->get_element( $holds ? $name : 'widget', $holds ? null : $name ) );
+					}
+				)
+			);
 		} catch ( \Throwable $e ) {
 			unset( $e );
-			return 'site';
+			return null;
 		}
+	}
+
+	/**
+	 * Whether an element Elementor does not have here is switched off by a
+	 * person: in its Element Manager, or, for the container and the elements
+	 * of Elementor 4, as a feature in its settings.
+	 *
+	 * @param string $name Name.
+	 * @return bool
+	 */
+	private static function switched_off( $name ) {
+		if ( in_array( $name, (array) self::stored( 'elementor_disabled_elements' ), true ) ) {
+			return true;
+		}
+		$feature  = in_array( $name, array_merge( self::ATOMIC_STRUCTURES, self::ATOMIC_WIDGETS ), true ) ? 'e_atomic_elements' : 'container';
+		$features = 'container' === $feature && 'container' !== $name ? null : self::plugin()->experiments ?? null;
+		return is_object( $features ) && null !== $features->get_features( $feature ) && ! $features->is_feature_active( $feature );
+	}
+
+	/**
+	 * What of the settings of Elementor says how a page looks: those of the
+	 * active site kit, its fonts and colours, whether Google fonts load, and
+	 * the default styles of Elementor 4. The addresses of both sites are
+	 * neutral, and a file of the kit counts by its address alone: its number
+	 * is each site's own.
+	 *
+	 * @return string SHA-256.
+	 */
+	private static function design() {
+		$kit   = (int) self::stored( 'elementor_active_kit' );
+		$field = static function ( $id, $key ): array {
+			$value = AB_MCP_Sync_Canon::unserialized( AB_MCP_Sync_Rows::meta_values( 'post', (int) $id, $key )[0] ?? '' )['value'];
+			return is_array( $value ) ? $value : array();
+		};
+		$plain = static function ( $value ) use ( &$plain ) {
+			return is_array( $value ) ? array_map( $plain, array_diff_key( $value, array_key_exists( 'url', $value ) ? array( 'id' => 1 ) : array() ) ) : $value;
+		};
+		$acc   = AB_MCP_Sync_Canon::acc();
+		$ctx   = AB_MCP_Sync_Canon::context( array( home_url(), (string) ( AB_MCP_Staging::record()['pair']['partner_url'] ?? '' ) ) );
+		$looks = array(
+			'kit'    => $plain( array_diff_key( $field( $kit, self::SETTINGS ), array_flip( self::IDENTITY ) ) ),
+			'styles' => array_map( static fn( $id ) => $field( $id, '_elementor_default_style_data' ), $field( $kit, '_elementor_default_styles_post_ids' ) ),
+			'fonts'  => '1' === (string) ( self::stored( 'elementor_google_font' ) ?? '1' ),
+			'own'    => array( ! empty( self::stored( 'elementor_disable_color_schemes' ) ), ! empty( self::stored( 'elementor_disable_typography_schemes' ) ) ),
+		);
+		return hash( 'sha256', AB_MCP_Sync_Canon::encode( AB_MCP_Sync_Canon::value( serialize( $looks ), $ctx, $acc, 'post', self::SETTINGS ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as the walk of a stored value takes it, nothing stored.
+	}
+
+	/**
+	 * An option of Elementor as stored, unpacked; null where there is none.
+	 *
+	 * @param string $name Name.
+	 * @return mixed
+	 */
+	private static function stored( $name ) {
+		$row = AB_MCP_Sync_Rows::option( $name );
+		return is_array( $row ) ? AB_MCP_Sync_Canon::unserialized( $row['value'] )['value'] : null;
 	}
 
 	/**

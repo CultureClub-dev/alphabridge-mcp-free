@@ -25,4 +25,7 @@ class Plugin {
 
 	/** @var object|null Answers get_plain_text_from_data( array $data ). */
 	public $db;
+
+	/** @var object|null Answers get_features( string $name ) and is_feature_active( string $name ) (includes/plugin.php:509 in 4.4.4). */
+	public $experiments;
 }
