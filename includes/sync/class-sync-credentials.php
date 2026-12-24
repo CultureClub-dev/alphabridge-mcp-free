@@ -110,19 +110,19 @@ final class AB_MCP_Sync_Credentials {
 	/**
 	 * The tags read here beside the list of kses, with their attributes: a
 	 * script of JSON (AB_MCP_Sync_Html::is_data_script(), read as JSON) and
-	 * style (its CSS read as code, its addresses as prose). No id on a
-	 * script: by its id a script of the core or a plugin reads it as its own.
+	 * style (its CSS read as code, its addresses as prose).
 	 */
 	const READ_TAGS = array(
-		'script' => array( 'type', 'class' ),
+		'script' => array( 'type', 'id', 'class' ),
 		'style'  => array( 'media', 'id', 'class' ),
 	);
 
 	/**
-	 * The attributes a directive of the core (data-wp-bind--…) may set in the
-	 * browser, beside aria-…: they hold no address, no code and no style.
+	 * What a directive of the core (data-wp-bind--…) sets in the browser with
+	 * a value no reader here sees, beside every on…: an address
+	 * (AB_MCP_Sync_Urls::URL_ATTRIBUTES), and these two.
 	 */
-	const BOUND = array( 'hidden', 'disabled', 'inert', 'open', 'checked', 'selected', 'readonly', 'required', 'tabindex', 'role', 'title', 'alt', 'class' );
+	const BOUND = array( 'srcdoc', 'xlink:href' );
 
 	/** The tags of a form whose name or id names its field. */
 	const FORM_TAGS = array( 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'BUTTON', 'META' );
@@ -567,7 +567,8 @@ final class AB_MCP_Sync_Credentials {
 		foreach ( $tags as $tag ) {
 			// Data in JSON on the list, every other script runs.
 			if ( 'SCRIPT' === $tag['tag'] ) {
-				if ( AB_MCP_Sync_Html::is_data_script( $tag['attrs'] ) ) {
+				// One with an id of the core is read by a script of the core as its own.
+				if ( AB_MCP_Sync_Html::is_data_script( $tag['attrs'] ) && 0 !== stripos( trim( (string) ( $tag['attrs']['id'] ?? '' ) ), 'wp-' ) ) {
 					$out['json'][] = (string) $tag['text'];
 				} else {
 					$out['script'] = true;
@@ -603,9 +604,9 @@ final class AB_MCP_Sync_Credentials {
 				$out['outside'] = true;
 			}
 			foreach ( $tag['attrs'] as $name => $value ) {
-				// An attribute the script of the core sets in the browser: no reader here sees its value.
-				$bound = 0 === strpos( (string) $name, 'data-wp-bind--' ) ? explode( '--', (string) $name )[1] : null;
-				if ( ( null !== $allowed && ! self::kses_attribute( $allowed, (string) $name ) ) || ( null !== $bound && 0 !== strpos( $bound, 'aria-' ) && ! in_array( $bound, self::BOUND, true ) ) ) {
+				// An address or an event the script of the core sets in the browser: no reader here sees its value.
+				$bound = 0 === strpos( (string) $name, 'data-wp-bind--' ) ? explode( '--', (string) $name )[1] : '';
+				if ( ( null !== $allowed && ! self::kses_attribute( $allowed, (string) $name ) ) || 0 === strpos( $bound, 'on' ) || in_array( $bound, self::BOUND, true ) || in_array( $bound, AB_MCP_Sync_Urls::URL_ATTRIBUTES, true ) ) {
 					$out['outside'] = true;
 				}
 				if ( ! is_string( $value ) ) {
