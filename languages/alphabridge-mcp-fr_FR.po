@@ -6221,8 +6221,8 @@ msgstr "Aucune clé du site de staging n’est confirmée ici : récupérez-la o
 msgid "A key of the staging site is prepared but not confirmed: a person compares its fingerprint with the one the staging site shows on its page AlphaBridge → Staging, and confirms it on this site's page. Until then nothing is taken over."
 msgstr "Une clé du site de staging est préparée mais pas confirmée : une personne compare son empreinte avec celle que le site de staging affiche sur sa page AlphaBridge → Staging, et la confirme sur la page de ce site. D’ici là, rien n’est repris."
 
-msgid "The tables of the takeover are not there: deactivate and activate AlphaBridge in wp-admin so they are made, or ask the host to let the database user create tables."
-msgstr "Les tables de la reprise sont absentes : désactivez puis activez AlphaBridge dans wp-admin pour qu’elles soient créées, ou demandez à l’hébergeur de permettre à l’utilisateur de base de données de créer des tables."
+msgid "The tables of the takeover are not there: deactivate and activate AlphaBridge in wp-admin so they are made. This works once the database user of WordPress may create tables."
+msgstr "Les tables de la reprise sont absentes : désactivez puis activez AlphaBridge dans wp-admin pour qu’elles soient créées. Cela fonctionne dès que l’utilisateur de base de données de WordPress a le droit de créer des tables."
 
 msgid "No run is open. The way: the report (wp_site_diff from the packages of the staging site), the approval of the person, the takeover (wp_site_push), its check, and the way back pair by pair (wp_site_revert); the page AlphaBridge → Staging shows the last report and the runs."
 msgstr "Aucune exécution n’est ouverte. Le chemin : le rapport (wp_site_diff à partir des paquets du site de staging), l’approbation de la personne, la reprise (wp_site_push), sa vérification, et le retour en arrière paire par paire (wp_site_revert) ; la page AlphaBridge → Staging affiche le dernier rapport et les exécutions."
@@ -6474,12 +6474,12 @@ msgid "The key was not confirmed: the fingerprint is not the one of the prepared
 msgstr "La clé n’a pas été confirmée : l’empreinte n’est pas celle de la clé préparée (elle a peut-être changé depuis le chargement de la page). Rechargez la page AlphaBridge → Staging, comparez l’empreinte avec celle que le site de staging affiche, et confirmez à nouveau."
 
 #, php-format
-msgid "The key was not confirmed: the anchor did not read back from the option %s (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then confirm the key again on the page AlphaBridge → Staging."
-msgstr "La clé n’a pas été confirmée : l’ancrage n’a pas été relu depuis l’option %s (la base de données a refusé ou modifié l’écriture). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis confirmez à nouveau la clé sur la page AlphaBridge → Staging."
+msgid "The key was not confirmed: the anchor did not read back from the option %s (the database refused or changed the write). Once the database of this site accepts changes again, confirm the key again on the page AlphaBridge → Staging."
+msgstr "La clé n’a pas été confirmée : l’ancrage n’a pas été relu depuis l’option %s (la base de données a refusé ou modifié l’écriture). Dès que la base de données de ce site accepte à nouveau les modifications, confirmez à nouveau la clé sur la page AlphaBridge → Staging."
 
 #, php-format
-msgid "Nothing was changed: the confirmed key of the staging site could not be kept as revoked in the option %s (the database refused or changed the write), and without that it could be confirmed here again, so the pair and the key stay as they were. Ask the host to check that the database accepts writes to the options of this site, then remove or change the pair again."
-msgstr "Rien n’a été modifié : la clé confirmée du site de staging n’a pas pu être conservée comme révoquée dans l’option %s (la base de données a refusé ou modifié l’écriture), et sans cela elle pourrait être confirmée à nouveau ici ; la paire et la clé restent donc telles qu’elles étaient. Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis retirez ou modifiez à nouveau la paire."
+msgid "Nothing was changed: the confirmed key of the staging site could not be kept as revoked in the option %s (the database refused or changed the write), and without that it could be confirmed here again, so the pair and the key stay as they were. Once the database of this site accepts changes again, remove or change the pair again on the page AlphaBridge → Staging."
+msgstr "Rien n’a été modifié : la clé confirmée du site de staging n’a pas pu être conservée comme révoquée dans l’option %s (la base de données a refusé ou modifié l’écriture), et sans cela elle pourrait être confirmée à nouveau ici ; la paire et la clé restent donc telles qu’elles étaient. Dès que la base de données de ce site accepte à nouveau les modifications, retirez ou modifiez à nouveau la paire sur la page AlphaBridge → Staging."
 
 msgid "Only the confirmed production site anchors the key of a staging site: confirm the role production site on the page AlphaBridge → Staging of this site first."
 msgstr "Seul le site de production confirmé ancre la clé d’un site de staging : confirmez d’abord le rôle site de production sur la page AlphaBridge → Staging de ce site."
@@ -6495,12 +6495,12 @@ msgid "This key of the staging site was confirmed here before and then replaced 
 msgstr "Cette clé du site de staging a été confirmée ici auparavant, puis remplacée ou révoquée ; elle n’est donc pas confirmée à nouveau. Sur le site de staging, cliquez sur « Renouveler la clé » sous « Clé de ce site de staging » sur sa page AlphaBridge → Staging ; puis, sur la page AlphaBridge → Staging de ce site, saisissez son nouveau code d’appairage ou récupérez à nouveau la clé, comparez l’empreinte et confirmez-la."
 
 #, php-format
-msgid "The new key was not confirmed: the key it replaces could not be kept as replaced in the option %s (the database refused or changed the write), and without that the old key could be confirmed again. Ask the host to check that the database accepts writes to the options of this site, then confirm again on the page AlphaBridge → Staging."
-msgstr "La nouvelle clé n’a pas été confirmée : la clé qu’elle remplace n’a pas pu être conservée comme remplacée dans l’option %s (la base de données a refusé ou modifié l’écriture), et sans cela l’ancienne clé pourrait être confirmée à nouveau. Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis confirmez à nouveau sur la page AlphaBridge → Staging."
+msgid "The new key was not confirmed: the key it replaces could not be kept as replaced in the option %s (the database refused or changed the write), and without that the old key could be confirmed again. Once the database of this site accepts changes again, confirm again on the page AlphaBridge → Staging."
+msgstr "La nouvelle clé n’a pas été confirmée : la clé qu’elle remplace n’a pas pu être conservée comme remplacée dans l’option %s (la base de données a refusé ou modifié l’écriture), et sans cela l’ancienne clé pourrait être confirmée à nouveau. Dès que la base de données de ce site accepte à nouveau les modifications, confirmez à nouveau sur la page AlphaBridge → Staging."
 
 #, php-format
-msgid "The key of the staging site was not accepted: the list of the keys replaced or revoked here could not be read from the option %s (the database did not answer, or the value stored there is empty or no list), and without it a replaced key could be accepted again. Try again later on the page AlphaBridge → Staging; if it stays so, ask the host to check that option in the database of this site."
-msgstr "La clé du site de staging n’a pas été acceptée : la liste des clés remplacées ou révoquées ici n’a pas pu être lue dans l’option %s (la base de données n’a pas répondu, ou la valeur qui y est enregistrée est vide ou n’est pas une liste), et sans elle une clé remplacée pourrait être acceptée à nouveau. Réessayez plus tard sur la page AlphaBridge → Staging ; si cela persiste, demandez à l’hébergeur de vérifier cette option dans la base de données de ce site."
+msgid "The key of the staging site was not accepted: the list of the keys replaced or revoked here could not be read from the option %s (the database did not answer, or the value stored there is empty or no list), and without it a replaced key could be accepted again. Try again later on the page AlphaBridge → Staging. If it stays so, the database of this site does not answer, or the value stored in that option is damaged and must be put right there."
+msgstr "La clé du site de staging n’a pas été acceptée : la liste des clés remplacées ou révoquées ici n’a pas pu être lue dans l’option %s (la base de données n’a pas répondu, ou la valeur qui y est enregistrée est vide ou n’est pas une liste), et sans elle une clé remplacée pourrait être acceptée à nouveau. Réessayez plus tard sur la page AlphaBridge → Staging. Si cela persiste, la base de données de ce site ne répond pas, ou la valeur enregistrée dans cette option est endommagée et doit être corrigée dans la base de données."
 
 #, php-format
 msgid "The object is of the post type %s, in a step of the kind attachment."
@@ -6713,8 +6713,8 @@ msgstr "Le fichier %s est d’un type que ce compte ne peut plus téléverser."
 msgid "The request ended as the file %s was being made: whether a file lies there, and whose, only the uploads of this site say. It is not the run's own; check it by hand."
 msgstr "La requête s’est terminée pendant que le fichier %s était créé : seul le dossier uploads de ce site indique si un fichier s’y trouve, et à qui il appartient. Il n’appartient pas en propre à l’exécution ; vérifiez-le à la main."
 
-msgid "No temporary file could be made for a file of the attachment, so nothing of it was laid. Ask the host to check that PHP may write to its temporary folder (get_temp_dir()), then call again."
-msgstr "Aucun fichier temporaire n’a pu être créé pour un fichier du fichier joint ; rien n’en a donc été déposé. Demandez à l’hébergeur de vérifier que PHP peut écrire dans son dossier temporaire (get_temp_dir()), puis appelez à nouveau."
+msgid "No temporary file could be made for a file of the attachment, so nothing of it was laid. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then call again."
+msgstr "Aucun fichier temporaire n’a pu être créé pour un fichier du fichier joint ; rien n’en a donc été déposé. Un administrateur peut définir WP_TEMP_DIR dans wp-config.php (faites d’abord une copie de ce fichier) sur un dossier où PHP peut écrire ; appelez ensuite à nouveau."
 
 #, php-format
 msgid "The package of media holds no file %s of the attachment any more. Export the files again (wp_site_export with purpose=media) and plan again."
@@ -6741,8 +6741,8 @@ msgid "A link lies on the way to the file %s."
 msgstr "Un lien se trouve sur le chemin du fichier %s."
 
 #, php-format
-msgid "The folder of the file %s could not be made in the uploads of this site, so it was not laid. Ask the host to check that the uploads are writable, then call again."
-msgstr "Le dossier du fichier %s n’a pas pu être créé dans le dossier uploads de ce site ; le fichier n’a donc pas été déposé. Demandez à l’hébergeur de vérifier que le dossier uploads est accessible en écriture, puis appelez à nouveau."
+msgid "The folder of the file %s could not be made in the uploads of this site, so it was not laid. Give the uploads folder write permission in the file manager of your hosting, then call again."
+msgstr "Le dossier du fichier %s n’a pas pu être créé dans le dossier uploads de ce site ; le fichier n’a donc pas été déposé. Donnez les droits d’écriture au dossier uploads dans le gestionnaire de fichiers de votre hébergement, puis appelez à nouveau."
 
 #, php-format
 msgid "A file lies where the folder of the file %s would be."
@@ -6846,8 +6846,8 @@ msgstr "Ce que l’étape remplace ne peut pas être écrit comme sauvegarde (un
 msgid "The backup of what the step replaces would hold %1$d bytes, and one backup holds at most %2$d, so the step writes nothing. Use the editor in wp-admin to take the object over by hand."
 msgstr "La sauvegarde de ce que l’étape remplace contiendrait %1$d octets, et une sauvegarde en contient au plus %2$d ; l’étape n’écrit donc rien. Utilisez l’éditeur de wp-admin pour reprendre l’objet à la main."
 
-msgid "The backup of what the step replaces did not read back from the protected store as it was written, so the step writes nothing. Ask the host to check the disk of the protected store, then call again."
-msgstr "La sauvegarde de ce que l’étape remplace n’a pas été relue depuis le dépôt protégé telle qu’elle a été écrite ; l’étape n’écrit donc rien. Demandez à l’hébergeur de vérifier le disque du dépôt protégé, puis appelez à nouveau."
+msgid "The backup of what the step replaces did not read back from the protected store as it was written, so the step writes nothing. Something else may be writing into the protected folder (ab-mcp-store), or its disk is full. Once that is over, call again."
+msgstr "La sauvegarde de ce que l’étape remplace n’a pas été relue depuis le dépôt protégé telle qu’elle a été écrite ; l’étape n’écrit donc rien. Autre chose écrit peut-être dans le dossier protégé (ab-mcp-store), ou son disque est plein. Dès que c’est réglé, appelez à nouveau."
 
 #, php-format
 msgid "The run %d has no booking in the protected store, so no backup is written and nothing of the object. Plan the run again (its check before the first write books what the run needs)."
@@ -6884,8 +6884,8 @@ msgid "Run %1$d was %2$s when this call read it and is %3$s now (another call mo
 msgstr "L’exécution %1$d était %2$s quand cet appel l’a lue et est maintenant %3$s (un autre appel l’a fait évoluer entre-temps) : rien n’a été écrit, ses étapes restent telles quelles. Demandez l’état de l’exécution (wp_site_push action=status) et poursuivez à partir de là."
 
 #, php-format
-msgid "Step %1$d is not run: the PHP time limit of this request is %2$d s (set_time_limit() did not raise it), and one step that writes needs up to %3$d s; a step ended by the limit halfway would leave the object in between. Nothing was written; the step stays planned. Raise max_execution_time to at least %3$d s at the host (at Infomaniak under Advanced → PHP | Apache), or let set_time_limit() take, then call again."
-msgstr "L’étape %1$d n’est pas exécutée : la limite de temps PHP de cette requête est de %2$d s (set_time_limit() ne l’a pas relevée), et une étape qui écrit a besoin de jusqu’à %3$d s ; une étape interrompue à mi-chemin par la limite laisserait l’objet dans un état intermédiaire. Rien n’a été écrit ; l’étape reste planifiée. Relevez max_execution_time à au moins %3$d s chez l’hébergeur (chez Infomaniak sous Advanced → PHP | Apache), ou laissez set_time_limit() agir, puis appelez à nouveau."
+msgid "Step %1$d is not run: the PHP time limit of this request is %2$d s (set_time_limit() did not raise it), and one step that writes needs up to %3$d s; a step ended by the limit halfway would leave the object in between. Nothing was written; the step stays planned. Raise max_execution_time to at least %3$d s in the settings of your hosting (at Infomaniak under Advanced → PHP | Apache), or let set_time_limit() take, then call again."
+msgstr "L’étape %1$d n’est pas exécutée : la limite de temps PHP de cette requête est de %2$d s (set_time_limit() ne l’a pas relevée), et une étape qui écrit a besoin de jusqu’à %3$d s ; une étape interrompue à mi-chemin par la limite laisserait l’objet dans un état intermédiaire. Rien n’a été écrit ; l’étape reste planifiée. Relevez max_execution_time à au moins %3$d s dans les réglages de votre hébergement (chez Infomaniak sous Advanced → PHP | Apache), ou laissez set_time_limit() agir, puis appelez à nouveau."
 
 #, php-format
 msgid "Step %d has an operation this version does not run. Ask for the status of the run (wp_site_push action=status)."
@@ -7439,8 +7439,8 @@ msgstr "La partie %s ne se lit pas comme la sauvegarde après le retour en arri�
 msgid "The part %1$s does not go back. %2$s"
 msgstr "La partie %1$s ne revient pas en arrière. %2$s"
 
-msgid "The environment was not read: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again."
-msgstr "L’environnement n’a pas été lu : PHP n’a pas de source d’octets aléatoires sur ce serveur. Demandez à l’hébergeur de vérifier l’installation de PHP, puis appelez à nouveau."
+msgid "The environment was not read: PHP has no source of random bytes on this server. Once PHP has one, call again."
+msgstr "L’environnement n’a pas été lu : PHP n’a pas de source d’octets aléatoires sur ce serveur. Dès que PHP en a une, appelez à nouveau."
 
 msgid "The place to go on from in the environment is not one this site wrote. Begin anew: call wp_site_export with purpose=env without a cursor, or wp_site_diff with the packages again."
 msgstr "Le point de reprise dans l’environnement n’est pas un point que ce site a écrit. Recommencez depuis le début : appelez wp_site_export avec purpose=env sans curseur, ou à nouveau wp_site_diff avec les paquets."
@@ -7448,8 +7448,8 @@ msgstr "Le point de reprise dans l’environnement n’est pas un point que ce s
 msgid "This version makes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes. Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code."
 msgstr "Cette version crée des paquets de l’inventaire et de l’environnement du site de staging, des paquets d’objets pour un rapport, des paquets des fichiers de ses fichiers joints et des paquets des fichiers de ses extensions et thèmes. Transmettez purpose=inventory, purpose=env, purpose=objects, purpose=media ou purpose=code."
 
-msgid "No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again."
-msgstr "Aucun paquet n’a été créé : PHP n’a pas de source d’octets aléatoires sur ce serveur. Demandez à l’hébergeur de vérifier l’installation de PHP, puis appelez à nouveau."
+msgid "No package was made: PHP has no source of random bytes on this server. Once PHP has one, call again."
+msgstr "Aucun paquet n’a été créé : PHP n’a pas de source d’octets aléatoires sur ce serveur. Dès que PHP en a une, appelez à nouveau."
 
 msgid "A package of objects is made for one report: pass report_hash, the 64 hex characters wp_site_diff gave on the production site, so the package is read for that report only."
 msgstr "Un paquet d’objets est créé pour un seul rapport : transmettez report_hash, les 64 caractères hexadécimaux que wp_site_diff a donnés sur le site de production, afin que le paquet ne soit lu que pour ce rapport."
@@ -7480,8 +7480,8 @@ msgstr "refs[%d] n’est pas un fichier joint de ce site de staging : un paquet 
 msgid "The takeover knows no kind attachment in this version, so no package of media is made. Update AlphaBridge MCP on both sites to the same version, then call again."
 msgstr "La reprise ne connaît pas de type attachment dans cette version ; aucun paquet de médias n’est donc créé. Mettez à jour AlphaBridge MCP sur les deux sites vers la même version, puis appelez à nouveau."
 
-msgid "The package could not be compressed. Ask the host to enable the zlib extension of PHP, then call again."
-msgstr "Le paquet n’a pas pu être compressé. Demandez à l’hébergeur d’activer l’extension zlib de PHP, puis appelez à nouveau."
+msgid "The package could not be compressed. That needs the PHP extension zlib on this server. Once it is there, call again."
+msgstr "Le paquet n’a pas pu être compressé. Il faut pour cela l’extension PHP zlib sur ce serveur. Dès qu’elle est là, appelez à nouveau."
 
 msgid "A piece of a file cannot be written into a package. Update AlphaBridge MCP on both sites to the same version, then call again."
 msgstr "Un morceau de fichier ne peut pas être écrit dans un paquet. Mettez à jour AlphaBridge MCP sur les deux sites vers la même version, puis appelez à nouveau."
@@ -7531,8 +7531,8 @@ msgstr "Un paquet est créé pour le site de production auquel ce site de stagin
 msgid "This staging site has no usable key: make it on the page AlphaBridge → Staging under «Key of this staging site», confirm it on the production site, then call again."
 msgstr "Ce site de staging n’a pas de clé utilisable : créez-la sur la page AlphaBridge → Staging sous « Clé de ce site de staging », confirmez-la sur le site de production, puis appelez à nouveau."
 
-msgid "No package was made: the value a package of this staging site is bound to could not be stored with the role and pair in the options of this site (the database refused the write, or PHP has no random bytes). Ask the host to check that the database accepts writes to the options of this site and that PHP has random bytes, then call again."
-msgstr "Aucun paquet n’a été créé : la valeur à laquelle un paquet de ce site de staging est lié n’a pas pu être enregistrée avec le rôle et la paire dans les options de ce site (la base de données a refusé l’écriture, ou PHP n’a pas d’octets aléatoires). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site et que PHP dispose d’octets aléatoires, puis appelez à nouveau."
+msgid "No package was made: the value a package of this staging site is bound to could not be stored with the role and pair in the options of this site (the database refused the write, or PHP has no random bytes). Once the database of this site accepts changes again and PHP has random bytes, call again."
+msgstr "Aucun paquet n’a été créé : la valeur à laquelle un paquet de ce site de staging est lié n’a pas pu être enregistrée avec le rôle et la paire dans les options de ce site (la base de données a refusé l’écriture, ou PHP n’a pas d’octets aléatoires). Dès que la base de données de ce site accepte à nouveau les modifications et que PHP dispose d’octets aléatoires, appelez à nouveau."
 
 msgid "The takeover from a staging site works between two single sites, and this site is part of a multisite network (where it keeps no tables of the takeover). Use a staging site and a production site that are single installations, or move content on the network with wp_export_content."
 msgstr "La reprise depuis un site de staging fonctionne entre deux sites simples, et ce site fait partie d’un réseau multisite (où il ne conserve aucune table de la reprise). Utilisez un site de staging et un site de production qui sont des installations simples, ou déplacez le contenu sur le réseau avec wp_export_content."
@@ -7540,8 +7540,8 @@ msgstr "La reprise depuis un site de staging fonctionne entre deux sites simples
 msgid "The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export."
 msgstr "Le paquet a été créé pour une autre paire, avec une autre clé de ce site de staging ou par une version plus ancienne de cette extension : la paire ou le rôle a été confirmé à nouveau depuis, ou l’extension a été mise à jour ; il a donc été écarté. Créez-en un nouveau avec wp_site_export."
 
-msgid "The staging site is asked only over https, and its address is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it on the page AlphaBridge → Staging of this site and click Save and fetch."
-msgstr "Le site de staging n’est interrogé qu’en https, et son adresse n’est pas une adresse https:// : activez https pour le site de staging (son hébergeur peut le faire), puis copiez son nouveau code d’appairage depuis sa page AlphaBridge → Staging, collez-le sur la page AlphaBridge → Staging de ce site et cliquez sur Enregistrer et récupérer."
+msgid "The staging site is asked only over https, and its address is not an https:// address: switch on https for the staging site in the settings of its hosting, then copy its new pairing code from its page AlphaBridge → Staging, paste it on the page AlphaBridge → Staging of this site and click Save and fetch."
+msgstr "Le site de staging n’est interrogé qu’en https, et son adresse n’est pas une adresse https:// : activez https pour le site de staging dans les réglages de son hébergement, puis copiez son nouveau code d’appairage depuis sa page AlphaBridge → Staging, collez-le sur la page AlphaBridge → Staging de ce site et cliquez sur Enregistrer et récupérer."
 
 msgid "This site asks only the staging site stored on its page AlphaBridge → Staging, at that address, and this address is another one. Check the address of the staging site there."
 msgstr "Ce site n’interroge que le site de staging enregistré sur sa page AlphaBridge → Staging, à cette adresse, et cette adresse-ci en est une autre. Vérifiez là-bas l’adresse du site de staging."
@@ -7549,8 +7549,8 @@ msgstr "Ce site n’interroge que le site de staging enregistré sur sa page Alp
 msgid "This site asks the staging site only at an address whose path has no segment . or .. (nor one written as %2e), because such a segment leads out of the stored address, and this address has one. Check the address of the staging site on the page AlphaBridge → Staging and store it without such a segment."
 msgstr "Ce site n’interroge le site de staging qu’à une adresse dont le chemin n’a aucun segment . ou .. (ni un segment écrit %2e), car un tel segment sort de l’adresse enregistrée, et cette adresse en a un. Vérifiez l’adresse du site de staging sur la page AlphaBridge → Staging et enregistrez-la sans un tel segment."
 
-msgid "The lock of the write boundary could not be written to the options of this site, so the step writes nothing. Ask the host to check that the database accepts writes to the options, then call again."
-msgstr "Le verrou de la limite d’écriture n’a pas pu être écrit dans les options de ce site ; l’étape n’écrit donc rien. Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options, puis appelez à nouveau."
+msgid "The lock of the write boundary could not be written to the options of this site, so the step writes nothing. Once the database of this site accepts changes again, call again."
+msgstr "Le verrou de la limite d’écriture n’a pas pu être écrit dans les options de ce site ; l’étape n’écrit donc rien. Dès que la base de données de ce site accepte à nouveau les modifications, appelez à nouveau."
 
 #, php-format
 msgid "A takeover from the staging site is writing this object right now (AlphaBridge run %1$d, step %2$d); it is free again in at most %3$d s. Save again then. Nothing of yours was written."
@@ -7637,22 +7637,22 @@ msgstr "Le curseur ne nomme aucun type de cet inventaire. Utilisez le curseur de
 msgid "The table %s could not be read, so the inventory stopped. Try again; if it keeps failing, the database error log names the cause."
 msgstr "La table %s n’a pas pu être lue ; l’inventaire s’est donc arrêté. Réessayez ; si l’échec persiste, le journal d’erreurs de la base de données en indique la cause."
 
-msgid "No key was made: PHP could not make an Ed25519 key pair or random bytes on this server. Ask the host to enable the sodium extension of PHP, then make the key on the page AlphaBridge → Staging."
-msgstr "Aucune clé n’a été créée : PHP n’a pas pu créer de paire de clés Ed25519 ni d’octets aléatoires sur ce serveur. Demandez à l’hébergeur d’activer l’extension sodium de PHP, puis créez la clé sur la page AlphaBridge → Staging."
+msgid "No key was made: PHP could not make an Ed25519 key pair or random bytes on this server. Once PHP on this server can make both (the PHP extension sodium makes key pairs), make the key on the page AlphaBridge → Staging."
+msgstr "Aucune clé n’a été créée : PHP n’a pas pu créer de paire de clés Ed25519 ni d’octets aléatoires sur ce serveur. Dès que PHP peut créer les deux sur ce serveur (l’extension PHP sodium crée les paires de clés), créez la clé sur la page AlphaBridge → Staging."
 
 #, php-format
-msgid "Nothing was saved: the new key of this staging site did not read back from the options %1$s, %2$s and %3$s (the database refused or changed the write), and the old key was removed, so this site signs nothing until a new key is stored. Ask the host to check that the database accepts writes to the options of this site, then confirm the role staging site on the page AlphaBridge → Staging, or, where it is confirmed, make the key there under «Key of this staging site»."
-msgstr "Rien n’a été enregistré : la nouvelle clé de ce site de staging n’a pas été relue depuis les options %1$s, %2$s et %3$s (la base de données a refusé ou modifié l’écriture), et l’ancienne clé a été retirée ; ce site ne signe donc rien tant qu’une nouvelle clé n’est pas enregistrée. Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis confirmez le rôle site de staging sur la page AlphaBridge → Staging, ou, s’il est confirmé, créez-y la clé sous « Clé de ce site de staging »."
+msgid "Nothing was saved: the new key of this staging site did not read back from the options %1$s, %2$s and %3$s (the database refused or changed the write), and the old key was removed, so this site signs nothing until a new key is stored. Once the database of this site accepts changes again, confirm the role staging site on the page AlphaBridge → Staging, or, where it is confirmed, make the key there under «Key of this staging site»."
+msgstr "Rien n’a été enregistré : la nouvelle clé de ce site de staging n’a pas été relue depuis les options %1$s, %2$s et %3$s (la base de données a refusé ou modifié l’écriture), et l’ancienne clé a été retirée ; ce site ne signe donc rien tant qu’une nouvelle clé n’est pas enregistrée. Dès que la base de données de ce site accepte à nouveau les modifications, confirmez le rôle site de staging sur la page AlphaBridge → Staging, ou, s’il est confirmé, créez-y la clé sous « Clé de ce site de staging »."
 
 #, php-format
-msgid "This staging site has its key, but the secret its fetch addresses are signed with is missing and could not be stored in the option %s (the database refused or changed the write, or PHP has no random bytes). Ask the host to check that the database accepts writes to the options of this site, then call again; the key and its confirmation on the production site stay."
-msgstr "Ce site de staging a sa clé, mais le secret avec lequel ses adresses de récupération sont signées manque et n’a pas pu être enregistré dans l’option %s (la base de données a refusé ou modifié l’écriture, ou PHP n’a pas d’octets aléatoires). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis appelez à nouveau ; la clé et sa confirmation sur le site de production restent."
+msgid "This staging site has its key, but the secret its fetch addresses are signed with is missing and could not be stored in the option %s (the database refused or changed the write, or PHP has no random bytes). Once the database of this site accepts changes again and PHP has random bytes, call again; the key and its confirmation on the production site stay."
+msgstr "Ce site de staging a sa clé, mais le secret avec lequel ses adresses de récupération sont signées manque et n’a pas pu être enregistré dans l’option %s (la base de données a refusé ou modifié l’écriture, ou PHP n’a pas d’octets aléatoires). Dès que la base de données de ce site accepte à nouveau les modifications et que PHP dispose d’octets aléatoires, appelez à nouveau ; la clé et sa confirmation sur le site de production restent."
 
 msgid "The key of this staging site changed while the package was signed; nothing was signed. Call again: the new key is used, and the production site needs it confirmed."
 msgstr "La clé de ce site de staging a changé pendant la signature du paquet ; rien n’a été signé. Appelez à nouveau : la nouvelle clé est utilisée, et le site de production doit la confirmer."
 
-msgid "Nothing was signed: PHP could not sign with the key of this site. Ask the host to enable the sodium extension of PHP, then call again."
-msgstr "Rien n’a été signé : PHP n’a pas pu signer avec la clé de ce site. Demandez à l’hébergeur d’activer l’extension sodium de PHP, puis appelez à nouveau."
+msgid "Nothing was signed: PHP could not sign with the key of this site. Once PHP on this server can sign (the PHP extension sodium does that), call again."
+msgstr "Rien n’a été signé : PHP n’a pas pu signer avec la clé de ce site. Dès que PHP peut signer sur ce serveur (l’extension PHP sodium s’en charge), appelez à nouveau."
 
 #, php-format
 msgid "This server cannot read the international domain name as it is stored: store the address on both sites in its xn-- form (Punycode), here %s."
@@ -7720,8 +7720,8 @@ msgstr "Le paquet provient de %1$s, et le site de staging apparié à ce site es
 msgid "The package expired: a package is read for 24 hours after the staging site made it. Export it again on the staging site (wp_site_export)."
 msgstr "Le paquet a expiré : un paquet est lu pendant 24 heures après que le site de staging l’a créé. Exportez-le à nouveau sur le site de staging (wp_site_export)."
 
-msgid "The package says it was made later than the clock of this site says it is now, by more than five minutes, so the clock of one of the two sites is wrong. Ask the host of the site whose time is wrong to correct its clock, then export the package again."
-msgstr "Le paquet indique avoir été créé plus tard que l’heure actuelle selon l’horloge de ce site, de plus de cinq minutes ; l’horloge de l’un des deux sites est donc fausse. Demandez à l’hébergeur du site dont l’heure est fausse de corriger son horloge, puis exportez à nouveau le paquet."
+msgid "The package says it was made later than the clock of this site says it is now, by more than five minutes, so the clock of one of the two sites is wrong. Check the time of both servers. Once both clocks are right, export the package again (wp_site_export)."
+msgstr "Le paquet indique avoir été créé plus tard que l’heure actuelle selon l’horloge de ce site, de plus de cinq minutes ; l’horloge de l’un des deux sites est donc fausse. Vérifiez l’heure des deux serveurs. Dès que les deux horloges sont à l’heure, exportez à nouveau le paquet (wp_site_export)."
 
 #, php-format
 msgid "The package is a package of %1$s and is read only as one. Use the package of the right kind, or export one on the staging site (wp_site_export)."
@@ -7766,11 +7766,11 @@ msgstr "Le paquet de médias est marqué complet, mais son index ne se relit pas
 msgid "The index of the package of media does not read as this version keeps it, so it is not used. Export the media again on the staging site (wp_site_export with purpose=media), then take it over here (wp_site_import_chunk)."
 msgstr "L’index du paquet de médias ne se lit pas tel que cette version le conserve ; il n’est donc pas utilisé. Exportez à nouveau les médias sur le site de staging (wp_site_export avec purpose=media), puis reprenez-le ici (wp_site_import_chunk)."
 
-msgid "A temporary file for a file of the package could not be written, so nothing of the attachment was laid. Ask the host to check that PHP may write to its temporary folder (get_temp_dir()) and that the disk has free space, then call again."
-msgstr "Un fichier temporaire pour un fichier du paquet n’a pas pu être écrit ; rien du fichier joint n’a donc été déposé. Demandez à l’hébergeur de vérifier que PHP peut écrire dans son dossier temporaire (get_temp_dir()) et que le disque a de l’espace libre, puis appelez à nouveau."
+msgid "A temporary file for a file of the package could not be written, so nothing of the attachment was laid. Free some space, for example by deleting files you no longer need, or set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to (an administrator can do that); then call again."
+msgstr "Un fichier temporaire pour un fichier du paquet n’a pas pu être écrit ; rien du fichier joint n’a donc été déposé. Libérez de la place, par exemple en supprimant des fichiers dont vous n’avez plus besoin, ou définissez WP_TEMP_DIR dans wp-config.php (faites d’abord une copie de ce fichier) sur un dossier où PHP peut écrire (un administrateur peut le faire) ; appelez ensuite à nouveau."
 
-msgid "A temporary file for a file of the package could not be written whole, so nothing of the attachment was laid. Ask the host to check that the disk has free space, then call again."
-msgstr "Un fichier temporaire pour un fichier du paquet n’a pas pu être écrit en entier ; rien du fichier joint n’a donc été déposé. Demandez à l’hébergeur de vérifier que le disque a de l’espace libre, puis appelez à nouveau."
+msgid "A temporary file for a file of the package could not be written whole, so nothing of the attachment was laid. Free some space, for example by deleting files you no longer need, then call again."
+msgstr "Un fichier temporaire pour un fichier du paquet n’a pas pu être écrit en entier ; rien du fichier joint n’a donc été déposé. Libérez de la place, par exemple en supprimant des fichiers dont vous n’avez plus besoin, puis appelez à nouveau."
 
 #, php-format
 msgid "The file %s of an attachment changed, went or could not be read while it was packed, so no package of media was made. Call wp_site_export with purpose=media again; if it keeps failing, check the file in the uploads of this staging site."
@@ -7927,12 +7927,12 @@ msgid "A new alignment of a pair needs the confirmation of a person: pass true o
 msgstr "Un nouvel alignement d’une paire nécessite la confirmation d’une personne : ne transmettez true que pour un appel qui porte le jeton de cette confirmation (wp_site_pairs confirm)."
 
 #, php-format
-msgid "The table of the object pairs (%1$s) is stored with the engine %2$s, which keeps no transactions, so pairs are not written: a confirmation writes all of its pairs or none. Ask the host to convert the table to InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), then call again."
-msgstr "La table des paires d’objets (%1$s) est enregistrée avec le moteur %2$s, qui ne gère pas les transactions ; les paires ne sont donc pas écrites : une confirmation écrit toutes ses paires ou aucune. Demandez à l’hébergeur de convertir la table en InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), puis appelez à nouveau."
+msgid "The table of the object pairs (%1$s) is stored with the engine %2$s, which keeps no transactions, so pairs are not written: a confirmation writes all of its pairs or none. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again."
+msgstr "La table des paires d’objets (%1$s) est enregistrée avec le moteur %2$s, qui ne gère pas les transactions ; les paires ne sont donc pas écrites : une confirmation écrit toutes ses paires ou aucune. Dès que la table est enregistrée avec InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), appelez à nouveau."
 
 #, php-format
-msgid "The table of the object pairs (%1$s) is stored with an engine the database does not name, so pairs are not written: a confirmation writes all of its pairs or none, and only InnoDB keeps transactions. Ask the host to convert the table to InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), then call again."
-msgstr "La table des paires d’objets (%1$s) est enregistrée avec un moteur que la base de données ne nomme pas ; les paires ne sont donc pas écrites : une confirmation écrit toutes ses paires ou aucune, et seul InnoDB gère les transactions. Demandez à l’hébergeur de convertir la table en InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), puis appelez à nouveau."
+msgid "The table of the object pairs (%1$s) is stored with an engine the database does not name, so pairs are not written: a confirmation writes all of its pairs or none, and only InnoDB keeps transactions. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again."
+msgstr "La table des paires d’objets (%1$s) est enregistrée avec un moteur que la base de données ne nomme pas ; les paires ne sont donc pas écrites : une confirmation écrit toutes ses paires ou aucune, et seul InnoDB gère les transactions. Dès que la table est enregistrée avec InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), appelez à nouveau."
 
 msgid "This pair did not exist before the step, so there is no state to put it back to, and the way back never removes a pair. Use set_state() to mark it residual."
 msgstr "Cette paire n’existait pas avant l’étape ; il n’y a donc aucun état auquel la ramener, et le retour en arrière ne retire jamais de paire. Utilisez set_state() pour la marquer residual."
@@ -8120,8 +8120,8 @@ msgid "Meta key %1$s of the post on this site: %2$s refused."
 msgstr "Clé méta %1$s de la publication sur ce site : %2$s refusé."
 
 #, php-format
-msgid "The staging site and this site read the field %s of Advanced Custom Fields differently (switched off on one of them, or another field group). Activate the plugin on both sites, export the field group under ACF → Tools on the site that has the current one (usually the staging site), import it on the other one and take the page over again."
-msgstr "Le site de staging et ce site lisent différemment le champ %s d’Advanced Custom Fields (désactivé sur l’un des deux, ou un autre groupe de champs). Activez l’extension sur les deux sites, exportez le groupe de champs sous ACF → Outils sur le site qui a la version actuelle (en général le site de staging), importez-le sur l’autre et reprenez la page à nouveau."
+msgid "The staging site and this site read the field %s of Advanced Custom Fields differently (another version of AlphaBridge on one of them, the plugin switched off on one of them, or another field group). 1. Bring AlphaBridge to the same version on both sites. 2. Activate the plugin on both sites, export the field group under ACF → Tools on the site that has the current one (usually the staging site) and import it on the other one. 3. Take the page over again."
+msgstr "Le site de staging et ce site lisent différemment le champ %s d’Advanced Custom Fields (une autre version d’AlphaBridge sur l’un des deux, l’extension Advanced Custom Fields désactivée sur l’un des deux, ou un autre groupe de champs). 1. Mettez AlphaBridge à la même version sur les deux sites. 2. Activez Advanced Custom Fields sur les deux sites, exportez le groupe de champs sous ACF → Outils sur le site qui a la version actuelle (en général le site de staging) et importez-le sur l’autre. 3. Reprenez la page à nouveau."
 
 #, php-format
 msgid "The field %s of Advanced Custom Fields is of a type the takeover does not bring, or only one of its two rows would go."
@@ -8443,8 +8443,8 @@ msgid "This site has no confirmed key of a staging site, so no run is planned. A
 msgstr "Ce site n’a aucune clé confirmée d’un site de staging ; aucune exécution n’est donc planifiée. Demandez à la personne de la confirmer sur la page AlphaBridge → Staging de ce site ; puis appelez à nouveau."
 
 #, php-format
-msgid "The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, or ask the host to let the database user create tables."
-msgstr "Les tables de la reprise ne sont pas disponibles sur ce site (%s) : aucune exécution ne commence. Désactivez puis activez AlphaBridge dans wp-admin pour que les tables soient créées, ou demandez à l’hébergeur de permettre à l’utilisateur de base de données de créer des tables."
+msgid "The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, then call again. This works once the database user of WordPress may create tables."
+msgstr "Les tables de la reprise ne sont pas disponibles sur ce site (%s) : aucune exécution ne commence. Désactivez puis activez AlphaBridge dans wp-admin pour que les tables soient créées, puis appelez à nouveau. Cela fonctionne dès que l’utilisateur de base de données de WordPress a le droit de créer des tables."
 
 msgid "This report is not worked out yet: the inventory of this site is still being read. Call wp_site_diff with this report_id until it answers done true, then plan."
 msgstr "Ce rapport n’est pas encore établi : l’inventaire de ce site est encore en cours de lecture. Appelez wp_site_diff avec ce report_id jusqu’à ce qu’il réponde done true, puis planifiez."
@@ -8666,8 +8666,8 @@ msgid "The run is projected to take %d s on this server; it goes on over several
 msgstr "L’exécution devrait durer %d s sur ce serveur ; elle se poursuit sur plusieurs appels."
 
 #, php-format
-msgid "Nothing began: the means of this site do not carry a takeover run to its end, and a run that stops halfway would leave the site in between. Two ways: 1. Set staging up with the host first: %s Then call wp_site_push again (action=plan). 2. Work directly on the live site with the protection as before (undo, confirmation): switch «Staging first» off for this site on the page AlphaBridge → Staging, or answer the question of «Staging first» with staging_acknowledged."
-msgstr "Rien n’a commencé : les ressources de ce site ne permettent pas de mener une exécution de reprise jusqu’à son terme, et une exécution qui s’arrête à mi-chemin laisserait le site dans un état intermédiaire. Deux possibilités : 1. Mettez d’abord en place le staging avec l’hébergeur : %s Appelez ensuite à nouveau wp_site_push (action=plan). 2. Travaillez directement sur le site en production avec la protection habituelle (annulation, confirmation) : désactivez « Staging d’abord » pour ce site sur la page AlphaBridge → Staging, ou répondez à la question de « Staging d’abord » avec staging_acknowledged."
+msgid "Nothing began: the means of this site do not carry a takeover run to its end, and a run that stops halfway would leave the site in between. Two ways: 1. First change what is missing here: %s Then call wp_site_push again (action=plan). 2. Work directly on the live site with the protection as before (undo, confirmation): switch «Staging first» off for this site on the page AlphaBridge → Staging, or answer the question of «Staging first» with staging_acknowledged."
+msgstr "Rien n’a commencé : les ressources de ce site ne permettent pas de mener une exécution de reprise jusqu’à son terme, et une exécution qui s’arrête à mi-chemin laisserait le site dans un état intermédiaire. Deux possibilités : 1. Corrigez d’abord ce qui manque ici : %s Appelez ensuite à nouveau wp_site_push (action=plan). 2. Travaillez directement sur le site en production avec la protection habituelle (annulation, confirmation) : désactivez « Staging d’abord » pour ce site sur la page AlphaBridge → Staging, ou répondez à la question de « Staging d’abord » avec staging_acknowledged."
 
 msgid "wp_site_revert takes action=plan (with run_id and steps; the token in the same call), next or status (with run_id). Pass one of them."
 msgstr "wp_site_revert accepte action=plan (avec run_id et steps ; le jeton dans le même appel), next ou status (avec run_id). Transmettez l’une de ces actions."
@@ -8777,8 +8777,8 @@ msgid "A run has at most %d steps with its way back. Choose fewer pairs for one 
 msgstr "Une exécution a au plus %d étapes avec son retour en arrière. Choisissez moins de paires pour un retour en arrière."
 
 #, php-format
-msgid "The table %1$s of the runs of the takeover is stored with the engine %2$s, which keeps no transactions, so nothing of the run is changed: a run is made with all its steps or not at all, and a way back begins with all of its steps or not at all. Ask the host to convert the table to InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), then call again."
-msgstr "La table %1$s des exécutions de la reprise est stockée avec le moteur %2$s, qui ne gère pas les transactions ; rien de l’exécution n’est donc modifié : une exécution est créée avec toutes ses étapes ou pas du tout, et un retour en arrière commence avec toutes ses étapes ou pas du tout. Demandez à l’hébergeur de convertir la table en InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), puis appelez à nouveau."
+msgid "The table %1$s of the runs of the takeover is stored with the engine %2$s, which keeps no transactions, so nothing of the run is changed: a run is made with all its steps or not at all, and a way back begins with all of its steps or not at all. Once the table is stored with InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), call again."
+msgstr "La table %1$s des exécutions de la reprise est stockée avec le moteur %2$s, qui ne gère pas les transactions ; rien de l’exécution n’est donc modifié : une exécution est créée avec toutes ses étapes ou pas du tout, et un retour en arrière commence avec toutes ses étapes ou pas du tout. Dès que la table est enregistrée avec InnoDB (ALTER TABLE %1$s ENGINE=InnoDB), appelez à nouveau."
 
 #, php-format
 msgid "A run has no state %s. Use one of the states of AB_MCP_Sync_Run."
@@ -8888,8 +8888,8 @@ msgid "The tables of the object pairs are not made on a multisite installation: 
 msgstr "Les tables des paires d’objets ne sont pas créées sur une installation multisite : la reprise depuis un site de staging fonctionne entre sites simples. Utilisez un site simple comme site en production."
 
 #, php-format
-msgid "The tables of the object pairs could not be made (%s). Ask the site administrator or the host to let the database user of WordPress create tables and indexes; then Deactivate and Activate AlphaBridge in wp-admin, or wait an hour for the next attempt."
-msgstr "Les tables des paires d’objets n’ont pas pu être créées (%s). Demandez à l’administrateur du site ou à l’hébergeur de permettre à l’utilisateur de base de données de WordPress de créer des tables et des index ; puis désactivez et activez AlphaBridge dans wp-admin, ou attendez une heure la prochaine tentative."
+msgid "The tables of the object pairs could not be made (%s). They are made once the database user of WordPress may create tables and indexes: then deactivate and activate AlphaBridge in wp-admin, or wait an hour for the next attempt."
+msgstr "Les tables des paires d’objets n’ont pas pu être créées (%s). Elles sont créées dès que l’utilisateur de base de données de WordPress a le droit de créer des tables et des index : désactivez puis activez alors AlphaBridge dans wp-admin, ou attendez une heure la prochaine tentative."
 
 msgid "Nothing was written: the object changed right before the call, after the last check of the rights (a hook of this site, or another hand). The step deviates; check the object in wp-admin, then make a new report and plan again."
 msgstr "Rien n’a été écrit : l’objet a changé juste avant l’appel, après la dernière vérification des droits (un hook de ce site, ou une autre main). L’étape dévie ; vérifiez l’objet dans wp-admin, puis créez un nouveau rapport et planifiez à nouveau."
@@ -9606,8 +9606,8 @@ msgstr "La liste des tables n’a pas pu être lue en entier sur le site de stag
 msgid "Shown only: the language is the option WPLANG, compared with the options; its files are counted under languages."
 msgstr "Seulement affiché : la langue est l’option WPLANG, comparée avec les options ; ses fichiers sont comptés sous languages."
 
-msgid "Change at the host: nothing of this is taken over."
-msgstr "À modifier chez l’hébergeur : rien de cela n’est repris."
+msgid "Change this on the server or in the settings of your hosting: nothing of it is taken over."
+msgstr "À modifier sur le serveur ou dans les réglages de votre hébergement : rien de cela n’est repris."
 
 msgid "This kind of line is not known here."
 msgstr "Ce type de ligne n’est pas connu ici."
@@ -9941,9 +9941,6 @@ msgstr "La marque ou ses instructions n’ont pas été relues telles qu’elles
 msgid "The marks of the protected store could not be read. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
 msgstr "Les marques du dépôt protégé n’ont pas pu être lues. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, donnez les droits de lecture et d’écriture au dossier protégé (ab-mcp-store) et à tout son contenu. Réessayez ensuite."
 
-msgid "The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again."
-msgstr "Les marques du dépôt protégé n’ont pas pu être lues. Demandez à l’hébergeur de vérifier les droits du dossier du dépôt, puis réessayez."
-
 msgid "The mode of a folder of the tree could not be set in the protected store. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
 msgstr "Le mode d’un dossier de l’arborescence n’a pas pu être défini dans le dépôt protégé. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, donnez les droits de lecture et d’écriture au dossier protégé (ab-mcp-store) et à tout son contenu. Réessayez ensuite."
 
@@ -10121,14 +10118,14 @@ msgid "The open swaps of code could not be read here. Check them on the page Alp
 msgstr "Les échanges de code ouverts n’ont pas pu être lus ici. Vérifiez-les sur la page AlphaBridge → Staging de ce site, qui nomme chaque échange ouvert avec l’emplacement de son ancienne version et le retour en arrière."
 
 #, php-format
-msgid "Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read; where it stays so, ask the host to check the rights of the folder of the protected store."
-msgstr "On ne sait pas si un échange d’extensions ou de thèmes est ouvert : %s Rien ne compte comme clos tant que ce n’est pas lu ; si cela persiste, demandez à l’hébergeur de vérifier les droits du dossier du dépôt protégé."
+msgid "Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read."
+msgstr "On ne sait pas si un échange d’extensions ou de thèmes est ouvert : %s Rien ne compte comme clos tant que ce n’est pas lu."
 
 #, php-format
-msgid "%d mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store."
-msgid_plural "%d marks of swaps do not read: whether their swaps are open is not known. Ask the host to check the rights of the folder marks of the protected store."
-msgstr[0] "%d marque d’un échange ne peut pas être lue : on ne sait pas si son échange est ouvert. Demandez à l’hébergeur de vérifier les droits du dossier marks du dépôt protégé."
-msgstr[1] "%d marques d’échanges ne peuvent pas être lues : on ne sait pas si leurs échanges sont ouverts. Demandez à l’hébergeur de vérifier les droits du dossier marks du dépôt protégé."
+msgid "%d mark of a swap does not read: whether its swap is open is not known. What you can do: in the file manager of your hosting, give the folder marks in the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
+msgid_plural "%d marks of swaps do not read: whether their swaps are open is not known. What you can do: in the file manager of your hosting, give the folder marks in the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
+msgstr[0] "%d marque d’un échange ne peut pas être lue : on ne sait pas si son échange est ouvert. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, donnez les droits de lecture et d’écriture au dossier marks du dossier protégé (ab-mcp-store) et à tout son contenu. Réessayez ensuite."
+msgstr[1] "%d marques d’échanges ne peuvent pas être lues : on ne sait pas si leurs échanges sont ouverts. Ce que vous pouvez faire : dans le gestionnaire de fichiers de votre hébergement, donnez les droits de lecture et d’écriture au dossier marks du dossier protégé (ab-mcp-store) et à tout son contenu. Réessayez ensuite."
 
 msgid "None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead."
 msgstr "Aucun des cas que nomment ses instructions n’est vrai pour ce qui se trouve maintenant sur le disque : n’en exécutez aucune commande. Suivez plutôt la voie de cette entrée."
@@ -10179,8 +10176,8 @@ msgstr "api.wordpress.org n’a pas répondu avec les sommes de contrôle. Rées
 msgid "api.wordpress.org knows no checksums of this version and language. Update WordPress to a released version (wp_update_core), then make the report again (wp_site_diff)."
 msgstr "api.wordpress.org ne connaît aucune somme de contrôle de cette version et de cette langue. Mettez WordPress à jour vers une version publiée (wp_update_core), puis refaites le rapport (wp_site_diff)."
 
-msgid "api.wordpress.org was not reached. Check that the host lets this site ask api.wordpress.org over https, then make the report again (wp_site_diff)."
-msgstr "api.wordpress.org n’a pas été joint. Vérifiez que l’hébergeur permet à ce site d’interroger api.wordpress.org en https, puis refaites le rapport (wp_site_diff)."
+msgid "api.wordpress.org was not reached. Once this server reaches api.wordpress.org over https, make the report again (wp_site_diff)."
+msgstr "api.wordpress.org n’a pas été joint. Dès que ce serveur peut joindre api.wordpress.org en https, refaites le rapport (wp_site_diff)."
 
 #, php-format
 msgid "Only the step that wrote and checked the part %1$s of a pair of kind %2$s moves its bases on: the kind responsible for it by AB_MCP_Sync_Kinds::OWNERSHIP, registered as such. Nothing was written. Pass the kind registered for the part, and call again."
@@ -10300,8 +10297,8 @@ msgstr "Un fichier ou dossier must-use est repris avec les fichiers du site."
 msgid "A part of a unit that no kind of the code takes over in this version."
 msgstr "Une partie d’une unité qu’aucun type du code ne reprend dans cette version."
 
-msgid "WordPress itself is never taken over: its files are compared with the checksums of api.wordpress.org, and it is installed anew at the host or in wp-admin."
-msgstr "WordPress lui-même n’est jamais repris : ses fichiers sont comparés aux sommes de contrôle de api.wordpress.org, et il est réinstallé chez l’hébergeur ou dans wp-admin."
+msgid "WordPress itself is never taken over: its files are compared with the checksums of api.wordpress.org, and it is installed anew in wp-admin."
+msgstr "WordPress lui-même n’est jamais repris : ses fichiers sont comparés aux sommes de contrôle de api.wordpress.org, et il est réinstallé dans wp-admin."
 
 msgid "A file of the font library is compared by its contents; it comes with the fonts of the font library."
 msgstr "Un fichier de la bibliothèque de polices est comparé selon son contenu ; il vient avec les polices de la bibliothèque de polices."
@@ -10348,8 +10345,8 @@ msgstr "Modifié sur ce site depuis la base de sa paire, inchangé sur staging :
 msgid "Differs between the sides, and it has no pair: which side changed is not known until a person confirms a common base for its pair."
 msgstr "Diffère entre les côtés, et n’a pas de paire : on ne sait pas quel côté a changé tant qu’une personne ne confirme pas une base commune pour sa paire."
 
-msgid "Differs: core files of a site are not those api.wordpress.org gives for its version and language. WordPress itself is never taken over: install it anew at the host or in wp-admin (Dashboard → Updates → Re-install)."
-msgstr "Diffère : les fichiers du cœur d’un site ne sont pas ceux que api.wordpress.org indique pour sa version et sa langue. WordPress lui-même n’est jamais repris : réinstallez-le chez l’hébergeur ou dans wp-admin (Tableau de bord → Mises à jour → Réinstaller)."
+msgid "Differs: core files of a site are not those api.wordpress.org gives for its version and language. WordPress itself is never taken over: install it anew in wp-admin (Dashboard → Updates → Re-install)."
+msgstr "Diffère : les fichiers du cœur d’un site ne sont pas ceux que api.wordpress.org indique pour sa version et sa langue. WordPress lui-même n’est jamais repris : réinstallez-le dans wp-admin (Tableau de bord → Mises à jour → Réinstaller)."
 
 msgid "Each list of paths shows its first 100 here; the others follow, in their order, in the entries right after this one (result more_paths)."
 msgstr "Chaque liste de chemins affiche ici ses 100 premiers ; les autres suivent, dans leur ordre, dans les entrées juste après celle-ci (résultat more_paths)."
@@ -10497,8 +10494,8 @@ msgstr "le site de staging"
 msgid "the unit the call before stopped at (kept by its SHA-256 only) is gone since"
 msgstr "l’unité à laquelle l’appel précédent s’est arrêté (retenue uniquement par son SHA-256) a disparu depuis"
 
-msgid "they could not all be checked within the time of one call; check them at the host (wp core verify-checksums), or make the report again (wp_site_diff)"
-msgstr "ils n’ont pas tous pu être vérifiés dans le temps d’un appel ; vérifiez-les chez l’hébergeur (wp core verify-checksums), ou refaites le rapport (wp_site_diff)"
+msgid "they could not all be checked within the time of one call; check them on the server (wp core verify-checksums), or make the report again (wp_site_diff)"
+msgstr "ils n’ont pas tous pu être vérifiés dans le temps d’un appel ; vérifiez-les sur le serveur (wp core verify-checksums), ou refaites le rapport (wp_site_diff)"
 
 msgid "this site"
 msgstr "ce site"
@@ -10555,8 +10552,8 @@ msgstr "Ce site n’a aucun rapport de cet ID lisible ici : aucun ID n’a été
 msgid "This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection."
 msgstr "Ce rapport a expiré : il reste valable aussi longtemps que les paquets à partir desquels il a été fait (un jour au plus). Sur le site de staging, exportez de nouveau l’inventaire (wp_site_export avec purpose=inventory), et l’environnement avec purpose=env si le rapport en avait un ; reprenez ici chaque paquet (wp_site_import_chunk) ; puis appelez wp_site_diff avec les nouveaux paquets et, s’il y en a, les nouveaux paquets de l’environnement dans environment. Tant que wp_site_diff répond done false, appelez-le de nouveau avec le nouveau report_id. Quand wp_site_diff répond done true, examinez les entrées. S’il y a des entrées que vous pouvez et voulez sélectionner, appelez wp_site_push avec action=plan, ce report_id, votre sélection dans ce rapport et les paquets nécessaires à cette sélection."
 
-msgid "The clock of this site gives no time (a whole number of seconds), so no package is signed or read: whether a package is still valid is decided by its time only. Try again; if it keeps failing, ask the host to check the clock of the server."
-msgstr "L’horloge de ce site ne donne pas d’heure (un nombre entier de secondes) ; aucun paquet n’est donc signé ni lu : la validité d’un paquet ne se décide que par son heure. Réessayez ; si l’échec persiste, demandez à l’hébergeur de vérifier l’horloge du serveur."
+msgid "The clock of this site gives no time (a whole number of seconds), so no package is signed or read: whether a package is still valid is decided by its time only. Try again; it works once the clock of the server gives the time again."
+msgstr "L’horloge de ce site ne donne pas d’heure (un nombre entier de secondes) ; aucun paquet n’est donc signé ni lu : la validité d’un paquet ne se décide que par son heure. Réessayez ; cela fonctionne dès que l’horloge du serveur donne à nouveau l’heure."
 
 msgid "A file of the uploads is taken over only where it is of a type this account may upload, by its name and by its content: no part of its name is an extension PHP runs (also x.php.jpg), it is no file of the server (.htaccess, .user.ini, web.config), and its type is one WordPress lets this account upload; unfiltered_upload lifts none of it. Code does not belong in the uploads: put it into a plugin or theme; copy any other file by hand (SFTP) if it is needed on this site, then make a new report."
 msgstr "Un fichier des téléversements n’est repris que s’il est d’un type que ce compte peut téléverser, selon son nom et selon son contenu : aucune partie de son nom n’est une extension que PHP exécute (même x.php.jpg), ce n’est pas un fichier du serveur (.htaccess, .user.ini, web.config), et son type est l’un de ceux que WordPress permet à ce compte de téléverser ; unfiltered_upload n’en lève aucun. Le code n’a pas sa place dans les téléversements : placez-le dans une extension ou un thème ; copiez tout autre fichier à la main (SFTP) s’il est nécessaire sur ce site, puis faites un nouveau rapport."
@@ -10582,8 +10579,8 @@ msgstr "Le dossier des fichiers du fichier joint est protégé sur le site de st
 msgid "A font file is taken over only where it is of one of the four types WordPress lets the font library upload (otf, ttf, woff, woff2), by its name and by its content: one name without a folder, no part of it an extension PHP runs, no file of the server, its content of the type of its name, and its first bytes the signature of that format. Check the file on the staging site; where it is a font, install it here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report."
 msgstr "Un fichier de police n’est repris que s’il est de l’un des quatre types que WordPress permet à la bibliothèque de polices de téléverser (otf, ttf, woff, woff2), selon son nom et selon son contenu : un nom sans dossier, aucune partie de celui-ci une extension que PHP exécute, pas un fichier du serveur, son contenu du type de son nom, et ses premiers octets la signature de ce format. Vérifiez le fichier sur le site de staging ; s’il s’agit d’une police, installez-la ici à la main dans la bibliothèque de polices (Apparence → Éditeur → Styles → Typographie), puis faites un nouveau rapport."
 
-msgid "This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Ask the host to activate the PHP extension fileinfo, or install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report."
-msgstr "Ce site ne peut pas lire le type d’un fichier selon son contenu (l’extension PHP fileinfo n’est pas chargée), et sans elle la vérification de WordPress ne lit que le nom ; aucun fichier de police n’est donc repris ici. Demandez à l’hébergeur d’activer l’extension PHP fileinfo, ou installez la police ici à la main dans la bibliothèque de polices (Apparence → Éditeur → Styles → Typographie), puis faites un nouveau rapport."
+msgid "This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report; or make one once the extension is there."
+msgstr "Ce site ne peut pas lire le type d’un fichier selon son contenu (l’extension PHP fileinfo n’est pas chargée), et sans elle la vérification de WordPress ne lit que le nom ; aucun fichier de police n’est donc repris ici. Installez la police ici à la main dans la bibliothèque de polices (Apparence → Éditeur → Styles → Typographie), puis faites un nouveau rapport ; ou faites-en un dès que l’extension est là."
 
 msgid "A font file removed on the staging site is never removed here: a font face of this site may still name it, and its font would go. Leave it here, or remove it by hand over SFTP once the font library of this site (Appearance → Editor → Styles → Typography) shows no font that uses it; delete no font face for it, as the font library deletes the files a face names with the face, also a file another face names. Then make a new report."
 msgstr "Un fichier de police supprimé sur le site de staging n’est jamais supprimé ici : une variante de police de ce site peut encore le nommer, et sa police disparaîtrait. Laissez-le ici, ou supprimez-le à la main via SFTP une fois que la bibliothèque de polices de ce site (Apparence → Éditeur → Styles → Typographie) n’affiche plus aucune police qui l’utilise ; ne supprimez aucune variante pour lui, car la bibliothèque de polices supprime avec une variante les fichiers qu’elle nomme, même un fichier qu’une autre variante nomme. Puis faites un nouveau rapport."
@@ -10616,8 +10613,8 @@ msgid "A package is fetched only over https, with a limit of its size."
 msgstr "Un paquet n’est récupéré que via https, avec une limite de taille."
 
 #, php-format
-msgid "The package could not be fetched from wordpress.org (%s). Try again later; if it fails again, ask the host whether this server can reach downloads.wordpress.org over https."
-msgstr "Le paquet n’a pas pu être récupéré depuis wordpress.org (%s). Réessayez plus tard ; si l’échec se reproduit, demandez à l’hébergeur si ce serveur peut joindre downloads.wordpress.org via https."
+msgid "The package could not be fetched from wordpress.org (%s). Try again later. If the connection is the reason, it works once this server reaches downloads.wordpress.org over https."
+msgstr "Le paquet n’a pas pu être récupéré depuis wordpress.org (%s). Réessayez plus tard. Si la connexion est en cause, cela fonctionne dès que ce serveur peut joindre downloads.wordpress.org via https."
 
 #, php-format
 msgid "wordpress.org answered %s for the package in this version (it does not keep it, or it redirects). Use a version that wordpress.org keeps for this plugin or theme."
@@ -10705,14 +10702,14 @@ msgstr "accept nomme des entrées et select nomme une extension, un thème ou un
 msgid "The plan of this run does not read back, so step %d is judged neither as a step of the code nor as an object, and nothing of it counts as taken over. Check the site as it is in wp-admin; where the run is still open, abort it (wp_site_push action=abort)."
 msgstr "Le plan de cette exécution ne se relit pas, l’étape %d n’est donc jugée ni comme une étape du code ni comme un objet, et rien d’elle ne compte comme repris. Vérifiez le site tel qu’il est dans wp-admin ; là où l’exécution est encore ouverte, abandonnez-la (wp_site_push action=abort)."
 
-msgid "The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, ask the host for a longer time limit of PHP (max_execution_time)."
-msgstr "Le temps dont cet appel disposait pour sa lecture s’est écoulé avant la fin de la lecture, la lecture s’est donc arrêtée avant son étape suivante et ce qu’elle a lu n’est pas utilisé. Appelez de nouveau ; si l’échec persiste, demandez à l’hébergeur une limite de temps PHP plus longue (max_execution_time)."
+msgid "The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, raise the time limit of PHP (max_execution_time) in the settings of your hosting."
+msgstr "Le temps dont cet appel disposait pour sa lecture s’est écoulé avant la fin de la lecture, la lecture s’est donc arrêtée avant son étape suivante et ce qu’elle a lu n’est pas utilisé. Appelez de nouveau ; si l’échec persiste, augmentez la limite de temps de PHP (max_execution_time) dans les réglages de votre hébergement."
 
 msgid "The time of this call could not be measured during its reading, so the reading stopped before its next step and what it read is not used. Call again."
 msgstr "Le temps de cet appel n’a pas pu être mesuré pendant sa lecture, la lecture s’est donc arrêtée avant son étape suivante et ce qu’elle a lu n’est pas utilisé. Appelez de nouveau."
 
-msgid "The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP or report it to its makers."
-msgstr "La limite de temps donnée à cette lecture n’est pas un temps (un nombre fini de secondes), rien n’a donc été lu. C’est une erreur du code qui a demandé la lecture, pas du site : appelez de nouveau et, si l’échec persiste, mettez à jour AlphaBridge MCP ou signalez-le à ses auteurs."
+msgid "The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP."
+msgstr "La limite de temps donnée à cette lecture n’est pas un temps (un nombre fini de secondes), rien n’a donc été lu. C’est une erreur du code qui a demandé la lecture, pas du site : appelez de nouveau et, si l’échec persiste, mettez à jour AlphaBridge MCP."
 
 msgid "Then clear OPcache of this site, or restart PHP (PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before."
 msgstr "Videz ensuite l’OPcache de ce site, ou redémarrez PHP (PHP-FPM ou le serveur web) : là où PHP ne vérifie pas les modifications de ses fichiers (opcache.validate_timestamps=0), il peut encore exécuter le code qu’il a lu auparavant."
@@ -10725,19 +10722,19 @@ msgid "To plan the way back of the other steps that wrote, pass steps without %d
 msgstr "Pour planifier le retour en arrière des autres étapes qui ont écrit, passez steps sans %d."
 
 #, php-format
-msgid "The record of run %1$d (%2$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned, put back or closed as checked. Ask the host to check the table of the runs; where it swapped a plugin or theme, put the old version back by hand in wp-admin with the version of before."
-msgstr "L’enregistrement de l’exécution %1$d (%2$s) ne se relit pas tel qu’il a été écrit, rien n’est donc décidé sur sa base : aucun retour en arrière qui en dépend n’est planifié, remis ou clôturé comme vérifié. Demandez à l’hébergeur de vérifier la table des exécutions ; là où elle a échangé une extension ou un thème, remettez l’ancienne version à la main dans wp-admin avec la version d’avant."
+msgid "The record of run %1$d (%2$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned, put back or closed as checked. That record is damaged. Check the objects of the run by hand in wp-admin; where it swapped a plugin or theme, put the old version back there with the version of before."
+msgstr "L’enregistrement de l’exécution %1$d (%2$s) ne se relit pas tel qu’il a été écrit, rien n’est donc décidé sur sa base : aucun retour en arrière qui en dépend n’est planifié, remis ou clôturé comme vérifié. Cet enregistrement est endommagé. Vérifiez les objets de l’exécution à la main dans wp-admin ; là où elle a échangé une extension ou un thème, remettez-y l’ancienne version avec la version d’avant."
 
 #, php-format
-msgid "The record of step %1$d of run %2$d (%3$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned or put back. Ask the host to check the table of the steps, and check its object by hand in wp-admin."
-msgstr "L’enregistrement de l’étape %1$d de l’exécution %2$d (%3$s) ne se relit pas tel qu’il a été écrit, rien n’est donc décidé sur sa base : aucun retour en arrière qui en dépend n’est planifié ni remis. Demandez à l’hébergeur de vérifier la table des étapes, et vérifiez son objet à la main dans wp-admin."
+msgid "The record of step %1$d of run %2$d (%3$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned or put back. That record is damaged. Check its object by hand in wp-admin."
+msgstr "L’enregistrement de l’étape %1$d de l’exécution %2$d (%3$s) ne se relit pas tel qu’il a été écrit, rien n’est donc décidé sur sa base : aucun retour en arrière qui en dépend n’est planifié ni remis. Cet enregistrement est endommagé. Vérifiez l’objet de l’étape à la main dans wp-admin."
 
 msgid "Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go."
 msgstr "Vérifiez ces objets dans wp-admin (chaque partie laissée indique sa valeur d’avant) ; supprimez un reste à la main là où il doit disparaître."
 
 #, php-format
-msgid "Run %1$d is not changed: its record (%2$s) does not read back as it was written (a marker of its bytes that does not hold), so nothing of the run is decided on it. Ask the host to check the table of the runs."
-msgstr "L’exécution %1$d n’est pas modifiée : son enregistrement (%2$s) ne se relit pas tel qu’il a été écrit (une marque de ses octets qui ne tient pas), rien de l’exécution n’est donc décidé sur sa base. Demandez à l’hébergeur de vérifier la table des exécutions."
+msgid "Run %1$d is not changed: its record (%2$s) does not read back as it was written (a marker of its bytes that does not hold), so nothing of the run is decided on it. That record is damaged. Check the objects of the run by hand in wp-admin."
+msgstr "L’exécution %1$d n’est pas modifiée : son enregistrement (%2$s) ne se relit pas tel qu’il a été écrit (une marque de ses octets qui ne tient pas), rien de l’exécution n’est donc décidé sur sa base. Cet enregistrement est endommagé. Vérifiez les objets de l’exécution à la main dans wp-admin."
 
 msgid "(cut: an answer carries at most 16384 bytes of values before)"
 msgstr "(coupé : une réponse porte au plus 16384 octets de valeurs d’avant)"
@@ -10822,8 +10819,8 @@ msgid "This site makes and takes no packages of %s, so nothing of this package w
 msgstr "Ce site ne fait ni ne prend de paquets de %s, rien de ce paquet n’a donc été fait ni pris. Passez purpose=inventory, purpose=env, purpose=objects ou purpose=media."
 
 #, php-format
-msgid "The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Ask the maker of the plugin that brings the packer for a version that keeps the contract, then call again."
-msgstr "Le module d’empaquetage des paquets de %1$s a répondu %2$s hors de son contrat, rien de ce paquet n’a donc été fait ni pris. Demandez à l’auteur de l’extension qui apporte ce module une version qui respecte le contrat, puis appelez de nouveau."
+msgid "The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Update the plugin that brings the packer, then call again."
+msgstr "Le module d’empaquetage des paquets de %1$s a répondu %2$s hors de son contrat, rien de ce paquet n’a donc été fait ni pris. Mettez à jour l’extension qui apporte ce module, puis appelez de nouveau."
 
 #, php-format
 msgid "Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind."
@@ -11010,8 +11007,8 @@ msgstr "Non écrit : la nouvelle version du fichier %s n’a pas pu être dépos
 msgid "Not written (media:no_backup): the old version of the file %1$s could not be put into the protected store (%2$s), so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again."
 msgstr "Non écrit (media:no_backup) : l’ancienne version du fichier %1$s n’a pas pu être placée dans le dépôt protégé (%2$s), aucun fichier du fichier joint n’a donc été remplacé. Vérifiez le dépôt protégé sur la page AlphaBridge → Staging, puis planifiez de nouveau."
 
-msgid "Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN at the host."
-msgstr "Des fichiers des téléversements ont changé dans cette exécution : les caches de page de tout le site sont vidés là où une extension de cache est connue. Les navigateurs et un CDN montrent la version antérieure d’un fichier jusqu’à ce que leur copie expire : rechargez la page et videz le cache du CDN chez l’hébergeur."
+msgid "Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN in its own settings."
+msgstr "Des fichiers des téléversements ont changé dans cette exécution : les caches de page de tout le site sont vidés là où une extension de cache est connue. Les navigateurs et un CDN montrent la version antérieure d’un fichier jusqu’à ce que leur copie expire : rechargez la page et videz le cache du CDN dans ses propres réglages."
 
 #, php-format
 msgid "This page shows steps %1$d to %2$d of %3$d. For the next page, make the same call with steps_from=%4$d and steps_plan=%5$s and without confirm_token; the token of every page releases the same whole plan, and a plan changed since begins anew at its first page."
@@ -11390,8 +11387,8 @@ msgstr "Ce site n’a pas pu reprendre un paquet du site de staging : utilisez C
 msgid "This site could not reckon the state of the staging site from its packages: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging."
 msgstr "Ce site n’a pas pu établir l’état du site de staging à partir de ses paquets : utilisez Continuer la récupération pour réessayer une fois ; si cela persiste, recommencez avec Récupérer l’état depuis le staging sur la page AlphaBridge → Staging."
 
-msgid "The storage of this site is full or cannot be written: wait until older packages are removed (normally a day after they arrived), or ask the host to check the free space; then use Continue fetching."
-msgstr "Le stockage de ce site est plein ou non inscriptible : attendez que d’anciens paquets soient supprimés (normalement un jour après leur arrivée) ou demandez à l’hébergeur de vérifier l’espace libre ; puis utilisez Continuer la récupération."
+msgid "The storage of this site is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, give the protected folder (ab-mcp-store) write permission, or wait until older packages are removed (normally a day after they arrived). Then use Continue fetching."
+msgstr "Le stockage de ce site est plein ou non inscriptible. Ce que vous pouvez faire : libérez de la place, par exemple en supprimant des fichiers dont vous n’avez plus besoin, donnez les droits d’écriture au dossier protégé (ab-mcp-store), ou attendez que d’anciens paquets soient supprimés (normalement un jour après leur arrivée). Utilisez ensuite Continuer la récupération."
 
 msgid "The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again."
 msgstr "Le site de staging n’a pas répondu à temps ou a redirigé ce site ailleurs : vérifiez son adresse et https sur la page AlphaBridge → Staging, puis réessayez."
@@ -11609,8 +11606,8 @@ msgid "This page is built with %s and does not go live with the click, because i
 msgstr "Cette page est construite avec %s et n’est pas mise en ligne avec le clic, car elle pourrait y avoir un aspect différent de celui de la copie. Les autres modifications ne sont pas concernées. Veuillez ajouter ou modifier cette page directement sur le site de production."
 
 #, php-format
-msgid "The field “%s” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again."
-msgstr "Le champ « %s » d’Advanced Custom Fields n’est pas configuré de la même façon sur la copie et sur le site de production, c’est pourquoi cela reste sur la copie. L’extension doit être active sur les deux sites, avec le même groupe de champs : exportez-le sous ACF → Outils sur le site où il est à jour (en général la copie) et importez-le sur l’autre. Cliquez ensuite de nouveau sur Mettre cet état en ligne."
+msgid "The copy and the live site read the field “%s” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again."
+msgstr "La copie et le site de production lisent différemment le champ « %s » d’Advanced Custom Fields, c’est pourquoi cela reste sur la copie. Mettez AlphaBridge à la même version sur les deux sites. Si c’est déjà le cas, l’extension Advanced Custom Fields doit être active sur les deux sites, avec le même groupe de champs : exportez-le sous ACF → Outils sur le site où il est à jour (en général la copie) et importez-le sur l’autre. Cliquez ensuite de nouveau sur Mettre cet état en ligne."
 
 msgid "This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site."
 msgstr "Cette page n’est pas mise en ligne avec le clic, car elle contient quelque chose qu’un clic ne reprend pas. Les autres modifications ne sont pas concernées. Veuillez ajouter ou modifier cette page directement sur le site de production."
@@ -12004,8 +12001,8 @@ msgstr "Ce site est déjà la copie de staging de %s ; préparez une copie sur l
 msgid "This site is already a staging copy; prepare a copy on the live site."
 msgstr "Ce site est déjà une copie de staging ; préparez une copie sur le site de production."
 
-msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
-msgstr "Rien n’a été préparé : une autre modification est en cours d’enregistrement, ou la base de données a refusé l’écriture. Réessayez dans un instant ; si l’échec persiste, demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site."
+msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment. If it keeps failing, the database of this site is not accepting changes at the moment; try again later."
+msgstr "Rien n’a été préparé : une autre modification est en cours d’enregistrement, ou la base de données a refusé l’écriture. Réessayez dans un instant. Si l’échec persiste, la base de données de ce site n’accepte aucune modification pour le moment ; réessayez plus tard."
 
 msgid "Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again."
 msgstr "Rien n’a été modifié : la paire ou la clé du site de staging est en cours de modification sur ce site, par exemple par le signalement d’une copie de staging. Attendez une minute, puis recommencez."
@@ -13270,11 +13267,11 @@ msgid_plural "%d changes could not be fully undone. More settings → Takeover s
 msgstr[0] "%d modification n’a pas pu être entièrement annulée. Autres réglages → Reprise montre laquelle et quoi faire."
 msgstr[1] "%d modifications n’ont pas pu être entièrement annulées. Autres réglages → Reprise montre lesquelles et quoi faire."
 
-msgid "That did not work: your live site could not save its progress. Ask your host for help, then reload this page."
-msgstr "Cela n’a pas fonctionné : votre site de production n’a pas pu enregistrer sa progression. Demandez de l’aide à votre hébergeur, puis rechargez cette page."
+msgid "That did not work: your live site could not save its progress. Wait a minute, then reload this page."
+msgstr "Cela n’a pas fonctionné : votre site de production n’a pas pu enregistrer sa progression. Attendez une minute, puis rechargez cette page."
 
-msgid "For your host: the database of this site refused a write to its options table."
-msgstr "Pour votre hébergeur : la base de données de ce site a refusé une écriture dans sa table des options."
+msgid "Technical detail: the database of this site refused a write to its options table."
+msgstr "Détail technique : la base de données de ce site a refusé une écriture dans sa table des options."
 
 #, php-format
 msgid "%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it."
