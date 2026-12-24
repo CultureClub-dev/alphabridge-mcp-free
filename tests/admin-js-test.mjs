@@ -956,6 +956,13 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	link.click( link.link );
 	link.tick();
 	assert.equal( link.sent.length, 0, 'a link: nothing after it' );
+	// Codex 52d6264731f96045: «Open the copy» opens a tab of its own, and this page goes on; red at 18d7cadd, it stood still without a word.
+	const tab = runAuto( { forms: [ 'run' ] } );
+	tab.link.attrs.target = '_blank';
+	tab.click( tab.link );
+	assert.equal( tab.said( tab.built[ 0 ] ), 'This page goes on by itself.' );
+	tab.tick();
+	assert.equal( tab.sent.length, 1, 'a link into a tab of its own: this page goes on' );
 	const hide = runAuto( { forms: [ 'run' ] } );
 	hide.leave();
 	hide.tick();
