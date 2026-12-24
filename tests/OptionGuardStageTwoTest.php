@@ -387,7 +387,7 @@ final class OptionGuardStageTwoTest extends TestCase {
 		$this->edition( 'pro' );
 		foreach ( array_merge( self::CLOSED, AB_MCP_Option_Guard::CONFIRMED ) as $name ) {
 			$m = self::message( AB_MCP_Option_Guard::option_write_refused( $name ) );
-			self::assertStringNotContainsString( 'AlphaBridge MCP Pro', $m, $name );
+			self::assertStringNotContainsString( 'AlphaBridge Pro', $m, $name );
 			self::assertStringNotContainsString( 'Agency', $m, $name );
 		}
 		foreach ( array( 'active_plugins', 'template', 'active_sitewide_plugins', 'cron', 'siteurl', 'default_role', 'ab_mcp_tokens', 'wp_user_roles', 'mailserver_pass' ) as $name ) {

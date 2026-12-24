@@ -1065,7 +1065,7 @@ ok( 1 === $l['hidden'] && ! isset( $by['test/internal-export'] ) && ab_has( $l['
 $GLOBALS['calls'] = array();
 $r = ab_run( array( 'name' => 'test/read-info' ) );
 ok( is_wp_error( $r ) && 'ab_mcp_ability_not_allowed' === $r->get_error_code() && array() === $GLOBALS['calls'], 'OI2 a read-only ability that runs at once once approved does not run' );
-ok( false !== strpos( ab_msg( $r ), 'The ability "test/read-info" is not approved for AlphaBridge on this site' ) && false !== strpos( ab_msg( $r ), 'Nothing ran.' ) && false !== strpos( ab_msg( $r ), 'Fine-tuning, group «Abilities of other plugins»' ) && false !== strpos( ab_msg( $r ), 'switching on write access approves no ability' ) && ab_way( ab_msg( $r ), 'admin.php?page=alphabridge-connection#ab-ability-test__read-info' ), 'OI2 the refusal names the reason, the switch, that write access approves nothing, the link to the switch and the request to pass it on: ' . ab_msg( $r ) );
+ok( false !== strpos( ab_msg( $r ), 'The ability "test/read-info" is not approved for AlphaBridge on this site' ) && false !== strpos( ab_msg( $r ), 'Nothing ran.' ) && false !== strpos( ab_msg( $r ), 'Single tools, group «Abilities of other plugins»' ) && false !== strpos( ab_msg( $r ), 'switching on write access approves no ability' ) && ab_way( ab_msg( $r ), 'admin.php?page=alphabridge-connection#ab-ability-test__read-info' ), 'OI2 the refusal names the reason, the switch, that write access approves nothing, the link to the switch and the request to pass it on: ' . ab_msg( $r ) );
 $r = ab_run( array( 'name' => 'test/set-meta', 'input' => array( 'post_id' => 30, 'key' => 'farbe', 'value' => 'rot' ), 'apply' => true ) );
 ok( is_wp_error( $r ) && 'ab_mcp_ability_not_allowed' === $r->get_error_code() && $before === ab_dump( 30 ) && 0 === ab_points() && array() === $GLOBALS['calls'], 'OI3 a writing one does not run either: nothing changed, no undo point' );
 $p = ab_run( array( 'name' => 'test/set-meta', 'input' => array( 'post_id' => 30, 'key' => 'farbe', 'value' => 'rot' ) ) );
@@ -1145,7 +1145,7 @@ ok( true === $l['run_enabled'] && ! isset( $l['how_to_run'] ), 'A12 wp_run_abili
 $GLOBALS['ab_toolstate']['wp_run_ability'] = false;
 $off = AB_MCP_Tools_Abilities::list_abilities( array() );
 $one = AB_MCP_Tools_Abilities::list_abilities( array( 'name' => 'test/set-meta' ) );
-ok( false === $off['run_enabled'] && false !== strpos( $off['how_to_run'], '"wp_run_ability"' ) && false !== strpos( $off['how_to_run'], 'Fine-tuning, group «Abilities of other plugins»' ) && ab_way( $off['how_to_run'], 'admin.php?page=alphabridge-connection#ab-tool-wp_run_ability' ), 'A12 switched off: the listing says so, where to switch it on, with the link to the switch, and asks to pass it on' );
+ok( false === $off['run_enabled'] && false !== strpos( $off['how_to_run'], '"wp_run_ability"' ) && false !== strpos( $off['how_to_run'], 'Single tools, group «Abilities of other plugins»' ) && ab_way( $off['how_to_run'], 'admin.php?page=alphabridge-connection#ab-tool-wp_run_ability' ), 'A12 switched off: the listing says so, where to switch it on, with the link to the switch, and asks to pass it on' );
 ok( false === $one['run_enabled'] && $off['how_to_run'] === $one['how_to_run'] && false === $one['ability']['can_run'] && $off['how_to_run'] === $one['ability']['way'], 'A12 the listing of one ability says the same, also as its way' );
 $rows_off = array();
 foreach ( $off['abilities'] as $row ) { $rows_off[ $row['name'] ] = $row; }
@@ -1409,11 +1409,11 @@ ok( false === strpos( $text, 'rot' ) && false === strpos( $text, 'gelb' ) && fal
 /* =========================================== Q) instructions and switches */
 
 $ins = AB_MCP_Ability_Broker::instructions();
-ok( false !== strpos( $ins, 'WooCommerce' ) && false !== strpos( $ins, 'Elementor V4' ) && false !== strpos( $ins, 'undo point' ) && false !== strpos( $ins, 'says for each whether it can run' ) && false !== strpos( $ins, 'An ability runs only once an administrator approved it under Fine-tuning' ), 'Q1 the server instructions name the abilities; wp_run_ability is on: vendors, the way back, and that an ability runs only once approved' );
+ok( false !== strpos( $ins, 'WooCommerce' ) && false !== strpos( $ins, 'Elementor V4' ) && false !== strpos( $ins, 'undo point' ) && false !== strpos( $ins, 'says for each whether it can run' ) && false !== strpos( $ins, 'An ability runs only once an administrator approved it under Single tools' ), 'Q1 the server instructions name the abilities; wp_run_ability is on: vendors, the way back, and that an ability runs only once approved' );
 ok( false === strpos( $ins, 'unless an administrator switched it off' ), 'Q1 and they do not say that every ability runs' );
 $GLOBALS['ab_toolstate']['wp_run_ability'] = false;
 $ins = AB_MCP_Ability_Broker::instructions();
-ok( false !== strpos( $ins, 'running them (wp_run_ability) is switched off' ) && false !== strpos( $ins, 'AlphaBridge → AI Connection → Fine-tuning (http://x/wp-admin/admin.php?page=alphabridge-connection#ab-tool-wp_run_ability)' ) && false !== strpos( $ins, 'tell them that kindly' ) && false === strpos( $ins, 'undo point' ), 'Q2 with wp_run_ability switched off: that running is off, where to switch it on, with the link, and to tell the person kindly' );
+ok( false !== strpos( $ins, 'running them (wp_run_ability) is switched off' ) && false !== strpos( $ins, 'AlphaBridge → AI Connection → Single tools (http://x/wp-admin/admin.php?page=alphabridge-connection#ab-tool-wp_run_ability)' ) && false !== strpos( $ins, 'tell them that kindly' ) && false === strpos( $ins, 'undo point' ), 'Q2 with wp_run_ability switched off: that running is off, where to switch it on, with the link, and to tell the person kindly' );
 $GLOBALS['ab_toolstate']['wp_list_abilities'] = false;
 $GLOBALS['ab_toolstate']['wp_run_ability']    = false;
 ok( '' === AB_MCP_Ability_Broker::instructions(), 'Q3 with both tools off, no sentence' );

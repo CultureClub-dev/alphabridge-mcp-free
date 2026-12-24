@@ -1453,7 +1453,7 @@ foreach ( array(
 	'wp_delete_widget' => static fn() => AB_MCP_Tools_Widgets::delete_widget( array( 'id' => 'text-3' ) ),
 ) as $tool => $call ) {
 	$res = $call();
-	ok( is_array( $res ) && null === $res['undo'] && false !== strpos( $res['undo_note'], 'AlphaBridge MCP Pro' ) && false !== strpos( $res['undo_note'], $tool ) && 0 === ab_points(), "H9 under a Pro whose wp_undo cannot reverse it: no token ($tool)" );
+	ok( is_array( $res ) && null === $res['undo'] && false !== strpos( $res['undo_note'], 'AlphaBridge Pro' ) && false !== strpos( $res['undo_note'], $tool ) && 0 === ab_points(), "H9 under a Pro whose wp_undo cannot reverse it: no token ($tool)" );
 }
 $GLOBALS['ab_filters']['ab_mcp_undo_core_restores'] = static fn( $handed, $tool ) => 'wp_update_widget' === $tool;
 $res = AB_MCP_Tools_Widgets::update_widget( array( 'id' => 'text-2', 'settings' => array( 'title' => 'Handed' ) ) );

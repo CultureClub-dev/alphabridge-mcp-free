@@ -729,7 +729,7 @@ final class AB_MCP_Sync_Pickup {
 			$done   = __( 'The state of the staging site is here: its report is ready for the takeover on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
 			$missed = (int) ( $state['missed'] ?? 0 );
 			/* translators: %d: the files of the staging site that did not come along. */
-			return 0 === $missed ? $done : $done . ' ' . sprintf( _n( '%d file of the staging site did not come along: it is too large for fetching, cannot be read there, or the administrator fetching works with may not read it. Take it over through the AI connection, or fix it on the staging site and use Fetch the state from staging again.', '%d files of the staging site did not come along: they are too large for fetching, cannot be read there, or the administrator fetching works with may not read them. Take them over through the AI connection, or fix them on the staging site and use Fetch the state from staging again.', $missed, 'alphabridge-mcp' ), $missed );
+			return 0 === $missed ? $done : $done . ' ' . sprintf( _n( '%d file of the copy did not come along. Under More settings → Takeover you see which one, and what to do for it.', '%d files of the copy did not come along. Under More settings → Takeover you see which ones, and what to do for each.', $missed, 'alphabridge-mcp' ), $missed );
 		}
 		return self::goes_on( self::count_of( $state ) );
 	}
@@ -2259,7 +2259,7 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'not_confirmed':
-				$text = __( 'The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, check its address and https (the staging site must reach this site), or fetch the state over the AI connection.', 'alphabridge-mcp' );
+				$text = __( 'The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, or check its address and https (the staging site must reach this site).', 'alphabridge-mcp' );
 				break;
 			case 'not_taken':
 				$text = __( 'The staging site did not take the confirmed order (the secret did not arrive, the address does not match, or the clocks of both sites differ): try again; if it stays so, check the time of both sites and that the server of the staging site passes on its own request headers.', 'alphabridge-mcp' );
@@ -2298,13 +2298,13 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
 				break;
 			case 'media_too_large':
-				$text = __( 'A file is too large for fetching: take it over through the AI connection, or make the file smaller on the staging site and try again.', 'alphabridge-mcp' );
+				$text = __( 'A file on the copy is too large to go live with the click: all sizes of one image together may have 48 MB at most. Put a smaller version of it on the copy, then click Put this state live again.', 'alphabridge-mcp' );
 				break;
 			case 'media_unread':
 				$text = __( 'A file on the staging site cannot be read: check it there, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'media_withheld':
-				$text = __( 'The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching; or take the files over through the AI connection.', 'alphabridge-mcp' );
+				$text = __( 'The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching.', 'alphabridge-mcp' );
 				break;
 			case 'import':
 				$text = __( 'This site could not take over a package of the staging site: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );

@@ -911,7 +911,7 @@ $da = AB_MCP_Tools_Undo_Core::undo_discard( array( 'all' => true ) );
 ok( ! is_wp_error( $da ) && 0 === $da['discarded'] && 3 === ( $da['kept'] ?? null ) && 3 === count( AB_MCP_Undo::entries_for( 50 ) ), 'PRO5 all=true keeps them and counts them under kept' );
 $ul = AB_MCP_Tools_Undo_Core::undo_list( array() );
 $rev = array();
-foreach ( $ul['undo_points'] as $row ) { $rev[ $row['tool'] ] = array( $row['reversible'], isset( $row['reason'] ) && false !== strpos( $row['reason'], 'AlphaBridge MCP Pro' ) ); }
+foreach ( $ul['undo_points'] as $row ) { $rev[ $row['tool'] ] = array( $row['reversible'], isset( $row['reason'] ) && false !== strpos( $row['reason'], 'AlphaBridge Pro' ) ); }
 ok( array( 'wp_save_php_snippet' => array( false, true ), 'wp_update_option' => array( false, true ), 'wp_write_plugin_file' => array( false, true ) ) === $rev, 'PRO6 wp_undo_list shows them as not reversible here, with the reason' );
 // wp_run_ability is this plugin's since 4.12.0: its point is no Pro point,
 // and only a connection with the access level full touches it, as the tool runs only there.

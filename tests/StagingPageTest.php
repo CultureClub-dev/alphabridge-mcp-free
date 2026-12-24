@@ -375,7 +375,7 @@ final class StagingPageTest extends TestCase {
 
 		[ , $said ] = self::click( $fields );
 		self::assertFalse( $said['ok'], 'Not «Ready until …» (red before).' );
-		self::assertSame( 'Your consent could not be saved. Try again on AlphaBridge → Staging.', $said['text'] );
+		self::assertSame( 'Your agreement could not be saved. Try again on AlphaBridge → Staging.', $said['text'] );
 		self::assertSame( 'waiting', \AB_MCP_Sync_Copy::state()['state'], 'The preparation stays as it is.' );
 		self::assertSame( 0, AB_MCP_Site_Mode::copy_consent()['until'], 'The agreement holds for no copy.' );
 	}

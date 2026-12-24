@@ -55,7 +55,7 @@ class AB_MCP_Tools_Plugins_Themes_Manage extends AB_MCP_Tools_Base {
 		$r->register(
 			'wp_deactivate_plugin',
 			array(
-				'description' => 'Deactivate a plugin by its file path as wp_list_plugins lists it (e.g. akismet/akismet.php). The answer says in was_active whether it was active before. An entry of the list of active plugins whose plugin file is missing (a folder deleted over FTP, say) is taken out of the list, as the Plugins page of wp-admin does; the answer then has file_missing true. AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro, the owner drop-in) is refused here, because deactivating it would end this connection or take tools away from it; it is deactivated in wp-admin under Plugins. wp_activate_plugin is the reverse.',
+				'description' => 'Deactivate a plugin by its file path as wp_list_plugins lists it (e.g. akismet/akismet.php). The answer says in was_active whether it was active before. An entry of the list of active plugins whose plugin file is missing (a folder deleted over FTP, say) is taken out of the list, as the Plugins page of wp-admin does; the answer then has file_missing true. AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro, the owner drop-in) is refused here, because deactivating it would end this connection or take tools away from it; it is deactivated in wp-admin under Plugins. wp_activate_plugin is the reverse.',
 				'capability'  => 'activate_plugins',
 				'dangerous'   => true,
 				'inputSchema' => array(
@@ -137,7 +137,7 @@ class AB_MCP_Tools_Plugins_Themes_Manage extends AB_MCP_Tools_Base {
 		if ( is_wp_error( AB_MCP_Own_Files::own_file_refusal( WP_PLUGIN_DIR . '/' . $plugin ) ) ) {
 			return new WP_Error(
 				'ab_mcp_deactivate_own',
-				__( 'Not deactivated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). It is not deactivated through AlphaBridge: that would end this connection or take tools away from it, and only wp-admin brings them back. Nothing was changed. Deactivate it in wp-admin under Plugins.', 'alphabridge-mcp' )
+				__( 'Not deactivated: this is AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). It is not deactivated through AlphaBridge: that would end this connection or take tools away from it, and only wp-admin brings them back. Nothing was changed. Deactivate it in wp-admin under Plugins.', 'alphabridge-mcp' )
 			);
 		}
 		if ( $missing ) {

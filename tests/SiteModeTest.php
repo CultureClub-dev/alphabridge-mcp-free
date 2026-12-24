@@ -499,7 +499,7 @@ final class SiteModeTest extends TestCase {
 
 		$res = AB_MCP_Security::authorize( 'wp_delete_post', array( 'dangerous' => true ) );
 		self::assertSame( 'ab_mcp_tool_disabled', $res->get_error_code() );
-		self::assertStringContainsString( 'AlphaBridge → AI Connection → Fine-tuning', $res->get_error_message() );
+		self::assertStringContainsString( 'AlphaBridge → AI Connection → Single tools', $res->get_error_message() );
 		self::assertTrue( AB_MCP_Security::authorize( 'wp_update_post', array() ) );
 	}
 
@@ -594,7 +594,7 @@ final class SiteModeTest extends TestCase {
 		// The database query, the file readers, the profile fields: in Read
 		// the mode refuses them, whatever was saved; in Full, where alone they
 		// run, an off saved before the update still holds them off until an
-		// administrator switches them on under Fine-tuning.
+		// administrator switches them on under Single tools.
 		self::before_the_update( array( 'read_only' => $read_only ) );
 		$old = array( 'wp_list_posts' => true, 'wp_delete_post' => false );
 		foreach ( self::mighty_readers() as $name => $def ) {
@@ -621,7 +621,7 @@ final class SiteModeTest extends TestCase {
 			$res = AB_MCP_Security::authorize( $name, $def );
 			self::assertInstanceOf( WP_Error::class, $res, $name . ' keeps its off in Full.' );
 			self::assertSame( 'ab_mcp_tool_disabled', $res->get_error_code(), $name );
-			self::assertStringContainsString( 'Fine-tuning', $res->get_error_message(), 'The answer names the way.' );
+			self::assertStringContainsString( 'Single tools', $res->get_error_message(), 'The answer names the way.' );
 		}
 		self::assertTrue( AB_MCP_Security::authorize( 'wp_delete_post', array( 'dangerous' => true ) ), 'A writing Mighty tool follows Full.' );
 
@@ -656,7 +656,7 @@ final class SiteModeTest extends TestCase {
 		$res = AB_MCP_Security::authorize( 'wp_deploy_read', $read );
 		self::assertInstanceOf( WP_Error::class, $res, 'Off in Full too.' );
 		self::assertSame( 'ab_mcp_tool_disabled', $res->get_error_code() );
-		self::assertStringContainsString( 'Fine-tuning', $res->get_error_message(), 'The answer names the way.' );
+		self::assertStringContainsString( 'Single tools', $res->get_error_message(), 'The answer names the way.' );
 		self::assertTrue( AB_MCP_Security::authorize( 'wp_db_execute', array( 'dangerous' => true ) ) );
 	}
 
@@ -1414,7 +1414,7 @@ final class SiteModeTest extends TestCase {
 	public static function switchNotices(): array {
 		return array(
 			'to Read' => array( 'mode_read', 'Write access is off. AI assistants only read now: content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes, and every reading tool noted “only with write access”, is refused.' ),
-			'to Full' => array( 'mode_full', 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Fine-tuning.' ),
+			'to Full' => array( 'mode_full', 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Single tools.' ),
 		);
 	}
 
@@ -1472,8 +1472,8 @@ final class SiteModeTest extends TestCase {
 
 		$text = $this->xpath( $this->admin( 'mode_notice' ) )->query( '//div[contains(@class, "ab-mode-notice")]' )->item( 0 )->textContent;
 
-		self::assertStringContainsString( 'Since this update every site starts with write access off: AI assistants can read content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes is refused', $text );
-		self::assertStringContainsString( 'Switching on write access switches every tool on; afterwards you can switch single tools off under Fine-tuning.', $text );
+		self::assertStringContainsString( 'Since this update, your AI can read this site, but not create, change or delete anything.', $text );
+		self::assertStringContainsString( 'That switches every tool on; you can switch single tools off there afterwards.', $text );
 		self::assertStringNotContainsString( 'Mighty', $text );
 		self::assertStringNotContainsString( 'Full', $text );
 	}
@@ -1536,8 +1536,7 @@ final class SiteModeTest extends TestCase {
 		$notice = $x->query( '//div[contains(@class, "ab-mode-notice")]' )->item( 0 );
 		self::assertNotNull( $notice );
 		self::assertStringContainsString( 'AlphaBridge MCP now only reads on this site.', $notice->textContent );
-		self::assertStringContainsString( 'an administrator switches on write access at the top of AlphaBridge → AI Connection', $notice->textContent );
-		self::assertStringContainsString( 'at the site owner\'s own risk', $notice->textContent );
+		self::assertStringContainsString( 'switch on write access at the top of AlphaBridge → AI Connection, at your own risk.', $notice->textContent );
 		self::assertSame( 'https://example.test/wp-admin/admin.php?page=alphabridge-connection#ab-mode', $x->query( './/a', $notice )->item( 0 )->getAttribute( 'href' ), 'The button leads to the switch on «AI Connection».' );
 		self::assertSame( 'Open AlphaBridge → AI Connection', trim( $x->query( './/a', $notice )->item( 0 )->textContent ) );
 		self::assertSame( 'nonce-ab_mcp_mode_notice', $x->query( './/input[@name="_wpnonce"]', $notice )->item( 0 )->getAttribute( 'value' ) );

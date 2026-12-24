@@ -935,7 +935,7 @@ final class RestorePointsCardTest extends TestCase {
 			'Go back to ' . $when . '?',
 			'Nothing was changed on the copy after ' . $when . '.',
 			'Your live site is not touched.',
-			'Pages and posts made since then go to the trash. New images stay in the media library.',
+			'Pages and posts made since then go to the trash. New images stay in the media library, and deleted ones do not come back.',
 			'Restore points saved later are removed. This cannot be undone.',
 			'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
 			'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.',
@@ -960,7 +960,7 @@ final class RestorePointsCardTest extends TestCase {
 		$html               = $this->card();
 		unset( $_GET['ab_rp_back'] );
 		$text = self::text( $html );
-		self::assertStringContainsString( 'Your live site is not touched. Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', $text, 'Codex A: 23b in place of 23, from the test «Back to» makes (has_trash()).' );
+		self::assertStringContainsString( 'Your live site is not touched. Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library, and deleted ones do not come back.', $text, 'Codex A: 23b in place of 23, from the test «Back to» makes (has_trash()).' );
 		self::assertStringNotContainsString( 'Pages and posts made since then go to the trash.', $text, 'Not 23.' );
 		self::assertStringContainsString( 'If the trash is turned off on this copy, new pages and posts stay.', $text, 'The folded part keeps the general 48b.' );
 		self::assertStringContainsString( 'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.', $text, '48 folded as with a trash.' );

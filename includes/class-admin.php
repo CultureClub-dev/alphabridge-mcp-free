@@ -750,8 +750,7 @@ class AB_MCP_Admin {
 	 */
 	private function mode_notice_html( $elsewhere ) {
 		$html  = '<div class="notice notice-warning ab-mode-notice"><p><strong>' . esc_html__( 'AlphaBridge MCP now only reads on this site.', 'alphabridge-mcp' ) . '</strong> ';
-		$html .= esc_html__( 'Since this update every site starts with write access off: AI assistants can read content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes is refused, and so are the reading tools noted “only with write access” under Fine-tuning, which read code, files, the database, logs or credentials. To let them write again, an administrator switches on write access at the top of AlphaBridge → AI Connection, at the site owner\'s own risk.', 'alphabridge-mcp' ) . '</p>';
-		$html .= '<p>' . esc_html__( 'Switching on write access switches every tool on; afterwards you can switch single tools off under Fine-tuning.', 'alphabridge-mcp' ) . '</p>';
+		$html .= esc_html__( 'Since this update, your AI can read this site, but not create, change or delete anything. To allow it again, switch on write access at the top of AlphaBridge → AI Connection, at your own risk. That switches every tool on; you can switch single tools off there afterwards.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><p class="ab-mode-notice__actions">';
 		if ( $elsewhere ) {
 			$html .= '<a class="button button-primary" href="' . esc_url( AB_MCP_Guidance::settings_url( 'ab-mode' ) ) . '">' . esc_html__( 'Open AlphaBridge → AI Connection', 'alphabridge-mcp' ) . '</a> ';
@@ -1796,7 +1795,7 @@ class AB_MCP_Admin {
 			exit;
 		}
 		if ( ! is_wp_error( $prepared ) && ! AB_MCP_Site_Mode::bind_copy_consent( $consent, $prepared['until'] ) ) {
-			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unbound', __( 'Your consent could not be saved. Try again on AlphaBridge → Staging.', 'alphabridge-mcp' ) ) );
+			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unbound', __( 'Your agreement could not be saved. Try again on AlphaBridge → Staging.', 'alphabridge-mcp' ) ) );
 		}
 		$this->transfer_done( AB_MCP_Sync_Copy::outcome( $prepared ) );
 	}
@@ -2873,8 +2872,8 @@ class AB_MCP_Admin {
 	 * this site, in the order of its checklist. Top to bottom: the
 	 * checklist with the next step (staging_checklist_html(), the one
 	 * wp_staging_status reports);
-	 * the role of the site, the other site of its pair and the host, with
-	 * the pair in the hub as a note (staging_record_html()); how to make the
+	 * the role of the site, the other site of its pair and the host
+	 * (staging_record_html()); how to make the
 	 * staging copy, with the host's own guide where one is known
 	 * (staging_host_html()); the preview protection (preview_section_html());
 	 * «Staging first» with every connection (staging_first_html()). Each part
@@ -3270,8 +3269,7 @@ class AB_MCP_Admin {
 	 * The form «Role of this site» in the card «Staging» (AB_MCP_Staging):
 	 * the confirmed role with who and when, the suggestion from what the
 	 * site shows (a hint, never proof), the address of the other site of
-	 * the pair with the note on the pair in the hub (hub_pair_html()), and
-	 * the host as detected or chosen. One plain form
+	 * the pair, and the host as detected or chosen. One plain form
 	 * (handle_staging_record()).
 	 *
 	 * @return string HTML, escaped.
@@ -3311,7 +3309,6 @@ class AB_MCP_Admin {
 		$html .= '<p class="ab-field"><label for="ab-staging-partner">' . esc_html__( 'Address of the other site', 'alphabridge-mcp' ) . '</label> ';
 		$html .= '<input type="url" id="ab-staging-partner" name="partner_url" class="regular-text" value="' . esc_attr( null !== $record['pair'] ? $record['pair']['partner_url'] : '' ) . '" placeholder="https://"></p>';
 		$html .= '<p class="ab-note">' . esc_html__( 'The staging site when this is the production site, the production site when this is the staging site. Empty: no pair.', 'alphabridge-mcp' ) . '</p>';
-		$html .= $this->hub_pair_html();
 		$html .= '<p class="ab-field"><label for="ab-staging-host">' . esc_html__( 'Host', 'alphabridge-mcp' ) . '</label> ';
 		$html .= '<select id="ab-staging-host" name="host" class="ab-select">';
 		$auto  = '' !== $detected['host']
@@ -3895,20 +3892,6 @@ class AB_MCP_Admin {
 			return sprintf( __( 'Suggestion: staging site. %s', 'alphabridge-mcp' ), implode( ' ', array_column( $suggestion['hints'], 'finding' ) ) ) . ' ' . __( 'A suggestion is a hint, not proof.', 'alphabridge-mcp' );
 		}
 		return __( 'Suggestion: production site; nothing on this site points to a staging site.', 'alphabridge-mcp' );
-	}
-
-	/**
-	 * The pair in the hub, under the address of the other site: a note, no
-	 * link. The hub's page for confirming a pair (connect_pair_sites) is
-	 * not public yet: it reaches the hub's production with the public
-	 * release (Z6 plan, branch of the hub), and until then this page links
-	 * to nothing that is not there. With that release this becomes the link
-	 * to the hub with both addresses filled in, here and only here.
-	 *
-	 * @return string HTML, escaped.
-	 */
-	private function hub_pair_html() {
-		return '<p class="ab-note ab-staging__hub">' . esc_html__( 'Pair in the hub: setting the pair on both sites at once from the AlphaBridge hub is coming. Until then, enter the address of the other site here, and the address of this site there.', 'alphabridge-mcp' ) . '</p>';
 	}
 
 	/**
@@ -4959,7 +4942,6 @@ class AB_MCP_Admin {
 		$html .= '<input type="hidden" name="action" value="ab_mcp_save">';
 		$html .= '<input type="hidden" name="all_tools" value="' . esc_attr( implode( ',', array_keys( $all ) ) ) . '">';
 		$html .= '</form>';
-		$html .= '<p class="ab-eyebrow">' . esc_html__( 'Fine-tuning', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<h2 class="ab-card__title" id="ab-fine-title">' . esc_html__( 'Switch single tools on and off', 'alphabridge-mcp' ) . '</h2>';
 		$html .= '<p class="ab-lead">' . esc_html__( 'Every tool is on until you switch it off here. No AI assistant sees a switched-off tool. Writing tools run only with write access on, and so do the reading ones noted “only with write access”: they read code, files, the database or logs.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p class="ab-lead ab-fine__reset">' . esc_html__( 'Switching on write access switches everything here on; what you switch off afterwards stays off until write access is switched on the next time.', 'alphabridge-mcp' ) . '</p>';
@@ -5413,15 +5395,15 @@ class AB_MCP_Admin {
 		$columns  = array(
 			__( 'Your AI works on', 'alphabridge-mcp' )  => array(
 				__( 'Theme files and design', 'alphabridge-mcp' ),
-				__( 'PHP code and snippets', 'alphabridge-mcp' ),
-				__( 'Plugin files', 'alphabridge-mcp' ),
+				__( 'PHP code and snippets, undone at once on a critical error', 'alphabridge-mcp' ),
+				__( 'Plugin files and plugin settings', 'alphabridge-mcp' ),
 				__( 'Database', 'alphabridge-mcp' ),
 			),
 			__( 'Your staging copy', 'alphabridge-mcp' ) => array(
 				__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
 				__( 'Share without time limit', 'alphabridge-mcp' ),
 				__( 'Up to 10 restore points, kept until you remove them', 'alphabridge-mcp' ),
-				__( 'Undo for up to 30 days', 'alphabridge-mcp' ),
+				__( 'Your AI can put the copy live for you', 'alphabridge-mcp' ),
 			),
 		);
 
@@ -5741,8 +5723,8 @@ class AB_MCP_Admin {
 		}
 		$lines[] = esc_html__( 'Your live site is not touched.', 'alphabridge-mcp' );
 		$lines[] = AB_MCP_Restore_Points::has_trash()
-			? esc_html__( 'Pages and posts made since then go to the trash. New images stay in the media library.', 'alphabridge-mcp' )
-			: esc_html__( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', 'alphabridge-mcp' );
+			? esc_html__( 'Pages and posts made since then go to the trash. New images stay in the media library, and deleted ones do not come back.', 'alphabridge-mcp' )
+			: esc_html__( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library, and deleted ones do not come back.', 'alphabridge-mcp' );
 		if ( null !== $count && $count['kept'] > 0 ) {
 			/* translators: %d: what stays as it is (new or deleted images, new pages and posts on a site without trash, pages and posts changed directly in the database). */
 			$lines[] = esc_html( sprintf( _n( '%d change cannot be taken back and stays.', '%d changes cannot be taken back and stay.', $count['kept'], 'alphabridge-mcp' ), $count['kept'] ) );
@@ -5858,9 +5840,9 @@ class AB_MCP_Admin {
 				'failed'     => __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ),
 				/* translators: 1: tools switched on, 2: all tools. */
 				'partial'    => __( '%1$s of %2$s on', 'alphabridge-mcp' ),
-				/* translators: %s: number of abilities of other plugins switched off under Fine-tuning. */
+				/* translators: %s: number of abilities of other plugins switched off under Single tools. */
 				'itemOff'    => _n( '%s ability off', '%s abilities off', 1, 'alphabridge-mcp' ),
-				/* translators: %s: number of abilities of other plugins switched off under Fine-tuning. */
+				/* translators: %s: number of abilities of other plugins switched off under Single tools. */
 				'itemsOff'   => _n( '%s ability off', '%s abilities off', 2, 'alphabridge-mcp' ),
 
 				// The anchors of «Staging» and its address, for an address of
@@ -5959,8 +5941,8 @@ class AB_MCP_Admin {
 			'left_out_busy'    => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
 			'audit_cleared' => array( 'success', __( 'Log cleared.', 'alphabridge-mcp' ) ),
 			'review_dismissed' => array( 'success', __( 'Noted — the plugin will not ask for a review again.', 'alphabridge-mcp' ) ),
-			'mode_full'        => array( 'success', __( 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Fine-tuning. What you agreed to is recorded with your account, the time and the version of the notice. You can switch write access off at the top of this page at any time.', 'alphabridge-mcp' ) ),
-			'mode_already_full' => array( 'success', __( 'Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off.', 'alphabridge-mcp' ) ),
+			'mode_full'        => array( 'success', __( 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Single tools. What you agreed to is recorded with your account, the time and the version of the notice. You can switch write access off at the top of this page at any time.', 'alphabridge-mcp' ) ),
+			'mode_already_full' => array( 'success', __( 'Write access was already on; nothing was changed. What you switched off under Single tools stays off.', 'alphabridge-mcp' ) ),
 			'mode_read'        => array( 'success', __( 'Write access is off. AI assistants only read now: content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes, and every reading tool noted “only with write access”, is refused.', 'alphabridge-mcp' ) ),
 			'mode_unconfirmed' => array( 'error', __( 'Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again.', 'alphabridge-mcp' ) ),
 			'mode_stale'       => array( 'error', __( 'Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”.', 'alphabridge-mcp' ) ),

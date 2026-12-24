@@ -391,8 +391,8 @@ final class AIConnectionPageTest extends TestCase {
 		}
 		self::assertSame(
 			array(
-				'Your AI works on'  => array( 'Theme files and design', 'PHP code and snippets', 'Plugin files', 'Database' ),
-				'Your staging copy' => array( 'Design, plugins and settings go live too', 'Share without time limit', 'Up to 10 restore points, kept until you remove them', 'Undo for up to 30 days' ),
+				'Your AI works on'  => array( 'Theme files and design', 'PHP code and snippets, undone at once on a critical error', 'Plugin files and plugin settings', 'Database' ),
+				'Your staging copy' => array( 'Design, plugins and settings go live too', 'Share without time limit', 'Up to 10 restore points, kept until you remove them', 'Your AI can put the copy live for you' ),
 			),
 			$columns,
 			'Two columns, each with its head and four lines.'

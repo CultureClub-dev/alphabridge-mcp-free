@@ -951,7 +951,7 @@ final class AB_MCP_Sync_Export {
 	private static function code_refs( $packer, $refs ) {
 		if ( ! is_array( $refs ) || ! array_is_list( $refs ) || array() === $refs || count( $refs ) > self::MAX_REFS ) {
 			/* translators: %d: the most units one package takes. */
-			return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'A package of code takes refs: a list of 1 to %d units of code of this staging site, each with kind (plugin or theme; mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref (its folder or file as the report names the staging side, a language file or a file of the uploads by its path below the folder of its kind) and, if wanted, paths (the files the production site asked for). Pass that list.', 'alphabridge-mcp' ), self::MAX_REFS ) );
+			return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'A package of code takes refs: a list of 1 to %d units of code of this staging site, each with kind (plugin or theme; mu_plugin, language or upload where AlphaBridge Pro takes those files over), ref (its folder or file as the report names the staging side, a language file or a file of the uploads by its path below the folder of its kind) and, if wanted, paths (the files the production site asked for). Pass that list.', 'alphabridge-mcp' ), self::MAX_REFS ) );
 		}
 		$out  = array();
 		$seen = array();
@@ -967,7 +967,7 @@ final class AB_MCP_Sync_Export {
 			$ok = $ok && ! isset( $seen[ $one['kind'] . "\0" . $one['ref'] ] ) && ( null === $paths || ( is_array( $paths ) && array_is_list( $paths ) && array() !== $paths ) );
 			if ( ! $ok ) {
 				/* translators: %d: position in the list refs. */
-				return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'refs[%d] is not a unit of code of this staging site as a package of code takes it: kind plugin or theme (mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref the name of its folder or file (a language file or a file of the uploads by its path below the folder of its kind), each unit once, paths (if given) a list of paths in it. Pass the units as the report names them.', 'alphabridge-mcp' ), (int) $i ) );
+				return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'refs[%d] is not a unit of code of this staging site as a package of code takes it: kind plugin or theme (mu_plugin, language or upload where AlphaBridge Pro takes those files over), ref the name of its folder or file (a language file or a file of the uploads by its path below the folder of its kind), each unit once, paths (if given) a list of paths in it. Pass the units as the report names them.', 'alphabridge-mcp' ), (int) $i ) );
 			}
 			$seen[ $one['kind'] . "\0" . $one['ref'] ] = true;
 			$out[] = array(

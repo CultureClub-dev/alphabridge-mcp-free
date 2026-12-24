@@ -918,8 +918,8 @@ final class RestorePointsBackTest extends TestCase {
 		$question = self::question( $number );
 		self::assertStringContainsString( 'Go back to ' . $when . '? 1 change made on the copy after ' . $when . ' will be taken back.', $question );
 		self::assertStringNotContainsString( 'cannot be taken back', $question, 'nothing stays: no sentence 24' );
-		self::assertStringContainsString( 'Pages and posts made since then go to the trash. New images stay in the media library.', $question, 'a site with a trash: sentence 23' );
-		self::assertStringNotContainsString( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', $question, 'not 23b' );
+		self::assertStringContainsString( 'Pages and posts made since then go to the trash. New images stay in the media library, and deleted ones do not come back.', $question, 'a site with a trash: sentence 23' );
+		self::assertStringNotContainsString( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library, and deleted ones do not come back.', $question, 'not 23b' );
 		foreach ( array(
 			'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
 			'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.',
@@ -954,8 +954,8 @@ final class RestorePointsBackTest extends TestCase {
 		);
 		$question = self::question( $number );
 		self::assertStringContainsString( '3 changes cannot be taken back and stay.', $question, 'sentence 24 with 3' );
-		self::assertStringContainsString( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', $question, 'Codex A: without a trash the question says, from the test «Back to» makes, that new pages and posts stay (23b)' );
-		self::assertStringNotContainsString( 'Pages and posts made since then go to the trash. New images stay in the media library.', $question, 'and not that they go to the trash (23)' );
+		self::assertStringContainsString( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library, and deleted ones do not come back.', $question, 'Codex A: without a trash the question says, from the test «Back to» makes, that new pages and posts stay (23b)' );
+		self::assertStringNotContainsString( 'Pages and posts made since then go to the trash. New images stay in the media library, and deleted ones do not come back.', $question, 'and not that they go to the trash (23)' );
 		self::assertStringNotContainsString( 'will be taken back.', $question, 'nothing else goes back' );
 		$result = AB_MCP_Restore_Points::back_to( $number, self::admin() );
 		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );

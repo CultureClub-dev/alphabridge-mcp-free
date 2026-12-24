@@ -250,7 +250,7 @@ class AB_MCP_Own_Files {
 	private static function own_file_error() {
 		return new WP_Error(
 			'ab_mcp_own_file',
-			__( 'This is a file of AlphaBridge itself (AlphaBridge MCP, AlphaBridge MCP Pro or the owner drop-in). The file tools never write or delete these: a broken write would cut the connection needed to repair it. Update AlphaBridge in wp-admin under Plugins, or over SFTP.', 'alphabridge-mcp' )
+			__( 'This is a file of AlphaBridge itself (AlphaBridge MCP, AlphaBridge Pro or the owner drop-in). The file tools never write or delete these: a broken write would cut the connection needed to repair it. Update AlphaBridge in wp-admin under Plugins, or over SFTP.', 'alphabridge-mcp' )
 		);
 	}
 

@@ -487,7 +487,7 @@ AB_MCP_Settings::set( AB_MCP_Own_Abilities::SETTING, false );
 $res  = ab_ability( 'wp_get_post' )->check_permissions( array( 'id' => 7 ) );
 $res2 = AB_MCP_Own_Abilities::execute( 'wp_get_post', array( 'id' => 7 ) );
 ok( is_wp_error( $res ) && 'ab_mcp_own_abilities_off' === $res->get_error_code() && is_wp_error( $res2 ) && 'ab_mcp_own_abilities_off' === $res2->get_error_code(), 'D11 switched off after the registration: refused, run or not' );
-ok( false !== strpos( $res->get_error_message(), 'AlphaBridge → AI Connection → Fine-tuning' ) && false !== strpos( $res->get_error_message(), '#ab-own-abilities' ), 'D11 with the way to the switch' );
+ok( false !== strpos( $res->get_error_message(), 'AlphaBridge → AI Connection → Single tools' ) && false !== strpos( $res->get_error_message(), '#ab-own-abilities' ), 'D11 with the way to the switch' );
 AB_MCP_Settings::set( AB_MCP_Own_Abilities::SETTING, true );
 
 /* ---------------------------------------------------- E: the execute callback */
