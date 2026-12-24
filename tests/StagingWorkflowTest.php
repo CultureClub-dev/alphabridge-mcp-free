@@ -632,7 +632,7 @@ final class StagingWorkflowTest extends TestCase {
 		$texts['live, next']     = AB_MCP_Staging::report( false )['next_step'];
 		$texts['prompt']         = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
 		$this->on( 'staging' );
-		\AB_MCP_Preview_Protection::enable( 3, \AB_MCP_Preview_Protection::SOURCE_FORM );
+		\AB_MCP_Preview_Protection::share( 3, \AB_MCP_Preview_Protection::SOURCE_FORM );
 		$texts['staging']       = self::instructions( self::staging_registry() );
 		$texts['staging, next'] = AB_MCP_Staging::report( false )['next_step'];
 		foreach ( array( 'no key', 'live without a key', 'live', 'live, next', 'prompt', 'staging', 'staging, next' ) as $what ) {

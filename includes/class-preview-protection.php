@@ -474,10 +474,10 @@ class AB_MCP_Preview_Protection {
 	}
 
 	/**
-	 * The sign in the admin bar (Thomas 19.12., point d): «Password
-	 * protection on», while the protection applies at this address (the
-	 * state line says «On.», not for one that came with a copy), for those
-	 * who manage the site, as a link to its section on the page «Staging».
+	 * The sign in the admin bar (Thomas 19.12., point d): until when this
+	 * site is shared, else that visitors cannot see it, while the protection
+	 * applies at this address (not for one that came with a copy), for those
+	 * who manage the site, as a link to its place on the page «Staging».
 	 * A plain text node: nothing loads, from here or from outside.
 	 *
 	 * @param object $bar WP_Admin_Bar.
@@ -486,10 +486,11 @@ class AB_MCP_Preview_Protection {
 		if ( ! is_object( $bar ) || ! method_exists( $bar, 'add_node' ) || ! current_user_can( 'manage_options' ) || ! self::is_on() ) {
 			return;
 		}
+		$state = self::state();
 		$bar->add_node(
 			array(
 				'id'    => 'ab-mcp-password-protection',
-				'title' => esc_html__( 'Password protection on', 'alphabridge-mcp' ),
+				'title' => esc_html( $state['shared'] ? self::shared_text( $state['until'] ) : __( 'Private: visitors cannot see this site', 'alphabridge-mcp' ) ),
 				'href'  => AB_MCP_Guidance::settings_url( self::ANCHOR ),
 			)
 		);
@@ -996,31 +997,6 @@ class AB_MCP_Preview_Protection {
 	}
 
 	/**
-	 * Switch the protection on: the way of the settings page until it calls
-	 * share() itself. Already on: nothing changes and no password is given
-	 * (renew_password() sets a new one).
-	 *
-	 * @param int    $user_id Who switches.
-	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
-	 * @return array{changed:bool,password:string,until:int,error:string,loader?:array,page_cache:array} As share().
-	 */
-	public static function enable( $user_id, $source ) {
-		return self::is_on() ? self::outcome( '' ) : self::share( $user_id, $source );
-	}
-
-	/**
-	 * Set a new password while the protection is on, on the same way as
-	 * enable(): share().
-	 *
-	 * @param int    $user_id Who sets it.
-	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
-	 * @return array{changed:bool,password:string,until:int,error:string,loader?:array,page_cache:array}|null As share(); null when off.
-	 */
-	public static function renew_password( $user_id, $source ) {
-		return self::is_on() ? self::share( $user_id, $source ) : null;
-	}
-
-	/**
 	 * Switch the protection off: the remembered blog_public goes back as it
 	 * was, the hash goes (so every cookie dies), the page cache is emptied
 	 * once more, since caches that do store a 401 would keep the password
@@ -1482,10 +1458,20 @@ class AB_MCP_Preview_Protection {
 		if ( (int) $until <= 0 ) {
 			return __( 'Shared', 'alphabridge-mcp' );
 		}
-		/* translators: date and time format for PHP date(), without the year, for the end of a sharing a few days from now; see https://www.php.net/manual/datetime.format.php */
-		$when = wp_date( _x( 'j M, H:i', 'end of a sharing', 'alphabridge-mcp' ), (int) $until );
 		/* translators: %s: date and time, such as 21 Dec, 14:12. */
-		return sprintf( __( 'Shared until %s', 'alphabridge-mcp' ), $when );
+		return sprintf( __( 'Shared until %s', 'alphabridge-mcp' ), self::end_text( $until ) );
+	}
+
+	/**
+	 * The end of a sharing, one to come or the last one, as a person reads
+	 * it: without the year, in the time zone of the site.
+	 *
+	 * @param int $end Unix time.
+	 * @return string
+	 */
+	public static function end_text( $end ) {
+		/* translators: date and time format for PHP date(), without the year, for the end of a sharing a few days from now; see https://www.php.net/manual/datetime.format.php */
+		return (string) wp_date( _x( 'j M, H:i', 'end of a sharing', 'alphabridge-mcp' ), (int) $end );
 	}
 
 	/* ----------------------------------------------------- WP Staging */

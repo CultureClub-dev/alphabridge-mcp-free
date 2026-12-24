@@ -2,7 +2,9 @@
 /**
  * Showing a staging copy to someone for a few days
  * (AB_MCP_Preview_Protection): what closes the copy again, what keeps its
- * password out of the database, and when the login of WP Staging gives way.
+ * password out of the database, and when the login of WP Staging gives way;
+ * and its card on the page «Staging» (AB_MCP_Admin): who may click, and what
+ * a click never does.
  *
  * Without an entry, since the mutant is equivalent: LOCKED in
  * verify_password(). password_verify() takes «!» for no hash and answers
@@ -12,7 +14,9 @@
  */
 
 $pp    = 'includes/class-preview-protection.php';
+$admin = 'includes/class-admin.php';
 $share = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]PreviewShareTest::' . $test . '( |$)/' );
+$card  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]ShareCardTest::' . $test . '( |$)/' );
 
 return array(
 	array(
@@ -68,5 +72,41 @@ return array(
 		'replace' => "return \$state['on'] ? true : \$gone;",
 		'run'     => $share( 'testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared' ),
 		'expect'  => '/testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared/',
+	),
+	array(
+		'id'      => 'preview-share/card-right',
+		'clause'  => 'handle_preview_protection(): only who manages the site clicks a button of the card',
+		'file'    => $admin,
+		'search'  => "\t\t\$this->guard();\n\t\tcheck_admin_referer( 'ab_mcp_preview_protection' );",
+		'replace' => "\t\tcheck_admin_referer( 'ab_mcp_preview_protection' );",
+		'run'     => $card( 'testAButtonNeedsItsNonceTheRightAndThePageAsItWas' ),
+		'expect'  => '/testAButtonNeedsItsNonceTheRightAndThePageAsItWas/',
+	),
+	array(
+		'id'      => 'preview-share/card-nonce',
+		'clause'  => 'handle_preview_protection(): a button of the card needs its nonce',
+		'file'    => $admin,
+		'search'  => "\t\t\$this->guard();\n\t\tcheck_admin_referer( 'ab_mcp_preview_protection' );",
+		'replace' => "\t\t\$this->guard();",
+		'run'     => $card( 'testAButtonNeedsItsNonceTheRightAndThePageAsItWas' ),
+		'expect'  => '/testAButtonNeedsItsNonceTheRightAndThePageAsItWas/',
+	),
+	array(
+		'id'      => 'preview-share/card-role',
+		'clause'  => 'share_card_html(): the card stands only on a confirmed staging copy',
+		'file'    => $admin,
+		'search'  => "\tprivate function share_card_html() {\n\t\tif ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {",
+		'replace' => "\tprivate function share_card_html() {\n\t\tif ( false ) {",
+		'run'     => $card( 'testOnALiveSiteThereIsNoCardAndNoButtonThatClosesIt' ),
+		'expect'  => '/testOnALiveSiteThereIsNoCardAndNoButtonThatClosesIt/',
+	),
+	array(
+		'id'      => 'preview-share/card-private',
+		'clause'  => 'handle_preview_protection(): «Make private again» never opens the copy',
+		'file'    => $admin,
+		'search'  => ': AB_MCP_Preview_Protection::make_private( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown );',
+		'replace' => ": AB_MCP_Preview_Protection::disable( \$user, AB_MCP_Preview_Protection::SOURCE_FORM ) + array( 'error' => '', 'password' => '' );",
+		'run'     => $card( 'testThreeClicksShareCopyAndMakePrivateAgain' ),
+		'expect'  => '/testThreeClicksShareCopyAndMakePrivateAgain/',
 	),
 );

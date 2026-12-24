@@ -1257,10 +1257,6 @@
 	margin: 8px 0 0;
 }
 
-.ab-mcp .ab-preview__actions [hidden] {
-	display: none;
-}
-
 .ab-mcp .ab-staging__role label {
 	display: inline-block;
 	margin: 0 14px 6px 0;
@@ -2914,6 +2910,7 @@
 /* What «Back to» does not take back, folded in the question (a), and what
  * stands behind «and 41 more» in «Stayed on the copy». */
 .ab-mcp .ab-staging-transfer__rest summary,
+.ab-mcp .ab-share__more > summary,
 .ab-mcp .ab-rp__more > summary {
 	color: var(--ab-acc-deep);
 	cursor: pointer;
@@ -2921,6 +2918,7 @@
 }
 
 .ab-mcp .ab-staging-transfer__rest summary:focus-visible,
+.ab-mcp .ab-share__more > summary:focus-visible,
 .ab-mcp .ab-rp__more > summary:focus-visible {
 	outline: 2px solid var(--ab-acc);
 	outline-offset: 2px;
@@ -2928,5 +2926,44 @@
 
 .ab-mcp .ab-rp__note,
 .ab-mcp .ab-rp__pro {
+	margin: 8px 0 0;
+}
+
+/* The card «Show the copy to someone» on a staging copy: the state in one
+   line, its one button; while shared, link and password with their names in
+   front, and the two quiet buttons under the one that copies both. */
+.ab-mcp .ab-share__state {
+	margin: 0 0 12px;
+	color: var(--ab-ink);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-share__field span {
+	flex: 0 0 90px;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-share__quiet {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 8px 24px;
+	margin: 16px 0 0;
+}
+
+.ab-mcp .ab-share__quiet > div {
+	max-width: 280px;
+}
+
+.ab-mcp .ab-share .ab-note {
+	margin: 8px 0 0;
+}
+
+.ab-mcp .ab-share__more {
+	margin: 16px 0 0;
+}
+
+.ab-mcp .ab-share__more form {
 	margin: 8px 0 0;
 }

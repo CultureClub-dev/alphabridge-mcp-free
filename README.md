@@ -85,15 +85,21 @@ directory. It is the same code WordPress.org ships.
   `post_ids` keeps a run to the posts it names, `expected_count` writes only when the dry run still
   fits, protected options are never touched, and changed option rows get an undo point of their
   own (`options_undo_token`).
-- **Preview protection for a staging site** — `wp_set_preview_protection` (and a section on the
-  page AlphaBridge → Staging) puts the site behind a shared password for visitors: a password page with HTTP
-  401 instead of every page, feed, search, the sitemaps of SEO plugins and the AJAX answers of
-  plugins for visitors, the public REST API closed to them too, search engine visibility set to
-  discouraged (and written back on switching off), `X-Robots-Tag: noindex`, nothing cached, the
-  page cache emptied. The MCP endpoint, the sign-in, wp-admin, the REST root the hub reads and
-  signed-in users keep working. Not covered, and said so: files under `/wp-content/uploads/`,
-  caches outside PHP, what a plugin answers before WordPress has parsed the request
-  (WooCommerce's wc-api, `?download_file=`), pingbacks, and a shared password identifies nobody.
+- **Show the copy to someone** — a staging copy is private or shared. On the page AlphaBridge →
+  Staging of the copy, a person shares it with one click: a link and a password, new each time,
+  that work for 3 days; then the copy is private again by itself. One button copies both, one makes
+  the copy private at once. The password is stored sealed, shown on that card only to those who
+  manage the site, and given by no tool: `wp_set_preview_protection` makes a copy private, ends a
+  sharing or opens the copy to everyone, and names the button for sharing.
+  While the copy is private or shared, a visitor gets a page with HTTP 401 instead of every page,
+  feed, search, the sitemaps of SEO plugins and the AJAX answers of plugins for visitors, the public
+  REST API is closed to them too, search engine visibility is set to discouraged (and written back
+  on opening), `X-Robots-Tag: noindex`, nothing cached, the page cache emptied. The MCP endpoint,
+  the sign-in, wp-admin, the REST root the hub reads and signed-in users keep working. Only a
+  confirmed staging copy is ever closed, never a live site. Not covered, and said so: files under
+  `/wp-content/uploads/`, caches outside PHP, what a plugin answers before WordPress has parsed the
+  request (WooCommerce's wc-api, `?download_file=`), pingbacks, and a shared password identifies
+  nobody.
 - **Staging status** — `wp_staging_status` reports the role a person confirmed for the site
   (production or staging; unconfirmed counts as production) with a suggestion from what the site
   shows, never taken as proof, the other site of the pair, the host, the preview protection and a

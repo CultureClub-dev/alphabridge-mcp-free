@@ -47,7 +47,7 @@ ab_test_reset();
 ab_test_add_user( 7 );
 $GLOBALS['ab_test_options']['blog_public'] = '1';
 ab_test_staging_copy();
-AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 $_SERVER['REQUEST_METHOD'] = 'GET';
 
 switch ( $ab_case ) {

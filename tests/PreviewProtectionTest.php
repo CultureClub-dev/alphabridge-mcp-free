@@ -141,7 +141,6 @@ use AB_MCP_Tool_Labels;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
 use AbTestExit;
-use AbTestJsonExit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -258,7 +257,7 @@ final class PreviewProtectionTest extends TestCase {
 	/** Switch on as the current user, as the tool does, on a staging copy at the address of the moment; returns the password. */
 	private function on(): string {
 		ab_test_staging_copy();
-		$result = AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		$result = AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		self::assertTrue( $result['changed'] );
 		return $result['password'];
 	}
@@ -418,17 +417,6 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertMatchesRegularExpression( '/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/', $summary['since'] );
 	}
 
-	public function testSwitchingOnWhileOnChangesNothingAndShowsNoPassword(): void {
-		$password = $this->on();
-		$hash     = AB_MCP_Preview_Protection::state()['hash'];
-		$again    = AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
-		self::assertFalse( $again['changed'] );
-		self::assertSame( '', $again['password'] );
-		self::assertSame( $hash, AB_MCP_Preview_Protection::state()['hash'], 'The hash stays: the first password still opens the preview.' );
-		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $password, $hash ) );
-		self::assertSame( 1, $GLOBALS['ab_test_purges'], 'No second purge.' );
-	}
-
 	/** @return array<string,array{0:string}> */
 	public static function blogPublicBefore(): array {
 		return array(
@@ -466,7 +454,7 @@ final class PreviewProtectionTest extends TestCase {
 		$cookie = AB_MCP_Preview_Protection::cookie_value( $hash, $now + 3600 );
 		self::assertTrue( AB_MCP_Preview_Protection::cookie_valid( $cookie, $hash, $now ) );
 
-		$new = AB_MCP_Preview_Protection::renew_password( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		$new = AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		self::assertTrue( $new['changed'] );
 		self::assertNotSame( $first, $new['password'] );
 		$state = AB_MCP_Preview_Protection::state();
@@ -476,11 +464,6 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertFalse( AB_MCP_Preview_Protection::verify_password( $first, $state['hash'] ), 'The first password is gone.' );
 		self::assertFalse( AB_MCP_Preview_Protection::cookie_valid( $cookie, $state['hash'], $now ), 'The cookie of the first password is invalid.' );
 		self::assertStringNotContainsString( $new['password'], $this->stored() );
-	}
-
-	public function testRenewingWhileOffIsRefused(): void {
-		self::assertNull( AB_MCP_Preview_Protection::renew_password( 7, AB_MCP_Preview_Protection::SOURCE_TOOL ) );
-		self::assertFalse( AB_MCP_Preview_Protection::is_on() );
 	}
 
 	public function testEveryPasswordIsNew(): void {
@@ -1584,7 +1567,7 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertFalse( defined( 'DONOTCACHEPAGE' ) );
 		AB_MCP_Preview_Protection::gate_frontend();
 		self::assertFalse( defined( 'DONOTCACHEPAGE' ), 'Off: nothing is marked.' );
-		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		$GLOBALS['ab_test_logged_in'] = true;
 		AB_MCP_Preview_Protection::gate_frontend();
 		self::assertTrue( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE, 'On: also the answer a signed-in user gets.' );
@@ -2022,7 +2005,7 @@ final class PreviewProtectionTest extends TestCase {
 			ab_test_add_user( 7 );
 			$GLOBALS['ab_test_options']['blog_public'] = '1';
 			ab_test_staging_copy();
-			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+			AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			$names[ $site ]  = AB_MCP_Preview_Protection::cookie_name();
 			$hashes[ $site ] = AB_MCP_Preview_Protection::state()['hash'];
 			restore_current_blog();
@@ -2520,7 +2503,7 @@ final class PreviewProtectionTest extends TestCase {
 			ab_test_add_user( 7 );
 			$GLOBALS['ab_test_options']['blog_public'] = '1';
 			ab_test_staging_copy();
-			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+			AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'] );
 			restore_current_blog();
 		}
@@ -2580,7 +2563,7 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertSame( WPMU_PLUGIN_DIR . '/alphabridge-preview-protection.php', $path );
 		self::assertFileDoesNotExist( $path );
 
-		$on = AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		$on = AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		self::assertSame( array( 'path' => $path, 'written' => true ), $on['loader'] );
 		self::assertFileExists( $path );
 		$source = (string) file_get_contents( $path );
@@ -2595,7 +2578,7 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertTrue( AB_MCP_Preview_Protection::loader_current() );
 		self::assertSame( array( 'path' => $path, 'written' => true ), AB_MCP_Preview_Protection::summary()['loader'] );
 
-		AB_MCP_Preview_Protection::renew_password( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		self::assertFileExists( $path, 'A new password changes nothing about the loader.' );
 
 		AB_MCP_Preview_Protection::disable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
@@ -2781,20 +2764,11 @@ final class PreviewProtectionTest extends TestCase {
 			self::assertFalse( AB_MCP_Preview_Protection::loader_current() );
 
 			$GLOBALS['ab_test_can'] = static fn(): bool => true;
-			$html                   = $this->admin( 'staging_card_html' );
+			$html                   = $this->admin( 'share_card_html' );
 			self::assertStringContainsString( '<div class="notice notice-warning inline ab-preview__loader"><p class="ab-preview__loader-text">', $html, 'The block shows.' );
 			self::assertStringContainsString( 'could not be written to ' . AB_MCP_Preview_Protection::loader_path(), $html );
 			self::assertStringContainsString( '<textarea readonly', $html );
 			self::assertStringContainsString( htmlspecialchars( '// ab-mcp-preview-loader ' . AB_MCP_Preview_Protection::LOADER_VERSION, ENT_QUOTES, 'UTF-8' ), $html, 'The file to create, in full.' );
-
-			// Switching on over ajax says the same at once, without a reload.
-			AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => false ) );
-			$exit = $this->ajax( 'on' );
-			self::assertSame( 200, $exit->status );
-			self::assertSame( array( 'path' => AB_MCP_Preview_Protection::loader_path(), 'written' => false ), $exit->payload['loader'] );
-			self::assertStringContainsString( 'could not be written to ' . AB_MCP_Preview_Protection::loader_path(), $exit->payload['loader_note'] );
-			self::assertSame( AB_MCP_Preview_Protection::loader_source(), $exit->payload['loader_source'] );
-			self::assertSame( AB_MCP_Preview_Protection::PASSWORD_LENGTH, strlen( $exit->payload['password'] ), 'And the password all the same.' );
 
 			chmod( WPMU_PLUGIN_DIR, 0755 );
 			$ok = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => false ) );
@@ -2802,14 +2776,7 @@ final class PreviewProtectionTest extends TestCase {
 			self::assertTrue( $ok['loader']['written'] );
 			self::assertCount( 3, $ok['not_covered'] );
 			self::assertArrayNotHasKey( 'loader_source', $ok );
-			$html = $this->admin( 'staging_card_html' );
-			self::assertStringNotContainsString( 'could not be written', $html );
-			self::assertStringContainsString( '<div class="notice notice-warning inline ab-preview__loader" hidden><p class="ab-preview__loader-text"></p>', $html, 'The block is there for the ajax answer, hidden and empty.' );
-			AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => false ) );
-			$exit = $this->ajax( 'on' );
-			self::assertSame( '', $exit->payload['loader_note'], 'Written: no note.' );
-			self::assertSame( '', $exit->payload['loader_source'] );
-			self::assertTrue( $exit->payload['loader']['written'] );
+			self::assertStringNotContainsString( 'ab-preview__loader', $this->admin( 'share_card_html' ), 'Written: no note.' );
 		} finally {
 			chmod( WPMU_PLUGIN_DIR, 0755 );
 		}
@@ -2825,7 +2792,7 @@ final class PreviewProtectionTest extends TestCase {
 			$GLOBALS['ab_test_options']['blog_public']    = '1';
 			$GLOBALS['ab_test_options']['active_plugins'] = array( 'alphabridge-mcp/alphabridge-mcp.php' );
 			ab_test_staging_copy();
-			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+			AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			restore_current_blog();
 		}
 		self::assertFileExists( $path );
@@ -2845,7 +2812,7 @@ final class PreviewProtectionTest extends TestCase {
 		restore_current_blog();
 		self::assertFileExists( $path );
 		switch_to_blog( 1 );
-		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		restore_current_blog();
 		AB_MCP_Preview_Protection::on_deactivate( true );
 		self::assertFileExists( $path, 'Deactivated for the network while sites 1 and 3 are active by their own activation: they run on, the loader stays.' );
@@ -2875,7 +2842,7 @@ final class PreviewProtectionTest extends TestCase {
 			$GLOBALS['ab_test_options']['blog_public']    = '1';
 			$GLOBALS['ab_test_options']['active_plugins'] = 1 === $site ? array( $plugin ) : array();
 			ab_test_staging_copy();
-			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+			AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			restore_current_blog();
 		}
 
@@ -2952,7 +2919,7 @@ final class PreviewProtectionTest extends TestCase {
 			// Site 3: a plugin whose folder only begins like this one's.
 			$GLOBALS['ab_test_options']['active_plugins'] = 3 === $site ? array( 'alphabridge-mcp-extra/alphabridge-mcp-extra.php' ) : array( $plugin );
 			ab_test_staging_copy();
-			AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+			AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 			restore_current_blog();
 		}
 		// Site 3: on, but the plugin is active neither there nor for the
@@ -2981,7 +2948,7 @@ final class PreviewProtectionTest extends TestCase {
 		// A site the network activation covers counts, with no local activation.
 		$GLOBALS['ab_test_site_options']['active_sitewide_plugins'] = array( $plugin => time() );
 		switch_to_blog( 2 );
-		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		$GLOBALS['ab_test_options']['active_plugins'] = array();
 		restore_current_blog();
 		switch_to_blog( 3 );
@@ -3050,46 +3017,38 @@ final class PreviewProtectionTest extends TestCase {
 		return $echoed . ( is_string( $out ) ? $out : '' );
 	}
 
-	public function testTheCardShowsTheStateAndTheWayToSwitch(): void {
+	/** Outside a staging copy, which has the card «Show the copy to someone» (ShareCardTest). */
+	public function testTheSectionShowsAProtectionThatIsOnAndTheWayToSwitchItOff(): void {
 		$GLOBALS['ab_test_can'] = static fn(): bool => true;
-		$html                   = $this->admin( 'staging_card_html' );
-		self::assertStringContainsString( 'id="ab-preview"', $html );
-		self::assertStringContainsString( '<p class="ab-eyebrow">Staging</p>', $html );
+		$this->on();
+		self::assertStringNotContainsString( 'id="ab-preview"', $this->admin( 'staging_card_html' ), 'A staging copy: the card above, no second place.' );
+		AB_MCP_Settings::store_staging( array( 'role' => array( 'value' => 'production' ) ), false );
+		$html = $this->admin( 'staging_card_html' );
 		self::assertStringContainsString( '<div class="ab-staging ab-preview" id="ab-preview"><h3 class="ab-setting__title">Password protection</h3>', $html, 'A part of the card «Staging».' );
-		self::assertStringContainsString( 'Off: visitors see the site.', $html );
-		self::assertStringContainsString( 'data-preview="on" data-when="off">Switch on', $html, 'On is offered while off.' );
-		self::assertStringContainsString( 'data-preview="password" data-when="on" hidden>New password', $html );
-		self::assertStringContainsString( 'class="ab-preview__off" data-when="on" hidden>', $html );
-		self::assertStringContainsString( 'name="_wpnonce" value="nonce-ab_mcp_preview_protection"', $html, 'Signed for its handler.' );
-		self::assertStringContainsString( '<input type="hidden" name="action" value="ab_mcp_preview_protection">', $html );
-		self::assertStringContainsString( '<input type="hidden" name="preview" value="off">', $html );
-		self::assertStringContainsString( 'class="ab-reveal ab-preview-reveal" hidden>', $html );
-		self::assertStringContainsString( 'readonly value="" class="ab-select ab-preview-password"', $html, 'The field is empty until the ajax answer fills it.' );
+		self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">On. Visitors of ', $html );
+		self::assertStringContainsString( '<p class="ab-note ab-preview-since">Switched on ', $html );
+		self::assertStringContainsString( ' by user7.</p>', $html );
 		self::assertStringContainsString( '/wp-content/uploads/', $html );
 		self::assertStringContainsString( 'identifies nobody', $html );
-
-		$this->on();
-		$html = $this->admin( 'staging_card_html' );
-		self::assertStringContainsString( '<p class="ab-note ab-preview-since" data-when="on">Switched on ', $html );
-		self::assertStringContainsString( ' by user7.</p>', $html );
-		self::assertStringContainsString( 'data-preview="on" data-when="off" hidden>Switch on', $html );
-		self::assertStringContainsString( 'data-preview="password" data-when="on">New password', $html );
-		self::assertStringContainsString( 'class="ab-preview__off" data-when="on">', $html );
+		self::assertStringContainsString( 'name="_wpnonce" value="nonce-ab_mcp_preview_protection"', $html, 'Signed for its handler.' );
+		self::assertStringContainsString( '<input type="hidden" name="preview" value="off"><button type="submit" class="ab-btn ab-btn--ghost">Switch off</button>', $html );
 		self::assertStringNotContainsString( AB_MCP_Preview_Protection::state()['hash'], $html );
+
+		AB_MCP_Preview_Protection::disable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+		self::assertStringNotContainsString( 'id="ab-preview"', $this->admin( 'staging_card_html' ), 'Off: no section, so no button that closes a live site.' );
 	}
 
 	public function testTheFormSwitchesOffBehindTheNonceAndTheCapability(): void {
 		$this->on();
 		$GLOBALS['ab_test_can'] = static fn(): bool => true;
-		$_POST    = array( 'preview' => 'off', '_wpnonce' => 'nonce-ab_mcp_preview_protection' );
+		$_POST    = array( 'preview' => 'off', 'shown' => AB_MCP_Preview_Protection::fingerprint(), '_wpnonce' => 'nonce-ab_mcp_preview_protection' );
 		$_REQUEST = $_POST;
 		try {
 			( new AB_MCP_Admin() )->handle_preview_protection();
 			self::fail( 'No redirect.' );
 		} catch ( AbTestExit $exit ) {
 			self::assertSame( 'redirect', $exit->kind );
-			self::assertStringContainsString( 'ab_notice=preview_off', $exit->detail );
-			self::assertStringEndsWith( '#ab-preview', $exit->detail );
+			self::assertStringEndsWith( 'page=alphabridge-staging#ab-preview', $exit->detail );
 		}
 		self::assertFalse( AB_MCP_Preview_Protection::is_on() );
 		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'] );
@@ -3118,60 +3077,6 @@ final class PreviewProtectionTest extends TestCase {
 		}
 		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
 		$_REQUEST = array();
-	}
-
-	private function ajax( string $choice ): AbTestJsonExit {
-		$_POST = array( 'preview' => $choice );
-		try {
-			( new AB_MCP_Admin() )->ajax_preview_protection();
-		} catch ( AbTestJsonExit $exit ) {
-			return $exit;
-		}
-		self::fail( 'The ajax handler ended without an answer.' );
-	}
-
-	public function testTheAjaxSwitchesOnAndRevealsThePasswordOnce(): void {
-		$GLOBALS['ab_test_can'] = static fn(): bool => true;
-
-		$exit = $this->ajax( 'on' );
-		self::assertSame( 200, $exit->status );
-		$password = $exit->payload['password'];
-		self::assertSame( AB_MCP_Preview_Protection::PASSWORD_LENGTH, strlen( $password ) );
-		self::assertStringStartsWith( 'On. Visitors of ', $exit->payload['status'] );
-		self::assertStringStartsWith( 'Switched on ', $exit->payload['since'] );
-		self::assertStringEndsWith( ' by user7.', $exit->payload['since'], 'Small under the state line, filled by admin.js.' );
-		self::assertSame( array( 'path' => AB_MCP_Preview_Protection::loader_path(), 'written' => true ), $exit->payload['loader'] );
-		self::assertSame( '', $exit->payload['loader_note'] );
-		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
-		self::assertSame( 'form', AB_MCP_Preview_Protection::state()['source'] );
-		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $password, AB_MCP_Preview_Protection::state()['hash'] ) );
-		self::assertStringNotContainsString( $password, $this->stored(), 'Never persisted.' );
-
-		$exit = $this->ajax( 'on' );
-		self::assertSame( 409, $exit->status, 'On already: the password is not shown again.' );
-		self::assertSame( 'Password protection is already on. To set a new password, click “New password” under Password protection.', $exit->payload['message'] );
-		self::assertArrayNotHasKey( 'password', $exit->payload );
-
-		$exit = $this->ajax( 'password' );
-		self::assertSame( 200, $exit->status );
-		self::assertNotSame( $password, $exit->payload['password'] );
-		self::assertFalse( AB_MCP_Preview_Protection::verify_password( $password, AB_MCP_Preview_Protection::state()['hash'] ) );
-
-		$exit = $this->ajax( 'maybe' );
-		self::assertSame( 400, $exit->status );
-	}
-
-	public function testTheAjaxRefusesWhatCannotBeDone(): void {
-		$GLOBALS['ab_test_can'] = static fn(): bool => true;
-		$exit = $this->ajax( 'password' );
-		self::assertSame( 409, $exit->status, 'Off: no password to renew.' );
-		self::assertStringContainsString( 'Switch it on first', $exit->payload['message'] );
-		self::assertFalse( AB_MCP_Preview_Protection::is_on() );
-
-		$GLOBALS['ab_test_can'] = static fn(): bool => false;
-		$exit = $this->ajax( 'on' );
-		self::assertSame( 403, $exit->status );
-		self::assertFalse( AB_MCP_Preview_Protection::is_on(), 'Without manage_options nothing is switched.' );
 	}
 
 	public function testTheNoticeAfterSwitchingOff(): void {

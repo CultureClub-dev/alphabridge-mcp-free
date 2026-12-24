@@ -105,6 +105,8 @@ final class PreviewPushTest extends TestCase {
 	const KNOPF_KEEP = 'Keep them blocked';
 	const SATZ_HOST  = 'On this server the password may not stop every visitor. To be safe, also use the password protection of your host.';
 	const ZEILE_ON   = 'On. Visitors of %s need the password. Search engines are blocked until you switch this off.';
+	const ZEILE_PRIV = 'Private: visitors cannot see this site';
+	const K2         = 'Private: only people who can log in to this copy see it.';
 	const SATZ_11B   = 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.';
 	const SATZ_11C   = 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. What you can do: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the address of your live site in the line with WP_HOME.';
 	const ZEILE_11C_HOST = 'Technical detail: WP_HOME in wp-config.php still names the staging copy.';
@@ -290,7 +292,7 @@ final class PreviewPushTest extends TestCase {
 	 */
 	private static function protect(): void {
 		if ( 'staging' === AB_MCP_Staging::role() ) {
-			self::assertTrue( AB_MCP_Preview_Protection::enable( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['changed'] );
+			self::assertTrue( AB_MCP_Preview_Protection::share( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['changed'] );
 			return;
 		}
 		$mark = AB_MCP_Settings::this_site_mark();
@@ -384,17 +386,22 @@ final class PreviewPushTest extends TestCase {
 	}
 
 	/**
-	 * A protection that applies here (Weg 1): the state line of the section
-	 * starts with the address and what visitors see, sentence 11b (or 11c
-	 * where WP_HOME is set) shown under it; no notice on the screens of
-	 * wp-admin, on none of them.
+	 * A protection that applies here (Weg 1): the card of a staging copy, or
+	 * the state line of the section elsewhere, says whether it is private or
+	 * shared; sentence 11b (or 11c where WP_HOME is set) stands with it; no
+	 * notice on the screens of wp-admin, on none of them.
 	 */
 	private static function assertSectionSaysItApplies( string $at, string $satz = self::SATZ_11B ): void {
 		$section = self::section();
-		self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">' . sprintf( self::ZEILE_ON, $at ) . '</p>', $section, 'The state line.' );
-		self::assertStringContainsString( '<p class="ab-note ab-preview-since" data-when="on">Switched on ', $section, 'Small under it: since when, by whom.' );
+		$shared  = AB_MCP_Preview_Protection::state()['shared'];
+		if ( 'staging' === AB_MCP_Staging::role() ) {
+			self::assertStringContainsString( $shared ? '<p class="ab-share__state">Shared until ' : '<p class="ab-share__state">' . self::K2, $section, 'The card says it.' );
+		} else {
+			self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">' . ( $shared ? sprintf( self::ZEILE_ON, $at ) : self::ZEILE_PRIV ) . '</p>', $section, 'The state line.' );
+			self::assertStringContainsString( '<p class="ab-note ab-preview-since">Switched on ', $section, 'Small under it: since when, by whom.' );
+		}
 		$host = self::SATZ_11C === $satz ? '<br><small class="ab-preview__live-host">' . self::ZEILE_11C_HOST . '</small>' : '';
-		self::assertStringContainsString( 'data-when="on">' . $satz . $host . '</p>', $section, 'Under it, shown; under 11c, small, the technical line.' );
+		self::assertStringContainsString( '<p class="ab-note ab-preview__live">' . $satz . $host . '</p>', $section, 'With it; under 11c, small, the technical line.' );
 		self::assertStringNotContainsString( self::SATZ_11B === $satz ? self::SATZ_11C : self::SATZ_11B, $section );
 		if ( '' === $host ) {
 			self::assertStringNotContainsString( self::ZEILE_11C_HOST, $section, 'Without WP_HOME no technical line.' );
@@ -406,19 +413,24 @@ final class PreviewPushTest extends TestCase {
 		$_GET = array();
 	}
 
-	/** The section «Preview protection» of the page «Staging». */
+	/** What the page «Staging» says of the protection: the card of a staging copy or the section elsewhere, without the password. */
 	private static function section(): string {
-		$m = new ReflectionMethod( AB_MCP_Admin::class, 'preview_section_html' );
-		return (string) $m->invoke( new AB_MCP_Admin() );
+		$html = '';
+		foreach ( array( 'share_card_html', 'preview_section_html' ) as $part ) {
+			$html .= ( new ReflectionMethod( AB_MCP_Admin::class, $part ) )->invoke( new AB_MCP_Admin() );
+		}
+		$password = AB_MCP_Preview_Protection::share_password();
+		return null === $password ? $html : str_replace( $password, '…', $html );
 	}
 
-	/** A click on a button of the form of the preview protection; returns where it redirected to. */
+	/** A click on a button of the form of the preview protection, of a page as it stands now or as $more says; returns where it redirected to. */
 	private static function click( string $choice, array $more = array() ): string {
-		$_POST    = array(
+		$_POST    = $more + array(
 			'action'   => 'ab_mcp_preview_protection',
 			'preview'  => $choice,
+			'shown'    => AB_MCP_Preview_Protection::fingerprint(),
 			'_wpnonce' => 'nonce-ab_mcp_preview_protection',
-		) + $more;
+		);
 		$_REQUEST = $_POST;
 		try {
 			( new AB_MCP_Admin() )->handle_preview_protection();
@@ -505,7 +517,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertNotContains( 'blog_public', self::suggestion_sources(), 'The suggestion does not count blog_public while an inherited protection is stored.' );
 		self::assertNotContains( 'preview_protection', self::suggestion_sources() );
 		self::assertStringContainsString( self::SATZ_3, self::section() );
-		self::assertStringContainsString( 'data-when="on" hidden>' . self::SATZ_11B . '</p>', self::section(), 'Inherited: 11b hidden.' );
+		self::assertStringNotContainsString( self::SATZ_11B, self::section(), 'Inherited: nothing is closed, so no 11b.' );
 		self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'], 'blog_public stays as it came: nothing writes it without a click.' );
 	}
 
@@ -575,8 +587,7 @@ final class PreviewPushTest extends TestCase {
 	public function testR5SwitchingOnOverTheInheritedProtectionAppliesOnlyOnceTheSiteIsAStagingCopy(): void {
 		self::situation( 'a' );
 		self::push( false );
-		self::assertNull( AB_MCP_Preview_Protection::renew_password( 3, AB_MCP_Preview_Protection::SOURCE_FORM ), 'A new password stays off.' );
-		self::assertSame( 'not_staging', AB_MCP_Preview_Protection::enable( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['error'], 'Not on the live site.' );
+		self::assertSame( 'not_staging', AB_MCP_Preview_Protection::share( 3, AB_MCP_Preview_Protection::SOURCE_FORM )['error'], 'Not on the live site.' );
 		self::assertSame( self::OPEN, self::visitor() );
 
 		self::assertStringContainsString( 'ab_notice=staging_saved', self::submit( 'staging' ) );
@@ -709,7 +720,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'], 'After the next load still 0.' );
 		self::assertTwoButtons( self::section(), 'The section «Preview protection»' );
 		self::assertTwoButtons( self::notice(), 'The notice' );
-		self::assertStringContainsString( 'Switch on', self::section() );
+		self::assertStringNotContainsString( 'Switch on<', self::section(), 'No button closes a live site.' );
 		self::assertStringContainsString( 'Switch off', self::section(), '«Switch off» stays beside them.' );
 		self::assertSame( $before, $GLOBALS['ab_test_options'], 'Nothing written.' );
 	}
@@ -973,17 +984,17 @@ final class PreviewPushTest extends TestCase {
 		self::assertStringNotContainsString( self::SATZ_HOST, self::section(), 'Without WP_HOME no sentence.' );
 		self::home_from( 'WP_HOME' );
 		$section = self::section();
-		self::assertStringContainsString( 'data-when="on">' . self::SATZ_HOST . '</p>', $section, 'On, with WP_HOME: shown.' );
+		self::assertStringContainsString( '<p class="ab-note ab-preview__host">' . self::SATZ_HOST . '</p>', $section, 'On, with WP_HOME: shown.' );
 		self::assertStringNotContainsString( self::SATZ_HOST, self::notice(), 'Only in the section.' );
 	}
 
-	public function testK1TheSentenceOnTheHostWaitsHiddenWhileTheProtectionIsOff(): void {
+	public function testK1TheSentenceOnTheHostStandsOnlyWhileTheProtectionIsOn(): void {
 		self::home_from( 'WP_HOME' );
-		self::assertStringContainsString( 'data-when="on" hidden>' . self::SATZ_HOST . '</p>', self::section(), 'Off: there, hidden, for switching on over ajax.' );
+		self::assertSame( '', self::section(), 'Off, no copy: nothing at all.' );
 		self::situation( 'a' );
 		self::push( false );
 		self::assertSame( self::OPEN, self::visitor() );
-		self::assertStringContainsString( 'data-when="on" hidden>' . self::SATZ_HOST . '</p>', self::section(), 'Inherited: hidden.' );
+		self::assertStringNotContainsString( self::SATZ_HOST, self::section(), 'Inherited: nothing is closed.' );
 	}
 
 	public function testA1TheButtonOfSentenceTenSwitchesOffNoProtectionThatAppliesHere(): void {
@@ -992,8 +1003,11 @@ final class PreviewPushTest extends TestCase {
 		$notice = self::notice();
 		// Switched on here since, in another tab: the notice was not reloaded.
 		self::protect();
+		self::assertSame( 1, preg_match( '/name="shown" value="([0-9a-f]*)"/', $notice, $m ) );
+		self::assertStringContainsString( 'ab_notice=preview_stale', self::click( 'off', array( 'inherited' => '1', 'shown' => $m[1] ) ) );
+		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
 		$to = self::click( 'off', array( 'inherited' => '1' ) );
-		self::assertTrue( AB_MCP_Preview_Protection::is_on(), 'The protection of this address stays.' );
+		self::assertTrue( AB_MCP_Preview_Protection::is_on(), 'The protection of this address stays, by the second check alone too.' );
 		self::assertSame( self::LOCKED, self::visitor() );
 		self::assertStringContainsString( 'ab_notice=preview_stale', $to );
 		self::assertStringContainsString( 'name="inherited" value="1"', $notice, 'The buttons of sentence 10 say what the page showed.' );
@@ -1211,7 +1225,7 @@ final class PreviewPushTest extends TestCase {
 	public function testRuleAProtectionOnHereGoesOffThoughBlogPublicStaysZero(): void {
 		self::situation( 'b' );
 		add_filter( 'pre_update_option_blog_public', static fn( $value, $old ) => $old, 10, 2 );
-		self::assertStringContainsString( 'ab_notice=preview_off', self::click( 'off' ) );
+		self::assertStringEndsWith( 'page=alphabridge-staging#ab-preview', self::click( 'off' ), 'The card says it.' );
 		self::assertFalse( AB_MCP_Preview_Protection::state()['on'] );
 		self::assertSame( self::OPEN, self::visitor(), 'A blog_public WordPress holds at 0 never keeps the visitors out.' );
 	}
@@ -1249,8 +1263,8 @@ final class PreviewPushTest extends TestCase {
 		self::situation( 'b' );
 		$nodes = self::bar();
 		self::assertCount( 1, $nodes, 'On here: the sign.' );
-		self::assertSame( 'Password protection on', $nodes[0]['title'] );
-		self::assertStringEndsWith( '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', $nodes[0]['href'], 'A link to its section.' );
+		self::assertSame( 'Shared until ' . wp_date( 'j M, H:i', AB_MCP_Preview_Protection::state()['until'] ), $nodes[0]['title'] );
+		self::assertStringEndsWith( '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', $nodes[0]['href'], 'A link to its place.' );
 		self::assertSame( array( 'id', 'title', 'href' ), array_keys( $nodes[0] ), 'Text and link only: nothing loads.' );
 
 		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' !== $cap;

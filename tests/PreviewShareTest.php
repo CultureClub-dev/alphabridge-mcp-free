@@ -749,7 +749,6 @@ final class PreviewShareTest extends TestCase {
 			self::assertSame( array( false, 'not_staging', 0 ), array( $shared['changed'], $shared['error'], strlen( $shared['password'] ) ) );
 			$private = Preview::make_private( 7, $source );
 			self::assertSame( array( false, 'not_staging' ), array( $private['changed'], $private['error'] ) );
-			self::assertFalse( Preview::enable( 7, $source )['changed'], 'Nor on the way of before.' );
 		}
 		self::load();
 		self::assertTrue( $before === $GLOBALS['ab_test_options'], 'Nothing written, search engines included.' );

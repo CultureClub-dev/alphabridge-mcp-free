@@ -1431,8 +1431,9 @@ function sanitize_key( $key ) {
 }
 
 // Rendering helpers the connections row uses; the row's HTML is not under test.
+// A test that looks at escaping sets $GLOBALS['ab_test_esc_attr'].
 function esc_attr( $text ) {
-	return (string) $text;
+	return empty( $GLOBALS['ab_test_esc_attr'] ) ? (string) $text : htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', false );
 }
 
 function esc_attr__( $text, $domain = '' ) {
