@@ -796,7 +796,7 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertFalse( $chain['open'] );
 		self::assertSame( array(), self::marks( $html ), 'A held chain carries no mark.' );
 		$block = self::text( self::block( $html ) );
-		self::assertStringContainsString( '1 of 3 changes are on the live site.', $block );
+		self::assertStringContainsString( '1 of 3 changes went live.', $block );
 		self::assertStringContainsString( 'It stopped there: ' . $held, $block );
 		// (5)
 		$chain = self::chain( $in, 601, array( array( 'is' => 'done' ) ) );
@@ -805,7 +805,7 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertSame( array(), self::marks( $html ), 'Past ten minutes no mark.' );
 		self::assertStringNotContainsString( 'data-ab-auto=', $html );
 		$block = self::text( self::block( $html ) );
-		self::assertStringContainsString( '1 of 3 changes are on the live site.', $block );
+		self::assertStringContainsString( '1 of 3 changes went live.', $block );
 		self::assertStringContainsString( 'Nothing happened for ten minutes, so it ended there. For the rest, click Put this state live above.', $block );
 		// Without a current state the card has no such button; the form of the fetching has its own, but not surely while it goes on.
 		$old  = array( 'report' => null, 'all' => null, 'pieces' => array() ) + $in;
@@ -813,6 +813,8 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertStringContainsString( 'so it ended there. For the rest, click Fetch the state from staging above.', $text( $old ) );
 		self::assertMatchesRegularExpression( '/so it ended there\.(?! For the rest)/', $text( array( 'pickup' => array( 'stage' => 'objects', 'notes' => array() ) ) + $old ) );
 		self::assertStringContainsString( 'Put all live (3)', $block );
+		self::assertStringContainsString( 'What went live stays live.', $block );
+		self::assertStringNotContainsString( 'Undo all', $block, 'No button «Undo all» below, so no word of it (F1).' );
 		// (6)
 		$chain['back'] = array(
 			'open'    => false,
@@ -861,14 +863,35 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertNotNull( $back, $case . ': ' . self::text( $html ) );
 			self::assertFalse( $back->hasAttribute( 'data-ab-auto' ), $case );
 			$text = self::text( self::block( $html ) );
-			self::assertStringContainsString( '1 of 3 changes are on the live site.', $text, $case );
+			self::assertStringContainsString( '1 of 3 changes went live.', $text, $case );
+			self::assertStringContainsString( 'What went live stays live. Undo all takes it back.', $text, $case );
 			self::assertStringContainsString( 'Undo all puts 1 change back as it was before.', $text, $case );
+			// Once something of it went back, not that it stays live; with nothing left to take back, no word of «Undo all».
+			$went                      = $chain;
+			$went['back']['said']      = array( 'whole' => 0, 'part' => 0, 'rest' => 1, 'not' => 1, 'done' => 2, 'of' => 2, 'stays' => 0 );
+			$said                      = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $entrance, array( 'chain' => $went ) ) ) ) );
+			self::assertStringNotContainsString( 'stays live', $said, $case );
+			self::assertStringContainsString( 'Undo all takes it back.', $said, $case );
+			$went['back']['preview']['runs']  = array();
+			$went['back']['preview']['whole'] = 0;
+			$said                             = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $entrance, array( 'chain' => $went ) ) ) ) );
+			self::assertStringContainsString( '1 of 3 changes went live.', $said, $case );
+			self::assertStringNotContainsString( 'Undo all', $said, $case );
 			self::assertStringNotContainsString( 'Put all live (3)', $text, $case );
 			// Without a current state the card has no button «Put this state live»: nothing sends her to it first.
-			$whole = self::text( AB_MCP_Transfer_View::html( self::view( $entrance ) ) );
+			$put   = array(
+				'click' => null,
+				'other' => false,
+			);
+			$whole = self::text( AB_MCP_Transfer_View::html( self::view( $entrance, array( 'put' => $put ) ) ) );
 			self::assertStringNotContainsString( 'To put changes live, use Put this state live above.', $whole, $case );
 			self::assertStringContainsString( 'no state' === $case ? 'AlphaBridge has to look at the copy again to see what changed there. Click Fetch the state from staging above.' : 'The list appears here once AlphaBridge has looked at the whole copy. That goes on above.', $whole, $case );
-			self::assertStringContainsString( 'To put changes live, use Put this state live above. Here you see what stayed on the copy and why, and what already went live.', self::text( AB_MCP_Transfer_View::html( self::view( $in ) ) ), 'With one it does.' );
+			$here = 'Here you see what stayed on the copy and why, and what already went live.';
+			self::assertStringContainsString( 'To put changes live, use Put this state live above. ' . $here, self::text( AB_MCP_Transfer_View::html( self::view( $in, array( 'put' => $put ) ) ) ), 'With one it does.' );
+			// Nor while another person puts live: the card has no button then (put_button(), F8).
+			$whole = self::text( AB_MCP_Transfer_View::html( self::view( $in, array( 'put' => array( 'other' => true ) + $put ) ) ) );
+			self::assertStringNotContainsString( 'To put changes live, use Put this state live above.', $whole );
+			self::assertStringContainsString( $here, $whole );
 		}
 	}
 

@@ -629,7 +629,8 @@ final class AB_MCP_Transfer_View {
 		$chain = null === $in ? array( null, false ) : self::chain_of( $view, $in );
 		if ( null !== $active ) {
 			// Only with a current state: without one the card above has no button «Put this state live».
-			$html .= self::has_state( $in ) ? '<p class="ab-direct__status">' . esc_html__( 'To put changes live, use Put this state live above. Here you see what stayed on the copy and why, and what already went live.', 'alphabridge-mcp' ) . '</p>' : '';
+			// Nor while its question stands or another person puts live (put_button()).
+			$html .= self::has_state( $in ) ? '<p class="ab-direct__status">' . ( self::put_button( $view ) ? esc_html__( 'To put changes live, use Put this state live above.', 'alphabridge-mcp' ) . ' ' : '' ) . esc_html__( 'Here you see what stayed on the copy and why, and what already went live.', 'alphabridge-mcp' ) . '</p>' : '';
 		} elseif ( 'production' === $view['side'] ) {
 			$html .= '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>';
 		} elseif ( ! $runs ) {
@@ -2092,7 +2093,7 @@ final class AB_MCP_Transfer_View {
 			return '<p class="ab-direct__status">' . esc_html__( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) . '</p>';
 		}
 		/* translators: 1: changes put live so far, 2: changes of the question. */
-		$html  = '<p class="ab-direct__status">' . esc_html( sprintf( $chain['open'] ? __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ) : __( '%1$d of %2$d changes are on the live site.', 'alphabridge-mcp' ), $done, $of ) ) . '</p>';
+		$html  = '<p class="ab-direct__status">' . esc_html( sprintf( $chain['open'] ? __( 'Putting live… %1$d of %2$d', 'alphabridge-mcp' ) : __( '%1$d of %2$d changes went live.', 'alphabridge-mcp' ), $done, $of ) ) . '</p>';
 		$notes = array();
 		$ended = ! $chain['open'];
 		if ( $ended && '' !== $chain['held'] ) {
@@ -2109,9 +2110,12 @@ final class AB_MCP_Transfer_View {
 			$notes[] = sprintf( _n( '%d did not go live:', '%d did not go live:', (int) $chain['waits'], 'alphabridge-mcp' ), (int) $chain['waits'] ) . ' ' . implode( ' ', (array) $chain['said'] );
 		}
 		if ( $ended && $done > 0 && $done < $of ) {
-			$notes[] = __( 'What went live stays live. Undo all takes it back.', 'alphabridge-mcp' );
+			$said = $chain['back']['said'] ?? null;
+			// Not that it stays once a run of it went back; «Undo all» only where its button stands below.
+			$stays   = is_array( $said ) && $said['of'] > $said['not'] ? '' : __( 'What went live stays live.', 'alphabridge-mcp' );
+			$notes[] = trim( $stays . ( self::undo_offered( $chain ) ? ' ' . __( 'Undo all takes it back.', 'alphabridge-mcp' ) : '' ) );
 		}
-		foreach ( $notes as $note ) {
+		foreach ( array_filter( $notes, 'strlen' ) as $note ) {
 			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
 		}
 		if ( $ended ) {
@@ -2126,6 +2130,22 @@ final class AB_MCP_Transfer_View {
 		$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'all' . self::auto_key( 'all|' . $print ) ) . '"' . ( $marks ? self::auto_attrs( $stand, self::AUTO_FRESH - ( time() - (int) $chain['moved'] ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
 		$html  .= '<input type="hidden" name="action" value="ab_mcp_transfer_all"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="do" value="go">';
 		return $html . '<p><button class="ab-btn" value="go_on">' . esc_html__( 'Go on', 'alphabridge-mcp' ) . '</button></p>' . ( $marks ? self::auto_line( $rest ) : '' ) . '</form>';
+	}
+
+	/**
+	 * Whether back_html() has the button «Undo all» for a chain: its own, no
+	 * way back of it open, and something of it to take back, no run of the
+	 * site open; or older(), which the click asks for first.
+	 *
+	 * @param array $chain AB_MCP_Transfer_All::shown().
+	 * @return bool
+	 */
+	private static function undo_offered( array $chain ) {
+		$back = is_array( $chain['back'] ?? null ) ? $chain['back'] : null;
+		if ( null === $back || ! $chain['mine'] || $back['open'] ) {
+			return false;
+		}
+		return is_array( $back['preview'] ) ? 0 === (int) $back['preview']['open'] && array() !== $back['preview']['runs'] : ! empty( $back['ask'] );
 	}
 
 	/**
@@ -2483,7 +2503,7 @@ final class AB_MCP_Transfer_View {
 		require_once __DIR__ . '/class-protected-store.php';
 		$days = AB_MCP_Sync_Schema::kept_days( AB_MCP_Protected_Store::backup_days() );
 		/* translators: %d: days the backup of the takeover is kept at least. */
-		$kept = sprintf( _n( 'The old version is kept for at least %d day. Until then you can bring it back with Undo in this row.', 'The old version is kept for at least %d days. Until then you can bring it back with Undo in this row.', $days, 'alphabridge-mcp' ), $days );
+		$kept = sprintf( _n( 'The old version is kept for at least %d day. Until then you can bring it back with Undo.', 'The old version is kept for at least %d days. Until then you can bring it back with Undo.', $days, 'alphabridge-mcp' ), $days );
 		$replaces = '' === $live
 			? __( 'The click replaces the version on the live site.', 'alphabridge-mcp' )
 			/* translators: %s: the title of the page on the live site that the click replaces. */
@@ -2589,7 +2609,8 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: the categories, tags or patterns, each by name in quotation marks, separated by commas. */
 			$items .= '<p class="ab-note">' . esc_html( sprintf( __( 'Also adds %s to the live site.', 'alphabridge-mcp' ), implode( ', ', $others ) ) ) . '</p>';
 		}
-		if ( array() !== (array) ( $effect['images'] ?? array() ) ) {
+		// Not where only sizes of it are (way retires), as choose() of AB_MCP_Transfer_All counts them.
+		if ( in_array( 'replaces', array_column( (array) ( $effect['images'] ?? array() ), 'way' ), true ) ) {
 			$items .= '<p class="ab-note">' . esc_html__( 'The image file on the live site is replaced. The old one is kept in the backup.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$stays = array_unique( array_map( static fn( $one ) => (string) $one['name'], (array) ( $effect['out'] ?? array() ) ) );
@@ -2755,8 +2776,8 @@ final class AB_MCP_Transfer_View {
 				/* translators: %s: what it wrote, by name, separated by commas. */
 				$lines[] = sprintf( __( 'This stopped before the end. What is already on the live site stays there: %s.', 'alphabridge-mcp' ), implode( ', ', $result['written'] ) );
 			} else {
-				// Never «wrote nothing» where a rest of it is on the live site (Behebung L3).
-				$lines[] = array() === $result['rest'] ? __( 'This stopped before the end. Nothing changed on the live site.', 'alphabridge-mcp' ) : __( 'This stopped before the end.', 'alphabridge-mcp' );
+				// Never «wrote nothing» where a rest of it is on the live site (Behebung L3), or where nobody knows whether a step wrote.
+				$lines[] = array() === $result['rest'] && empty( $result['unsure'] ) ? __( 'This stopped before the end. Nothing changed on the live site.', 'alphabridge-mcp' ) : __( 'This stopped before the end.', 'alphabridge-mcp' );
 			}
 		} elseif ( 'back' === $result['state'] && empty( $result['own_rest'] ) ) {
 			$lines[] = __( 'Undone.', 'alphabridge-mcp' );
@@ -3004,7 +3025,7 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: the pages, posts or images it needs first, by kind and name, separated by commas, e.g. page “Team”. */
 			? sprintf( _n( 'This waits for %s, which has to go live first. Once that is done, click Put this state live again.', 'This waits for %s, which have to go live first. Once that is done, click Put this state live again.', count( $names ), 'alphabridge-mcp' ), implode( ', ', $names ) )
 			/* translators: %s: what it needs first, by kind and name, separated by commas, e.g. category “News”. */
-			: sprintf( __( 'This needs %s, which the click does not put live. Create it on the live site yourself, then click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', $names ) );
+			: sprintf( __( 'This needs %s, which the click does not put live. If it is not on the live site yet, create it there yourself. Then click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', $names ) );
 	}
 
 	/**

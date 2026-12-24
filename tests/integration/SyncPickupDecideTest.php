@@ -60,7 +60,7 @@ final class SyncPickupDecideTest extends TestCase {
 	}
 
 	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, AB_MCP_Sync_Schema::kept_days() 7 for every close since «alles übernehmen»). */
-	const R = 'The click replaces the version on the live site. The old version is kept for at least 7 days. Until then you can bring it back with Undo in this row.';
+	const R = 'The click replaces the version on the live site. The old version is kept for at least 7 days. Until then you can bring it back with Undo.';
 
 	protected function tearDown(): void {
 		AB_MCP_Sync_Pickup::$clock = null;

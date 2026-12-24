@@ -358,13 +358,16 @@ final class PutLivePageTest extends TestCase {
 	 * the print; sentence 19 and no button while another person's click
 	 * goes on; sentence 4 and 9 with the mark while the person's click goes
 	 * on; the line with sentence 10, sentence 21 with the titles; sentence 16 with a cause
-	 * only where it names none of the three buttons, and the advice to click
+	 * only where it names none of the four buttons (F7), its own no such
+	 * name, also where one of them begins like it in the language of the
+	 * site, and the advice to click
 	 * «Undo» only where that of the click is offered; nowhere the name of one of
 	 * them.
 	 * Sonst: red at bcf8a95e (no «Put this state live»).
 	 */
 	public function testTheCardPutsThisStateLiveAndNamesNoButtonOfMoreSettings(): void {
-		$names = array( 'Fetch the state from staging', 'Put all live', 'Undo all' );
+		$names = array( 'Fetch the state from staging', 'Put all live', 'Undo all', 'Put live' );
+		self::assertSame( $names, AB_MCP_Put_Live::NAMES );
 		$seen  = array();
 		$html  = AB_MCP_Transfer_View::put_html( self::view() );
 		$x     = self::xpath( $html );
@@ -417,6 +420,13 @@ final class PutLivePageTest extends TestCase {
 			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Why, and what to do, is under More settings → Takeover. To go on, click Put this state live. To take back what went live, click Undo.', $text, $name );
 			self::assertStringNotContainsString( $held, $text, $name );
 		}
+		$GLOBALS['ab_test_translations'] = array(
+			'Put live'            => 'Publicar',
+			'Put this state live' => 'Publicar este estado',
+		);
+		self::assertSame( 'Haz clic de nuevo en Publicar este estado.', AB_MCP_Put_Live::plain( 'Haz clic de nuevo en Publicar este estado.' ) );
+		self::assertSame( AB_MCP_Put_Live::elsewhere(), AB_MCP_Put_Live::plain( 'Luego usa «Publicar» de nuevo.' ) );
+		$GLOBALS['ab_test_translations'] = array();
 		$plain = 'The staging site did not answer in time.';
 		$html  = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain, 'undo' => self::undo() ) ) ) ) );
 		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $plain . ' To go on, click Put this state live. To take back what went live, click Undo.', self::text( $html ) );
@@ -463,7 +473,8 @@ final class PutLivePageTest extends TestCase {
 		$seen[] = $html;
 
 		foreach ( $seen as $html ) {
-			foreach ( $names as $name ) {
+			// «Put live» begins the line of its own click («Put live 2025-…»), no button.
+			foreach ( array_diff( $names, array( 'Put live' ) ) as $name ) {
 				self::assertStringNotContainsString( $name, self::text( $html ), 'The card names no button of «More settings» (H3).' );
 			}
 		}

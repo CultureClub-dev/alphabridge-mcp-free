@@ -307,7 +307,7 @@ final class StagingPieceRowsTest extends TestCase {
 			$stays[ 'post|3' . $i ] = $one( 'unclear', 'post', '3' . $i, 'page', 'seite-' . $i );
 		}
 		$both = array( 'same' => 0, 'live' => 0, 'count' => 1, 'rows' => array( array( 'n' => 11, 'kind' => 'post', 'subtype' => 'page', 'identity' => array( 'post_name' => 'contact' ), 'why' => 'choose' ) ) );
-		$page = static fn( array $stays ): string => AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ), array( 'put' => array( 'stays' => $stays, 'marks' => false ) ) ) );
+		$page = static fn( array $stays ): string => AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ), array( 'put' => array( 'click' => null, 'other' => false, 'stays' => $stays, 'marks' => false ) ) ) );
 		$html = $page( $stays );
 		$x    = self::xpath( $html );
 		$list = $x->query( '//h3[.="Stayed on the copy"]/following-sibling::ul[1]' )->item( 0 );
@@ -418,7 +418,7 @@ final class StagingPieceRowsTest extends TestCase {
 		);
 		$stays = array( 'post|11' => $one( '11', 'regel' ), 'post|12' => $one( '12', 'bild-weg' ), 'post|13' => $one( '13', 'anders' ), 'post|14' => $one( '14', 'ohne-grund' ), 'post|40' => $one( '40', 'ohne-zeile' ), 'post|109' => $one( '109', 'mit-bild' ) );
 		$piece = self::piece( 9, array( 'refused' => array( 'code' => 'ab_mcp_sync_media_missing', 'text' => '', 'image' => true ) ) );
-		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ), array( 'unpaired' => $both ) ), array( 'put' => array( 'stays' => $stays, 'marks' => false ) ) ) );
+		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ), array( 'unpaired' => $both ) ), array( 'put' => array( 'click' => null, 'other' => false, 'stays' => $stays, 'marks' => false ) ) ) );
 		$x     = self::xpath( $html );
 		$text  = static fn( string $path ): array => array_map( static fn( $node ): string => trim( $node->textContent ), iterator_to_array( $x->query( $path ) ) );
 		$list  = $text( '//ul[contains(@class, "list-of-stays")]//li[not(.//li)]' );
@@ -1373,6 +1373,40 @@ final class StagingPieceRowsTest extends TestCase {
 	}
 
 	/**
+	 * F4, F3. Prüft: where a step began to write and nobody knows whether it
+	 * did (closed as checked: unclear, no object of this site in its
+	 * result), the row says that it stopped, not that nothing changed; a run
+	 * whose steps wrote nothing says so. The way back in the row stands only
+	 * where more than a new object that stays is there to take back.
+	 * Sonst: «Nothing changed on the live site» beside a page half written,
+	 * or an «Undo» that leads to no button.
+	 */
+	public function testAnUnclearStepIsNotSaidAsNothingChangedAndOnlyWhatGoesBackHasTheWayBack(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		$row                 = static fn( array $run, array $steps ): string => self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) ) ) ) ) ), 4 );
+		list( $run, $steps ) = self::taken( 'closed_checked' );
+		$steps[1]['state']   = 'failed';
+		$steps[1]['result']  = null;
+		$steps[2]['state']   = 'unclear';
+		$steps[2]['result']  = array( 'closed_checked_by' => 3 );
+		self::assertStringContainsString( 'This stopped before the end.', $row( $run, $steps ) );
+		self::assertStringNotContainsString( 'Nothing changed on the live site', $row( $run, $steps ) );
+		$steps[2]['state'] = 'skipped';
+		self::assertStringContainsString( 'This stopped before the end. Nothing changed on the live site.', $row( $run, $steps ) );
+
+		// The new image alone is there: it stays either way.
+		list( $run, $steps ) = self::taken( 'closed_findings' );
+		$new                 = array( 'object' => array( 'kind' => 'attachment', 'op' => 'create', 'identity' => array( 'file' => '2026/10/team.jpg' ) ) );
+		self::assertSame( 'done', $steps[1]['state'] );
+		self::assertTrue( AB_MCP_Transfer::result_of( $run, $steps, array(), true )['way_back'] );
+		$steps[1]['parts'] = $new;
+		$steps[2]['state'] = 'skipped';
+		self::assertFalse( AB_MCP_Transfer::result_of( $run, $steps, array(), true )['way_back'] );
+		self::assertStringContainsString( 'team.jpg', $row( $run, $steps ) );
+		self::assertStringNotContainsString( 'With Undo you take back', $row( $run, $steps ) );
+	}
+
+	/**
 	 * Behebung L4. Prüft: a way back whose step is unclear (the object went
 	 * back only in part) goes into the result: the row says so with the
 	 * way, never «Taken over.»; it is left (for the Undo of a click), by its
@@ -1707,7 +1741,7 @@ final class StagingPieceRowsTest extends TestCase {
 			$row  = self::row( $html, 11 );
 			$said = implode( '/', $sides ) . ': ' . $row;
 			self::assertStringContainsString( 'Put the version from the copy live', $row, $said );
-			$r = 'The click replaces the version on the live site. The old version is kept for at least 7 days. Until then you can bring it back with Undo in this row.';
+			$r = 'The click replaces the version on the live site. The old version is kept for at least 7 days. Until then you can bring it back with Undo.';
 			self::assertStringContainsString( $r, $row, $said );
 			self::assertLessThan( strpos( $row, 'Put the version from the copy live' ), strpos( $row, $r ), 'Sentence R before the button: ' . $said );
 			$buttons = self::xpath( $html )->query( '//*[@data-entry="11"]//button' );
@@ -1716,7 +1750,7 @@ final class StagingPieceRowsTest extends TestCase {
 			add_filter( \AB_MCP_Protected_Store::BACKUP_DAYS_FILTER, static fn(): int => 30 );
 			$days = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) ), 11 );
 			unset( $GLOBALS['ab_test_filters'][ \AB_MCP_Protected_Store::BACKUP_DAYS_FILTER ] );
-			self::assertStringContainsString( 'The click replaces the version on the live site. The old version is kept for at least 30 days. Until then you can bring it back with Undo in this row.', $days, $said );
+			self::assertStringContainsString( 'The click replaces the version on the live site. The old version is kept for at least 30 days. Until then you can bring it back with Undo.', $days, $said );
 			self::assertStringNotContainsString( 'more takeovers', $days, $said );
 			// The two sites hold the same by now: no colon without a list.
 			$none = $both;

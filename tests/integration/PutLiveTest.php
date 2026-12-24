@@ -596,8 +596,8 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( '2 of them were also changed on the live site. The versions from the copy replace them there.', $text );
 		self::assertStringContainsString( 'Put all live (3)', $text );
 
-		$said = self::until( static fn() => AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true ), '/^\d+ of \d+ changes are on the live site\.$/' );
-		self::assertSame( '3 of 3 changes are on the live site.', $said, (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		$said = self::until( static fn() => AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true ), '/^\d+ of \d+ changes went live\.$/' );
+		self::assertSame( '3 of 3 changes went live.', $said, (string) wp_json_encode( self::chains()[0]['goes'] ) );
 		$runs = array_values( array_unique( array_filter( array_map( static fn( array $piece ): int => (int) ( $piece['run'] ?? 0 ), self::chains()[0]['goes'] ) ) ) );
 		self::assertCount( 3, $runs, 'One run each.' );
 		foreach ( $runs as $run ) {

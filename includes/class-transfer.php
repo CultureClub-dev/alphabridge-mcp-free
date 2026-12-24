@@ -2375,7 +2375,10 @@ final class AB_MCP_Transfer {
 	 * those that went back only in part (the step of their way back
 	 * unclear, L4), and rest, those its way back left as a rest (its result
 	 * names one), by name; way_back, whether the way back of its run goes
-	 * (its backups kept, an object not taken back); along, for the row of
+	 * (its backups kept, an object not taken back that is more than a new
+	 * one that stays, AB_MCP_Sync_Revert::only_rest()); unsure, whether a
+	 * step began to write and nobody knows whether it did (closed as
+	 * checked); along, for the row of
 	 * an entry that went with the piece ($n), the piece by name, else null;
 	 * own_rest, the kind of the object of the row where it itself stays as
 	 * a rest of its way back (N5), else ''; images, the rests that are
@@ -2428,6 +2431,7 @@ final class AB_MCP_Transfer {
 			'unclear'  => array(),
 			'differs'  => array(),
 			'way_back' => false,
+			'unsure'   => false,
 			'along'    => null,
 			'own_rest' => '',
 			'images'   => 0,
@@ -2436,6 +2440,7 @@ final class AB_MCP_Transfer {
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
+		$undo = false;
 		$keep = static function ( $key, $seq ) use ( &$out, $stays, $later ): void {
 			$why                 = $stays[ $seq ] ?? ( isset( $later[ $key ] ) ? 'changed' : 'failed' );
 			$out['left'][ $key ] = 'changed' === ( $out['left'][ $key ] ?? 'changed' ) ? $why : $out['left'][ $key ];
@@ -2445,8 +2450,10 @@ final class AB_MCP_Transfer {
 			$unit   = null === $object ? ( $units[ (int) ( $step['seq'] ?? 0 ) ] ?? null ) : null;
 			$as     = null === $object && null === $unit ? null : self::written_as( $step, $back );
 			if ( null === $as ) {
+				$out['unsure'] = $out['unsure'] || ( 'write' === ( $step['op'] ?? null ) && in_array( $step['state'] ?? null, array( 'begun', 'unclear' ), true ) );
 				continue;
 			}
+			$undo = $undo || ( in_array( $as, array( 'written', 'unclear', 'differs' ), true ) && ! AB_MCP_Sync_Revert::only_rest( $step ) );
 			if ( null !== $unit ) {
 				// A unit of the code counts by its name alone: no live link, nothing made with it, no place left out, no image.
 				$went           = $went || isset( $back[ (int) $step['seq'] ] );
@@ -2485,7 +2492,7 @@ final class AB_MCP_Transfer {
 		if ( $went ) {
 			$out['state'] = array() === $out['written'] && array() === $out['part'] ? 'back' : 'partly';
 		}
-		$out['way_back'] = $kept && array() !== $out['written'];
+		$out['way_back'] = $kept && $undo;
 		return $out;
 	}
 

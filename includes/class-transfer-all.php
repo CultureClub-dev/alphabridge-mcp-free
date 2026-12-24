@@ -632,7 +632,7 @@ final class AB_MCP_Transfer_All {
 	private static function taken( array $chain, $me ) {
 		$shown = self::status( $chain, $me );
 		/* translators: 1: changes put live so far, 2: changes of the question. */
-		return sprintf( __( '%1$d of %2$d changes are on the live site.', 'alphabridge-mcp' ), $shown['done'], $shown['of'] );
+		return sprintf( __( '%1$d of %2$d changes went live.', 'alphabridge-mcp' ), $shown['done'], $shown['of'] );
 	}
 
 	/**

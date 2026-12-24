@@ -349,9 +349,9 @@ final class TransferAllTest extends TestCase {
 
 		$runs = self::runs();
 		$said = self::to_the_end( $all );
-		self::assertSame( '50 of 50 changes are on the live site.', $said );
+		self::assertSame( '50 of 50 changes went live.', $said );
 		self::assertSame( $runs + 50, self::runs() );
-		self::assertStringContainsString( '50 of 50 changes are on the live site.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::assertStringContainsString( '50 of 50 changes went live.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 		$missing = array_values( array_filter( array_map( static fn( string $name ): string => substr( $name, strlen( 'post:' ) ), $names ), static fn( string $slug ): bool => null === get_page_by_path( $slug, OBJECT, 'page' ) ) );
 		self::assertCount( 1, $missing, 'The chain took exactly the 50 of the button.' );
 		self::as_person( static fn(): array => self::planned( $names ) );
@@ -402,7 +402,7 @@ final class TransferAllTest extends TestCase {
 		for ( $i = 0; $i < 60; $i++ ) {
 			$said = self::click( $all );
 			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
-			if ( 1 === preg_match( '/^\d+ of \d+ changes are on the live site\.$/', $said ) ) {
+			if ( 1 === preg_match( '/^\d+ of \d+ changes went live\.$/', $said ) ) {
 				return $said;
 			}
 		}
@@ -700,7 +700,7 @@ final class TransferAllTest extends TestCase {
 		// (1) Take over all again for the rest, one piece a click to the end.
 		$all = self::all_now();
 		self::assertCount( 2, $all['goes'], wp_json_encode( $all['goes'] ) );
-		self::assertSame( '2 of 2 changes are on the live site.', self::to_the_end( $all ) );
+		self::assertSame( '2 of 2 changes went live.', self::to_the_end( $all ) );
 		self::assertSame( array( (string) $all['print'], (string) $held['print'] ), array_column( self::chains(), 'print' ), '(8) the chain of (6) stays in its period, those without a run go.' );
 		self::assertSame( 4, self::runs() );
 		global $wpdb;
@@ -721,7 +721,7 @@ final class TransferAllTest extends TestCase {
 		}
 		$view = AB_MCP_Transfer::view();
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( '2 of 2 changes are on the live site.', self::text( $html ) );
+		self::assertStringContainsString( '2 of 2 changes went live.', self::text( $html ) );
 		$after = array_column( $view['entrance']['unpaired']['rows'], null, 'n' )[ self::n_of( $view['entrance'], 'beide' ) ]['decide'] ?? null;
 		// Taken over with the version of the copy: its row shows its result, no button.
 		self::assertSame( 'result', $after['way'] ?? null, wp_json_encode( $after ) );
@@ -729,7 +729,7 @@ final class TransferAllTest extends TestCase {
 
 		// (2) The same form again.
 		$steps = self::steps();
-		self::assertSame( '2 of 2 changes are on the live site.', self::click( $all ) );
+		self::assertSame( '2 of 2 changes went live.', self::click( $all ) );
 		self::assertSame( array( 4, $steps ), array( self::runs(), self::steps() ) );
 	}
 
@@ -771,7 +771,7 @@ final class TransferAllTest extends TestCase {
 		$view = AB_MCP_Transfer::view();
 		self::assertFalse( $view['chain']['open'] );
 		self::assertStringContainsString( 'It stopped there: ' . $said->get_error_message(), self::text( AB_MCP_Transfer_View::html( $view ) ) );
-		self::assertSame( '0 of 2 changes are on the live site.', self::click( $all ) );
+		self::assertSame( '0 of 2 changes went live.', self::click( $all ) );
 		self::assertSame( 1, self::runs() );
 	}
 
@@ -812,9 +812,9 @@ final class TransferAllTest extends TestCase {
 
 		// The site keeps its options again: the form of the chain finds the
 		// closed run and ends it; after a fetching both go.
-		self::assertSame( '0 of 2 changes are on the live site.', self::click( $all ) );
+		self::assertSame( '0 of 2 changes went live.', self::click( $all ) );
 		self::fetch();
-		self::assertSame( '2 of 2 changes are on the live site.', self::to_the_end( self::all_now() ) );
+		self::assertSame( '2 of 2 changes went live.', self::to_the_end( self::all_now() ) );
 		foreach ( array( 'eins', 'zwei' ) as $name ) {
 			self::assertSame( 'Auf Staging neu: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
 		}
@@ -843,7 +843,7 @@ final class TransferAllTest extends TestCase {
 		self::assertStringContainsString( 'Put all live (2)', $html );
 		self::assertNotSame( $all['print'], $view['entrance']['all']['print'] );
 		$runs = self::runs();
-		self::assertSame( '1 of 3 changes are on the live site.', self::click( $all ) );
+		self::assertSame( '1 of 3 changes went live.', self::click( $all ) );
 		self::assertSame( $runs, self::runs() );
 	}
 
@@ -875,7 +875,7 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( array( $last ), array_column( $waits, 'n' ) );
 		self::assertNotSame( '', $waits[0]['said'] );
 		$text = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
-		self::assertStringContainsString( '2 of 3 changes are on the live site.', $text );
+		self::assertStringContainsString( '2 of 3 changes went live.', $text );
 		self::assertStringContainsString( '1 did not go live: ' . $waits[0]['said'], $text );
 		self::assertStringContainsString( 'What went live stays live. Undo all takes it back.', $text );
 	}
@@ -897,12 +897,12 @@ final class TransferAllTest extends TestCase {
 		self::as_person( static fn(): array => self::planned( array( 'post:erster', 'post:zweiter', 'attachment:2026/10/fest.jpg' ) ) );
 		$all = self::all_now();
 		self::assertCount( 2, $all['goes'] );
-		self::assertSame( '2 of 2 changes are on the live site.', self::to_the_end( $all ) );
+		self::assertSame( '2 of 2 changes went live.', self::to_the_end( $all ) );
 		self::assertSame( 1, self::runs() );
 		self::assertSame( array( 'done', 'arrived' ), array_column( self::chains()[0]['goes'], 'is' ) );
 		self::assertNull( get_page_by_path( 'zweiter', OBJECT, 'post' ) );
 		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'erster', OBJECT, 'post' ) );
-		self::assertStringContainsString( '2 of 2 changes are on the live site.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::assertStringContainsString( '2 of 2 changes went live.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 	}
 
 	/** A page of A as it is: its row, the hash of the live object (as the engine reads it) and the snapshot of its pair. */
@@ -1010,7 +1010,7 @@ final class TransferAllTest extends TestCase {
 		for ( $i = 0; $i < 60 && null === $end; $i++ ) {
 			$said = self::click( $all );
 			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
-			$end = 1 === preg_match( '/^\d+ of \d+ changes are on the live site\.$/', $said ) ? $said : null;
+			$end = 1 === preg_match( '/^\d+ of \d+ changes went live\.$/', $said ) ? $said : null;
 			foreach ( null === $x ? self::chains()[0]['goes'] : array() as $piece ) {
 				$x = null === $x && 'done' === $piece['is'] && isset( $ns[ (int) $piece['n'] ] ) ? $ns[ (int) $piece['n'] ] : $x;
 			}
@@ -1020,7 +1020,7 @@ final class TransferAllTest extends TestCase {
 				self::assertSame( 'closed_done', self::finish( $foreign )['state'] );
 			}
 		}
-		self::assertSame( '6 of 6 changes are on the live site.', $end );
+		self::assertSame( '6 of 6 changes went live.', $end );
 		$runs = array_values( array_filter( array_map( static fn( array $piece ): int => (int) ( $piece['run'] ?? 0 ), self::chains()[0]['goes'] ) ) );
 		self::assertCount( 5, $runs );
 		self::assertNotContains( $foreign, $runs );
@@ -1347,7 +1347,7 @@ final class TransferAllTest extends TestCase {
 		self::pair();
 		AB_MCP_Transfer::load();
 		list( $all, $locked, $plain ) = self::a_locked_page_first();
-		self::assertSame( '1 of 2 changes are on the live site.', self::to_the_end( $all ) );
+		self::assertSame( '1 of 2 changes went live.', self::to_the_end( $all ) );
 		$goes = self::chains()[0]['goes'];
 		self::assertSame( array( 'waits', 'done' ), array_column( $goes, 'is' ) );
 		self::assertSame( 'ab_mcp_sync_locked', $goes[0]['code'] );
@@ -1385,7 +1385,7 @@ final class TransferAllTest extends TestCase {
 		self::fetch();
 		self::assertStringEndsWith( ' Page ' . self::STAYS, ' ' . self::row_now( 'beide' ) );
 		self::assertSame( 1, self::all_now()['waits']['locked'] );
-		self::assertSame( '0 of 2 changes are on the live site.', self::to_the_end( self::all_now() ), (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		self::assertSame( '0 of 2 changes went live.', self::to_the_end( self::all_now() ), (string) wp_json_encode( self::chains()[0]['goes'] ) );
 		$way  = ' is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
 		$says = array(
 			'besetzt' => '"Alt" was not changed on the live site. Its address "besetzt"' . $way,
@@ -1407,7 +1407,7 @@ final class TransferAllTest extends TestCase {
 
 		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $new, 'post_name' => 'frei' ) ) ) );
 		self::fetch();
-		self::assertSame( '1 of 2 changes are on the live site.', self::to_the_end( self::all_now() ) );
+		self::assertSame( '1 of 2 changes went live.', self::to_the_end( self::all_now() ) );
 		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'frei', OBJECT, 'page' ) );
 
 		// The address of the other: whether it is free does not read, then it is.
@@ -1425,7 +1425,7 @@ final class TransferAllTest extends TestCase {
 		self::assertStringNotContainsString( $says['besetzt'], $note );
 		self::assertStringContainsString( '1 did not go live: AlphaBridge has to look at the copy again before this can go live. Click Put this state live above.', $note );
 		self::fetch();
-		self::assertSame( '1 of 1 changes are on the live site.', self::to_the_end( self::all_now() ) );
+		self::assertSame( '1 of 1 changes went live.', self::to_the_end( self::all_now() ) );
 		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'besetzt', OBJECT, 'page' ) );
 	}
 
@@ -1616,7 +1616,7 @@ final class TransferAllTest extends TestCase {
 		self::assertCount( 4, $all['goes'] );
 		$other = self::uploads_root( 'a' ) . '/2026/10/fest-e1700000000.jpg';
 		file_put_contents( $other, self::jpeg( 90, 90, array( 1, 2, 3 ) ) );
-		self::assertSame( '2 of 4 changes are on the live site.', self::to_the_end( $all ), (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		self::assertSame( '2 of 4 changes went live.', self::to_the_end( $all ), (string) wp_json_encode( self::chains()[0]['goes'] ) );
 		$goes = array_column( self::chains()[0]['goes'], null, 'n' );
 		$in   = AB_MCP_Transfer::view()['entrance'];
 		$page = $goes[ self::n_of( $in, 'im-text' ) ];
@@ -1632,10 +1632,10 @@ final class TransferAllTest extends TestCase {
 		// its plan names the image as it was before.
 		unlink( $other );
 		self::fetch();
-		self::assertSame( $conflict ? '2 of 2 changes are on the live site.' : '1 of 2 changes are on the live site.', self::to_the_end( self::all_now() ) );
+		self::assertSame( $conflict ? '2 of 2 changes went live.' : '1 of 2 changes went live.', self::to_the_end( self::all_now() ) );
 		if ( ! $conflict ) {
 			self::fetch();
-			self::assertSame( '1 of 1 changes are on the live site.', self::to_the_end( self::all_now() ) );
+			self::assertSame( '1 of 1 changes went live.', self::to_the_end( self::all_now() ) );
 		}
 		self::assertSame( 'fest-e1700000000.jpg', basename( (string) get_attached_file( $image ) ) );
 		self::assertStringContainsString( home_url( '/' . self::UPLOADS . '/2026/10/fest-e1700000000.jpg' ), get_post( $here['im-text'] )->post_content );
