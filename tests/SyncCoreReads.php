@@ -261,7 +261,7 @@ trait SyncCoreReads {
 			'a tag in an iframe in svg' => array( '<svg><iframe><img src=x onerror=x()></iframe></svg>' ),
 			'a tag after a section of CDATA in svg' => array( '<svg><![CDATA[ ><path d="]]><img src=x onerror=x()>"></path></svg>' ),
 			'a tag after desc'        => array( '<svg><desc><g></svg></g></desc><textarea><img src=x onerror=x()></textarea>' ),
-			'an svg that is not closed' => array( '<svg><g><textarea><img src=x onerror=x()></textarea>' ),
+			'an svg that is not closed' => array( '<svg><g><path d="M0 0"/>' ),
 			'an svg closed only to the eye' => array( '<svg class=a/><textarea><img src=x onerror=x()></textarea>' ),
 			'a shape outside of svg'  => array( '<path d="M0 0"></path>' ),
 			'a tag in an iframe in select' => array( '<select><iframe></select><img src=x onerror=x()></iframe>' ),

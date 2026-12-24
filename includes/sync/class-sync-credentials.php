@@ -464,9 +464,11 @@ final class AB_MCP_Sync_Credentials {
 			} elseif ( isset( self::FORMS[ $tag_name ] ) ) {
 				$allowed = array_fill_keys( self::FORMS[ $tag_name ], true ) + ( null === $allowed ? array() : $allowed );
 			}
+			if ( null === $allowed ) {
+				$out['outside'] = true;
+			}
 			// A field for a password that holds one: a credential, whatever its name.
-			$type = isset( $tag['attrs']['type'] ) ? $tag['attrs']['type'] : '';
-			if ( null === $allowed || ( 'input' === $tag_name && 'password' === strtolower( trim( (string) $type ) ) && isset( $tag['attrs']['value'] ) && ! in_array( $tag['attrs']['value'], array( '', true ), true ) ) ) {
+			if ( 'input' === $tag_name && isset( $tag['attrs']['type'], $tag['attrs']['value'] ) && 'password' === strtolower( trim( (string) $tag['attrs']['type'] ) ) && ! in_array( $tag['attrs']['value'], array( '', true ), true ) ) {
 				$out['outside'] = true;
 			}
 			foreach ( $tag['attrs'] as $name => $value ) {
