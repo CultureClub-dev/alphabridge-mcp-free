@@ -58,11 +58,31 @@ final class SyncSchemasTest extends TestCase {
 		return array_column( $rows, 'option_value', 'option_name' );
 	}
 
+	/** Test branch: where a text of the core stands now, instead of stopping at the first difference. */
+	private static function moved( string $label, string $file, int $line, string $text ): ?string {
+		$lines = file( ABSPATH . $file );
+		if ( ! is_array( $lines ) ) {
+			return "$label: $file is gone";
+		}
+		if ( false !== strpos( (string) ( $lines[ $line - 1 ] ?? '' ), $text ) ) {
+			return null;
+		}
+		$at = array();
+		foreach ( $lines as $n => $one ) {
+			if ( false !== strpos( $one, $text ) ) {
+				$at[] = $n + 1;
+			}
+		}
+		usort( $at, static fn( int $a, int $b ): int => abs( $a - $line ) <=> abs( $b - $line ) );
+		return "$label: $file:$line -> " . ( $at ? implode( ', ', array_slice( $at, 0, 3 ) ) : 'NOT FOUND' ) . "  [$text]";
+	}
+
 	public function testTheCoreOptionSchemaIsWhatPopulateOptionsCreatesWithoutTheOthers(): void {
-		self::assertSame( '7.1.3', get_bloginfo( 'version' ) );
+		self::assertSame( '7.2', get_bloginfo( 'version' ) );
 		$created = self::populated();
 		self::assertGreaterThan( 90, count( $created ), 'populate_options() ran into the copy.' );
 
+		$unknown = array();
 		$reasons = array();
 		foreach ( $created as $name => $value ) {
 			$why = array();
@@ -79,7 +99,9 @@ final class SyncSchemasTest extends TestCase {
 			if ( is_wp_error( AB_MCP_Option_Guard::option_write_refused( $name ) ) ) {
 				$why[] = 'guard';
 			}
-			self::assertNotSame( array(), $why, "$name, created by populate_options(), is neither in the schema nor left out for a reason." );
+			if ( array() === $why ) {
+				$unknown[] = $name . ' = ' . wp_json_encode( $value );
+			}
 			if ( in_array( 'schema', $why, true ) ) {
 				self::assertSame( array( 'schema' ), $why, "$name is in the schema and left out at once." );
 				self::assertTrue( AB_MCP_Sync_Option_Schema::fits( AB_MCP_Sync_Option_Schema::CORE[ $name ], (string) $value ), "The default of $name keeps the rule of its type." );
@@ -97,6 +119,7 @@ final class SyncSchemasTest extends TestCase {
 		}
 		self::assertSame( array( 'owner option:widget_*' ), $reasons['widget_text'] );
 		self::assertContains( 'group B', $reasons['initial_db_version'] );
+		self::assertSame( array(), $unknown, 'Created by populate_options(), neither in the schema nor left out for a reason.' );
 	}
 
 	/**
@@ -151,13 +174,14 @@ final class SyncSchemasTest extends TestCase {
 			}
 		}
 		self::assertSame( array_keys( self::CHOICES ), array_keys( $choices ), 'A list of places for each choice of the schema.' );
+		$moved = array();
 		foreach ( self::CHOICES as $name => $values ) {
 			self::assertSame( array_keys( $values ), $choices[ $name ], "$name: exactly the values the core writes." );
 			foreach ( $values as $value => list( $file, $line, $text ) ) {
-				$lines = file( ABSPATH . $file );
-				self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$name $value: $file:$line" );
+				$moved[] = self::moved( "$name $value", $file, $line, $text );
 			}
 		}
+		self::assertSame( '', implode( "\n", array_filter( $moved ) ) );
 		// The checkbox left empty is stored as closed, never as ''.
 		update_option( 'default_comment_status', '' );
 		self::assertSame( 'closed', \AB_MCP_IT_Sites::option_row( 'a', 'default_comment_status' )['option_value'] );
@@ -236,6 +260,7 @@ final class SyncSchemasTest extends TestCase {
 	}
 
 	public function testTheCitationsOfTheSchemasSayWhatTheySay(): void {
+		$moved = array();
 		foreach ( array(
 			array( 'wp-includes/js/dist/block-library.js', 23880, 'cover/save.mjs' ),
 			array( 'wp-includes/js/dist/block-library.js', 23940, 'wp-image-${id}' ),
@@ -259,9 +284,9 @@ final class SyncSchemasTest extends TestCase {
 			array( 'wp-includes/blocks.php', 2855, "\$block->context['query']['exclude']" ),
 			array( 'wp-includes/blocks.php', 3047, "\$block->context['query']['parents']" ),
 		) as list( $file, $line, $text ) ) {
-			$lines = file( ABSPATH . $file );
-			self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$file:$line" );
+			$moved[] = self::moved( 'schema', $file, $line, $text );
 		}
+		self::assertSame( '', implode( "\n", array_filter( $moved ) ) );
 	}
 
 	public function testTheRewriterWritesWhatTheCoreParsesAgain(): void {

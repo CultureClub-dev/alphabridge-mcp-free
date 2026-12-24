@@ -23,11 +23,13 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Credentials;
 use AB_MCP_Sync_Net;
+use AB_MCP_Sync_Post_Writer;
 use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/../includes/sync/class-sync-net.php';
 require_once __DIR__ . '/../includes/sync/class-sync-export.php';
+require_once __DIR__ . '/../includes/sync/class-sync-post-writer.php';
 
 trait SyncCoreReads {
 
@@ -139,6 +141,26 @@ trait SyncCoreReads {
 			'a wrong end tag in a textarea'      => array( '<textarea name="private_key"></textareax>DEMO_SECRET</textarea>' ),
 			'an empty textarea'                  => array( '<textarea name="api_key"></textarea>' ),
 			'a button'                           => array( '<button name="token" value="x">Los</button>' ),
+			// The fields of a form read since «klick-svg» (FORMS), by their names as those above.
+			'a field of a form'       => array( '<input type="hidden" name="api_key" value="EXAMPLE_SECRET">' ),
+			'a field by its id'       => array( '<input id="token" value="x">' ),
+			'a name as a reference'   => array( '<input title="&quot;a&gt;b&quot;" name="api&#95;key" value="x">' ),
+			'a select'                => array( '<select id="api_key"><option value="a">A</option><option value="b" selected>B</option></select>' ),
+			'a reference without a semicolon in an input' => array( '<input name="api&#95key" value="DEMO_SECRET">' ),
+			'a select without selected'          => array( '<select name="api_key"><option value="DEMO_SECRET">Key</option></select>' ),
+			'an empty field'                     => array( '<input type="password" name="api_key" value="">' ),
+			'an option by its id'                => array( '<select><option id="client_secret">x</option></select>' ),
+			'the field of the login form'        => array( '<input type="password" name="pwd" class="token-field">' ),
+			'a field of a measured form'         => array( '<form class="kb-form" action="" method="post"><label for="f">Name</label><input name="kb_field_0" id="f" type="text" value=""/><input type="hidden" name="api_key" value="EXAMPLE_SECRET"/></form>' ),
+			// The parts of a name in brackets, as PHP reads a[token] (a reader of «klick-svg»).
+			'a name in brackets'                 => array( '<input type="hidden" name="a[token]" value="q7Rk2vXz9TbLm4Wd">' ),
+			'a name before brackets'             => array( '<input type="hidden" name="password[]" value="x">' ),
+			'a name in brackets, not the last'   => array( '<input type="hidden" name="a[secret][b]" value="x">' ),
+			'an id in brackets'                  => array( '<input type="text" id="a[pass]" value="x">' ),
+			'a name in brackets of a select'     => array( '<select name="a[password]"><option value="x">x</option></select>' ),
+			'a name in brackets of a textarea'   => array( '<textarea name="a[token]">x</textarea>' ),
+			'a token in data-* of a field'       => array( '<input type="text" name="q" data-access-token="x">' ),
+			'a token in data-* in svg'           => array( '<svg data-api-token="x"><path d="M0 0"></path></svg>' ),
 		);
 	}
 
@@ -177,6 +199,12 @@ trait SyncCoreReads {
 			'an escaped id in a script' => array( '<script>const u="https://staging.test/archives/\\u0031\\u0032/";</script>' ),
 			'a script embed'          => array( '<script src="https://cdn.test/app.js"></script><p>Kontakt: info</p>' ),
 			'a script without = or :' => array( '<script>alert(1)</script>' ),
+			'a script in svg'         => array( '<svg><script>x()</script></svg>' ),
+			'an event attribute in svg' => array( '<svg onload="x()"><path d="M0 0"></path></svg>' ),
+			'an event attribute of a shape' => array( '<svg><path d="M0 0" onclick="x()"></path></svg>' ),
+			'a javascript: address in use' => array( '<svg><use href="javascript:x()"></use></svg>' ),
+			'an event attribute of a field' => array( '<form onsubmit="x()"><input type="text" name="q"></form>' ),
+			'a javascript: address in a form' => array( '<form action="javascript:x()"><input type="text" name="q"></form>' ),
 			'a module'                => array( '<script type="module">import a from "./a.js";</script>' ),
 			'a JavaScript type'       => array( '<script type="text/javascript; charset=utf-8">x()</script>' ),
 			'an old language'         => array( '<script language="JavaScript">x()</script>' ),
@@ -201,7 +229,6 @@ trait SyncCoreReads {
 			'a source outside its list' => array( '<picture><source srcset="a.jpg" title="x"><img src="a.jpg" alt=""></picture>' ),
 			'a picture outside its list' => array( '<picture title="x"><source srcset="a.jpg"><img src="a.jpg" alt=""></picture>' ),
 			'a tag of a plugin'       => array( '<acme-widget data-x="1"></acme-widget>' ),
-			'an input'                => array( '<input type="text" name="q">' ),
 			// Codex, round 16 (A4): an embedded document, object with data.
 			'a data: document in an iframe' => array( '<iframe src="data:text/html;base64,' . base64_encode( '<script>window.api_key="demo-secret"</script>' ) . '"></iframe>' ),
 			'a data: address in capitals' => array( '<a href=" DATA:text/html,x">x</a>' ),
@@ -215,18 +242,51 @@ trait SyncCoreReads {
 			'a PDF outside the uploads of the site' => array( '<div class="wp-block-file"><object class="wp-block-file__embed" data="https://staging.test/a.pdf" type="application/pdf" style="width:100%;height:600px" aria-label="Embed of a."></object><a href="https://staging.test/a.pdf">a</a></div>' ),
 			// Fields of a form outside the list (input, select, option, meta).
 			'an unknown HTML tag'   => array( '<acme-widget data-secret="x"></acme-widget>' ),
-			'a field of a form'       => array( '<input type="hidden" name="api_key" value="EXAMPLE_SECRET">' ),
-			'a field by its id'       => array( '<input id="token" value="x">' ),
 			'a meta tag'              => array( '<meta name="client_secret" content="x">' ),
-			'a name as a reference'   => array( '<input title="&quot;a&gt;b&quot;" name="api&#95;key" value="x">' ),
-			'a select'                => array( '<select id="api_key"><option value="a">A</option><option value="b" selected>B</option></select>' ),
-			'a reference without a semicolon in an input' => array( '<input name="api&#95key" value="DEMO_SECRET">' ),
 			'a ">" in an attribute of an option' => array( '<select name="api_key"><option title="a>b" value="DEMO_SECRET" selected>Key</option></select>' ),
-			'a select without selected'          => array( '<select name="api_key"><option value="DEMO_SECRET">Key</option></select>' ),
-			'an empty field'                     => array( '<input type="password" name="api_key" value="">' ),
-			'an option by its id'                => array( '<select><option id="client_secret">x</option></select>' ),
-			'the field of the login form'        => array( '<input type="password" name="pwd" class="token-field">' ),
-			'a field of another name'   => array( '<input type="text" name="login" class="token-field">' ),
+			// The list beside it (SVG, FORMS; «klick-svg»): what it leaves out.
+			'a password in its field' => array( '<input type="Password" name="feld" value="geheim">' ),
+			'an address of a button of a form' => array( '<form><input type="submit" formaction="https://cdn.test/x"></form>' ),
+			'an image as a button'    => array( '<input type="image" src="https://cdn.test/a.png">' ),
+			'an unknown tag in svg'   => array( '<svg><acme-shape d="M0 0"></acme-shape></svg>' ),
+			'an unknown attribute in svg' => array( '<svg><path d="M0 0" acme="1"></path></svg>' ),
+			'foreignObject'           => array( '<svg><foreignObject><p>x</p></foreignObject></svg>' ),
+			'an image in svg'         => array( '<svg><image href="https://cdn.test/a.png"></image></svg>' ),
+			'a link in svg'           => array( '<svg><a href="https://example.test"><path d="M0 0"></path></a></svg>' ),
+			'animate in svg'          => array( '<svg><animate attributeName="href" to="#x"></animate></svg>' ),
+			'set in svg'              => array( '<svg><set attributeName="href" to="#x"></set></svg>' ),
+			'style in svg'            => array( '<svg><style>path{fill:red}</style></svg>' ),
+			'use with an address'     => array( '<svg><use href="https://cdn.test/a.svg#x"></use></svg>' ),
+			'use with an address in xlink:href' => array( '<svg><use xlink:href="/icons.svg#x"></use></svg>' ),
+			'use with a data: address' => array( '<svg><use href="data:image/svg+xml,x#x"></use></svg>' ),
+			'a gradient with an address' => array( '<svg><linearGradient xlink:href="a.svg#x"></linearGradient></svg>' ),
+			'an address in fill'      => array( '<svg><path fill="url(https://cdn.test/a.svg#x)" d="M0 0"></path></svg>' ),
+			'an address in quotes in mask' => array( '<svg><g mask="URL( \'//cdn.test/a.svg#x\' )"></g></svg>' ),
+			'an escaped address in clip-path' => array( '<svg><g clip-path="u\\72l(https://cdn.test/a.svg#x)"></g></svg>' ),
+			'an address in style in svg' => array( '<svg style="background:url(https://cdn.test/a.png)"><path d="M0 0"></path></svg>' ),
+			// An address a string of CSS becomes through a function: only the functions of SVG_FUNCTIONS stand in svg.
+			'an address through image-set in svg' => array( '<svg style="--b:\'https://cdn.test/a.png\';background-image:image-set(var(--b) 1x)"></svg>' ),
+			'an address through image in svg' => array( '<svg style="background-image:image(\'https://cdn.test/a.png\')"></svg>' ),
+			'an address through src in svg' => array( '<svg><path fill="SRC( \'https://cdn.test/a.svg#x\')" d="M0 0"></path></svg>' ),
+			'an unknown function in svg' => array( '<svg><path style="fill:acme(1)" d="M0 0"></path></svg>' ),
+			// Where the browser reads svg, math and select otherwise than the HTML API: a tag it runs stands in what that takes for text.
+			'a tag in a title of math' => array( '<math><title><img src=x onerror=x()></title></math>' ),
+			'a tag in a textarea in math' => array( '<math><mrow><textarea><img src=x onerror=x()></textarea></mrow></math>' ),
+			'a tag in a style in math' => array( '<math><style><img src=x onerror=x()></style></math>' ),
+			'a tag in an iframe in math' => array( '<math><iframe><img src=x onerror=x()></iframe></math>' ),
+			'a tag after a section of CDATA in math' => array( '<math><![CDATA[ ><mi class="]]><img src=x onerror=x()>"></mi></math>' ),
+			'a tag in a title in annotation-xml' => array( '<math><semantics><annotation-xml encoding="text/html"><title><img src=x onerror=x()></title></annotation-xml></semantics></math>' ),
+			'a title in math, only text' => array( '<math><title>Formel</title><mi>x</mi></math>' ),
+			'a tag in a title after an end tag of math that ends nothing' => array( '<math><mtext><p></math></p></mtext><title><img src=x onerror=x()></title></math>' ),
+			'a tag in a title of svg' => array( '<svg><title><img src=x onerror=x()></title></svg>' ),
+			'a tag in a textarea in svg' => array( '<svg><textarea><img src=x onerror=x()></textarea></svg>' ),
+			'a tag in an iframe in svg' => array( '<svg><iframe><img src=x onerror=x()></iframe></svg>' ),
+			'a tag after a section of CDATA in svg' => array( '<svg><![CDATA[ ><path d="]]><img src=x onerror=x()>"></path></svg>' ),
+			'a tag after desc'        => array( '<svg><desc><g></svg></g></desc><textarea><img src=x onerror=x()></textarea>' ),
+			'an svg that is not closed' => array( '<svg><g><path d="M0 0"/>' ),
+			'an svg closed only to the eye' => array( '<svg class=a/><textarea><img src=x onerror=x()></textarea>' ),
+			'a shape outside of svg'  => array( '<path d="M0 0"></path>' ),
+			'a tag in an iframe in select' => array( '<select><iframe></select><img src=x onerror=x()></iframe>' ),
 		);
 	}
 
@@ -289,6 +349,78 @@ trait SyncCoreReads {
 	#[DataProvider( 'blockOutput' )]
 	public function testTheOutputOfTheBlocksIsInsideTheList( string $text ): void {
 		self::assertSame( self::closed( $text ) ? 'unreadable' : 'clean', AB_MCP_Sync_Credentials::unit( '', $text, array() )['state'], $text );
+	}
+
+	/** What the block plugins store (tests/fixtures/sync-block-markup.json), each by its plugin and block. */
+	private static function markup(): array {
+		return json_decode( (string) file_get_contents( __DIR__ . '/fixtures/sync-block-markup.json' ), true )['contents'];
+	}
+
+	/** Icons and forms: the measured contents of the block plugins, and every tag and attribute of SVG and FORMS at least once. */
+	public static function iconsAndForms(): array {
+		$out = array();
+		foreach ( self::markup() as $name => $content ) {
+			$out[ $name ] = array( $content );
+		}
+		foreach ( array( AB_MCP_Sync_Credentials::SVG, AB_MCP_Sync_Credentials::FORMS ) as $list ) {
+			foreach ( $list as $tag => $attributes ) {
+				$svg = isset( AB_MCP_Sync_Credentials::SVG[ $tag ] );
+				$set = '';
+				foreach ( $svg ? array_merge( $attributes, AB_MCP_Sync_Credentials::SVG_ALL ) : $attributes as $attribute ) {
+					$set .= ' ' . str_replace( '*', 'x', $attribute ) . '="' . ( str_ends_with( $attribute, 'href' ) || 'action' === $attribute ? '#a' : ( 'type' === $attribute ? 'text' : '1' ) ) . '"';
+				}
+				$one = 'input' === $tag ? "<$tag$set/>" : "<$tag$set></$tag>";
+				$out[ 'every attribute of ' . $tag ] = array( ! $svg || 'svg' === $tag ? ( str_starts_with( $tag, 'opt' ) ? "<select>$one</select>" : $one ) : "<svg>$one</svg>" );
+			}
+		}
+		return $out + array(
+			'a gradient, a mask and a clip by their place' => array( '<svg viewBox="0 0 9 9"><defs><linearGradient id="a"><stop offset="0"/></linearGradient><mask id="m"><rect width="9" height="9"/></mask><clipPath id="c"><circle r="4"/></clipPath></defs><g clip-path="url(#c)" mask="url( \'#m\' )" transform="translate(1 2) rotate(45)"><path fill="url(#a)" d="M0 0"/><path style="fill:url(#a);stroke:rgba(0,0,0,.5)" d="M1 1"/></g></svg>' ),
+			'an icon in a button, named'     => array( '<button class="x" type="button"><svg role="img" aria-labelledby="t"><title id="t">Menü &amp; Suche</title><desc>Drei Striche</desc><!-- Icon --><use href="#menu"/></svg> Menü</button>' ),
+			'an svg in an svg'               => array( '<svg><svg x="1"><path d="M0 0"/></svg><g><g></g></g></svg><p>x</p>' ),
+			'a form with a choice'           => array( '<form action="/danke/" method="post"><fieldset><legend>Wahl</legend><select name="ort" required><optgroup label="CH"><option value="be" selected>Bern<option>Basel</optgroup></select></fieldset><input type="password" name="feld" value=""><input type="checkbox" name="ja" checked required></form>' ),
+			'a field of another name'        => array( '<input type="text" name="login" class="token-field">' ),
+			'fields with names in brackets'  => array( '<form action="" method="post"><input type="text" name="fields[name]" id="fields[name]"><input type="checkbox" name="tags[]" value="a"><select name="wahl[ort][0]"><option value="be">Bern</option></select><textarea name="form_fields[message]"></textarea></form>' ),
+			'colours and shifts in svg'      => array( '<svg style="color:var(--x,rgba(0,0,0,.5));width:calc(1em + (2px * 2));transform:translateX(1px) scale(1.5)"><path fill="hsl(10 20% 30% / .5)" stroke="RGB(1,2,3)" transform="matrix(1 0 0 1 0 0) skewX (4)" aria-label="Menü (offen)" d="M0 0"></path></svg>' ),
+			'a title outside of svg'         => array( '<title data-hinweis="Schreibweise url(Beispiel)">Hilfe</title>' ),
+			'a formula'                      => array( '<p>Es gilt <math data-latex="a &lt; \\frac{1}{2}" display="block"><semantics><mrow><mi>a</mi><mo>&lt;</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mspace width="1em"/><mtext>für alle a</mtext></mrow><annotation encoding="application/x-tex">a &lt; \\frac{1}{2}</annotation></semantics></math>.</p>' ),
+			'a formula and a form'           => array( '<math><mi>x</mi></math><!-- Formular --><form action="" method="post"><textarea name="text">Guten Tag</textarea></form><svg><title>Pfeil</title><path d="M0 0"/></svg>' ),
+			'a field with a pattern'         => array( '<input type="text" name="plz" pattern="[0-9]{4}" title="[1000]">' ),
+		);
+	}
+
+	#[DataProvider( 'iconsAndForms' )]
+	public function testIconsAndFormsOfTheBlockPluginsAreRead( string $text ): void {
+		list( $locks, , $acc ) = self::net_read( $text, 'content', self::net_ctx() );
+		if ( self::closed( $text ) ) {
+			self::assertContains( '*:unreadable_value@u', $locks );
+			return;
+		}
+		self::assertSame( array( array(), array() ), array( $locks, $acc['spelling'] ), $text );
+	}
+
+	/**
+	 * Prüft, on a WordPress older than AB_MCP_Sync_Credentials::ICONS_SINCE,
+	 * whose HTML API nobody checked, svg, math, select and the fields of a
+	 * form lock; what the list of the core has always held is read.
+	 */
+	public function testOnAnOlderWordPressIconsAndFormsLock(): void {
+		$since = AB_MCP_Sync_Credentials::ICONS_SINCE;
+		self::assertSame( array( false, false, false, false, true, true, true ), array_map( array( AB_MCP_Sync_Credentials::class, 'reads_icons' ), array( null, '', '6.9.4', $since . '-RC1', $since, $since . '.2', '99.0' ) ) );
+		if ( ! self::core() ) {
+			return;
+		}
+		$is = $GLOBALS['wp_version'];
+		self::assertTrue( AB_MCP_Sync_Credentials::reads_icons( $is ) );
+		$state = static fn( string $text ): string => AB_MCP_Sync_Credentials::unit( '', $text, array() )['why'] ?? 'clean';
+		$texts = array( '<svg><path d="M0 0"></path></svg>', '<math><mi>x</mi></math>', '<select><option>x</option></select>', '<form><input type="text" name="q"></form>', '<i icon="x"></i>' );
+		self::assertSame( array_fill( 0, 5, 'clean' ), array_map( $state, $texts ) );
+		$GLOBALS['wp_version'] = '6.9.4'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back below.
+		try {
+			self::assertSame( array_fill( 0, 5, 'html_outside_kses' ), array_map( $state, $texts ) );
+			self::assertSame( 'clean', $state( '<p>x</p><textarea name="text">x</textarea><title>x</title>' ) );
+		} finally {
+			$GLOBALS['wp_version'] = $is; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
 	}
 
 	#[DataProvider( 'scripts' )]
@@ -791,6 +923,8 @@ trait SyncCoreReads {
 			'Basic, a pair'                     => array( 'Accept: application/json; Authorization: Basic ' . $b64( 'review:REVIEW_ONLY' ), 'ort' ),
 			'a field after a field'             => array( 'Authorization: Basic ' . $b64( 'abc' ) . ';Authorization: Bearer ' . $t['hex32'], 'sperrt' ),
 			'PEM'                               => array( $t['pem']( '', $t['pem_body'] ), 'sperrt' ),
+			'a hidden field with a token'       => array( '<form action="" method="post"><input type="hidden" name="q" value="' . $t['sk_live'] . '"/></form>', 'sperrt' ),
+			'a hidden field with a word'        => array( '<form action="" method="post"><input type="hidden" name="q" value="Startseite"/></form>', 'frei' ),
 			'a login cookie'                    => array( 'Cookie: wordpress_logged_in_5c3e2a91=' . rawurlencode( 'admin|' . $tail ) . '; wp-settings-1=x', 'sperrt' ),
 			'a login cookie, a space'           => array( 'wordpress_sec_5c3e2a91=Anna Muster|' . $tail, 'sperrt' ),
 			'a login cookie, a space as +'      => array( 'wordpress_sec_5c3e2a91=' . urlencode( 'Anna Muster|' . $tail ), 'sperrt' ),
@@ -1188,9 +1322,9 @@ trait SyncCoreReads {
 			'A-1 a literal after a division'      => array( '<pre><code>const c={x:1/2+/}/.test("x"),api_key:"demo-secret"};</code></pre>', 'content', '*:unreadable_value@u:net:raw/code' ),
 			'A-1 after a division and a space'    => array( 'const c={x:6/2 + /}/.test("x"),api_key:"demo-secret"};', 'value', '*:unreadable_value@u:net:raw/code' ),
 			'A-1 after the parenthesis of if'     => array( 'var o={k:(function(){ if (a) /}/.test(b) })(), api_key:"s"};', 'value', '*:unreadable_value@u:net:raw/code' ),
-			'A-1 a division after a postfix'      => array( '<pre><code>const o={}; let x=4; x++ / 2 / 3; label: "x";</code></pre>', 'content', null ),
-			'A-1 divisions'                       => array( 'const o={}; a/b/c; (1)/2/3; 6/2; label: "x";', 'value', null ),
-			'A-1 end tags before a label'         => array( '<p>Siehe <a href="https://example.test/">hier</a> und <em>dort</em>, Ort: Zürich</p>', 'content', null ),
+			'A-1 a division after a postfix'      => array( '<pre><code>const o={}; let x=4; x++ / 2 / 3; token: "x";</code></pre>', 'content', null ),
+			'A-1 divisions'                       => array( 'const o={}; a/b/c; (1)/2/3; 6/2; token: "x";', 'value', null ),
+			'A-1 end tags before a label'         => array( '<p>Siehe <a href="https://example.test/">hier</a> und <em>dort</em>, Token: Zürich</p>', 'content', null ),
 			'B-1 a format in quotes'              => array( '<p>Format: "Data: CSV/JSON"</p>', 'content', null ),
 			'B-1 a note in quotes'                => array( '<p>Hinweis: "data: siehe Tabelle"</p>', 'content', null ),
 			'B-1 in another attribute'            => array( '<p title="data: siehe Tabelle">x</p>', 'content', null ),
@@ -1209,10 +1343,13 @@ trait SyncCoreReads {
 			'an SVG in base64 beside a percentage' => array( 'a{width:100%;mask:url(data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg"/>' ) . ')}', 'css', null ),
 			'an SVG mask in a style attribute'    => array( '<p style="width:100%;mask:url(&quot;data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E&quot;)">x</p>', 'content', null ),
 			'an upload with + and %20'            => array( '<p><img src="https://staging.test/wp-content/uploads/a+b%20c.jpg" alt=""></p>', 'content', null ),
-			'a method named if'                   => array( '<pre><code>const o={}; x = obj.if(a) / 2 / 3; label: "x";</code></pre>', 'content', null ),
-			'a method named while'                => array( '<pre><code>const o={}; x = obj.while(a) / 2 / 3; label: "x";</code></pre>', 'content', null ),
-			'a division by π'                     => array( '<pre><code>const o={}; x = 1 / π / 3; label: "x";</code></pre>', 'content', null ),
-			'a division of ä'                     => array( '<pre><code>const o={}; x = ä / 2; label: "x";</code></pre>', 'content', null ),
+			'a method named if'                   => array( '<pre><code>const o={}; x = obj.if(a) / 2 / 3; token: "x";</code></pre>', 'content', null ),
+			'a method named while'                => array( '<pre><code>const o={}; x = obj.while(a) / 2 / 3; token: "x";</code></pre>', 'content', null ),
+			'a division by π'                     => array( '<pre><code>const o={}; x = 1 / π / 3; token: "x";</code></pre>', 'content', null ),
+			'a division of ä'                     => array( '<pre><code>const o={}; x = ä / 2; token: "x";</code></pre>', 'content', null ),
+			// «klick-svg»: only the name of a credential is asked about; the end of a block of a plugin reads as a literal.
+			'a style after a block of a plugin'   => array( "<!-- wp:acme/box {\"a\":1} -->\n<p>x</p>\n<!-- /wp:acme/box -->\n\n<p style=\"margin-top:0;margin-bottom:0\">x</p>", 'content', null ),
+			'a credential after a block of a plugin' => array( "<!-- wp:acme/box {\"a\":1} -->\n<p>x</p>\n<!-- /wp:acme/box -->\n\n<p>x; token: \"abc\"</p>", 'content', '*:unreadable_value@u:net:raw/code' ),
 			'A-1 if before a literal, still'      => array( '<pre><code>var o={k:(function(){ if (a) /}/.test(b) })(), api_key:"s"};</code></pre>', 'content', '*:unreadable_value@u:net:raw/code' ),
 		);
 	}
@@ -1349,6 +1486,77 @@ trait SyncCoreReads {
 			list( $refs, $acc ) = self::reads_scan( $text );
 			self::assertSame( array( array(), array() ), array( $refs, $acc['spelling'] ), $text );
 			self::assertSame( $text, AB_MCP_Sync_Refs::rewrite_content( $text, self::reads_plan() )['content'], $text );
+		}
+	}
+
+	/** Where a form sends to: the addresses of the copy and of the live site, the address stored, what is written; null: it locks. */
+	public static function formAddresses(): array {
+		$own    = array( 'https://staging.test', 'https://www.live.test' );
+		$folder = array( 'https://live.test/kopie', 'https://live.test' );
+		return array(
+			'of the copy'                     => array( $own, 'https://staging.test/suche/', 'https://www.live.test/suche/' ),
+			'of the copy, http'               => array( $own, 'http://staging.test/suche/', 'http://www.live.test/suche/' ),
+			'of the copy, without a scheme'   => array( $own, '//staging.test/suche/', '//www.live.test/suche/' ),
+			'from the root'                   => array( $own, '/suche/', '/suche/' ),
+			'none'                            => array( $own, '', '' ),
+			'of another site'                 => array( $own, 'https://example.org/suche/', 'https://example.org/suche/' ),
+			'of the live site in capitals'    => array( $own, 'https://WWW.Live.test/suche/', 'https://WWW.Live.test/suche/' ),
+			'of the copy in capitals'         => array( $own, 'https://Staging.test/suche/', null ),
+			'of the copy with www.'           => array( $own, 'https://www.staging.test/suche/', null ),
+			'of the copy with its port'       => array( $own, 'https://staging.test:443/suche/', null ),
+			'of the copy as a reference'      => array( $own, 'https&#58;//staging.test/suche/', null ),
+			'of the copy in capitals, another in its query' => array( $own, 'https://Staging.test/?u=https://staging.test/', null ),
+			'of a copy in a folder'           => array( $folder, 'https://live.test/kopie/suche/', 'https://live.test/suche/' ),
+			'of the live site beside a copy in a folder' => array( $folder, 'https://Live.test/suche/', 'https://Live.test/suche/' ),
+			'from the root, beside the folder of the copy' => array( $folder, '/suche/', '/suche/' ),
+			'from the root, in the folder of the copy' => array( $folder, '/kopie/suche/', null ),
+			'of a copy in a folder in capitals' => array( $folder, 'https://Live.test/kopie/suche/', null ),
+		);
+	}
+
+	/**
+	 * Prüft, a form that sends to an address of the copy sends to the same
+	 * one of the live site after the takeover, or the page stays: an address
+	 * the reader knows as one of the copy and the rewrite leaves as it is
+	 * (the host in capitals, from the root of a copy in a folder) locks. A
+	 * link to it is as it was (GRENZEN.md).
+	 * Sonst: red at 64388cb2, the search of the live site asks the copy.
+	 */
+	#[DataProvider( 'formAddresses' )]
+	public function testAFormNeverSendsToTheCopy( array $sites, string $stored, ?string $written ): void {
+		$plan = AB_MCP_Sync_Refs::plan( array(), array( $sites[0] => $sites[1] ) );
+		$form = static fn( string $address ): string => '<form class="x" action="' . $address . '" method="get"><input type="text" name="s"></form>';
+		$out  = AB_MCP_Sync_Refs::rewrite_content( $form( $stored ), $plan );
+		if ( ! self::core() || null === $written ) {
+			self::assertContains( 'spelling', array_column( $out['missing'], 'space' ), $stored );
+		} else {
+			self::assertSame( array( $form( $written ), array() ), array( $out['content'], $out['missing'] ) );
+		}
+		if ( self::core() && null === $written ) {
+			self::assertSame( array(), AB_MCP_Sync_Refs::rewrite_content( '<a href="' . str_replace( '?u=https://staging.test/', '', $stored ) . '">x</a>', $plan )['missing'], 'A link.' );
+		}
+	}
+
+	/** The form of Kadence Blocks as measured, the number of its page given. */
+	private static function kadence_form( string $number ): string {
+		return str_replace( array( '"40"', '40_' ), array( '"' . $number . '"', $number . '_' ), self::markup()['Kadence Form (alt)'] );
+	}
+
+	public function testTheNumbersOfPagesAFormNames(): void {
+		$of = static fn( string $content ) => AB_MCP_Sync_Post_Writer::form_numbers( $content, 40 );
+		self::assertSame( array(), $of( '<!-- wp:kadence/column {"uniqueID":"40_1"} /-->' ), 'The name of any other block is none.' );
+		self::assertSame( array( 40 ), $of( '<!-- wp:group --><!-- wp:kadence/form {"uniqueID":"40_1"} /--><!-- /wp:group -->' ), 'The page itself, in the name.' );
+		self::assertSame( array(), $of( '<!-- wp:kadence/form {"uniqueID":"12_1"} /-->' ), 'A name made on another page is a name.' );
+		self::assertSame( array( 12 ), $of( '<!-- wp:kadence/form {"uniqueID":"12_1","postID":12} /-->' ) );
+		if ( ! self::core() ) {
+			self::assertNull( $of( self::kadence_form( '40' ) ), 'Not read, so it stays.' );
+			return;
+		}
+		self::assertSame( array( 40 ), $of( self::kadence_form( '40' ) ) );
+		self::assertSame( array( 7 ), $of( '<form><input type="hidden" name="_kb_form_post_id" value="7"/><input type="hidden" name="_kb_form_id" value="7_a"/></form>' ), 'The hidden field alone.' );
+		self::assertSame( array( 40 ), $of( '<form><input type="hidden" name="_kb_form_id" value="40_a"/></form>' ) );
+		foreach ( self::markup() as $name => $content ) {
+			self::assertSame( 'Kadence Form (alt)' === $name ? array( 40 ) : array(), $of( $content ), $name );
 		}
 	}
 
