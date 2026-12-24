@@ -182,6 +182,12 @@ final class AB_MCP_Sync_Elementor {
 	 * The net (AB_MCP_Sync_Net::check()) over a tree unpacked(): over the
 	 * stored text as over any other, and over each of its texts() to its end.
 	 *
+	 * The net follows MAX_DEPTH decodings of a text and locks what lies deeper.
+	 * In the stored JSON a slash, an umlaut and a quote are one each, so an
+	 * ordinary text with an &amp; in it never comes to its end there. That
+	 * alone says nothing once every text was read to its own end, and is left
+	 * out; all the net finds in the stored text counts.
+	 *
 	 * @param array  $acc        Accumulator.
 	 * @param array  $mark       AB_MCP_Sync_Net::mark() before the unit was read.
 	 * @param string $kind       Kind.
@@ -195,7 +201,15 @@ final class AB_MCP_Sync_Elementor {
 		foreach ( self::texts( $tree ) as $text ) {
 			AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $text, $ctx, false, true );
 		}
+		// Where check() notes that a text was not followed to its end, and nothing else.
+		$end = $at . ':net';
+		if ( in_array( $end, $acc['deep'] ?? array(), true ) ) {
+			return;
+		}
 		AB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $raw, $ctx, $references, true );
+		$acc['locks']  = array_values( array_filter( $acc['locks'], static fn( $lock ) => $end !== $lock['at'] || '*:unreadable_value' !== $lock['key'] ) );
+		$acc['deep']   = array_values( array_diff( $acc['deep'] ?? array(), array( $end ) ) );
+		$acc['unread'] = array_values( array_diff( $acc['unread'], array( 'depth:' . $end ) ) );
 	}
 
 	/**

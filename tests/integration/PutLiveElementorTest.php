@@ -396,6 +396,56 @@ final class PutLiveElementorTest extends TestCase {
 		}
 	}
 
+	/** An ordinary text the net does not follow to its end in the stored JSON: an umlaut, a link and an &amp;. */
+	private const DEEP = '<p>Zürich &amp; Umgebung, <a href="https://example.org/a">mehr</a></p>';
+
+	/** A text that gives another after so many decodings. */
+	private static function wrapped( string $text, int $times ): string {
+		for ( $i = 0; $i < $times; $i++ ) {
+			$text = addslashes( $text );
+		}
+		return $text;
+	}
+
+	/**
+	 * Prüft, ordinary texts whose stored JSON the net does not follow to its
+	 * end: each is read to its end by itself, and the page goes. What is found
+	 * beside them keeps the page all the same: a token near the surface, a
+	 * credential by its name or by the name an entry gives it, one the stored
+	 * text holds a decoding deeper than the net goes there, and a text that is
+	 * nested deeper than that by itself; in the text and deep in a list.
+	 * Sonst: red at the commit before for the first ones, nearly every page in
+	 * German with a link and an «&» stays; or a credential goes live.
+	 */
+	public function testATextTheNetFollowsToItsEndGoesAndWhatItFindsStays(): void {
+		$goes = array(
+			self::DEEP,
+			'<p>Zürich <a href="https://example.org/?q=Bahnhofstrasse+1%2C+Bern&amp;z=1">Karte</a></p>',
+			'<p>Zürich <a href="mailto:a@example.org?subject=Hallo%20Welt&amp;body=x">mehr</a></p>',
+			"<p>Zürich <a href=\"https://example.org/a\">mehr</a> \\ 1/2 😀</p>\n",
+		);
+		foreach ( $goes as $text ) {
+			foreach ( self::holding( $text ) as $where => $tree ) {
+				self::assertSame( array(), self::locks_of( $tree ), $where . ': ' . $text );
+			}
+		}
+		$code = '{"api_key":"geheim123"}';
+		foreach ( array(
+			'a token'                                => array( self::DEEP . ' ' . 'ghp' . '_' . str_repeat( 'a1B2c3', 6 ), '*:unread_credential' ),
+			'in the stored text one deeper than read' => array( self::wrapped( $code, 4 ), '*:unread_credential' ),
+			'deeper by itself'                       => array( self::wrapped( $code, 5 ), 'post:builder builder:elementor:unread:unreadable_value' ),
+		) as $name => $case ) {
+			foreach ( self::holding( $case[0] ) as $where => $tree ) {
+				self::assertStringStartsWith( $case[1], self::locks_of( $tree )[0] ?? '', "$name, $where" );
+			}
+		}
+		$beside = array( self::widget( 'text-editor', array( 'editor' => self::DEEP ) ) );
+		foreach ( array( array( 'api_key' => 'geheim123' ), array( 'icon_list' => array( array( 'key' => 'api_key', 'value' => 'geheim123' ) ) ), array( 'icon_list' => array( array( 'name' => 'api_key', 'value' => 'geheim123' ) ) ) ) as $settings ) {
+			self::assertSame( '*:credential_field meta:_elementor_data', self::locks_of( self::stored( array_merge( $beside, array( self::widget( 'icon-list', $settings ) ) ) ) )[0] ?? '' );
+		}
+		self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array_merge( array( self::widget( 'heading', array( 'title' => 'ghp' . '_' . str_repeat( 'a1B2c3', 6 ) ) ) ), $beside ) ) )[0] ?? '', 'Found near the surface, the end not reached elsewhere.' );
+	}
+
 	/**
 	 * Prüft, a key stored twice whose first value unpacking drops, a tree in
 	 * another spelling, the old tree of a page taken back to the block editor
