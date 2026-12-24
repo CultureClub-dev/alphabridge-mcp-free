@@ -411,14 +411,14 @@ msgstr "Adresse kopieren"
 msgid "Copy the configuration"
 msgstr "Konfiguration kopieren"
 
-msgid "Could not create a temporary file, so nothing was uploaded; the server's temporary folder is likely not writable. The site administrator or host can fix that (WordPress uses WP_TEMP_DIR or the system's temporary folder)."
-msgstr "Es ließ sich keine temporäre Datei anlegen, darum wurde nichts hochgeladen; der temporäre Ordner des Servers ist vermutlich nicht beschreibbar. Der Administrator der Website oder der Hoster kann das beheben (WordPress nutzt WP_TEMP_DIR oder den temporären Ordner des Systems)."
+msgid "Could not create a temporary file, so nothing was uploaded; the server's temporary folder is likely not writable. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again."
+msgstr "Es ließ sich keine temporäre Datei anlegen, darum wurde nichts hochgeladen; der temporäre Ordner des Servers ist vermutlich nicht beschreibbar. Ein Administrator kann WP_TEMP_DIR in der wp-config.php (zuerst eine Kopie dieser Datei machen) auf einen Ordner setzen, in den PHP schreiben darf; versuchen Sie es danach nochmals."
 
 msgid "Could not create the connection."
 msgstr "Die Verbindung konnte nicht angelegt werden."
 
-msgid "Could not write the file, so nothing was uploaded; the server's temporary folder is likely full or not writable. The site administrator or host can fix that."
-msgstr "Die Datei ließ sich nicht schreiben, darum wurde nichts hochgeladen; der temporäre Ordner des Servers ist vermutlich voll oder nicht beschreibbar. Der Administrator der Website oder der Hoster kann das beheben."
+msgid "Could not write the file, so nothing was uploaded; the server's temporary folder is likely full or not writable. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again."
+msgstr "Die Datei ließ sich nicht schreiben, darum wurde nichts hochgeladen; der temporäre Ordner des Servers ist vermutlich voll oder nicht beschreibbar. Ein Administrator kann WP_TEMP_DIR in der wp-config.php (zuerst eine Kopie dieser Datei machen) auf einen Ordner setzen, in den PHP schreiben darf; versuchen Sie es danach nochmals."
 
 msgctxt "tool label"
 msgid "Count content"
@@ -2086,8 +2086,8 @@ msgid "This site does not accept apps that identify themselves with a metadata d
 msgstr "Diese Website lässt keine Apps zu, die sich mit einem Metadaten-Dokument ausweisen (ausgeschaltet unter AlphaBridge → KI-Verbindung → Weitere Einstellungen → Verbindungsprüfung → „Direkte Anmeldung ausschalten“, durch WP_HTTP_BLOCK_EXTERNAL oder durch den Filter ab_mcp_oauth_cimd). Die App kann sich stattdessen bei der Website registrieren."
 
 #, php-format
-msgid "The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the app's maker can fix it. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → More settings → Connection check; an app that can register with the site then does that instead."
-msgstr "Die App weist sich mit einem Metadaten-Dokument auf %1$s aus, und diese Website kann es nicht verwenden, denn %2$s. Liegt der Fehler beim Dokument, kann der Hersteller der App ihn beheben. Bis dahin, oder wenn diese Website andere Server nicht erreichen kann, kann ein Administrator unter AlphaBridge → KI-Verbindung → Weitere Einstellungen → Verbindungsprüfung die direkte Anmeldung ausschalten; eine App, die sich bei der Website registrieren kann, tut dann das."
+msgid "The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the sign-in works once it is corrected. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → More settings → Connection check; an app that can register with the site then does that instead."
+msgstr "Die App weist sich mit einem Metadaten-Dokument auf %1$s aus, und diese Website kann es nicht verwenden, denn %2$s. Liegt es am Dokument, klappt die Anmeldung, sobald es korrigiert ist. Bis dahin, oder wenn diese Website andere Server nicht erreichen kann, kann ein Administrator unter AlphaBridge → KI-Verbindung → Weitere Einstellungen → Verbindungsprüfung die direkte Anmeldung ausschalten; eine App, die sich bei der Website registrieren kann, tut dann das."
 
 # Free since 4.7.0: menus, reading users, plugins, themes, cron and the error log, WooCommerce read only.
 msgid "Users & Menus"
@@ -2178,11 +2178,11 @@ msgstr "Der Meta-Wert muss ein einfacher Wert oder eine Liste einfacher Werte se
 msgid "Another role change or user deletion through AlphaBridge is running on this site right now; nothing was changed. Wait a moment, then send the call again."
 msgstr "Auf dieser Website läuft gerade eine andere Rollenänderung oder Benutzerlöschung über AlphaBridge; es wurde nichts geändert. Einen Moment warten und den Aufruf dann erneut senden."
 
-msgid "The database server granted no lock to keep role changes and user deletions apart, so nothing was changed. Send the call again; if this keeps happening, ask the host to check the database connection and its support for named locks (GET_LOCK)."
-msgstr "Der Datenbankserver hat keine Sperre gewährt, die Rollenänderungen und Benutzerlöschungen auseinanderhält, darum wurde nichts geändert. Den Aufruf erneut senden; passiert das wiederholt, den Hoster bitten, die Datenbankverbindung und ihre Unterstützung benannter Sperren (GET_LOCK) zu prüfen."
+msgid "The database server granted no lock to keep role changes and user deletions apart, so nothing was changed. Try again. If this keeps happening, the database of this site gives no named locks (GET_LOCK) at the moment; until it does, change roles and delete users in wp-admin under Users."
+msgstr "Der Datenbankserver hat keine Sperre gewährt, die Rollenänderungen und Benutzerlöschungen auseinanderhält, darum wurde nichts geändert. Erneut versuchen. Passiert das wiederholt, gibt die Datenbank dieser Website zurzeit keine benannten Sperren (GET_LOCK) her; bis sie es wieder tut, Rollen in wp-admin unter Benutzer ändern und Benutzer dort löschen."
 
-msgid "The lock that keeps role changes and user deletions apart was no longer held when the change was due (the database connection may have been renewed), so nothing was changed. Send the call again; if this keeps happening, ask the host to check the database connection."
-msgstr "Die Sperre, die Rollenänderungen und Benutzerlöschungen auseinanderhält, bestand nicht mehr, als die Änderung anstand (womöglich wurde die Datenbankverbindung erneuert), darum wurde nichts geändert. Den Aufruf erneut senden; passiert das wiederholt, den Hoster bitten, die Datenbankverbindung zu prüfen."
+msgid "The lock that keeps role changes and user deletions apart was no longer held when the change was due (the database connection may have been renewed), so nothing was changed. Try again. If this keeps happening, the connection to the database of this site breaks off; until it holds, change roles and delete users in wp-admin under Users."
+msgstr "Die Sperre, die Rollenänderungen und Benutzerlöschungen auseinanderhält, bestand nicht mehr, als die Änderung anstand (womöglich wurde die Datenbankverbindung erneuert), darum wurde nichts geändert. Erneut versuchen. Passiert das wiederholt, bricht die Verbindung zur Datenbank dieser Website ab; bis sie hält, Rollen in wp-admin unter Benutzer ändern und Benutzer dort löschen."
 
 msgid "The account was removed, but code that runs after a deletion (a plugin's hook) failed; what that code should have done may be missing."
 msgstr "Das Konto wurde entfernt, aber Code, der nach einer Löschung läuft (der Hook eines Plugins), ist gescheitert; was dieser Code hätte tun sollen, fehlt vielleicht."
@@ -2229,8 +2229,8 @@ msgstr "Das Konto dieser Verbindung darf keine Benutzerrollen ändern. Einen Adm
 msgid "Refusing to demote the last administrator account. Make another account administrator first (wp_update_user with role administrator)."
 msgstr "Das letzte Administratorkonto wird nicht herabgestuft. Zuerst ein anderes Konto zum Administrator machen (wp_update_user mit der Rolle administrator)."
 
-msgid "The role was not changed: the lock that keeps role changes and user deletions apart was no longer held when it was due (the database connection may have been renewed). The account was saved before that, with the other fields of this call. Send the call again with the role; if this keeps happening, ask the host to check the database connection."
-msgstr "Die Rolle wurde nicht geändert: Die Sperre, die Rollenänderungen und Benutzerlöschungen auseinanderhält, bestand nicht mehr, als die Rolle anstand (womöglich wurde die Datenbankverbindung erneuert). Das Konto wurde vorher mit den übrigen Feldern dieses Aufrufs gespeichert. Den Aufruf mit der Rolle erneut senden; passiert das wiederholt, den Hoster bitten, die Datenbankverbindung zu prüfen."
+msgid "The role was not changed: the lock that keeps role changes and user deletions apart was no longer held when it was due (the database connection may have been renewed). The account was saved before that, with the other fields of this call. Try again with the role. If this keeps happening, change the role in wp-admin under Users."
+msgstr "Die Rolle wurde nicht geändert: Die Sperre, die Rollenänderungen und Benutzerlöschungen auseinanderhält, bestand nicht mehr, als die Rolle anstand (womöglich wurde die Datenbankverbindung erneuert). Das Konto wurde vorher mit den übrigen Feldern dieses Aufrufs gespeichert. Mit der Rolle erneut versuchen. Passiert das wiederholt, die Rolle in wp-admin unter Benutzer ändern."
 
 msgid "You are not allowed to delete this user. Ask an administrator."
 msgstr "Das Konto dieser Verbindung darf diesen Benutzer nicht löschen. Einen Administrator fragen."
@@ -2550,14 +2550,14 @@ msgstr "Dieser Undo-Punkt wurde von einer anderen Anfrage übernommen; hier wurd
 msgid "This undo point is being restored right now; try again in a moment."
 msgstr "Dieser Undo-Punkt wird gerade wiederhergestellt; in einem Moment erneut versuchen."
 
-msgid "The uploads directory is not available. The uploads folder must exist and be writable; the host can check it."
-msgstr "Das Upload-Verzeichnis ist nicht verfügbar. Der Upload-Ordner muss existieren und beschreibbar sein; der Hoster kann das prüfen."
+msgid "The uploads directory is not available. The uploads folder must exist and be writable. What you can do: in the file manager of your hosting, create it where it is missing and give it write permission. Then try again."
+msgstr "Das Upload-Verzeichnis ist nicht verfügbar. Der Upload-Ordner muss existieren und beschreibbar sein. Das können Sie tun: Legen Sie ihn im Dateimanager Ihres Hostings an, wo er fehlt, und geben Sie ihm Schreibrechte. Versuchen Sie es danach nochmals."
 
-msgid "Could not create the undo directory. The uploads folder must be writable; the host can check it."
-msgstr "Das Undo-Verzeichnis ließ sich nicht anlegen. Der Upload-Ordner muss beschreibbar sein; der Hoster kann das prüfen."
+msgid "Could not create the undo directory. The uploads folder must exist and be writable. What you can do: in the file manager of your hosting, create it where it is missing and give it write permission. Then try again."
+msgstr "Das Undo-Verzeichnis ließ sich nicht anlegen. Der Upload-Ordner muss existieren und beschreibbar sein. Das können Sie tun: Legen Sie ihn im Dateimanager Ihres Hostings an, wo er fehlt, und geben Sie ihm Schreibrechte. Versuchen Sie es danach nochmals."
 
-msgid "Could not store the undo snapshot. The uploads folder must be writable and have free space; the host can check it."
-msgstr "Der gespeicherte Stand für den Undo-Punkt ließ sich nicht speichern. Der Upload-Ordner muss beschreibbar sein und freien Platz haben; der Hoster kann das prüfen."
+msgid "Could not store the undo snapshot. What you can do: free some space, for example by deleting old backups, or give the uploads folder write permission. Then try again."
+msgstr "Der gespeicherte Stand für den Undo-Punkt ließ sich nicht speichern. Das können Sie tun: Schaffen Sie Platz, zum Beispiel indem Sie alte Sicherungen löschen, oder geben Sie dem Upload-Ordner Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "The undo snapshot reference is invalid. This undo point cannot be used; wp_undo_discard removes it."
 msgstr "Der Verweis auf den gespeicherten Stand ist ungültig. Dieser Undo-Punkt lässt sich nicht verwenden; wp_undo_discard entfernt ihn."
@@ -3282,8 +3282,8 @@ msgstr "Die Website konnte sich selbst unter %1$s nicht erreichen (%2$s), darum 
 msgid "no answer"
 msgstr "keine Antwort"
 
-msgid "Check under Tools → Site Health whether WordPress reports a failed loopback request; if it does, ask your host to allow the server to send requests to its own address."
-msgstr "Prüfen Sie unter Werkzeuge → Website-Zustand, ob WordPress eine fehlgeschlagene Loopback-Anfrage meldet; wenn ja, bitten Sie Ihren Hoster, dem Server Anfragen an seine eigene Adresse zu erlauben."
+msgid "Check under Tools → Site Health whether WordPress reports a failed loopback request. If it does, this server does not let the site send requests to its own address; once the server allows that, run this check again."
+msgstr "Prüfen Sie unter Werkzeuge → Website-Zustand, ob WordPress eine fehlgeschlagene Loopback-Anfrage meldet. Wenn ja, lässt dieser Server die Website keine Anfragen an ihre eigene Adresse schicken; sobald der Server das erlaubt, führen Sie diese Prüfung nochmals aus."
 
 msgid "Until it is fixed, connect with a token instead: under AlphaBridge → AI Connection choose “Other”, create a connection and enter its token in the app (for an app without a field for it, tick “Also offer an address that contains the token.” there and use that address)."
 msgstr "Bis das behoben ist, verbinden Sie sich stattdessen mit einem Token: Wählen Sie unter AlphaBridge → KI-Verbindung „Andere“, legen Sie eine Verbindung an und tragen Sie ihr Token in der App ein (für eine App ohne Feld dafür setzen Sie dort das Häkchen bei „Zusätzlich eine Adresse anbieten, die den Token enthält.“ und nehmen Sie diese Adresse)."
@@ -3298,8 +3298,8 @@ msgstr "HTTPS-Verschlüsselung"
 msgid "The address %s does not use https://, and Claude and ChatGPT connect only to https:// addresses."
 msgstr "Die Adresse %s verwendet nicht https://, und Claude und ChatGPT verbinden sich nur mit https://-Adressen."
 
-msgid "Get a TLS certificate for this domain from your host; many hosting panels offer a free one (Let’s Encrypt)."
-msgstr "Holen Sie sich bei Ihrem Hoster ein TLS-Zertifikat für diese Domain; viele Hosting-Oberflächen bieten eines kostenlos an (Let’s Encrypt)."
+msgid "This domain needs a TLS certificate. Many hosting panels offer a free one (Let’s Encrypt); switch it on there."
+msgstr "Diese Domain braucht ein TLS-Zertifikat. Viele Hosting-Oberflächen bieten eines kostenlos an (Let’s Encrypt); schalten Sie es dort ein."
 
 msgid "Once the site opens with https:// in the browser, change “WordPress Address (URL)” and “Site Address (URL)” under Settings → General to the https:// address and save."
 msgstr "Sobald sich die Website im Browser mit https:// öffnet, ändern Sie unter Einstellungen → Allgemein „WordPress-Adresse (URL)“ und „Website-Adresse (URL)“ auf die https://-Adresse und speichern Sie."
@@ -3332,8 +3332,8 @@ msgid "The MCP endpoint answers 401 as it should, but without the WWW-Authentica
 msgstr "Der MCP-Endpunkt antwortet wie vorgesehen mit 401, aber ohne den Header WWW-Authenticate, der Claude und ChatGPT zur Anmeldung führt; etwas zwischen WordPress und der App entfernt ihn also."
 
 #, php-format
-msgid "Ask your host whether a proxy, cache or security rule removes the WWW-Authenticate header from the answers of %s, and to let it through."
-msgstr "Fragen Sie Ihren Hoster, ob ein Proxy, ein Cache oder eine Sicherheitsregel den Header WWW-Authenticate aus den Antworten von %s entfernt, und bitten Sie ihn, ihn durchzulassen."
+msgid "A proxy, a cache or a security rule may remove the WWW-Authenticate header from the answers of %s; it must let it through. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Vielleicht entfernt ein Proxy, ein Cache oder eine Sicherheitsregel den Header WWW-Authenticate aus den Antworten von %s; er muss durchgelassen werden. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 msgid "The MCP endpoint answers a request without a token with 401 and the pointer to the sign-in, as it should."
 msgstr "Der MCP-Endpunkt beantwortet eine Anfrage ohne Token wie vorgesehen mit 401 und dem Verweis auf die Anmeldung."
@@ -3369,8 +3369,8 @@ msgid "The LiteSpeed web server or its CDN QUIC.cloud answered in place of the M
 msgstr "Der Webserver LiteSpeed oder sein CDN QUIC.cloud hat anstelle des MCP-Endpunkts geantwortet (Status %d)."
 
 #, php-format
-msgid "Ask your host to let POST requests with a JSON body to %s through the server’s firewall rules (ModSecurity on LiteSpeed)."
-msgstr "Bitten Sie Ihren Hoster, POST-Anfragen mit JSON-Inhalt an %s durch die Firewall-Regeln des Servers zu lassen (ModSecurity auf LiteSpeed)."
+msgid "The server’s firewall rules (ModSecurity on LiteSpeed) must let POST requests with a JSON body to %s through. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Die Firewall-Regeln des Servers (ModSecurity auf LiteSpeed) müssen POST-Anfragen mit JSON-Inhalt an %s durchlassen. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 msgid "If the site uses QUIC.cloud’s CDN, check the security settings of this domain in your QUIC.cloud dashboard and allow that address there too."
 msgstr "Nutzt die Website das CDN von QUIC.cloud, prüfen Sie in Ihrem QUIC.cloud-Dashboard die Sicherheitseinstellungen dieser Domain und erlauben Sie die Adresse auch dort."
@@ -3382,15 +3382,15 @@ msgstr "Der MCP-Endpunkt %s antwortet mit 404, die REST-API von WordPress antwor
 msgid "Under Settings → Permalinks click “Save Changes” once; WordPress then writes its address rules anew."
 msgstr "Klicken Sie unter Einstellungen → Permalinks einmal auf „Änderungen speichern“; WordPress schreibt dann seine Adressregeln neu."
 
-msgid "If it still answers 404, ask your host to pass the addresses below /wp-json/ to WordPress’s index.php."
-msgstr "Antwortet er weiter mit 404, bitten Sie Ihren Hoster, die Adressen unter /wp-json/ an die index.php von WordPress weiterzugeben."
+msgid "If it still answers 404, the server must pass the addresses below /wp-json/ to WordPress’s index.php. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Kommt weiterhin 404, muss der Server die Adressen unter /wp-json/ an die index.php von WordPress weitergeben. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
-msgid "Something in front of the site answered 406 Not Acceptable in its place, the typical answer of a ModSecurity rule at the host."
-msgstr "Etwas vor der Website hat an seiner Stelle mit 406 Not Acceptable geantwortet, der typischen Antwort einer ModSecurity-Regel beim Hoster."
+msgid "Something in front of the site answered 406 Not Acceptable in its place, the typical answer of a ModSecurity rule on the server."
+msgstr "Etwas vor der Website hat an seiner Stelle mit 406 Not Acceptable geantwortet, der typischen Antwort einer ModSecurity-Regel auf dem Server."
 
 #, php-format
-msgid "Ask your host to let POST requests with a JSON body to %s through, or to switch off the ModSecurity rule that blocks them for this address; the host’s firewall log names the rule."
-msgstr "Bitten Sie Ihren Hoster, POST-Anfragen mit JSON-Inhalt an %s durchzulassen oder die ModSecurity-Regel auszuschalten, die sie für diese Adresse blockiert; das Firewall-Protokoll des Hosters nennt die Regel."
+msgid "The server must let POST requests with a JSON body to %s through. Where your hosting panel has a setting for ModSecurity, switch off the rule that blocks them for this address there, then run this check again; the firewall log names the rule."
+msgstr "Der Server muss POST-Anfragen mit JSON-Inhalt an %s durchlassen. Gibt es in Ihrer Hosting-Oberfläche eine Einstellung für ModSecurity, schalten Sie dort die Regel aus, die sie für diese Adresse blockiert, und führen Sie diese Prüfung dann erneut aus; das Firewall-Protokoll nennt die Regel."
 
 msgid "The server asks for a user name and password (an HTTP login) before WordPress answers, and AI apps cannot get past it."
 msgstr "Der Server verlangt einen Benutzernamen und ein Passwort (eine HTTP-Anmeldung), bevor WordPress antwortet, und KI-Apps kommen daran nicht vorbei."
@@ -3404,16 +3404,16 @@ msgid "WordPress refused the request before it reached the MCP endpoint (status 
 msgstr "WordPress hat die Anfrage abgewiesen, bevor sie den MCP-Endpunkt erreichte (Status %1$d, %2$s): Ein Plugin oder ein Code-Snippet beschränkt die REST-API."
 
 #, php-format
-msgid "Something in front of WordPress answered %d in place of the MCP endpoint: a firewall at the host or a security plugin."
-msgstr "Etwas vor WordPress hat anstelle des MCP-Endpunkts mit %d geantwortet: eine Firewall beim Hoster oder ein Sicherheits-Plugin."
+msgid "Something in front of WordPress answered %d in place of the MCP endpoint: a firewall of the server or a security plugin."
+msgstr "Etwas vor WordPress hat anstelle des MCP-Endpunkts mit %d geantwortet: eine Firewall des Servers oder ein Sicherheits-Plugin."
 
 #, php-format
 msgid "If a security plugin is active, look in its log of blocked requests for the request to %s and allow it."
 msgstr "Ist ein Sicherheits-Plugin aktiv, suchen Sie in seinem Protokoll der blockierten Anfragen die Anfrage an %s und erlauben Sie sie."
 
 #, php-format
-msgid "Otherwise ask your host to let POST requests with a JSON body to %s through their firewall."
-msgstr "Andernfalls bitten Sie Ihren Hoster, POST-Anfragen mit JSON-Inhalt an %s durch seine Firewall zu lassen."
+msgid "Otherwise the server’s firewall must let POST requests with a JSON body to %s through. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Sonst muss die Firewall des Servers POST-Anfragen mit JSON-Inhalt an %s durchlassen. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 #, php-format
 msgid "The MCP endpoint %1$s answers with a redirect (%2$d) to %3$s instead of answering itself."
@@ -3438,8 +3438,8 @@ msgid "The MCP endpoint answered with status %d instead of 401: something betwee
 msgstr "Der MCP-Endpunkt hat mit Status %d statt 401 geantwortet: Etwas zwischen der App und WordPress – ein Cache, ein Proxy oder eine Firewall – hat an seiner Stelle geantwortet."
 
 #, php-format
-msgid "Ask your host what answers POST requests to %1$s with status %2$d, and to pass them to WordPress."
-msgstr "Fragen Sie Ihren Hoster, was POST-Anfragen an %1$s mit Status %2$d beantwortet, und bitten Sie ihn, sie an WordPress weiterzugeben."
+msgid "The server must pass POST requests to %1$s on to WordPress; now something else answers them with status %2$d. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Der Server muss POST-Anfragen an %1$s an WordPress weitergeben; jetzt antwortet etwas anderes mit Status %2$d. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 #, php-format
 msgid "If a caching plugin or a CDN is in use, exclude the addresses that begin with %s from its cache."
@@ -3463,8 +3463,8 @@ msgstr "Der Server entfernt den Authorization-Header, bevor WordPress ihn sieht,
 msgid "On Apache, add the line CGIPassAuth On to the .htaccess file in the WordPress folder, above the line # BEGIN WordPress. If the server does not accept that line, add these two lines there instead: “RewriteEngine On” and “RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]”."
 msgstr "Fügen Sie auf Apache die Zeile CGIPassAuth On in die Datei .htaccess im WordPress-Ordner ein, oberhalb der Zeile # BEGIN WordPress. Akzeptiert der Server diese Zeile nicht, fügen Sie dort stattdessen diese zwei Zeilen ein: „RewriteEngine On“ und „RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]“."
 
-msgid "On nginx or any other server, ask your host to pass the Authorization header on to PHP."
-msgstr "Auf nginx oder einem anderen Server bitten Sie Ihren Hoster, den Authorization-Header an PHP weiterzugeben."
+msgid "On nginx or any other server, the server must pass the Authorization header on to PHP. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Auf nginx oder einem anderen Server muss dieser den Authorization-Header an PHP weitergeben. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 msgid "Until then, apps that take an address can connect with the token in it: under AlphaBridge → AI Connection choose “Other”, tick “Also offer an address that contains the token.”, save, and create a connection."
 msgstr "Bis dahin können sich Apps, die eine Adresse annehmen, mit dem Token darin verbinden: Wählen Sie unter AlphaBridge → KI-Verbindung „Andere“, setzen Sie das Häkchen bei „Zusätzlich eine Adresse anbieten, die den Token enthält.“, speichern Sie und legen Sie eine Verbindung an."
@@ -3488,8 +3488,8 @@ msgstr "Die Anmeldung für Apps ist auf dieser Website ausgeschaltet, darum gibt
 msgid "To let Claude and ChatGPT connect with their Connect button, tick “Claude and other apps can sign in with their Connect button.” under AlphaBridge → AI Connection → How Claude signs in, and save."
 msgstr "Damit sich Claude und ChatGPT mit ihrem Knopf „Connect“ verbinden können, setzen Sie unter AlphaBridge → KI-Verbindung → So meldet sich Claude an das Häkchen bei „Claude und andere Apps können sich mit ihrem Knopf ‚Connect‘ anmelden.“ und speichern Sie."
 
-msgid "Ask your host to pass the addresses that begin with /.well-known/oauth- to WordPress’s index.php, as they pass every other address that is no file."
-msgstr "Bitten Sie Ihren Hoster, die Adressen, die mit /.well-known/oauth- beginnen, an die index.php von WordPress weiterzugeben, wie er es mit jeder anderen Adresse tut, die keine Datei ist."
+msgid "The server must pass the addresses that begin with /.well-known/oauth- to WordPress’s index.php, as it passes every other address that is no file. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Der Server muss die Adressen, die mit /.well-known/oauth- beginnen, an die index.php von WordPress weitergeben, wie jede andere Adresse, die keine Datei ist. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 #, php-format
 msgid "The sign-in description at %s answers as it should."
@@ -3510,8 +3510,8 @@ msgstr "Die Adresse %s antwortet mit 404: Der Server beantwortet die Adressen un
 msgid "Something in front of the site answered %1$d in place of the sign-in description at %2$s, the way a firewall does."
 msgstr "Etwas vor der Website hat anstelle der Anmeldebeschreibung unter %2$s mit %1$d geantwortet, wie es eine Firewall tut."
 
-msgid "Ask your host, or look in your security plugin’s log of blocked requests, why GET requests to the addresses that begin with /.well-known/oauth- are blocked, and allow them."
-msgstr "Fragen Sie Ihren Hoster oder sehen Sie im Protokoll der blockierten Anfragen Ihres Sicherheits-Plugins nach, warum GET-Anfragen an die Adressen, die mit /.well-known/oauth- beginnen, blockiert werden, und erlauben Sie sie."
+msgid "If a security plugin is active, look in its log of blocked requests for GET requests to the addresses that begin with /.well-known/oauth- and allow them. Otherwise the server’s firewall must let them through. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Ist ein Sicherheits-Plugin aktiv, suchen Sie in seinem Protokoll der blockierten Anfragen nach GET-Anfragen an die Adressen, die mit /.well-known/oauth- beginnen, und erlauben Sie sie. Sonst muss die Firewall des Servers sie durchlassen. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 #, php-format
 msgid "The sign-in description at %1$s answers with a redirect (%2$d) to %3$s, which not every app follows."
@@ -3522,8 +3522,8 @@ msgid "The sign-in description at %1$s answers with status %2$d."
 msgstr "Die Anmeldebeschreibung unter %1$s antwortet mit Status %2$d."
 
 #, php-format
-msgid "Ask your host what answers this address with status %d, and to pass it to WordPress."
-msgstr "Fragen Sie Ihren Hoster, was diese Adresse mit Status %d beantwortet, und bitten Sie ihn, sie an WordPress weiterzugeben."
+msgid "The server must pass this address on to WordPress; now something else answers it with status %d. Where your hosting panel has a setting for it, change it there, then run this check again."
+msgstr "Der Server muss diese Adresse an WordPress weitergeben; jetzt antwortet etwas anderes mit Status %d. Gibt es dafür in Ihrer Hosting-Oberfläche eine Einstellung, ändern Sie sie dort und führen Sie diese Prüfung dann erneut aus."
 
 #, php-format
 msgid "larger than %d KB"
@@ -3690,8 +3690,8 @@ msgid "Switching back to %1$s failed (%2$s): WordPress now lists a theme the sit
 msgstr "Der Wechsel zurück auf %1$s ist gescheitert (%2$s): WordPress führt jetzt ein Theme, das die Website nicht zeigt. Das Theme in wp-admin unter Design → Themes wechseln."
 
 #, php-format
-msgid "Not active: WordPress stored %1$s as the active theme, but code that runs on every request keeps another one (a filter on stylesheet or template, in an mu-plugin or in the host's own code): the test requests after the switch ran %2$s. %3$s Find that filter in wp-content/mu-plugins, or ask the host why the theme is kept."
-msgstr "Nicht aktiv: WordPress hat %1$s als aktives Theme gespeichert, aber Code, der bei jeder Anfrage läuft, hält ein anderes fest (ein Filter auf stylesheet oder template, in einem mu-plugin oder im eigenen Code des Hosters): Die Testanfragen nach dem Wechsel liefen mit %2$s. %3$s Diesen Filter in wp-content/mu-plugins suchen oder den Hoster fragen, warum das Theme festgehalten wird."
+msgid "Not active: WordPress stored %1$s as the active theme, but code that runs on every request keeps another one (a filter on stylesheet or template, in an mu-plugin or in the host's own code): the test requests after the switch ran %2$s. %3$s Check wp-content/mu-plugins for that filter. If it is not there, it lies in the host's own code, and the theme stays as it is."
+msgstr "Nicht aktiv: WordPress hat %1$s als aktives Theme gespeichert, aber Code, der bei jeder Anfrage läuft, hält ein anderes fest (ein Filter auf stylesheet oder template, in einem mu-plugin oder im eigenen Code des Hosters): Die Testanfragen nach dem Wechsel liefen mit %2$s. %3$s In wp-content/mu-plugins nach diesem Filter suchen. Ist er nicht dort, steckt er im eigenen Code des Hosters, und das Theme bleibt, wie es ist."
 
 msgid "It was on the list of active plugins before this call, and stays on it, as it was."
 msgstr "Es stand schon vor diesem Aufruf auf der Liste der aktiven Plugins und bleibt darauf, wie es war."
@@ -3704,8 +3704,8 @@ msgid "Taking it off the list again failed (%s): WordPress lists it as active al
 msgstr "Es wieder von der Liste zu nehmen ist gescheitert (%s): WordPress führt es als aktiv, obwohl die Website es nicht lädt. Das Plugin in wp-admin unter Plugins deaktivieren."
 
 #, php-format
-msgid "Not active: WordPress lists %1$s as active, but code that runs on every request keeps it from loading (a filter on the list of active plugins, in an mu-plugin or in the host's own code): the test requests after the activation did not load it. %2$s Its activation routine ran in this call; what it wrote to the database stays. Find that filter in wp-content/mu-plugins, or ask the host why the plugin is kept off."
-msgstr "Nicht aktiv: WordPress führt %1$s als aktiv, aber Code, der bei jeder Anfrage läuft, verhindert, dass es geladen wird (ein Filter auf die Liste der aktiven Plugins, in einem mu-plugin oder im eigenen Code des Hosters): Die Testanfragen nach der Aktivierung haben es nicht geladen. %2$s Seine Aktivierungsroutine lief in diesem Aufruf; was sie in die Datenbank geschrieben hat, bleibt. Diesen Filter in wp-content/mu-plugins suchen oder den Hoster fragen, warum das Plugin abgeschaltet bleibt."
+msgid "Not active: WordPress lists %1$s as active, but code that runs on every request keeps it from loading (a filter on the list of active plugins, in an mu-plugin or in the host's own code): the test requests after the activation did not load it. %2$s Its activation routine ran in this call; what it wrote to the database stays. Check wp-content/mu-plugins for that filter. If it is not there, it lies in the host's own code, and the plugin stays off."
+msgstr "Nicht aktiv: WordPress führt %1$s als aktiv, aber Code, der bei jeder Anfrage läuft, verhindert, dass es geladen wird (ein Filter auf die Liste der aktiven Plugins, in einem mu-plugin oder im eigenen Code des Hosters): Die Testanfragen nach der Aktivierung haben es nicht geladen. %2$s Seine Aktivierungsroutine lief in diesem Aufruf; was sie in die Datenbank geschrieben hat, bleibt. In wp-content/mu-plugins nach diesem Filter suchen. Ist er nicht dort, steckt er im eigenen Code des Hosters, und das Plugin bleibt abgeschaltet."
 
 #, php-format
 msgid "Not checked: the test requests are switched off with the ab_mcp_php_probe_enabled filter; nothing checked that the site still runs with %s active."
@@ -4067,8 +4067,8 @@ msgid "Kept with a fatal error that was there before the update: %s. Where that 
 msgstr "Behalten mit einem fatalen Fehler, der schon vor dem Update da war: %s. Wo dieser Fehler eine Anfrage beendet, wurde der neue Code nicht geprüft."
 
 #, php-format
-msgid "Kept, but %s: the code after that point was not checked. A login wall or a maintenance mode does that on purpose; if the new version does it unasked, ask its vendor."
-msgstr "Behalten, aber: %s. Der Code nach dieser Stelle wurde nicht geprüft. Eine Login-Sperre oder ein Wartungsmodus tut das absichtlich. Tut die neue Version das ungewollt, beim Hersteller nachfragen."
+msgid "Kept, but %s: the code after that point was not checked. A login wall or a maintenance mode does that on purpose. If neither is on, open the site in a browser and check that it shows as it should."
+msgstr "Behalten, aber: %s. Der Code nach dieser Stelle wurde nicht geprüft. Eine Login-Sperre oder ein Wartungsmodus tut das absichtlich. Ist keines von beiden aktiv, die Website im Browser öffnen und prüfen, ob sie richtig angezeigt wird."
 
 #, php-format
 msgid "Not compared, as already before the update: %s."
@@ -4126,11 +4126,11 @@ msgstr "Version %s ist zurück und aktiv."
 msgid "With it back, the test requests say: %s."
 msgstr "Nach dem Zurücklegen sagen die Testanfragen: %s."
 
-msgid "Wait for a fixed release, or report the error to the vendor."
-msgstr "Auf eine berichtigte Version warten oder den Fehler dem Hersteller melden."
+msgid "Wait for a fixed release, then update again."
+msgstr "Auf eine berichtigte Version warten, dann erneut aktualisieren."
 
-msgid "The new version ends requests to AlphaBridge's REST route before AlphaBridge checks its token; report that to its vendor."
-msgstr "Die neue Version beendet Anfragen an die REST-Route von AlphaBridge, bevor AlphaBridge sein Token prüft. Das dem Hersteller melden."
+msgid "The new version ends requests to AlphaBridge's REST route before AlphaBridge checks its token. Wait for a release that no longer does, then update again."
+msgstr "Die neue Version beendet Anfragen an die REST-Route von AlphaBridge, bevor AlphaBridge sein Token prüft. Auf eine Version warten, die das nicht mehr tut, dann erneut aktualisieren."
 
 #, php-format
 msgid "One exception: an update offered with the mark for automatic installation on every site (wordpress.org sets it for some security releases) can be installed by WordPress's automatic updates even where the automatic update is off, as the list is not read for it; AlphaBridge MCP active on the main site or network-wide holds %s back from that too."
@@ -4152,8 +4152,8 @@ msgstr "WordPress führt seine automatischen Updates auf der Hauptwebsite dieses
 msgid "%s will not be installed again automatically (neither by WordPress's automatic updates); a newer version will, and calling this tool again tries it again."
 msgstr "Version %s wird nicht wieder automatisch installiert, auch nicht durch die automatischen Updates von WordPress. Eine neuere Version schon, und ein erneuter Aufruf dieses Werkzeugs versucht diese Version noch einmal."
 
-msgid "With the new version the site answered without WordPress's test report. Most often its code ends the answer itself before WordPress has finished (fastcgi_finish_request() or litespeed_finish_request(), or exit or die in the shutdown action), fails at the very end of the request, or cuts the page off; an HTTP 502 or 504 means PHP or the web server ended the request, for example after a crash. The update stays offered: try again later, or report it to its vendor if it stays so."
-msgstr "Mit der neuen Version antwortete die Website ohne den Testbericht von WordPress. Meist beendet ihr Code die Antwort selbst, bevor WordPress fertig ist (fastcgi_finish_request() oder litespeed_finish_request(), oder exit oder die in der Aktion shutdown), scheitert ganz am Ende der Anfrage oder schneidet die Seite ab. Ein HTTP 502 oder 504 bedeutet, dass PHP oder der Webserver die Anfrage beendet hat, etwa nach einem Absturz. Das Update bleibt angeboten: später erneut versuchen oder, wenn es so bleibt, dem Hersteller melden."
+msgid "With the new version the site answered without WordPress's test report. Most often its code ends the answer itself before WordPress has finished (fastcgi_finish_request() or litespeed_finish_request(), or exit or die in the shutdown action), fails at the very end of the request, or cuts the page off; an HTTP 502 or 504 means PHP or the web server ended the request, for example after a crash. The update stays offered: try again later, or with the next version."
+msgstr "Mit der neuen Version antwortete die Website ohne den Testbericht von WordPress. Meist beendet ihr Code die Antwort selbst, bevor WordPress fertig ist (fastcgi_finish_request() oder litespeed_finish_request(), oder exit oder die in der Aktion shutdown), scheitert ganz am Ende der Anfrage oder schneidet die Seite ab. Ein HTTP 502 oder 504 bedeutet, dass PHP oder der Webserver die Anfrage beendet hat, etwa nach einem Absturz. Das Update bleibt angeboten: später erneut versuchen oder mit der nächsten Version."
 
 msgid "The update stays offered: a target that no longer answers can also be the host. If the site is only slow, an administrator can give the test requests more time with the ab_mcp_php_probe_request_args filter (timeout, at most 60 seconds); then try again."
 msgstr "Das Update bleibt angeboten: Dass ein Ziel nicht mehr antwortet, kann auch am Hoster liegen. Ist die Website nur langsam, kann ein Administrator den Testanfragen mit dem Filter ab_mcp_php_probe_request_args mehr Zeit geben (timeout, höchstens 60 Sekunden). Dann erneut versuchen."
@@ -4162,8 +4162,8 @@ msgid "Files only: what the new version changed in the database when it loaded s
 msgstr "Nur Dateien: Was die neue Version beim Laden in der Datenbank geändert hat, bleibt."
 
 #, php-format
-msgid "Not updated: WordPress may not write its files directly on this host (file system method \"%2$s\") and no FTP access is set in wp-config.php, so it cannot install %1$s without asking for FTP credentials. Nothing was changed. The host can give the web server write access to wp-content, or an administrator sets FS_METHOD and the FTP constants in wp-config.php."
-msgstr "Nicht aktualisiert: WordPress darf seine Dateien auf diesem Server nicht direkt schreiben (Dateisystem-Methode „%2$s“), und in wp-config.php ist kein FTP-Zugang eingetragen, darum kann es %1$s nicht installieren, ohne nach FTP-Zugangsdaten zu fragen. Nichts wurde geändert. Der Hoster kann dem Webserver Schreibzugriff auf wp-content geben, oder ein Administrator setzt FS_METHOD und die FTP-Konstanten in wp-config.php."
+msgid "Not updated: WordPress may not write its files directly on this host (file system method \"%2$s\") and no FTP access is set in wp-config.php, so it cannot install %1$s without asking for FTP credentials. Nothing was changed. An administrator can set FS_METHOD and the FTP constants in wp-config.php (first make a copy of that file), or give the web server write access to wp-content."
+msgstr "Nicht aktualisiert: WordPress darf seine Dateien auf diesem Server nicht direkt schreiben (Dateisystem-Methode „%2$s“), und in wp-config.php ist kein FTP-Zugang eingetragen, darum kann es %1$s nicht installieren, ohne nach FTP-Zugangsdaten zu fragen. Nichts wurde geändert. Ein Administrator kann FS_METHOD und die FTP-Konstanten in der wp-config.php (zuerst eine Kopie dieser Datei machen) setzen oder dem Webserver Schreibzugriff auf wp-content geben."
 
 #, php-format
 msgid "No update offered for %1$s; version %2$s is installed. WordPress asks wordpress.org at most every 12 hours (vendors of other plugins answer in the same check); wp_get_update_status shows what it knows of."
@@ -4230,8 +4230,8 @@ msgstr "Upload-Sitzungen kommen von AlphaBridge MCP Pro, das auf dieser Website 
 msgid "The session file is not a ZIP archive. Upload the ZIP of the plugin or theme as a new session, or pass it as base64 \"content\" or a \"url\"."
 msgstr "Die Datei der Sitzung ist kein ZIP-Archiv. Das ZIP des Plugins oder Themes als neue Sitzung hochladen oder es als Base64 in „content“ oder als „url“ übergeben."
 
-msgid "Could not stage the package. The server's temporary folder is not writable or is full; the host can check it."
-msgstr "Das Paket ließ sich nicht bereitstellen. Der temporäre Ordner des Servers ist nicht beschreibbar oder voll; der Hoster kann das prüfen."
+msgid "Could not stage the package. The server's temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again."
+msgstr "Das Paket ließ sich nicht bereitstellen. Der temporäre Ordner des Servers ist nicht beschreibbar oder voll. Ein Administrator kann WP_TEMP_DIR in der wp-config.php (zuerst eine Kopie dieser Datei machen) auf einen Ordner setzen, in den PHP schreiben darf; versuchen Sie es danach nochmals."
 
 msgid "Content is not valid base64. Send the ZIP base64-encoded, or give the public http or https address of the ZIP as \"url\"."
 msgstr "Der Inhalt ist kein gültiges Base64. Das ZIP Base64-kodiert senden oder die öffentliche http- oder https-Adresse des ZIP als „url“ angeben."
@@ -4254,11 +4254,11 @@ msgstr "Es wurde kein Paket angegeben. Das ZIP als Base64 in „content“ oder 
 msgid "The package is not a ZIP archive. Send the plugin or theme as a ZIP file."
 msgstr "Das Paket ist kein ZIP-Archiv. Das Plugin oder Theme als ZIP-Datei senden."
 
-msgid "Could not create a temporary file. The server's temporary folder is not writable or is full; the host can check it."
-msgstr "Eine temporäre Datei ließ sich nicht anlegen. Der temporäre Ordner des Servers ist nicht beschreibbar oder voll; der Hoster kann das prüfen."
+msgid "Could not create a temporary file. The server's temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again."
+msgstr "Eine temporäre Datei ließ sich nicht anlegen. Der temporäre Ordner des Servers ist nicht beschreibbar oder voll. Ein Administrator kann WP_TEMP_DIR in der wp-config.php (zuerst eine Kopie dieser Datei machen) auf einen Ordner setzen, in den PHP schreiben darf; versuchen Sie es danach nochmals."
 
-msgid "Could not write the package. The server's temporary folder is not writable or is full; the host can check it."
-msgstr "Das Paket ließ sich nicht schreiben. Der temporäre Ordner des Servers ist nicht beschreibbar oder voll; der Hoster kann das prüfen."
+msgid "Could not write the package. The server's temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again."
+msgstr "Das Paket ließ sich nicht schreiben. Der temporäre Ordner des Servers ist nicht beschreibbar oder voll. Ein Administrator kann WP_TEMP_DIR in der wp-config.php (zuerst eine Kopie dieser Datei machen) auf einen Ordner setzen, in den PHP schreiben darf; versuchen Sie es danach nochmals."
 
 msgid "A plugin slug is required: pass the plugin's name in its wordpress.org address, e.g. \"akismet\"."
 msgstr "Ein Plugin-Slug ist erforderlich: den Namen des Plugins in seiner Adresse auf wordpress.org übergeben, z. B. „akismet“."
@@ -4288,8 +4288,8 @@ msgstr "plugin muss der genaue Bezeichner eines installierten Plugins sein, z. B
 msgid "Not updated: %s is a plugin of a single file, and for those WordPress keeps no copy of the previous version during an update, so it could not be put back should the new one fail. Nothing was changed. Update it in wp-admin under Plugins."
 msgstr "Nicht aktualisiert: %s ist ein Plugin aus einer einzigen Datei, und für solche hält WordPress während eines Updates keine Kopie der vorherigen Version, darum ließe sich diese nicht zurücklegen, falls die neue scheitert. Nichts wurde geändert. Das Plugin in wp-admin unter Plugins aktualisieren."
 
-msgid "Delete failed. The web server needs write access to the folder; the host can grant it, or delete it over SFTP."
-msgstr "Löschen fehlgeschlagen. Der Webserver braucht Schreibzugriff auf den Ordner; der Hoster kann ihn einrichten, oder den Ordner über SFTP löschen."
+msgid "Delete failed. The web server needs write access to the folder. What you can do: give the folder write permission in the file manager of your hosting and try again, or delete it over SFTP."
+msgstr "Löschen fehlgeschlagen. Der Webserver braucht Schreibzugriff auf den Ordner. Das können Sie tun: Geben Sie dem Ordner im Dateimanager Ihres Hostings Schreibrechte und versuchen Sie es nochmals, oder löschen Sie ihn über SFTP."
 
 msgid "A theme slug is required: pass the theme's name in its wordpress.org address, e.g. \"twentytwentyfive\"."
 msgstr "Ein Theme-Slug ist erforderlich: den Namen des Themes in seiner Adresse auf wordpress.org übergeben, z. B. „twentytwentyfive“."
@@ -4377,8 +4377,8 @@ msgstr "Nicht aktiviert: In diesem Netzwerk wird das Plugin für jede Website ak
 msgid "Not deactivated: the plugin is active on the whole network, so deactivating it turns it off for every site, and that takes a network administrator. Nothing was changed. Ask a network administrator to deactivate it under Network Admin › Plugins."
 msgstr "Nicht deaktiviert: Das Plugin ist im ganzen Netzwerk aktiv; deaktiviert wäre es auf jeder Website aus, und das braucht einen Super-Admin des Netzwerks. Nichts wurde geändert. Einen Super-Admin des Netzwerks bitten, es unter Netzwerkverwaltung → Plugins zu deaktivieren."
 
-msgid "Not updated: WordPress could not reach its own files; this host asks for FTP or SSH access, which a call through AlphaBridge cannot enter. Nothing was changed. Ask the host to give the web server write access to the WordPress files, or update it in wp-admin under Dashboard › Updates."
-msgstr "Nicht aktualisiert: WordPress kam nicht an seine eigenen Dateien; dieser Host verlangt einen FTP- oder SSH-Zugang, den ein Aufruf über AlphaBridge nicht eingeben kann. Nichts wurde geändert. Den Host bitten, dem Webserver Schreibrechte auf die WordPress-Dateien zu geben, oder WordPress in wp-admin unter Dashboard → Aktualisierungen aktualisieren."
+msgid "Not updated: WordPress could not reach its own files; this host asks for FTP or SSH access, which a call through AlphaBridge cannot enter. Nothing was changed. Update it in wp-admin under Dashboard › Updates, where a person can enter that access; or try again once the web server may write to the WordPress files."
+msgstr "Nicht aktualisiert: WordPress kam nicht an seine eigenen Dateien; dieser Host verlangt einen FTP- oder SSH-Zugang, den ein Aufruf über AlphaBridge nicht eingeben kann. Nichts wurde geändert. WordPress in wp-admin unter Dashboard → Aktualisierungen aktualisieren, wo eine Person diesen Zugang eingeben kann; oder erneut versuchen, sobald der Webserver in die WordPress-Dateien schreiben darf."
 
 msgid "Add AlphaBridge to Cursor"
 msgstr "AlphaBridge zu Cursor hinzufügen"
@@ -4629,8 +4629,8 @@ msgstr "%1$s ist gelaufen, aber die Antwort passt nicht zum eigenen Ausgabeschem
 msgid "%1$s reported an error: %2$s"
 msgstr "%1$s meldete einen Fehler: %2$s"
 
-msgid "%1$s failed with an error inside the plugin (%2$s). Check the input against the ability's input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin, and its author can help."
-msgstr "%1$s scheiterte an einem Fehler im Plugin (%2$s). Die Eingabe mit dem Eingabeschema der Fähigkeit abgleichen (wp_list_abilities zeigt es) und erneut aufrufen; scheitert es weiter, liegt die Ursache im Plugin, und dessen Autor kann helfen."
+msgid "%1$s failed with an error inside the plugin (%2$s). Check the input against the ability's input schema (wp_list_abilities shows it) and call again; if it keeps failing, the cause lies in the plugin: update it, then try again."
+msgstr "%1$s scheiterte an einem Fehler im Plugin (%2$s). Die Eingabe mit dem Eingabeschema der Fähigkeit abgleichen (wp_list_abilities zeigt es) und erneut aufrufen; scheitert es weiter, liegt die Ursache im Plugin: das Plugin aktualisieren, dann erneut versuchen."
 
 msgid "the plugin %s network-wide"
 msgstr "das Plugin %s netzwerkweit"
@@ -5016,8 +5016,8 @@ msgstr "Neues Passwort"
 msgid "Switch off"
 msgstr "Ausschalten"
 
-msgid "What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless your host adds a rule for that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data."
-msgstr "Was er nicht abdeckt: Dateien unter /wp-content/uploads/ bleiben über ihre Adresse abrufbar, solange Ihr Hoster keine Regel für diesen Ordner setzt; ein Cache außerhalb von PHP (Hoster-Cache, CDN) kann Seiten weiter anzeigen, bis Sie ihn dort leeren; was ein Plugin beantwortet, bevor WordPress die Anfrage gelesen hat (Zahlungs-Rückrufe wie das wc-api von WooCommerce, Downloads wie ?download_file=), und die Pingbacks von xmlrpc.php werden nicht aufgehalten; das geteilte Passwort identifiziert niemanden, es eignet sich also für eine Staging-Website, die einem Kunden gezeigt wird, nicht für vertrauliche Daten."
+msgid "What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless a rule of the server closes that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data."
+msgstr "Was er nicht abdeckt: Dateien unter /wp-content/uploads/ bleiben über ihre Adresse abrufbar, außer eine Regel des Servers sperrt diesen Ordner; ein Cache außerhalb von PHP (Hoster-Cache, CDN) kann Seiten weiter anzeigen, bis Sie ihn dort leeren; was ein Plugin beantwortet, bevor WordPress die Anfrage gelesen hat (Zahlungs-Rückrufe wie das wc-api von WooCommerce, Downloads wie ?download_file=), und die Pingbacks von xmlrpc.php werden nicht aufgehalten; das geteilte Passwort identifiziert niemanden, es eignet sich also für eine Staging-Website, die einem Kunden gezeigt wird, nicht für vertrauliche Daten."
 
 msgid "Off: visitors see the site."
 msgstr "Aus: Besucher sehen die Website."
@@ -5420,8 +5420,8 @@ msgstr "2. Um diese Website trotzdem zu ändern, gibt ein Administrator diese Ve
 msgid "this site sends its requests through a proxy (WP_PROXY_HOST), which looks the name up itself, so the request could not be tied to the checked addresses and was not sent; an administrator can add the host to WP_PROXY_BYPASS_HOSTS in wp-config.php"
 msgstr "diese Website sendet ihre Anfragen über einen Proxy (WP_PROXY_HOST), der den Namen selbst auflöst; darum ließ sich die Anfrage nicht an die geprüften Adressen binden und wurde nicht gesendet; ein Administrator kann den Host in WP_PROXY_BYPASS_HOSTS in der wp-config.php eintragen"
 
-msgid "WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so the request was not sent; the host can enable the curl extension of PHP"
-msgstr "WordPress sendet seine Anfragen auf dieser Website ohne cURL, und nur cURL lässt sich an die geprüften Adressen binden; darum wurde die Anfrage nicht gesendet; der Hoster kann die curl-Erweiterung von PHP einschalten"
+msgid "WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so the request was not sent; the PHP extension curl is missing on this server"
+msgstr "WordPress sendet seine Anfragen auf dieser Website ohne cURL, und nur cURL lässt sich an die geprüften Adressen binden; darum wurde die Anfrage nicht gesendet; auf diesem Server fehlt die PHP-Erweiterung curl"
 
 #, php-format
 msgid "The address redirects to %s, a private or internal host, so nothing was downloaded: the site downloads only from public hosts. 1. Open the address in a browser and use the address of the ZIP itself, on a public host. 2. Or pass the ZIP base64-encoded as \"content\"."
@@ -5444,8 +5444,8 @@ msgstr "Diese Website sendet ihre Anfragen über einen Proxy (WP_PROXY_HOST), de
 msgid "1. To let the site download from that host directly, an administrator adds it to WP_PROXY_BYPASS_HOSTS in wp-config.php; then try again. 2. Or pass the ZIP base64-encoded as \"content\"."
 msgstr "1. Damit die Website direkt von diesem Host herunterlädt, trägt ein Administrator ihn in WP_PROXY_BYPASS_HOSTS in der wp-config.php ein; danach versuchen Sie es erneut. 2. Oder übergeben Sie das ZIP Base64-kodiert als „content“."
 
-msgid "WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. Ask the host to enable the curl extension of PHP. 2. Until then, pass the ZIP base64-encoded as \"content\"."
-msgstr "WordPress sendet seine Anfragen auf dieser Website ohne cURL, und nur cURL lässt sich an die geprüften Adressen binden; darum wurde nichts heruntergeladen. 1. Bitten Sie den Hoster, die curl-Erweiterung von PHP einzuschalten. 2. Bis dahin übergeben Sie das ZIP Base64-kodiert als „content“."
+msgid "WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. The PHP extension curl is missing on this server; once it is there, try again. 2. Until then, pass the ZIP base64-encoded as \"content\"."
+msgstr "WordPress sendet seine Anfragen auf dieser Website ohne cURL, und nur cURL lässt sich an die geprüften Adressen binden; darum wurde nichts heruntergeladen. 1. Auf diesem Server fehlt die PHP-Erweiterung curl; sobald sie da ist, versuchen Sie es noch einmal. 2. Bis dahin übergeben Sie das ZIP Base64-kodiert als „content“."
 
 #, php-format
 msgid "The address redirected more than %d times, so nothing was downloaded. 1. Open it in a browser and use the address the browser ends on, the ZIP itself. 2. Or pass the ZIP base64-encoded as \"content\"."
@@ -5471,8 +5471,8 @@ msgstr "Der Hostname der Adresse hat keine Adresse; darum wurde nichts herunterg
 msgid "1. To let the site download from that host directly, an administrator adds it to WP_PROXY_BYPASS_HOSTS in wp-config.php; then try again. 2. Or send the file's content with wp_upload_media."
 msgstr "1. Damit die Website direkt von diesem Host herunterlädt, trägt ein Administrator ihn in WP_PROXY_BYPASS_HOSTS in der wp-config.php ein; danach versuchen Sie es erneut. 2. Oder senden Sie den Inhalt der Datei mit wp_upload_media."
 
-msgid "WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. Ask the host to enable the curl extension of PHP. 2. Until then, send the file's content with wp_upload_media."
-msgstr "WordPress sendet seine Anfragen auf dieser Website ohne cURL, und nur cURL lässt sich an die geprüften Adressen binden; darum wurde nichts heruntergeladen. 1. Bitten Sie den Hoster, die curl-Erweiterung von PHP einzuschalten. 2. Bis dahin senden Sie den Inhalt der Datei mit wp_upload_media."
+msgid "WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so nothing was downloaded. 1. The PHP extension curl is missing on this server; once it is there, try again. 2. Until then, send the file's content with wp_upload_media."
+msgstr "WordPress sendet seine Anfragen auf dieser Website ohne cURL, und nur cURL lässt sich an die geprüften Adressen binden; darum wurde nichts heruntergeladen. 1. Auf diesem Server fehlt die PHP-Erweiterung curl; sobald sie da ist, versuchen Sie es noch einmal. 2. Bis dahin senden Sie den Inhalt der Datei mit wp_upload_media."
 
 #, php-format
 msgid "The address redirected more than %d times, so nothing was downloaded. 1. Open it in a browser and use the address the browser ends on, the file itself. 2. Or send the file's content with wp_upload_media."
@@ -5754,8 +5754,8 @@ msgstr "Nichts wurde geändert: Die Aktion war weder das Abrufen des Schlüssels
 msgid "Nothing was made: only a confirmed staging site has a key. Confirm the role staging site above first."
 msgstr "Nichts wurde erzeugt: Nur eine bestätigte Staging-Website hat einen Schlüssel. Zuerst oben die Rolle Staging-Website bestätigen."
 
-msgid "Nothing was saved: the new key of this staging site could not be made or did not read back from the database, and the old key was removed, so this site signs nothing. Ask the host to enable the sodium extension of PHP and to check that the database accepts writes to the options, then confirm the role or make the key again."
-msgstr "Nichts wurde gespeichert: Der neue Schlüssel dieser Staging-Website ließ sich nicht erzeugen oder nicht aus der Datenbank zurücklesen, und der alte Schlüssel wurde entfernt; darum signiert diese Website nichts. Den Hoster bitten, die Sodium-Erweiterung von PHP zu aktivieren und zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen annimmt; dann die Rolle bestätigen oder den Schlüssel erneut erzeugen."
+msgid "Nothing was saved: the new key of this staging site could not be made or did not read back from the database, and the old key was removed, so this site signs nothing. Once the database of this site accepts changes again and the PHP extension sodium is there, confirm the role or make the key again."
+msgstr "Nichts wurde gespeichert: Der neue Schlüssel dieser Staging-Website ließ sich nicht erzeugen oder nicht aus der Datenbank zurücklesen, und der alte Schlüssel wurde entfernt; darum signiert diese Website nichts. Sobald die Datenbank dieser Website wieder Änderungen annimmt und die PHP-Erweiterung sodium da ist, bestätigen Sie die Rolle oder erstellen Sie den Schlüssel neu."
 
 msgid "Nothing was done: only the confirmed production site anchors the key of a staging site. Confirm the role production site above first."
 msgstr "Nichts wurde getan: Nur die bestätigte Produktiv-Website verankert den Schlüssel einer Staging-Website. Zuerst oben die Rolle Produktiv-Website bestätigen."
@@ -5793,17 +5793,17 @@ msgstr "Nicht bestätigt: Der Fingerabdruck ist nicht der des vorbereiteten Schl
 msgid "Nothing was prepared or confirmed: this key of the staging site was confirmed here before and then replaced or revoked (the pair was removed or changed), so it is not confirmed again. 1. On the staging site, open AlphaBridge → Staging and click «Renew the key» under «Key of this staging site». 2. Here, enter its new pairing code or fetch the key again. 3. Compare the fingerprint with the one the staging site shows and confirm it."
 msgstr "Nichts wurde vorbereitet oder bestätigt: Dieser Schlüssel der Staging-Website war hier schon bestätigt und wurde dann ersetzt oder widerrufen (das Paar wurde entfernt oder geändert); darum wird er nicht erneut bestätigt. 1. Auf der Staging-Website AlphaBridge → Staging öffnen und unter „Schlüssel dieser Staging-Website“ auf „Schlüssel erneuern“ klicken. 2. Hier ihren neuen Kopplungscode eingeben oder den Schlüssel erneut abrufen. 3. Den Fingerabdruck mit dem vergleichen, den die Staging-Website zeigt, und ihn bestätigen."
 
-msgid "The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the new key again here."
-msgstr "Der neue Schlüssel wurde nicht bestätigt: Der Schlüssel, den er ersetzt, ließ sich nicht als ersetzt festhalten (die Datenbank hat den Schreibvorgang abgelehnt), und ohne das könnte der alte Schlüssel erneut bestätigt werden. Der alte Schlüssel bleibt bestätigt. 1. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt. 2. Dann den neuen Schlüssel hier erneut bestätigen."
+msgid "The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. Once the database of this site accepts changes again, confirm the new key again here."
+msgstr "Der neue Schlüssel wurde nicht bestätigt: Der Schlüssel, den er ersetzt, ließ sich nicht als ersetzt festhalten (die Datenbank hat den Schreibvorgang abgelehnt), und ohne das könnte der alte Schlüssel erneut bestätigt werden. Der alte Schlüssel bleibt bestätigt. Sobald die Datenbank dieser Website wieder Änderungen annimmt, bestätigen Sie den neuen Schlüssel hier noch einmal."
 
-msgid "Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then remove or change the pair again."
-msgstr "Nichts wurde gespeichert: Das Paar bleibt, wie es war, weil sich der bestätigte Schlüssel der Staging-Website nicht als widerrufen festhalten ließ (die Datenbank hat den Schreibvorgang abgelehnt), und ohne das könnte er hier erneut bestätigt werden. 1. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt. 2. Dann das Paar erneut entfernen oder ändern."
+msgid "Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. Once the database of this site accepts changes again, remove or change the pair again."
+msgstr "Nichts wurde gespeichert: Das Paar bleibt, wie es war, weil sich der bestätigte Schlüssel der Staging-Website nicht als widerrufen festhalten ließ (die Datenbank hat den Schreibvorgang abgelehnt), und ohne das könnte er hier erneut bestätigt werden. Sobald die Datenbank dieser Website wieder Änderungen annimmt, entfernen oder ändern Sie das Paar noch einmal."
 
-msgid "The key was not confirmed: the anchor did not read back from the database. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the key again here."
-msgstr "Der Schlüssel wurde nicht bestätigt: Der Anker ließ sich nicht aus der Datenbank zurücklesen. 1. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt. 2. Dann den Schlüssel hier erneut bestätigen."
+msgid "The key was not confirmed: the anchor did not read back from the database. Once the database of this site accepts changes again, confirm the key again here."
+msgstr "Der Schlüssel wurde nicht bestätigt: Der Anker ließ sich nicht aus der Datenbank zurücklesen. Sobald die Datenbank dieser Website wieder Änderungen annimmt, bestätigen Sie den Schlüssel hier noch einmal."
 
-msgid "This staging site has its key, but the secret its fetch addresses are signed with could not be stored (the database refused the write). 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then make the package again; the key and its confirmation on the production site stay."
-msgstr "Diese Staging-Website hat ihren Schlüssel, aber das Geheimnis, mit dem ihre Abrufadressen signiert werden, ließ sich nicht speichern (die Datenbank hat den Schreibvorgang abgelehnt). 1. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt. 2. Dann das Paket erneut erstellen; der Schlüssel und seine Bestätigung auf der Produktiv-Website bleiben."
+msgid "This staging site has its key, but the secret its fetch addresses are signed with could not be stored (the database refused the write). Once the database of this site accepts changes again, make the package again; the key and its confirmation on the production site stay."
+msgstr "Diese Staging-Website hat ihren Schlüssel, aber das Geheimnis, mit dem ihre Abrufadressen signiert werden, ließ sich nicht speichern (die Datenbank hat den Schreibvorgang abgelehnt). Sobald die Datenbank dieser Website wieder Änderungen annimmt, erstellen Sie das Paket noch einmal; der Schlüssel und seine Bestätigung auf der Produktiv-Website bleiben."
 
 msgid "Nothing was changed: «Renew the key» works only from the button on the page AlphaBridge → Staging. Open that page and click it there."
 msgstr "Nichts wurde geändert: „Schlüssel erneuern“ wirkt nur über die Schaltfläche auf der Seite AlphaBridge → Staging. Diese Seite öffnen und dort klicken."
@@ -5901,8 +5901,8 @@ msgstr "Im Upload-Ordner: Eine Testdatei neben dem Ordner wurde unter der Adress
 msgid "In the uploads folder: a test file in the folder was served: the web server does not honour its .htaccess or web.config."
 msgstr "Im Upload-Ordner: Eine Testdatei im Ordner wurde ausgeliefert: Der Webserver beachtet dessen .htaccess oder web.config nicht."
 
-msgid "There is no protected store, so nothing is exported, imported or taken over: the id of this installation (the option ab_mcp_install_id) could not be stored. Ask the host to check that the database user of WordPress may write to the options table, then try again."
-msgstr "Es gibt keine geschützte Ablage; darum wird nichts exportiert, importiert oder übernommen: Die ID dieser Installation (die Option ab_mcp_install_id) ließ sich nicht speichern. Den Hoster bitten zu prüfen, dass der Datenbankbenutzer von WordPress in die Optionstabelle schreiben darf, dann erneut versuchen."
+msgid "There is no protected store, so nothing is exported, imported or taken over: the id of this installation (the option ab_mcp_install_id) could not be stored. Once the database of this site accepts changes again, try again."
+msgstr "Es gibt keine geschützte Ablage; darum wird nichts exportiert, importiert oder übernommen: Die ID dieser Installation (die Option ab_mcp_install_id) ließ sich nicht speichern. Sobald die Datenbank dieser Website wieder Änderungen annimmt, versuchen Sie es noch einmal."
 
 msgid "There is no protected store in this request, so nothing is exported, imported or taken over: another request moved the store just now. Call it again."
 msgstr "In dieser Anfrage gibt es keine geschützte Ablage; darum wird nichts exportiert, importiert oder übernommen: Eine andere Anfrage hat die Ablage gerade verschoben. Erneut aufrufen."
@@ -5916,8 +5916,8 @@ msgstr "Neben WordPress: Der Ordner lässt sich nicht verwenden."
 msgid "In the uploads folder: the folder cannot be used."
 msgstr "Im Upload-Ordner: Der Ordner lässt sich nicht verwenden."
 
-msgid "There is no protected store, so nothing is exported, imported or taken over. %s Ask the host to let PHP create the folder ab-mcp-store beside the WordPress folder, outside the web root (the safe place), or to make the web server refuse the folder ab-mcp-store-… in the uploads folder (Apache and LiteSpeed read the .htaccess in it, IIS its web.config; nginx needs a rule such as location ~ /ab-mcp-store- { deny all; }); then try again."
-msgstr "Es gibt keine geschützte Ablage; darum wird nichts exportiert, importiert oder übernommen. %s Den Hoster bitten, PHP den Ordner ab-mcp-store neben dem WordPress-Ordner außerhalb des Web-Roots anlegen zu lassen (der sichere Ort) oder den Webserver den Ordner ab-mcp-store-… im Upload-Ordner verweigern zu lassen (Apache und LiteSpeed lesen die .htaccess darin, IIS dessen web.config; nginx braucht eine Regel wie location ~ /ab-mcp-store- { deny all; }); dann erneut versuchen."
+msgid "There is no protected store, so nothing is exported, imported or taken over. %s What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. If the server has no place that visitors cannot read, block web access to folders whose name begins with ab-mcp-store in the settings of your hosting instead (nginx needs a rule such as location ~ /ab-mcp-store- { deny all; }). Then try again."
+msgstr "Es gibt keine geschützte Ablage; darum wird nichts exportiert, importiert oder übernommen. %s Das können Sie tun: Legen Sie im Dateimanager Ihres Hostings neben dem Ordner, in dem WordPress liegt (nicht darin), einen Ordner mit dem Namen ab-mcp-store an und geben Sie ihm Schreibrechte. Fehlt auf dem Server ein Ort, den Besucher nicht lesen können, sperren Sie stattdessen in den Einstellungen Ihres Hostings den Zugriff aus dem Web auf Ordner, deren Name mit ab-mcp-store beginnt (nginx braucht eine Regel wie location ~ /ab-mcp-store- { deny all; }). Versuchen Sie es danach nochmals."
 
 msgid "%d change ready."
 msgid_plural "%d changes ready."
@@ -9826,12 +9826,12 @@ msgstr "Bereitstellung (die neue Version): %1$s (Gerät %2$d, Inode %3$d, Hash %
 msgid "Target (the folder of the unit in the site): %s"
 msgstr "Ziel (der Ordner der Einheit in der Website): %s"
 
-msgid "The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now; if it keeps happening, ask the host whether the disk of the store is slow or something else writes into its folder. Then put the tree anew. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run)."
-msgstr "Die Kopie in der geschützten Ablage ließ sich nicht als das bestätigen, was zuvor aus der Quelle gelesen wurde: Die Kopie weicht ab, oder sie ließ sich nicht vollständig zurücklesen. Darum übernimmt der Aufruf sie nicht und hat versucht, sie zu entfernen; ob sie ganz weg ist, wurde nicht geprüft. Prüfen, dass gerade nichts in die Quelle schreibt; geschieht es wieder, den Hoster fragen, ob der Datenträger der Ablage langsam ist oder etwas anderes in ihren Ordner schreibt. Dann den Baum neu ablegen. Bleibt ein Teil der Kopie zurück, eine neue Gruppe verwenden (für eine Einheit von wp_site_push einen neuen Lauf beginnen)."
+msgid "The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now, then put the tree anew. If it keeps happening, something else may be writing into the protected folder (ab-mcp-store), or its disk is slow; try again later. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run)."
+msgstr "Die Kopie in der geschützten Ablage ließ sich nicht als das bestätigen, was zuvor aus der Quelle gelesen wurde: Die Kopie weicht ab, oder sie ließ sich nicht vollständig zurücklesen. Darum übernimmt der Aufruf sie nicht und hat versucht, sie zu entfernen; ob sie ganz weg ist, wurde nicht geprüft. Prüfen, dass gerade nichts in die Quelle schreibt, dann den Baum neu ablegen. Geschieht es wieder, schreibt vielleicht etwas anderes in den geschützten Ordner (ab-mcp-store), oder seine Festplatte ist langsam; später erneut versuchen. Bleibt ein Teil der Kopie zurück, eine neue Gruppe verwenden (für eine Einheit von wp_site_push einen neuen Lauf beginnen)."
 
 #, php-format
-msgid "The folder %s of the protected store lies on another device (file system) than its folder tmp, or the device of one of them could not be read, so the file was not written: a rename between them would copy and delete instead of replacing it in one step. Ask the host to keep the folder of the store on one file system, then try again."
-msgstr "Der Ordner %s der geschützten Ablage liegt auf einem anderen Gerät (Dateisystem) als ihr Ordner tmp, oder das Gerät eines der beiden ließ sich nicht lesen; darum wurde die Datei nicht geschrieben: Eine Umbenennung zwischen ihnen würde kopieren und löschen, statt die Datei in einem Schritt zu ersetzen. Den Hoster bitten, den Ordner der Ablage auf einem einzigen Dateisystem zu halten, dann erneut versuchen."
+msgid "The folder %s of the protected store lies on another device (file system) than its folder tmp, or the device of one of them could not be read, so the file was not written: a rename between them would copy and delete instead of replacing it in one step. Once the whole folder of the store lies on one file system, try again."
+msgstr "Der Ordner %s der geschützten Ablage liegt auf einem anderen Gerät (Dateisystem) als ihr Ordner tmp, oder das Gerät eines der beiden ließ sich nicht lesen; darum wurde die Datei nicht geschrieben: Eine Umbenennung zwischen ihnen würde kopieren und löschen, statt die Datei in einem Schritt zu ersetzen. Sobald der ganze Ordner der Ablage auf einem einzigen Dateisystem liegt, erneut versuchen."
 
 #, php-format
 msgid "The folder or file for the tree could not be read whole (%s), so nothing of it went into the protected store. Check that it holds only plain files and folders (no link, no .git) and that nothing writes into it right now, then try again."
@@ -9847,12 +9847,12 @@ msgstr "Die neue Version liegt am Ziel, die alte in der Sicherung. Zurücktausch
 msgid "The plugin %s was active when the swap began. Where it is inactive afterwards: Plugins → Activate in wp-admin by hand."
 msgstr "Das Plugin %s war aktiv, als der Tausch begann. Wo es danach inaktiv ist: in wp-admin von Hand Plugins → Aktivieren."
 
-msgid "The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin."
-msgstr "Die geschützte Ablage liegt im Upload-Ordner. Bei diesem Zugriff konnte die Ablage nicht bestätigen, dass der Webserver für eine PHP-Datei unterhalb von stage und backups 403 oder 404 zurückgibt, ohne sie auszuführen. Erneut versuchen. Lässt sich der PHP-Schutz weiterhin nicht bestätigen, den Hoster bitten zu prüfen, dass jede Anfrage unterhalb des Ordners ab-mcp-store-… in uploads abgelehnt wird, auch Anfragen nach PHP-Dateien. Bei einem späteren Zugriff wiederholt die Ablage die Selbstprüfung, wenn sie fällig ist. Bei gleichem Ort der Ablage und vorhandenen Schutzdateien beträgt der übliche Abstand 15 Minuten nach einer fehlgeschlagenen Selbstprüfung der Ablage und einen Tag nach einer erfolgreichen. Sobald die PHP-Prüfung besteht, nimmt die Ablage Einheiten an, die auch ihre übrigen Anforderungen erfüllen. Bis dahin das Plugin oder Theme von Hand in wp-admin aktualisieren."
+msgid "The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, block web access to folders whose name begins with ab-mcp-store in the settings of your hosting, requests for PHP files included. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin."
+msgstr "Die geschützte Ablage liegt im Upload-Ordner. Bei diesem Zugriff konnte die Ablage nicht bestätigen, dass der Webserver für eine PHP-Datei unterhalb von stage und backups 403 oder 404 zurückgibt, ohne sie auszuführen. Erneut versuchen. Lässt sich der PHP-Schutz weiterhin nicht bestätigen, in den Einstellungen Ihres Hostings den Zugriff aus dem Web auf Ordner sperren, deren Name mit ab-mcp-store beginnt, auch für Anfragen nach PHP-Dateien. Bei einem späteren Zugriff wiederholt die Ablage die Selbstprüfung, wenn sie fällig ist. Bei gleichem Ort der Ablage und vorhandenen Schutzdateien beträgt der übliche Abstand 15 Minuten nach einer fehlgeschlagenen Selbstprüfung der Ablage und einen Tag nach einer erfolgreichen. Sobald die PHP-Prüfung besteht, nimmt die Ablage Einheiten an, die auch ihre übrigen Anforderungen erfüllen. Bis dahin das Plugin oder Theme von Hand in wp-admin aktualisieren."
 
 #, php-format
-msgid "The protected store lies on another device (file system) than the folder %s, or the device of one of them could not be read, so nothing of this unit goes into the store: a rename between two devices copies and deletes instead of moving in one step. Ask the host to put the folder ab-mcp-store beside WordPress (or the uploads folder) on the file system of wp-content, then try again; until then, update the plugin or theme by hand in wp-admin."
-msgstr "Die geschützte Ablage liegt auf einem anderen Gerät (Dateisystem) als der Ordner %s, oder das Gerät eines der beiden ließ sich nicht lesen; darum kommt nichts von dieser Einheit in die Ablage: Eine Umbenennung zwischen zwei Geräten kopiert und löscht, statt in einem Schritt zu verschieben. Den Hoster bitten, den Ordner ab-mcp-store neben WordPress (oder den Upload-Ordner) auf das Dateisystem von wp-content zu legen, dann erneut versuchen; bis dahin das Plugin oder Theme von Hand in wp-admin aktualisieren."
+msgid "The protected store lies on another device (file system) than the folder %s, or the device of one of them could not be read, so nothing of this unit goes into the store: a rename between two devices copies and deletes instead of moving in one step. Once the folder ab-mcp-store beside WordPress (or the uploads folder) lies on the file system of wp-content, try again; until then, update the plugin or theme by hand in wp-admin."
+msgstr "Die geschützte Ablage liegt auf einem anderen Gerät (Dateisystem) als der Ordner %s, oder das Gerät eines der beiden ließ sich nicht lesen; darum kommt nichts von dieser Einheit in die Ablage: Eine Umbenennung zwischen zwei Geräten kopiert und löscht, statt in einem Schritt zu verschieben. Sobald der Ordner ab-mcp-store neben WordPress (oder der Upload-Ordner) auf dem Dateisystem von wp-content liegt, erneut versuchen; bis dahin das Plugin oder Theme von Hand in wp-admin aktualisieren."
 
 msgid "The swap back stopped: the target holds the new version or is missing. Finish it and check it:"
 msgstr "Der Rücktausch hat angehalten: Am Ziel liegt die neue Version, oder es fehlt. Den Rücktausch zu Ende führen und prüfen:"
@@ -9860,8 +9860,8 @@ msgstr "Der Rücktausch hat angehalten: Am Ziel liegt die neue Version, oder es 
 msgid "The target is missing; the old version lies whole in the backup. Put it back and check it:"
 msgstr "Das Ziel fehlt; die alte Version liegt vollständig in der Sicherung. Die alte Version zurücklegen und prüfen:"
 
-msgid "The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again; if it keeps failing, ask the host whether something else writes into the folder of the store or whether its disk is slow."
-msgstr "Der Baum in der geschützten Ablage ließ sich nicht gegen den Hash bestätigen, mit dem er angefragt wurde: Sein Manifest weicht ab, oder er ließ sich nicht vollständig lesen (etwa wenn die Zeit des Aufrufs abläuft). Darum wird er nicht herausgegeben. Erneut versuchen; schlägt es weiter fehl, den Hoster fragen, ob etwas anderes in den Ordner der Ablage schreibt oder ob ihr Datenträger langsam ist."
+msgid "The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again. If it keeps failing, something else may be writing into the protected folder (ab-mcp-store), or its disk is slow; try again later."
+msgstr "Der Baum in der geschützten Ablage ließ sich nicht gegen den Hash bestätigen, mit dem er angefragt wurde: Sein Manifest weicht ab, oder er ließ sich nicht vollständig lesen (etwa wenn die Zeit des Aufrufs abläuft). Darum wird er nicht herausgegeben. Erneut versuchen. Schlägt es weiter fehl, schreibt vielleicht etwas anderes in den geschützten Ordner (ab-mcp-store), oder seine Festplatte ist langsam; später erneut versuchen."
 
 msgid "The tree is not in its group of the protected store: it was never put there, or its group was removed after its time. Use put_tree() to put it there again."
 msgstr "Der Baum ist nicht in seiner Gruppe der geschützten Ablage: Er wurde nie dort abgelegt, oder seine Gruppe wurde nach ihrer Frist entfernt. Den Baum mit put_tree() erneut dort ablegen."
@@ -9886,14 +9886,14 @@ msgstr "Eine Datei der Quelle des Baums ließ sich nicht lesen. Die Rechte der D
 msgid "A folder of the source of the tree could not be read. Check its rights, then try again."
 msgstr "Ein Ordner der Quelle des Baums ließ sich nicht lesen. Seine Rechte prüfen, dann erneut versuchen."
 
-msgid "A folder of the tree could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
-msgstr "Ein Ordner des Baums ließ sich in der geschützten Ablage nicht anlegen. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+msgid "A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "Ein Ordner des Baums ließ sich in der geschützten Ablage nicht anlegen. Das können Sie tun: Schaffen Sie Platz, zum Beispiel indem Sie alte Sicherungen löschen, oder geben Sie dem geschützten Ordner (ab-mcp-store) Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "A mark of the protected store is named by the 32 hex characters put_mark() returned. Pass that id."
 msgstr "Eine Markierung der geschützten Ablage wird mit den 32 Hex-Zeichen benannt, die put_mark() zurückgegeben hat. Diese ID übergeben."
 
-msgid "A temp file could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
-msgstr "Eine temporäre Datei ließ sich in der geschützten Ablage nicht anlegen. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+msgid "A temp file could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "Eine temporäre Datei ließ sich in der geschützten Ablage nicht anlegen. Das können Sie tun: Schaffen Sie Platz, zum Beispiel indem Sie alte Sicherungen löschen, oder geben Sie dem geschützten Ordner (ab-mcp-store) Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "A tree is named as the folder or file of its unit in the site: not empty, not \".\" or \"..\", of 255 bytes at most, without a slash, a backslash or a control character. Pass the name the unit has in the site."
 msgstr "Ein Baum heißt wie der Ordner oder die Datei seiner Einheit in der Website: nicht leer, nicht „.“ oder „..“, höchstens 255 Bytes lang, ohne Schrägstrich, Backslash oder Steuerzeichen. Den Namen übergeben, den die Einheit in der Website hat."
@@ -9904,30 +9904,33 @@ msgstr "Ein Baum der geschützten Ablage wird nie geändert: Eine Datei einer Gr
 msgid "After the activation: as after the renames. What the activation routine wrote stays; moving the files back does not take it back."
 msgstr "Nach der Aktivierung: wie nach den Umbenennungen. Was die Aktivierungsroutine geschrieben hat, bleibt; das Zurückverschieben der Dateien nimmt es nicht zurück."
 
-msgid "The closed mark did not read back as written. Ask the host whether something else writes into the folder of the protected store, then try again."
-msgstr "Die geschlossene Markierung ließ sich nicht so zurücklesen, wie sie geschrieben wurde. Den Hoster fragen, ob etwas anderes in den Ordner der geschützten Ablage schreibt, dann erneut versuchen."
+msgid "The closed mark did not read back as written. Something else may be writing into the protected folder (ab-mcp-store). Once that is over, try again."
+msgstr "Die geschlossene Markierung ließ sich nicht so zurücklesen, wie sie geschrieben wurde. Vielleicht schreibt etwas anderes in den geschützten Ordner (ab-mcp-store). Sobald das vorbei ist, versuchen Sie es noch einmal."
 
-msgid "The folder tmp of the protected store is missing or is a link, so nothing is written there. Ask the host to check the folder of the store, then try again."
-msgstr "Der Ordner tmp der geschützten Ablage fehlt oder ist ein Link; darum wird dort nichts geschrieben. Den Hoster bitten, den Ordner der Ablage zu prüfen, dann erneut versuchen."
+msgid "The folder tmp of the protected store is missing or is a link, so nothing is written there. What you can do: in the file manager of your hosting, create a folder named tmp in the protected folder, beside its file owner.json, and give it write permission; remove a link of that name first. Then try again."
+msgstr "Der Ordner tmp der geschützten Ablage fehlt oder ist ein Link; darum wird dort nichts geschrieben. Das können Sie tun: Legen Sie im Dateimanager Ihres Hostings im geschützten Ordner, neben seiner Datei owner.json, einen Ordner mit dem Namen tmp an und geben Sie ihm Schreibrechte; entfernen Sie vorher einen Link mit diesem Namen. Versuchen Sie es danach nochmals."
 
-msgid "The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If the folder and file are readable and this message returns, ask the host to check that mark.json contains a mark with the expected ID and format."
-msgstr "Die Markierung ließ sich nicht lesen: Der Ordner oder die Datei der Markierung lässt sich nicht lesen, oder die Datei ist keine Markierung dieser ID und Form. Ob die Markierung offen oder geschlossen ist, ist nicht bekannt, und sie wurde jetzt nicht geschlossen. Den Hoster bitten zu prüfen, dass der Ordner der geschützten Ablage und die Dateien darin lesbar sind, dann erneut versuchen. Sind Ordner und Datei lesbar und kommt diese Meldung wieder, den Hoster bitten zu prüfen, dass mark.json eine Markierung mit der erwarteten ID und dem erwarteten Format enthält."
+msgid "The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again. If everything there can be read and this message returns, the file mark.json is damaged: it holds no mark with the expected ID and format."
+msgstr "Die Markierung ließ sich nicht lesen: Der Ordner oder die Datei der Markierung lässt sich nicht lesen, oder die Datei ist keine Markierung dieser ID und Form. Ob die Markierung offen oder geschlossen ist, ist nicht bekannt, und sie wurde jetzt nicht geschlossen. Das können Sie tun: Geben Sie im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte. Versuchen Sie es danach nochmals. Ist dort alles lesbar und kommt diese Meldung wieder, ist die Datei mark.json beschädigt: Darin steht keine Markierung mit der erwarteten ID und dem erwarteten Format."
 
-msgid "The mark could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
-msgstr "Die Markierung ließ sich nicht in die geschützte Ablage schreiben. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+msgid "The mark could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "Die Markierung ließ sich nicht in die geschützte Ablage schreiben. Das können Sie tun: Schaffen Sie Platz, zum Beispiel indem Sie alte Sicherungen löschen, oder geben Sie dem geschützten Ordner (ab-mcp-store) Schreibrechte. Versuchen Sie es danach nochmals."
 
 #, php-format
 msgid "The mark is not written: %s. Pass the fields as put_mark() names them."
 msgstr "Die Markierung wird nicht geschrieben: %s. Die Felder so übergeben, wie put_mark() sie nennt."
 
-msgid "The mark or its instruction did not read back as written, so the swap must not begin. Ask the host whether something else writes into the folder of the protected store, then try again."
-msgstr "Die Markierung oder ihre Anleitung ließ sich nicht so zurücklesen, wie sie geschrieben wurde; darum darf der Tausch nicht beginnen. Den Hoster fragen, ob etwas anderes in den Ordner der geschützten Ablage schreibt, dann erneut versuchen."
+msgid "The mark or its instruction did not read back as written, so the swap must not begin. Something else may be writing into the protected folder (ab-mcp-store). Once that is over, try again."
+msgstr "Die Markierung oder ihre Anleitung ließ sich nicht so zurücklesen, wie sie geschrieben wurde; darum darf der Tausch nicht beginnen. Vielleicht schreibt etwas anderes in den geschützten Ordner (ab-mcp-store). Sobald das vorbei ist, versuchen Sie es noch einmal."
+
+msgid "The marks of the protected store could not be read. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
+msgstr "Die Markierungen der geschützten Ablage ließen sich nicht lesen. Das können Sie tun: Geben Sie im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again."
 msgstr "Die Markierungen der geschützten Ablage ließen sich nicht lesen. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen, dann erneut versuchen."
 
-msgid "The mode of a folder of the tree could not be set in the protected store. Ask the host to check the rights of the folder, then try again."
-msgstr "Der Modus eines Ordners des Baums ließ sich in der geschützten Ablage nicht setzen. Den Hoster bitten, die Rechte des Ordners zu prüfen, dann erneut versuchen."
+msgid "The mode of a folder of the tree could not be set in the protected store. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
+msgstr "Der Modus eines Ordners des Baums ließ sich in der geschützten Ablage nicht setzen. Das können Sie tun: Geben Sie im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "The new unit is in the site. Take it out again into its place in the store and check that the target is missing:"
 msgstr "Die neue Einheit liegt in der Website. Die Einheit wieder an ihren Platz in der Ablage herausnehmen und prüfen, dass das Ziel fehlt:"
@@ -9941,8 +9944,8 @@ msgstr "Die Anfrage der Selbstprüfung ist fehlgeschlagen. Erneut aufrufen."
 msgid "The source of the tree is gone. Check that nothing removes it right now, then try again."
 msgstr "Die Quelle des Baums ist weg. Prüfen, dass gerade nichts sie entfernt, dann erneut versuchen."
 
-msgid "The tree could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
-msgstr "Der Baum ließ sich nicht in die geschützte Ablage schreiben. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+msgid "The tree could not be written to the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "Der Baum ließ sich nicht in die geschützte Ablage schreiben. Das können Sie tun: Schaffen Sie Platz, zum Beispiel indem Sie alte Sicherungen löschen, oder geben Sie dem geschützten Ordner (ab-mcp-store) Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "The unit was not in the site before. Where the new version is at the target, it goes back into the store; check that the target is missing then:"
 msgstr "Die Einheit war vorher nicht in der Website. Wo die neue Version am Ziel liegt, kommt sie zurück in die Ablage; danach prüfen, dass das Ziel fehlt:"
@@ -9983,8 +9986,8 @@ msgstr "trees nennt einen oder zwei Bäume"
 msgid "unit names its kind and its name"
 msgstr "unit nennt ihre Art und ihren Namen"
 
-msgid "The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. Ask the host to check that file: its rights, or whether something else wrote into it; then try again."
-msgstr "Die Reservierungen der geschützten Ablage (die Datei bookings.json in ihrem Ordner) ließen sich nicht lesen; darum reserviert kein Lauf seinen Platz oder gibt ihn zurück, und nichts wurde geschrieben. Den Hoster bitten, diese Datei zu prüfen: ihre Rechte, oder ob etwas anderes hineingeschrieben hat; dann erneut versuchen."
+msgid "The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. What you can do: in the file manager of your hosting, give that file read and write permission. Then try again. If this message returns, the file is damaged: something else wrote into it."
+msgstr "Die Reservierungen der geschützten Ablage (die Datei bookings.json in ihrem Ordner) ließen sich nicht lesen; darum reserviert kein Lauf seinen Platz oder gibt ihn zurück, und nichts wurde geschrieben. Das können Sie tun: Geben Sie dieser Datei im Dateimanager Ihres Hostings Lese- und Schreibrechte. Versuchen Sie es danach nochmals. Kommt diese Meldung wieder, ist die Datei beschädigt: Etwas anderes hat hineingeschrieben."
 
 #, php-format
 msgid "The export quota check returned %1$d against this account’s current limit of %2$d: the number of this account’s open exports, or 0 for another package of an already counted series. A limit of 0 prevents even that package from being opened. An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you have the package_id of an export this account made within the past day, try wp_site_export with that package_id. It can return the package without opening another export if the package is still stored, readable, unexpired and bound to this site’s current pairing. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made."
@@ -9999,19 +10002,19 @@ msgid "This package needs %1$d bytes, and the packages this site keeps take %3$d
 msgstr "Dieses Paket braucht %1$d Bytes, und die Pakete, die diese Website aufbewahrt, belegen bereits %3$d Bytes, jedes mit der beim Öffnen angegebenen Größe gezählt, geschlossene eingeschlossen; zusammen überschreitet das das Limit von %2$d Bytes. Pakete werden mit der Zeit entfernt: normalerweise einen Tag, nachdem diese Website sie geöffnet hat, in manchen Fällen früher, später, solange ein nicht abgeschlossener Lauf sie noch verwendet; passt dieses Paket allein in das Limit, später erneut versuchen. Für Objekte und Medien auf der Website, die das Paket erstellt, einen neuen Export mit weniger refs erstellen, sofern es mehr als eine sind. Für Code kann dieser Export auch weniger Pfade innerhalb desselben Plugins oder Themes anfordern. Ein Paket des Bestands oder der Umgebung lässt sich nicht verkleinern. Das neue Paket und die bereits gespeicherten Pakete müssen zusammen in das Byte-Limit passen. Ein Administrator setzt das Limit mit dem Filter ab_mcp_store_max_bytes; bei 0 nimmt diese Website kein Paket an."
 
 #, php-format
-msgid "No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning."
-msgstr "Für diesen Lauf wurde kein Platz reserviert: Er braucht %1$d Bytes, andere Läufe haben %2$d reserviert, und %3$d müssen frei bleiben, aber der Datenträger der geschützten Ablage hat %4$d Bytes frei. Es wurde keine Reservierung geschrieben. Den Hoster um mehr Speicherplatz bitten oder warten, bis Pakete und Berichte, die diese Website aufbewahrt, entfernt sind. Sobald genug Platz frei ist, erneut mit wp_site_push und action=plan planen. Sind der Bericht oder seine Pakete in der Wartezeit abgelaufen oder entfernt worden, vor dem Planen einen neuen Bericht erstellen und die Pakete übernehmen, die seine Auswahl braucht."
+msgid "No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Free some space on that disk, for example by deleting old backups, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning."
+msgstr "Für diesen Lauf wurde kein Platz reserviert: Er braucht %1$d Bytes, andere Läufe haben %2$d reserviert, und %3$d müssen frei bleiben, aber der Datenträger der geschützten Ablage hat %4$d Bytes frei. Es wurde keine Reservierung geschrieben. Auf diesem Datenträger Platz schaffen, zum Beispiel alte Sicherungen löschen, oder warten, bis Pakete und Berichte, die diese Website aufbewahrt, entfernt sind. Sobald genug Platz frei ist, erneut mit wp_site_push und action=plan planen. Sind der Bericht oder seine Pakete in der Wartezeit abgelaufen oder entfernt worden, vor dem Planen einen neuen Bericht erstellen und die Pakete übernehmen, die seine Auswahl braucht."
 
 msgid "The run of a group of the protected store is a whole number: 1 or more for the run it belongs to, or 0 for none, which only groups of out, in and reports may have; a group of backups or stage always belongs to its run. Nothing was written. Pass such a run_id."
 msgstr "Der Lauf einer Gruppe der geschützten Ablage ist eine ganze Zahl: 1 oder mehr für den Lauf, zu dem sie gehört, oder 0 für keinen, was nur Gruppen von out, in und reports haben dürfen; eine Gruppe von backups oder stage gehört immer zu ihrem Lauf. Nichts wurde geschrieben. Eine solche run_id übergeben."
 
 #, php-format
-msgid "The area %s of the protected store could not be listed, so none of its groups is read and nothing was changed. Ask the host to check the rights of the folder of the store, then try again."
-msgstr "Der Bereich %s der geschützten Ablage ließ sich nicht auflisten; darum wird keine seiner Gruppen gelesen, und nichts wurde geändert. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen, dann erneut versuchen."
+msgid "The area %s of the protected store could not be listed, so none of its groups is read and nothing was changed. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
+msgstr "Der Bereich %s der geschützten Ablage ließ sich nicht auflisten; darum wird keine seiner Gruppen gelesen, und nichts wurde geändert. Das können Sie tun: Geben Sie im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte. Versuchen Sie es danach nochmals."
 
 #, php-format
-msgid "The area %s of the protected store could not be read whole (it cannot be listed, or the sidecar of a group in it cannot be read), so what its groups hold is not known and nothing is counted against a budget or written. Ask the host to check the rights of the folder of the store and whether something else writes into it; the daily clean-up leaves such a group as it is."
-msgstr "Der Bereich %s der geschützten Ablage ließ sich nicht vollständig lesen (er lässt sich nicht auflisten, oder die Begleitdatei einer Gruppe darin lässt sich nicht lesen); darum ist nicht bekannt, was seine Gruppen enthalten, und nichts wird auf ein Budget angerechnet oder geschrieben. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen und ob etwas anderes hineinschreibt; die tägliche Bereinigung lässt eine solche Gruppe, wie sie ist."
+msgid "The area %s of the protected store could not be read whole (it cannot be listed, or the sidecar of a group in it cannot be read), so what its groups hold is not known and nothing is counted against a budget or written. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again. If that does not help, something else may be writing into that folder; the daily clean-up leaves such a group as it is."
+msgstr "Der Bereich %s der geschützten Ablage ließ sich nicht vollständig lesen (er lässt sich nicht auflisten, oder die Begleitdatei einer Gruppe darin lässt sich nicht lesen); darum ist nicht bekannt, was seine Gruppen enthalten, und nichts wird auf ein Budget angerechnet oder geschrieben. Das können Sie tun: Geben Sie im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte. Versuchen Sie es danach nochmals. Hilft das nicht, schreibt vielleicht etwas anderes in diesen Ordner; die tägliche Bereinigung lässt eine solche Gruppe, wie sie ist."
 
 msgid "The bytes a group declares are a whole number of 0 or more. Pass them so, or none."
 msgstr "Die Bytes, die eine Gruppe angibt, sind eine ganze Zahl ab 0. Die Bytes so übergeben oder gar nicht."
@@ -10020,23 +10023,23 @@ msgstr "Die Bytes, die eine Gruppe angibt, sind eine ganze Zahl ab 0. Die Bytes 
 msgid "The limit of the filter %1$s is not a whole number of 0 or more, so it is not known and no package is opened. Check the code that hooks %1$s: it returns such a number."
 msgstr "Das Limit des Filters %1$s ist keine ganze Zahl ab 0; darum ist es nicht bekannt, und kein Paket wird geöffnet. Den Code prüfen, der sich an %1$s hängt: Er muss eine solche Zahl zurückgeben."
 
-msgid "The files the group holds in the protected store could not all be counted (its folder could not be listed, or the size of a file in it could not be read), so what it holds is not known and nothing was written. Ask the host to check the rights of the folder of the store, then try again."
-msgstr "Die Dateien, die die Gruppe in der geschützten Ablage enthält, ließen sich nicht alle zählen (ihr Ordner ließ sich nicht auflisten, oder die Größe einer Datei darin ließ sich nicht lesen); darum ist nicht bekannt, was sie enthält, und nichts wurde geschrieben. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen, dann erneut versuchen."
+msgid "The files the group holds in the protected store could not all be counted (its folder could not be listed, or the size of a file in it could not be read), so what it holds is not known and nothing was written. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again."
+msgstr "Die Dateien, die die Gruppe in der geschützten Ablage enthält, ließen sich nicht alle zählen (ihr Ordner ließ sich nicht auflisten, oder die Größe einer Datei darin ließ sich nicht lesen); darum ist nicht bekannt, was sie enthält, und nichts wurde geschrieben. Das können Sie tun: Geben Sie im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte. Versuchen Sie es danach nochmals."
 
 msgid "The clock of the plugin gives no time (a whole number of seconds), so no group of the protected store was made. Try again; if it keeps failing, check the code that sets the clock of AB_MCP_Sync_Run."
 msgstr "Die Uhr des Plugins gibt keine Zeit (eine ganze Zahl von Sekunden); darum wurde keine Gruppe der geschützten Ablage angelegt. Erneut versuchen; schlägt es weiter fehl, den Code prüfen, der die Uhr von AB_MCP_Sync_Run setzt."
 
-msgid "A building folder could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
-msgstr "Ein Bauordner ließ sich in der geschützten Ablage nicht anlegen. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+msgid "A building folder could not be made in the protected store. What you can do: free some space, for example by deleting old backups, or give the protected folder (ab-mcp-store) write permission. Then try again."
+msgstr "Ein Bauordner ließ sich in der geschützten Ablage nicht anlegen. Das können Sie tun: Schaffen Sie Platz, zum Beispiel indem Sie alte Sicherungen löschen, oder geben Sie dem geschützten Ordner (ab-mcp-store) Schreibrechte. Versuchen Sie es danach nochmals."
 
-msgid "The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again; if it keeps failing, ask the host to check the rights of the folder."
-msgstr "Der Eintrag der Gruppe ließ sich in der geschützten Ablage nicht vollständig lesen (ihre Begleitdatei lässt sich nicht lesen, ist nicht da oder hat nicht ihre Form); darum ist nicht bekannt, woran die Gruppe gebunden ist. Erneut versuchen; schlägt es weiter fehl, den Hoster bitten, die Rechte des Ordners zu prüfen."
+msgid "The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting."
+msgstr "Der Eintrag der Gruppe ließ sich in der geschützten Ablage nicht vollständig lesen (ihre Begleitdatei lässt sich nicht lesen, ist nicht da oder hat nicht ihre Form); darum ist nicht bekannt, woran die Gruppe gebunden ist. Erneut versuchen. Schlägt es weiter fehl, im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte geben."
 
-msgid "The group could not be read in the protected store, and the store does not tell which of these is why. It is not there: it was never opened here (a group belongs to the area it was opened in), or it was removed. Or it is still there, but its entry (its sidecar) is missing, is no plain file, cannot be read, is not of its form or names another group, or its folder is missing or cannot be reached. Where it is gone, open a new one with open(). Where it should still be there, try again; if it keeps failing, ask the host to check the folder of the protected store and the rights on it."
-msgstr "Die Gruppe ließ sich in der geschützten Ablage nicht lesen, und die Ablage sagt nicht, welcher der folgenden Gründe zutrifft. Die Gruppe ist nicht da: Hier wurde sie nie geöffnet (eine Gruppe gehört zu dem Bereich, in dem sie geöffnet wurde), oder sie wurde entfernt. Oder die Gruppe ist noch da, aber ihr Eintrag (ihre Begleitdatei) fehlt, ist keine gewöhnliche Datei, lässt sich nicht lesen, hat nicht seine Form oder nennt eine andere Gruppe, oder ihr Ordner fehlt oder ist nicht erreichbar. Wo sie weg ist, mit open() eine neue öffnen. Wo sie noch da sein sollte, erneut versuchen; schlägt es weiter fehl, den Hoster bitten, den Ordner der geschützten Ablage und die Rechte darauf zu prüfen."
+msgid "The group could not be read in the protected store, and the store does not tell which of these is why. It is not there: it was never opened here (a group belongs to the area it was opened in), or it was removed. Or it is still there, but its entry (its sidecar) is missing, is no plain file, cannot be read, is not of its form or names another group, or its folder is missing or cannot be reached. Where it is gone, open a new one with open(). Where it should still be there, try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting."
+msgstr "Die Gruppe ließ sich in der geschützten Ablage nicht lesen, und die Ablage sagt nicht, welcher der folgenden Gründe zutrifft. Die Gruppe ist nicht da: Hier wurde sie nie geöffnet (eine Gruppe gehört zu dem Bereich, in dem sie geöffnet wurde), oder sie wurde entfernt. Oder die Gruppe ist noch da, aber ihr Eintrag (ihre Begleitdatei) fehlt, ist keine gewöhnliche Datei, lässt sich nicht lesen, hat nicht seine Form oder nennt eine andere Gruppe, oder ihr Ordner fehlt oder ist nicht erreichbar. Wo sie weg ist, mit open() eine neue öffnen. Wo sie noch da sein sollte, erneut versuchen. Schlägt es weiter fehl, im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte geben."
 
-msgid "The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or ask the host whether a backup of the site holds it. Where the file should still be there, ask the host to check the folder of the protected store and the rights on it."
-msgstr "Die Datei wurde in ihrer Gruppe der geschützten Ablage nicht gefunden, oder sie ließ sich dort nicht untersuchen; die Ablage sagt nicht, was davon zutrifft. Gehört sie zu einem Paket oder Bericht, dessen Quelle noch da ist, dieses neu erstellen. Eine Sicherung dessen, was ein Lauf bereits ersetzt hat, lässt sich nicht neu erstellen: das Objekt in wp-admin prüfen oder den Hoster fragen, ob ein Backup der Website es enthält. Wo die Datei noch da sein sollte, den Hoster bitten, den Ordner der geschützten Ablage und die Rechte darauf zu prüfen."
+msgid "The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or look for it in a backup of the site. Where the file should still be there, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting, then try again."
+msgstr "Die Datei wurde in ihrer Gruppe der geschützten Ablage nicht gefunden, oder sie ließ sich dort nicht untersuchen; die Ablage sagt nicht, was davon zutrifft. Gehört sie zu einem Paket oder Bericht, dessen Quelle noch da ist, dieses neu erstellen. Eine Sicherung dessen, was ein Lauf bereits ersetzt hat, lässt sich nicht neu erstellen: das Objekt in wp-admin prüfen oder in einem Backup der Website danach suchen. Wo die Datei noch da sein sollte, im Dateimanager Ihres Hostings dem geschützten Ordner (ab-mcp-store) und allem darin Lese- und Schreibrechte geben, dann erneut versuchen."
 
 #, php-format
 msgid "Not started: AlphaBridge's lock for changes of the code this site runs is held, and who holds it cannot be told here. Every change through AlphaBridge that takes this lock waits for it, so that the way back of one cannot undo the other. It is taken, for example, by an activation, an update, a deploy, a swap of a plugin or theme from the staging site, a PHP file or snippet written or undone, a call of wp_site_push on its run (a step, an abort, a reading of its state) and the closing of a journal of the site address; a request that ended early can have left it behind. Nothing was changed; call again in a few minutes. Once its time is %d minutes old, the next call takes it over."
@@ -10056,8 +10059,8 @@ msgstr "Die Zeile, die dieser Aufruf für die Sperre geschrieben hat, ließ sich
 msgid "Not started: AlphaBridge's lock for changes of the code this site runs could not be taken for this call, and no row of another request holds it now. Nothing of the site was changed; call again in a moment."
 msgstr "Nicht gestartet: Die Sperre von AlphaBridge für Änderungen am Code, den diese Website ausführt, ließ sich für diesen Aufruf nicht nehmen, und keine Zeile einer anderen Anfrage hält sie jetzt. Nichts an der Website wurde geändert. Gleich erneut aufrufen."
 
-msgid "Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again; where it keeps failing, report it to the makers of AlphaBridge MCP: the caller decides the store before such a reading."
-msgstr "Wo die geschützte Ablage liegt, wurde in dieser Anfrage noch nicht entschieden, und dieses Lesen hat ein Zeitlimit; darum entscheidet es das jetzt nicht (die Prüfung kann länger dauern als die verbleibende Zeit) und liest nichts aus der Ablage. Erneut aufrufen; schlägt es weiter fehl, es den Machern von AlphaBridge MCP melden: Der Aufrufer entscheidet die Ablage vor einem solchen Lesen."
+msgid "Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again. Where it keeps failing, it is a fault of AlphaBridge MCP, not of the site (the caller decides the store before such a reading): update AlphaBridge MCP."
+msgstr "Wo die geschützte Ablage liegt, wurde in dieser Anfrage noch nicht entschieden, und dieses Lesen hat ein Zeitlimit; darum entscheidet es das jetzt nicht (die Prüfung kann länger dauern als die verbleibende Zeit) und liest nichts aus der Ablage. Erneut aufrufen. Schlägt es weiter fehl, ist es ein Fehler von AlphaBridge MCP, nicht der Website (der Aufrufer entscheidet die Ablage vor einem solchen Lesen): AlphaBridge MCP aktualisieren."
 
 msgid "The target is taken by another entry; the old version lies whole in the backup. Only after that entry is moved away, put the old version back and check it:"
 msgstr "Das Ziel ist von einem anderen Eintrag belegt; die alte Version liegt vollständig in der Sicherung. Erst wenn dieser Eintrag weggeschoben ist, die alte Version zurücklegen und prüfen:"
@@ -10096,8 +10099,8 @@ msgstr "Wo keiner davon zutrifft (ein anderer Inode oder keiner, wo ein Fall ein
 msgid "The backups for its way back belong to the run that wrote: this close sets no period for them."
 msgstr "Die Sicherungen für seinen Rückweg gehören zum schreibenden Lauf: Dieser Abschluss setzt keine Frist für sie."
 
-msgid "The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation's, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew."
-msgstr "Der für diese Website erfasste Ordner der geschützten Ablage ist nicht da, lässt sich nicht lesen oder gehört nicht zu dieser Installation; darum wurden seine Markierungen nicht gelesen. Den Hoster bitten zu prüfen, dass der Ordner und seine Datei owner.json lesbar sind; die Seite AlphaBridge → Staging prüft die Ablage neu."
+msgid "The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation's, so its marks were not read. What you can do: in the file manager of your hosting, check that the protected folder (ab-mcp-store) is there and that its file owner.json can be read; the page AlphaBridge → Staging checks the store anew."
+msgstr "Der für diese Website erfasste Ordner der geschützten Ablage ist nicht da, lässt sich nicht lesen oder gehört nicht zu dieser Installation; darum wurden seine Markierungen nicht gelesen. Das können Sie tun: Prüfen Sie im Dateimanager Ihres Hostings, ob der geschützte Ordner (ab-mcp-store) da ist und ob sich seine Datei owner.json lesen lässt; die Seite AlphaBridge → Staging prüft die Ablage neu."
 
 msgid "The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back."
 msgstr "Die offenen Tausche von Code ließen sich hier nicht lesen. Die offenen Tausche auf der Seite AlphaBridge → Staging dieser Website prüfen, die jeden offenen Tausch mit dem Ort seiner alten Version und dem Rückweg nennt."
@@ -10696,8 +10699,8 @@ msgstr "Die Zeit dieses Aufrufs ließ sich während seines Lesens nicht messen, 
 msgid "The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP or report it to its makers."
 msgstr "Das Zeitlimit, das dieses Lesen erhielt, ist keine Zeit (eine endliche Zahl von Sekunden), darum wurde nichts gelesen. Das ist ein Fehler des Codes, der das Lesen verlangt hat, nicht der Website: erneut aufrufen und, wo es weiter scheitert, AlphaBridge MCP aktualisieren oder es seinen Entwicklern melden."
 
-msgid "Then clear OPcache of this site, or have PHP restarted (at the host: PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before."
-msgstr "Dann den OPcache dieser Website leeren oder PHP neu starten lassen (beim Hoster: PHP-FPM oder den Webserver): Wo PHP seine Dateien nicht auf Änderungen prüft (opcache.validate_timestamps=0), kann es noch den Code ausführen, den es vorher gelesen hat."
+msgid "Then clear OPcache of this site, or restart PHP (PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before."
+msgstr "Dann den OPcache dieser Website leeren oder PHP neu starten (PHP-FPM oder den Webserver): Wo PHP seine Dateien nicht auf Änderungen prüft (opcache.validate_timestamps=0), kann es noch den Code ausführen, den es vorher gelesen hat."
 
 msgid "First see which command fits. The next line only reads: for the target and for each place of the store named below it shows the inode of what is there (the first number of its line), or says that nothing is there:"
 msgstr "Zuerst sehen, welcher Befehl passt. Die nächste Zeile liest nur: Für das Ziel und für jeden darunter genannten Ort der Ablage zeigt sie den Inode dessen, was dort ist (die erste Zahl seiner Zeile), oder sagt, dass dort nichts ist:"
@@ -11342,8 +11345,8 @@ msgstr "Das Abholen ist ausgeschaltet: Die Live-Website holt hier nichts ab, und
 msgid "Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again."
 msgstr "Nichts wurde geändert: Das Abholen wird nur auf einer bestätigten Staging-Website mit gepaarter Live-Website ein- oder ausgeschaltet. Die Rolle und das Paar oben prüfen, dann erneut versuchen."
 
-msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again."
-msgstr "Das Abholen ist womöglich nicht ganz ausgeschaltet: Die Datenbank hat den Schreibvorgang abgelehnt, oder ein abgeholtes Paket ließ sich nicht entfernen. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann das Abholen erneut ausschalten."
+msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Once the database of this site accepts changes again and the protected folder (ab-mcp-store) has write permission, switch fetching off again."
+msgstr "Das Abholen ist womöglich nicht ganz ausgeschaltet: Die Datenbank hat den Schreibvorgang abgelehnt, oder ein abgeholtes Paket ließ sich nicht entfernen. Sobald die Datenbank dieser Website wieder Änderungen annimmt und der geschützte Ordner (ab-mcp-store) Schreibrechte hat, schalten Sie das Abholen noch einmal aus."
 
 msgid "The state of the staging site is here: its report is ready for the takeover on the page AlphaBridge → Staging."
 msgstr "Der Stand der Staging-Website ist da: Der Bericht ist bereit für die Übernahme auf der Seite AlphaBridge → Staging."
@@ -12013,15 +12016,15 @@ msgid "The key of the staging site %s is prepared, not confirmed: compare its fi
 msgstr "Der Schlüssel der Staging-Website %s ist vorbereitet, nicht bestätigt: Vergleichen Sie seinen Fingerabdruck unter Andere Wege und bestätigen Sie ihn."
 
 #, php-format
-msgid "Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
-msgstr "Abholen funktioniert nur über https, und die Adresse der Staging-Website %s ist keine https://-Adresse: https für die Staging-Website einschalten (ihr Hoster kann das), dann ihren neuen Kopplungscode von ihrer Seite AlphaBridge → Staging kopieren, unter Andere Wege einfügen und auf „Speichern und abholen“ klicken."
+msgid "Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site in the settings of its hosting, then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
+msgstr "Abholen funktioniert nur über https, und die Adresse der Staging-Website %s ist keine https://-Adresse: https für die Staging-Website in den Einstellungen ihres Hostings einschalten, dann ihren neuen Kopplungscode von ihrer Seite AlphaBridge → Staging kopieren, unter Andere Wege einfügen und auf „Speichern und abholen“ klicken."
 
 #, php-format
 msgid "This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same."
 msgstr "Diese Kopie ist mit %s verbunden. Öffnen Sie dort jetzt die Seite Staging, damit Seiten gepaart werden, solange beide Websites noch gleich sind."
 
-msgid "Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site."
-msgstr "Wo die Staging-Kopie steht, war nicht lesbar: Die Datenbank hat nicht geantwortet. Öffnen Sie diese Seite in einer Minute noch einmal; bleibt es so, bitten Sie den Hoster, die Datenbank dieser Website zu prüfen."
+msgid "Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute. If it stays so, the database of this site does not answer at the moment; try again later."
+msgstr "Wo die Staging-Kopie steht, war nicht lesbar: Die Datenbank hat nicht geantwortet. Öffnen Sie diese Seite in einer Minute noch einmal. Bleibt es so, antwortet die Datenbank dieser Website zurzeit nicht; versuchen Sie es später noch einmal."
 
 msgid "Make a staging copy"
 msgstr "Staging-Kopie anlegen"
@@ -12060,8 +12063,11 @@ msgstr "1. Öffnen Sie die Seite AlphaBridge → Staging, Andere Wege. 2. Holen 
 msgid "The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over."
 msgstr "Die Staging-Website %s ist mit dieser Website gepaart, und ihr Schlüssel ist hier bestätigt. Nehmen Sie die Änderungen dort vor; sobald sie freigegeben sind, klicken Sie auf der Seite AlphaBridge → Staging auf «Stand von Staging holen», um sie zu übernehmen."
 
-msgid "Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again."
-msgstr "Nichts wurde geändert: Die auf dieser Website vorbereitete Staging-Kopie konnte nicht zurückgezogen werden (die Datenbank hat das Schreiben verweigert oder verändert), und eine vorher erstellte Kopie könnte sich noch verbinden. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann noch einmal speichern."
+msgid "Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Once the database of this site accepts changes again, save again."
+msgstr "Nichts wurde geändert: Die auf dieser Website vorbereitete Staging-Kopie konnte nicht zurückgezogen werden (die Datenbank hat das Schreiben verweigert oder verändert), und eine vorher erstellte Kopie könnte sich noch verbinden. Sobald die Datenbank dieser Website wieder Änderungen annimmt, speichern Sie noch einmal."
+
+msgid "Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Once the database of this site accepts changes again, try again."
+msgstr "Nichts wurde geändert: Die auf dieser Website vorbereitete Staging-Kopie konnte nicht zurückgezogen werden (die Datenbank hat das Schreiben verweigert oder verändert), und eine vorher erstellte Kopie könnte sich noch verbinden. Sobald die Datenbank dieser Website wieder Änderungen annimmt, versuchen Sie es noch einmal."
 
 msgid "Write access is off on this site, so the staging pair was not changed: with write access off AI assistants only read. A person can still change the pair on the page AlphaBridge → Staging."
 msgstr "Auf dieser Website sind die Schreibrechte aus, darum wurde das Staging-Paar nicht geändert: Bei ausgeschalteten Schreibrechten lesen KI-Assistenten nur. Eine Person kann das Paar weiterhin auf der Seite AlphaBridge → Staging ändern."
@@ -12503,8 +12509,8 @@ msgstr "Eine Person erledigt das auf der Seite AlphaBridge → Staging dieser We
 msgid "Nothing was changed: the staging pair of this site could not be read from the database, and without it this connection cannot tell whether a pair is stored that it has to leave as it is."
 msgstr "Nichts wurde geändert: Das Staging-Paar dieser Website ließ sich nicht aus der Datenbank lesen, und ohne es kann diese Verbindung nicht erkennen, ob ein Paar gespeichert ist, das sie lassen muss, wie es ist."
 
-msgid "Wait a minute, then send the same call again; if the database still does not answer, ask the host to check it. A person can change the pair on the page AlphaBridge → Staging of this site at any time."
-msgstr "Eine Minute warten, dann denselben Aufruf noch einmal senden; antwortet die Datenbank weiterhin nicht, den Hoster bitten, sie zu prüfen. Eine Person kann das Paar jederzeit auf der Seite AlphaBridge → Staging dieser Website ändern."
+msgid "Wait a minute, then send the same call again. If the database still does not answer, try again later. A person can change the pair on the page AlphaBridge → Staging of this site at any time."
+msgstr "Eine Minute warten, dann denselben Aufruf noch einmal senden. Antwortet die Datenbank weiterhin nicht, später erneut versuchen. Eine Person kann das Paar jederzeit auf der Seite AlphaBridge → Staging dieser Website ändern."
 
 msgid "Your AI may change this site"
 msgstr "Ihre KI darf diese Website ändern"
@@ -12648,8 +12654,8 @@ msgstr "Es wurde keine Staging-Kopie vorbereitet: Der Text des Häkchens hat sic
 msgid "No staging copy was prepared: tick the box above the button on the page AlphaBridge → Staging, then click Make a staging copy again."
 msgstr "Es wurde keine Staging-Kopie vorbereitet: Setzen Sie auf der Seite AlphaBridge → Staging das Häkchen über dem Knopf und klicken Sie dann erneut auf „Staging-Kopie anlegen“."
 
-msgid "No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
-msgstr "Es wurde keine Staging-Kopie vorbereitet: Ihre Zustimmung konnte nicht gespeichert werden. Versuchen Sie es später noch einmal auf der Seite AlphaBridge → Staging; scheitert es weiter, bitten Sie den Hoster zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt."
+msgid "No staging copy was prepared: your agreement could not be saved, because the database of this site is not accepting changes at the moment. Try again later on the page AlphaBridge → Staging."
+msgstr "Es wurde keine Staging-Kopie vorbereitet: Ihre Zustimmung ließ sich nicht speichern, weil die Datenbank dieser Website zurzeit keine Änderungen annimmt. Versuchen Sie es später auf der Seite AlphaBridge → Staging noch einmal."
 
 msgid "Try changes on a private copy first. Put them live when you like them."
 msgstr "Probieren Sie Änderungen zuerst auf einer privaten Kopie aus. Stellen Sie sie live, wenn sie Ihnen gefallen."
@@ -12742,8 +12748,8 @@ msgstr "Wird geprüft …"
 msgid "Checked. The result is shown in the card “Is your AI connected?”."
 msgstr "Geprüft. Das Ergebnis steht in der Karte „Ist Ihre KI verbunden?“."
 
-msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
-msgstr "Die Prüfung ließ sich auf dieser Website nicht speichern; die Karte zeigt das letzte Ergebnis. Prüfen Sie erneut; bleibt es so, bitten Sie den Hoster zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt."
+msgid "The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later."
+msgstr "Die Prüfung ließ sich auf dieser Website nicht speichern; die Karte zeigt das letzte Ergebnis. Prüfen Sie noch einmal. Bleibt es so, nimmt die Datenbank dieser Website zurzeit keine Änderungen an; prüfen Sie später noch einmal."
 
 msgid "Your staging copy was put on this site. Is this your live site? Confirm it below."
 msgstr "Ihre Staging-Kopie wurde auf diese Website übertragen. Ist dies Ihre Live-Website? Bestätigen Sie es unten."
@@ -12751,8 +12757,8 @@ msgstr "Ihre Staging-Kopie wurde auf diese Website übertragen. Ist dies Ihre Li
 msgid "This site has a new address. Is it your live site or a staging copy? Choose below."
 msgstr "Diese Website hat eine neue Adresse. Ist sie Ihre Live-Website oder eine Staging-Kopie? Wählen Sie unten aus."
 
-msgid "This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this."
-msgstr "Diese Website ist mit zwei verschiedenen Adressen eingerichtet: %1$s und %2$s. Bitten Sie Ihren Hoster, das zu beheben."
+msgid "This site is set up with two different addresses: it uses %1$s, the database has %2$s. If %1$s is right, you need to do nothing. If it is wrong: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the right address in the line with WP_HOME."
+msgstr "Diese Website ist mit zwei verschiedenen Adressen eingerichtet: Die Website nutzt %1$s, in der Datenbank steht %2$s. Stimmt %1$s, müssen Sie nichts tun. Ist sie falsch: Öffnen Sie den Dateimanager Ihres Hostings. Kopieren Sie zuerst die Datei wp-config.php. Öffnen Sie sie dann und tragen Sie in der Zeile mit WP_HOME die richtige Adresse ein."
 
 msgid "The password protection of your staging copy is off here. Visitors can see this site."
 msgstr "Der Passwortschutz Ihrer Staging-Kopie ist hier aus. Besucher können diese Website sehen."
@@ -12784,11 +12790,11 @@ msgstr "Diese Seite war nicht mehr aktuell. Es wurde nichts geändert. Bitte ver
 msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
 msgstr "Diese Seite war nicht mehr aktuell. Es wurde nichts geändert. Öffnen Sie AlphaBridge → KI-Verbindung neu und versuchen Sie es noch einmal."
 
-msgid "That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help."
-msgstr "Das hat nicht geklappt: Die Änderung konnte nicht gespeichert werden. Bitte versuchen Sie es noch einmal. Passiert es wieder, bitten Sie Ihren Hoster um Hilfe."
+msgid "That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later."
+msgstr "Das hat nicht geklappt: Die Änderung konnte nicht gespeichert werden. Bitte versuchen Sie es noch einmal. Passiert es wieder, nimmt die Datenbank dieser Website zurzeit keine Änderungen an; versuchen Sie es später noch einmal."
 
-msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
-msgstr "Nichts wurde gespeichert: Die Rolle dieser Website wurde nicht aus der Datenbank zurückgelesen (die Datenbank hat das Schreiben verweigert oder verändert). Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann noch einmal speichern."
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Once the database of this site accepts changes again, try again."
+msgstr "Nichts wurde gespeichert: Die Rolle dieser Website wurde nicht aus der Datenbank zurückgelesen (die Datenbank hat das Schreiben verweigert oder verändert). Sobald die Datenbank dieser Website wieder Änderungen annimmt, versuchen Sie es noch einmal."
 
 msgid "On this server the password may not stop every visitor. To be safe, also use the password protection of your host."
 msgstr "Auf diesem Server hält das Passwort womöglich nicht jeden Besucher ab. Nutzen Sie zur Sicherheit auch den Passwortschutz Ihres Hosters."
@@ -12796,11 +12802,11 @@ msgstr "Auf diesem Server hält das Passwort womöglich nicht jeden Besucher ab.
 msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General."
 msgstr "Ist dies Ihre Live-Website, und niemand hat den Schutz eingeschaltet? Dann nutzt sie noch die Adresse Ihrer Staging-Kopie. Berichtigen Sie sie unter Einstellungen → Allgemein."
 
-msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Ask your host to correct it."
-msgstr "Ist dies Ihre Live-Website, und niemand hat den Schutz eingeschaltet? Dann nutzt sie noch die Adresse Ihrer Staging-Kopie. Bitten Sie Ihren Hoster, sie zu berichtigen."
+msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. What you can do: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the address of your live site in the line with WP_HOME."
+msgstr "Ist dies Ihre Live-Website, und niemand hat den Schutz eingeschaltet? Dann nutzt sie noch die Adresse Ihrer Staging-Kopie. Das können Sie tun: Öffnen Sie den Dateimanager Ihres Hostings. Kopieren Sie zuerst die Datei wp-config.php. Öffnen Sie sie dann und tragen Sie in der Zeile mit WP_HOME die Adresse Ihrer Live-Website ein."
 
-msgid "For your host: WP_HOME in wp-config.php still names the staging copy."
-msgstr "Für Ihren Hoster: WP_HOME in der wp-config.php nennt noch die Staging-Kopie."
+msgid "Technical detail: WP_HOME in wp-config.php still names the staging copy."
+msgstr "Technische Angabe: WP_HOME in der wp-config.php nennt noch die Staging-Kopie."
 
 msgid "Your AI is not connected to this site yet. The connections of your staging copy do not work here."
 msgstr "Ihre KI ist noch nicht mit dieser Website verbunden. Die Verbindungen Ihrer Staging-Kopie funktionieren hier nicht."
@@ -12835,8 +12841,8 @@ msgstr "Auf diesem Server können Verbindungen, die Sie hier machen, aufhören z
 msgid "Switched on %1$s by %2$s."
 msgstr "Eingeschaltet am %1$s von %2$s."
 
-msgid "For your host: WP_HOME in wp-config.php differs from the Site Address in the database."
-msgstr "Für Ihren Hoster: WP_HOME in der wp-config.php weicht von der Website-Adresse in der Datenbank ab."
+msgid "Technical detail: WP_HOME in wp-config.php differs from the Site Address in the database."
+msgstr "Technische Angabe: WP_HOME in der wp-config.php weicht von der Website-Adresse in der Datenbank ab."
 
 msgid "Password protection on"
 msgstr "Passwortschutz ein"
@@ -12942,8 +12948,8 @@ msgid "Restore points work once this copy is connected to your live site. Connec
 msgstr "Speicherpunkte gibt es, sobald diese Kopie mit Ihrer Live-Website verbunden ist. Verbinden Sie sie unter Weitere Einstellungen → Rolle dieser Website auf dieser Seite."
 
 #, php-format
-msgid "For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
-msgstr "Für Ihren Hoster: Die Datenbanktabelle %1$s nutzt %2$s. Speicherpunkte brauchen InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgid "Technical detail: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgstr "Technische Angabe: Die Datenbanktabelle %1$s nutzt %2$s. Speicherpunkte brauchen InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
 
 #, php-format
 msgid "%1$d restore point ended on %2$s, because changes were not recorded for a while."
@@ -12951,18 +12957,18 @@ msgid_plural "%1$d restore points ended on %2$s, because changes were not record
 msgstr[0] "%1$d Speicherpunkt endete am %2$s, weil Änderungen eine Zeit lang nicht aufgezeichnet wurden."
 msgstr[1] "%1$d Speicherpunkte endeten am %2$s, weil Änderungen eine Zeit lang nicht aufgezeichnet wurden."
 
-msgid "Restore points do not work on this copy yet. Ask your host for help, then reload this page."
-msgstr "Speicherpunkte funktionieren auf dieser Kopie noch nicht. Bitten Sie Ihren Hoster um Hilfe und laden Sie dann diese Seite neu."
+msgid "Restore points do not work on this copy yet: its database lacks something they need. Once it is there, reload this page and try again."
+msgstr "Speicherpunkte funktionieren auf dieser Kopie noch nicht: Der Datenbank der Kopie fehlt etwas, das Speicherpunkte brauchen. Sobald es da ist, laden Sie diese Seite neu und versuchen Sie es noch einmal."
 
-msgid "For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site."
-msgstr "Für Ihren Hoster: Die Datenbank hat die zwei Tabellen der Speicherpunkte nicht angelegt. CREATE TABLE für diese Website erlauben."
+msgid "Technical detail: the database did not create the two tables of the restore points. The database user needs the right CREATE TABLE."
+msgstr "Technische Angabe: Die Datenbank hat die zwei Tabellen der Speicherpunkte nicht angelegt. Der Datenbankbenutzer braucht das Recht CREATE TABLE."
 
 msgid "That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again."
 msgstr "Das hat nicht geklappt: Auf dieser Kopie läuft gerade etwas anderes. Nichts wurde geändert. Warten Sie eine Minute und versuchen Sie es dann noch einmal."
 
-msgid "For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer."
-msgstr "Für Ihren Hoster: Speicherpunkte brauchen MySQL ab 5.7.5 oder MariaDB ab 10.0.2."
 # Restore points of a staging copy (S1, part 1d).
+msgid "Technical detail: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer."
+msgstr "Technische Angabe: Speicherpunkte brauchen MySQL 5.7.5 oder neuer oder MariaDB 10.0.2 oder neuer."
 
 msgid "The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point."
 msgstr "Der Speicherplatz für Speicherpunkte ist voll. Ihre KI kann diese Kopie erst wieder ändern, wenn Sie einen Speicherpunkt entfernen."
@@ -12979,11 +12985,11 @@ msgstr "unvollständig: Eine Änderung am %s wurde nicht aufgezeichnet. Zu diese
 msgid "The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do."
 msgstr "Die Änderung ist gemacht, aber davor wurde auf dieser Staging-Kopie kein Speicherpunkt gesichert. Es der Person sagen. AlphaBridge → Staging auf dieser Kopie zeigt, was zu tun ist."
 
-msgid "The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help."
-msgstr "Der erste Speicherpunkt dieser Kopie ließ sich nicht sichern. Laden Sie diese Seite neu. Bleibt diese Meldung, bitten Sie Ihren Hoster um Hilfe."
+msgid "The first restore point of this copy could not be saved. Reload this page. If this message stays, reload it again later."
+msgstr "Der erste Speicherpunkt dieser Kopie ließ sich nicht sichern. Laden Sie diese Seite neu. Bleibt diese Meldung, laden Sie sie später noch einmal neu."
 
-msgid "For your host: the first restore point could not be written to the database of this site."
-msgstr "Für Ihren Hoster: Der erste Speicherpunkt ließ sich nicht in die Datenbank dieser Website schreiben."
+msgid "Technical detail: the first restore point could not be written to the database of this site."
+msgstr "Technische Angabe: Der erste Speicherpunkt ließ sich nicht in die Datenbank dieser Website schreiben."
 
 msgid "Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again."
 msgstr "Nichts wurde geändert: Die Speicherpunkte dieser Staging-Kopie ließen sich gerade nicht prüfen. Eine Minute warten, dann dieses Werkzeug erneut aufrufen."
