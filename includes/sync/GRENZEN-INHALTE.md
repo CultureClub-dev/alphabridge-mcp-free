@@ -239,6 +239,11 @@ Grenzen:
   liegen, die sie nutzt, auch wenn dort nur der Text geändert ist, bis beide Seiten ihre Felder gleich lesen.
 - Haben beide Websites eine Feldgruppe seit dem Kopieren weiterentwickelt, überschreibt der Import auf der einen deren
   Fassung.
+- Was in ACF eingerichtet ist (Feldgruppe, Feld, Beitragsart, Taxonomie, Optionsseite), zählt mit demselben Schlüssel und
+  derselben Einrichtung auf beiden Websites nicht als Änderung: Verglichen wird ohne Datum und Verfasser
+  (`AB_MCP_Sync_Identity::SETUPS`), denn der Import legt es neu an. Hat eine der Websites eine ältere Fassung von
+  AlphaBridge, steht es weiter in der Liste. Optionsseiten gibt es nur mit ACF Pro; nicht gemessen. Haben die beiden
+  schon ein aktives Paar, zählt eine Änderung allein des Datums weiter.
 - `relationship`, mehrere Beiträge in einem Feld, `page_link`, `taxonomy`, `user`, `password`, `gallery` und weitere
   Arten ausserhalb von `KINDS` bleiben liegen, wo sie geändert sind; leer gehen sie mit, ausser `password`. Dasselbe gilt
   für jedes Feld in einer Gruppe. Felder in einem Wiederholer (`repeater`, `flexible_content`) gehen auch leer nicht mit.
@@ -647,6 +652,46 @@ nicht geht oder anders ist, als man erwartet:
   Tabellen, andere Dateien in uploads, Optionen von Plugins und Optionen von
   WordPress ohne Feld auf einer Einstellungsseite. Eine von Hand geänderte
   Einstellung eines Plugins nennt die Karte also nicht.
+- Dasselbe gilt für Widgets, die kein Besucher sieht: «Inaktive Widgets», die
+  Widgets eines Bereichs, den es nicht mehr gibt, und ein Bereich, der auf
+  beiden Websites leer ist oder fehlt. Nimmt Pro einen davon mit, zählt ihn die
+  Rückfrage von Pro weiter als Änderung am Design. Lässt sich die Option eines
+  Widgets auf der Kopie nicht lesen, kann sein Bereich als leer gelten und
+  ungenannt bleiben. Ein Bereich eines Themes, dessen Name mit
+  «orphaned_widgets» beginnt, wird nicht gezählt.
+- Eine neuere Fassung von WordPress auf der Live-Website zählt nicht: Es
+  aktualisiert sich dort von selbst.
+- «Random base» (`wp_random_base`, ab WordPress 7.2) gilt wie die anderen
+  Einstellungen der Permalinks: Sie geht nie mit, auf der Kopie geändert steht
+  sie in der Liste. Ihr Feld zeigt WordPress nur, wo die zufällige
+  Weiterleitung eingeschaltet ist. Wer sie auf der Kopie setzt und danach
+  ausschaltet, liest den Hinweis auf Einstellungen → Permalinks, findet das
+  Feld dort aber nicht. Auch eine Website, die von 7.2 auf eine ältere
+  Fassung zurückging, kann die Zeile noch haben.
+- Eine Einstellung, die jede Website für sich hat
+  (`AB_MCP_Sync_Option_Schema::FIELDS`, etwa die Permalinks), zählt nicht,
+  wenn nur die Live-Website sie geändert hat: Der Anfangsstand sagt, dass die
+  Kopie sie noch hat wie am Anfang (`AB_MCP_Sync_Start::as_began()`). Fehlt er
+  (Kopie mit Verbindungscode) oder ist er nicht lesbar, zählt sie weiter, und
+  die Liste rät, sie auf der Live-Website zu setzen, auch wenn sie nur dort
+  geändert wurde. So bleibt es auch bei der Sprache der Website, die der
+  Anfangsstand nicht kennt. Hat die Einstellung ein Paar (über die KI), gilt
+  dessen Grundlage, nicht der Anfangsstand.
+- Die Zahl neben «Get Pro» lässt weg, was Pro sicher nicht mitnimmt: ein
+  Plugin oder Theme, das neu dazukommt oder dessen Dateien sich ändern, wenn es
+  auf der Kopie älter ist oder seine Version fehlt oder sich nicht lesen lässt,
+  eine andere Datei des Codes, die beide Websites geändert haben, und einen
+  Widget-Bereich, eine Einstellung oder das zusätzliche CSS, das die
+  Live-Website noch nicht hat. Wird ein Plugin nur ein- oder ausgeschaltet, das
+  Theme gewechselt oder eines von beiden entfernt, zählt es ohne Blick auf die
+  Version mit. Die Zahl ist in drei
+  seltenen Fällen noch zu hoch: Widgets, die auf der Live-Website dazukamen oder
+  wegfielen, ein neuer Menüeintrag, den die Live-Website vielleicht schon hat,
+  und ein Konto, das Dateien nicht ändern darf. Nimmt Pro einen neuen
+  Widget-Bereich mit dem Wechsel des Themes mit, ist sie zu tief.
+- Ist WordPress auf der Kopie neuer als auf der Live-Website, geht nichts
+  live, bis die Live-Website aktualisiert ist; das Holen sagt es. Umgekehrt
+  geht es: Was nur die neuere Live-Website kennt, zählt nicht als Änderung.
 - Ein mu-Plugin, das ein Kopierwerkzeug auf der Kopie anlegt, zählt als eine
   Änderung, ohne Namen.
 - Ein neuer Menüeintrag, den nur die Kopie hat, heisst ohne Pro bloss «menu
@@ -689,6 +734,8 @@ Eine Auswahl, drei Leser: `AB_MCP_Transfer::unpaired()` gibt jedem Stück seinen
 `AB_MCP_Put_Live::remains()` gibt daraus die Stücke, die ein Klick auf der Kopie lässt, an die Karte, die Rückfrage und
 die Liste «Stayed on the copy». Die Rückfrage nennt mit Namen, was auf Live neu entsteht und was dort ersetzt wird;
 ihr Ja gilt für genau diese Stücke.
+Eine Seite, ein Grund, eine Stelle: Nennt schon die Zeile unter «On both sites» den Grund, steht das Stück nicht auch
+in der Liste; Rückfrage und Karte zählen es weiter.
 
 Ob ein Stück auf der Kopie entfernt wurde, sagt eine Stelle: `AB_MCP_Sync_Start::removed()`, gerechnet am Ende jedes
 Berichts, für Stücke mit und ohne Paar. Der Satz dazu rät, es auf Live selbst zu entfernen, darum gilt: im Zweifel
@@ -732,13 +779,41 @@ Grenzen:
   langen Liste kann es erst auf einer späteren Seite stehen.
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
   mehr als 50 vielleicht erst auf einer späteren Seite.
-- Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht sie mit ihrem Namen aus der Adresse
-  da, nicht mit dem Titel. Ihr Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück oder kam ihre Datei
-  nicht mit, steht dort der allgemeine Satz, und den genauen nennt ihre Zeile.
+- Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht eine neue mit ihrem Namen aus der
+  Adresse da, nicht mit dem Titel, ausser ihr Inhalt ist schon geholt. Eine, die es auf Live schon gibt, steht mit ihrem
+  Titel von Live da, wo das Konto sie lesen darf. Der Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück
+  oder kam ihre Datei nicht mit, steht dort der allgemeine Satz, und den genauen nennt ihre Zeile.
 - Je Grund stehen zehn Stücke offen da und bis zu 500 weitere hinter der Zeile «and … more» (`STAYED_MORE`); was darüber
   hinausgeht, nennt die Liste nur als Zahl.
-- Eine neue Seite, die bei der Rückfrage noch festgehalten war, geht in diesem Klick nicht live, auch wenn sie es
-  unterwegs könnte; erst die nächste Rückfrage nennt sie. Die Zahl der Rückfrage zählt sie schon mit.
+- Was ein Klick bringt, sagt eine Stelle, `AB_MCP_Put_Live::going()`; Rückfrage, Karte und Liste lesen sie. Alles andere
+  zählt zu «will not go live» und geht in diesem Klick auch dann nicht live, wenn seine Sperre unterwegs fällt; erst die
+  nächste Rückfrage zählt es zu dem, was live geht. Eine Ausnahme: War die Datei eines neuen Bildes beim ersten Holen
+  nicht lesbar und kommt sie mit, wenn derselbe Klick noch einmal holt, geht das Bild in dieser späteren Runde mit der
+  neuen Unterseite live, die es braucht und auf ihre neue Elternseite wartete, obwohl die Rückfrage es zu dem zählte, was
+  bleibt.
+- Nicht bekannt ist vor dem Klick, was erst sein eigener Lauf findet (eine Seitenvorlage, die auf Live fehlt, eine belegte
+  Adresse), und eine Bilddatei, die nicht mitkam, jenseits von zwei getrennten Grenzen: Geprüft sind die ersten 50 Stücke
+  (`AB_MCP_Transfer::PIECES`) und von dem, was beide Websites geändert haben, die ersten 20 (`CHOSEN`). Was darüber liegt,
+  zählt die Rückfrage zu dem, was live geht.
+- Bei mehr als 50 Stücken gilt eine fehlende Bilddatei nur auf der Seite der Liste als erkannt, auf der das Bild steht;
+  auf einer anderen fehlt das Bild unter «Stayed on the copy», als könnte der nächste Klick es nehmen.
+- Kommt das «Yes» zehn Minuten nach der Rückfrage oder später (`AB_MCP_Transfer_All::FRESH`), holt derselbe Klick neu und
+  geht nur live, wenn sich genau dieselbe Rückfrage ergibt (`AB_MCP_Put_Live::binds()`: alles, was sie sagt, und die
+  Fassungen beider Websites). Im Zweifel steht sie neu da, auch wenn sie gleich lautet, etwa nach einem anderen Lauf oder
+  wenn eine schon gezählte Seite noch einmal geändert wurde. Mit ihrer Fassung gebunden sind die Seiten, Beiträge und
+  Bilder, die nur die Kopie geändert hat, auch die zurückgehaltenen: Ein neuer Titel an einem solchen Bild, das bleibt,
+  fragt also noch einmal. Von dem, was beide Websites geändert haben, gilt das nur, wo der Bericht es nicht schon selbst
+  sperrt: Ein neuer Titel an einem dort gesperrten Bild fragt nicht noch einmal. Alles andere, was auf der Kopie bleibt,
+  ist nur mit Zahl und Grund gebunden.
+- Wer die Seite während dieses Holens schliesst und innert zehn Minuten nach dem letzten Fortschritt wiederkommt, bestätigt
+  nicht noch einmal: Der Klick geht weiter, sobald die Karte offen ist und die Seite ihre Schritte selbst sendet (mit
+  JavaScript), sonst mit dem Knopf. Wer später kommt, klickt neu und wird wieder gefragt.
+- Ein zweiter Klick auf «Put this state live» lässt eine Rückfrage stehen, die noch keine zehn Minuten alt ist; eine andere
+  Person wird so lange abgewiesen. Steht sie länger, ersetzt sie der nächste Klick, auch der einer anderen Person. Ein «Yes»
+  auf die alte sagt dann, die Seite sei veraltet oder es habe sich etwas geändert, auch wenn der andere Klick nichts
+  schrieb; solange der Klick einer anderen Person noch läuft, meldet es diesen.
+- «Putting live… 1 of 3» und «Stopped after 1 of 3 changes» zählen weiter alle Stücke des Berichts, auch die, von denen die
+  Rückfrage sagte, dass sie bleiben; Mitgebrachtes (eine neue Kategorie) zählen sie nicht.
 - Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause
   dieses Klicks, und nur, solange er auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
 

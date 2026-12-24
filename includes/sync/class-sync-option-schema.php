@@ -309,6 +309,7 @@ final class AB_MCP_Sync_Option_Schema {
 		'permalink_structure',
 		'category_base',
 		'tag_base',
+		'wp_random_base',
 		'uploads_use_yearmonth_folders',
 		'default_email_category',
 		'ping_sites',

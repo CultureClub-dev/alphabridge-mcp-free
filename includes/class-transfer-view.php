@@ -208,6 +208,7 @@ final class AB_MCP_Transfer_View {
 		'permalink_structure'          => 'Permalink structure',
 		'category_base'                => 'Category base',
 		'tag_base'                     => 'Tag base',
+		'wp_random_base'               => 'Random base',
 		'wp_page_for_privacy_policy'   => 'Privacy Policy',
 		'uploads_use_yearmonth_folders' => 'Organize my uploads into month- and year-based folders',
 		'use_smilies'                  => 'Formatting',
@@ -271,6 +272,7 @@ final class AB_MCP_Transfer_View {
 		'permalink_structure'           => 'Permalinks',
 		'category_base'                 => 'Permalinks',
 		'tag_base'                      => 'Permalinks',
+		'wp_random_base'                => 'Permalinks',
 		'uploads_use_yearmonth_folders' => 'Media',
 		'default_email_category'        => 'Writing',
 		'ping_sites'                    => 'Writing',
@@ -1172,8 +1174,9 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function put_question( array $click ) {
 		$print  = (string) $click['print'];
-		$hidden = min( (int) $click['n'], (int) ( $click['h'] ?? 0 ) );
-		$seen   = (int) $click['n'] - $hidden;
+		$goes   = (int) ( $click['asks'] ?? $click['n'] );
+		$hidden = min( $goes, (int) ( $click['h'] ?? 0 ) );
+		$seen   = $goes - $hidden;
 		$said   = array();
 		$both   = '';
 		// Without a piece, a question of the entrance alone says nothing of pieces (F2).
@@ -1632,7 +1635,8 @@ final class AB_MCP_Transfer_View {
 	 * card and its question count (AB_MCP_Put_Live::remains()), under each
 	 * reason its sentence once and what it holds for by kind and name
 	 * (stays_rows()); the settings of a theme have their sentence only;
-	 * what the next click can take is not listed, only counted.
+	 * what the next click can take is not listed, only counted, nor is what
+	 * has its button or its reason in its row under «On both sites».
 	 * At the end what is in no number: the settings and the data of plugins.
 	 * '' where nothing stays.
 	 *
@@ -1792,7 +1796,7 @@ final class AB_MCP_Transfer_View {
 	 * @param string $key Its key.
 	 * @param array  $one What it is, with why and parts.
 	 * @param array  $in  The entrance.
-	 * @return string Plain text; '' for what the next click can take.
+	 * @return string Plain text; '' for what the next click can take or its row under «On both sites» says.
 	 */
 	private static function stays_text( $key, array $one, array $in ) {
 		switch ( (string) ( $one['why'] ?? '' ) ) {
@@ -1828,7 +1832,8 @@ final class AB_MCP_Transfer_View {
 				}
 				foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
 					if ( $key === ( $put['rows'][ (int) $row['n'] ]['key'] ?? null ) && is_array( $row['decide'] ?? null ) ) {
-						return in_array( $row['decide']['way'], array( 'refused', 'again' ), true ) ? self::decide_refused( $row, $row['decide'] ) : '';
+						// Its row right below says why, or has the button: one page, one reason, one place.
+						return '';
 					}
 				}
 				// Past the rows the page shows: what the click found of it (left_rows() of AB_MCP_Transfer).
@@ -2270,7 +2275,7 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * Why a row of a piece changed on both sites has no button, with the way
-	 * (decide_html(), and the list of what stayed on the copy).
+	 * (decide_html()); the list of what stayed on the copy leaves it to the row.
 	 *
 	 * @param array $row    The row.
 	 * @param array $decide Its decide, with the way again or refused.

@@ -629,6 +629,7 @@ final class AB_MCP_Sync_Report {
 		require_once __DIR__ . '/class-sync-start.php';
 		$removed = AB_MCP_Sync_Start::removed( AB_MCP_Sync_Start::had( $head['source_id'], $pairs ), $staging, $live['lines'] );
 		$locked  = AB_MCP_Sync_Start::locked_now( $head['source_id'], $staging['lines'], $live['lines'], $pairs );
+		$began   = AB_MCP_Sync_Start::as_began( $head['source_id'], $staging['lines'], $live['lines'] );
 		unset( $live['lines'] );
 		$takes = array(
 			'take_over' => 0,
@@ -676,6 +677,8 @@ final class AB_MCP_Sync_Report {
 			}
 		);
 		$index                = array(
+			// The settings no click takes along that only this site changed (AB_MCP_Sync_Start::as_began()). For the page only.
+			'as_began'    => $began,
 			'blocked'     => $blocked,
 			'counts'      => $report['counts'],
 			'environment' => array(

@@ -175,7 +175,8 @@ SyncNetTest, SyncCanonFormTest).
   | 6.9 | nicht geprüft, darum gesperrt; `ICONS_SINCE` sinkt, sobald die Fälle dort bestehen |
   | 7.0.2 | alle Fälle bestehen |
   | 7.1.3 | alle Fälle bestehen |
-  | 7.2 | noch nicht geprüft, wird gelesen (keine obere Grenze) |
+  | 7.2 | alle Fälle bestehen |
+  | neuer | nicht geprüft, wird gelesen (keine obere Grenze) |
 
   Wer die WordPress-Fassung der CI hebt, fährt diese Fälle mit und trägt sie
   hier ein; einen Ordner einer anderen Fassung nimmt die Umgebung auf dem Mac
