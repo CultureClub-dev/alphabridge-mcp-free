@@ -700,7 +700,8 @@ final class AB_MCP_Sync_Start {
 	/**
 	 * Whether what stands under a type is the work of a person, never what a
 	 * plugin writes by itself (an order, an entry of a form, a log, a cache):
-	 * an image, a type of WordPress (AB_MCP_Sync_Kinds), and of the types of
+	 * an image, a widget area (its time is only that of a person,
+	 * AB_MCP_Sync_Widget_Times), a type of WordPress (AB_MCP_Sync_Kinds), and of the types of
 	 * a plugin only one whose posts have a page visitors can open, as this
 	 * site registers it (a product). The one place that says it.
 	 *
@@ -709,7 +710,7 @@ final class AB_MCP_Sync_Start {
 	 * @return bool
 	 */
 	public static function by_hand( $kind, $subtype ) {
-		return 'attachment' === $kind || ( 'post' === $kind && ( 'post' === AB_MCP_Sync_Kinds::post_type( $subtype )['kind'] || is_post_type_viewable( $subtype ) ) );
+		return in_array( $kind, array( 'attachment', 'widget_area' ), true ) || ( 'post' === $kind && ( 'post' === AB_MCP_Sync_Kinds::post_type( $subtype )['kind'] || is_post_type_viewable( $subtype ) ) );
 	}
 
 	/**
@@ -734,14 +735,22 @@ final class AB_MCP_Sync_Start {
 	 * its number and type.
 	 *
 	 * Done: where the state says that it was changed, this site saves it as
-	 * well once the person made the change here, as the list tells her to.
+	 * well once the person made the change here, as the list tells them to.
 	 * So one saved here after it was named and after the copy saved it is
 	 * named no more ($told: the time this site had when it was named first),
-	 * until the copy saves it again. A new one she makes here by hand has
-	 * another number: one of its type and name here, saved after the copy
+	 * until the copy saves it again. The same once a click named it (0 there,
+	 * said()) for one saved here before it was ever named: nobody can tell
+	 * whether that was the same change, so one click names it, and no other.
+	 * A new one they make here by hand has
+	 * another number: one of its type, name and language here, saved after the copy
 	 * saved it, is that one, but only where the state does not know it and no
 	 * pair names it. A page of that name that was here before stands under
 	 * another parent or in another language, so without a state nothing says it.
+	 *
+	 * A widget area is what its name says, on both sites, and has a time only
+	 * once a person saved it (AB_MCP_Sync_Widget_Times): none in the state is
+	 * the start of time. One this site has not says nothing: another theme
+	 * there; one of the theme here that nobody ever filled is here, and empty.
 	 *
 	 * Every other object here nothing may read is null: whoever counts what
 	 * waits or stays leaves it to this one place, for the report can tell
@@ -752,12 +761,12 @@ final class AB_MCP_Sync_Start {
 	 * @param array[]                 $live  The lines of this site.
 	 * @param array[]                 $pairs The pairs of the source.
 	 * @param array<string,array>|null $state lines_of(); null for none.
-	 * @param array<string,int>       $told  kind|ref on the copy => time; as this report leaves it.
+	 * @param array<string,int>       $told  kind|ref on the copy => time, 0 once a click named it; as this report leaves it.
 	 * @return array<string,array|null> By kind|ref on the copy an entry as the report has them (kind, subtype, staging, live), with why: gone, removed, password or locked; null for one that is not named.
 	 */
 	public static function locked( array $copy, array $live, array $pairs, $state, array &$told ) {
 		$here = array();
-		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
+		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . $is['language'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
 		$hand = array();
 		$to   = array();
 		$made = array();
@@ -777,16 +786,21 @@ final class AB_MCP_Sync_Start {
 		}
 		$out = array();
 		foreach ( $copy as $line ) {
-			$is = self::is( $line );
-			if ( ! isset( $line['ref'] ) || ! in_array( $is['kind'], array( 'post', 'attachment' ), true ) ) {
+			$is   = self::is( $line );
+			$area = 'widget_area' === $is['kind'];
+			if ( ! isset( $line['ref'] ) || ! ( $area || in_array( $is['kind'], array( 'post', 'attachment' ), true ) ) ) {
 				continue;
 			}
 			$ref   = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
 			$key   = $is['kind'] . "\0" . $ref;
 			$was   = $state[ $key ] ?? null;
-			$known = null !== $was || isset( $to[ $key ] );
+			$known = $area || null !== $was || isset( $to[ $key ] );
 			$lref  = (string) ( $to[ $key ]['live_ref'] ?? $ref );
 			$there = $here[ $is['kind'] . "\0" . $lref ] ?? null;
+			if ( $area && null === $there && isset( $GLOBALS['wp_registered_sidebars'][ $ref ] ) ) {
+				// An area of the theme here that never held a widget has no line.
+				$there = array( 'identity' => $line['identity'] );
+			}
 			$at    = $line['modified'] ?? null;
 			if ( ! $known && null !== $there && ( self::is( $there )['subtype'] !== $is['subtype'] || ( null !== $state && $at !== ( $there['modified'] ?? null ) ) ) ) {
 				// Another object that has its number here; of the same time it is the same one, made here before the site was copied.
@@ -806,20 +820,21 @@ final class AB_MCP_Sync_Start {
 			$first = $told[ $key ] ?? null;
 			unset( $told[ $key ] );
 			// As a click took it, or saved here last before the site was copied: the same on both.
-			if ( $taken || $at === ( $there['modified'] ?? null ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
+			if ( $taken || ( $area && null === $there ) || $at === ( $there['modified'] ?? null ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
 				continue;
 			}
 			$new   = ! $known && null === $there;
 			$gone  = null === $there || self::trashed( $there );
 			$trash = self::trashed( $line );
-			$base  = $was['modified'] ?? ( $gone ? null : $there['modified'] ?? null );
+			$began = $was['modified'] ?? ( $area && null !== $was ? 0 : null );
+			$base  = $began ?? ( $gone ? null : $there['modified'] ?? ( $area ? 0 : null ) );
 			if ( ( $trash && ( $gone || ! $known ) ) || ( ! $new && ( null === $base || $at <= $base ) ) ) {
 				continue;
 			}
-			if ( $new && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
+			if ( $new && '?' !== $is['language'] && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
 				continue;
 			}
-			if ( ! $gone && isset( $was['modified'] ) ) {
+			if ( ! $gone && null !== $began ) {
 				$now          = (int) ( $there['modified'] ?? 0 );
 				$told[ $key ] = (int) ( $first ?? $now );
 				if ( $now > $told[ $key ] && $now > $at ) {
@@ -868,6 +883,24 @@ final class AB_MCP_Sync_Start {
 			self::note_of( $source_id, array( 'told' => $told ) );
 		}
 		return $out;
+	}
+
+	/**
+	 * What a click named at its end (AB_MCP_Put_Live::said()), so that its
+	 * person has read of it: from the next report on, one this site saved
+	 * after the copy did is named no more, also where that was before it was
+	 * named first (locked()). A report alone notes nothing: a fetching can
+	 * make two, or end before the person sees it.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @param array  $names     What it named, by kind|ref on the copy.
+	 */
+	public static function said( $source_id, array $names ) {
+		$told = (array) ( self::row( self::OPTION )['told'] ?? array() );
+		$now  = array_replace( $told, array_fill_keys( array_keys( array_intersect_key( $told, $names ) ), 0 ) );
+		if ( $now !== $told ) {
+			self::note_of( $source_id, array( 'told' => $now ) );
+		}
 	}
 
 	/**
@@ -930,6 +963,20 @@ final class AB_MCP_Sync_Start {
 		if ( '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ) {
 			update_option( self::OPTION, array( 'source_id' => (string) $source_id ) + array_filter( $fields + $bound ), false );
 		}
+	}
+
+	/**
+	 * Whether this site noted the state the copy with this source began from
+	 * («Make a staging copy»), be it whole still (gid) or for its times alone
+	 * (dates, used()): a copy connected with a code has none. False as well
+	 * where the row does not read. Reads the row only. AlphaBridge Pro asks it.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return bool
+	 */
+	public static function noted( $source_id ) {
+		$bound = self::row( self::OPTION );
+		return '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) && '' !== (string) ( $bound['gid'] ?? $bound['dates'] ?? '' );
 	}
 
 	/**

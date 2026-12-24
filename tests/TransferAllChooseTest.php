@@ -1150,7 +1150,8 @@ final class TransferAllChooseTest extends TestCase {
 	 * why and count among those without one, never as waiting for their own
 	 * button; one whose image goes or is here keeps its button; one whose
 	 * image came without its file says that; one the report holds back
-	 * itself keeps its own reason.
+	 * itself keeps its own reason. One whose row stands on another page has
+	 * the same reason for the list «Stayed on the copy» (left of put).
 	 * Sonst: «waits for its own button below» over a button that takes the
 	 * page without its image.
 	 */
@@ -1159,20 +1160,21 @@ final class TransferAllChooseTest extends TestCase {
 		$of    = static function ( array $image, array $stays, array $page = array(), array $taken = array() ): array {
 			$put = array(
 				'rows'  => array( 1 => array( 'pair' => 9, 'key' => 'post|201' ) ),
-				'needs' => array( 'post|201' => array( 'attachment|55' => 5 ), 'post|107' => array( 'attachment|55' => 5 ) ),
+				'needs' => array_fill_keys( array( 'post|201', 'post|107', 'post|301', 'post|302' ), array( 'attachment|55' => 5 ) ),
 				'stays' => array_fill_keys( $stays, true ),
-				'goal'  => array(),
+				'goal'  => array( 'post|107' => array( 'goes' => true ), 'post|301' => array( 'goes' => true ), 'post|302' => array( 'goes' => false ), 'post|303' => array( 'goes' => true ) ),
 				'set'   => array(),
 			);
 			$in  = self::entrance( array( $image, self::piece( 6 ), self::piece( 7, $page ) ), array(), array( 'unpaired' => array( 'pieces' => 3, 'same' => 0, 'live' => 0, 'count' => 1, 'rows' => array( self::row( 1, self::button( 0, 0, true ) ) ), 'put' => $put ) ) );
 			$out = ( new \ReflectionMethod( \AB_MCP_Transfer::class, 'left_rows' ) )->invoke( null, $in, $taken );
-			return array( $out['unpaired']['rows'][0]['decide'], $out['pieces'][2], $out['pieces'][1], array_filter( AB_MCP_Transfer_All::choose( $out )['waits'] ) );
+			return array( $out['unpaired']['rows'][0]['decide'], $out['pieces'][2], $out['pieces'][1], array_filter( AB_MCP_Transfer_All::choose( $out )['waits'] ), array_map( static fn( array $one ): ?array => $one['why'] ?? null, $out['unpaired']['put']['left'] ?? array() ) );
 		};
 		$held  = array( 'verdict' => 'locked', 'form' => null ) + $image;
-		list( $row, $page, $plain, $waits ) = $of( $held, array( 'post|201', 'post|107' ) );
+		list( $row, $page, $plain, $waits, $left ) = $of( $held, array( 'post|201', 'post|107', 'post|301', 'post|302' ) );
 		self::assertSame( array( 'refused', array(), null, array() ), array( $row['way'], $row['refused']['why'], $page['form'], $page['refused']['why'] ) );
 		self::assertSame( self::piece( 6 ), $plain );
 		self::assertSame( array( 'locked' => 3 ), $waits );
+		self::assertSame( array( 'post|301' => array() ), $left, 'The one whose row stands on another page.' );
 
 		list( $row, $page, , $waits ) = $of( $image, array() );
 		self::assertSame( array( self::button( 0, 0, true ), self::piece( 7 ), array() ), array( $row, $page, $waits ) );

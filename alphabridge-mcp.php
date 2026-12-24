@@ -173,6 +173,11 @@ add_action( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) );
 // WP Staging asks for a login on every REST route of a copy it made: three
 // routes of ours, which check who asks themselves, pass (behind_login()).
 add_filter( 'wpstg.frontend.allowRestRequestWithoutLogin', array( 'AB_MCP_Sync_Copy', 'behind_login' ), 10, 2 );
+// When a person last saved the widgets of an area: WordPress keeps no such
+// time, and with it the live site can say that an area no click may read was
+// changed on the copy (AB_MCP_Sync_Start::locked()).
+require_once AB_MCP_DIR . 'includes/sync/class-sync-widget-times.php';
+add_action( 'updated_option', array( 'AB_MCP_Sync_Widget_Times', 'stored' ), 10, 3 );
 // The pickup of the production site (T5): a person fetches the state of the
 // staging site with one click; the order sheet goes out once, to the
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).

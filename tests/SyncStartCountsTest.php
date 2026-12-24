@@ -17,6 +17,8 @@ use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Proposal;
 use AB_MCP_Sync_Start;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/sync/class-sync-option-schema.php';
@@ -208,6 +210,9 @@ final class SyncStartCountsTest extends TestCase {
 		$other = array( "post\0" . '1' => array( 'modified' => 1 ) );
 		$pair  = array( array( 'kind' => 'post', 'staging_ref' => '7', 'live_ref' => '70' ) );
 		$image = array( 'kind' => 'attachment', 'identity' => array( 'post_type' => 'attachment', 'file' => 'haus.svg' ) );
+		$tongue = static fn( string $language ): array => array( 'identity' => array( 'post_type' => 'page', 'post_name' => 'leistungen', 'language' => $language ) );
+		$area  = static fn( ?int $at ): array => self::shut( $at, array( 'kind' => 'widget_area', 'ref' => 'sidebar-1', 'identity' => array( 'area' => 'sidebar-1' ) ) );
+		$began = static fn( ?int $at ): array => array( "widget_area\0sidebar-1" => array( 'modified' => $at ) );
 		return array(
 			// With the state the copy began from.
 			'changed'                                => array( array( 'locked', '7' ), self::shut( 200 ), self::shut( 100 ), self::then( 100 ) ),
@@ -223,6 +228,11 @@ final class SyncStartCountsTest extends TestCase {
 			'new, its number another page here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, $name( 'andere' ) ), $other ),
 			'new, made here by hand since'           => array( null, self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
 			'new, made here, saved there again'      => array( array( 'locked', null ), self::shut( 400 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			// In another language it is another page; where one site does not say the language, nothing tells.
+			'new, in German, a French one here since' => array( array( 'locked', null ), self::shut( 200, $tongue( 'de' ) ), self::shut( 300, array( 'ref' => '70' ) + $tongue( 'fr' ) ), $other ),
+			'new, in German, made here by hand'      => array( null, self::shut( 200, $tongue( 'de' ) ), self::shut( 300, array( 'ref' => '70' ) + $tongue( 'de' ) ), $other ),
+			'new, in German, here without a language' => array( array( 'locked', null ), self::shut( 200, $tongue( 'de' ) ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			'new, a language neither site reads'     => array( array( 'locked', null ), self::shut( 200, $tongue( '?' ) ), self::shut( 300, array( 'ref' => '70' ) + $tongue( '?' ) ), $other ),
 			// Another page of the same name under another parent or in another language: there when the copy was made, or made by a click.
 			'new, a page of its name here before'    => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other + array( "post\0" . '70' => array( 'modified' => 100 ) ) ),
 			'new, a page of its name by a click'     => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other, array( array( 'kind' => 'post', 'staging_ref' => '90', 'live_ref' => '70' ) ) ),
@@ -259,6 +269,21 @@ final class SyncStartCountsTest extends TestCase {
 			// A copy of an older version sends no time.
 			'an older copy, changed or not'          => array( null, self::shut( null ), self::shut( 100 ), self::then( 100 ) ),
 			'an older copy, new'                     => array( null, self::shut( null ), null, $other ),
+			// A widget area: its name says which it is, and it has a time only once a person saved it.
+			'widgets, saved there first'             => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( null ), $began( null ) ),
+			'widgets, saved there again'             => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 100 ), $began( 100 ) ),
+			'widgets, never saved'                   => array( null, $area( null ), $area( null ), $began( null ) ),
+			'widgets, as they were'                  => array( null, $area( 100 ), $area( 100 ), $began( 100 ) ),
+			'widgets, as they were, saved here'      => array( null, $area( 100 ), $area( 300 ), $began( 100 ) ),
+			'widgets, saved only here'               => array( null, $area( null ), $area( 300 ), $began( null ) ),
+			'widgets, saved here before named'       => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 300 ), $began( null ) ),
+			'widgets, an area this site has not'     => array( null, $area( 200 ), null, $began( 100 ) ),
+			'widgets, in an area empty here'         => array( array( 'locked', 'footer' ), array( 'ref' => 'footer', 'identity' => array( 'area' => 'footer' ) ) + $area( 200 ), null, $other ),
+			'widgets, in one empty here, no state'   => array( array( 'locked', 'footer' ), array( 'ref' => 'footer', 'identity' => array( 'area' => 'footer' ) ) + $area( 200 ), null, null ),
+			'widgets, no state'                      => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( null ), null ),
+			'widgets, no state, saved here last'     => array( null, $area( 200 ), $area( 300 ), null ),
+			'widgets, no state, not here'            => array( null, $area( 200 ), null, null ),
+			'widgets, the state knows no such area'  => array( array( 'locked', 'sidebar-1' ), $area( 200 ), $area( 100 ), $other ),
 			// What a plugin writes by itself.
 			'a new order'                            => array( null, self::shut( 200, $name( 'order-1', 'shop_order' ) ), null, $other ),
 			'a new product'                          => array( array( 'locked', null ), self::shut( 200, $name( 'ware', 'product' ) ), null, $other ),
@@ -274,13 +299,21 @@ final class SyncStartCountsTest extends TestCase {
 	#[DataProvider( 'shutCases' )]
 	public function testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy( ?array $says, ?array $copy, ?array $live, ?array $state, array $pairs = array() ): void {
 		$GLOBALS['ab_test_viewable'] = array( 'product' );
-		self::assertSame( $says, self::why( $copy, $live, $state, array(), $pairs ) );
+		// The theme here has this area, and nobody ever put a widget into it.
+		$GLOBALS['wp_registered_sidebars'] = array( 'footer' => array( 'name' => 'Fusszeile' ) );
+		try {
+			self::assertSame( $says, self::why( $copy, $live, $state, array(), $pairs ) );
+		} finally {
+			unset( $GLOBALS['wp_registered_sidebars'] );
+		}
 	}
 
 	/**
 	 * Prüft: the person follows the list and makes the change on the live
 	 * site: the page is named no more, also not by the report after that. She
-	 * changes it on the copy once more: named again.
+	 * changes it on the copy once more: named again. One the live site saved
+	 * before it was ever named: named by every report until a click named it
+	 * (0 in told), then no more, until the copy saves it again.
 	 * Sonst: the list tells her for ever to do what she did.
 	 */
 	public function testWhatThePersonMadeOnTheLiveSiteAsWellIsNamedNoMore(): void {
@@ -299,6 +332,43 @@ final class SyncStartCountsTest extends TestCase {
 		self::assertFalse( $named( 400, 500 ), 'Made here once more.' );
 		self::assertFalse( $named( 100, 500 ), 'A page as it was when the copy was made.' );
 		self::assertSame( array(), $told, 'Nothing is kept for it.' );
+
+		self::assertTrue( $named( 200, 300 ), 'Saved here before it was named.' );
+		self::assertTrue( $named( 200, 300 ), 'The second report of the same fetching.' );
+		$told['post|7'] = 0;
+		self::assertFalse( $named( 200, 300 ), 'A click named it.' );
+		self::assertTrue( $named( 400, 300 ), 'Changed on the copy once more.' );
+		self::assertTrue( $named( 400, 300 ), 'Not saved here since.' );
+	}
+
+	/**
+	 * Prüft: whether this site noted the state of a copy: with its state
+	 * whole and, after the first fetching used it, for its times alone; not
+	 * for another source, nor where nothing was noted. And what a click named
+	 * is kept as named, of that source only (said()).
+	 * Sonst: a copy made with «Make a staging copy» passes for one connected
+	 * with a code.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testItSaysWhetherTheStateOfACopyWasNoted(): void {
+		// In a process of its own: with this class loaded the cards of other tests ask it who switched the fetching on.
+		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
+		$had = $GLOBALS['ab_test_options'] ?? array();
+		try {
+			unset( $GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] );
+			self::assertFalse( AB_MCP_Sync_Start::noted( 's1' ), 'Nothing noted.' );
+			$GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] = array( 'source_id' => 's1', 'gid' => 'g1', 'told' => array( 'post|7' => 100, 'post|8' => 100 ) );
+			self::assertSame( array( true, false, false ), array( AB_MCP_Sync_Start::noted( 's1' ), AB_MCP_Sync_Start::noted( 's2' ), AB_MCP_Sync_Start::noted( '' ) ) );
+			// As used() leaves it (PutLiveCopyTest asks it after the first fetching).
+			$GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ] = array( 'source_id' => 's1', 'dates' => 'g1', 'told' => array( 'post|7' => 100, 'post|8' => 100 ) );
+			self::assertSame( array( true, false ), array( AB_MCP_Sync_Start::noted( 's1' ), AB_MCP_Sync_Start::noted( 's2' ) ), 'Used, for its times alone.' );
+			AB_MCP_Sync_Start::said( 's2', array( 'post|8' => array() ) );
+			AB_MCP_Sync_Start::said( 's1', array( 'post|7' => array(), 'post|9' => array() ) );
+			self::assertSame( array( 'post|7' => 0, 'post|8' => 100 ), $GLOBALS['ab_test_options'][ AB_MCP_Sync_Start::OPTION ]['told'] );
+		} finally {
+			$GLOBALS['ab_test_options'] = $had;
+		}
 	}
 
 	/**
