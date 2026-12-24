@@ -362,6 +362,6 @@ class AB_MCP_Guidance {
 	 * @return string
 	 */
 	public static function instructions_paragraph() {
-		return 'NOT ON THIS SITE: theme and plugin files, direct access to files in the uploads folder, PHP snippets, database queries, settings of other plugins, adding or removing scheduled tasks, exporting content, multisite, applying blueprints and Site Deploy over FTP/SFTP. These tools belong to AlphaBridge Pro and its Agency plan, which are not active here. When the person asks for one of these, tell them what you can do here towards it, or how they can do it in wp-admin, and that the tool itself is part of AlphaBridge Pro, which this site does not have.';
+		return 'NOT ON THIS SITE: theme and plugin files, direct access to files in the uploads folder, PHP snippets, database queries, settings of other plugins, adding or removing scheduled tasks, exporting content to a file, multisite, applying blueprints and Site Deploy over FTP/SFTP. These tools belong to AlphaBridge Pro and its Agency plan, which are not active here. When the person asks for one of these, tell them what you can do here towards it, or how they can do it in wp-admin, and that the tool itself is part of AlphaBridge Pro, which this site does not have.';
 	}
 }

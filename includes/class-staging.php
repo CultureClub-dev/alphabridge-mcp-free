@@ -1730,13 +1730,18 @@ class AB_MCP_Staging {
 	 * takeover, check and way back; in Free the click of the person («Put
 	 * this state live»), and on the staging site what goes live from there:
 	 * the copy does not know the edition of its production site, so the
-	 * condition stands in the text. Under the condition of offered() (the
-	 * caller asks it), only for a confirmed role with a pair, and only where
-	 * the tool it names first is in the registry and switched on for this
-	 * connection (on the production site wp_site_push, on the staging site
-	 * wp_site_export), so it never names a tool that is not there. On a
-	 * production site whose key of the staging site no person confirmed yet,
-	 * it says that comes first. Empty otherwise.
+	 * condition stands in the text. Only for a confirmed role with a pair.
+	 * On the production site in Free it goes to every connection, one that
+	 * only reads too: the click is the person's and needs no access of the
+	 * assistant; wp_staging_status is named only where this connection may
+	 * call it, the prompt staging_workflow only where it is offered().
+	 * On the staging site and with Pro it stands under
+	 * the condition of offered(), and only where the tool it names first is
+	 * in the registry and switched on for this connection (on the production
+	 * site wp_site_push, on the staging site wp_site_export), so it never
+	 * names a tool that is not there. On a production site whose key of the
+	 * staging site no person confirmed yet, it says that comes first. Empty
+	 * otherwise.
 	 *
 	 * @param AB_MCP_Tool_Registry|null $registry The tools of the server.
 	 * @return string With a leading space, or ''.
@@ -1750,19 +1755,25 @@ class AB_MCP_Staging {
 			return '';
 		}
 		$production = self::ROLE_PRODUCTION === $record['role']['value'];
-		$tool       = $production ? 'wp_site_push' : 'wp_site_export';
-		$def        = $registry->get( $tool );
-		if ( ! is_array( $def ) || ! AB_MCP_Settings::is_tool_enabled( $tool, $def ) || ! AB_MCP_Tool_Registry::scope_allows( AB_MCP_Auth::current_scope(), $tool, $def ) ) {
+		$offered    = self::offered( $registry );
+		$first      = $production && null === AB_MCP_Sync_Anchor::active() ? ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.' : '';
+		require_once __DIR__ . '/sync/class-sync-ai-run.php';
+		if ( $production && ! AB_MCP_Sync_AI_Run::allowed() ) {
+			// In Free the takeover is the click of the person («KI nur mit Pro», N6).
+			$status = $registry->get( 'wp_staging_status' );
+			$more   = '';
+			if ( is_array( $status ) && true === AB_MCP_Security::permits( 'wp_staging_status', $status ) ) {
+				$more = ' wp_staging_status reports the pair and where the takeover stands' . ( $offered ? ', and the prompt staging_workflow has the steps.' : '.' );
+			}
+			return ' This site is the production site of a pair: changes are made on its staging site. Once the person has approved them, the person puts them live on the page AlphaBridge → Staging of this site: «Put this state live» shows what will go live, «Yes, put live» begins, and «Undo» there takes the last click back. You cannot do this step for them, and you need no access to this site for it.' . $more . $first;
+		}
+		$tool = $production ? 'wp_site_push' : 'wp_site_export';
+		$def  = $registry->get( $tool );
+		if ( ! $offered || ! is_array( $def ) || ! AB_MCP_Settings::is_tool_enabled( $tool, $def ) || ! AB_MCP_Tool_Registry::scope_allows( AB_MCP_Auth::current_scope(), $tool, $def ) ) {
 			return '';
 		}
 		if ( ! $production ) {
 			return ' This site is the staging site of a pair: make the changes here, then they are put live on the production site (there, on the page AlphaBridge → Staging, the person clicks «Put this state live»; with AlphaBridge Pro active there you can carry it over yourself: wp_site_export here gives the packages, and the report, the approval of the person, the takeover, its check and the way back come there). Unless AlphaBridge Pro is active on the production site, only new and changed pages, posts and media go live from here; what you delete here stays there. So before you begin, tell the person which part of the change is something else, such as menus, design, plugins or settings: try it here, and once they approve, make it again on the production site if you are connected to it with write access, or tell them how to do it in wp-admin. The prompt staging_workflow has the steps.';
-		}
-		$first = null === AB_MCP_Sync_Anchor::active() ? ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.' : '';
-		require_once __DIR__ . '/sync/class-sync-ai-run.php';
-		if ( ! AB_MCP_Sync_AI_Run::allowed() ) {
-			// In Free the takeover is the click of the person («KI nur mit Pro», N6).
-			return ' This site is the production site of a pair: changes are made on its staging site. Once the person has approved them, the person puts them live on the page AlphaBridge → Staging of this site: «Put this state live» shows what will go live, «Yes, put live» begins, and «Undo» there takes the last click back. You cannot do this step for them, and you need no access to this site for it. wp_staging_status reports the pair under transfer, and the prompt staging_workflow has the steps.' . $first;
 		}
 		return ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, step by step), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.' . $first;
 	}

@@ -101,14 +101,19 @@ final class AB_MCP_Sync_AI_Run {
 	 * What a connection of an assistant is told in this edition where this
 	 * site has no confirmed key of a staging site: the way of the person,
 	 * with the address of the place where the key is confirmed
-	 * (AB_MCP_Sync_Proposal::source_id(), AB_MCP_Sync_Push::plan()).
+	 * (AB_MCP_Sync_Proposal::source_id(), AB_MCP_Sync_Push::plan()). The
+	 * staging site itself never has such a key: there the way leads to the
+	 * live site, without a link, as one of this site would lead wrong.
 	 *
 	 * @return string
 	 */
 	public static function no_key() {
+		if ( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ) {
+			return __( 'This site is the staging site, so nothing goes live from here by itself. On the live site the person opens AlphaBridge → Staging and clicks «Put this state live» there.', 'alphabridge-mcp' );
+		}
 		require_once __DIR__ . '/class-sync-report.php';
 		return AB_MCP_Guidance::compose(
-			__( 'This site has no confirmed key of a staging site, so nothing is planned. The person connects the staging site and confirms its key on the page AlphaBridge → Staging of this site, and then clicks «Put this state live» there.', 'alphabridge-mcp' ),
+			__( 'This site has no confirmed key of a staging site. The person connects the staging site and confirms its key on the page AlphaBridge → Staging of this site, and then clicks «Put this state live» there.', 'alphabridge-mcp' ),
 			'',
 			AB_MCP_Guidance::settings_url( AB_MCP_Sync_Report::ANCHOR_TRUST ),
 			true,
