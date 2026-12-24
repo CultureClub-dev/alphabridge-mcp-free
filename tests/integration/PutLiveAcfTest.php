@@ -880,10 +880,10 @@ final class PutLiveAcfTest extends TestCase {
 	 * have, took one away and made a new page, to which a plugin of the live
 	 * site added a field of its own: with ACF as it was, with ACF switched off
 	 * since, with the field group deleted since, and with the old image and
-	 * the page its fields name gone since. The old values and references are
-	 * back, and the new page is in the trash. Where a person chose another
-	 * image since, the value and its reference both stay, and so does each new
-	 * page she changed, if only in the reference of a field.
+	 * the page its fields name, also in a list, gone since. The old values and
+	 * references are back, and the new page is in the trash. Where a person
+	 * chose another image since, the value and its reference both stay, and so
+	 * does each new page she changed, if only in the reference of a field.
 	 * Sonst: the new page stays public, a value stays without its reference,
 	 * or the work of a person goes.
 	 */
@@ -898,6 +898,7 @@ final class PutLiveAcfTest extends TestCase {
 			'field_weg'   => array( 'type' => 'text', 'name' => 'weg' ),
 			'field_alt'   => array( 'type' => 'image', 'name' => 'alt' ),
 			'field_mehr'  => array( 'type' => 'post_object', 'name' => 'mehr' ),
+			'field_liste' => array( 'type' => 'relationship', 'name' => 'liste' ),
 			'field_intro' => array( 'type' => 'textarea', 'name' => 'intro' ),
 		);
 		self::acf_a( $acf );
@@ -917,7 +918,7 @@ final class PutLiveAcfTest extends TestCase {
 			$steps[] = array( 'op' => 'delete_meta', 'post' => $page, 'key' => $key );
 		}
 		self::b( $steps );
-		$names = self::field( 'alt', (string) $old ) + self::field( 'mehr', (string) $goal );
+		$names = self::field( 'alt', (string) $old ) + self::field( 'mehr', (string) $goal ) + self::field( 'liste', array( (string) $goal, (string) $page ) );
 		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => $names + self::field( 'bild', (string) $image ) + self::field( 'text', 'Neu [gallery ids="' . $image . '"]' ) ) ) );
 		self::on_b( self::args( 'page', 'neu2', 'Neu.', array( 'meta_input' => $names ) ) );
 		self::on_b( self::args( 'page', 'neu3', 'Neu.' ) );
