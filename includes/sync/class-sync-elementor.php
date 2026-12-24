@@ -99,6 +99,13 @@ final class AB_MCP_Sync_Elementor {
 		'selection-size', 'shadow', 'size', 'span', 'string', 'string-array', 'stroke', 'svg-src', 'time-range', 'time-string', 'transform', 'transform-functions', 'transform-move', 'transform-origin', 'transform-rotate', 'transform-scale', 'transform-skew', 'transition', 'union', 'url', 'video-attachment-id', 'video-src',
 	);
 
+	/** The settings whose text becomes attributes of a tag, their names too («name|value,…»: the control for a link, Utils::parse_custom_attributes(); Elementor Pro at every element). */
+	const ATTRIBUTES = array( 'custom_attributes', '_attributes' );
+
+	/** The settings whose text becomes the name of a tag, and what Elementor offers there (Utils::ALLOWED_HTML_WRAPPER_TAGS, without form); a plugin on one site may allow more. */
+	const TAG_SETTINGS = array( 'html_tag', 'header_size', 'title_size', 'title_tag', 'title_html_tag', 'tag' );
+	const TAGS         = array( '', 'a', 'article', 'aside', 'button', 'div', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'main', 'nav', 'p', 'section', 'span' );
+
 	/** The locks of the general check of a value it could not take: the page stays for the builder, with one of them as its reason (unread()). */
 	const UNREAD = array( 'unreadable_value', 'php_object', 'script', 'html_outside_kses' );
 
@@ -139,7 +146,7 @@ final class AB_MCP_Sync_Elementor {
 		if ( ! in_array( $fields[ self::KIND ][0] ?? '', self::KINDS, true ) ) {
 			return 'kind:' . self::name( $fields[ self::KIND ][0] );
 		}
-		if ( '' !== ( $fields[ self::PRO ][0] ?? '' ) ) {
+		if ( array() !== array_diff( $fields[ self::PRO ] ?? array(), array( '' ) ) ) {
 			return 'pro';
 		}
 		$raw      = $fields[ self::SETTINGS ][0] ?? '';
@@ -161,7 +168,28 @@ final class AB_MCP_Sync_Elementor {
 		if ( array() === $tree ) {
 			return '' === trim( (string) ( $row['post_content'] ?? '' ) ) ? 'empty' : '';
 		}
-		return is_array( $tree ) && null !== self::read( self::DATA, $raw ) ? self::elements( $tree ) : 'data';
+		$why = is_array( $tree ) && null !== self::read( self::DATA, $raw ) ? self::elements( $tree ) : 'data';
+		return '' === $why && self::loses( $raw ) ? 'json' : $why;
+	}
+
+	/**
+	 * Whether a tree in another spelling than Elementor's would lose a part
+	 * once it is written anew for the numbers of the other site: a number
+	 * that reads back as another type (1.0), a key stored twice. Asked before
+	 * anything is written, since those numbers may be known only then
+	 * (written() asks the first once more).
+	 *
+	 * @param string $raw As stored, a tree that reads.
+	 * @return bool
+	 */
+	private static function loses( $raw ) {
+		$tree = self::read( self::DATA, $raw );
+		$json = AB_MCP_Sync_Json::encode( $tree, 'wp_json_encode' );
+		if ( $json === $raw ) {
+			return false;
+		}
+		return serialize( self::read( self::DATA, $json ) ) !== serialize( $tree ) // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- two trees compared, nothing stored.
+			|| count( AB_MCP_Sync_Json::string_spans( $json ) ) !== count( AB_MCP_Sync_Json::string_spans( $raw ) );
 	}
 
 	/**
@@ -571,6 +599,13 @@ final class AB_MCP_Sync_Elementor {
 			}
 			if ( in_array( $key, array( '__dynamic__', 'custom_css' ), true ) && ! in_array( $value, array( null, '', array() ), true ) ) {
 				return 'custom_css' === $key ? 'custom_css' : 'dynamic';
+			}
+			if ( in_array( $key, self::ATTRIBUTES, true ) && ! in_array( $value, array( null, '', array() ), true ) ) {
+				return 'attributes';
+			}
+			$tag = in_array( $key, self::TAG_SETTINGS, true ) ? ( is_array( $value ) ? $value['value'] ?? '' : $value ) : '';
+			if ( is_string( $tag ) && ! in_array( strtolower( $tag ), self::TAGS, true ) ) {
+				return 'tag';
 			}
 			$why = is_array( $value ) ? self::values( $value, $atomic ) : '';
 			if ( '' !== $why ) {

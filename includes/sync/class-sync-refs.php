@@ -2255,7 +2255,7 @@ final class AB_MCP_Sync_Refs {
 	 * @return bool
 	 */
 	private static function is_shown( $text ) {
-		return 1 === preg_match( '/\[[A-Za-z]|<!--\s+wp:|wp-image-/', $text ) && 1 === preg_match( '/[\s<]/', $text );
+		return 1 === preg_match( '/\[[A-Za-z]|<!--\s+wp:|(?i:wp-image-)/', $text ) && 1 === preg_match( '/[\s<]/', $text );
 	}
 
 	/**

@@ -398,6 +398,21 @@ final class PutLiveElementorTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft, the class of an image is read in any case, as the reader of HTML
+	 * and the browser read it: its number is a reference of the page.
+	 * Sonst: red at the commit before for the capital letters, the image of
+	 * the copy would stand on the live site under a foreign number.
+	 */
+	#[TestWith( array( 'wp-image-' ) )]
+	#[TestWith( array( 'WP-IMAGE-' ) )]
+	public function testTheClassOfAnImageNamesItInAnyCase( string $class ): void {
+		$image = self::image( 'a', 'klasse.jpg' );
+		$id    = self::page( 'klasse', self::holding( '<p><img class="' . $class . $image . '" src="https://example.org/klasse.jpg" alt=""></p>' )['liste'] );
+		$read  = \AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->canonical( array( 'kind' => 'post', 'ref' => (string) $id, 'source' => \AB_MCP_Sync_Inventory::source( array( \AB_MCP_IT_Sites::url( 'a' ) ) ) ) );
+		self::assertContains( $image, array_map( 'intval', array_column( array_filter( $read['refs'], static fn( array $ref ): bool => 0 === strpos( $ref['at'], 'meta:_elementor_data' ) ), 'id' ) ) );
+	}
+
 	/** An ordinary text the net does not follow to its end in the stored JSON: an umlaut, a link and an &amp;. */
 	private const DEEP = '<p>Zürich &amp; Umgebung, <a href="https://example.org/a">mehr</a></p>';
 
@@ -506,7 +521,7 @@ final class PutLiveElementorTest extends TestCase {
 	public function testOnlyTheTreeOfAPageInTheSpellingOfElementorIsReadUnpacked(): void {
 		$tree  = self::holding( '<p style="text-align: center;">Neu</p>' )['text'];
 		$twice = str_replace( '"editor":', '"editor":"<script>alert(1)<\/script>","editor":', self::holding( '<p>Neu</p>' )['text'] );
-		self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', self::locks_of( $twice )[0] ?? '' );
+		self::assertSame( array( 'post:builder builder:elementor:json', 'post:builder builder:elementor:unread:unreadable_value' ), array_slice( self::locks_of( $twice ), 0, 2 ) );
 		self::assertSame( 'post:builder builder:elementor:unread:html_outside_kses', self::locks_of( str_replace( '\/', '/', $tree ) )[0] ?? '' );
 		self::assertStringStartsWith( 'post:builder builder:elementor:name', self::locks_of( str_replace( '"editor":', '"<script>alert(1)<\/script>":"x","editor":', $tree ) )[0] ?? '', 'A tag in a name.' );
 		self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_of( $tree, array( '_elementor_edit_mode' => null ) )[0] ?? '' );

@@ -21,10 +21,12 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `frame` | ein Text einen eingebetteten Rahmen enthält (`<iframe>`), gleich in welchem Element |
 | `address` | eine Adresse ein Skript startet oder selbst ein Dokument ist (`javascript:`, `vbscript:`, `data:`), gelesen wie im Browser: Gross- und Kleinschreibung, Leerraum davor und Umbrüche mitten im Wort zählen nicht. Auch ein Bild, das als `data:` im Bildfeld steht, bleibt |
 | `unread:<Sperre>` | die allgemeine Prüfung (`AB_MCP_Sync_Credentials`, `AB_MCP_Sync_Net`) im Baum oder in den Einstellungen etwas nicht nimmt: ein Skript, ein `on…`-Attribut, `javascript:` in einem Link (`script`), ein Tag oder Attribut auf keiner Liste (`html_outside_kses`), etwas, das nicht bis ans Ende zu lesen ist (`unreadable_value`). Diese Sperre steht zuerst, damit der Klick die Seite liegen lässt und weitergeht; die der Prüfung stehen dahinter. Zugangsdaten behalten ihre eigene Sperre |
-| `json` | der umgeschriebene Baum als JSON nicht genau derselbe Baum wäre (etwa die Zahl `1.0`) |
+| `json` | der Baum, neu als JSON geschrieben, nicht genau derselbe wäre: die Zahl `1.0`, ein Schlüssel, der zweimal steht. Elementor schreibt beides nicht. Gefragt wird schon vor dem Klick |
 | `value:<Typ>` | ein Wert von Elementor 4 (`$$type`) auf keiner Liste steht: dynamische Werte, Komponenten, Variablen der Website (`global-…-variable`), Abfragen, `unknown`; bei einem bisherigen Element jeder solche Wert |
 | `classes` | ein Element von Elementor 4 eine Klasse der ganzen Website trägt (`g-…`) |
-| `attributes`, `interactions` | ein Element von Elementor 4 eigene Attribute oder Interaktionen hat |
+| `attributes` | ein Link oder ein Element eigene Attribute hat (bei einem Link unter «Custom Attributes»). Die Namen der Attribute schreibt dort die Person selbst, und die allgemeine Prüfung liest sie nicht als Attribute |
+| `tag` | ein Regler für den HTML-Tag (`html_tag`, `header_size`, `title_size`, `title_tag`, `title_html_tag`, bei Elementor 4 `tag`) einen Wert hat, den Elementor dort nicht anbietet |
+| `interactions` | ein Element von Elementor 4 Interaktionen hat |
 | `pro` | die Seite mit Elementor Pro gespeichert wurde (`_elementor_pro_version`) |
 | `kind:<Art>` | das Dokument weder Seite noch Beitrag ist |
 | `field:<Name>` | ein Feld `_elementor_…` steht, das hier niemand kennt |
