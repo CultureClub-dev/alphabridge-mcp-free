@@ -181,7 +181,8 @@ final class SyncSafeCallsTest extends TestCase {
 		// The fields of Advanced Custom Fields («klick-acf»): how ACF of this
 		// site knows them, and the one exception to its no.
 		'class-sync-acf.php' => array(
-			'acf_get_field' => array( 1, 'field(): the type and name of a field by its key, as the ACF of this site knows it; no stored value of a post.' ),
+			'acf_get_field'     => array( 1, 'field(): the type and name of a field by its key, as the ACF of this site knows it; no stored value of a post.' ),
+			'wp_strip_all_tags' => array( 1, 'label(): the label of a field for a sentence to a person, which ACF lets hold HTML; compared with nothing and never written.' ),
 		),
 		'class-sync-acf-right.php' => array(
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'person(): only a person at the click, never an assistant.' ),
