@@ -154,7 +154,8 @@ SyncNetTest, SyncCanonFormTest).
   einem Textfeld, einem Symbol oder einem Kommentar hält ihn
   (`*:html_outside_kses`), auch wo es harmlos wäre: ein Alternativtext
   `a>b` aus einem Import, ein Textfeld mit `<!--more-->`. Die Editoren
-  schreiben dort `&lt;` und `&gt;`. Ebenso ein Formular ohne sein Ende.
+  schreiben dort `&lt;` und `&gt;`. Ebenso ein Formular ohne sein Ende
+  auf derselben Seite, im selben Block und in derselben Kurzform.
 - Gleicht WordPress die Tags eines Texts aus (vor «Weiterlesen» in Listen,
   oder beim Speichern, wenn die Website es so einstellt), darf danach kein Tag
   dastehen, das vorher keines war (`AB_MCP_Sync_Html::balances()`).

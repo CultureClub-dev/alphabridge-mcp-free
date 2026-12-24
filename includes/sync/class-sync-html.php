@@ -153,7 +153,8 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 * of its own (TEXT_ELEMENTS, svg, math, select), and no shortcode begins
 	 * or ends across such an element; and nothing the core may take out, a
 	 * tag neither, stands right behind a "<". A form ends in its own text:
-	 * the browser drops the next one of the page otherwise.
+	 * the browser drops the next one of the page otherwise; so it ends
+	 * on its page, and where its begin does, in the same block and shortcode.
 	 *
 	 * @param string $text Text, read to its end by tag_list().
 	 * @return bool
@@ -169,7 +170,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			}
 		}
 		$names = array_unique( $ends[1] );
-		$form  = false;
+		$form  = null; // Where the form that is open began.
 		$own   = null; // The svg, math or select that is open: its name, where it began, how many of it.
 		$p     = new self( $text );
 		while ( $p->next_token() ) {
@@ -209,7 +210,10 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 				}
 			}
 			if ( 'FORM' === $tag ) {
-				$form = ! $closer;
+				if ( $closer && null !== $form && self::form_cut( substr( $text, $form, $at - $form ), $names ) ) {
+					return false;
+				}
+				$form = $closer ? null : ( $form ?? $at );
 			}
 			if ( null === $own ) {
 				$own = ! $closer && ! $p->has_self_closing_flag() && in_array( $tag, array( 'SVG', 'MATH', 'SELECT' ), true ) ? array( $tag, $at, 1 ) : null;
@@ -223,7 +227,48 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 				}
 			}
 		}
-		return ! $form && null === $own;
+		return null === $form && null === $own;
+	}
+
+	/**
+	 * Whether a shortcode that has an end begins in a part of a text and does
+	 * not end there, or the other way round.
+	 *
+	 * @param string   $inner The part.
+	 * @param string[] $names The shortcodes that have an end somewhere in the text.
+	 * @return bool
+	 */
+	private static function uneven( $inner, array $names ) {
+		foreach ( $names as $name ) {
+			$name = preg_quote( $name, '~' );
+			if ( preg_match_all( '~\[' . $name . '(?![\w-])~', $inner ) !== preg_match_all( '~\[/' . $name . '\]~', $inner ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the page may show the begin of a form without its end: a page
+	 * ends in it, or a block or a shortcode, which may have no output, does
+	 * not stand in it whole. The blocks of a form plugin do.
+	 *
+	 * @param string   $inner The form up to its end tag.
+	 * @param string[] $names As in uneven().
+	 * @return bool
+	 */
+	private static function form_cut( $inner, array $names ) {
+		if ( false !== strpos( $inner, '<!--nextpage-->' ) || self::uneven( $inner, $names ) || false === preg_match_all( AB_MCP_Sync_Refs::BLOCK_DELIMITER, $inner, $marks, PREG_SET_ORDER ) ) {
+			return true;
+		}
+		$depth = 0;
+		foreach ( $marks as $mark ) {
+			$depth += '' !== ( $mark['closer'] ?? '' ) ? -1 : ( '' !== ( $mark['void'] ?? '' ) ? 0 : 1 );
+			if ( $depth < 0 ) {
+				return true;
+			}
+		}
+		return 0 !== $depth;
 	}
 
 	/**
@@ -265,11 +310,8 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 		if ( 0 !== preg_match( self::CUTS, $inner ) ) {
 			return true;
 		}
-		foreach ( $names as $name ) {
-			$name = preg_quote( $name, '~' );
-			if ( preg_match_all( '~\[' . $name . '(?![\w-])~', $inner ) !== preg_match_all( '~\[/' . $name . '\]~', $inner ) ) {
-				return true;
-			}
+		if ( self::uneven( $inner, $names ) ) {
+			return true;
 		}
 		if ( false === strpos( $inner, ']' ) ) {
 			return false;
