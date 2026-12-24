@@ -860,6 +860,70 @@ final class PreviewShareTest extends TestCase {
 		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'] );
 	}
 
+	/* ------------------------------------------- the table of the live site */
+
+	/** The classes of the takeover, with the lock and own(); in a process of its own, as the page of the other tests runs without them. */
+	private static function with_the_takeover(): void {
+		foreach ( array( 'key', 'order', 'copy' ) as $class ) {
+			require_once __DIR__ . '/../includes/sync/class-sync-' . $class . '.php';
+		}
+	}
+
+	/** This copy runs on the very options table of its live site: the row home names the live site, WP_HOME this copy. */
+	private static function on_the_table_of_the_live_site( string $public ): void {
+		self::with_the_takeover();
+		$GLOBALS['ab_test_options']['home']        = 'https://live.example.test';
+		$GLOBALS['ab_test_home']                   = 'https://copy.example.test';
+		$GLOBALS['ab_test_options']['blog_public'] = $public;
+		ab_test_staging_copy();
+		self::assertSame( '', \AB_MCP_Sync_Copy::own() );
+	}
+
+	/**
+	 * Prüft: a copy that may stand on the options table of its live site is
+	 * shared, private and open as any other, closed for visitors and not to
+	 * be listed, and never writes the search engine visibility: not on
+	 * sharing, making private, opening or keeping, nor when the plugin goes
+	 * off and on; and the record holds no value that uninstall.php or the
+	 * live site would write back.
+	 * Sonst: showing the copy to a client takes the live site out of the
+	 * search engines, or puts it back in against the choice of its owner.
+	 */
+	#[DataProvider( 'visibilities' )]
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testACopyOnTheTableOfItsLiveSiteLeavesTheSearchEnginesOfTheLiveSiteAlone( string $public ): void {
+		self::on_the_table_of_the_live_site( $public );
+		$closed = static function ( string $step ) use ( $public ): void {
+			self::assertSame( $public, $GLOBALS['ab_test_options']['blog_public'], $step . ': the live site stays as it was for search engines.' );
+			self::assertSame( array(), self::lets_in( '', '' ), $step );
+			self::assertSame( Preview::ROBOTS, Preview::headers( array() )['X-Robots-Tag'] ?? '', $step );
+			self::assertFalse( isset( self::raw()['blog_public'] ), $step . ': nothing to write back.' );
+		};
+		self::share();
+		$closed( 'shared' );
+		self::assertTrue( Preview::make_private( 7, Preview::SOURCE_FORM )['changed'] );
+		$closed( 'private' );
+		self::assertTrue( Preview::disable( 7, Preview::SOURCE_FORM )['changed'] );
+		self::assertFalse( Preview::is_on() );
+		self::assertTrue( Preview::make_private( 7, Preview::SOURCE_FORM )['changed'] );
+		$closed( 'private again' );
+		Preview::on_deactivate();
+		Preview::on_activate();
+		$closed( 'the plugin off and on' );
+		self::change( array( AB_MCP_Settings::MARK => AB_MCP_Settings::MARK_ELSEWHERE ) );
+		self::assertTrue( Preview::keep( 7, Preview::SOURCE_FORM )['changed'] );
+		self::assertSame( array( $public, 0 ), array( $GLOBALS['ab_test_options']['blog_public'], ab_test_writes( 'blog_public' ) ) );
+	}
+
+	/** @return array<string,array{0:string}> */
+	public static function visibilities(): array {
+		return array(
+			'the live site may be listed'   => array( '1' ),
+			'its owner keeps it out'        => array( '0' ),
+		);
+	}
+
 	/* ------------------------------------------------------------- summary */
 
 	/**

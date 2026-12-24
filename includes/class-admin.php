@@ -712,7 +712,7 @@ class AB_MCP_Admin {
 		}
 		if ( AB_MCP_Preview_Protection::discouraged() ) {
 			// Switching off sets back only a remembered value other than 0 (B1).
-			$remembered = AB_MCP_Preview_Protection::state()['blog_public'];
+			$remembered = AB_MCP_Preview_Protection::gives_back();
 			if ( null === $remembered || '0' === $remembered ) {
 				return '<p>' . esc_html__( 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.', 'alphabridge-mcp' ) . '</p>';
 			}

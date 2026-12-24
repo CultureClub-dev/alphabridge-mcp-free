@@ -286,7 +286,9 @@
  * Switching on remembers the site's blog_public and sets it to 0, so
  * WordPress itself adds noindex and disables its sitemaps, the line in
  * robots.txt that names them with it (the rest of that file stays as it is);
- * switching off writes the remembered value back, never a plain 1. X-Robots-Tag: noindex, nofollow goes on every
+ * switching off writes the remembered value back, never a plain 1. Neither
+ * where the options table may be the live site's (own_table(),
+ * search_engines()). X-Robots-Tag: noindex, nofollow goes on every
  * front-end answer while on: through wp_headers where WP::send_headers()
  * runs, and from the gates themselves where an answer ends before it or
  * without it (parse_request, wp-links-opml.php, the two admin scripts;
@@ -524,7 +526,7 @@ class AB_MCP_Preview_Protection {
 					return;
 				}
 				$before = get_option( 'blog_public', '1' );
-				if ( is_scalar( $before ) && ( $state['restored'] || '0' !== (string) $before ) ) {
+				if ( self::own_table() && is_scalar( $before ) && ( $state['restored'] || '0' !== (string) $before ) ) {
 					self::write(
 						array(
 							'blog_public' => (string) $before,
@@ -534,7 +536,7 @@ class AB_MCP_Preview_Protection {
 				} else {
 					self::write( array( 'restored' => false ) );
 				}
-				update_option( 'blog_public', 0 );
+				self::search_engines( 0 );
 				self::write_loader();
 				AB_MCP_Page_Cache::purge_site();
 			}
@@ -566,9 +568,9 @@ class AB_MCP_Preview_Protection {
 					return;
 				}
 				if ( null !== $state['blog_public'] ) {
-					update_option( 'blog_public', $state['blog_public'] );
+					self::search_engines( $state['blog_public'] );
 				}
-				self::write( array( 'restored' => true ) );
+				self::write( array( 'restored' => self::own_table() ) );
 				AB_MCP_Page_Cache::purge_site();
 			}
 		);
@@ -905,7 +907,7 @@ class AB_MCP_Preview_Protection {
 	 */
 	private static function closed_now( array $before ) {
 		if ( ! $before['on'] ) {
-			update_option( 'blog_public', 0 );
+			self::search_engines( 0 );
 		}
 		return array_merge(
 			self::outcome( '' ),
@@ -922,7 +924,8 @@ class AB_MCP_Preview_Protection {
 	 * the one remembered while it is on, else the one that stands now, as
 	 * stored, so that '1', 1 or '' go back as they were. Over an inherited
 	 * protection the 0 of blog_public is its own, so the value it remembered
-	 * stays remembered.
+	 * stays remembered. Nothing where search_engines() leaves it alone: what
+	 * was not changed is not given back, by uninstall.php neither.
 	 *
 	 * @param array $state state().
 	 * @return string|null
@@ -931,9 +934,55 @@ class AB_MCP_Preview_Protection {
 		if ( $state['on'] ) {
 			return $state['blog_public'];
 		}
+		if ( ! self::own_table() ) {
+			return null;
+		}
 		$before = get_option( 'blog_public', '1' );
 		$before = is_scalar( $before ) ? (string) $before : '1';
 		return $state['inherited'] && null !== $state['blog_public'] && '0' === $before ? $state['blog_public'] : $before;
+	}
+
+	/**
+	 * Set the search engine visibility (blog_public): the one place of this
+	 * class that writes it. Not where own_table() does not hold.
+	 *
+	 * @param int|string $value The value.
+	 * @return bool Whether it stands so.
+	 */
+	private static function search_engines( $value ) {
+		if ( ! self::own_table() ) {
+			return false;
+		}
+		update_option( 'blog_public', $value );
+		$now = get_option( 'blog_public' );
+		return is_scalar( $now ) && (string) $now === (string) $value;
+	}
+
+	/**
+	 * Is the options table this site's own for certain? Not where its row
+	 * home does not name the address this site runs at
+	 * (AB_MCP_Sync_Copy::own()): then this may be a copy on the very table of
+	 * its live site, where blog_public is the live site's. A copy with a
+	 * table of its own and another address in wp-config.php looks the same,
+	 * so nothing is refused there: its visitors get the 401 and noindex of
+	 * the protection as everywhere, only this setting stays as it is.
+	 *
+	 * @return bool
+	 */
+	private static function own_table() {
+		return ! class_exists( 'AB_MCP_Sync_Copy' ) || ! class_exists( 'AB_MCP_Sync_Order' ) || '' !== AB_MCP_Sync_Copy::own();
+	}
+
+	/**
+	 * What switching off gives back to the search engines: the value
+	 * remembered, null where there is none or this class leaves the setting
+	 * alone (search_engines()).
+	 *
+	 * @return string|null
+	 */
+	public static function gives_back() {
+		$before = self::state()['blog_public'];
+		return null !== $before && self::own_table() ? $before : null;
 	}
 
 	/**
@@ -1050,21 +1099,17 @@ class AB_MCP_Preview_Protection {
 				),
 			);
 		}
-		$back = $restore && null !== $state['blog_public'] && ( $state['on'] || self::discouraged() );
-		if ( $back ) {
-			update_option( 'blog_public', $state['blog_public'] );
-			$now = get_option( 'blog_public' );
-			if ( $state['inherited'] && ( ! is_scalar( $now ) || (string) $now !== $state['blog_public'] ) ) {
-				return array(
-					'changed'     => false,
-					'blog_public' => null,
-					'page_cache'  => array(
-						'purged' => array(),
-						'failed' => array(),
-					),
-					'kept'        => true,
-				);
-			}
+		$back = $restore && null !== self::gives_back() && ( $state['on'] || self::discouraged() );
+		if ( $back && ! self::search_engines( $state['blog_public'] ) && $state['inherited'] ) {
+			return array(
+				'changed'     => false,
+				'blog_public' => null,
+				'page_cache'  => array(
+					'purged' => array(),
+					'failed' => array(),
+				),
+				'kept'        => true,
+			);
 		}
 		self::store( array( 'on' => false ), $user_id, $source );
 		if ( ! is_multisite() || ! self::running_anywhere() ) {
@@ -1098,8 +1143,7 @@ class AB_MCP_Preview_Protection {
 	 * @return bool
 	 */
 	public static function kept_away() {
-		$state = self::state();
-		return $state['inherited'] && null !== $state['blog_public'] && '0' !== $state['blog_public'] && self::discouraged() && AB_MCP_Settings::push_state();
+		return self::state()['inherited'] && ! in_array( self::gives_back(), array( null, '0' ), true ) && self::discouraged() && AB_MCP_Settings::push_state();
 	}
 
 	/* ----------------------------------------------------------- loader */

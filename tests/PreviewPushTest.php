@@ -1042,6 +1042,27 @@ final class PreviewPushTest extends TestCase {
 		self::assertStringContainsString( 'ab_notice=preview_kept', $to );
 	}
 
+	/**
+	 * Prüft: where the row home does not name the address of this site, so
+	 * that the table may be another site's, no button promises to change what
+	 * search engines may do: the page names the setting of WordPress, and
+	 * switching off takes the protection away and leaves the setting.
+	 * Sonst: the button fails and blames the database.
+	 */
+	public function testA3WhereTheTableMayBeAnotherSitesThePageNamesTheSettingOfWordPress(): void {
+		self::situation( 'a' );
+		self::push( false );
+		$GLOBALS['ab_test_home'] = self::N;
+		foreach ( array( self::notice(), self::section() ) as $html ) {
+			self::assertStringContainsString( self::SATZ_4B_WP, $html );
+			self::assertStringNotContainsString( self::KNOPF_LET, $html );
+		}
+		$before = $GLOBALS['ab_test_options']['blog_public'];
+		self::assertStringContainsString( 'ab_notice=preview_off', self::click( 'off' ) );
+		self::assertFalse( AB_MCP_Preview_Protection::state()['inherited'] );
+		self::assertSame( $before, $GLOBALS['ab_test_options']['blog_public'] );
+	}
+
 	public function testA4AWwwSpellingOfThePairNamesTheLiveSite(): void {
 		self::copy_at_s( 'https://www.example.test' );
 		self::protect();
