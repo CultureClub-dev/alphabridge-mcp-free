@@ -40,6 +40,7 @@ $ex = 'includes/sync/class-sync-export.php';
 $iv = 'includes/sync/class-sync-inventory.php';
 $excl = 'includes/sync/class-sync-exclusions.php';
 $rv = 'includes/sync/class-sync-revert.php';
+$st = 'includes/sync/class-sync-start.php';
 
 return array(
 	array(
@@ -581,5 +582,77 @@ return array(
 		'replace' => "\t\t\tif ( false ) {\n\t\t\t\t/* translators: %s: meta key. */\n\t\t\t\treturn sprintf( ",
 		'run'     => $unit( 'SyncRunTest', 'testTheWayBackAsksTheRightsAtTheObjectAsTheForwardWriteDoesBeforeAPartGoesBack' ),
 		'expect'  => '/testTheWayBackAsksTheRightsAtTheObjectAsTheForwardWriteDoesBeforeAPartGoesBack/',
+	),
+	array(
+		'id'      => 'inhalte/locked-date',
+		'clause'  => 'line(): the line a credential holds carries the time of its last save («klick-nie-stumm»)',
+		'file'    => $ex,
+		'search'  => "\t\t\treturn null !== \$status && 'b9' !== \$status && \$there ? \$line + \$date : \$line;",
+		'replace' => "\t\t\treturn \$line;",
+		'run'     => $unit( 'SyncModifiedTest', 'testWithTheAnnouncementOnlyALineCarriesTheDateAndTheImportTakesItWithAndWithout' ),
+		'expect'  => '/A held line carries its date and nothing else/',
+	),
+	array(
+		'id'      => 'inhalte/locked-date-draft',
+		'clause'  => 'line(): never that of a draft WordPress made for the editor',
+		'file'    => $ex,
+		'search'  => "\t\t\t\$there = 'auto-draft' !== \$as && (",
+		'replace' => "\t\t\t\$there = (",
+		'run'     => $unit( 'SyncModifiedTest', 'testWithTheAnnouncementOnlyALineCarriesTheDateAndTheImportTakesItWithAndWithout' ),
+		'expect'  => '/auto-draft/',
+	),
+	array(
+		'id'      => 'inhalte/locked-by-hand',
+		'clause'  => 'locked(): nothing a plugin writes by itself',
+		'file'    => $st,
+		'search'  => " || ! self::by_hand( \$is['kind'], \$is['subtype'] ) ) {",
+		'replace' => " ) {",
+		'run'     => $unit( 'SyncStartCountsTest', 'testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy' ),
+		'expect'  => '/a new order/',
+	),
+	array(
+		'id'      => 'inhalte/locked-number',
+		'clause'  => 'locked(): an object of the number this site made since is another one',
+		'file'    => $st,
+		'search'  => "( null !== \$state || self::is( \$there )",
+		'replace' => "( self::is( \$there )",
+		'run'     => $unit( 'SyncStartCountsTest', 'testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy' ),
+		'expect'  => '/its number another page here/',
+	),
+	array(
+		'id'      => 'inhalte/locked-unchanged',
+		'clause'  => 'locked(): only what the copy saved since',
+		'file'    => $st,
+		'search'  => "( null === \$base || \$at <= \$base )",
+		'replace' => "( null === \$base )",
+		'run'     => $unit( 'SyncStartCountsTest', 'testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy' ),
+		'expect'  => '/data set "unchanged"/',
+	),
+	array(
+		'id'      => 'inhalte/locked-taken',
+		'clause'  => 'locked(): not what a click took already',
+		'file'    => $st,
+		'search'  => "&& \$line['hash'] === \$to[ \$key ]['base_staging'] )",
+		'replace' => "&& false )",
+		'run'     => $unit( 'SyncStartCountsTest', 'testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy' ),
+		'expect'  => '/as a click took it/',
+	),
+	array(
+		'id'      => 'inhalte/locked-done',
+		'clause'  => 'locked(): named no more once this site saved it after it was named',
+		'file'    => $st,
+		'search'  => "\t\t\t\tif ( \$now > \$then[ \$key ] && \$now > \$at ) {",
+		'replace' => "\t\t\t\tif ( false ) {",
+		'run'     => $unit( 'SyncStartCountsTest', 'testWhatThePersonMadeOnTheLiveSiteAsWellIsNamedNoMore' ),
+		'expect'  => '/Made here as well/',
+	),
+	array(
+		'id'      => 'inhalte/locked-dates-kept',
+		'clause'  => 'used(): the times stay as long as the copy stands',
+		'file'    => $st,
+		'search'  => "array( 'gid' => null, 'dates' => \$gid, 'removed' => \$removed )",
+		'replace' => "array( 'gid' => null, 'removed' => \$removed )",
+		'run'     => $it( 'PutLiveCopyTest', 'testWhatWasRemovedOnTheCopyBeforeTheFirstFetchingIsNamed' ),
+		'expect'  => '/only its times are asked/',
 	),
 );
