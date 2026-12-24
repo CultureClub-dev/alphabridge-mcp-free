@@ -676,6 +676,8 @@ trait SyncCoreReads {
 		$svg = '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="50"/></svg>';
 		foreach ( array(
 			"img{mask-image:url('data:image/svg+xml;utf8," . $svg . "')}",
+			// One with a tag no content may hold (filter): CSS holds no tags.
+			"img{mask-image:url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\"><filter id=\"f\"/><circle r=\"1\"/></svg>')}",
 			'img{mask-image:url("data:image/svg+xml,' . rawurlencode( $svg ) . '")}',
 			'img{mask-image:url(data:image/svg+xml;base64,' . base64_encode( $svg ) . ')}',
 			'img{mask-image:url(data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg"><text x="1" y="9">Token: x</text></svg>' ) . ')}',
