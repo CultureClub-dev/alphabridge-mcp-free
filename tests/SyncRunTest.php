@@ -1071,6 +1071,7 @@ final class SyncRunTest extends TestCase {
 			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array( 'neu' ), array() ) );
 			self::assertSame( 'delete_post_meta', AB_MCP_Sync_Post_Writer::meta_right( 12, '_paket', array(), array( 'alt' ) ), 'Only this site has it.' );
 			self::assertTrue( AB_MCP_Sync_Post_Writer::meta_right( 12, 'plain', array(), array( 'alt' ) ), 'WordPress itself says yes.' );
+			self::assertSame( array( 'delete_post_meta', 'delete_post_meta', true ), array( AB_MCP_Sync_Post_Writer::meta_right( 12, 'views', array(), array( 'Bergblick' ), true ), AB_MCP_Sync_Post_Writer::meta_right( 12, 'views', array(), array( 'Bergblick' ) ), AB_MCP_Sync_Post_Writer::meta_right( 12, 'plain', array(), array( 'alt' ), true ) ), 'views, which the copy may count in and leave out, is removed by no writer, also none of Pro.' );
 			self::assertSame( 'edit_post_meta', AB_MCP_Sync_Post_Writer::meta_right( 12, '_regel', array( 'neu' ), array( 'alt' ) ) );
 			$state = static fn( array $values ): array => array( 'row' => array( 'post_type' => 'post' ), 'meta' => array_map( static fn( $value, $i ): array => array( 'meta_id' => $i + 1, 'key' => '_paket', 'value' => $value ), $values, array_keys( $values ) ), 'terms' => array() );
 			foreach ( array( array( array( 'alt' ), array( 'neu' ) ), array( array(), array( 'neu' ) ), array( array( 'alt' ), array() ) ) as list( $was, $now ) ) {

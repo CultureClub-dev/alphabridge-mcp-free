@@ -375,6 +375,20 @@ final class StagingPieceRowsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, two pages the click left as the two sites read a field of ACF
+	 * apart: the list says how to have it alike once, and both under it.
+	 * Sonst: the same way stands there once for each page of the website.
+	 */
+	public function testPagesWithTheSameFieldReadApartStandUnderOneSentence(): void {
+		$held = array( 'why' => array( 'lock' => '*:meta_without_rule', 'facts' => array( 'field' => 'hero', 'space' => '', 'apart' => '1' ) ) );
+		$one  = static fn( string $ref ): array => array( 'kind' => 'post', 'subtype' => 'page', 'live' => '0', 'ref' => $ref, 'name' => 'seite-' . $ref, 'why' => 'row' );
+		$in   = array( 'pieces' => array( self::piece( 4, array( 'refused' => $held ) ), self::piece( 5, array( 'refused' => $held ) ) ), 'unpaired' => array( 'put' => array(), 'rows' => array() ) );
+		$x    = self::xpath( AB_MCP_Transfer_View::stays_html( array( 'post|104' => $one( '104' ), 'post|105' => $one( '105' ) ), $in ) );
+		self::assertSame( array( self::APART ), array_map( static fn( $p ): string => $p->textContent, iterator_to_array( $x->query( '//li/p' ) ) ) );
+		self::assertSame( array( 'page “seite-104”', 'page “seite-105”' ), array_map( static fn( $li ): string => $li->textContent, iterator_to_array( $x->query( '//li/ul/li' ) ) ) );
+	}
+
+	/**
 	 * What was removed on the copy the person removes on the live site
 	 * herself. Prüft: two images of the same name are two lines, each with the
 	 * way to its own; a page she may not edit stands without one; a menu item
@@ -1694,6 +1708,8 @@ final class StagingPieceRowsTest extends TestCase {
 	private const STAYS = 'This page does not go live with the click, because it contains something a click does not take over. The other changes are not affected. Please add or change this page directly on the live site.';
 	private const ADDRESS = ' Its address "team" is not free there, perhaps because an image or something in the trash already has it. Please give it another address on the copy, then click Put this state live again.';
 
+	private const APART = 'The field “hero” of Advanced Custom Fields is not set up the same way on the copy and on the live site, so this stays on the copy. The plugin must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. Then click Put this state live again.';
+
 	/** Why a piece stays (its lock and the facts of it), whether it is new, and the sentence of its row. */
 	public static function reasons(): array {
 		$field = static fn( string $space ): array => array( 'lock' => 'post:field_unmapped', 'facts' => array( 'field' => 'hero', 'space' => $space ) );
@@ -1709,6 +1725,9 @@ final class StagingPieceRowsTest extends TestCase {
 			'a field a rule protects'            => array( array( 'lock' => '*:meta_refused', 'facts' => array( 'field' => 'hero', 'space' => '' ) ), false, '"About us" was not changed on the live site. A plugin there protects the field "hero", so everything stayed as it is. Please make this change directly on the live site.' ),
 			'such a field of a new page'         => array( array( 'lock' => '*:meta_refused', 'facts' => array( 'field' => 'hero', 'space' => '' ) ), true, self::STAYS ),
 			'a rule, and no field to name'       => array( array( 'lock' => '*:meta_refused', 'facts' => array() ), false, self::STAYS ),
+			'a field of ACF by its label'        => array( array( 'lock' => '*:meta_refused', 'facts' => array( 'field' => 'hero', 'space' => '', 'label' => 'Main <image>' ) ), false, '"About us" was not changed on the live site. A plugin there protects the field "Main <image>", so everything stayed as it is. Please make this change directly on the live site.' ),
+			'a field of ACF read apart'          => array( array( 'lock' => '*:possible_reference', 'facts' => array( 'field' => 'hero', 'space' => 'post', 'apart' => '1' ) ), false, self::APART ),
+			'a field read apart, a new page'     => array( array( 'lock' => '*:meta_without_rule', 'facts' => array( 'field' => 'hero', 'space' => '', 'apart' => '1' ) ), true, self::APART ),
 			'any other lock'                     => array( array( 'lock' => '*:meta_without_rule', 'facts' => array() ), false, self::STAYS ),
 			'an image of it stays'               => array( array(), false, self::STAYS ),
 		);
@@ -1737,7 +1756,7 @@ final class StagingPieceRowsTest extends TestCase {
 		$run  = array( 'run_id' => 7, 'state' => 'closed_aborted', 'plan' => array( 'report_id' => 'r1', 'selection' => array( 'single_item' => 4 ) ) );
 		$said = new \ReflectionMethod( AB_MCP_Transfer_View::class, 'said_html' );
 		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Closed.' ) ) ), $in ) );
-		self::assertSame( ( self::STAYS === $says ? 'About us ' : '' ) . $says, $text );
+		self::assertSame( ( in_array( $says, array( self::STAYS, self::APART ), true ) ? 'About us ' : '' ) . $says, $text );
 		if ( ! $new ) {
 			$row = self::conflict_html( array( 'way' => 'refused', 'form' => null, 'refused' => $held, 'effect' => array( 'objects' => array( array( 'n' => 11, 'name' => 'About us' ) ) ) ) );
 			self::assertSame( 'About us Page' . $says, self::row( $row, 11 ) );

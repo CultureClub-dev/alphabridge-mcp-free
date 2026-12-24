@@ -2456,7 +2456,7 @@ final class AB_MCP_Transfer_All {
 			$source  = is_wp_error( $partner ) ? array() : AB_MCP_Sync_Inventory::source( array( home_url(), (string) $partner ), AB_MCP_Sync_Inventory::BUDGET );
 		}
 		// The ref as its writer takes it, a name as well (live_of(); A after Codex on 107682e2).
-		$hash = null === $writer || ! is_array( $source ) || array() === $source ? null : $writer::live_hash( AB_MCP_Sync_Engine::live_of( $writer, $item['live_ref'] ), $source );
+		$hash = null === $writer || ! is_array( $source ) || array() === $source ? null : $writer::live_hash( AB_MCP_Sync_Engine::live_of( $writer, $item['live_ref'] ), AB_MCP_Sync_Acf::source( $source, $step['parts']['object'] ) );
 		return is_string( $hash ) && hash_equals( $target, $hash );
 	}
 
