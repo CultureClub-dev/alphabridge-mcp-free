@@ -739,7 +739,9 @@ final class AB_MCP_Sync_Start {
 	 * named no more ($told: the time this site had when it was named first),
 	 * until the copy saves it again. A new one she makes here by hand has
 	 * another number: one of its type and name here, saved after the copy
-	 * saved it, is that one.
+	 * saved it, is that one, but only where the state does not know it and no
+	 * pair names it. A page of that name that was here before stands under
+	 * another parent or in another language, so without a state nothing says it.
 	 *
 	 * Every other object here nothing may read is null: whoever counts what
 	 * waits or stays leaves it to this one place, for the report can tell
@@ -757,16 +759,21 @@ final class AB_MCP_Sync_Start {
 		$here = array();
 		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
 		$hand = array();
-		foreach ( $live as $line ) {
-			if ( isset( $line['ref'] ) ) {
-				$here[ $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line;
-				$of          = $name( self::is( $line ), $line );
-				$hand[ $of ] = max( $hand[ $of ] ?? 0, (int) ( $line['modified'] ?? 0 ) );
-			}
-		}
-		$to = array();
+		$to   = array();
+		$made = array();
 		foreach ( $pairs as $pair ) {
 			$to[ $pair['kind'] . "\0" . $pair['staging_ref'] ] = $pair;
+			$made[ $pair['kind'] . "\0" . $pair['live_ref'] ]  = true;
+		}
+		foreach ( $live as $line ) {
+			if ( isset( $line['ref'] ) ) {
+				$key          = $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
+				$here[ $key ] = $line;
+				if ( null !== $state && ! isset( $state[ $key ] ) && ! isset( $made[ $key ] ) ) {
+					$of          = $name( self::is( $line ), $line );
+					$hand[ $of ] = max( $hand[ $of ] ?? 0, (int) ( $line['modified'] ?? 0 ) );
+				}
+			}
 		}
 		$out = array();
 		foreach ( $copy as $line ) {
@@ -780,8 +787,9 @@ final class AB_MCP_Sync_Start {
 			$known = null !== $was || isset( $to[ $key ] );
 			$lref  = (string) ( $to[ $key ]['live_ref'] ?? $ref );
 			$there = $here[ $is['kind'] . "\0" . $lref ] ?? null;
-			if ( ! $known && null !== $there && ( null !== $state || self::is( $there )['subtype'] !== $is['subtype'] ) ) {
-				// Another object that has its number here.
+			$at    = $line['modified'] ?? null;
+			if ( ! $known && null !== $there && ( self::is( $there )['subtype'] !== $is['subtype'] || ( null !== $state && $at !== ( $there['modified'] ?? null ) ) ) ) {
+				// Another object that has its number here; of the same time it is the same one, made here before the site was copied.
 				$there = null;
 			}
 			$why = self::lock_of( $line, $there );
@@ -791,7 +799,6 @@ final class AB_MCP_Sync_Start {
 			$taken       = isset( $line['hash'], $to[ $key ]['base_staging'] ) && $line['hash'] === $to[ $key ]['base_staging'];
 			$key         = $is['kind'] . '|' . $ref;
 			$out[ $key ] = null;
-			$at          = $line['modified'] ?? null;
 			if ( ! is_int( $at ) ) {
 				// No time came along (an AI took the package over, an older copy): what was noted stays.
 				continue;

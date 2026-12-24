@@ -223,6 +223,11 @@ final class SyncStartCountsTest extends TestCase {
 			'new, its number another page here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, $name( 'andere' ) ), $other ),
 			'new, made here by hand since'           => array( null, self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
 			'new, made here, saved there again'      => array( array( 'locked', null ), self::shut( 400 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			// Another page of the same name under another parent or in another language: there when the copy was made, or made by a click.
+			'new, a page of its name here before'    => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other + array( "post\0" . '70' => array( 'modified' => 100 ) ) ),
+			'new, a page of its name by a click'     => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other, array( array( 'kind' => 'post', 'staging_ref' => '90', 'live_ref' => '70' ) ) ),
+			'no state: a page of its name here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), null ),
+			'made here after the state, then copied' => array( null, self::shut( 200 ), self::shut( 200 ), $other ),
 			'new, a post of its name here'           => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) + $name( 'leistungen', 'post' ) ), $other ),
 			'new, two without a name'                => array( array( 'locked', null ), self::shut( 200, $name( '' ) ), self::shut( 300, array( 'ref' => '70' ) + $name( '' ) ), $other ),
 			'saved here before the site was copied'  => array( null, self::shut( 200 ), self::shut( 200 ), self::then( 100 ) ),
