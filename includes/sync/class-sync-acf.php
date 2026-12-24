@@ -44,6 +44,9 @@ final class AB_MCP_Sync_Acf {
 	 *
 	 * content: read and rewritten like the content of a post; attachment and
 	 * post: the id of one image or file, of one post, page or attachment;
+	 * posts, links and icon: a list of such ids, or one beside other texts
+	 * (LISTS); a field with categories has a kind of its own for each
+	 * taxonomy, term: for one term, terms: for a list (kind());
 	 * value: like the field of any plugin, its numbers looked at
 	 * (AB_MCP_Sync_Field_Refs::stays()); plain: the same, but its numbers are
 	 * never an id; password: never taken over.
@@ -55,6 +58,9 @@ final class AB_MCP_Sync_Acf {
 		'image'            => 'attachment',
 		'file'             => 'attachment',
 		'post_object'      => 'post',
+		'relationship'     => 'posts',
+		'page_link'        => 'links',
+		'icon_picker'      => 'icon',
 		'select'           => 'value',
 		'checkbox'         => 'value',
 		'radio'            => 'value',
@@ -72,6 +78,13 @@ final class AB_MCP_Sync_Acf {
 		'color_picker'     => 'plain',
 		'google_map'       => 'plain',
 		'password'         => 'password',
+	);
+
+	/** The kinds whose value is a list of numbers, or holds one beside other texts, with the kind of each number (target()); a list of terms is terms: and its taxonomy (each()). */
+	const LISTS = array(
+		'posts' => 'post',
+		'links' => 'post',
+		'icon'  => 'attachment',
 	);
 
 	/** @var array<string,array|false> The fields asked for in this request, by key or id; false for none, so ACF looks for an unknown one only once. */
@@ -121,8 +134,9 @@ final class AB_MCP_Sync_Acf {
 
 	/**
 	 * The fields a canonical form holds, by their marks: name => the key of
-	 * the field and its kind; of one that names an image, a file or a post
-	 * also whether its value is a reference there. So the journal of a step
+	 * the field and its kind; of one that names an image, a file, a post or a
+	 * term also whether its value is a reference there, and of a list which
+	 * numbers in it are. So the journal of a step
 	 * keeps how its target reads (AB_MCP_Sync_Engine::aimed()), and «Undo»
 	 * reads the post alike (source()) whatever became since of ACF, of the
 	 * field group or of what a field names.
@@ -136,13 +150,19 @@ final class AB_MCP_Sync_Acf {
 		foreach ( isset( $form['meta'] ) && is_array( $form['meta'] ) ? $form['meta'] : array() as $node ) {
 			if ( isset( $node[1]['~acf'] ) && is_array( $node[1]['~acf'] ) && is_string( $node[0] ) ) {
 				$out[ substr( $node[0], 1 ) ] = array_values( $node[1]['~acf'] );
-			} elseif ( isset( $node[1]['~ref'] ) && is_string( $node[0] ) ) {
-				$refs[ $node[0] ] = true;
+			} elseif ( isset( $node[1] ) && is_array( $node[1] ) && is_string( $node[0] ) ) {
+				foreach ( array_merge( array( $node[1] ), isset( $node[1]['~php'] ) && is_array( $node[1]['~php'] ) ? array_values( $node[1]['~php'] ) : array() ) as $one ) {
+					if ( isset( $one['~ref'] ) ) {
+						$refs[ $node[0] ][] = (int) ( $one['id'] ?? 0 );
+					}
+				}
 			}
 		}
 		foreach ( $out as $name => $field ) {
 			if ( null !== self::target( $field[1] ?? '' ) ) {
 				$out[ $name ][2] = isset( $refs[ $name ] );
+			} elseif ( null !== self::each( $field[1] ?? '' ) ) {
+				$out[ $name ][2] = $refs[ $name ] ?? array();
 			}
 		}
 		return $out;
@@ -196,7 +216,7 @@ final class AB_MCP_Sync_Acf {
 	 *
 	 * @param array $form   The canonical form of the copy.
 	 * @param array $fields fields() of its rows, asked here.
-	 * @return array{0:string,1:bool}|null Its name, and whether one of the two reads the number of an image, a file or a post in it.
+	 * @return array{0:string,1:bool}|null Its name, and whether one of the two reads the number of an image, a file, a post or a term in it.
 	 */
 	public static function apart( array $form, array $fields ) {
 		$there = array_map( static fn( $field ) => array_slice( $field, 0, 2 ), self::read( $form ) );
@@ -205,7 +225,8 @@ final class AB_MCP_Sync_Acf {
 			$name  = (string) $name;
 			$sides = array( $there[ $name ] ?? null, $here[ $name ] ?? null );
 			if ( $sides[0] !== $sides[1] ) {
-				return array( $name, null !== self::target( $sides[0][1] ?? '' ) || null !== self::target( $sides[1][1] ?? '' ) );
+				$names = static fn( $side ) => null !== ( self::target( $side[1] ?? '' ) ?? self::each( $side[1] ?? '' ) );
+				return array( $name, $names( $sides[0] ) || $names( $sides[1] ) );
 			}
 		}
 		return null;
@@ -213,17 +234,255 @@ final class AB_MCP_Sync_Acf {
 
 	/**
 	 * What the number in a field of a kind names (AB_MCP_Sync_Field_Refs::
-	 * here()), or null.
+	 * here()), or null; a kind with one term is term: and its taxonomy.
 	 *
 	 * @param string $kind Kind.
-	 * @return array{space:string,types:string[]}|null
+	 * @return array{space:string,types?:string[],type?:string}|null
 	 */
 	public static function target( $kind ) {
+		if ( 0 === strpos( $kind, 'term:' ) ) {
+			return array(
+				'space' => 'term',
+				'type'  => substr( $kind, 5 ),
+			);
+		}
 		return in_array( $kind, array( 'attachment', 'post' ), true ) ? array(
 			'space' => 'post',
 			'types' => 'post' === $kind ? array( 'post', 'page', 'attachment' ) : array( 'attachment' ),
 		) : null;
 	}
+
+	/* ------------------------------------------------ a list of numbers */
+
+	/**
+	 * The canonical form of a field whose value is a list of numbers, or holds
+	 * one beside other texts: each number that names an object of this site a
+	 * reference, in the type it is stored in ("3" and 3 are two); every other
+	 * leaf as in any field. Null for any other field, and for a value without
+	 * such a number (numbers()).
+	 *
+	 * @param array  $fields fields(), or as a step read them (read()).
+	 * @param string $key    Meta key.
+	 * @param string $raw    As stored.
+	 * @param array  $ctx    Context.
+	 * @param array  $acc    Accumulator.
+	 * @return mixed
+	 */
+	public static function list_form( array $fields, $key, $raw, array $ctx, array &$acc ) {
+		$field   = $fields[ $key ] ?? array();
+		$numbers = self::numbers( $field[1] ?? '', $raw );
+		if ( null === $numbers ) {
+			return null;
+		}
+		$target = self::each( $field[1] );
+		$leaf   = static function ( $value, $path ) use ( $numbers, $field, $target, $key, &$acc ) {
+			$id = array_key_exists( $path, $numbers ) ? AB_MCP_Sync_Canon::id_spelling( $value ) : 0;
+			if ( ! $id ) {
+				return null;
+			}
+			// As a step read it, also where what it names is gone since.
+			$here = isset( $field[2] ) ? in_array( $id, (array) $field[2], true ) : AB_MCP_Sync_Field_Refs::here( $target, $id );
+			if ( null === $here ) {
+				$acc['unread'][] = 'post' === $target['space'] ? 'posts' : 'terms';
+			}
+			if ( ! $here ) {
+				return null;
+			}
+			$acc['refs'][] = array(
+				'space'    => $target['space'],
+				'id'       => $id,
+				'at'       => 'meta:' . $key,
+				'strength' => 'strong',
+			);
+			return self::entry( $target['space'], $id, $value );
+		};
+		return AB_MCP_Sync_Canon::value( $raw, $ctx, $acc, 'post', 'meta:' . $key, $leaf );
+	}
+
+	/**
+	 * The value of such a field as this site stores it: each number the one of
+	 * its counterpart here, each address the one of this site, the order and
+	 * the type of each as they are. The whole list or nothing: one number
+	 * without a counterpart refuses the post. One that names nothing on the
+	 * staging site, or is spelled as no number, refuses only where the step
+	 * would write the field (AB_MCP_Sync_Post_Writer::numbers_refusal()).
+	 *
+	 * @param string $kind    Kind.
+	 * @param string $key     Meta key.
+	 * @param string $raw     As stored on the staging site.
+	 * @param array  $line    The line of the package (refs).
+	 * @param array  $ctx     AB_MCP_Sync_Post_Writer::target_of() (map, addresses, routes, pending).
+	 * @param array  $numbers Key => refusal, and leaves (list_nodes()); changed.
+	 * @return string|array|WP_Error|null Null for any other field.
+	 */
+	public static function list_here( $kind, $key, $raw, array $line, array $ctx, array &$numbers ) {
+		$leaves = self::numbers( $kind, $raw );
+		if ( null === $leaves ) {
+			return null;
+		}
+		$target  = self::each( $kind );
+		$space   = $target['space'];
+		$pending = isset( $ctx['pending'] ) && is_array( $ctx['pending'] ) ? $ctx['pending'] : array();
+		$named   = array();
+		foreach ( isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array() as $ref ) {
+			if ( 'meta:' . $key === ( $ref['at'] ?? null ) && $space === ( $ref['space'] ?? null ) ) {
+				$named[ (int) ( $ref['id'] ?? 0 ) ] = true;
+			}
+		}
+		$new     = array();
+		$missing = array();
+		$gone    = array();
+		foreach ( $leaves as $path => $value ) {
+			$id = AB_MCP_Sync_Canon::id_spelling( $value );
+			if ( null === $id ) {
+				// Refused in the words of a field with one number that is spelled as none.
+				AB_MCP_Sync_Post_Writer::number_of( $key, 'x1', $line, array(), $ctx, $numbers, 'post' );
+			}
+			if ( ! $id ) {
+				continue;
+			}
+			$one    = array( 'space' => $space, 'id' => $id );
+			$mapped = $ctx['map'][ $space ][ $id ] ?? null;
+			if ( isset( $named[ $id ] ) && null === $mapped ) {
+				if ( isset( $pending[ $space ][ $id ] ) ) {
+					// One the same run makes before: the boundary maps it.
+					$new[ $path ] = 0;
+				} else {
+					$missing[] = $one;
+				}
+				continue;
+			}
+			$to   = (int) ( $mapped ?? $id );
+			$here = AB_MCP_Sync_Field_Refs::here( $target, $to );
+			if ( null === $here ) {
+				return AB_MCP_Sync_Post_Writer::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
+			}
+			$new[ $path ] = $to;
+			if ( ! isset( $named[ $id ] ) ) {
+				$gone[]                             = $one;
+				$numbers[ $key ]['leaves'][ $path ] = array( $value, $here ? self::entry( $space, $to, $value ) : self::typed( $to, $value ) );
+			} elseif ( ! $here ) {
+				$missing[] = $one;
+			}
+		}
+		$plan    = AB_MCP_Sync_Refs::plan( $ctx['map'] ?? array(), $ctx['addresses'] ?? array(), $ctx['routes'] ?? null );
+		$changed = false;
+		$written = AB_MCP_Sync_Refs::rewrite_value(
+			$raw,
+			$plan,
+			$changed,
+			static function ( $value, $path, &$plan, &$changed ) use ( $new ) {
+				if ( ! array_key_exists( $path, $new ) ) {
+					return null;
+				}
+				$to      = self::typed( $new[ $path ], $value );
+				$changed = $changed || $to !== $value;
+				return $to;
+			}
+		);
+		$missing = array_merge( $missing, AB_MCP_Sync_Post_Writer::unresolved( $plan['missing'], $pending ) );
+		if ( array() !== $missing ) {
+			return self::unmapped( $key, $missing );
+		}
+		if ( array() !== $gone ) {
+			$numbers[ $key ]['refusal'] = $numbers[ $key ]['refusal'] ?? self::unmapped( $key, $gone );
+		}
+		// As the metadata API stores it, with no address to rewrite any more.
+		$none = AB_MCP_Sync_Refs::plan( array(), array() );
+		return is_serialized( $written ) ? AB_MCP_Sync_Post_Writer::meta_value( $written, $none, $changed ) : $written;
+	}
+
+	/**
+	 * The target form with the numbers of list_here() that name nothing on the
+	 * staging site as the form of this site has them.
+	 *
+	 * @param array $target  Target form.
+	 * @param array $numbers AB_MCP_Sync_Post_Writer::number_of().
+	 * @return array
+	 */
+	public static function list_nodes( array $target, array $numbers ) {
+		foreach ( isset( $target['meta'] ) && is_array( $target['meta'] ) ? $target['meta'] : array() as $i => $node ) {
+			foreach ( is_string( $node[0] ?? null ) ? $numbers[ $node[0] ]['leaves'] ?? array() : array() as $path => list( $was, $is ) ) {
+				if ( '' === $path && $was === ( $node[1] ?? null ) ) {
+					$target['meta'][ $i ][1] = $is;
+				} elseif ( '' !== $path && $was === ( $node[1]['~php'][ $path ] ?? null ) ) {
+					$target['meta'][ $i ][1]['~php'][ $path ] = $is;
+				}
+			}
+		}
+		return $target;
+	}
+
+	/**
+	 * What each number in a list of a kind names (target()); null for a kind
+	 * that is none.
+	 *
+	 * @param string $kind Kind.
+	 * @return array|null
+	 */
+	private static function each( $kind ) {
+		return self::target( 0 === strpos( $kind, 'terms:' ) ? 'term:' . substr( $kind, 6 ) : ( self::LISTS[ $kind ] ?? '' ) );
+	}
+
+	/**
+	 * The leaves of a stored value that name an object by its number: path in
+	 * the value ('' for the value itself) => leaf. Null for a kind that is no
+	 * list, and where there is none: a value as in any other field, an address
+	 * alone or an icon that is no image of the media library.
+	 *
+	 * @param string $kind Kind.
+	 * @param string $raw  As stored.
+	 * @return array|null
+	 */
+	private static function numbers( $kind, $raw ) {
+		$read = '' === $raw || null === self::each( $kind ) ? array( 'ok' => false ) : AB_MCP_Sync_Canon::unserialized( $raw );
+		if ( ! $read['ok'] ) {
+			return null;
+		}
+		$value = $read['value'];
+		if ( 'icon' === $kind ) {
+			return is_array( $value ) && 'media_library' === ( $value['type'] ?? null ) && isset( $value['value'] ) ? array( 'value' => $value['value'] ) : null;
+		}
+		$out = is_array( $value ) ? $value : array( '' => $value );
+		if ( 'links' === $kind ) {
+			$out = array_filter( $out, static fn( $one ) => is_int( $one ) || ( is_string( $one ) && 1 === preg_match( '/^[0-9]+\z/', $one ) ) );
+		}
+		return array() === $out ? null : $out;
+	}
+
+	/**
+	 * A number in the type the stored one had, and as a reference (entry()).
+	 *
+	 * @param int   $id  Number.
+	 * @param mixed $was The stored one.
+	 * @return int|string
+	 */
+	private static function typed( $id, $was ) {
+		return is_string( $was ) ? (string) $id : $id;
+	}
+
+	/**
+	 * @param string $space post or term.
+	 * @param int    $id    Number.
+	 * @param mixed  $was   The stored one.
+	 * @return array
+	 */
+	private static function entry( $space, $id, $was ) {
+		return AB_MCP_Sync_Canon::ref( $space, $id ) + ( is_string( $was ) ? array( 'text' => true ) : array() );
+	}
+
+	/**
+	 * The refusal of a list with numbers that have no counterpart here.
+	 *
+	 * @param string  $key     Meta key.
+	 * @param array[] $missing space, id.
+	 * @return WP_Error
+	 */
+	private static function unmapped( $key, array $missing ) {
+		return AB_MCP_Sync_Post_Writer::locked( 'post:field_unmapped', AB_MCP_Sync_Post_Writer::missing_text( $missing ), AB_MCP_Sync_Post_Writer::field_facts( $key, $missing ) );
+	}
+
+	/* ------------------------------------------------- what a value is */
 
 	/**
 	 * Whether a stored value is read and rewritten like the content of a
@@ -286,7 +545,7 @@ final class AB_MCP_Sync_Acf {
 	 * @return string
 	 */
 	public static function label( $name ) {
-		$found = array_filter( self::$asked, static fn( $field ) => is_array( $field ) && ( $field['name'] ?? null ) === (string) $name );
+		$found = array_filter( self::$asked, static fn( $field ) => is_array( $field ) && self::stored_as( $field ) === (string) $name );
 		$found = array_unique( array_map( static fn( $field ) => trim( wp_strip_all_tags( (string) ( $field['label'] ?? '' ) ) ), $found ) );
 		return 1 === count( $found ) ? (string) reset( $found ) : '';
 	}
@@ -299,10 +558,9 @@ final class AB_MCP_Sync_Acf {
 	}
 
 	/**
-	 * The kind of the field with a key, for the name it is stored under: the
-	 * name of the field; in a group the names of the groups before it. A
-	 * field in a group is 'other' (not measured), and one in anything else
-	 * (rows of a repeater) 'unknown', as is one of another name.
+	 * The kind of the field with a key, for the name it is stored under
+	 * (stored_as()): one in a group is read as the same field outside of one.
+	 * One of another name is 'unknown', as is one in anything but a group.
 	 *
 	 * @param string $ref  The key (field_…).
 	 * @param string $name The meta key of the value.
@@ -315,20 +573,37 @@ final class AB_MCP_Sync_Acf {
 		}
 		$type = (string) ( $field['type'] ?? '' );
 		$kind = self::KINDS[ $type ] ?? 'other';
-		if ( 'post_object' === $type && ( ! empty( $field['multiple'] ) || ! empty( $field['bidirectional'] ) ) ) {
-			$kind = 'other';
+		if ( 'post_object' === $type && ! empty( $field['multiple'] ) ) {
+			$kind = 'posts';
 		}
+		// Fields that keep each other (bidirectional): ACF wrote the other post
+		// as well, which goes live as a changed one of its own; the other side
+		// of a term is a field of the term, which no click brings.
+		if ( 'taxonomy' === $type && empty( $field['bidirectional'] ) ) {
+			$kind = ( in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ? 'term:' : 'terms:' ) . (string) ( $field['taxonomy'] ?? '' );
+		}
+		return self::stored_as( $field ) === $name ? $kind : 'unknown';
+	}
+
+	/**
+	 * The meta key ACF stores the value of a field under: its name, in a group
+	 * after the names of the groups around it; null for one in anything else
+	 * (the rows of a repeater).
+	 *
+	 * @param array $field A field.
+	 * @return string|null
+	 */
+	private static function stored_as( array $field ) {
 		$full = (string) ( $field['name'] ?? '' );
 		$up   = self::field( $field['parent'] ?? '' );
 		for ( $i = 0; is_array( $up ) && $i < AB_MCP_Sync_Canon::MAX_DEPTH; $i++ ) {
 			if ( 'group' !== ( $up['type'] ?? '' ) ) {
-				return 'unknown';
+				return null;
 			}
-			$kind = 'password' === $kind ? $kind : 'other';
 			$full = ( $up['name'] ?? '' ) . '_' . $full;
 			$up   = self::field( $up['parent'] ?? '' );
 		}
-		return $full === $name ? $kind : 'unknown';
+		return $full;
 	}
 
 	/**

@@ -44,6 +44,7 @@ $st = 'includes/sync/class-sync-start.php';
 $tf = 'includes/class-transfer.php';
 $tv = 'includes/class-transfer-view.php';
 $pl = 'includes/class-put-live.php';
+$ac = 'includes/sync/class-sync-acf.php';
 
 return array(
 	array(
@@ -873,5 +874,77 @@ return array(
 		'replace' => "'listed' => null !== self::\$entrance,",
 		'run'     => $unit( 'PutLivePageTest', 'testWhatIsStillOnlyOnTheCopyComesFromTheNewestReport' ),
 		'expect'  => '/An empty list/',
+	),
+	array(
+		'id'      => 'inhalte/acf-group-name',
+		'clause'  => 'stored_as(): the names of the groups before the name of a field',
+		'file'    => $ac,
+		'search'  => "\$full = ( \$up['name'] ?? '' ) . '_' . \$full;",
+		'replace' => "\$full = \$full;",
+		'run'     => $it( 'PutLiveAcfTest', 'testAFieldInAGroupOfAcfGoesLiveAsOutsideOfOne' ),
+		'expect'  => '/testAFieldInAGroupOfAcfGoesLiveAsOutsideOfOne/',
+	),
+	array(
+		'id'      => 'inhalte/acf-whole-list',
+		'clause'  => 'list_here(): one number without a counterpart refuses the whole list',
+		'file'    => $ac,
+		'search'  => "\t\t\t\t\t\$missing[] = \$one;\n\t\t\t\t}\n\t\t\t\tcontinue;",
+		'replace' => "\t\t\t\t\t\$new[ \$path ] = \$id;\n\t\t\t\t}\n\t\t\t\tcontinue;",
+		'run'     => $it( 'PutLiveAcfTest', 'testAListOfAcfGoesLiveWholeOrNotAtAll' ),
+		'expect'  => '/testAListOfAcfGoesLiveWholeOrNotAtAll/',
+	),
+	array(
+		'id'      => 'inhalte/acf-gone',
+		'clause'  => 'list_here(): a number that names nothing on the copy is never written',
+		'file'    => $ac,
+		'search'  => "\t\tif ( array() !== \$gone ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $it( 'PutLiveAcfTest', 'testAListOfAcfGoesLiveWholeOrNotAtAll' ),
+		'expect'  => '/testAListOfAcfGoesLiveWholeOrNotAtAll/',
+	),
+	array(
+		'id'      => 'inhalte/acf-unchanged',
+		'clause'  => 'list_nodes(): a list nobody changed holds no page',
+		'file'    => $ac,
+		'search'  => "\t\t\t\t\t\$target['meta'][ \$i ][1]['~php'][ \$path ] = \$is;",
+		'replace' => "\t\t\t\t\t\$target = \$target;",
+		'run'     => $it( 'PutLiveAcfTest', 'testAListOfAcfGoesLiveWholeOrNotAtAll' ),
+		'expect'  => '/testAListOfAcfGoesLiveWholeOrNotAtAll/',
+	),
+	array(
+		'id'      => 'inhalte/acf-list-refs',
+		'clause'  => 'list_form(): each number of a list is a reference of its post',
+		'file'    => $ac,
+		'search'  => "\t\t\t\t'at'       => 'meta:' . \$key,\n\t\t\t\t'strength' => 'strong',",
+		'replace' => "\t\t\t\t'at'       => 'meta:x' . \$key,\n\t\t\t\t'strength' => 'strong',",
+		'run'     => $it( 'PutLiveAcfTest', 'testRelatedPostsOfAcfGoLiveWithTheNewPageOfTheCopyAmongThem' ),
+		'expect'  => '/testRelatedPostsOfAcfGoLiveWithTheNewPageOfTheCopyAmongThem/',
+	),
+	array(
+		'id'      => 'inhalte/acf-taxonomy',
+		'clause'  => 'target(): the taxonomy of the field decides what its number names',
+		'file'    => $ac,
+		'search'  => "'type'  => substr( \$kind, 5 ),",
+		'replace' => "'type'  => 'post_tag',",
+		'run'     => $it( 'PutLiveAcfTest', 'testAFieldOfAcfThatNamesACategoryAgreesWithTheCategoryOfItsPost' ),
+		'expect'  => '/testAFieldOfAcfThatNamesACategoryAgreesWithTheCategoryOfItsPost/',
+	),
+	array(
+		'id'      => 'inhalte/acf-type',
+		'clause'  => 'typed(): a number keeps the type it is stored in',
+		'file'    => $ac,
+		'search'  => "return is_string( \$was ) ? (string) \$id : \$id;",
+		'replace' => "return (string) \$id;",
+		'run'     => $it( 'PutLiveAcfTest', 'testCategoriesPageLinksAndIconsOfAcfGoLiveAsWhatTheyName' ),
+		'expect'  => '/testCategoriesPageLinksAndIconsOfAcfGoLiveAsWhatTheyName/',
+	),
+	array(
+		'id'      => 'inhalte/acf-list-read',
+		'clause'  => 'read(): the numbers of a list that were references stay so for «Undo»',
+		'file'    => $ac,
+		'search'  => "\$out[ \$name ][2] = \$refs[ \$name ] ?? array();",
+		'replace' => "\$refs = \$refs;",
+		'run'     => $it( 'PutLiveAcfTest', 'testUndoBringsTheFieldsOfAcfBackWhateverBecameOfAcf with data set #3' ),
+		'expect'  => '/testUndoBringsTheFieldsOfAcfBackWhateverBecameOfAcf/',
 	),
 );

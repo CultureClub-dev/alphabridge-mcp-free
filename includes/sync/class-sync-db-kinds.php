@@ -275,6 +275,10 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 		if ( AB_MCP_Sync_Acf::is_content( $fields, $key, $raw ) ) {
 			return AB_MCP_Sync_Refs::content( $raw, $ctx, $acc, 'post', 'meta:' . $key );
 		}
+		$list = AB_MCP_Sync_Acf::list_form( $fields, $key, $raw, $ctx, $acc );
+		if ( null !== $list ) {
+			return $list;
+		}
 		$field  = $fields[ $key ] ?? array();
 		$target = AB_MCP_Sync_Acf::target( $field[1] ?? '' );
 		$id     = null === $target ? null : AB_MCP_Sync_Field_Refs::id( $raw );

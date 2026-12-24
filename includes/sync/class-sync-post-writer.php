@@ -3740,11 +3740,15 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param array  $ctx     target_of() (map, pending).
 	 * @param array  $numbers Key => refusal and, for a field that names an object, as => value there => its node of the form here (changed).
 	 * @param string $acf     The kind of the field of ACF the key is the value of (AB_MCP_Sync_Acf::KINDS); '' for none.
-	 * @return string|WP_Error|null
+	 * @return string|array|WP_Error|null
 	 */
 	public static function number_of( $key, $value, array $line, array $item, array $ctx, array &$numbers, $acf = '' ) {
 		if ( 'plain' === $acf ) {
 			return null;
+		}
+		$list = AB_MCP_Sync_Acf::list_here( $acf, $key, $value, $line, $ctx, $numbers );
+		if ( null !== $list ) {
+			return $list;
 		}
 		$map    = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
 		$target = AB_MCP_Sync_Acf::target( $acf ) ?? AB_MCP_Sync_Field_Refs::target( $key );
@@ -3836,6 +3840,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return array
 	 */
 	public static function numbers_here( array $target, array $numbers ) {
+		$target = AB_MCP_Sync_Acf::list_nodes( $target, $numbers );
 		foreach ( isset( $target['meta'] ) && is_array( $target['meta'] ) ? $target['meta'] : array() as $i => $node ) {
 			if ( isset( $node[0], $node[1] ) && is_string( $node[0] ) && is_string( $node[1] ) && isset( $numbers[ $node[0] ]['as'][ $node[1] ] ) ) {
 				$target['meta'][ $i ][1] = $numbers[ $node[0] ]['as'][ $node[1] ];
