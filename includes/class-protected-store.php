@@ -641,6 +641,20 @@ final class AB_MCP_Protected_Store {
 	}
 
 	/**
+	 * Whether there is no store only as nothing can be written: beside
+	 * WordPress a folder would lie in the web, and the one in the uploads,
+	 * the other place, takes no file (its rights, or a full disk). No rule of
+	 * the hosting helps there.
+	 *
+	 * @param array $proof proof(), or the data of refusal(): reason and findings.
+	 * @return bool
+	 */
+	public static function unwritable( array $proof ) {
+		$found = (array) ( $proof['findings'] ?? array() );
+		return 'none' === ( $proof['reason'] ?? null ) && 'docroot' === ( $found['outside'] ?? null ) && 'not_writable' === ( $found['uploads'] ?? null );
+	}
+
+	/**
 	 * The refusal while there is no store: the reason and the way.
 	 *
 	 * @return WP_Error

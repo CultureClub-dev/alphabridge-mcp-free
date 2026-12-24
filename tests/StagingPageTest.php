@@ -159,6 +159,56 @@ final class StagingPageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a staging copy without a protected store says on top of its page
+	 * «Staging», and under «Takeover» in the place of the sentence that sends
+	 * the person to the host, what they can do there; the button «Make a
+	 * staging copy», which a copy does not have, is not named. A copy with a
+	 * store says nothing, nor does the live site here (its button does).
+	 * Sonst: red at 18d7cadd, the live site sends the person to a page that
+	 * says «Ask the host …», folded away.
+	 */
+	public function testACopyWithoutAProtectedStoreSaysOnTopOfItsPageWhatThePersonCanDo(): void {
+		\AB_MCP_Transfer::load();
+		$proof  = new \ReflectionProperty( \AB_MCP_Protected_Store::class, 'proof' );
+		$folder = 'This site has no protected folder yet, so nothing can be taken over from it. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then try again on the live site.';
+		$inside = 'Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site.';
+		$takes  = 'The production site takes changes over from this site';
+		$this->paired();
+		$this->on( 'staging' );
+		$page = static function (): array {
+			$html = self::page();
+			$text = self::text( str_replace( '<', ' <', $html ) );
+			return array( substr_count( $text, 'What you can do: ' ), strpos( $text, 'What you can do: ' ) < strpos( $text, 'More settings' ), $text );
+		};
+		try {
+			foreach ( array( 'not_writable' => $folder, 'foreign' => $folder, 'docroot' => $inside ) as $found => $sentence ) {
+				$proof->setValue( null, array( 'available' => false, 'where' => null, 'checked' => 0, 'reason' => 'none', 'findings' => array( 'outside' => $found, 'uploads' => 'served' ), 'message' => 'Ask the host.' ) );
+				list( $n, $top, $text ) = $page();
+				self::assertSame( array( 2, true, 2 ), array( $n, $top, substr_count( $text, $sentence ) ), $found . ': ' . $text );
+				self::assertStringNotContainsString( 'Ask the host.', $text, $found );
+				self::assertStringNotContainsString( 'Make a staging copy again', $text, $found );
+				self::assertStringNotContainsString( $takes, $text, 'Not both at once: ' . $found );
+			}
+			// The folder in the uploads is there and takes no file: no rule for the web helps.
+			$proof->setValue( null, array( 'available' => false, 'where' => null, 'checked' => 0, 'reason' => 'none', 'findings' => array( 'outside' => 'docroot', 'uploads' => 'not_writable' ), 'message' => 'Ask the host.' ) );
+			list( $n, , $text ) = $page();
+			self::assertSame( array( 2, 2 ), array( $n, substr_count( $text, 'Nothing can be taken over from this site yet: its storage is full or cannot be written. What you can do: free some space, for example by deleting old backups, or give its protected folder (ab-mcp-store) write permission. Then try again on the live site.' ) ), $text );
+			self::assertStringNotContainsString( 'block web access', $text );
+			self::assertStringNotContainsString( $takes, $text );
+			$proof->setValue( null, array( 'available' => true, 'where' => 'outside', 'checked' => 0, 'reason' => null, 'findings' => array(), 'message' => null ) );
+			self::assertSame( 0, $page()[0] );
+			self::assertStringContainsString( $takes, $page()[2] );
+			$proof->setValue( null, array( 'available' => false, 'where' => null, 'checked' => 0, 'reason' => 'moved', 'findings' => array(), 'message' => 'Call it again.' ) );
+			self::assertSame( 0, $page()[0], 'Another reason keeps its own sentence.' );
+			$this->on( 'live' );
+			$proof->setValue( null, array( 'available' => false, 'where' => null, 'checked' => 0, 'reason' => 'none', 'findings' => array( 'outside' => 'docroot', 'uploads' => 'served' ), 'message' => 'Its own sentence.' ) );
+			self::assertStringNotContainsString( 'Then try again on the live site.', $page()[2] );
+		} finally {
+			$proof->setValue( null, null );
+		}
+	}
+
+	/**
 	 * The form sent to its handler as a POST: where it lands and what the
 	 * section «Takeover» says then.
 	 *
