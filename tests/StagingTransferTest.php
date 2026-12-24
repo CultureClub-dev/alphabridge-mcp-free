@@ -503,7 +503,7 @@ final class StagingTransferTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( self::view( 'none' ) );
 		self::assertSame( 1, self::xpath( $html )->query( '//section[@id="ab-staging-transfer"][@aria-labelledby="ab-staging-transfer-title"]' )->length );
 		self::assertSame( array(), self::forms( $html ) );
-		self::assertStringContainsString( 'Shown here once this site is the confirmed production site paired with a staging site', self::text( $html ) );
+		self::assertStringContainsString( 'Nothing to show yet: this site is not connected to a staging copy.', self::text( $html ) );
 	}
 
 	public function testTheStagingSiteShowsTheWayAndTheStore(): void {
@@ -511,6 +511,12 @@ final class StagingTransferTest extends TestCase {
 		self::assertStringContainsString( 'The way on.', self::text( $html ) );
 		self::assertStringContainsString( 'Beside the WordPress folder, outside the web root', self::text( $html ) );
 		self::assertSame( array(), self::forms( $html ) );
+		// With its key: where the changes go live, for the person, not the way of the assistant.
+		$view                  = self::view( 'staging' );
+		$view['status']['key'] = array( 'fingerprint' => 'aaaa' );
+		$text                  = self::text( AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( 'Your live site gets its changes from here. To put them live, open AlphaBridge → Staging on your live site and click Put this state live there.', $text );
+		self::assertStringNotContainsString( 'The way on.', $text );
 	}
 
 	public function testWithoutAConfirmedKeyTheWayToIt(): void {
@@ -579,7 +585,10 @@ final class StagingTransferTest extends TestCase {
 		);
 		$html = AB_MCP_Transfer_View::html( $view );
 		$text = self::text( $html );
-		self::assertLessThan( strpos( $text, 'Last report' ), strpos( $text, 'Run 4 is interrupted' ), 'First in the section.' );
+		self::assertLessThan( strpos( $text, 'Protected store' ), strpos( $text, 'No. 4 was interrupted' ), 'First in the section.' );
+		self::assertLessThan( strpos( $text, 'Last report' ), strpos( $text, 'Protected store' ) );
+		self::assertStringContainsString( 'This stopped in the middle, so something may be only half done. 1. Open the pages and images listed in the table on the live site and look at them. If one is not right, correct it there. 2. Click Close as checked. That changes nothing on your site. After it you can put changes live again.', $text );
+		self::assertStringNotContainsString( 'AI assistant', $text, 'What Free says to the assistant stays out.' );
 		$x = self::xpath( $html );
 		self::assertSame( array( '1', 'check', 'done', '', '' ), array_map( static fn( $td ) => trim( $td->textContent ), iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/tbody/tr[1]/td' ) ) ) );
 		self::assertSame( array( '2', 'write: post 12', 'begun', 'row: written, read back other than its target; meta:note: planned', '' ), array_map( static fn( $td ) => trim( $td->textContent ), iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/tbody/tr[2]/td' ) ) ), 'Each part with its state.' );
@@ -590,7 +599,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( array( '_wpnonce' => 'nonce-ab_mcp_transfer_checked_4', 'action' => 'ab_mcp_transfer_checked', 'run_id' => '4', 'state' => str_repeat( 'e', 64 ) ), $forms[0], 'Bound to the interruption the page shows (Codex round 1 of branch 12, A).' );
 		self::assertCount( 1, $forms, 'One form: close as checked.' );
 		self::assertSame( 'Close as checked', trim( $x->query( '//div[contains(@class, "ab-staging-transfer__interrupted")]//button' )->item( 0 )->textContent ) );
-		self::assertStringContainsString( 'Read its journal', self::text( AB_MCP_Transfer_View::interrupted_line( $run ) ) );
+		self::assertSame( 'Something was interrupted while changes went live (no. 4). Nothing more goes live until you have checked it. Check it now', self::text( AB_MCP_Transfer_View::interrupted_line( $run ) ) );
 		self::assertSame( '', AB_MCP_Transfer_View::interrupted_line( self::a_run( 4, 'open' ) ) );
 		self::assertSame( '', AB_MCP_Transfer_View::interrupted_line( null ) );
 	}
@@ -614,12 +623,13 @@ final class StagingTransferTest extends TestCase {
 			$html    = AB_MCP_Transfer_View::html( $view );
 			$actions = array_column( self::forms( $html ), 'action' );
 			self::assertSame( array( 'ab_mcp_transfer_checked', 'ab_mcp_transfer_abort' ), $actions, $side . ': close as checked and abort, without the key.' );
-			self::assertStringContainsString( 'Run 4 is interrupted', self::text( $html ) );
-			self::assertStringContainsString( 'The report, the object pairs, taking a pair back and going on with a way back need the confirmed key of the staging site', self::text( $html ), $side . ': why the rest is not shown.' );
+			self::assertStringContainsString( 'No. 4 was interrupted', self::text( $html ) );
+			self::assertStringContainsString( 'The connection to the copy is not confirmed at the moment, so you see only what went live before. To undo something, confirm the connection first.', self::text( $html ), $side . ': why the rest is not shown.' );
+			self::assertStringNotContainsString( 'Nothing to show yet', self::text( $html ), $side . ': not beside what is shown.' );
 			self::assertStringNotContainsString( 'Last report', self::text( $html ) );
 		}
 		$none = AB_MCP_Transfer_View::html( self::view( 'none' ) );
-		self::assertStringNotContainsString( 'need the confirmed key', self::text( $none ), 'Without a run: one line, as before.' );
+		self::assertStringNotContainsString( 'The connection to the copy is not confirmed', self::text( $none ), 'Without a run: one line, as before.' );
 	}
 
 	public function testTheRunsToActOnStandAboveThePageOfTheListWithTheWayToOlderRuns(): void {

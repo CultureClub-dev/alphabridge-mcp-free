@@ -103,7 +103,7 @@ final class AB_MCP_Put_Live {
 	 * The buttons the card never names as a way (H3): they stand under
 	 * «More settings» → «Takeover» only.
 	 */
-	const NAMES = array( 'Fetch the state from staging', 'Take over all', 'Take all back' );
+	const NAMES = array( 'Fetch the state from staging', 'Put all live', 'Undo all' );
 
 	/**
 	 * The parts of what the question binds of a thing it counts (bound())
@@ -3599,9 +3599,9 @@ final class AB_MCP_Put_Live {
 	 * @return string
 	 */
 	public static function plain( $text ) {
-		/* translators: %d: how many pages, posts and images the click takes over. */
-		$all   = trim( str_replace( array( '(%d)', '%d' ), '', __( 'Take over all %d', 'alphabridge-mcp' ) ) );
-		$names = array_merge( self::NAMES, array( __( 'Fetch the state from staging', 'alphabridge-mcp' ), $all, __( 'Take all back', 'alphabridge-mcp' ) ) );
+		/* translators: %d: how many pages, posts and images the click puts live. The number stands last, in brackets: AB_MCP_Put_Live::plain() finds the name of the button without it. */
+		$all   = trim( str_replace( array( '(%d)', '%d' ), '', __( 'Put all live (%d)', 'alphabridge-mcp' ) ) );
+		$names = array_merge( self::NAMES, array( __( 'Fetch the state from staging', 'alphabridge-mcp' ), $all, __( 'Undo all', 'alphabridge-mcp' ) ) );
 		foreach ( array_filter( $names ) as $name ) {
 			if ( false !== strpos( (string) $text, (string) $name ) ) {
 				return self::elsewhere();

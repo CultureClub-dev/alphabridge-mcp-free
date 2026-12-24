@@ -1,6 +1,6 @@
 <?php
 /**
- * «Take over all» on the page «Staging» («alles übernehmen»; Thomas
+ * «Take over all» (its button: «Put all live») on the page «Staging» («alles übernehmen»; Thomas
  * 16.12.2026 16:35:38, point 4; Variante 0 with W-R (b), decisions of the
  * steering 03:57:37 and 04:23:34): one button above the list takes over,
  * piece by piece with the plan and the writers of the button of its row,
@@ -19,7 +19,7 @@
  * page showed, and each POST of the person takes one step of it under the
  * lock of the chains, one piece over AB_MCP_Transfer::take_over() with its
  * state as shown, or on with its open run; the page sends the next POST by
- * itself while the chain moved in the last ten minutes. «Take all back»
+ * itself while the chain moved in the last ten minutes. «Take all back» (its button: «Undo all»)
  * (A3, back()) takes the runs of an ended chain back as a chain of its own,
  * one run a POST, the youngest first, each with its whole way back.
  *
@@ -404,7 +404,7 @@ final class AB_MCP_Transfer_All {
 				$one = self::halted( self::settle( $one ) );
 				if ( self::open( $one ) ) {
 					/* translators: %s: date and time (UTC). */
-					return new WP_Error( 'ab_mcp_transfer_all_other', sprintf( __( 'Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ), gmdate( 'Y-m-d H:i', (int) $one['moved'] + self::FRESH ) ) );
+					return new WP_Error( 'ab_mcp_transfer_all_other', sprintf( __( 'Nothing was taken over: another Put all live goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ), gmdate( 'Y-m-d H:i', (int) $one['moved'] + self::FRESH ) ) );
 				}
 				if ( self::back_open( $one['back'] ?? null ) ) {
 					return self::other_back( $one['back'] );
@@ -631,8 +631,8 @@ final class AB_MCP_Transfer_All {
 	 */
 	private static function taken( array $chain, $me ) {
 		$shown = self::status( $chain, $me );
-		/* translators: 1: pieces taken over, 2: pieces of the click. */
-		return sprintf( __( 'Taken over: %1$d of %2$d.', 'alphabridge-mcp' ), $shown['done'], $shown['of'] );
+		/* translators: 1: changes put live so far, 2: changes of the question. */
+		return sprintf( __( '%1$d of %2$d changes are on the live site.', 'alphabridge-mcp' ), $shown['done'], $shown['of'] );
 	}
 
 	/**
@@ -961,7 +961,7 @@ final class AB_MCP_Transfer_All {
 	 * @return WP_Error
 	 */
 	private static function changed() {
-		return new WP_Error( 'ab_mcp_transfer_all_changed', __( 'Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_transfer_all_changed', __( 'Nothing was taken over and nothing was written: what Put all live takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Put all live there.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -1131,7 +1131,7 @@ final class AB_MCP_Transfer_All {
 			$now           = AB_MCP_Transfer_Held::now( $piece['why'] ?? null );
 			if ( $now !== ( $piece['why'] ?? null ) ) {
 				// Its address is free by now (what holds it is none any more), or that does not read.
-				$piece['said'] = null === $now ? __( 'This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' ) : AB_MCP_Transfer_Held::text();
+				$piece['said'] = null === $now ? AB_MCP_Transfer_View::look_again() : AB_MCP_Transfer_Held::text();
 			}
 			if ( AB_MCP_Transfer_Held::DRAFT === ( $piece['why']['lock'] ?? null ) ) {
 				// Whether a draft of it is here is asked each time it is shown.
@@ -1203,7 +1203,7 @@ final class AB_MCP_Transfer_All {
 	private static function ask( array $chains, $at ) {
 		$chains[ $at ]['asked'] = time();
 		self::save( $chains );
-		return __( 'Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there.', 'alphabridge-mcp' );
+		return __( 'Nothing was taken back yet: the page now shows what Undo all of that takeover takes. Check it, then click Undo all there.', 'alphabridge-mcp' );
 	}
 
 	/* ------------------------------------------- «Take all back» (A3, M3) */
@@ -1293,7 +1293,7 @@ final class AB_MCP_Transfer_All {
 			$shown = self::back_of( $chain );
 			if ( $shown['open'] > 0 ) {
 				/* translators: %d: run number. */
-				return new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), $shown['open'] ) );
+				return new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'No. %d is not finished yet. Click Go on or Abort in its row below, then click Undo all again.', 'alphabridge-mcp' ), $shown['open'] ) );
 			}
 			if ( array() === $shown['runs'] || ! hash_equals( $shown['print'], $back_print ) ) {
 				return $ended ? self::back_answer( $back ) : self::back_changed();
@@ -1342,10 +1342,10 @@ final class AB_MCP_Transfer_All {
 		$said = self::back_said( $back );
 		if ( self::back_open( $back ) ) {
 			/* translators: 1: runs taken back, 2: runs of the click. */
-			return sprintf( __( 'Taking all back: %1$d of %2$d done.', 'alphabridge-mcp' ), $said['done'], $said['of'] );
+			return sprintf( __( 'Undoing… %1$d of %2$d', 'alphabridge-mcp' ), $said['done'], $said['of'] );
 		}
-		/* translators: 1: takeovers taken back whole, 2: takeovers of the click. */
-		return '' !== (string) $back['held'] ? (string) $back['held'] : sprintf( __( 'Taken back whole: %1$d of %2$d.', 'alphabridge-mcp' ), $said['whole'], $said['of'] );
+		/* translators: 1: how many are undone completely, 2: how many the click put live. */
+		return '' !== (string) $back['held'] ? (string) $back['held'] : sprintf( __( 'Undone completely: %1$d of %2$d.', 'alphabridge-mcp' ), $said['whole'], $said['of'] );
 	}
 
 	/**
@@ -2542,7 +2542,7 @@ final class AB_MCP_Transfer_All {
 	 */
 	private static function other_back( array $one ) {
 		/* translators: %s: date and time (UTC). */
-		return new WP_Error( 'ab_mcp_transfer_all_other', sprintf( __( 'Nothing was written: another Take over all or Take all back goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ), gmdate( 'Y-m-d H:i', (int) $one['moved'] + self::FRESH ) ) );
+		return new WP_Error( 'ab_mcp_transfer_all_other', sprintf( __( 'Nothing was written: another Put all live or Undo all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ), gmdate( 'Y-m-d H:i', (int) $one['moved'] + self::FRESH ) ) );
 	}
 
 	/**
@@ -2552,7 +2552,7 @@ final class AB_MCP_Transfer_All {
 	 * @return WP_Error
 	 */
 	private static function back_changed() {
-		return new WP_Error( 'ab_mcp_transfer_all_back_changed', __( 'Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_transfer_all_back_changed', __( 'Nothing was taken back and nothing was written: what Undo all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Undo all there.', 'alphabridge-mcp' ) );
 	}
 
 	/**

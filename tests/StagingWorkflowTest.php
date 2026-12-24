@@ -639,7 +639,7 @@ final class StagingWorkflowTest extends TestCase {
 		}
 		self::assertStringContainsString( 'Direct link: ' . \AB_MCP_Guidance::settings_url( 'ab-staging-trust', 'staging' ), $texts['no key'], 'Where the key is confirmed.' );
 		foreach ( $texts as $what => $text ) {
-			self::assertDoesNotMatchRegularExpression( '/Fetch the state from staging|«Take over»|Take over all|Take this pair back/', $text, $what );
+			self::assertDoesNotMatchRegularExpression( '/Fetch the state from staging|«Take over»|Take over all|«Put live»|Put all live|Undo all|Take this pair back/', $text, $what );
 		}
 	}
 

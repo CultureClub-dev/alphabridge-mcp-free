@@ -172,7 +172,7 @@ final class StagingPageTest extends TestCase {
 		$proof  = new \ReflectionProperty( \AB_MCP_Protected_Store::class, 'proof' );
 		$folder = 'This site has no protected folder yet, so nothing can be taken over from it. What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. Then try again on the live site.';
 		$inside = 'Nothing can be taken over from this site yet: the server has no place here that visitors cannot read. What you can do: in the settings of your hosting, block web access to folders whose name begins with ab-mcp-store. Then try again on the live site.';
-		$takes  = 'The production site takes changes over from this site';
+		$takes  = 'Your live site gets its changes from here. To put them live, open AlphaBridge → Staging on your live site and click Put this state live there.';
 		$this->paired();
 		$this->on( 'staging' );
 		$page = static function (): array {
@@ -505,7 +505,7 @@ final class StagingPageTest extends TestCase {
 		self::assertSame( 1, $x->query( './section[@id="ab-staging-card"]', $more )->length, 'The card «Staging» in it, with its id.' );
 		self::assertSame( array( 'summary', 'ab-staging-transfer', 'ab-staging-card' ), array_map( static fn( $el ): string => 'summary' === $el->nodeName ? 'summary' : ( $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ) ), array_slice( iterator_to_array( $x->query( './*', $more ) ), 0, 3 ) ), 'The section «Takeover» first in it (P, F2 A).' );
 		self::assertSame( 0, $x->query( '//*[@id="ab-staging-transfer"][not(ancestor::details[contains(@class, "ab-moreset--staging")])]' )->length, 'Not outside «More settings».' );
-		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
+		foreach ( array( 'Fetch the state from staging', 'Put all live', 'Undo all' ) as $name ) {
 			foreach ( $x->query( '/html/body/div/div[@class="ab-main"]/*[not(self::details)]' ) as $el ) {
 				self::assertStringNotContainsString( $name, $el->textContent, $name . ': only under «More settings» (H3).' );
 			}
@@ -530,7 +530,7 @@ final class StagingPageTest extends TestCase {
 		$more = $x->query( '//details[contains(@class, "ab-moreset--staging")]' )->item( 0 );
 		self::assertSame( array( 'summary', 'ab-staging-pickup', 'ab-staging-transfer' ), array_map( static fn( $el ): string => 'summary' === $el->nodeName ? 'summary' : ( $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ) ), array_slice( iterator_to_array( $x->query( './*', $more ) ), 0, 3 ) ), 'The fetching and the section «Takeover» with every form under «More settings» (P, F2 A).' );
 		self::assertSame( 1, $x->query( './/form[.//input[@name="action"][@value="ab_mcp_transfer_pickup"]]', $more )->length );
-		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
+		foreach ( array( 'Fetch the state from staging', 'Put all live', 'Undo all' ) as $name ) {
 			foreach ( $x->query( '/html/body/div/div[@class="ab-main"]/*[not(self::details)]' ) as $el ) {
 				self::assertStringNotContainsString( $name, $el->textContent, $name . ': only under «More settings» (H3).' );
 			}

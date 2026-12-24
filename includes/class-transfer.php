@@ -3112,7 +3112,7 @@ final class AB_MCP_Transfer {
 		}
 		if ( 'push' !== $run['type'] ) {
 			/* translators: %d: run number. */
-			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Run %d is a run of the way back: it is not aborted, it runs to its end. Go on with it with wp_site_revert action=next over the connection that began it, or with «Go on with the way back» on the page AlphaBridge → Staging where it was begun there.', 'alphabridge-mcp' ), (int) $run_id ) );
+			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Run %d is a run of the way back: it is not aborted, it runs to its end. Go on with it with wp_site_revert action=next over the connection that began it, or with «Go on» on the page AlphaBridge → Staging where it was begun there.', 'alphabridge-mcp' ), (int) $run_id ) );
 		}
 		$closed = AB_MCP_Sync_Engine::abort( $run );
 		if ( is_wp_error( $closed ) ) {
@@ -3358,7 +3358,7 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $begun ) ) {
 			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
 			/* translators: %d: run number. */
-			return is_array( $open ) ? new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), (int) $open['run_id'] ) ) : $begun;
+			return is_array( $open ) ? new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'No. %d is not finished yet. Click Go on or Abort in its row below, then click Undo all again.', 'alphabridge-mcp' ), (int) $open['run_id'] ) ) : $begun;
 		}
 		return (int) $begun['run_id'];
 	}
@@ -3553,12 +3553,12 @@ final class AB_MCP_Transfer {
 	public static function refusal_for_person( WP_Error $refused ) {
 		$code = (string) $refused->get_error_code();
 		if ( 'ab_mcp_sync_run_open' === $code ) {
-			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again.', 'alphabridge-mcp' );
+			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Put live again.', 'alphabridge-mcp' );
 		} elseif ( 'ab_mcp_sync_pickup_lock' === $code ) {
 			// Its own sentence holds no tool and no number (AB_MCP_Sync_Run::create(), H1).
 			return $refused;
 		} elseif ( in_array( $code, array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_order_lock' ), true ) ) {
-			$text = __( 'Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again.', 'alphabridge-mcp' );
+			$text = __( 'Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Put live again.', 'alphabridge-mcp' );
 		} elseif ( 'ab_mcp_sync_report_expired' === $code ) {
 			$text = __( 'This page was not taken over and nothing was written: the fetched state is older than a day. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );
 		} elseif ( in_array( $code, array_merge( AB_MCP_Sync_Pickup::NO_REPORT, AB_MCP_Sync_Pickup::NO_CONTENTS, array( 'ab_mcp_sync_objects_changed', 'ab_mcp_sync_push_changed', 'ab_mcp_sync_push_gone', 'ab_mcp_sync_push_pair', 'ab_mcp_sync_push_shown' ) ), true ) ) {
@@ -3673,7 +3673,7 @@ final class AB_MCP_Transfer {
 			$steps  = AB_MCP_Sync_Run::steps( (int) $run_id );
 			$steps  = is_array( $steps ) ? $steps : array();
 			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
-			return sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', 'alphabridge-mcp' ), (int) $run_id, self::counts( $steps )['done'], count( $steps ) );
+			return sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on»).', 'alphabridge-mcp' ), (int) $run_id, self::counts( $steps )['done'], count( $steps ) );
 		}
 		return self::piece_said( $run );
 	}

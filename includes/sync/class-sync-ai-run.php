@@ -193,7 +193,7 @@ final class AB_MCP_Sync_AI_Run {
 	public static function person_open( array $run ) {
 		if ( 'revert' === $run['type'] ) {
 			/* translators: 1: run number, 2: the address of the page AlphaBridge → Staging. */
-			return sprintf( __( 'Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on with the way back»). The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
+			return sprintf( __( 'Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on»). The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
 		}
 		/* translators: 1: run number, 2: the address of the page AlphaBridge → Staging. */
 		return sprintf( __( 'Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it or aborts it. The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
