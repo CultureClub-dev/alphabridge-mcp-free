@@ -125,7 +125,7 @@ final class StoreBookingsTest extends TestCase {
 		self::assertInstanceOf( \WP_Error::class, $book, "$why: book() fails." );
 		self::assertSame( 'ab_mcp_store_bookings_unread', $book->get_error_code(), $why );
 		self::assertStringContainsString( 'bookings.json', $book->get_error_message(), "$why: the answer names the file." );
-		self::assertStringContainsString( 'Ask the host', $book->get_error_message(), "$why: and the way." );
+		self::assertStringContainsString( 'What you can do: in the file manager of your hosting, give that file read and write permission.', $book->get_error_message(), "$why: and the way." );
 		$release = AB_MCP_Store_Budget::release( 7 );
 		self::assertInstanceOf( \WP_Error::class, $release, "$why: release() fails." );
 		self::assertInstanceOf( \WP_Error::class, AB_MCP_Store_Budget::bookings(), "$why: bookings() says it." );

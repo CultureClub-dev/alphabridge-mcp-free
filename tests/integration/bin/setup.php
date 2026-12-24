@@ -217,6 +217,15 @@ foreach ( $sites as $key => $site ) {
 			ab_it_fail( "The $step step of site $key failed." );
 		}
 	}
+	// The next site is never installed in the same second: two installs in one
+	// second give the first pages of WordPress the same date of creation on
+	// both sites, so they count as one and the same page
+	// (AB_MCP_Sync_Identity::MADE), and the unclear pairs PutLiveTest expects
+	// are missing.
+	$made = time();
+	while ( time() === $made ) {
+		usleep( 50000 );
+	}
 }
 
 printf( "setup: two sites in %s on MariaDB %s, %.1f s\n", $root, $server, microtime( true ) - $started );

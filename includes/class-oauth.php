@@ -1184,7 +1184,7 @@ class AB_MCP_OAuth {
 			case 'ab_mcp_outbound_proxy':
 				return __( 'this site sends its requests through a proxy (WP_PROXY_HOST), which looks the name up itself, so the request could not be tied to the checked addresses and was not sent; an administrator can add the host to WP_PROXY_BYPASS_HOSTS in wp-config.php', 'alphabridge-mcp' );
 			case 'ab_mcp_outbound_unbound':
-				return __( 'WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so the request was not sent; the host can enable the curl extension of PHP', 'alphabridge-mcp' );
+				return __( 'WordPress sends its requests on this site without cURL, and only cURL can be tied to the checked addresses, so the request was not sent; the PHP extension curl is missing on this server', 'alphabridge-mcp' );
 		}
 		/* translators: %s: the error WordPress reports for the request. */
 		return sprintf( __( 'it could not be loaded (%s)', 'alphabridge-mcp' ), $error->get_error_message() );
@@ -1311,7 +1311,7 @@ class AB_MCP_OAuth {
 			'ab_mcp_cimd',
 			sprintf(
 				/* translators: 1: host name, 2: what is wrong with the document, a clause starting in lower case. */
-				__( 'The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the app\'s maker can fix it. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → More settings → Connection check; an app that can register with the site then does that instead.', 'alphabridge-mcp' ),
+				__( 'The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the sign-in works once it is corrected. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → More settings → Connection check; an app that can register with the site then does that instead.', 'alphabridge-mcp' ),
 				'' !== $host ? $host : substr( $url, 0, 200 ),
 				$problem
 			)

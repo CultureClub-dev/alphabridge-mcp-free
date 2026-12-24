@@ -1199,7 +1199,8 @@ class AB_MCP_REST_Controller {
 		// outside the gate or the setting off: not a word, as the gate holds
 		// nothing. Instructions are followed as a rule, not always; they
 		// cannot make an assistant ask.
-		if ( AB_MCP_Staging::offered( $this->registry ) ) {
+		$offered = AB_MCP_Staging::offered( $this->registry );
+		if ( $offered ) {
 			$next = AB_MCP_Staging_Gate::would_hold_next();
 			if ( AB_MCP_Staging_Gate::ASK === $next ) {
 				$instructions .= ' Before the first change on this site, call wp_staging_status. Unless it reports the role staging or a pair,'
@@ -1212,11 +1213,13 @@ class AB_MCP_REST_Controller {
 					. ' under Staging first (the refusal has the steps and the link). Until then, work on a staging site: wp_staging_status shows where the site stands,'
 					. ' and the prompt staging_workflow has the steps.';
 			}
-			// A site of a pair is outside the gate: the way of the takeover
-			// instead (Z8, decision 35; AB_MCP_Staging::paired_way(), only
-			// where the tool it names is there for this connection).
-			$instructions .= AB_MCP_Staging::paired_way( $this->registry );
 		}
+		// A site of a pair is outside the gate: the way of the takeover
+		// instead (Z8, decision 35). On the production site in Free it is
+		// said to every connection, one that only reads too: the click is the
+		// person's. Otherwise only under offered() and where the tool it
+		// names is there for this connection (AB_MCP_Staging::paired_way()).
+		$instructions .= AB_MCP_Staging::paired_way( $this->registry, $offered );
 
 		// Without the tools of AlphaBridge MCP Pro: what is not on this site,
 		// so an assistant can tell the person instead of failing silently.

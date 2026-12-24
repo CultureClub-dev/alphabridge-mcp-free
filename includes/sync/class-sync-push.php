@@ -405,7 +405,7 @@ final class AB_MCP_Sync_Push {
 		return new WP_Error(
 			'ab_mcp_sync_pairs_no_anchor',
 			AB_MCP_Sync_AI_Run::holds()
-				? __( 'This site has no confirmed key of a staging site, so no run is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes over there: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all».', 'alphabridge-mcp' )
+				? AB_MCP_Sync_AI_Run::no_key()
 				: __( 'This site has no confirmed key of a staging site, so no run is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' )
 		);
 	}
@@ -3397,7 +3397,7 @@ final class AB_MCP_Sync_Push {
 			'next' => null === $open
 				? __( 'No run is open on this site.', 'alphabridge-mcp' ) . ' ' . ( AB_MCP_Sync_AI_Run::allowed() ? 'Plan one with action=plan (report_id, select or all, packages).'
 					/* translators: %s: the address of the page AlphaBridge → Staging. */
-					: sprintf( __( 'In this edition a takeover begins with the person on the page AlphaBridge → Staging: %s', 'alphabridge-mcp' ), AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) ) )
+					: sprintf( __( 'In this edition a takeover begins with the person on the page AlphaBridge → Staging: %s', 'alphabridge-mcp' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) )
 				/* translators: 1: run number, 2: its state, as the tools name it (planned, running, …). */
 				: sprintf( __( 'Run %1$d is %2$s.', 'alphabridge-mcp' ), (int) $open['run_id'], $open['state'] ) . ' ' . AB_MCP_Sync_Run::way( $open ),
 		);

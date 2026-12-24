@@ -1021,7 +1021,7 @@ final class AB_MCP_Protected_Store {
 				// group.
 				if ( true !== self::write_entry( $root, $side, $entry ) || ! self::calls()->mkdir( $area_dir . '/' . $name, 0700 ) ) {
 					self::delete_path( $root, $side );
-					return new WP_Error( 'ab_mcp_store_write', 'The group could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.' );
+					return new WP_Error( 'ab_mcp_store_write', 'The group could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				return $entry['gid'];
 			}
@@ -1085,12 +1085,12 @@ final class AB_MCP_Protected_Store {
 				$blob    = AB_MCP_Payload_File::compress( $payload );
 				$written = self::write_file( $root, $path, $blob, array( 'exclusive' => true ) );
 				if ( true !== $written ) {
-					return 'ab_mcp_store_device' === $written->get_error_code() ? $written : new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.' );
+					return 'ab_mcp_store_device' === $written->get_error_code() ? $written : new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				$entry['used'] = $used + $bytes;
 				if ( true !== self::write_entry( $root, $side, $entry ) ) {
 					self::delete_path( $root, $path );
-					return new WP_Error( 'ab_mcp_store_write', 'The file could not be recorded in the protected store, so it was taken out again. Ask the host to check that the folder is writable and the disk has free space, then try again.' );
+					return new WP_Error( 'ab_mcp_store_write', 'The file could not be recorded in the protected store, so it was taken out again. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 				}
 				return array(
 					'name'   => $name,
@@ -1166,11 +1166,11 @@ final class AB_MCP_Protected_Store {
 		}
 		switch ( $raw->get_error_code() ) {
 			case 'missing':
-				return new WP_Error( 'ab_mcp_store_missing', __( 'The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or ask the host whether a backup of the site holds it. Where the file should still be there, ask the host to check the folder of the protected store and the rights on it.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_store_missing', __( 'The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or look for it in a backup of the site. Where the file should still be there, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting, then try again.', 'alphabridge-mcp' ) );
 			case 'read':
-				return new WP_Error( 'ab_mcp_store_read', 'The file of the protected store could not be read. Try again; if it keeps failing, ask the host to check the rights of the folder.' );
+				return new WP_Error( 'ab_mcp_store_read', 'The file of the protected store could not be read. Try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting.' );
 			default:
-				return new WP_Error( 'ab_mcp_store_corrupt', 'The file of the protected store failed its check against its SHA-256, so it is not used. Make it again; if it keeps failing, ask the host whether something else writes into the folder.' );
+				return new WP_Error( 'ab_mcp_store_corrupt', 'The file of the protected store failed its check against its SHA-256, so it is not used. Make it again. If it keeps failing, something else may be writing into the protected folder (ab-mcp-store); once that is over, try again.' );
 		}
 	}
 
@@ -1242,7 +1242,7 @@ final class AB_MCP_Protected_Store {
 		if ( true !== $left || null === $deadline || null !== self::$proof ) {
 			return $left;
 		}
-		return AB_MCP_Sync_Deadline::halt( $deadline, new WP_Error( 'ab_mcp_store_undecided', __( 'Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again; where it keeps failing, report it to the makers of AlphaBridge MCP: the caller decides the store before such a reading.', 'alphabridge-mcp' ) ) );
+		return AB_MCP_Sync_Deadline::halt( $deadline, new WP_Error( 'ab_mcp_store_undecided', __( 'Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again. Where it keeps failing, it is a fault of AlphaBridge MCP, not of the site (the caller decides the store before such a reading): update AlphaBridge MCP.', 'alphabridge-mcp' ) ) );
 	}
 
 	/**
@@ -1301,7 +1301,7 @@ final class AB_MCP_Protected_Store {
 			return $stop;
 		}
 		if ( 'own' !== $read[0] || $gid !== $read[1]['gid'] ) {
-			return new WP_Error( 'ab_mcp_store_entry', __( 'The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again; if it keeps failing, ask the host to check the rights of the folder.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_entry', __( 'The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting.', 'alphabridge-mcp' ) );
 		}
 		$entry = $read[1];
 		unset( $entry['format'] );
@@ -1345,7 +1345,7 @@ final class AB_MCP_Protected_Store {
 	 */
 	private static function unlisted( $area ) {
 		/* translators: %s: an area of the protected store (out, in, reports, backups or stage). */
-		return new WP_Error( 'ab_mcp_store_unlisted', sprintf( __( 'The area %s of the protected store could not be listed, so none of its groups is read and nothing was changed. Ask the host to check the rights of the folder of the store, then try again.', 'alphabridge-mcp' ), $area ) );
+		return new WP_Error( 'ab_mcp_store_unlisted', sprintf( __( 'The area %s of the protected store could not be listed, so none of its groups is read and nothing was changed. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', 'alphabridge-mcp' ), $area ) );
 	}
 
 	/**
@@ -1357,7 +1357,7 @@ final class AB_MCP_Protected_Store {
 	 */
 	private static function unknown_stock( $area ) {
 		/* translators: %s: an area of the protected store (out, in, reports, backups or stage). */
-		return new WP_Error( 'ab_mcp_store_stock_unknown', sprintf( __( 'The area %s of the protected store could not be read whole (it cannot be listed, or the sidecar of a group in it cannot be read), so what its groups hold is not known and nothing is counted against a budget or written. Ask the host to check the rights of the folder of the store and whether something else writes into it; the daily clean-up leaves such a group as it is.', 'alphabridge-mcp' ), $area ) );
+		return new WP_Error( 'ab_mcp_store_stock_unknown', sprintf( __( 'The area %s of the protected store could not be read whole (it cannot be listed, or the sidecar of a group in it cannot be read), so what its groups hold is not known and nothing is counted against a budget or written. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again. If that does not help, something else may be writing into that folder; the daily clean-up leaves such a group as it is.', 'alphabridge-mcp' ), $area ) );
 	}
 
 	/**
@@ -1470,7 +1470,7 @@ final class AB_MCP_Protected_Store {
 					// never made 0 (Behebung 2, A1).
 					return self::bad_run();
 				}
-				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be bound to its run in the protected store. Ask the host to check that the folder is writable, then try again.' );
+				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be bound to its run in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 			}
 		);
 	}
@@ -1504,7 +1504,7 @@ final class AB_MCP_Protected_Store {
 				}
 				list( $side, , $entry ) = $found;
 				$entry['closed'] = true;
-				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be closed in the protected store. Ask the host to check that the folder is writable, then try again.' );
+				return true === self::write_entry( $root, $side, $entry ) ? true : new WP_Error( 'ab_mcp_store_write', 'The group could not be closed in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 			}
 		);
 	}
@@ -1770,7 +1770,7 @@ final class AB_MCP_Protected_Store {
 			if ( $handle ) {
 				fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			}
-			return new WP_Error( 'ab_mcp_store_lock', 'The lock of the protected store could not be taken. Try again in a moment; if it keeps failing, ask the host whether PHP may lock files in that folder.' );
+			return new WP_Error( 'ab_mcp_store_lock', 'The lock of the protected store could not be taken. Try again in a moment. If it keeps failing, give the protected folder (ab-mcp-store) write permission in the file manager of your hosting; it must also lie on a disk where PHP can lock files.' );
 		}
 		try {
 			return $fn();
@@ -2128,7 +2128,7 @@ final class AB_MCP_Protected_Store {
 					return new WP_Error(
 						'code:store_device',
 						/* translators: %s: the folder of the unit, relative to the folder of WordPress where it lies there. */
-						sprintf( __( 'The protected store lies on another device (file system) than the folder %s, or the device of one of them could not be read, so nothing of this unit goes into the store: a rename between two devices copies and deletes instead of moving in one step. Ask the host to put the folder ab-mcp-store beside WordPress (or the uploads folder) on the file system of wp-content, then try again; until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ), self::shown_path( dirname( $target ) ) ),
+						sprintf( __( 'The protected store lies on another device (file system) than the folder %s, or the device of one of them could not be read, so nothing of this unit goes into the store: a rename between two devices copies and deletes instead of moving in one step. Once the folder ab-mcp-store beside WordPress (or the uploads folder) lies on the file system of wp-content, try again; until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ), self::shown_path( dirname( $target ) ) ),
 						array( 'folder' => self::shown_path( dirname( $target ) ) )
 					);
 				}
@@ -2164,7 +2164,7 @@ final class AB_MCP_Protected_Store {
 					if ( true !== self::php_proved( $id ) ) {
 						return new WP_Error(
 							'code:store_web',
-							__( 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
+							__( 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, block web access to folders whose name begins with ab-mcp-store in the settings of your hosting, requests for PHP files included. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
 							array( 'why' => 'php_proof' )
 						);
 					}
@@ -2186,7 +2186,7 @@ final class AB_MCP_Protected_Store {
 				try {
 					$made = self::copy_tree( $root, $source, $place );
 				} catch ( Throwable $e ) {
-					$made = new WP_Error( 'ab_mcp_store_write', __( 'The tree could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.', 'alphabridge-mcp' ) );
+					$made = new WP_Error( 'ab_mcp_store_write', __( 'The tree could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 				}
 				unset( self::$building[ $place ] );
 				if ( true === $made ) {
@@ -2202,7 +2202,7 @@ final class AB_MCP_Protected_Store {
 						$out['copied'] = true;
 						return $out;
 					}
-					$made = new WP_Error( 'ab_mcp_store_tree_changed', __( 'The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now; if it keeps happening, ask the host whether the disk of the store is slow or something else writes into its folder. Then put the tree anew. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run).', 'alphabridge-mcp' ) );
+					$made = new WP_Error( 'ab_mcp_store_tree_changed', __( 'The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now, then put the tree anew. If it keeps happening, something else may be writing into the protected folder (ab-mcp-store), or its disk is slow; try again later. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run).', 'alphabridge-mcp' ) );
 				}
 				// What this request made of it goes again (delete_path()).
 				self::delete_path( $root, $place );
@@ -2235,7 +2235,7 @@ final class AB_MCP_Protected_Store {
 			$root,
 			static function () use ( $root ) {
 				if ( null === self::way( $root, array( self::TMP ) ) ) {
-					return new WP_Error( 'ab_mcp_store_tmp', __( 'The folder tmp of the protected store is missing or is a link, so nothing is written there. Ask the host to check the folder of the store, then try again.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_store_tmp', __( 'The folder tmp of the protected store is missing or is a link, so nothing is written there. What you can do: in the file manager of your hosting, create a folder named tmp in the protected folder, beside its file owner.json, and give it write permission; remove a link of that name first. Then try again.', 'alphabridge-mcp' ) );
 				}
 				$tmp = $root . '/' . self::TMP;
 				for ( $attempt = 0; $attempt < 3; $attempt++ ) {
@@ -2245,7 +2245,7 @@ final class AB_MCP_Protected_Store {
 						return $path;
 					}
 				}
-				return new WP_Error( 'ab_mcp_store_write', __( 'A building folder could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_store_write', __( 'A building folder could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 			}
 		);
 	}
@@ -2338,7 +2338,7 @@ final class AB_MCP_Protected_Store {
 		if ( true !== self::locked( $root, static fn() => self::php_proved( $id ) ) ) {
 			return new WP_Error(
 				'code:store_web',
-				__( 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
+				__( 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, block web access to folders whose name begins with ab-mcp-store in the settings of your hosting, requests for PHP files included. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
 				array( 'why' => 'php_proof' )
 			);
 		}
@@ -2441,7 +2441,7 @@ final class AB_MCP_Protected_Store {
 			return $stop;
 		}
 		if ( ! $read['complete'] || null === $read['hash'] || ! hash_equals( (string) $hash, (string) $read['hash'] ) ) {
-			return new WP_Error( 'ab_mcp_store_tree_changed', __( 'The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again; if it keeps failing, ask the host whether something else writes into the folder of the store or whether its disk is slow.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_tree_changed', __( 'The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again. If it keeps failing, something else may be writing into the protected folder (ab-mcp-store), or its disk is slow; try again later.', 'alphabridge-mcp' ) );
 		}
 		$gate = AB_MCP_Sync_Deadline::left( $deadline );
 		if ( true !== $gate ) {
@@ -2539,7 +2539,7 @@ final class AB_MCP_Protected_Store {
 		$dirs  = array( array( $place, $stat['mode'] & 0777 ) );
 		$queue = array( array( $source, $place ) );
 		if ( ! $calls->mkdir( $place, 0700 ) ) {
-			return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		while ( array() !== $queue ) {
 			list( $from, $to ) = array_shift( $queue );
@@ -2558,7 +2558,7 @@ final class AB_MCP_Protected_Store {
 				$kind = $at['mode'] & 0170000;
 				if ( 0040000 === $kind ) {
 					if ( ! $calls->mkdir( $to . '/' . $entry, 0700 ) ) {
-						return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.', 'alphabridge-mcp' ) );
+						return new WP_Error( 'ab_mcp_store_write', __( 'A folder of the tree could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 					}
 					$dirs[]  = array( $to . '/' . $entry, $at['mode'] & 0777 );
 					$queue[] = array( $from . '/' . $entry, $to . '/' . $entry );
@@ -2584,7 +2584,7 @@ final class AB_MCP_Protected_Store {
 		}
 		foreach ( array_reverse( $dirs ) as $dir ) {
 			if ( ! $calls->chmod( $dir[0], $dir[1] ) ) {
-				return new WP_Error( 'ab_mcp_store_write', __( 'The mode of a folder of the tree could not be set in the protected store. Ask the host to check the rights of the folder, then try again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_store_write', __( 'The mode of a folder of the tree could not be set in the protected store. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', 'alphabridge-mcp' ) );
 			}
 		}
 		return true;
@@ -2724,7 +2724,7 @@ final class AB_MCP_Protected_Store {
 					'where'  => (string) array_search( $root, self::candidates( $id ), true ),
 				) + $fields;
 				if ( ! self::calls()->mkdir( $dir . '/' . $mid, 0700 ) ) {
-					return new WP_Error( 'ab_mcp_store_write', __( 'The mark could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_store_write', __( 'The mark could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 				}
 				$text  = (string) json_encode( $mark, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 				$guide = self::guide( $mark );
@@ -2735,7 +2735,7 @@ final class AB_MCP_Protected_Store {
 						return $written;
 					}
 					if ( self::calls()->read( $path, self::MARK_MAX ) !== $bytes ) {
-						return new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark or its instruction did not read back as written, so the swap must not begin. Ask the host whether something else writes into the folder of the protected store, then try again.', 'alphabridge-mcp' ) );
+						return new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark or its instruction did not read back as written, so the swap must not begin. Something else may be writing into the protected folder (ab-mcp-store). Once that is over, try again.', 'alphabridge-mcp' ) );
 					}
 				}
 				return array(
@@ -2770,7 +2770,7 @@ final class AB_MCP_Protected_Store {
 				if ( ! is_array( $mark ) ) {
 					return null === $mark
 						? new WP_Error( 'ab_mcp_store_no_mark', __( 'There is no such mark in the protected store. Pass the id put_mark() returned.', 'alphabridge-mcp' ) )
-						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If the folder and file are readable and this message returns, ask the host to check that mark.json contains a mark with the expected ID and format.', 'alphabridge-mcp' ) );
+						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again. If everything there can be read and this message returns, the file mark.json is damaged: it holds no mark with the expected ID and format.', 'alphabridge-mcp' ) );
 				}
 				return self::close_mark_in( $root, $mid, $mark );
 			}
@@ -2810,7 +2810,7 @@ final class AB_MCP_Protected_Store {
 		);
 		$names = self::calls()->scandir( $root . '/' . self::MARKS );
 		if ( false === $names ) {
-			return new WP_Error( 'ab_mcp_store_mark_read', __( 'The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_mark_read', __( 'The marks of the protected store could not be read. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', 'alphabridge-mcp' ) );
 		}
 		foreach ( $names as $mid ) {
 			if ( ! preg_match( '/^[0-9a-f]{32}\z/', $mid ) ) {
@@ -2892,7 +2892,7 @@ final class AB_MCP_Protected_Store {
 			return $out;
 		}
 		if ( ! self::owns( $root['dir'], $root['id'] ) ) {
-			return new WP_Error( 'ab_mcp_store_mark_read', __( 'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_mark_read', __( 'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. What you can do: in the file manager of your hosting, check that the protected folder (ab-mcp-store) is there and that its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.', 'alphabridge-mcp' ) );
 		}
 		$out['recorded'] = true;
 		$seen            = array();
@@ -3123,7 +3123,7 @@ final class AB_MCP_Protected_Store {
 			$out[] = 'echo OK';
 			return '$ ' . implode( ' && ', $out );
 		};
-		$opcache = __( 'Then clear OPcache of this site, or have PHP restarted (at the host: PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before.', 'alphabridge-mcp' );
+		$opcache = __( 'Then clear OPcache of this site, or restart PHP (PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before.', 'alphabridge-mcp' );
 		$lines   = array();
 		$lines[] = __( 'AlphaBridge MCP: how to put the old state back by hand, without WordPress', 'alphabridge-mcp' );
 		$lines[] = '';
@@ -3538,7 +3538,7 @@ final class AB_MCP_Protected_Store {
 		}
 		// Written, not read back: a code of its own (Codex D3, finding 2), as
 		// the mark may be closed all the same.
-		return self::calls()->read( $path, self::MARK_MAX ) === $text ? true : new WP_Error( 'ab_mcp_store_mark_unconfirmed', __( 'The closed mark did not read back as written. Ask the host whether something else writes into the folder of the protected store, then try again.', 'alphabridge-mcp' ) );
+		return self::calls()->read( $path, self::MARK_MAX ) === $text ? true : new WP_Error( 'ab_mcp_store_mark_unconfirmed', __( 'The closed mark did not read back as written. Something else may be writing into the protected folder (ab-mcp-store). Once that is over, try again.', 'alphabridge-mcp' ) );
 	}
 
 	/* ------------------------------------------------- the writer, the remover */
@@ -3555,7 +3555,7 @@ final class AB_MCP_Protected_Store {
 	public static function temp_file( $root ) {
 		$root = rtrim( (string) $root, '/' );
 		if ( null === self::way( $root, array( self::TMP ) ) ) {
-			return new WP_Error( 'ab_mcp_store_tmp', __( 'The folder tmp of the protected store is missing or is a link, so nothing is written there. Ask the host to check the folder of the store, then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_store_tmp', __( 'The folder tmp of the protected store is missing or is a link, so nothing is written there. What you can do: in the file manager of your hosting, create a folder named tmp in the protected folder, beside its file owner.json, and give it write permission; remove a link of that name first. Then try again.', 'alphabridge-mcp' ) );
 		}
 		for ( $attempt = 0; $attempt < 3; $attempt++ ) {
 			$path = $root . '/' . self::TMP . '/' . self::TMP_PREFIX . bin2hex( AB_MCP_Payload_File::random_bytes( 8 ) );
@@ -3564,7 +3564,7 @@ final class AB_MCP_Protected_Store {
 				return $path;
 			}
 		}
-		return new WP_Error( 'ab_mcp_store_write', __( 'A temp file could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_store_write', __( 'A temp file could not be made in the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -3649,7 +3649,7 @@ final class AB_MCP_Protected_Store {
 			return $tmp;
 		}
 		$calls  = self::calls();
-		$failed = new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.' );
+		$failed = new WP_Error( 'ab_mcp_store_write', 'The file could not be written to the protected store. What you can do: free some space, for example by deleting files you no longer need, or give the protected folder (ab-mcp-store) write permission. Then try again.' );
 		try {
 			if ( isset( $how['from'] ) ) {
 				$want    = isset( $how['size'] ) ? (int) $how['size'] : -1;
@@ -3674,7 +3674,7 @@ final class AB_MCP_Protected_Store {
 				return new WP_Error(
 					'ab_mcp_store_device',
 					/* translators: %s: the folder, relative to the folder of the protected store. */
-					sprintf( __( 'The folder %s of the protected store lies on another device (file system) than its folder tmp, or the device of one of them could not be read, so the file was not written: a rename between them would copy and delete instead of replacing it in one step. Ask the host to keep the folder of the store on one file system, then try again.', 'alphabridge-mcp' ), $folder ),
+					sprintf( __( 'The folder %s of the protected store lies on another device (file system) than its folder tmp, or the device of one of them could not be read, so the file was not written: a rename between them would copy and delete instead of replacing it in one step. Once the whole folder of the store lies on one file system, try again.', 'alphabridge-mcp' ), $folder ),
 					array( 'folder' => $folder )
 				);
 			}
@@ -4527,7 +4527,7 @@ final class AB_MCP_Protected_Store {
 	 */
 	public static function message( $reason, array $found ) {
 		if ( 'no_id' === $reason ) {
-			return __( 'There is no protected store, so nothing is exported, imported or taken over: the id of this installation (the option ab_mcp_install_id) could not be stored. Ask the host to check that the database user of WordPress may write to the options table, then try again.', 'alphabridge-mcp' );
+			return __( 'There is no protected store, so nothing is exported, imported or taken over: the id of this installation (the option ab_mcp_install_id) could not be stored. Once the database of this site accepts changes again, try again.', 'alphabridge-mcp' );
 		}
 		if ( 'moved' === $reason ) {
 			return __( 'There is no protected store in this request, so nothing is exported, imported or taken over: another request moved the store just now. Call it again.', 'alphabridge-mcp' );
@@ -4547,7 +4547,7 @@ final class AB_MCP_Protected_Store {
 			}
 		}
 		/* translators: %s: what was found at each place, one sentence per place. */
-		return sprintf( __( 'There is no protected store, so nothing is exported, imported or taken over. %s Ask the host to let PHP create the folder ab-mcp-store beside the WordPress folder, outside the web root (the safe place), or to make the web server refuse the folder ab-mcp-store-… in the uploads folder (Apache and LiteSpeed read the .htaccess in it, IIS its web.config; nginx needs a rule such as location ~ /ab-mcp-store- { deny all; }); then try again.', 'alphabridge-mcp' ), implode( ' ', $parts ) );
+		return sprintf( __( 'There is no protected store, so nothing is exported, imported or taken over. %s What you can do: in the file manager of your hosting, create a folder named ab-mcp-store next to the folder WordPress is in (not inside it) and give it write permission. If the server has no place that visitors cannot read, block web access to folders whose name begins with ab-mcp-store in the settings of your hosting instead (nginx needs a rule such as location ~ /ab-mcp-store- { deny all; }). Then try again.', 'alphabridge-mcp' ), implode( ' ', $parts ) );
 	}
 
 	/**
@@ -5098,12 +5098,12 @@ final class AB_MCP_Protected_Store {
 	 * @return WP_Error
 	 */
 	private static function used_unknown() {
-		return new WP_Error( 'ab_mcp_store_used_unknown', __( 'The files the group holds in the protected store could not all be counted (its folder could not be listed, or the size of a file in it could not be read), so what it holds is not known and nothing was written. Ask the host to check the rights of the folder of the store, then try again.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_store_used_unknown', __( 'The files the group holds in the protected store could not all be counted (its folder could not be listed, or the size of a file in it could not be read), so what it holds is not known and nothing was written. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', 'alphabridge-mcp' ) );
 	}
 
 	/** @return WP_Error */
 	private static function unsafe() {
-		return new WP_Error( 'ab_mcp_store_link', 'A folder or file of the protected store is a link, or lies outside the store, so nothing there is read, written or removed. Ask the host to remove the link from the folder of the store, then try again.' );
+		return new WP_Error( 'ab_mcp_store_link', 'A folder or file of the protected store is a link, or lies outside the store, so nothing there is read, written or removed. What you can do: in the file manager of your hosting, remove the link from the protected folder (ab-mcp-store). Then try again.' );
 	}
 
 	/**
@@ -5297,7 +5297,7 @@ final class AB_MCP_Protected_Store {
 	 * @return WP_Error
 	 */
 	private static function no_group() {
-		return new WP_Error( 'ab_mcp_store_no_group', __( 'The group could not be read in the protected store, and the store does not tell which of these is why. It is not there: it was never opened here (a group belongs to the area it was opened in), or it was removed. Or it is still there, but its entry (its sidecar) is missing, is no plain file, cannot be read, is not of its form or names another group, or its folder is missing or cannot be reached. Where it is gone, open a new one with open(). Where it should still be there, try again; if it keeps failing, ask the host to check the folder of the protected store and the rights on it.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_store_no_group', __( 'The group could not be read in the protected store, and the store does not tell which of these is why. It is not there: it was never opened here (a group belongs to the area it was opened in), or it was removed. Or it is still there, but its entry (its sidecar) is missing, is no plain file, cannot be read, is not of its form or names another group, or its folder is missing or cannot be reached. Where it is gone, open a new one with open(). Where it should still be there, try again. If it keeps failing, give the protected folder (ab-mcp-store) and everything in it read and write permission in the file manager of your hosting.', 'alphabridge-mcp' ) );
 	}
 
 	/**

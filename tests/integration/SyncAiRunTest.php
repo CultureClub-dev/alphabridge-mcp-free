@@ -236,12 +236,12 @@ final class SyncAiRunTest extends TestCase {
 
 		$says = self::refused( self::push( $planned['args'] ), 'Free, a token' );
 		self::assertSame( 0, self::runs(), 'No run.' );
-		self::assertStringContainsString( AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ), $says, 'The address of the page.' );
+		self::assertStringContainsString( ' ' . AB_MCP_Guidance::settings_url( '', 'staging' ) . ' ', $says, 'The address of the page: the button stands at its top.' );
 		self::assertStringContainsString( 'AlphaBridge → Staging', $says );
-		self::assertStringContainsString( '«Fetch the state from staging»', $says, 'The button of the person.' );
-		self::assertStringContainsString( '«Take over all»', $says );
+		self::assertStringContainsString( 'clicks «Put this state live», reads what will go live and confirms with «Yes, put live»', $says, 'The button of the person.' );
+		self::assertDoesNotMatchRegularExpression( '/Fetch the state from staging|Take over/', $says, 'No button under «More settings».' );
 		self::assertStringContainsString( 'With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself.', $says );
-		self::assertStringContainsString( 'Do not call this again in this edition; once it is done, check the result with wp_site_diff.', $says, 'The closing sentence: no «try again».' );
+		self::assertStringContainsString( 'Do not call this again in this edition; once it is done, read the changed objects to check the result.', $says, 'The closing sentence: no «try again».' );
 		self::assertStringNotContainsString( 'try again', $says );
 		self::assertDoesNotMatchRegularExpression( '/€|\$|CHF|price|buy|purchase|checkout|https?:\/\/(?!127\.0\.0\.1)/i', $says, 'No price and no link to buy.' );
 	}
@@ -583,13 +583,12 @@ final class SyncAiRunTest extends TestCase {
 	 */
 	public function testT9InFreeTheStatusNamesTheWayOfThePerson(): void {
 		self::changed( array( 'ueber', 'kontakt' ) );
-		$url  = AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR );
+		$url  = AB_MCP_Guidance::settings_url( '', 'staging' );
 		$none = self::push( array( 'action' => 'status' ) );
 		self::assertIsArray( $none, is_wp_error( $none ) ? $none->get_error_message() : '' );
 		self::assertSame( 'No run is open on this site. In this edition a takeover begins with the person on the page AlphaBridge → Staging: ' . $url, $none['next'] );
 		$staging = AB_MCP_Transfer::status()['next'];
-		self::assertStringContainsString( 'In this edition the person takes over on the page AlphaBridge → Staging', $staging );
-		self::assertStringContainsString( $url, $staging );
+		self::assertSame( 'No run is open. In this edition the person puts the state of the staging site live on the page AlphaBridge → Staging with «Put this state live», which first shows what will go live; «Undo» there takes the last click back. The page: ' . $url, $staging );
 		self::assertStringNotContainsString( '(wp_site_push)', $staging );
 		$unknown = self::push( array( 'action' => 'status', 'run_id' => 999 ) );
 		self::assertSame( 'ab_mcp_sync_run_unknown', is_wp_error( $unknown ) ? $unknown->get_error_code() : null );

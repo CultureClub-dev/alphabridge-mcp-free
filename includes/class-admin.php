@@ -87,10 +87,10 @@ class AB_MCP_Admin {
 			'staging_pickup_allowed'                   => array( 'success', __( 'Fetching is switched on: the live site fetches its changes from here again. Switch it off here at any time.', 'alphabridge-mcp' ) ),
 			'staging_pickup_forbidden'                 => array( 'success', __( 'Fetching is switched off: the live site fetches nothing from here, and the packages it fetched are removed. Switch fetching on here to let it fetch again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_order_role'            => array( 'error', __( 'Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again.', 'alphabridge-mcp' ) ),
-			'staging_trust_sync_order_store'           => array( 'error', __( 'Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_order_store'           => array( 'error', __( 'Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Once the database of this site accepts changes again and the protected folder (ab-mcp-store) has write permission, switch fetching off again.', 'alphabridge-mcp' ) ),
 			'staging_anchor_unknown'                   => array( 'error', __( 'Nothing was changed: the action was not to fetch the key, to enter a pairing code or to confirm the key.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_key_role'              => array( 'error', __( 'Nothing was made: only a confirmed staging site has a key. Confirm the role staging site above first.', 'alphabridge-mcp' ) ),
-			'staging_trust_sync_key_failed'            => array( 'error', __( 'Nothing was saved: the new key of this staging site could not be made or did not read back from the database, and the old key was removed, so this site signs nothing. Ask the host to enable the sodium extension of PHP and to check that the database accepts writes to the options, then confirm the role or make the key again.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_key_failed'            => array( 'error', __( 'Nothing was saved: the new key of this staging site could not be made or did not read back from the database, and the old key was removed, so this site signs nothing. Once the database of this site accepts changes again and the PHP extension sodium is there, confirm the role or make the key again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_role'           => array( 'error', __( 'Nothing was done: only the confirmed production site anchors the key of a staging site. Confirm the role production site above first.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_pair'           => array( 'error', __( 'Nothing was done: this production site has no staging site paired. Enter the address of the staging site above first.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_not_https'      => array( 'error', __( 'Nothing was fetched: the key is fetched only over https, and the address of the staging site stored here is not an https:// address. Enter the pairing code of the staging site instead.', 'alphabridge-mcp' ) ),
@@ -104,15 +104,15 @@ class AB_MCP_Admin {
 			'staging_trust_sync_anchor_fingerprint'    => array( 'error', __( 'Not confirmed: the fingerprint is not the one of the prepared key. Load this page again, compare the fingerprint with the one the staging site shows, and confirm again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_retired'        => array( 'error', __( 'Nothing was prepared or confirmed: this key of the staging site was confirmed here before and then replaced or revoked (the pair was removed or changed), so it is not confirmed again. 1. On the staging site, open AlphaBridge → Staging and click «Renew the key» under «Key of this staging site». 2. Here, enter its new pairing code or fetch the key again. 3. Compare the fingerprint with the one the staging site shows and confirm it.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_retired_unclear' => array( 'error', AB_MCP_Sync_Anchor::retired_unclear()->get_error_message() ),
-			'staging_trust_sync_anchor_retire_failed'  => array( 'error', __( 'The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the new key again here.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_anchor_retire_failed'  => array( 'error', __( 'The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. Once the database of this site accepts changes again, confirm the new key again here.', 'alphabridge-mcp' ) ),
 			'staging_trust_staging_busy'               => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
 			// Sentence 15 for the person; the error of the assistant and the
 			// hub keeps its technical words (AB_MCP_Staging::store_failed()).
-			'staging_trust_staging_store'              => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.', 'alphabridge-mcp' ) ),
-			'staging_trust_staging_withdraw'           => array( 'error', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' ) ),
-			'staging_trust_sync_anchor_revoke_failed'  => array( 'error', __( 'Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then remove or change the pair again.', 'alphabridge-mcp' ) ),
-			'staging_trust_sync_anchor_write_failed'   => array( 'error', __( 'The key was not confirmed: the anchor did not read back from the database. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the key again here.', 'alphabridge-mcp' ) ),
-			'staging_trust_sync_mac_failed'            => array( 'error', __( 'This staging site has its key, but the secret its fetch addresses are signed with could not be stored (the database refused the write). 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then make the package again; the key and its confirmation on the production site stay.', 'alphabridge-mcp' ) ),
+			'staging_trust_staging_store'              => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.', 'alphabridge-mcp' ) ),
+			'staging_trust_staging_withdraw'           => array( 'error', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Once the database of this site accepts changes again, save again.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_anchor_revoke_failed'  => array( 'error', __( 'Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. Once the database of this site accepts changes again, remove or change the pair again.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_anchor_write_failed'   => array( 'error', __( 'The key was not confirmed: the anchor did not read back from the database. Once the database of this site accepts changes again, confirm the key again here.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_mac_failed'            => array( 'error', __( 'This staging site has its key, but the secret its fetch addresses are signed with could not be stored (the database refused the write). Once the database of this site accepts changes again, make the package again; the key and its confirmation on the production site stay.', 'alphabridge-mcp' ) ),
 		);
 	}
 
@@ -1491,7 +1491,7 @@ class AB_MCP_Admin {
 	 * @return string Unescaped text.
 	 */
 	private static function copy_failed() {
-		return __( 'The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site.', 'alphabridge-mcp' );
+		return __( 'The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -1777,7 +1777,7 @@ class AB_MCP_Admin {
 		}
 		$consent = AB_MCP_Site_Mode::record_copy_consent( get_current_user_id() );
 		if ( null === $consent ) {
-			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unsaved', __( 'No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site.', 'alphabridge-mcp' ) ) );
+			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unsaved', __( 'No staging copy was prepared: your agreement could not be saved, because the database of this site is not accepting changes at the moment. Try again later on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) ) );
 		}
 		$this->staging_copy_prepared( AB_MCP_Sync_Copy::prepare( get_current_user_id() ), $consent );
 	}
@@ -3087,10 +3087,10 @@ class AB_MCP_Admin {
 		// still names the copy, the protection of the copy applies, and
 		// AlphaBridge cannot tell the two apart. While on, under the state
 		// line, what to do there: sentence 7, or 11c where WP_HOME is set,
-		// with the line for the host small under it, as for the address
+		// with the technical line small under it, as for the address
 		// (admin.js shows data-when="on").
 		if ( defined( self::$home_constant ) ) {
-			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Ask your host to correct it.', 'alphabridge-mcp' ) . '<br><small class="ab-preview__live-host">' . esc_html__( 'For your host: WP_HOME in wp-config.php still names the staging copy.', 'alphabridge-mcp' ) . '</small></p>';
+			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. What you can do: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the address of your live site in the line with WP_HOME.', 'alphabridge-mcp' ) . '<br><small class="ab-preview__live-host">' . esc_html__( 'Technical detail: WP_HOME in wp-config.php still names the staging copy.', 'alphabridge-mcp' ) . '</small></p>';
 		} else {
 			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.', 'alphabridge-mcp' ) . '</p>';
 		}
@@ -3126,7 +3126,7 @@ class AB_MCP_Admin {
 		$html .= '</form>';
 		$html .= '</div>';
 
-		$html .= '<p class="ab-note">' . esc_html__( 'What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless your host adds a rule for that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p class="ab-note">' . esc_html__( 'What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless a rule of the server closes that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data.', 'alphabridge-mcp' ) . '</p>';
 		// The requests WordPress serves without plugins: where the loader for
 		// them is missing, the person can create it by hand. The block is
 		// always there, hidden while nothing is missing, so the ajax answer of
@@ -3296,8 +3296,8 @@ class AB_MCP_Admin {
 			$html .= '<p class="ab-note ab-staging-older">' . esc_html( self::older_copy_text() ) . '</p>';
 		}
 		if ( '' !== $wp_home ) {
-			// Sentence 9, with the small line for the host under it.
-			$html .= '<p class="ab-note ab-staging-wp-home">' . esc_html( $wp_home ) . '<br><small class="ab-staging-wp-home__host">' . esc_html__( 'For your host: WP_HOME in wp-config.php differs from the Site Address in the database.', 'alphabridge-mcp' ) . '</small></p>';
+			// Sentence 9, with the small technical line under it.
+			$html .= '<p class="ab-note ab-staging-wp-home">' . esc_html( $wp_home ) . '<br><small class="ab-staging-wp-home__host">' . esc_html__( 'Technical detail: WP_HOME in wp-config.php differs from the Site Address in the database.', 'alphabridge-mcp' ) . '</small></p>';
 		}
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging__form">';
 		$html .= wp_nonce_field( 'ab_mcp_staging', '_wpnonce', true, false );
@@ -3728,7 +3728,7 @@ class AB_MCP_Admin {
 				break;
 			case 'no_https':
 				/* translators: %s: address of the staging site. */
-				$text   = sprintf( __( 'Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$text   = sprintf( __( 'Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site in the settings of its hosting, then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
 				$button = true;
 				break;
 			case 'staging_copy':
@@ -3737,7 +3737,7 @@ class AB_MCP_Admin {
 				$link = untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'];
 				break;
 			default: // unread.
-				$text = __( 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', 'alphabridge-mcp' );
+				$text = __( 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute. If it stays so, the database of this site does not answer at the moment; try again later.', 'alphabridge-mcp' );
 		}
 		$html = '<section class="ab-card ab-staging-place" id="ab-staging-place">';
 		if ( $button ) {
@@ -4006,7 +4006,7 @@ class AB_MCP_Admin {
 			return '';
 		}
 		/* translators: 1: the address WP_HOME names, 2: the address stored as the option home. */
-		return sprintf( __( 'This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this.', 'alphabridge-mcp' ), trim( (string) $wp_home ), trim( $row ) );
+		return sprintf( __( 'This site is set up with two different addresses: it uses %1$s, the database has %2$s. If %1$s is right, you need to do nothing. If it is wrong: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the right address in the line with WP_HOME.', 'alphabridge-mcp' ), trim( (string) $wp_home ), trim( $row ) );
 	}
 
 	/**
@@ -5512,8 +5512,8 @@ class AB_MCP_Admin {
 		$html .= self::restore_points_outcome( $state, $going );
 		if ( is_string( $first ) && 'full' !== $first ) {
 			// B5 after Codex: the first point could not be set.
-			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help.', 'alphabridge-mcp' ) . '</p>';
-			$html .= '<p class="ab-rp__note">' . esc_html__( 'For your host: the first restore point could not be written to the database of this site.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, reload it again later.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html__( 'Technical detail: the first restore point could not be written to the database of this site.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$room = AB_MCP_Restore_Points::full( $points );
 		if ( true === $room ) {
@@ -5622,8 +5622,8 @@ class AB_MCP_Admin {
 
 	/**
 	 * Why points do not hold on this staging copy, as the card says it: the
-	 * line for the person and, where only the host can help, a second line
-	 * for the host; array() where they hold.
+	 * line for the person and, where the database lacks something, a second
+	 * technical line; array() where they hold.
 	 *
 	 * @param array $obstacle AB_MCP_Restore_Points::obstacle().
 	 * @return string[] Unescaped lines.
@@ -5633,24 +5633,24 @@ class AB_MCP_Admin {
 			case 'pair':
 				return array( __( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', 'alphabridge-mcp' ) );
 			case 'tables':
-				return array( self::restore_points_host_first(), __( 'For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site.', 'alphabridge-mcp' ) );
+				return array( self::restore_points_host_first(), __( 'Technical detail: the database did not create the two tables of the restore points. The database user needs the right CREATE TABLE.', 'alphabridge-mcp' ) );
 			case 'engine':
 				/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
-				return array( self::restore_points_host_first(), sprintf( __( 'For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $obstacle['table'], $obstacle['engine'] ) );
+				return array( self::restore_points_host_first(), sprintf( __( 'Technical detail: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $obstacle['table'], $obstacle['engine'] ) );
 			case 'server':
-				return array( self::restore_points_host_first(), __( 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.', 'alphabridge-mcp' ) );
+				return array( self::restore_points_host_first(), __( 'Technical detail: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.', 'alphabridge-mcp' ) );
 		}
 		return array();
 	}
 
 	/**
-	 * The line for the person where only the host can make restore points
-	 * work on this copy; the line «For your host» follows it.
+	 * The line for the person where the database keeps restore points from
+	 * working on this copy; the line «Technical detail» follows it.
 	 *
 	 * @return string Unescaped text.
 	 */
 	private static function restore_points_host_first() {
-		return __( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', 'alphabridge-mcp' );
+		return __( 'Restore points do not work on this copy yet: its database lacks something they need. Once it is there, reload this page and try again.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -5955,7 +5955,7 @@ class AB_MCP_Admin {
 			// «Remove old connections» beside sentence 10 (handle_tokens_left_out()).
 			'left_out_removed' => array( 'success', __( 'Old connections removed. The connections you made on this site are still there.', 'alphabridge-mcp' ) ),
 			'left_out_none'    => array( 'success', __( 'Old connections removed. The connections you made on this site are still there.', 'alphabridge-mcp' ) ),
-			'left_out_kept'    => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.', 'alphabridge-mcp' ) ),
+			'left_out_kept'    => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.', 'alphabridge-mcp' ) ),
 			'left_out_busy'    => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
 			'audit_cleared' => array( 'success', __( 'Log cleared.', 'alphabridge-mcp' ) ),
 			'review_dismissed' => array( 'success', __( 'Noted — the plugin will not ask for a review again.', 'alphabridge-mcp' ) ),
@@ -5969,7 +5969,7 @@ class AB_MCP_Admin {
 			'terms_notice_dismissed' => array( 'success', __( 'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.', 'alphabridge-mcp' ) ),
 			'preview_off'      => array( 'success', __( 'The password protection is off: visitors see the site again, and the search engine visibility is back as it was before.', 'alphabridge-mcp' ) ),
 			'preview_stale'    => array( 'error', __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ) ),
-			'preview_kept'     => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.', 'alphabridge-mcp' ) ),
+			'preview_kept'     => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.', 'alphabridge-mcp' ) ),
 			'staging_saved'    => array( 'success', __( 'Saved: the role of this site, the address of the other site and the host.', 'alphabridge-mcp' ) . ( 'staging_saved' === $_GET['ab_notice'] ? self::saved_next() : '' ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- compared only.
 			// «Staging first» (AB_MCP_Staging_Gate).
 			'staging_first_saved'        => array( 'success', __( 'Saved: Staging first.', 'alphabridge-mcp' ) ),

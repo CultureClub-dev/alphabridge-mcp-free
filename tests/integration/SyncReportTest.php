@@ -547,7 +547,7 @@ final class SyncReportTest extends TestCase {
 		AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
 		$unlisted = AB_MCP_Tools_Staging::site_diff( array( 'packages' => $ids ) );
 		AB_MCP_Test_Seam::restore_all();
-		self::assertSame( 'The area in of the protected store could not be listed, so none of its groups is read and nothing was changed. Ask the host to check the rights of the folder of the store, then try again.', self::refused( $unlisted, 'ab_mcp_store_unlisted' ) );
+		self::assertSame( 'The area in of the protected store could not be listed, so none of its groups is read and nothing was changed. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', self::refused( $unlisted, 'ab_mcp_store_unlisted' ) );
 		self::assertNull( $unlisted->get_error_data() );
 		$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::state()['root'];
 		AB_MCP_Protected_Store::forget();

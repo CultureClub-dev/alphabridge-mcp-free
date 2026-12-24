@@ -670,12 +670,12 @@ final class RestorePointsCardTest extends TestCase {
 
 	public static function states(): array {
 		return array(
-			'no tables'      => array( 'problems', array( 'table wp_ab_mcp_rp_marks missing' ), 'For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site.' ),
-			'MyISAM'         => array( 'engines', array( 'wp_posts' => 'InnoDB', 'wp_postmeta' => 'MyISAM' ), 'For your host: the database table wp_postmeta uses MyISAM. Restore points need InnoDB (ALTER TABLE wp_postmeta ENGINE=InnoDB).' ),
-			'MySQL 5.7.4'    => array( 'version', '5.7.4-log', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
-			'MariaDB 10.0.1' => array( 'version', '10.0.1-MariaDB', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
-			'MariaDB 5.5'    => array( 'version', '5.5.5-5.5.68-MariaDB', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
-			'unreadable'     => array( 'version', null, 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'no tables'      => array( 'problems', array( 'table wp_ab_mcp_rp_marks missing' ), 'Technical detail: the database did not create the two tables of the restore points. The database user needs the right CREATE TABLE.' ),
+			'MyISAM'         => array( 'engines', array( 'wp_posts' => 'InnoDB', 'wp_postmeta' => 'MyISAM' ), 'Technical detail: the database table wp_postmeta uses MyISAM. Restore points need InnoDB (ALTER TABLE wp_postmeta ENGINE=InnoDB).' ),
+			'MySQL 5.7.4'    => array( 'version', '5.7.4-log', 'Technical detail: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'MariaDB 10.0.1' => array( 'version', '10.0.1-MariaDB', 'Technical detail: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'MariaDB 5.5'    => array( 'version', '5.5.5-5.5.68-MariaDB', 'Technical detail: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'unreadable'     => array( 'version', null, 'Technical detail: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
 		);
 	}
 
@@ -684,8 +684,8 @@ final class RestorePointsCardTest extends TestCase {
 		$this->db->$field = $value;
 		$this->staging();
 		$text = self::text( $this->card() );
-		self::assertStringContainsString( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', $text, 'The line for the person.' );
-		self::assertStringContainsString( $sentence, $text, 'The line for the host.' );
+		self::assertStringContainsString( 'Restore points do not work on this copy yet: its database lacks something they need. Once it is there, reload this page and try again.', $text, 'The line for the person.' );
+		self::assertStringContainsString( $sentence, $text, 'The technical line.' );
 		self::assertStringNotContainsString( 'Save this state', $text );
 		self::assertSame( 'rp_unavailable', $this->save() );
 		$this->tool();
@@ -750,8 +750,8 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 'The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do.', $answer['restore_point'] ?? null, 'B5: the answer to the AI says it.' );
 		self::assertSame( array(), $this->points() );
 		$card = self::text( $this->card() );
-		self::assertStringContainsString( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help.', $card, 'B5: the card says it, with a way.' );
-		self::assertStringContainsString( 'For your host: the first restore point could not be written to the database of this site.', $card, 'B5: and the line for the host.' );
+		self::assertStringContainsString( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, reload it again later.', $card, 'B5: the card says it, with a way.' );
+		self::assertStringContainsString( 'Technical detail: the first restore point could not be written to the database of this site.', $card, 'B5: and the technical line.' );
 	}
 
 	public function testAMarkThatCannotBeSetSetsNoPoint(): void {

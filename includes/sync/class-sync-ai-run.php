@@ -65,7 +65,8 @@ final class AB_MCP_Sync_AI_Run {
 	 * @return WP_Error
 	 */
 	public static function refusal( $fall, $run = null ) {
-		$url = AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR );
+		// A run stands in the section «Takeover»; «Put this state live» of a new one stands at the top of the page.
+		$url = is_array( $run ) ? AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) : AB_MCP_Guidance::settings_url( '', 'staging' );
 		if ( 'back' === $fall && is_array( $run ) ) {
 			return self::new_way_back( $run, $url );
 		}
@@ -88,11 +89,35 @@ final class AB_MCP_Sync_AI_Run {
 			'ab_mcp_sync_run_edition',
 			AB_MCP_Guidance::compose(
 				__( 'Nothing was planned: in this edition of AlphaBridge a takeover from the staging site is begun by the person on this site, not over the connection of an AI assistant.', 'alphabridge-mcp' ),
-				__( 'On the page AlphaBridge → Staging the person clicks «Fetch the state from staging», then «Take over» in the row of a change or «Take over all». With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself.', 'alphabridge-mcp' ) . self::own_open(),
+				__( 'On the page AlphaBridge → Staging of this site the person clicks «Put this state live», reads what will go live and confirms with «Yes, put live». With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself.', 'alphabridge-mcp' ) . self::own_open(),
 				$url,
 				true,
 				self::closing()
 			)
+		);
+	}
+
+	/**
+	 * What a connection of an assistant is told in this edition where this
+	 * site has no confirmed key of a staging site: the way of the person,
+	 * with the address of the place where the key is confirmed
+	 * (AB_MCP_Sync_Proposal::source_id(), AB_MCP_Sync_Push::plan()). The
+	 * staging site itself never has such a key: there the way leads to the
+	 * live site, without a link, as one of this site would lead wrong.
+	 *
+	 * @return string
+	 */
+	public static function no_key() {
+		if ( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ) {
+			return __( 'This site is the staging site, so nothing goes live from here by itself. On the live site the person opens AlphaBridge → Staging and clicks «Put this state live» there.', 'alphabridge-mcp' );
+		}
+		require_once __DIR__ . '/class-sync-report.php';
+		return AB_MCP_Guidance::compose(
+			__( 'This site has no confirmed key of a staging site. The person connects the staging site and confirms its key on the page AlphaBridge → Staging of this site, and then clicks «Put this state live» there.', 'alphabridge-mcp' ),
+			'',
+			AB_MCP_Guidance::settings_url( AB_MCP_Sync_Report::ANCHOR_TRUST ),
+			true,
+			''
 		);
 	}
 
@@ -220,7 +245,7 @@ final class AB_MCP_Sync_AI_Run {
 
 	/** The closing sentence of the refusals begin and back: the same call stays refused after the click of the person. */
 	private static function closing() {
-		return __( 'Pass this on to the person you are working for in a friendly way, with the steps and the link. Do not call this again in this edition; once it is done, check the result with wp_site_diff. Do not look for a way around it.', 'alphabridge-mcp' );
+		return __( 'Pass this on to the person you are working for in a friendly way, with the steps and the link. Do not call this again in this edition; once it is done, read the changed objects to check the result. Do not look for a way around it.', 'alphabridge-mcp' );
 	}
 
 	/**

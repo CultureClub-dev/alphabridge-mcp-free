@@ -418,7 +418,7 @@ final class RestorePointsBackTest extends TestCase {
 			$before = self::everything();
 			self::refused(
 				'ab_mcp_restore_engine',
-				sprintf( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page. For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->termmeta, 'MyISAM' ),
+				sprintf( 'Restore points do not work on this copy yet: its database lacks something they need. Once it is there, reload this page and try again. Technical detail: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->termmeta, 'MyISAM' ),
 				AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
 			);
 			self::assertSame( $before, self::everything() );
@@ -860,7 +860,7 @@ final class RestorePointsBackTest extends TestCase {
 			$before = self::everything();
 			self::refused(
 				'ab_mcp_restore_engine',
-				sprintf( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page. For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->comments, 'MyISAM' ),
+				sprintf( 'Restore points do not work on this copy yet: its database lacks something they need. Once it is there, reload this page and try again. Technical detail: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->comments, 'MyISAM' ),
 				AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
 			);
 			self::assertSame( $before, self::everything() );

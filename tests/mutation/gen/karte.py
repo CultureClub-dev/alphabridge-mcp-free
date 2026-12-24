@@ -123,19 +123,19 @@ e('prompt-approval', 'staging_workflow, step 7: the approval of the person befor
 
 # ------------------------------------------- the instructions of a pair
 e('instructions-paired', 'the server instructions carry the way of a site of a pair', RC,
-  "\t\t\t$instructions .= AB_MCP_Staging::paired_way( $this->registry );\n", "", 'flow', F_LIVE)
+  "\t\t$instructions .= AB_MCP_Staging::paired_way( $this->registry, $offered );\n", "", 'flow', F_LIVE)
 e('paired-needs-pair', 'paired_way(): only a site with a pair', ST,
   "\t\tif ( null === $record['role'] || null === $record['pair'] ) {", "\t\tif ( null === $record['role'] ) {", 'flow', F_NOWAY)
 e('paired-tool-of-side', 'paired_way(): the tool it names first by the side (wp_site_push, wp_site_export)', ST,
-  "\t\t$tool       = $production ? 'wp_site_push' : 'wp_site_export';", "\t\t$tool       = 'wp_site_push';", 'flow', F_NOWAY)
+  "\t\t$tool = $production ? 'wp_site_push' : 'wp_site_export';", "\t\t$tool = 'wp_site_push';", 'flow', F_NOWAY)
 e('paired-tool-on', 'paired_way(): the tool switched on', ST,
   "! AB_MCP_Settings::is_tool_enabled( $tool, $def ) || ", "", 'flow', F_NOWAY)
 e('paired-scope', 'paired_way(): the tool allowed for the access level of the token', ST,
   " || ! AB_MCP_Tool_Registry::scope_allows( AB_MCP_Auth::current_scope(), $tool, $def ) ) {", " ) {", 'flow', F_NOWAY)
-e('paired-staging', 'paired_way(): the staging site is told that the production site takes over', ST,
+e('paired-staging', 'paired_way(): the staging site is told how its changes go live, and what does not', ST,
   "\t\tif ( ! $production ) {\n\t\t\treturn ' This site is the staging site of a pair", "\t\tif ( false ) {\n\t\t\treturn ' This site is the staging site of a pair", 'flow', F_STAGING)
 e('paired-first', 'paired_way(): while no key is confirmed, that comes first', ST,
-  "\t\t$first = null === AB_MCP_Sync_Anchor::active() ? ", "\t\t$first = false ? ", 'flow', F_LIVE)
+  "\t\t$first      = $production && null === AB_MCP_Sync_Anchor::active() ? ", "\t\t$first      = false ? ", 'flow', F_LIVE)
 
 # ------------------------------------------------- transfer in the status
 e('status-transfer', 'wp_staging_status reports transfer', ST,

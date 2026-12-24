@@ -101,10 +101,10 @@ final class StoreTreesTest extends TestCase {
 	private const SERVER_CONFIG = 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.';
 
 	/** A store in the uploads without the PHP proof below stage and backups (put_tree(), web_ready()). */
-	private const PHP_PROOF = 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.';
+	private const PHP_PROOF = 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, block web access to folders whose name begins with ab-mcp-store in the settings of your hosting, requests for PHP files included. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.';
 
 	/** A mark that cannot be read when it is to be closed (close_mark()). */
-	private const MARK_UNREAD = 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If the folder and file are readable and this message returns, ask the host to check that mark.json contains a mark with the expected ID and format.';
+	private const MARK_UNREAD = 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again. If everything there can be read and this message returns, the file mark.json is damaged: it holds no mark with the expected ID and format.';
 
 	/** @var string|null */
 	private $docroot_before;
@@ -608,11 +608,11 @@ final class StoreTreesTest extends TestCase {
 	 * read back whole; its removal was tried, the result not asked.
 	 */
 	private static function unconfirmed_copy( string $message, string $what ): void {
-		self::assertSame( 'The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now; if it keeps happening, ask the host whether the disk of the store is slow or something else writes into its folder. Then put the tree anew. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run).', $message, $what );
+		self::assertSame( 'The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now, then put the tree anew. If it keeps happening, something else may be writing into the protected folder (ab-mcp-store), or its disk is slow; try again later. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run).', $message, $what );
 		foreach ( array( 'is not what was read before it', 'the source changed while it was copied', 'a file was not written whole', 'nothing of it stays', 'under another name' ) as $gone ) {
 			self::assertStringNotContainsString( $gone, $message, "$what: not said any more (K4g, K4h): $gone" );
 		}
-		self::assertMatchesRegularExpression( '/\\b[Aa]sk the host\\b/', $message, "$what: a way." );
+		self::assertMatchesRegularExpression( '/\\bput the tree anew\\b.*\\btry again later\\b/', $message, "$what: a way." );
 	}
 
 	public function testACopyNotReadBackWithinItsTimeIsNotTakenAndNotCalledChanged(): void {
@@ -656,11 +656,11 @@ final class StoreTreesTest extends TestCase {
 	 * way that does not go for every tree (a backup is not made again).
 	 */
 	private static function unconfirmed_tree( string $message, string $what ): void {
-		self::assertSame( 'The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again; if it keeps failing, ask the host whether something else writes into the folder of the store or whether its disk is slow.', $message, $what );
+		self::assertSame( 'The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again. If it keeps failing, something else may be writing into the protected folder (ab-mcp-store), or its disk is slow; try again later.', $message, $what );
 		foreach ( array( 'is not what was put there', 'Make it again' ) as $gone ) {
 			self::assertStringNotContainsString( $gone, $message, "$what: not said any more (K4g): $gone" );
 		}
-		self::assertMatchesRegularExpression( '/\\bTry again\\b.*\\bask the host\\b/', $message, "$what: a way." );
+		self::assertMatchesRegularExpression( '/\\bTry again\\b.*\\btry again later\\b/', $message, "$what: a way." );
 	}
 
 	public function testATreeNotReadWithinItsTimeIsNotGivenOutAndComesBackOnTheNextCall(): void {
@@ -931,7 +931,7 @@ final class StoreTreesTest extends TestCase {
 			$at      = strpos( $text, '[' . $point . "]\n" );
 			$section = substr( $text, (int) $at, (int) strpos( $text, "\n\n", (int) $at ) - (int) $at );
 			self::assertNotFalse( $at, $point );
-			self::assertSame( $moves, false !== strpos( $section, "\nThen clear OPcache of this site, or have PHP restarted (at the host: PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before." ), $point . ': OPcache after its command.' );
+			self::assertSame( $moves, false !== strpos( $section, "\nThen clear OPcache of this site, or restart PHP (PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before." ), $point . ': OPcache after its command.' );
 		}
 	}
 

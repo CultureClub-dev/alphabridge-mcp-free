@@ -90,13 +90,13 @@ final class PreviewPushTest extends TestCase {
 	// sentence 4 (the start of 4b too, so it is looked for as its own
 	// paragraph), SATZ_4B_WP sentence 5, ZEILE_ON sentence 6, SATZ_11B
 	// sentence 7, SATZ_HOST sentence 8. 4b and 11c in the words the steering
-	// gave on 20.12.2026 for push-saetze-offen.md, 11c with the line for the
-	// host small under it (ZEILE_11C_HOST); the assistant keeps its own words
-	// (KI_4).
+	// gave on 20.12.2026 for push-saetze-offen.md, 11c since 24.12.2026 with
+	// what the person can do, and the technical line small under it
+	// (ZEILE_11C_HOST); the assistant keeps its own words (KI_4).
 	const SATZ_2     = 'This site has a new address. Is it your live site or a staging copy? Choose below.';
 	const SATZ_3     = 'The password protection of your staging copy is off here. Visitors can see this site.';
 	const SATZ_4     = self::SATZ_3;
-	const KI_4       = 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.';
+	const KI_4       = 'A password protection is stored on this site, but it does not apply at this address. Visitors see this site.';
 	const SATZ_4B    = 'Search engines are still blocked on this site, as they were on your staging copy. To allow them again, click “Switch off” under Password protection.';
 	const SATZ_4B_WP = 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.';
 	const SATZ_5     = 'Open Password protection';
@@ -106,8 +106,8 @@ final class PreviewPushTest extends TestCase {
 	const SATZ_HOST  = 'On this server the password may not stop every visitor. To be safe, also use the password protection of your host.';
 	const ZEILE_ON   = 'On. Visitors of %s need the password. Search engines are blocked until you switch this off.';
 	const SATZ_11B   = 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.';
-	const SATZ_11C   = 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Ask your host to correct it.';
-	const ZEILE_11C_HOST = 'For your host: WP_HOME in wp-config.php still names the staging copy.';
+	const SATZ_11C   = 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. What you can do: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the address of your live site in the line with WP_HOME.';
+	const ZEILE_11C_HOST = 'Technical detail: WP_HOME in wp-config.php still names the staging copy.';
 
 	/** One live site in two spellings of its internationalized name (Weg 2). */
 	const IDN_U = 'https://bücher.example.test';
@@ -374,10 +374,10 @@ final class PreviewPushTest extends TestCase {
 		self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">' . sprintf( self::ZEILE_ON, $at ) . '</p>', $section, 'The state line.' );
 		self::assertStringContainsString( '<p class="ab-note ab-preview-since" data-when="on">Switched on ', $section, 'Small under it: since when, by whom.' );
 		$host = self::SATZ_11C === $satz ? '<br><small class="ab-preview__live-host">' . self::ZEILE_11C_HOST . '</small>' : '';
-		self::assertStringContainsString( 'data-when="on">' . $satz . $host . '</p>', $section, 'Under it, shown; under 11c, small, the line for the host.' );
+		self::assertStringContainsString( 'data-when="on">' . $satz . $host . '</p>', $section, 'Under it, shown; under 11c, small, the technical line.' );
 		self::assertStringNotContainsString( self::SATZ_11B === $satz ? self::SATZ_11C : self::SATZ_11B, $section );
 		if ( '' === $host ) {
-			self::assertStringNotContainsString( self::ZEILE_11C_HOST, $section, 'Without WP_HOME no line for the host.' );
+			self::assertStringNotContainsString( self::ZEILE_11C_HOST, $section, 'Without WP_HOME no technical line.' );
 		}
 		foreach ( array( null, 'alphabridge-staging', 'alphabridge' ) as $page ) {
 			$_GET = null === $page ? array() : array( 'page' => $page );
