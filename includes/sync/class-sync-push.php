@@ -2511,8 +2511,10 @@ final class AB_MCP_Sync_Push {
 	private static function effect_of( array $item, array $line, array $prepared, $current, array $parts, array $made, array $lines ) {
 		$row     = is_array( $current['row'] ?? null ) ? $current['row'] : array();
 		$columns = array();
+		// The text beside a tree of Elementor is made here from it, empty until then: no change of its own.
+		$text = isset( $prepared['columns']['post_content'] ) && null !== AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( (array) ( $prepared['meta'] ?? array() ) ) ) ? 'post_content' : null;
 		foreach ( is_array( $prepared['columns'] ?? null ) ? $prepared['columns'] : array() as $column => $value ) {
-			if ( 'post_date_gmt' === $column || ! array_key_exists( $column, $row ) || (string) $row[ $column ] === (string) $value ) {
+			if ( 'post_date_gmt' === $column || $text === $column || ! array_key_exists( $column, $row ) || (string) $row[ $column ] === (string) $value ) {
 				continue;
 			}
 			$columns[ $column ] = in_array( $column, array( 'post_status', 'post_author', 'post_date', 'post_parent' ), true )

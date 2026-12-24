@@ -382,6 +382,43 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, pages of the elements of Elementor 4, which store every number with
+	 * its type: one that names a new image and a new page of the copy goes live
+	 * with the numbers they have there; one whose image is deleted on the copy
+	 * stays, and the live site keeps its version.
+	 * Sonst: red at 0ce952a0, the first stays behind for a number nobody knows,
+	 * and the second is live with a foreign image.
+	 */
+	public function testTheImagesAndLinksOfElementor4AreThoseOfTheCopy(): void {
+		$id   = self::page( 'team', self::tree( 'Alt' ) );
+		$gone = self::page( 'weg', self::tree( 'Alt' ) );
+		self::copy( 'a_copy' );
+		$here  = array( self::image( 'a', 'hier.jpg' ), self::image( 'a', 'auch-hier.jpg' ), self::copy( 'page_a', 'hier' ) );
+		$there = array( self::image( 'b', 'eins.jpg' ), self::image( 'b', 'weg.jpg' ), self::on_b( self::args( 'page', 'ziel', 'Das Ziel.' ) ) );
+		self::assertSame( $here, $there, 'The case: one number, two objects.' );
+		$typed = static fn( string $type, $value ): array => array( '$$type' => $type, 'value' => $value );
+		$new   = static function ( int $image, int $goal ) use ( $typed ): string {
+			$one = static fn( string $type, array $settings ): array => array( 'id' => substr( md5( $type ), 0, 7 ), 'elType' => 'widget', 'settings' => $settings, 'elements' => array(), 'widgetType' => $type, 'styles' => array(), 'editor_settings' => array(), 'interactions' => array(), 'version' => '0.0' );
+			return self::stored(
+				array(
+					$one( 'e-image', array( 'image' => $typed( 'image', array( 'src' => $typed( 'image-src', array( 'id' => $typed( 'image-attachment-id', $image ), 'url' => null ) ), 'size' => $typed( 'string', 'full' ) ) ) ) ),
+					$one( 'e-button', array( 'link' => $typed( 'link', array( 'destination' => $typed( 'query', array( 'id' => $typed( 'number', $goal ), 'label' => $typed( 'string', 'Ziel' ) ) ), 'isTargetBlank' => null, 'tag' => $typed( 'string', 'a' ) ) ) ) ),
+				)
+			);
+		};
+		self::saved( $id, array( '_elementor_data' => $new( $there[0], $there[2] ) ) );
+		self::saved( $gone, array( '_elementor_data' => $new( $there[1], $gone ) ) );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $there[1] ) ) );
+
+		self::copy( 'first_click' );
+		$now = array( self::found( 'eins.jpg', 'attachment' ), self::found( 'ziel' ) );
+		self::assertSame( array(), array_intersect( $now, $there ), 'The case: the numbers part.' );
+		self::assertSame( $new( ...$now ), self::on_a( $id, '_elementor_data' )[0], (string) wp_json_encode( self::refused() ) );
+		self::assertSame( self::tree( 'Alt' ), self::on_a( $gone, '_elementor_data' )[0] );
+		self::assertSame( array( 'post|' . $gone ), array_keys( self::copy( 'click' )['open'] ), 'It is named as still on the copy.' );
+	}
+
+	/**
 	 * Prüft, a page that names an image deleted on the copy, and one whose
 	 * number for an image is a page there: both stay, the live site keeps its
 	 * version, and the plain page beside them goes live.

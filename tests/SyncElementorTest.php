@@ -351,6 +351,39 @@ final class SyncElementorTest extends TestCase {
 		self::assertSame( array( 30 ), AB_MCP_Sync_Elementor::numbers( '_elementor_data', self::naming( 12, '13' ) ), 'What is left is a number nobody knows.' );
 	}
 
+	/**
+	 * The numbers of Elementor 4, each with its type: an image and a video of
+	 * the library, and the post a link names (Link_Transformer asks get_post()).
+	 * Any other number with a type names nothing nobody knows.
+	 */
+	public function testANumberWithItsTypeNamesWhatItsTypeSays(): void {
+		$tree = static fn( int $image, int $video, int $page ): string => (string) json_encode(
+			array(
+				self::atomic(
+					'e-flexbox',
+					array(
+						'image' => self::typed( 'image', array( 'src' => self::typed( 'image-src', array( 'id' => self::typed( 'image-attachment-id', $image ), 'url' => null ) ), 'size' => self::typed( 'string', 'full' ) ) ),
+						'video' => self::typed( 'video-src', array( 'id' => self::typed( 'video-attachment-id', $video ), 'url' => null ) ),
+						'none'  => self::typed( 'image-src', array( 'id' => self::typed( 'image-attachment-id', null ), 'url' => self::typed( 'url', 'x' ) ) ),
+						'link'  => self::typed( 'link', array( 'destination' => self::typed( 'query', array( 'id' => self::typed( 'number', $page ), 'label' => self::typed( 'string', 'Ziel' ) ) ), 'isTargetBlank' => null ) ),
+						'count' => self::typed( 'number', 4711 ),
+					)
+				),
+			)
+		);
+		$in   = '0.settings.';
+		$file = array( 'attachment' );
+		$raw  = $tree( 12, 13, 14 );
+		self::assertSame(
+			array( $in . 'image.value.src.value.id.value' => array( 12, $file ), $in . 'video.value.id.value' => array( 13, $file ), $in . 'link.value.destination.value.id.value' => array( 14, array( 'post', 'page', 'attachment' ) ) ),
+			AB_MCP_Sync_Elementor::named( '_elementor_data', $raw )
+		);
+		self::assertSame( array( 4711 ), AB_MCP_Sync_Elementor::numbers( '_elementor_data', $raw ) );
+		$plan    = AB_MCP_Sync_Refs::plan( array( 'post' => array( 12 => 112, 13 => 113, 14 => 114 ) ), array() );
+		$changed = false;
+		self::assertSame( $tree( 112, 113, 114 ), AB_MCP_Sync_Elementor::written( $raw, $plan, $changed ) );
+	}
+
 	/** A setting of a widget, and the numbers in it that may name an object nobody knows here. */
 	public static function settings(): array {
 		$n = 4711;
@@ -402,6 +435,26 @@ final class SyncElementorTest extends TestCase {
 		$other = '[ {"id":"a","elType":"container","settings":{"x":1.0,"url":"/ä"}} ]';
 		self::assertSame( array( $other, false, array() ), $write( $other ) );
 		self::assertNull( $write( str_replace( '"url"', '"id":12,"url"', $other ) )[0] );
+	}
+
+	/**
+	 * Prüft, what the preview of one page counts: its new title alone, where the
+	 * page shows a tree, since the text beside it is made here and no change of
+	 * the copy; both where it shows its contents.
+	 * Sonst: red at 0ce952a0, «2 further fields change» for a new title.
+	 */
+	#[TestWith( array( 'builder', array( 'post_title' ) ) )]
+	#[TestWith( array( '', array( 'post_title', 'post_content' ) ) )]
+	public function testThePreviewCountsNoTextElementorMakes( string $mode, array $want ): void {
+		require_once __DIR__ . '/../includes/sync/class-sync-push.php';
+		$row      = array( 'post_title' => 'Alt', 'post_content' => 'Ein Text von hier.', 'post_status' => 'publish' );
+		$prepared = array(
+			'columns' => array( 'post_title' => 'Neu', 'post_content' => '' ) + $row,
+			'postarr' => array( 'post_title' => 'Neu' ),
+			'meta'    => array( '_elementor_edit_mode' => array( $mode ), '_elementor_data' => array( (string) json_encode( self::tree( self::widget( 'heading' ) ) ) ) ),
+		);
+		$effect   = ( new \ReflectionMethod( \AB_MCP_Sync_Push::class, 'effect_of' ) )->invoke( null, array( 'n' => 1, 'kind' => 'post' ), array(), $prepared, array( 'row' => $row ), array(), array(), array() );
+		self::assertSame( $want, array_keys( $effect['columns'] ) );
 	}
 
 	/* ------------------------------------- the general check of the tree */

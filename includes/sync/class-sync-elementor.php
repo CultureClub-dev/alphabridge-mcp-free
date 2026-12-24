@@ -118,6 +118,9 @@ final class AB_MCP_Sync_Elementor {
 	/** The types of post the number of an image, a video or an icon of its own may name. */
 	const FILE = array( 'attachment' );
 
+	/** Those the link of an element of Elementor 4 may name (Link_Transformer asks get_post()), of the kinds the takeover knows. */
+	const LINKED = array( 'post', 'page', 'attachment' );
+
 	/** How large a tree may be (large()): what one click reads in about five seconds, its nine readings together, where the live site had a small page before. */
 	const MAX_BYTES = 300000;
 
@@ -553,7 +556,7 @@ final class AB_MCP_Sync_Elementor {
 	 * The numbers of a tree or of settings that name a post, by the shape of
 	 * the data: id beside url is a file of the media library, wherever it
 	 * stands (an image, an entry of a gallery, a background, an icon of its
-	 * own). An empty id names none.
+	 * own); with a type of Elementor 4 as typed() says. An empty id names none.
 	 *
 	 * @param mixed  $value Decoded.
 	 * @param string $path  Its path.
@@ -566,13 +569,32 @@ final class AB_MCP_Sync_Elementor {
 			return $out;
 		}
 		$at = '' === $path ? '' : $path . '.';
-		if ( array_key_exists( 'url', $value ) && isset( $value['id'] ) && is_scalar( $value['id'] ) && 0 !== AB_MCP_Sync_Canon::id_spelling( $value['id'] ) ) {
-			$out[ $at . 'id' ] = array( $value['id'], self::FILE );
+		list( $name, $id, $types ) = array_key_exists( 'url', $value ) ? array( 'id', $value['id'] ?? null, self::FILE ) : self::typed( $value );
+		if ( is_scalar( $id ) && 0 !== AB_MCP_Sync_Canon::id_spelling( $id ) ) {
+			$out[ $at . $name ] = array( $id, $types );
 		}
 		foreach ( $value as $key => $item ) {
 			$out += self::targets( $item, $at . $key );
 		}
 		return $out;
+	}
+
+	/**
+	 * The number in a value of Elementor 4 that names a post, by its type: an
+	 * image or a video of the library, or the id of the post a link leads to
+	 * (query), which has a type of its own again.
+	 *
+	 * @param array $value Decoded.
+	 * @return array{0:string,1:mixed,2:string[]} Its path in the value, the number as stored (null for any other type), and the types of post it may name.
+	 */
+	private static function typed( array $value ) {
+		$type = $value['$$type'] ?? null;
+		$one  = $value['value'] ?? null;
+		if ( 'query' === $type ) {
+			$id = ( (array) $one )['id'] ?? null;
+			return is_scalar( $id ) ? array( 'value.id', $id, self::LINKED ) : array( 'value.id.value', ( (array) $id )['value'] ?? null, self::LINKED );
+		}
+		return array( 'value', in_array( $type, array( 'image-attachment-id', 'video-attachment-id' ), true ) ? $one : null, self::FILE );
 	}
 
 	/**
