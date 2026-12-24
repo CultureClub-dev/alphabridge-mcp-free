@@ -143,6 +143,18 @@ SyncNetTest, SyncCanonFormTest).
   data-*, dazu Symbole und Formulare, nächster Punkt) sperren als
   `html_outside_kses`, weil der Kern sie beim Speichern ohne
   `unfiltered_html` entfernte (Runden 16, 23, 24).
+- Jeder Text mit HTML muss für sich abgeschlossen sein, denn die Seite wird
+  am Stück gelesen. Endet er mitten in einem Kommentar, einem Tag oder einem
+  Element, dessen Inhalt anders gelesen wird, oder mit `<` als letztem
+  Zeichen, bleibt er liegen (`*:unreadable_value`), auch wo er harmlos wäre
+  (ein vergessenes `-->`). Gelesen wird er, wie er gespeichert ist, ohne
+  Block-Kommentare und so, wie WordPress ihn ausgibt: je Seite, vor und nach
+  «Weiterlesen», von seinem eigenen Leser zusammengesetzt.
+- Eine Formel (`math`), deren Elemente nicht in ihrer Reihenfolge schliessen,
+  bleibt liegen (`*:html_outside_kses`), auch wo der Browser sie zeigt.
+- Von den Skripten gehen nur Daten mit, `application/ld+json` und
+  `application/json`; `importmap` und `speculationrules` sagen dem Browser,
+  was er laden soll, und bleiben wie jedes Skript liegen (`*:script`).
 - Symbole und Formulare der Block-Plugins gehen mit, Tag für Tag und Attribut
   für Attribut nach den Listen `SVG` und `FORMS` in
   class-sync-credentials.php («klick-svg»). Gesperrt bleiben in svg: script,
