@@ -680,7 +680,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$run_id = (int) $run['run_id'];
 		$steps  = self::step_states( $run_id );
 		self::assertSame( array( 1 => 'done' ), array_filter( $steps, static fn( $s ) => 'planned' !== $s ), 'One call: the check.' );
-		self::assertSame( sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', $run_id, 1, count( $steps ) ), $said );
+		self::assertSame( sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on»).', $run_id, 1, count( $steps ) ), $said );
 
 		// The page: the open run with its steps, and the form «Go on».
 		$view = AB_MCP_Transfer::view();
@@ -689,8 +689,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( sprintf( '%1$d of %2$d done', 1, count( $steps ) ), $html );
 		self::assertStringContainsString( '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . $run_id . '">', $html );
-		self::assertStringContainsString( 'Go on with the takeover', $html );
-		self::assertStringNotContainsString( 'Go on with the way back', $html );
+		self::assertStringContainsString( '>Go on</button>', $html );
 
 		// A click on another piece meanwhile.
 		$refused = AB_MCP_Transfer::take_over( $report_id, $other, $state_o, true );
@@ -709,7 +708,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is done', $run_id ), $kept['text'] );
 		self::assertIsObject( get_page_by_path( 'herbstfest', OBJECT, 'post' ) );
 
-		// An open way back keeps its label.
+		// An open way back has the same button.
 		$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run_id ) );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => $run_id ), $plan['state'], true );
@@ -717,8 +716,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$view = AB_MCP_Transfer::view();
 		self::assertSame( array( (int) $begun['run_id'], true ), array( $view['runs'][0]['run_id'], $view['runs'][0]['go_on'] ) );
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( 'Go on with the way back', $html );
-		self::assertStringNotContainsString( 'Go on with the takeover', $html );
+		self::assertSame( 1, substr_count( $html, '>Go on</button>' ) );
 	}
 
 	/* ------------------------------------------------------------ T1-5 */
@@ -789,7 +787,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertSame( 'begun', $journal[ $seq ] ?? null, (string) json_encode( $journal ) );
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $view['interrupted']['print'] );
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( sprintf( 'Run %d is interrupted', $run_id ), $html );
+		self::assertStringContainsString( sprintf( 'No. %d was interrupted', $run_id ), $html );
 		self::assertStringContainsString( 'value="ab_mcp_transfer_checked"', $html );
 
 		// Closed as checked on the page, then the way back of its step.
@@ -1123,7 +1121,7 @@ final class SyncPieceEntranceTest extends TestCase {
 			$piece = self::piece_of( self::entrance(), $n );
 			self::assertNull( $piece['form'], 'No form while its run is open: ' . json_encode( $piece ) );
 			self::assertSame( 'ab_mcp_sync_run_open', $piece['refused']['code'] ?? null, (string) json_encode( $piece ) );
-			self::assertSame( 'This plan has its run already (the same report, selection, account and connection). ' . sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', $run_id, $done, $steps ), $piece['refused']['text'] );
+			self::assertSame( 'This plan has its run already (the same report, selection, account and connection). ' . sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on»).', $run_id, $done, $steps ), $piece['refused']['text'] );
 		};
 		$named( 1 );
 

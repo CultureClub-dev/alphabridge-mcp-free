@@ -400,8 +400,14 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			);
 			foreach ( $texts as $where => $text ) {
 				self::assertDoesNotMatchRegularExpression( '/' . preg_quote( 'or wp_site_revert', '/' ) . '|' . substr( self::WAY_B, 1 ), $text, "$case, $where: $text" );
+				if ( in_array( $where, array( 'line', 'page' ), true ) ) {
+					// What the person reads: check, then the one button; why its way back does not go only below it.
+					self::assertStringContainsString( 'line' === $where ? 'Nothing more goes live until you have checked it.' : '2. Click Close as checked.', $text, "$case, $where" );
+					self::assertSame( 'page' === $where, str_contains( $text, $goes ), "$case, $where: $text" );
+					continue;
+				}
 				self::assertMatchesRegularExpression( '/close[sd]? (it|the run) as checked/', $text, "$case, $where" );
-				self::assertStringContainsString( 'line' === $where ? 'closes it as checked.' : $goes, $text, "$case, $where" );
+				self::assertStringContainsString( $goes, $text, "$case, $where" );
 			}
 			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), $code );
 			self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'interrupted', 'closed_checked' ) );
@@ -479,7 +485,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertSame( sprintf( 'Step 1 of run %d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', $run ), $begun );
 		$open = AB_MCP_Sync_Run::settle( self::get( $run ) );
 		self::assertStringContainsString( 'or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back', AB_MCP_Sync_Run::way( $open ) );
-		self::assertStringContainsString( sprintf( 'Run %d is interrupted: no step runs and no new run begins until a person closes it as checked or the way back leads it on.', $run ), wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ) );
+		self::assertStringContainsString( sprintf( 'Something was interrupted while changes went live (no. %d). Nothing more goes live until you have checked it.', $run ), wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ) );
 		self::assertSame( sprintf( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written). Leading its way back waits until the key is confirmed again there.', $run ), AB_MCP_Transfer::way_without_key( $open, true ) );
 		self::assertStringContainsString( 'or wp_site_revert with its run_id takes its own parts back; then a new run can begin.', self::call( AB_MCP_Sync_Run::class, 'another_open', $open )->get_error_message() );
 		self::assertStringContainsString( sprintf( 'Only an open run is aborted; this run is interrupted. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on or begins it;' ), self::refused( self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ) );
@@ -689,8 +695,14 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			);
 			foreach ( $texts as $where => $text ) {
 				self::assertDoesNotMatchRegularExpression( '/' . preg_quote( 'or wp_site_revert', '/' ) . '|' . substr( self::WAY_B, 1 ), $text, "$case, $where: $text" );
+				if ( in_array( $where, array( 'line', 'page' ), true ) ) {
+					// What the person reads: check, then the one button; why its way back does not go only below it.
+					self::assertStringContainsString( 'line' === $where ? 'Nothing more goes live until you have checked it.' : '2. Click Close as checked.', $text, "$case, $where" );
+					self::assertSame( 'page' === $where, str_contains( $text, 'by hand' ), "$case, $where: $text" );
+					continue;
+				}
 				self::assertMatchesRegularExpression( '/close[sd]? (it|the run) as checked/', $text, "$case, $where" );
-				self::assertStringContainsString( 'line' === $where ? 'closes it as checked.' : 'by hand', $text, "$case, $where" );
+				self::assertStringContainsString( 'by hand', $text, "$case, $where" );
 			}
 			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_code' );
 			self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'interrupted', 'closed_checked' ) );

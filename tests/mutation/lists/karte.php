@@ -519,7 +519,7 @@ return array(
 		'id'      => 'karte/html-why-not',
 		'clause'  => 'html(): the sentence why the report and the pairs are not shown',
 		'file'    => $vw,
-		'search'  => "\t\tif ( null === \$active ) {\n\t\t\t// The runs stay without the key",
+		'search'  => "\t\tif ( null === \$active && \$runs ) {\n\t\t\t// The runs stay without the key",
 		'replace' => "\t\tif ( false ) {\n\t\t\t// The runs stay without the key",
 		'run'     => $unit( 'StagingTransferTest', 'testWithoutTheKeyTheRunsStayWithTheirJournalAndCloseAsChecked' ),
 		'expect'  => '/testWithoutTheKeyTheRunsStayWithTheirJournalAndCloseAsChecked/',

@@ -642,7 +642,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( array( 3, 4, 5 ), array_column( $view['interrupted']['rest'], 'seq' ) );
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( 'value="ab_mcp_transfer_checked"', $html );
-		self::assertStringContainsString( sprintf( 'Run %d is interrupted', $run_id ), AB_MCP_Transfer_View::interrupted_line( $view['open'] ) );
+		self::assertStringContainsString( sprintf( 'Something was interrupted while changes went live (no. %d).', $run_id ), AB_MCP_Transfer_View::interrupted_line( $view['open'] ) );
 		$status = AB_MCP_Staging::report( false )['transfer'];
 		self::assertSame( 'interrupted', $status['run']['state'] );
 		self::assertArrayHasKey( 'journal', $status['run'] );
@@ -1167,7 +1167,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertFalse( $view['runs'][0]['go_on'], 'Without the key: not offered.' );
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringNotContainsString( 'value="ab_mcp_transfer_go_on"', $html );
-		self::assertStringContainsString( 'going on with a way back need the confirmed key of the staging site', $html );
+		self::assertStringContainsString( 'The connection to the copy is not confirmed at the moment, so you see only what went live before. To undo something, confirm the connection first.', $html );
 		$status = AB_MCP_Staging::report( false )['transfer'];
 		self::assertSame( (int) $left['run_id'], $status['run']['run_id'] );
 		self::assertStringContainsString( 'waits', $status['run']['next'] );
