@@ -258,8 +258,8 @@ Grenzen:
   einen Wert haben: Die andere Seite ist ein Feld der Kategorie, und das bringt kein Klick. Leer geht ein solches Feld mit
   wie jede andere Art ausserhalb von `KINDS`; das Feld der Kategorie auf Live nennt den Beitrag dann weiter.
 - Nennen sich zwei neue Seiten gegenseitig, bleiben beide liegen (`*:mutual_references`, GRENZEN-LAUF.md), ob über ein Feld
-  oder im Text. «Takeover» rät dann bei jeder, zuerst die andere zu übernehmen («Take over … above first, then use Fetch
-  the state from staging above.»); das geht bei keiner.
+  oder im Text. «Takeover» sagt bei der einen, wie es geht, und bei der andern, dass sie wartet (weiter unten, «Verweisen
+  zwei neue Seiten aufeinander»).
 - Liest eine der Websites mit einer älteren Fassung von AlphaBridge, bleibt jede Seite mit einem Feld in einer Gruppe oder
   einer dieser Arten liegen, auch wenn dort nur der Text geändert ist, bis beide dieselbe Fassung haben.
 - Steht im geänderten Inhalt ein Block von ACF, bleibt die ganze Seite liegen.
@@ -792,6 +792,11 @@ Grenzen:
 - Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
 - «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
   langen Liste kann es erst auf einer späteren Seite stehen.
+- Verweisen zwei neue Seiten aufeinander, bringt der Klick sie nicht zusammen: Bei der einen steht der Weg (jeden Verweis
+  auf der Kopie herausnehmen, klicken, wieder eintragen, nochmals klicken), bei der andern, dass sie auf die erste wartet.
+  Das steht nur, wo beide auf derselben Seite der Liste stehen und keine noch auf etwas Drittes wartet; sonst, und bei
+  drei Seiten im Kreis, steht bei jeder weiter «Take over … above first». Sie heissen dort wie in der ganzen Liste: mit
+  dem Namen aus der Adresse, denn ihr Inhalt wird nie geholt, solange sie keinen Knopf haben.
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
   mehr als 50 vielleicht erst auf einer späteren Seite.
 - Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht eine neue mit ihrem Namen aus der

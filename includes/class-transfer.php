@@ -930,7 +930,8 @@ final class AB_MCP_Transfer {
 			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
-		$out = self::listed( $out );
+		$out           = self::listed( $out );
+		$out['pieces'] = self::mutual( $out['pieces'] );
 		// What «Take over all» takes and what waits («alles übernehmen»):
 		// the same reading for the page and the click.
 		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
@@ -959,6 +960,45 @@ final class AB_MCP_Transfer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Two new pages that wait for nothing but each other, each with the name
+	 * of the other as the list shows it (mutual, name): its title, or that of
+	 * its address, for nobody fetched what has no button. Neither can go live
+	 * first: one of them says the way, the other sends the person there; a
+	 * page that hangs under the other never says it, for its place under a
+	 * page is no link to take out. With one of them on another page of the
+	 * list none is marked. Reads only.
+	 *
+	 * @param array[] $pieces The pieces (titled(), listed()).
+	 * @return array[]
+	 */
+	private static function mutual( array $pieces ) {
+		$one = array();
+		foreach ( $pieces as $i => $piece ) {
+			$held = (array) $piece['held'];
+			$keys = array_unique( array_map( static fn( array $site ): string => 0 === ( $site['case'] ?? null ) ? ( $site['kind'] ?? '' ) . '|' . ( $site['id'] ?? '' ) : '', $held ) );
+			$name = '' !== (string) ( $piece['title'] ?? '' ) ? (string) $piece['title'] : (string) ( $piece['identity']['post_name'] ?? '' );
+			if ( 'post' === $piece['kind'] && '' !== $name && 1 === count( $keys ) ) {
+				$one[ 'post|' . $piece['ref'] ] = array(
+					'i'     => $i,
+					'name'  => $name,
+					'for'   => reset( $keys ),
+					'under' => in_array( 'post_parent', array_column( $held, 'at' ), true ),
+				);
+			}
+		}
+		foreach ( $one as $key => $is ) {
+			$other = $one[ $is['for'] ] ?? null;
+			if ( null !== $other && $key === $other['for'] && $is['i'] !== $other['i'] ) {
+				$pieces[ $is['i'] ]['mutual'] = array(
+					'name' => $other['name'],
+					'way'  => $is['under'] === $other['under'] ? $is['i'] < $other['i'] : ! $is['under'],
+				);
+			}
+		}
+		return $pieces;
 	}
 
 	/**
