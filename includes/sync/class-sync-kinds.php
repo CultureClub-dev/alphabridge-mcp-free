@@ -313,7 +313,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'*:html_outside_kses'          => array(
 			'stage'  => 'Z8d',
-			'reason' => 'The value holds HTML outside the list of tags and attributes WordPress lets through in posts (kses) and the icons and forms of block plugins read beside it, such as srcdoc, embed, base, or a link, an image or foreignObject inside an SVG: what it names is not read, so it is taken over by hand only.',
+			'reason' => 'The value holds HTML outside the list of tags and attributes WordPress lets through in posts (kses), such as srcdoc, SVG, embed or base: what it names is not read, so it is taken over by hand only.',
 		),
 		'*:script'                     => array(
 			'stage'  => 'Z8d',
