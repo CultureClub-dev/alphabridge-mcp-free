@@ -2954,16 +2954,16 @@ final class AB_MCP_Transfer {
 	/**
 	 * The proof of the protected store, as the page shows it (decision 7):
 	 * where it is and since when, or why there is none and the way; for the
-	 * folder in the uploads the rule a host on nginx needs. On a staging copy
-	 * missing says that it has none for a reason the person can remove there,
-	 * and message how (store_way()).
+	 * folder in the uploads the rule a host on nginx needs. Where it has none
+	 * for a reason the person can remove, message says how (store_way()), on
+	 * either site; on a staging copy missing says that this is so.
 	 *
 	 * @param bool $copy Whether this site is the staging copy.
 	 * @return array{available:bool,where:string|null,checked:int,rule:string|null,message:string|null,missing:bool}
 	 */
 	public static function store( $copy = false ) {
 		$proof = AB_MCP_Protected_Store::proof();
-		$way   = $copy ? self::store_way( $proof, true ) : null;
+		$way   = self::store_way( $proof, (bool) $copy );
 		$rule  = null;
 		if ( 'uploads' === $proof['where'] ) {
 			$rule = __( 'The store lies in the folder ab-mcp-store-… of the uploads folder, which its .htaccess (Apache, LiteSpeed) or web.config (IIS) closes to the web; the self-check found it closed. On nginx the web server reads neither: there the host adds a rule such as location ~ /ab-mcp-store- { deny all; }. The safe place is the folder ab-mcp-store beside the WordPress folder, outside the web root, where PHP may create it.', 'alphabridge-mcp' );
@@ -2974,7 +2974,7 @@ final class AB_MCP_Transfer {
 			'checked'   => (int) $proof['checked'],
 			'rule'      => $rule,
 			'message'   => $way ?? $proof['message'],
-			'missing'   => null !== $way,
+			'missing'   => $copy && null !== $way,
 		);
 	}
 
