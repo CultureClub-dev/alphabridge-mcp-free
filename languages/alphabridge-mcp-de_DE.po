@@ -11611,7 +11611,7 @@ msgid "“%1$s” stays on the copy: one of its elements is switched off in Elem
 msgstr "„%1$s“ bleibt auf der Kopie: Eines ihrer Elemente ist in Elementor auf der Live-Website ausgeschaltet. Schalte es dort ein und klicke dann nochmals auf „Diesen Stand live stellen“."
 
 msgid "This page is built with Elementor and does not go live with the click, because Elementor is not active in the same version on both sites. The other changes are not affected. Please make sure Elementor is active on the copy and on the live site, in the same version, then click Put this state live again."
-msgstr "Diese Seite ist mit Elementor gebaut und geht mit dem Klick nicht live, weil Elementor nicht auf beiden Websites in derselben Version aktiv ist. Die anderen Änderungen sind davon nicht betroffen. Sorge bitte dafür, dass Elementor auf der Kopie und auf der Live-Website aktiv ist und dieselbe Version hat, und klicke dann nochmals „Diesen Stand live stellen“."
+msgstr "Diese Seite ist mit Elementor gebaut und geht mit dem Klick nicht live, weil Elementor nicht auf beiden Websites in derselben Version aktiv ist. Die anderen Änderungen sind davon nicht betroffen. Sorge bitte dafür, dass Elementor auf der Kopie und auf der Live-Website aktiv ist und dieselbe Version hat, und klicke dann nochmals auf „Diesen Stand live stellen“."
 
 #, php-format
 msgid "This page is built with %s and does not go live with the click, because it could look different there than on the copy. The other changes are not affected. Please add or change this page directly on the live site."
