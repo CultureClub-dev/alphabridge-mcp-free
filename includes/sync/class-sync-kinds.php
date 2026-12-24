@@ -248,7 +248,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'*:meta_without_rule'          => array(
 			'stage'  => 'Z8d',
-			'reason' => 'A meta field differs between the sides and is not taken over, though no rule of this site refuses it: the account lacks a right the plugin of the field asks for (as Rank Math does), or it is a field or a block of Advanced Custom Fields the takeover does not bring.',
+			'reason' => 'A meta field differs between the sides and is not taken over, though no rule of this site refuses it: for example, the account lacks a right the plugin of the field asks for (as Rank Math does), or it is a field or a block of Advanced Custom Fields the takeover does not bring.',
 		),
 		'*:meta_refused'               => array(
 			'stage'  => 'Z8d',

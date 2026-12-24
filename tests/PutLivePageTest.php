@@ -401,6 +401,7 @@ final class PutLivePageTest extends TestCase {
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click( array( 'phase' => 'check', 'stand' => 'putc0ffee00:check' ) ) ) ) );
 		self::assertStringContainsString( 'Checking the copy…', self::text( $html ) );
 		self::assertSame( array( array( 'ab_mcp_put_live', 'putc0ffee00:check' ) ), self::marks( $html ) );
+		self::assertSame( 'Paused. To go on, click Put this state live.', trim( self::xpath( $html )->query( '//form[@data-ab-auto]//*[@data-ab-auto-say="rest"]' )->item( 0 )->textContent ), '«Pause here» while the copy is checked says so, with the way on.' );
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click() ) ) );
 		self::assertStringContainsString( 'Putting live… 3 of 12', self::text( $html ) );
 		self::assertSame( 'ab_mcp_put_live', self::marks( $html )[0][0] ?? null );

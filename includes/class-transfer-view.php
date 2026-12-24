@@ -1329,7 +1329,7 @@ final class AB_MCP_Transfer_View {
 		$html .= '>' . wp_nonce_field( 'ab_mcp_put_live', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_put_live">';
 		$html .= '<p><button class="ab-btn ab-btn--big" name="put" value="go_on">' . esc_html__( 'Put this state live', 'alphabridge-mcp' ) . '</button></p>';
 		if ( $marks && is_array( $click ) ) {
-			$html .= self::auto_line( 'check' === $click['phase'] ? '' : self::put_stop_text( $click, false ) );
+			$html .= self::auto_line( 'check' === $click['phase'] ? __( 'Paused. To go on, click Put this state live.', 'alphabridge-mcp' ) : self::put_stop_text( $click, false ) );
 		}
 		return $html . '</form>';
 	}
