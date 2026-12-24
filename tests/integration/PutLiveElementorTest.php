@@ -453,6 +453,39 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, links of Elementor 4 to a product, a kind the click does not bring:
+	 * one that is the same product under its number on the live site (its kind
+	 * and address) goes with its page; one that is new on the copy, whose number
+	 * is another product there, and one deleted on the copy keep theirs.
+	 * Sonst: red at 86de5011, no page with a link to a product goes live; or a
+	 * link leads to a foreign one, since the number alone is the same.
+	 */
+	public function testALinkOfElementor4ToAProductGoesWhereItIsTheSameOne(): void {
+		$product = static fn( string $name ): array => array( 'post_type' => 'produkt', 'post_title' => $name, 'post_name' => $name, 'post_status' => 'publish' );
+		$both    = array( (int) wp_insert_post( $product( 'hut' ) ), (int) wp_insert_post( $product( 'weg' ) ) );
+		$pages   = array();
+		foreach ( array( 'selbes', 'neues', 'geloeschtes' ) as $name ) {
+			$pages[ $name ] = self::page( $name, self::tree( 'Alt' ) );
+		}
+		self::copy( 'a_copy' );
+		$new = self::on_b( $product( 'schal' ) );
+		self::assertSame( (int) wp_insert_post( $product( 'schirm' ) ), $new, 'The case: one number, two products.' );
+		$typed = static fn( string $type, $value ): array => array( '$$type' => $type, 'value' => $value );
+		$link  = static fn( int $to ): string => self::stored( array( array( 'id' => 'abcdef1', 'elType' => 'widget', 'settings' => array( 'link' => $typed( 'link', array( 'destination' => $typed( 'query', array( 'id' => $typed( 'number', $to ), 'label' => $typed( 'string', 'Hut' ) ) ), 'isTargetBlank' => null, 'tag' => $typed( 'string', 'a' ) ) ) ), 'elements' => array(), 'widgetType' => 'e-button', 'styles' => array(), 'editor_settings' => array(), 'interactions' => array(), 'version' => '0.0' ) ) );
+		foreach ( array( 'selbes' => $both[0], 'neues' => $new, 'geloeschtes' => $both[1] ) as $name => $to ) {
+			self::saved( $pages[ $name ], array( '_elementor_data' => $link( $to ) ) );
+		}
+		self::b( array( array( 'op' => 'delete_post', 'post' => $both[1] ) ) );
+
+		self::copy( 'first_click' );
+		self::assertSame( $link( $both[0] ), self::on_a( $pages['selbes'], '_elementor_data' )[0], (string) wp_json_encode( self::copy( 'click' ) ) );
+		foreach ( array( 'neues', 'geloeschtes' ) as $name ) {
+			self::assertSame( self::tree( 'Alt' ), self::on_a( $pages[ $name ], '_elementor_data' )[0], $name );
+			self::assertArrayHasKey( 'post|' . $pages[ $name ], self::copy( 'click' )['open'] + self::copy( 'click' )['refused'], $name );
+		}
+	}
+
+	/**
 	 * Prüft, a page that names an image deleted on the copy, and one whose
 	 * number for an image is a page there: both stay, the live site keeps its
 	 * version, and the plain page beside them goes live.

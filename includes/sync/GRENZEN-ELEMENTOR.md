@@ -103,8 +103,10 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   gespeicherte Adresse zeigen würde, und für den alten Baum einer Seite im Block-Editor (am Code gelesen).
 - Elementor 4 schreibt zu jeder Nummer ihren Typ: `image-attachment-id` und `video-attachment-id` sind Dateien der
   Mediathek, die Nummer in `query` ist die Seite, der Beitrag oder die Datei, auf die ein Link führt (`typed()`). Für sie
-  gilt dasselbe. Führt ein solcher Link auf eine andere Art von Inhalt (etwa ein Produkt), bleibt die Seite liegen, wie bei
-  einem Feld von ACF; als Adresse eingesetzt geht er.
+  gilt dasselbe. Führt ein solcher Link auf eine Art von Inhalt, die der Klick nicht bringt (etwa ein Produkt), geht er mit
+  derselben Nummer, wenn das auf Live nachweislich dasselbe Objekt ist: über sein aktives Paar oder gleiche Beitragsart und
+  gleiche Adresse (`proven()`, der Beweis von `stays()`). Die Nummer allein genügt nie. Sonst bleibt die Seite liegen: ein
+  Produkt, das es nur auf der Kopie gibt, eines, dessen Adresse sich auf einer Website geändert hat, ein gelöschtes.
 - Links als `?page_id=` und als Adresse sowie Texte mit Kurzform, Block oder `wp-image-…` gehen wie im Inhalt eines
   Beitrags. Adressen der Kopie werden im entpackten Baum ersetzt, nie im gespeicherten Text.
 - Geschrieben wird, wie Elementor schreibt (`wp_json_encode()`), `{}` und `[]` getrennt; ohne Änderung bleiben die Bytes.

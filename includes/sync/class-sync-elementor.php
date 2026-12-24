@@ -118,7 +118,7 @@ final class AB_MCP_Sync_Elementor {
 	/** The types of post the number of an image, a video or an icon of its own may name. */
 	const FILE = array( 'attachment' );
 
-	/** Those the link of an element of Elementor 4 may name (Link_Transformer asks get_post()), of the kinds the takeover knows. */
+	/** Those the link of an element of Elementor 4 may name (Link_Transformer asks get_post()), of the kinds the click brings; any other only where it is proven the same (AB_MCP_Sync_Field_Refs::proven()). */
 	const LINKED = array( 'post', 'page', 'attachment' );
 
 	/** How large a tree may be (large()): what one click reads in about five seconds, its nine readings together, where the live site had a small page before. */
@@ -611,6 +611,19 @@ final class AB_MCP_Sync_Elementor {
 	}
 
 	/**
+	 * The posts the links of a stored field name (LINKED), of whatever kind they
+	 * are; none as named().
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @return int[]
+	 */
+	public static function linked( $key, $raw ) {
+		$links = array_filter( (array) self::named( $key, $raw ), static fn( array $one ): bool => self::LINKED === $one[1] );
+		return array_values( array_unique( array_map( static fn( array $one ): int => (int) AB_MCP_Sync_Canon::id_spelling( $one[0] ), $links ) ) );
+	}
+
+	/**
 	 * The numbers in a stored field that nobody knows here
 	 * (AB_MCP_Sync_Field_Refs::stays()): every one but those of targets() and
 	 * those that measure something (MEASURES, COUNTS), and those in a shortcode
@@ -679,7 +692,14 @@ final class AB_MCP_Sync_Elementor {
 			return null;
 		}
 		$at      = 'meta:' . $key;
-		$targets = self::targets( $value );
+		$targets = array_filter(
+			self::targets( $value ),
+			static function ( array $one ): bool {
+				// A link to a post of a kind the click does not bring is no reference: the step that writes it proves it (AB_MCP_Sync_Field_Refs::proven()).
+				$type = self::LINKED === $one[1] ? AB_MCP_Sync_Rows::post_type_of( (int) AB_MCP_Sync_Canon::id_spelling( $one[0] ) ) : null;
+				return ! is_string( $type ) || in_array( $type, self::LINKED, true );
+			}
+		);
 		if ( self::SETTINGS === $key ) {
 			return AB_MCP_Sync_Canon::value( $raw, $ctx, $acc, 'post', $at, AB_MCP_Sync_Refs::tree_leaf( $targets, $ctx, $acc, $at ) );
 		}

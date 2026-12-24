@@ -237,7 +237,8 @@ final class AB_MCP_Sync_Field_Refs {
 			if ( ! self::unknown( $key ) ) {
 				continue;
 			}
-			foreach ( self::numbers( AB_MCP_Sync_Post_Writer::bytes( $pair[1] ), $key ) as $n ) {
+			$raw = AB_MCP_Sync_Post_Writer::bytes( $pair[1] );
+			foreach ( array_unique( array_merge( self::numbers( $raw, $key ), AB_MCP_Sync_Elementor::linked( $key, $raw ) ) ) as $n ) {
 				foreach ( array_keys( self::KINDS ) as $space ) {
 					$i = $objects['at'][ $space ][ $n ] ?? null;
 					if ( null !== $i ) {
@@ -317,6 +318,28 @@ final class AB_MCP_Sync_Field_Refs {
 			$out = array_merge( $out, $other );
 		}
 		return $out;
+	}
+
+	/**
+	 * Of the posts links name (AB_MCP_Sync_Elementor::linked()), those of a kind
+	 * the click does not bring, a product, that are the very same here by the
+	 * proof of stays(): so their numbers go as they are. One the plan does not
+	 * know on the copy is proven by nothing.
+	 *
+	 * @param int[] $ids  Their numbers on the copy.
+	 * @param array $hits hits(), as stays().
+	 * @param array $map  As stays().
+	 * @return int[]
+	 */
+	public static function proven( array $ids, array $hits, array $map ) {
+		$post = array( 'post' => true );
+		$only = array( 'at' => array_intersect_key( $hits['at'] ?? array(), $post ) ) + $hits;
+		return array_values(
+			array_filter(
+				$ids,
+				static fn( $id ): bool => ! in_array( $only['at']['post'][ $id ]['type'] ?? '', array_merge( array( '' ), AB_MCP_Sync_Elementor::LINKED ), true ) && array() === self::stays( (string) $id, $only, array_intersect_key( $map, $post ) )
+			)
+		);
 	}
 
 	/**

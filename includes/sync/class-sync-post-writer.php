@@ -693,7 +693,7 @@ class AB_MCP_Sync_Post_Writer {
 				$written         = $text['content'];
 				$plan['missing'] = $text['missing'];
 			} else {
-				$written = self::tree_value( $key, $value, $ctx, $plan, $changed, $numbers ) ?? self::meta_value( $value, $plan, $changed );
+				$written = self::tree_value( $key, $value, $item, $ctx, $plan, $changed, $numbers ) ?? self::meta_value( $value, $plan, $changed );
 			}
 			if ( is_wp_error( $written ) ) {
 				return $written;
@@ -3766,18 +3766,23 @@ class AB_MCP_Sync_Post_Writer {
 	 *
 	 * @param string $key     Meta key.
 	 * @param string $value   As stored on the staging site.
+	 * @param array  $item    The item of the plan (numbers), as number_of().
 	 * @param array  $ctx     target_of() (map).
 	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
 	 * @param bool   $changed Set when anything changed.
 	 * @param array  $numbers number_of().
 	 * @return string|array|WP_Error|null
 	 */
-	private static function tree_value( $key, $value, array $ctx, array &$plan, &$changed, array &$numbers ) {
+	private static function tree_value( $key, $value, array $item, array $ctx, array &$plan, &$changed, array &$numbers ) {
 		$targets = AB_MCP_Sync_Elementor::named( $key, $value );
 		if ( null === $targets ) {
 			return null;
 		}
-		$wrong = AB_MCP_Sync_Field_Refs::misnamed( $targets, isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array() );
+		$map = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
+		// The product a link names, where it is the same here: its number stays.
+		$same                = AB_MCP_Sync_Field_Refs::proven( AB_MCP_Sync_Elementor::linked( $key, $value ), (array) ( $item['numbers'] ?? array() ), $map );
+		$plan['map']['post'] = array_combine( $same, $same ) + ( $plan['map']['post'] ?? array() );
+		$wrong               = AB_MCP_Sync_Field_Refs::misnamed( array_filter( $targets, static fn( array $one ): bool => ! in_array( (int) AB_MCP_Sync_Canon::id_spelling( $one[0] ), $same, true ) ), $map );
 		if ( null === $wrong ) {
 			return self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
 		}
