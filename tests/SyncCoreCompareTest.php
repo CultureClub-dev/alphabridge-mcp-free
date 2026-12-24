@@ -243,7 +243,7 @@ final class SyncCoreCompareTest extends TestCase {
 		$whole = array( 'cause' => null, 'checked' => 3338, 'complete' => true, 'differs' => 0, 'missing' => 0, 'env' => 'core_files', 'ref' => 'files' );
 		$entry = array_values( array_filter( AB_MCP_Sync_Env::compare( array( $whole ), array( $line ) )['entries'], static fn( $e ) => 'core_files' === $e['subtype'] ) )[0];
 		self::assertSame( array( 'not_compared', 'host' ), array( $entry['result'], $entry['action'] ), 'Not compared, never equal.' );
-		self::assertStringContainsString( 'check them at the host (wp core verify-checksums), or make the report again (wp_site_diff)', $entry['why'], 'With the way.' );
+		self::assertStringContainsString( 'check them on the server (wp core verify-checksums), or make the report again (wp_site_diff)', $entry['why'], 'With the way.' );
 	}
 
 	/* ------------------------------------- no kind that writes the core */

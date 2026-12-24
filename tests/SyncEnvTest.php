@@ -1899,10 +1899,10 @@ final class SyncEnvTest extends TestCase {
 		$d = array( 'bytes' => 10, 'env' => 'dropin', 'ref' => 'object-cache.php', 'sha256' => str_repeat( 'a', 64 ) );
 		$e = self::one( $d, $d );
 		self::assertSame( array( 'equal', 'host' ), array( $e['result'], $e['action'] ), 'Equal by its SHA-256, and of group U: changed at the host.' );
-		self::assertStringContainsString( 'Change at the host', $e['words'] );
+		self::assertStringContainsString( 'Change this on the server or in the settings of your hosting', $e['words'] );
 		$e = self::one( $d, array( 'sha256' => str_repeat( 'b', 64 ) ) + $d );
 		self::assertSame( array( 'differs', array( 'contents' ), 'host' ), array( $e['result'], $e['differs'], $e['action'] ) );
-		self::assertStringContainsString( 'Change at the host', $e['words'] );
+		self::assertStringContainsString( 'Change this on the server or in the settings of your hosting', $e['words'] );
 		self::assertArrayNotHasKey( 'locks', $e );
 		$e = self::one( null, $d );
 		self::assertSame( array( 'only_live', 'host' ), array( $e['result'], $e['action'] ) );
@@ -1913,7 +1913,7 @@ final class SyncEnvTest extends TestCase {
 		$e   = self::one( $php, $php );
 		self::assertSame( array( 'same_value', 'host', '8.3.1', '8.3.1' ), array( $e['result'], $e['action'], $e['staging']['value'], $e['live']['value'] ), 'The same version on both sides: both shown, never equal.' );
 		self::assertStringContainsString( 'not compared', $e['words'] );
-		self::assertStringContainsString( 'Change at the host', $e['words'] );
+		self::assertStringContainsString( 'Change this on the server or in the settings of your hosting', $e['words'] );
 		self::assertArrayNotHasKey( 'differs', $e );
 		$e = self::one( $php, array( 'value' => '8.2.0' ) + $php );
 		self::assertSame( array( 'differs', array( 'value' ), 'host' ), array( $e['result'], $e['differs'], $e['action'] ) );

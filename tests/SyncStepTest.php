@@ -50,10 +50,10 @@ require_once __DIR__ . '/DeadlineClock.php';
 final class SyncStepTest extends TestCase {
 
 	/** The deadline is over (ab_mcp_read_late), in full. */
-	const LATE_TEXT = 'The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, ask the host for a longer time limit of PHP (max_execution_time).';
+	const LATE_TEXT = 'The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, raise the time limit of PHP (max_execution_time) in the settings of your hosting.';
 
 	/** A deadline that is not one (ab_mcp_read_deadline), in full. */
-	const DEADLINE_TEXT = 'The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP or report it to its makers.';
+	const DEADLINE_TEXT = 'The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP.';
 
 	/** @var string A folder of this test: a file f.txt and a link l to it. */
 	private static $dir = '';

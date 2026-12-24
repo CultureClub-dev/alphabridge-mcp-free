@@ -276,7 +276,7 @@ final class AB_MCP_Sync_Resources {
 		return new WP_Error(
 			'ab_mcp_sync_run_resources',
 			/* translators: %s: the changes at the host, each a whole sentence. */
-			sprintf( __( 'Nothing began: the means of this site do not carry a takeover run to its end, and a run that stops halfway would leave the site in between. Two ways: 1. Set staging up with the host first: %s Then call wp_site_push again (action=plan). 2. Work directly on the live site with the protection as before (undo, confirmation): switch «Staging first» off for this site on the page AlphaBridge → Staging, or answer the question of «Staging first» with staging_acknowledged.', 'alphabridge-mcp' ), implode( ' ', $changes ) ),
+			sprintf( __( 'Nothing began: the means of this site do not carry a takeover run to its end, and a run that stops halfway would leave the site in between. Two ways: 1. First change what is missing here: %s Then call wp_site_push again (action=plan). 2. Work directly on the live site with the protection as before (undo, confirmation): switch «Staging first» off for this site on the page AlphaBridge → Staging, or answer the question of «Staging first» with staging_acknowledged.', 'alphabridge-mcp' ), implode( ' ', $changes ) ),
 			array( 'resources' => $check )
 		);
 	}

@@ -1273,7 +1273,7 @@ return array(
 		'id'      => 'manifest/core-too-slow-way',
 		'clause'  => 'why_core(): too_slow says why and names the way (G-M7)',
 		'file'    => $en,
-		'search'  => "\t\t\t'too_slow'        => 'they could not all be checked within the time of one call; check them at the host (wp core verify-checksums), or make the report again (wp_site_diff)',",
+		'search'  => "\t\t\t'too_slow'        => 'they could not all be checked within the time of one call; check them on the server (wp core verify-checksums), or make the report again (wp_site_diff)',",
 		'replace' => '/* removed */',
 		'run'     => $unit( 'SyncCoreCompareTest', 'testTheTimeOfTheCallOverLeavesNoLine' ),
 		'expect'  => '/testTheTimeOfTheCallOverLeavesNoLine/',

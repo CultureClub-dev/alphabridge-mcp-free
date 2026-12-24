@@ -200,7 +200,7 @@ final class AB_MCP_Sync_Kinds {
 			'kind'   => null,
 			'art'    => 'A17',
 			'stage'  => 'Z8',
-			'reason' => 'WordPress itself is never taken over: its files are compared with the checksums of api.wordpress.org, and it is installed anew at the host or in wp-admin.',
+			'reason' => 'WordPress itself is never taken over: its files are compared with the checksums of api.wordpress.org, and it is installed anew in wp-admin.',
 		),
 
 		// Files (decision 26).

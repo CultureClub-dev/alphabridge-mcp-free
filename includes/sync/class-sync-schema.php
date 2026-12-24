@@ -257,7 +257,7 @@ final class AB_MCP_Sync_Schema {
 			return new WP_Error(
 				'ab_mcp_staging_tables_failed',
 				/* translators: %s: the problems found, separated by semicolons, as the database names them. */
-				sprintf( __( 'The tables of the object pairs could not be made (%s). Ask the site administrator or the host to let the database user of WordPress create tables and indexes; then Deactivate and Activate AlphaBridge in wp-admin, or wait an hour for the next attempt.', 'alphabridge-mcp' ), implode( '; ', $problems ) ),
+				sprintf( __( 'The tables of the object pairs could not be made (%s). They are made once the database user of WordPress may create tables and indexes: then deactivate and activate AlphaBridge in wp-admin, or wait an hour for the next attempt.', 'alphabridge-mcp' ), implode( '; ', $problems ) ),
 				array( 'problems' => $problems )
 			);
 		}

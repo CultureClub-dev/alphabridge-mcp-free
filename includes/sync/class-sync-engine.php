@@ -340,7 +340,7 @@ final class AB_MCP_Sync_Engine {
 			// A record of the run that does not read back as it was written
 			// (AB_MCP_Sync_Run::records()): nothing is decided on it.
 			/* translators: 1: run number, 2: the fields of its record that do not read back, as the tools name them (plan, budget, …), separated by commas. */
-			return new WP_Error( 'ab_mcp_sync_run_unread', sprintf( __( 'Run %1$d is not changed: its record (%2$s) does not read back as it was written (a marker of its bytes that does not hold), so nothing of the run is decided on it. Ask the host to check the table of the runs.', 'alphabridge-mcp' ), (int) $run['run_id'], implode( ', ', $now['unread'] ) ) );
+			return new WP_Error( 'ab_mcp_sync_run_unread', sprintf( __( 'Run %1$d is not changed: its record (%2$s) does not read back as it was written (a marker of its bytes that does not hold), so nothing of the run is decided on it. That record is damaged. Check the objects of the run by hand in wp-admin.', 'alphabridge-mcp' ), (int) $run['run_id'], implode( ', ', $now['unread'] ) ) );
 		}
 		if ( (string) $now['state'] !== (string) $run['state'] ) {
 			/* translators: 1: run number, 2: its state as this call read it, 3: its state now; both as the tools name them (open, interrupted, …). */
@@ -399,7 +399,7 @@ final class AB_MCP_Sync_Engine {
 			return new WP_Error(
 				'ab_mcp_sync_run_time',
 				/* translators: 1: step number, 2: the PHP time limit of this request in seconds, 3: the seconds a step that writes needs. */
-				sprintf( __( 'Step %1$d is not run: the PHP time limit of this request is %2$d s (set_time_limit() did not raise it), and one step that writes needs up to %3$d s; a step ended by the limit halfway would leave the object in between. Nothing was written; the step stays planned. Raise max_execution_time to at least %3$d s at the host (at Infomaniak under Advanced → PHP | Apache), or let set_time_limit() take, then call again.', 'alphabridge-mcp' ), (int) $picked['seq'], (int) $time['limit'], AB_MCP_Sync_Resources::MIN_TIME ),
+				sprintf( __( 'Step %1$d is not run: the PHP time limit of this request is %2$d s (set_time_limit() did not raise it), and one step that writes needs up to %3$d s; a step ended by the limit halfway would leave the object in between. Nothing was written; the step stays planned. Raise max_execution_time to at least %3$d s in the settings of your hosting (at Infomaniak under Advanced → PHP | Apache), or let set_time_limit() take, then call again.', 'alphabridge-mcp' ), (int) $picked['seq'], (int) $time['limit'], AB_MCP_Sync_Resources::MIN_TIME ),
 				array( 'time' => $time )
 			);
 		}
@@ -3481,7 +3481,7 @@ final class AB_MCP_Sync_Engine {
 	 * @return string
 	 */
 	private static function files_note() {
-		return __( 'Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN at the host.', 'alphabridge-mcp' );
+		return __( 'Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN in its own settings.', 'alphabridge-mcp' );
 	}
 
 	/**

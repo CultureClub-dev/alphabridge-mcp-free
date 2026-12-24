@@ -803,7 +803,7 @@ final class TransferAllTest extends TestCase {
 			}
 			self::assertInstanceOf( \WP_Error::class, $said, (string) wp_json_encode( $said ) );
 			self::assertSame( 'ab_mcp_put_live_unkept', $said->get_error_code() );
-			self::assertStringStartsWith( 'That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', $said->get_error_message() );
+			self::assertStringStartsWith( 'That did not work: your live site could not save its progress. Wait a minute, then reload this page.', $said->get_error_message() );
 			self::assertSame( $before, array_map( array( self::class, 'as_it_is' ), $here ), 'Nothing written.' );
 			self::assertSame( $made, self::runs() );
 			self::assertNull( AB_MCP_Sync_Run::open_run() );

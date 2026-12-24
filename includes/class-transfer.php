@@ -229,7 +229,7 @@ final class AB_MCP_Transfer {
 			return $out;
 		}
 		if ( ! $out['tables'] ) {
-			$out['next'] = __( 'The tables of the takeover are not there: deactivate and activate AlphaBridge in wp-admin so they are made, or ask the host to let the database user create tables.', 'alphabridge-mcp' );
+			$out['next'] = __( 'The tables of the takeover are not there: deactivate and activate AlphaBridge in wp-admin so they are made. This works once the database user of WordPress may create tables.', 'alphabridge-mcp' );
 			return $out;
 		}
 		$open = AB_MCP_Sync_Run::open_run();
@@ -344,13 +344,13 @@ final class AB_MCP_Transfer {
 			$read = AB_MCP_Protected_Store::marks_recorded();
 			$why  = is_wp_error( $read ) ? $read->get_error_message() : null;
 		} catch ( Throwable $e ) {
-			$why = __( 'The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again.', 'alphabridge-mcp' );
+			$why = __( 'The marks of the protected store could not be read. What you can do: in the file manager of your hosting, give the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', 'alphabridge-mcp' );
 		}
 		if ( null !== $why ) {
 			return array(
 				'state'   => 'unknown',
 				/* translators: %s: why the marks were not read, with its way. */
-				'message' => sprintf( __( 'Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read; where it stays so, ask the host to check the rights of the folder of the protected store.', 'alphabridge-mcp' ), $why ),
+				'message' => sprintf( __( 'Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read.', 'alphabridge-mcp' ), $why ),
 			);
 		}
 		if ( true !== $read['recorded'] ) {
@@ -372,7 +372,7 @@ final class AB_MCP_Transfer {
 		}
 		if ( $out['unreadable'] > 0 ) {
 			/* translators: %d: number of marks. */
-			$out['message'] = sprintf( _n( '%d mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.', '%d marks of swaps do not read: whether their swaps are open is not known. Ask the host to check the rights of the folder marks of the protected store.', $out['unreadable'], 'alphabridge-mcp' ), $out['unreadable'] );
+			$out['message'] = sprintf( _n( '%d mark of a swap does not read: whether its swap is open is not known. What you can do: in the file manager of your hosting, give the folder marks in the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', '%d marks of swaps do not read: whether their swaps are open is not known. What you can do: in the file manager of your hosting, give the folder marks in the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', $out['unreadable'], 'alphabridge-mcp' ), $out['unreadable'] );
 		}
 		return $out;
 	}

@@ -9,8 +9,8 @@
  * «ask an administrator», who belongs to the site. By the same scan: no text
  * says «Fine-tuning» or «AlphaBridge MCP Pro», the names of before.
  *
- * LATER holds the files whose texts change with the second part; the list
- * only shrinks, and a file without a hit leaves it.
+ * LATER holds the one place that waits: the rule for nginx of the section
+ * «Takeover», which gets its new sentence with that section.
  *
  * @package AlphaBridge_MCP
  */
@@ -27,36 +27,8 @@ final class NoHostReferralTest extends TestCase {
 	const REFERRAL = '/\b([Aa]sk|[Tt]ell|[Cc]ontact|[Rr]eport [a-z ]{0,20}to|[Hh]elp from) ((the|your|its|their) )?((site )?administrator or the )?(host|hoster|hosting provider|provider|support|vendor|makers?|authors?|developers?)\b'
 		. '|\b[Ff]rom your host\b|\b([Hh]ost|maker|author|vendor) can\b|\b[Ff]or your host:|\bat the host\b|\bhost (adds|lets|first)\b/';
 
-	/** The files of the second part, not changed yet. */
-	const LATER = array(
-		'includes/class-put-live.php',
-		'includes/class-transfer.php',
-		'includes/sync/class-sync-anchor.php',
-		'includes/sync/class-sync-attachment-writer.php',
-		'includes/sync/class-sync-backup.php',
-		'includes/sync/class-sync-code-stage.php',
-		'includes/sync/class-sync-copy.php',
-		'includes/sync/class-sync-core-compare.php',
-		'includes/sync/class-sync-deadline.php',
-		'includes/sync/class-sync-engine.php',
-		'includes/sync/class-sync-env.php',
-		'includes/sync/class-sync-export.php',
-		'includes/sync/class-sync-fetcher.php',
-		'includes/sync/class-sync-guard.php',
-		'includes/sync/class-sync-key.php',
-		'includes/sync/class-sync-kinds.php',
-		'includes/sync/class-sync-manifest.php',
-		'includes/sync/class-sync-media-package.php',
-		'includes/sync/class-sync-packers.php',
-		'includes/sync/class-sync-pairs.php',
-		'includes/sync/class-sync-pickup.php',
-		'includes/sync/class-sync-push.php',
-		'includes/sync/class-sync-report.php',
-		'includes/sync/class-sync-resources.php',
-		'includes/sync/class-sync-run.php',
-		'includes/sync/class-sync-said.php',
-		'includes/sync/class-sync-schema.php',
-	);
+	/** What waits for its new sentence: file => the words found there. */
+	const LATER = array( 'includes/class-transfer.php' => array( 'host adds' ) );
 
 	/**
 	 * The text literals of a source that hold a referral, as line: the words.
@@ -98,9 +70,9 @@ final class NoHostReferralTest extends TestCase {
 	}
 
 	public function testNoTextSendsAnyoneToTheirHostOrToASupport(): void {
-		$hits = self::plugin();
-		self::assertSame( array(), array_diff_key( $hits, array_flip( self::LATER ) ), 'Say what the person can do themselves instead.' );
-		self::assertSame( array(), array_values( array_diff( self::LATER, array_keys( $hits ) ) ), 'A file without a hit leaves LATER.' );
+		$hits  = self::plugin();
+		$words = array_map( static fn( array $found ): array => preg_replace( '/^\d+: /', '', $found ), $hits );
+		self::assertSame( self::LATER, $words, 'Say what the person can do themselves instead: ' . print_r( $hits, true ) );
 	}
 
 	public function testNoTextSaysAnOldName(): void {

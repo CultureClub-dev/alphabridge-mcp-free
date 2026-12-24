@@ -242,7 +242,7 @@ final class AB_MCP_Sync_Export {
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Once PHP has one, call again.', 'alphabridge-mcp' ) );
 		}
 		if ( null !== $cursor ) {
 			$follows = self::follows( $cursor, 'inventory' );
@@ -338,7 +338,7 @@ final class AB_MCP_Sync_Export {
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Once PHP has one, call again.', 'alphabridge-mcp' ) );
 		}
 		if ( null !== $cursor ) {
 			$follows = self::follows( $cursor, 'env' );
@@ -413,7 +413,7 @@ final class AB_MCP_Sync_Export {
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Once PHP has one, call again.', 'alphabridge-mcp' ) );
 		}
 		$source = self::source();
 		$read   = array();
@@ -532,7 +532,7 @@ final class AB_MCP_Sync_Export {
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Once PHP has one, call again.', 'alphabridge-mcp' ) );
 		}
 		$uploads = AB_MCP_Sync_Media::uploads();
 		$root    = '' === $uploads['problem'] ? realpath( $uploads['dir'] ) : false;
@@ -687,7 +687,7 @@ final class AB_MCP_Sync_Export {
 		$flush    = static function () use ( &$slice, &$list, &$bytes, $whole, $gid ) {
 			$gz = function_exists( 'gzencode' ) ? gzencode( $slice, 6 ) : false;
 			if ( ! is_string( $gz ) ) {
-				return new WP_Error( 'ab_mcp_sync_export_gzip', __( 'The package could not be compressed. Ask the host to enable the zlib extension of PHP, then call again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_export_gzip', __( 'The package could not be compressed. That needs the PHP extension zlib on this server. Once it is there, call again.', 'alphabridge-mcp' ) );
 			}
 			if ( count( $list ) >= AB_MCP_Sync_Manifest::MAX_LIST || $bytes + strlen( $gz ) > AB_MCP_Sync_Manifest::MAX_BYTES ) {
 				return self::too_large( count( $list ) >= AB_MCP_Sync_Manifest::MAX_LIST ? 'chunks' : 'bytes', count( $list ) >= AB_MCP_Sync_Manifest::MAX_LIST ? AB_MCP_Sync_Manifest::MAX_LIST : AB_MCP_Sync_Manifest::MAX_BYTES );
@@ -823,7 +823,7 @@ final class AB_MCP_Sync_Export {
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
 		} catch ( Throwable $e ) {
-			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_random', __( 'No package was made: PHP has no source of random bytes on this server. Once PHP has one, call again.', 'alphabridge-mcp' ) );
 		}
 		$code  = array(
 			'packed'    => array(),
@@ -1093,7 +1093,7 @@ final class AB_MCP_Sync_Export {
 		$flush    = static function () use ( &$slice, &$list, &$bytes, $whole, $gid ) {
 			$gz = function_exists( 'gzencode' ) ? gzencode( $slice, 6 ) : false;
 			if ( ! is_string( $gz ) ) {
-				return new WP_Error( 'ab_mcp_sync_export_gzip', __( 'The package could not be compressed. Ask the host to enable the zlib extension of PHP, then call again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_export_gzip', __( 'The package could not be compressed. That needs the PHP extension zlib on this server. Once it is there, call again.', 'alphabridge-mcp' ) );
 			}
 			if ( count( $list ) >= AB_MCP_Sync_Manifest::MAX_LIST || $bytes + strlen( $gz ) > AB_MCP_Sync_Manifest::MAX_BYTES ) {
 				return self::too_large( count( $list ) >= AB_MCP_Sync_Manifest::MAX_LIST ? 'chunks' : 'bytes', count( $list ) >= AB_MCP_Sync_Manifest::MAX_LIST ? AB_MCP_Sync_Manifest::MAX_LIST : AB_MCP_Sync_Manifest::MAX_BYTES );
@@ -1629,7 +1629,7 @@ final class AB_MCP_Sync_Export {
 			// block adds 5 bytes to 65535); zlib that fails gives no package.
 			$gz = function_exists( 'gzencode' ) ? gzencode( $lines, 6 ) : false;
 			if ( ! is_string( $gz ) ) {
-				return new WP_Error( 'ab_mcp_sync_export_gzip', __( 'The package could not be compressed. Ask the host to enable the zlib extension of PHP, then call again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_export_gzip', __( 'The package could not be compressed. That needs the PHP extension zlib on this server. Once it is there, call again.', 'alphabridge-mcp' ) );
 			}
 			$out[]  = $gz;
 			$bytes += strlen( $gz );
@@ -1907,7 +1907,7 @@ final class AB_MCP_Sync_Export {
 		// A record of the role and pair without the value a package binds to
 		// gets one; nothing made before was bound to it.
 		if ( null === AB_MCP_Staging::bind() && null === AB_MCP_Staging::new_bind() ) {
-			return new WP_Error( 'ab_mcp_sync_export_unbound', __( 'No package was made: the value a package of this staging site is bound to could not be stored with the role and pair in the options of this site (the database refused the write, or PHP has no random bytes). Ask the host to check that the database accepts writes to the options of this site and that PHP has random bytes, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_unbound', __( 'No package was made: the value a package of this staging site is bound to could not be stored with the role and pair in the options of this site (the database refused the write, or PHP has no random bytes). Once the database of this site accepts changes again and PHP has random bytes, call again.', 'alphabridge-mcp' ) );
 		}
 		return null;
 	}

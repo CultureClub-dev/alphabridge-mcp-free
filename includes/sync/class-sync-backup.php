@@ -160,7 +160,7 @@ final class AB_MCP_Sync_Backup {
 		// Read back against the hash before anything is written to the site.
 		$back = AB_MCP_Protected_Store::get( 'backups', $gid, $ref['name'], $ref['sha256'] );
 		if ( ! is_string( $back ) || ! hash_equals( hash( 'sha256', $text ), hash( 'sha256', $back ) ) ) {
-			return new WP_Error( 'ab_mcp_sync_backup_readback', __( 'The backup of what the step replaces did not read back from the protected store as it was written, so the step writes nothing. Ask the host to check the disk of the protected store, then call again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_backup_readback', __( 'The backup of what the step replaces did not read back from the protected store as it was written, so the step writes nothing. Something else may be writing into the protected folder (ab-mcp-store), or its disk is full. Once that is over, call again.', 'alphabridge-mcp' ) );
 		}
 		return $ref;
 	}

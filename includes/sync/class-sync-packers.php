@@ -173,7 +173,7 @@ final class AB_MCP_Sync_Packers {
 		/* translators: 1: the purpose of the package (code), 2: what the packer was asked (a method or MAX_BYTES). */
 		return new WP_Error(
 			'ab_mcp_sync_packer_answer',
-			sprintf( __( 'The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Ask the maker of the plugin that brings the packer for a version that keeps the contract, then call again.', 'alphabridge-mcp' ), (string) $purpose, (string) $operation ),
+			sprintf( __( 'The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Update the plugin that brings the packer, then call again.', 'alphabridge-mcp' ), (string) $purpose, (string) $operation ),
 			array(
 				'purpose'   => $purpose,
 				'operation' => $operation,

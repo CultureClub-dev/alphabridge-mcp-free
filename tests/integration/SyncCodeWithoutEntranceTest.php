@@ -1570,7 +1570,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertNotFalse( file_put_contents( $file, substr( (string) file_get_contents( $file ), 0, 20 ) ) );
 		list( $code, $html ) = self::read_only( $one );
 		self::assertSame( array( 'read', array(), 1 ), array( $code['state'], $code['open'], $code['unreadable'] ), 'The mark that does not read is counted, never nothing open.' );
-		self::assertSame( '1 mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.', $code['message'] ?? null );
+		self::assertSame( '1 mark of a swap does not read: whether its swap is open is not known. What you can do: in the file manager of your hosting, give the folder marks in the protected folder (ab-mcp-store) and everything in it read and write permission. Then try again.', $code['message'] ?? null );
 		self::shown_as( $html, $code );
 	}
 
