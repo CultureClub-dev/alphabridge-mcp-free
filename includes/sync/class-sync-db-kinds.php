@@ -520,7 +520,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 				'post',
 				true,
 				static function ( $key, $raw, &$acc ) use ( $fields, $ctx ) {
-					return self::field_form( $key, $raw, $acc, $fields, $ctx );
+					return AB_MCP_Sync_Elementor::form( $key, $raw, $ctx, $acc ) ?? self::field_form( $key, $raw, $acc, $fields, $ctx );
 				}
 			),
 			'terms' => self::terms_form( $tax, $acc ),

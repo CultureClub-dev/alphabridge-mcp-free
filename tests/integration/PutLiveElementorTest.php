@@ -117,6 +117,56 @@ final class PutLiveElementorTest extends TestCase {
 		return array_map( static fn( array $lock ): string => $lock['key'] . ' ' . $lock['at'], $read['locks'] );
 	}
 
+	/** A new image of a site: its id. */
+	private static function image( string $site, string $name ): int {
+		$bytes = self::jpeg( 60, 40, array( crc32( $name ) % 200, 90, 20 ) );
+		return 'a' === $site ? self::upload_a( $name, 'image/jpeg', $bytes, array(), $name ) : self::upload_b( $name, 'image/jpeg', $bytes, array(), $name );
+	}
+
+	/** The post of A with this name (a file for an image): its id, 0 for none. */
+	private static function found( string $name, string $type = 'page' ): int {
+		$ids = get_posts( array( 'post_type' => $type, 'post_status' => array( 'publish', 'inherit' ), 'numberposts' => 1, 'fields' => 'ids' ) + ( 'page' === $type ? array( 'name' => $name ) : array( 'meta_key' => '_wp_attached_file', 'meta_value' => '2026/10/' . $name ) ) );
+		return (int) ( $ids[0] ?? 0 );
+	}
+
+	/** An image as Elementor names it in a setting. */
+	private static function media( int $id, string $file, string $site ): array {
+		return array( 'url' => $site . '/wp-content/uploads/2026/10/' . $file, 'id' => $id, 'size' => '', 'alt' => '', 'source' => 'library' );
+	}
+
+	/** Elements in a container, stored as Elementor stores them. */
+	private static function stored( array $elements, array $settings = array() ): string {
+		return (string) wp_json_encode( array( array( 'id' => 'c0ffee1', 'elType' => 'container', 'settings' => $settings, 'elements' => $elements, 'isInner' => false ) ) );
+	}
+
+	/** A widget. */
+	private static function widget( string $type, $settings = array() ): array {
+		return array( 'id' => substr( md5( $type ), 0, 7 ), 'elType' => 'widget', 'settings' => $settings, 'elements' => array(), 'widgetType' => $type );
+	}
+
+	/**
+	 * A page that names two images and a page in every way the widgets of
+	 * before do: as an image, in a gallery and a carousel, behind the
+	 * container, as an icon of its own, in a text (class and shortcode), and
+	 * the page by its number and by its address; with an empty object and an
+	 * empty list.
+	 */
+	private static function naming( int $one, int $two, int $goal, string $site ): string {
+		return self::stored(
+			array(
+				self::widget( 'image', array( 'image' => self::media( $one, 'eins.jpg', $site ), 'link' => array( 'url' => $site . '/?page_id=' . $goal, 'is_external' => '', 'nofollow' => '' ) ) ),
+				self::widget( 'image-gallery', array( 'wp_gallery' => array( array( 'id' => $one, 'url' => $site . '/wp-content/uploads/2026/10/eins.jpg' ), array( 'id' => (string) $two, 'url' => $site . '/wp-content/uploads/2026/10/zwei.jpg' ) ) ) ),
+				self::widget( 'image-carousel', array( 'carousel' => array( array( 'id' => $two, 'url' => $site . '/wp-content/uploads/2026/10/zwei.jpg' ) ) ) ),
+				self::widget( 'icon', array( 'selected_icon' => array( 'value' => array( 'url' => $site . '/wp-content/uploads/2026/10/zwei.jpg', 'id' => $two ), 'library' => 'svg' ) ) ),
+				self::widget( 'text-editor', array( 'editor' => "<p>Zürich, «eins» und \"zwei\" 1/2 😀</p>\n<p><img class=\"wp-image-$one\" src=\"$site/wp-content/uploads/2026/10/eins.jpg\"></p>\n[gallery ids=\"$one,$two\"]" ) ),
+				self::widget( 'button', array( 'text' => 'Los', 'link' => array( 'url' => $site . '/ziel/#team' ) ) ),
+				self::widget( 'divider', new \stdClass() ),
+				self::widget( 'spacer', array() ),
+			),
+			array( 'background_image' => self::media( $two, 'zwei.jpg', $site ), 'padding' => array( 'unit' => 'px', 'top' => '1', 'isLinked' => true ) )
+		);
+	}
+
 	/* -------------------------------------------------------------- cases */
 
 	/**
@@ -235,5 +285,70 @@ final class PutLiveElementorTest extends TestCase {
 	public function testTheWidgetForHtmlGoesOnlyWithTagsOfTheCore( string $html, string $why ): void {
 		$meta = array( array( 'meta_id' => 1, 'key' => '_elementor_data', 'value' => self::tree( 'Neu', array( 'html' => array( 'html' => $html ) ) ) ) );
 		self::assertSame( $why, AB_MCP_Sync_Elementor::judge( array( 'post_content' => '' ), $meta ) );
+	}
+
+	/* ------------------------------------- numbers, links and addresses */
+
+	/**
+	 * Prüft, a page both sites have and a new one that name two new images
+	 * and a new page in every way the widgets of before do, their numbers
+	 * those of other images and of another page on the live site by then: one
+	 * click brings them, every number that of the image and the page of the
+	 * copy, every address that of the live site, and every other byte as
+	 * Elementor stored it; so do the settings of the page. «Undo» brings the
+	 * old tree back.
+	 * Sonst: red at 379abc2b, the pages stay behind for a number nobody
+	 * knows; or foreign images are live.
+	 */
+	public function testTheImagesAndLinksOfAPageAreThoseOfTheCopy(): void {
+		$old = self::tree( 'Alt' );
+		$id  = self::page( 'team', $old );
+		self::copy( 'a_copy' );
+		$here  = array( self::image( 'a', 'hier-eins.jpg' ), self::image( 'a', 'hier-zwei.jpg' ), self::copy( 'page_a', 'hier' ) );
+		$there = array( self::image( 'b', 'eins.jpg' ), self::image( 'b', 'zwei.jpg' ), self::on_b( self::args( 'page', 'ziel', 'Das Ziel.' ) ) );
+		self::assertSame( $here, $there, 'The case: one number, two objects.' );
+		$look = static fn( int $two, string $site ): array => array( 'background_image' => self::media( $two, 'zwei.jpg', $site ), 'padding' => array( 'unit' => 'px', 'top' => '1' ) );
+		$new  = self::naming( $there[0], $there[1], $there[2], PutLiveCopyTest::COPY );
+		self::saved( $id, array( '_elementor_data' => $new, '_elementor_page_settings' => $look( $there[1], PutLiveCopyTest::COPY ) ) );
+		self::on_b( self::args( 'page', 'ganz-neu', '<h2>Abzug</h2>', array( 'meta_input' => self::built( $new ) ) ) );
+
+		self::assertSame( array(), self::locks_b( $id ) );
+		$said = self::copy( 'first_click' );
+		self::assertSame( array(), self::refused() );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		$now = array( self::found( 'eins.jpg', 'attachment' ), self::found( 'zwei.jpg', 'attachment' ), self::found( 'ziel' ) );
+		self::assertSame( array(), array_intersect( $now, $there ), 'The case: the numbers part.' );
+		$want = self::naming( $now[0], $now[1], $now[2], \AB_MCP_IT_Sites::url( 'a' ) );
+		self::assertSame( $want, self::on_a( $id, '_elementor_data' )[0] );
+		self::assertSame( $look( $now[1], \AB_MCP_IT_Sites::url( 'a' ) ), get_post_meta( $id, '_elementor_page_settings', true ) );
+		self::assertSame( $want, self::on_a( self::found( 'ganz-neu' ), '_elementor_data' )[0] );
+		self::copy( 'undone' );
+		self::assertSame( array( $old, '' ), array_slice( self::on_a( $id, '_elementor_data', '_elementor_page_settings' ), 0, 2 ) );
+	}
+
+	/**
+	 * Prüft, a page that names an image deleted on the copy, and one whose
+	 * number for an image is a page there: both stay, the live site keeps its
+	 * version, and the plain page beside them goes live.
+	 * Sonst: a page goes live with the number of the copy, a foreign image.
+	 */
+	public function testAPageThatNamesNoImageOfTheCopyStays(): void {
+		$gone  = self::page( 'weg', self::tree( 'Alt' ) );
+		$wrong = self::page( 'falsch', self::tree( 'Alt' ) );
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		$image = self::image( 'b', 'weg.jpg' );
+		$named = static fn( int $id ): array => array( '_elementor_data' => self::stored( array( self::widget( 'image', array( 'image' => self::media( $id, 'weg.jpg', PutLiveCopyTest::COPY ) ) ) ) ) );
+		self::saved( $gone, $named( $image ) );
+		self::saved( $wrong, $named( $plain ) );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $image ) ) );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+
+		self::copy( 'first_click' );
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
+		foreach ( array( $gone, $wrong ) as $id ) {
+			self::assertSame( self::tree( 'Alt' ), self::on_a( $id, '_elementor_data' )[0] );
+		}
+		self::assertSame( 'post:field_unmapped', self::refused()[ $wrong ] ?? null );
 	}
 }

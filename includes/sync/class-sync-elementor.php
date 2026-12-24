@@ -12,12 +12,18 @@
  * that stays. The names are those of Elementor 4.4.4; what each list leaves
  * out and why is in GRENZEN-ELEMENTOR.md.
  *
+ * What a page that goes names, and how it is written there, is here as well:
+ * its numbers by the shape of the data (targets()), one function for reading
+ * (form()) and writing (written()).
+ *
  * @package AlphaBridge_MCP
  */
 
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-sync-canon.php';
+require_once __DIR__ . '/class-sync-json.php';
+require_once __DIR__ . '/class-sync-refs.php';
 
 /**
  * Class AB_MCP_Sync_Elementor
@@ -46,8 +52,8 @@ final class AB_MCP_Sync_Elementor {
 	/** How the name of every field of Elementor begins. */
 	const PREFIX = '_elementor_';
 
-	/** What Elementor makes by itself from the tree, on each site its own. */
-	const GENERATED = array( '_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_markdown_cache', '_elementor_controls_usage', '_elementor_data_last_editor', '_elementor_used_global_class', '_elementor_used_global_class_preview', '_elementor_global_class_usage_indexed', '_elementor_global_class_usage_indexed_preview', '_elementor_agents_inline_cache' );
+	/** What Elementor makes by itself from the tree, on each site its own; and which import a post came with, for the way back of that import on its own site. */
+	const GENERATED = array( '_elementor_oembed_cache', '_elementor_import_session_id', '_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_markdown_cache', '_elementor_controls_usage', '_elementor_data_last_editor', '_elementor_used_global_class', '_elementor_used_global_class_preview', '_elementor_global_class_usage_indexed', '_elementor_global_class_usage_indexed_preview', '_elementor_agents_inline_cache' );
 
 	/** The same, by how the name begins (Migrations_Cache). */
 	const GENERATED_PREFIX = '_elementor_migrations_state';
@@ -91,6 +97,9 @@ final class AB_MCP_Sync_Elementor {
 		'html', 'html-v2', 'html-v3', 'hue-rotate', 'icon', 'image', 'image-attachment-id', 'image-src', 'intensity', 'key-value', 'layout-direction', 'link', 'number', 'number-range', 'object-position', 'options', 'perspective-origin', 'query', 'responsive',
 		'selection-size', 'shadow', 'size', 'span', 'string', 'string-array', 'stroke', 'svg-src', 'time-range', 'time-string', 'transform', 'transform-functions', 'transform-move', 'transform-origin', 'transform-rotate', 'transform-scale', 'transform-skew', 'transition', 'union', 'url', 'video-attachment-id', 'video-src',
 	);
+
+	/** The types of post the number of an image, a video or an icon of its own may name. */
+	const FILE = array( 'attachment' );
 
 	/** How the id of a class of the whole site begins (Global Classes); one of the element itself begins with e-. */
 	const SITE_CLASS = 'g-';
@@ -142,7 +151,148 @@ final class AB_MCP_Sync_Elementor {
 		if ( array() === $tree ) {
 			return '' === trim( (string) ( $row['post_content'] ?? '' ) ) ? 'empty' : '';
 		}
-		return is_array( $tree ) ? self::elements( $tree ) : 'data';
+		return is_array( $tree ) && null !== self::read( self::DATA, $raw ) ? self::elements( $tree ) : 'data';
+	}
+
+	/* -------------------------------------------- what a page names */
+
+	/**
+	 * The numbers of a tree or of settings that name a post, by the shape of
+	 * the data: id beside url is a file of the media library, wherever it
+	 * stands (an image, an entry of a gallery, a background, an icon of its
+	 * own). An empty id names none.
+	 *
+	 * @param mixed  $value Decoded.
+	 * @param string $path  Its path.
+	 * @return array<string,array{0:mixed,1:string[]}> Path => the number as stored, and the types of post it may name.
+	 */
+	public static function targets( $value, $path = '' ) {
+		$out   = array();
+		$value = is_object( $value ) ? get_object_vars( $value ) : $value;
+		if ( ! is_array( $value ) ) {
+			return $out;
+		}
+		$at = '' === $path ? '' : $path . '.';
+		if ( array_key_exists( 'url', $value ) && isset( $value['id'] ) && is_scalar( $value['id'] ) && 0 !== AB_MCP_Sync_Canon::id_spelling( $value['id'] ) ) {
+			$out[ $at . 'id' ] = array( $value['id'], self::FILE );
+		}
+		foreach ( $value as $key => $item ) {
+			$out += self::targets( $item, $at . $key );
+		}
+		return $out;
+	}
+
+	/**
+	 * targets() of a stored field; null for any but the tree and the settings
+	 * of the page, and where it does not read.
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @return array|null
+	 */
+	public static function named( $key, $raw ) {
+		$value = self::read( $key, $raw );
+		return null === $value ? null : self::targets( $value );
+	}
+
+	/**
+	 * The numbers in a stored field that nobody knows here
+	 * (AB_MCP_Sync_Field_Refs::stays()): every one but those of targets(); null
+	 * as named().
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @return int[]|null
+	 */
+	public static function numbers( $key, $raw ) {
+		$value = self::read( $key, $raw );
+		if ( null === $value ) {
+			return null;
+		}
+		$known = self::targets( $value );
+		$acc   = AB_MCP_Sync_Canon::acc();
+		$walk  = static function ( $item, $path ) use ( &$walk, &$acc, $known ) {
+			if ( is_array( $item ) || is_object( $item ) ) {
+				foreach ( is_object( $item ) ? get_object_vars( $item ) : $item as $name => $one ) {
+					$walk( $one, '' === $path ? (string) $name : $path . '.' . $name );
+				}
+			} elseif ( ! isset( $known[ $path ] ) ) {
+				AB_MCP_Sync_Refs::note_possible( $acc, $item, '' );
+			}
+		};
+		$walk( $value, '' );
+		return array_values( array_unique( array_column( $acc['possible'], 'value' ) ) );
+	}
+
+	/**
+	 * The canonical form of the tree and of the settings of the page, their
+	 * numbers as references; null as named(). No other number is noted as a
+	 * possible reference: which of them could name an object only the step that
+	 * writes them asks (numbers()), and a page holds hundreds of distances.
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @param array  $ctx Context.
+	 * @param array  $acc Accumulator.
+	 * @return array|null
+	 */
+	public static function form( $key, $raw, array $ctx, array &$acc ) {
+		$value = self::read( $key, $raw );
+		if ( null === $value ) {
+			return null;
+		}
+		$at      = 'meta:' . $key;
+		$targets = self::targets( $value );
+		if ( self::SETTINGS === $key ) {
+			return AB_MCP_Sync_Canon::value( $raw, $ctx, $acc, 'post', $at, AB_MCP_Sync_Refs::tree_leaf( $targets, $ctx, $acc, $at ) );
+		}
+		return array(
+			'~s' => array(
+				array(
+					'~json' => 'wp_json_encode',
+					'v'     => AB_MCP_Sync_Refs::tree( $value, $targets, $ctx, $acc, $at ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * The tree as it is stored on the site it goes to: byte for byte where
+	 * nothing in it changes, else as Elementor writes it (wp_json_encode()).
+	 *
+	 * @param string $raw     As stored.
+	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
+	 * @param bool   $changed Set when anything changed.
+	 * @return string|null Null where that text would not read back as the very same tree, objects and lists apart: never written.
+	 */
+	public static function written( $raw, array &$plan, &$changed ) {
+		$tree = self::read( self::DATA, $raw );
+		$mine = false;
+		$new  = null === $tree ? null : AB_MCP_Sync_Refs::rewrite_tree( $tree, self::targets( $tree ), $plan, $mine );
+		if ( ! $mine ) {
+			return null === $tree ? null : (string) $raw;
+		}
+		$changed = true;
+		$json    = AB_MCP_Sync_Json::encode( $new, 'wp_json_encode' );
+		return serialize( self::read( self::DATA, $json ) ) === serialize( $new ) ? $json : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- two trees compared, nothing stored.
+	}
+
+	/**
+	 * The tree, with its objects, or the settings of the page, as stored; null
+	 * for any other field and where it does not read as Elementor writes it.
+	 *
+	 * @param string $key Meta key.
+	 * @param string $raw As stored.
+	 * @return array|null
+	 */
+	private static function read( $key, $raw ) {
+		$raw = (string) $raw;
+		if ( self::DATA === $key ) {
+			$value = '[' === ( $raw[0] ?? '' ) ? json_decode( $raw, false, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) : null;
+		} elseif ( self::SETTINGS === $key ) {
+			$value = AB_MCP_Sync_Canon::unserialized( $raw )['value'];
+		}
+		return isset( $value ) && is_array( $value ) ? $value : null;
 	}
 
 	/**

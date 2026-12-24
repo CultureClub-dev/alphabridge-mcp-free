@@ -693,7 +693,7 @@ class AB_MCP_Sync_Post_Writer {
 				$written         = $text['content'];
 				$plan['missing'] = $text['missing'];
 			} else {
-				$written = self::meta_value( $value, $plan, $changed );
+				$written = self::tree_value( $key, $value, $ctx, $plan, $changed, $numbers ) ?? self::meta_value( $value, $plan, $changed );
 			}
 			if ( is_wp_error( $written ) ) {
 				return $written;
@@ -3663,15 +3663,16 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
 	 * @param bool   $changed Set when the addresses changed.
 	 * @param string $lock    The lock of a value the API cannot store as it is (post:meta_rule, term:meta_rule).
+	 * @param callable|null $leaf Its references (AB_MCP_Sync_Refs::rewrite_value()).
 	 * @return string|array|WP_Error
 	 */
-	public static function meta_value( $raw, array &$plan, &$changed, $lock = 'post:meta_rule' ) {
+	public static function meta_value( $raw, array &$plan, &$changed, $lock = 'post:meta_rule', $leaf = null ) {
 		if ( is_serialized( $raw ) ) {
 			$read = AB_MCP_Sync_Canon::unserialized( $raw );
 			if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
 				return self::locked( $lock, __( 'A serialized value that is no array is not written through the metadata API as it is.', 'alphabridge-mcp' ) );
 			}
-			$text = AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed );
+			$text = AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed, $leaf );
 			$read = AB_MCP_Sync_Canon::unserialized( $text );
 			if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
 				return self::locked( $lock, __( 'A serialized value that does not unpack after its addresses were rewritten.', 'alphabridge-mcp' ) );
@@ -3687,6 +3688,38 @@ class AB_MCP_Sync_Post_Writer {
 			return $read['value'];
 		}
 		return AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed );
+	}
+
+	/**
+	 * The value of the tree or the settings of a page of Elementor, with the
+	 * numbers and addresses of this site; null for any other field. A number
+	 * whose counterpart here is of another type or gone only refuses where the
+	 * step would write the field, as number_of() has it.
+	 *
+	 * @param string $key     Meta key.
+	 * @param string $value   As stored on the staging site.
+	 * @param array  $ctx     target_of() (map).
+	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
+	 * @param bool   $changed Set when anything changed.
+	 * @param array  $numbers number_of().
+	 * @return string|array|WP_Error|null
+	 */
+	private static function tree_value( $key, $value, array $ctx, array &$plan, &$changed, array &$numbers ) {
+		$targets = AB_MCP_Sync_Elementor::named( $key, $value );
+		if ( null === $targets ) {
+			return null;
+		}
+		$wrong = AB_MCP_Sync_Field_Refs::misnamed( $targets, isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array() );
+		if ( null === $wrong ) {
+			return self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
+		}
+		if ( array() !== $wrong ) {
+			$numbers[ $key ]['refusal'] = self::locked( 'post:field_unmapped', self::missing_text( $wrong ), self::field_facts( $key, $wrong ) );
+		}
+		if ( AB_MCP_Sync_Elementor::DATA !== $key ) {
+			return self::meta_value( $value, $plan, $changed, 'post:meta_rule', AB_MCP_Sync_Refs::tree_rewriter( $targets ) );
+		}
+		return AB_MCP_Sync_Elementor::written( $value, $plan, $changed ) ?? self::line_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:json' ) ) ) );
 	}
 
 	/**
@@ -3716,7 +3749,7 @@ class AB_MCP_Sync_Post_Writer {
 		$map    = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
 		$target = AB_MCP_Sync_Acf::target( $acf ) ?? AB_MCP_Sync_Field_Refs::target( $key );
 		if ( null === $target ) {
-			$stays = AB_MCP_Sync_Field_Refs::unknown( $key ) ? AB_MCP_Sync_Field_Refs::stays( $value, isset( $item['numbers'] ) && is_array( $item['numbers'] ) ? $item['numbers'] : array(), $map ) : array();
+			$stays = AB_MCP_Sync_Field_Refs::unknown( $key ) ? AB_MCP_Sync_Field_Refs::stays( $value, isset( $item['numbers'] ) && is_array( $item['numbers'] ) ? $item['numbers'] : array(), $map, $key ) : array();
 			if ( null === $stays ) {
 				$numbers[ $key ]['refusal'] = self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
 			} elseif ( array() !== $stays ) {

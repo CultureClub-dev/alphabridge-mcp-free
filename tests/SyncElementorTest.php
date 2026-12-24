@@ -19,6 +19,7 @@ use AB_MCP_Builders;
 use AB_MCP_Sync_Builder_Lock;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Elementor;
+use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -121,7 +122,7 @@ final class SyncElementorTest extends TestCase {
 		$image = array( 'image' => array( 'url' => 'https://example.test/a.jpg', 'id' => 12 ) );
 		$with  = static fn( array $settings ): array => self::page( self::tree( self::widget( 'heading', $settings ) ) );
 		$more  = static fn( array $fields ): array => self::page( self::tree( self::widget( 'heading' ) ), $fields );
-		$made  = array( '_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_markdown_cache', '_elementor_controls_usage', '_elementor_data_last_editor', '_elementor_used_global_class', '_elementor_used_global_class_preview', '_elementor_global_class_usage_indexed', '_elementor_global_class_usage_indexed_preview', '_elementor_agents_inline_cache', '_elementor_migrations_state', '_elementor_migrations_state_x' );
+		$made  = array( '_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_markdown_cache', '_elementor_controls_usage', '_elementor_data_last_editor', '_elementor_used_global_class', '_elementor_used_global_class_preview', '_elementor_global_class_usage_indexed', '_elementor_global_class_usage_indexed_preview', '_elementor_agents_inline_cache', '_elementor_migrations_state', '_elementor_migrations_state_x', '_elementor_oembed_cache', '_elementor_import_session_id' );
 		$out   = array(
 			'a page as Elementor saved it'            => array( $saved + array( '_elementor_edit_mode' => 'builder' ) ),
 			'a heading and an image'                  => array( self::page( self::tree( self::widget( 'heading', array( 'title' => 'Hallo' ) ), self::widget( 'image', $image ) ) ) ),
@@ -182,6 +183,7 @@ final class SyncElementorTest extends TestCase {
 			'a field that begins as a known one'  => array( $more( array( '_elementor_css_x' => 'x' ) ), 'field:_elementor_css_x' ),
 			'two rows of the tree'                => array( $more( array( '_elementor_data' => array( '[]', '[]' ) ) ), 'rows:_elementor_data' ),
 			'two rows of the settings'            => array( $more( array( '_elementor_page_settings' => array( 'a:0:{}', 'a:0:{}' ) ) ), 'rows:_elementor_page_settings' ),
+			'a tree with a key no object has'     => array( self::page( '[{"id":"a","elType":"container","settings":{"\\u0000a":1}}]' ), 'data' ),
 			'a tree cut off'                      => array( self::page( '[{"id":"a"' ), 'data' ),
 			'a tree that is no list'              => array( self::page( '{"id":"a","elType":"container"}' ), 'data' ),
 			'a tree that is a text'               => array( self::page( '"[]"' ), 'data' ),
@@ -285,6 +287,58 @@ final class SyncElementorTest extends TestCase {
 	#[DataProvider( 'typed_stays' )]
 	public function testWhatElementor4KeepsForTheWholeSiteStaysAndSaysWhy( array $tree, string $why ): void {
 		self::assertSame( array( 'post:builder builder:elementor:' . $why ), self::locks( self::page( $tree ) ) );
+	}
+
+	/* ------------------------------------------------ what a page names */
+
+	/** A page's tree with an image, a gallery, a background, an icon of its own, and what names none. */
+	private static function naming( int $one, $two ): string {
+		return (string) json_encode(
+			array(
+				array(
+					'id'       => 'c0ffee1',
+					'elType'   => 'container',
+					'settings' => array( 'background_image' => array( 'url' => '', 'id' => $one ), 'none' => array( 'url' => 'x', 'id' => '' ), 'link' => array( 'url' => 'x' ), 'gap' => array( 'size' => 30 ) ),
+					'elements' => array( self::widget( 'image-gallery', array( 'wp_gallery' => array( array( 'id' => $two, 'url' => 'x' ) ), 'selected_icon' => array( 'value' => array( 'url' => 'x', 'id' => $one ), 'library' => 'svg' ), 'empty' => new \stdClass(), 'list' => array(), 'title' => "ä \"b\" \\ / \n😀 5" ) ) ),
+				),
+			)
+		);
+	}
+
+	public function testANumberBesideAnAddressIsAFileWhereverItStands(): void {
+		$file = array( 'attachment' );
+		$in   = '0.elements.0.settings.';
+		self::assertSame(
+			array( '0.settings.background_image.id' => array( 12, $file ), $in . 'wp_gallery.0.id' => array( '13', $file ), $in . 'selected_icon.value.id' => array( 12, $file ) ),
+			AB_MCP_Sync_Elementor::named( '_elementor_data', self::naming( 12, '13' ) )
+		);
+		self::assertSame( array( 'background_image.id' => array( 12, $file ) ), AB_MCP_Sync_Elementor::named( '_elementor_page_settings', serialize( array( 'background_image' => array( 'id' => 12, 'url' => 'x' ), 'padding' => array( 'top' => '12' ) ) ) ) );
+		foreach ( array( array( '_yoast_x', self::naming( 1, 2 ) ), array( '_elementor_data', '' ), array( '_elementor_data', '{"a":{"id":1,"url":"x"}}' ), array( '_elementor_page_settings', 'x' ) ) as $other ) {
+			self::assertNull( AB_MCP_Sync_Elementor::named( ...$other ) );
+			self::assertNull( AB_MCP_Sync_Elementor::numbers( ...$other ) );
+		}
+		self::assertSame( array( 30 ), AB_MCP_Sync_Elementor::numbers( '_elementor_data', self::naming( 12, '13' ) ), 'What is left is a number nobody knows.' );
+	}
+
+	/**
+	 * The tree as Elementor stores it, with other numbers: every other byte is
+	 * the same, a number stays a number and a text a text, {} and [] apart. In
+	 * a tree of another spelling nothing changes where no number does, and one
+	 * whose value JSON would not give back (1.0) is not written.
+	 */
+	public function testTheTreeIsWrittenByteForByteAsElementorStoresIt(): void {
+		$plan = array( 'map' => array( 'post' => array( 12 => 112, 13 => 113 ) ), 'addresses' => array() );
+		$write = static function ( string $raw ) use ( $plan ): array {
+			$plan    = AB_MCP_Sync_Refs::plan( $plan['map'], $plan['addresses'] );
+			$changed = false;
+			$out     = AB_MCP_Sync_Elementor::written( $raw, $plan, $changed );
+			return array( $out, $changed, $plan['missing'] );
+		};
+		self::assertSame( array( self::naming( 112, '113' ), true, array() ), $write( self::naming( 12, '13' ) ) );
+		self::assertSame( array( array( 'space' => 'post', 'id' => 14 ) ), $write( self::naming( 12, 14 ) )[2] );
+		$other = '[ {"id":"a","elType":"container","settings":{"x":1.0,"url":"/ä"}} ]';
+		self::assertSame( array( $other, false, array() ), $write( $other ) );
+		self::assertNull( $write( str_replace( '"url"', '"id":12,"url"', $other ) )[0] );
 	}
 
 	/* ------------------------------ what this site keeps beside the copy */
