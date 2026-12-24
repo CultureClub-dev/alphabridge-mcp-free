@@ -170,7 +170,7 @@ return array(
 		'clause'  => 'texts(): in every depth, no setting left out',
 		'file'    => $el,
 		'search'  => "\$out += self::texts( \$item, \$at, \$names );",
-		'replace' => "\$out += 4 < substr_count( \$at, '.' ) ? array() : self::texts( \$item, \$at, \$names );",
+		'replace' => "\$out += 1 < substr_count( \$at, '.' ) ? array() : self::texts( \$item, \$at, \$names );",
 		'run'     => $integration( 'testATextTheNetFollowsToItsEndGoesAndWhatItFindsStays' ),
 		'expect'  => '/testATextTheNetFollowsToItsEndGoesAndWhatItFindsStays/',
 	),

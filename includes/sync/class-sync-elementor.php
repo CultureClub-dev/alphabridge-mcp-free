@@ -201,6 +201,8 @@ final class AB_MCP_Sync_Elementor {
 	 * alone says nothing once every text was read to its own end, and is left
 	 * out; all the net finds in the stored text counts.
 	 *
+	 * One click reads a page several times in a request.
+	 *
 	 * @param array  $acc        Accumulator.
 	 * @param array  $mark       AB_MCP_Sync_Net::mark() before the unit was read.
 	 * @param string $kind       Kind.
@@ -211,10 +213,17 @@ final class AB_MCP_Sync_Elementor {
 	 * @param bool   $references As AB_MCP_Sync_Net::check(), for the stored text.
 	 */
 	public static function net( array &$acc, array $mark, $kind, $at, $raw, array $tree, array $ctx, $references ) {
+		// The very same bytes under the same names of this site, once nothing
+		// was found in them: their credentials are not read again.
+		static $clean = array();
+		$same         = hash( 'sha256', implode( ' ', AB_MCP_Redactor::extra_keys() ) . "\n" . $raw );
+		if ( isset( $clean[ $same ] ) && ! $references ) {
+			return;
+		}
 		// check() reads no further in a unit with a lock since its mark: each
 		// text has a mark of its own, so what one holds ends its own check
 		// alone, never that of another.
-		foreach ( self::texts( $tree ) as $text ) {
+		foreach ( isset( $clean[ $same ] ) ? array() : self::texts( $tree ) as $text ) {
 			AB_MCP_Sync_Net::check( $acc, array( 'locks' => count( $acc['locks'] ) ) + $mark, $kind, $at, $text, $ctx, false, true );
 		}
 		$before = array_intersect_key( $acc, array_flip( array( 'locks', 'deep', 'unread' ) ) );
@@ -226,6 +235,9 @@ final class AB_MCP_Sync_Elementor {
 		foreach ( array( 'locks', 'deep', 'unread' ) as $list ) {
 			$known        = $before[ $list ] ?? array();
 			$acc[ $list ] = array_merge( $known, array_values( array_filter( array_slice( $acc[ $list ] ?? array(), count( $known ) ), $other ) ) );
+		}
+		if ( count( $acc['locks'] ) === $mark['locks'] ) {
+			$clean[ $same ] = true;
 		}
 	}
 
@@ -245,8 +257,10 @@ final class AB_MCP_Sync_Elementor {
 		$here = array_filter( array_intersect_key( $value, array_flip( AB_MCP_Sync_Credentials::NAME_KEYS ) ), static fn( $name ): bool => is_string( $name ) && '' !== $name );
 		foreach ( $value as $key => $item ) {
 			// A path ends where a name of the net does, at a space or a quote in
-			// it: below one it begins anew, so that every name counts.
-			$at    = '' === $path || preg_match( '/[^A-Za-z0-9_\-.\\\\%&#;\x80-\xFF]/', $path ) ? (string) $key : $path . '.' . $key;
+			// it: below one it begins anew, so that every name counts. The place
+			// in a list is no name: what a hundred widgets have alike is read once.
+			$above = '' === $path || preg_match( '/[^A-Za-z0-9_\-.\\\\%&#;\x80-\xFF]/', $path ) ? '' : $path . '.';
+			$at    = is_int( $key ) ? $path : $above . $key;
 			$names = 'value' === $key ? array_merge( $given, array_values( $here ) ) : $given;
 			if ( is_string( $key ) ) {
 				$out[ $key ] = $key;
@@ -255,7 +269,7 @@ final class AB_MCP_Sync_Elementor {
 				$out += self::texts( $item, $at, $names );
 			} elseif ( is_scalar( $item ) && '' !== (string) $item ) {
 				$out[ (string) $item ] = (string) $item;
-				foreach ( array_merge( array( $at ), $names ) as $name ) {
+				foreach ( array_filter( array_merge( array( $at ), $names ), 'strlen' ) as $name ) {
 					// A name of the net has 256 characters at most: the end of a longer path.
 					$text         = '"' . substr( $name, -200 ) . '": "' . $item . '"';
 					$out[ $text ] = $text;
