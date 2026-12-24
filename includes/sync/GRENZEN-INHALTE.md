@@ -239,11 +239,10 @@ Grenzen:
   liegen, die sie nutzt, auch wenn dort nur der Text geändert ist, bis beide Seiten ihre Felder gleich lesen.
 - Haben beide Websites eine Feldgruppe seit dem Kopieren weiterentwickelt, überschreibt der Import auf der einen deren
   Fassung.
-- Eine Feldgruppe oder ein Feld mit demselben Schlüssel und derselben Einrichtung auf beiden Websites zählt nicht als
-  Änderung: Verglichen wird ohne Datum und Verfasser (`AB_MCP_Sync_Identity::SETUPS`), denn der Import legt beide neu an.
-  Das gilt nur für diese zwei Arten. Eigene Beitragsarten, Taxonomien und Optionsseiten, die in ACF eingerichtet sind,
-  stehen nach dem Import weiter in der Liste, ebenso alles, solange eine der Websites eine ältere Fassung von
-  AlphaBridge hat.
+- Was in ACF eingerichtet ist (Feldgruppe, Feld, Beitragsart, Taxonomie, Optionsseite), zählt mit demselben Schlüssel und
+  derselben Einrichtung auf beiden Websites nicht als Änderung: Verglichen wird ohne Datum und Verfasser
+  (`AB_MCP_Sync_Identity::SETUPS`), denn der Import legt es neu an. Hat eine der Websites eine ältere Fassung von
+  AlphaBridge, steht es weiter in der Liste. Optionsseiten gibt es nur mit ACF Pro; nicht gemessen.
 - `relationship`, mehrere Beiträge in einem Feld, `page_link`, `taxonomy`, `user`, `password`, `gallery` und weitere
   Arten ausserhalb von `KINDS` bleiben liegen, wo sie geändert sind; leer gehen sie mit, ausser `password`. Dasselbe gilt
   für jedes Feld in einer Gruppe. Felder in einem Wiederholer (`repeater`, `flexible_content`) gehen auch leer nicht mit.

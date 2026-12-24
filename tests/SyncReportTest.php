@@ -339,8 +339,8 @@ final class SyncReportTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: a field group or a field of Advanced Custom Fields made at
-	 * another time and by another person has the same mapped form, one set up
+	 * Prüft: what is set up in Advanced Custom Fields, a field group or a post
+	 * type, made at another time and by another person has the same mapped form, one set up
 	 * another way has another; of a page both count.
 	 * Sonst: a group brought by export and import never counts as the same, or
 	 * a page with another date passes for unchanged.
@@ -350,7 +350,7 @@ final class SyncReportTest extends TestCase {
 		$hash = static fn( array $row ): ?string => AB_MCP_Sync_Identity::mapped_hash( array( 'row' => $row ), $ctx );
 		$made = array( 'post_date' => '2026-12-01 08:00:00', 'post_date_gmt' => '2026-12-01 07:00:00', 'post_author' => 'login:anna' );
 		$then = array( 'post_date' => '2026-12-24 09:00:00', 'post_date_gmt' => '2026-12-24 08:00:00', 'post_author' => 'login:beat' );
-		foreach ( array( 'acf-field-group' => true, 'acf-field' => true, 'page' => false, 'acf-other' => false ) as $type => $same ) {
+		foreach ( array( 'acf-field-group' => true, 'acf-field' => true, 'acf-post-type' => true, 'acf-taxonomy' => true, 'acf-ui-options-page' => true, 'page' => false, 'acf-other' => false ) as $type => $same ) {
 			$row = array( 'post_type' => $type, 'post_name' => 'field_text', 'post_title' => 'Untertitel', 'menu_order' => '0' );
 			self::assertIsString( $hash( $row + $made ) );
 			self::assertSame( $same, $hash( $row + $made ) === $hash( $row + $then ), $type );

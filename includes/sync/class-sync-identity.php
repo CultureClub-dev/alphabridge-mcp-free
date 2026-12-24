@@ -95,13 +95,14 @@ final class AB_MCP_Sync_Identity {
 	const THEMED = array( 'wp_template', 'wp_template_part', 'wp_global_styles' );
 
 	/**
-	 * The posts that are a setup and no content: the field groups and fields of
-	 * Advanced Custom Fields, by their key. A person brings them to the other
+	 * The posts that are a setup and no content: the field groups and fields,
+	 * post types, taxonomies and options pages made in Advanced Custom Fields,
+	 * by their key. A person brings them to the other
 	 * site with the export and the import of that plugin, which makes them anew
 	 * there, so when and by whom (MADE) says nothing of whether they are the
 	 * same; nothing else of them is left out.
 	 */
-	const SETUPS = array( 'acf-field-group', 'acf-field' );
+	const SETUPS = array( 'acf-field-group', 'acf-field', 'acf-post-type', 'acf-taxonomy', 'acf-ui-options-page' );
 
 	/** The columns of a post that say when and by whom it was made. */
 	const MADE = array( 'post_date', 'post_date_gmt', 'post_author' );
@@ -484,7 +485,7 @@ final class AB_MCP_Sync_Identity {
 	/**
 	 * The SHA-256 of the mapped form of an object: its canonical form with
 	 * every reference by id naming the identity of its target; null where a
-	 * target has none. Of a field group or a field of Advanced Custom Fields
+	 * target has none. Of what is set up in Advanced Custom Fields
 	 * without when and by whom it was made (SETUPS).
 	 *
 	 * @param array $form Canonical form (AB_MCP_Sync_Canon::finish()).
