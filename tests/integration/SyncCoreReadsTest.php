@@ -48,6 +48,51 @@ final class SyncCoreReadsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, the texts that go, printed one after the other as a page prints
+	 * a title and its contents, two widgets or two fields, are the same tags
+	 * with the same attributes to a reader of HTML5 as each of them alone.
+	 * Sonst: a tag no check has read stands on the page.
+	 */
+	public function testTheTextsThatGoReadTogetherAsEachAlone(): void {
+		if ( ! class_exists( 'Dom\\HTMLDocument' ) ) {
+			self::markTestSkipped( 'The reader of HTML5 came with PHP 8.4.' );
+		}
+		$page  = static fn( string ...$texts ): string => '<!DOCTYPE html><html><head></head><body><main>' . implode( '', array_map( static fn( string $one ): string => '<section><div>' . $one . '</div></section>', $texts ) ) . '</main></body></html>';
+		$tags  = static function ( string $html ): array {
+			$out = array();
+			foreach ( \Dom\HTMLDocument::createFromString( $html, LIBXML_NOERROR )->querySelectorAll( 'body *' ) as $one ) {
+				$set = array();
+				foreach ( $one->attributes as $attribute ) {
+					$set[] = $attribute->name . '=' . $attribute->value;
+				}
+				$out[] = strtolower( $one->localName ) . ' ' . implode( ' ', $set );
+			}
+			sort( $out );
+			return $out;
+		};
+		$frame = $tags( $page( '' ) );
+		$goes  = array_filter( self::openEnds() + self::prefixed( self::wholeTexts() + self::wholeIcons() ), static fn( string $text ): bool => 'clean' === \AB_MCP_Sync_Credentials::unit( '', $text, array() )['state'] );
+		self::assertGreaterThan( 15, count( $goes ) );
+		foreach ( $goes as $first => $a ) {
+			foreach ( $goes as $second => $b ) {
+				$alone = array_merge( $tags( $page( $a ) ), array_values( array_diff_key( $tags( $page( $b ) ), array() ) ) );
+				// Both carry the frame of the page: once is enough.
+				foreach ( array( 'main ' ) as $once ) {
+					unset( $alone[ array_search( $once, $alone, true ) ] );
+				}
+				sort( $alone );
+				self::assertSame( $alone, $tags( $page( $a, $b ) ), "$first, then $second" );
+			}
+		}
+		self::assertSame( array( 'div ', 'main ', 'section ' ), $frame );
+	}
+
+	/** Names that meet no name of another list. */
+	private static function prefixed( array $texts ): array {
+		return array_combine( array_map( static fn( string $name ): string => 'complete: ' . $name, array_keys( $texts ) ), $texts );
+	}
+
+	/**
 	 * The permalinks of this site, as the settings page sets them; the
 	 * taxonomies registered again, as on the next request, so that their
 	 * tags (%category%) are rewrite tags.

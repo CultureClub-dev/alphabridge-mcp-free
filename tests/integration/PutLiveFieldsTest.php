@@ -147,6 +147,33 @@ final class PutLiveFieldsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, texts that end inside of a comment, a tag or a formula, as the
+	 * title of a post, in its contents and in a field, and a script that is
+	 * more than data: each post stays as it was on the live site, and the
+	 * others go live with the same click.
+	 * Sonst: red at 5a3c4463, all of them go live.
+	 */
+	public function testATextThatIsNotCompleteStaysAndTheOthersGoLive(): void {
+		$open = array(
+			'neu1' => array( 'post_title' => 'Angebot <!--', 'post_content' => '<p title="Ende --> hier">Text</p>' ),
+			'neu2' => array( 'post_content' => '<math><mtext>x' ),
+			'neu3' => array( 'meta_input' => array( '_paket' => "Text</p title='" ) ),
+			'neu4' => array( 'post_content' => '<p>x</p><script type="importmap">{"imports":{}}</script>' ),
+		);
+		$b    = self::posts( array( 'neu9' => array( '_paket' => '5 < 6' ) ), array( 'alt' => array( '_paket' => 'alt' ) ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $b['alt'], 'post_title' => 'Angebot <!--', 'post_content' => 'Neu.' ) ) ) );
+		foreach ( $open as $name => $over ) {
+			$b[ $name ] = self::on_b( self::args( 'post', $name, 'Inhalt.', $over ) );
+		}
+		list( $said, $click ) = self::click();
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( $click ) );
+		self::assertSame( array( 'publish', '5 < 6' ), self::here( 'neu9', '_paket' ) );
+		self::assertSame( array_fill( 0, 4, array( '' ) ), array_map( static fn( string $name ): array => self::here( $name ), array_keys( $open ) ) );
+		$alt = get_posts( array( 'name' => 'alt', 'numberposts' => 1 ) )[0];
+		self::assertSame( array( 'Alt', 'Gleich.' ), array( $alt->post_title, $alt->post_content ) );
+	}
+
+	/**
 	 * Prüft, a plugin of the live site that writes into each new post as it
 	 * is made: the value the copy has, another one, and a field the copy does
 	 * not have. The post is published once, as on the copy, and keeps the
