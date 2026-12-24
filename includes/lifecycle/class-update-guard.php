@@ -1893,7 +1893,7 @@ class AB_MCP_Update_Guard {
 			'ab_mcp_update_fs',
 			sprintf(
 				/* translators: 1: plugin or theme, 2: method */
-				__( 'Not updated: WordPress may not write its files directly on this host (file system method "%2$s") and no FTP access is set in wp-config.php, so it cannot install %1$s without asking for FTP credentials. Nothing was changed. An administrator can set FS_METHOD and the FTP constants in wp-config.php, or give the web server write access to wp-content.', 'alphabridge-mcp' ),
+				__( 'Not updated: WordPress may not write its files directly on this host (file system method "%2$s") and no FTP access is set in wp-config.php, so it cannot install %1$s without asking for FTP credentials. Nothing was changed. An administrator can set FS_METHOD and the FTP constants in wp-config.php (first make a copy of that file), or give the web server write access to wp-content.', 'alphabridge-mcp' ),
 				self::what( $job ),
 				'' !== $method ? $method : '?'
 			)

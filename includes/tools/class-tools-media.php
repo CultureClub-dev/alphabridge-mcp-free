@@ -499,11 +499,11 @@ class AB_MCP_Tools_Media extends AB_MCP_Tools_Base {
 
 		$tmp = wp_tempnam( $name );
 		if ( ! $tmp ) {
-			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file, so nothing was uploaded; the server\'s temporary folder is likely not writable. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file, so nothing was uploaded; the server\'s temporary folder is likely not writable. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		if ( false === file_put_contents( $tmp, $bytes ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			wp_delete_file( $tmp );
-			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the file, so nothing was uploaded; the server\'s temporary folder is likely full or not writable. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the file, so nothing was uploaded; the server\'s temporary folder is likely full or not writable. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 
 		$shrunk = self::shrink( $tmp, $name, self::i( $a, 'max_size', 0 ) );

@@ -269,7 +269,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 			$tmp = wp_tempnam( 'ab-package.zip' );
 			if ( ! $tmp || ! copy( $src, $tmp ) ) {
-				return new WP_Error( 'ab_mcp_tmp', __( 'Could not stage the package. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_tmp', __( 'Could not stage the package. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 			}
 			return $tmp;
 		}
@@ -321,11 +321,11 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		$tmp = wp_tempnam( 'ab-package.zip' );
 		if ( ! $tmp ) {
-			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		if ( false === file_put_contents( $tmp, $raw ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the package. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_write_failed', __( 'Could not write the package. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		return $tmp;
 	}
@@ -712,7 +712,7 @@ class AB_MCP_Tools_Install_Update extends AB_MCP_Tools_Base {
 		}
 		$tmp = wp_tempnam( 'ab-package.zip' );
 		if ( ! $tmp ) {
-			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_tmp', __( 'Could not create a temporary file. The server\'s temporary folder is not writable or is full. An administrator can set WP_TEMP_DIR in wp-config.php (first make a copy of that file) to a folder PHP may write to; then try again.', 'alphabridge-mcp' ) );
 		}
 		$url = AB_MCP_Sync_Code_Stage::ORG_URL . $type . '/' . $slug . '.' . $version . '.zip';
 		$got = AB_MCP_Sync_Code_Stage::fetch_zip( $url, $tmp, AB_MCP_Sync_Code_Stage::ORG_MAX );
