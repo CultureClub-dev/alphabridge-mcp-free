@@ -167,8 +167,9 @@ final class AB_MCP_Sync_Elementor {
 	 * a space in it (style="text-align: center;") falls apart into names no
 	 * list has. Only where the stored text is byte for byte what Elementor
 	 * writes for this tree, objects and lists apart: a key stored twice, whose
-	 * first value unpacking drops, is still in the bytes that go live. And
-	 * only without a tag in a name, which that check reads in the text alone.
+	 * first value unpacking drops, is still in the bytes that go live. A name
+	 * is no text that check reads: one that is more than a name keeps the page
+	 * (values()).
 	 *
 	 * @param string $key Meta key.
 	 * @param string $raw As stored.
@@ -179,16 +180,7 @@ final class AB_MCP_Sync_Elementor {
 		if ( null === $tree || AB_MCP_Sync_Json::encode( $tree, 'wp_json_encode' ) !== (string) $raw ) {
 			return null;
 		}
-		$tree   = json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 );
-		$tagged = static function ( array $value ) use ( &$tagged ): bool {
-			foreach ( $value as $name => $item ) {
-				if ( false !== strpos( (string) $name, '<' ) || ( is_array( $item ) && $tagged( $item ) ) ) {
-					return true;
-				}
-			}
-			return false;
-		};
-		return $tagged( $tree ) ? null : $tree;
+		return json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 );
 	}
 
 	/**
@@ -258,11 +250,8 @@ final class AB_MCP_Sync_Elementor {
 		$out  = array();
 		$here = array_filter( array_intersect_key( $value, array_flip( AB_MCP_Sync_Credentials::NAME_KEYS ) ), static fn( $name ): bool => is_string( $name ) && '' !== $name );
 		foreach ( $value as $key => $item ) {
-			// A path ends where a name of the net does, at a space or a quote in
-			// it: below one it begins anew, so that every name counts. The place
-			// in a list is no name: what a hundred widgets have alike is read once.
-			$above = '' === $path || preg_match( '/[^A-Za-z0-9_\-.\\\\%&#;\x80-\xFF]/', $path ) ? '' : $path . '.';
-			$at    = is_int( $key ) ? $path : $above . $key;
+			// The place in a list is no name: what a hundred widgets have alike is read once.
+			$at    = is_int( $key ) ? $path : ( '' === $path ? $key : $path . '.' . $key );
 			$names = 'value' === $key ? array_merge( $given, array_values( $here ) ) : $given;
 			if ( is_string( $key ) ) {
 				$out[ $key ] = $key;
@@ -503,7 +492,8 @@ final class AB_MCP_Sync_Elementor {
 			$settings = $element['settings'] ?? array();
 			$inside   = $element['elements'] ?? array();
 			$styles   = $element['styles'] ?? array();
-			if ( ! is_array( $settings ) || ! is_array( $inside ) || ! is_array( $styles ) ) {
+			$editor   = $element['editor_settings'] ?? array();
+			if ( ! is_array( $settings ) || ! is_array( $inside ) || ! is_array( $styles ) || ! is_array( $editor ) ) {
 				return 'data';
 			}
 			if ( ! empty( $element['interactions'] ) ) {
@@ -514,6 +504,7 @@ final class AB_MCP_Sync_Elementor {
 			}
 			$why = self::values( $settings, $atomic );
 			$why = '' === $why ? self::values( $styles, $atomic ) : $why;
+			$why = '' === $why ? self::values( $editor, $atomic ) : $why;
 			$why = '' === $why ? self::elements( $inside ) : $why;
 			if ( '' !== $why ) {
 				return $why;
@@ -544,6 +535,12 @@ final class AB_MCP_Sync_Elementor {
 			return 'classes';
 		}
 		foreach ( $settings as $key => $value ) {
+			// Every control has a plain name. Any other is a text of its own,
+			// which the general check does not read as one, and is not said: it
+			// may hold a credential.
+			if ( is_string( $key ) && 1 !== preg_match( '/^[A-Za-z0-9_$-]+\z/', $key ) ) {
+				return 'name';
+			}
 			if ( in_array( $key, array( '__dynamic__', 'custom_css' ), true ) && ! in_array( $value, array( null, '', array() ), true ) ) {
 				return 'custom_css' === $key ? 'custom_css' : 'dynamic';
 			}

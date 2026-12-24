@@ -220,6 +220,12 @@ final class SyncElementorTest extends TestCase {
 		$out['an image stored in its field']              = array( self::page( self::tree( self::widget( 'image', array( 'image' => array( 'id' => '', 'url' => 'data:image/png;base64,iVBORw0KGgo=' ) ) ) ) ), 'address' );
 		$out['an address that runs, in a key of its own'] = array( $with( array( 'button_url' => 'javascript:x' ) ), 'address' );
 		$out['a frame in a text']                         = array( $with( array( 'title' => 'a <IFRAME src="https://example.test">' ) ), 'frame' );
+		// A name is one of a setting, never a text of its own; it is not repeated, it may be a credential.
+		foreach ( array( '{"password":""}', 'if (token == "x")', 'eine Liste', 'farbe.rot', 'größe', "title\n", 'b:5;', '' ) as $i => $name ) {
+			$out[ "a name that is a text, $i" ]              = array( $with( array( $name => 'x' ) ), 'name' );
+			$out[ "a name that is a text, $i, deeper" ]      = array( self::page( self::tree( self::widget( 'icon-list', array( 'icon_list' => array( array( '_id' => 'x', 'link' => array( $name => array() ) ) ) ) ) ) ), 'name' );
+			$out[ "a name that is a text, $i, of the page" ] = array( $more( array( '_elementor_page_settings' => serialize( array( 'a' => array( $name => 1 ) ) ) ) ), 'name' );
+		}
 		foreach ( array( 'shortcode', 'sidebar', 'read-more', 'wp-widget-nav_menu', 'form', 'e-form', 'link-in-bio', 'contact-buttons', 'floating-bars-var-1', 'global', 'template', 'e-component', 'inner-section', 'google-maps', 'eael-post-grid' ) as $type ) {
 			$out[ 'the widget ' . $type ] = array( self::page( self::tree( self::widget( $type ) ) ), 'type:' . $type );
 		}
@@ -281,6 +287,10 @@ final class SyncElementorTest extends TestCase {
 			'CSS of its own'                    => array( $one( array(), array( 'styles' => self::style( array(), array( 'raw' => '' ) ) ) ), 'custom_css' ),
 			'a variable of the site in a style' => array( $one( array(), array( 'styles' => self::style( array( 'color' => self::typed( 'global-color-variable', 'e-gv-1' ) ) ) ) ), 'value:global-color-variable' ),
 			'styles that are a text'            => array( $one( array(), array( 'styles' => 'x' ) ), 'data' ),
+			'a name that is a text in a style'  => array( $one( array(), array( 'styles' => self::style( array( 'a b' => 'x' ) ) ) ), 'name' ),
+			'a name that is a text beside them' => array( $one( array(), array( 'editor_settings' => array( 'a b' => 'x' ) ) ), 'name' ),
+			'an address in what the editor has' => array( $one( array(), array( 'editor_settings' => array( 'url' => 'javascript:x' ) ) ), 'address' ),
+			'what the editor has as a text'     => array( $one( array(), array( 'editor_settings' => 'x' ) ), 'data' ),
 			'a type that is no text'            => array( $one( array( 'title' => array( '$$type' => 1, 'value' => 'x' ) ) ), 'value:?' ),
 			'styles at a widget of before'      => array( self::tree( self::widget( 'heading', array(), array( 'styles' => array() ) ) ), 'part:styles' ),
 		);

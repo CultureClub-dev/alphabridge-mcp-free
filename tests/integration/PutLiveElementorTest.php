@@ -471,7 +471,7 @@ final class PutLiveElementorTest extends TestCase {
 				$two = self::widget( 'text-editor', array( 'editor' => $found ) );
 				foreach ( array( 'before' => array( $one, $two ), 'after' => array( $two, $one ), 'beside' => array( self::widget( 'text-editor', $settings + array( 'editor' => $found ) ) ) ) as $where => $widgets ) {
 					$locks = self::locks_of( self::stored( $widgets ) );
-					self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', $locks[0] ?? '', "$name, $where, $n" );
+					self::assertContains( 'post:builder builder:elementor:unread:unreadable_value', $locks, "$name, $where, $n" );
 					self::assertNotSame( array(), preg_grep( '/^\*:unread_credential /', $locks ), "$name, $where, $n" );
 				}
 			}
@@ -481,10 +481,9 @@ final class PutLiveElementorTest extends TestCase {
 	/**
 	 * Prüft, the name an entry gives its value (name or key) counts for every
 	 * text under that value, in a list and in an object too, also where the name
-	 * itself is encoded, and a name counts whatever the names above it hold;
-	 * an ordinary entry goes.
-	 * Sonst: red at a56767bb for the encoded name: it stood beside a plain
-	 * value alone, and not below a name with a space.
+	 * itself is encoded; an ordinary entry goes.
+	 * Sonst: red at a56767bb for the encoded name, it stood beside a plain
+	 * value alone.
 	 */
 	public function testTheNameOfAnEntryCountsForEveryTextOfItsValue(): void {
 		$name = 'api' . str_repeat( '\\', 8 ) . 'u005fkey';
@@ -494,15 +493,14 @@ final class PutLiveElementorTest extends TestCase {
 				self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'icon_list' => array( $entry ) ) ) ) ) )[0] ?? '', (string) wp_json_encode( $entry ) );
 			}
 		}
-		self::assertStringStartsWith( '*:unread_credential', self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'eine Liste' => array( $name => array( 'geheim123' ) ) ) ) ) ) )[0] ?? '', 'Below a name with a space.' );
 		self::assertSame( array(), self::locks_of( self::stored( array( self::widget( 'icon-list', array( 'icon_list' => array( array( 'key' => 'farbe', 'value' => array( 'rot', 'blau' ) ) ) ) ) ) ) ) );
 	}
 
 	/**
-	 * Prüft, a key stored twice whose first value unpacking drops, a tag in a
-	 * name, a tree in another spelling, the old tree of a page taken back to the block editor
+	 * Prüft, a key stored twice whose first value unpacking drops, a tree in
+	 * another spelling, the old tree of a page taken back to the block editor
 	 * and the JSON of another plugin: all of them are read as they are stored,
-	 * as before.
+	 * as before. A tag in a name keeps the page by itself.
 	 * Sonst: a script stands in the bytes that go live, and nobody read it.
 	 */
 	public function testOnlyTheTreeOfAPageInTheSpellingOfElementorIsReadUnpacked(): void {
@@ -510,7 +508,7 @@ final class PutLiveElementorTest extends TestCase {
 		$twice = str_replace( '"editor":', '"editor":"<script>alert(1)<\/script>","editor":', self::holding( '<p>Neu</p>' )['text'] );
 		self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', self::locks_of( $twice )[0] ?? '' );
 		self::assertSame( 'post:builder builder:elementor:unread:html_outside_kses', self::locks_of( str_replace( '\/', '/', $tree ) )[0] ?? '' );
-		self::assertStringStartsWith( 'post:builder builder:elementor:unread:', self::locks_of( str_replace( '"editor":', '"<script>alert(1)<\/script>":"x","editor":', $tree ) )[0] ?? '', 'A tag in a name.' );
+		self::assertStringStartsWith( 'post:builder builder:elementor:name', self::locks_of( str_replace( '"editor":', '"<script>alert(1)<\/script>":"x","editor":', $tree ) )[0] ?? '', 'A tag in a name.' );
 		self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_of( $tree, array( '_elementor_edit_mode' => null ) )[0] ?? '' );
 		self::assertSame( '*:html_outside_kses meta:_andere_daten', self::locks_of( self::tree( 'Neu' ), array( '_andere_daten' => $tree ) )[0] ?? '' );
 	}

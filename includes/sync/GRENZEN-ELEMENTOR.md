@@ -14,6 +14,7 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 |---|---|
 | `type:<Name>` | ein Element auf keiner Liste steht: Shortcode, Seitenleiste, `read-more`, WordPress-Widgets (`wp-widget-…`), Formulare, Vorlagen, globale Elemente, Komponenten und jedes Element einer Erweiterung. Ihr Inhalt hängt an etwas, das nur eine der beiden Websites hat |
 | `part:<Name>` | ein Element einen unbekannten Schlüssel trägt, etwa `templateID` (Verweis auf eine Vorlage) |
+| `name` | ein Name in den Einstellungen andere Zeichen als Buchstaben, Ziffern, `_`, `-` und `$` hat. Elementor schreibt keine solchen; schreibt eine Erweiterung Einstellungen mit Leerschlag, Punkt oder Umlaut im Namen in ein Element von Elementor, bleibt die ganze Seite liegen, auch wenn der Wert harmlos ist. Der Name selbst wird nicht genannt, er könnte ein Zugang sein |
 | `dynamic` | ein Wert erst beim Anzeigen entsteht (`__dynamic__`), auch in einem Listeneintrag oder in den Einstellungen der Seite |
 | `custom_css` | eigenes CSS am Element, in seinem Stil oder an der Seite steht (Elementor Pro) |
 | `html` | das Widget für HTML ein Tag enthält, das nicht auf der Liste des Kerns steht: Skript, Rahmen, Formular, `style`, `svg` |
@@ -60,7 +61,7 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   Als HTML gelesen, zerfiele im gespeicherten JSON jedes Attribut mit einem Leerschlag, weil vor jedem
   Anführungszeichen ein Rückstrich steht.
 - Das gilt nur für `_elementor_data` einer Seite mit Bearbeitungsmodus und nur, wenn der gespeicherte Text Byte für Byte
-  das ist, was Elementor für diesen Baum schreibt, ohne Tag in einem Namen. Alles andere wird gelesen, wie es
+  das ist, was Elementor für diesen Baum schreibt. Alles andere wird gelesen, wie es
   gespeichert ist: ein doppelter Schlüssel, eine andere Schreibweise, der alte Baum einer Seite im Block-Editor, das
   JSON eines andern Plugins.
 - Die Suche nach Zugangsdaten läuft über den gespeicherten Text und über jeden Namen und jeden Wert, diesen auch neben
