@@ -2,15 +2,15 @@
 /**
  * The moments of the takeover on the page «Staging» (Z8, branch 12; the
  * plan of the incentives of 03.11.2026, sections 4 and 5, decisions O2, V1,
- * V18, O14, V4 and V19 of Thomas of 03.11.2026): M1, a large report; M2, a
- * run closed as qualified; M3, the third pair of one run taken back.
+ * V18, O14, V4 and V19 of Thomas of 03.11.2026): M1, a large report; M3,
+ * the third pair of one run taken back. M2, a run closed as qualified, and
+ * the quiet lines of M1 and M3 are gone since the section says in plain
+ * words what stayed and what went live.
  *
- * Each text has two parts. The OPERATING PART (what is, in this site's own
- * numbers) stands in every edition and also with the edition notes hidden:
- * M1 «37 changes ready.», M2 «Run 9: 37 steps, 41 calls since the run was
- * made, duration 23 minutes.», M3 «You are taking run 9 back pair by
- * pair.». The EDITION PART (what Free does and why, what Pro does with its
- * limits, the link) stands only
+ * Each text has two parts, shown together as a notice only. The OPERATING
+ * PART says what is, in this site's own numbers: M1 «37 changes ready.», M3
+ * «You are taking run 9 back pair by pair.». The EDITION PART (what Free
+ * does and why, what Pro does with its limits, the link) lets it show only
  *
  * - in the edition that does not have the feature (not where the site
  *   edition, ab_mcp_site_edition, is pro, agency or trial, a trial of Pro);
@@ -20,8 +20,7 @@
  *   edition part shows in this version: the takeover in bundled steps of
  *   M1 and the way back of a run as a whole of M3 come with a later
  *   release of Pro);
- * - once per site and moment, as a notice: after that, the operating part
- *   as a quiet line;
+ * - once per site and moment;
  * - one notice at a time, by the priority of the plan (M1 before M3; M6,
  *   M5, M4 and M7 come with later stages).
  *
@@ -29,8 +28,7 @@
  * is counted. The edition part names a feature of Pro as a line of text
  * with a link, never as a grey switch (V19). The text of M1 has no sentence
  * on stopping a run when the automatic restore point fails (V4: the
- * takeover goes on without a question). M2 has no edition part at all (no
- * estimate for Pro before a model per run is measured).
+ * takeover goes on without a question).
  *
  * M4 (a run whose backups were pushed out of the store, a grey row without
  * a lock, and its notice) and M8 (the quiet counters at the top of the
@@ -97,25 +95,6 @@ final class AB_MCP_Transfer_Moments {
 	}
 
 	/**
-	 * The operating part of M2, for a run closed as qualified
-	 * (forward_closed_at); null for any other run. Steps: the steps of the
-	 * run; calls: those since the run was made (AB_MCP_Sync_Run::touch(),
-	 * its making counted); the duration closed − created, with every
-	 * interruption in it.
-	 *
-	 * @param array $run   The run (AB_MCP_Sync_Run::get()).
-	 * @param int   $steps Its steps.
-	 * @return string|null
-	 */
-	public static function m2( array $run, $steps ) {
-		if ( (int) ( $run['forward_closed_at'] ?? 0 ) <= 0 || (int) ( $run['closed'] ?? 0 ) <= 0 ) {
-			return null;
-		}
-		/* translators: 1: run number, 2: its steps, 3: calls since the run was made, 4: duration in words (duration()). */
-		return sprintf( __( 'Run %1$d: %2$d steps, %3$d calls since the run was made, duration %4$s.', 'alphabridge-mcp' ), (int) $run['run_id'], (int) $steps, (int) $run['calls'], self::duration( (int) $run['closed'] - (int) $run['created'] ) );
-	}
-
-	/**
 	 * The operating part of M3: from the PAIRS_BACK-th pair of the run taken
 	 * back; null before.
 	 *
@@ -126,28 +105,6 @@ final class AB_MCP_Transfer_Moments {
 	public static function m3( $run_id, $back ) {
 		/* translators: %d: run number. */
 		return (int) $back >= self::PAIRS_BACK ? sprintf( __( 'You are taking run %d back pair by pair.', 'alphabridge-mcp' ), (int) $run_id ) : null;
-	}
-
-	/**
-	 * A duration in words: seconds under a minute, minutes under an hour,
-	 * else hours and minutes.
-	 *
-	 * @param int $seconds Seconds.
-	 * @return string
-	 */
-	public static function duration( $seconds ) {
-		$seconds = max( 0, (int) $seconds );
-		if ( $seconds < 60 ) {
-			/* translators: %d: seconds. */
-			return sprintf( _n( '%d second', '%d seconds', $seconds, 'alphabridge-mcp' ), $seconds );
-		}
-		$minutes = intdiv( $seconds, 60 );
-		if ( $minutes < 60 ) {
-			/* translators: %d: minutes. */
-			return sprintf( _n( '%d minute', '%d minutes', $minutes, 'alphabridge-mcp' ), $minutes );
-		}
-		/* translators: 1: hours, 2: minutes (a duration, as in «3 h 10 min»). */
-		return sprintf( __( '%1$d h %2$d min', 'alphabridge-mcp' ), intdiv( $minutes, 60 ), $minutes % 60 );
 	}
 
 	/* --------------------------------------------------- edition parts */
@@ -189,8 +146,7 @@ final class AB_MCP_Transfer_Moments {
 	/**
 	 * Which of the moments due on this view is shown as a notice with its
 	 * edition part, by PRIORITY: the first whose edition part may show
-	 * (may_show()); it is noted as shown for this site. The others show
-	 * their operating part only. Null where none.
+	 * (may_show()); it is noted as shown for this site. Null where none.
 	 *
 	 * @param string[] $due The moments due on this view.
 	 * @param int|null $now Time; now when null.

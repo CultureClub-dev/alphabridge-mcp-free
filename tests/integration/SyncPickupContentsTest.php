@@ -232,7 +232,7 @@ final class SyncPickupContentsTest extends TestCase {
 		$row    = $before['rows'][ (int) $piece['n'] ] ?? null;
 		self::assertIsArray( $row, 'A row for the post: ' . $before['text'] );
 		self::assertStringContainsString( 'Herbstfest', $row['text'], 'Its title from the package.' );
-		self::assertStringContainsString( 'Published on staging', $row['text'], 'Its status from the package.' );
+		self::assertStringContainsString( 'Your visitors see it at once.', $row['text'], 'Its status from the package.' );
 		self::assertSame( 'ab_mcp_transfer_take', $row['form']['action'] ?? null, (string) wp_json_encode( $row ) );
 		$to = self::sent( $row['form'] );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), $to );
@@ -245,13 +245,13 @@ final class SyncPickupContentsTest extends TestCase {
 		preg_match( '/[?&]run=(\d+)/', $to, $run );
 		$after = self::page( array( 'run' => (int) $run[1] ) );
 		$row   = $after['rows'][ (int) $piece['n'] ]['text'] ?? '';
-		self::assertStringContainsString( 'Post Herbstfest taken over.', $after['text'], 'The short message above the list.' );
-		self::assertStringContainsString( 'Taken over.', $row, $after['text'] );
+		self::assertStringContainsString( 'Post Herbstfest is on the live site now.', $after['text'], 'The short message above the list.' );
+		self::assertStringContainsString( 'Put live.', $row, $after['text'] );
 		self::assertStringContainsString( 'herbst.jpg', $row, 'The image came along, by name.' );
 		self::assertArrayNotHasKey( 'action', $after['rows'][ (int) $piece['n'] ]['form'], 'No second click.' );
 		$image = array_values( array_filter( $after['rows'], static fn( array $one ): bool => 0 === strpos( $one['text'], 'Herbst Image' ) ) );
 		self::assertCount( 1, $image, $after['text'] );
-		self::assertStringContainsString( 'Taken over with Herbstfest.', $image[0]['text'], 'The image that came along says so in its own row.' );
+		self::assertStringContainsString( 'Put live together with Herbstfest.', $image[0]['text'], 'The image that came along says so in its own row.' );
 	}
 
 	/* ------------------------------------------------------------ T5-8 */

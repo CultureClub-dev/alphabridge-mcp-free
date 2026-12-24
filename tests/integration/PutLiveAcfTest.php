@@ -451,7 +451,7 @@ final class PutLiveAcfTest extends TestCase {
 			self::assertSame( array( 'alt', array( 'alt' ) ), array( self::term_a( $ids[ $name ], 'rubrik' ), self::terms_a( $ids[ $name ] ) ), $name );
 		}
 		self::assertSame( array( $ids['drei'] => 'post:field_unmapped rubrik' ), self::refused() );
-		self::assertSame( array( 'post “Zwei”' ), self::copy( 'stayed' )['It needs category frisch, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above.'] ?? null );
+		self::assertSame( array( 'post “Zwei”' ), self::copy( 'stayed' )['This needs category “frisch”, which the click does not put live. If it is not on the live site yet, create it there yourself. Then click Put this state live again.'] ?? null );
 		self::copy( 'undone' );
 		self::assertSame( array( 'alt', array( 'alt' ) ), array( self::term_a( $ids['eins'], 'rubrik' ), self::terms_a( $ids['eins'] ) ) );
 		self::assertSame( 'trash', get_post_status( $neu ) );
@@ -657,7 +657,7 @@ final class PutLiveAcfTest extends TestCase {
 				self::assertSame( $value, get_post_meta( $id, $key, true ), $id . ' ' . $key );
 			}
 		}
-		self::assertSame( array( 'page “Thema”' ), self::copy( 'stayed' )['It needs category frisch, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above.'] ?? null );
+		self::assertSame( array( 'page “Thema”' ), self::copy( 'stayed' )['This needs category “frisch”, which the click does not put live. If it is not on the live site yet, create it there yourself. Then click Put this state live again.'] ?? null );
 		self::assertSame( array( array( $old ), '' ), array( get_post_meta( $held['thema'], 'themen', true ), self::field_a( $held['symbol'], 'symbol' ) ) );
 		self::copy( 'undone' );
 		wp_cache_flush();

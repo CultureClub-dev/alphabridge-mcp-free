@@ -415,16 +415,21 @@ final class TransferAllChooseTest extends TestCase {
 		$html   = AB_MCP_Transfer_View::html( self::view( $in ) );
 		$block  = self::text( self::block( $html ) );
 		foreach ( array(
-			'3 pages, posts and images are new on staging or changed only there, and go to the live site with one click.',
-			'1 of them is published on staging: it is public on the live site at once.',
-			'1 of them replaces its version on the live site, where that version is still as the state read it.',
-			'Each replaced version is kept in the backup of its takeover for at least 7 days; until then Take all back can return it.',
-			'3 wait for their own button below: the two sites differ there, and each row shows what taking over changes.',
-			'1 has no button yet: its row below says why and the way.',
+			'3 changes from the copy can go live.',
+			'Your visitors see 1 of them at once.',
+			'1 of them replaces the version on the live site.',
+			'The old versions are kept for at least 7 days. Until then Undo all brings them back.',
+			'3 need your decision: their rows have a button.',
+			'1 cannot go live yet. Its row says why and what to do.',
 		) as $said ) {
 			self::assertStringContainsString( $said, $block );
 		}
 		self::assertStringNotContainsString( 'both dates', $block );
+		// Those changed on both sites are not in that number: with them it can be more.
+		$in['all']['counts']['both'] = 1;
+		$block                       = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( 'Your visitors see at least 1 of them at once.', $block );
+		$in['all']['counts']['both'] = 0;
 		$forms = array_values( array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_all' === ( $f['action'] ?? null ) ) );
 		self::assertSame(
 			array(
@@ -434,12 +439,12 @@ final class TransferAllChooseTest extends TestCase {
 					'report_id' => 'r1',
 					'state'     => $in['all']['print'],
 					'do'        => 'go',
-					'#button'   => 'Take over all 3',
+					'#button'   => 'Put all live (3)',
 				),
 			),
 			$forms
 		);
-		self::assertStringContainsString( '<button class="ab-btn">Take over all 3</button>', $html, 'The main button.' );
+		self::assertStringContainsString( '<button class="ab-btn">Put all live (3)</button>', $html, 'The main button.' );
 		self::assertLessThan( strpos( $html, 'data-entry="1"' ), strpos( $html, 'ab-staging-transfer__all' ), 'The block stands above the list.' );
 	}
 
@@ -455,9 +460,9 @@ final class TransferAllChooseTest extends TestCase {
 		$in   = self::entrance( array(), array( self::row( 11, self::button( $at, $at + 3600 ) ), self::row( 12, self::button( 0, 0 ) ), self::row( 13, null, 'uncertain' ) ) );
 		$html = AB_MCP_Transfer_View::html( self::view( $in ) );
 		$text = self::text( self::block( $html ) );
-		self::assertStringContainsString( '2 wait for their own button below: the two sites differ there, and each row shows what taking over changes.', $text );
-		self::assertStringContainsString( '1 has no button yet: its row below says why and the way.', $text );
-		self::assertStringNotContainsString( 'Take over all', $html );
+		self::assertStringContainsString( '2 need your decision: their rows have a button.', $text );
+		self::assertStringContainsString( '1 cannot go live yet. Its row says why and what to do.', $text );
+		self::assertStringNotContainsString( 'Put all live', $html );
 		self::assertStringNotContainsString( 'both dates', $html );
 		self::assertSame( array(), array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_all' === ( $f['action'] ?? null ) ) );
 	}
@@ -465,7 +470,7 @@ final class TransferAllChooseTest extends TestCase {
 	/**
 	 * N5 (3) with P+ («13b»). Prüft: 21 conflicts of active pairs, the
 	 * first 20 with their form and the 21st past CHOSEN (refused with
-	 * later), give 20 that go (both 20, «Take over all 20») and
+	 * later), give 20 that go (both 20, «Put all live (20)») and
 	 * chosen_later 1, each with its sentence and way; none waits single.
 	 * Sonst: at 4ee40c3b single 20 and no button; single counted from why
 	 * choose gives 21 and promises a button the 21st row does not have.
@@ -490,12 +495,10 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertSame( 1, $in['all']['waits']['chosen_later'] );
 		self::assertSame( 0, $in['all']['waits']['locked'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '20 were also changed on the live site. The staging versions replace them there.', $text );
-		self::assertStringContainsString( 'Each replaced version is kept in the backup of its takeover for at least 7 days; until then Take all back can return it.', $text );
-		self::assertStringNotContainsString( 'new on staging or changed only there', $text );
-		self::assertStringNotContainsString( 'wait for their own button below', $text );
-		self::assertStringContainsString( 'Take over all 20', $text );
-		self::assertStringContainsString( '1 more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again.', $text );
+		self::assertStringContainsString( '20 changes from the copy can go live. 20 of them were also changed on the live site. The versions from the copy replace them there. The old versions are kept for at least 7 days. Until then Undo all brings them back.', $text, 'Those changed on both sites count among what goes.' );
+		self::assertStringNotContainsString( 'your decision', $text );
+		self::assertStringContainsString( 'Put all live (20)', $text );
+		self::assertStringContainsString( '1 more comes after these. Put this state live above looks at it as well.', $text );
 	}
 
 	/**
@@ -529,9 +532,8 @@ final class TransferAllChooseTest extends TestCase {
 		$page = self::entrance( array( self::piece( 1, array( 'action' => 'take_over' ) ) ) );
 		self::assertSame( array( 'goes' => 1, 'public' => 0, 'replaces' => 1, 'files' => 0, 'sizes' => 0, 'both' => 0 ), $page['all']['counts'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '4 of them replace their version on the live site', $text );
-		self::assertStringContainsString( 'For 1 of them the image file on the live site is replaced; the old file and its sizes go into the backup.', $text );
-		self::assertStringContainsString( 'For 2 of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup.', $text );
+		self::assertStringContainsString( '4 of them replace the version on the live site. The old versions are kept for at least 7 days. Until then Undo all brings them back.', $text );
+		self::assertDoesNotMatchRegularExpression( '/image file|sizes/', $text, 'What is replaced and where the old is, is said once for all.' );
 	}
 
 	/* ---------------------------------------------------------------- M4 */
@@ -561,8 +563,8 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertSame( array( 1, 3 ), array_column( $in['all']['goes'], 'n' ) );
 		self::assertSame( 1, $in['all']['waits']['next'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '1 brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again.', $text );
-		self::assertStringContainsString( 'Take over all 2', $text );
+		self::assertStringContainsString( '1 more comes after these. Put this state live above looks at it as well.', $text );
+		self::assertStringContainsString( 'Put all live (2)', $text );
 
 		$first = self::entrance(
 			array(
@@ -578,18 +580,16 @@ final class TransferAllChooseTest extends TestCase {
 
 	/**
 	 * AU-5 and N5 (3). Prüft: 50 pieces on the first page of 51 give goes
-	 * 50 and later 1, the block names 50 at the button and «1 more page,
-	 * post or image is past the first 50.» with the way: fetch again once
-	 * these are taken over; on a first page where nothing goes and nothing
-	 * is taken over it promises no next ones; where one is taken over,
-	 * fetching brings the next in its place; rows on both sites past the
-	 * first 50 count as unpaired_later; a later page has no choice and no
+	 * 50 and later 1, the block names 50 at the button and says once how
+	 * many come after these, with the one way that looks at them as well,
+	 * whatever became of the first 50; rows on both sites past the
+	 * first 50 count as unpaired_later and are no such later ones; a later page has no choice and no
 	 * block; a piece that brings a new image past the first 50 along counts
 	 * it at the button and in the block (51), not among the later ones
 	 * (Beh-B B4), nor after the chain, once that piece has its result
 	 * (Beh-C B4).
 	 * Sonst: the block without later (the person thinks all goes), or a
-	 * promise that fetching brings the next ones where it brings none; at
+	 * way from page to page; at
 	 * 4785d1e2 the image taken over with the chain counts as later and the
 	 * button says 50; at e61fb145 after the chain later says 2.
 	 */
@@ -605,12 +605,13 @@ final class TransferAllChooseTest extends TestCase {
 			'rows'   => $rows,
 			'pieces' => 51,
 		);
+		$after = '1 more comes after these. Put this state live above looks at it as well.';
 		$in   = self::entrance( $fifty, array(), array( 'unpaired' => $both(), 'next' => 50 ) );
 		self::assertSame( 50, $in['all']['counts']['goes'] );
 		self::assertSame( 1, $in['all']['waits']['later'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '1 more page, post or image is past the first 50. Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again.', $text );
-		self::assertStringContainsString( 'Take over all 50', $text );
+		self::assertStringContainsString( $after, $text );
+		self::assertStringContainsString( 'Put all live (50)', $text );
 
 		// Beh-B B4: the first piece brings a new image past the first 50 along.
 		$along    = $fifty;
@@ -618,15 +619,15 @@ final class TransferAllChooseTest extends TestCase {
 		$in       = self::entrance( $along, array(), array( 'unpaired' => array_replace( $both(), array( 'pieces' => 52 ) ), 'next' => 50 ) );
 		self::assertSame( array( 51, 1 ), array( $in['all']['counts']['goes'], $in['all']['waits']['later'] ), 'B4' );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '51 pages, posts and images are new on staging or changed only there, and go to the live site with one click.', $text );
-		self::assertStringContainsString( '1 more page, post or image is past the first 50.', $text );
-		self::assertStringContainsString( 'Take over all 51', $text );
+		self::assertStringContainsString( '51 changes from the copy can go live.', $text );
+		self::assertStringContainsString( $after, $text );
+		self::assertStringContainsString( 'Put all live (51)', $text );
 		// Beh-C B4: after the chain each piece has its result; the image the
 		// first brought along arrived with it and is no later one either.
 		$done = array_map( static fn( array $p ): array => array_replace( $p, array( 'form' => null, 'plan' => null, 'result' => self::taken() ) ), $along );
 		$in   = self::entrance( $done, array(), array( 'unpaired' => array_replace( $both(), array( 'pieces' => 52 ) ), 'next' => 50 ) );
 		self::assertSame( array( 0, 1 ), array( $in['all']['counts']['goes'], $in['all']['waits']['later'] ), 'B4 after the chain' );
-		self::assertStringContainsString( '1 more page, post or image is past the first 50. Use Fetch the state from staging above again', self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) ) );
+		self::assertStringContainsString( $after, self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) ) );
 
 		$locked = array_map( static fn( array $p ): array => array_replace( $p, array( 'verdict' => 'locked', 'form' => null, 'plan' => null ) ), $fifty );
 		// 55 rows on both sites, the first 50 shown (each with its result: they count nowhere).
@@ -634,14 +635,15 @@ final class TransferAllChooseTest extends TestCase {
 		$in     = self::entrance( $locked, array(), array( 'unpaired' => $both( $shown, 55 ), 'next' => 50 ) );
 		self::assertSame( array( 0, 50, 1, 5 ), array( $in['all']['counts']['goes'], $in['all']['waits']['locked'], $in['all']['waits']['later'], $in['all']['waits']['unpaired_later'] ) );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '1 more page, post or image is past the first 50. Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below.', $text );
-		self::assertStringContainsString( '5 more on both sites are not shown below; your AI assistant can name them.', $text );
-		self::assertStringNotContainsString( 'each fetch brings', $text );
-		self::assertStringNotContainsString( 'Take over all', $text );
+		self::assertStringContainsString( $after, $text );
+		self::assertStringContainsString( '50 cannot go live yet. Their rows say why and what to do.', $text );
+		self::assertStringNotContainsString( 'Fetch the state from staging', $text );
+		self::assertStringNotContainsString( 'Put all live', $text );
+		self::assertStringContainsString( 'The first 50 are shown; your AI assistant can name the others.', self::text( AB_MCP_Transfer_View::html( self::view( $in ) ) ), 'The 5 past them: under the rows that need a decision.' );
 
 		$locked[0] = array_replace( $locked[0], array( 'result' => self::taken() ) );
 		$in        = self::entrance( $locked, array(), array( 'unpaired' => $both(), 'next' => 50 ) );
-		self::assertStringContainsString( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) ) );
+		self::assertStringContainsString( $after, self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) ) );
 
 		$later = self::entrance( array( self::piece( 51 ) ), array(), array( 'after' => 50 ) );
 		self::assertNull( $later['all'] );
@@ -658,12 +660,12 @@ final class TransferAllChooseTest extends TestCase {
 		$in = self::entrance( array( self::piece( 1 ), self::piece( 2 ) ) );
 		foreach ( array( 'site' => array( 'open' => array( 'run_id' => 4, 'state' => 'open' ) ) ) as $what => $over ) {
 			$block = self::block( AB_MCP_Transfer_View::html( self::view( $in, $over ) ) );
-			self::assertStringContainsString( '2 pages, posts and images are new on staging', $block, $what );
-			self::assertStringContainsString( 'Waits until the takeover that runs now is done.', $block, $what );
+			self::assertStringContainsString( '2 changes from the copy can go live.', $block, $what );
+			self::assertStringContainsString( 'This waits until what was started before is finished.', $block, $what );
 			self::assertStringNotContainsString( '<form', $block, $what );
 		}
 		$html = AB_MCP_Transfer_View::html( self::view( $in ) );
-		self::assertStringContainsString( 'Take over all 2', $html, 'Without a run the button.' );
+		self::assertStringContainsString( 'Put all live (2)', $html, 'Without a run the button.' );
 	}
 
 	/** The forms of the HTML with the mark: the action and the stand of each. */
@@ -720,18 +722,18 @@ final class TransferAllChooseTest extends TestCase {
 
 	/**
 	 * AU-7 of «alles übernehmen» (step 7, N6). Prüft, on the page of the
-	 * person with her chain of «Take over all» as the view gives it
+	 * person with her chain of «Put all live» as the view gives it
 	 * (AB_MCP_Transfer_All::shown()): (1) while it is open, one form with
-	 * the mark on the page, that of the chain («Go on with taking over
-	 * all», its stand all + print : done : settled : run : done : steps),
+	 * the mark on the page, that of the chain («Go on»,
+	 * its stand all + print : done : settled : run : done : steps),
 	 * the block only the chain; (2) the open run of its piece without the
 	 * mark, which it carries without the chain; (3) the form of the fetching
 	 * without data-ab-auto-open while the chain is open, with it without;
 	 * (4) a held chain: no mark on the page, the sentence with its way;
 	 * (5) 601 seconds after its last step: no mark on the page, the chain
-	 * rested, «Take over all» without the mark; (6) that ended chain with a
+	 * rested, «Put all live» without the mark; (6) that ended chain with a
 	 * way back to take (Beh-A A4): without a current state and while the
-	 * fetching goes on, its block and the form «Take all back» stand above
+	 * fetching goes on, its block and the form «Undo all» stand above
 	 * the sentence that the list waits, without the mark.
 	 * Sonst: two forms press themselves on one page, the fetching opens
 	 * over an open chain, or a held or rested chain goes on by itself; at
@@ -758,9 +760,9 @@ final class TransferAllChooseTest extends TestCase {
 		// (1)
 		self::assertSame( array( array( 'ab_mcp_transfer_all', 'all' . substr( $print, 0, 16 ) . ':1:1:17:2:5' ) ), self::marks( $html ), self::text( $html ) );
 		$block = self::text( self::block( $html ) );
-		self::assertStringContainsString( 'Taking over all: 1 of 3 done.', $block );
-		self::assertStringContainsString( 'Taking over all rests at 1 of 3 until you click Go on with taking over all.', $block );
-		self::assertStringNotContainsString( 'Take over all 3', $block );
+		self::assertStringContainsString( 'Putting live… 1 of 3', $block );
+		self::assertStringContainsString( 'Stopped at 1 of 3. Click Go on to continue.', $block );
+		self::assertStringNotContainsString( 'Put all live (3)', $block );
 		// (2)
 		$go_on = self::form_of( $html, 'ab_mcp_transfer_go_on' );
 		self::assertNotNull( $go_on, self::text( $html ) );
@@ -788,14 +790,14 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertFalse( $fetch( self::view( $none, array( 'chain' => $chain ) ) )->hasAttribute( 'data-ab-auto-open' ), 'The fetching does not open over an open chain.' );
 		self::assertTrue( $fetch( self::view( $none ) )->hasAttribute( 'data-ab-auto-open' ), 'Without the chain it opens.' );
 		// (4)
-		$held  = 'Run 17 of another takeover is still open on this site: wait until it is done, then use Take over all again.';
+		$held  = 'Run 17 of another takeover is still open on this site: wait until it is done, then use Put all live again.';
 		$chain = self::chain( $in, 60, array( array( 'is' => 'done' ) ), array( 'held' => $held ) );
 		$html  = AB_MCP_Transfer_View::html( self::view( $in, array( 'chain' => $chain ) ) );
 		self::assertFalse( $chain['open'] );
 		self::assertSame( array(), self::marks( $html ), 'A held chain carries no mark.' );
 		$block = self::text( self::block( $html ) );
-		self::assertStringContainsString( 'Taken over: 1 of 3.', $block );
-		self::assertStringContainsString( 'Take over all stopped: ' . $held, $block );
+		self::assertStringContainsString( '1 of 3 changes went live.', $block );
+		self::assertStringContainsString( 'It stopped there: ' . $held, $block );
 		// (5)
 		$chain = self::chain( $in, 601, array( array( 'is' => 'done' ) ) );
 		$html  = AB_MCP_Transfer_View::html( self::view( $in, array( 'chain' => $chain ) ) );
@@ -803,9 +805,16 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertSame( array(), self::marks( $html ), 'Past ten minutes no mark.' );
 		self::assertStringNotContainsString( 'data-ab-auto=', $html );
 		$block = self::text( self::block( $html ) );
-		self::assertStringContainsString( 'Taken over: 1 of 3.', $block );
-		self::assertStringContainsString( 'Take over all rested for ten minutes and ended there: use Take over all again for the rest.', $block );
-		self::assertStringContainsString( 'Take over all 3', $block );
+		self::assertStringContainsString( '1 of 3 changes went live.', $block );
+		self::assertStringContainsString( 'Nothing happened for ten minutes, so it ended there. For the rest, click Put this state live above.', $block );
+		// Without a current state the card has no such button; the form of the fetching has its own, but not surely while it goes on.
+		$old  = array( 'report' => null, 'all' => null, 'pieces' => array() ) + $in;
+		$text = static fn( array $in ): string => self::text( AB_MCP_Transfer_View::html( self::view( $in, array( 'chain' => $chain ) ) ) );
+		self::assertStringContainsString( 'so it ended there. For the rest, click Fetch the state from staging above.', $text( $old ) );
+		self::assertMatchesRegularExpression( '/so it ended there\.(?! For the rest)/', $text( array( 'pickup' => array( 'stage' => 'objects', 'notes' => array() ) ) + $old ) );
+		self::assertStringContainsString( 'Put all live (3)', $block );
+		self::assertStringContainsString( 'What went live stays live.', $block );
+		self::assertStringNotContainsString( 'Undo all', $block, 'No button «Undo all» below, so no word of it (F1).' );
 		// (6)
 		$chain['back'] = array(
 			'open'    => false,
@@ -854,9 +863,35 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertNotNull( $back, $case . ': ' . self::text( $html ) );
 			self::assertFalse( $back->hasAttribute( 'data-ab-auto' ), $case );
 			$text = self::text( self::block( $html ) );
-			self::assertStringContainsString( 'Taken over: 1 of 3.', $text, $case );
-			self::assertStringContainsString( '1 page, post or image goes back with Take all back as it was before the takeover.', $text, $case );
-			self::assertStringNotContainsString( 'Take over all 3', $text, $case );
+			self::assertStringContainsString( '1 of 3 changes went live.', $text, $case );
+			self::assertStringContainsString( 'What went live stays live. Undo all takes it back.', $text, $case );
+			self::assertStringContainsString( 'Undo all puts 1 change back as it was before.', $text, $case );
+			// Once something of it went back, not that it stays live; with nothing left to take back, no word of «Undo all».
+			$went                      = $chain;
+			$went['back']['said']      = array( 'whole' => 0, 'part' => 0, 'rest' => 1, 'not' => 1, 'done' => 2, 'of' => 2, 'stays' => 0 );
+			$said                      = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $entrance, array( 'chain' => $went ) ) ) ) );
+			self::assertStringNotContainsString( 'stays live', $said, $case );
+			self::assertStringContainsString( 'Undo all takes it back.', $said, $case );
+			$went['back']['preview']['runs']  = array();
+			$went['back']['preview']['whole'] = 0;
+			$said                             = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $entrance, array( 'chain' => $went ) ) ) ) );
+			self::assertStringContainsString( '1 of 3 changes went live.', $said, $case );
+			self::assertStringNotContainsString( 'Undo all', $said, $case );
+			self::assertStringNotContainsString( 'Put all live (3)', $text, $case );
+			// Without a current state the card has no button «Put this state live»: nothing sends her to it first.
+			$put   = array(
+				'click' => null,
+				'other' => false,
+			);
+			$whole = self::text( AB_MCP_Transfer_View::html( self::view( $entrance, array( 'put' => $put ) ) ) );
+			self::assertStringNotContainsString( 'To put changes live, use Put this state live above.', $whole, $case );
+			self::assertStringContainsString( 'no state' === $case ? 'AlphaBridge has to look at the copy again to see what changed there. Click Fetch the state from staging above.' : 'The list appears here once AlphaBridge has looked at the whole copy. That goes on above.', $whole, $case );
+			$here = 'Here you see what stayed on the copy and why, and what already went live.';
+			self::assertStringContainsString( 'To put changes live, use Put this state live above. ' . $here, self::text( AB_MCP_Transfer_View::html( self::view( $in, array( 'put' => $put ) ) ) ), 'With one it does.' );
+			// Nor while another person puts live: the card has no button then (put_button(), F8).
+			$whole = self::text( AB_MCP_Transfer_View::html( self::view( $in, array( 'put' => array( 'other' => true ) + $put ) ) ) );
+			self::assertStringNotContainsString( 'To put changes live, use Put this state live above.', $whole );
+			self::assertStringContainsString( $here, $whole );
 		}
 	}
 

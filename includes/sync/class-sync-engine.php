@@ -5212,6 +5212,26 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The parts of a journal that are fields of a row its object shares with
+	 * others (a position of a menu), by the writer of its kind
+	 * (shared_part()): the way back of a new object that stays puts them back
+	 * (shared_back()), and nothing else on this site.
+	 *
+	 * @param array $journal The journal of the step, with its object.
+	 * @return array[] None where its writer knows no such field.
+	 */
+	public static function shared_parts( array $journal ) {
+		$w     = self::writer_of( $journal );
+		$parts = array();
+		foreach ( null !== $w && method_exists( $w, 'shared_part' ) ? (array) ( $journal['parts'] ?? array() ) : array() as $part ) {
+			if ( is_array( $part ) && isset( $part['part'] ) && $w::shared_part( (string) $part['part'] ) ) {
+				$parts[] = $part;
+			}
+		}
+		return $parts;
+	}
+
+	/**
 	 * The way back of the fields a step set in rows other objects share for a
 	 * new object it made (a position of a new menu; branch 11, decision 23):
 	 * the object stays as a rest, these fields go back as any part does
@@ -5228,16 +5248,8 @@ final class AB_MCP_Sync_Engine {
 	 * @return array{all_back:bool,parts:array}|null
 	 */
 	private static function shared_back( $run_id, $seq, array $journal, $live_id, $wrote ) {
-		$w = self::writer_of( $journal );
-		if ( null === $w || ! method_exists( $w, 'shared_part' ) ) {
-			return null;
-		}
-		$parts = array();
-		foreach ( $journal['parts'] as $part ) {
-			if ( is_array( $part ) && isset( $part['part'] ) && $w::shared_part( (string) $part['part'] ) ) {
-				$parts[] = $part;
-			}
-		}
+		$w     = self::writer_of( $journal );
+		$parts = self::shared_parts( $journal );
 		if ( array() === $parts ) {
 			return null;
 		}

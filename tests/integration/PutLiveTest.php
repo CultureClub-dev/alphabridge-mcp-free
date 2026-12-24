@@ -592,11 +592,12 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 2, AB_MCP_Put_Live::counted( $in )['m'] );
 		self::assertSame( array( 'post|' . (int) $b['konflikt'], 'post|' . (int) $b['zweiter'] ), array_values( array_column( $in['unpaired']['put']['set'], 'key' ) ) );
 		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
-		self::assertStringContainsString( '2 were also changed on the live site. The staging versions replace them there.', $text );
-		self::assertStringContainsString( 'Take over all 3', $text );
+		self::assertStringContainsString( '3 changes from the copy can go live. ', $text );
+		self::assertStringContainsString( '2 of them were also changed on the live site. The versions from the copy replace them there.', $text );
+		self::assertStringContainsString( 'Put all live (3)', $text );
 
-		$said = self::until( static fn() => AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true ), '/^Taken over: \d+ of \d+\.$/' );
-		self::assertSame( 'Taken over: 3 of 3.', $said, (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		$said = self::until( static fn() => AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true ), '/^\d+ of \d+ changes went live\.$/' );
+		self::assertSame( '3 of 3 changes went live.', $said, (string) wp_json_encode( self::chains()[0]['goes'] ) );
 		$runs = array_values( array_unique( array_filter( array_map( static fn( array $piece ): int => (int) ( $piece['run'] ?? 0 ), self::chains()[0]['goes'] ) ) ) );
 		self::assertCount( 3, $runs, 'One run each.' );
 		foreach ( $runs as $run ) {
@@ -609,12 +610,12 @@ final class PutLiveTest extends TestCase {
 		$neu = get_page_by_path( 'neu', OBJECT, 'page' );
 		self::assertInstanceOf( \WP_Post::class, $neu );
 
-		// «Take all back» of the chain: the live versions from the backups.
+		// «Undo all» of the chain: the live versions from the backups.
 		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
 		self::assertIsArray( $preview );
 		self::assertSame( 3, $preview['whole'], (string) wp_json_encode( $preview ) );
-		$back = self::until( static fn() => AB_MCP_Transfer_All::back( (string) $all['print'], (string) $preview['print'], true ), '/^Taken back/' );
-		self::assertStringStartsWith( 'Taken back whole: 3 of 3.', $back );
+		$back = self::until( static fn() => AB_MCP_Transfer_All::back( (string) $all['print'], (string) $preview['print'], true ), '/^Undone completely/' );
+		self::assertStringStartsWith( 'Undone completely: 3 of 3.', $back );
 		self::assertSame( 'Hier anders: konflikt.', get_post( $here['konflikt'] )->post_content );
 		self::assertSame( 'Hier anders: zweiter.', get_post( $here['zweiter'] )->post_content );
 		self::assertSame( 'trash', get_post( $neu->ID )->post_status );
@@ -3002,7 +3003,7 @@ final class PutLiveTest extends TestCase {
 		self::put( 'cancel', (string) $click['print'] );
 		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['neu1'], 'post_content' => 'Anders.' ) ) ) );
 		self::fetch();
-		self::assertStringEndsWith( ' Take over', $row() );
+		self::assertStringEndsWith( ' Put live', $row() );
 		$click = self::asked();
 		self::put_live( (string) $click['print'] );
 		self::assertSame( $says, $row() );
@@ -3014,7 +3015,7 @@ final class PutLiveTest extends TestCase {
 		$GLOBALS['wpdb']->suppress_errors( $quiet );
 		self::assertStringStartsWith( 'Neu1 Page · new This page does not go live with the click, because it contains something', $there );
 		wp_delete_attachment( $image, true );
-		self::assertStringEndsWith( ' Take over', $row() );
+		self::assertStringEndsWith( ' Put live', $row() );
 		$click = self::asked();
 		self::put_live( (string) $click['print'] );
 		self::assertSame( array( 'neu1', 'neu2' ), self::published(), (string) wp_json_encode( self::click_now() ) );
@@ -4470,7 +4471,7 @@ final class PutLiveTest extends TestCase {
 		$print   = (string) AB_MCP_Transfer_All::put_chains( (string) $click['id'] )[0]['print'];
 		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
 		self::assertIsArray( $preview );
-		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Taken back/' );
+		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Undone completely/' );
 		self::assertSame( array( 'neu1' ), self::published(), 'Changed on the live site since: it stays.' );
 
 		self::undo_all( (string) $click['print'] );
@@ -6525,7 +6526,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		if ( 1 === $live ) {
 			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
-			self::assertStringContainsString( 'Taking over all: 1 of 2 done.', self::text( self::takeover() ), 'It goes on.' );
+			self::assertStringContainsString( 'Putting live… 1 of 2', self::text( self::takeover() ), 'It goes on.' );
 			self::chains_refused( static fn(): bool => true, static fn() => self::put() );
 		} else {
 			$kept = 0;
@@ -6542,9 +6543,9 @@ final class PutLiveTest extends TestCase {
 		self::assertStringContainsString( 'Stopped after ' . $live . ' of 2 changes.', self::card() );
 		$html = self::takeover();
 		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
-		self::assertStringNotContainsString( 'Go on with taking over all', self::text( $html ) );
-		self::assertStringContainsString( 'Take over all stopped: That did not work: your live site could not save its progress.', self::text( $html ) );
-		self::assertStringNotContainsString( 'rested for ten minutes', self::text( $html ) );
+		self::assertStringNotContainsString( 'Click Go on to continue.', self::text( $html ) );
+		self::assertStringContainsString( 'It stopped there: That did not work: your live site could not save its progress.', self::text( $html ) );
+		self::assertStringNotContainsString( 'Nothing happened for ten minutes', self::text( $html ) );
 
 		$runs = self::runs();
 		$said = AB_MCP_Transfer_All::take( (string) $chain['report_id'], (string) $chain['print'], true );
@@ -6560,7 +6561,7 @@ final class PutLiveTest extends TestCase {
 
 	/**
 	 * The same for the open run of a click that stopped. Prüft: its row under
-	 * «Takeover» offers «Go on with the takeover» without the mark.
+	 * «Takeover» offers «Go on» without the mark.
 	 * Sonst: red at ea26bd85, the page goes on with it by itself.
 	 */
 	public function testTheOpenRunOfAStoppedClickDoesNotGoOnByItself(): void {
@@ -6568,7 +6569,7 @@ final class PutLiveTest extends TestCase {
 		self::stopped_with_an_open_run( self::asked() );
 		self::assertStringContainsString( 'Stopped after 0 of 1 changes.', self::card() );
 		$html = self::takeover();
-		self::assertStringContainsString( 'Go on with the takeover', self::text( $html ) );
+		self::assertMatchesRegularExpression( '#value="ab_mcp_transfer_go_on">(?:(?!</form>).)*<button[^>]*>Go on</button>#s', $html );
 		self::assertStringNotContainsString( ' data-ab-auto="', $html . AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
 	}
 
@@ -6770,7 +6771,7 @@ final class PutLiveTest extends TestCase {
 		$print   = (string) AB_MCP_Transfer_All::put_chains( $id )[0]['print'];
 		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
 		self::assertIsArray( $preview );
-		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Taken back/' );
+		self::until( static fn() => AB_MCP_Transfer_All::back( $print, (string) $preview['print'], true ), '/^Undone completely/' );
 	}
 
 	/**

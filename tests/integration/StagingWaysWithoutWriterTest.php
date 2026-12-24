@@ -260,7 +260,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 
 	/** The page of one run as a person sees it (its pairs below). */
 	private static function run_page( int $run ): string {
-		return self::call( AB_MCP_Transfer_View::class, 'run_html', AB_MCP_Transfer::run_view( self::get( $run ), true ), null );
+		return self::call( AB_MCP_Transfer_View::class, 'run_html', AB_MCP_Transfer::run_view( self::get( $run ), true ) );
 	}
 
 	/** The list of the runs with $run as the one to act on (pinned), and its note. */
@@ -281,7 +281,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		$texts = array(
 			'way()'            => AB_MCP_Sync_Run::way( self::get( $run ) ),
 			'revert next'      => self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ),
-			'the list, pinned' => wp_strip_all_tags( self::list_page( $run ) ),
+			'its details'      => wp_strip_all_tags( self::run_page( $run ) ),
 		);
 		// The sentence the end of a check of the run gives (Engine, the
 		// close of its check step), through the helper it calls.
@@ -295,9 +295,9 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	 * TW-3.
 	 * Prüft: a run only of a kind no writer here writes (term): the abort
 	 * of the tool, the abort of the page, way(), action=next of
-	 * wp_site_revert, the sentence the end of a check gives and the list
-	 * with the run to act on name no plan, no way back pair by pair or one
-	 * by one, and name the licence; the list says why its pairs are not
+	 * wp_site_revert, the sentence the end of a check gives and the details
+	 * of the run on the page name no plan, no way back pair by pair or one
+	 * by one, and name the licence; the details say why its pairs are not
 	 * taken back. The licence ended (N7 of «KI nur mit Pro»): action=next
 	 * is refused (F2), the abort goes, and action=plan of wp_site_revert is
 	 * refused with the way of the person and the words of the page for the
@@ -321,8 +321,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			self::LICENCE
 		);
 		self::assertStringContainsString( 'term (category) 1', $says['next'] );
-		self::assertStringContainsString( 'its run names why', self::list_page( $tool ) );
-		self::assertStringContainsString( 'For a kind it does not write, renew the licence or activate AlphaBridge Pro', self::list_page( $tool ) );
+		self::assertStringContainsString( 'writes none of their kinds (term (category) 1): no way back is planned', self::run_page( $tool ) );
 		self::assertStringContainsString( 'none of them is taken back here', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $tool ) ), 'ab_mcp_sync_run_edition' ) );
 	}
 
@@ -331,7 +330,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	 * Prüft: a run of a post and a term, closed: way() and action=next of
 	 * wp_site_revert name the plan and the kinds left out; the page names
 	 * the way back pair by pair only for the pairs of a kind it writes, and
-	 * the kinds left out. The licence ended (F3): the refusal of action=plan
+	 * at each of the others why not. The licence ended (F3): the refusal of action=plan
 	 * names the kinds left out as the page does.
 	 * Sonst: the way back is promised for every pair, and the plan leaves some out.
 	 */
@@ -344,9 +343,8 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			self::assertStringContainsString( self::LICENCE, $text );
 		}
 		$page = self::run_page( $run );
-		self::assertStringNotContainsString( 'Each pair goes back on its own', $page );
-		self::assertStringContainsString( 'Each pair of a kind this installation of AlphaBridge writes goes back on its own', $page );
-		self::assertStringContainsString( 'The pairs of the kinds term (category) 1 are left out', $page );
+		self::assertSame( 1, substr_count( $page, 'Undo this change' ), 'A button for the post alone.' );
+		self::assertSame( 1, substr_count( $page, 'can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here' ), 'The category says why it has none.' );
 		\AB_MCP_IT_Edition::end();
 		self::assertStringContainsString( 'those of the kinds term (category) 1 are left out', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_run_edition' ) );
 	}
@@ -392,6 +390,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 				'status'       => AB_MCP_Sync_Run::way( $open ),
 				'refusal'      => self::refused( self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_interrupted' ),
 				'line'         => wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ),
+				// Without the line under the list, which holds for every run in it and leaves the licence to the details of each.
 				'page'         => wp_strip_all_tags( AB_MCP_Transfer_View::html( $view ) ),
 				'begun, key'   => $begun,
 				'without key'  => AB_MCP_Transfer::way_without_key( $open, true ),
@@ -400,8 +399,14 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			);
 			foreach ( $texts as $where => $text ) {
 				self::assertDoesNotMatchRegularExpression( '/' . preg_quote( 'or wp_site_revert', '/' ) . '|' . substr( self::WAY_B, 1 ), $text, "$case, $where: $text" );
+				if ( in_array( $where, array( 'line', 'page' ), true ) ) {
+					// What the person reads: check, then the one button; why its way back does not go only below it.
+					self::assertStringContainsString( 'line' === $where ? 'Nothing more goes live until you have checked it.' : '2. Click Close as checked.', $text, "$case, $where" );
+					self::assertSame( 'page' === $where, str_contains( $text, $goes ), "$case, $where: $text" );
+					continue;
+				}
 				self::assertMatchesRegularExpression( '/close[sd]? (it|the run) as checked/', $text, "$case, $where" );
-				self::assertStringContainsString( 'line' === $where ? 'closes it as checked.' : $goes, $text, "$case, $where" );
+				self::assertStringContainsString( $goes, $text, "$case, $where" );
 			}
 			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), $code );
 			self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'interrupted', 'closed_checked' ) );
@@ -460,9 +465,9 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertSame( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases). wp_site_revert with this run_id takes it back pair by pair.', $says['next'] );
 		self::assertSame( 'The run is closed. wp_site_revert action=plan with this run_id plans the way back for its pairs.', AB_MCP_Sync_Run::way( self::get( $tool ) ) );
 		self::assertSame( sprintf( 'The run %d is closed_aborted: no way back is running for it. Ask for its status (wp_site_push action=status); action=plan with this run_id plans one.', $tool ), self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $tool ) ), 'ab_mcp_sync_run_state' ) );
-		self::assertStringContainsString( 'Aborting closes an open run: what its steps wrote stays, and its pairs can be taken back one by one.', self::list_page( $tool ) );
-		self::assertStringNotContainsString( 'its run names why', self::list_page( $tool ) );
-		self::assertStringContainsString( 'Each pair goes back on its own, byte for byte', self::run_page( $tool ) );
+		self::assertStringContainsString( 'Under Details you see what you can undo, as long as its backup is kept.', self::list_page( $tool ) );
+		self::assertStringContainsString( 'You can undo each change on its own.', self::run_page( $tool ) );
+		self::assertStringNotContainsString( 'AlphaBridge Pro', self::run_page( $tool ) );
 		$page = self::wrote( array( self::write( 'post', self::post() ) ) );
 		self::assertStringStartsWith( sprintf( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below. ', $page ), AB_MCP_Transfer::abort( $page ) );
 
@@ -479,7 +484,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertSame( sprintf( 'Step 1 of run %d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', $run ), $begun );
 		$open = AB_MCP_Sync_Run::settle( self::get( $run ) );
 		self::assertStringContainsString( 'or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back', AB_MCP_Sync_Run::way( $open ) );
-		self::assertStringContainsString( sprintf( 'Run %d is interrupted: no step runs and no new run begins until a person closes it as checked or the way back leads it on.', $run ), wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ) );
+		self::assertStringContainsString( sprintf( 'Something was interrupted on this site (no. %d). Nothing more goes live until you have checked it.', $run ), wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ) );
 		self::assertSame( sprintf( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written). Leading its way back waits until the key is confirmed again there.', $run ), AB_MCP_Transfer::way_without_key( $open, true ) );
 		self::assertStringContainsString( 'or wp_site_revert with its run_id takes its own parts back; then a new run can begin.', self::call( AB_MCP_Sync_Run::class, 'another_open', $open )->get_error_message() );
 		self::assertStringContainsString( sprintf( 'Only an open run is aborted; this run is interrupted. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on or begins it;' ), self::refused( self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ) );
@@ -689,8 +694,14 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			);
 			foreach ( $texts as $where => $text ) {
 				self::assertDoesNotMatchRegularExpression( '/' . preg_quote( 'or wp_site_revert', '/' ) . '|' . substr( self::WAY_B, 1 ), $text, "$case, $where: $text" );
+				if ( in_array( $where, array( 'line', 'page' ), true ) ) {
+					// What the person reads: check, then the one button; why its way back does not go only below it.
+					self::assertStringContainsString( 'line' === $where ? 'Nothing more goes live until you have checked it.' : '2. Click Close as checked.', $text, "$case, $where" );
+					self::assertSame( 'page' === $where, str_contains( $text, 'by hand' ), "$case, $where: $text" );
+					continue;
+				}
 				self::assertMatchesRegularExpression( '/close[sd]? (it|the run) as checked/', $text, "$case, $where" );
-				self::assertStringContainsString( 'line' === $where ? 'closes it as checked.' : 'by hand', $text, "$case, $where" );
+				self::assertStringContainsString( 'by hand', $text, "$case, $where" );
 			}
 			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_code' );
 			self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'interrupted', 'closed_checked' ) );

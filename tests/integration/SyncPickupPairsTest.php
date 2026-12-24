@@ -287,7 +287,7 @@ final class SyncPickupPairsTest extends TestCase {
 		$same = (int) AB_MCP_Sync_Pickup::state()['same'];
 		self::assertGreaterThanOrEqual( 3, $same );
 		$text = (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
-		self::assertStringContainsString( $same . ' pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on.', $text );
+		self::assertStringNotContainsString( 'the same on both sites', $text, 'Nothing to do with them: the list says nothing of what is the same.' );
 	}
 
 	/* -------------------------------------------------------------- PA-2 */
