@@ -539,7 +539,7 @@ final class AB_MCP_Sync_Acf {
 	 * @return string
 	 */
 	public static function label( $name ) {
-		$found = array_filter( self::$asked, static fn( $field ) => is_array( $field ) && ( $field['name'] ?? null ) === (string) $name );
+		$found = array_filter( self::$asked, static fn( $field ) => is_array( $field ) && self::stored_as( $field ) === (string) $name );
 		$found = array_unique( array_map( static fn( $field ) => trim( wp_strip_all_tags( (string) ( $field['label'] ?? '' ) ) ), $found ) );
 		return 1 === count( $found ) ? (string) reset( $found ) : '';
 	}
@@ -552,10 +552,9 @@ final class AB_MCP_Sync_Acf {
 	}
 
 	/**
-	 * The kind of the field with a key, for the name it is stored under: the
-	 * name of the field; in a group the names of the groups before it. A
-	 * field in a group is 'other' (not measured), and one in anything else
-	 * (rows of a repeater) 'unknown', as is one of another name.
+	 * The kind of the field with a key, for the name it is stored under
+	 * (stored_as()): one in a group is read as the same field outside of one.
+	 * One of another name is 'unknown', as is one in anything but a group.
 	 *
 	 * @param string $ref  The key (field_…).
 	 * @param string $name The meta key of the value.
@@ -568,20 +567,34 @@ final class AB_MCP_Sync_Acf {
 		}
 		$type = (string) ( $field['type'] ?? '' );
 		$kind = self::KINDS[ $type ] ?? 'other';
-		if ( 'post_object' === $type && ( ! empty( $field['multiple'] ) || ! empty( $field['bidirectional'] ) ) ) {
+		if ( 'taxonomy' === $type && in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ) {
+			$kind = 'term:' . (string) ( $field['taxonomy'] ?? '' );
+		}
+		if ( ( 'post_object' === $type && ! empty( $field['multiple'] ) ) || ! empty( $field['bidirectional'] ) ) {
 			$kind = 'other';
 		}
+		return self::stored_as( $field ) === $name ? $kind : 'unknown';
+	}
+
+	/**
+	 * The meta key ACF stores the value of a field under: its name, in a group
+	 * after the names of the groups around it; null for one in anything else
+	 * (the rows of a repeater).
+	 *
+	 * @param array $field A field.
+	 * @return string|null
+	 */
+	private static function stored_as( array $field ) {
 		$full = (string) ( $field['name'] ?? '' );
 		$up   = self::field( $field['parent'] ?? '' );
 		for ( $i = 0; is_array( $up ) && $i < AB_MCP_Sync_Canon::MAX_DEPTH; $i++ ) {
 			if ( 'group' !== ( $up['type'] ?? '' ) ) {
-				return 'unknown';
+				return null;
 			}
-			$kind = 'password' === $kind ? $kind : 'other';
 			$full = ( $up['name'] ?? '' ) . '_' . $full;
 			$up   = self::field( $up['parent'] ?? '' );
 		}
-		return $full === $name ? $kind : 'unknown';
+		return $full;
 	}
 
 	/**
