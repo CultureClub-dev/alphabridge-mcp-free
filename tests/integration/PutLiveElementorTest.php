@@ -1232,6 +1232,10 @@ final class PutLiveElementorTest extends TestCase {
 		$frame = $one( 'sidebar', array() );
 		self::assertNull( self::held( $frame, $mode, 'post', array( array( 'key' => 'post:builder', 'at' => 'builder:elementor:type:sidebar' ) ) ), 'Locked by the copy for the builder.' );
 		self::assertNull( self::held( $frame, array( '_fl_builder_enabled' => '1' ) ), 'Another builder.' );
+		// What the click says of one it holds: the builder, not a credential.
+		$held = \AB_MCP_Sync_Engine::line_of( array( 'kind' => 'post', 'staging_ref' => '7' ), array( 'lines' => array( "post\0007" => array( 'hash' => 'x' ) ), 'held' => array( "post\0" . hash( 'sha256', \AB_MCP_Sync_Canon::encode( '7' ) ) => 'page_builder' ) ) );
+		self::assertInstanceOf( \WP_Error::class, $held );
+		self::assertSame( self::APART, \AB_MCP_Transfer_Held::text( (array) \AB_MCP_Transfer_Held::why_refused( $held, 0 ), 'Team' ) );
 	}
 
 	/**
