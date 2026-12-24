@@ -78,7 +78,7 @@ return array(
 		'id'      => 'karte/instructions-paired',
 		'clause'  => 'the server instructions carry the way of a site of a pair',
 		'file'    => $rc,
-		'search'  => "\t\t\$instructions .= AB_MCP_Staging::paired_way( \$this->registry );\n",
+		'search'  => "\t\t\$instructions .= AB_MCP_Staging::paired_way( \$this->registry, \$offered );\n",
 		'replace' => "/* removed */\n",
 		'run'     => $unit( 'StagingWorkflowTest', 'testAPairedProductionSiteIsToldTheWayOfTheTakeoverAndWhatComesFirst' ),
 		'expect'  => '/testAPairedProductionSiteIsToldTheWayOfTheTakeoverAndWhatComesFirst/',

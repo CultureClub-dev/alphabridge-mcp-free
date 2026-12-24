@@ -123,7 +123,7 @@ e('prompt-approval', 'staging_workflow, step 7: the approval of the person befor
 
 # ------------------------------------------- the instructions of a pair
 e('instructions-paired', 'the server instructions carry the way of a site of a pair', RC,
-  "\t\t$instructions .= AB_MCP_Staging::paired_way( $this->registry );\n", "", 'flow', F_LIVE)
+  "\t\t$instructions .= AB_MCP_Staging::paired_way( $this->registry, $offered );\n", "", 'flow', F_LIVE)
 e('paired-needs-pair', 'paired_way(): only a site with a pair', ST,
   "\t\tif ( null === $record['role'] || null === $record['pair'] ) {", "\t\tif ( null === $record['role'] ) {", 'flow', F_NOWAY)
 e('paired-tool-of-side', 'paired_way(): the tool it names first by the side (wp_site_push, wp_site_export)', ST,

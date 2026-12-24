@@ -1734,19 +1734,20 @@ class AB_MCP_Staging {
 	 * On the production site in Free it goes to every connection, one that
 	 * only reads too: the click is the person's and needs no access of the
 	 * assistant; wp_staging_status is named only where this connection may
-	 * call it, the prompt staging_workflow only where it is offered().
-	 * On the staging site and with Pro it stands under
-	 * the condition of offered(), and only where the tool it names first is
-	 * in the registry and switched on for this connection (on the production
-	 * site wp_site_push, on the staging site wp_site_export), so it never
-	 * names a tool that is not there. On a production site whose key of the
+	 * call it, the prompt staging_workflow only where it is offered(). On
+	 * the staging site and with Pro it stands under the condition of
+	 * offered(), and only where the tool it names first is in the registry
+	 * and switched on for this connection (on the production site
+	 * wp_site_push, on the staging site wp_site_export), so it never names a
+	 * tool that is not there. On a production site whose key of the
 	 * staging site no person confirmed yet, it says that comes first. Empty
 	 * otherwise.
 	 *
 	 * @param AB_MCP_Tool_Registry|null $registry The tools of the server.
+	 * @param bool                      $offered  What offered() says of them, asked by the caller.
 	 * @return string With a leading space, or ''.
 	 */
-	public static function paired_way( $registry ) {
+	public static function paired_way( $registry, $offered = true ) {
 		if ( ! $registry instanceof AB_MCP_Tool_Registry ) {
 			return '';
 		}
@@ -1755,7 +1756,6 @@ class AB_MCP_Staging {
 			return '';
 		}
 		$production = self::ROLE_PRODUCTION === $record['role']['value'];
-		$offered    = self::offered( $registry );
 		$first      = $production && null === AB_MCP_Sync_Anchor::active() ? ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.' : '';
 		require_once __DIR__ . '/sync/class-sync-ai-run.php';
 		if ( $production && ! AB_MCP_Sync_AI_Run::allowed() ) {

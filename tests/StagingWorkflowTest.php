@@ -327,7 +327,7 @@ final class StagingWorkflowTest extends TestCase {
 		self::assertStringNotContainsString( 'of a pair', self::instructions( self::with_content_writer( new AB_MCP_Tool_Registry() ) ), 'Without the staging tools: not a word.' );
 		self::assertSame( '', AB_MCP_Staging::paired_way( null ), 'Without a registry.' );
 		self::scope( 'content' );
-		self::assertSame( '', AB_MCP_Staging::paired_way( self::with_content_writer( self::staging_registry() ) ), 'The access level Content writes, but does not reach wp_site_push.' );
+		self::assertSame( '', AB_MCP_Staging::paired_way( self::staging_registry() ), 'The access level Content does not reach wp_site_push.' );
 		self::scope( 'full' );
 
 		$this->on( 'staging' );

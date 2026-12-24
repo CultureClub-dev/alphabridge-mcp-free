@@ -1199,7 +1199,8 @@ class AB_MCP_REST_Controller {
 		// outside the gate or the setting off: not a word, as the gate holds
 		// nothing. Instructions are followed as a rule, not always; they
 		// cannot make an assistant ask.
-		if ( AB_MCP_Staging::offered( $this->registry ) ) {
+		$offered = AB_MCP_Staging::offered( $this->registry );
+		if ( $offered ) {
 			$next = AB_MCP_Staging_Gate::would_hold_next();
 			if ( AB_MCP_Staging_Gate::ASK === $next ) {
 				$instructions .= ' Before the first change on this site, call wp_staging_status. Unless it reports the role staging or a pair,'
@@ -1218,7 +1219,7 @@ class AB_MCP_REST_Controller {
 		// said to every connection, one that only reads too: the click is the
 		// person's. Otherwise only under offered() and where the tool it
 		// names is there for this connection (AB_MCP_Staging::paired_way()).
-		$instructions .= AB_MCP_Staging::paired_way( $this->registry );
+		$instructions .= AB_MCP_Staging::paired_way( $this->registry, $offered );
 
 		// Without the tools of AlphaBridge MCP Pro: what is not on this site,
 		// so an assistant can tell the person instead of failing silently.
