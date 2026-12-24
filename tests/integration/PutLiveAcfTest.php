@@ -509,10 +509,12 @@ final class PutLiveAcfTest extends TestCase {
 
 	/**
 	 * Prüft, a list goes live whole or not at all: with one page that stays on
-	 * the copy itself, with one the copy deleted, or with a word instead of a
-	 * number, its page stays as it is there. The same deleted page in a list
-	 * nobody changed, also where the live site has another page under its
-	 * number, holds nothing beside a changed text.
+	 * the copy itself, with one the copy deleted, with one in the trash of the
+	 * live site, or with a word instead of a number, its page stays as it is
+	 * there. The same deleted page in a list nobody changed, also where the
+	 * live site has another page under its number, holds nothing beside a
+	 * changed text. And the writer itself, asked past the plan, refuses a list
+	 * with one page that has no counterpart, or one in the trash.
 	 * Sonst: a shorter list goes live, or one with a page nobody chose; or a
 	 * list nobody touched keeps a page on the copy.
 	 */
@@ -521,8 +523,9 @@ final class PutLiveAcfTest extends TestCase {
 		self::acf_a( $acf );
 		$one  = (string) self::page( 'eins', array() );
 		$gone = (string) self::page( 'weg', array() );
+		$bin  = (string) self::page( 'tonne', array() );
 		$ids  = array();
-		foreach ( array( 'bleibt' => array( $one ), 'geloescht' => array( $one ), 'wort' => array( $one ), 'still' => array( $one, $gone ), 'still-fremd' => array( $one, '9100' ) ) as $name => $list ) {
+		foreach ( array( 'bleibt' => array( $one ), 'geloescht' => array( $one ), 'korb' => array( $one ), 'wort' => array( $one ), 'still' => array( $one, $gone ), 'still-fremd' => array( $one, '9100' ) ) as $name => $list ) {
 			$ids[ $name ] = self::page( $name, self::field( 'team', $list ) );
 		}
 		self::copied( $acf );
@@ -532,17 +535,28 @@ final class PutLiveAcfTest extends TestCase {
 		self::set_b( $ids['bleibt'], array( 'team' => array( $one, (string) $shut ) ) );
 		self::set_b( $ids['geloescht'], array( 'team' => array( $gone, $one ) ) );
 		self::set_b( $ids['wort'], array( 'team' => array( $one, '7 Seiten' ) ) );
+		self::set_b( $ids['korb'], array( 'team' => array( $bin, $one ) ) );
+		wp_trash_post( (int) $bin );
 		self::copy( 'edited', array( $ids['still'] => 'Neu.', $ids['still-fremd'] => 'Neu.' ) );
 
 		$said = self::copy( 'first_click' );
 		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
 		self::assertSame( array( $ids['geloescht'] => 'post:field_unmapped team', $ids['wort'] => '*:reference_spelling ' ), self::refused() );
-		self::assertStringContainsString( 'page “Bleibt”', (string) wp_json_encode( self::copy( 'stayed' ), JSON_UNESCAPED_UNICODE ) );
-		foreach ( array( 'bleibt', 'geloescht', 'wort' ) as $name ) {
+		$stays = (string) wp_json_encode( self::copy( 'stayed' ), JSON_UNESCAPED_UNICODE );
+		self::assertStringContainsString( 'page “Bleibt”', $stays );
+		self::assertStringContainsString( 'page “Korb”', $stays );
+		foreach ( array( 'bleibt', 'geloescht', 'korb', 'wort' ) as $name ) {
 			self::assertSame( array( $one ), get_post_meta( $ids[ $name ], 'team', true ), $name );
 		}
 		self::assertSame( array( 'Neu.', 'Neu.' ), array( self::copy( 'text_a', $ids['still'] ), self::copy( 'text_a', $ids['still-fremd'] ) ) );
 		self::assertSame( array( array( $one, $gone ), array( $one, '9100' ) ), array( get_post_meta( $ids['still'], 'team', true ), get_post_meta( $ids['still-fremd'], 'team', true ) ) );
+
+		$two  = (string) self::page( 'zwei', array() );
+		$line = \AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->export( array( array( 'ref' => self::page( 'liste', self::field( 'team', array( $two, $one ) ) ), 'source' => \AB_MCP_Sync_Inventory::source( array( home_url(), PutLiveCopyTest::COPY ) ) ) ) )[0];
+		$to   = static fn( array $map ) => \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Post_Writer::target_of( $line, array( 'op' => 'create' ), array( 'map' => array( 'post' => $map ), 'addresses' => array(), 'now' => time() ) ) );
+		self::assertSame( array( array( $one, $two ) ), $to( array( (int) $two => (int) $one, (int) $one => (int) $two ) )['meta']['team'] );
+		self::assertWPErrorLock( 'post:field_unmapped', $to( array( (int) $one => (int) $one ) ) );
+		self::assertWPErrorLock( 'post:field_unmapped', $to( array( (int) $one => (int) $one, (int) $two => (int) $bin ) ) );
 	}
 
 	/**
