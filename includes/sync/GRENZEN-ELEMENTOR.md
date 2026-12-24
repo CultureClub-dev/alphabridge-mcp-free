@@ -15,9 +15,11 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `type:<Name>` | ein Element auf keiner Liste steht: Shortcode, Seitenleiste, `read-more`, WordPress-Widgets (`wp-widget-…`), Formulare, Vorlagen, globale Elemente, Komponenten und jedes Element einer Erweiterung. Ihr Inhalt hängt an etwas, das nur eine der beiden Websites hat |
 | `part:<Name>` | ein Element einen unbekannten Schlüssel trägt, etwa `templateID` (Verweis auf eine Vorlage) |
 | `dynamic` | ein Wert erst beim Anzeigen entsteht (`__dynamic__`), auch in einem Listeneintrag oder in den Einstellungen der Seite |
-| `custom_css` | eigenes CSS am Element oder an der Seite steht (Elementor Pro) |
+| `custom_css` | eigenes CSS am Element, in seinem Stil oder an der Seite steht (Elementor Pro) |
 | `html` | das Widget für HTML ein Tag enthält, das nicht auf der Liste des Kerns steht: Skript, Rahmen, Formular, `style`, `svg` |
-| `value:<Typ>` | ein Wert mit `$$type` steht, den die Listen nicht kennen |
+| `value:<Typ>` | ein Wert von Elementor 4 (`$$type`) auf keiner Liste steht: dynamische Werte, Komponenten, Variablen der Website (`global-…-variable`), Abfragen, `unknown`; bei einem bisherigen Element jeder solche Wert |
+| `classes` | ein Element von Elementor 4 eine Klasse der ganzen Website trägt (`g-…`) |
+| `attributes`, `interactions` | ein Element von Elementor 4 eigene Attribute oder Interaktionen hat |
 | `pro` | die Seite mit Elementor Pro gespeichert wurde (`_elementor_pro_version`) |
 | `kind:<Art>` | das Dokument weder Seite noch Beitrag ist |
 | `field:<Name>` | ein Feld `_elementor_…` steht, das hier niemand kennt |
@@ -48,3 +50,5 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 
 - Elementor Pro und Erweiterungen; sie bleiben nach den Listen oben liegen.
 - Elemente, die noch keine Messung mit echtem Elementor haben, sind in `WIDGETS` von den gemessenen getrennt.
+- Von Elementor 4 stehen nur die vier gemessenen Elemente auf der Liste: `e-flexbox`, `e-heading`, `e-image`,
+  `e-button`. Die andern (`e-div-block`, `e-paragraph`, `e-divider`, `e-svg`, `e-youtube` und jedes weitere) bleiben.

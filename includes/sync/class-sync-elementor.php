@@ -71,6 +71,30 @@ final class AB_MCP_Sync_Elementor {
 	/** The keys of an element (Element_Base::get_raw_data(), Widget_Base::get_raw_data()). */
 	const KEYS = array( 'id', 'elType', 'widgetType', 'isInner', 'isLocked', 'settings', 'elements' );
 
+	/** The same of Elementor 4, whose values carry a type each: the four that went live in the measurement of 22.12.2026. */
+	const ATOMIC_STRUCTURES = array( 'e-flexbox' );
+	const ATOMIC_WIDGETS    = array( 'e-heading', 'e-image', 'e-button' );
+
+	/** The keys such an element has besides (Has_Atomic_Base::get_data_for_save()). */
+	const ATOMIC_KEYS = array( 'styles', 'interactions', 'editor_settings', 'version' );
+
+	/**
+	 * The types of their values: every get_key() under
+	 * modules/atomic-widgets/prop-types, without unknown and the queries
+	 * (query-array, query-filter, query-filter-array), which name objects no
+	 * reader here knows. What holds for the whole site is elsewhere in
+	 * Elementor and not here: dynamic values, components, variables.
+	 */
+	const TYPES = array(
+		'attributes', 'backdrop-filter', 'background', 'background-color-overlay', 'background-gradient-overlay', 'background-image-overlay', 'background-image-position-offset', 'background-image-size-scale', 'background-overlay', 'blur', 'boolean', 'border-radius-v2', 'border-width-v2', 'box-shadow',
+		'classes', 'color', 'color-stop', 'color-tone', 'css-filter-func', 'date-range', 'date-string', 'date-time', 'dimensions', 'drop-shadow', 'email', 'emails', 'escaped-html', 'filter', 'flex', 'font-family', 'gradient-color-stop', 'grid-track-size',
+		'html', 'html-v2', 'html-v3', 'hue-rotate', 'icon', 'image', 'image-attachment-id', 'image-src', 'intensity', 'key-value', 'layout-direction', 'link', 'number', 'number-range', 'object-position', 'options', 'perspective-origin', 'query', 'responsive',
+		'selection-size', 'shadow', 'size', 'span', 'string', 'string-array', 'stroke', 'svg-src', 'time-range', 'time-string', 'transform', 'transform-functions', 'transform-move', 'transform-origin', 'transform-rotate', 'transform-scale', 'transform-skew', 'transition', 'union', 'url', 'video-attachment-id', 'video-src',
+	);
+
+	/** How the id of a class of the whole site begins (Global Classes); one of the element itself begins with e-. */
+	const SITE_CLASS = 'g-';
+
 	/**
 	 * Why a page built with Elementor stays on the copy, as the at of its lock
 	 * names it (type:sidebar, field:…); '' where it goes. With an empty tree
@@ -172,23 +196,29 @@ final class AB_MCP_Sync_Elementor {
 			}
 			$widget = 'widget' === ( $element['elType'] ?? null );
 			$type   = $element[ $widget ? 'widgetType' : 'elType' ] ?? null;
-			if ( ! in_array( $type, $widget ? self::WIDGETS : self::STRUCTURES, true ) ) {
+			$atomic = in_array( $type, $widget ? self::ATOMIC_WIDGETS : self::ATOMIC_STRUCTURES, true );
+			if ( ! $atomic && ! in_array( $type, $widget ? self::WIDGETS : self::STRUCTURES, true ) ) {
 				return 'type:' . self::name( $type );
 			}
 			foreach ( array_keys( $element ) as $key ) {
-				if ( ! in_array( $key, self::KEYS, true ) ) {
+				if ( ! in_array( $key, $atomic ? array_merge( self::KEYS, self::ATOMIC_KEYS ) : self::KEYS, true ) ) {
 					return 'part:' . self::name( $key );
 				}
 			}
 			$settings = $element['settings'] ?? array();
 			$inside   = $element['elements'] ?? array();
-			if ( ! is_array( $settings ) || ! is_array( $inside ) ) {
+			$styles   = $element['styles'] ?? array();
+			if ( ! is_array( $settings ) || ! is_array( $inside ) || ! is_array( $styles ) ) {
 				return 'data';
+			}
+			if ( ! empty( $element['interactions'] ) ) {
+				return 'interactions';
 			}
 			if ( 'html' === $type && ! self::plain( $settings['html'] ?? '' ) ) {
 				return 'html';
 			}
-			$why = self::values( $settings );
+			$why = self::values( $settings, $atomic );
+			$why = '' === $why ? self::values( $styles, $atomic ) : $why;
 			$why = '' === $why ? self::elements( $inside ) : $why;
 			if ( '' !== $why ) {
 				return $why;
@@ -203,18 +233,26 @@ final class AB_MCP_Sync_Elementor {
 	 * the kit (__globals__) goes: the takeover asks for the same kit on both
 	 * sites.
 	 *
-	 * @param array $settings Settings of an element or of the page.
+	 * @param array $settings Settings of an element or of the page, or the styles of an element.
+	 * @param bool  $atomic   Whether they are of an element of Elementor 4, so that a value may carry a type.
 	 * @return string
 	 */
-	private static function values( array $settings ) {
+	private static function values( array $settings, $atomic = false ) {
+		$type = $settings['$$type'] ?? null;
+		if ( array_key_exists( '$$type', $settings ) && ( ! $atomic || ! in_array( $type, self::TYPES, true ) ) ) {
+			return 'value:' . self::name( $type );
+		}
+		if ( 'attributes' === $type && ! empty( $settings['value'] ) ) {
+			return 'attributes';
+		}
+		if ( 'classes' === $type && array() !== preg_grep( '/^' . self::SITE_CLASS . '/', array_filter( (array) ( $settings['value'] ?? array() ), 'is_string' ) ) ) {
+			return 'classes';
+		}
 		foreach ( $settings as $key => $value ) {
-			if ( '$$type' === $key ) {
-				return 'value:' . self::name( $value );
-			}
 			if ( in_array( $key, array( '__dynamic__', 'custom_css' ), true ) && ! in_array( $value, array( null, '', array() ), true ) ) {
 				return 'custom_css' === $key ? 'custom_css' : 'dynamic';
 			}
-			$why = is_array( $value ) ? self::values( $value ) : '';
+			$why = is_array( $value ) ? self::values( $value, $atomic ) : '';
 			if ( '' !== $why ) {
 				return $why;
 			}

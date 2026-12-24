@@ -225,6 +225,68 @@ final class SyncElementorTest extends TestCase {
 		self::assertSame( array( 'post:builder builder:divi4' ), self::locks( $page ) );
 	}
 
+	/* ------------------------------------------------ Elementor 4, typed values */
+
+	/** A value of Elementor 4. */
+	private static function typed( string $type, $value ): array {
+		return array( '$$type' => $type, 'value' => $value );
+	}
+
+	/** An element of Elementor 4 as Has_Atomic_Base::get_data_for_save() writes it; without a widget type a structure. */
+	private static function atomic( string $type, array $settings = array(), array $more = array() ): array {
+		$is = 'e-flexbox' === $type || 'e-div-block' === $type;
+		return $more + array( 'id' => 'f000001', 'elType' => $is ? $type : 'widget', 'settings' => $settings, 'elements' => array(), 'styles' => array(), 'editor_settings' => array( 'title' => 'Kopf' ), 'interactions' => array(), 'version' => '0.0' ) + ( $is ? array( 'isInner' => false ) : array( 'widgetType' => $type ) );
+	}
+
+	/** The style of an element of Elementor 4 with this value and CSS of its own. */
+	private static function style( array $props, $css = null ): array {
+		return array( 'e-f000001-a' => array( 'id' => 'e-f000001-a', 'label' => 'local', 'type' => 'class', 'variants' => array( array( 'meta' => array( 'breakpoint' => 'desktop', 'state' => null ), 'props' => $props, 'custom_css' => $css ) ) ) );
+	}
+
+	public static function typed_goes(): array {
+		$image = self::typed( 'image', array( 'src' => self::typed( 'image-src', array( 'id' => self::typed( 'image-attachment-id', 12 ), 'url' => null ) ), 'size' => self::typed( 'string', 'medium' ) ) );
+		$link  = self::typed( 'link', array( 'destination' => self::typed( 'query', array( 'id' => self::typed( 'number', 7 ), 'label' => self::typed( 'string', 'Ziel' ) ) ), 'isTargetBlank' => null, 'tag' => self::typed( 'string', 'a' ) ) );
+		$own   = array( 'classes' => self::typed( 'classes', array( 'e-f000001-a' ) ), 'attributes' => self::typed( 'attributes', array() ) );
+		$look  = self::style( array( 'background' => self::typed( 'background', array( 'color' => self::typed( 'color', '#F4EFE6' ) ) ), 'padding' => self::typed( 'dimensions', array( 'block-start' => self::typed( 'size', array( 'size' => 30, 'unit' => 'px' ) ) ) ) ) );
+		return array(
+			'the four measured'            => array( array( self::atomic( 'e-flexbox', $own, array( 'styles' => $look, 'elements' => array( self::atomic( 'e-heading', array( 'title' => self::typed( 'escaped-html', 'Hallo' ) ) + $own, array( 'styles' => $look ) ), self::atomic( 'e-image', array( 'image' => $image ) ), self::atomic( 'e-button', array( 'link' => $link ) ) ) ) ) ) ),
+			'beside the widgets of before' => array( self::tree( self::atomic( 'e-heading' ), self::widget( 'heading' ) ) ),
+			'an empty value'               => array( array( self::atomic( 'e-heading', array( 'link' => self::typed( 'link', array() ), 'tag' => null ) ) ) ),
+		);
+	}
+
+	#[DataProvider( 'typed_goes' )]
+	public function testAPageOfTheMeasuredElementsOfElementor4Goes( array $tree ): void {
+		self::assertSame( array(), self::locks( self::page( $tree ) ) );
+	}
+
+	public static function typed_stays(): array {
+		$one = static fn( array $settings, array $more = array() ): array => array( self::atomic( 'e-heading', $settings, $more ) );
+		$out = array(
+			'a class of the site'               => array( $one( array( 'classes' => self::typed( 'classes', array( 'e-f000001-a', 'g-1a2b3c4' ) ) ) ), 'classes' ),
+			'attributes of its own'             => array( $one( array( 'attributes' => self::typed( 'attributes', array( self::typed( 'key-value', array() ) ) ) ) ), 'attributes' ),
+			'an interaction'                    => array( $one( array(), array( 'interactions' => array( 'items' => array( 'x' ), 'version' => 1 ) ) ), 'interactions' ),
+			'an interaction as a text'          => array( $one( array(), array( 'interactions' => '{"items":[1]}' ) ), 'interactions' ),
+			'CSS of its own'                    => array( $one( array(), array( 'styles' => self::style( array(), array( 'raw' => '' ) ) ) ), 'custom_css' ),
+			'a variable of the site in a style' => array( $one( array(), array( 'styles' => self::style( array( 'color' => self::typed( 'global-color-variable', 'e-gv-1' ) ) ) ) ), 'value:global-color-variable' ),
+			'styles that are a text'            => array( $one( array(), array( 'styles' => 'x' ) ), 'data' ),
+			'a type that is no text'            => array( $one( array( 'title' => array( '$$type' => 1, 'value' => 'x' ) ) ), 'value:?' ),
+			'styles at a widget of before'      => array( self::tree( self::widget( 'heading', array(), array( 'styles' => array() ) ) ), 'part:styles' ),
+		);
+		foreach ( array( 'dynamic', 'global-font-variable', 'global-size-variable', 'component-instance', 'override', 'overrides', 'overridable', 'query-array', 'query-filter', 'query-filter-array', 'promotion', 'unknown', 'v3-gallery' ) as $type ) {
+			$out[ 'the value ' . $type ] = array( $one( array( 'title' => self::typed( 'link', array( 'destination' => self::typed( $type, 'x' ) ) ) ) ), 'value:' . $type );
+		}
+		foreach ( array( 'e-div-block', 'e-paragraph', 'e-divider', 'e-svg', 'e-youtube' ) as $type ) {
+			$out[ 'the element ' . $type ] = array( array( self::atomic( $type ) ), 'type:' . $type );
+		}
+		return $out;
+	}
+
+	#[DataProvider( 'typed_stays' )]
+	public function testWhatElementor4KeepsForTheWholeSiteStaysAndSaysWhy( array $tree, string $why ): void {
+		self::assertSame( array( 'post:builder builder:elementor:' . $why ), self::locks( self::page( $tree ) ) );
+	}
+
 	/* ------------------------------ what this site keeps beside the copy */
 
 	/**
