@@ -337,6 +337,10 @@ final class PutLivePageTest extends TestCase {
 				self::assertSame( $one[3], $listed->invoke( null, array_replace_recursive( $in, $more ) )['stay'], 'As the question says it.' );
 				self::assertSame( 1 + $one[3], $stays( array(), $more )[0] );
 			}
+			self::assertFalse( $remains->invoke( null, $in, array() )['listed'], 'An empty list.' );
+			PutLivePageTestEntrance::$listed = array( 'list' => array( 'option|blogname' => array() ), 'quiet' => array(), 'stay' => 0 );
+			self::assertTrue( $remains->invoke( null, $in, array() )['listed'] );
+			PutLivePageTestEntrance::$listed = array( 'list' => array(), 'quiet' => array( 'post|5' ), 'stay' => 9 );
 			$with = array( 'unpaired' => array( 'put' => array( 'names' => array( 'post|4' => array( 'why' => 'pro' ), 'option|blogname' => array( 'why' => 'setting' ) ) ) ) );
 			self::assertSame( array( '', 'setting' ), array_column( $remains->invoke( null, array_replace_recursive( $in, $with ), array() )['stays'], 'why' ), 'What Pro leaves there does not go with Pro.' );
 			PutLivePageTestEntrance::$listed = array( 'list' => array(), 'stay' => 9 );
@@ -370,6 +374,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertSame( array(), self::marks( $html ), 'No click goes on: no mark.' );
 		self::assertStringContainsString( '1 change on the copy, not live yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 1 ) ) ) ) );
 		self::assertStringContainsString( 'No new pages, posts or media on the copy yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 0 ) ) ) ) );
+		self::assertStringNotContainsString( 'No new pages', AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 0, 'listed' => true ) ) ), 'Not where Pro lists something else that changed.' );
 		$seen[] = $html;
 
 		// The question.
@@ -465,8 +470,10 @@ final class PutLivePageTest extends TestCase {
 	/**
 	 * R7 (E), decision B. Prüft the sentence under the button everywhere and
 	 * under it the small card about Pro with «Get Pro» where Pro is offered,
-	 * and not on a site with Pro.
-	 * Sonst: red at bcf8a95e.
+	 * and not on a site with Pro. Where the click brings what Pro lists, the
+	 * sentence says that instead.
+	 * Sonst: red at bcf8a95e; red at 18d7cadd, with Pro it leaves out half of
+	 * what the button does.
 	 */
 	public function testSentenceTwentyWithGetProOnlyWhereProIsOffered(): void {
 		$transfer = self::view( array( 'click' => self::click( array( 'phase' => 'check' ) ) ) );
@@ -477,7 +484,16 @@ final class PutLivePageTest extends TestCase {
 		$GLOBALS['ab_test_filters'] = array();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
 		$text = self::text( self::card( $transfer ) );
-		self::assertStringContainsString( 'This button puts pages, posts and media live.', $text, 'The sentence stays where Pro runs.' );
+		self::assertStringContainsString( 'This button puts pages, posts and media live.', $text, 'The sentence stays where Pro runs and brings nothing of its own.' );
+		self::assertStringNotContainsString( 'With Pro', $text );
+		self::assertTrue( AB_MCP_Put_Live::admit( PutLivePageTestEntrance::class ) );
+		try {
+			$text = self::text( self::card( $transfer ) );
+		} finally {
+			AB_MCP_Put_Live::admit( null );
+		}
+		self::assertStringContainsString( 'This button puts pages, posts, media, design, plugins and settings live. You see what goes live before you confirm.', $text );
+		self::assertStringNotContainsString( 'pages, posts and media live', $text );
 		self::assertStringNotContainsString( 'With Pro', $text );
 	}
 
@@ -553,10 +569,11 @@ final class PutLivePageTest extends TestCase {
 				'more' => 2,
 			)
 		);
-		self::assertMatchesRegularExpression( '#<div class="ab-prohint"><p class="ab-prohint__line"><strong>With Pro, 2 more changes \(design, plugins, settings\) go live with this button\.</strong></p><a class="ab-prohint__cta" href="https://checkout\.freemius\.com/[^"]+" target="_blank" rel="noopener">Get Pro#', $html, 'Pz as the small card about Pro: the bold line and «Get Pro» (Thomas 19.12.).' );
-		self::assertStringContainsString( 'go live with this button. Get Pro (opens in a new tab) 3 changes will not go live. See why under More settings → Takeover. Yes, put live', self::text( $html ) );
+		self::assertMatchesRegularExpression( '#<div class="ab-prohint"><p class="ab-prohint__line"><strong>With Pro, 2 of them go live with this button\.</strong></p><a class="ab-prohint__cta" href="https://checkout\.freemius\.com/[^"]+" target="_blank" rel="noopener">Get Pro#', $html, 'Pz as the small card about Pro: the bold line and «Get Pro».' );
+		self::assertStringContainsString( '3 changes will not go live. See why under More settings → Takeover. With Pro, 2 of them go live with this button. Get Pro (opens in a new tab) Yes, put live', self::text( $html ), 'Right after the number «of them» points to.' );
 		self::assertStringNotContainsString( 'Undo puts files', self::text( $html ) );
-		self::assertStringContainsString( 'With Pro, 1 more change (design, plugins, settings) goes live with this button.', self::text( $asks( array( 'more' => 1 ) ) ) );
+		self::assertStringContainsString( '1 change will not go live. See why under More settings → Takeover. With Pro, 1 of them goes live with this button.', self::text( $asks( array( 'stay' => 1, 'more' => 1 ) ) ) );
+		self::assertStringNotContainsString( 'With Pro', self::text( $asks( array( 'more' => 1 ) ) ), 'Nothing before it that «of them» could mean.' );
 		self::assertStringNotContainsString( 'With Pro', self::text( $asks( array( 'stay' => 3 ) ) ), 'Nothing would go with Pro: no Pz.' );
 		$GLOBALS['ab_test_filters'] = array();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
@@ -1359,7 +1376,8 @@ final class PutLivePageTest extends TestCase {
 			'changed'  => array( array( 'changed' => 1 ), 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.' ),
 			'later'    => array( array( 'changed' => 1, 'later' => 1 ), 'Undone, except for 2 changes: they were edited on the live site since then and stay as they are.' ),
 			'gone'     => array( array( 'gone' => 1 ), '1 change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed.' ),
-			'rest'     => array( array( 'rest' => 2 ), '2 new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them.' ),
+			'rest'     => array( array( 'rest' => 2 ), '2 new images stay on the live site. Before you delete them under Media, check whether you still need them.' ),
+			'one rest' => array( array( 'rest' => 1 ), '1 new image stays on the live site. Before you delete it under Media, check whether you still need it.' ),
 			'unread'   => array( array( 'unread' => 1 ), '1 change could not be fully undone. More settings → Takeover shows which one and what to do.' ),
 			'findings' => array( array( 'findings' => 2 ), '2 changes could not be fully undone. More settings → Takeover shows which ones and what to do.' ),
 			'held'     => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_revert_changed', 'pending' => 1, 'done' => 2 ), '1 change could not be fully undone. More settings → Takeover shows which one and what to do.' ),

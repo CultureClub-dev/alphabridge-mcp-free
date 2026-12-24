@@ -3554,7 +3554,8 @@ class AB_MCP_Admin {
 			// which says nothing where Pro already runs (decision B). Only
 			// with the button: without it (the question stands, or another
 			// person puts live) neither (Codex B at the end of P).
-			$html .= '<p class="ab-ready__small">' . esc_html__( 'This button puts pages, posts and media live.', 'alphabridge-mcp' ) . '</p>';
+			// With an entrance the click brings what Pro lists too.
+			$html .= '<p class="ab-ready__small">' . ( null === AB_MCP_Put_Live::admitted() ? esc_html__( 'This button puts pages, posts and media live.', 'alphabridge-mcp' ) : esc_html__( 'This button puts pages, posts, media, design, plugins and settings live. You see what goes live before you confirm.', 'alphabridge-mcp' ) ) . '</p>';
 			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
 		}
 		return $html . '</section>';

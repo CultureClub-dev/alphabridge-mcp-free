@@ -1130,7 +1130,7 @@ final class PutLiveCopyTest extends TestCase {
 
 		$stays = array(
 			'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.' => array( 'page “weg”' ),
-			'Removed from it on the copy: menu item “Kontakt”. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.' => array( 'menu “Haupt”' ),
+			'Removed from it on the copy: menu item “Kontakt”. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.' => array( 'menu “Haupt”' ),
 			'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks.' => array( 'setting “Permalink structure”' ),
 			// The must-use plugin that makes the copy.
 			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”', 'and 1 more' ),
@@ -1139,7 +1139,7 @@ final class PutLiveCopyTest extends TestCase {
 		$text  = self::of( PutLiveTest::class, 'card' );
 		self::assertSame( array( 1, 6 ), array( $click['count']['n'] ?? null, $click['stay'] ?? null ), self::$answer );
 		self::assertStringContainsString( '6 changes will not go live.', $text );
-		self::assertStringContainsString( 'New on your live site: post “Neu”. With Pro, 3 more', $text );
+		self::assertStringContainsString( 'New on your live site: post “Neu”. 6 changes will not go live. See why under More settings → Takeover. With Pro, 3 of them go live with this button.', $text );
 		self::assertSame( $stays, self::stayed(), 'At the question.' );
 		self::assertStringStartsWith( self::LIVE, self::yes(), 'With the permalinks set here its check does not reach the page.' );
 		self::assertStringContainsString( '6 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );

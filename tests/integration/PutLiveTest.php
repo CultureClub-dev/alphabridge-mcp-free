@@ -1565,7 +1565,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 'Bild', get_post( $live[0]->ID )->post_title );
 		self::assertSame( 0, (int) get_post( $live[0]->ID )->post_parent );
 		$text = self::card();
-		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it.', $text );
+		self::assertStringContainsString( '1 new image stays on the live site. Before you delete it under Media, check whether you still need it.', $text );
 		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
 	}
 
@@ -3893,8 +3893,8 @@ final class PutLiveTest extends TestCase {
 			self::assertGreaterThanOrEqual( 1, $click['more'], 'The plugin only the copy has would go with Pro.' );
 			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
 			$text = self::text( $html );
-			self::assertStringContainsString( sprintf( 'With Pro, %d more change%s (design, plugins, settings) go%s live with this button. Get Pro', $click['more'], 1 === $click['more'] ? '' : 's', 1 === $click['more'] ? 'es' : '' ), $text );
-			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] ), $text );
+			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover. With Pro, %d of them go%s live with this button. Get Pro', $click['stay'], $click['more'], 1 === $click['more'] ? 'es' : '' ), $text );
+			self::assertLessThanOrEqual( $click['stay'], $click['more'], 'A part of what stays.' );
 			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes will not go live', $html );
 			\AB_MCP_IT_Edition::pro();
 			$text = self::card();

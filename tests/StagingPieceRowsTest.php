@@ -319,7 +319,7 @@ final class StagingPieceRowsTest extends TestCase {
 			array(
 				'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew. | page “dort-weg”',
 				'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself. | page “weg”',
-				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again. | and 2 more | page “d” | page “e”',
+				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site. | and 2 more | page “d” | page “e”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
 				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
@@ -335,6 +335,16 @@ final class StagingPieceRowsTest extends TestCase {
 		$note = $x->query( './following-sibling::*[1]', $list )->item( 0 );
 		self::assertStringStartsWith( 'The click does not take over settings of plugins', (string) $note?->textContent );
 		self::assertStringStartsWith( 'On both sites:', (string) $x->query( './following-sibling::*[1]', $note )->item( 0 )?->textContent, 'Right before it.' );
+
+		// With Pro the next click brings the rest of the menu, so its way is another one.
+		self::assertTrue( \AB_MCP_Put_Live::admit( StagingPieceRowsTestEntrance::class ) );
+		try {
+			$text = self::text( $page( $stays ) );
+		} finally {
+			\AB_MCP_Put_Live::admit( null );
+		}
+		self::assertStringContainsString( 'The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', $text );
+		self::assertStringNotContainsString( 'Please make your changes to it directly', $text );
 
 		$html = $page( array() );
 		self::assertStringNotContainsString( 'Stayed on the copy', $html );
@@ -1873,5 +1883,28 @@ final class StagingPieceRowsTest extends TestCase {
 			$row = self::conflict_html( array( 'way' => 'refused', 'form' => null, 'refused' => $held, 'effect' => array( 'objects' => array( array( 'n' => 11, 'name' => 'About us' ) ) ) ) );
 			self::assertSame( 'About us Page' . $says, self::row( $row, 11 ) );
 		}
+	}
+}
+
+/** An entrance of «Put this state live» (AB_MCP_Put_Live::admit()) that lists nothing: what the page says where one is there. */
+final class StagingPieceRowsTestEntrance {
+	public static function names( $report_id ) {
+		return null;
+	}
+
+	public static function listed( $in ) {
+		return null;
+	}
+
+	public static function step( $part, array $click, callable $keep ) {
+		return 'skip';
+	}
+
+	public static function runs( array $ids ): array {
+		return array();
+	}
+
+	public static function accept_back( $run_id ) {
+		return array();
 	}
 }
