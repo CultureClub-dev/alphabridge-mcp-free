@@ -718,7 +718,7 @@ final class AB_MCP_Put_Live {
 		$in       = self::entrance( $entries[ $at ] );
 		$question = self::question( $in );
 		// Nothing to ask where neither a piece nor the entrance has something (F2).
-		if ( null === $question || ( 0 === (int) $question['count']['n'] && null === $question['pro'] ) ) {
+		if ( null === $question || ( 0 === $question['asks'] && null === $question['pro'] ) ) {
 			unset( $entries[ $at ] );
 			self::save( $entries );
 			if ( null === $question ) {
@@ -964,8 +964,8 @@ final class AB_MCP_Put_Live {
 				continue;
 			}
 			if ( ! isset( $e['goal'][ $key ] ) || isset( $e['refused'][ $key ] ) || self::unnamed( $e, $key ) ) {
-				// Not counted by the question (new on the copy since), or new
-				// and not named by it: it waits for the next click (F1 of
+				// Not counted by the question (new on the copy since), or among
+				// what it said stays: it waits for the next click (F1 of
 				// GitHub Codex on #206). Or a rule of its own holds it, as its
 				// run found: not tried again.
 				continue;
@@ -996,17 +996,18 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * Whether a piece is new on the live site and the question did not name
-	 * it as such: something held it then (its parent page in the trash
-	 * there), and lets it go since. Nobody said Yes to it. False for a click
-	 * whose question did not keep the names.
+	 * Whether the question did not count a piece among what goes live (goes of
+	 * going()): something held it then, its parent page in the trash there for
+	 * one, and may let it go since. Nobody said Yes to it, for the person read
+	 * that it does not go, so it waits for the next click, which counts it.
+	 * False for a click whose question did not keep them.
 	 *
 	 * @param array  $e   The entry.
 	 * @param string $key The key of the piece.
 	 * @return bool
 	 */
 	private static function unnamed( array $e, $key ) {
-		return is_array( $e['new'] ) && ! isset( $e['new'][ $key ] ) && 0 === (int) ( $e['goal'][ $key ]['ref'] ?? 0 );
+		return is_array( $e['goes'] ) && ! isset( $e['goes'][ $key ] );
 	}
 
 	/**
@@ -1739,7 +1740,7 @@ final class AB_MCP_Put_Live {
 	/**
 	 * What is still only on the copy: the one number the card says of it, with
 	 * the names of the same things, out of the newest report of the person.
-	 * n counts what a click can bring (the pieces, the conflicts, the list of
+	 * n counts what a click brings (going(), the list of
 	 * an entrance), what waits for its own button and what stays (listed()
 	 * with an entrance, without what it leaves out, QUIET). From it goes what a click wrote after it
 	 * read that report, and on top comes what the click counted, did not
@@ -1780,7 +1781,7 @@ final class AB_MCP_Put_Live {
 			}
 			if ( $read && in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 				$gone += array_slice( (array) $e['took'], (int) $e['read'][1], null, true ) + array_slice( (array) ( $e['pro']['took'] ?? array() ), (int) $e['read'][2], null, true );
-				$next += self::next( $e + array( 'new' => null ), array_diff_key( (array) $e['open'], $open ), $in );
+				$next += self::next( $e + array( 'goes' => null ), array_diff_key( (array) $e['open'], $open ), $in );
 				$open += (array) $e['open'];
 				foreach ( array_intersect_key( self::drafts( $e + array( 'refused' => array(), 'drafts' => array() ) ), (array) $e['open'] ) as $key => $why ) {
 					$id     = AB_MCP_Transfer_Held::draft_here( $why );
@@ -1801,12 +1802,13 @@ final class AB_MCP_Put_Live {
 		$listed = false === $listed ? self::listed( $in ) : $listed;
 		$list   = null === $listed ? array() : $listed['list'];
 		$names  = (array) ( $put['names'] ?? array() );
-		$counts = self::counts( $put ) + $list;
+		$going  = self::going( $in, $list );
+		$counts = $going['goes'] + $going['brought'] + $list;
 		$quiet  = null === $listed ? array() : $listed[ self::QUIET ];
 		$goes   = array_diff_key( $counts, array_diff_key( $gone, $open ) );
 		$tried  = array_intersect_key( $goes, $open );
 		$left   = array_diff_key( $names, $counts, $quiet );
-		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $put['stay'] ?? 0 : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
+		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
 		return array(
 			'n'     => count( $goes ) - count( $tried ) + $stay,
 			'goes'  => count( $goes ) - count( $tried ),
@@ -2351,7 +2353,8 @@ final class AB_MCP_Put_Live {
 		}
 		$put   = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
 		$quiet = is_array( $said[ self::QUIET ] ?? null ) ? array_fill_keys( array_filter( $said[ self::QUIET ], 'is_string' ), true ) : null;
-		$stay  = null === $quiet ? (int) ( $said['stay'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), self::counts( $put ), $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
+		$going = array() === $put ? null : self::going( $in, $list );
+		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
 		$names = static fn( $of ): array => array_values( array_filter( array_map( 'strval', array_filter( is_array( $of ) ? $of : array(), 'is_scalar' ) ), 'strlen' ) );
 		return array(
 			'list'   => $list,
@@ -2368,48 +2371,120 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * What a click of Free can bring of the report: its pieces (goal), the
-	 * conflicts of active pairs (set) and what goes with them (brought), by key.
+	 * What a click brings of the report, over all its rounds: the one place
+	 * that says it, which the question, the card and the list read. goes, each
+	 * piece of goal and conflict of set that goes, by key: the report lets it
+	 * go, no image it needs stays (stays of the entrance) and it is not held
+	 * back (held_back()); or it waits only for new things that go themselves,
+	 * pieces or what an entrance lists (a page under a new one: a later round
+	 * brings it). brought, what goes live with one of those and is no piece (a
+	 * new category, a pattern), by key. held, how many of goal and set do not
+	 * go; stay, how many changes stay on the copy without an entrance, the held
+	 * among them; hidden, how many of goes and brought no visitor sees then, as
+	 * they are not published on the copy or go with such ones alone; unseen,
+	 * the keys of those the live site does not show now either; more, how many
+	 * go with Pro. Reads only.
 	 *
-	 * @param array $put put of AB_MCP_Transfer::unpaired().
-	 * @return array
+	 * @param array $in   The entrance of the person, its report done.
+	 * @param array $list The list of an entrance, by key.
+	 * @return array{goes:array<string,true>,brought:array<string,true>,held:int,stay:int,hidden:int,unseen:array<string,true>,more:int}
 	 */
-	private static function counts( array $put ) {
-		return (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['set'] ?? array() ), null, 'key' ) + (array) ( $put['brought'] ?? array() );
+	private static function going( array $in, array $list ) {
+		$put   = (array) $in['unpaired']['put'];
+		$names = (array) ( $put['names'] ?? array() );
+		$all   = (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' );
+		$held  = self::held_back( $in );
+		$stays = $held + (array) ( $put['stays'] ?? array() ) + array_filter( (array) ( $put['needs'] ?? array() ), static fn( array $images ): bool => array() !== array_intersect_key( $images, $held ) );
+		$can   = array_diff_key( $all, $stays );
+		$goes  = array_filter( $can, static fn( array $one ): bool => $one['goes'] );
+		do {
+			$then  = array_filter( array_diff_key( $can, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff_key( array_flip( $one['after'] ), $goes, $list ) );
+			$goes += $then;
+		} while ( array() !== $then );
+		$drafts  = (array) ( $put['hidden'] ?? array() );
+		$brought = array();
+		foreach ( $goes as $key => $one ) {
+			foreach ( $one['with'] ?? array() as $with ) {
+				if ( isset( $names[ $with ] ) && 'row' !== $names[ $with ]['why'] && ! isset( $all[ $with ] ) && ! isset( $list[ $with ] ) ) {
+					// Seen as soon as one of what brings it is.
+					$brought[ $with ] = ( $brought[ $with ] ?? false ) || ! isset( $drafts[ $key ] );
+				}
+			}
+		}
+		$quiet = array_filter( $brought, static fn( bool $seen ): bool => ! $seen );
+		$true  = static fn( array $of ): array => array_fill_keys( array_keys( $of ), true );
+		return array(
+			'goes'    => $true( $goes ),
+			'brought' => $true( $brought ),
+			'held'    => count( $all ) - count( $goes ),
+			'stay'    => (int) ( $put['stay'] ?? 0 ) - count( $brought ) + count( $all ) - count( $goes ),
+			'hidden'  => count( array_intersect_key( $goes, $drafts ) ) + count( $quiet ),
+			'unseen'  => (array) ( $put['unseen'] ?? array() ) + $true( $quiet ),
+			'more'    => count( array_keys( array_column( array_diff_key( $names, $brought ), 'why' ), 'pro', true ) ),
+		);
+	}
+
+	/**
+	 * The pieces the entrance itself finds held back, though the report lets
+	 * them go, by key: a file did not come along with the contents (bare()),
+	 * or the plan of a conflict refuses it for a rule of its own that nothing
+	 * else of the click lifts (AGAIN).
+	 *
+	 * @param array $in The entrance of the person.
+	 * @return array<string,true>
+	 */
+	private static function held_back( array $in ) {
+		$out  = self::bare( $in );
+		$rows = (array) ( $in['unpaired']['put']['rows'] ?? array() );
+		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
+			$lock = $row['decide']['refused']['why']['lock'] ?? null;
+			if ( null !== $lock && ! in_array( $lock, self::AGAIN, true ) ) {
+				$out[ (string) ( $rows[ (int) $row['n'] ]['key'] ?? '' ) ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The pieces of the entrance whose plan finds a file that did not come
+	 * along, or nothing to take over, by key: no other click brings them
+	 * either.
+	 *
+	 * @param array $in The entrance of the person.
+	 * @return array<string,true>
+	 */
+	private static function bare( array $in ) {
+		$out = array();
+		foreach ( (array) ( $in['pieces'] ?? array() ) as $one ) {
+			if ( in_array( $one['refused']['code'] ?? '', array( 'ab_mcp_sync_media_missing', 'ab_mcp_sync_push_nothing', 'ab_mcp_sync_push_piece' ), true ) ) {
+				$out[ self::key( (string) $one['kind'], (string) $one['ref'] ) ] = true;
+			}
+		}
+		return $out;
 	}
 
 	/**
 	 * The two lines of the question, by what the click makes or replaces on
-	 * the live site: new, each piece that goes and is not there yet, one that
-	 * waits only for such pieces as well (a page under a new one: a later
-	 * round brings it), and each new thing that goes with one, once; both, each conflict it replaces
-	 * there. What an entrance lists counts where its entry says its line
-	 * (LINE). Pages and posts first, then what goes with them.
+	 * the live site: new, each piece that goes (going()) and is not there yet,
+	 * and each new thing that goes with one, once; both, each conflict it
+	 * replaces there. What an entrance lists counts where its entry says its
+	 * line (LINE). Pages and posts first, then what goes with them.
 	 *
-	 * @param array $put  put of AB_MCP_Transfer::unpaired().
-	 * @param array $list The list of an entrance, by key.
+	 * @param array $put   put of AB_MCP_Transfer::unpaired().
+	 * @param array $going going() of it.
+	 * @param array $list  The list of an entrance, by key.
 	 * @return array{new:array<string,array>,both:array<string,array>} By key: what it is, for AB_MCP_Transfer_View::change_word().
 	 */
-	private static function lines( array $put, array $list ) {
+	private static function lines( array $put, array $going, array $list ) {
 		$names = (array) ( $put['names'] ?? array() );
+		$both  = array_column( (array) $put['set'], null, 'key' );
 		$out   = array(
-			'new'  => array(),
-			'both' => array(),
+			'new'  => array_filter( array_diff_key( array_intersect_key( (array) $put['goal'], $going['goes'] ), $both ), static fn( array $one ): bool => 0 === (int) $one['live'] ),
+			'both' => array_intersect_key( $both, $going['goes'] ),
 		);
-		$goal  = array_diff_key( (array) $put['goal'], (array) ( $put['stays'] ?? array() ) );
-		$goes  = array_filter( $goal, static fn( array $one ): bool => $one['goes'] );
-		do {
-			$then  = array_filter( array_diff_key( $goal, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff_key( array_flip( $one['after'] ), $goes ) );
-			$goes += $then;
-		} while ( array() !== $then );
-		foreach ( $goes as $key => $one ) {
-			$out['new'] += 0 === (int) $one['live'] ? array( $key => $names[ $key ] ) : array();
-		}
-		foreach ( array_keys( (array) ( $put['brought'] ?? array() ) ) as $key ) {
+		$out   = array_map( static fn( array $all ): array => array_replace( $all, array_intersect_key( $names, $all ) ), $out );
+		foreach ( array_keys( $going['brought'] ) as $key ) {
 			$out['new'] += '0' === $names[ $key ]['live'] ? array( $key => $names[ $key ] ) : array();
-		}
-		foreach ( (array) $put['set'] as $one ) {
-			$out['both'] += array( $one['key'] => $names[ $one['key'] ] );
 		}
 		foreach ( $list as $key => $one ) {
 			$line = $one[ self::LINE ] ?? null;
@@ -2431,10 +2506,11 @@ final class AB_MCP_Put_Live {
 	 * the fingerprint of the version on the live site of each now, goal with
 	 * what it binds of each (bound()), stay (remains()) and more (Pz), pro (with an
 	 * entrance that lists something: listed() and where its rounds stand,
-	 * none yet), lines (lines(), of each how many and the first words), new
-	 * (the keys of its line new: no other new thing goes with this click,
-	 * unnamed()), and the print over report_id, n, m, set, the newest run of the site and
-	 * each thing of the lines (key, kind, line), with pro its list as well. Null without a done report.
+	 * none yet), lines (lines(), of each how many and the first words), asks
+	 * (how many it says go live, of the pieces and with them) and goes (which
+	 * pieces: no other goes with this click, unnamed()), and the print over
+	 * report_id, n, m, set, the newest run of the site, each thing of the
+	 * lines (key, kind, line) and goes, with pro its list as well. Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
 	 * @return array|null
@@ -2466,25 +2542,28 @@ final class AB_MCP_Put_Live {
 			'count'     => $count,
 			'set'       => $set,
 			'goal'      => $goal,
-			// Of n, how many are not published on the copy and go live as
-			// they are there, unseen by the visitors (B8 after Codex).
-			'hidden'    => (int) ( $put['hidden'] ?? 0 ),
-			'unseen'    => (array) ( $put['unseen'] ?? array() ),
 		);
 		$listed       = self::listed( $in );
+		$list         = null === $listed ? array() : $listed['list'];
+		$going        = self::going( $in, $list );
+		// What it says goes live of the pieces and with them, its own number: n is the limit of the rounds. hidden, how many of
+		// those are not published on the copy and go live as they are there, unseen by the visitors (B8 after Codex).
+		$out['asks']   = count( $going['goes'] ) + count( $going['brought'] );
+		$out['goes']   = $going['goes'];
+		$out['hidden'] = $going['hidden'];
+		$out['unseen'] = $going['unseen'];
 		// What the entrance lists that this site changed as well, beside the pieces (BOTH).
-		$out['count']['m'] += null === $listed ? 0 : $listed[ self::BOTH ];
+		$out['count']['m'] = count( array_intersect_key( array_column( (array) $put['set'], null, 'key' ), $going['goes'] ) ) + ( null === $listed ? 0 : $listed[ self::BOTH ] );
 		foreach ( null === $listed ? array() : $listed['list'] as $key => $one ) {
 			// Each thing of the list with what the question binds of it (N3 of «Pro-Klick», F4).
 			$listed['list'][ $key ]['bound'] = self::pro_bound( (string) $key, $one, $in, $source );
 		}
 		// What the click leaves on the copy, as the card and the list say it.
 		$out['stay']  = (int) ( self::remains( $in, array(), $listed )['stay'] ?? 0 );
-		$out['more']  = null === $listed ? (int) ( $put['more'] ?? 0 ) : 0;
+		$out['more']  = null === $listed ? $going['more'] : 0;
 		// What it makes and what it replaces there, by name: the words of the page are those of the question, and the print binds every one.
-		$lines        = self::lines( $put, null === $listed ? array() : $listed['list'] );
+		$lines        = self::lines( $put, $going, $list );
 		$out['lines'] = array_map( static fn( array $all ): array => array( 'n' => count( $all ), 'words' => AB_MCP_Transfer_View::first_words( $all ) ), $lines );
-		$out['new']   = array_fill_keys( array_keys( $lines['new'] ), true );
 		$keys         = array();
 		foreach ( $lines as $line => $all ) {
 			foreach ( $all as $key => $one ) {
@@ -2497,7 +2576,7 @@ final class AB_MCP_Put_Live {
 			// What the switch will move, as the question finds it.
 			$out['pro']['places'] = AB_MCP_Put_Live_Theme::places( self::theme_of( $in ) );
 		}
-		$printed      = array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest(), $keys );
+		$printed      = array( $out['report_id'], $count['n'], $out['count']['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest(), $keys, array_keys( $going['goes'] ) );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
 		return $out;
@@ -2975,12 +3054,7 @@ final class AB_MCP_Put_Live {
 		// What this click does not bring here: an image not counted, changed on
 		// the live site, or changed again on the copy.
 		// A file that did not come along, and what names it, does not come with another click either.
-		$bare = array();
-		foreach ( (array) $in['pieces'] as $one ) {
-			if ( in_array( $one['refused']['code'] ?? '', array( 'ab_mcp_sync_media_missing', 'ab_mcp_sync_push_nothing', 'ab_mcp_sync_push_piece' ), true ) ) {
-				$bare[ self::key( (string) $one['kind'], (string) $one['ref'] ) ] = true;
-			}
-		}
+		$bare  = self::bare( $in );
 		$other = static fn( string $image ): bool => ! isset( $e['goal'][ $image ] ) || isset( $e['kept'][ $image ] ) || isset( $e['again'][ $image ] ) || isset( $bare[ $image ] );
 		$put   = (array) $in['unpaired']['put'];
 		foreach ( $parts as $key => $one ) {
@@ -3116,7 +3190,8 @@ final class AB_MCP_Put_Live {
 			'stay'      => 0,
 			'more'      => 0,
 			'lines'     => array(),
-			'new'       => null,
+			'asks'      => null,
+			'goes'      => null,
 			'pro'       => null,
 		);
 	}
@@ -3324,6 +3399,8 @@ final class AB_MCP_Put_Live {
 			'n'      => (int) $e['count']['n'],
 			// What the entrance listed beside the pieces (sentences 9 and 16 count it).
 			'p'      => self::listed_more( $e ),
+			// What its question says goes live; that of a version before said n.
+			'asks'   => (int) ( $e['asks'] ?? $e['count']['n'] ),
 			'm'      => (int) $e['count']['m'],
 			'h'      => (int) $e['hidden'],
 			// The sentences of the question on the rest of the copy (F2, Pz).

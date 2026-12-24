@@ -1174,8 +1174,9 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function put_question( array $click ) {
 		$print  = (string) $click['print'];
-		$hidden = min( (int) $click['n'], (int) ( $click['h'] ?? 0 ) );
-		$seen   = (int) $click['n'] - $hidden;
+		$goes   = (int) ( $click['asks'] ?? $click['n'] );
+		$hidden = min( $goes, (int) ( $click['h'] ?? 0 ) );
+		$seen   = $goes - $hidden;
 		$said   = array();
 		$both   = '';
 		// Without a piece, a question of the entrance alone says nothing of pieces (F2).

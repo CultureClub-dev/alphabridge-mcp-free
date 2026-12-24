@@ -242,7 +242,8 @@ Grenzen:
 - Was in ACF eingerichtet ist (Feldgruppe, Feld, Beitragsart, Taxonomie, Optionsseite), zählt mit demselben Schlüssel und
   derselben Einrichtung auf beiden Websites nicht als Änderung: Verglichen wird ohne Datum und Verfasser
   (`AB_MCP_Sync_Identity::SETUPS`), denn der Import legt es neu an. Hat eine der Websites eine ältere Fassung von
-  AlphaBridge, steht es weiter in der Liste. Optionsseiten gibt es nur mit ACF Pro; nicht gemessen.
+  AlphaBridge, steht es weiter in der Liste. Optionsseiten gibt es nur mit ACF Pro; nicht gemessen. Haben die beiden
+  schon ein aktives Paar, zählt eine Änderung allein des Datums weiter.
 - `relationship`, mehrere Beiträge in einem Feld, `page_link`, `taxonomy`, `user`, `password`, `gallery` und weitere
   Arten ausserhalb von `KINDS` bleiben liegen, wo sie geändert sind; leer gehen sie mit, ausser `password`. Dasselbe gilt
   für jedes Feld in einer Gruppe. Felder in einem Wiederholer (`repeater`, `flexible_content`) gehen auch leer nicht mit.
@@ -654,7 +655,12 @@ nicht geht oder anders ist, als man erwartet:
 - Dasselbe gilt für Widgets, die kein Besucher sieht: «Inaktive Widgets», die
   Widgets eines Bereichs, den es nicht mehr gibt, und ein Bereich, der auf
   beiden Websites leer ist oder fehlt. Nimmt Pro einen davon mit, zählt ihn die
-  Rückfrage von Pro weiter als Änderung am Design.
+  Rückfrage von Pro weiter als Änderung am Design. Lässt sich die Option eines
+  Widgets auf der Kopie nicht lesen, kann sein Bereich als leer gelten und
+  ungenannt bleiben. Ein Bereich eines Themes, dessen Name mit
+  «orphaned_widgets» beginnt, wird nicht gezählt.
+- Eine neuere Fassung von WordPress auf der Live-Website zählt nicht: Es
+  aktualisiert sich dort von selbst.
 - «Random base» (`wp_random_base`, ab WordPress 7.2) gilt wie die anderen
   Einstellungen der Permalinks: Sie geht nie mit, auf der Kopie geändert steht
   sie in der Liste. Ihr Feld zeigt WordPress nur, wo die zufällige
@@ -751,12 +757,17 @@ Grenzen:
 - Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
   mehr als 50 vielleicht erst auf einer späteren Seite.
 - Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht sie mit ihrem Namen aus der Adresse
-  da, nicht mit dem Titel. Ihr Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück oder kam ihre Datei
+  da, nicht mit dem Titel, ausser ihr Inhalt ist schon geholt. Ihr Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück oder kam ihre Datei
   nicht mit, steht dort der allgemeine Satz, und den genauen nennt ihre Zeile.
 - Je Grund stehen zehn Stücke offen da und bis zu 500 weitere hinter der Zeile «and … more» (`STAYED_MORE`); was darüber
   hinausgeht, nennt die Liste nur als Zahl.
-- Eine neue Seite, die bei der Rückfrage noch festgehalten war, geht in diesem Klick nicht live, auch wenn sie es
-  unterwegs könnte; erst die nächste Rückfrage nennt sie. Die Zahl der Rückfrage zählt sie schon mit.
+- Was ein Klick bringt, sagt eine Stelle, `AB_MCP_Put_Live::going()`; Rückfrage, Karte und Liste lesen sie. Alles andere
+  zählt zu «will not go live» und geht in diesem Klick auch dann nicht live, wenn seine Sperre unterwegs fällt; erst die
+  nächste Rückfrage zählt es zu dem, was live geht.
+- Nicht bekannt ist vor dem Klick, was erst sein eigener Lauf findet (eine Seitenvorlage, die auf Live fehlt, eine belegte
+  Adresse), und ab dem 51. Stück eine Bilddatei, die nicht mitkam: Die Rückfrage zählt es zu dem, was live geht.
+- «Putting live… 1 of 3» und «Stopped after 1 of 3 changes» zählen weiter alle Stücke des Berichts, auch die, von denen die
+  Rückfrage sagte, dass sie bleiben; Mitgebrachtes (eine neue Kategorie) zählen sie nicht.
 - Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause
   dieses Klicks, und nur, solange er auf Live ein Entwurf ist. Liess derselbe Lauf mehrere, fehlt der Link.
 

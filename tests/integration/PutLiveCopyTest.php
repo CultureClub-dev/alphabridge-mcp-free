@@ -39,6 +39,7 @@ require_once __DIR__ . '/support/trait-sync-media-helpers.php';
 require_once __DIR__ . '/PutLiveTest.php';
 require_once __DIR__ . '/SyncCopyTest.php';
 require_once __DIR__ . '/SyncPickupPairsTest.php';
+require_once __DIR__ . '/SyncPickupContentsTest.php';
 
 /** The fetcher of A for the copy: SyncPickupTestFetcher, with the address of site B for that of the copy. */
 final class PutLiveCopyFetcher {
@@ -1622,8 +1623,8 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringNotContainsString( 'above first', $text );
 		// Changed on both sites as well: the click cannot replace it, so the question neither counts nor names it among what it replaces.
 		$click = self::asked();
-		self::assertSame( array( 2, 0, array() ), array( $click['count']['n'] ?? null, $click['count']['m'] ?? null, $click['lines']['both']['words'] ?? null ), self::$answer );
-		self::assertSame( array( 'page “Beide”' ), self::stayed()[ $says ] ?? null, 'It stays, and the list says why.' );
+		self::assertSame( array( 1, 0, array() ), array( $click['asks'] ?? null, $click['count']['m'] ?? null, $click['lines']['both']['words'] ?? null ), self::$answer );
+		self::assertEqualsCanonicalizing( array( 'page “Angebot”', 'page “Beide”' ), self::stayed()[ $says ] ?? null, 'Both stay, and the list says why.' );
 		self::assertSame( self::LIVE, self::yes() );
 		self::assertEqualsCanonicalizing( array( 'page “Angebot”', 'page “Beide”' ), self::stayed()[ $says ] ?? null, (string) wp_json_encode( self::stayed() ) );
 		self::assertSame( 'Auf der Live-Site geändert.', self::text_a( $both ) );
@@ -1688,13 +1689,88 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( self::LIVE, self::yes() );
 		self::assertSame( array( 'angebote', 'ferien' ), array_values( array_intersect( array_keys( self::public_a() ), array( 'angebote', 'ferien', 'preise' ) ) ) );
 		$view = AB_MCP_Transfer::view( array( 'pieces_after' => 999 ) );
-		self::assertSame( array( array(), array( true ) ), array( $view['entrance']['pieces'], array_column( array_filter( $view['put']['stays'], static fn( array $one ): bool => 'preise' === $one['name'] ), 'next' ) ) );
-		self::assertStringNotContainsString( 'preise', \AB_MCP_Transfer_View::html( $view ), 'Its row stands on another page of the list, with its button.' );
+		self::assertSame( array( array(), array( true ) ), array( $view['entrance']['pieces'], array_column( array_filter( $view['put']['stays'], static fn( array $one ): bool => 'Preise' === $one['name'] ), 'next' ) ) );
+		self::assertStringNotContainsStringIgnoringCase( 'preise', \AB_MCP_Transfer_View::html( $view ), 'Its row stands on another page of the list, with its button.' );
 
 		$click = self::asked();
 		self::assertSame( array( 'page “Preise”' ), $click['lines']['new']['words'] ?? null, self::$answer );
 		self::yes();
 		self::assertArrayHasKey( 'preise', self::public_a() );
+	}
+
+	/**
+	 * Prüft, a page of both sites changed on the copy, whose parent is in the
+	 * trash on the live site: where nothing else is there, no question, and
+	 * the answer and the list name it with its reason; beside another change
+	 * the question counts it among what will not go live, not among what
+	 * becomes visible. The parent back while the click goes on, the page stays
+	 * all the same, as the question said, the card counts it, and the next
+	 * click takes it.
+	 * Sonst: red at ea88e06b, «1 change from the copy becomes visible», the
+	 * click brings nothing, and the list does not name it; or it goes live
+	 * though the person read that it does not.
+	 */
+	public function testAPageTheQuestionSaysStaysDoesNotGoWithThisClick(): void {
+		$over  = self::page_a( 'angebote' );
+		$page  = (int) wp_insert_post( wp_slash( array( 'post_parent' => $over ) + self::args( 'page', 'preise', 'Wie am Anfang.' ) ) );
+		$else  = self::page_a( 'kontakt' );
+		self::a_copy();
+		self::fetched();
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		wp_trash_post( $over );
+		self::fetched();
+		$named = static fn(): array => array_keys( array_filter( self::stayed(), static fn( array $names ): bool => in_array( 'page “Preise”', $names, true ) ) );
+		self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
+		self::assertStringStartsWith( 'Nothing changed for your visitors. 2 changes are still only on the copy: page “Preise” and 1 more.', self::$answer, 'With the must-use plugin that makes the copy.' );
+		$why = $named();
+		self::assertCount( 1, $why );
+		self::assertSame( \AB_MCP_Transfer_Held::text(), $why[0], 'The sentence of its row.' );
+
+		self::edited( array( $else => 'Auf der Kopie geändert.' ) );
+		$click = self::asked();
+		$text  = self::of( PutLiveTest::class, 'card' );
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', $text );
+		self::assertStringContainsString( '2 changes will not go live.', $text );
+		self::assertSame( $why, $named(), 'At the question.' );
+		self::assertIsString( AB_MCP_Put_Live::step( 'go', (string) $click['print'], true, new PutLiveCopyFetcher() ) );
+		wp_untrash_post( $over );
+		wp_publish_post( $over );
+		self::fetched();
+		for ( $i = 0; $i < 60 && 'take' === ( self::click()['phase'] ?? null ); $i++ ) {
+			$said = AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() );
+		}
+		self::assertSame( self::LIVE, $said ?? null );
+		self::assertSame( array( 'Wie am Anfang.', 'Auf der Kopie geändert.' ), array( self::text_a( $page ), self::text_a( $else ) ) );
+		self::assertStringContainsString( '2 changes are still only on the copy: page “Preise” and 1 more.', self::of( PutLiveTest::class, 'card' ) );
+
+		self::assertSame( 1, self::asked()['asks'] ?? null );
+		self::assertSame( self::LIVE, self::yes() );
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+	}
+
+	/**
+	 * Prüft, with a writer of categories, as AlphaBridge Pro has one: a new
+	 * post with a new category are two changes, on the card before the click
+	 * and in the question, which names the category by its name.
+	 * Sonst: red at ea88e06b, 2 on the card and 1 in the question, which says
+	 * category “kurse-2027”.
+	 */
+	public function testWhatGoesWithAPieceIsCountedAndNamedLikeIt(): void {
+		$writers = new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' );
+		$was     = $writers->getValue();
+		self::a_copy();
+		self::b( array( array( 'op' => 'insert_term', 'name' => 'Kurse', 'taxonomy' => 'category', 'args' => array( 'slug' => 'kurse-2027' ), 'as' => 'term' ), array( 'op' => 'insert_post', 'args' => self::args( 'post', 'start', 'Neu auf der Kopie.', array( 'post_category' => array( '$term' ) ) ) ) ) );
+		try {
+			self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, SyncPickupContentsTestTermWriter::class ) );
+			self::fetched();
+			self::assertSame( 3, AB_MCP_Transfer::view()['put']['n'], 'With the must-use plugin that makes the copy.' );
+			self::asked();
+			$text = self::of( PutLiveTest::class, 'card' );
+			self::assertStringContainsString( '2 changes from the copy become visible to your visitors. New on your live site: post “Start”, category “Kurse”.', $text );
+			self::assertStringContainsString( '1 change will not go live.', $text );
+		} finally {
+			$writers->setValue( null, $was );
+		}
 	}
 
 	/** Settings of the copy, as its settings screens keep them. */

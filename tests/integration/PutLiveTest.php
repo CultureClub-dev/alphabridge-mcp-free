@@ -416,6 +416,11 @@ final class PutLiveTest extends TestCase {
 		return ( $n + self::UNCLEAR + self::stayed() ) . ' changes are still only on the copy: ';
 	}
 
+	/** How many changes are still only on the copy, as the card counts them: what goes and what stays. */
+	private static function all_on_the_copy(): int {
+		return (int) AB_MCP_Transfer::view()['put']['n'];
+	}
+
 	/** The number of the card for that, without what the question of the click said stays. */
 	private static function left_now(): int {
 		$put = AB_MCP_Transfer::view()['put'];
@@ -1881,12 +1886,13 @@ final class PutLiveTest extends TestCase {
 		self::lock_on_b( (int) $b['neu1'] );
 		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['neu2'], 'post_content' => self::HELD ) ) ) );
 		$click = self::asked();
-		self::assertSame( 3, $click['count']['n'] );
+		self::assertSame( array( 2, self::all_on_the_copy() ), array( $click['asks'], $click['asks'] + $click['stay'] ), 'The one the report holds back is none that goes.' );
+		self::assertStringContainsString( '2 changes from the copy become visible to your visitors.', self::card() );
 		$said  = self::put_live( (string) $click['print'] );
 		$click = self::click_now();
 		self::assertSame( array( 'neu3' ), self::published(), (string) wp_json_encode( $click ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
-		self::assertSame( array( 'done', false, 1, 2 + self::UNCLEAR ), array( $click['phase'], $click['stop'], $click['done'], self::left_now() ) );
+		self::assertSame( array( 'done', false, 1, 1 + self::UNCLEAR ), array( $click['phase'], $click['stop'], $click['done'], self::left_now() ), 'The locked one, beside what the question said stays.' );
 		self::assertSame( array( 'post|' . $b['neu1'] => array( 'lock' => 'post:page_template', 'facts' => array() ) ), $click['refused'] );
 		self::assertSame( 3, self::runs(), 'The locked one once, and once more at the end.' );
 
@@ -2686,8 +2692,8 @@ final class PutLiveTest extends TestCase {
 	/**
 	 * F2 of the Behebung: a file that does not come along. Prüft, with a new
 	 * image of 49 MiB on the copy, more than a package carries, a page that
-	 * names it and a plain page: the plain one goes live, the click ends with
-	 * sentence 13 and counts the two among those that did not go live.
+	 * names it and a plain page: the question says that one goes and the two
+	 * do not; the plain one goes live and the click ends with sentence 13.
 	 * Sonst: red at 2c0415e2, «Stopped after …. To go on, click Put this
 	 * state live», after every click.
 	 */
@@ -2698,12 +2704,15 @@ final class PutLiveTest extends TestCase {
 		$url = \AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/gross.jpg';
 		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['neu1'], 'post_content' => '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="' . $url . '" alt="" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->' ) ) ) );
 		$click = self::asked();
-		self::assertSame( 3, $click['count']['n'] );
+		self::assertSame( array( 1, self::all_on_the_copy() ), array( $click['asks'], $click['asks'] + $click['stay'] ) );
+		$text = self::card();
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors. New on your live site: page “', $text );
+		self::assertStringNotContainsString( 'image “', $text );
 		$said  = self::put_live( (string) $click['print'] );
 		$click = self::click_now();
 		self::assertSame( array( 'neu2' ), self::published(), (string) wp_json_encode( $click ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
-		self::assertSame( array( false, 1, 2 + self::UNCLEAR ), array( $click['stop'], $click['done'], self::left_now() ) );
+		self::assertSame( array( false, 1, self::UNCLEAR ), array( $click['stop'], $click['done'], self::left_now() ), 'Nothing beside what the question said stays.' );
 	}
 
 	/**
