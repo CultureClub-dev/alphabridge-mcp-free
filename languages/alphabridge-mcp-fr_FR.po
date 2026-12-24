@@ -1464,12 +1464,12 @@ msgid "The token is shown in full only once, right after you create it. Rotate o
 msgstr "Le jeton n'est affiché en entier qu'une seule fois, juste après sa création. Renouvelez-le ou supprimez-le sous « Vos connexions »."
 
 #, php-format
-msgid "The tool \"%s\" is not on this site: it belongs to AlphaBridge MCP Pro, a separate plugin that is not active here."
-msgstr "L'outil « %s » n'existe pas sur ce site : il fait partie d'AlphaBridge MCP Pro, une extension distincte qui n'est pas active ici."
+msgid "The tool \"%s\" is not on this site: it belongs to AlphaBridge Pro, a separate plugin that is not active here."
+msgstr "L'outil « %s » n'existe pas sur ce site : il fait partie d'AlphaBridge Pro, une extension distincte qui n'est pas active ici."
 
 #, php-format
-msgid "The tool \"%s\" is not on this site: it belongs to the Agency plan of AlphaBridge MCP Pro, a separate plugin that is not active here."
-msgstr "L'outil « %s » n'existe pas sur ce site : il fait partie de la formule Agency d'AlphaBridge MCP Pro, une extension distincte qui n'est pas active ici."
+msgid "The tool \"%s\" is not on this site: it belongs to the Agency plan of AlphaBridge Pro, a separate plugin that is not active here."
+msgstr "L'outil « %s » n'existe pas sur ce site : il fait partie de la formule Agency d'AlphaBridge Pro, une extension distincte qui n'est pas active ici."
 
 #, php-format
 msgid "The tool \"%s\" is switched off in the fine-tuning of AlphaBridge MCP on this site."
@@ -5056,8 +5056,8 @@ msgstr "Se connecter"
 msgid "This site is a preview behind a password, so its REST API answers only signed-in users (a cookie with a nonce, or an application password) and visitors who entered the preview password in their browser. Enter it on the password page of the site, sign in, or ask the site administrator; the MCP endpoint and the sign-in of AlphaBridge MCP are open as always."
 msgstr "Ce site est un aperçu protégé par un mot de passe ; son API REST ne répond donc qu’aux utilisateurs connectés (cookie avec nonce, ou mot de passe d’application) et aux visiteurs qui ont saisi le mot de passe de l’aperçu dans leur navigateur. Saisissez-le sur la page de mot de passe du site, connectez-vous ou demandez à l’administrateur du site ; le point de terminaison MCP et la connexion d’AlphaBridge MCP restent ouverts comme toujours."
 
-msgid "The preview protection is off, so there is no password to renew."
-msgstr "La protection de l’aperçu est désactivée, il n’y a donc pas de mot de passe à renouveler."
+msgid "The password protection is off, so there is no password to renew."
+msgstr "La protection par mot de passe est désactivée, il n’y a donc pas de mot de passe à renouveler."
 
 msgid "1. Switch it on with enabled=true, which sets a password and returns it once. 2. Pass the password on to whoever should see the preview."
 msgstr "1. Activez-la avec enabled=true ; cela définit un mot de passe et le renvoie une fois. 2. Transmettez le mot de passe à ceux qui doivent voir l’aperçu."
@@ -5231,8 +5231,8 @@ msgstr "L’autre site %1$s redirige vers %2$s."
 msgid "The other site %1$s answers with HTTP %2$d, but not as AlphaBridge MCP."
 msgstr "L’autre site %1$s répond avec HTTP %2$d, mais pas en tant qu’AlphaBridge MCP."
 
-msgid "The preview protection is on, but this site is confirmed as the production site: its visitors see the password page."
-msgstr "La protection de l’aperçu est activée, mais ce site est confirmé comme site de production : ses visiteurs voient la page du mot de passe."
+msgid "The password protection is on, but this site is confirmed as the production site: its visitors see the password page."
+msgstr "La protection par mot de passe est activée, mais ce site est confirmé comme site de production : ses visiteurs voient la page du mot de passe."
 
 msgid "Role confirmed"
 msgstr "Rôle confirmé"
@@ -5304,8 +5304,8 @@ msgid "1. Open the address in a browser and check that it is the staging site. 2
 msgstr "1. Ouvrez l’adresse dans un navigateur et vérifiez que c’est le site de staging. 2. Corrigez-la sur la page AlphaBridge → Staging si ce n’est pas le cas."
 
 #, php-format
-msgid "The staging way is in place: this site is the protected staging site of %s. Make the changes here and show them with the preview password; carry them over to the production site one at a time once they are approved."
-msgstr "Le parcours de staging est en place : ce site est le site de staging protégé de %s. Faites les changements ici et montrez-les avec le mot de passe de l’aperçu ; reportez-les un par un sur le site de production une fois approuvés."
+msgid "This site is the protected staging site of %s. Make the changes here. To show them to someone, give them the password of the password protection. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live»."
+msgstr "Ce site est le site de staging protégé de %s. Faites les modifications ici. Pour les montrer à quelqu’un, donnez-lui le mot de passe de la protection par mot de passe. Une fois qu’elles sont approuvées, ouvrez AlphaBridge → Staging sur le site de production et cliquez sur « Mettre cet état en ligne »."
 
 msgctxt "tool label"
 msgid "Show the staging status"
@@ -12063,8 +12063,8 @@ msgid "1. Open the page AlphaBridge → Staging, Other ways. 2. Fetch the key fr
 msgstr "1. Ouvrez la page AlphaBridge → Staging, Autres moyens. 2. Récupérez la clé depuis le site de staging, ou saisissez son code d’appairage. 3. Comparez l’empreinte avec celle que le site de staging affiche sur sa page AlphaBridge → Staging, et confirmez-la. Ou cliquez sur « Créer une copie de staging » et copiez à nouveau ce site : la nouvelle copie se connecte d’elle-même."
 
 #, php-format
-msgid "The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over."
-msgstr "Le site de staging %s est apparié à ce site et sa clé est confirmée ici. Faites les modifications là-bas ; une fois approuvées, cliquez sur « Récupérer l’état depuis le staging » sur la page AlphaBridge → Staging pour les reprendre."
+msgid "The staging site %s is paired with this site. Make the changes there. Once they are approved, open AlphaBridge → Staging on this site and click «Put this state live»."
+msgstr "Le site de staging %s est apparié à ce site. Faites les modifications là-bas. Une fois qu’elles sont approuvées, ouvrez AlphaBridge → Staging sur ce site et cliquez sur « Mettre cet état en ligne »."
 
 msgid "Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Once the database of this site accepts changes again, save again."
 msgstr "Rien n’a été modifié : la copie de staging préparée sur ce site n’a pas pu être retirée (la base de données a refusé ou modifié l’écriture), et une copie faite auparavant pourrait encore se connecter. Dès que la base de données de ce site accepte à nouveau les modifications, enregistrez à nouveau."
@@ -12410,11 +12410,11 @@ msgstr "Transmettez cela aimablement à la personne pour laquelle vous travaille
 msgid "Nothing was planned: in this edition of AlphaBridge a takeover from the staging site is begun by the person on this site, not over the connection of an AI assistant."
 msgstr "Rien n’a été planifié : dans cette édition d’AlphaBridge, une reprise depuis le site de staging est lancée par la personne sur ce site, pas par la connexion d’un assistant IA."
 
-msgid "On the page AlphaBridge → Staging the person clicks «Fetch the state from staging», then «Take over» in the row of a change or «Take over all». With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself."
-msgstr "Sur la page AlphaBridge → Staging, la personne clique sur « Récupérer l’état depuis le staging », puis sur « Reprendre » dans la ligne d’une modification ou sur « Tout reprendre ». Avec AlphaBridge Pro, actif avec une licence, l’assistant IA effectue la reprise lui-même."
+msgid "On the page AlphaBridge → Staging of this site the person clicks «Put this state live», reads what will go live and confirms with «Yes, put live». With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself."
+msgstr "Sur la page AlphaBridge → Staging de ce site, la personne clique sur « Mettre cet état en ligne », lit ce qui sera mis en ligne et confirme avec « Oui, mettre en ligne ». Avec AlphaBridge Pro, actif avec une licence, l’assistant IA effectue la reprise lui-même."
 
-msgid "Pass this on to the person you are working for in a friendly way, with the steps and the link. Do not call this again in this edition; once it is done, check the result with wp_site_diff. Do not look for a way around it."
-msgstr "Transmettez cela aimablement à la personne pour laquelle vous travaillez, avec les étapes et le lien. N’appelez plus cet outil dans cette édition ; une fois que c’est fait, vérifiez le résultat avec wp_site_diff. Ne cherchez pas à le contourner."
+msgid "Pass this on to the person you are working for in a friendly way, with the steps and the link. Do not call this again in this edition; once it is done, read the changed objects to check the result. Do not look for a way around it."
+msgstr "Transmettez cela aimablement à la personne pour laquelle vous travaillez, avec les étapes et le lien. N’appelez plus cet outil dans cette édition ; une fois que c’est fait, lisez les objets modifiés pour vérifier le résultat. Ne cherchez pas à le contourner."
 
 #, php-format
 msgid "Run %d of this connection is not closed yet: wp_site_push action=status with its run_id shows its way."
@@ -12459,8 +12459,8 @@ msgid "No run yet. A run begins with «Take over» in the row of a change above 
 msgstr "Aucune exécution pour l’instant. Une exécution commence avec « Reprendre » dans la ligne d’une modification ci-dessus et reprend étape par étape, chaque étape vérifiée."
 
 #, php-format
-msgid "No run is open. In this edition the person takes over on the page AlphaBridge → Staging: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all»; each step is checked, and pairs go back there pair by pair («Take this pair back» on the steps of a run). What will change can be read before with wp_site_diff. The page: %s"
-msgstr "Aucune exécution n’est ouverte. Dans cette édition, la personne effectue la reprise sur la page AlphaBridge → Staging : « Récupérer l’état depuis le staging », puis « Reprendre » dans la ligne d’une modification ou « Tout reprendre » ; chaque étape est vérifiée, et les paires y sont annulées paire par paire (« Annuler cette paire » dans les étapes d’une exécution). Ce qui va changer peut être lu au préalable avec wp_site_diff. La page : %s"
+msgid "No run is open. In this edition the person puts the state of the staging site live on the page AlphaBridge → Staging with «Put this state live», which first shows what will go live; «Undo» there takes the last click back. The page: %s"
+msgstr "Aucune exécution n’est ouverte. Dans cette édition, la personne met l’état du site de staging en ligne sur la page AlphaBridge → Staging avec « Mettre cet état en ligne » ; la page montre d’abord ce qui sera mis en ligne. « Revenir en arrière » y annule le dernier clic. La page : %s"
 
 #, php-format
 msgid "Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it or aborts it. The page: %2$s"
@@ -12470,8 +12470,11 @@ msgstr "L’exécution %1$d a été lancée par une personne sur la page AlphaBr
 msgid "Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted."
 msgstr "Seule une exécution ouverte est abandonnée ; cette exécution est %s. Une exécution interrompue est clôturée comme vérifiée par une personne sur la page AlphaBridge → Staging, ou wp_site_revert action=plan avec son run_id poursuit son retour en arrière ; une exécution en retour en arrière va jusqu’à son terme avec wp_site_revert action=next ; une exécution clôturée n’est pas abandonnée."
 
-msgid "This site has no confirmed key of a staging site, so no run is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes over there: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all»."
-msgstr "Ce site n’a aucune clé confirmée d’un site de staging ; aucune exécution n’est donc planifiée. Dans cette édition, la personne la confirme sur la page AlphaBridge → Staging de ce site et y effectue la reprise : « Récupérer l’état depuis le staging », puis « Reprendre » dans la ligne d’une modification ou « Tout reprendre »."
+msgid "This site has no confirmed key of a staging site. The person connects the staging site and confirms its key on the page AlphaBridge → Staging of this site, and then clicks «Put this state live» there."
+msgstr "Ce site n’a aucune clé confirmée d’un site de staging. La personne connecte le site de staging et confirme sa clé sur la page AlphaBridge → Staging de ce site, puis y clique sur « Mettre cet état en ligne »."
+
+msgid "This site is the staging site, so nothing goes live from here by itself. On the live site the person opens AlphaBridge → Staging and clicks «Put this state live» there."
+msgstr "Ce site est le site de staging ; rien ne se met donc en ligne automatiquement depuis ici. Sur le site de production, la personne ouvre AlphaBridge → Staging et y clique sur « Mettre cet état en ligne »."
 
 #, php-format
 msgid "In this edition a takeover begins with the person on the page AlphaBridge → Staging: %s"
@@ -12766,8 +12769,8 @@ msgstr "Ce site est configuré avec deux adresses différentes : il utilise %1$s
 msgid "The password protection of your staging copy is off here. Visitors can see this site."
 msgstr "La protection par mot de passe de votre copie de staging est désactivée ici. Les visiteurs peuvent voir ce site."
 
-msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
-msgstr "Une protection de l’aperçu est enregistrée sur ce site, mais elle ne s’applique pas à cette adresse. Les visiteurs voient ce site."
+msgid "A password protection is stored on this site, but it does not apply at this address. Visitors see this site."
+msgstr "Une protection par mot de passe est enregistrée sur ce site, mais elle ne s’applique pas à cette adresse. Les visiteurs voient ce site."
 
 msgid "Search engines are still blocked on this site, as they were on your staging copy. To allow them again, click “Switch off” under Password protection."
 msgstr "Les moteurs de recherche sont toujours bloqués sur ce site, comme sur votre copie de staging. Pour les autoriser à nouveau, cliquez sur « Désactiver » sous Protection par mot de passe."
