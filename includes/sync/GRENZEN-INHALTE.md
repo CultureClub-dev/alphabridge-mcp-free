@@ -723,6 +723,8 @@ Grenzen:
 - Bei einem Menü sagt die Liste, was daraus entfernt wurde; entfernt die Person dasselbe auf Live, ist die Sperre beim
   nächsten Klick weg. Den Rest des Menüs überträgt nur AlphaBridge Pro.
 - Ein vor dem ersten Holen entfernter Menüeintrag steht allein in der Liste, sein Menü nicht: Es ist nicht gesperrt.
+- Ein Menüeintrag ohne eigene Beschriftung trägt den Titel der verlinkten Seite, auch wenn das Konto diese Seite nicht
+  lesen darf.
 - Eine Seite, auf beiden Sites neu und verschieden, hat keinen Knopf; die Liste sagt dort, dass man sie auf Live selbst
   ändert.
 - Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
@@ -835,6 +837,7 @@ Grenzen:
   Dasselbe gilt, wenn eine KI die Pakete von Hand überträgt.
 - Speichert jemand die Seite auf Live aus einem anderen Grund, nachdem sie genannt wurde, hört die Erinnerung zu früh auf.
   Das gilt auch, wenn es in den Sekunden des Holens geschieht, bevor die Person die Liste gesehen hat.
+- Fehlt einer auf Live von Hand nachgebauten Seite die Sprache, die sie auf der Kopie hat, bleibt sie genannt.
 - Legt ein Plugin auf der Kopie von sich aus eine gewöhnliche Seite an, die gesperrt ist, sieht das aus wie die Arbeit
   eines Menschen.
 - Ohne Abdruck: Haben beide Sites seit dem Kopieren je eine neue Seite derselben Art unter derselben Nummer und ist die
@@ -851,7 +854,8 @@ Grenzen:
 - Widget-Bereiche: Was jemand auf der Kopie änderte, bevor sie diese Fassung hatte, bleibt still. Ebenso, was ohne
   angemeldeten Menschen geschah (WP-CLI, ein geplanter Vorgang) oder an WordPress vorbei direkt in die Datenbank ging.
 - Widget-Bereiche: Wer auf der Kopie das Theme wechselt, liest nichts von den Bereichen, in die WordPress dabei Widgets
-  verschiebt, bis jemand sie speichert.
+  verschiebt, bis jemand sie speichert. Wechselt er es über den Customizer statt unter Design → Themes, speichert WordPress
+  die verschobenen Widgets selbst; das zählt dann als Änderung.
 - Widget-Bereiche: Nimmt jemand auf der Kopie die Änderung eines KI-Assistenten zurück, ist der Inhalt wieder der alte, die Zeit
   bleibt; der Bereich wird trotzdem genannt.
 - Widget-Bereiche: Ändert Live einen Bereich zwischen dem Abdruck und dem Kopieren und danach noch einmal, gilt die erste
