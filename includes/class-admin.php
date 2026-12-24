@@ -1558,15 +1558,17 @@ class AB_MCP_Admin {
 				$this->redirect( '', $anchor );
 				break;
 			case 'off':
-				$off = AB_MCP_Preview_Protection::disable( $user, AB_MCP_Preview_Protection::SOURCE_FORM );
-				if ( ! empty( $off['kept'] ) ) {
-					$this->redirect( 'preview_kept', $anchor );
+			case 'keep':
+				$off = 'off' === $choice
+					? AB_MCP_Preview_Protection::disable( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown )
+					: AB_MCP_Preview_Protection::keep( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown );
+				if ( ! empty( $off['kept'] ) || ! empty( $off['stale'] ) ) {
+					$this->redirect( empty( $off['kept'] ) ? 'preview_stale' : 'preview_kept', $anchor );
+				}
+				if ( 'keep' === $choice ) {
+					$this->redirect( 'saved', $anchor );
 				}
 				$this->redirect( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ? '' : 'preview_off', $anchor );
-				break;
-			case 'keep':
-				AB_MCP_Preview_Protection::keep( $user, AB_MCP_Preview_Protection::SOURCE_FORM );
-				$this->redirect( 'saved', $anchor );
 				break;
 		}
 		$this->redirect( 'preview_stale', $anchor );
@@ -3150,7 +3152,8 @@ class AB_MCP_Admin {
 			$html .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $password ) . '" autocomplete="off" class="ab-select ab-share__password"></label>';
 			/* translators: %s: the password. The second line of what the button copies, after the link. */
 			$copy  = $link . "\n" . sprintf( __( 'Password: %s', 'alphabridge-mcp' ), $password );
-			$html .= '<p><button type="button" class="ab-btn ab-btn--big ab-copy" data-copy="' . esc_attr( $copy ) . '">' . esc_html__( 'Copy link and password', 'alphabridge-mcp' ) . '</button></p>';
+			// With the end of the sharing (Unix time), from which on the button copies nothing (admin.js).
+			$html .= '<p><button type="button" class="ab-btn ab-btn--big ab-copy" data-copy="' . esc_attr( $copy ) . '"' . ( $state['until'] > 0 ? ' data-until="' . (int) $state['until'] . '"' : '' ) . '>' . esc_html__( 'Copy link and password', 'alphabridge-mcp' ) . '</button></p>';
 		}
 		$html .= '<div class="ab-share__quiet"><div>' . self::preview_button( 'share', __( 'New password', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' );
 		$html .= '<p class="ab-note">' . esc_html(

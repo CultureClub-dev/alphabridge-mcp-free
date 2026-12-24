@@ -57,6 +57,7 @@ final class PreviewShareTest extends TestCase {
 		$_POST   = array();
 		$_COOKIE = array();
 		unset( $_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD'], $_SERVER['PHP_AUTH_USER'], $GLOBALS['pagenow'], $GLOBALS['wp'] );
+		Preview::replaces_login( false ); // As in a request where WP Staging gets no answer of ours.
 		$GLOBALS['ab_test_logged_in'] = false;
 		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $file ) {
 			unlink( $file );
@@ -522,10 +523,9 @@ final class PreviewShareTest extends TestCase {
 
 	/**
 	 * Prüft: whoever is signed in without the cookie of a client keeps the
-	 * login of WP Staging, which lets administrators in by itself; so does an
-	 * application password on the REST API, which signs in only after WP
-	 * Staging asked. A client with the cookie comes in, signed in or not; a
-	 * visitor gets our page as before.
+	 * login of WP Staging on pages, which lets administrators in by itself. A
+	 * client with the cookie comes in, signed in or not; a visitor gets our
+	 * page, over REST too, whatever else the request carries.
 	 * Sonst: a copy has every account of the live site, in a shop every
 	 * customer: all of them would read it from the first sharing on, also
 	 * after «Make private again».
@@ -534,19 +534,15 @@ final class PreviewShareTest extends TestCase {
 		self::share();
 		self::load();
 		$cookie = self::cookie( Preview::state()['hash'] );
-		$rest   = (object) array( 'query_vars' => array( 'rest_route' => '/wp/v2/pages' ) );
-		$ask    = static function ( string $when, bool $client ) use ( $cookie, $rest ): void {
+		$ask    = static function ( string $when, bool $client ) use ( $cookie ): void {
 			self::assertFalse( self::goes_for( 'index.php', '', true ), $when . ': an account, whatever it may do; WP Staging lets an administrator in.' );
 			self::assertSame( $client, self::goes_for( 'index.php', $cookie, true ), $when . ': an account with the cookie.' );
 			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': a visitor gets our page.' );
 			$_SERVER['PHP_AUTH_USER'] = 'someone';
 			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': on a page that is the password of the host.' );
-			$GLOBALS['wp'] = $rest;
-			self::assertFalse( self::goes_for( 'index.php', '' ), $when . ': over REST it is an application password.' );
-			self::assertSame( $client, self::goes_for( 'index.php', $cookie ), $when . ': over REST with the cookie.' );
-			unset( $_SERVER['PHP_AUTH_USER'] );
-			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': over REST without it.' );
-			unset( $GLOBALS['wp'] );
+			$GLOBALS['wp'] = (object) array( 'query_vars' => array( 'rest_route' => '/wp/v2/pages' ) );
+			self::assertTrue( self::goes_for( 'index.php', '' ), $when . ': over REST WP Staging lets every account in by itself, with our answer or without.' );
+			unset( $_SERVER['PHP_AUTH_USER'], $GLOBALS['wp'] );
 		};
 		$ask( 'Shared', true );
 		self::change( array( 'until' => time() ) );
@@ -556,6 +552,38 @@ final class PreviewShareTest extends TestCase {
 		Preview::make_private( 7, Preview::SOURCE_FORM );
 		self::assertFalse( self::goes_for( 'index.php', $cookie_after, true ), 'Made private again: the cookie of the last client opens nothing.' );
 		$ask( 'Made private again', false );
+	}
+
+	/**
+	 * Prüft: where our page stands in place of the login of WP Staging in
+	 * this very request, the password page offers no login, for that leads an
+	 * account back to the login of WP Staging, which takes no password of
+	 * ours; on every other copy it does, and so do the pages without a
+	 * password field, everywhere.
+	 * Sonst: a client with an account on the copy never reaches the password
+	 * field again.
+	 */
+	public function testThePasswordPageOffersNoLoginWhereItStandsInPlaceOfTheOneOfWpStaging(): void {
+		$GLOBALS['pagenow'] = 'index.php';
+		$members            = 'Members of this site log in as usual instead.';
+		self::share();
+		self::load();
+		foreach ( array( null, 'a wrong one' ) as $entered ) {
+			$page = self::page( $entered );
+			self::assertTrue( str_contains( $page, $members ) && str_contains( $page, 'Log in</a>' ), 'Another copy.' );
+			self::assertTrue( apply_filters( 'wpstg.frontend.showLoginForm', self::login_of_wp_staging_goes() ) );
+			$page = self::page( $entered );
+			self::assertStringContainsString( 'name="' . Preview::FIELD . '"', $page );
+			self::assertFalse( str_contains( $page, $members ) || str_contains( $page, 'Log in</a>' ), 'A copy of WP Staging.' );
+			Preview::hook();
+			$GLOBALS['pagenow'] = 'xmlrpc.php';
+			self::assertFalse( self::login_of_wp_staging_goes(), 'Asked, and not answered by us.' );
+			self::assertTrue( str_contains( self::page( $entered ), $members ) );
+			$GLOBALS['pagenow'] = 'index.php';
+		}
+		Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertTrue( self::login_of_wp_staging_goes() );
+		self::assertStringContainsString( 'Log in</a>', self::page(), 'The preview has ended: whoever has an account may log in.' );
 	}
 
 	/**
@@ -801,6 +829,103 @@ final class PreviewShareTest extends TestCase {
 		self::change( array( 'until' => time() ) );
 		self::load();
 		self::assertSame( '', Preview::share( 7, Preview::SOURCE_FORM, $shown )['error'] );
+	}
+
+	/** Another request holds the lock of the staging copy from now on; null gives it back. */
+	private static function lock( ?string $value ): void {
+		if ( null === $value ) {
+			delete_option( \AB_MCP_Sync_Copy::OPTION_LOCK );
+		} else {
+			$GLOBALS['ab_test_options'][ \AB_MCP_Sync_Copy::OPTION_LOCK ] = $value;
+		}
+	}
+
+	/**
+	 * Prüft: while another request decides about this copy (it holds the
+	 * lock), nothing is shared, made private or opened, and the person hears
+	 * that it was not saved; a sharing that ran out is closed all the same
+	 * and stored as private by the next load that finds the lock free.
+	 * Sonst: of two decisions at once the older one stands, and a password
+	 * just sent is dead, or a copy just closed is open.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testWhileAnotherRequestDecidesNothingIsWritten(): void {
+		self::with_the_takeover();
+		$password = self::share();
+		$cookie   = self::cookie( Preview::state()['hash'] );
+		self::assertArrayNotHasKey( \AB_MCP_Sync_Copy::OPTION_LOCK, $GLOBALS['ab_test_options'], 'Given back after the decision.' );
+		self::lock( ( time() + 30 ) . ':another' );
+		$before = $GLOBALS['ab_test_options'];
+		$shared = Preview::share( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( false, 'store', 0 ), array( $shared['changed'], $shared['error'], strlen( $shared['password'] ) ) );
+		$private = Preview::make_private( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( false, 'store' ), array( $private['changed'], $private['error'] ) );
+		foreach ( array( Preview::disable( 7, Preview::SOURCE_FORM ), Preview::keep( 7, Preview::SOURCE_FORM ) ) as $off ) {
+			self::assertSame( array( false, true ), array( $off['changed'], $off['kept'] ?? false ) );
+		}
+		self::assertTrue( $before === $GLOBALS['ab_test_options'], 'Nothing written.' );
+		self::assertSame( array( 'page', 'ajax', 'password' ), self::lets_in( $cookie, $password ) );
+
+		self::change( array( 'until' => time() ) );
+		$before = $GLOBALS['ab_test_options'];
+		self::load();
+		self::assertTrue( $before === $GLOBALS['ab_test_options'], 'Not written while the lock is held.' );
+		self::assertSame( array(), self::lets_in( $cookie, $password ), 'Closed all the same.' );
+		self::lock( null );
+		self::load();
+		self::assertSame( Preview::LOCKED, self::raw()['hash'] );
+	}
+
+	/** @return array<string,array{0:string}> */
+	public static function decisions(): array {
+		return array(
+			'share'        => array( 'share' ),
+			'make private' => array( 'make_private' ),
+			'open'         => array( 'disable' ),
+			'keep'         => array( 'keep' ),
+		);
+	}
+
+	/**
+	 * Prüft: what another window decided right before this one got the lock
+	 * counts: the page of this one is out of date, and nothing is written
+	 * over the decision of the other.
+	 * Sonst: two clicks at once pass the same look, and the later write wins.
+	 */
+	#[DataProvider( 'decisions' )]
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testADecisionIsLookedAtUnderTheLock( string $what ): void {
+		self::with_the_takeover();
+		self::share();
+		$shown = Preview::fingerprint();
+		add_filter(
+			'pre_update_option_' . \AB_MCP_Sync_Copy::OPTION_LOCK,
+			static function ( $value ) {
+				self::change( array( 'turn' => 'the other window' ) );
+				return $value;
+			}
+		);
+		$done = Preview::$what( 7, Preview::SOURCE_FORM, $shown );
+		self::assertFalse( $done['changed'] );
+		self::assertTrue( 'stale' === ( $done['error'] ?? '' ) || ! empty( $done['stale'] ) );
+		self::assertSame( 'the other window', Preview::fingerprint() );
+		self::assertTrue( Preview::state()['shared'] );
+	}
+
+	/**
+	 * Prüft: opening a copy that the database does not store is no success:
+	 * the copy stays closed, search engines stay away, and the caller hears it.
+	 * Sonst: the page says open, and the client still stands before a password.
+	 */
+	public function testOpeningThatIsNotStoredIsNoSuccess(): void {
+		self::share();
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => $old, 10, 2 );
+		$off = Preview::disable( 7, Preview::SOURCE_FORM );
+		self::assertSame( array( false, true ), array( $off['changed'], $off['kept'] ?? false ) );
+		self::assertTrue( Preview::state()['shared'] );
+		self::assertSame( '0', (string) $GLOBALS['ab_test_options']['blog_public'] );
 	}
 
 	/* --------------------------------------------------- only on a staging copy */

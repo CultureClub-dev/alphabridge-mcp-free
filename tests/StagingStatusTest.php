@@ -1280,7 +1280,7 @@ final class StagingStatusTest extends TestCase {
 		$out = AB_MCP_Staging::report( false );
 		self::assertSame( array( true, true, true, true ), array_column( $out['checklist'], 'done' ) );
 		self::assertSame( 'Paired with the production site https://example.com.au.', self::item( $out['checklist'], 'pair_set' )['finding'] );
-		self::assertSame( 'This site is the protected staging site of https://example.com.au. Make the changes here. To show them to someone, click «Share with a password» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', $out['next_step'] );
+		self::assertSame( 'This site is the protected staging site of https://example.com.au. Make the changes here. To show them to someone, use «Show the copy to someone» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', $out['next_step'] );
 	}
 
 	public function testAProductionSiteWhoseStagingSiteAnswersSaysWhatToDoNow(): void {

@@ -286,12 +286,14 @@ function runConnectionPage( { hash = '', stored = null } ) {
  * without https) or refuses, the way of before (execCommand). Where both
  * fail it keeps its name. A second click while it says so does not leave
  * «Copied» there for good. ---- */
-async function runCopy( { clipboard = null, command = false, clicks = 1, attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b' } } ) {
+async function runCopy( { clipboard = null, command = false, clicks = 1, attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b' }, card = true, back = null } ) {
 	const listeners = {};
 	const timers    = [];
 	const written   = [];
 	const said      = [];
 	const page      = [];
+	const reloads   = [];
+	const onWindow  = {};
 	let label = 'Copy link and password';
 	const button = {
 		get textContent() { return label; },
@@ -302,7 +304,7 @@ async function runCopy( { clipboard = null, command = false, clicks = 1, attrs =
 	};
 	const document = {
 		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
-		querySelector() { return null; },
+		querySelector( sel ) { return card && '.ab-share' === sel ? {} : null; },
 		querySelectorAll() { return []; },
 		getElementById() { return null; },
 		createElement() { return { style: {}, value: '', setAttribute() {}, select() { this.selected = true; } }; },
@@ -316,12 +318,15 @@ async function runCopy( { clipboard = null, command = false, clicks = 1, attrs =
 	const navigator = null === clipboard ? {} : { clipboard: { writeText( text ) { if ( clipboard ) { written.push( text ); return Promise.resolve(); } return Promise.reject( new Error( 'refused' ) ); } } };
 	const window = {
 		abMcpAdmin: { copied: 'Copied' },
-		location: { hash: '' },
+		location: { hash: '', reload() { reloads.push( true ); } },
 		localStorage: { getItem() { return null; }, setItem() {} },
-		addEventListener() {},
+		addEventListener( kind, fn ) { ( onWindow[ kind ] = onWindow[ kind ] || [] ).push( fn ); },
 	};
 	vm.runInNewContext( code, { document, window, console, navigator, setTimeout( fn ) { timers.push( fn ); return timers.length; } } );
 	timers.length = 0;
+	if ( null !== back ) {
+		( onWindow.pageshow || [] ).forEach( ( fn ) => fn( { persisted: back } ) );
+	}
 	for ( let i = 0; i < clicks; i++ ) {
 		for ( const fn of listeners.click || [] ) {
 			fn( { target: button, preventDefault() {} } );
@@ -329,7 +334,7 @@ async function runCopy( { clipboard = null, command = false, clicks = 1, attrs =
 		await new Promise( ( r ) => setTimeout( r, 0 ) );
 	}
 	timers.forEach( ( fn ) => fn() );
-	return { written, said, label, left: page.length };
+	return { written, said, label, left: page.length, reloads: reloads.length };
 }
 
 for ( const [ name, how, copied ] of [
@@ -351,6 +356,23 @@ for ( const [ name, how, copied ] of [
 	const out = await runCopy( { clipboard: true, clicks: 2 } );
 	assert.equal( out.written.length, 2 );
 	assert.equal( out.label, 'Copy link and password', 'two quick clicks: the button gets its name back' );
+	cases++;
+}
+// The end of the sharing on the button (data-until, Unix time): reached at the click, nothing is copied and the page
+// is loaded anew, so the card says what stands now; before it, and without an end, it copies as ever.
+for ( const [ name, until, ends ] of [ [ 'over since a second', -1, true ], [ 'over this second', 0, true ], [ 'a minute left', 60, false ] ] ) {
+	const attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b', 'data-until': String( Math.floor( Date.now() / 1000 ) + until ) };
+	const out   = await runCopy( { clipboard: true, command: true, attrs } );
+	assert.deepEqual( [ out.written.length, out.said.length, out.reloads ], ends ? [ 0, 0, 1 ] : [ 1, 2, 0 ], name );
+	cases++;
+}
+// The page back from the cache of the browser shows a password of before: loaded anew where the card stands, nowhere else.
+for ( const [ name, how, reloads ] of [
+	[ 'back from the cache', { back: true }, 1 ],
+	[ 'loaded as usual', { back: false }, 0 ],
+	[ 'back, without the card', { back: true, card: false }, 0 ],
+] ) {
+	assert.equal( ( await runCopy( { clicks: 0, ...how } ) ).reloads, reloads, name );
 	cases++;
 }
 

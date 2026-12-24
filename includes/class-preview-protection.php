@@ -456,6 +456,9 @@ class AB_MCP_Preview_Protection {
 	const SOURCE_TOOL = 'tool';
 	const SOURCE_FORM = 'form';
 
+	/** @var bool Whether WP Staging asked in this request and got the answer that our page stands in place of its login (replaces_login()). */
+	private static $login_replaced = false;
+
 	/**
 	 * Wire the gates and the header. Called once from the plugin bootstrap,
 	 * on init.
@@ -776,40 +779,45 @@ class AB_MCP_Preview_Protection {
 	 *               (refusal(); store: it did not read back).
 	 */
 	public static function share( $user_id, $source, $shown = null ) {
-		// Made first, as the hash takes its time: what is read, decided on
-		// and written after it lies close together.
+		// Made first, as the hash takes its time: the lock is held for the
+		// decision and its record alone.
 		$password = self::generate_password();
 		$hash     = self::hash_password( $password );
 		$seal     = self::seal( $password );
-		$why      = self::refusal( $shown );
-		if ( '' !== $why ) {
-			return self::outcome( $why );
-		}
-		$state  = self::state();
-		$days   = self::share_days();
-		$until  = 0 === $days ? 0 : time() + $days * DAY_IN_SECONDS;
-		$stored = self::store(
-			array(
-				'on'             => true,
-				'hash'           => $hash,
-				'blog_public'    => self::remembered( $state ),
-				'until'          => $until,
-				'share_password' => $seal,
-				'share_of'       => self::this_copy(),
-			),
-			(int) $user_id,
-			(string) $source
+		$done     = self::decided(
+			static function () use ( $user_id, $source, $shown, $password, $hash, $seal ) {
+				$why = self::refusal( $shown );
+				if ( '' !== $why ) {
+					return self::outcome( $why );
+				}
+				$state  = self::state();
+				$days   = self::share_days();
+				$until  = 0 === $days ? 0 : time() + $days * DAY_IN_SECONDS;
+				$stored = self::store(
+					array(
+						'on'             => true,
+						'hash'           => $hash,
+						'blog_public'    => self::remembered( $state ),
+						'until'          => $until,
+						'share_password' => $seal,
+						'share_of'       => self::this_copy(),
+					),
+					(int) $user_id,
+					(string) $source
+				);
+				if ( ! $stored || ! self::state()['shared'] ) {
+					return self::outcome( 'store' );
+				}
+				return array_merge(
+					self::closed_now( $state ),
+					array(
+						'password' => $password,
+						'until'    => $until,
+					)
+				);
+			}
 		);
-		if ( ! $stored || ! self::state()['shared'] ) {
-			return self::outcome( 'store' );
-		}
-		return array_merge(
-			self::closed_now( $state ),
-			array(
-				'password' => $password,
-				'until'    => $until,
-			)
-		);
+		return null === $done ? self::outcome( 'store' ) : $done;
 	}
 
 	/**
@@ -825,29 +833,75 @@ class AB_MCP_Preview_Protection {
 	 *               where the copy is private already.
 	 */
 	public static function make_private( $user_id, $source, $shown = null ) {
-		$why = self::refusal( $shown );
-		if ( '' !== $why ) {
-			return self::outcome( $why );
-		}
-		$state = self::state();
-		if ( $state['on'] && ! $state['shared'] ) {
-			self::settle();
-			return self::outcome( '' );
-		}
-		$stored = self::store(
-			array_merge(
-				array(
-					'on'          => true,
-					'hash'        => self::LOCKED,
-					'blog_public' => self::remembered( $state ),
-				),
-				$state['shared'] ? self::last_end( time() ) : array()
-			),
-			(int) $user_id,
-			(string) $source
+		$done = self::decided(
+			static function () use ( $user_id, $source, $shown ) {
+				$why = self::refusal( $shown );
+				if ( '' !== $why ) {
+					return self::outcome( $why );
+				}
+				$state = self::state();
+				if ( $state['on'] && ! $state['shared'] ) {
+					self::settle_now();
+					return self::outcome( '' );
+				}
+				$stored = self::store(
+					array_merge(
+						array(
+							'on'          => true,
+							'hash'        => self::LOCKED,
+							'blog_public' => self::remembered( $state ),
+						),
+						$state['shared'] ? self::last_end( time() ) : array()
+					),
+					(int) $user_id,
+					(string) $source
+				);
+				$after = self::state();
+				return $stored && $after['on'] && ! $after['shared'] ? self::closed_now( $state ) : self::outcome( 'store' );
+			}
 		);
-		$after = self::state();
-		return $stored && $after['on'] && ! $after['shared'] ? self::closed_now( $state ) : self::outcome( 'store' );
+		return null === $done ? self::outcome( 'store' ) : $done;
+	}
+
+	/**
+	 * One decision about the protection, looked at past the cache of this
+	 * request and written under the lock of the staging copy
+	 * (AB_MCP_Staging::locked()): of two at the same moment the second sees
+	 * the first, or decides nothing. The page cache is emptied after the
+	 * lock, as that takes its time.
+	 *
+	 * @param callable $body Decides and writes; gives what changed, as share() or disable().
+	 * @return array|null What it gave; null where another request holds the lock.
+	 */
+	private static function decided( callable $body ) {
+		if ( class_exists( 'AB_MCP_Staging' ) ) {
+			// Takes the same lock, so before it: a copy cloned again gets its
+			// own value first, so that a sharing is bound to it.
+			AB_MCP_Staging::at_shutdown();
+		}
+		$done = self::locked( $body );
+		if ( ! is_array( $done ) ) {
+			return null;
+		}
+		if ( $done['changed'] ) {
+			$done['page_cache'] = AB_MCP_Page_Cache::purge_site();
+		}
+		return $done;
+	}
+
+	/**
+	 * Run a write of the record under the lock of the staging copy, on the
+	 * settings read past the cache; nothing runs where another holds it.
+	 *
+	 * @param callable $body The write.
+	 * @return mixed What it gives; a WP_Error where the lock is held.
+	 */
+	private static function locked( callable $body ) {
+		$fresh = static function () use ( $body ) {
+			AB_MCP_Settings::forget_cached();
+			return $body();
+		};
+		return class_exists( 'AB_MCP_Staging' ) ? AB_MCP_Staging::locked( $fresh ) : $fresh();
 	}
 
 	/**
@@ -855,23 +909,27 @@ class AB_MCP_Preview_Protection {
 	 * Only a staging copy, its role confirmed at this address: a live site is
 	 * never closed here, whoever asks; what is on there can only go off
 	 * (disable(), keep()). And only on what the page showed: where someone
-	 * decided since, an old page changes nothing. Reads past the cache of
-	 * this request; a copy cloned again gets its own value first
-	 * (AB_MCP_Staging::at_shutdown()), so that a sharing is bound to it.
+	 * decided since, an old page changes nothing. Asked under the lock
+	 * (decided()).
 	 *
 	 * @param string|null $shown As for share().
 	 * @return string '', not_staging or stale.
 	 */
 	private static function refusal( $shown ) {
-		if ( ! class_exists( 'AB_MCP_Staging' ) ) {
+		if ( ! class_exists( 'AB_MCP_Staging' ) || AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
 			return 'not_staging';
 		}
-		AB_MCP_Staging::at_shutdown();
-		AB_MCP_Settings::forget_cached();
-		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
-			return 'not_staging';
-		}
-		return null === $shown || hash_equals( self::fingerprint(), (string) $shown ) ? '' : 'stale';
+		return self::as_shown( $shown ) ? '' : 'stale';
+	}
+
+	/**
+	 * Does what a page showed still stand (fingerprint())?
+	 *
+	 * @param string|null $shown As for share().
+	 * @return bool
+	 */
+	private static function as_shown( $shown ) {
+		return null === $shown || hash_equals( self::fingerprint(), (string) $shown );
 	}
 
 	/**
@@ -907,8 +965,8 @@ class AB_MCP_Preview_Protection {
 
 	/**
 	 * What follows once the record is stored: search engines stay away where
-	 * the site was open before, the loader stands, and the page cache is
-	 * emptied, as a page a visitor gets is another one now.
+	 * the site was open before, and the loader stands. The page cache is
+	 * emptied after (decided()), as a page a visitor gets is another one now.
 	 *
 	 * @param array $before state() before.
 	 * @return array{changed:bool,password:string,until:int,error:string,loader:array,page_cache:array}
@@ -920,9 +978,8 @@ class AB_MCP_Preview_Protection {
 		return array_merge(
 			self::outcome( '' ),
 			array(
-				'changed'    => true,
-				'loader'     => self::loader_status( self::write_loader() ),
-				'page_cache' => AB_MCP_Page_Cache::purge_site(),
+				'changed' => true,
+				'loader'  => self::loader_status( self::write_loader() ),
 			)
 		);
 	}
@@ -1012,14 +1069,21 @@ class AB_MCP_Preview_Protection {
 	 * go; one that runs follows the edition (share_days()): without an end
 	 * where the edition has none, and where an edition without one is gone,
 	 * share_days() days from now. The end is looked at first, so one that is
-	 * over never runs again. Decided on again past the cache of this request
-	 * before it is written; nothing here opens or closes a site.
+	 * over never runs again. Decided on again under the lock (locked())
+	 * before it is written; where another request holds that, the next load
+	 * does it. Nothing here opens or closes a site: state() reads the end
+	 * itself.
 	 */
 	private static function settle() {
-		if ( null === self::settled() ) {
-			return;
+		if ( null !== self::settled() ) {
+			self::locked( static fn() => self::settle_now() );
 		}
-		AB_MCP_Settings::forget_cached();
+	}
+
+	/**
+	 * The write of settle(), for a caller that holds the lock.
+	 */
+	private static function settle_now() {
 		$record = self::settled();
 		if ( null !== $record ) {
 			AB_MCP_Settings::set( self::KEY, $record );
@@ -1063,12 +1127,13 @@ class AB_MCP_Preview_Protection {
 	 * remembered value back only where its 0 still stands: a setting made
 	 * since stays.
 	 *
-	 * @param int    $user_id Who switches.
-	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
-	 * @return array{changed:bool,blog_public:string|null,page_cache:array}
+	 * @param int         $user_id Who switches.
+	 * @param string      $source  SOURCE_TOOL or SOURCE_FORM.
+	 * @param string|null $shown   As for share().
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true,stale?:true} As switch_off().
 	 */
-	public static function disable( $user_id, $source ) {
-		return self::switch_off( (int) $user_id, (string) $source, true );
+	public static function disable( $user_id, $source, $shown = null ) {
+		return self::switch_off( (int) $user_id, (string) $source, true, $shown );
 	}
 
 	/**
@@ -1077,57 +1142,70 @@ class AB_MCP_Preview_Protection {
 	 * blog_public stays as it is, a 0 included. Changes nothing where the
 	 * protection applies or none is stored.
 	 *
-	 * @param int    $user_id Who switches.
-	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
-	 * @return array{changed:bool,blog_public:string|null,page_cache:array}
+	 * @param int         $user_id Who switches.
+	 * @param string      $source  SOURCE_TOOL or SOURCE_FORM.
+	 * @param string|null $shown   As for share().
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true,stale?:true} As switch_off().
 	 */
-	public static function keep( $user_id, $source ) {
-		return self::switch_off( (int) $user_id, (string) $source, false );
+	public static function keep( $user_id, $source, $shown = null ) {
+		return self::switch_off( (int) $user_id, (string) $source, false, $shown );
 	}
 
 	/**
 	 * The body of disable() and keep().
 	 *
-	 * @param int    $user_id Who switches.
-	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
-	 * @param bool   $restore Give the remembered blog_public back (disable()).
-	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true} kept: for an inherited protection, blog_public did
-	 *               not read back as the remembered value, so nothing was switched off (A3): the record, its remembered value and
-	 *               the buttons stay. One that applies goes off all the same: a 0 WordPress holds never keeps visitors out.
+	 * @param int         $user_id Who switches.
+	 * @param string      $source  SOURCE_TOOL or SOURCE_FORM.
+	 * @param bool        $restore Give the remembered blog_public back (disable()).
+	 * @param string|null $shown   As for share().
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true,stale?:true} kept: nothing was switched off, as
+	 *               the record did not read back as off or another request holds the lock (decided()), or, for an inherited
+	 *               protection, blog_public did not read back as the remembered value (A3): the record, its remembered value and
+	 *               the buttons stay. One that applies goes off all the same there: a 0 WordPress holds never keeps visitors
+	 *               out. stale: someone decided since the page was shown.
 	 */
-	private static function switch_off( $user_id, $source, $restore ) {
-		$state = self::state();
-		if ( ! $state['inherited'] && ! ( $restore && $state['on'] ) ) {
-			return array(
-				'changed'     => false,
-				'blog_public' => null,
-				'page_cache'  => array(
-					'purged' => array(),
-					'failed' => array(),
-				),
-			);
-		}
-		$back = $restore && null !== self::gives_back() && ( $state['on'] || self::discouraged() );
-		if ( $back && ! self::search_engines( $state['blog_public'] ) && $state['inherited'] ) {
-			return array(
-				'changed'     => false,
-				'blog_public' => null,
-				'page_cache'  => array(
-					'purged' => array(),
-					'failed' => array(),
-				),
-				'kept'        => true,
-			);
-		}
-		self::store( array( 'on' => false ), $user_id, $source );
-		if ( ! is_multisite() || ! self::running_anywhere() ) {
-			self::remove_loader();
-		}
-		return array(
-			'changed'     => true,
-			'blog_public' => $back ? $state['blog_public'] : null,
-			'page_cache'  => AB_MCP_Page_Cache::purge_site(),
+	private static function switch_off( $user_id, $source, $restore, $shown ) {
+		$same = array(
+			'changed'     => false,
+			'blog_public' => null,
+			'page_cache'  => array(
+				'purged' => array(),
+				'failed' => array(),
+			),
 		);
+		$kept = $same + array( 'kept' => true );
+		$done = self::decided(
+			static function () use ( $user_id, $source, $restore, $shown, $same, $kept ) {
+				if ( ! self::as_shown( $shown ) ) {
+					return $same + array( 'stale' => true );
+				}
+				$state = self::state();
+				if ( ! $state['inherited'] && ! ( $restore && $state['on'] ) ) {
+					return $same;
+				}
+				$back = $restore && null !== self::gives_back() && ( $state['on'] || self::discouraged() );
+				if ( $back && ! self::search_engines( $state['blog_public'] ) && $state['inherited'] ) {
+					return $kept;
+				}
+				if ( ! self::store( array( 'on' => false ), $user_id, $source ) ) {
+					if ( $back && $state['on'] ) {
+						self::search_engines( 0 ); // Still closed, so still not to be listed.
+					}
+					return $kept;
+				}
+				if ( ! is_multisite() || ! self::running_anywhere() ) {
+					self::remove_loader();
+				}
+				return array_merge(
+					$same,
+					array(
+						'changed'     => true,
+						'blog_public' => $back ? $state['blog_public'] : null,
+					)
+				);
+			}
+		);
+		return null === $done ? $kept : $done;
 	}
 
 	/**
@@ -1541,14 +1619,15 @@ class AB_MCP_Preview_Protection {
 	 * where one of our gates does not hang, so that never both are gone.
 	 *
 	 * Our page takes the place of that login for a visitor only, and for a
-	 * client with the cookie of the sharing that runs. An account without
-	 * that cookie keeps it, and WP Staging lets administrators in as before:
-	 * a copy has every account of the live site, in a shop every customer,
-	 * and our gates pass whoever is signed in. WordPress knows who that is
-	 * before init (wp-settings.php, $wp->init()), so at each of the three
-	 * times it is asked; all but an application password, which it reads only
-	 * as the REST API answers. A REST request that carries one keeps the
-	 * login too; on a page the same header is the password of the host.
+	 * client with the cookie of the sharing that runs. On pages an account
+	 * without that cookie keeps it, and WP Staging lets administrators in as
+	 * before: a copy has every account of the live site, in a shop every
+	 * customer, and our gates pass whoever is signed in. WordPress knows who
+	 * that is before init (wp-settings.php, $wp->init()), so at each of the
+	 * three times it is asked. Over REST WP Staging lets every account in,
+	 * with AlphaBridge and without (it asks for is_user_logged_in() alone,
+	 * measured with 4.25.0), an application password too: this answer changes
+	 * nothing there.
 	 *
 	 * Why the gates hang by the time it is asked (WP Staging 4.25.0,
 	 * Frontend/Frontend.php and freeBootstrap.php): it asks on init at 10, on
@@ -1564,13 +1643,27 @@ class AB_MCP_Preview_Protection {
 	 * other script (xmlrpc.php) keeps the login of WP Staging. A handler of another plugin on init or wp_loaded answers
 	 * before the gates, as on every protected site (the header above).
 	 *
+	 * The answer is kept for this request: with it the password page offers no
+	 * login (page_html()).
+	 *
 	 * @param mixed $gone The answer so far.
 	 * @return mixed
 	 */
 	public static function replaces_login( $gone ) {
+		self::$login_replaced = self::stands_for_login();
+		return self::$login_replaced ? true : $gone;
+	}
+
+	/**
+	 * Whether our page stands in place of the login of WP Staging in this
+	 * request (replaces_login()).
+	 *
+	 * @return bool
+	 */
+	private static function stands_for_login() {
 		$script = $GLOBALS['pagenow'] ?? '';
 		if ( wp_installing() || ! in_array( $script, array( 'index.php', 'wp-comments-post.php' ), true ) ) {
-			return $gone;
+			return false;
 		}
 		$gates = array(
 			'parse_request'              => 'gate_parse_request',
@@ -1580,18 +1673,14 @@ class AB_MCP_Preview_Protection {
 		);
 		foreach ( $gates as $hook => $gate ) {
 			if ( false === has_filter( $hook, array( __CLASS__, $gate ) ) ) {
-				return $gone;
+				return false;
 			}
 		}
 		$state = self::state();
 		if ( $state['shared'] && self::holds_cookie( $state['hash'] ) ) {
 			return true;
 		}
-		$application_password = isset( $_SERVER['PHP_AUTH_USER'] ) && ! empty( $GLOBALS['wp']->query_vars['rest_route'] );
-		if ( 'index.php' !== $script || is_user_logged_in() || $application_password ) {
-			return $gone;
-		}
-		return $state['on'] && ( $state['shared'] || $state['ended'] > 0 ) ? true : $gone;
+		return 'index.php' === $script && ! is_user_logged_in() && $state['on'] && ( $state['shared'] || $state['ended'] > 0 );
 	}
 
 	/* --------------------------------------------------------- password */
@@ -2275,7 +2364,10 @@ class AB_MCP_Preview_Protection {
 	 * The page for a visitor, in three forms of one design, each with the way
 	 * in for people with an account and without the name of the site:
 	 * password (with the form), ended and private. wp_die() puts it into
-	 * WordPress's own page and sends the 401 (show_page()).
+	 * WordPress's own page and sends the 401 (show_page()). The password page
+	 * has no such way where it stands in place of the login of WP Staging
+	 * (replaces_login()): that lets administrators alone in, and whoever else
+	 * came back from there signed in would meet it instead of this field.
 	 *
 	 * @param string $page   password, ended or private.
 	 * @param string $action Path and query of the current address, for the form and the way back from the login.
@@ -2299,7 +2391,7 @@ class AB_MCP_Preview_Protection {
 		$html .= '<input type="password" id="ab-preview-password" name="' . esc_attr( self::FIELD ) . '" autocomplete="current-password" required autofocus></p>';
 		$html .= '<p><button type="submit" class="button button-primary">' . esc_html__( 'Show the preview', 'alphabridge-mcp' ) . '</button></p>';
 		$html .= '</form>';
-		return $html . '<p class="ab-preview__members">' . esc_html__( 'Members of this site log in as usual instead.', 'alphabridge-mcp' ) . ' ' . $login . '</p>';
+		return self::$login_replaced ? $html : $html . '<p class="ab-preview__members">' . esc_html__( 'Members of this site log in as usual instead.', 'alphabridge-mcp' ) . ' ' . $login . '</p>';
 	}
 
 	/**

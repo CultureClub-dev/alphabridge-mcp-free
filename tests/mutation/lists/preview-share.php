@@ -66,10 +66,10 @@ return array(
 	),
 	array(
 		'id'      => 'preview-share/wp-staging',
-		'clause'  => 'replaces_login(): the login of WP Staging gives way only on a copy that is shared or was',
+		'clause'  => 'stands_for_login(): the login of WP Staging gives way only on a copy that is shared or was',
 		'file'    => $pp,
-		'search'  => "return \$state['on'] && ( \$state['shared'] || \$state['ended'] > 0 ) ? true : \$gone;",
-		'replace' => "return \$state['on'] ? true : \$gone;",
+		'search'  => "! is_user_logged_in() && \$state['on'] && ( \$state['shared'] || \$state['ended'] > 0 );",
+		'replace' => "! is_user_logged_in() && \$state['on'];",
 		'run'     => $share( 'testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared' ),
 		'expect'  => '/testTheLoginOfWpStagingGivesWayOnlyOnceTheCopyWasShared/',
 	),

@@ -601,7 +601,7 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 				. "3. Choose the way with the person: first the button «Make a staging copy» on the page AlphaBridge → Staging of this site. After that one click, the copy the person makes within 24 hours connects by itself as the staging site, with its key: no role, no address and no key to enter on either site. Otherwise a staging copy made with the host's staging function or with a staging plugin, or an existing staging site connected to this one. " . AB_MCP_Staging::drafts_in_prompt() . " Follow the steps of the checklist. Name a host and its staging function only where wp_staging_status names them, and describe nothing of the host's or the plugin's screens beyond what it says. Say now what will go live from the staging site: without AlphaBridge Pro on the production site, pages, posts and media. Name what else the change needs, and that you will make it on the production site afterwards if you are connected to it with write access, or tell the person how.\n"
 				. "4. Set it up. The person makes the copy, in the host's control panel or the plugin's own screen, and AlphaBridge MCP has to be active on it. Without the button, on the page AlphaBridge → Staging of each site, the person confirms its role and enters the address of the other site; a copy can carry the settings of this site, so check the role on the copy. Then the person connects you to the staging site as well, so you can work there.\n"
 				. "5. Make the staging site private. On the staging site, call wp_set_preview_protection with enabled=true, or the person clicks «Make this copy private» on the page AlphaBridge → Staging of this copy; then only people who can log in to this copy see it. If it is private or shared already, the answer says changed=false, and nothing changes.\n"
-				. "6. Work on the staging site. Make the change there with the usual tools, show it to the person, who sees it logged in there, and get their approval. To show it to someone without an account there, the person clicks «Share with a password» on the page AlphaBridge → Staging of this copy and passes on the link and the password shown there. wp_staging_status on the staging site says under preview_protection until when it is shared; after that it is private again. Keep a list of what you changed that is no page, post or media, with the values, and of what you deleted.\n"
+				. "6. Work on the staging site. Make the change there with the usual tools, show it to the person, who sees it logged in there, and get their approval. To show it to someone without an account there, the person uses the card «Show the copy to someone» on the page AlphaBridge → Staging of this copy and passes on the link and the password shown there. wp_staging_status on the staging site says under preview_protection until when it is shared; after that it is private again. Keep a list of what you changed that is no page, post or media, with the values, and of what you deleted.\n"
 				. ( $ai ? "7. Carry it over: report, approval, takeover, check, way back. This needs a connection that can write on both sites; if one is missing or only reads, tell the person how to get it: "
 					: "7. Carry it over: takeover, check, way back. For the click you need no access to the production site. For your list, and where the two sites are no pair, you need a connection that can write on the production site; if it is missing or only reads, tell the person how to get it: " )
 				. "connect you on the page AlphaBridge → AI Connection on that site (Connect your AI assistant) or add the site in the hub, with the access level Full (Content reaches posts, pages, media, terms and comments only) and write access switched on there. "
@@ -867,18 +867,20 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 
 		$out            = AB_MCP_Preview_Protection::summary();
 		$out['changed'] = $done['changed'];
+		$copy           = AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role();
 		if ( $out['shared'] ) {
-			$out['shared_note'] = 'This copy is shared ' . ( '' !== $out['shared_until'] ? 'until ' . $out['shared_until'] : 'without an end' ) . '. private=true ends the sharing at once.';
-		} elseif ( $out['enabled'] && AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ) {
+			$out['shared_note'] = 'This copy is shared ' . ( '' !== $out['shared_until'] ? 'until ' . $out['shared_until'] : 'without an end' )
+				. ( $copy ? '. private=true ends the sharing at once.' : '. This site is not confirmed as a staging copy, so it cannot be made private here; enabled=false switches the protection off.' );
+		} elseif ( $out['enabled'] && $copy ) {
 			$out['to_share'] = 'To share it with a password, a person clicks “Share with a password” on the page AlphaBridge → Staging of this copy.';
 		}
 		if ( $done['changed'] ) {
 			$out['page_cache'] = $done['page_cache'];
 		}
 		if ( ! empty( $done['kept'] ) ) {
-			// Nothing switched off (AB_MCP_Preview_Protection::switch_off(), A3): why, and the way.
+			// Nothing switched off (AB_MCP_Preview_Protection::switch_off()): why, and the way.
 			$out['kept']      = true;
-			$out['kept_note'] = 'Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write), so the inherited protection stays stored. Once the database of this site accepts changes again, switch off again.';
+			$out['kept_note'] = 'Nothing was switched off: the change did not read back as written (the database refused or changed the write, or another change was being saved at the same moment), so the protection stays stored as it was. Try again; if it stays so, switch off again once the database of this site accepts changes again.';
 		}
 		$out['not_covered'] = AB_MCP_Preview_Protection::limits();
 		if ( $out['enabled'] && is_array( $out['loader'] ) && ! $out['loader']['written'] ) {

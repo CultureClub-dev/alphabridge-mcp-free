@@ -240,6 +240,7 @@ final class ShareCardTest extends TestCase {
 		self::assertSame( 'https://copy.example.test/', $x->query( '//input[contains(@class, "ab-share__link")]' )->item( 0 )->getAttribute( 'value' ) );
 		self::assertSame( 2, $x->query( '//input[@readonly][contains(@class, "ab-select")]' )->length, 'Both fields can be marked by hand.' );
 		self::assertTrue( "https://copy.example.test/\nPassword: " . $password === $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-copy' ), 'One click copies both.' );
+		self::assertSame( (string) Preview::state()['until'], $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-until' ), 'And knows when that ends.' );
 
 		self::assertStringEndsWith( '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', self::click( 'New password' ) );
 		self::assertTrue( self::opens( self::shown() ) );
@@ -482,8 +483,9 @@ final class ShareCardTest extends TestCase {
 		self::set( 'private' );
 		$form = self::form( 'Share with a password' );
 		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => $old, 10, 2 );
-		$to = self::send( $form )->detail;
-		self::assertStringContainsString( 'ab_notice=preview_kept', $to );
+		$open = self::form( 'Open the copy to everyone' );
+		self::assertStringContainsString( 'ab_notice=preview_kept', self::send( $form )->detail );
+		self::assertStringContainsString( 'ab_notice=preview_kept', self::send( $open )->detail );
 		$_GET['ab_notice'] = 'preview_kept';
 		self::assertStringContainsString( 'That did not work: the change could not be saved. Please try again.', self::page() );
 		self::assertSame( 'private', self::standing() );

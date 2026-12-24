@@ -2331,6 +2331,22 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertSame( 'This copy is shared without an end. private=true ends the sharing at once.', $out['shared_note'] );
 	}
 
+	/**
+	 * Prüft: where a sharing runs on a site that is no staging copy any more,
+	 * the answer names the one call that works there.
+	 * Sonst: the assistant calls private=true, which is refused there, and
+	 * has no way on.
+	 */
+	public function testOutsideAStagingCopyTheToolNamesTheCallThatWorks(): void {
+		$password = $this->on();
+		AB_MCP_Settings::store_staging( array( 'role' => array( 'value' => 'production' ) ), false );
+		$out = self::tool( array(), $password );
+		self::assertTrue( $out['shared'] );
+		self::assertStringNotContainsString( 'private=true', $out['shared_note'] );
+		self::assertStringContainsString( 'enabled=false switches the protection off', $out['shared_note'] );
+		self::assertTrue( self::tool( array( 'enabled' => false ), $password )['changed'] );
+	}
+
 	public function testTheToolOpensTheCopyToEveryone(): void {
 		$password = $this->on();
 		$off      = self::tool( array( 'enabled' => false ), $password );

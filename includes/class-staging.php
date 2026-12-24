@@ -1656,7 +1656,7 @@ class AB_MCP_Staging {
 		$other = null !== $pair ? $pair['partner_url'] : '';
 		return self::ROLE_STAGING === $role
 			/* translators: %s: address of the production site. */
-			? sprintf( __( 'This site is the protected staging site of %s. Make the changes here. To show them to someone, click «Share with a password» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', 'alphabridge-mcp' ), $other )
+			? sprintf( __( 'This site is the protected staging site of %s. Make the changes here. To show them to someone, use «Show the copy to someone» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', 'alphabridge-mcp' ), $other )
 			/* translators: %s: address of the staging site. */
 			: sprintf( __( 'The staging site %s is paired with this site. Make the changes there. Once they are approved, open AlphaBridge → Staging on this site and click «Put this state live».', 'alphabridge-mcp' ), $other );
 	}
