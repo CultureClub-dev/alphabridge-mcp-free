@@ -1721,7 +1721,7 @@ final class PutLiveCopyTest extends TestCase {
 	/**
 	 * Prüft, two new pages that link to each other: after a click that put
 	 * another page live, the list says at one of them the way out, by the
-	 * title of the other, and at the other that it waits for that one. The
+	 * name of the other, and at the other that it waits for that one. The
 	 * link taken out on the copy, the next click brings both; put back in,
 	 * the one after it brings the link, to the page of the live site.
 	 * Sonst: red at 4e92adb4, each says to take over the other one first.
@@ -1737,11 +1737,11 @@ final class PutLiveCopyTest extends TestCase {
 		self::on_b( self::args( 'page', 'neu', 'Neu auf der Kopie.' ) );
 		self::first_click();
 		self::assertSame( array( 'neu' ), array_values( array_intersect( array_keys( self::public_a() ), array( 'neu', 'eins', 'zwei' ) ) ) );
-		$said = array_filter( self::stayed(), static fn( array $names ): bool => array() !== array_intersect( $names, array( 'page “Eins”', 'page “Zwei”' ) ) );
+		$said = array_filter( self::stayed(), static fn( array $names ): bool => array() !== array_intersect( $names, array( 'page “eins”', 'page “zwei”' ) ) );
 		self::assertSame(
 			array(
-				'This page and “Zwei” are both new and point to each other, so neither can go live first. On the copy, take the link to “Zwei” out of this page, then click Put this state live. After that, put it back in and click once more.' => array( 'page “Eins”' ),
-				'This page waits for “Eins”. What to do is written there.' => array( 'page “Zwei”' ),
+				'This page and “zwei” are both new and point to each other, so neither can go live first. On the copy, take the link to “zwei” out of this page, then click Put this state live. After that, put it back in and click once more.' => array( 'page “eins”' ),
+				'This page waits for “eins”. What to do is written there.' => array( 'page “zwei”' ),
 			),
 			$said
 		);

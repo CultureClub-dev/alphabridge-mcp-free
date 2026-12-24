@@ -1563,15 +1563,16 @@ final class StagingPieceRowsTest extends TestCase {
 
 	/**
 	 * Prüft: two new pages that wait for nothing but each other say the way
-	 * out at one of them, by the title of the other, and at the other where
-	 * it stands; of a page and the one it hangs under, never at the one
-	 * below. Where a title is not known, one of them waits for something
-	 * else as well, or it is no new page, «Take over … above first» stays.
+	 * out at one of them, by the name of the other (its title, or that of its
+	 * address), and at the other where it stands; of a page and the one it
+	 * hangs under, never at the one below. Where one of them waits for
+	 * something else as well, has no name, or is no new page, «Take over …
+	 * above first» stays.
 	 * Sonst: red at 4e92adb4, each sends the person to the other one.
 	 */
 	public function testTwoNewPagesThatNameEachOtherSayTheWayOut(): void {
 		$held  = static fn( int $id, string $at = 'post_content:html:a', int $case = 0 ): array => array( 'at' => $at, 'space' => 'post', 'id' => $id, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page seite-' . $id, 'case' => $case, 'listed' => true );
-		$piece = static fn( int $n, ?string $title, array ...$held ): array => self::piece( $n, array( 'action' => 'create', 'verdict' => 'locked', 'title' => $title, 'held' => $held ) );
+		$piece = static fn( int $n, ?string $title, array ...$held ): array => self::piece( $n, array( 'action' => 'create', 'verdict' => 'locked', 'title' => '' === $title ? null : $title, 'identity' => '' === $title ? array() : array( 'post_name' => 'adresse-' . $n ), 'held' => $held ) );
 		$rows  = static function ( array ...$pieces ): array {
 			$html = AB_MCP_Transfer_View::html( self::view( self::entrance( ( new \ReflectionMethod( AB_MCP_Transfer::class, 'mutual' ) )->invoke( null, $pieces ) ) ) );
 			return array_map(
@@ -1588,7 +1589,8 @@ final class StagingPieceRowsTest extends TestCase {
 
 		self::assertSame( array( $way( 'Zwei' ), $waits( 'Eins' ) ), $rows( $piece( 4, 'Eins', $held( 109 ), $held( 109, 'meta:verwandt' ) ), $piece( 9, 'Zwei', $held( 104 ) ) ) );
 		self::assertSame( array( $waits( 'Eltern' ), $way( 'Kind' ) ), $rows( $piece( 4, 'Kind', $held( 109, 'post_parent' ) ), $piece( 9, 'Eltern', $held( 104 ) ) ) );
-		self::assertSame( array( $first( 109 ), $first( 104 ) ), $rows( $piece( 4, 'Eins', $held( 109 ) ), $piece( 9, null, $held( 104 ) ) ), 'A title is not known.' );
+		self::assertSame( array( $way( 'adresse-9' ), $waits( 'Eins' ) ), $rows( $piece( 4, 'Eins', $held( 109 ) ), $piece( 9, null, $held( 104 ) ) ), 'Its title was not fetched.' );
+		self::assertSame( array( $first( 109 ), $first( 104 ) ), $rows( $piece( 4, 'Eins', $held( 109 ) ), $piece( 9, '', $held( 104 ) ) ), 'One without a name.' );
 		self::assertSame( array( $first( 109, 107 ), $first( 104 ) ), $rows( $piece( 4, 'Eins', $held( 109 ), $held( 107 ) ), $piece( 9, 'Zwei', $held( 104 ) ) ), 'One waits for a third.' );
 		self::assertSame( array( $first( 109 ), $first( 104 ) ), $rows( $piece( 4, 'Eins', $held( 109, 'post_content:html:a', 9 ) ), $piece( 9, 'Zwei', $held( 104 ) ) ), 'No new page of its own.' );
 		self::assertSame( array( $first( 109 ), $first( 104 ) ), $rows( $piece( 4, 'Eins', $held( 109 ) ), $piece( 7, 'Zwei', $held( 104 ) ) ), 'One way only.' );

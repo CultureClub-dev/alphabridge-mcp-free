@@ -963,12 +963,13 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * Two new pages that wait for nothing but each other, each with the title
-	 * of the other (mutual, name): neither can go live first. One of them says
-	 * the way, the other sends the person there; a page that hangs under the
-	 * other never says it, for its place under a page is no link to take out.
-	 * Without both titles, or with one of them on another page of the list,
-	 * none is marked. Reads only.
+	 * Two new pages that wait for nothing but each other, each with the name
+	 * of the other as the list shows it (mutual, name): its title, or that of
+	 * its address, for nobody fetched what has no button. Neither can go live
+	 * first: one of them says the way, the other sends the person there; a
+	 * page that hangs under the other never says it, for its place under a
+	 * page is no link to take out. With one of them on another page of the
+	 * list none is marked. Reads only.
 	 *
 	 * @param array[] $pieces The pieces (titled(), listed()).
 	 * @return array[]
@@ -978,9 +979,11 @@ final class AB_MCP_Transfer {
 		foreach ( $pieces as $i => $piece ) {
 			$held = (array) $piece['held'];
 			$keys = array_unique( array_map( static fn( array $site ): string => 0 === ( $site['case'] ?? null ) ? ( $site['kind'] ?? '' ) . '|' . ( $site['id'] ?? '' ) : '', $held ) );
-			if ( 'post' === $piece['kind'] && '' !== (string) ( $piece['title'] ?? '' ) && 1 === count( $keys ) ) {
+			$name = '' !== (string) ( $piece['title'] ?? '' ) ? (string) $piece['title'] : (string) ( $piece['identity']['post_name'] ?? '' );
+			if ( 'post' === $piece['kind'] && '' !== $name && 1 === count( $keys ) ) {
 				$one[ 'post|' . $piece['ref'] ] = array(
 					'i'     => $i,
+					'name'  => $name,
 					'for'   => reset( $keys ),
 					'under' => in_array( 'post_parent', array_column( $held, 'at' ), true ),
 				);
@@ -990,7 +993,7 @@ final class AB_MCP_Transfer {
 			$other = $one[ $is['for'] ] ?? null;
 			if ( null !== $other && $key === $other['for'] && $is['i'] !== $other['i'] ) {
 				$pieces[ $is['i'] ]['mutual'] = array(
-					'name' => (string) $pieces[ $other['i'] ]['title'],
+					'name' => $other['name'],
 					'way'  => $is['under'] === $other['under'] ? $is['i'] < $other['i'] : ! $is['under'],
 				);
 			}
