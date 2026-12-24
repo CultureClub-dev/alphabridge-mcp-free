@@ -3,7 +3,8 @@
 Was «Put this state live» und die Übernahme durch die KI von Seiten aus dem kostenlosen Elementor nicht mitnehmen, und
 warum. Der Code dazu steht an einer Stelle: `AB_MCP_Sync_Elementor` (`class-sync-elementor.php`), gefragt von
 `AB_MCP_Sync_Builder_Lock::locked()`. Geprüft werden nur die gespeicherten Zeilen einer Seite, nie Elementor selbst; so
-lesen Kopie, Live-Website und ein späteres «Undo» dieselbe Seite gleich. Die Namen sind aus Elementor 4.4.4 abgeschrieben.
+lesen Kopie, Live-Website und ein späteres «Undo» dieselbe Seite gleich. Nur vor dem Schreiben fragt die Live-Website ihr
+eigenes Elementor (`site`, `text`). Die Namen sind aus Elementor 4.4.4 abgeschrieben.
 
 **Grundsatz:** geschlossene Listen. Was auf keiner steht, hält die Seite auf der Kopie. Eine Seite, die auf der
 Live-Website falsch aussähe, ist schlimmer als eine, die liegen bleibt. Die übrigen Änderungen gehen trotzdem live.
@@ -35,6 +36,8 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `data`, `settings`, `mode` | Baum, Einstellungen oder Bearbeitungsmodus nicht so gespeichert sind, wie Elementor sie schreibt (etwa eine Liste unter `id` oder `isInner` eines Elements), oder der Baum tiefer als 64 Ebenen reicht |
 | `empty` | der Baum leer ist und auch in `post_content` nichts steht |
 | `kept:<Feld>` | auf der Live-Website ein Feld stehen bliebe, das die alte Seite weiter zeigt (nächster Abschnitt) |
+| `site`, `site:<Name>` | Elementor auf der Live-Website nicht läuft oder ein Element der Seite dort nicht kennt (ausgeschaltet, anderer Umfang). Gefragt vor dem ersten Schreiben, auch wenn nur der Titel sich ändert |
+| `text` | Elementor auf der Live-Website den Textabzug der Seite nicht herstellen kann (es bricht ab, oder ein Filter dort ändert ihn bei jedem Speichern). Erst im Schreibschritt bekannt, geschrieben ist dann noch nichts |
 
 ## Leerer Baum und Rückkehr zum Block-Editor
 
@@ -48,6 +51,32 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   beurteilt wie eine Seite der Kopie: `_elementor_pro_version` oder ein unbekanntes Feld hält sie mit seinem eigenen Grund.
 - Darf das Konto auf Live kein ungefiltertes HTML speichern (`unfiltered_html`), bleibt jede Seite liegen, an der ein Feld
   von Elementor zu schreiben oder wegzunehmen wäre. Der Rest des Klicks geht weiter.
+
+## Was Elementor selbst herstellt
+
+- **Erzeugte Felder** (`GENERATED`, dazu alles mit `_elementor_migrations_state` am Anfang) werden nie verglichen, gepackt
+  oder geschrieben: CSS, gezeichnetes HTML, Titel und Vorschaubilder von Videos, Zähler. Jede Website hat ihre eigenen.
+- **Der Textabzug in `post_content`:** Zeigt eine Seite ihren Baum (Modus an und Baum nicht leer), ist `post_content` nur ein
+  Text, den Elementor daraus gemacht hat. Er bleibt im Vergleich und im Paket leer. Die Live-Website macht ihn aus dem
+  umgeschriebenen Baum neu; der Abzug der Kopie geht nie live, auch nicht als Ersatz, denn die Lightbox einer Galerie
+  trägt darin Nummer und Adresse der Kopie in Base64. Ist der Baum auf Live schon derselbe, bleibt der Abzug, wie er ist.
+  Eine Änderung nur am Abzug, ohne Änderung am Baum, ist keine Änderung der Seite.
+- **Zwischenspeicher:** Nach dem Schreiben und nach «Undo» leert die Live-Website CSS, gezeichnetes HTML, Videotitel und die
+  Stile von Elementor 4 der Seite, wenn sie vorher oder nachher eine von Elementor war; auch, wenn Elementor inzwischen
+  aus ist (dann ohne die Dateien von Elementor 4, die nur es selbst löscht). Der nächste Besucher bekommt sie neu. Zwischen dem Schreiben und
+  dem Leeren am Ende des Laufs kann ein Besucher die neue Seite mit altem CSS sehen.
+
+## Reihenfolge und «Undo»
+
+- Wird eine Seite des Block-Editors zu einer von Elementor, schreibt der Klick zuerst Einstellungen, Vorlagenart und Baum,
+  solange der Modus noch aus ist, dann den Modus, zuletzt Titel, Textabzug und Vorlage. Verweigert ein Plugin den Baum,
+  sieht der Besucher weiter den alten Inhalt. Umgekehrt kommt zuerst der wirkliche Inhalt, dann geht der Modus weg.
+  «Undo» hält dieselbe Ordnung. Beim Wechsel von einem Baum zum nächsten bleibt es bei Zeile, dann Felder nach dem
+  Alphabet: Wird dort ein Feld verweigert, können neuer Baum und alte Einstellungen nebeneinander stehen.
+- «Undo» nimmt Titel und übrige Zeile, Baum, Modus, Einstellungen, Vorlagenart und Seitenvorlage gemeinsam zurück oder gar
+  nicht. Hat jemand seither eines davon geändert, bleibt alles, wie es jetzt ist. Andere Felder und Begriffe der Seite
+  entscheidet «Undo» weiterhin je für sich.
+- Eine neue Seite kommt mit «Undo» in den Papierkorb, wie jede neue Seite.
 
 ## Nummern, Links und Adressen
 

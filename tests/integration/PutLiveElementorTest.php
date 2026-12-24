@@ -20,6 +20,7 @@ use AB_MCP_Transfer;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
+require_once dirname( __DIR__ ) . '/elementor-plugin-stub.php';
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
 require_once __DIR__ . '/PutLiveTest.php';
 require_once __DIR__ . '/PutLiveCopyTest.php';
@@ -41,9 +42,11 @@ final class PutLiveElementorTest extends TestCase {
 		$this->media_set_up();
 		AB_MCP_Transfer::load();
 		require_once AB_MCP_DIR . 'includes/sync/class-sync-start.php';
+		self::elementor();
 	}
 
 	protected function tearDown(): void {
+		\Elementor\Plugin::$instance  = null;
 		\AB_MCP_Sync_Proposal::$limit = null;
 		AB_MCP_Sync_Start::$clock     = null;
 		AB_MCP_Sync_Pickup::$clock    = null;
@@ -53,6 +56,58 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/* ------------------------------------------------------------ helpers */
+
+	/**
+	 * «Elementor runs on the live site»: it knows every element but these, and
+	 * makes the text of a page (plain()), or throws as it does.
+	 */
+	private static function elementor( array $unknown = array(), bool $throws = false ): void {
+		$plugin                   = new \Elementor\Plugin();
+		$plugin->elements_manager = new class( $unknown ) {
+			public function __construct( private array $unknown ) {}
+			public function get_element( string $type, ?string $widget = null ): ?object {
+				return in_array( $widget ?? $type, $this->unknown, true ) ? null : $this;
+			}
+		};
+		$plugin->db               = new class( $throws ) {
+			public function __construct( private bool $throws ) {}
+			public function get_plain_text_from_data( $data ): string {
+				ob_start();
+				echo 'Angefangen';
+				if ( $this->throws ) {
+					throw new \Error( 'A widget broke.' );
+				}
+				ob_end_clean();
+				return PutLiveElementorTest::plain( $data );
+			}
+		};
+		\Elementor\Plugin::$instance = $plugin;
+	}
+
+	/**
+	 * What «Elementor» here makes of a tree as the text of its page: its texts,
+	 * and each image with its number and address in Base64, as the link of a
+	 * gallery has them (Frontend::create_action_hash()).
+	 */
+	public static function plain( $tree ): string {
+		$out = array();
+		array_walk_recursive(
+			$tree,
+			static function ( $value, $key ) use ( &$out ): void {
+				if ( in_array( $key, array( 'title', 'editor', 'text' ), true ) ) {
+					$out[] = $value;
+				} elseif ( in_array( $key, array( 'id', 'url' ), true ) && ( is_int( $value ) || str_contains( (string) $value, '/uploads/' ) ) ) {
+					$out[] = '<a href="#box-' . base64_encode( (string) $value ) . '"></a>';
+				}
+			}
+		);
+		return implode( "\n", $out );
+	}
+
+	/** plain() of a tree as it is stored. */
+	private static function text_of( string $tree ): string {
+		return self::plain( json_decode( $tree, true ) );
+	}
 
 	/** A helper of PutLiveCopyTest, by its name. */
 	private static function copy( string $helper, ...$args ) {
@@ -186,10 +241,10 @@ final class PutLiveElementorTest extends TestCase {
 
 		self::assertSame( self::LIVE, self::copy( 'first_click' ), (string) wp_json_encode( self::copy( 'click' ) ) );
 		self::assertSame( array(), self::refused() );
-		self::assertSame( array( $new, 'builder', '<h2>Neuer Abzug</h2>' ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
+		self::assertSame( array( $new, 'builder', self::text_of( $new ) ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
 		$made = get_posts( array( 'name' => 'ganz-neu', 'post_type' => 'page', 'post_status' => 'publish', 'fields' => 'ids' ) );
 		self::assertCount( 1, $made );
-		self::assertSame( array( $new, 'builder', '<h2>Abzug</h2>' ), self::on_a( (int) $made[0], '_elementor_data', '_elementor_edit_mode' ) );
+		self::assertSame( array( $new, 'builder', self::text_of( $new ) ), self::on_a( (int) $made[0], '_elementor_data', '_elementor_edit_mode' ) );
 		self::copy( 'undone' );
 		self::assertSame( array( $old, 'builder', '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
 	}
@@ -414,6 +469,192 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
 		self::assertSame( array( $page => 'post:builder', $back => 'post:builder' ), self::refused() );
 		self::assertSame( array( self::tree( 'Alt' ), 'builder' ), array( self::on_a( $page, '_elementor_data' )[0], self::on_a( $back, '_elementor_edit_mode' )[0] ) );
+	}
+
+	/* --------------------------- what Elementor makes, and the whole page */
+
+	/**
+	 * Prüft, the text Elementor keeps of a page in post_content: that of the
+	 * copy never comes along, whatever stands in it (an icon as svg, the number
+	 * and address of the copy inside Base64, where no rewriting reaches them);
+	 * the live site makes its own from the tree with its own
+	 * numbers, the same for a page there and for a new one, which was a draft
+	 * first. «Undo» brings the old text back.
+	 * Sonst: red at c821b6cd, the number and address of an image of the copy
+	 * stand in the page of the live site.
+	 */
+	public function testTheTextOfAPageIsMadeOnTheLiveSite(): void {
+		$old = self::tree( 'Alt' );
+		$id  = self::page( 'team', $old );
+		self::copy( 'a_copy' );
+		$here  = self::image( 'a', 'hier.jpg' );
+		$there = self::image( 'b', 'eins.jpg' );
+		self::assertSame( $here, $there, 'The case: one number, two images.' );
+		$new  = static fn( int $image, string $site ): string => self::stored( array( self::widget( 'heading', array( 'title' => 'Neu' ) ), self::widget( 'image-gallery', array( 'wp_gallery' => array( array( 'id' => $image, 'url' => $site . '/wp-content/uploads/2026/10/eins.jpg' ) ) ) ) ) );
+		$tree = $new( $there, PutLiveCopyTest::COPY );
+		$text = self::text_of( $tree ) . "\n<svg viewBox=\"0 0 1 1\"><path d=\"M0 0\"></path></svg>";
+		self::saved( $id, array( '_elementor_data' => $tree ), $text );
+		self::on_b( self::args( 'page', 'ganz-neu', $text, array( 'meta_input' => self::built( $tree ) ) ) );
+
+		self::assertSame( array(), self::locks_b( $id ) );
+		self::assertSame( self::LIVE, self::copy( 'first_click' ), (string) wp_json_encode( self::copy( 'click' ) ) );
+		$want = $new( self::found( 'eins.jpg', 'attachment' ), \AB_MCP_IT_Sites::url( 'a' ) );
+		self::assertStringContainsString( base64_encode( (string) self::found( 'eins.jpg', 'attachment' ) ), self::text_of( $want ) );
+		foreach ( array( $id, self::found( 'ganz-neu' ) ) as $page ) {
+			self::assertSame( array( $want, self::text_of( $want ) ), self::on_a( $page, '_elementor_data' ) );
+		}
+		self::copy( 'undone' );
+		self::assertSame( array( $old, '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_data' ) );
+	}
+
+	/**
+	 * Prüft, a live site where Elementor does not run, does not have an element
+	 * of the page, or breaks as it makes the text of it: the page stays as it
+	 * is, a new one is not made, and the plain page goes live.
+	 * Sonst: red at c821b6cd, the page is live without its design, or without
+	 * the element.
+	 */
+	#[TestWith( array( 'aus' ) )]
+	#[TestWith( array( 'Element fehlt' ) )]
+	#[TestWith( array( 'bricht ab' ) )]
+	public function testAPageElementorCannotShowOnTheLiveSiteStays( string $case ): void {
+		$id    = self::page( 'team', self::tree( 'Alt' ) );
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		$new = self::tree( 'Neu', array( 'button' => array( 'text' => 'Los' ) ) );
+		self::saved( $id, array( '_elementor_data' => $new ) );
+		self::on_b( self::args( 'page', 'ganz-neu', 'Abzug', array( 'meta_input' => self::built( $new ) ) ) );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+		self::elementor( 'Element fehlt' === $case ? array( 'button' ) : array(), 'bricht ab' === $case );
+		if ( 'aus' === $case ) {
+			\Elementor\Plugin::$instance = null;
+		}
+		$level = ob_get_level();
+
+		self::copy( 'first_click' );
+		self::assertSame( $level, ob_get_level(), 'What Elementor began to print is closed.' );
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
+		self::assertSame( array( self::tree( 'Alt' ), '<h2>Abzug</h2>' ), self::on_a( $id, '_elementor_data' ) );
+		self::assertSame( 0, self::found( 'ganz-neu' ) );
+		if ( 'bricht ab' !== $case ) {
+			self::assertSame( 'post:builder', self::refused()[ $id ] ?? null );
+		}
+	}
+
+	/**
+	 * Prüft, a page of the block editor rebuilt with Elementor on the copy: it
+	 * goes live, and «Undo» brings its blocks back and takes the fields of
+	 * Elementor away. Where a plugin of the live site refuses the tree, the
+	 * visitor still sees the blocks as before: the tree and what belongs to it
+	 * go first, while the mode is off, the text of the page last.
+	 * Sonst: red at c821b6cd, the visitor sees the bare text of the new page.
+	 */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAPageTurnedToElementorIsNeverSeenHalf( bool $refused ): void {
+		$id = self::copy( 'page_a', 'umbau', self::BLOCKS );
+		self::copy( 'a_copy' );
+		$new = self::tree( 'Neu' );
+		self::saved( $id, self::built( $new ), '<h2>Abzug</h2>' );
+		$seen = array();
+		$look = static function ( $check, $post, $key ) use ( $id, $refused, &$seen ) {
+			if ( $id === (int) $post && 0 === strpos( $key, '_elementor_' ) ) {
+				$seen[ $key ] = self::on_a( $id, '_elementor_edit_mode' );
+				return $refused && '_elementor_data' === $key ? false : $check;
+			}
+			return $check;
+		};
+		add_filter( 'add_post_metadata', $look, 10, 3 );
+		try {
+			self::copy( 'first_click' );
+		} finally {
+			remove_filter( 'add_post_metadata', $look, 10 );
+		}
+		self::assertSame( array( '', self::BLOCKS ), $seen['_elementor_data'] );
+		if ( $refused ) {
+			self::assertSame( array( '', '', self::BLOCKS ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
+			return;
+		}
+		self::assertSame( array( '', self::BLOCKS ), $seen['_elementor_edit_mode'] );
+		self::assertSame( array( $new, 'builder', self::text_of( $new ) ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode' ) );
+		self::copy( 'undone' );
+		self::assertSame( array( '', '', '', self::BLOCKS ), self::on_a( $id, '_elementor_data', '_elementor_edit_mode', '_elementor_template_type' ) );
+	}
+
+	/**
+	 * Prüft, a page changed on the live site after the click, its tree or its
+	 * title alone: «Undo» leaves the whole of it, tree, settings and row, as
+	 * the person has it now, and takes the plain page back.
+	 * Sonst: red at c821b6cd, the new tree stands with the old settings.
+	 */
+	#[TestWith( array( '_elementor_data' ) )]
+	#[TestWith( array( 'post_title' ) )]
+	public function testUndoTakesAPageBackAsAWholeOrNotAtAll( string $changed ): void {
+		$id    = self::page( 'team', self::tree( 'Alt' ) );
+		$plain = self::copy( 'page_a', 'schlicht' );
+		update_post_meta( $id, '_elementor_page_settings', array( 'background_color' => '#111111' ) );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ), '_elementor_page_settings' => array( 'background_color' => '#222222' ) ) );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+		self::copy( 'first_click' );
+		self::assertSame( self::tree( 'Neu' ), self::on_a( $id, '_elementor_data' )[0] );
+		if ( 'post_title' === $changed ) {
+			wp_update_post( array( 'ID' => $id, 'post_title' => 'Danach geändert' ) );
+		} else {
+			update_post_meta( $id, '_elementor_data', wp_slash( self::tree( 'Danach geändert' ) ) );
+		}
+		$state = static fn(): array => array( array_diff_key( get_post_meta( $id ), array( '_edit_lock' => 1 ) ), get_post( $id )->post_title, self::on_a( $id ) );
+		$now   = $state();
+
+		self::copy( 'undone' );
+		self::assertSame( 'Wie am Anfang.', self::copy( 'text_a', $plain ) );
+		self::assertSame( $now, $state() );
+	}
+
+	/**
+	 * Prüft, what Elementor makes by itself of a page on each site (its CSS,
+	 * the title and picture of a video, the page as HTML): another one on the
+	 * copy is no change of the page and does not come along; after the click
+	 * and after «Undo» that of the live site is gone, so the next visitor gets
+	 * it anew, that of Elementor 4 too; also with Elementor switched off since.
+	 * Sonst: red at c821b6cd, the CSS of the copy is live; or the page shows
+	 * the old picture of a video beside the new title.
+	 */
+	public function testWhatElementorMakesOfAPageStaysOnItsSiteAndIsMadeAnew(): void {
+		$made = static fn( string $site ): array => array( '_elementor_css' => array( 'time' => 1, 'css' => $site ), '_elementor_oembed_cache' => array( 'x' => $site ), '_elementor_element_cache' => $site, '_elementor_migrations_state_x' => $site );
+		$id   = self::page( 'team', self::tree( 'Alt' ) );
+		$same = self::page( 'gleich', self::tree( 'Gleich' ) );
+		self::copy( 'a_copy' );
+		self::saved( $id, array( '_elementor_data' => self::tree( 'Neu' ) ) + $made( 'Kopie' ) );
+		self::saved( $same, $made( 'Kopie' ) );
+		$put = static function () use ( $id, $same, $made ): void {
+			foreach ( $made( 'Live' ) as $key => $value ) {
+				update_post_meta( $id, $key, $value );
+				update_post_meta( $same, $key, $value );
+			}
+		};
+		$left    = static fn( int $page ): array => array_map( static fn( string $key ) => get_post_meta( $page, $key, true ), array( '_elementor_css', '_elementor_oembed_cache', '_elementor_element_cache', '_elementor_migrations_state_x' ) );
+		$cleared = array();
+		$clear   = static function ( $keys ) use ( &$cleared ): void {
+			$cleared[] = $keys;
+		};
+		add_action( 'elementor/atomic-widgets/styles/clear', $clear );
+		try {
+			$put();
+			self::copy( 'first_click' );
+			self::assertSame( self::tree( 'Neu' ), self::on_a( $id, '_elementor_data' )[0] );
+			self::assertSame( array( '', '', '', 'Live' ), $left( $id ) );
+			self::assertSame( array_values( $made( 'Live' ) ), $left( $same ), 'The page that did not change keeps its own.' );
+			self::assertSame( array( array( 'local', $id ) ), $cleared );
+			$put();
+			\Elementor\Plugin::$instance = null;
+			self::copy( 'undone' );
+			self::assertSame( self::tree( 'Alt' ), self::on_a( $id, '_elementor_data' )[0] );
+			self::assertSame( array( '', '', '', 'Live' ), $left( $id ) );
+			self::assertSame( array( array( 'local', $id ), array( 'local', $id ) ), $cleared );
+		} finally {
+			remove_action( 'elementor/atomic-widgets/styles/clear', $clear );
+		}
 	}
 
 	/* ------------------------------------- the general check of the tree */

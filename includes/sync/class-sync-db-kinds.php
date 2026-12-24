@@ -519,6 +519,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		}
 		self::type_lock( $acc, AB_MCP_Sync_Kinds::post_type( $row['post_type'] ) );
 		AB_MCP_Sync_Builder_Lock::note( $acc, $row, $meta );
+		$row = self::seen( $row, $meta );
 		// The fields of ACF as this site reads them now, or as the step of a run read them (AB_MCP_Sync_Acf::source()).
 		$fields = $source['acf'] ?? AB_MCP_Sync_Acf::fields( $meta, $row['post_type'] );
 		$form   = array(
@@ -555,6 +556,20 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 			$identity['language'] = null === $language ? '?' : (string) $language;
 		}
 		return self::with_modified( AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc ), $row );
+	}
+
+	/**
+	 * The row of a post without the text Elementor made of its tree
+	 * (AB_MCP_Sync_Elementor::shown()): post_content stays, empty, since a
+	 * package without it is refused; the site it goes to makes its own
+	 * (AB_MCP_Sync_Post_Writer::with_text()).
+	 *
+	 * @param array $row  Row.
+	 * @param array $meta Its meta rows.
+	 * @return array
+	 */
+	private static function seen( array $row, array $meta ) {
+		return ( null === AB_MCP_Sync_Elementor::shown( $meta ) ? array() : array( 'post_content' => '' ) ) + $row;
 	}
 
 	/**
@@ -655,6 +670,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		if ( ! is_array( $row ) || null === $meta || null === $tax ) {
 			return array();
 		}
+		$row     = self::seen( $row, $meta );
 		$columns = array();
 		foreach ( AB_MCP_Sync_Rows::POST_COLUMNS as $column ) {
 			if ( ! AB_MCP_Sync_Exclusions::column( 'posts', $column ) ) {

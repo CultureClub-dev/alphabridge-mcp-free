@@ -88,6 +88,10 @@ class AB_MCP_Builder_Caches {
 
 		try {
 			if ( 'elementor' === $builder ) {
+				// The titles and pictures of the videos of the page, which
+				// Elementor keeps by address (includes/embed.php:268-288 in
+				// 4.4.4): the old ones would stand beside the new page.
+				delete_post_meta( $post_id, '_elementor_oembed_cache' );
 				// Elementor 4 atomic styles are files made from the class
 				// styles in the JSON; Elementor's own save empties them
 				// through this action.

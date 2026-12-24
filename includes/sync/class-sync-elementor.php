@@ -14,7 +14,10 @@
  *
  * What a page that goes names, and how it is written there, is here as well:
  * its numbers by the shape of the data (targets()), one function for reading
- * (form()) and writing (written()).
+ * (form()) and writing (written()). So is what a visitor sees of it
+ * (shown()). Only what is made of the page on the live site asks Elementor
+ * itself: whether it knows the elements (missing_here()) and the text of the
+ * page (text_here()).
  *
  * @package AlphaBridge_MCP
  */
@@ -158,7 +161,7 @@ final class AB_MCP_Sync_Elementor {
 		$fields = self::fields( $meta );
 		foreach ( $fields as $key => $values ) {
 			$key = (string) $key;
-			if ( ! in_array( $key, array_merge( self::SHOWS, self::GENERATED, array( self::PRO, self::VERSION ) ), true ) && 0 !== strpos( $key, self::GENERATED_PREFIX ) ) {
+			if ( ! in_array( $key, array_merge( self::SHOWS, array( self::PRO, self::VERSION ) ), true ) && ! self::generated( $key ) ) {
 				return 'field:' . self::name( $key );
 			}
 			// Elementor reads the first row alone, the takeover brings them all.
@@ -233,6 +236,180 @@ final class AB_MCP_Sync_Elementor {
 		}
 		$alike = preg_replace( array( '~https?:(?:\\\\?/){2}(?:[^"\\\\]|\\\\/)*+~', '~\d++~' ), array( str_repeat( 'u', 40 ), '' ), $raw );
 		return ! is_string( $alike ) || strlen( $alike ) > self::MAX_BYTES;
+	}
+
+	/**
+	 * Whether Elementor makes this field by itself (GENERATED): never compared,
+	 * packed or written (AB_MCP_Sync_Exclusions::post_meta()).
+	 *
+	 * @param string $key Meta key.
+	 * @return bool
+	 */
+	public static function generated( $key ) {
+		return in_array( (string) $key, self::GENERATED, true ) || 0 === strpos( (string) $key, self::GENERATED_PREFIX );
+	}
+
+	/* ------------------------------------------- what a visitor sees */
+
+	/**
+	 * The tree a visitor sees of a post, as stored: where the mode is on and
+	 * the tree reads and is not empty, as Elementor asks both. Its post_content
+	 * is then a text Elementor made from it: never compared, packed or taken
+	 * over. Null for every other post, which shows its post_content, also one
+	 * whose old tree is still stored under a mode that is off.
+	 *
+	 * @param array $meta Meta rows.
+	 * @return string|null
+	 */
+	public static function shown( array $meta ) {
+		$fields = self::fields( $meta );
+		$raw    = $fields[ self::DATA ][0] ?? '';
+		return in_array( $fields[ self::MODE ][0] ?? '', array( '', '0' ), true ) || in_array( self::read( self::DATA, $raw ), array( null, array() ), true ) ? null : $raw;
+	}
+
+	/**
+	 * Meta rows of the fields a step writes (AB_MCP_Sync_Post_Writer::target_of()).
+	 *
+	 * @param array<string,array> $values Key => its values.
+	 * @return array
+	 */
+	public static function rows_of( array $values ) {
+		$rows = array();
+		foreach ( $values as $key => $list ) {
+			foreach ( $list as $value ) {
+				$rows[] = array(
+					'key'   => (string) $key,
+					'value' => is_array( $value ) ? serialize( $value ) : (string) $value, // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as maybe_serialize() stores an array.
+				);
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * Whether one of these states of a post is one of Elementor: the caches
+	 * Elementor made of it are emptied then, and all of it goes back together.
+	 *
+	 * @param array ...$states Meta rows.
+	 * @return bool
+	 */
+	public static function built( array ...$states ) {
+		foreach ( $states as $meta ) {
+			if ( ! in_array( self::fields( $meta )[ self::MODE ][0] ?? '', array( '', '0' ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The parts of a post that say together what a visitor sees of it: back
+	 * they go together or not at all.
+	 *
+	 * @return string[]
+	 */
+	public static function together() {
+		return array_merge( array( 'row', 'meta:_wp_page_template' ), array_map( static fn( $key ) => 'meta:' . $key, self::SHOWS ) );
+	}
+
+	/**
+	 * The parts of a post in the order they are written, so that no visitor
+	 * sees a half page where one of them is refused: a page that comes to show
+	 * its tree gets the tree and what belongs to it while its contents still
+	 * show, then the mode, and the text made from it last; one that comes to
+	 * show its contents gets these first, then loses the mode. Any other as
+	 * they are.
+	 *
+	 * @param array[] $parts Each with part, its name.
+	 * @param array   $from  The meta rows before.
+	 * @param array   $to    Those after.
+	 * @return array[]
+	 */
+	public static function in_order( array $parts, array $from, array $to ) {
+		$shows = null !== self::shown( $to );
+		if ( $shows === ( null !== self::shown( $from ) ) ) {
+			return $parts;
+		}
+		$first = array();
+		foreach ( $shows ? array( 'meta:' . self::SETTINGS, 'meta:' . self::KIND, 'meta:' . self::DATA, 'meta:' . self::MODE ) : array( 'row', 'meta:' . self::MODE ) as $name ) {
+			foreach ( $parts as $k => $part ) {
+				if ( $name === $part['part'] ) {
+					$first[] = $part;
+					unset( $parts[ $k ] );
+				}
+			}
+		}
+		return array_merge( $first, array_values( $parts ) );
+	}
+
+	/**
+	 * Why this site cannot show a tree, as judge(): Elementor does not run
+	 * here (site), or does not have an element of it (site:button). '' where it
+	 * can.
+	 *
+	 * @param string $raw shown().
+	 * @return string
+	 */
+	public static function missing_here( $raw ) {
+		$plugin = self::plugin();
+		if ( null === $plugin ) {
+			return 'site';
+		}
+		$ask = static function ( array $elements ) use ( &$ask, $plugin ) {
+			foreach ( $elements as $element ) {
+				$type   = (string) $element['elType'];
+				$widget = 'widget' === $type ? (string) $element['widgetType'] : null;
+				if ( ! is_object( $plugin->elements_manager->get_element( $type, $widget ) ) ) {
+					return 'site:' . self::name( $widget ?? $type );
+				}
+				$why = $ask( $element['elements'] ?? array() );
+				if ( '' !== $why ) {
+					return $why;
+				}
+			}
+			return '';
+		};
+		try {
+			return $ask( (array) json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+			return 'site';
+		}
+	}
+
+	/**
+	 * The text of a page Elementor keeps in post_content, made here from the
+	 * tree with the numbers and addresses of this site: that of the copy may
+	 * hold its own where nothing here reads them (Base64 in the link of a
+	 * gallery). It draws every element, so it is asked only right before the
+	 * page is written.
+	 *
+	 * @param string $raw shown(), as it will be stored here.
+	 * @return string|null Null where Elementor does not run here or breaks.
+	 */
+	public static function text_here( $raw ) {
+		$plugin = self::plugin();
+		$level  = ob_get_level();
+		try {
+			$text = null === $plugin ? null : $plugin->db->get_plain_text_from_data( json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+			$text = null;
+		}
+		while ( ob_get_level() > $level && ob_end_clean() ) {
+			continue;
+		}
+		return is_string( $text ) ? $text : null;
+	}
+
+	/**
+	 * Elementor as it runs on this site; null where it does not.
+	 *
+	 * @return object|null
+	 */
+	private static function plugin() {
+		$plugin = class_exists( '\Elementor\Plugin', false ) ? \Elementor\Plugin::$instance : null;
+		return is_object( $plugin ) && is_object( $plugin->elements_manager ?? null ) && is_object( $plugin->db ?? null ) && is_callable( array( $plugin->elements_manager, 'get_element' ) ) && is_callable( array( $plugin->db, 'get_plain_text_from_data' ) ) ? $plugin : null;
 	}
 
 	/* ------------------------------------- the general check of the tree */
@@ -562,16 +739,7 @@ final class AB_MCP_Sync_Elementor {
 				return 'kept:' . $key;
 			}
 		}
-		$rows = array();
-		foreach ( $after as $key => $values ) {
-			foreach ( $values as $value ) {
-				$rows[] = array(
-					'key'   => (string) $key,
-					'value' => is_array( $value ) ? serialize( $value ) : (string) $value, // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as maybe_serialize() stores an array.
-				);
-			}
-		}
-		return self::judge( array( 'post_content' => $content ), $rows );
+		return self::judge( array( 'post_content' => $content ), self::rows_of( $after ) );
 	}
 
 	/**

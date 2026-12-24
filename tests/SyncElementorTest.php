@@ -515,6 +515,29 @@ final class SyncElementorTest extends TestCase {
 		self::assertSame( array( 'post:builder builder:elementor:data' ), self::locks( self::page( array( $element ) ) ) );
 	}
 
+	/* ------------------------------------------- what a visitor sees */
+
+	/** A post shows its tree only with the mode on and a tree that reads and is not empty; any other shows its contents, an old tree or not. */
+	public function testATreeIsSeenOnlyWithTheModeOnAndSomethingInIt(): void {
+		$raw  = (string) json_encode( self::tree( self::widget( 'heading' ) ) );
+		$mode = array( '_elementor_edit_mode' => 'builder' );
+		self::assertSame( $raw, AB_MCP_Sync_Elementor::shown( self::rows( $mode + array( '_elementor_data' => $raw ) ) ) );
+		foreach ( array( array( '_elementor_data' => $raw ), array( '_elementor_edit_mode' => '', '_elementor_data' => $raw ), $mode, $mode + array( '_elementor_data' => '[]' ), $mode + array( '_elementor_data' => 'x' ), array() ) as $meta ) {
+			self::assertNull( AB_MCP_Sync_Elementor::shown( self::rows( $meta ) ) );
+		}
+	}
+
+	/** The order of the parts of a post: from => to, each the tree it shows or not. */
+	#[TestWith( array( false, true, array( 'meta:_elementor_page_settings', 'meta:_elementor_template_type', 'meta:_elementor_data', 'meta:_elementor_edit_mode', 'row', 'meta:_wp_page_template', 'terms:category' ) ) )]
+	#[TestWith( array( true, false, array( 'row', 'meta:_elementor_edit_mode', 'meta:_elementor_data', 'meta:_elementor_page_settings', 'meta:_elementor_template_type', 'meta:_wp_page_template', 'terms:category' ) ) )]
+	#[TestWith( array( true, true, null ) )]
+	#[TestWith( array( false, false, null ) )]
+	public function testWhatShowsAPageIsWrittenLast( bool $from, bool $to, ?array $want ): void {
+		$names = array( 'row', 'meta:_elementor_data', 'meta:_elementor_edit_mode', 'meta:_elementor_page_settings', 'meta:_elementor_template_type', 'meta:_wp_page_template', 'terms:category' );
+		$state = static fn( bool $shows ): array => self::rows( array( '_elementor_edit_mode' => $shows ? 'builder' : '', '_elementor_data' => (string) json_encode( self::tree() ) ) );
+		self::assertSame( $want ?? $names, array_column( AB_MCP_Sync_Elementor::in_order( array_map( static fn( string $name ): array => array( 'part' => $name ), $names ), $state( $from ), $state( $to ) ), 'part' ) );
+	}
+
 	/* ------------------------------ what this site keeps beside the copy */
 
 	/**

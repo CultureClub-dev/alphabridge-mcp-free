@@ -849,7 +849,7 @@ class AB_MCP_Sync_Post_Writer {
 		// here would show the old page over what the staging site wrote.
 		$why = AB_MCP_Sync_Elementor::kept( $prepared['meta'], $current['meta'], $keep, (string) ( $prepared['postarr']['post_content'] ?? '' ) );
 		if ( '' !== $why ) {
-			return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
+			return self::elementor_lock( $why );
 		}
 
 		$prepared['proven'] = $proven;
@@ -859,6 +859,46 @@ class AB_MCP_Sync_Post_Writer {
 		$goes            = array_diff( $only, $keep );
 		$prepared['acf'] = ( $prepared['acf'] ?? array() ) + array_filter( AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? $of ), static fn( $name ) => array() === array_diff( array( $name, '_' . $name ), $goes ), ARRAY_FILTER_USE_KEY );
 		return array() === $keep ? $prepared : self::with_site( $prepared, $keep, $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $of );
+	}
+
+	/**
+	 * The refusal of a page of Elementor for what this site is or has.
+	 *
+	 * @param string $why As AB_MCP_Sync_Elementor::judge().
+	 * @return WP_Error
+	 */
+	private static function elementor_lock( $why ) {
+		return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * The target with the text of a page a visitor sees through its tree
+	 * (AB_MCP_Sync_Elementor::shown()), which the package leaves empty: that
+	 * of this site where the tree is the one it has, else made here, as
+	 * WordPress stores it. Asked once every check passed and before the parts
+	 * are laid down, so that a draft and what is published hold the same text.
+	 *
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current() of the post here; null for a new one.
+	 * @return array|WP_Error
+	 */
+	public static function with_text( array $prepared, $current ) {
+		$tree = AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) );
+		if ( null === $tree ) {
+			return $prepared;
+		}
+		if ( is_array( $current ) && AB_MCP_Sync_Elementor::shown( $current['meta'] ) === $tree ) {
+			$text = $current['row']['post_content'];
+		} else {
+			$text = AB_MCP_Sync_Elementor::text_here( $tree );
+			$text = null === $text ? null : wp_unslash( ( (array) sanitize_post( wp_slash( array( 'post_content' => $text ) ) + array( 'post_type' => $prepared['type'] ), 'db' ) )['post_content'] );
+		}
+		if ( null === $text || null !== self::sanitizer_changes( array( 'post_content' => $text ), array( 'post_content' ), $prepared['type'] ) ) {
+			return self::elementor_lock( 'text' );
+		}
+		$prepared['postarr']['post_content'] = $text;
+		$prepared['columns']['post_content'] = $text;
+		return $prepared;
 	}
 
 	/**
@@ -956,6 +996,13 @@ class AB_MCP_Sync_Post_Writer {
 				// A page of Elementor stays, also where a field is only taken away; the click goes on.
 				return 0 === strpos( $key, AB_MCP_Sync_Elementor::PREFIX ) ? self::locked( 'post:builder', $what ) : self::rights( $what );
 			}
+		}
+		// A page a visitor sees through its tree: Elementor runs here and has
+		// every element of it.
+		$tree = AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) );
+		$why  = null === $tree ? '' : AB_MCP_Sync_Elementor::missing_here( $tree );
+		if ( '' !== $why ) {
+			return self::elementor_lock( $why );
 		}
 		// The featured image (decision 28): set_post_thumbnail() keeps the id
 		// only where it is an attachment WordPress shows as an image, and
@@ -1372,7 +1419,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * and this site (every key of the target for a new post), each taxonomy
 	 * of the target and of this site, each with its way, its hash before (the
 	 * backup) and its target. A new post or page that is published last
-	 * (draft_first()) has its status as a part of its own, the last.
+	 * (draft_first()) has its status as a part of its own, the last. The row
+	 * is the first, but where a post here comes to show the tree of Elementor
+	 * (AB_MCP_Sync_Elementor::in_order()).
 	 *
 	 * @param array      $prepared target_of().
 	 * @param array|null $current  current() of the post here; null for a new one.
@@ -1429,7 +1478,7 @@ class AB_MCP_Sync_Post_Writer {
 				'target' => self::status_hash( $prepared['columns'] ),
 			);
 		}
-		return $out;
+		return is_array( $current ) ? AB_MCP_Sync_Elementor::in_order( $out, $current['meta'], AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) ) : $out;
 	}
 
 	/**
