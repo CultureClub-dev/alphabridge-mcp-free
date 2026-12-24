@@ -240,7 +240,9 @@ final class ShareCardTest extends TestCase {
 		self::assertSame( 'https://copy.example.test/', $x->query( '//input[contains(@class, "ab-share__link")]' )->item( 0 )->getAttribute( 'value' ) );
 		self::assertSame( 2, $x->query( '//input[@readonly][contains(@class, "ab-select")]' )->length, 'Both fields can be marked by hand.' );
 		self::assertTrue( "https://copy.example.test/\nPassword: " . $password === $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-copy' ), 'One click copies both.' );
-		self::assertSame( (string) Preview::state()['until'], $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-until' ), 'And knows when that ends.' );
+		$left = $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-left' );
+		self::assertMatchesRegularExpression( '/\A[1-9]\d*\z/', $left );
+		self::assertEqualsWithDelta( Preview::state()['until'] - time(), (int) $left, 5, 'And knows how many seconds are left, whatever the clock of the computer says.' );
 
 		self::assertStringEndsWith( '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', self::click( 'New password' ) );
 		self::assertTrue( self::opens( self::shown() ) );

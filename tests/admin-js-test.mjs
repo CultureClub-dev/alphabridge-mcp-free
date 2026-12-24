@@ -286,7 +286,7 @@ function runConnectionPage( { hash = '', stored = null } ) {
  * without https) or refuses, the way of before (execCommand). Where both
  * fail it keeps its name. A second click while it says so does not leave
  * «Copied» there for good. ---- */
-async function runCopy( { clipboard = null, command = false, clicks = 1, attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b' }, card = true, back = null } ) {
+async function runCopy( { clipboard = null, command = false, clicks = 1, attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b' }, card = true, back = null, clock = null } ) {
 	const listeners = {};
 	const timers    = [];
 	const written   = [];
@@ -322,8 +322,13 @@ async function runCopy( { clipboard = null, command = false, clicks = 1, attrs =
 		localStorage: { getItem() { return null; }, setItem() {} },
 		addEventListener( kind, fn ) { ( onWindow[ kind ] = onWindow[ kind ] || [] ).push( fn ); },
 	};
-	vm.runInNewContext( code, { document, window, console, navigator, setTimeout( fn ) { timers.push( fn ); return timers.length; } } );
+	// The clock of the person's computer, in seconds: at the load and at the click.
+	const at = null === clock ? {} : { Date: { now: () => clock[ 0 ] * 1000 } };
+	vm.runInNewContext( code, { document, window, console, navigator, ...at, setTimeout( fn ) { timers.push( fn ); return timers.length; } } );
 	timers.length = 0;
+	if ( null !== clock ) {
+		clock = [ clock[ 1 ] ];
+	}
 	if ( null !== back ) {
 		( onWindow.pageshow || [] ).forEach( ( fn ) => fn( { persisted: back } ) );
 	}
@@ -358,13 +363,18 @@ for ( const [ name, how, copied ] of [
 	assert.equal( out.label, 'Copy link and password', 'two quick clicks: the button gets its name back' );
 	cases++;
 }
-// The end of the sharing on the button (data-until, Unix time): reached at the click, nothing is copied and the page
-// is loaded anew, so the card says what stands now; before it, and without an end, it copies as ever.
-for ( const [ name, until, ends ] of [ [ 'over since a second', -1, true ], [ 'over this second', 0, true ], [ 'a minute left', 60, false ] ] ) {
-	const attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b', 'data-until': String( Math.floor( Date.now() / 1000 ) + until ) };
-	const out   = await runCopy( { clipboard: true, command: true, attrs } );
-	assert.deepEqual( [ out.written.length, out.said.length, out.reloads ], ends ? [ 0, 0, 1 ] : [ 1, 2, 0 ], name );
-	cases++;
+// The seconds the sharing has left as the server gave the page (data-left): once as many have passed since, nothing is
+// copied and the page is loaded anew, so the card says what stands now; before, it copies as ever. The clock of the
+// computer may be wrong by days: only the time that passed on it counts.
+const server = Math.floor( Date.now() / 1000 );
+const DAYS   = 2 * 86400;
+for ( const [ name, off ] of [ [ 'the clock is right', 0 ], [ 'the clock is two days ahead', DAYS ], [ 'the clock is two days behind', -DAYS ] ] ) {
+	for ( const [ when, passed, ends ] of [ [ 'at once', 0, false ], [ 'a second before the end', 3599, false ], [ 'at the end', 3600, true ], [ 'days after', DAYS, true ] ] ) {
+		const attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b', 'data-left': '3600' };
+		const out   = await runCopy( { clipboard: true, command: true, attrs, clock: [ server + off, server + off + passed ] } );
+		assert.deepEqual( [ out.written.length, out.said.length, out.reloads ], ends ? [ 0, 0, 1 ] : [ 1, 2, 0 ], name + ', ' + when );
+		cases++;
+	}
 }
 // The page back from the cache of the browser shows a password of before: loaded anew where the card stands, nowhere else.
 for ( const [ name, how, reloads ] of [

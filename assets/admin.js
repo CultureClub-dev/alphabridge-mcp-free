@@ -38,9 +38,13 @@
 	 * data-copy-target). A button says «Copied» only once the text is on the
 	 * clipboard: a site without https has no navigator.clipboard, and a
 	 * browser may refuse it; then the way of before (execCommand), and where
-	 * that fails too, the button stays as it is. One with an end (data-until,
-	 * Unix time: link and password of a shared copy) copies nothing from then
-	 * on: the page is loaded anew and says what stands now. ---- */
+	 * that fails too, the button stays as it is. One with an end (data-left,
+	 * the seconds left as the server gave the page: link and password of a
+	 * shared copy) copies nothing once as many have passed since the page
+	 * loaded: it is loaded anew and says what stands now. The clock of this
+	 * computer may be wrong, so only the time that passed on it counts. ---- */
+	var loadedAt = Date.now();
+
 	function copyBefore( text ) {
 		var t  = document.createElement( 'textarea' );
 		var ok = false;
@@ -75,8 +79,8 @@
 		if ( ! b ) {
 			return;
 		}
-		var until = parseInt( b.getAttribute( 'data-until' ), 10 );
-		if ( until > 0 && Date.now() >= until * 1000 ) {
+		var left = b.getAttribute( 'data-left' );
+		if ( null !== left && Date.now() - loadedAt >= parseInt( left, 10 ) * 1000 ) {
 			window.location.reload();
 			return;
 		}
