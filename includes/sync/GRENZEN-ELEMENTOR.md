@@ -17,6 +17,10 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `dynamic` | ein Wert erst beim Anzeigen entsteht (`__dynamic__`), auch in einem Listeneintrag oder in den Einstellungen der Seite |
 | `custom_css` | eigenes CSS am Element, in seinem Stil oder an der Seite steht (Elementor Pro) |
 | `html` | das Widget für HTML ein Tag enthält, das nicht auf der Liste des Kerns steht: Skript, Rahmen, Formular, `style`, `svg` |
+| `frame` | ein Text einen eingebetteten Rahmen enthält (`<iframe>`), gleich in welchem Element |
+| `address` | eine Adresse ein Skript startet oder selbst ein Dokument ist (`javascript:`, `vbscript:`, `data:`), gelesen wie im Browser: Gross- und Kleinschreibung, Leerraum davor und Umbrüche mitten im Wort zählen nicht. Auch ein Bild, das als `data:` im Bildfeld steht, bleibt |
+| `unread:<Sperre>` | die allgemeine Prüfung (`AB_MCP_Sync_Credentials`, `AB_MCP_Sync_Net`) im Baum oder in den Einstellungen etwas nicht nimmt: ein Skript, ein `on…`-Attribut, `javascript:` in einem Link (`script`), ein Tag oder Attribut auf keiner Liste (`html_outside_kses`), etwas, das nicht bis ans Ende zu lesen ist (`unreadable_value`). Diese Sperre steht zuerst, damit der Klick die Seite liegen lässt und weitergeht; die der Prüfung stehen dahinter. Zugangsdaten behalten ihre eigene Sperre |
+| `json` | der umgeschriebene Baum als JSON nicht genau derselbe Baum wäre (etwa die Zahl `1.0`) |
 | `value:<Typ>` | ein Wert von Elementor 4 (`$$type`) auf keiner Liste steht: dynamische Werte, Komponenten, Variablen der Website (`global-…-variable`), Abfragen, `unknown`; bei einem bisherigen Element jeder solche Wert |
 | `classes` | ein Element von Elementor 4 eine Klasse der ganzen Website trägt (`g-…`) |
 | `attributes`, `interactions` | ein Element von Elementor 4 eigene Attribute oder Interaktionen hat |
@@ -38,13 +42,40 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   der Modus stehen oder, bei einer Seite mit Modus, ein alter Baum oder alte Einstellungen, wird die Seite nicht
   geschrieben, auch nicht nach «Yes».
 
+## Nummern, Links und Adressen
+
+- Eine Nummer wird an der Form der Daten erkannt: `id` neben `url` ist eine Datei der Mediathek, in Bild, Galerie,
+  Karussell, Hintergrund und eigenem Zeichen gleich. Fehlt das Ziel auf der Kopie, ist es gelöscht oder auf Live keine
+  Datei, bleibt die Seite liegen. Das gilt auch, wenn nur eine alte Nummer in der Seite steht und Elementor die
+  gespeicherte Adresse zeigen würde.
+- Links als `?page_id=` und als Adresse sowie Texte mit Kurzform, Block oder `wp-image-…` gehen wie im Inhalt eines
+  Beitrags. Adressen der Kopie werden im entpackten Baum ersetzt, nie im gespeicherten Text.
+- Geschrieben wird, wie Elementor schreibt (`wp_json_encode()`), `{}` und `[]` getrennt; ohne Änderung bleiben die Bytes.
+- Jede andere Zahl kennt niemand. Ist sie auf der Kopie die Nummer eines Objekts, das hier ein anderes ist, bleibt die
+  Seite liegen (`*:possible_reference`), zurzeit auch dann, wenn es ein Abstand ist.
+
+## Wie der Baum geprüft wird
+
+- Die Prüfung auf Skripte, Tags und Zugangsdaten bekommt den Baum entpackt, jeden Text für sich, wie er gezeigt wird.
+  Als HTML gelesen, zerfiele im gespeicherten JSON jedes Attribut mit einem Leerschlag, weil vor jedem
+  Anführungszeichen ein Rückstrich steht.
+- Das gilt nur für `_elementor_data` einer Seite mit Bearbeitungsmodus und nur, wenn der gespeicherte Text Byte für Byte
+  das ist, was Elementor für diesen Baum schreibt, ohne Tag in einem Namen. Alles andere wird gelesen, wie es
+  gespeichert ist: ein doppelter Schlüssel, eine andere Schreibweise, der alte Baum einer Seite im Block-Editor, das
+  JSON eines andern Plugins.
+- Die Suche nach Zugangsdaten läuft über den gespeicherten Text und über jeden Namen und jeden Wert, diesen auch neben
+  seinem Namen und Pfad. Sie folgt vier Entschlüsselungen. Dass sie am gespeicherten Text nicht ans Ende kommt, zählt
+  hier nicht; jeder Fund darin zählt. Ein einzelner Text, der selbst tiefer verschachtelt ist, hält die Seite zurück.
+- Kopie und Live entscheiden je selbst aus den Zeilen, die sie haben (`AB_MCP_Sync_Builder_Lock::unpacked()`): beim
+  Lesen, vor dem Packen und auf Live beim Einlesen des Pakets.
+- Entpackt geht durch, was auch im Inhalt eines gewöhnlichen Beitrags durchgeht: `style` als Tag, Zeichen als `svg` und
+  Formulare im Textfeld. Im Widget für HTML bleiben sie gesperrt.
+
 ## Das Widget für HTML
 
 - Gefragt wird die Liste der Tags des Kerns (`$allowedposttags`) auf dem geparsten HTML, nicht `wp_kses_post()`: Dessen
   Filter kann ein Plugin auf einer der beiden Websites anders beantworten, und er dürfte in `includes/sync/` nicht
   laufen (`SyncSafeCallsTest`). Attribute prüft weiterhin die allgemeine Prüfung (`AB_MCP_Sync_Credentials`).
-- Die allgemeine Prüfung liest `_elementor_data` zurzeit auch als rohen Text. Ein Rahmen im JSON ist dort nicht
-  geschlossen (`<\/iframe>`) und sperrt zusätzlich mit `*:unreadable_value`.
 
 ## Nicht gemessen
 

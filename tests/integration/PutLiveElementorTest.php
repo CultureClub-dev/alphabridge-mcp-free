@@ -447,8 +447,8 @@ final class PutLiveElementorTest extends TestCase {
 	}
 
 	/**
-	 * Prüft, a key stored twice whose first value unpacking drops, a tree in
-	 * another spelling, the old tree of a page taken back to the block editor
+	 * Prüft, a key stored twice whose first value unpacking drops, a tag in a
+	 * name, a tree in another spelling, the old tree of a page taken back to the block editor
 	 * and the JSON of another plugin: all of them are read as they are stored,
 	 * as before.
 	 * Sonst: a script stands in the bytes that go live, and nobody read it.
@@ -458,6 +458,7 @@ final class PutLiveElementorTest extends TestCase {
 		$twice = str_replace( '"editor":', '"editor":"<script>alert(1)<\/script>","editor":', self::holding( '<p>Neu</p>' )['text'] );
 		self::assertSame( 'post:builder builder:elementor:unread:unreadable_value', self::locks_of( $twice )[0] ?? '' );
 		self::assertSame( 'post:builder builder:elementor:unread:html_outside_kses', self::locks_of( str_replace( '\/', '/', $tree ) )[0] ?? '' );
+		self::assertStringStartsWith( 'post:builder builder:elementor:unread:', self::locks_of( str_replace( '"editor":', '"<script>alert(1)<\/script>":"x","editor":', $tree ) )[0] ?? '', 'A tag in a name.' );
 		self::assertSame( '*:html_outside_kses meta:_elementor_data', self::locks_of( $tree, array( '_elementor_edit_mode' => null ) )[0] ?? '' );
 		self::assertSame( '*:html_outside_kses meta:_andere_daten', self::locks_of( self::tree( 'Neu' ), array( '_andere_daten' => $tree ) )[0] ?? '' );
 	}

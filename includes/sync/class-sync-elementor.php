@@ -167,7 +167,8 @@ final class AB_MCP_Sync_Elementor {
 	 * a space in it (style="text-align: center;") falls apart into names no
 	 * list has. Only where the stored text is byte for byte what Elementor
 	 * writes for this tree, objects and lists apart: a key stored twice, whose
-	 * first value unpacking drops, is still in the bytes that go live.
+	 * first value unpacking drops, is still in the bytes that go live. And
+	 * only without a tag in a name, which that check reads in the text alone.
 	 *
 	 * @param string $key Meta key.
 	 * @param string $raw As stored.
@@ -175,7 +176,19 @@ final class AB_MCP_Sync_Elementor {
 	 */
 	public static function unpacked( $key, $raw ) {
 		$tree = self::DATA === $key ? self::read( $key, $raw ) : null;
-		return null !== $tree && AB_MCP_Sync_Json::encode( $tree, 'wp_json_encode' ) === (string) $raw ? json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 ) : null;
+		if ( null === $tree || AB_MCP_Sync_Json::encode( $tree, 'wp_json_encode' ) !== (string) $raw ) {
+			return null;
+		}
+		$tree   = json_decode( $raw, true, AB_MCP_Sync_Canon::MAX_DEPTH + 1 );
+		$tagged = static function ( array $value ) use ( &$tagged ): bool {
+			foreach ( $value as $name => $item ) {
+				if ( false !== strpos( (string) $name, '<' ) || ( is_array( $item ) && $tagged( $item ) ) ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		return $tagged( $tree ) ? null : $tree;
 	}
 
 	/**
