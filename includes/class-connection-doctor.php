@@ -508,7 +508,7 @@ class AB_MCP_Connection_Doctor {
 			/* translators: 1: address, 2: the error the HTTP request reported. */
 			sprintf( __( 'The site could not reach itself at %1$s (%2$s), so this check has no answer; that alone says nothing about whether apps can reach it.', 'alphabridge-mcp' ), $url, '' !== $answer['error'] ? $answer['error'] : __( 'no answer', 'alphabridge-mcp' ) ),
 			array(
-				__( 'Check under Tools → Site Health whether WordPress reports a failed loopback request. If it does, this server does not let the site send requests to its own address; once it does, run this check again.', 'alphabridge-mcp' ),
+				__( 'Check under Tools → Site Health whether WordPress reports a failed loopback request. If it does, this server does not let the site send requests to its own address; once the server allows that, run this check again.', 'alphabridge-mcp' ),
 			)
 		);
 	}
