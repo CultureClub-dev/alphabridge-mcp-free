@@ -1,0 +1,132 @@
+<?php
+/**
+ * The clauses of the pages of the free Elementor («klick-elementor»), those
+ * that would show a wrong page on the live site, or lose its contents, if
+ * they fell: AB_MCP_Sync_Elementor and where AB_MCP_Sync_Builder_Lock and
+ * AB_MCP_Sync_Post_Writer::keeping() ask it. The single names of its closed
+ * lists are held by the cases of SyncElementorTest, one each, not here.
+ *
+ * Held by the unit suite (SyncElementorTest) and, for what needs two
+ * WordPress sites or the HTML reader of WordPress, by the integration suite
+ * (PutLiveElementorTest; the sites running, AB_IT_ROOT set).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+$unit        = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncElementorTest::' . $test . '( |$)/' );
+$integration = static fn( string $test ): array => array( 'vendor/bin/phpunit', '-c', 'tests/integration/phpunit.xml.dist', '--no-progress', '--filter', '/[^A-Za-z0-9_]PutLiveElementorTest::' . $test . '( |$)/' );
+
+$el    = 'includes/sync/class-sync-elementor.php';
+$stays = 'testWhatStandsOnNoListStaysAndSaysWhy';
+$typed = 'testWhatElementor4KeepsForTheWholeSiteStaysAndSaysWhy';
+
+return array(
+	array(
+		'id'      => 'elementor/asked',
+		'clause'  => 'locked(): a page of Elementor the takeover brings does not lock',
+		'file'    => 'includes/sync/class-sync-builder-lock.php',
+		'search'  => "\t\t\tif ( 'elementor' === \$id ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $unit( 'testAPageOfElementsOnTheListGoes' ),
+		'expect'  => '/testAPageOfElementsOnTheListGoes/',
+	),
+	array(
+		'id'      => 'elementor/field',
+		'clause'  => 'judge(): a field of Elementor on no list keeps the page',
+		'file'    => $el,
+		'search'  => "\t\t\t\treturn 'field:' . self::name( \$key );",
+		'replace' => "\t\t\t\tcontinue;",
+		'run'     => $unit( $stays ),
+		'expect'  => "/$stays/",
+	),
+	array(
+		'id'      => 'elementor/rows',
+		'clause'  => 'judge(): a field that decides what is shown, stored twice, keeps the page',
+		'file'    => $el,
+		'search'  => "\t\t\t\treturn 'rows:' . \$key;",
+		'replace' => "\t\t\t\tcontinue;",
+		'run'     => $unit( $stays ),
+		'expect'  => "/$stays/",
+	),
+	array(
+		'id'      => 'elementor/page-settings',
+		'clause'  => 'judge(): the settings of the page by the rules of those of an element',
+		'file'    => $el,
+		'search'  => "\t\t\$why = self::values( \$settings );\n",
+		'replace' => "\t\t\$why = '';\n",
+		'run'     => $unit( $stays ),
+		'expect'  => "/$stays/",
+	),
+	array(
+		'id'      => 'elementor/empty',
+		'clause'  => 'judge(): an empty tree goes only with contents in post_content',
+		'file'    => $el,
+		'search'  => "return '' === trim( (string) ( \$row['post_content'] ?? '' ) ) ? 'empty' : '';",
+		'replace' => "return '';",
+		'run'     => $unit( 'testAPageWithAnEmptyTreeIsAnOrdinaryPageOnlyWhereItsContentsStandInPostContent' ),
+		'expect'  => '/testAPageWithAnEmptyTreeIsAnOrdinaryPage/',
+	),
+	array(
+		'id'      => 'elementor/part',
+		'clause'  => 'elements(): a key on no list (templateID) keeps the page',
+		'file'    => $el,
+		'search'  => "\t\t\t\t\treturn 'part:' . self::name( \$key );",
+		'replace' => "\t\t\t\t\tcontinue;",
+		'run'     => $unit( $stays ),
+		'expect'  => "/$stays/",
+	),
+	array(
+		'id'      => 'elementor/inside',
+		'clause'  => 'elements(): the elements inside an element are judged too',
+		'file'    => $el,
+		'search'  => "\$why = '' === \$why ? self::elements( \$inside ) : \$why;",
+		'replace' => "\$why = \$why;",
+		'run'     => $unit( $stays ),
+		'expect'  => "/$stays/",
+	),
+	array(
+		'id'      => 'elementor/entries',
+		'clause'  => 'values(): a dynamic value or CSS in an entry of a list keeps the page',
+		'file'    => $el,
+		'search'  => "\$why = is_array( \$value ) ? self::values( \$value, \$atomic ) : '';",
+		'replace' => "\$why = '';",
+		'run'     => $unit( $stays ),
+		'expect'  => "/$stays/",
+	),
+	array(
+		'id'      => 'elementor/site-class',
+		'clause'  => 'values(): a class of the whole site keeps the page',
+		'file'    => $el,
+		'search'  => "\t\t\treturn 'classes';",
+		'replace' => "\t\t\treturn '';",
+		'run'     => $unit( $typed ),
+		'expect'  => "/$typed/",
+	),
+	array(
+		'id'      => 'elementor/styles',
+		'clause'  => 'elements(): the styles of an element of Elementor 4 are judged',
+		'file'    => $el,
+		'search'  => "\$why = '' === \$why ? self::values( \$styles, \$atomic ) : \$why;",
+		'replace' => "\$why = \$why;",
+		'run'     => $unit( $typed ),
+		'expect'  => "/$typed/",
+	),
+	array(
+		'id'      => 'elementor/html',
+		'clause'  => 'plain(): a tag outside the list of the core (a script, a frame) keeps the page',
+		'file'    => $el,
+		'search'  => "if ( 'html' === \$type && ! self::plain( \$settings['html'] ?? '' ) ) {",
+		'replace' => "if ( false ) {",
+		'run'     => $integration( 'testTheWidgetForHtmlGoesOnlyWithTagsOfTheCore' ),
+		'expect'  => '/testTheWidgetForHtmlGoesOnlyWithTagsOfTheCore/',
+	),
+	array(
+		'id'      => 'elementor/kept',
+		'clause'  => 'keeping(): a page whose old mode stays on the live site is not written',
+		'file'    => 'includes/sync/class-sync-post-writer.php',
+		'search'  => "\t\t\$why = AB_MCP_Sync_Elementor::kept( \$prepared['meta'], \$current['meta'], \$keep );",
+		'replace' => "\t\t\$why = '';",
+		'run'     => $integration( 'testAPageTakenBackToTheBlockEditorGoesOnlyWithItsMode' ),
+		'expect'  => '/testAPageTakenBackToTheBlockEditorGoesOnlyWithItsMode/',
+	),
+);
