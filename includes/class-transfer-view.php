@@ -258,6 +258,9 @@ final class AB_MCP_Transfer_View {
 	/** How many changes a sentence names before it counts the rest (changes_text()). */
 	const NAMED = 5;
 
+	/** How many of the changes of a run its row under «What went live so far» names before it counts the rest (went_text()). */
+	const WENT = 3;
+
 	/** How many changes the list «Stayed on the copy» names under each reason before the line that opens the others. */
 	const STAYED = 10;
 
@@ -639,7 +642,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$html .= null === $in ? self::outcome_html( $view ) : self::said_html( $view, $in );
 		if ( null !== $view['interrupted'] ) {
-			$html .= self::interrupted_html( $view['interrupted'] );
+			$html .= self::interrupted_html( $view['interrupted'], (int) ( $view['run']['run']['run_id'] ?? 0 ) );
 		}
 		$html .= null === $in ? '' : self::pieces_html( $view, $in, $chain[0], $chain[1] );
 		$store = null !== $active || 'production' === $view['side'] ? self::store_html( $view['store'] ) : '';
@@ -651,7 +654,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$html .= self::notice_html( $view['notice'], $view['notes'] );
 		if ( null !== $view['run'] && ( null === $view['interrupted'] || (int) $view['run']['run']['run_id'] !== (int) $view['interrupted']['run']['run_id'] ) ) {
-			$html .= self::run_html( $view['run'], null !== $view['outcome'] );
+			$html .= self::run_html( $view['run'] );
 		}
 		$html  .= self::runs_html( $view['runs'], $view['pinned'] ?? array(), $view['runs_next'] ?? null, (int) ( $view['pinned_more'] ?? 0 ) );
 		$report = null !== $active && null === ( $view['entrance']['report'] ?? null ) ? self::report_html( $view['report'] ) : '';
@@ -1709,7 +1712,8 @@ final class AB_MCP_Transfer_View {
 	 * reason its sentence once and what it holds for by kind and name
 	 * (stays_rows()); the settings of a theme have their sentence only;
 	 * what the next click can take is not listed, only counted, nor is what
-	 * has its button or its reason in its row under «Needs your decision».
+	 * has its button or its reason in its row under «Different on the copy
+	 * and on the live site».
 	 * At the end what is in no number: the settings and the data of plugins.
 	 * '' where nothing stays.
 	 *
@@ -1728,7 +1732,7 @@ final class AB_MCP_Transfer_View {
 			// Two menus can have one sentence, but each what was removed from it.
 			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = $one;
 		}
-		// What the next click takes has its row above, or on a later page of it; what waits for a decision its row there.
+		// What the next click takes has its row above, or on a later page of it; what is different on both sites its row there.
 		unset( $groups['row'][''], $groups['unclear'][''] );
 		if ( array() === array_filter( $groups ) ) {
 			return '';
@@ -1869,7 +1873,7 @@ final class AB_MCP_Transfer_View {
 	 * @param string $key Its key.
 	 * @param array  $one What it is, with why and parts.
 	 * @param array  $in  The entrance.
-	 * @return string Plain text; '' for what the next click can take or its row under «Needs your decision» says.
+	 * @return string Plain text; '' for what the next click can take or its row under «Different on the copy and on the live site» says.
 	 */
 	private static function stays_text( $key, array $one, array $in ) {
 		$put = (array) ( $in['unpaired']['put'] ?? array() );
@@ -1935,9 +1939,9 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * Whether a change has its row under «Needs your decision», right below
-	 * the list of what stayed on the copy, with its button or why it has
-	 * none: one page, one reason, one place.
+	 * Whether a change has its row under «Different on the copy and on the
+	 * live site», right below the list of what stayed on the copy, with its
+	 * button or why it has none: one page, one reason, one place.
 	 *
 	 * @param string $key Its key.
 	 * @param array  $in  The entrance.
@@ -2313,10 +2317,11 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * «Needs your decision»: what a takeover of one piece does not take
-	 * (AB_MCP_Transfer::unpaired(); x of the order of the screen), a block
-	 * with its number of those on both sites that need a decision first, a
-	 * row each with its reason and the way. '' where there is none.
+	 * «Different on the copy and on the live site»: what is on both sites and
+	 * no piece of the list (AB_MCP_Transfer::unpaired(); x of the order of the
+	 * screen), a block with its number: those changed on both, which the click
+	 * above takes as well, and those that need a decision first, a row each
+	 * with its reason and the way. '' where there is none.
 	 *
 	 * A row with decide (P2b of «Paaren») says instead what its click does
 	 * (decide_html()).
@@ -2333,7 +2338,7 @@ final class AB_MCP_Transfer_View {
 		// The one sentence of a row without a decision of its own: whatever the reason, the way is the same.
 		$why = __( 'This is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. So the live site stays as it is. Make your change directly there, or let your AI assistant link the two and then click Put this state live again.', 'alphabridge-mcp' );
 		/* translators: %d: how many. */
-		$html = '<div class="ab-staging ab-staging-transfer__decisions"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'Needs your decision (%d)', 'alphabridge-mcp' ), $both['count'] ) ) . '</h3><ul class="ab-staging-transfer__list-of-pairs">';
+		$html = '<div class="ab-staging ab-staging-transfer__decisions"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'Different on the copy and on the live site (%d)', 'alphabridge-mcp' ), $both['count'] ) ) . '</h3><ul class="ab-staging-transfer__list-of-pairs">';
 		foreach ( $both['rows'] as $row ) {
 			list( $type, $name ) = self::piece_name( $row );
 			$decide              = is_array( $row['decide'] ?? null ) ? $row['decide'] : null;
@@ -2407,13 +2412,9 @@ final class AB_MCP_Transfer_View {
 		if ( in_array( $decide['way'], array( 'again', 'refused' ), true ) ) {
 			return '<p class="ab-direct__status">' . esc_html( self::decide_refused( $row, $decide ) ) . '</p>';
 		}
-		// Changed on both sites only where both sides are (B4 of the Behebung at the end of «Paaren»): an unclear pair of the first fetching says which differs, not which is newer.
-		$sides = (array) ( $row['sides'] ?? array() );
-		$both  = 'changed' === ( $sides['staging'] ?? null ) && 'changed' === ( $sides['live'] ?? null );
-		$lead  = $both ? __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) : __( 'This is different on the copy and on the live site.', 'alphabridge-mcp' );
 		// Empty where the pair is unclear and the two sites hold the same by now: then no colon without a list.
 		$items = self::effect_html( (array) $decide['effect'], (int) $row['n'] );
-		$html  = '<p>' . esc_html( $lead . ( '' === $items ? '' : ' ' . __( 'If you put the version from the copy live, this changes on the live site:', 'alphabridge-mcp' ) ) ) . '</p>' . $items;
+		$html  = '<p>' . esc_html( self::decide_lead( $row, '' !== $items ) ) . '</p>' . $items;
 		if ( (int) ( $decide['live'] ?? 0 ) > 0 ) {
 			/* translators: %s: date and time. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last changed on the live site: %s.', 'alphabridge-mcp' ), self::when( (int) $decide['live'] ) ) ) . '</p>';
@@ -2431,6 +2432,34 @@ final class AB_MCP_Transfer_View {
 		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_decide"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="entry" value="' . esc_attr( (string) $n ) . '"><input type="hidden" name="choice" value="staging"><input type="hidden" name="state" value="' . esc_attr( (string) $decide['form'] ) . '">';
 		// Never the main button (M2 of the Fable check 1 of «Paaren 2»): the row gives the dates, never which version is newer («Datum»).
 		return $html . self::replaces_html( self::replaced_title( (array) $decide['effect'], $n ) ) . '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Put the version from the copy live', 'alphabridge-mcp' ) . '</button></p></form>';
+	}
+
+	/**
+	 * What the row of a piece on both sites says first: whether «Put this
+	 * state live» takes it as well (AB_MCP_Transfer_All::goes_along(), the
+	 * one place that decides it; a page the click leaves has no form here,
+	 * left_rows() of AB_MCP_Transfer), or only its button does, and that the
+	 * list of what changes follows. Changed on both sites only where both
+	 * sides are (B4 of the Behebung at the end of «Paaren»): an unclear pair
+	 * says which differs, not where it was changed; one whose both sides
+	 * changed all the same says so, and nothing of the click above.
+	 *
+	 * @param array $row    The row, its way form.
+	 * @param bool  $listed Whether what changes on the live site follows.
+	 * @return string Plain text.
+	 */
+	private static function decide_lead( array $row, $listed ) {
+		$sides = (array) ( $row['sides'] ?? array() );
+		$both  = 'changed' === ( $sides['staging'] ?? null ) && 'changed' === ( $sides['live'] ?? null );
+		if ( AB_MCP_Transfer_All::goes_along( $row ) ) {
+			return __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) . ' ' . __( 'Put this state live takes the version from the copy.', 'alphabridge-mcp' ) . ( $listed ? ' ' . __( 'This changes on the live site:', 'alphabridge-mcp' ) : '' );
+		}
+		if ( $both ) {
+			return __( 'This was changed on the copy and on the live site.', 'alphabridge-mcp' ) . ( $listed ? ' ' . __( 'If you put the version from the copy live, this changes on the live site:', 'alphabridge-mcp' ) : '' );
+		}
+		return $listed
+			? __( 'This is different on the copy and on the live site, and AlphaBridge cannot tell where it was changed. It goes live only with the button here.', 'alphabridge-mcp' ) . ' ' . __( 'This changes on the live site:', 'alphabridge-mcp' )
+			: __( 'AlphaBridge cannot tell for sure whether this is the same on the copy and on the live site. If the copy has the right version, put it live.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -2888,8 +2917,8 @@ final class AB_MCP_Transfer_View {
 	 * it out on the copy; new on both sites: pair it first, L9; a page,
 	 * post or image of this list: that goes live first, or, where that waits
 	 * for this one in turn, the way out at one of the two; an image whose pair is unclear:
-	 * decide it first, in its row under «Needs your decision», then fetch again, M4 of
-	 * «Paaren»; anything else: by hand); a lock; any other refusal of its
+	 * decide it first, in its row under «Different on the copy and on the live
+	 * site», then fetch again, M4 of «Paaren»; anything else: by hand); a lock; any other refusal of its
 	 * plan.
 	 *
 	 * @param array $piece The piece.
@@ -2944,7 +2973,7 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( array() !== $pair ) {
 			// By name in the row itself: one with the proposal equal is only
-			// counted under «Needs your decision», never listed (Behebung K3).
+			// counted under «Different on the copy and on the live site», never listed (Behebung K3).
 			/* translators: %s: what it needs first, by kind and name, separated by commas, e.g. image “team.jpg”. */
 			return sprintf( __( 'This needs %s, which is on the copy and on the live site, and AlphaBridge cannot tell whether the two belong together. Make your change directly on the live site, or let your AI assistant link the two and then click Put this state live again.', 'alphabridge-mcp' ), implode( ', ', array_unique( $pair ) ) );
 		}
@@ -2953,7 +2982,7 @@ final class AB_MCP_Transfer_View {
 			// fetching again, so the row names both steps (M4 of «Paaren»).
 			$unclear = array_values( array_unique( $unclear ) );
 			/* translators: %s: the image, or the images separated by commas, by name as this list shows it. */
-			return sprintf( _n( 'First decide about the image “%s”: its row under “Needs your decision” has a button. Then click Put this state live again.', 'First decide about the images %s: their rows under “Needs your decision” have a button. Then click Put this state live again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
+			return sprintf( _n( 'First decide about the image “%s”: its row under “Different on the copy and on the live site” has a button. Then click Put this state live again.', 'First decide about the images %s: their rows under “Different on the copy and on the live site” have a button. Then click Put this state live again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
 		}
 		if ( array() === $names || ( $pieces && ! $listed ) ) {
 			// What it needs first is in no row (AB_MCP_Transfer::listed()): none to send the person to.
@@ -3091,9 +3120,8 @@ final class AB_MCP_Transfer_View {
 	 * its target, the place of its backup, its instruction (where it reads)
 	 * and the way, and
 	 * the sentence where the marks are not read or some do not read. Reads
-	 * only: no form, no button; no id, as the parts of the section «Takeover»
-	 * (every id stays on the page whatever the state, AB_MCP_Guidance::
-	 * STAGING_ANCHORS).
+	 * only: no form, no button; no id, as most parts of the section «Takeover»
+	 * (AB_MCP_Guidance::STAGING_ANCHORS).
 	 *
 	 * @param array|null $swaps AB_MCP_Transfer::swaps_shown().
 	 * @return string
@@ -3184,13 +3212,14 @@ final class AB_MCP_Transfer_View {
 	 * An interrupted run (decision 18): its journal, parts with their state,
 	 * its rest, and «Close as checked».
 	 *
-	 * @param array $run AB_MCP_Transfer::run_view().
+	 * @param array $run   AB_MCP_Transfer::run_view().
+	 * @param int   $shown The run whose details the page shows, 0 for none: where it is this one, «Details» leads here.
 	 * @return string
 	 */
-	private static function interrupted_html( array $run ) {
+	private static function interrupted_html( array $run, $shown = 0 ) {
 		$id   = (int) $run['run']['run_id'];
 		/* translators: %d: run number. */
-		$html = '<div class="ab-staging ab-staging-transfer__interrupted"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'No. %d was interrupted', 'alphabridge-mcp' ), $id ) ) . '</h3>';
+		$html = '<div class="ab-staging ab-staging-transfer__interrupted"' . ( $id === (int) $shown ? ' id="' . esc_attr( AB_MCP_Transfer::ANCHOR_RUN ) . '"' : '' ) . '><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'No. %d was interrupted', 'alphabridge-mcp' ), $id ) ) . '</h3>';
 		// Why its way back does not go (plan ohne-lizenz-wege, part 8.1a), only where Pro is the reason: what no_way_b() says in Free otherwise is for the assistant.
 		$none  = AB_MCP_Sync_Run::no_way_b( $run['run'] );
 		$none  = null === $none || AB_MCP_Sync_AI_Run::after_close( $run['run'] ) === $none ? '' : ' ' . $none;
@@ -3217,19 +3246,18 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * The details of one run: its steps; for a closed run of the type push
-	 * a form per change to undo it, with what that would do.
+	 * The details of one run, where «Details» leads (ANCHOR_RUN): for a
+	 * closed run of the type push first a form per change to undo it, with
+	 * what that would do; then its steps, folded, and open where the run is
+	 * not done or its steps do not read, for then they say what to look at.
 	 *
-	 * @param array $run  AB_MCP_Transfer::run_view().
-	 * @param bool  $fold Whether the run of one piece folds its details (after an answer).
+	 * @param array $run AB_MCP_Transfer::run_view().
 	 * @return string
 	 */
-	private static function run_html( array $run, $fold = false ) {
+	private static function run_html( array $run ) {
 		$id   = (int) $run['run']['run_id'];
-		$fold = $fold && isset( $run['run']['plan']['selection']['single_item'] );
 		/* translators: 1: run number, 2: its state (not finished, done, …). */
-		$html  = '<div class="ab-staging ab-staging-transfer__run"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'No. %1$d (%2$s)', 'alphabridge-mcp' ), $id, self::run_state( $run['run']['state'] ) ) ) . '</h3>' . ( $fold ? '<details class="ab-staging-transfer__steps"><summary>' . esc_html__( 'What happened, step by step', 'alphabridge-mcp' ) . '</summary>' : '' );
-		$html .= self::journal_html( $run );
+		$html = '<div class="ab-staging ab-staging-transfer__run" id="' . esc_attr( AB_MCP_Transfer::ANCHOR_RUN ) . '"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'No. %1$d (%2$s)', 'alphabridge-mcp' ), $id, self::run_state( $run['run']['state'] ) ) ) . '</h3>';
 		if ( array() !== $run['pairs'] ) {
 			$html .= '<h4>' . esc_html__( 'Undo single changes', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . esc_html__( 'You can undo each change on its own. The table says what happens to it. What was changed on the live site since then stays as it is.', 'alphabridge-mcp' ) . ' ' . esc_html__( 'New pages and posts go to the trash if nothing depends on them; you can restore them from there. New images stay on the live site.', 'alphabridge-mcp' ) . '</p>';
 			$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__back"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Change', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'What Undo does', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
@@ -3258,7 +3286,8 @@ final class AB_MCP_Transfer_View {
 		} elseif ( null !== $run['no_back'] ) {
 			$html .= '<p class="ab-note">' . esc_html( $run['no_back'] ) . '</p>';
 		}
-		return $html . ( $fold ? '</details>' : '' ) . '</div>';
+		$open = 'closed_done' !== $run['run']['state'] || null === $run['shown'];
+		return $html . '<details class="ab-staging-transfer__steps"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html__( 'What happened, step by step', 'alphabridge-mcp' ) . '</summary>' . self::journal_html( $run ) . '</details></div>';
 	}
 
 	/**
@@ -3361,8 +3390,9 @@ final class AB_MCP_Transfer_View {
 	 * list it is on (the run that is not closed, a run that wrote with a way
 	 * back still open and its backups kept; AB_MCP_Transfer::pinned()), then a
 	 * page of the list, the newest first, with the way to the next page. Each
-	 * with its state, steps, backups, the link «Details» and «Abort», «Go on»
-	 * or «Close as checked».
+	 * with what went live or back in it, its state, steps, backups, the link
+	 * «Details» and «Abort», «Go on» or «Close as checked». What «Abort» does
+	 * stands below only where a row has it.
 	 *
 	 * @param array[]  $runs   AB_MCP_Transfer::run_row() each, a page of the list.
 	 * @param array[]  $pinned The runs to act on that are not on the page.
@@ -3375,6 +3405,7 @@ final class AB_MCP_Transfer_View {
 		if ( array() === $runs && array() === $pinned ) {
 			return $html . '<p class="ab-note">' . esc_html__( 'Nothing went live from the copy yet.', 'alphabridge-mcp' ) . '</p></div>';
 		}
+		self::prime( array_merge( $pinned, $runs ) );
 		if ( array() !== $pinned ) {
 			$html .= '<p class="ab-note">' . esc_html__( 'Not finished yet, or can still be undone:', 'alphabridge-mcp' ) . '</p>';
 			$html .= self::runs_table( $pinned, 'ab-staging-transfer__pinned' );
@@ -3389,7 +3420,63 @@ final class AB_MCP_Transfer_View {
 		if ( null !== $next ) {
 			$html .= '<p><a href="' . esc_url( self::url( array( 'runs_after' => (int) $next ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Older', 'alphabridge-mcp' ) . '</a></p>';
 		}
-		return $html . '<p class="ab-note">' . esc_html__( 'Abort ends what is not finished. What is already live stays live, and you can undo it here one by one as long as its backup is kept.', 'alphabridge-mcp' ) . '</p></div>';
+		$abort = array() === array_filter( array_column( array_merge( $pinned, $runs ), 'abort' ) ) ? '' : __( 'Abort ends what is not finished. What is already live stays live.', 'alphabridge-mcp' ) . ' ';
+		return $html . '<p class="ab-note">' . esc_html( $abort . __( 'Under Details you see what you can undo, as long as its backup is kept.', 'alphabridge-mcp' ) ) . '</p></div>';
+	}
+
+	/**
+	 * What went live in a run of the list, or back with it, each object once:
+	 * pages and posts first, then what went with them, as its journal has them.
+	 *
+	 * @param array $run AB_MCP_Transfer::run_row(), its went.
+	 * @return array[] As object_word() takes each.
+	 */
+	private static function went_of( array $run ) {
+		$once = array();
+		foreach ( (array) ( $run['went'] ?? array() ) as $one ) {
+			$once[ $one['kind'] . '|' . ( '' !== $one['live_ref'] ? $one['live_ref'] : $one['staging_ref'] ) ] = $one;
+		}
+		return array_values( array_filter( $once, static fn( array $one ): bool => 'post' === $one['kind'] ) + $once );
+	}
+
+	/**
+	 * The first WENT of them by kind and name, with how many more there are.
+	 *
+	 * @param array $run AB_MCP_Transfer::run_row().
+	 * @return string Plain text; '' where nothing went or it is not known.
+	 */
+	private static function went_text( array $run ) {
+		$all   = self::went_of( $run );
+		$words = array_filter( array_unique( array_map( array( __CLASS__, 'object_word' ), array_slice( $all, 0, self::WENT ) ) ), 'strlen' );
+		return array() === $words ? '' : self::words_list( array_values( $words ), count( $all ) );
+	}
+
+	/**
+	 * Read what the rows of the list name in one reading for all of them, not
+	 * one for each: their titles are read again from the memory of the request.
+	 *
+	 * @param array[] $runs AB_MCP_Transfer::run_row() each.
+	 */
+	private static function prime( array $runs ) {
+		$posts = array();
+		$terms = array();
+		foreach ( $runs as $run ) {
+			foreach ( array_slice( self::went_of( $run ), 0, self::WENT ) as $one ) {
+				if ( in_array( $one['kind'], array( 'post', 'attachment', 'menu_item' ), true ) ) {
+					$posts[] = (int) $one['live_ref'];
+				} elseif ( in_array( $one['kind'], array( 'term', 'menu' ), true ) ) {
+					$terms[] = (int) $one['live_ref'];
+				}
+			}
+		}
+		$posts = array_filter( array_unique( $posts ) );
+		$terms = array_filter( array_unique( $terms ) );
+		if ( array() !== $posts ) {
+			_prime_post_caches( $posts, false, false );
+		}
+		if ( array() !== $terms ) {
+			_prime_term_caches( $terms, false );
+		}
 	}
 
 	/**
@@ -3410,8 +3497,9 @@ final class AB_MCP_Transfer_View {
 				: sprintf( __( 'No. %1$d, from the copy, %2$s', 'alphabridge-mcp' ), $id, self::when( $run['created'] ) );
 			/* translators: 1: steps done, 2: steps of the run. */
 			$steps = sprintf( __( '%1$d of %2$d done', 'alphabridge-mcp' ), (int) $run['counts']['done'], (int) $run['steps'] );
-			$html .= '<tr><td>' . esc_html( $what ) . '</td><td>' . esc_html( self::run_state( $run['state'] ) ) . '</td><td>' . esc_html( $steps ) . '</td><td>' . esc_html( self::backups_text( $run['backups'] ) ) . '</td><td>';
-			$html .= '<a href="' . esc_url( self::url( array( 'run' => $id ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Details', 'alphabridge-mcp' ) . '</a>';
+			$went  = self::went_text( $run );
+			$html .= '<tr><td>' . esc_html( $what ) . ( '' === $went ? '' : '<p class="ab-note ab-staging-transfer__went">' . esc_html( $went ) . '</p>' ) . '</td><td>' . esc_html( self::run_state( $run['state'] ) ) . '</td><td>' . esc_html( $steps ) . '</td><td>' . esc_html( self::backups_text( $run['backups'] ) ) . '</td><td>';
+			$html .= '<a href="' . esc_url( self::url( array( 'run' => $id ), AB_MCP_Transfer::ANCHOR_RUN ) ) . '">' . esc_html__( 'Details', 'alphabridge-mcp' ) . '</a>';
 			if ( $run['abort'] ) {
 				$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_abort_' . $id, '_wpnonce', true, false );
 				$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_abort"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '">';

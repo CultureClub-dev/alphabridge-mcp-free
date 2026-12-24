@@ -391,7 +391,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 				'refusal'      => self::refused( self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_interrupted' ),
 				'line'         => wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ),
 				// Without the line under the list, which holds for every run in it and leaves the licence to the details of each.
-				'page'         => str_replace( 'and you can undo it here one by one as long as its backup is kept', '', wp_strip_all_tags( AB_MCP_Transfer_View::html( $view ) ) ),
+				'page'         => wp_strip_all_tags( AB_MCP_Transfer_View::html( $view ) ),
 				'begun, key'   => $begun,
 				'without key'  => AB_MCP_Transfer::way_without_key( $open, true ),
 				'another run'  => self::call( AB_MCP_Sync_Run::class, 'another_open', $open )->get_error_message(),
@@ -465,7 +465,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertSame( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases). wp_site_revert with this run_id takes it back pair by pair.', $says['next'] );
 		self::assertSame( 'The run is closed. wp_site_revert action=plan with this run_id plans the way back for its pairs.', AB_MCP_Sync_Run::way( self::get( $tool ) ) );
 		self::assertSame( sprintf( 'The run %d is closed_aborted: no way back is running for it. Ask for its status (wp_site_push action=status); action=plan with this run_id plans one.', $tool ), self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $tool ) ), 'ab_mcp_sync_run_state' ) );
-		self::assertStringContainsString( 'What is already live stays live, and you can undo it here one by one as long as its backup is kept.', self::list_page( $tool ) );
+		self::assertStringContainsString( 'Under Details you see what you can undo, as long as its backup is kept.', self::list_page( $tool ) );
 		self::assertStringContainsString( 'You can undo each change on its own.', self::run_page( $tool ) );
 		self::assertStringNotContainsString( 'AlphaBridge Pro', self::run_page( $tool ) );
 		$page = self::wrote( array( self::write( 'post', self::post() ) ) );

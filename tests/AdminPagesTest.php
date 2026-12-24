@@ -127,8 +127,9 @@ final class AdminPagesTest extends TestCase {
 		// The card of the state and the card «Your staging copy is ready»
 		// stand only in their state (O1), the card «Restore points» only on
 		// a confirmed staging copy (S1); StagingPageTest finds their ids on
-		// a page that shows them.
-		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title', 'ab-restore-points' ) ) );
+		// a page that shows them. The details of a run stand only where the
+		// page shows one (StagingTransferTest).
+		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title', 'ab-staging-run', 'ab-restore-points' ) ) );
 		sort( $table );
 		self::assertSame( $table, $ids, 'Every id on «Staging» is in the table, and every other entry of the table is on the page.' );
 		foreach ( $ids as $id ) {

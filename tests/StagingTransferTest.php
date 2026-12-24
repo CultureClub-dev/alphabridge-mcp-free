@@ -779,7 +779,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertStringContainsString( 'kept for now', $text );
 		self::assertDoesNotMatchRegularExpression( self::EDITION, $html, 'Without a notice nothing names an edition.' );
 		$x = self::xpath( $html );
-		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&run=7#ab-staging-transfer', $x->query( '//table[contains(@class, "ab-staging-transfer__list")]//a' )->item( 2 )->getAttribute( 'href' ) );
+		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&run=7#ab-staging-run', $x->query( '//table[contains(@class, "ab-staging-transfer__list")]//a' )->item( 2 )->getAttribute( 'href' ) );
 		self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&pairs_after=21#ab-staging-transfer', $x->query( '//div[contains(@class, "ab-staging-transfer__pairs")]//p/a' )->item( 0 )->getAttribute( 'href' ) );
 		self::assertSame( 0, $x->query( '//*[@disabled]' )->length, 'No grey switch.' );
 	}
@@ -852,6 +852,118 @@ final class StagingTransferTest extends TestCase {
 		self::assertStringContainsString( 'New on the live site and still there: ' . $name . '.', self::text( $html ) );
 		self::assertStringNotContainsString( 'onclick', $html );
 		self::assertSame( 0, $x->query( '//td/b' )->length );
+	}
+
+	/**
+	 * Prüft: each row of the list names what went live in it, or back with
+	 * it: pages and posts first, then what went with them, each once, three
+	 * at most and how many more; a title is text, one that is gone keeps the
+	 * name of its journal, else its number; a row that knows nothing names
+	 * nothing. The titles of all rows are read in one reading. Sonst: the
+	 * person sees «No. 13, from the copy» and not that it was her page, a
+	 * title brings markup of its own, or a page with many images hides
+	 * behind them.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheListNamesWhatWentLiveAndATitleIsText(): void {
+		require_once __DIR__ . '/sync-canon-stubs.php';
+		class_alias( get_class( new class() extends \stdClass {} ), 'WP_Post' );
+		foreach ( array( 45 => array( 'page', 'Preise <b onclick="x()">neu</b> & "alt"' ), 47 => array( 'attachment', 'Team' ), 48 => array( 'attachment', 'Garten' ) ) as $id => list( $type, $title ) ) {
+			$post = new \WP_Post();
+			foreach ( (array) ab_test_add_post( $id, array( 'post_type' => $type, 'post_title' => $title ) ) as $field => $value ) {
+				$post->$field = $value;
+			}
+			$GLOBALS['ab_test_posts'][ $id ] = $post;
+		}
+		$one                      = static fn( string $kind, string $live, ?array $identity = null ): array => array( 'kind' => $kind, 'live_ref' => $live, 'staging_ref' => '9' . $live, 'identity' => $identity );
+		$went                     = array( 2 => $one( 'attachment', '47' ), 3 => $one( 'attachment', '48' ), 4 => $one( 'post', '45' ), 5 => $one( 'attachment', '49' ), 6 => $one( 'post', '45' ), 7 => $one( 'option', 'blogname' ) );
+		$GLOBALS['ab_test_primed'] = array();
+		$html                     = AB_MCP_Transfer_View::html(
+			self::view(
+				'production',
+				array(
+					'runs'   => array(
+						self::row( 14, 'closed_reverted', array( 'type' => 'revert', 'went' => array( $went[4] ) ) ),
+						self::row( 13, 'closed_done', array( 'went' => $went ) ),
+						self::row( 12, 'closed_done', array( 'went' => array( $one( 'post', '46', array( 'post_type' => 'page', 'post_name' => 'kontakt' ) ), $one( 'post', '44' ) ) ) ),
+						self::row( 11, 'closed_aborted', array( 'went' => array() ) ),
+					),
+					'pinned' => array( self::row( 2, 'closed_done', array( 'went' => array( $went[2] ) ) ) ),
+				)
+			)
+		);
+		$x                        = self::xpath( $html );
+		$rows                     = static fn( string $class ): array => array_map(
+			static fn( $td ): array => array_map( static fn( $p ): string => $p->textContent, iterator_to_array( $x->query( './p', $td ) ) ),
+			iterator_to_array( $x->query( '//table[contains(@class, "ab-staging-transfer__' . $class . '")]/tbody/tr/td[1]' ) )
+		);
+		$page                     = 'page “Preise neu & "alt"”';
+		self::assertSame( array( array( $page ), array( $page . ', image “Team”, image “Garten” and 2 more' ), array( 'page “kontakt”, post 44' ), array() ), $rows( 'list' ) );
+		self::assertSame( array( array( 'image “Team”' ) ), $rows( 'pinned' ) );
+		self::assertStringNotContainsString( 'onclick', $html );
+		self::assertSame( 0, $x->query( '//td//b' )->length );
+		self::assertSame( array( array( 47, 45, 48, 46, 44 ) ), $GLOBALS['ab_test_primed'], 'One reading for all rows.' );
+	}
+
+	/**
+	 * Prüft: «Details» leads to the block of its run, not to the start of
+	 * the section, also where that run was interrupted and has its block
+	 * above; the page has the target once, and none without details. Sonst:
+	 * the person clicks and sees the start of the section again.
+	 */
+	public function testDetailsLeadsToTheBlockOfItsRun(): void {
+		$target = static function ( array $over ): array {
+			$x    = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', $over ) ) );
+			$link = $x->query( '//table[contains(@class, "ab-staging-transfer__list")]//a[.="Details"]' )->item( 0 )->getAttribute( 'href' );
+			self::assertStringEndsWith( 'admin.php?page=alphabridge-staging&run=4#ab-staging-run', $link );
+			return array_map( static fn( $el ): string => $el->getAttribute( 'class' ), iterator_to_array( $x->query( '//*[@id="ab-staging-run"]' ) ) );
+		};
+		$done = self::run_view( self::a_run( 4, 'closed_done' ) );
+		$stop = self::run_view( self::a_run( 4, 'interrupted' ) );
+		self::assertSame( array(), $target( array( 'runs' => array( self::row( 4, 'closed_done' ) ) ) ) );
+		self::assertSame( array( 'ab-staging ab-staging-transfer__run' ), $target( array( 'runs' => array( self::row( 4, 'closed_done' ) ), 'run' => $done ) ) );
+		self::assertSame( array( 'ab-staging ab-staging-transfer__interrupted' ), $target( array( 'runs' => array( self::row( 4, 'interrupted' ) ), 'run' => $stop, 'interrupted' => $stop ) ) );
+		self::assertSame( array(), $target( array( 'runs' => array( self::row( 4, 'interrupted' ) ), 'interrupted' => $stop ) ) );
+	}
+
+	/**
+	 * Prüft: the details of a run show first what can be undone, then its
+	 * steps, folded where it is done and open where it is not or its steps
+	 * do not read; an interrupted run keeps its table open, for the person
+	 * has to look at what it names. Sonst: the button she came for stands
+	 * under a table of steps, or what went wrong is folded away.
+	 */
+	public function testTheDetailsShowWhatCanBeUndoneBeforeTheSteps(): void {
+		$pairs = array( 'pairs' => array( array( 'seq' => 2, 'kind' => 'post', 'op' => 'update', 'live_ref' => '12', 'will' => 'back', 'plan_state' => 'x' ) ) );
+		foreach ( array( 'closed_done' => false, 'closed_findings' => true, 'closed_aborted' => true, 'open' => true ) as $state => $open ) {
+			$x = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 4, $state ), $pairs ) ) ) ) );
+			self::assertSame( array( 'h3', 'h4', 'p', 'div', 'details' ), array_map( static fn( $el ): string => $el->nodeName, iterator_to_array( $x->query( '//*[@id="ab-staging-run"]/*' ) ) ), $state );
+			$steps = $x->query( '//*[@id="ab-staging-run"]/details[.//table[contains(@class, "ab-staging-transfer__journal")]]' )->item( 0 );
+			self::assertSame( 'What happened, step by step', $x->query( './summary', $steps )->item( 0 )->textContent );
+			self::assertSame( $open, $steps->hasAttribute( 'open' ), $state );
+		}
+		$x = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 4, 'closed_done' ), array( 'shown' => null, 'error' => 'The steps do not read.' ) ) ) ) ) );
+		self::assertSame( 1, $x->query( '//details[@open][contains(., "The steps do not read.")]' )->length );
+		$x = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'interrupted' => self::run_view( self::a_run( 4, 'interrupted' ) ) ) ) ) );
+		self::assertSame( 0, $x->query( '//table[contains(@class, "ab-staging-transfer__journal")]/ancestor::details' )->length );
+	}
+
+	/**
+	 * Prüft: what «Abort» does stands under the list only where a row of it,
+	 * also one above it, has that button; the way to what can be undone
+	 * always. Sonst: the page explains a button that is not there.
+	 */
+	public function testAbortIsExplainedOnlyWhereARowHasIt(): void {
+		$note = static function ( array $over ): string {
+			return self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', $over ) ) )->query( '//div[contains(@class, "ab-staging-transfer__runs")]/p[last()]' )->item( 0 )->textContent;
+		};
+		$row  = self::row( 3, 'closed_done' );
+		$has  = self::row( 4, 'open', array( 'abort' => true ) );
+		$way  = 'Under Details you see what you can undo, as long as its backup is kept.';
+		self::assertSame( $way, $note( array( 'runs' => array( $row ) ) ) );
+		self::assertSame( 'Abort ends what is not finished. What is already live stays live. ' . $way, $note( array( 'runs' => array( $has, $row ) ) ) );
+		self::assertSame( 'Abort ends what is not finished. What is already live stays live. ' . $way, $note( array( 'runs' => array( $row ), 'pinned' => array( $has ) ) ) );
 	}
 
 	/**

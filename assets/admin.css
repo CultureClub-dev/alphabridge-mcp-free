@@ -2344,8 +2344,17 @@
 	margin: 18px 0 0;
 }
 
-.ab-mcp .ab-staging-transfer .ab-note + .ab-table-wrap {
+.ab-mcp .ab-staging-transfer .ab-note + .ab-table-wrap,
+.ab-mcp .ab-staging-transfer__steps > summary + .ab-table-wrap {
 	margin-top: 10px;
+}
+
+.ab-mcp .ab-staging-transfer__steps {
+	margin-top: 14px;
+}
+
+.ab-mcp .ab-staging-transfer__went {
+	margin-top: 2px;
 }
 
 /* The one box before «Make a staging copy»: the same yellow field as the
@@ -2924,9 +2933,10 @@
 }
 
 /* What «Back to» does not take back, folded in the question (a), and what
- * stands behind «and 41 more» in «Stayed on the copy», and the technical
- * details of the section «Takeover». */
+ * stands behind «and 41 more» in «Stayed on the copy», and the steps of a
+ * run and the technical details of the section «Takeover». */
 .ab-mcp .ab-staging-transfer__rest summary,
+.ab-mcp .ab-staging-transfer__steps > summary,
 .ab-mcp .ab-staging-transfer__technical > summary,
 .ab-mcp .ab-rp__more > summary {
 	color: var(--ab-acc-deep);
@@ -2935,6 +2945,7 @@
 }
 
 .ab-mcp .ab-staging-transfer__rest summary:focus-visible,
+.ab-mcp .ab-staging-transfer__steps > summary:focus-visible,
 .ab-mcp .ab-staging-transfer__technical > summary:focus-visible,
 .ab-mcp .ab-rp__more > summary:focus-visible {
 	outline: 2px solid var(--ab-acc);

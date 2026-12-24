@@ -1086,7 +1086,7 @@ final class PutLiveCopyTest extends TestCase {
 		return $out;
 	}
 
-	/** The rows under «Needs your decision» that say why the click leaves them: by their sentence the names. */
+	/** The rows under «Different on the copy and on the live site» that say why the click leaves them: by their sentence the names. */
 	private static function in_rows(): array {
 		$doc = new \DOMDocument();
 		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), LIBXML_NOERROR | LIBXML_NOWARNING );
@@ -1098,7 +1098,7 @@ final class PutLiveCopyTest extends TestCase {
 		return $out;
 	}
 
-	/** How many the list «Stayed on the copy» names, and the rows under «Needs your decision» that say why, together. */
+	/** How many the list «Stayed on the copy» names, and the rows under «Different on the copy and on the live site» that say why, together. */
 	private static function named(): int {
 		return count( array_merge( array(), ...array_values( self::stayed() ), ...array_values( self::in_rows() ) ) );
 	}
@@ -1702,7 +1702,7 @@ final class PutLiveCopyTest extends TestCase {
 		// Changed on both sites as well: the click cannot replace it, so the question neither counts nor names it among what it replaces.
 		$click = self::asked();
 		self::assertSame( array( 1, 0, array() ), array( $click['asks'] ?? null, $click['count']['m'] ?? null, $click['lines']['both']['words'] ?? null ), self::$answer );
-		// Both stay, and each says why in one place: the one changed on both sites in its row under «Needs your decision».
+		// Both stay, and each says why in one place: the one changed on both sites in its row under «Different on the copy and on the live site».
 		$said = static fn(): array => array( self::stayed()[ $says ] ?? null, count( self::in_rows()[ $says ] ?? array() ) );
 		self::assertSame( array( array( 'page “Angebot”' ), 1 ), $said(), 'At the question.' );
 		self::assertSame( 1, preg_match( '/(\d+) changes will not go live\./', self::of( PutLiveTest::class, 'card' ), $n ) );

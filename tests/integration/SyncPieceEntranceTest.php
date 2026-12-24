@@ -612,9 +612,14 @@ final class SyncPieceEntranceTest extends TestCase {
 	 * page over and creates the image in the one request, the run of the
 	 * person closed done, its sentence without a part left out. «Back» on
 	 * the step of the page (take_back() with the state its form on the page
-	 * shows, the switch closed) sets the page as it was before the run.
+	 * shows, the switch closed) sets the page as it was before the run. The
+	 * new image, which stays either way, has no form: its way back changes
+	 * nothing on this site. The list names the page and its image in the run,
+	 * and the page alone in its way back, read in one reading with the rows
+	 * where that run is on another page of the list.
 	 * Sonst: the click does nothing or leaves the run open, or «Back»
-	 * promises more than it does.
+	 * promises more than it does; a button does nothing the person sees; the
+	 * list says no name, or that the image went back.
 	 */
 	public function testAClickWritesAPairedPageWithANewImageOverAndBackSetsThePageAsItWas(): void {
 		list( $here, $there ) = self::paired_page( 'kontakt' );
@@ -637,12 +642,34 @@ final class SyncPieceEntranceTest extends TestCase {
 		$seq   = self::seq_of( $run_id, $here );
 		$forms = array_column( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'], 'plan_state', 'seq' );
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) ( $forms[ $seq ] ?? '' ) );
+		self::assertCount( 2, $forms, 'The page and the image.' );
+		self::assertSame( array( $seq ), array_keys( array_filter( $forms ) ), 'The image that stays has no form.' );
+		$rows = static function ( array $view ): array {
+			preg_match_all( '#ab-staging-transfer__went">(.*?)</p>#', \AB_MCP_Transfer_View::html( $view ), $m );
+			return $m[1];
+		};
+		$page = 'page “' . esc_html( get_post_field( 'post_title', $here, 'raw' ) ) . '”';
+		self::assertSame( array( $page . ', image “Kontakt”' ), $rows( AB_MCP_Transfer::view() ) );
 		$done = AB_MCP_Transfer::take_back( $run_id, $seq, (string) $forms[ $seq ], true );
 		self::assertIsString( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
 		self::assertStringStartsWith( 'Taken back', $done );
 		clean_post_cache( $here );
 		self::assertStringContainsString( 'Eins', get_post( $here )->post_content, $done );
 		self::assertSame( '', (string) get_post_meta( $here, '_thumbnail_id', true ), 'The page as it was before the run.' );
+		$page = 'page “' . esc_html( get_post_field( 'post_title', $here, 'raw' ) ) . '”';
+		self::assertSame( array( $page, $page . ', image “Kontakt”' ), $rows( AB_MCP_Transfer::view() ), 'The way back first: the page went back, the image stayed.' );
+		$way  = (int) AB_MCP_Transfer::view()['runs'][0]['run_id'];
+		$asks = array();
+		$hear = static function ( $query ) use ( &$asks ) {
+			$asks[] = false !== strpos( (string) $query, ' AND seq IN ( ' ) ? $query : null;
+			return $query;
+		};
+		$row  = AB_MCP_Transfer::run_row( AB_MCP_Sync_Run::get( $way ), null );
+		add_filter( 'query', $hear );
+		$read = ( new \ReflectionMethod( AB_MCP_Transfer::class, 'rows_named' ) )->invoke( null, array( $row, $row ) );
+		remove_filter( 'query', $hear );
+		self::assertCount( 1, array_filter( $asks ), 'One reading for both rows.' );
+		self::assertSame( array( (string) $here ), array_column( $read[1]['went'], 'live_ref' ) );
 	}
 
 	/* ------------------------------------------------------------ T1-4 */

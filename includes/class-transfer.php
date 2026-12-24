@@ -73,7 +73,7 @@ final class AB_MCP_Transfer {
 	/** An interrupted run, at the top of the section. */
 	const ANCHOR_INTERRUPTED = 'ab-staging-interrupted';
 
-	/** The steps of one run. */
+	/** The details of one run, where «Details» in the list of the runs leads. */
 	const ANCHOR_RUN = 'ab-staging-run';
 
 	/** The pairs of the source. */
@@ -761,7 +761,9 @@ final class AB_MCP_Transfer {
 			$view['runs_next']  = $page['next'];
 			$view['runs_after'] = $after;
 			$pinned               = self::pinned( $keep, $on );
-			$view['pinned']       = $pinned['runs'];
+			$rows                 = self::rows_named( array_merge( $view['runs'], $pinned['runs'] ) );
+			$view['runs']         = array_slice( $rows, 0, count( $view['runs'] ) );
+			$view['pinned']       = array_slice( $rows, count( $view['runs'] ) );
 			$view['pinned_more']  = $pinned['more'];
 		}
 
@@ -2751,7 +2753,9 @@ final class AB_MCP_Transfer {
 	 * are kept, whether a person may abort it here or go on with it, and
 	 * the print of «Close as checked» for a way back of the code that stands
 	 * still (checked, else null; such a way back is not gone on with here,
-	 * it has no entrance to go on with, Codex on 5.2).
+	 * it has no entrance to go on with, Codex on 5.2); went, what went live
+	 * in it, by step (went()), and took, the steps a way back took back
+	 * (took()), whose objects rows_named() puts in its went.
 	 *
 	 * @param array           $run  The run.
 	 * @param array|null      $keep AB_MCP_Sync_Schema::backup_rows().
@@ -2786,7 +2790,109 @@ final class AB_MCP_Transfer {
 			// Before «Abort» or «Close as checked»: the period that close
 			// stores (plan ohne-lizenz-wege, part 8.1b).
 			'period'  => ( 'push' === $run['type'] && 'open' === $run['state'] ) || null !== $checked ? self::ahead( $run ) : null,
+			'went'    => self::went( $run, $steps ),
+			'took'    => self::took( $run, $steps ),
 		);
+	}
+
+	/**
+	 * What a run wrote on this site, for its row in the list, by the seq of
+	 * its step (written_as()): the object as its journal has it, of a run of
+	 * the code its unit (units()). Also what was taken back since: its row
+	 * says so in its state. Nothing for a way back (took()).
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $steps Its steps.
+	 * @return array<int,array{kind:string,live_ref:string,staging_ref:string,identity:array|null}>
+	 */
+	private static function went( array $run, array $steps ) {
+		$units = self::units( $run );
+		$out   = array();
+		foreach ( 'push' === $run['type'] ? $steps : array() as $step ) {
+			$one = null === self::written_as( $step, array() ) ? null : self::went_as( $step, $units );
+			if ( null !== $one ) {
+				$out[ (int) $step['seq'] ] = $one;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What a step wrote, by kind and refs and its name in the journal
+	 * (AB_MCP_Transfer_View::object_word() says it); null where neither the
+	 * journal nor $units has it.
+	 *
+	 * @param array             $step  The step.
+	 * @param array<int,string> $units units() of its run.
+	 * @return array|null
+	 */
+	private static function went_as( array $step, array $units ) {
+		$object = is_array( $step['parts'] ?? null ) && is_array( $step['parts']['object'] ?? null ) ? $step['parts']['object'] : null;
+		if ( null === $object && isset( $units[ (int) $step['seq'] ] ) ) {
+			list( $kind, $ref ) = explode( ' ', $units[ (int) $step['seq'] ], 2 );
+			$object             = array(
+				'kind'        => $kind,
+				'staging_ref' => $ref,
+			);
+		}
+		return null === $object ? null : array(
+			'kind'        => (string) ( $object['kind'] ?? '' ),
+			'live_ref'    => (string) ( $object['live_ref'] ?? $step['result']['live_ref'] ?? '' ),
+			'staging_ref' => (string) ( $object['staging_ref'] ?? '' ),
+			'identity'    => is_array( $object['identity'] ?? null ) ? $object['identity'] : null,
+		);
+	}
+
+	/**
+	 * The steps a run of the way back took back, done or in part (unclear);
+	 * not one whose object stays here as a rest: that did not go back.
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $steps Its steps.
+	 * @return array[] run and seq of each.
+	 */
+	private static function took( array $run, array $steps ) {
+		$out = array();
+		foreach ( 'revert' === $run['type'] ? $steps : array() as $step ) {
+			if ( 'revert' === $step['op'] && in_array( $step['state'], array( 'done', 'unclear' ), true ) && ! isset( $step['result']['rest'] ) && isset( $step['parts']['forward_run'], $step['parts']['forward_seq'] ) ) {
+				$out[] = array(
+					'run' => (int) $step['parts']['forward_run'],
+					'seq' => (int) $step['parts']['forward_seq'],
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The rows of the list (run_row()), each way back with what it took back
+	 * as its went: from the row of the run that wrote it where the list has
+	 * it, the rest in one reading for all rows together
+	 * (AB_MCP_Sync_Run::steps_of()). What does not read stays unnamed.
+	 *
+	 * @param array[] $rows run_row() each.
+	 * @return array[]
+	 */
+	private static function rows_named( array $rows ) {
+		$known = array_column( $rows, 'went', 'run_id' );
+		$ask   = array();
+		foreach ( array_merge( array(), ...array_column( $rows, 'took' ) ) as $one ) {
+			if ( ! isset( $known[ $one['run'] ][ $one['seq'] ] ) ) {
+				$ask[ $one['run'] ][ $one['seq'] ] = $one['seq'];
+			}
+		}
+		$read = AB_MCP_Sync_Run::steps_of( $ask );
+		foreach ( is_wp_error( $read ) ? array() : $read as $step ) {
+			$known[ (int) $step['run_id'] ][ (int) $step['seq'] ] = self::went_as( $step, array() );
+		}
+		foreach ( $rows as $i => $row ) {
+			foreach ( $row['took'] as $one ) {
+				if ( isset( $known[ $one['run'] ][ $one['seq'] ] ) ) {
+					$rows[ $i ]['went'][] = $known[ $one['run'] ][ $one['seq'] ];
+				}
+			}
+		}
+		return $rows;
 	}
 
 	/**
@@ -2881,7 +2987,9 @@ final class AB_MCP_Transfer {
 	 * One run with its steps (the journal, AB_MCP_Sync_Run::shown()), its
 	 * rest, M3, and, with $forms, the way back of each pair a person
 	 * can take here (a closed run of the type push), each with the state of
-	 * its plan for the form.
+	 * its plan for the form; none for a new object that stays (rest) where
+	 * nothing else goes back with it: that way back would change nothing on
+	 * this site, only end its pair, so that no later change comes to it.
 	 *
 	 * @param array $run   The run.
 	 * @param bool  $forms Whether to plan the way back of its pairs.
@@ -2933,21 +3041,22 @@ final class AB_MCP_Transfer {
 				: $plan->get_error_message();
 			return $out;
 		}
-		// The name each object has in the journal of its step, for its row.
+		// The journal of each step, for the name of its object in its row.
 		$known = array();
 		foreach ( $steps as $step ) {
-			$known[ (int) $step['seq'] ] = is_array( $step['parts'] ) ? ( $step['parts']['object']['identity'] ?? null ) : null;
+			$known[ (int) $step['seq'] ] = is_array( $step['parts'] ) && is_array( $step['parts']['object'] ?? null ) ? $step['parts'] : null;
 		}
 		foreach ( array_slice( $plan['shown'], 0, self::TAKE_BACK ) as $entry ) {
-			$one             = AB_MCP_Sync_Revert::plan_for_person(
+			$journal = $known[ (int) $entry['seq'] ] ?? null;
+			$one     = 'rest' === $entry['will'] && null !== $journal && array() === AB_MCP_Sync_Engine::shared_parts( $journal ) ? null : AB_MCP_Sync_Revert::plan_for_person(
 				array(
 					'run_id' => (int) $run['run_id'],
 					'steps'  => array( (int) $entry['seq'] ),
 				)
 			);
 			$out['pairs'][] = $entry + array(
-				'identity'   => $known[ (int) $entry['seq'] ] ?? null,
-				'plan_state' => is_wp_error( $one ) ? null : (string) $one['state'],
+				'identity'   => $journal['object']['identity'] ?? null,
+				'plan_state' => null === $one || is_wp_error( $one ) ? null : (string) $one['state'],
 			);
 		}
 		return $out;

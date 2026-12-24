@@ -156,7 +156,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::fail( "No entry $n" );
 	}
 
-	/** The row of entry $n in the block «Needs your decision» of the page. */
+	/** The row of entry $n in the block «Different on the copy and on the live site» of the page. */
 	private static function row( int $n ): array {
 		$view = AB_MCP_Transfer::view();
 		foreach ( $view['entrance']['unpaired']['rows'] ?? array() as $row ) {
@@ -820,6 +820,8 @@ final class SyncPickupDecideTest extends TestCase {
 		$state = self::form_of( $n );
 		$html  = self::row_html( $n );
 		self::assertStringContainsString( 'Put the version from the copy live', $html );
+		self::assertStringContainsString( 'It goes live only with the button here.', $html );
+		self::assertNotContains( $n, array_map( 'intval', array_column( (array) ( AB_MCP_Transfer::view()['entrance']['all']['goes'] ?? array() ), 'n' ) ), 'As the row says, the click of the card leaves it.' );
 		self::assertStringContainsString( 'image file on the live site is replaced', $html );
 		self::assertStringContainsString( '<strong>Foto</strong>', $html );
 
@@ -828,7 +830,7 @@ final class SyncPickupDecideTest extends TestCase {
 		$html = self::row_html( $m );
 		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
 		self::assertStringContainsString( 'First decide about the image “Foto”', $html, $html );
-		self::assertStringContainsString( ': its row under “Needs your decision” has a button. Then click Put this state live again.', $html );
+		self::assertStringContainsString( ': its row under “Different on the copy and on the live site” has a button. Then click Put this state live again.', $html );
 
 		// The click takes the image over; the page waits until fetching again.
 		$file   = (string) self::meta_a( $photo[0], '_wp_attached_file' )[0];
@@ -1084,7 +1086,8 @@ final class SyncPickupDecideTest extends TestCase {
 		$state = self::form_of( $n );
 		$html  = self::row_html( $n );
 		self::assertStringContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringContainsString( 'This was changed on the copy and on the live site. If you put the version from the copy live, this changes on the live site:', $html );
+		self::assertStringContainsString( 'This was changed on the copy and on the live site. Put this state live takes the version from the copy. This changes on the live site:', $html );
+		self::assertContains( $n, array_map( 'intval', array_column( (array) ( AB_MCP_Transfer::view()['entrance']['all']['goes'] ?? array() ), 'n' ) ), 'As the row says, the click of the card takes it.' );
 		self::assertStringContainsString( 'Put the version from the copy live', $html );
 		self::assertStringNotContainsString( 'AI assistant', $html );
 		self::assertContains( $n, array_map( 'intval', array_column( (array) ( self::row( $n )['decide']['effect']['objects'] ?? array() ), 'n' ) ), 'The effect names the piece.' );
