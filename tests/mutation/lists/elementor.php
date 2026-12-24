@@ -2,23 +2,28 @@
 /**
  * The clauses of the pages of the free Elementor («klick-elementor»), those
  * that would show a wrong page on the live site, or lose its contents, if
- * they fell: AB_MCP_Sync_Elementor and where AB_MCP_Sync_Builder_Lock and
- * AB_MCP_Sync_Post_Writer::keeping() ask it. The single names of its closed
- * lists are held by the cases of SyncElementorTest, one each, not here.
+ * they fell: AB_MCP_Sync_Elementor, where AB_MCP_Sync_Builder_Lock and
+ * AB_MCP_Sync_Post_Writer ask it, and what AB_MCP_Sync_Engine does for such a
+ * page (goes back whole, leaves no cache of the old one, stays alone). The
+ * single names of its closed lists are held by the cases of
+ * SyncElementorTest, one each, not here.
  *
- * Held by the unit suite (SyncElementorTest) and, for what needs two
+ * Held by the unit suite (SyncElementorTest, SyncRunTest) and, for what needs two
  * WordPress sites or the HTML reader of WordPress, by the integration suite
  * (PutLiveElementorTest; the sites running, AB_IT_ROOT set).
  *
  * @package AlphaBridge_MCP
  */
 
-$unit        = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncElementorTest::' . $test . '( |$)/' );
+$unit        = static fn( string $test, string $class = 'SyncElementorTest' ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $test . '( |$)/' );
 $integration = static fn( string $test ): array => array( 'vendor/bin/phpunit', '-c', 'tests/integration/phpunit.xml.dist', '--no-progress', '--filter', '/[^A-Za-z0-9_]PutLiveElementorTest::' . $test . '( |$)/' );
 
 $el    = 'includes/sync/class-sync-elementor.php';
+$en    = 'includes/sync/class-sync-engine.php';
+$pw    = 'includes/sync/class-sync-post-writer.php';
 $stays = 'testWhatStandsOnNoListStaysAndSaysWhy';
 $typed = 'testWhatElementor4KeepsForTheWholeSiteStaysAndSaysWhy';
+$alike = 'testAPageGoesLiveOnlyWhereElementorShowsItAlikeOnBothSites';
 
 return array(
 	array(
@@ -236,5 +241,95 @@ return array(
 		'replace' => "\t\tif ( false ) {}\n",
 		'run'     => $integration( 'testTheGeneralCheckReadsATextAsItIsShown' ),
 		'expect'  => '/testTheGeneralCheckReadsATextAsItIsShown/',
+	),
+	array(
+		'id'      => 'elementor/group-stops',
+		'clause'  => 'put_back(): a group stays from the first of its parts that does not go back',
+		'file'    => $en,
+		'search'  => "\t\t\tif ( null !== \$g && ! isset( \$group_why[ \$g ] ) && ! in_array( \$one['state'], array( 'restored', 'unchanged' ), true ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $unit( 'testAGroupStopsAtTheFirstOfItsPartsThatDoesNotGoBack', 'SyncRunTest' ),
+		'expect'  => '/testAGroupStopsAtTheFirstOfItsPartsThatDoesNotGoBack/',
+	),
+	array(
+		'id'      => 'elementor/group-row-held',
+		'clause'  => 'group_refusal(): whether the row may go back is asked before the first part of the group does',
+		'file'    => $en,
+		'search'  => "\$held = null === \$now ? null : \$w::row_held( \$live_id, \$backup['row'], \$seen, \$now );",
+		'replace' => "\$held = null;",
+		'run'     => $integration( 'testUndoLeavesAPageWholeWhoseDayOfBeforeIsOver' ),
+		'expect'  => '/testUndoLeavesAPageWholeWhoseDayOfBeforeIsOver/',
+	),
+	array(
+		'id'      => 'elementor/old-tree-together',
+		'clause'  => 'built(): the old tree of a page with the mode off belongs to the page too',
+		'file'    => $el,
+		'search'  => "return ( \$to[ self::DATA ] ?? array() ) !== ( \$from[ self::DATA ] ?? array() ) || array() !== array_diff(",
+		'replace' => "return array() !== array_diff(",
+		'run'     => $integration( 'testTheOldTreeOfAPageInTheBlockEditorBelongsToItToo' ),
+		'expect'  => '/testTheOldTreeOfAPageInTheBlockEditorBelongsToItToo/',
+	),
+	array(
+		'id'      => 'elementor/other-version',
+		'clause'  => 'apart(): another version of Elementor keeps the page',
+		'file'    => $el,
+		'search'  => "\t\tif ( \$there['version'] !== \$here['version'] ) {",
+		'replace' => "\t\tif ( null === \$there['version'] ) {",
+		'run'     => $integration( $alike ),
+		'expect'  => "/$alike/",
+	),
+	array(
+		'id'      => 'elementor/other-settings',
+		'clause'  => 'apart(): other settings of Elementor for the whole site keep the page',
+		'file'    => $el,
+		'search'  => "if ( array() !== array_intersect( \$names, \$there['off'] ) || \$there['design'] !== \$here['design'] ) {",
+		'replace' => "if ( array() !== array_intersect( \$names, \$there['off'] ) ) {",
+		'run'     => $integration( $alike ),
+		'expect'  => "/$alike/",
+	),
+	array(
+		'id'      => 'elementor/off-here',
+		'clause'  => 'apart(): an element switched off on the live site alone keeps the page',
+		'file'    => $el,
+		'search'  => "return array() === \$off ? '' : ( self::switched_off( \$off[0] ) ? 'builder_off' : 'builder_design' );",
+		'replace' => "return array() === \$off ? '' : ( self::switched_off( \$off[0] ) ? '' : 'builder_design' );",
+		'run'     => $integration( $alike ),
+		'expect'  => "/$alike/",
+	),
+	array(
+		'id'      => 'elementor/unknown-setting',
+		'clause'  => 'design(): a setting Elementor does not know (preset() null) counts as saved',
+		'file'    => $el,
+		'search'  => "if ( null === \$preset || \$value !== \$by_id( \$preset[0], \$key ) ) {",
+		'replace' => "if ( null !== \$preset && \$value !== \$by_id( \$preset[0], \$key ) ) {",
+		'run'     => $integration( $alike ),
+		'expect'  => "/$alike/",
+	),
+	array(
+		'id'      => 'elementor/comes-to-be-seen',
+		'clause'  => 'precheck(): a tree that comes to be seen is judged also where it is the same',
+		'file'    => $pw,
+		'search'  => "self::numbers_refusal( \$prepared, array_merge( \$keys, \$tree ) );",
+		'replace' => "self::numbers_refusal( \$prepared, \$keys );",
+		'run'     => $integration( 'testATreeThatComesToBeSeenIsJudgedAlsoWhereItIsTheSame' ),
+		'expect'  => '/testATreeThatComesToBeSeenIsJudgedAlsoWhereItIsTheSame/',
+	),
+	array(
+		'id'      => 'elementor/stays-alone',
+		'clause'  => 'fail_step(): where the text of a page cannot be made, only this page stays (left)',
+		'file'    => $en,
+		'search'  => "\$journal, false, self::finding( \$item + array( 'seq' => \$seq ), \$prepared->get_error_message(), \$prepared ) );",
+		'replace' => "\$journal );",
+		'run'     => $integration( 'testAPageElementorCannotShowOnTheLiveSiteStays with data set #2' ),
+		'expect'  => '/testAPageElementorCannotShowOnTheLiveSiteStays/',
+	),
+	array(
+		'id'      => 'elementor/emptied-with-the-row',
+		'clause'  => 'write_parts(): what Elementor made of a page is gone also where the step ends right after its row',
+		'file'    => $en,
+		'search'  => "\t\t\t\t\t\tif ( isset( \$journal['object']['builder'] ) ) {\n\t\t\t\t\t\t\t// The row is written: as below.",
+		'replace' => "\t\t\t\t\t\tif ( false ) {\n\t\t\t\t\t\t\t// The row is written: as below.",
+		'run'     => $integration( 'testWhatWasMadeOfAPageIsGoneWhereAPluginWritesBesideItsRow' ),
+		'expect'  => '/testWhatWasMadeOfAPageIsGoneWhereAPluginWritesBesideItsRow/',
 	),
 );
