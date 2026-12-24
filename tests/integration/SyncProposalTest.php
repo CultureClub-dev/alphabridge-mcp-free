@@ -619,7 +619,7 @@ final class SyncProposalTest extends TestCase {
 			self::assertIsInt( $id );
 			$a[ $key ] = (string) $id;
 		}
-		update_post_meta( (int) $a['landing'], '_elementor_data', wp_slash( '[{"id":"1a2b3c","elType":"section","elements":[]}]' ) );
+		update_post_meta( (int) $a['landing'], '_elementor_data', wp_slash( '[{"id":"1a2b3c","elType":"widget","widgetType":"sidebar"}]' ) );
 		update_post_meta( (int) $a['landing'], '_elementor_edit_mode', 'builder' );
 		update_option( 'woocommerce_currency', 'CHF' );
 		update_option( 'wpseo_titles', array( 'title-home-wpseo' => '%%sitename%%', 'separator' => 'sc-dash' ) );
@@ -631,7 +631,7 @@ final class SyncProposalTest extends TestCase {
 				'as'   => $key,
 			);
 		}
-		$steps[] = array( 'op' => 'add_meta', 'post' => '$landing', 'key' => '_elementor_data', 'value' => '[{"id":"1a2b3c","elType":"section","elements":[]}]' );
+		$steps[] = array( 'op' => 'add_meta', 'post' => '$landing', 'key' => '_elementor_data', 'value' => '[{"id":"1a2b3c","elType":"widget","widgetType":"sidebar"}]' );
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$landing', 'key' => '_elementor_edit_mode', 'value' => 'builder' );
 		$steps[] = array( 'op' => 'update_option', 'name' => 'woocommerce_currency', 'value' => 'CHF' );
 		$steps[] = array( 'op' => 'update_option', 'name' => 'wpseo_titles', 'value' => array( 'title-home-wpseo' => '%%sitename%%', 'separator' => 'sc-dash' ) );
@@ -1537,6 +1537,8 @@ final class SyncProposalTest extends TestCase {
 		// A gallery field of ACF (serialized ids) and JSON of no producer of the core.
 		update_post_meta( $a['acf'], 'galerie', array( (string) $a['g1'], (string) $a['g2'] ) );
 		update_post_meta( $a['acf'], 'layout', '{"image": ' . $a['bild'] . '}' );
+		// JSON as the core writes it, of a plugin without a rule of its own.
+		update_post_meta( $a['acf'], 'aufbau', '{"image":' . $a['bild'] . '}' );
 		$a['anders'] = (int) wp_insert_post( wp_slash( self::page( 'acf-anders', 'Another image.' ) ) );
 		update_post_meta( $a['anders'], 'hero_bild', (string) $a['bild'] );
 		update_post_meta( $a['anders'], '_hero_bild', 'field_64ab12cd34ef6' );
@@ -1556,6 +1558,7 @@ final class SyncProposalTest extends TestCase {
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$acf', 'key' => '_hero_bild', 'value' => 'field_64ab12cd34ef6' );
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$acf', 'key' => 'galerie', 'value' => array( '{$g1}', '{$g2}' ) );
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$acf', 'key' => 'layout', 'value' => '{"image": {$bild}}' );
+		$steps[] = array( 'op' => 'add_meta', 'post' => '$acf', 'key' => 'aufbau', 'value' => '{"image":{$bild}}' );
 		$steps[] = array( 'op' => 'insert_post', 'args' => self::page( 'acf-anders', 'Another image.' ), 'as' => 'anders' );
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$anders', 'key' => 'hero_bild', 'value' => '{$anderes}' );
 		$steps[] = array( 'op' => 'add_meta', 'post' => '$anders', 'key' => '_hero_bild', 'value' => 'field_64ab12cd34ef6' );
@@ -1569,7 +1572,7 @@ final class SyncProposalTest extends TestCase {
 		self::b( array( array( 'op' => 'add_meta', 'post' => (int) $b['elementor'], 'key' => '_elementor_data', 'value' => $builder( 'b', (string) $b['bild'] ) ) ) );
 		self::assertNotSame( (string) $a['bild'], (string) $b['bild'], 'Other ids of the images on the two sites.' );
 		$answer = self::proposal( self::staged() );
-		foreach ( array( 'acf' => 'An image and a gallery field of ACF, an image in JSON', 'elementor' => 'settings.image.id of Elementor', 'shirt' => 'The gallery of a product' ) as $name => $what ) {
+		foreach ( array( 'acf' => 'An image and a gallery field of ACF, an image in JSON of either form', 'elementor' => 'settings.image.id of Elementor', 'shirt' => 'The gallery of a product' ) as $name => $what ) {
 			$entry = self::entry_by_live( $answer['all'], 'post', (string) $a[ $name ] );
 			self::assertSame( (string) $b[ $name ], $entry['staging']['ref'], $what );
 			self::assertSame( 'equal', $entry['category'], $what . ': the same image on other ids.' );

@@ -184,6 +184,7 @@ final class SyncSafeTest extends TestCase {
 		$att     = wp_insert_post( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_title' => 'Bild', 'post_mime_type' => 'image/jpeg' ) );
 		add_post_meta( $att, '_wp_attached_file', '2026/11/bild.jpg' );
 		add_post_meta( $post, '_elementor_edit_mode', 'builder' );
+		add_post_meta( $post, '_elementor_data', '[{"id":"1a2b3c","elType":"widget","widgetType":"sidebar"}]' );
 		// Every autoloaded option in the cache an object, and the options
 		// the way of WordPress would read one by one: the rows stay clean.
 		$stale = array();

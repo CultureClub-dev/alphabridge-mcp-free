@@ -260,6 +260,13 @@ final class SyncKindsTest extends TestCase {
 			'*:meta_refused'               => array( array( 'post' ), 'meta_refused', 'Z8d' ),
 			'post:builder'                 => array( array( 'post' ), 'builder', 'Z8c' ),
 			'post:builder_unknown'         => array( array( 'post' ), 'builder_unknown', 'Z8c' ),
+			'post:builder_right'            => array( array( 'post' ), 'builder_right', 'Z8' ),
+			'post:builder_inactive'         => array( array( 'post' ), 'builder_inactive', 'Z8' ),
+			'post:builder_site'             => array( array( 'post' ), 'builder_site', 'Z8' ),
+			'post:builder_missing'          => array( array( 'post' ), 'builder_missing', 'Z8' ),
+			'post:builder_off'              => array( array( 'post' ), 'builder_off', 'Z8' ),
+			'post:builder_design'           => array( array( 'post' ), 'builder_design', 'Z8c' ),
+			'post:builder_text'             => array( array( 'post' ), 'builder_text', 'Z8c' ),
 			// Z8b branch 9: the media locks name the stage that keeps them
 			// (Z8, the way by hand; Z11c for a path two
 			// attachments share), never Z8b (testNoMediaLockNamesZ8b()).

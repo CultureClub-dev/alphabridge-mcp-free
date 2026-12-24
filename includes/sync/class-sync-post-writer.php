@@ -693,7 +693,7 @@ class AB_MCP_Sync_Post_Writer {
 				$written         = $text['content'];
 				$plan['missing'] = $text['missing'];
 			} else {
-				$written = self::meta_value( $value, $plan, $changed );
+				$written = self::tree_value( $key, $value, $item, $ctx, $plan, $changed, $numbers ) ?? self::meta_value( $value, $plan, $changed );
 			}
 			if ( is_wp_error( $written ) ) {
 				return $written;
@@ -805,7 +805,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * staging site has but leaves out by its name, as a credential (b9 of
 	 * its line), was not taken away there; nor is one it may leave out as a
 	 * counter of page views (AB_MCP_Sync_Exclusions::VIEWS), which its line
-	 * does not say.
+	 * does not say. A post whose old page of Elementor would show on because
+	 * of a field that stays is not written (AB_MCP_Sync_Elementor::kept()).
 	 *
 	 * @param array    $prepared target_of().
 	 * @param array    $line     The line of the staging site (b9).
@@ -844,6 +845,13 @@ class AB_MCP_Sync_Post_Writer {
 			&& hash_equals( (string) $pair['base_live'], (string) ( $item['live_hash'] ?? '' ) );
 		$keep   = $proven ? array_values( array_filter( $only, static fn( $key ) => in_array( $key, AB_MCP_Sync_Exclusions::VIEWS, true ) || in_array( $key, (array) $named, true ) || in_array( 'meta:' . $key, (array) ( $line['b9'] ?? array() ), true ) ) ) : $only;
 
+		// The fields of Elementor say together what a page shows: one that stays
+		// here would show the old page over what the staging site wrote.
+		$why = AB_MCP_Sync_Elementor::kept( $prepared['meta'], $current['meta'], $keep, (string) ( $prepared['postarr']['post_content'] ?? '' ) );
+		if ( '' !== $why ) {
+			return self::elementor_lock( 'builder', $why );
+		}
+
 		$prepared['proven'] = $proven;
 		// A field of ACF taken away with both its rows: its reference goes first,
 		// so it is read here, for the right to the value (meta_right()). A
@@ -851,6 +859,47 @@ class AB_MCP_Sync_Post_Writer {
 		$goes            = array_diff( $only, $keep );
 		$prepared['acf'] = ( $prepared['acf'] ?? array() ) + array_filter( AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? $of ), static fn( $name ) => array() === array_diff( array( $name, '_' . $name ), $goes ), ARRAY_FILTER_USE_KEY );
 		return array() === $keep ? $prepared : self::with_site( $prepared, $keep, $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $of );
+	}
+
+	/**
+	 * The refusal of a page of Elementor for what this site is or has.
+	 *
+	 * @param string $op  The operation of its lock.
+	 * @param string $why As AB_MCP_Sync_Elementor::judge().
+	 * @return WP_Error
+	 */
+	private static function elementor_lock( $op, $why ) {
+		return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', $op ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * The target with the text of a page a visitor sees through its tree
+	 * (AB_MCP_Sync_Elementor::shown()), which the package leaves empty: that
+	 * of this site where the tree is the one it has, else made here, as
+	 * WordPress stores it. Asked once every check passed and before the parts
+	 * are laid down, so that a draft and what is published hold the same text.
+	 *
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current() of the post here; null for a new one.
+	 * @return array|WP_Error
+	 */
+	public static function with_text( array $prepared, $current ) {
+		$tree = AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) );
+		if ( null === $tree ) {
+			return $prepared;
+		}
+		if ( is_array( $current ) && AB_MCP_Sync_Elementor::shown( $current['meta'] ) === $tree ) {
+			$text = $current['row']['post_content'];
+		} else {
+			$text = AB_MCP_Sync_Elementor::text_here( $tree );
+			$text = null === $text ? null : wp_unslash( ( (array) sanitize_post( wp_slash( array( 'post_content' => $text ) ) + array( 'post_type' => $prepared['type'] ), 'db' ) )['post_content'] );
+		}
+		if ( null === $text || null !== self::sanitizer_changes( array( 'post_content' => $text ), array( 'post_content' ), $prepared['type'] ) ) {
+			return self::elementor_lock( 'builder_text', 'text' );
+		}
+		$prepared['postarr']['post_content'] = $text;
+		$prepared['columns']['post_content'] = $text;
+		return $prepared;
 	}
 
 	/**
@@ -926,7 +975,9 @@ class AB_MCP_Sync_Post_Writer {
 		// follows the right at the post the step makes, asked at it again
 		// right before each call, write_part()).
 		$keys = is_array( $current ) ? self::differing( $prepared, $current ) : array_keys( $prepared['meta'] );
-		$held = self::acf_refusal( $prepared, $keys, $live_id, $live, $current ) ?? self::numbers_refusal( $prepared, $keys );
+		// A tree that comes to be seen is judged as well, also the one this site has already.
+		$tree = ( in_array( AB_MCP_Sync_Elementor::MODE, $keys, true ) || ( in_array( $status, array( 'publish', 'future', 'private' ), true ) && ( $live['post_status'] ?? '' ) !== $status ) ) && null !== AB_MCP_Sync_Elementor::shown( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) ) ? array( AB_MCP_Sync_Elementor::DATA, AB_MCP_Sync_Elementor::SETTINGS ) : array();
+		$held = self::acf_refusal( $prepared, $keys, $live_id, $live, $current ) ?? self::numbers_refusal( $prepared, array_merge( $keys, $tree ) );
 		if ( null !== $held ) {
 			return $held;
 		}
@@ -944,8 +995,17 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			if ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {
 				/* translators: %s: meta key. */
-				return self::rights( sprintf( __( 'This account may not write the page-builder meta key %s on this site (unfiltered_html).', 'alphabridge-mcp' ), $key ) );
+				$what = sprintf( __( 'This account may not write the page-builder meta key %s on this site (unfiltered_html).', 'alphabridge-mcp' ), $key );
+				// A page of Elementor stays, also where a field is only taken away; the click goes on.
+				return 0 === strpos( $key, AB_MCP_Sync_Elementor::PREFIX ) ? self::locked( 'post:builder_right', $what ) : self::rights( $what );
 			}
+		}
+		// A page a visitor sees through its tree: Elementor runs here and has
+		// every element of it.
+		$used = AB_MCP_Sync_Elementor::used( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) );
+		$why  = array() === $used ? null : AB_MCP_Sync_Elementor::missing_here( $used );
+		if ( null !== $why ) {
+			return self::elementor_lock( ...$why );
 		}
 		// The featured image (decision 28): set_post_thumbnail() keeps the id
 		// only where it is an attachment WordPress shows as an image, and
@@ -1362,7 +1422,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * and this site (every key of the target for a new post), each taxonomy
 	 * of the target and of this site, each with its way, its hash before (the
 	 * backup) and its target. A new post or page that is published last
-	 * (draft_first()) has its status as a part of its own, the last.
+	 * (draft_first()) has its status as a part of its own, the last. The row
+	 * is the first, but where a post here comes to show the tree of Elementor
+	 * (AB_MCP_Sync_Elementor::in_order()).
 	 *
 	 * @param array      $prepared target_of().
 	 * @param array|null $current  current() of the post here; null for a new one.
@@ -1419,7 +1481,7 @@ class AB_MCP_Sync_Post_Writer {
 				'target' => self::status_hash( $prepared['columns'] ),
 			);
 		}
-		return $out;
+		return is_array( $current ) ? AB_MCP_Sync_Elementor::in_order( $out, $current['meta'], AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ) ) : $out;
 	}
 
 	/**
@@ -3207,36 +3269,7 @@ class AB_MCP_Sync_Post_Writer {
 				'note'  => __( 'The row was changed since the step wrote it, so it is left as it is.', 'alphabridge-mcp' ),
 			);
 		}
-		$gmt   = $backup['post_date_gmt'];
-		$saved = AB_MCP_Tools_Content::saved_status( $backup['post_type'], $backup['post_status'], $gmt, (int) $now );
-		if ( $saved !== $backup['post_status'] || '' !== AB_MCP_Tools_Content::status_date_refusal( $backup['post_type'], $current['row']['post_status'], $backup['post_status'], $gmt, true, (int) $now ) ) {
-			return array(
-				'state' => 'check_needed',
-				/* translators: 1: the backed-up post status, 2: its date (UTC), 3: the post status WordPress would store now. */
-				'note'  => sprintf( __( 'Check needed: the backed-up status %1$s dated %2$s UTC would be stored as %3$s now (the scheduled date passed). Set the date anew in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'], $gmt, $saved ),
-			);
-		}
-		// Putting a page of the top level back to publish or future while a
-		// menu of this site adds pages by itself (decisions 21 and 23): the
-		// automatic would add it (now, or by the cron for future), unplanned
-		// and unjournaled, so the row is left and named (A3).
-		if ( 'page' === $backup['post_type'] && 0 === (int) $backup['post_parent'] && in_array( $backup['post_status'], array( 'publish', 'future' ), true ) && $backup['post_status'] !== $current['row']['post_status'] && self::menu_adds_pages() ) {
-			return array(
-				'state' => 'check_needed',
-				/* translators: %s: the backed-up post status. */
-				'note'  => sprintf( __( 'Check needed: putting the page back to %s at the top level would make a menu of this site add it by itself (automatic page addition). Switch the automatic off under Appearance → Menus and plan the way back again, or set the status by hand in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'] ),
-			);
-		}
-		// The checks of the way back of a type of a subclass (type_restore();
-		// none of this class): what it leaves the row in (left or
-		// check_needed, and its note) is the answer; any other answer than
-		// null refuses (fail closed, hook_breach()), a state restored as well:
-		// only this method puts the row back.
-		$held = static::type_restore( $live_id, $backup, $current );
-		$flaw = self::hook_breach( 'type_restore', $held );
-		if ( null !== $flaw ) {
-			return self::hook_refusal( $flaw );
-		}
+		$held = self::row_held( (int) $live_id, $backup, $current, (int) $now );
 		if ( null !== $held ) {
 			return $held;
 		}
@@ -3286,6 +3319,52 @@ class AB_MCP_Sync_Post_Writer {
 			);
 		}
 		return array( 'state' => 'restored' );
+	}
+
+	/**
+	 * Why the row of a post, still as the step wrote it, does not go back all
+	 * the same (restore_row()): its day is over, a menu of this site would add
+	 * the page, or a subclass says so. Asked before any part of a group goes
+	 * back as well (AB_MCP_Sync_Engine::group_refusal()).
+	 *
+	 * @param int   $live_id Post.
+	 * @param array $backup  The backed-up columns.
+	 * @param array $current current() now.
+	 * @param int   $now     Time.
+	 * @return array{state:string,note:string}|WP_Error|null Null where it may.
+	 */
+	public static function row_held( $live_id, array $backup, array $current, $now ) {
+		$gmt   = $backup['post_date_gmt'];
+		$saved = AB_MCP_Tools_Content::saved_status( $backup['post_type'], $backup['post_status'], $gmt, (int) $now );
+		if ( $saved !== $backup['post_status'] || '' !== AB_MCP_Tools_Content::status_date_refusal( $backup['post_type'], $current['row']['post_status'], $backup['post_status'], $gmt, true, (int) $now ) ) {
+			return array(
+				'state' => 'check_needed',
+				/* translators: 1: the backed-up post status, 2: its date (UTC), 3: the post status WordPress would store now. */
+				'note'  => sprintf( __( 'Check needed: the backed-up status %1$s dated %2$s UTC would be stored as %3$s now (the scheduled date passed). Set the date anew in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'], $gmt, $saved ),
+			);
+		}
+		// Putting a page of the top level back to publish or future while a
+		// menu of this site adds pages by itself (decisions 21 and 23): the
+		// automatic would add it (now, or by the cron for future), unplanned
+		// and unjournaled, so the row is left and named (A3).
+		if ( 'page' === $backup['post_type'] && 0 === (int) $backup['post_parent'] && in_array( $backup['post_status'], array( 'publish', 'future' ), true ) && $backup['post_status'] !== $current['row']['post_status'] && self::menu_adds_pages() ) {
+			return array(
+				'state' => 'check_needed',
+				/* translators: %s: the backed-up post status. */
+				'note'  => sprintf( __( 'Check needed: putting the page back to %s at the top level would make a menu of this site add it by itself (automatic page addition). Switch the automatic off under Appearance → Menus and plan the way back again, or set the status by hand in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'] ),
+			);
+		}
+		// The checks of the way back of a type of a subclass (type_restore();
+		// none of this class): what it leaves the row in (left or
+		// check_needed, and its note) is the answer; any other answer than
+		// null refuses (fail closed, hook_breach()), a state restored as well:
+		// only restore_row() puts the row back.
+		$held = static::type_restore( $live_id, $backup, $current );
+		$flaw = self::hook_breach( 'type_restore', $held );
+		if ( null !== $flaw ) {
+			return self::hook_refusal( $flaw );
+		}
+		return $held;
 	}
 
 	/**
@@ -3655,15 +3734,16 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
 	 * @param bool   $changed Set when the addresses changed.
 	 * @param string $lock    The lock of a value the API cannot store as it is (post:meta_rule, term:meta_rule).
+	 * @param callable|null $leaf Its references (AB_MCP_Sync_Refs::rewrite_value()).
 	 * @return string|array|WP_Error
 	 */
-	public static function meta_value( $raw, array &$plan, &$changed, $lock = 'post:meta_rule' ) {
+	public static function meta_value( $raw, array &$plan, &$changed, $lock = 'post:meta_rule', $leaf = null ) {
 		if ( is_serialized( $raw ) ) {
 			$read = AB_MCP_Sync_Canon::unserialized( $raw );
 			if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
 				return self::locked( $lock, __( 'A serialized value that is no array is not written through the metadata API as it is.', 'alphabridge-mcp' ) );
 			}
-			$text = AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed );
+			$text = AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed, $leaf );
 			$read = AB_MCP_Sync_Canon::unserialized( $text );
 			if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
 				return self::locked( $lock, __( 'A serialized value that does not unpack after its addresses were rewritten.', 'alphabridge-mcp' ) );
@@ -3679,6 +3759,43 @@ class AB_MCP_Sync_Post_Writer {
 			return $read['value'];
 		}
 		return AB_MCP_Sync_Refs::rewrite_value( $raw, $plan, $changed );
+	}
+
+	/**
+	 * The value of the tree or the settings of a page of Elementor, with the
+	 * numbers and addresses of this site; null for any other field. A number
+	 * whose counterpart here is of another type or gone only refuses where the
+	 * step would write the field, as number_of() has it.
+	 *
+	 * @param string $key     Meta key.
+	 * @param string $value   As stored on the staging site.
+	 * @param array  $item    The item of the plan (numbers), as number_of().
+	 * @param array  $ctx     target_of() (map).
+	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
+	 * @param bool   $changed Set when anything changed.
+	 * @param array  $numbers number_of().
+	 * @return string|array|WP_Error|null
+	 */
+	private static function tree_value( $key, $value, array $item, array $ctx, array &$plan, &$changed, array &$numbers ) {
+		$targets = AB_MCP_Sync_Elementor::named( $key, $value );
+		if ( null === $targets ) {
+			return null;
+		}
+		$map = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
+		// The product a link names, where it is the same here: its number stays.
+		$same                = AB_MCP_Sync_Field_Refs::proven( AB_MCP_Sync_Elementor::linked( $key, $value ), (array) ( $item['numbers'] ?? array() ), $map );
+		$plan['map']['post'] = array_combine( $same, $same ) + ( $plan['map']['post'] ?? array() );
+		$wrong               = AB_MCP_Sync_Field_Refs::misnamed( array_filter( $targets, static fn( array $one ): bool => ! in_array( (int) AB_MCP_Sync_Canon::id_spelling( $one[0] ), $same, true ) ), $map );
+		if ( null === $wrong ) {
+			return self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
+		}
+		if ( array() !== $wrong ) {
+			$numbers[ $key ]['refusal'] = self::locked( 'post:field_unmapped', self::missing_text( $wrong ), self::field_facts( $key, $wrong ) );
+		}
+		if ( AB_MCP_Sync_Elementor::DATA !== $key ) {
+			return self::meta_value( $value, $plan, $changed, 'post:meta_rule', AB_MCP_Sync_Refs::tree_rewriter( $targets ) );
+		}
+		return AB_MCP_Sync_Elementor::written( $value, $plan, $changed ) ?? self::line_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:json' ) ) ) );
 	}
 
 	/**
@@ -3712,7 +3829,7 @@ class AB_MCP_Sync_Post_Writer {
 		$map    = isset( $ctx['map'] ) && is_array( $ctx['map'] ) ? $ctx['map'] : array();
 		$target = AB_MCP_Sync_Acf::target( $acf ) ?? AB_MCP_Sync_Field_Refs::target( $key );
 		if ( null === $target ) {
-			$stays = AB_MCP_Sync_Field_Refs::unknown( $key ) ? AB_MCP_Sync_Field_Refs::stays( $value, isset( $item['numbers'] ) && is_array( $item['numbers'] ) ? $item['numbers'] : array(), $map ) : array();
+			$stays = AB_MCP_Sync_Field_Refs::unknown( $key ) ? AB_MCP_Sync_Field_Refs::stays( $value, isset( $item['numbers'] ) && is_array( $item['numbers'] ) ? $item['numbers'] : array(), $map, $key ) : array();
 			if ( null === $stays ) {
 				$numbers[ $key ]['refusal'] = self::unread( sprintf( 'What the numbers in the meta key %s name on this site could not be read.', $key ) );
 			} elseif ( array() !== $stays ) {
@@ -4338,7 +4455,8 @@ class AB_MCP_Sync_Post_Writer {
 					isset( $lock['at'] ) && is_string( $lock['at'] )
 						/* translators: %s: where the lock lies in the object, as the canonical form names it (meta:…, post_content). */
 						? sprintf( __( 'The object of the staging site, at %s.', 'alphabridge-mcp' ), $lock['at'] )
-						: __( 'The object of the staging site, at its form.', 'alphabridge-mcp' )
+						: __( 'The object of the staging site, at its form.', 'alphabridge-mcp' ),
+					array_filter( array( 'builder' => AB_MCP_Sync_Builder_Lock::named( $lock ) ) )
 				);
 			}
 		}
@@ -4372,7 +4490,8 @@ class AB_MCP_Sync_Post_Writer {
 						/* translators: 1: the object, a whole sentence in the language of the site (The object is the menu 4 of this site.), 2: where the lock lies in it, as the canonical form names it (meta:…). */
 						? sprintf( __( '%1$s The lock lies at %2$s.', 'alphabridge-mcp' ), (string) $what, $lock['at'] )
 						/* translators: %s: the object, a whole sentence in the language of the site (The object is the menu 4 of this site.). */
-						: sprintf( __( '%s The lock lies at its form.', 'alphabridge-mcp' ), (string) $what )
+						: sprintf( __( '%s The lock lies at its form.', 'alphabridge-mcp' ), (string) $what ),
+					array_filter( array( 'builder' => AB_MCP_Sync_Builder_Lock::named( $lock ) ) )
 				);
 			}
 		}

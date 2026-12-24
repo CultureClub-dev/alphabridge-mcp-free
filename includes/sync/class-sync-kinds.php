@@ -256,7 +256,36 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'post:builder'                 => array(
 			'stage'  => 'Z8c',
-			'reason' => 'A document of a page builder other than the six released block libraries.',
+			'reason' => 'A document of a page builder the takeover does not bring, or a page of Elementor with something in it that it does not bring.',
+		),
+		// A page of Elementor only what the two sites are keeps back (AB_MCP_Sync_Elementor::apart(), and before it is written).
+		'post:builder_right'           => array(
+			'stage'  => 'Z8',
+			'reason' => 'The page is built with Elementor, and this account may not store unfiltered HTML on this site (unfiltered_html).',
+		),
+		'post:builder_inactive'        => array(
+			'stage'  => 'Z8',
+			'reason' => 'The page is built with Elementor, and Elementor is not active on this site. Install and activate it here, then make a new report (wp_site_diff).',
+		),
+		'post:builder_site'            => array(
+			'stage'  => 'Z8',
+			'reason' => 'The page is built with Elementor, and Elementor is not active in the same version on both sites. Bring both to the same version, then make a new report (wp_site_diff).',
+		),
+		'post:builder_missing'         => array(
+			'stage'  => 'Z8',
+			'reason' => 'Elementor on this site does not have an element of the page. Update it here to the version of the staging site, then make a new report (wp_site_diff).',
+		),
+		'post:builder_off'             => array(
+			'stage'  => 'Z8',
+			'reason' => 'An element of the page is switched off in Elementor on this site. Switch it on here, then make a new report (wp_site_diff).',
+		),
+		'post:builder_design'          => array(
+			'stage'  => 'Z8c',
+			'reason' => 'Elementor does not show the page alike on both sites: its site settings or its Google fonts differ, or an element of the page is not available on one of them.',
+		),
+		'post:builder_text'            => array(
+			'stage'  => 'Z8c',
+			'reason' => 'Elementor on this site could not make the text of the page from its elements, or a filter here changes that text whenever it is saved.',
 		),
 		'post:builder_unknown'         => array(
 			'stage'  => 'Z8c',

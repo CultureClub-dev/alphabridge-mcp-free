@@ -275,9 +275,12 @@ final class AB_MCP_Sync_Decision {
 	 * @param string[]|null $guarded The folders of the uploads the files of an
 	 *                           attachment are not laid in (AB_MCP_Sync_Media::guarded_of()),
 	 *                           null without an environment and the field guards (guard_locks()).
+	 * @param callable|null $apart function( string[] $names ): string, why a page
+	 *                           of Elementor with these elements would look otherwise
+	 *                           here (AB_MCP_Sync_Elementor::apart()); null: not asked.
 	 * @return array entries (numbered), counts, blocked, pairs.
 	 */
-	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array() ) {
+	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array(), $apart = null ) {
 		$ctx   = self::context( $complete, $b9, $pairs );
 		$by    = array(
 			's' => self::index( $staging ),
@@ -346,6 +349,7 @@ final class AB_MCP_Sync_Decision {
 		}
 		self::operation_locks( $items );
 		self::guard_locks( $items, $guarded );
+		self::builder_locks( $items, $apart );
 		self::graph( $items, $pairs );
 		// The verdict of each item as a piece of its own (the run of one
 		// piece, AB_MCP_Sync_Single), from the places the graph noted.
@@ -788,6 +792,23 @@ final class AB_MCP_Sync_Decision {
 		foreach ( $items as $i => $item ) {
 			if ( 'attachment' === $item['kind'] && 'create' === $item['action'] && AB_MCP_Sync_Env::guards_path( (string) ( $item['s']['identity']['file'] ?? '' ), $guarded ) ) {
 				$items[ $i ]['locks'][] = self::lock( 'attachment:guarded_folder' );
+			}
+		}
+	}
+
+	/**
+	 * The lock of a page of Elementor changed or new on the staging site that
+	 * would look otherwise here, before a person is asked: never one the
+	 * staging site locked already.
+	 *
+	 * @param array[]       $items Items (changed in place).
+	 * @param callable|null $apart See report().
+	 */
+	private static function builder_locks( array &$items, $apart ) {
+		foreach ( null === $apart ? array() : $items as $i => $item ) {
+			$why = in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) && ! empty( $item['s']['builder'] ) && empty( $item['s']['locks'] ) ? (string) $apart( $item['s']['builder'] ) : '';
+			if ( '' !== $why ) {
+				$items[ $i ]['locks'][] = self::lock( 'post:' . $why );
 			}
 		}
 	}
@@ -1241,6 +1262,11 @@ final class AB_MCP_Sync_Decision {
 		);
 		if ( null !== $item['reason'] ) {
 			$out['reason'] = $item['reason'];
+		}
+		// The page builder it is locked for, of either side: its sentence names it.
+		$builders = array_filter( array_map( array( 'AB_MCP_Sync_Builder_Lock', 'named' ), array_merge( $item['s']['locks'] ?? array(), $item['l']['locks'] ?? array() ) ) );
+		if ( array() !== $builders ) {
+			$out['builder'] = reset( $builders );
 		}
 		if ( isset( $item['proposal'] ) ) {
 			$out['proposal'] = $item['proposal'];

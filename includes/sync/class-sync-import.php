@@ -66,6 +66,7 @@ require_once __DIR__ . '/class-sync-export.php';
 require_once __DIR__ . '/class-sync-fetcher.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
+require_once __DIR__ . '/class-sync-builder-lock.php';
 require_once __DIR__ . '/class-sync-option-schema.php';
 require_once __DIR__ . '/class-sync-media-package.php';
 require_once __DIR__ . '/class-sync-packers.php';
@@ -110,8 +111,10 @@ final class AB_MCP_Sync_Import {
 	 * holds a field of a credential, as the credential check and the net
 	 * over the raw value read a value (credential_field); a name of it does
 	 * not read to its end, so nothing says what it holds (unreadable_name).
+	 * Or a page of Elementor the takeover does not bring by the rules of this
+	 * site (page_builder, content_held()), which holds no credential.
 	 */
-	const HELD_CODES = array( 'credential_name', 'credential_field', 'unreadable_name' );
+	const HELD_CODES = array( 'credential_name', 'credential_field', 'unreadable_name', 'page_builder' );
 
 	/** Bytes of that list at most: a kind, a SHA-256 and a code for each object a package may hold (AB_MCP_Store_Budget::UNPACK, some 100 bytes each). */
 	const HELD_MAX = 2097152;
@@ -138,6 +141,7 @@ final class AB_MCP_Sync_Import {
 	 */
 	const LINE_FIELDS = array(
 		'b9'              => 'names',
+		'builder'         => 'names',
 		'canon'           => 'canon',
 		'complete'        => 'bool',
 		'hash'            => 'hash',
@@ -239,14 +243,16 @@ final class AB_MCP_Sync_Import {
 
 	/**
 	 * A lock of a line: exactly these fields (AB_MCP_Sync_Kinds::lock() and
-	 * the place); key, stage and reason as the tables of AB_MCP_Sync_Kinds
-	 * have them (lock_known(), which compares stage and reason with the
-	 * table exactly: type table, no type of their own).
+	 * the place); key and stage as the tables of AB_MCP_Sync_Kinds have them
+	 * (lock_known(), which compares the stage with the table exactly: type
+	 * table, no type of its own). The reason is a text or null and never
+	 * shown: another version may word it otherwise, so this site says its own
+	 * (lines()).
 	 */
 	const LOCK_FIELDS = array(
 		'at'     => 'name',
 		'key'    => 'string',
-		'reason' => 'table',
+		'reason' => 'login',
 		'stage'  => 'table',
 	);
 
@@ -266,7 +272,7 @@ final class AB_MCP_Sync_Import {
 	const POSSIBLE_FIELDS = array( 'at' => 'name' );
 
 	/** The fields of a line besides its identity, status, locks and the time of its last save (modified), which a line a credential holds never carries. */
-	const LINE_OPEN = array( 'b9', 'canon', 'complete', 'hash', 'instances', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'refs', 'size', 'unread' );
+	const LINE_OPEN = array( 'b9', 'builder', 'canon', 'complete', 'hash', 'instances', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'refs', 'size', 'unread' );
 
 	/** Seconds one call fetches at most; what is left, the next one does. */
 	const BUDGET = 60;
@@ -488,7 +494,12 @@ final class AB_MCP_Sync_Import {
 				if ( true !== $left ) {
 					return $left;
 				}
-				$lines[] = json_decode( $line, true, AB_MCP_Store_Budget::UNPACK['depth'] );
+				$object = json_decode( $line, true, AB_MCP_Store_Budget::UNPACK['depth'] );
+				foreach ( 'env' === $manifest['purpose'] || ! is_array( $object['locks'] ?? null ) ? array() : $object['locks'] as $k => $lock ) {
+					// Its reason as this site words it, for every reader of the line.
+					$object['locks'][ $k ]['reason'] = self::lock_entry( $lock['key'] ?? '' )['reason'] ?? null;
+				}
+				$lines[] = $object;
 			}
 		}
 		return $lines;
@@ -1230,7 +1241,7 @@ final class AB_MCP_Sync_Import {
 					// The content by the rules of this site (decision 9: the
 					// check again at the import): a credential in a column, a
 					// meta row or a term holds the object; it is never written.
-					$code = self::content_held( $content, $extra );
+					$code = self::content_held( $content, $extra, $object['kind'], $object['locks'] );
 				}
 				if ( null !== $code ) {
 					$out[] = array( $object['kind'], hash( 'sha256', AB_MCP_Sync_Canon::encode( $object['ref'] ) ), $code );
@@ -1357,13 +1368,18 @@ final class AB_MCP_Sync_Import {
 	 * form locks it, AB_MCP_Sync_Credentials::column()), a column, a meta
 	 * row or a name of a term with a credential in it (mixed) or one that
 	 * cannot be read to its end, a meta key that is the name of a credential
-	 * here (the staging site packed it under its own rules).
+	 * here (the staging site packed it under its own rules), and a page of
+	 * Elementor the takeover does not bring by the rules of this site
+	 * (AB_MCP_Sync_Builder_Lock::taken()). One the staging site locked for the
+	 * builder stays by that lock, named and with its reason, and is not asked.
 	 *
 	 * @param array    $content The content (object_split()).
 	 * @param string[] $extra   The names this site redacts on top.
+	 * @param string   $kind    The kind of the object.
+	 * @param array    $locks   The locks of its line.
 	 * @return string|null A code of HELD_CODES.
 	 */
-	private static function content_held( array $content, array $extra ) {
+	private static function content_held( array $content, array $extra, $kind, array $locks ) {
 		if ( ! isset( $content['row'] ) ) {
 			return null;
 		}
@@ -1381,15 +1397,30 @@ final class AB_MCP_Sync_Import {
 			if ( '' !== $bytes && AB_MCP_Sync_Credentials::names_credential( (string) $column, $extra ) ) {
 				return 'credential_field';
 			}
-			$why = $code( AB_MCP_Sync_Credentials::unit( '', $bytes, $extra ) );
+			// The additional CSS as CSS, as the staging site checks it
+			// (AB_MCP_Sync_Export::checked_content()).
+			$why = $code( AB_MCP_Sync_Credentials::unit( '', $bytes, $extra, 'custom_css' === $kind && 'post_content' === $column ) );
 			if ( null !== $why ) {
 				return $why;
 			}
 		}
-		foreach ( $content['meta'] as $row ) {
-			$why = $code( AB_MCP_Sync_Credentials::unit( (string) self::bytes( $row[0] ), (string) self::bytes( $row[1] ), $extra ) );
+		$rows = array_map( static fn( array $row ): array => array( (string) self::bytes( $row[0] ), (string) self::bytes( $row[1] ) ), $content['meta'] );
+		$post = array( 'post_content' => (string) self::bytes( $content['row']['post_content'] ?? '' ) );
+		foreach ( $rows as $row ) {
+			// The tree of a page of Elementor unpacked, where it is one by the
+			// rows of the package, whatever the staging site made of it.
+			$why = $code( AB_MCP_Sync_Credentials::unit( $row[0], 'post' === $kind ? AB_MCP_Sync_Builder_Lock::unpacked( $post, $rows, $row[0], $row[1] ) ?? $row[1] : $row[1], $extra ) );
 			if ( null !== $why ) {
 				return $why;
+			}
+		}
+		if ( 'post' === $kind && ! in_array( 'post:builder', array_column( $locks, 'key' ), true ) ) {
+			$found = AB_MCP_Sync_Builder_Lock::taken( $post, $rows );
+			if ( in_array( 'post:builder', array_column( $found, 'key' ), true ) ) {
+				return 'page_builder';
+			}
+			if ( array() !== $found ) {
+				return in_array( '*:unread_credential', array_column( $found, 'key' ), true ) ? 'credential_field' : 'unreadable_name';
 			}
 		}
 		foreach ( $content['terms'] as $term ) {
@@ -1578,20 +1609,26 @@ final class AB_MCP_Sync_Import {
 	/**
 	 * Whether a lock is one of the tables of AB_MCP_Sync_Kinds: its key there
 	 * (a lock of LOCKS, or an entry of OWNERSHIP a reader locks by), with
-	 * the stage and the reason the table gives it.
+	 * the stage the table gives it. Its reason is not compared: once released,
+	 * every change of a word would keep the package of a newer staging site
+	 * from this one.
 	 *
 	 * @param array $lock Lock (records() checked its fields).
 	 * @return bool
 	 */
 	private static function lock_known( array $lock ) {
-		if ( isset( AB_MCP_Sync_Kinds::LOCKS[ $lock['key'] ] ) ) {
-			$entry = AB_MCP_Sync_Kinds::LOCKS[ $lock['key'] ];
-		} elseif ( isset( AB_MCP_Sync_Kinds::OWNERSHIP[ $lock['key'] ] ) ) {
-			$entry = AB_MCP_Sync_Kinds::OWNERSHIP[ $lock['key'] ];
-		} else {
-			return false;
-		}
-		return ( isset( $entry['stage'] ) ? $entry['stage'] : null ) === $lock['stage'] && ( isset( $entry['reason'] ) ? $entry['reason'] : null ) === $lock['reason'];
+		$entry = self::lock_entry( $lock['key'] );
+		return null !== $entry && ( $entry['stage'] ?? null ) === $lock['stage'];
+	}
+
+	/**
+	 * The entry of the tables of this site for the key of a lock.
+	 *
+	 * @param string $key Key.
+	 * @return array|null Null for a key they do not have.
+	 */
+	private static function lock_entry( $key ) {
+		return AB_MCP_Sync_Kinds::LOCKS[ $key ] ?? AB_MCP_Sync_Kinds::OWNERSHIP[ $key ] ?? null;
 	}
 
 	/**

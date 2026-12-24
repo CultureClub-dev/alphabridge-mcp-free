@@ -1726,6 +1726,37 @@ final class SyncRunTest extends TestCase {
 		self::assertFalse( $put['all_back'] );
 	}
 
+	/**
+	 * Prüft, a field of ACF and its reference, the first of which does not go
+	 * back as it is written (another hand at the very moment): the second stays
+	 * as well and names why, and a field outside the pair goes back.
+	 * Sonst: red at 0ce952a0, the reference of before stands beside the value of
+	 * the run.
+	 */
+	public function testAGroupStopsAtTheFirstOfItsPartsThatDoesNotGoBack(): void {
+		$db           = self::post_rows( 'News' );
+		$db->meta[12] = array( array( 'meta_id' => 1, 'meta_key' => 'bild', 'meta_value' => 'neu' ), array( 'meta_id' => 2, 'meta_key' => '_bild', 'meta_value' => 'field_neu' ), array( 'meta_id' => 3, 'meta_key' => 'note', 'meta_value' => 'neu' ) );
+		$db->taken    = array( 1 );
+		$GLOBALS['wpdb'] = $db;
+		$now             = AB_MCP_Sync_Post_Writer::current( 12 );
+		$backup          = $now;
+		foreach ( array( 'alt', 'field_alt', 'alt' ) as $i => $value ) {
+			$backup['meta'][ $i ]['value'] = $value;
+		}
+		$parts = array();
+		foreach ( array( 'meta:bild', 'meta:_bild', 'meta:note' ) as $name ) {
+			$hash    = AB_MCP_Sync_Post_Writer::part_hash( $now, $name );
+			$parts[] = array( 'part' => $name, 'state' => 'read', 'before' => AB_MCP_Sync_Post_Writer::part_hash( $backup, $name ), 'target' => $hash, 'pre' => AB_MCP_Sync_Post_Writer::part_hash( $backup, $name ), 'post' => $hash, 'own' => true, 'own_after' => $hash, 'own_target' => $hash );
+		}
+		$journal = array( 'object' => array( 'kind' => 'post', 'op' => 'update', 'live_ref' => '12', 'deviated' => null, 'identity' => array( 'post_type' => 'post' ), 'acf' => array( 'bild' => array( 'field_neu', 'text' ) ), 'acf_was' => array( 'bild' => array( 'field_alt', 'text' ) ) ), 'parts' => $parts, 'settled' => true );
+
+		$put = ( new ReflectionMethod( AB_MCP_Sync_Engine::class, 'put_back' ) )->invoke( null, $journal, 12, $backup );
+		self::assertSame( array( 'left', 'left', 'restored' ), array_column( $put['parts'], 'state' ), (string) json_encode( $put ) );
+		self::assertSame( array( 'neu', 'field_neu', 'alt' ), array_column( $db->meta[12], 'meta_value' ) );
+		self::assertStringContainsString( 'go back only together, and one of them does not. The part meta:bild does not go back. A row of the meta bild changed while it was put back', $put['parts'][1]['note'] );
+		self::assertFalse( $put['all_back'] );
+	}
+
 	public function testARecordOfARunWhoseMarkerDoesNotReadBackIsReadAsAbsentAndNamed(): void {
 		// The other side of the decoding (AB_MCP_Sync_Run::records(), fail
 		// closed): a marker that does not read back (base64 of bytes that are

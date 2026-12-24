@@ -775,6 +775,9 @@ final class AB_MCP_Sync_Engine {
 		}
 		$line = $lines['lines'][ $key ];
 		$sha  = hash( 'sha256', AB_MCP_Sync_Canon::encode( (string) $item['staging_ref'] ) );
+		if ( 'page_builder' === ( $lines['held'][ (string) $item['kind'] . "\0" . $sha ] ?? null ) ) {
+			return AB_MCP_Sync_Post_Writer::line_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor' ) ) ) );
+		}
 		if ( isset( $lines['held'][ (string) $item['kind'] . "\0" . $sha ] ) || ! isset( $line['hash'] ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return new WP_Error( 'ab_mcp_sync_objects_held', sprintf( __( 'The %1$s %2$s of the staging site is held by the credential check of this site, so it is not written. Take it over by hand in wp-admin, or leave it out of the plan.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ) );
@@ -1500,6 +1503,11 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s of the staging site has a pair here since the plan; it is not created anew.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ), $journal );
 		}
+		$prepared = method_exists( $w, 'with_text' ) ? $w::with_text( $prepared, $current ) : $prepared;
+		if ( is_wp_error( $prepared ) ) {
+			// A rule of the page itself, found only here: the click leaves it and goes on (AB_MCP_Transfer_Held::drafts()).
+			return self::fail_step( $run_id, $seq, 'begun', $prepared->get_error_message(), $journal, false, self::finding( $item + array( 'seq' => $seq ), $prepared->get_error_message(), $prepared ) );
+		}
 		$journal['object'] = self::aimed( $journal['object'], $prepared, $current );
 		// (5) The backup, checked by its hash; without it no mutation. First
 		// whether it fits what the run booked beside the backups it holds
@@ -2027,6 +2035,10 @@ final class AB_MCP_Sync_Engine {
 						}
 					}
 					if ( null !== $changed_besides ) {
+						if ( isset( $journal['object']['builder'] ) ) {
+							// The row is written: as below.
+							self::emptied( $w, $live_id, $journal );
+						}
 						/* translators: %s: name of the part, as the tools name it (meta:…, terms:…). */
 						return self::deviated( $journal, $i, sprintf( __( 'The row call changed the part %s besides it, which the step does not write (a hook of this site reacting to the row).', 'alphabridge-mcp' ), $changed_besides ), $live_id, $backup );
 					}
@@ -2084,6 +2096,11 @@ final class AB_MCP_Sync_Engine {
 					$post_all               = $w::current( $live_id );
 					$journal['parts'][ $i ] = self::seen_after( $journal['parts'][ $i ], is_array( $post_all ) ? $post_all : null, $refused ? null : $target, false, $w );
 				}
+			}
+			if ( isset( $journal['object']['builder'] ) && null !== $live_id && ! $through_row ) {
+				// With each part, not only at the end of the run (run_post()): a
+				// step or a run that ends early would leave the old page in them.
+				self::emptied( $w, $live_id, $journal );
 			}
 			if ( array() !== $nested ) {
 				// A write to the row the step's own call wrote, by another
@@ -2596,8 +2613,8 @@ final class AB_MCP_Sync_Engine {
 	 * A checkpoint of the journal that could not be saved (a database error,
 	 * a journal past AB_MCP_Sync_Run::MAX_PARTS): the boundary stops before
 	 * any further mutation (GitHub Codex round 9 on free#137, P2), and the
-	 * step ends as deviated (deviated(), the decision of 07.11.2026): the row
-	 * call is always made first, so what the step wrote before stays, left
+	 * step ends as deviated (deviated(), the decision of 07.11.2026): what
+	 * the step wrote before stays, left
 	 * with its value before, the step unclear; failed where nothing of the
 	 * object differs from the backup. The end is saved as any other
 	 * (end_step()); where that fails as well, the step stays begun and the
@@ -2944,7 +2961,7 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * Put the parts of a step back (decision 23): each decided right before
-	 * its turn (decide()), the row first, a halt of the object ($stopped)
+	 * its turn (decide()), the row first (but AB_MCP_Sync_Elementor::in_order()), a halt of the object ($stopped)
 	 * leaving every part after it. $way (the one call from revert_boundary();
 	 * shared_back() leaves it out, and without it the writer is never asked
 	 * files_back()): run_id and seq of the way back, wrote; where the journal
@@ -2976,6 +2993,8 @@ final class AB_MCP_Sync_Engine {
 				}
 			}
 		}
+		$object  = (array) ( $journal['object'] ?? array() );
+		$builder = isset( $object['builder'] );
 		$out = self::unknown_parts( $parts, $order );
 		$w       = self::writer_of( $journal );
 		$seen    = $w::current( $live_id );
@@ -3045,15 +3064,24 @@ final class AB_MCP_Sync_Engine {
 		// as well, asked before the first part goes back; one of the two changed
 		// since holds these two, not the object. The rights to them by how the
 		// step read the field (AB_MCP_Sync_Acf::back()).
-		$object = (array) ( $journal['object'] ?? array() );
+		// So do the parts of a page of Elementor, with its row, in the order in
+		// which no visitor sees half of it.
+		if ( $builder && null !== $seen ) {
+			$order = array_column( AB_MCP_Sync_Elementor::in_order( array_map( static fn( $i ) => array( 'part' => $parts[ $i ]['part'], 'i' => $i ), $order ), $seen['meta'], $backup['meta'] ), 'i' );
+		}
 		$fields = array_intersect_key( $object, array_flip( array( 'acf', 'acf_was' ) ) );
 		$stay   = array();
-		foreach ( AB_MCP_Sync_Acf::pairs( $object ) as $pair ) {
+		foreach ( array_merge( AB_MCP_Sync_Acf::pairs( $object ), $builder ? array( AB_MCP_Sync_Elementor::together() ) : array() ) as $pair ) {
 			$g               = count( $groups );
 			$groups[ $g ]    = $pair;
 			$stay[ $g ]      = 'failed';
 			$group_of        = array_fill_keys( $pair, $g ) + $group_of;
 			$group_why[ $g ] = self::group_refusal( $parts, $pair, is_array( $seen ) ? $seen + $fields : null, $backup, $live_id, $w, array(), $stay[ $g ] );
+		}
+		if ( $builder ) {
+			// Before the first part as well as after each: a request that ends
+			// in a write leaves no cache of the page as it was until then.
+			self::emptied( $w, $live_id, $journal );
 		}
 		foreach ( $order as $i ) {
 			$name    = (string) $parts[ $i ]['part'];
@@ -3132,6 +3160,10 @@ final class AB_MCP_Sync_Engine {
 				);
 			} else {
 				$one = self::restore_part( $parts[ $i ], $live_id, $backup, $decided['hash'], $w );
+				if ( $builder ) {
+					// As on the way there (write_parts()).
+					self::emptied( $w, $live_id, $journal );
+				}
 				AB_MCP_Change_Lock::touch();
 				$again = $w::current( $live_id );
 				$again = is_array( $again ) ? $again : null;
@@ -3165,6 +3197,12 @@ final class AB_MCP_Sync_Engine {
 					$files_seen = $files_again;
 				}
 				$seen = $again;
+			}
+			$g = $group_of[ $name ] ?? null;
+			if ( null !== $g && ! isset( $group_why[ $g ] ) && ! in_array( $one['state'], array( 'restored', 'unchanged' ), true ) ) {
+				// Asked before, yet one of the group did not go back: the others stay with it.
+				/* translators: 1: name of the part, as the tools name it (meta:…), 2: why, one or more whole sentences. */
+				$group_why[ $g ] = sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $name, (string) ( $one['note'] ?? '' ) );
 			}
 			if ( 'left' === $one['state'] ) {
 				$one['value_before'] = $w::before_value( $name, $backup, $seen, $live_id );
@@ -3237,6 +3275,22 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The caches of an object after it was written or put back: those the
+	 * builder of a page made of it, before or after, whether it still runs or
+	 * not, then those of its writer (post_write()), the page cache last.
+	 *
+	 * @param string     $w       The write side of the kind (writer()).
+	 * @param int|string $live_id The object.
+	 * @param array      $journal The journal of the step that wrote it (object: builder).
+	 * @return string[] What was emptied.
+	 */
+	private static function emptied( $w, $live_id, array $journal ) {
+		$builder = $journal['object']['builder'] ?? '';
+		$done    = '' !== $builder && class_exists( 'AB_MCP_Builder_Caches' ) ? AB_MCP_Builder_Caches::clear( (int) $live_id, $builder ) : array();
+		return array_values( array_unique( array_merge( $done, (array) $w::post_write( $live_id ) ) ) );
+	}
+
+	/**
 	 * Phase 7: the caches of what the run wrote (decision 33), in parts
 	 * within the work of each call, the cursor kept in the result of the
 	 * step (GitHub Codex round 5 on free#137, P2); at its end the page
@@ -3287,7 +3341,7 @@ final class AB_MCP_Sync_Engine {
 				$result['skipped'][] = $ids[ $i ][3];
 				continue;
 			}
-			$result['objects'][ 'post' === $kind ? (string) $id : $kind . ':' . $id ] = $w::post_write( $id );
+			$result['objects'][ 'post' === $kind ? (string) $id : $kind . ':' . $id ] = self::emptied( $w, $id, $journal );
 		}
 		// The taxonomies of the writers registered, a kind whole or by
 		// subtype (AB_MCP_Sync_Writers::all(); E4 of the seam).
@@ -4049,7 +4103,7 @@ final class AB_MCP_Sync_Engine {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
 		}
 		$all_back = $put['all_back'];
-		$w::post_write( $live_id );
+		self::emptied( $w, $live_id, $journal );
 		// The pair: back to its snapshot where everything went back; unclear otherwise.
 		$pair_note = '';
 		$said      = null;
@@ -4148,6 +4202,9 @@ final class AB_MCP_Sync_Engine {
 				'backup'   => $out['backup'],
 				'parts'    => array(),
 			) + array_intersect_key( $out, array( 'trash' => true ) );
+			if ( isset( $object['builder'] ) && ! empty( $out['trash'] ) ) {
+				self::emptied( $made_by, $live_id, $journal );
+			}
 			if ( is_wp_error( $gone ) ) {
 				$state  = 'unclear';
 				/* translators: %s: the error of the object pairs (one or more whole sentences). */
@@ -5076,7 +5133,9 @@ final class AB_MCP_Sync_Engine {
 	 * out. Not the left_out of a plan (left_out_of(): the steps a way back
 	 * leaves out). Of a post how its fields of ACF read in the target (acf),
 	 * and how those of the post here read before (acf_was), so that «Undo»
-	 * reads and puts back alike whatever became of ACF by then.
+	 * reads and puts back alike whatever became of ACF by then; and whether it
+	 * is a page of Elementor before or after, or its tree is written though the
+	 * page shows its contents (builder, emptied(), put_back()).
 	 *
 	 * @param array      $object   The object of the journal.
 	 * @param array      $prepared target_of().
@@ -5089,6 +5148,9 @@ final class AB_MCP_Sync_Engine {
 		if ( isset( $prepared['acf'] ) ) {
 			$object['acf']     = AB_MCP_Sync_Acf::read( $prepared['target_form'] );
 			$object['acf_was'] = is_array( $current ) ? AB_MCP_Sync_Acf::fields( $current['meta'], $prepared['type'] ?? '' ) : array();
+			if ( AB_MCP_Sync_Elementor::built( AB_MCP_Sync_Elementor::rows_of( $prepared['meta'] ), $current['meta'] ?? array() ) ) {
+				$object['builder'] = 'elementor';
+			}
 		}
 		return $object + self::left_of( $prepared );
 	}
@@ -5372,14 +5434,17 @@ final class AB_MCP_Sync_Engine {
 	 *                            (revert_out()): marked again, so the step
 	 *                            it takes back stays open for a later way
 	 *                            back (AB_MCP_Sync_Revert::takes_back()).
+	 * @param array|null $left    Where a rule of the object itself refused it
+	 *                            and nothing else hangs on it, finding(), so
+	 *                            that only its piece stays behind.
 	 * @return array|WP_Error
 	 */
-	private static function fail_step( $run_id, $seq, $from, $message, $journal = null, $again = false ) {
+	private static function fail_step( $run_id, $seq, $from, $message, $journal = null, $again = false, $left = null ) {
 		/* translators: %s: why, one or more whole sentences. */
 		$why = sprintf( __( 'Not written: %s', 'alphabridge-mcp' ), $message );
 		$set = array(
 			'state'  => 'failed',
-			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ) + ( $again ? array( 'again' => true ) : array() ),
+			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ) + ( $again ? array( 'again' => true ) : array() ) + ( null === $left ? array() : array( 'left' => $left ) ),
 		);
 		if ( null !== $journal ) {
 			$set['parts'] = $journal;
@@ -5528,9 +5593,10 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Why a group of parts that go back only together may not (together()):
 	 * a member of the journal that the way back leaves by its rule (decide():
-	 * not the step's own, changed since, never read back) or that this
-	 * account may not put back (restore_right()); null where every member
-	 * goes back or is as the backup already.
+	 * not the step's own, changed since, never read back), that this account
+	 * may not put back (restore_right()), or a row its writer leaves
+	 * (row_held()); null where every member goes back or is as the backup
+	 * already.
 	 *
 	 * @param array      $parts   The parts of the journal.
 	 * @param string[]   $members The group.
@@ -5567,6 +5633,12 @@ final class AB_MCP_Sync_Engine {
 				if ( true !== $may ) {
 					/* translators: 1: name of the part, as the tools name it (meta:…), 2: what this account may not do, a whole sentence in the language of the site with its capability. */
 					return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, (string) $may );
+				}
+				$now  = 'row' === $member && is_array( $seen ) ? AB_MCP_Sync_Run::now() : null;
+				$held = null === $now ? null : $w::row_held( $live_id, $backup['row'], $seen, $now );
+				if ( null !== $held ) {
+					/* translators: 1: name of the part, as the tools name it (meta:…), 2: why, one or more whole sentences. */
+					return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, is_wp_error( $held ) ? $held->get_error_message() : $held['note'] );
 				}
 			}
 		}

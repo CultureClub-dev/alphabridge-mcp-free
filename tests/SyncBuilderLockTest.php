@@ -2,7 +2,8 @@
 /**
  * The builder release list of the takeover (AB_MCP_Sync_Builder_Lock, Z8
  * decision 31): released are exactly the six block libraries; every other
- * builder whose markers the stored rows carry locks the post. The markers
+ * builder whose markers the stored rows carry locks the post, Elementor but
+ * for the pages the takeover brings (SyncElementorTest). The markers
  * of signatures.php matched on the rows as AB_MCP_Builders matches them on
  * what WordPress reads: the value of the row with the lowest id, unpacked
  * without classes, equals, not_in, empty values, unless; no database and no
@@ -77,6 +78,7 @@ final class SyncBuilderLockTest extends TestCase {
 			'the first row counts'      => array( '', array( array( '_et_pb_use_builder', 'off' ), array( '_et_pb_use_builder', 'on' ) ), array() ),
 			'wpbakery'                  => array( '', array( array( '_wpb_vc_js_status', 'true' ) ), array( 'wpbakery' ) ),
 			'elementor'                 => array( '', array( array( '_elementor_edit_mode', 'builder' ) ), array( 'elementor' ) ),
+			'elementor of a known kind' => array( '', array( array( '_elementor_edit_mode', 'builder' ), array( '_elementor_data', '[{"id":"a","elType":"widget","widgetType":"heading"}]' ) ), array() ),
 			'elementor empty'           => array( '', array( array( '_elementor_edit_mode', '' ) ), array() ),
 			'elementor zero'            => array( '', array( array( '_elementor_edit_mode', '0' ) ), array() ),
 			'breakdance with a tree'    => array( '', array( array( '_breakdance_data', '{"tree_json_string":"{}"}' ) ), array( 'breakdance' ) ),

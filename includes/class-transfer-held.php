@@ -49,6 +49,13 @@ final class AB_MCP_Transfer_Held {
 		'post:page_template',
 		'post:builder',
 		'post:builder_unknown',
+		'post:builder_right',
+		'post:builder_inactive',
+		'post:builder_site',
+		'post:builder_missing',
+		'post:builder_off',
+		'post:builder_design',
+		'post:builder_text',
 		'post:status_rule',
 		'post:status_date',
 		'post:menu_automatic',
@@ -216,7 +223,8 @@ final class AB_MCP_Transfer_Held {
 
 	/**
 	 * The new posts and pages a run left as drafts for a cause of their own
-	 * (draft(), held), as findings with the lock DRAFT and its number here, only where nothing
+	 * (draft(), held), as findings with the lock DRAFT and its number here, and
+	 * those a lock of LOCKS held right before their first write (left), only where nothing
 	 * else is wrong with the run: every other write step is done or was
 	 * skipped, as it waits for one of these, and its check came to its end
 	 * and found nothing wrong but these steps.
@@ -235,6 +243,11 @@ final class AB_MCP_Transfer_Held {
 				$check = is_array( $step['result'] ?? null ) ? $step['result'] : null;
 			}
 			if ( 'write' !== $step['op'] || in_array( $step['state'], array( 'done', 'skipped' ), true ) ) {
+				continue;
+			}
+			$left = 'failed' === $step['state'] ? $step['result']['left'] ?? null : null;
+			if ( in_array( $left['lock'] ?? null, self::LOCKS, true ) ) {
+				$out[] = $left;
 				continue;
 			}
 			if ( self::draft( $step ) < 1 || empty( $step['result']['draft']['held'] ) ) {
@@ -401,6 +414,26 @@ final class AB_MCP_Transfer_Held {
 	}
 
 	/**
+	 * Why an entry the report holds back stays, as why(), where its page is one
+	 * of a page builder; null for every other lock. With another lock beside
+	 * it, what its sentence asks for would not be enough: only the builder
+	 * itself is named then.
+	 *
+	 * @param array $entry The entry.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	public static function of_entry( array $entry ) {
+		$keys = array_column( (array) ( $entry['locks'] ?? array() ), 'key' );
+		if ( in_array( 'post:builder', $keys, true ) ) {
+			return array(
+				'lock'  => 'post:builder',
+				'facts' => array_intersect_key( $entry, array( 'builder' => true ) ),
+			);
+		}
+		return 1 === count( $keys ) && 0 === strpos( $keys[0], 'post:builder_' ) ? array( 'lock' => $keys[0], 'facts' => array() ) : null;
+	}
+
+	/**
 	 * The sentence of the piece of a closed run that stays behind (why()), by
 	 * its title on the staging site as the packages of the run hold it.
 	 * Reads only.
@@ -421,7 +454,8 @@ final class AB_MCP_Transfer_Held {
 	 * is not free on this site; the two sites read a field of Advanced Custom
 	 * Fields apart, with the way to have it alike; its field would name a page
 	 * or an image that is not here, or a plugin here protects it, only for a
-	 * piece that is here already; of a new one a draft is here (draft_here()); else, also where nothing says which, the general one.
+	 * piece that is here already; of a new one a draft is here (draft_here());
+	 * a page of a page builder, by what keeps it back; else, also where nothing says which, the general one.
 	 *
 	 * @param array  $why  why(); none for a piece an image of which stays.
 	 * @param string $name Its name; '' where it is not known.
@@ -444,6 +478,27 @@ final class AB_MCP_Transfer_Held {
 				$name,
 				$facts['slug']
 			);
+		}
+		switch ( $lock ) {
+			case 'post:builder_inactive':
+				/* translators: %1$s: the name of the page or post. */
+				return sprintf( __( '“%1$s” stays on the copy: it is built with Elementor, and Elementor is not active on the live site. Install and activate Elementor there, then click Put this state live again.', 'alphabridge-mcp' ), $name );
+			case 'post:builder_missing':
+				/* translators: %1$s: the name of the page or post. */
+				return sprintf( __( '“%1$s” stays on the copy: Elementor on the live site does not have one of its elements. Update Elementor there to the version of the copy, then click Put this state live again.', 'alphabridge-mcp' ), $name );
+			case 'post:builder_off':
+				/* translators: %1$s: the name of the page or post. */
+				return sprintf( __( '“%1$s” stays on the copy: one of its elements is switched off in Elementor on the live site. Switch it on there, then click Put this state live again.', 'alphabridge-mcp' ), $name );
+			case 'post:builder_site':
+				return __( 'This page is built with Elementor and does not go live with the click, because Elementor is not active in the same version on both sites. The other changes are not affected. Please make sure Elementor is active on the copy and on the live site, in the same version, then click Put this state live again.', 'alphabridge-mcp' );
+			case 'post:builder':
+			case 'post:builder_design':
+			case 'post:builder_text':
+				$builder = AB_MCP_Builders::signature( 'post:builder' === $lock ? (string) ( $facts['builder'] ?? '' ) : 'elementor' );
+				if ( isset( $builder['name'] ) ) {
+					/* translators: %s: the name of a page builder, e.g. Elementor or Divi. */
+					return sprintf( __( 'This page is built with %s and does not go live with the click, because it could look different there than on the copy. The other changes are not affected. Please add or change this page directly on the live site.', 'alphabridge-mcp' ), $builder['name'] );
+				}
 		}
 		// The field by the name the person knows, where the plugin that made it has one.
 		$field = (string) ( $facts['label'] ?? $facts['field'] ?? '' );

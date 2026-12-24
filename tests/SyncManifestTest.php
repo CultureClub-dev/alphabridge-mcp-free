@@ -628,6 +628,43 @@ final class SyncManifestTest extends TestCase {
 	}
 
 	/**
+	 * «klick-elementor». Prüft: how Elementor runs on the staging site
+	 * (builders) in a package of the inventory, signed and read back as it is,
+	 * also where Elementor is off there. Refused: in a package of another
+	 * purpose, with a field more, a digest, a version or an element of another
+	 * form.
+	 */
+	public function testAPackageOfTheInventorySaysHowElementorRuns(): void {
+		$this->paired();
+		$this->anchored();
+		$inventory = array(
+			'purpose'     => 'inventory',
+			'report_hash' => null,
+		);
+		$says = array( 'design' => str_repeat( 'a', 64 ), 'off' => array( 'container', 'image-gallery' ), 'version' => '4.4.4' );
+		foreach ( array( $says, array( 'version' => null ) + $says ) as $one ) {
+			ksort( $one );
+			$read = $this->verify( $this->signed( $inventory + array( 'builders' => $one ) ), array( 'purpose' => 'inventory' ) );
+			self::assertIsArray( $read, is_object( $read ) ? $read->get_error_message() : '' );
+			self::assertSame( $one, $read['manifest']['builders'] );
+		}
+		$m = self::data( $this->signed( $inventory ) );
+		foreach ( array(
+			'a field more'       => $says + array( 'x' => 1 ),
+			'no digest'          => array( 'design' => 'x' ) + $says,
+			'no version'         => array( 'version' => '<b>' ) + $says,
+			'an element unnamed' => array( 'off' => array( 'a b' ) ) + $says,
+		) as $why => $one ) {
+			ksort( $one );
+			$refused = $this->verify( $this->resigned( AB_MCP_Sync_Canon::encode( $m + array( 'builders' => $one ) ) ), array( 'purpose' => 'inventory' ) );
+			self::assertInstanceOf( WP_Error::class, $refused, $why );
+			self::assertSame( 'builders', $refused->get_error_data()['field'] ?? null, $why );
+		}
+		$refused = $this->verify( $this->resigned( AB_MCP_Sync_Canon::encode( array_merge( self::data( $this->signed() ), array( 'builders' => $says ) ) ) ), array( 'purpose' => 'objects', 'report_hash' => self::REPORT ) );
+		self::assertSame( 'builders', $refused->get_error_data()['field'] ?? null, 'Another purpose.' );
+	}
+
+	/**
 	 * «klick-nummern». Prüft: the field series of a package of the inventory,
 	 * its place in the series, signed and read back as it is. Refused (the
 	 * field series): in a package of another purpose, with a key more or

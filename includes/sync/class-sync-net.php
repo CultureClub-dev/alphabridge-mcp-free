@@ -1363,7 +1363,7 @@ final class AB_MCP_Sync_Net {
 	private static function decoded( $text ) {
 		$out = array();
 		if ( false !== strpos( $text, '&' ) && class_exists( 'WP_HTML_Decoder' ) ) {
-			$out['html'] = (string) WP_HTML_Decoder::decode_text_node( $text );
+			$out['html'] = self::html_decoded( $text );
 		}
 		if ( false !== strpos( $text, '\\' ) ) {
 			$out['json']    = AB_MCP_Sync_Urls::json_unescaped( $text );
@@ -1384,6 +1384,24 @@ final class AB_MCP_Sync_Net {
 			$out['code'] = self::uncommented( $text );
 		}
 		return $out;
+	}
+
+	/**
+	 * A text as WP_HTML_Decoder::decode_text_node() decodes it, asked for each
+	 * "&" with what follows it up to the next: no reference holds another "&",
+	 * and in a text node none depends on what stands before it. Asked for the
+	 * whole text, the core looks at a "&" that begins no reference once more
+	 * for every byte before it.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function html_decoded( $text ) {
+		$out = array();
+		foreach ( explode( '&', $text ) as $n => $part ) {
+			$out[] = 0 === $n ? $part : (string) WP_HTML_Decoder::decode_text_node( '&' . $part );
+		}
+		return implode( '', $out );
 	}
 
 	/**
@@ -1424,6 +1442,14 @@ final class AB_MCP_Sync_Net {
 		$quote = '';
 		$n     = strlen( $text );
 		for ( $i = 0; $i < $n; ) {
+			// Up to the next character that says anything here, taken at once: in
+			// a string a backslash and its end (" and ' end with their line too).
+			$run = strcspn( $text, '' === $quote ? "\\\"'`/" : '\\' . $quote . ( '`' === $quote ? '' : "\n\r" ), $i );
+			if ( $run > 0 ) {
+				$out .= substr( $text, $i, $run );
+				$i   += $run;
+				continue;
+			}
 			$c = $text[ $i ];
 			if ( '\\' === $c ) {
 				$out .= substr( $text, $i, 2 );
@@ -1431,9 +1457,7 @@ final class AB_MCP_Sync_Net {
 				continue;
 			}
 			if ( '' !== $quote ) {
-				if ( $c === $quote || ( '`' !== $quote && ( "\n" === $c || "\r" === $c ) ) ) {
-					$quote = '';
-				}
+				$quote = '';
 			} elseif ( '"' === $c || "'" === $c || '`' === $c ) {
 				$quote = $c;
 			} elseif ( '/' === $c && '*' === substr( $text, $i + 1, 1 ) ) {
@@ -1572,6 +1596,14 @@ final class AB_MCP_Sync_Net {
 		$quote = '';
 		$n     = strlen( $text );
 		for ( $i = 0; $i < $n; $i++ ) {
+			// Up to the next character that says anything here, taken at once: in
+			// a string a backslash and its end (" and ' end with their line too).
+			$run = strcspn( $text, '' === $quote ? "\"'`/" : '\\' . $quote . ( '`' === $quote ? '' : "\n\r" ), $i );
+			if ( $run > 0 ) {
+				$out .= '' === $quote ? substr( $text, $i, $run ) : str_repeat( ' ', $run );
+				$i   += $run - 1;
+				continue;
+			}
 			$c = $text[ $i ];
 			if ( '' === $quote && '/' === $c && '*' === substr( $text, $i + 1, 1 ) ) {
 				$end  = strpos( $text, '*/', $i + 2 );
@@ -1592,12 +1624,8 @@ final class AB_MCP_Sync_Net {
 					++$i;
 					continue;
 				}
-				if ( $c === $quote || ( '`' !== $quote && ( "\n" === $c || "\r" === $c ) ) ) {
-					$quote = '';
-					$out  .= $c;
-					continue;
-				}
-				$out .= ' ';
+				$quote = '';
+				$out  .= $c;
 				continue;
 			}
 			if ( '"' === $c || "'" === $c || '`' === $c ) {
@@ -2122,39 +2150,44 @@ final class AB_MCP_Sync_Net {
 			if ( ! preg_match_all( $pattern, $text, $m, PREG_OFFSET_CAPTURE ) ) {
 				continue;
 			}
+			$pass = self::pass( $spans );
 			foreach ( $m[0] as $host ) {
 				$at = (int) $host[1];
-				if ( self::inside( $at, $spans ) ) {
+				if ( self::inside( $at, $pass ) ) {
 					continue;
 				}
 				$url     = self::extent( $text, $at );
 				$spans[] = array( $at, $at + strlen( $url ) );
-				$pairs   = array_merge( $pairs, self::pairs( $url, $ctx ) );
+				self::read_to( $at + strlen( $url ), $pass );
+				array_push( $pairs, ...self::pairs( $url, $ctx ) );
 			}
 		}
 		// Outside the tokens: every root-relative address (as a text node is
 		// read, AB_MCP_Sync_Urls::ROOT), with its path and its query.
 		if ( preg_match_all( AB_MCP_Sync_Urls::ROOT, $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			$pass = self::pass( $spans );
 			foreach ( $m[0] as $start ) {
 				$at = (int) $start[1];
-				if ( self::inside( $at, $spans ) ) {
+				if ( self::inside( $at, $pass ) ) {
 					continue;
 				}
 				$url     = self::extent( $text, $at );
 				$spans[] = array( $at, $at + strlen( $url ) );
-				$pairs   = array_merge( $pairs, self::pairs( $url, $ctx ) );
+				self::read_to( $at + strlen( $url ), $pass );
+				array_push( $pairs, ...self::pairs( $url, $ctx ) );
 			}
 		}
 		// And every query, whatever stands before its "?" or "&": read as the
 		// query of an address relative to the page.
 		if ( preg_match_all( self::QUERY, $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			$pass = self::pass( $spans );
 			foreach ( $m[0] as $start ) {
 				$at = (int) $start[1];
-				if ( self::inside( $at, $spans ) ) {
+				if ( self::inside( $at, $pass ) ) {
 					continue;
 				}
 				$query = self::extent( $text, $at );
-				$pairs = array_merge( $pairs, self::pairs( '?' . substr( $query, 1 ), $ctx ) );
+				array_push( $pairs, ...self::pairs( '?' . substr( $query, 1 ), $ctx ) );
 			}
 		}
 		return $pairs;
@@ -2183,17 +2216,46 @@ final class AB_MCP_Sync_Net {
 	}
 
 	/**
-	 * @param int   $at    Offset.
+	 * One pass over a text from its start to its end: the spans read before
+	 * it by their start, the next of them, and the furthest end of those
+	 * that begin at or before the offset asked last. So each span is looked
+	 * at once in a pass, not once for every offset: the time grows with the
+	 * text, not with the square of its addresses.
+	 *
 	 * @param array $spans Spans (start, end).
-	 * @return bool Whether it lies in one.
+	 * @return array{spans:array,next:int,end:int}
 	 */
-	private static function inside( $at, array $spans ) {
-		foreach ( $spans as $span ) {
-			if ( $at >= $span[0] && $at < $span[1] ) {
-				return true;
-			}
+	private static function pass( array $spans ) {
+		sort( $spans );
+		return array(
+			'spans' => $spans,
+			'next'  => 0,
+			'end'   => 0,
+		);
+	}
+
+	/**
+	 * A span the pass itself read, from the offset asked last.
+	 *
+	 * @param int   $end  Its end.
+	 * @param array $pass See pass().
+	 * @return void
+	 */
+	private static function read_to( $end, array &$pass ) {
+		$pass['end'] = max( $pass['end'], $end );
+	}
+
+	/**
+	 * @param int   $at   Offset, never before the one asked last in the pass.
+	 * @param array $pass See pass().
+	 * @return bool Whether it lies in a span.
+	 */
+	private static function inside( $at, array &$pass ) {
+		while ( isset( $pass['spans'][ $pass['next'] ] ) && $pass['spans'][ $pass['next'] ][0] <= $at ) {
+			self::read_to( $pass['spans'][ $pass['next'] ][1], $pass );
+			++$pass['next'];
 		}
-		return false;
+		return $at < $pass['end'];
 	}
 
 	/**
@@ -2317,7 +2379,8 @@ final class AB_MCP_Sync_Net {
 			}
 		}
 		$out = array();
-		foreach ( $found as $name ) {
+		// Each name asked once: a long text of JSON holds the same few over and over.
+		foreach ( array_unique( $found ) as $name ) {
 			if ( AB_MCP_Sync_Credentials::names_credential( (string) $name, $extra ) ) {
 				$out[ AB_MCP_Redactor::normalize_key( (string) $name ) ] = true;
 			}

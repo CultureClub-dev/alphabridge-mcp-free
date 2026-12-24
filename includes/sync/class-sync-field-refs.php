@@ -30,6 +30,7 @@ require_once __DIR__ . '/class-sync-canon.php';
 require_once __DIR__ . '/class-sync-refs.php';
 require_once __DIR__ . '/class-sync-rows.php';
 require_once __DIR__ . '/class-sync-exclusions.php';
+require_once __DIR__ . '/class-sync-elementor.php';
 
 /**
  * Class AB_MCP_Sync_Field_Refs
@@ -155,6 +156,39 @@ final class AB_MCP_Sync_Field_Refs {
 		return true === $here ? $target['space'] : null;
 	}
 
+	/**
+	 * The numbers of a tree whose counterpart here is not what they name: of
+	 * another type (an image is an image, a page a page), in the trash, or
+	 * gone. One without a counterpart is none of them, the rewrite names it.
+	 *
+	 * @param array $targets AB_MCP_Sync_Elementor::named().
+	 * @param array $map     space => id on the copy => id here.
+	 * @return array{space:string,id:int}[]|null Null where a row could not be read.
+	 */
+	public static function misnamed( array $targets, array $map ) {
+		$asked = array();
+		foreach ( $targets as list( $id, $types ) ) {
+			$id = (int) AB_MCP_Sync_Canon::id_spelling( $id );
+			if ( isset( $map['post'][ $id ] ) ) {
+				$asked[] = array( $id, (int) $map['post'][ $id ], $types );
+			}
+		}
+		$rows = AB_MCP_Sync_Rows::there( 'post', array_values( array_unique( array_column( $asked, 1 ) ) ) );
+		if ( null === $rows ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $asked as list( $id, $live, $types ) ) {
+			if ( ! isset( $rows[ $live ] ) || ! in_array( $rows[ $live ]['post_type'], $types, true ) || in_array( $rows[ $live ]['post_status'], array( 'trash', 'auto-draft' ), true ) ) {
+				$out[ $id ] = array(
+					'space' => 'post',
+					'id'    => $id,
+				);
+			}
+		}
+		return array_values( $out );
+	}
+
 	/* --------------------------------------------------- any other field */
 
 	/**
@@ -203,7 +237,8 @@ final class AB_MCP_Sync_Field_Refs {
 			if ( ! self::unknown( $key ) ) {
 				continue;
 			}
-			foreach ( self::numbers( AB_MCP_Sync_Post_Writer::bytes( $pair[1] ) ) as $n ) {
+			$raw = AB_MCP_Sync_Post_Writer::bytes( $pair[1] );
+			foreach ( array_unique( array_merge( self::numbers( $raw, $key ), AB_MCP_Sync_Elementor::linked( $key, $raw ) ) ) as $n ) {
 				foreach ( array_keys( self::KINDS ) as $space ) {
 					$i = $objects['at'][ $space ][ $n ] ?? null;
 					if ( null !== $i ) {
@@ -236,11 +271,12 @@ final class AB_MCP_Sync_Field_Refs {
 	 * @param string $raw  As stored on the copy, never unpacked before.
 	 * @param array  $hits hits(), as the plan kept it; none for a plan without it.
 	 * @param array  $map  space => id on the copy => id here (AB_MCP_Sync_Engine::context()).
+	 * @param string $key  Its meta key.
 	 * @return array{space:string,id:int}[]|null The numbers that could name another object, space '' where that is open; null where a row could not be read.
 	 */
-	public static function stays( $raw, array $hits, array $map ) {
+	public static function stays( $raw, array $hits, array $map, $key = '' ) {
 		$out     = array();
-		$numbers = self::numbers( $raw );
+		$numbers = self::numbers( $raw, $key );
 		$here    = array();
 		foreach ( array_keys( self::KINDS ) as $space ) {
 			// The pair of an object this site deleted since stays active.
@@ -285,6 +321,28 @@ final class AB_MCP_Sync_Field_Refs {
 	}
 
 	/**
+	 * Of the posts links name (AB_MCP_Sync_Elementor::linked()), those of a kind
+	 * the click does not bring, a product, that are the very same here by the
+	 * proof of stays(): so their numbers go as they are. One the plan does not
+	 * know on the copy is proven by nothing.
+	 *
+	 * @param int[] $ids  Their numbers on the copy.
+	 * @param array $hits hits(), as stays().
+	 * @param array $map  As stays().
+	 * @return int[]
+	 */
+	public static function proven( array $ids, array $hits, array $map ) {
+		$post = array( 'post' => true );
+		$only = array( 'at' => array_intersect_key( $hits['at'] ?? array(), $post ) ) + $hits;
+		return array_values(
+			array_filter(
+				$ids,
+				static fn( $id ): bool => ! in_array( $only['at']['post'][ $id ]['type'] ?? '', array_merge( array( '' ), AB_MCP_Sync_Elementor::LINKED ), true ) && array() === self::stays( (string) $id, $only, array_intersect_key( $map, $post ) )
+			)
+		);
+	}
+
+	/**
 	 * Whether an object here is one a number may name: a term, or a post in a
 	 * status its writer writes. In any other (the trash, an auto-draft, one
 	 * nobody knows) it is none.
@@ -312,12 +370,18 @@ final class AB_MCP_Sync_Field_Refs {
 
 	/**
 	 * The whole numbers in a stored value, each once: the value itself, a
-	 * list, and what is packed in it (AB_MCP_Sync_Refs::note_possible()).
+	 * list, and what is packed in it (AB_MCP_Sync_Refs::note_possible()); of
+	 * the tree of a page of Elementor those nobody knows there.
 	 *
 	 * @param string $raw As stored.
+	 * @param string $key Its meta key.
 	 * @return int[]
 	 */
-	private static function numbers( $raw ) {
+	private static function numbers( $raw, $key ) {
+		$known = AB_MCP_Sync_Elementor::numbers( $key, $raw );
+		if ( null !== $known ) {
+			return $known;
+		}
 		$acc = AB_MCP_Sync_Canon::acc();
 		AB_MCP_Sync_Refs::note_possible( $acc, (string) $raw, '' );
 		return array_values( array_unique( array_column( $acc['possible'], 'value' ) ) );

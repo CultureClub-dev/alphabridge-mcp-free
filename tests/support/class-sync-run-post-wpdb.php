@@ -44,6 +44,8 @@ final class SyncRunPostWpdb {
 	public $revisions = array();
 	/** @var array<int,string>|null A title the post gets once it was read once. */
 	public $edit_after_first = null;
+	/** @var int[] Meta ids another hand writes at the very moment: an update of them finds no row. */
+	public $taken = array();
 	/** @var int Readings of the post row. */
 	public $post_reads = 0;
 
@@ -69,7 +71,7 @@ final class SyncRunPostWpdb {
 		// The way back of a meta row, byte for byte conditional (restore_meta()).
 		if ( preg_match( "/^UPDATE wp_postmeta SET meta_value = '((?:[^'\\\\]|\\\\.)*)' WHERE meta_id = (\\d+) AND post_id = (\\d+) AND CAST\\( meta_value AS BINARY \\) = CAST\\( '((?:[^'\\\\]|\\\\.)*)' AS BINARY \\)/s", (string) $sql, $m ) ) {
 			foreach ( $this->meta[ (int) $m[3] ] ?? array() as $k => $row ) {
-				if ( (int) $row['meta_id'] === (int) $m[2] && (string) $row['meta_value'] === stripslashes( $m[4] ) ) {
+				if ( (int) $row['meta_id'] === (int) $m[2] && ! in_array( (int) $m[2], $this->taken, true ) && (string) $row['meta_value'] === stripslashes( $m[4] ) ) {
 					$this->meta[ (int) $m[3] ][ $k ]['meta_value'] = stripslashes( $m[1] );
 					return 1;
 				}

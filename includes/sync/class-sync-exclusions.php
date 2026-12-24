@@ -16,6 +16,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-sync-elementor.php';
+
 /**
  * Class AB_MCP_Sync_Exclusions
  */
@@ -135,7 +137,7 @@ final class AB_MCP_Sync_Exclusions {
 	 */
 	public static function post_meta( $key ) {
 		$key = (string) $key;
-		return in_array( $key, self::POST_META_KEYS, true ) || self::starts( $key, self::POST_META_PREFIXES ) || ( in_array( $key, self::VIEWS, true ) && self::views() );
+		return in_array( $key, self::POST_META_KEYS, true ) || self::starts( $key, self::POST_META_PREFIXES ) || AB_MCP_Sync_Elementor::generated( $key ) || ( in_array( $key, self::VIEWS, true ) && self::views() );
 	}
 
 	/**

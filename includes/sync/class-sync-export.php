@@ -302,6 +302,14 @@ final class AB_MCP_Sync_Export {
 		// The first package of a series carries the field guards (Z8b, the
 		// media path after limit 12, Steuerung 14.12. 11:15 (c2)).
 		$guards = null === $cursor ? AB_MCP_Sync_Media::guards_field() : null;
+		// And how Elementor runs here, for the live site to compare. It goes
+		// along unannounced, with builder on the lines of its pages (line()):
+		// the AI asks for the package on this site itself, where nothing could
+		// announce it. An exception like series, only until the first release
+		// with the takeover: a live site of an older version refuses the
+		// package. From then on both go only to one that announced them
+		// (AB_MCP_Sync_Order::ACCEPTED).
+		$more += null === $cursor ? array( 'builders' => AB_MCP_Sync_Elementor::here() ) : array();
 		return self::store( $purpose, $packed, $kinds, $next, $series, $sorted['report'], $index, $text, null, null === $guards ? $more : $more + array( 'guards' => $guards ) );
 	}
 
@@ -1246,6 +1254,15 @@ final class AB_MCP_Sync_Export {
 						// the content and named in b9, as the kinds leave it out of
 						// form and content (Codex round 3 of branch 11, C).
 						list( $name, $input ) = $reader::checked_meta( (string) $pair[0], $pair[1] );
+						// The tree of a page of Elementor as its kind checks it.
+						$tree = 'post' === $kind && is_array( $object['content']['row'] ?? null ) ? AB_MCP_Sync_Builder_Lock::unpacked( $object['content']['row'], array_filter( $value, static fn( $one ) => isset( $one[0], $one[1] ) ), (string) $pair[0], $pair[1] ) : null;
+						if ( null !== $tree ) {
+							$mark = AB_MCP_Sync_Net::mark( $acc );
+							AB_MCP_Sync_Credentials::note( $acc, $kind, 'meta:' . (string) $pair[0], AB_MCP_Sync_Credentials::unit( $name, $tree ) );
+							AB_MCP_Sync_Elementor::net( $acc, $mark, $kind, 'meta:' . (string) $pair[0], $pair[1], $tree, array(), false );
+							$kept[] = $pair;
+							continue;
+						}
 						// A meta value as WordPress reads it, unpacked, as the
 						// kinds read it (meta_form(); branch 11b).
 						if ( ! self::check_unit( $acc, $kind, 'meta:' . (string) $pair[0], $input, $name, false, true ) ) {
@@ -1471,8 +1488,9 @@ final class AB_MCP_Sync_Export {
 	 * what was not read, its references by id, the places of possible
 	 * references and of the units left out as credentials; for the report
 	 * (branch 6, part 2) the status of a post (post_status), how many meta
-	 * rows its form holds (meta) and the instances of a widget area by their
-	 * ids (instances). Of its content
+	 * rows its form holds (meta), the instances of a widget area by their
+	 * ids (instances) and the names of the elements of a page of Elementor
+	 * (builder). Of its content
 	 * nothing: a possible reference only by its place, never its value;
 	 * what the inventory adds later is not in it until it stands on this
 	 * list. With $modified (the order announced it, AB_MCP_Sync_Order::
@@ -1521,7 +1539,7 @@ final class AB_MCP_Sync_Export {
 			'refs'            => self::fields( $object['refs'], array( 'at', 'id', 'login', 'space', 'strength' ) ),
 			'possible'        => self::fields( $object['possible'], array( 'at' ) ),
 			'b9'              => array_values( array_map( 'strval', $credentials['b9'] ) ),
-		) + array_intersect_key( $object, array_flip( array( 'instances', 'meta', 'post_status' ) ) );
+		) + array_intersect_key( $object, array_flip( array( 'builder', 'instances', 'meta', 'post_status' ) ) );
 		return $open + $date;
 	}
 

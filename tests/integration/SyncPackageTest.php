@@ -2740,6 +2740,15 @@ final class SyncPackageTest extends TestCase {
 		self::assertSame( array_map( static fn( $line ) => self::held( 'widget_area', $line['ref'], 'credential_field' ), $long ), self::held_of( str_repeat( 'd3', 16 ), $text ) );
 		self::assertLessThan( 1024, strlen( $text ) );
 
+		// A lock another version of the staging site words otherwise: taken, and
+		// said in the words of this site, never in those of the package.
+		// Sonst: every change of a reason keeps the packages of the newer site out.
+		$known = \AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:divi' );
+		$other = array( 'identity' => array( 'post_name' => 'x', 'post_type' => 'page', 'theme' => '' ), 'kind' => 'post', 'locks' => array( array( 'reason' => 'CANARY: other words.' ) + $known ), 'ref' => '7', 'status' => 'locked' );
+		$state = self::import_relayed( self::package_of( str_repeat( '9d', 16 ), array( array( $other ) ) ) );
+		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
+		self::assertSame( array( $known['reason'] ), array_column( AB_MCP_Sync_Import::taken( str_repeat( '9d', 16 ) )['lines'][0]['locks'], 'reason' ) );
+
 		// Packages that do not unpack as they must: refused, removed.
 		$deep = '1';
 		for ( $i = 0; $i < 70; $i++ ) {
@@ -2799,7 +2808,6 @@ final class SyncPackageTest extends TestCase {
 			'a reason as free text'    => array( self::package_of( str_repeat( '9a', 16 ), array( array( self::option_line( 'zz_rf', array( 'reason' => '{"password":"CANARY-ONLY"}' ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'canon of another version' => array( self::package_of( str_repeat( '9b', 16 ), array( array( self::option_line( 'zz_cv', array( 'canon' => 'canon/9' ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a lock no table has'      => array( self::package_of( str_repeat( '9c', 16 ), array( array( self::option_line( 'zz_lt', array( 'locks' => array( array( 'key' => '*:password', 'stage' => 'Z8d', 'reason' => 'x', 'at' => 'option_value' ) ) ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
-			'a lock with another reason' => array( self::package_of( str_repeat( '9d', 16 ), array( array( self::option_line( 'zz_lr', array( 'locks' => array( array( 'reason' => '{"password":"CANARY-ONLY"}' ) + $lock[0] ) ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a lock with another stage' => array( self::package_of( str_repeat( '9e', 16 ), array( array( self::option_line( 'zz_ls', array( 'locks' => array( array( 'stage' => 'Z99' ) + $lock[0] ) ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a space no reader writes' => array( self::package_of( str_repeat( 'a4', 16 ), array( array( self::option_line( 'zz_sp', array( 'refs' => array( array( 'at' => 'value', 'id' => 7, 'space' => 'option', 'strength' => 'strong' ) ) ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			// No reader writes this strength (since branch 10 weak is one, for

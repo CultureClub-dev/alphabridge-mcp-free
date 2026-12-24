@@ -1199,7 +1199,10 @@ final class AB_MCP_Transfer {
 					$out['put']['unseen'][ $key ] = true;
 				}
 				if ( $piece || $into || $wait || $stays > 0 ) {
-					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array( 'why' => $piece || $clash ? 'row' : self::why_stays( $entry, $stays ) );
+					$out['put']['names'][ self::name_key( $entry ) ] = self::named_by( $entry ) + array(
+						'why'  => $piece || $clash ? 'row' : self::why_stays( $entry, $stays ),
+						'held' => AB_MCP_Transfer_Held::of_entry( $entry ),
+					);
 				}
 				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;
@@ -1807,6 +1810,14 @@ final class AB_MCP_Transfer {
 				'result' => $result,
 			);
 		}
+		$locked = self::locked_row( $entry );
+		if ( null !== $locked ) {
+			// No choice lifts it.
+			return array(
+				'way'     => 'refused',
+				'refused' => $locked,
+			);
+		}
 		if ( ! AB_MCP_Sync_Push::decidable( $entry ) ) {
 			$sides = (array) ( $entry['sides'] ?? array() );
 			return array(
@@ -2168,9 +2179,7 @@ final class AB_MCP_Transfer {
 		}
 		if ( 'goes' !== $row['verdict'] ) {
 			$refused = AB_MCP_Sync_Push::since_report( $found, $row['n'] );
-			if ( is_wp_error( $refused ) ) {
-				$row['refused'] = self::said( $refused );
-			}
+			$row['refused'] = is_wp_error( $refused ) ? self::said( $refused ) : self::locked_row( $entry );
 			return $row;
 		}
 		$plan = AB_MCP_Sync_Push::plan_for_person(
@@ -2189,6 +2198,23 @@ final class AB_MCP_Transfer {
 			$row['plan'] = self::plan_shown( $plan, $row['n'] );
 		}
 		return $row;
+	}
+
+	/**
+	 * The refusal of a piece the report locks for its page builder, with its
+	 * reason (AB_MCP_Transfer_Held::of_entry()); null for any other.
+	 *
+	 * @param array $entry The entry.
+	 * @return array|null
+	 */
+	private static function locked_row( array $entry ) {
+		$why = AB_MCP_Transfer_Held::of_entry( $entry );
+		return null === $why ? null : array(
+			'code' => 'ab_mcp_sync_locked',
+			'text' => '',
+			'why'  => $why,
+			'live' => (int) ( $entry['live']['ref'] ?? 0 ),
+		);
 	}
 
 	/**

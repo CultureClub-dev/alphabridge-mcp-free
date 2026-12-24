@@ -2078,12 +2078,16 @@ final class AB_MCP_Sync_Refs {
 	 * @param array  $acc   Accumulator.
 	 * @param string $at    Where.
 	 * @param int    $depth Depth.
+	 * @param callable|null $leaf What reads each value that is no list and no object, in place of the above (tree_leaf()).
 	 * @return mixed
 	 */
-	private static function json_tree( $value, $path, array $ctx, array &$acc, $at, $depth ) {
+	private static function json_tree( $value, $path, array $ctx, array &$acc, $at, $depth, $leaf = null ) {
 		if ( $depth > AB_MCP_Sync_Canon::MAX_DEPTH ) {
 			AB_MCP_Sync_Canon::spelling( $acc, $at );
 			return null;
+		}
+		if ( null !== $leaf && ! is_object( $value ) && ! is_array( $value ) ) {
+			return call_user_func( $leaf, $value, $path );
 		}
 		if ( is_string( $value ) ) {
 			return self::leaf_canon( $value, $path, $ctx, $acc, $at );
@@ -2106,7 +2110,7 @@ final class AB_MCP_Sync_Refs {
 				}
 				AB_MCP_Sync_Canon::spelling( $acc, $at . '.' . $sub );
 			}
-			$out[ $name ] = self::json_tree( $item, $sub, $ctx, $acc, $at, $depth + 1 );
+			$out[ $name ] = self::json_tree( $item, $sub, $ctx, $acc, $at, $depth + 1, $leaf );
 		}
 		return is_object( $value ) ? array( '~o' => $out ) : $out;
 	}
@@ -2120,9 +2124,13 @@ final class AB_MCP_Sync_Refs {
 	 * @param string $path    Path of $value.
 	 * @param array  $plan    plan().
 	 * @param bool   $changed Set when anything changed.
+	 * @param callable|null $leaf What rewrites each value that is no list and no object, in place of the above (tree_rewriter()).
 	 * @return mixed
 	 */
-	private static function json_rewrite_tree( $value, $path, array &$plan, &$changed ) {
+	private static function json_rewrite_tree( $value, $path, array &$plan, &$changed, $leaf = null ) {
+		if ( null !== $leaf && ! is_object( $value ) && ! is_array( $value ) ) {
+			return call_user_func_array( $leaf, array( $value, $path, &$plan, &$changed ) );
+		}
 		if ( is_string( $value ) ) {
 			return self::leaf_rewrite( $value, $path, $plan, $changed );
 		}
@@ -2148,9 +2156,106 @@ final class AB_MCP_Sync_Refs {
 					'id'    => 0,
 				);
 			}
-			$items[ $key ] = self::json_rewrite_tree( $item, $sub, $plan, $changed );
+			$items[ $key ] = self::json_rewrite_tree( $item, $sub, $plan, $changed, $leaf );
 		}
 		return is_object( $value ) ? (object) $items : $items;
+	}
+
+	/**
+	 * The canonical form of a decoded tree whose numbers its caller knows
+	 * (AB_MCP_Sync_Elementor::form()), as json_tree() gives it, so that {} and
+	 * [] stay apart.
+	 *
+	 * @param mixed  $value   Decoded (objects).
+	 * @param array  $targets The paths of the numbers that name a post.
+	 * @param array  $ctx     Context.
+	 * @param array  $acc     Accumulator.
+	 * @param string $at      Where.
+	 * @return mixed
+	 */
+	public static function tree( $value, array $targets, array $ctx, array &$acc, $at ) {
+		return self::json_tree( $value, '', $ctx, $acc, $at, 0, self::tree_leaf( $targets, $ctx, $acc, $at ) );
+	}
+
+	/**
+	 * A decoded tree of tree() rewritten.
+	 *
+	 * @param mixed $value   Decoded (objects).
+	 * @param array $targets As tree().
+	 * @param array $plan    plan(), collecting missing.
+	 * @param bool  $changed Set when anything changed.
+	 * @return mixed
+	 */
+	public static function rewrite_tree( $value, array $targets, array &$plan, &$changed ) {
+		return self::json_rewrite_tree( $value, '', $plan, $changed, self::tree_rewriter( $targets ) );
+	}
+
+	/**
+	 * How tree(), and AB_MCP_Sync_Canon::value() with it, reads each value: a
+	 * number at one of $targets as a strong reference to a post, a text with a
+	 * shortcode, a block or the class of an image as content, any other text
+	 * with its addresses, an address by its key or its beginning as a whole.
+	 *
+	 * @param array  $targets As tree().
+	 * @param array  $ctx     Context.
+	 * @param array  $acc     Accumulator.
+	 * @param string $at      Where the tree stands.
+	 * @return callable function( $value, string $path ): mixed
+	 */
+	public static function tree_leaf( array $targets, array $ctx, array &$acc, $at ) {
+		return static function ( $value, $path ) use ( $targets, $ctx, &$acc, $at ) {
+			if ( isset( $targets[ $path ] ) ) {
+				return self::canon_id( 'post', $value, $acc, $at . '.' . $path );
+			}
+			if ( ! is_string( $value ) ) {
+				return $value;
+			}
+			if ( is_serialized( $value ) ) {
+				return AB_MCP_Sync_Canon::value( $value, $ctx, $acc, 'post', $at . '.' . $path );
+			}
+			return self::is_shown( $value ) ? self::content( $value, $ctx, $acc, 'post', $at . '.' . $path ) : self::leaf_canon( $value, $path, $ctx, $acc, $at );
+		};
+	}
+
+	/**
+	 * How rewrite_tree(), and rewrite_value() with it, writes each value
+	 * tree_leaf() reads.
+	 *
+	 * @param array $targets As tree().
+	 * @return callable function( $value, string $path, array &$plan, bool &$changed ): mixed
+	 */
+	public static function tree_rewriter( array $targets ) {
+		return static function ( $value, $path, &$plan, &$changed ) use ( $targets ) {
+			if ( isset( $targets[ $path ] ) ) {
+				return self::rewrite_id( 'post', $value, $plan, $changed );
+			}
+			if ( ! is_string( $value ) ) {
+				return $value;
+			}
+			if ( is_serialized( $value ) ) {
+				return self::rewrite_value( $value, $plan, $changed );
+			}
+			if ( ! self::is_shown( $value ) ) {
+				return self::leaf_rewrite( $value, $path, $plan, $changed );
+			}
+			$out             = self::rewrite_content( $value, $plan );
+			$plan['missing'] = array_merge( $plan['missing'], $out['missing'] );
+			$changed         = $changed || $out['changed'];
+			return $out['content'];
+		};
+	}
+
+	/**
+	 * Whether a text of a tree is read as the content of a post: it may name
+	 * an image or a post by a shortcode, a block or the class of an image. A
+	 * text without a space and a tag is none (an address with a query in
+	 * brackets).
+	 *
+	 * @param string $text Text.
+	 * @return bool
+	 */
+	private static function is_shown( $text ) {
+		return 1 === preg_match( '/\[[A-Za-z]|<!--\s+wp:|(?i:wp-image-)/', $text ) && 1 === preg_match( '/[\s<]/', $text );
 	}
 
 	/**
