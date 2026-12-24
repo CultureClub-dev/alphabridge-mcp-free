@@ -1418,7 +1418,8 @@ final class PutLiveCopyTest extends TestCase {
 	 * one only the live site changed since the copy was made is no change of
 	 * the copy and stands in no list; one changed on the copy is, also where
 	 * the live site changed it too. The same at a later fetching, when the
-	 * state the copy began from is used up. Without that state nothing says
+	 * state the copy began from is used up. With a pair the base of that pair
+	 * says it, not the state. Without that state nothing says
 	 * which site changed it, and it counts.
 	 * Sonst: red at 656bf610, the list tells the person to set on the live
 	 * site what they have just changed there.
@@ -1444,6 +1445,32 @@ final class PutLiveCopyTest extends TestCase {
 		self::first_click();
 		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
 		self::assertSame( array( $both, $stay + 2 ), $named(), 'After a click.' );
+
+		// Set alike on both and paired by the person (over the assistant); then set back on the copy alone: that is a change since the pair.
+		self::set_on_the_copy( array( 'category_base' => 'thema' ) );
+		self::assertSame( array( array( 'setting “Tag base”' ), $stay + 1 ), $named(), 'Alike.' );
+		$source = (string) AB_MCP_Sync_Anchor::active()['source_id'];
+		$lines  = \AB_MCP_Staging_Gate::as_person(
+			static fn() => \AB_MCP_Sync_Report::packages( (array) \AB_MCP_Sync_Report::find( (string) \AB_MCP_Sync_Report::mine(), $source )['head']['packages'] )
+		)['lines'];
+		$line   = array_values( array_filter( $lines, static fn( array $one ): bool => 'category_base' === ( $one['ref'] ?? null ) ) )[0];
+		self::assertIsArray(
+			\AB_MCP_Sync_Pairs::create(
+				array(
+					'source_id'    => $source,
+					'kind'         => 'option',
+					'live_ref'     => 'category_base',
+					'staging_ref'  => 'category_base',
+					'canon'        => $line['canon'],
+					'base_live'    => $line['hash'],
+					'base_staging' => $line['hash'],
+					'base_origin'  => 'proposal',
+					'base_extra'   => null,
+				)
+			)
+		);
+		self::set_on_the_copy( array( 'category_base' => '' ) );
+		self::assertSame( array( $both, $stay + 2 ), $named(), 'Set back on the copy after it was paired.' );
 		delete_option( AB_MCP_Sync_Start::OPTION );
 		self::assertContains( 'setting “Permalink structure”', $named()[0], 'Without the state.' );
 	}

@@ -1074,6 +1074,10 @@ final class PutLiveTest extends TestCase {
 			self::put();
 		}
 		self::assertSame( array( 'done', 'Kopie: beide.' ), array( self::click_now()['phase'], $text() ) );
+		$done = self::click_now();
+		self::assertNotSame( $again['print'], $done['print'] );
+		self::assertSame( '', self::put( 'go', (string) $again['print'] ), 'The same «Yes» in another tab, after it went live.' );
+		self::assertSame( $done, self::click_now() );
 	}
 
 	/* ----------------------------------------- R4 to R6: one Undo (D, H1) */
@@ -3446,9 +3450,10 @@ final class PutLiveTest extends TestCase {
 	 * C1 of the round on the click in Free. Prüft, with one new page: the
 	 * question of a first tab is cancelled in a second, which asks anew; the
 	 * «Yes» of the first tab puts nothing live and says the page was out of
-	 * date, and the question of the second still stands: its «Yes» puts the
-	 * page live.
-	 * Sonst: red at 9d023e60, the old «Yes» removes the question that stands.
+	 * date, and the question of the second still stands, also once it stood
+	 * for more than ten minutes: its «Yes» puts the page live.
+	 * Sonst: red at 9d023e60, and for the older one at 35adca12, the old «Yes»
+	 * removes the question that stands.
 	 */
 	public function testAnOldYesLeavesTheQuestionThatStands(): void {
 		self::new_pages( 1 );
@@ -3461,7 +3466,12 @@ final class PutLiveTest extends TestCase {
 		self::assertInstanceOf( \WP_Error::class, $said );
 		self::assertSame( 'ab_mcp_put_live_stale', $said->get_error_code() );
 		self::assertSame( array(), self::published() );
-		self::put_live( $new );
+		// The same once the second question stood for eleven minutes: it stays for its own late «Yes».
+		self::keep_click( array( 'moved' => time() - AB_MCP_Transfer_All::FRESH - 60 ) );
+		$said = self::put( 'go', $old );
+		self::assertSame( 'ab_mcp_put_live_stale', is_wp_error( $said ) ? $said->get_error_code() : $said );
+		self::assertSame( array( 'confirm', $new ), array( self::click_now()['phase'] ?? null, self::click_now()['print'] ?? null ) );
+		self::yes_late( $new );
 		self::assertSame( array( 'neu1' ), self::published() );
 	}
 

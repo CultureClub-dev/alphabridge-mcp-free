@@ -23,7 +23,8 @@
  * binds of it on both sites: bound()), print (of the question, over
  * report_id, n, m, set and the newest run of the site), binds (all the
  * question says and binds but the report: binds()) and late (that of the
- * question a late «Yes» confirmed, while this click fetches anew), rounds (each with
+ * question a late «Yes» confirmed, while this click fetches anew), yes (the
+ * print of that question once it went live), rounds (each with
  * the report and the print of its chain, kept before its chain begins),
  * fetch (a fetching for the next round goes on), took (every object a run
  * of the click wrote, by key), seen (the runs read for it), kept (what
@@ -748,6 +749,7 @@ final class AB_MCP_Put_Live {
 			return null !== $rest && $rest['n'] > 0 ? AB_MCP_Transfer_View::nothing_text( $rest['n'], $rest['names'] ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
 		}
 		$late           = (string) $entries[ $at ]['late'];
+		$print          = (string) $entries[ $at ]['print'];
 		$entries[ $at ] = array_merge(
 			$entries[ $at ],
 			$question,
@@ -757,6 +759,7 @@ final class AB_MCP_Put_Live {
 			)
 		);
 		if ( '' !== $late && hash_equals( $late, $question['binds'] ) ) {
+			$entries[ $at ]['yes'] = $print;
 			return self::begin( $entries, $at, $in, true );
 		}
 		self::save( $entries );
@@ -781,11 +784,12 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function yes( array $entries, $at, $print, $anew ) {
-		$e = null === $at ? null : $entries[ $at ];
+		$e    = null === $at ? null : $entries[ $at ];
 		$its  = null !== $e && '' !== $print && hash_equals( (string) $e['print'], $print );
 		$late = $its && in_array( $e['phase'], array( 'check', 'confirm' ), true ) && self::rests( $e );
-		if ( $its && ! $late && in_array( $e['phase'], array( 'check', 'take', 'done' ), true ) ) {
-			// The same «Yes» again (a second tab): the click goes on by its form.
+		$once = null !== $e && '' !== $print && hash_equals( (string) $e['yes'], $print );
+		if ( ( $its && ! $late && 'check' === $e['phase'] ) || ( ( $its || $once ) && in_array( $e['phase'], array( 'take', 'done' ), true ) ) ) {
+			// The same «Yes» again (a second tab), also one that came late: the click goes on by its form.
 			return '';
 		}
 		if ( $late && null !== $anew ) {
@@ -799,14 +803,14 @@ final class AB_MCP_Put_Live {
 				)
 			);
 		}
-		if ( null !== $e && 'confirm' === $e['phase'] && ! self::rests( $e ) && ! hash_equals( (string) $e['print'], $print ) ) {
+		if ( null !== $e && 'confirm' === $e['phase'] && ! $its ) {
 			// The «Yes» of a page that showed another question (a second tab):
-			// the one that stands stays.
+			// the one that stands stays, however long it stood.
 			return self::stale();
 		}
 		$stale = __( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.', 'alphabridge-mcp' );
 		$asked = null !== $e && 'confirm' === $e['phase'];
-		$now   = $asked && ! self::rests( $e ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ? self::entrance( $e ) : null;
+		$now   = $asked && ! $late ? self::entrance( $e ) : null;
 		$again = null === $now ? null : self::question( $now );
 		if ( null === $again || ! hash_equals( (string) $e['print'], (string) $again['print'] ) ) {
 			if ( $asked ) {
@@ -3282,6 +3286,7 @@ final class AB_MCP_Put_Live {
 			'goes'      => null,
 			'binds'     => '',
 			'late'      => '',
+			'yes'       => '',
 			'pro'       => null,
 		);
 	}

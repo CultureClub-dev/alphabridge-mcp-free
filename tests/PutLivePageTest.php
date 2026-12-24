@@ -955,7 +955,7 @@ final class PutLivePageTest extends TestCase {
 	 * each website has for itself, also what a
 	 * takeover could write, and the language of the site; what goes with Pro,
 	 * not what waits for something else, nor what Pro leaves too (an older
-	 * version of a plugin, a language file changed on both sites, an area of
+	 * version of a plugin, one without a version, a language file changed on both sites, an area of
 	 * widgets the live site does not have); different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
 	 * anything else.
@@ -988,7 +988,10 @@ final class PutLivePageTest extends TestCase {
 			'a plugin older there, both'    => array( '', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
 			'a plugin newer there'          => array( 'pro', $versions( '1.10', '1.2', 'take_over', 'changed_on_staging' ), 2 ),
 			'a plugin changed on both'      => array( 'pro', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
-			'a plugin without a version'    => array( 'pro', $versions( null, null, 'take_over', 'changed_on_staging' ), 2 ),
+			'a plugin without a version'    => array( '', $versions( null, null, 'take_over', 'changed_on_staging' ), 2 ),
+			'one whose version is no number' => array( '', $versions( 'dev', 'dev', 'choose', 'conflict' ), 2 ),
+			'a new plugin'                  => array( 'pro', $versions( '1.2', null, 'create', 'only_staging' ), 2 ),
+			'a new one without a version'   => array( '', $versions( '', null, 'create', 'only_staging' ), 2 ),
 			'an older plugin switched on'   => array( 'pro', $versions( '1.2', '1.10', 'switch', 'changed_on_staging' ), 2 ),
 			'a language file of both'       => array( '', $unit( 'language', 'choose', 'conflict' ), 2 ),
 			'a language file'               => array( 'pro', $unit( 'language', 'take_over', 'changed_on_staging' ), 2 ),

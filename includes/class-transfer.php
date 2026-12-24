@@ -1128,8 +1128,8 @@ final class AB_MCP_Transfer {
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»);
 				// of the pages, posts and images those deleted here, which no click brings back, and those removed there, which none deletes;
-				// no setting the copy still has as it began (AB_MCP_Sync_Start::as_began()).
-				$stays               = is_array( $entry ) && ! $silent && ! isset( $began[ self::key_of( $entry ) ] ) && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
+				// no setting the copy still has as it began (AB_MCP_Sync_Start::as_began()); with a pair the base of that pair says it.
+				$stays               = is_array( $entry ) && ! $silent && ( ! isset( $began[ self::key_of( $entry ) ] ) || ! empty( $entry['pair']['id'] ) ) && ( ! $own || $removed || 'deleted_live_changed_staging' === $result ) ? self::stayed( $entry ) : 0;
 				$out['put']['stay'] += $stays > 0 ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? self::key_of( $entry ) : '';
@@ -1251,7 +1251,7 @@ final class AB_MCP_Transfer {
 	/**
 	 * Whether AlphaBridge Pro takes a change of the copy with the same click,
 	 * as far as its entry says so: not a plugin or theme in an older version
-	 * than the one here, not another unit of the code both sites changed, and
+	 * than the one here, or without a version that reads as one, not another unit of the code both sites changed, and
 	 * nothing new of a kind no run makes (AB_MCP_Sync_Kinds::lock(): an area
 	 * of widgets, a setting or the additional CSS this site does not have).
 	 * Pro asks more, and with it its own list counts, not this. So the number
@@ -1271,7 +1271,12 @@ final class AB_MCP_Transfer {
 		if ( ! in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) {
 			return 'choose' !== $action;
 		}
-		return ! in_array( $action, array( 'take_over', 'choose' ), true ) || version_compare( (string) ( $entry['staging']['version'] ?? '' ), (string) ( $entry['live']['version'] ?? '' ), '>=' );
+		$there = AB_MCP_Store_Inputs::read( 'unit.version', $entry['staging']['version'] ?? null );
+		$here  = AB_MCP_Store_Inputs::read( 'unit.version', $entry['live']['version'] ?? null );
+		if ( in_array( $action, array( 'take_over', 'choose' ), true ) ) {
+			return null !== $there && null !== $here && version_compare( $there, $here, '>=' );
+		}
+		return 'create' !== $action || null !== $there;
 	}
 
 	/**
