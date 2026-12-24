@@ -21,6 +21,7 @@ use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Elementor;
 use AB_MCP_Sync_Refs;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../includes/sync/class-sync-builder-lock.php';
@@ -350,6 +351,38 @@ final class SyncElementorTest extends TestCase {
 		self::assertSame( array( 30 ), AB_MCP_Sync_Elementor::numbers( '_elementor_data', self::naming( 12, '13' ) ), 'What is left is a number nobody knows.' );
 	}
 
+	/** A setting of a widget, and the numbers in it that may name an object nobody knows here. */
+	public static function settings(): array {
+		$n = 4711;
+		return array(
+			'a size'                      => array( array( 'typography_font_size' => array( 'unit' => 'px', 'size' => $n, 'sizes' => array() ) ), array() ),
+			'two sizes'                   => array( array( 'gradient' => array( 'unit' => '%', 'size' => '', 'sizes' => array( 'start' => $n, 'end' => 50 ) ) ), array() ),
+			'a distance'                  => array( array( '_padding' => array( 'unit' => 'px', 'top' => (string) $n, 'right' => '0', 'bottom' => '1', 'left' => '', 'isLinked' => false ) ), array() ),
+			'a gap'                       => array( array( 'flex_gap' => array( 'column' => (string) $n, 'row' => '20', 'isLinked' => false, 'unit' => 'px', 'size' => 20 ) ), array() ),
+			'the size of an image'        => array( array( 'image_custom_dimension' => array( 'width' => (string) $n, 'height' => '' ) ), array() ),
+			'a shadow'                    => array( array( 'box_shadow' => array( 'horizontal' => 0, 'vertical' => $n, 'blur' => 10, 'spread' => 0, 'color' => '#000' ) ), array() ),
+			'a size in a list'            => array( array( 'icon_list' => array( array( 'space' => array( 'unit' => 'px', 'size' => $n ) ) ) ), array() ),
+			'a time and one of a phone'   => array( array( 'autoplay_speed' => $n, '_animation_delay_mobile' => $n ), array() ),
+			'a weight'                    => array( array( 'typography_font_weight' => (string) $n, 'alert_title_font_weight_tablet_extra' => (string) $n ), array() ),
+			'the end of a counter'        => array( array( 'starting_number' => 0, 'ending_number' => $n ), array() ),
+			'a setting nobody knows'      => array( array( 'addon_image' => $n ), array( $n ) ),
+			'one named like a time'       => array( array( 'my_duration' => $n ), array( $n ) ),
+			'a size without its unit'     => array( array( 'x' => array( 'size' => $n ) ), array( $n ) ),
+			'a size with a name beside'   => array( array( 'x' => array( 'unit' => 'px', 'size' => 1, 'post' => (string) $n ) ), array( 1, $n ) ),
+			'a list of an add-on'         => array( array( 'posts' => array( $n, '12' ) ), array( $n, 12 ) ),
+			'the shortcode of a plugin'   => array( array( 'editor' => '<p>Siehe [foo id="' . $n . '" x="y"].</p>' ), array( $n ) ),
+			'one without a text around'   => array( array( 'title' => '[foo id=' . $n . ']' ), array( $n ) ),
+			'a number in a text'          => array( array( 'editor' => '<p>Seit 4711 im Dorf.</p>' ), array() ),
+		);
+	}
+
+	/** A number in a shape or a setting of Elementor that measures something names nothing; any other may. */
+	#[DataProvider( 'settings' )]
+	public function testWhatElementorMeasuresNamesNothing( array $settings, array $numbers ): void {
+		self::assertSame( $numbers, AB_MCP_Sync_Elementor::numbers( '_elementor_data', (string) json_encode( self::tree( self::widget( 'heading', $settings ) ) ) ) );
+		self::assertSame( $numbers, AB_MCP_Sync_Elementor::numbers( '_elementor_page_settings', serialize( $settings ) ) );
+	}
+
 	/**
 	 * The tree as Elementor stores it, with other numbers: every other byte is
 	 * the same, a number stays a number and a text a text, {} and [] apart. In
@@ -394,19 +427,24 @@ final class SyncElementorTest extends TestCase {
 	 * and its credentials are not looked for: it is not read as clean. The
 	 * size is the same on both sites, whatever their addresses and numbers
 	 * are, so a page that goes never locks once it is written there.
+	 * One byte decides: a page as large as the limit goes, one byte more stays.
 	 * Sonst: red at the commit before, the click reads such a page for
 	 * minutes; or it stops in the middle of the writing.
 	 */
 	public function testAPageLargerThanTheClickReadsStaysOnBothSitesAlike(): void {
-		$page = static function ( string $home, int $id, int $texts ): string {
+		$page = static function ( string $home, int $id, int $more ): string {
 			$list = array();
 			for ( $i = 0; $i < 2000; $i++ ) {
-				$list[] = array( '_id' => 'a', 'image' => array( 'url' => "$home/bild.jpg", 'id' => $id + $i ), 'text' => $i < $texts ? str_repeat( 'Wort ', 20 ) : '' );
+				$list[] = array( '_id' => 'a', 'image' => array( 'url' => "$home/bild.jpg", 'id' => $id + $i ), 'text' => str_repeat( 'Wort ', 8 ) );
 			}
-			return (string) json_encode( self::tree( self::widget( 'icon-list', array( 'icon_list' => $list ) ) ) );
+			return (string) json_encode( self::tree( self::widget( 'icon-list', array( 'icon_list' => $list ) ), self::widget( 'heading', array( 'title' => str_repeat( 'W', $more ) ) ) ) );
 		};
-		foreach ( array( 'goes' => array( 900, array() ), 'stays' => array( 2000, array( 'post:builder builder:elementor:size' ) ) ) as $name => $case ) {
-			$copy = $page( 'http://a.test', 7, $case[0] );
+		// An address of 40 bytes as it is stored, so only the numbers are not counted.
+		$home = 'http://' . str_repeat( 'a', 16 ) . '.test';
+		$more = AB_MCP_Sync_Elementor::MAX_BYTES - strlen( (string) preg_replace( '/\d/', '', $page( $home, 7, 0 ) ) );
+		self::assertGreaterThan( 0, $more, 'The case: the page alone is smaller than the limit.' );
+		foreach ( array( 'goes' => array( $more, array() ), 'stays' => array( $more + 1, array( 'post:builder builder:elementor:size' ) ) ) as $name => $case ) {
+			$copy = $page( $home, 7, $case[0] );
 			$live = $page( 'https://die-live-website.example/unterordner', 9000000, $case[0] );
 			self::assertGreaterThan( AB_MCP_Sync_Elementor::MAX_BYTES, strlen( $live ), 'The case: larger as it is stored there.' );
 			self::assertSame( array( $case[1], $case[1] ), array( self::locks( self::page( $copy ) ), self::locks( self::page( $live ) ) ), $name );
@@ -463,6 +501,20 @@ final class SyncElementorTest extends TestCase {
 		self::assertSame( array( 'code:meta:_elementor_data:net:raw' ), $acc['unread'] );
 	}
 
+	/**
+	 * A list where Elementor stores a plain value of an element is read by
+	 * nobody, neither its names nor what stands in it: the page stays.
+	 */
+	#[TestWith( array( 'id' ) )]
+	#[TestWith( array( 'isInner' ) )]
+	#[TestWith( array( 'isLocked' ) )]
+	#[TestWith( array( 'widgetType' ) )]
+	#[TestWith( array( 'version' ) )]
+	public function testAListWhereAnElementHasAPlainValueStays( string $key ): void {
+		$element = array( $key => array( '<b x="1">' => '1' ) ) + array( 'id' => 'a1b2c3d', 'elType' => 'version' === $key ? 'e-flexbox' : 'container', 'settings' => array(), 'elements' => array() );
+		self::assertSame( array( 'post:builder builder:elementor:data' ), self::locks( self::page( array( $element ) ) ) );
+	}
+
 	/* ------------------------------ what this site keeps beside the copy */
 
 	/**
@@ -482,11 +534,18 @@ final class SyncElementorTest extends TestCase {
 			'an empty mode stays'                         => array( array(), array( '_elementor_edit_mode' => '' ), array( '_elementor_edit_mode' ), '' ),
 			'a field of another plugin stays'             => array( $built, $built + array( 'views' => '5' ), array( 'views' ), '' ),
 			'nothing stays'                               => array( $built, $built, array(), '' ),
+			'an empty tree stays where the copy has none' => array( array( '_elementor_edit_mode' => 'builder' ), array( '_elementor_edit_mode' => 'builder', '_elementor_data' => '[]' ), array( '_elementor_data' ), '' ),
+			'empty settings stay'                         => array( $built, $built + array( '_elementor_page_settings' => 'a:0:{}' ), array( '_elementor_page_settings' ), '' ),
+			'the kind of document stays'                  => array( $built, $built + array( '_elementor_template_type' => 'wp-page' ), array( '_elementor_template_type' ), '' ),
+			'the kind of a template stays'                => array( $built, $built + array( '_elementor_template_type' => 'popup' ), array( '_elementor_template_type' ), 'kind:popup' ),
+			'the version of Pro stays under a new tree'   => array( $built, array( '_elementor_pro_version' => '3.30.0' ), array( '_elementor_pro_version' ), 'pro' ),
+			'a field nobody knows stays under a new tree' => array( $built, array( '_elementor_other' => '1' ), array( '_elementor_other' ), 'field:_elementor_other' ),
+			'the version of Pro stays, no mode'           => array( array(), array( '_elementor_pro_version' => '3.30.0' ), array( '_elementor_pro_version' ), '' ),
 		);
 	}
 
 	#[DataProvider( 'kept' )]
 	public function testAFieldThatStaysMayNotShowTheOldPageOverTheNew( array $copy, array $live, array $keep, string $why ): void {
-		self::assertSame( $why, AB_MCP_Sync_Elementor::kept( array_map( static fn( string $value ): array => array( $value ), $copy ), self::rows( $live ), $keep ) );
+		self::assertSame( $why, AB_MCP_Sync_Elementor::kept( array_map( static fn( string $value ): array => array( $value ), $copy ), self::rows( $live ), $keep, 'Text.' ) );
 	}
 }

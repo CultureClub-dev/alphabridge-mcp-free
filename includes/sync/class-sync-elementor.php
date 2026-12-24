@@ -85,6 +85,9 @@ final class AB_MCP_Sync_Elementor {
 	/** The keys such an element has besides (Has_Atomic_Base::get_data_for_save()). */
 	const ATOMIC_KEYS = array( 'styles', 'interactions', 'editor_settings', 'version' );
 
+	/** The keys of an element that hold a list, each read by elements(); under any other a plain value stands. */
+	const LISTS = array( 'settings', 'elements', 'styles', 'interactions', 'editor_settings' );
+
 	/**
 	 * The types of their values: every get_key() under
 	 * modules/atomic-widgets/prop-types, without unknown and the queries
@@ -112,8 +115,31 @@ final class AB_MCP_Sync_Elementor {
 	/** The types of post the number of an image, a video or an icon of its own may name. */
 	const FILE = array( 'attachment' );
 
-	/** How large a tree may be (large()): what one click reads in about five seconds, its nine readings together. */
+	/** How large a tree may be (large()): what one click reads in about five seconds, its nine readings together, where the live site had a small page before. */
 	const MAX_BYTES = 300000;
+
+	/**
+	 * The values that measure something, by their keys, the first of which has
+	 * to stand there: get_default_value() of the controls slider, dimensions,
+	 * gaps (with the size a container had before), image-dimensions,
+	 * box-shadow and text-shadow.
+	 */
+	const MEASURES = array(
+		array( 'unit', 'size', 'sizes' ),
+		array( 'unit', 'top', 'right', 'bottom', 'left', 'isLinked' ),
+		array( 'unit', 'column', 'row', 'isLinked', 'size' ),
+		array( 'width', 'height' ),
+		array( 'horizontal', 'vertical', 'blur', 'spread', 'color' ),
+	);
+
+	/**
+	 * The settings of Elementor that hold a plain number of their own: its
+	 * controls of the type number and those with a choice of numbers, in
+	 * includes/elements, includes/widgets and the groups flex-item, background
+	 * and typography under includes/controls, each also for a device
+	 * (Breakpoints_Manager).
+	 */
+	const COUNTS = '/^(?:_?(?:z_index|animation_delay|grid_row|grid_column)|_inline_size|_column_size|space_between_widgets|structure|_?flex_(?:grow|shrink|order_custom)|(?:\w+_)?(?:font_weight|slideshow_slide_duration|slideshow_transition_duration|video_start|video_end)|starting_number|ending_number|duration|autoplay_speed|speed|slides_to_show|slides_to_scroll|gallery_columns|columns|text_columns|rating|rating_value|rating_scale|aspect_ratio|start|end)(?:_(?:widescreen|laptop|tablet_extra|tablet|mobile_extra|mobile))?\z/';
 
 	/** How the id of a class of the whole site begins (Global Classes); one of the element itself begins with e-. */
 	const SITE_CLASS = 'g-';
@@ -387,8 +413,9 @@ final class AB_MCP_Sync_Elementor {
 
 	/**
 	 * The numbers in a stored field that nobody knows here
-	 * (AB_MCP_Sync_Field_Refs::stays()): every one but those of targets(); null
-	 * as named().
+	 * (AB_MCP_Sync_Field_Refs::stays()): every one but those of targets() and
+	 * those that measure something (MEASURES, COUNTS), and those in a shortcode
+	 * of a text, as in the content of a post; null as named().
 	 *
 	 * @param string $key Meta key.
 	 * @param string $raw As stored.
@@ -403,15 +430,36 @@ final class AB_MCP_Sync_Elementor {
 		$acc   = AB_MCP_Sync_Canon::acc();
 		$walk  = static function ( $item, $path ) use ( &$walk, &$acc, $known ) {
 			if ( is_array( $item ) || is_object( $item ) ) {
-				foreach ( is_object( $item ) ? get_object_vars( $item ) : $item as $name => $one ) {
-					$walk( $one, '' === $path ? (string) $name : $path . '.' . $name );
+				$item = is_object( $item ) ? get_object_vars( $item ) : $item;
+				foreach ( self::measures( $item ) ? array() : $item as $name => $one ) {
+					if ( is_array( $one ) || is_object( $one ) || 1 !== preg_match( self::COUNTS, (string) $name ) ) {
+						$walk( $one, '' === $path ? (string) $name : $path . '.' . $name );
+					}
 				}
 			} elseif ( ! isset( $known[ $path ] ) ) {
 				AB_MCP_Sync_Refs::note_possible( $acc, $item, '' );
+				if ( is_string( $item ) && false !== strpos( $item, '[' ) ) {
+					$acc['possible'] = array_merge( $acc['possible'], AB_MCP_Sync_Refs::text_refs( $item, '' )['possible'] );
+				}
 			}
 		};
 		$walk( $value, '' );
 		return array_values( array_unique( array_column( $acc['possible'], 'value' ) ) );
+	}
+
+	/**
+	 * Whether a value measures something, by its keys alone (MEASURES).
+	 *
+	 * @param array $value Decoded.
+	 * @return bool
+	 */
+	private static function measures( array $value ) {
+		foreach ( self::MEASURES as $keys ) {
+			if ( isset( $value[ $keys[0] ] ) && array() === array_diff( array_map( 'strval', array_keys( $value ) ), $keys ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -490,20 +538,40 @@ final class AB_MCP_Sync_Elementor {
 	 * keeps beside it (AB_MCP_Sync_Post_Writer::keeping()), as judge(); ''
 	 * where nothing speaks against it. A page the copy took back to the block
 	 * editor would go on showing its old tree here while the mode stays, and a
-	 * tree or settings that stay are not those of the copy.
+	 * tree or settings that stay are not those of the copy; an empty one shows
+	 * nothing. Any other field of Elementor that stays is judged beside what is
+	 * written, as the page will stand here.
 	 *
-	 * @param array<string,array> $copy The fields to write, key => values.
-	 * @param array               $live The meta rows of the post here.
-	 * @param string[]            $keep The keys that stay here.
+	 * @param array<string,array> $copy    The fields to write, key => values.
+	 * @param array               $live    The meta rows of the post here.
+	 * @param string[]            $keep    The keys that stay here.
+	 * @param string              $content The contents to write.
 	 * @return string
 	 */
-	public static function kept( array $copy, array $live, array $keep ) {
-		$keep = array_values( array_intersect( self::SHOWS, $keep ) );
-		if ( array() === $keep ) {
+	public static function kept( array $copy, array $live, array $keep, $content ) {
+		$there = array_intersect_key( self::fields( $live ), array_flip( $keep ) );
+		if ( array() === $there ) {
 			return '';
 		}
-		$from = self::MODE === $keep[0] ? self::fields( $live ) : $copy;
-		return in_array( $from[ self::MODE ][0] ?? '', array( '', '0' ), true ) ? '' : 'kept:' . $keep[0];
+		$after = $there + $copy;
+		if ( in_array( $after[ self::MODE ][0] ?? '', array( '', '0' ), true ) ) {
+			return '';
+		}
+		foreach ( array( self::MODE, self::DATA, self::SETTINGS ) as $key ) {
+			if ( ! in_array( $there[ $key ][0] ?? '', array( '', '[]', 'a:0:{}' ), true ) ) {
+				return 'kept:' . $key;
+			}
+		}
+		$rows = array();
+		foreach ( $after as $key => $values ) {
+			foreach ( $values as $value ) {
+				$rows[] = array(
+					'key'   => (string) $key,
+					'value' => is_array( $value ) ? serialize( $value ) : (string) $value, // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as maybe_serialize() stores an array.
+				);
+			}
+		}
+		return self::judge( array( 'post_content' => $content ), $rows );
 	}
 
 	/**
@@ -540,9 +608,12 @@ final class AB_MCP_Sync_Elementor {
 			if ( ! $atomic && ! in_array( $type, $widget ? self::WIDGETS : self::STRUCTURES, true ) ) {
 				return 'type:' . self::name( $type );
 			}
-			foreach ( array_keys( $element ) as $key ) {
+			foreach ( $element as $key => $value ) {
 				if ( ! in_array( $key, $atomic ? array_merge( self::KEYS, self::ATOMIC_KEYS ) : self::KEYS, true ) ) {
 					return 'part:' . self::name( $key );
+				}
+				if ( is_array( $value ) && ! in_array( $key, self::LISTS, true ) ) {
+					return 'data';
 				}
 			}
 			$settings = $element['settings'] ?? array();

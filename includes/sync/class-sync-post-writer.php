@@ -847,7 +847,7 @@ class AB_MCP_Sync_Post_Writer {
 
 		// The fields of Elementor say together what a page shows: one that stays
 		// here would show the old page over what the staging site wrote.
-		$why = AB_MCP_Sync_Elementor::kept( $prepared['meta'], $current['meta'], $keep );
+		$why = AB_MCP_Sync_Elementor::kept( $prepared['meta'], $current['meta'], $keep, (string) ( $prepared['postarr']['post_content'] ?? '' ) );
 		if ( '' !== $why ) {
 			return self::read_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:' . $why ) ) ), __( 'The object is the post of this site.', 'alphabridge-mcp' ) );
 		}
@@ -952,7 +952,9 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			if ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {
 				/* translators: %s: meta key. */
-				return self::rights( sprintf( __( 'This account may not write the page-builder meta key %s on this site (unfiltered_html).', 'alphabridge-mcp' ), $key ) );
+				$what = sprintf( __( 'This account may not write the page-builder meta key %s on this site (unfiltered_html).', 'alphabridge-mcp' ), $key );
+				// A page of Elementor stays, also where a field is only taken away; the click goes on.
+				return 0 === strpos( $key, AB_MCP_Sync_Elementor::PREFIX ) ? self::locked( 'post:builder', $what ) : self::rights( $what );
 			}
 		}
 		// The featured image (decision 28): set_post_thumbnail() keeps the id

@@ -31,8 +31,8 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 | `kind:<Art>` | das Dokument weder Seite noch Beitrag ist |
 | `field:<Name>` | ein Feld `_elementor_…` steht, das hier niemand kennt |
 | `rows:<Feld>` | ein Feld, das die Anzeige bestimmt, mehrfach gespeichert ist. Elementor liest die erste Zeile, übernommen würden alle |
-| `size` | der Baum grösser ist als 300 000 Bytes. Gezählt wird jede Adresse mit 40 Bytes und keine Zahl, damit Kopie und Live gleich zählen. So viel liest ein Klick in rund fünf Sekunden, alle neun Lesungen zusammen (gemessen auf einem MacBook mit M3). Gewöhnliche Seiten haben einen Bruchteil davon; wer die Grenze erreicht, kann die Seite in zwei teilen |
-| `data`, `settings`, `mode` | Baum, Einstellungen oder Bearbeitungsmodus nicht so gespeichert sind, wie Elementor sie schreibt, oder der Baum tiefer als 64 Ebenen reicht |
+| `size` | der Baum grösser ist als 300 000 Bytes. Gezählt wird jede Adresse mit 40 Bytes und keine Zahl, damit Kopie und Live gleich zählen. So viel liest ein Klick in rund fünf Sekunden, alle neun Lesungen zusammen (gemessen auf einem MacBook mit M3, die Seite auf Live war vorher klein; ist auch sie so gross, wird sie dort mehrmals gelesen, nicht gemessen). Gewöhnliche Seiten haben einen Bruchteil davon; wer die Grenze erreicht, kann die Seite in zwei teilen |
+| `data`, `settings`, `mode` | Baum, Einstellungen oder Bearbeitungsmodus nicht so gespeichert sind, wie Elementor sie schreibt (etwa eine Liste unter `id` oder `isInner` eines Elements), oder der Baum tiefer als 64 Ebenen reicht |
 | `empty` | der Baum leer ist und auch in `post_content` nichts steht |
 | `kept:<Feld>` | auf der Live-Website ein Feld stehen bliebe, das die alte Seite weiter zeigt (nächster Abschnitt) |
 
@@ -44,7 +44,10 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
   Live geht das nur, wenn der Modus auch dort weggeht. `AB_MCP_Sync_Post_Writer::keeping()` lässt ein Feld stehen,
   dessen Wegnahme nicht bewiesen ist (etwa weil die Seite auf der Live-Website inzwischen geändert wurde). Bliebe so
   der Modus stehen oder, bei einer Seite mit Modus, ein alter Baum oder alte Einstellungen, wird die Seite nicht
-  geschrieben, auch nicht nach «Yes».
+  geschrieben, auch nicht nach «Yes». Jedes andere Feld von Elementor, das stehen bliebe, wird mit dem Neuen zusammen
+  beurteilt wie eine Seite der Kopie: `_elementor_pro_version` oder ein unbekanntes Feld hält sie mit seinem eigenen Grund.
+- Darf das Konto auf Live kein ungefiltertes HTML speichern (`unfiltered_html`), bleibt jede Seite liegen, an der ein Feld
+  von Elementor zu schreiben oder wegzunehmen wäre. Der Rest des Klicks geht weiter.
 
 ## Nummern, Links und Adressen
 
@@ -55,8 +58,11 @@ Der Grund steht im `at` der Sperre `post:builder`, nach `builder:elementor:`. Ge
 - Links als `?page_id=` und als Adresse sowie Texte mit Kurzform, Block oder `wp-image-…` gehen wie im Inhalt eines
   Beitrags. Adressen der Kopie werden im entpackten Baum ersetzt, nie im gespeicherten Text.
 - Geschrieben wird, wie Elementor schreibt (`wp_json_encode()`), `{}` und `[]` getrennt; ohne Änderung bleiben die Bytes.
-- Jede andere Zahl kennt niemand. Ist sie auf der Kopie die Nummer eines Objekts, das hier ein anderes ist, bleibt die
-  Seite liegen (`*:possible_reference`), zurzeit auch dann, wenn es ein Abstand ist.
+- Was Elementor misst, ist keine Nummer: Grössen und Abstände mit ihrer Einheit, Breite und Höhe eines Bilds, Schatten,
+  dazu die Regler, die eine blosse Zahl speichern (Zeiten, Spalten, Schriftstärke, Reihenfolge, Zähler, Sterne). Beide
+  Listen sind geschlossen (`MEASURES` nach der Form, `COUNTS` nach dem Namen des Reglers).
+- Jede andere Zahl kennt niemand, auch die in der Kurzform eines Plugins. Ist sie auf der Kopie die Nummer eines Objekts,
+  das hier ein anderes ist, bleibt die Seite liegen (`*:possible_reference`).
 
 ## Wie der Baum geprüft wird
 

@@ -124,7 +124,7 @@ return array(
 		'id'      => 'elementor/kept',
 		'clause'  => 'keeping(): a page whose old mode stays on the live site is not written',
 		'file'    => 'includes/sync/class-sync-post-writer.php',
-		'search'  => "\t\t\$why = AB_MCP_Sync_Elementor::kept( \$prepared['meta'], \$current['meta'], \$keep );",
+		'search'  => "\t\t\$why = AB_MCP_Sync_Elementor::kept( \$prepared['meta'], \$current['meta'], \$keep, (string) ( \$prepared['postarr']['post_content'] ?? '' ) );",
 		'replace' => "\t\t\$why = '';",
 		'run'     => $integration( 'testAPageTakenBackToTheBlockEditorGoesOnlyWithItsMode' ),
 		'expect'  => '/testAPageTakenBackToTheBlockEditorGoesOnlyWithItsMode/',

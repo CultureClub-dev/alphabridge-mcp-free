@@ -352,6 +352,70 @@ final class PutLiveElementorTest extends TestCase {
 		self::assertSame( 'post:field_unmapped', self::refused()[ $wrong ] ?? null );
 	}
 
+	/**
+	 * Prüft, a number in a page that is a new image of the copy and another
+	 * one here: as a distance, a size, a weight and a time of Elementor it
+	 * names none, and the page goes live as it is; in a setting nobody knows
+	 * here, or in the shortcode of a plugin, it may name that image, and the
+	 * page stays.
+	 * Sonst: red at 77572554, a page with an ordinary distance stays behind; or
+	 * a field of an add-on names a foreign image on the live site.
+	 */
+	public function testANumberNobodyKnowsStaysAndADistanceGoes(): void {
+		$ids = array();
+		foreach ( array( 'abstand', 'fremd', 'kurzform' ) as $name ) {
+			$ids[ $name ] = self::page( $name, self::tree( 'Alt' ) );
+		}
+		self::copy( 'a_copy' );
+		$n = self::image( 'b', 'dort.jpg' );
+		self::assertSame( self::image( 'a', 'hier.jpg' ), $n, 'The case: one number, two images.' );
+		$new = array(
+			'abstand'  => self::stored( array( self::widget( 'heading', array( 'title' => 'Neu', '_padding_mobile' => array( 'unit' => 'px', 'top' => (string) $n, 'isLinked' => false ), 'typography_font_size' => array( 'unit' => 'px', 'size' => $n, 'sizes' => array() ), 'typography_font_weight' => (string) $n, '_animation_delay' => $n ) ) ) ),
+			'fremd'    => self::stored( array( self::widget( 'heading', array( 'title' => 'Neu', 'addon_image' => $n ) ) ) ),
+			'kurzform' => self::stored( array( self::widget( 'text-editor', array( 'editor' => '<p>Siehe [foo id="' . $n . '"].</p>' ) ) ) ),
+		);
+		foreach ( $new as $name => $tree ) {
+			self::saved( $ids[ $name ], array( '_elementor_data' => $tree ) );
+		}
+
+		self::copy( 'first_click' );
+		self::assertSame( $new['abstand'], self::on_a( $ids['abstand'], '_elementor_data' )[0] );
+		foreach ( array( 'fremd', 'kurzform' ) as $name ) {
+			self::assertSame( self::tree( 'Alt' ), self::on_a( $ids[ $name ], '_elementor_data' )[0], $name );
+			self::assertSame( '*:possible_reference', self::refused()[ $ids[ $name ] ] ?? null, $name );
+		}
+	}
+
+	/**
+	 * Prüft, the account of the live site may not store unfiltered HTML, so
+	 * not write a field of a page builder: a page of Elementor changed on the
+	 * copy and one taken back to the block editor there stay with the lock of
+	 * the builder, and the plain page goes live.
+	 * Sonst: red at 77572554, the click stops at the first of them, at every
+	 * click again.
+	 */
+	public function testWithoutTheRightToUnfilteredHtmlOnlyThePagesOfElementorStay(): void {
+		$page  = self::page( 'team', self::tree( 'Alt' ) );
+		$back  = self::page( 'zurueck', self::tree( 'Alt' ) );
+		$plain = self::copy( 'page_a', 'schlicht' );
+		self::copy( 'a_copy' );
+		self::saved( $page, array( '_elementor_data' => self::tree( 'Neu' ) ) );
+		self::saved( $back, array( '_elementor_edit_mode' => null ), self::BLOCKS );
+		self::copy( 'edited', array( $plain => 'Neu.' ) );
+		$deny = static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+		kses_init();
+		try {
+			self::copy( 'first_click' );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+			kses_init();
+		}
+		self::assertSame( 'Neu.', self::copy( 'text_a', $plain ) );
+		self::assertSame( array( $page => 'post:builder', $back => 'post:builder' ), self::refused() );
+		self::assertSame( array( self::tree( 'Alt' ), 'builder' ), array( self::on_a( $page, '_elementor_data' )[0], self::on_a( $back, '_elementor_edit_mode' )[0] ) );
+	}
+
 	/* ------------------------------------- the general check of the tree */
 
 	/** The locks of a page of A with this tree, as its canonical form has them: each its key and its at. */
