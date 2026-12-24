@@ -626,7 +626,7 @@ return array(
 		'search'  => "( null === \$base || \$at <= \$base )",
 		'replace' => "( null === \$base )",
 		'run'     => $unit( 'SyncStartCountsTest', 'testWhatNoClickMayReadIsNamedOnlyWhereItWasChangedOnTheCopy' ),
-		'expect'  => '/data set "unchanged"/',
+		'expect'  => '/data set "changed only here"/',
 	),
 	array(
 		'id'      => 'inhalte/locked-taken',
