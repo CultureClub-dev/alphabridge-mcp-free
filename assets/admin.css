@@ -2332,6 +2332,10 @@
 	list-style: disc;
 }
 
+.ab-mcp .ab-staging-transfer__list-of-stays .ab-staging-transfer__rest {
+	list-style: none;
+}
+
 /* The one box before «Make a staging copy»: the same yellow field as the
  * box under the switch for write access. */
 .ab-mcp .ab-place__agree {
@@ -2907,13 +2911,16 @@
 	flex-basis: 100%;
 }
 
-/* What «Back to» does not take back, folded in the question (a). */
+/* What «Back to» does not take back, folded in the question (a), and what
+ * stands behind «and 41 more» in «Stayed on the copy». */
+.ab-mcp .ab-staging-transfer__rest summary,
 .ab-mcp .ab-rp__more > summary {
 	color: var(--ab-acc-deep);
 	cursor: pointer;
 	font-weight: 600;
 }
 
+.ab-mcp .ab-staging-transfer__rest summary:focus-visible,
 .ab-mcp .ab-rp__more > summary:focus-visible {
 	outline: 2px solid var(--ab-acc);
 	outline-offset: 2px;

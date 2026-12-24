@@ -728,7 +728,13 @@ Grenzen:
 - Kategorien und andere Teile, die Free nicht schreibt, bleiben auf der Kopie; ein neuer Beitrag geht ohne sie live.
 - «Take over … above first» steht nur, wo das Genannte in der Liste steht oder dort auf einen Entscheid wartet. In einer
   langen Liste kann es erst auf einer späteren Seite stehen.
-- Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf.
+- Was der nächste Klick nehmen kann, zählt die Karte mit; die Liste nennt es nicht, denn es hat oben seinen Knopf, bei
+  mehr als 50 vielleicht erst auf einer späteren Seite.
+- Hat eine liegengebliebene Seite ihre Zeile auf einer späteren Seite der Liste, steht sie mit ihrem Namen aus der Adresse
+  da, nicht mit dem Titel. Ihr Grund ist der, den der letzte Klick fand; hält der Bericht sie zurück oder kam ihre Datei
+  nicht mit, steht dort der allgemeine Satz, und den genauen nennt ihre Zeile.
+- Je Grund stehen zehn Stücke offen da und bis zu 500 weitere hinter der Zeile «and … more» (`STAYED_MORE`); was darüber
+  hinausgeht, nennt die Liste nur als Zahl.
 - Eine neue Seite, die bei der Rückfrage noch festgehalten war, geht in diesem Klick nicht live, auch wenn sie es
   unterwegs könnte; erst die nächste Rückfrage nennt sie. Die Zahl der Rückfrage zählt sie schon mit.
 - Der Entwurf eines neuen Beitrags, der nicht ganz live ging, steht nur beim Klick, der ihn anlegte, auch nach einer Pause

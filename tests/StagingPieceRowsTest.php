@@ -313,17 +313,17 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertNotNull( $list, self::text( $html ) );
 		$said = array();
 		foreach ( $x->query( './li', $list ) as $li ) {
-			$said[] = trim( (string) preg_replace( '/\s+/u', ' ', implode( ' | ', array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( './p | ./ul/li', $li ) ) ) ) ) );
+			$said[] = trim( (string) preg_replace( '/\s+/u', ' ', implode( ' | ', array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( './p | ./ul/li[not(details)] | .//summary | .//details/ul/li', $li ) ) ) ) ) );
 		}
 		self::assertSame(
 			array(
 				'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew. | page “dort-weg”',
 				'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself. | page “weg”',
-				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.',
+				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again. | and 2 more | page “d” | page “e”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
 				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
-				'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts. | ' . implode( ' | ', array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( 1, 10 ) ) ) . ' | and 2 more',
+				'This is different on the copy and on the live site, and nothing shows where it was changed. Decide which version counts. | ' . implode( ' | ', array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( 1, 10 ) ) ) . ' | and 2 more | page “seite-11” | page “seite-12”',
 				'Take over page parent-page above first, then use Fetch the state from staging above. | page “about”',
 				'Please make this change directly on the live site. | 1 other item',
 				'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.',
@@ -396,11 +396,11 @@ final class StagingPieceRowsTest extends TestCase {
 		$x   = self::xpath( AB_MCP_Transfer_View::stays_html( array( 'post|301' => $one( '301' ), 'post|302' => $one( '302' ), 'post|303' => $one( '303' ), 'post|304' => $one( '304', array( 'next' => true ) ), 'post|305' => $one( '305' ) ), array( 'pieces' => array( self::piece( 4 ) ), 'unpaired' => array( 'rows' => array(), 'put' => $put ) ) ) );
 		self::assertSame(
 			array(
-				'"seite-301" is not on the live site yet.' . self::ADDRESS => array( 'page “seite-301”' ),
-				'Please make this change directly on the live site.' => array( 'page “seite-302”' ),
-				self::APART => array( 'page “seite-305”' ),
+				array( '"seite-301" is not on the live site yet.' . self::ADDRESS, 'page “seite-301”' ),
+				array( 'Please make this change directly on the live site.', 'page “seite-302”' ),
+				array( self::APART, 'page “seite-305”' ),
 			),
-			array_combine( array_map( static fn( $p ): string => $p->textContent, iterator_to_array( $x->query( '//li/p' ) ) ), array_map( static fn( $li ): array => array( $li->textContent ), iterator_to_array( $x->query( '//li/ul/li' ) ) ) )
+			array_map( static fn( $li ): array => array_map( static fn( $node ): string => $node->textContent, iterator_to_array( $x->query( './p | ./ul/li', $li ) ) ), iterator_to_array( $x->query( '//li[p]' ) ) )
 		);
 	}
 
@@ -419,19 +419,58 @@ final class StagingPieceRowsTest extends TestCase {
 	}
 
 	/**
+	 * More than ten under one reason («every one of them can be reached»).
+	 * Prüft: the first ten stand open, the others behind the line that counts
+	 * them, closed; behind it 500 at most, then how many more there are, those
+	 * without a name among them. Of a reason whose sentence names its page,
+	 * so that each has one of its own, the same holds for the sentences.
+	 * Sonst: red at 2ac7612f, the eleventh is only a number, and no button
+	 * leads to it.
+	 */
+	public function testPastTheTenthTheListOpensAndNamesTheOthers(): void {
+		$one   = static fn( int $i, string $why, string $kind = 'post' ): array => array( 'kind' => $kind, 'subtype' => 'page', 'live' => '0', 'ref' => (string) $i, 'name' => 'seite-' . $i, 'why' => $why );
+		$list  = static function ( array $stays, array $in = array() ): array {
+			$x    = self::xpath( AB_MCP_Transfer_View::stays_html( $stays, $in ) );
+			$text = static fn( string $path ): array => array_map( static fn( $node ): string => trim( $node->textContent ), iterator_to_array( $x->query( $path ) ) );
+			self::assertCount( 0, $x->query( '//details[@open]' ) );
+			return array( $text( '//li[not(ancestor::details) and not(.//li)]' ), $text( '//summary' ), $text( '//details//li[not(.//li)]' ) );
+		};
+		$names = static fn( int $from, int $to ): array => array_map( static fn( int $i ): string => 'page “seite-' . $i . '”', range( $from, $to ) );
+		$of    = static function ( int $n, string $why ) use ( $one ): array {
+			$out = array();
+			foreach ( range( 1, $n ) as $i ) {
+				$out[ 'post|' . $i ] = $one( $i, $why );
+			}
+			return $out;
+		};
+		foreach ( array( 'password', 'unclear' ) as $why ) {
+			self::assertSame( array( $names( 1, 10 ), array(), array() ), $list( $of( 10, $why ) ), $why );
+			self::assertSame( array( $names( 1, 10 ), array( 'and 2 more' ), array( ...$names( 11, 11 ), 'and 1 more' ) ), $list( $of( 11, $why ) + array( 'mu_plugin|x' => $one( 12, $why, 'mu_plugin' ) ) ), $why );
+			self::assertSame( array( $names( 1, 10 ), array( 'and 503 more' ), array( ...$names( 11, 510 ), 'and 3 more' ) ), $list( $of( 513, $why ) ), $why );
+		}
+
+		$left = array();
+		foreach ( range( 1, 513 ) as $i ) {
+			$left[ 'post|' . $i ] = array( 'why' => array( 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => 'team' ) ) );
+		}
+		list( $open, $lines, $more ) = $list( $of( 513, 'row' ), array( 'unpaired' => array( 'put' => array( 'left' => $left ) ) ) );
+		self::assertSame( array( $names( 1, 10 ), array( 'and 503 more' ), 501, 'page “seite-11”', 'and 3 more' ), array( $open, $lines, count( $more ), $more[0], end( $more ) ) );
+	}
+
+	/**
 	 * What was removed on the copy the person removes on the live site
 	 * herself. Prüft: two images of the same name are two lines, each with the
 	 * way to its own; a page she may not edit stands without one; a menu item
-	 * is named with its menu; after ten the rest is counted. Eleven menus
-	 * something was removed from: ten by name, and that there is one more.
-	 * Sonst: red at e4ee57be, she removes the wrong one of two images, for
-	 * good, or the link of the other menu, and never learns of the eleventh.
+	 * is named with its menu; past ten each has its way as well. Eleven menus
+	 * something was removed from: each by name.
+	 * Sonst: red at e4ee57be, they remove the wrong one of two images, for
+	 * good, or the link of the other menu, and never learn of the eleventh.
 	 */
 	public function testWhatWasRemovedLeadsToThisVeryOne(): void {
 		$one  = static fn( string $kind, string $live, array $more = array() ): array => $more + array( 'kind' => $kind, 'subtype' => 'post' === $kind ? 'page' : '', 'live' => $live, 'ref' => '', 'name' => '', 'why' => 'removed' );
 		$list = static function ( array $stays ): array {
 			$x = self::xpath( AB_MCP_Transfer_View::stays_html( $stays, array() ) );
-			return array_map( static fn( $li ): string => $li->textContent . rtrim( ' ' . (string) $x->query( './a/@href', $li )->item( 0 )?->textContent ), iterator_to_array( $x->query( '//li/ul/li' ) ) );
+			return array_map( static fn( $li ): string => $li->textContent . rtrim( ' ' . (string) $x->query( './a/@href', $li )->item( 0 )?->textContent ), iterator_to_array( $x->query( '//li/ul/li[not(details)] | //details/ul/li' ) ) );
 		};
 		foreach ( array( 71, 72, 73 ) as $id ) {
 			ab_test_add_post( $id );
@@ -443,12 +482,12 @@ final class StagingPieceRowsTest extends TestCase {
 			$list( array( 'a' => $one( 'attachment', '71', array( 'name' => 'logo' ) ), 'b' => $one( 'attachment', '72', array( 'name' => 'logo' ) ), 'c' => $one( 'post', '73', array( 'name' => 'Team' ) ), 'd' => $one( 'menu_item', '9', array( 'menus' => array( 3 ) ) ) ) )
 		);
 		$many = $list( array_fill( 0, 12, $one( 'attachment', '71', array( 'name' => 'logo' ) ) ) );
-		self::assertSame( array( 11, 'and 2 more' ), array( count( $many ), end( $many ) ) );
+		self::assertSame( array_fill( 0, 12, 'image “logo”' . $way( 71 ) ), $many );
 		$menus = array();
 		for ( $i = 1; $i < 12; $i++ ) {
 			$menus[ 'menu|' . $i ] = array( 'why' => 'part', 'name' => 'm' . $i, 'parts' => array( $one( 'post', '73', array( 'name' => 'Team' ) ) ) ) + $one( 'menu', '0' );
 		}
-		self::assertStringEndsWith( 'menu “m10” and 1 more', (string) self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) )->query( '//strong' )->item( 0 )?->textContent );
+		self::assertStringEndsWith( ', menu “m10”, menu “m11”', (string) self::xpath( AB_MCP_Transfer_View::stays_html( $menus, array() ) )->query( '//strong' )->item( 0 )?->textContent );
 	}
 
 	/**

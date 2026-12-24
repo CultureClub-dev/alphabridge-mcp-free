@@ -120,6 +120,14 @@ if ( ! function_exists( 'clean_post_cache' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_cache_get' ) ) {
+	/** Nothing is cached in the unit tests. */
+	function wp_cache_get( $key, $group = '' ) {
+		unset( $key, $group );
+		return false;
+	}
+}
+
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	function wp_cache_delete( $key, $group = '' ) {
 		// A test that sets the list gets the deletes (Zweig 7 of the move, the
