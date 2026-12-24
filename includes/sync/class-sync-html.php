@@ -190,6 +190,11 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 				return false;
 			}
 			if ( '#tag' !== $type ) {
+				// To the core a sign alone («5 < 6») begins a tag that goes on to the next ">": not into a comment.
+				$sign = $at > 0 && $end < strlen( $one ) - 1 ? strrpos( $text, '<', $at - 1 - strlen( $text ) ) : false;
+				if ( false !== $sign && (int) strrpos( $text, '>', $at - 1 - strlen( $text ) ) <= $sign ) {
+					return false;
+				}
 				// What is a comment only to the browser («<!x>», «</ x>») is a tag to the core.
 				if ( ( self::COMMENT_AS_HTML_COMMENT !== $p->get_comment_type() && false !== strpos( $one, '<', 1 ) ) || 0 !== preg_match( self::CUTS, $one, $m, 0, 1 ) || ( null !== $own && 0 !== preg_match( self::CUTS, $one ) ) ) {
 					return false;
@@ -205,12 +210,12 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			if ( '' !== $inner ) {
 				// Its text goes with it, or it goes on past its first ">".
 				$alone = new self( substr( $one, 0, $end + 1 ) . '</' . $tag . '>' );
-				if ( $closer || ! in_array( $tag, self::TEXT_ELEMENTS, true ) || ! $alone->next_tag() || self::cut_in( $inner, $text, $at, $names ) ) {
+				if ( $closer || ! in_array( $tag, self::TEXT_ELEMENTS, true ) || ! $alone->next_tag() || self::cut_in( $inner, $text, $at, strlen( $one ) - strlen( strrchr( $one, '<' ) ), $names ) ) {
 					return false;
 				}
 			}
 			if ( 'FORM' === $tag ) {
-				if ( $closer && null !== $form && self::form_cut( substr( $text, $form, $at - $form ), $names ) ) {
+				if ( $closer && null !== $form && ( self::form_cut( substr( $text, $form, $at - $form ), $names ) || self::runs_out( $text, $form, $at ) ) ) {
 					return false;
 				}
 				$form = $closer ? null : ( $form ?? $at );
@@ -220,7 +225,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 			} elseif ( $tag === $own[0] && ( $closer || ! $p->has_self_closing_flag() ) ) {
 				$own[2] += $closer ? -1 : 1;
 				if ( 0 === $own[2] ) {
-					if ( self::cut_in( substr( $text, $own[1], $at - $own[1] ), $text, $own[1], $names ) ) {
+					if ( self::cut_in( substr( $text, $own[1], $at - $own[1] ), $text, $own[1], $at - $own[1], $names ) ) {
 						return false;
 					}
 					$own = null;
@@ -241,11 +246,27 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	private static function uneven( $inner, array $names ) {
 		foreach ( $names as $name ) {
 			$name = preg_quote( $name, '~' );
-			if ( preg_match_all( '~\[' . $name . '(?![\w-])~', $inner ) !== preg_match_all( '~\[/' . $name . '\]~', $inner ) ) {
+			// One that closes itself has no end.
+			if ( preg_match_all( '~\[' . $name . '(?![\w-])(?![^\]]*/\])~', $inner ) !== preg_match_all( '~\[/' . $name . '\]~', $inner ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether a shortcode begins in a part of a text and its "]" stands behind
+	 * it: the end tag of the part is in the shortcode, and may leave with it.
+	 *
+	 * @param string $text The text.
+	 * @param int    $from Where the part begins.
+	 * @param int    $to   Where its end tag begins.
+	 * @return bool
+	 */
+	private static function runs_out( $text, $from, $to ) {
+		$part = substr( $text, $from, $to - $from );
+		$last = strrpos( $part, ']' );
+		return 0 !== preg_match( '~\[/?[^<>&/\[\]\x00-\x20=]~', false === $last ? $part : substr( $part, $last + 1 ) ) && false !== strpos( $text, ']', $to );
 	}
 
 	/**
@@ -283,7 +304,7 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 * @return bool
 	 */
 	public static function balances( $text, array $tags ) {
-		if ( ! function_exists( 'force_balance_tags' ) || ( array() === array_intersect( array_column( $tags, 'tag' ), self::TEXT_ELEMENTS ) && 0 === preg_match( '~<!--(?!\s+/?wp:)~', (string) $text ) ) ) {
+		if ( ! function_exists( 'force_balance_tags' ) || ( array() === array_intersect( array_column( $tags, 'tag' ), self::TEXT_ELEMENTS ) && 0 === preg_match( '~<!--(?!\s+/?wp:[^<]*?-->)~', (string) $text ) ) ) {
 			return true;
 		}
 		$after = self::tag_list( force_balance_tags( (string) $text ) );
@@ -303,14 +324,15 @@ final class AB_MCP_Sync_Html extends WP_HTML_Tag_Processor {
 	 * @param string   $inner The element, or its content.
 	 * @param string   $text  The text it stands in.
 	 * @param int      $at    Where it begins there.
+	 * @param int      $length How long it is there, up to its end tag or with it.
 	 * @param string[] $names The shortcodes that have an end somewhere in the text.
 	 * @return bool
 	 */
-	private static function cut_in( $inner, $text, $at, array $names ) {
+	private static function cut_in( $inner, $text, $at, $length, array $names ) {
 		if ( 0 !== preg_match( self::CUTS, $inner ) ) {
 			return true;
 		}
-		if ( self::uneven( $inner, $names ) ) {
+		if ( self::uneven( $inner, $names ) || self::runs_out( $text, $at, $at + $length ) ) {
 			return true;
 		}
 		if ( false === strpos( $inner, ']' ) ) {
