@@ -720,7 +720,9 @@ final class AB_MCP_Sync_Start {
 	 * the time of its last save says it (AB_MCP_Sync_Export::line()); a line
 	 * without one, as an older copy sends it, says nothing.
 	 *
-	 * Changed: saved on the copy after the state it began from. New: that
+	 * Changed: saved on the copy after the state it began from. The same time
+	 * on both sites is the same save, made here after the state was noted and
+	 * before the site was copied. New: that
 	 * state does not know its number, also where this site made another
 	 * object of that number since, and no pair names it. Deleted on this site
 	 * since, one the copy did not change says nothing, and one it changed is
@@ -735,32 +737,41 @@ final class AB_MCP_Sync_Start {
 	 * well once the person made the change here, as the list tells her to.
 	 * So one saved here after it was named and after the copy saved it is
 	 * named no more ($told: the time this site had when it was named first),
-	 * until the copy saves it again.
+	 * until the copy saves it again. A new one she makes here by hand has
+	 * another number: one of its type and name here, saved after the copy
+	 * saved it, is that one.
+	 *
+	 * Every other object here nothing may read is null: whoever counts what
+	 * waits or stays leaves it to this one place, for the report can tell
+	 * nothing of it (a draft without a name in its address, on both sites, is
+	 * one to decide for it).
 	 *
 	 * @param array[]                 $copy  The lines of the copy.
 	 * @param array[]                 $live  The lines of this site.
 	 * @param array[]                 $pairs The pairs of the source.
 	 * @param array<string,array>|null $state lines_of(); null for none.
 	 * @param array<string,int>       $told  kind|ref on the copy => time; as this report leaves it.
-	 * @return array<string,array> By kind|ref on the copy an entry as the report has them (kind, subtype, staging, live), with why: gone, removed, password or locked.
+	 * @return array<string,array|null> By kind|ref on the copy an entry as the report has them (kind, subtype, staging, live), with why: gone, removed, password or locked; null for one that is not named.
 	 */
 	public static function locked( array $copy, array $live, array $pairs, $state, array &$told ) {
 		$here = array();
+		$name = static fn( array $is, array $line ): string => $is['kind'] . "\0" . $is['subtype'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' );
+		$hand = array();
 		foreach ( $live as $line ) {
 			if ( isset( $line['ref'] ) ) {
 				$here[ $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line;
+				$of          = $name( self::is( $line ), $line );
+				$hand[ $of ] = max( $hand[ $of ] ?? 0, (int) ( $line['modified'] ?? 0 ) );
 			}
 		}
 		$to = array();
 		foreach ( $pairs as $pair ) {
 			$to[ $pair['kind'] . "\0" . $pair['staging_ref'] ] = $pair;
 		}
-		$out  = array();
-		$then = array();
+		$out = array();
 		foreach ( $copy as $line ) {
-			$at = $line['modified'] ?? null;
 			$is = self::is( $line );
-			if ( ! is_int( $at ) || ! isset( $line['ref'] ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
+			if ( ! isset( $line['ref'] ) || ! in_array( $is['kind'], array( 'post', 'attachment' ), true ) ) {
 				continue;
 			}
 			$ref   = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
@@ -774,11 +785,23 @@ final class AB_MCP_Sync_Start {
 				$there = null;
 			}
 			$why = self::lock_of( $line, $there );
-			if ( '' === $why || ( isset( $line['hash'], $to[ $key ]['base_staging'] ) && $line['hash'] === $to[ $key ]['base_staging'] ) ) {
-				// Read on both, or readable there and as a click took it: nothing of it stays.
+			if ( '' === $why ) {
 				continue;
 			}
-			$key   = $is['kind'] . '|' . $ref;
+			$taken       = isset( $line['hash'], $to[ $key ]['base_staging'] ) && $line['hash'] === $to[ $key ]['base_staging'];
+			$key         = $is['kind'] . '|' . $ref;
+			$out[ $key ] = null;
+			$at          = $line['modified'] ?? null;
+			if ( ! is_int( $at ) ) {
+				// No time came along (an AI took the package over, an older copy): what was noted stays.
+				continue;
+			}
+			$first = $told[ $key ] ?? null;
+			unset( $told[ $key ] );
+			// As a click took it, or saved here last before the site was copied: the same on both.
+			if ( $taken || $at === ( $there['modified'] ?? null ) || ! self::by_hand( $is['kind'], $is['subtype'] ) ) {
+				continue;
+			}
 			$new   = ! $known && null === $there;
 			$gone  = null === $there || self::trashed( $there );
 			$trash = self::trashed( $line );
@@ -786,10 +809,13 @@ final class AB_MCP_Sync_Start {
 			if ( ( $trash && ( $gone || ! $known ) ) || ( ! $new && ( null === $base || $at <= $base ) ) ) {
 				continue;
 			}
+			if ( $new && '' !== AB_MCP_Sync_Post_Writer::bytes( $line['identity']['post_name'] ?? '' ) && ( $hand[ $name( $is, $line ) ] ?? 0 ) > $at ) {
+				continue;
+			}
 			if ( ! $gone && isset( $was['modified'] ) ) {
 				$now          = (int) ( $there['modified'] ?? 0 );
-				$then[ $key ] = (int) ( $told[ $key ] ?? $now );
-				if ( $now > $then[ $key ] && $now > $at ) {
+				$told[ $key ] = (int) ( $first ?? $now );
+				if ( $now > $told[ $key ] && $now > $at ) {
 					continue;
 				}
 			}
@@ -802,7 +828,6 @@ final class AB_MCP_Sync_Start {
 				'why'     => $gone && ! $new ? 'gone' : ( $trash ? 'removed' : $why ),
 			);
 		}
-		$told = $then;
 		return $out;
 	}
 
@@ -814,7 +839,7 @@ final class AB_MCP_Sync_Start {
 	 * @param array[] $copy      The lines of the copy.
 	 * @param array[] $live      The lines of this site.
 	 * @param array[] $pairs     The pairs of the source.
-	 * @return array<string,array>
+	 * @return array<string,array|null>
 	 */
 	public static function locked_now( $source_id, array $copy, array $live, array $pairs ) {
 		if ( '' === self::lock_of( ...$copy, ...$live ) ) {

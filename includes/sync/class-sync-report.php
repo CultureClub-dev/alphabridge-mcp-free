@@ -624,11 +624,12 @@ final class AB_MCP_Sync_Report {
 			$live['b9_refs'],
 			$guarded
 		);
+		// The engine as well, whose classes these two and the count below ask: a report over MCP loads neither before.
+		require_once __DIR__ . '/class-sync-engine.php';
 		require_once __DIR__ . '/class-sync-start.php';
 		$removed = AB_MCP_Sync_Start::removed( AB_MCP_Sync_Start::had( $head['source_id'], $pairs ), $staging, $live['lines'] );
 		$locked  = AB_MCP_Sync_Start::locked_now( $head['source_id'], $staging['lines'], $live['lines'], $pairs );
 		unset( $live['lines'] );
-		require_once __DIR__ . '/class-sync-engine.php';
 		$takes = array(
 			'take_over' => 0,
 			'create'    => 0,
@@ -687,7 +688,7 @@ final class AB_MCP_Sync_Report {
 				'objects'     => array_sum( array_column( $found['parts'], 'objects' ) ),
 				'credentials' => (int) $live['b9'],
 			),
-			// What a person changed on the copy and no click may read (AB_MCP_Sync_Start::locked()). For the page only.
+			// What no click may read, and what of it a person changed on the copy (AB_MCP_Sync_Start::locked()). For the page only.
 			'locked'      => $locked,
 			'pairs'       => $report['pairs'],
 			'parts'       => $parts,

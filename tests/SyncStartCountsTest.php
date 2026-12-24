@@ -193,7 +193,7 @@ final class SyncStartCountsTest extends TestCase {
 
 	/** What locked() says of one line of each site: why, and the ref on this site; null for nothing. */
 	private static function why( ?array $copy, ?array $live, ?array $state, array $told = array(), array $pairs = array() ): ?array {
-		$out = AB_MCP_Sync_Start::locked( null === $copy ? array() : array( $copy ), null === $live ? array() : array( $live ), $pairs, $state, $told );
+		$out = array_filter( AB_MCP_Sync_Start::locked( null === $copy ? array() : array( $copy ), null === $live ? array() : array( $live ), $pairs, $state, $told ) );
 		return array() === $out ? null : array( current( $out )['why'], current( $out )['live']['ref'] ?? null );
 	}
 
@@ -221,6 +221,11 @@ final class SyncStartCountsTest extends TestCase {
 			'a lock that is none of a credential'    => array( null, self::shut( 200, array(), 'post:status' ), $open( 100 ), self::then( 100 ) ),
 			'new'                                    => array( array( 'locked', null ), self::shut( 200 ), null, $other ),
 			'new, its number another page here'      => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, $name( 'andere' ) ), $other ),
+			'new, made here by hand since'           => array( null, self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			'new, made here, saved there again'      => array( array( 'locked', null ), self::shut( 400 ), self::shut( 300, array( 'ref' => '70' ) ), $other ),
+			'new, a post of its name here'           => array( array( 'locked', null ), self::shut( 200 ), self::shut( 300, array( 'ref' => '70' ) + $name( 'leistungen', 'post' ) ), $other ),
+			'new, two without a name'                => array( array( 'locked', null ), self::shut( 200, $name( '' ) ), self::shut( 300, array( 'ref' => '70' ) + $name( '' ) ), $other ),
+			'saved here before the site was copied'  => array( null, self::shut( 200 ), self::shut( 200 ), self::then( 100 ) ),
 			'new, in the trash there again'          => array( null, self::shut( 200, $name( 'leistungen__trashed' ) ), null, $other ),
 			'deleted here, unchanged there'          => array( null, self::shut( 100 ), null, self::then( 100 ) ),
 			'deleted here, changed there'            => array( array( 'gone', null ), self::shut( 200 ), null, self::then( 100 ) ),
@@ -276,13 +281,15 @@ final class SyncStartCountsTest extends TestCase {
 	public function testWhatThePersonMadeOnTheLiveSiteAsWellIsNamedNoMore(): void {
 		$told  = array();
 		$named = static function ( int $copy, int $live ) use ( &$told ): bool {
-			return array() !== AB_MCP_Sync_Start::locked( array( self::shut( $copy ) ), array( self::shut( $live ) ), array(), self::then( 100 ), $told );
+			return array() !== array_filter( AB_MCP_Sync_Start::locked( array( self::shut( $copy ) ), array( self::shut( $live ) ), array(), self::then( 100 ), $told ) );
 		};
 		self::assertTrue( $named( 200, 100 ), 'Changed on the copy.' );
 		self::assertSame( array( 'post|7' => 100 ), $told );
 		self::assertTrue( $named( 200, 100 ), 'Still.' );
 		self::assertFalse( $named( 200, 300 ), 'Made here as well.' );
 		self::assertFalse( $named( 200, 300 ), 'And by the next report.' );
+		AB_MCP_Sync_Start::locked( array( self::shut( null ) ), array( self::shut( 300 ) ), array(), self::then( 100 ), $told );
+		self::assertFalse( $named( 200, 300 ), 'A report without the times (an AI makes it) forgets nothing.' );
 		self::assertTrue( $named( 400, 300 ), 'Changed on the copy once more.' );
 		self::assertFalse( $named( 400, 500 ), 'Made here once more.' );
 		self::assertFalse( $named( 100, 500 ), 'A page as it was when the copy was made.' );

@@ -1095,12 +1095,16 @@ final class AB_MCP_Transfer {
 		$chosen = 0;
 		$menus  = array();
 		$gone   = (array) ( $found['index']['removed'] ?? array() );
+		$locked = (array) ( $found['index']['locked'] ?? array() );
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return null;
 			}
 			foreach ( $list as $entry ) {
+				if ( is_array( $entry ) && self::shut( $entry, $locked ) ) {
+					continue;
+				}
 				// Removed on the copy, as the report proves it (AB_MCP_Sync_Start::removed()); before the first fetching
 				// no pair says it, so the entry calls it only on this site. A content it does not prove says nothing.
 				$result  = is_array( $entry ) ? $entry['result'] ?? null : null;
@@ -1169,13 +1173,10 @@ final class AB_MCP_Transfer {
 			}
 		}
 		// What a person changed on the copy and no click may read, as the report works it out: no entry of it says so. In the order it was made.
-		$locked = (array) ( $found['index']['locked'] ?? array() );
+		$locked = array_filter( $locked );
 		uksort( $locked, 'strnatcmp' );
-		foreach ( $locked as $key => $one ) {
-			if ( isset( $out['put']['goal'][ $key ] ) ) {
-				continue;
-			}
-			$out['put']['stay']         += isset( $out['put']['names'][ $key ] ) ? 0 : 1;
+		foreach ( array_diff_key( $locked, $out['put']['goal'] ) as $key => $one ) {
+			++$out['put']['stay'];
 			$out['put']['names'][ $key ] = self::named_by( $one ) + array( 'why' => $one['why'] );
 		}
 		$out['put'] = self::in_menus( $out['put'], $menus );
@@ -1189,6 +1190,22 @@ final class AB_MCP_Transfer {
 		}
 		$out['put']['more'] = count( array_keys( array_column( array_diff_key( $out['put']['names'], $out['put']['brought'] ), 'why' ), 'pro', true ) );
 		return $out;
+	}
+
+	/**
+	 * Whether an entry is of nothing but what no click may read on the copy
+	 * (AB_MCP_Sync_Start::locked()): then that alone says whether it counts,
+	 * and the entry counts nowhere. A piece a takeover writes is none: a page
+	 * whose script and address the copy changed is a new one for the report.
+	 *
+	 * @param array $entry  The entry; where the match found no counterpart, with its candidates.
+	 * @param array $locked locked() of the report.
+	 * @return bool
+	 */
+	private static function shut( array $entry, array $locked ) {
+		$refs = array_column( isset( $entry['staging']['ref'] ) ? array( $entry['staging'] ) : (array) ( $entry['candidates']['staging'] ?? array() ), 'ref' );
+		$open = array_filter( $refs, static fn( $ref ): bool => ! array_key_exists( (string) ( $entry['kind'] ?? '' ) . '|' . AB_MCP_Sync_Post_Writer::bytes( $ref ), $locked ) );
+		return array() !== $refs && array() === $open && ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true );
 	}
 
 	/**

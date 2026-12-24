@@ -1218,6 +1218,32 @@ final class PutLiveCopyTest extends TestCase {
 		self::edited( array( $page => $text( 'Noch einmal geändert.' ) ) );
 		self::fetched();
 		self::assertSame( $two, self::stayed()[ self::SHUT[ $by ] ] ?? null, 'Changed on the copy once more.' );
+
+		$hand = (int) wp_insert_post( wp_slash( array_diff_key( self::shut( $by, 'neu' ), array( 'post_date' => 0, 'post_date_gmt' => 0 ) ) ), true );
+		self::assertSame( 'neu', get_post( $hand )->post_name );
+		self::fetched();
+		self::assertSame( array( 'page “Leistungen”' ), self::stayed()[ self::SHUT[ $by ] ] ?? null, 'The new page made by hand on the live site.' );
+	}
+
+	/**
+	 * Prüft, a draft with a script, which has no name in its address yet: as
+	 * it was when the copy was made it counts nowhere and has no row; changed
+	 * on the copy it counts once.
+	 * Sonst: red at d15f7a51, the unchanged draft counts as one to decide, and
+	 * the changed one twice.
+	 */
+	public function testADraftNoClickMayReadCountsOnlyOnceChanged(): void {
+		$draft = (int) wp_insert_post( wp_slash( array( 'post_status' => 'draft', 'post_name' => '' ) + self::shut( 'script', 'entwurf' ) ), true );
+		self::assertSame( '', get_post( $draft )->post_name, 'The case.' );
+		self::a_copy();
+		self::fetched();
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( array( 0, 0, 1 ), array( $view['entrance']['unpaired']['count'], $view['entrance']['unpaired']['put']['wait'], $view['put']['rest']['n'] ?? null ), 'Only the must-use plugin that makes the copy.' );
+		self::edited( array( $draft => self::with_script( 'Auf der Kopie geändert.' ) ) );
+		self::fetched();
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( array( 0, 0, 2 ), array( $view['entrance']['unpaired']['count'], $view['entrance']['unpaired']['put']['wait'], $view['put']['rest']['n'] ?? null ) );
+		self::assertSame( array( 'page “Entwurf”' ), self::stayed()[ self::SHUT['script'] ] ?? null );
 	}
 
 	/**
