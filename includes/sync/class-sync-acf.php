@@ -55,6 +55,7 @@ final class AB_MCP_Sync_Acf {
 		'image'            => 'attachment',
 		'file'             => 'attachment',
 		'post_object'      => 'post',
+		'relationship'     => 'posts',
 		'select'           => 'value',
 		'checkbox'         => 'value',
 		'radio'            => 'value',
@@ -570,7 +571,10 @@ final class AB_MCP_Sync_Acf {
 		if ( 'taxonomy' === $type && in_array( $field['field_type'] ?? '', array( 'select', 'radio' ), true ) ) {
 			$kind = 'term:' . (string) ( $field['taxonomy'] ?? '' );
 		}
-		if ( ( 'post_object' === $type && ! empty( $field['multiple'] ) ) || ! empty( $field['bidirectional'] ) ) {
+		if ( 'post_object' === $type && ! empty( $field['multiple'] ) ) {
+			$kind = 'posts';
+		}
+		if ( ! empty( $field['bidirectional'] ) ) {
 			$kind = 'other';
 		}
 		return self::stored_as( $field ) === $name ? $kind : 'unknown';

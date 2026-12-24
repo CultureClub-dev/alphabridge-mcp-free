@@ -457,11 +457,99 @@ final class PutLiveAcfTest extends TestCase {
 		self::assertSame( 'trash', get_post_status( $neu ) );
 	}
 
+	/** The names of the posts a list in a field of a post of A names, in its order. */
+	private static function names_a( int $id, string $name ): array {
+		wp_cache_flush();
+		return array_map( static fn( $one ): string => is_numeric( $one ) ? (string) get_post_field( 'post_name', (int) $one ) : (string) $one, (array) get_post_meta( $id, $name, true ) );
+	}
+
+	/**
+	 * Prüft, «Related posts» of a page, the whole way of a person: three
+	 * pages in the field, one of them new on the copy, whose number is by then
+	 * another page of the live site. One click: the new page is live, and the
+	 * field names the three, in the order of the copy and as texts, as ACF
+	 * stores them; also at a page that is new itself. «Undo» brings the old
+	 * list back and takes the new pages away.
+	 * Sonst: red at 44d3c6d1, the page stays on the copy; or the live site
+	 * shows a page there nobody chose.
+	 */
+	public function testRelatedPostsOfAcfGoLiveWithTheNewPageOfTheCopyAmongThem(): void {
+		$acf = array(
+			'field_team' => array( 'type' => 'relationship', 'name' => 'team' ),
+			'field_mehr' => array( 'type' => 'post_object', 'name' => 'mehr', 'multiple' => 1 ),
+		);
+		self::acf_a( $acf );
+		$one  = self::page( 'eins', array() );
+		$two  = self::page( 'zwei', array() );
+		$was  = self::field( 'team', array( (string) $one ) ) + self::field( 'mehr', '' );
+		$page = self::page( 'team', $was );
+		self::copied( $acf );
+		$here  = self::page( 'fremd', array() );
+		$three = self::on_b( self::args( 'page', 'drei', 'Neu auf der Kopie.', array( 'import_id' => $here ) ) );
+		self::assertSame( $here, $three, 'The case: one number, two pages.' );
+		$list = array( (string) $two, (string) $three, (string) $one );
+		self::set_b( $page, self::field( 'team', $list ) + self::field( 'mehr', array( (string) $three, (string) $two ) ) );
+		self::on_b( self::args( 'page', 'neu', 'Neu.', array( 'meta_input' => self::field( 'team', $list ) ) ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array(), self::refused() );
+		foreach ( array( $page, self::found( 'neu' ) ) as $id ) {
+			self::assertSame( array( 'zwei', 'drei', 'eins' ), self::names_a( $id, 'team' ), 'Post ' . $id );
+			self::assertSame( array( (string) $two, (string) self::found( 'drei' ), (string) $one ), get_post_meta( $id, 'team', true ) );
+			self::assertSame( 'field_team', self::field_a( $id, '_team' ) );
+		}
+		self::assertSame( array( 'drei', 'zwei' ), self::names_a( $page, 'mehr' ) );
+		self::assertSame( 'fremd', get_post_field( 'post_name', $here ) );
+		self::copy( 'undone' );
+		wp_cache_flush();
+		self::assertSame( array( array( (string) $one ), '' ), array( get_post_meta( $page, 'team', true ), get_post_meta( $page, 'mehr', true ) ) );
+		self::assertSame( array( 0, 0 ), array( self::found( 'neu' ), self::found( 'drei' ) ) );
+	}
+
+	/**
+	 * Prüft, a list goes live whole or not at all: with one page that stays on
+	 * the copy itself, with one the copy deleted, or with a word instead of a
+	 * number, its page stays as it is there. The same deleted page in a list
+	 * nobody changed, also where the live site has another page under its
+	 * number, holds nothing beside a changed text.
+	 * Sonst: a shorter list goes live, or one with a page nobody chose; or a
+	 * list nobody touched keeps a page on the copy.
+	 */
+	public function testAListOfAcfGoesLiveWholeOrNotAtAll(): void {
+		$acf = array( 'field_team' => array( 'type' => 'relationship', 'name' => 'team' ) );
+		self::acf_a( $acf );
+		$one  = (string) self::page( 'eins', array() );
+		$gone = (string) self::page( 'weg', array() );
+		$ids  = array();
+		foreach ( array( 'bleibt' => array( $one ), 'geloescht' => array( $one ), 'wort' => array( $one ), 'still' => array( $one, $gone ), 'still-fremd' => array( $one, '9100' ) ) as $name => $list ) {
+			$ids[ $name ] = self::page( $name, self::field( 'team', $list ) );
+		}
+		self::copied( $acf );
+		self::b( array( array( 'op' => 'delete_post', 'post' => (int) $gone ) ) );
+		self::assertSame( 9100, wp_insert_post( self::args( 'page', 'fremd', 'Nur live.', array( 'import_id' => 9100 ) ) ) );
+		$shut = self::on_b( self::args( 'page', 'zu', 'Neu.', array( 'post_password' => 'geheim' ) ) );
+		self::set_b( $ids['bleibt'], array( 'team' => array( $one, (string) $shut ) ) );
+		self::set_b( $ids['geloescht'], array( 'team' => array( $gone, $one ) ) );
+		self::set_b( $ids['wort'], array( 'team' => array( $one, '7 Seiten' ) ) );
+		self::copy( 'edited', array( $ids['still'] => 'Neu.', $ids['still-fremd'] => 'Neu.' ) );
+
+		$said = self::copy( 'first_click' );
+		self::assertSame( self::LIVE, $said, (string) wp_json_encode( self::copy( 'click' ) ) );
+		self::assertSame( array( $ids['geloescht'] => 'post:field_unmapped team', $ids['wort'] => '*:reference_spelling ' ), self::refused() );
+		self::assertStringContainsString( 'page “Bleibt”', (string) wp_json_encode( self::copy( 'stayed' ), JSON_UNESCAPED_UNICODE ) );
+		foreach ( array( 'bleibt', 'geloescht', 'wort' ) as $name ) {
+			self::assertSame( array( $one ), get_post_meta( $ids[ $name ], 'team', true ), $name );
+		}
+		self::assertSame( array( 'Neu.', 'Neu.' ), array( self::copy( 'text_a', $ids['still'] ), self::copy( 'text_a', $ids['still-fremd'] ) ) );
+		self::assertSame( array( array( $one, $gone ), array( $one, '9100' ) ), array( get_post_meta( $ids['still'], 'team', true ), get_post_meta( $ids['still-fremd'], 'team', true ) ) );
+	}
+
 	/** Fields of the cases below, beside those of every_type(). */
 	private const MORE = array(
-		'field_team'   => array( 'type' => 'relationship', 'name' => 'team', 'label' => 'Unser <b>Team</b>' ),
+		'field_team'   => array( 'type' => 'user', 'name' => 'team', 'multiple' => 1, 'label' => 'Unser <b>Team</b>' ),
 		'field_zugang' => array( 'type' => 'password', 'name' => 'zugang' ),
-		'field_mehr'   => array( 'type' => 'post_object', 'name' => 'mehr', 'multiple' => 1 ),
+		'field_mehr'   => array( 'type' => 'gallery', 'name' => 'mehr' ),
 	);
 
 	/** A block of ACF in a group, as ACF Pro writes one. */
@@ -785,7 +873,7 @@ final class PutLiveAcfTest extends TestCase {
 			'field_zahl'  => array( 'type' => 'number', 'name' => 'bild' ),
 			'field_bild'  => array( 'type' => 'image', 'name' => 'bild' ),
 			'field_lose'  => array( 'type' => 'text', 'name' => 'team' ),
-			'field_team'  => array( 'type' => 'relationship', 'name' => 'team' ),
+			'field_team'  => array( 'type' => 'user', 'name' => 'team' ),
 			'field_kurz'  => array( 'type' => 'text', 'name' => 'titel' ),
 			'field_lang'  => array( 'type' => 'textarea', 'name' => 'titel' ),
 			'field_intro' => array( 'type' => 'textarea', 'name' => 'intro' ),
