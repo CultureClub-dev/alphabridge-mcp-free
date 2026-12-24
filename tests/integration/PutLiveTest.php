@@ -2774,7 +2774,7 @@ final class PutLiveTest extends TestCase {
 		// As with more than 50 left, where its row stands on another page of the list.
 		$view = AB_MCP_Transfer::view( array( 'pieces_after' => self::n_of( AB_MCP_Transfer::view()['entrance'], 'neu1' ) ) );
 		self::assertSame( array( array(), 'row' ), array( $view['entrance']['pieces'], $view['put']['stays'][ 'post|' . $b['neu1'] ]['why'] ?? null ) );
-		self::assertStringContainsString( str_replace( array( 'Neu1 Page · new ', '"Neu1"' ), array( '', '"neu1"' ), $says ) . ' page “neu1”', self::text( AB_MCP_Transfer_View::html( $view ) ) );
+		self::assertStringContainsString( str_replace( 'Neu1 Page · new ', '', $says ) . ' page “Neu1”', self::text( AB_MCP_Transfer_View::html( $view ) ) );
 		self::fetch();
 		self::assertSame( $says, $row() );
 		$click = self::asked();
@@ -2829,14 +2829,14 @@ final class PutLiveTest extends TestCase {
 		self::b( array_map( static fn( string $name ): array => array( 'op' => 'raw_post', 'post' => (int) $b[ $name ], 'set' => array( 'post_author' => 987654 ) ), $locked ) );
 		$click = self::asked();
 		$new   = 0 === $pages ? 0 : $pages + 1;
-		self::assertSame( array( 'n' => 21 + $new, 'm' => 21 ), $click['count'] );
+		self::assertSame( array( 21 + $new, 1, 1 + $new ), array( $click['count']['n'], $click['count']['m'], $click['asks'] ), 'No conflict its plan refuses goes; what only a run finds does as far as the question knows.' );
 		$said  = self::put_live( (string) $click['print'] );
 		$click = self::click_now();
 		self::assertSame( 'Kopie: zz-beide.', get_post( $here['zz-beide'] )->post_content, (string) wp_json_encode( array( $click['stop'], $click['held'], $click['rounds'] ) ) );
 		self::assertSame( $new > 0, get_page_by_path( 'zz-neu', OBJECT, 'page' ) instanceof \WP_Post );
 		self::assertSame( 'Hier anders: a01.', get_post( $here['a01'] )->post_content );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
-		self::assertSame( array( 1 + (int) ( $new > 0 ), 20 + $pages + self::UNCLEAR ), array( $click['done'], self::left_now() ) );
+		self::assertSame( array( 1 + (int) ( $new > 0 ), $pages + self::UNCLEAR ), array( $click['done'], self::left_now() ), 'Beside what the question said stays.' );
 		self::assertSame( 1 + $new, self::runs(), 'Each locked page once, no conflict its plan refused.' );
 	}
 
@@ -2882,7 +2882,7 @@ final class PutLiveTest extends TestCase {
 			file_put_contents( self::uploads_root( 'a' ) . '/2026/10/fest-e1700000000.jpg', self::jpeg( 90, 90, array( 1, 2, 3 ) ) );
 		}
 		$click = self::asked();
-		self::assertSame( 3, $click['count']['n'] );
+		self::assertSame( $big ? 1 : 3, $click['asks'], 'A file that did not come along is known before the click.' );
 		if ( $hand ) {
 			wp_update_post( wp_slash( array( 'ID' => $image, 'post_title' => 'Von Hand' ) ) );
 		}
@@ -2891,7 +2891,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'Gleich.', 'Schlicht neu.' ), array( get_post( $here['mit-bild'] )->post_content, get_post( $here['schlicht'] )->post_content ), (string) wp_json_encode( $click ) );
 		self::assertSame( 'fest.jpg', basename( (string) get_attached_file( $image ) ) );
 		self::assertSame( 'Live. Your visitors see it now.', end( $said ), (string) wp_json_encode( $click ) );
-		self::assertSame( array( 1, 2 + self::UNCLEAR, $hand ? array( 'Von Hand' ) : array() ), array( $click['done'], self::left_now(), $click['named'] ) );
+		self::assertSame( array( 1, ( $big ? 0 : 2 ) + self::UNCLEAR, $hand ? array( 'Von Hand' ) : array() ), array( $click['done'], self::left_now(), $click['named'] ) );
 		self::assertSame( $hand || $big ? array() : array( 'attachment|' . $there ), array_keys( $click['refused'] ) );
 	}
 
