@@ -66,6 +66,7 @@ final class CopyBoardTest extends TestCase {
 	const NOTHING     = 'That did not work: the copy could not be reached. Nothing was changed. Try again in a minute.';
 	const UNCLEAR     = 'The copy did not answer in time. Click «Check again» to see whether it worked.';
 	const STEP        = 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.';
+	const ADDRESS     = 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there.';
 	const STALE       = 'This page was out of date. Nothing was changed. Please try again.';
 	const RUNNING     = 'A fetch is running. Check again in a moment.';
 	const UPDATE      = 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.';
@@ -1183,7 +1184,7 @@ final class CopyBoardTest extends TestCase {
 			'fetching switched off there'      => array( 'Fetching is switched off on the staging site: switch it on again on its page AlphaBridge → Staging (' . $staging . '), then try again.', 409, array( 'refused' => 'no_permit' ) ),
 			'its account is gone'              => array( 'The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (' . $staging . '), switch fetching off and on again, then try again.', 409, array( 'refused' => 'permit_account' ) ),
 			'another key'                      => array( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 409, array( 'refused' => 'key' ) ),
-			'its table names another address'  => array( self::STEP, 409, array( 'refused' => 'address' ) ),
+			'its table names another address'  => array( self::ADDRESS, 409, array( 'refused' => 'address' ) ),
 			'no staging copy any more'         => array( self::NOT_STAGING, 409, array( 'refused' => 'not_staging' ) ),
 			'an older version'                 => array( self::UPDATE, 404, self::no_route() ),
 			'one that never asked back'        => array( self::UPDATE, 404, self::no_route(), false ),
@@ -1364,7 +1365,46 @@ final class CopyBoardTest extends TestCase {
 		$this->copy_answers( 200, self::sent( '', array( 'step' => true ) ) );
 		self::assertSame( array( self::STEP ), self::said( self::click( 'Check again' ) ) );
 		$this->copy_answers( 409, array( 'refused' => 'address' ) );
-		self::assertSame( array( self::STEP ), self::said( self::click( 'Check again' ) ), 'Once.' );
+		self::assertSame( array( self::ADDRESS, self::STEP ), self::said( self::click( 'Check again' ) ), 'Why there is no newer state, beside the last one.' );
+	}
+
+	/** Why a copy whose role stands does not confirm its address to its live site (notNow()). */
+	public static function notItsAddress(): array {
+		return array(
+			'its own table names another site' => array( 'own' ),
+			'its own table does not read'      => array( 'unread' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: where the live site is refused as the copy
+	 * cannot confirm its address, the way the card on the live site names
+	 * holds: the card on the copy itself shares it and makes it private.
+	 * Sonst: the person is sent to a card that does not work either.
+	 */
+	#[DataProvider( 'notItsAddress' )]
+	public function testWhereItsAddressIsNotConfirmedTheCopyIsSharedOnItsOwnCard( string $what ): void {
+		$this->on( 'staging' );
+		self::bring( $what );
+		self::assertSame( array( '', AB_MCP_Staging::ROLE_STAGING ), array( \AB_MCP_Sync_Copy::own(), AB_MCP_Staging::role() ) );
+		$card  = static fn(): string => (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'share_card_html' ) )->invoke( new AB_MCP_Admin() );
+		$press = static function ( string $button ) use ( $card ): string {
+			$_POST    = self::form( $button, $card() );
+			$_REQUEST = $_POST;
+			try {
+				( new AB_MCP_Admin() )->handle_preview_protection();
+			} catch ( AbTestExit $exit ) {
+				self::assertSame( array( 'redirect', 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-preview' ), array( $exit->kind, $exit->detail ), $button );
+			}
+			return $card();
+		};
+		self::assertStringContainsString( self::PRIVATE, self::text( $card() ) );
+		$html     = $press( 'Share with a password' );
+		$password = self::xpath( $html )->query( '//input[contains(@class, "ab-share__password")]' )->item( 0 )->getAttribute( 'value' );
+		self::assertTrue( self::opens( $password ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $press( 'Make private again' ) ) );
+		self::assertSame( array( true, false ), array( Preview::state()['on'], Preview::state()['shared'] ) );
+		self::assertFalse( self::opens( $password ) );
 	}
 
 	/**

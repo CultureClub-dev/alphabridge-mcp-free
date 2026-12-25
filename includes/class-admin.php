@@ -1625,8 +1625,8 @@ class AB_MCP_Admin {
 	 * The one sentence of the card on the live site for what a question or a
 	 * step ran into. «Nothing was changed» only where that is proven
 	 * (AB_MCP_Sync_Pickup::ask_board()): for a step that never reached the
-	 * copy (nothing), that it refused (stale, not_staging). What a question
-	 * alone runs into says why, not that.
+	 * copy (nothing), that it refused (stale, not_staging, address). What a
+	 * question alone runs into says why, not that.
 	 *
 	 * @param string $key share_end(), or the code beside the state kept.
 	 * @return string Unescaped text; '' for none.
@@ -1646,8 +1646,8 @@ class AB_MCP_Admin {
 			case 'failed':
 				return self::copy_failed();
 			case 'address':
-				// The card on the copy names the two addresses that do not fit.
-				return self::share_step();
+				// The card on the copy asks its role alone (AB_MCP_Preview_Protection::share()), so it works there.
+				return __( 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there.', 'alphabridge-mcp' );
 			case 'not_staging':
 				return __( 'That did not work: only a staging copy can be shared or made private. Nothing was changed.', 'alphabridge-mcp' );
 			case 'no_connection':
@@ -1659,16 +1659,6 @@ class AB_MCP_Admin {
 				return self::copy_way( $key );
 		}
 		return '';
-	}
-
-	/**
-	 * The sentence of the card on the live site where a step is missing on
-	 * the copy itself (its loader, or its addresses do not fit).
-	 *
-	 * @return string Unescaped text.
-	 */
-	private static function share_step() {
-		return __( 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -3372,7 +3362,8 @@ class AB_MCP_Admin {
 		} else {
 			$fields = self::copy_board_fields() . '<input type="hidden" name="shown" value="' . esc_attr( $board['shown'] ) . '">';
 			$html  .= self::share_state_html( array( 'share_password' => $found['unclear'] ? null : (string) AB_MCP_Sync_Pickup::share_password() ) + $board, $copy . '/', $fields );
-			$html  .= $board['step'] && self::share_step() !== $text ? $frame( self::share_step() ) : '';
+			// A step is missing on the copy itself: its loader, or its addresses do not fit.
+			$html  .= $board['step'] ? $frame( __( 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.', 'alphabridge-mcp' ) ) : '';
 			$html  .= 0 !== $board['days'] ? self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) ) : '';
 		}
 		$html .= '<div class="ab-share__foot">';
