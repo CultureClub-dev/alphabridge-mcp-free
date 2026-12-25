@@ -1362,6 +1362,86 @@ final class CopyBoardTest extends TestCase {
 		self::assertTrue( self::opens( $password ) );
 	}
 
+	/** The table of the live site refuses to write what it knows of the copy, or what $but lets through; the filter, to take it away again. */
+	private static function refuses( ?callable $but = null ): callable {
+		$filter = static fn( $value, $old ) => null !== $but && $but( $value ) ? $value : $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter, 10, 2 );
+		return $filter;
+	}
+
+	/**
+	 * Prüft: a new password the live site cannot keep comes with the answer
+	 * of the click, once, also where the one before is still kept there; the
+	 * card shows that one no more, from the moment the step goes out.
+	 * Sonst: the person copies the password of before, which opens nothing,
+	 * and never sees the new one.
+	 */
+	public function testOfANewPasswordTheLiveSiteCannotKeepTheOldOneIsNeverShown(): void {
+		$old    = $this->shared();
+		$filter = self::refuses( static fn( $value ): bool => $value['unclear'] );
+		$wire   = $GLOBALS['ab_test_http_answer'];
+		$during = null;
+		$GLOBALS['ab_test_http_answer'] = static function ( ...$call ) use ( $wire, $old, &$during ) {
+			$during = self::offers( self::card(), $old );
+			return $wire( ...$call );
+		};
+		list( $kind, $page ) = self::send( self::form( 'New password' ) );
+		self::assertSame( 'die', $kind );
+		$new = self::xpath( $page )->query( '//code' )->item( 1 )->textContent;
+		self::assertTrue( $new !== $old );
+		self::assertFalse( $during, 'Not while the copy is asked: this request may never come back.' );
+		self::assertFalse( self::offers( self::card(), $old ) );
+		$this->on( 'staging' );
+		self::assertTrue( self::opens( $new ) && ! self::opens( $old ) );
+
+		// The next question finds the state; the live site can keep it again.
+		$this->on( 'live' );
+		remove_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter );
+		self::assertTrue( self::offers( self::click( 'Check again' ), $new ) );
+	}
+
+	/**
+	 * Prüft: where the live site cannot even note that a step goes out, a
+	 * step that may end the password it shows does not go out, and the card
+	 * says so; a state it cannot keep takes the password of before with it.
+	 * Sonst: the card goes on showing a password that opens nothing.
+	 */
+	public function testAPasswordThatIsShownIsNeverChangedUnnoted(): void {
+		$old = $this->shared();
+		$this->on( 'staging' );
+		$stands = self::stands();
+		$this->on( 'live' );
+		$filter                  = self::refuses();
+		$GLOBALS['ab_test_http'] = array();
+		foreach ( array( 'New password', 'Make private again' ) as $button ) {
+			$card = self::click( $button );
+			self::assertSame( array( self::UNSAVED ), self::said( $card ) );
+			self::assertTrue( self::offers( $card, $old ), 'It still opens the copy.' );
+		}
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing went to the copy.' );
+		$this->on( 'staging' );
+		self::assertSame( $stands, self::stands() );
+
+		// A new password by the hand of someone on the copy itself.
+		self::assertSame( '', Preview::share( 3, Preview::SOURCE_FORM )['error'] );
+		$this->on( 'live' );
+		$card = self::click( 'Check again' );
+		self::assertSame( array( self::FAILED ), self::said( $card ) );
+		self::assertFalse( self::offers( $card, $old ) );
+
+		// The sheet of the step could not be stored: the password stands as before.
+		remove_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter );
+		$now  = $this->shared();
+		$form = self::form( 'New password' );
+		$GLOBALS['wpdb']            = new \wpdb();
+		$GLOBALS['wpdb']->refused[] = AB_MCP_Sync_Pickup::OPTION_ORDER;
+		$to                         = self::send( $form )[1];
+		unset( $GLOBALS['wpdb'] );
+		$card = self::after( $to );
+		self::assertSame( array( self::UNSAVED ), self::said( $card ) );
+		self::assertTrue( self::offers( $card, $now ) );
+	}
+
 	/**
 	 * Prüft: a form of the card acts only with its nonce, with the right, by a
 	 * POST, for a step of the list, and on a live site with its copy; the

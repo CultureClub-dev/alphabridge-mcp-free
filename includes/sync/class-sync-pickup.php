@@ -2226,6 +2226,11 @@ final class AB_MCP_Sync_Pickup {
 	 * - unclear: everything else; whether the copy did it, the next question
 	 *   shows, which the next opening of the page then asks at once.
 	 *
+	 * A password kept here may open nothing after a step. So before a step
+	 * goes out the row says that its end is not known (unclear), also for a
+	 * request that never comes back; where that cannot be stored, nothing
+	 * goes out (failed).
+	 *
 	 * @param string      $do      The step; '' for the state alone.
 	 * @param string      $shown   The state the page showed (board, shown).
 	 * @param object|null $fetcher See begin().
@@ -2264,12 +2269,24 @@ final class AB_MCP_Sync_Pickup {
 					if ( $due && '' === $do && ! self::board_due( $found ) ) {
 						return self::board_end( 'nothing', 'fresh', $found );
 					}
+					$held = '' !== $do && '' !== ( $found['share_password'] ?? '' );
+					$mark = array(
+						'asked'   => 0,
+						'code'    => '',
+						'unclear' => true,
+					);
+					if ( $held && ! self::board_put( array_merge( $found, $mark ) ) ) {
+						return self::board_end( 'nothing', 'failed', $found );
+					}
 					$end = self::order( 'copy', null, null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher, null, $refs );
 					if ( is_wp_error( $end ) ) {
 						// Nothing went out (no partner, no random bytes, the order not stored).
+						if ( $held ) {
+							self::board_put( $found );
+						}
 						return self::board_end( 'nothing', 'failed', $found );
 					}
-					return self::board_kept( $end, $print, '' !== $do );
+					return self::board_kept( $end, $print, '' !== $do, $found );
 				} finally {
 					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 				}
@@ -2451,16 +2468,17 @@ final class AB_MCP_Sync_Pickup {
 	 * After a step whose end is unclear the next question of the page is due
 	 * at once, and unclear stays beside the code until the copy gives its
 	 * state, whatever a question in between runs into. Whether it could be
-	 * stored changes nothing of what came of the step.
+	 * stored changes nothing of what came of the step; but where a state the
+	 * copy sent could not, a password kept beside the one before goes.
 	 *
-	 * @param array  $end   board_of().
-	 * @param string $print pair_print() when asked.
-	 * @param bool   $step  Whether a step was ordered.
+	 * @param array      $end   board_of().
+	 * @param string     $print pair_print() when asked.
+	 * @param bool       $step  Whether a step was ordered.
+	 * @param array|null $last  copy_board() before.
 	 * @return array ask_board().
 	 */
-	private static function board_kept( array $end, $print, $step ) {
+	private static function board_kept( array $end, $print, $step, $last ) {
 		$now     = time();
-		$last    = self::copy_board();
 		$unclear = $step && 'unclear' === $end['outcome'];
 		$row     = self::ended(
 			array(
@@ -2473,10 +2491,23 @@ final class AB_MCP_Sync_Pickup {
 				'share_password' => null !== $end['found'] ? self::sealed_for( $end, $last ) : ( $last['share_password'] ?? '' ),
 			)
 		);
-		update_option( self::OPTION_BOARD, $row, false );
-		$end['kept']  = self::copy_board() === $row;
+		$end['kept'] = self::board_put( $row );
+		if ( ! $end['kept'] && null !== $end['found'] && '' !== ( $last['share_password'] ?? '' ) ) {
+			delete_option( self::OPTION_BOARD );
+		}
 		$end['found'] = $row;
 		return $end;
+	}
+
+	/**
+	 * Store what this site knows of the sharing of its copy.
+	 *
+	 * @param array $row The row of OPTION_BOARD.
+	 * @return bool Whether it reads back as written.
+	 */
+	private static function board_put( array $row ) {
+		update_option( self::OPTION_BOARD, $row, false );
+		return self::copy_board() === $row;
 	}
 
 	/**

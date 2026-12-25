@@ -1579,7 +1579,7 @@ class AB_MCP_Admin {
 		if ( is_wp_error( $end ) || 'anchor' === $end['code'] ) {
 			$this->redirect( '' === $do ? '' : 'preview_stale', self::COPY_SHARE );
 		}
-		if ( 'share' === $do && 'done' === $end['outcome'] && '' !== $end['share_password'] && null === AB_MCP_Sync_Pickup::share_password() ) {
+		if ( 'share' === $do && 'done' === $end['outcome'] && '' !== $end['share_password'] && ! hash_equals( $end['share_password'], (string) AB_MCP_Sync_Pickup::share_password() ) ) {
 			self::password_once( $end['share_password'], $end['found']['board']['until'], self::copy_address() . '/', self::COPY_SHARE );
 		}
 		$said = self::share_end( $do, $end );
