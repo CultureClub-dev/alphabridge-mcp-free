@@ -1744,6 +1744,10 @@ msgstr "Accesso in scrittura attivo dal %1$s · confermato da %2$s · ogni conne
 msgid "Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level"
 msgstr "Accesso in scrittura attivo dal %s · impostato tramite codice, non confermato su questa pagina · ogni connessione mantiene il proprio livello di accesso"
 
+#, php-format
+msgid "Write access on since %1$s · agreed by %2$s before the copy was made · every connection keeps its access level"
+msgstr "Accesso in scrittura attivo dal %1$s · accettato da %2$s prima della creazione della copia · ogni connessione mantiene il proprio livello di accesso"
+
 msgid "Write access was already on; nothing was changed. What you switched off under Single tools stays off."
 msgstr "L'accesso in scrittura era già attivo; non è stato modificato nulla. Ciò che hai disattivato in “Singoli strumenti” resta disattivato."
 
@@ -5082,6 +5086,10 @@ msgstr "Questo sito è un’anteprima protetta da password, quindi la sua API RE
 msgctxt "tool label"
 msgid "Switch the password protection on or off"
 msgstr "Attivare o disattivare la protezione con password"
+
+msgctxt "tool label"
+msgid "Share a staging copy with a password"
+msgstr "Condividi una copia di staging con una password"
 
 #, php-format
 msgid "WordPress serves a few requests without loading plugins (wp-activate.php: feeds and the REST API), and the loader that answers them for the protection could not be written to %s. Create that file by hand with the content below, or give the folder write permission; until then those requests answer without the password."

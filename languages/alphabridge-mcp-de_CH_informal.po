@@ -1744,6 +1744,10 @@ msgstr "Schreibrechte an seit %1$s · bestätigt von %2$s · jede Verbindung beh
 msgid "Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level"
 msgstr "Schreibrechte an seit %s · per Code gesetzt, nicht auf dieser Seite bestätigt · jede Verbindung behält ihre Zugriffsstufe"
 
+#, php-format
+msgid "Write access on since %1$s · agreed by %2$s before the copy was made · every connection keeps its access level"
+msgstr "Schreibrechte an seit %1$s · zugestimmt von %2$s vor dem Erstellen der Kopie · jede Verbindung behält ihre Zugriffsstufe"
+
 msgid "Write access was already on; nothing was changed. What you switched off under Single tools stays off."
 msgstr "Die Schreibrechte waren schon an; nichts wurde geändert. Was du unter «Einzelne Werkzeuge» ausgeschaltet hast, bleibt aus."
 
@@ -5074,7 +5078,7 @@ msgid "Enter the password you were sent to see this preview."
 msgstr "Gib das Passwort ein, das du erhalten hast, um diese Vorschau zu sehen."
 
 msgid "This password does not work. If you were sent a newer one, use that one."
-msgstr "Dieses Passwort gilt nicht. Falls du ein neueres erhalten hast, nimm dieses."
+msgstr "Dieses Passwort gilt nicht. Falls du ein neueres erhalten hast, nimm das neuere."
 
 msgid "This site is a preview behind a password, so its REST API answers only signed-in users (a cookie with a nonce, or an application password) and visitors who entered the preview password in their browser. Enter it on the password page of the site, sign in, or ask the site administrator; the MCP endpoint and the sign-in of AlphaBridge MCP are open as always."
 msgstr "Diese Website ist eine Vorschau hinter einem Passwort, darum antwortet ihre REST-API nur angemeldeten Benutzern (Cookie mit Nonce oder Anwendungspasswort) und Besuchern, die das Vorschau-Passwort in ihrem Browser eingegeben haben. Gib es auf der Passwortseite der Website ein, melde dich an oder frag den Administrator der Website; der MCP-Endpunkt und die Anmeldung von AlphaBridge MCP sind offen wie immer."
@@ -5082,6 +5086,10 @@ msgstr "Diese Website ist eine Vorschau hinter einem Passwort, darum antwortet i
 msgctxt "tool label"
 msgid "Switch the password protection on or off"
 msgstr "Passwortschutz ein- oder ausschalten"
+
+msgctxt "tool label"
+msgid "Share a staging copy with a password"
+msgstr "Staging-Kopie mit Passwort teilen"
 
 #, php-format
 msgid "WordPress serves a few requests without loading plugins (wp-activate.php: feeds and the REST API), and the loader that answers them for the protection could not be written to %s. Create that file by hand with the content below, or give the folder write permission; until then those requests answer without the password."

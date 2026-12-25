@@ -103,6 +103,11 @@ final class PutLiveCopyTest extends TestCase {
 	private static function leave_copy(): void {
 		if ( is_file( self::mu() ) ) {
 			unlink( self::mu() );
+			// The copy made itself private: its loader is a file beside it.
+			$loader = dirname( self::mu() ) . '/' . \AB_MCP_Preview_Protection::LOADER_FILE;
+			if ( is_file( $loader ) ) {
+				unlink( $loader );
+			}
 			rmdir( dirname( self::mu() ) );
 		}
 	}
@@ -149,7 +154,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertNotFalse( file_put_contents( self::mu(), "<?php\nrequire_once " . var_export( __DIR__ . '/support/copy-site.php', true ) . ";\nadd_filter( 'option_siteurl', static fn() => AB_IT_COPY_ADDRESS, 99 );\ndefine( 'WP_ACCESSIBLE_HOSTS', '127.0.0.1' );\n" ) );
 	}
 
-	/** The first request to the copy: it reports to A by itself and is its staging site. */
+	/** The first request to the copy: it reports to A by itself and is its staging site, private, so every fetching of this class asks a private copy. */
 	private static function first_visit(): void {
 		$said = AB_MCP_IT_Process::calls(
 			'b',
@@ -157,11 +162,12 @@ final class PutLiveCopyTest extends TestCase {
 				'calls' => array(
 					array( 'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites', 'as' => 'fetcher' ),
 					array( 'call' => 'AB_MCP_Sync_Copy::claim', 'args' => array( '$fetcher' ), 'as' => 'word' ),
+					array( 'call' => 'AB_MCP_Preview_Protection::is_on', 'as' => 'private' ),
 				),
 				'require' => array( __DIR__ . '/support/class-test-sync-fetcher.php' ),
 			)
 		)['results'];
-		self::assertSame( 'ok', $said['word'] );
+		self::assertSame( array( 'ok', true ), array( $said['word'], $said['private'] ) );
 		wp_cache_flush();
 		self::assertSame( array( self::COPY, 'copy' ), array( AB_MCP_Staging::record()['pair']['partner_url'] ?? null, AB_MCP_Staging::record()['pair']['source'] ?? null ) );
 	}
@@ -2024,8 +2030,11 @@ PHP;
 		self::assertSame( array( 404, 'rest_no_route' ), self::answered( '/alphabridge/v1/staging-order' ) );
 		self::assertSame( array( 404, 'rest_no_route' ), self::answered( '/alphabridge/v1/staging-package' ) );
 		self::assertSame( array( 401, 'ab_mcp_unauthorized' ), self::answered( '/alphabridge/v1/mcp', 'POST' ), 'Our own refusal, without the key.' );
-		foreach ( array( '/', '/wp/v2/pages', '/wp/v2/pages/' . $page, '/alphabridge/v1', '/alphabridge/v1/staging-key', '/alphabridge/v1/staging-pair', '/alphabridge/v1/mcp/abc' ) as $route ) {
+		foreach ( array( '/', '/alphabridge/v1', '/alphabridge/v1/staging-key', '/alphabridge/v1/staging-pair', '/alphabridge/v1/mcp/abc' ) as $route ) {
 			self::assertSame( array( 401, 'rest_not_logged_in' ), self::answered( $route ), $route );
+		}
+		foreach ( array( '/wp/v2/pages', '/wp/v2/pages/' . $page ) as $route ) {
+			self::assertSame( array( 401, 'ab_mcp_preview_protected' ), self::answered( $route ), $route . ': the copy is private, so its own lock answers first.' );
 		}
 
 		self::assertSame( self::LIVE, self::first_click() );
