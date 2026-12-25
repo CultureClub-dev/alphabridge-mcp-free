@@ -441,12 +441,41 @@ final class SyncCopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * A code pasted into the card on A that leads back, «Save and fetch»:
+	 * what stands on top of the page the person lands on, and that page
+	 * loaded anew: whether it is a refusal, its whole text, how often the page
+	 * says it, and which card stands right under it, «lost» where that is the
+	 * one that leads back.
+	 */
+	private static function pasted( DOMXPath $card, string $code ): array {
+		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', array( 'pairing_code' => $code ) + self::fields( $card, 'Save and fetch' ) );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=copy_code' ), array( $status, $to ) );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: Save and fetch' );
+		$out = array();
+		for ( $load = 0; $load < 2; $load++ ) {
+			list( $status, , $html ) = self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=copy_code' );
+			self::assertSame( 200, $status );
+			$page = new DOMDocument();
+			$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+			$tops  = ( new DOMXPath( $page ) )->query( '//div[contains(@class, "ab-main")]/*' );
+			$said  = str_contains( $tops->item( 0 )->getAttribute( 'class' ), 'ab-staging-transfer__outcome' );
+			$text  = $said ? trim( $tops->item( 0 )->textContent ) : '';
+			$under = $tops->item( $said ? 1 : 0 );
+			$out[] = array( $said && str_contains( $tops->item( 0 )->getAttribute( 'class' ), 'notice-error' ), $text, $said ? substr_count( $page->textContent, $text ) : 0, $under->hasAttribute( 'data-ab-lost' ) ? 'lost' : $under->getAttribute( 'id' ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * Prüft: the role of B saved again as it is changes nothing. Where B has
 	 * no key any more, A says to look on the page of B, which has the button
 	 * that makes it on top; then, and after «Renew the key» on B, the card on
 	 * A leads back: the code a person carries over connects both again, and A
 	 * shares B, whose visitor comes in with the new password; A is open to
-	 * everyone the whole time.
+	 * everyone the whole time. The answer stands on top of the page, once:
+	 * that of a code from before also where the page loads itself anew, with
+	 * the card that leads back right under it; that of the right one over the
+	 * cards of a copy that is connected.
 	 * Sonst: the person cannot reach the copy from its live site any more,
 	 * and makes it anew over the work on it.
 	 */
@@ -461,6 +490,7 @@ final class SyncCopyBoardTest extends TestCase {
 		$card = self::click( $card, 'Check again' );
 		self::assertSame( 0, $lost( $card ), 'The role saved again as it is.' );
 		$card = self::click( $card, 'Make this copy private' );
+		$code = null;
 
 		foreach ( array( 'Make the key' => 'Share with a password', 'Renew the key' => 'New password' ) as $made => $shares ) {
 			if ( 'Make the key' === $made ) {
@@ -478,15 +508,26 @@ final class SyncCopyBoardTest extends TestCase {
 			}
 			$page = self::their_page();
 			$page = self::click_there( $page, 'Make the key' === $made ? 'ab-staging-place' : 'ab-staging-trust', $made );
+			$old  = $code;
 			$code = self::code_there( $page );
 			$card = self::click( $card, 'Check again' );
 			self::assertSame( 1, $lost( $card ), $made );
 			self::assertSame( self::NAMES['b'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-staging-trust', $card->query( '//a[starts-with(normalize-space(.), "Reconnect")]' )->item( 0 )->getAttribute( 'href' ) );
 
-			list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', array( 'pairing_code' => $code ) + self::fields( $card, 'Save and fetch' ) );
-			self::assertSame( 302, $status );
-			self::assertSame( 0, strpos( $to, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging' ), $to );
-			self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: Save and fetch' );
+			if ( null !== $old ) {
+				$ends = self::pasted( $card, $old );
+				self::assertSame( $ends[0], $ends[1], 'Loaded anew.' );
+				list( $error, $said, $times, $under ) = $ends[0];
+				self::assertSame( array( true, 1, 'lost' ), array( $error, $times, $under ) );
+				self::assertStringStartsWith( 'This site is paired with the staging site ' . self::NAMES['b'] . '. The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again', $said );
+				$card = self::live_card();
+			}
+			$ends = self::pasted( $card, $code );
+			list( $error, $said, $times, $under ) = $ends[0];
+			self::assertSame( array( false, 1 ), array( $error, $times ), $made );
+			self::assertStringStartsWith( 'This site is paired with the staging site ' . self::NAMES['b'] . '.', $said );
+			self::assertNotSame( 'lost', $under, $made );
+			self::assertSame( array( false, '', 0, $under ), $ends[1], 'Loaded anew: said once.' );
 			$card = self::live_card();
 			self::assertSame( 0, $lost( $card ), $made . ': connected again.' );
 
