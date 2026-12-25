@@ -50,6 +50,15 @@ return array(
 		'expect'  => '/testItNeverGoesOnWithoutTheRecordOfTheAgreement/',
 	),
 	array(
+		'id'      => 'copy-arrives/on-only-with-every-tool',
+		'clause'  => 'switch_on(): a copy goes on only once its tools read back as on',
+		'file'    => $mode,
+		'search'  => "\t\t\tif ( ! self::tools_on() ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $test( 'CopyWriteAccessTest', 'testItNeverGoesOnWhileToolsAreOff' ),
+		'expect'  => '/testItNeverGoesOnWhileToolsAreOff/',
+	),
+	array(
 		'id'      => 'copy-arrives/private-only-on-a-copy',
 		'clause'  => 'AB_MCP_Preview_Protection::arrive(): never closes a live site, nor before the role stands',
 		'file'    => $preview,
