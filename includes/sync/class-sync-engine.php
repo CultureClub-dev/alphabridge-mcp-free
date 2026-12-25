@@ -1501,7 +1501,9 @@ final class AB_MCP_Sync_Engine {
 		}
 		$ok = $w::precheck( $prepared, $live_id, (int) $ctx['now'] );
 		if ( is_wp_error( $ok ) ) {
-			return self::fail_step( $run_id, $seq, 'begun', $ok->get_error_message(), $journal );
+			// A page that became the home page since the check: the click leaves it and goes on (AB_MCP_Transfer_Held::drafts()).
+			$home = 'post:home' === ( ( (array) $ok->get_error_data() )['lock']['key'] ?? null );
+			return self::fail_step( $run_id, $seq, 'begun', $ok->get_error_message(), $journal, false, $home ? self::finding( $item + array( 'seq' => $seq ), $ok->get_error_message(), $ok ) : null );
 		}
 		$current = null === $live_id ? null : $w::current( $live_id );
 		if ( is_wp_error( $current ) ) {

@@ -1118,6 +1118,20 @@ class AB_MCP_Sync_Post_Writer {
 			/* translators: 1: a post status, 2: a date (UTC), 3: why WordPress refuses it, as the code names it (would_publish, too_close, …). */
 			return self::locked( 'post:status_date', sprintf( __( 'The status %1$s dated %2$s UTC is refused: %3$s.', 'alphabridge-mcp' ), $status, $gmt, $refusal ) );
 		}
+		// The home page and the posts page of this site stay published as long
+		// as they are that: visitors would find nothing there. Asked in the
+		// check, under the lock of the step and right before the row is written.
+		if ( null !== $live && 'publish' === $live['post_status'] && 'publish' !== $status ) {
+			$places = AB_MCP_Sync_Out::places( true );
+			if ( null === $places ) {
+				return self::unread( 'Whether it is the home page or the posts page of this site (page_on_front, page_for_posts) could not be read.' );
+			}
+			if ( isset( $places[ (int) $live_id ] ) ) {
+				/* translators: 1: page ID, 2: a post status (draft, private, …). */
+				$what = sprintf( __( 'The page %1$d would be stored as %2$s.', 'alphabridge-mcp' ), (int) $live_id, $status );
+				return self::locked( 'post:home', $what, array( 'home' => $places[ (int) $live_id ], 'id' => (string) $live_id ) );
+			}
+		}
 		// A page of the top level that would be published or scheduled while
 		// a menu adds pages by itself (decision 21): the choice «as draft».
 		// A page whose parent the run creates before it is not of the top

@@ -63,6 +63,9 @@ final class SyncRemoveTestOptionWriter {
 	const VALUE_RULES = \AB_MCP_Sync_Post_Writer::VALUE_RULES;
 	const PART_ORDER  = array( 'row' );
 
+	/** @var bool Whether it refuses every setting, as Pro does where a rule of this site holds it. */
+	public static $refuses = false;
+
 	public static function ref_of( $raw ) {
 		return is_scalar( $raw ) && '' !== (string) $raw ? (string) $raw : null;
 	}
@@ -91,7 +94,7 @@ final class SyncRemoveTestOptionWriter {
 	}
 
 	public static function precheck( array $prepared, $live_id, $now ) {
-		return true;
+		return self::$refuses ? new \WP_Error( 'ab_mcp_sync_locked', 'A rule of this site holds the setting.' ) : true;
 	}
 
 	public static function live_rule( $live_id, array $source ) {
@@ -329,6 +332,7 @@ final class SyncRemoveTest extends TestCase {
 		SyncRemoveTestEntrance::$does  = null;
 		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
 		SyncRemoveTestClick::reset();
+		SyncRemoveTestOptionWriter::$refuses = false;
 		self::$writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
 	}
 
@@ -2475,9 +2479,10 @@ final class SyncRemoveTest extends TestCase {
 	/**
 	 * A site whose home page and page of posts the copy deleted, where two
 	 * others have their places: new ones, or with $draft two that were drafts
-	 * on both sites. With $gone «draft» the old ones are drafts there instead. The question of the first click is confirmed: these two
-	 * and the settings are live. The four pages of A, the old ones first, and
-	 * the click.
+	 * on both sites. With another $gone the old ones have that status there
+	 * instead. The question of the first click is confirmed: these two and the
+	 * settings are live, with a home page and a page of posts all the time. The
+	 * four pages of A, the old ones first, and the click.
 	 */
 	private static function a_new_home( bool $draft = false, string $gone = 'trash' ): array {
 		$old = array( self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) ), self::on_a( 'page', 'altes-blog', array( 'post_title' => 'Altes Blog' ) ) );
@@ -2486,10 +2491,7 @@ final class SyncRemoveTest extends TestCase {
 		update_option( 'page_on_front', $old[0] );
 		update_option( 'page_for_posts', $old[1] );
 		self::a_copy();
-		self::with_the_click();
-		require_once AB_MCP_DIR . 'includes/sync/class-sync-engine.php';
-		self::assertTrue( \AB_MCP_Sync_Writers::register( 'option', \AB_MCP_Sync_Writers::WHOLE, SyncRemoveTestOptionWriter::class ) );
-		SyncRemoveTestClick::$settings = array( 'page_on_front', 'page_for_posts' );
+		self::with_the_settings();
 		if ( $draft ) {
 			self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => 'publish' ) ), $new ) );
 			$there = $new;
@@ -2502,8 +2504,7 @@ final class SyncRemoveTest extends TestCase {
 			self::copy_of( 'asked' );
 			self::copy_of( 'yes' );
 		};
-		// The pages of a click go before the settings: an old one the copy made a draft is that here before its place is another's.
-		'trash' === $gone ? self::assert_always_a_home( $click ) : $click();
+		self::assert_always_a_home( $click );
 		$new = array( self::live_page( 'neue-startseite' ), self::live_page( 'neues-blog' ) );
 		$there = 'trash' === $gone ? 'publish' : $gone;
 		self::assertSame( array( $new, array( $there, $there ) ), array( self::places(), array_map( array( self::class, 'status_of' ), $old ) ) );
@@ -2609,25 +2610,175 @@ final class SyncRemoveTest extends TestCase {
 
 	/**
 	 * Prüft: the copy has a new home page and page of posts, and the old ones
-	 * are drafts there; all of it goes live with one click. One «Undo» brings
-	 * the whole site back: first the settings stay, as the old pages are
-	 * drafts, then these are published again, the new ones stay as they are
-	 * home page and page of posts, and what stayed goes once more by itself:
-	 * the settings, then the new pages into the trash. The live site has a
-	 * home page and a page of posts its visitors see all the time.
+	 * are drafts there, private or pending; all of it goes live with one click,
+	 * the old ones after the settings, and nothing waits. One «Undo» brings
+	 * the whole site back. The live site has a home page and a page of posts
+	 * its visitors see all the time, through the click and through the «Undo».
 	 * So it is where the new ones were drafts on both sites before the click.
-	 * Sonst: a page nobody wants stays public, or a second «Undo» is needed.
+	 * Sonst: the visitors have no home page until the settings are live, a page
+	 * nobody wants stays public, or a second click or «Undo» is needed.
 	 */
-	#[\PHPUnit\Framework\Attributes\TestWith( array( false, 'trash' ) )]
-	#[\PHPUnit\Framework\Attributes\TestWith( array( true, 'draft' ) )]
-	public function testOneUndoBringsTheOldHomePageBackAndTakesTheNewOneAway( bool $draft, string $then ): void {
-		list( $home, $blog, $new, $posts, $click ) = self::a_new_home( $draft, 'draft' );
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, 'trash', 'draft' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, 'draft', 'draft' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, 'trash', 'private' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, 'trash', 'pending' ) )]
+	public function testOneUndoBringsTheOldHomePageBackAndTakesTheNewOneAway( bool $draft, string $then, string $gone ): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home( $draft, $gone );
+		self::assertSame( array( false, array() ), array( ! empty( $click['stop'] ), $click['open'] ) );
+		self::assertSame( array(), self::home_list() );
 		self::undo_of( $click );
 		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', $then, $then ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
 		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
 		list( $text, $print ) = self::card();
 		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', $text );
 		self::assertSame( '', $print );
+	}
+
+	/** The sentences of the home page and of the page of posts the copy unpublished, which stay as they are with this click. */
+	private const HOME_STAYS = array(
+		'front'      => 'This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again.',
+		'posts_page' => 'This page stays as it is on the live site with this click, because it is the posts page there and would no longer be published. Once another page is the posts page there (Settings → Reading), click Put this state live again.',
+	);
+
+	/** Of «Stayed on the copy», the names under HOME_STAYS, by its key. */
+	private static function home_list(): array {
+		$list = self::copy_of( 'stayed' );
+		return array_filter( array_map( static fn( string $text ): ?array => $list[ $text ] ?? null, self::HOME_STAYS ) );
+	}
+
+	/** A home page and a page of posts, a third page, and the copy with the first two in this status and the third changed. */
+	private static function a_home_unpublished( string $status ): array {
+		$ids = array( self::on_a( 'page', 'startseite', array( 'post_title' => 'Startseite' ) ), self::on_a( 'page', 'blog', array( 'post_title' => 'Blog' ) ), self::on_a( 'page', 'angebot', array( 'post_title' => 'Angebot' ) ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $ids[0] );
+		update_option( 'page_for_posts', $ids[1] );
+		self::a_copy();
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id ) + ( $id === $ids[2] ? array( 'post_content' => 'Auf der Kopie geändert.' ) : array( 'post_status' => $status ) ) ), $ids ) );
+		return $ids;
+	}
+
+	private static function statuses( int ...$ids ): array {
+		return array_map( array( self::class, 'status_of' ), $ids );
+	}
+
+	/**
+	 * Prüft: the copy unpublished the home page and the page of posts, and no
+	 * other page takes their place with the click, as without Pro. Both stay
+	 * published, the rest goes; the question counts them among what does not
+	 * go, and «Stayed on the copy» says of each why, before the click and
+	 * after it. Once other pages have the places here, the next click takes
+	 * both, and «Undo», click by click, brings the site back.
+	 * Sonst: the visitors have no home page, for good.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'draft' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'private' ) )]
+	public function testTheHomePageStaysAsItIsUntilAnotherPageHasItsPlace( string $status ): void {
+		list( $home, $blog, $other ) = self::a_home_unpublished( $status );
+		$names = array( 'front' => array( 'page “Startseite”' ), 'posts_page' => array( 'page “Blog”' ) );
+		$was   = self::site();
+		self::copy_of( 'asked' );
+		$text = self::question()[0];
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', $text );
+		self::assertStringContainsString( '3 changes will not go live.', $text );
+		self::assertStringNotContainsString( 'stay unpublished, as on the copy', $text );
+		self::assertSame( $names, self::home_list() );
+		self::assert_always_a_home( static fn() => self::copy_of( 'yes' ) );
+		$first = self::copy_of( 'click' );
+		self::assertSame( array( 'done', false, array( 'publish', 'publish' ), 'Auf der Kopie geändert.' ), array( $first['phase'], ! empty( $first['stop'] ), self::statuses( $home, $blog ), get_post( $other )->post_content ) );
+		self::assertSame( $names, self::home_list() );
+
+		update_option( 'page_on_front', $other );
+		update_option( 'page_for_posts', self::on_a( 'page', 'neuigkeiten' ) );
+		self::assertSame( array(), self::home_list(), 'The next click takes them.' );
+		self::clicked();
+		self::assertSame( array( $status, $status ), self::statuses( $home, $blog ) );
+		self::copy_of( 'undone' );
+		self::assertSame( array( 'publish', 'publish' ), self::statuses( $home, $blog ) );
+		self::undo_of( $first );
+		self::assertSame( $was[ $other ], self::site()[ $other ] );
+	}
+
+	/**
+	 * Prüft: a click with Pro that takes the settings, but the live site
+	 * refuses them: the old pages stay published, the rest goes, the click
+	 * comes to its end and the list says why. Once the settings go, the next
+	 * click brings them and the old pages.
+	 * Sonst: the visitors have no home page, or the click never ends.
+	 */
+	public function testTheHomePageStaysWhereItsSettingDoesNotGo(): void {
+		list( $home, $blog, $other ) = self::a_home_unpublished( 'draft' );
+		self::with_the_settings();
+		self::copy_of( 'set_on_the_copy', array( 'page_on_front' => $other, 'page_for_posts' => self::on_b( self::args( 'page', 'neues-blog', 'Beiträge.' ) ) ) );
+		SyncRemoveTestOptionWriter::$refuses = true;
+		self::copy_of( 'asked' );
+		self::assertSame( array(), self::home_list(), 'They go with the settings.' );
+		self::assert_always_a_home( static fn() => self::copy_of( 'yes' ) );
+		self::assertSame( array( 'done', array( $home, $blog ), array( 'publish', 'publish' ), 'Auf der Kopie geändert.' ), array( self::copy_of( 'click' )['phase'], self::places(), self::statuses( $home, $blog ), get_post( $other )->post_content ) );
+		self::assertSame( array( 'front' => array( 'page “Startseite”' ), 'posts_page' => array( 'page “Blog”' ) ), self::home_list() );
+
+		SyncRemoveTestOptionWriter::$refuses = false;
+		self::clicked();
+		self::assertSame( array( $other, array( 'draft', 'draft' ) ), array( self::places()[0], self::statuses( $home, $blog ) ) );
+		self::assertSame( array(), self::home_list() );
+	}
+
+	/**
+	 * Prüft: with the latest posts as home page, a page the setting still
+	 * names is no home page: it goes with the click. So it is where the live
+	 * site shows them already, and where the click switches to them.
+	 * Sonst: the page stays for a reason that is not true.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testAPageGoesWhereTheLatestPostsAreTheHomePage( bool $already ): void {
+		$home = self::on_a( 'page', 'startseite' );
+		update_option( 'show_on_front', $already ? 'posts' : 'page' );
+		update_option( 'page_on_front', $home );
+		self::a_copy();
+		self::with_the_settings();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $home, 'post_status' => 'draft' ) ) ) );
+		self::copy_of( 'set_on_the_copy', array( 'show_on_front' => 'posts' ) );
+		self::copy_of( 'asked' );
+		self::assertSame( array(), self::home_list() );
+		$drafts = array();
+		$look   = static function () use ( &$drafts, $home ): void {
+			$drafts[] = array( self::status_of( $home ), get_option( 'show_on_front' ) );
+		};
+		add_action( 'save_post', $look );
+		self::copy_of( 'yes' );
+		remove_action( 'save_post', $look );
+		self::assertSame( array( 'draft', 'posts' ), array( self::status_of( $home ), get_option( 'show_on_front' ) ) );
+		self::assertNotContains( array( 'draft', 'page' ), $drafts );
+	}
+
+	/**
+	 * Prüft: a page becomes the home page after the check of its run and
+	 * before the step that would unpublish it: under the lock of the step it
+	 * is asked again, nothing is written, and only this page stays behind.
+	 * Sonst: the visitors lose the home page a person chose a moment ago.
+	 */
+	public function testAPageThatBecomesTheHomePageBeforeItsStepStaysPublished(): void {
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_status' => 'draft' ) ) ) );
+		$report = self::report( self::staged() );
+		$run    = (int) self::begun( self::plan_for( $report, $page ) + array( 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $page ) ) ) ) ) )['run_id'];
+		self::assertIsArray( self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) ) );
+		self::assertSame( array( 'check' => 'done', 'write' => 'planned' ), array_intersect_key( array_column( \AB_MCP_Sync_Run::steps( $run ), 'state', 'op' ), array( 'check' => 1, 'write' => 1 ) ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page );
+		self::assertSame( 'closed_findings', self::finish( $run )['state'] );
+		self::assertSame( 'publish', self::status_of( $page ) );
+		$left = \AB_MCP_Transfer_Held::of( \AB_MCP_Sync_Run::get( $run ) );
+		self::assertSame( array( 'post:home' ), array_column( (array) $left, 'lock' ) );
+	}
+
+	/** The click as with Pro, with the settings of the home page (SyncRemoveTestOptionWriter). */
+	private static function with_the_settings(): void {
+		self::with_the_click();
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-engine.php';
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'option', \AB_MCP_Sync_Writers::WHOLE, SyncRemoveTestOptionWriter::class ) );
+		SyncRemoveTestClick::$settings = array( 'show_on_front', 'page_on_front', 'page_for_posts' );
 	}
 
 	/** What the last way back of the run that wrote an object of A last says of it: state and sentence. */
@@ -2911,12 +3062,16 @@ final class SyncRemoveTest extends TestCase {
 	 * taken first, one by one, while the old pages lie in the trash of the
 	 * second: the settings and the pages stay, each says why. Then «Undo» of
 	 * the second click and of the first bring the whole site back. It has a
-	 * home page and a page of posts all the time.
+	 * home page and a page of posts all the time. So it is where the first
+	 * click made the old pages drafts.
 	 * Sonst: in this order the live site has no home page, or the first click
 	 * can never go back whole.
 	 */
-	public function testTheFirstClickTakenBackFirstLeavesTheHomePage(): void {
-		list( $home, $blog, $new, $posts, $first ) = self::a_new_home( true );
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'trash' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'draft' ) )]
+	public function testTheFirstClickTakenBackFirstLeavesTheHomePage( string $gone ): void {
+		list( $home, $blog, $new, $posts, $first ) = self::a_new_home( true, $gone );
+		'trash' === $gone || self::trashed_on_copy( $home, $blog );
 		$second = self::clicked();
 		$is     = self::site();
 		$runs   = array_merge( array_keys( $first['pro']['runs'] ), ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $first['id'] ) );

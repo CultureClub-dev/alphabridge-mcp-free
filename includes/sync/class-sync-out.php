@@ -56,8 +56,11 @@ final class AB_MCP_Sync_Out {
 	/** The keys of stays() the page has a sentence of its own for (each()); every other is rest there. */
 	const SAID = array( 'comments', 'front', 'posts_page', 'trash' );
 
-	/** The settings that name the front page and the page of posts (Settings → Reading). */
-	const PLACES = array( 'page_on_front', 'page_for_posts' );
+	/** The settings that name the front page and the page of posts (Settings → Reading), by the key of stays(). */
+	const PLACES = array(
+		'front'      => 'page_on_front',
+		'posts_page' => 'page_for_posts',
+	);
 
 	/** The notes WordPress keeps on a post in the trash: the status it had, since when, and its address. */
 	const NOTES = array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
@@ -185,24 +188,42 @@ final class AB_MCP_Sync_Out {
 		}
 		$comments = AB_MCP_Sync_Rows::comments( $id );
 		$children = $under ? AB_MCP_Sync_Rows::children( array( $id ) ) : array();
-		$front    = array(
-			'front'      => AB_MCP_Sync_Rows::option( 'page_on_front' ),
-			'posts_page' => AB_MCP_Sync_Rows::option( 'page_for_posts' ),
-		);
-		if ( null === $comments || null === $children || in_array( null, $front, true ) ) {
+		$places   = self::places();
+		if ( null === $comments || null === $children || null === $places ) {
 			return self::unread();
 		}
 		if ( array() !== $comments ) {
 			/* translators: %s: the numbers of the comments, separated by commas. */
 			return $answer( 'comments', sprintf( __( 'It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $comments ) ) );
 		}
-		foreach ( $front as $key => $option ) {
-			// As its row says, and as WordPress asks it for the trash: a plugin may name a translation for this request.
-			if ( ( is_array( $option ) && (string) $id === trim( (string) $option['value'] ) ) || $id === (int) get_option( 'front' === $key ? 'page_on_front' : 'page_for_posts' ) ) {
-				return $answer( $key, self::in_place() );
-			}
+		if ( isset( $places[ $id ] ) ) {
+			return $answer( $places[ $id ], self::in_place() );
 		}
 		return empty( $children[ $id ] ) ? null : self::under( $children[ $id ] );
+	}
+
+	/**
+	 * The front page and the page of posts of this site now, the one place that
+	 * says it: as the rows of their settings say, and as WordPress reads them in
+	 * this request, where a plugin may name a translation.
+	 *
+	 * @param bool $seen Whether only where visitors get them there: none while the front page shows the latest posts (show_on_front), though a setting still names a page.
+	 * @return array<int,string>|null By the number of the page front or posts_page; null where a setting does not read.
+	 */
+	public static function places( $seen = false ) {
+		$out  = array();
+		$read = array();
+		foreach ( self::PLACES + array( 'shows' => 'show_on_front' ) as $key => $name ) {
+			$row = AB_MCP_Sync_Rows::option( $name );
+			if ( null === $row ) {
+				return null;
+			}
+			$read[ $key ] = array( trim( (string) ( $row['value'] ?? '' ) ), get_option( $name ) );
+		}
+		foreach ( $seen && ! in_array( 'page', $read['shows'], true ) ? array() : self::PLACES as $key => $name ) {
+			$out += array_fill_keys( array_filter( array_map( 'intval', $read[ $key ] ) ), $key );
+		}
+		return $out;
 	}
 
 	/**

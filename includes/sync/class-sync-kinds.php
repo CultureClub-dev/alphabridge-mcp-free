@@ -472,6 +472,10 @@ final class AB_MCP_Sync_Kinds {
 			'stage'  => 'Z8',
 			'reason' => 'A page of the top level is published or scheduled only while no menu of this site adds pages by itself (the automatic would add it, and the cron would publish a scheduled one); the confirmed choice is to take it over as draft, or the automatic is switched off in the menu.',
 		),
+		'post:home'                    => array(
+			'stage'  => 'Z8',
+			'reason' => 'The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there: choose another page there first, then take this one over.',
+		),
 		'post:author_unknown'          => array(
 			'stage'  => 'Z8',
 			'reason' => 'The author of the staging object has no account of that login on this site; make the account, or take the object over by hand.',
