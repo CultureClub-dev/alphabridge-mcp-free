@@ -59,6 +59,12 @@ final class CopyBoardTest extends TestCase {
 
 	const COPY = 'https://staging.example.com';
 
+	/** The public route of the key on the copy, before the time each question carries. */
+	const PUBLIC = self::COPY . '/?rest_route=/alphabridge/v1/staging-key&t=';
+
+	/** What it answers while copy_answers() speaks for the copy: the answer of a request; null where nothing comes back. */
+	private ?array $public = null;
+
 	/** The sentences of the card on the live site (R2). */
 	const TITLE       = 'Show the copy to someone';
 	const WHERE       = 'This works on your staging copy. Your live site stays as it is.';
@@ -210,6 +216,9 @@ final class CopyBoardTest extends TestCase {
 	/** The live site fetches from the copy over the wire: its order runs through the route of the copy, whose question back runs through the route of the live site. */
 	private function wire(): void {
 		$GLOBALS['ab_test_http_answer'] = function ( string $url, array $args ) {
+			if ( str_starts_with( $url, self::PUBLIC ) ) {
+				return $this->public_route();
+			}
 			self::assertStringStartsWith( self::COPY . '/?rest_route=/alphabridge/v1/staging-order&order=', $url );
 			$this->on( 'staging' );
 			$user                            = $GLOBALS['ab_test_current_user'];
@@ -255,6 +264,31 @@ final class CopyBoardTest extends TestCase {
 		return null === $response ? null : $response->get_data();
 	}
 
+	/** What the copy itself answers on the public route of its key, as the live site gets it. */
+	private function public_route(): array {
+		$here = $this->here;
+		$this->on( 'staging' );
+		$answer = AB_MCP_Sync_Key::rest_key( new WP_REST_Request() );
+		$this->on( $here );
+		return $answer instanceof WP_Error
+			? self::http( $answer->get_error_data()['status'], array( 'code' => $answer->get_error_code(), 'message' => $answer->get_error_message(), 'data' => $answer->get_error_data() ) )
+			: self::http( $answer->get_status(), $answer->get_data() );
+	}
+
+	/** An answer over HTTP. */
+	private static function http( int $status, $body ): array {
+		return array(
+			'response' => array( 'code' => $status ),
+			'headers'  => array(),
+			'body'     => is_string( $body ) ? $body : (string) wp_json_encode( $body ),
+		);
+	}
+
+	/** How many orders went to the copy; the questions to its public route apart. */
+	private static function orders(): int {
+		return count( array_filter( $GLOBALS['ab_test_http'], static fn( array $call ): bool => str_contains( $call['url'], '/staging-order&' ) ) );
+	}
+
 	/** What WordPress answers for a route it does not know. */
 	private static function no_route(): array {
 		return array(
@@ -267,6 +301,9 @@ final class CopyBoardTest extends TestCase {
 	/** The copy answers so, after it fetched the sheet where $give is set; $then runs before the answer goes out. */
 	private function copy_answers( $status, $data = null, bool $give = true, ?callable $then = null ): void {
 		$GLOBALS['ab_test_http_answer'] = function ( string $url ) use ( $status, $data, $give, $then ) {
+			if ( str_starts_with( $url, self::PUBLIC ) ) {
+				return $this->public ?? new WP_Error( 'http_request_failed', 'timeout' );
+			}
 			parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
 			if ( $give ) {
 				self::assertNotNull( $this->given( $query['order'] ), 'The sheet is given.' );
@@ -740,13 +777,13 @@ final class CopyBoardTest extends TestCase {
 		unset( $GLOBALS['wpdb'] );
 		self::assertSame( array( 'unclear', $code ), self::ended( $end ) );
 		self::assertTrue( '' === $end['share_password'] );
-		self::assertCount( 1, $GLOBALS['ab_test_http'], 'No second try.' );
+		self::assertSame( 1, self::orders(), 'No second try.' );
 		self::assertSame( array( 0, true, $before['at'], $before['board'] ), array( $end['found']['asked'], $end['found']['unclear'], $end['found']['at'], $end['found']['board'] ), 'The last state stays, with the word that it may not be so any more.' );
 
 		delete_option( AB_MCP_Sync_Pickup::OPTION_ORDER );
 		$this->wire();
 		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
-		self::assertCount( 2, $GLOBALS['ab_test_http'], 'The next opening asks at once.' );
+		self::assertSame( 2, self::orders(), 'The next opening asks at once.' );
 		$this->on( 'staging' );
 		self::assertSame( $print, Preview::fingerprint(), 'For the state alone.' );
 	}
@@ -858,12 +895,12 @@ final class CopyBoardTest extends TestCase {
 			self::assertSame( array( 'nothing', 'fresh' ), self::ended( $end ), $ago . ' s ago.' );
 			self::assertSame( 'no_route', $end['found']['code'] );
 		}
-		self::assertCount( 2, $GLOBALS['ab_test_http'] );
+		self::assertSame( 2, self::orders() );
 		AB_MCP_Sync_Pickup::ask_board();
-		self::assertCount( 3, $GLOBALS['ab_test_http'], '«Check again» asks.' );
+		self::assertSame( 3, self::orders(), '«Check again» asks.' );
 		self::asked_ago( 3601 );
 		AB_MCP_Sync_Pickup::ask_board( '', '', null, true );
-		self::assertCount( 4, $GLOBALS['ab_test_http'], 'After an hour by itself again: the copy may have been updated.' );
+		self::assertSame( 4, self::orders(), 'After an hour by itself again: the copy may have been updated.' );
 	}
 
 	/**
@@ -884,7 +921,237 @@ final class CopyBoardTest extends TestCase {
 		$this->copy_answers( 500, 'broken' );
 		self::assertSame( array( 'unclear', 'no_answer' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
 		self::assertSame( array( 'nothing', 'fresh' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
-		self::assertCount( 3, $GLOBALS['ab_test_http'] );
+		self::assertSame( 3, self::orders() );
+	}
+
+	/* --------------------------- the copy is not connected any more (K1) */
+
+	/** Another key than the one the live site confirmed, as the public route of the copy gives it. */
+	private function renewed(): void {
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Sync_Key::replace() );
+		$this->on( 'live' );
+	}
+
+	/** Every answer of the public route beside a silent copy; the code it leads to, '' where that of the order stays. */
+	public static function publicAnswers(): array {
+		$none = static fn( string $code ): array => array( 'code' => $code, 'message' => 'x', 'data' => array( 'status' => 404 ) );
+		return array(
+			'another key'                        => array( 'key', 200, 'another' ),
+			'no staging site any more'           => array( 'role', 404, $none( 'ab_mcp_staging_key_role' ) ),
+			'the very same key'                  => array( '', 200, 'same' ),
+			'another key for another address'    => array( '', 200, 'elsewhere' ),
+			'another key that does not read'     => array( '', 200, 'spoilt' ),
+			'a missing key, or an older version' => array( '', 404, $none( 'ab_mcp_staging_key_none' ) ),
+			'a route it does not know'           => array( '', 404, self::no_route() ),
+			'the word for no staging, in a 200'  => array( '', 200, $none( 'ab_mcp_staging_key_role' ) ),
+			'the word for no staging, in a 503'  => array( '', 503, $none( 'ab_mcp_staging_key_role' ) ),
+			'sent elsewhere'                     => array( '', 302, 'another' ),
+			'a sign-in before it'                => array( '', 401, $none( 'rest_forbidden' ) ),
+			'maintenance'                        => array( '', 503, '<p>Briefly unavailable for scheduled maintenance.' ),
+			'an empty answer'                    => array( '', 200, '' ),
+			'a broken answer'                    => array( '', 200, '{"format":"ab-sync-key/1"' ),
+			'a page in its place'                => array( '', 404, '<h1>Not Found</h1>' ),
+			'no answer'                          => array( '', 0, null ),
+		);
+	}
+
+	/** Set what the public route answers, from publicAnswers(). */
+	private function publicly( int $status, $body ): void {
+		$this->on( 'staging' );
+		$key = AB_MCP_Sync_Key::answer();
+		if ( in_array( $body, array( 'another', 'elsewhere', 'spoilt' ), true ) ) {
+			self::assertIsArray( AB_MCP_Sync_Key::replace() );
+			$other = AB_MCP_Sync_Key::answer();
+			self::assertNotSame( $key['key_id'], $other['key_id'] );
+			if ( 'elsewhere' === $body ) {
+				$other['site'] = self::COPY . '/shop';
+			} elseif ( 'spoilt' === $body ) {
+				$other['fingerprint'] = $key['fingerprint'];
+			}
+			$body = $other;
+		}
+		$this->public = 0 === $status ? null : self::http( $status, 'same' === $body ? $key : $body );
+		$this->on( 'live' );
+	}
+
+	/**
+	 * Prüft, one case for each: where the copy is silent, the live site asks
+	 * its public route once, reading only, without following a redirect, and
+	 * says «not connected any more» only for another key at exactly its
+	 * address and for the word that it is no staging site; every other answer
+	 * leaves what the order found. Nothing of the pair is written.
+	 * Sonst: a copy that is busy, closed for maintenance or behind a sign-in
+	 * reads as gone, and the person begins to connect anew for nothing.
+	 */
+	#[DataProvider( 'publicAnswers' )]
+	public function testOnlyAnotherKeyOrNoStagingSiteSaysTheCopyIsNotConnected( string $code, int $status, $body ): void {
+		$silent = array( array( 'nothing', 'no_route', 404, self::no_route(), false ), array( 'nothing', 'no_answer', 503, 'broken', false ), array( 'unclear', 'no_answer', 500, 'broken', true ) );
+		$this->publicly( $status, $body );
+		foreach ( $silent as list( $outcome, $was, $answer, $data, $give ) ) {
+			$this->copy_answers( $answer, $data, $give );
+			$pair                    = array( get_option( AB_MCP_Settings::OPT_OPTIONS ), get_option( AB_MCP_Sync_Anchor::OPTION ), get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED, null ) );
+			$GLOBALS['ab_test_http'] = array();
+			$end                     = AB_MCP_Sync_Pickup::ask_board();
+			$found                   = '' === $code ? $was : $code;
+			self::assertSame( array( $outcome, $found ), self::ended( $end ) );
+			self::assertSame( array( true, $found, $code ), array( $end['kept'], AB_MCP_Sync_Pickup::copy_board()['code'], AB_MCP_Sync_Pickup::lost() ) );
+			self::assertSame( $pair, array( get_option( AB_MCP_Settings::OPT_OPTIONS ), get_option( AB_MCP_Sync_Anchor::OPTION ), get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED, null ) ) );
+			self::assertSame( 1, self::orders() );
+			self::assertCount( 2, $GLOBALS['ab_test_http'], 'One question more, never a second.' );
+			$asked = $GLOBALS['ab_test_http'][1];
+			self::assertMatchesRegularExpression( '~^' . preg_quote( self::PUBLIC, '~' ) . '\d+\z~', $asked['url'] );
+			self::assertSame( 0, $asked['args']['redirection'] );
+			self::assertArrayNotHasKey( AB_MCP_Sync_Order::HEADER, (array) ( $asked['args']['headers'] ?? array() ), 'No secret goes to a public route.' );
+		}
+	}
+
+	/**
+	 * Prüft: a copy that gave a word of its own, or that did not answer at
+	 * all, is not asked again.
+	 * Sonst: each opening of the page asks a slow server twice.
+	 */
+	public function testOnlyASilentCopyIsAskedOnItsPublicRoute(): void {
+		$this->publicly( 200, 'another' );
+		$cases = array( array( new WP_Error( 'http_request_failed', 'timeout' ), null ), array( 302, null ), array( 409, array( 'refused' => 'no_permit' ) ), array( 409, array( 'refused' => 'permit_account' ) ), array( 200, self::sent( '' ) ) );
+		foreach ( $cases as list( $status, $data ) ) {
+			$this->copy_answers( $status, $data );
+			$GLOBALS['ab_test_http'] = array();
+			AB_MCP_Sync_Pickup::ask_board();
+			self::assertCount( 1, $GLOBALS['ab_test_http'] );
+			self::assertSame( '', AB_MCP_Sync_Pickup::lost() );
+		}
+	}
+
+	/**
+	 * Prüft, with the routes of both sites: the copy with a renewed key and
+	 * the copy made again from the live site are not connected any more;
+	 * the one whose key is missing, and the one that is only silent, are.
+	 * Sonst: what the copy says and what the live site reads do not fit.
+	 */
+	public function testTheLiveSiteReadsWhatTheCopyItselfSays(): void {
+		$this->wire();
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertSame( '', AB_MCP_Sync_Pickup::lost() );
+		$this->on( 'staging' );
+		$rows = $GLOBALS['ab_test_options'];
+		delete_option( AB_MCP_Sync_Key::OPTION_SOURCE );
+		$this->on( 'live' );
+		self::assertSame( array( 'nothing', 'no_route' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'The role stands, its key is missing: that is not sure.' );
+		self::assertSame( '', AB_MCP_Sync_Pickup::lost() );
+		$this->on( 'staging' );
+		$GLOBALS['ab_test_options'] = $rows;
+		AB_MCP_Settings::forget_cached();
+		$this->renewed();
+		self::assertSame( array( 'code', 'key' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertSame( 'key', AB_MCP_Sync_Pickup::lost() );
+		$this->cloned();
+		$this->on( 'live' );
+		self::assertSame( array( 'nothing', 'role' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertSame( 'role', AB_MCP_Sync_Pickup::lost() );
+		$this->on( 'staging' );
+		$GLOBALS['ab_test_options'] = $rows;
+		$this->on( 'live' );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertSame( '', AB_MCP_Sync_Pickup::lost(), 'The copy of before is back.' );
+	}
+
+	/**
+	 * Prüft: only over https, at the address stored, whoever asks.
+	 * Sonst: someone on the way says that the copy is not connected.
+	 */
+	public function testThePublicRouteIsAskedOnlyOverHttpsAtTheStoredAddress(): void {
+		$fetcher = new class( $this->public_route() ) {
+			public $asked = array();
+			private $answer;
+			public function __construct( array $answer ) {
+				$this->answer = $answer;
+			}
+			public function get( $url, array $args = array() ) {
+				unset( $args );
+				$this->asked[] = $url;
+				return $this->answer;
+			}
+		};
+		$this->on( 'live' );
+		self::assertSame( AB_MCP_Sync_Anchor::active()['key_id'], AB_MCP_Sync_Anchor::key_there( $fetcher ) );
+		self::assertCount( 1, $fetcher->asked );
+		self::assertStringStartsWith( self::PUBLIC, $fetcher->asked[0] );
+		self::assertIsArray( AB_MCP_Staging::save( 'production', 'http://staging.example.com', null, 3, 'form' ) );
+		self::assertNull( AB_MCP_Sync_Anchor::key_there( $fetcher ) );
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
+		self::assertNull( AB_MCP_Sync_Anchor::key_there( $fetcher ) );
+		self::assertCount( 1, $fetcher->asked );
+	}
+
+	/**
+	 * Prüft: where the table of the live site names another site, a copy that
+	 * is no staging site any more is only silent, as before.
+	 * Sonst: the card sends the person to save a role that changes the one of
+	 * her live site.
+	 */
+	public function testWithASharedTableNoRoleOnTheCopyIsAskedFor(): void {
+		$this->publicly( 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING ) );
+		$this->copy_answers( 404, self::no_route(), false );
+		$GLOBALS['wpdb']               = new \wpdb();
+		$GLOBALS['wpdb']->over['home'] = self::COPY;
+		self::assertSame( array( 'nothing', 'no_route' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertSame( '', AB_MCP_Sync_Pickup::lost() );
+		$GLOBALS['wpdb']->over = array();
+		self::assertSame( array( 'nothing', 'role' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+	}
+
+	/**
+	 * Prüft: a step whose end is not known stays so beside the word that the
+	 * copy is not connected, until the copy gives its state; its password
+	 * shows nowhere, and with the very same sharing it is there again.
+	 * Sonst: the person is told what became of her click though nobody knows
+	 * it, or a password stands on the page for a copy nobody reaches.
+	 */
+	public function testAnUnclearEndStaysBesideACopyThatIsNotConnected(): void {
+		$password = $this->shared();
+		$shown    = AB_MCP_Sync_Pickup::copy_board()['board']['shown'];
+		$this->publicly( 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING ) );
+		$this->copy_answers( 404, self::no_route(), false );
+		AB_MCP_Sync_Pickup::ask_board();
+		self::assertTrue( 'role' === AB_MCP_Sync_Pickup::lost() && null === AB_MCP_Sync_Pickup::share_password() && '' !== self::sealed() );
+		$this->copy_answers( 500, 'broken' );
+		self::assertSame( array( 'unclear', 'role' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $shown ) ) );
+		$board = AB_MCP_Sync_Pickup::copy_board();
+		self::assertSame( array( 'role', true, 0 ), array( $board['code'], $board['unclear'], $board['asked'] ) );
+		$this->publicly( 200, 'same' );
+		$this->copy_answers( 503, 'broken', false );
+		AB_MCP_Sync_Pickup::ask_board();
+		$board = AB_MCP_Sync_Pickup::copy_board();
+		self::assertSame( array( '', 'no_answer', true ), array( AB_MCP_Sync_Pickup::lost(), $board['code'], $board['unclear'] ) );
+		$this->copy_answers( 200, self::sent( '', array( 'shared' => true, 'until' => time() + 900, 'shown' => $shown ) ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+	}
+
+	/**
+	 * Prüft: the question of «AI Connection» and the fetching, where the copy
+	 * says that its key is another one, leave that for the page «Staging»
+	 * too; while «Save and fetch» tries a new key, what is known of the old
+	 * pair stays.
+	 * Sonst: the sentence leads to a page that shows nothing of it.
+	 */
+	public function testWhateverFindsItLeavesItForThePageStaging(): void {
+		$this->wire();
+		AB_MCP_Sync_Pickup::ask_board();
+		$this->renewed();
+		self::assertSame( '', AB_MCP_Sync_Pickup::lost() );
+		self::assertSame( 'key', AB_MCP_Sync_Pickup::ask_status()['code'] );
+		self::assertSame( 'key', AB_MCP_Sync_Pickup::lost() );
+		self::assertNotNull( AB_MCP_Sync_Pickup::copy_board()['board'], 'The last state stays beside it.' );
+
+		$row = array_merge( AB_MCP_Sync_Pickup::copy_board(), array( 'code' => '' ) );
+		foreach ( array( $row['pair'], str_repeat( 'c', 64 ) ) as $pair ) {
+			update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $pair ) + $row, false );
+			$order = ( new ReflectionMethod( AB_MCP_Sync_Pickup::class, 'order' ) )->invoke( null, 'inventory', null, new \AB_MCP_Sync_Fetcher() );
+			self::assertSame( 'ab_mcp_sync_pickup_key', $order->get_error_code() );
+			self::assertSame( $pair === $row['pair'] ? 'key' : '', get_option( AB_MCP_Sync_Pickup::OPTION_BOARD )['code'] );
+		}
 	}
 
 	/* ------------------------------------ the password on the live site (R2) */

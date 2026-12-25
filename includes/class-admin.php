@@ -1663,6 +1663,7 @@ class AB_MCP_Admin {
 			case 'no_permit':
 			case 'permit_account':
 			case 'key':
+			case 'role':
 				return self::copy_way( $key );
 		}
 		return '';

@@ -127,9 +127,17 @@ final class AB_MCP_Sync_Pickup {
 	 * The codes of a question to the copy that failed (V, PB3): the
 	 * sentences of no_connection, no_permit, permit_account and key of
 	 * said(), and no_answer, the case of every other answer (a copy that
-	 * does not know the question, or one that did not take this order).
+	 * does not know the question, or one that did not take this order); role
+	 * as in LOST.
 	 */
-	const STATUS_CODES = array( 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' );
+	const STATUS_CODES = array( 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer', 'role' );
+
+	/**
+	 * The codes that say for sure that the copy is not connected with this
+	 * site any more (silent(), lost()): key, it has another key than the one
+	 * confirmed here; role, it is no confirmed staging site at its address.
+	 */
+	const LOST = array( 'key', 'role' );
 
 	/**
 	 * What this site knows of «Show the copy to someone» on its staging copy
@@ -147,7 +155,7 @@ final class AB_MCP_Sync_Pickup {
 	const OPTION_BOARD = 'ab_mcp_copy_board';
 
 	/** What may stand under code in OPTION_BOARD, beside the codes of AB_MCP_Copy_Board::REFUSED. */
-	const BOARD_CODES = array( 'no_connection', 'no_answer', 'no_route' );
+	const BOARD_CODES = array( 'no_connection', 'no_answer', 'no_route', 'role' );
 
 	/**
 	 * Seconds this site asks no more by itself where the copy answered as for
@@ -1937,7 +1945,14 @@ final class AB_MCP_Sync_Pickup {
 		if ( 'copy' === $purpose ) {
 			return self::board_of( $answer, $given, $refs[0]['kind'] ?? '' );
 		}
-		return 'status' === $purpose ? self::status_of( $answer, $given ) : self::answered( $answer, $purpose, $given );
+		if ( 'status' === $purpose ) {
+			return self::status_of( $answer, $given );
+		}
+		$made = self::answered( $answer, $purpose, $given );
+		if ( is_wp_error( $made ) && 'ab_mcp_sync_pickup_key' === $made->get_error_code() ) {
+			self::keep_lost( 'key' );
+		}
+		return $made;
 	}
 
 	/**
@@ -2111,6 +2126,10 @@ final class AB_MCP_Sync_Pickup {
 						// Nothing went out (no partner, no random bytes, the
 						// order not stored): this site, not the copy.
 						return 'failed';
+					}
+					$asked['code'] = self::silent( $asked['code'], $fetcher );
+					if ( in_array( $asked['code'], self::LOST, true ) ) {
+						self::keep_lost( $asked['code'] );
 					}
 					$found = array( 'pair' => $print, 'at' => time() ) + $asked;
 					update_option( self::OPTION_STATUS, $found, false );
@@ -2286,12 +2305,66 @@ final class AB_MCP_Sync_Pickup {
 						}
 						return self::board_end( 'nothing', 'failed', $found );
 					}
+					$end['code'] = self::silent( $end['code'], $fetcher );
 					return self::board_kept( $end, $print, '' !== $do, $found );
 				} finally {
 					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 				}
 			}
 		);
+	}
+
+	/**
+	 * Where the copy was silent (no_answer, or no_route, as for a route it
+	 * does not know), one question more, to the public route of its key
+	 * (AB_MCP_Sync_Anchor::key_there()): is it sure that it is not connected
+	 * any more (LOST)? In every other case the code stays as it was, also
+	 * where the copy has the very key confirmed here: one that is busy,
+	 * closed or of an older version is not gone. role only while the table of
+	 * this site is its own (AB_MCP_Sync_Copy::own()): with a shared one,
+	 * saving the role on the copy would change the one of this site.
+	 *
+	 * @param string      $code    What the order found.
+	 * @param object|null $fetcher See begin().
+	 * @return string The code to keep.
+	 */
+	private static function silent( $code, $fetcher ) {
+		if ( ! in_array( $code, array( 'no_answer', 'no_route' ), true ) ) {
+			return $code;
+		}
+		$there = AB_MCP_Sync_Anchor::key_there( $fetcher );
+		if ( false === $there ) {
+			return class_exists( 'AB_MCP_Sync_Copy' ) && '' !== AB_MCP_Sync_Copy::own() ? 'role' : $code;
+		}
+		$here = AB_MCP_Sync_Anchor::active();
+		return null !== $there && null !== $here && ! hash_equals( $here['key_id'], $there ) ? 'key' : $code;
+	}
+
+	/**
+	 * Is it sure that the copy of this site is not connected any more, as of
+	 * the last word of it? Reads only.
+	 *
+	 * @return string One of LOST, '' for no.
+	 */
+	public static function lost() {
+		$code = self::copy_board()['code'] ?? '';
+		return in_array( $code, self::LOST, true ) ? $code : '';
+	}
+
+	/**
+	 * Keep for the page «Staging» (lost()) what the question of «AI
+	 * Connection» or the fetching learned: their sentence leads there. The
+	 * row of another pair stays: while «Save and fetch» tries a new key, the
+	 * old pair may come back, with what is known of it.
+	 *
+	 * @param string $code One of LOST.
+	 * @return void
+	 */
+	private static function keep_lost( $code ) {
+		$last = self::copy_board();
+		if ( null !== $last || null === get_option( self::OPTION_BOARD, null ) ) {
+			self::board_kept( self::board_end( 'code', $code ), (string) AB_MCP_Sync_Anchor::pair_print(), false, $last );
+		}
 	}
 
 	/**
@@ -2332,14 +2405,15 @@ final class AB_MCP_Sync_Pickup {
 	 * site to whoever manages it; null for everyone else, while the copy is
 	 * not shared, for another pair, and where the seal does not open. Null
 	 * too while it is not known what became of the last step (unclear): it
-	 * may open nothing any more. The seal stays, and the state of the very
-	 * same sharing brings it back (sealed_for()).
+	 * may open nothing any more; and while the copy is not connected any more
+	 * (lost()). The seal stays, and the state of the very same sharing brings
+	 * it back (sealed_for()).
 	 *
 	 * @return string|null
 	 */
 	public static function share_password() {
 		$found = current_user_can( 'manage_options' ) ? self::copy_board() : null;
-		return null === $found || $found['unclear'] ? null : AB_MCP_Preview_Protection::unseal( $found['share_password'] );
+		return null === $found || $found['unclear'] || '' !== self::lost() ? null : AB_MCP_Preview_Protection::unseal( $found['share_password'] );
 	}
 
 	/**
@@ -2467,7 +2541,8 @@ final class AB_MCP_Sync_Pickup {
 	 * site (sealed_for()); where it sent none the last one stays, with why.
 	 * After a step whose end is unclear the next question of the page is due
 	 * at once, and unclear stays beside the code until the copy gives its
-	 * state, whatever a question in between runs into. Whether it could be
+	 * state, whatever a question in between runs into; beside it that the
+	 * copy is not connected any more (LOST) stands at once. Whether it could be
 	 * stored changes nothing of what came of the step; but where a state the
 	 * copy sent could not, and it names another sharing or none, a password
 	 * kept beside the one before goes.
@@ -2485,7 +2560,7 @@ final class AB_MCP_Sync_Pickup {
 			array(
 				'pair'           => $print,
 				'asked'          => $unclear ? 0 : $now,
-				'code'           => null !== $end['found'] || $unclear ? '' : $end['code'],
+				'code'           => null !== $end['found'] || ( $unclear && ! in_array( $end['code'], self::LOST, true ) ) ? '' : $end['code'],
 				'unclear'        => null === $end['found'] && ( $unclear || ( $last['unclear'] ?? false ) ),
 				'at'             => null !== $end['found'] ? $now : ( $last['at'] ?? 0 ),
 				'board'          => $end['found'] ?? $last['board'] ?? null,
@@ -2654,6 +2729,7 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The staging site runs an older version of AlphaBridge, which gives nothing out while its write access is off: update AlphaBridge on the staging site, or switch its write access on, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'key':
+			case 'role':
 				$text = __( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 'alphabridge-mcp' );
 				break;
 			case 'busy':

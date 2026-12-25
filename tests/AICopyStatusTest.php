@@ -185,13 +185,20 @@ final class AICopyStatusTest extends TestCase {
 	/**
 	 * The copy answers each order with $status and $data, after it fetched
 	 * the sheet of the order from this site where $give is set (the route of
-	 * the sheet, as the copy's question back reaches it).
+	 * the sheet, as the copy's question back reaches it). Its public route
+	 * gives $public with the status 404, nothing where that is null.
 	 */
-	private static function copy_answers( $status, $data = null, bool $give = true ): void {
-		$GLOBALS['ab_test_http_answer'] = static function ( string $url ) use ( $status, $data, $give ) {
-			if ( 0 !== strpos( $url, self::COPY . '/' ) ) {
-				// Not the copy (the self-test of the firewall on «AI Connection»).
+	private static function copy_answers( $status, $data = null, bool $give = true, ?array $public = null ): void {
+		$GLOBALS['ab_test_http_answer'] = static function ( string $url ) use ( $status, $data, $give, $public ) {
+			$route = 0 === strpos( $url, self::COPY . '/?rest_route=/alphabridge/v1/staging-key&' );
+			if ( 0 !== strpos( $url, self::COPY . '/' ) || ( $route && null === $public ) ) {
+				// Not the copy (the self-test of the firewall on «AI Connection»), or its public route in silence.
 				return new WP_Error( 'http_request_failed', 'No network in the tests.' );
+			}
+			if ( $route ) {
+				$status = 404;
+				$data   = $public;
+				$give   = false;
 			}
 			if ( $give ) {
 				parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
@@ -533,6 +540,19 @@ final class AICopyStatusTest extends TestCase {
 			)
 		);
 		self::assertSame( array( 'bad', 'no_answer' ), array( $json['state'], $json['code'] ) );
+
+		// A copy made again from the live site: silent, and its public route says that it is no staging site.
+		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
+		self::copy_answers( 404, array( 'code' => 'rest_no_route' ), false, array( 'code' => 'ab_mcp_staging_key_role' ) );
+		list( , $json ) = self::send(
+			array(
+				'_wpnonce' => self::nonce(),
+				'reply'    => 'json',
+			)
+		);
+		self::assertSame( array( 'state', 'at', 'code' ), array_keys( $json ), 'A code, no values.' );
+		self::assertSame( array( 'bad', 'role' ), array( $json['state'], $json['code'] ) );
+		self::assertSame( 'role', AB_MCP_Sync_Pickup::lost(), 'The page «Staging» knows it too.' );
 
 		foreach ( AB_MCP_Sync_Pickup::STATUS_CODES as $code ) {
 			self::found(
