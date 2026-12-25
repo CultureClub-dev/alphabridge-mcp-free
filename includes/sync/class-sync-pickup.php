@@ -2229,10 +2229,8 @@ final class AB_MCP_Sync_Pickup {
 	 * @param string      $shown   The state the page showed (board, shown).
 	 * @param object|null $fetcher See begin().
 	 * @param bool        $due     True for the question when the page opens:
-	 *                             it goes out only where the last one is
-	 *                             older than STATUS_DUE, failed or not, or
-	 *                             than BOARD_PAUSE after no_route. A step is
-	 *                             never held back.
+	 *                             it goes out only where it is due
+	 *                             (board_due()). A step is never held back.
 	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}|WP_Error
 	 *               share_password: while the copy is shared, where the copy
 	 *               gave it. found: copy_board() after it, or what it learned
@@ -2262,7 +2260,7 @@ final class AB_MCP_Sync_Pickup {
 						return self::board_end( 'nothing', 'anchor' );
 					}
 					$found = self::copy_board();
-					if ( $due && '' === $do && null !== $found && $found['asked'] > time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE ) ) {
+					if ( $due && '' === $do && ! self::board_due( $found ) ) {
 						return self::board_end( 'nothing', 'fresh', $found );
 					}
 					$end = self::order( 'copy', null, null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher, null, $refs );
@@ -2276,6 +2274,18 @@ final class AB_MCP_Sync_Pickup {
 				}
 			}
 		);
+	}
+
+	/**
+	 * Is the question for the sharing of the copy due when the page opens:
+	 * nothing is known yet, or the last question is older than STATUS_DUE,
+	 * failed or not, or than BOARD_PAUSE after no_route?
+	 *
+	 * @param array|null $found copy_board().
+	 * @return bool
+	 */
+	public static function board_due( $found ) {
+		return null === $found || $found['asked'] <= time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE );
 	}
 
 	/**

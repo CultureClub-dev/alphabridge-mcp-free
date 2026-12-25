@@ -1596,4 +1596,198 @@ for ( const kind of [ 'back', 'remove' ] ) {
 	cases++;
 }
 
+/* ---- R2: the card «Show the copy to someone» on the live site
+ * (AB_MCP_Admin::copy_share_html(), CopyBoardTest). The page never waits for
+ * the copy: where the server marked its state as due, the browser asks once
+ * in the background, over the form «Check again» and its nonce (reply=json,
+ * due=1), and puts in the card the server drew. The fetching that begins by
+ * itself comes first; a lock that is held is no fault, it is asked again
+ * later. The card stays while the person does something in it. «Check again»
+ * asks without due; a step goes to the server as a form, once. ---- */
+const SHARE_NEW = '<section class="ab-card ab-share" id="ab-copy-share">new</section>';
+
+function runShare( { due = false, fetch = true, auto = null } = {} ) {
+	const listeners = {};
+	const sent      = [];
+	const pending   = [];
+	const timers    = [];
+	const puts      = [];
+	let now         = 1766000000000;
+	const matches   = ( n, sel ) => sel.split( ',' ).map( ( s ) => s.trim() ).some( ( s ) => {
+		if ( s.endsWith( ':hover' ) ) { return n.hovered && n.tagName === s.slice( 0, -6 ).toUpperCase(); }
+		const m = /^(?:#([\w-]+)|\.([\w-]+)|\.([\w-]+)\[([\w-]+)\]|\[([\w-]+)\]|([a-z]+))$/i.exec( s );
+		if ( ! m ) { return false; }
+		const has = ( c ) => ( n.attrs.class || '' ).split( ' ' ).includes( c );
+		if ( m[ 1 ] ) { return n.attrs.id === m[ 1 ]; }
+		if ( m[ 2 ] ) { return has( m[ 2 ] ); }
+		if ( m[ 3 ] ) { return has( m[ 3 ] ) && m[ 4 ] in n.attrs; }
+		return m[ 5 ] ? m[ 5 ] in n.attrs : n.tagName === m[ 6 ].toUpperCase();
+	} );
+	const node = ( tagName, attrs = {}, children = [] ) => {
+		const n = {
+			tagName, attrs, children, parentElement: null, textContent: '', disabled: false, hidden: false, hovered: false,
+			getAttribute( k ) { return k in this.attrs ? this.attrs[ k ] : null; },
+			setAttribute( k, v ) { this.attrs[ k ] = String( v ); },
+			closest( sel ) { for ( let c = this; c; c = c.parentElement ) { if ( matches( c, sel ) ) { return c; } } return null; },
+			contains( other ) { for ( let c = other; c; c = c.parentElement ) { if ( c === this ) { return true; } } return false; },
+			all() { return this.children.flatMap( ( c ) => [ c, ...c.all() ] ); },
+			querySelector( sel ) { return this.all().find( ( c ) => matches( c, sel ) ) || null; },
+			querySelectorAll( sel ) { return this.all().filter( ( c ) => matches( c, sel ) ); },
+			focus() { document.activeElement = this; },
+		};
+		for ( const c of children ) { c.parentElement = n; }
+		return n;
+	};
+	let current = null;
+	const draw  = ( marked ) => {
+		const step  = node( 'FORM', { class: 'ab-preview__share' }, [ node( 'BUTTON', { type: 'submit' } ) ] );
+		const again = node( 'FORM', { class: 'ab-share__again', action: 'https://example.test/wp-admin/admin-post.php' }, [ node( 'INPUT', { name: 'action', value: 'ab_mcp_copy_board' } ), node( 'INPUT', { name: '_wpnonce', value: 'n-board' } ), node( 'BUTTON', { type: 'submit' } ) ] );
+		const copy  = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-copy', 'data-copy': 'x', 'data-left': '100' } );
+		const note  = node( 'SPAN', { class: 'ab-share__note', 'data-checking': 'Wird geprüft …', 'data-working': 'Wird ausgeführt …' } );
+		const el    = node( 'SECTION', { id: 'ab-copy-share', class: 'ab-card ab-share', ...( marked ? { 'data-ab-share-due': '1' } : {} ) }, [ copy, step, again, note ] );
+		Object.defineProperty( el, 'outerHTML', { set( html ) { puts.push( html ); draw( false ); } } );
+		current = { el, step, again, copy, note };
+	};
+	const say      = auto ? node( 'SPAN', { 'data-ab-auto-say': auto } ) : null;
+	const other    = node( 'INPUT' );
+	const document = {
+		activeElement: null,
+		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		querySelector( sel ) { return matches( current.el, sel ) ? current.el : current.el.querySelector( sel ); },
+		querySelectorAll( sel ) { return [ ...( say ? [ say ] : [] ), current.el, ...current.el.all() ].filter( ( c ) => matches( c, sel ) ); },
+		getElementById( id ) { return 'ab-copy-share' === id ? current.el : null; },
+	};
+	draw( due );
+	const window = {
+		abMcpAdmin: { ajaxUrl: '', nonce: 'n', screen: 'staging', stagingAnchors: [], stagingUrl: '' },
+		location: { hash: '', replace() {} },
+		localStorage: { getItem() { return null; }, setItem() {} },
+		addEventListener() {},
+		FormData: class {
+			constructor( f ) { this.fields = {}; for ( const i of f.querySelectorAll( 'input' ) ) { this.fields[ i.attrs.name ] = i.attrs.value; } }
+			append( k, v ) { this.fields[ k ] = v; }
+		},
+	};
+	if ( fetch ) {
+		window.fetch = ( url, init ) => { sent.push( { url, method: init.method, credentials: init.credentials, fields: init.body.fields } ); return new Promise( ( resolve ) => pending.push( resolve ) ); };
+	}
+	class Clock extends Date { static now() { return now; } }
+	vm.runInNewContext( code, { document, window, console, navigator: {}, Date: Clock, Intl, JSON, setTimeout: ( fn, ms ) => timers.push( { fn, at: now + ms } ), clearTimeout: ( id ) => { if ( timers[ id - 1 ] ) { timers[ id - 1 ].fn = null; } } } );
+	const settle = () => new Promise( ( r ) => setTimeout( r, 0 ) );
+	return {
+		sent, puts, other, document,
+		get card() { return current; },
+		auto( what ) { say.hidden = null === what; },
+		async answer( a, ok = true ) { pending.shift()( { ok, json: () => ( a instanceof Error ? Promise.reject( a ) : Promise.resolve( a ) ) } ); await settle(); },
+		// The clock goes on, and every timer whose time came runs.
+		async wait( ms ) {
+			const end = now + ms;
+			for ( let next; ( next = timers.filter( ( t ) => t.fn && t.at <= end ).sort( ( x, y ) => x.at - y.at )[ 0 ] ); ) { now = next.at; const fn = next.fn; next.fn = null; fn(); }
+			now = end;
+			await settle();
+		},
+		fire( kind, target ) { let prevented = false; for ( const fn of listeners[ kind ] || [] ) { fn( { target, preventDefault() { prevented = true; } } ); } return prevented; },
+	};
+}
+
+{
+	// Due: one question in the background with due; the card stands meanwhile, then the one the server drew takes its place.
+	const page = runShare( { due: true } );
+	assert.deepEqual( page.sent, [ { url: 'https://example.test/wp-admin/admin-post.php', method: 'POST', credentials: 'same-origin', fields: { action: 'ab_mcp_copy_board', _wpnonce: 'n-board', reply: 'json', due: '1' } } ] );
+	assert.deepEqual( [ page.card.note.textContent, page.puts.length ], [ 'Wird geprüft …', 0 ] );
+	await page.wait( 5000 );
+	await page.answer( { html: SHARE_NEW, later: false } );
+	assert.deepEqual( [ page.puts, page.card.note.textContent, page.document.activeElement ], [ [ SHARE_NEW ], '', null ], 'and the focus stays where it is' );
+	assert.equal( page.card.copy.attrs[ 'data-left' ], '105', 'the seconds left count from the load of the page' );
+	assert.equal( page.sent.length, 1, 'once' );
+	cases++;
+}
+{
+	// Not due: nothing by itself. «Check again»: without due, without a reload; the focus goes to its button in the new card.
+	const page = runShare();
+	assert.equal( page.sent.length, 0 );
+	assert.equal( page.fire( 'submit', page.card.again ), true );
+	assert.deepEqual( page.sent.map( ( s ) => s.fields ), [ { action: 'ab_mcp_copy_board', _wpnonce: 'n-board', reply: 'json' } ] );
+	assert.equal( page.card.again.children[ 2 ].disabled, true );
+	page.card.again.children[ 2 ].focus();
+	await page.answer( { html: SHARE_NEW, later: false } );
+	assert.equal( page.puts.length, 1, 'also with the focus in the card: the person asked for it' );
+	assert.equal( page.document.activeElement, page.card.again.children[ 2 ] );
+	// Without fetch the form goes to the server.
+	assert.equal( runShare( { fetch: false } ).fire( 'submit', page.card.again ), false );
+	cases++;
+}
+{
+	// The lock is held: no fault, nothing is said; asked again later, a few times.
+	const page = runShare( { due: true } );
+	for ( let i = 1; i <= 7; i++ ) {
+		assert.equal( page.sent.length, i );
+		await page.answer( { html: '', later: true } );
+		assert.deepEqual( [ page.puts.length, page.card.note.textContent ], [ 0, '' ] );
+		await page.wait( 10000 );
+		assert.equal( page.sent.length, i, 'not at once' );
+		await page.wait( 10000 );
+	}
+	assert.equal( page.sent.length, 7, 'then the person' );
+	cases++;
+}
+{
+	// The fetching that begins by itself comes first.
+	const page = runShare( { due: true, auto: 'goes' } );
+	await page.wait( 60000 );
+	assert.equal( page.sent.length, 0, 'it waits' );
+	page.auto( null );
+	await page.wait( 3000 );
+	assert.equal( page.sent.length, 1, 'and asks once the fetching rests' );
+	const rests = runShare( { due: true, auto: 'rest' } );
+	assert.equal( rests.sent.length, 1, 'a fetching that rests holds nothing back' );
+	cases++;
+}
+{
+	// While the person does something in the card it stays; the new one comes after.
+	for ( const [ name, begin, end ] of [
+		[ 'marks the password', ( p ) => { p.document.activeElement = p.card.copy; }, ( p ) => { p.document.activeElement = p.other; } ],
+		[ 'is about to click', ( p ) => { p.card.step.children[ 0 ].hovered = true; }, ( p ) => { p.card.step.children[ 0 ].hovered = false; } ],
+		[ 'has just clicked', ( p ) => { p.fire( 'pointerdown', p.card.copy ); }, () => {} ],
+	] ) {
+		const page = runShare( { due: true } );
+		begin( page );
+		await page.answer( { html: SHARE_NEW, later: false } );
+		await page.wait( 6000 );
+		assert.equal( page.puts.length, 0, name );
+		end( page );
+		await page.wait( 7000 );
+		assert.equal( page.puts.length, 1, name + ': after it' );
+	}
+	cases++;
+}
+{
+	// A step goes to the server as a form, once; the answer to the question before it changes nothing any more.
+	const page = runShare( { due: true } );
+	assert.equal( page.fire( 'submit', page.card.step ), false, 'as a form' );
+	assert.equal( page.card.note.textContent, 'Wird ausgeführt …' );
+	await page.wait( 0 );
+	assert.deepEqual( [ page.card.step.children[ 0 ].disabled, page.card.again.children[ 2 ].disabled ], [ true, true ] );
+	assert.equal( page.fire( 'submit', page.card.step ), true, 'a double click sends once' );
+	await page.answer( { html: SHARE_NEW, later: false } );
+	await page.wait( 30000 );
+	assert.equal( page.puts.length, 0 );
+	assert.deepEqual( [ page.card.note.textContent, page.card.step.children[ 0 ].disabled ], [ 'Wird ausgeführt …', true ] );
+	cases++;
+}
+{
+	// No valid answer, or none in time: the card as it stands, its button free.
+	for ( const [ name, answer, ok ] of [ [ 'status 403', { html: SHARE_NEW, later: false }, false ], [ 'a sign-in page', new SyntaxError( 'not JSON' ), true ], [ 'null', null, true ], [ 'no card any more', { html: '', later: false }, true ], [ 'no card', { html: '<p>x</p>', later: false }, true ] ] ) {
+		const page = runShare( { due: true } );
+		await page.answer( answer, ok );
+		assert.deepEqual( [ page.puts.length, page.card.note.textContent, page.card.again.children[ 2 ].disabled ], [ 0, '', false ], name );
+	}
+	const late = runShare( { due: true } );
+	await late.wait( 60000 );
+	assert.deepEqual( [ late.card.note.textContent, late.card.again.children[ 2 ].disabled ], [ '', false ] );
+	await late.answer( { html: SHARE_NEW, later: false } );
+	assert.equal( late.puts.length, 0, 'an answer after its time' );
+	cases++;
+}
+
 console.log( `admin-js-test: ${ cases } cases passed` );

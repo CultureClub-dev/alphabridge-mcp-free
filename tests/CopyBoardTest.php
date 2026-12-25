@@ -1179,6 +1179,85 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( array( self::FAILED ), self::said( self::click( 'Check again' ) ) );
 	}
 
+	/** The question of the browser over the form «Check again»; what it answers. */
+	private static function background( bool $due = true ): array {
+		list( $kind, $answer ) = self::send( self::form( 'Check again' ) + array( 'reply' => 'json' ) + ( $due ? array( 'due' => '1' ) : array() ) );
+		self::assertSame( 'json', $kind );
+		self::assertSame( array( 'html', 'later' ), array_keys( $answer ) );
+		return $answer;
+	}
+
+	/** Is the card marked for the browser to ask? */
+	private static function due(): bool {
+		return self::xpath( self::card() )->query( '//section[@data-ab-share-due]' )->length > 0;
+	}
+
+	/**
+	 * Prüft: drawing the card asks nothing; without a state, with one older
+	 * than five minutes and after an unclear click it is marked, and the
+	 * browser asks once and gets the card as it stands then; an older copy is
+	 * asked by itself once an hour only.
+	 * Sonst: the page waits for the copy, or shows an old state for good.
+	 */
+	public function testTheBrowserAsksWhereTheStateIsOldAndGetsTheCard(): void {
+		$this->wire();
+		$GLOBALS['ab_test_http'] = array();
+		self::assertTrue( self::due(), 'No state yet.' );
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'The page asks nothing.' );
+		$answer = self::background();
+		self::assertFalse( $answer['later'] );
+		self::assertSame( self::card(), $answer['html'] );
+		self::assertStringContainsString( self::PRIVATE, self::text( $answer['html'] ) );
+		self::assertCount( 1, $GLOBALS['ab_test_http'] );
+		self::assertFalse( self::due() );
+		self::assertSame( self::card(), self::background()['html'], 'Another window asked already: the same card.' );
+		self::assertCount( 1, $GLOBALS['ab_test_http'], 'Not asked again.' );
+
+		// Someone shares it on the copy itself.
+		$this->on( 'staging' );
+		$password = Preview::share( 3, Preview::SOURCE_FORM )['password'];
+		$this->on( 'live' );
+		self::asked_ago( 299 );
+		self::assertFalse( self::due() );
+		self::asked_ago( 301 );
+		self::assertTrue( self::due() );
+		$html = self::background()['html'];
+		self::assertStringContainsString( ' Shared until ', self::text( $html ) );
+		self::assertTrue( str_contains( $html, $password ) );
+
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::click( 'New password' ) ) );
+		self::assertTrue( self::due(), 'After an unclear click at once.' );
+		$this->wire();
+		self::assertSame( array(), self::said( self::background()['html'] ) );
+
+		$this->copy_answers( 404, self::no_route() );
+		self::click( 'Check again' );
+		self::asked_ago( 3500 );
+		self::assertFalse( self::due() );
+		self::asked_ago( 3601 );
+		self::assertTrue( self::due() );
+	}
+
+	/**
+	 * Prüft: while the lock is held the question in the background is only
+	 * put off, with no word about it; «Check again» says that a fetch runs.
+	 * Sonst: the page reports a fault that is none.
+	 */
+	public function testALockThatIsHeldPutsTheQuestionOff(): void {
+		$this->wire();
+		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		self::assertSame( array( 'html' => '', 'later' => true ), self::background() );
+		$answer = self::background( false );
+		self::assertFalse( $answer['later'] );
+		self::assertSame( array( self::RUNNING ), self::said( $answer['html'] ) );
+		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+
+		$form = self::form( 'Check again' );
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
+		self::assertSame( array( 'json', array( 'html' => '', 'later' => false ) ), self::send( $form + array( 'reply' => 'json', 'due' => '1' ) ), 'The pair is gone.' );
+	}
+
 	/**
 	 * Prüft: where a step is missing on the copy itself, the card says so
 	 * and leads there.

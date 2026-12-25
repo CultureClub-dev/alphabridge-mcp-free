@@ -1532,6 +1532,11 @@ class AB_MCP_Admin {
 	 * once, as nothing went out before (running). What came of it the card
 	 * says (share_said()); the password, where this site cannot keep it, the
 	 * answer to this very click (password_once()).
+	 *
+	 * With reply=json the question of admin.js: html, the card as it stands
+	 * then ('' for none), and later, where the lock was held: with due=1 (the
+	 * question when the page opens, only where it is due) that is no fault,
+	 * and it asks again later. A step always answers as a form.
 	 */
 	public function handle_copy_board() {
 		$this->guard();
@@ -1542,6 +1547,18 @@ class AB_MCP_Admin {
 		check_admin_referer( 'ab_mcp_copy_board' );
 		$do    = isset( $_POST['preview'] ) ? sanitize_key( wp_unslash( $_POST['preview'] ) ) : '';
 		$shown = isset( $_POST['shown'] ) ? sanitize_key( wp_unslash( $_POST['shown'] ) ) : '';
+		$json  = '' === $do && isset( $_POST['reply'] ) && 'json' === (string) wp_unslash( $_POST['reply'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'json'.
+		$due   = $json && isset( $_POST['due'] ) && '1' === (string) wp_unslash( $_POST['due'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with '1'.
+		if ( $json ) {
+			$end   = self::has_copy() ? AB_MCP_Sync_Pickup::ask_board( '', '', null, $due ) : null;
+			$later = $due && is_array( $end ) && 'running' === $end['code'];
+			wp_send_json(
+				array(
+					'html'  => $later || ! is_array( $end ) ? '' : $this->copy_share_html( self::share_end( '', $end ) ),
+					'later' => $later,
+				)
+			);
+		}
 		$step  = array(
 			'kind' => $do,
 			'ref'  => $shown,
@@ -3311,7 +3328,10 @@ class AB_MCP_Admin {
 	 * Opening the copy to everyone and what the protection does not cover
 	 * stay on the card there; a link leads to it.
 	 *
-	 * The page never asks the copy itself. The password shows for
+	 * The page never asks the copy itself: where the question is due
+	 * (AB_MCP_Sync_Pickup::board_due()) the card carries data-ab-share-due,
+	 * and admin.js asks in the background and puts in the card it gets.
+	 * Without JavaScript «Check again» asks. The password shows for
 	 * manage_options only (share_password()), while the copy is shared.
 	 *
 	 * @param string $said What a form came back with (share_said()); '' for
@@ -3331,7 +3351,7 @@ class AB_MCP_Admin {
 		$frame = static function ( $line ) {
 			return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p></div>';
 		};
-		$html  = '<section class="ab-card ab-share" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title">';
+		$html  = '<section class="ab-card ab-share" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title"' . ( AB_MCP_Sync_Pickup::board_due( $found ) ? ' data-ab-share-due="1"' : '' ) . '>';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
 		$html .= '<p class="ab-share__where">' . esc_html__( 'This works on your staging copy. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '' !== $text ? $frame( $text ) : '';
@@ -3351,6 +3371,7 @@ class AB_MCP_Admin {
 		$html .= '<form class="ab-share__again" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . self::copy_board_fields();
 		$html .= '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></form>';
 		$html .= '<a href="' . esc_url( $copy . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . AB_MCP_Preview_Protection::ANCHOR ) . '" target="_blank" rel="noopener">' . esc_html__( 'More about this on the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
+		$html .= '<span class="ab-share__note" role="status" data-checking="' . esc_attr__( 'Checking…', 'alphabridge-mcp' ) . '" data-working="' . esc_attr__( 'Working…', 'alphabridge-mcp' ) . '"></span>';
 		return $html . '</div></section>';
 	}
 
