@@ -4350,7 +4350,8 @@ final class AB_MCP_Sync_Engine {
 	 * nothing else, is no rest: nothing is written, and its way back stays
 	 * open (AB_MCP_Sync_Out::stays_home()); so is an object as its step left
 	 * it that this site still uses (still_used()), also a page above such a
-	 * one, which goes with it. The
+	 * one, which goes with it; a position of such a menu goes back all the
+	 * same (shared_first()). The
 	 * files the run laid stay (decision 26), and the fields of a shared row
 	 * the step set for the object go back where still its own, either way.
 	 *
@@ -4378,6 +4379,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		if ( is_string( $out ) && self::still_used( $step, $took, $live_id, $made_by, $ctx['source'] ) ) {
 			// As its step left it, and only its use here holds it: open until nothing uses it.
+			self::shared_first( $run_id, $seq, $took, $live_id, $made_by, $ctx['source'] );
 			return self::fail_step( $run_id, $seq, 'begun', $out . ' ' . AB_MCP_Sync_Out::stays_used(), null, true );
 		}
 		$unclear = is_array( $out ) && isset( $out['unclear'] );
@@ -4474,6 +4476,34 @@ final class AB_MCP_Sync_Engine {
 		return ! empty( $step['parts']['trash'] )
 			? AB_MCP_Sync_Post_Writer::used( $live_id )
 			: null === self::out_refused( $live_id, $w, $journal, $w::guard_of( $live_id, $w::subtype_of( $object ) ) );
+	}
+
+	/**
+	 * The fields of a shared row go back at once where the new object they
+	 * were set for stays for its use here (revert_new(); the position of a new
+	 * menu, shared_back()): visitors see what stood there before. What went
+	 * back is no part of the step that made the object any more, and the target
+	 * of that step is the object as it is now, else the next way back would
+	 * take it for changed since. Where that does not read or is not saved, the
+	 * next one leaves the object as a rest.
+	 *
+	 * @param int        $run_id  The run of the way back.
+	 * @param int        $seq     Its step.
+	 * @param array      $took    AB_MCP_Sync_Run::wrote() of the step that made it.
+	 * @param int|string $live_id The object here.
+	 * @param string     $w       The writer of its kind.
+	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
+	 */
+	private static function shared_first( $run_id, $seq, array $took, $live_id, $w, array $source ) {
+		$journal = $took['record']['parts'];
+		$shared  = self::shared_back( $run_id, $seq, $journal, $live_id, $took['run'] );
+		$back    = array_column( array_filter( $shared['parts'] ?? array(), static fn( array $part ): bool => 'restored' === $part['state'] ), 'part' );
+		$hash    = array() === $back ? null : $w::live_hash( $live_id, AB_MCP_Sync_Acf::source( $source, $journal['object'] ) );
+		if ( is_string( $hash ) ) {
+			$journal['object']['target'] = $hash;
+			$journal['parts']            = array_values( array_filter( $journal['parts'], static fn( array $part ): bool => ! in_array( $part['part'], $back, true ) ) );
+			AB_MCP_Sync_Run::update_step( $took['run'], (int) $took['record']['seq'], array( 'parts' => $journal ), (string) $took['record']['state'] );
+		}
 	}
 
 	/**
