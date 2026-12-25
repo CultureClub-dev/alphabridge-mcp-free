@@ -88,6 +88,17 @@ final class CopyArrivesTest extends TestCase {
 		$this->seen[] = ! Mode::is_full() || AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role();
 	}
 
+	/** Each time the page cache is emptied: was the lock still held? */
+	private static function watch_the_page_cache( array &$locked ): void {
+		add_filter(
+			'ab_mcp_pro_page_cache_purgers',
+			static function ( $purgers ) use ( &$locked ) {
+				$locked[] = array_key_exists( Copy::OPTION_LOCK, $GLOBALS['ab_test_options'] );
+				return $purgers;
+			}
+		);
+	}
+
 	/** What a person finds on the copy: role, private, write access, and what is left of the preparation. */
 	private static function finds(): array {
 		$state = Preview::state();
@@ -117,13 +128,7 @@ final class CopyArrivesTest extends TestCase {
 		self::cloned();
 		$this->watch();
 		$locked = array();
-		add_filter(
-			'ab_mcp_pro_page_cache_purgers',
-			static function ( $purgers ) use ( &$locked ) {
-				$locked[] = array_key_exists( Copy::OPTION_LOCK, $GLOBALS['ab_test_options'] );
-				return $purgers;
-			}
-		);
+		self::watch_the_page_cache( $locked );
 		self::assertSame( 'ok', $this->report( $prep ) );
 		self::assertSame( array( 'staging', true, true, array() ), self::finds() );
 		self::assertSame( array( self::$live, AB_MCP_Staging::SOURCE_COPY ), array( AB_MCP_Staging::record()['pair']['partner_url'], AB_MCP_Staging::record()['pair']['source'] ) );
@@ -256,6 +261,47 @@ final class CopyArrivesTest extends TestCase {
 			self::assertSame( array( 'staging', true, true, array() ), self::finds() );
 		}
 		self::assertGreaterThan( 2, $nth, 'At least one read was refused.' );
+	}
+
+	/**
+	 * Prüft: once the copy is private its page cache is emptied, after the
+	 * lock, whether its write access went on or not, and not again with every
+	 * later try; where the process was killed before it came to that, the
+	 * next one does it.
+	 * Sonst: strangers go on seeing pages of a private copy from the cache,
+	 * or the cache of a copy is emptied every minute for a day.
+	 */
+	public function testThePageCacheIsEmptiedOncePerMakingPrivate(): void {
+		$prep = self::click();
+		self::cloned();
+		$emptied = array();
+		self::watch_the_page_cache( $emptied );
+		$refused = true;
+		add_filter(
+			'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS,
+			static function ( $value, $old ) use ( &$refused ) {
+				return $refused && Mode::FULL === ( $value[ Mode::KEY ] ?? '' ) ? $old : $value;
+			},
+			10,
+			2
+		);
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::assertSame( array( 'staging', true, false ), array_slice( self::finds(), 0, 3 ) );
+		self::assertSame( array( false ), $emptied, 'Private, so emptied, and after the lock.' );
+		self::later();
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::assertSame( array( false ), $emptied, 'Not with the next try.' );
+
+		// As a process leaves it that was killed on its way: its lock, run out.
+		self::later();
+		$GLOBALS['ab_test_options'][ Copy::OPTION_LOCK ] = ( time() - 1 ) . ':killed';
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::assertSame( array( false, false ), $emptied, 'Whether that one emptied it is not known.' );
+
+		$refused = false;
+		self::later();
+		self::assertSame( 'ok', $this->report( $prep ) );
+		self::assertSame( array( false, false ), $emptied );
 	}
 
 	/**

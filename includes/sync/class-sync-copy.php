@@ -956,6 +956,7 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $lock ) {
 			return 'store';
 		}
+		$closed = false;
 		try {
 			$now_mark   = self::mark();
 			$now_prep   = self::prep();
@@ -978,15 +979,29 @@ final class AB_MCP_Sync_Copy {
 			self::fresh();
 			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, (int) $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
 			$now   = AB_MCP_Sync_Key::current();
-			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to, self::staged() ) || ! self::arrive( $prep ) ) {
+			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to, self::staged() ) || ! self::arrive( $prep, $closed ) ) {
 				return 'store';
 			}
 			self::finish();
+			return 'ok';
 		} finally {
-			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+			self::unlocked( $lock, $closed );
 		}
-		AB_MCP_Page_Cache::purge_site();
-		return 'ok';
+	}
+
+	/**
+	 * Free OPTION_LOCK, and only then, as that takes its time, empty the page
+	 * cache of a copy that was made private under it: it may hold pages from
+	 * before, whether the rest of the arrival succeeded or not.
+	 *
+	 * @param string $lock   The value lock() gave.
+	 * @param bool   $closed Whether the copy was made private (arrive()).
+	 */
+	private static function unlocked( $lock, $closed ) {
+		AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		if ( $closed ) {
+			AB_MCP_Page_Cache::purge_site();
+		}
 	}
 
 	/**
@@ -999,15 +1014,19 @@ final class AB_MCP_Sync_Copy {
 	 * neither takes back what a person decided on this copy. An add-on that
 	 * fails on the way is no reason to break the page of this request.
 	 *
-	 * @param array $prep The preparation this copy reported with.
+	 * @param array $prep   The preparation this copy reported with.
+	 * @param bool  $closed Set to true where this call made the copy private.
 	 * @return bool Whether both stand.
 	 */
-	private static function arrive( array $prep ) {
+	private static function arrive( array $prep, &$closed ) {
 		self::fresh();
+		$before = AB_MCP_Preview_Protection::fingerprint();
 		try {
 			return AB_MCP_Preview_Protection::arrive( (int) $prep['user_id'] ) && AB_MCP_Site_Mode::arrive( $prep );
 		} catch ( Throwable $e ) {
 			return false;
+		} finally {
+			$closed = $closed || AB_MCP_Preview_Protection::fingerprint() !== $before;
 		}
 	}
 
@@ -1024,10 +1043,14 @@ final class AB_MCP_Sync_Copy {
 	 */
 	private static function rest() {
 		ignore_user_abort( true );
+		// A lock that was left behind: its process was killed, maybe between
+		// making the copy private and emptying the page cache.
+		$left = null !== AB_MCP_Sync_Order::row_read( self::OPTION_LOCK );
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
 			return 'none';
 		}
+		$closed = false;
 		try {
 			$mark   = self::mark();
 			$prep   = self::prep();
@@ -1040,19 +1063,16 @@ final class AB_MCP_Sync_Copy {
 				if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
 					return 'wait';
 				}
-				if ( ! self::arrive( $prep ) ) {
+				$closed = $left;
+				if ( ! self::arrive( $prep, $closed ) ) {
 					return 'store';
 				}
 			}
 			self::finish();
+			return $due ? 'ok' : 'none';
 		} finally {
-			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+			self::unlocked( $lock, $closed );
 		}
-		if ( ! $due ) {
-			return 'none';
-		}
-		AB_MCP_Page_Cache::purge_site();
-		return 'ok';
 	}
 
 	/**
