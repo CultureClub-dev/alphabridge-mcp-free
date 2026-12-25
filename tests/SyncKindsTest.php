@@ -308,6 +308,7 @@ final class SyncKindsTest extends TestCase {
 			'post:sanitizer'               => array( array( 'post' ), 'sanitizer', 'Z8' ),
 			'post:thumbnail'               => array( array( 'post' ), 'thumbnail', 'Z8' ),
 			'post:menu_automatic'          => array( array( 'post' ), 'menu_automatic', 'Z8' ),
+			'post:home'                    => array( array( 'post' ), 'home', 'Z8' ),
 			'post:author_unknown'          => array( array( 'post' ), 'author_unknown', 'Z8' ),
 			'post:status_date'             => array( array( 'post' ), 'status_date', 'Z8' ),
 			'post:reference_unmapped'      => array( array( 'post' ), 'reference_unmapped', 'Z8' ),

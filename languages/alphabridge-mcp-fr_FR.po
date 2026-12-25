@@ -13591,3 +13591,16 @@ msgstr "Avant l’exécution, le réglage %1$s désignait la page %2$d. Cette pa
 
 msgid "It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again."
 msgstr "C’est la page d’accueil ou la page des articles de ce site (Réglages → Lecture), et elle n’était pas publiée avant l’exécution, cette page reste donc telle quelle. Choisissez-y d’abord une autre page, puis planifiez à nouveau le retour en arrière."
+
+msgid "This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again."
+msgstr "Cette page reste telle quelle sur le site de production lors de ce clic, car elle y est la page d’accueil et ne serait sinon plus publiée. Dès qu’une autre page y est la page d’accueil (Réglages → Lecture), cliquez de nouveau sur « Mettre cet état en ligne »."
+
+msgid "This page stays as it is on the live site with this click, because it is the posts page there and would no longer be published. Once another page is the posts page there (Settings → Reading), click Put this state live again."
+msgstr "Cette page reste telle quelle sur le site de production lors de ce clic, car elle y est la page des articles et ne serait sinon plus publiée. Dès qu’une autre page y est la page des articles (Réglages → Lecture), cliquez de nouveau sur « Mettre cet état en ligne »."
+
+msgid "The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there. First take over the setting that names another page, in a run of its own (or choose another page there), then take this one over."
+msgstr "La page d’accueil et la page des articles de ce site (Réglages → Lecture) restent publiées tant qu’elles ont ce rôle, afin que les visiteurs y trouvent toujours une page. Reprenez d’abord, dans une exécution à part, le réglage qui désigne une autre page (ou choisissez-y une autre page), puis reprenez celle-ci."
+
+#, php-format
+msgid "The page %1$d would be stored as %2$s."
+msgstr "La page %1$d serait enregistrée comme %2$s."

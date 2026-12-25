@@ -1118,6 +1118,20 @@ class AB_MCP_Sync_Post_Writer {
 			/* translators: 1: a post status, 2: a date (UTC), 3: why WordPress refuses it, as the code names it (would_publish, too_close, …). */
 			return self::locked( 'post:status_date', sprintf( __( 'The status %1$s dated %2$s UTC is refused: %3$s.', 'alphabridge-mcp' ), $status, $gmt, $refusal ) );
 		}
+		// The home page and the posts page of this site stay published as long
+		// as they are that: visitors would find nothing there. Asked in the
+		// check, under the lock of the step and right before the row is written.
+		if ( null !== $live && 'publish' === $live['post_status'] && 'publish' !== $status ) {
+			$places = AB_MCP_Sync_Out::places( true );
+			if ( null === $places ) {
+				return self::unread( 'Whether it is the home page or the posts page of this site (page_on_front, page_for_posts) could not be read.' );
+			}
+			if ( isset( $places[ (int) $live_id ] ) ) {
+				/* translators: 1: page ID, 2: a post status (draft, private, …). */
+				$what = sprintf( __( 'The page %1$d would be stored as %2$s.', 'alphabridge-mcp' ), (int) $live_id, $status );
+				return self::locked( 'post:home', $what, array( 'home' => $places[ (int) $live_id ], 'id' => (string) $live_id ) );
+			}
+		}
 		// A page of the top level that would be published or scheduled while
 		// a menu adds pages by itself (decision 21): the choice «as draft».
 		// A page whose parent the run creates before it is not of the top
@@ -2543,6 +2557,8 @@ class AB_MCP_Sync_Post_Writer {
 			return __( 'This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash.', 'alphabridge-mcp' );
 		}
 		$calls->trash( (int) $live_id );
+		// WordPress stores default for a template the active theme does not have: the one of before again, as AB_MCP_Sync_Engine::trashed().
+		self::restore_meta( $live_id, '_wp_page_template', self::meta_values( $now, '_wp_page_template' ), self::meta_hash( (array) self::meta_values_now( (int) $live_id, '_wp_page_template' ) ) );
 		$read = self::current( $live_id );
 		if ( is_array( $read ) && 'trash' === $read['row']['post_status'] ) {
 			return true;
@@ -2593,7 +2609,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * attachments and revisions and outside the trash (the trash changes its
 	 * slug, and with it their addresses), navigation menus of the block
 	 * editor that name it (Codex on T2-P4, 1), the front page or the page of
-	 * posts of this site (_reset_front_page_settings_for_post() resets them
+	 * posts of this site (AB_MCP_Sync_Out::places();
+	 * _reset_front_page_settings_for_post() resets them
 	 * at wp_trash_post), and a sticky post (the same function unsticks it, and
 	 * wp_untrash_post() does not stick it again; Codex on T2-P4, 2). Why, as
 	 * one sentence; null where nothing holds it. What does not read holds it
@@ -2603,9 +2620,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return string|null
 	 */
 	private static function held( $live_id ) {
-		$on    = AB_MCP_Sync_Rows::hanging( $live_id );
-		$front = array( AB_MCP_Sync_Rows::option( 'page_on_front' ), AB_MCP_Sync_Rows::option( 'page_for_posts' ) );
-		if ( null === $on || in_array( null, $front, true ) ) {
+		$on     = AB_MCP_Sync_Rows::hanging( $live_id );
+		$places = AB_MCP_Sync_Out::places();
+		if ( null === $on || null === $places ) {
 			return __( 'What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash.', 'alphabridge-mcp' );
 		}
 		if ( array() !== $on['comments'] ) {
@@ -2624,12 +2641,7 @@ class AB_MCP_Sync_Post_Writer {
 			/* translators: %s: the numbers of the posts, separated by commas. */
 			return sprintf( __( 'The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $on['under'] ) );
 		}
-		foreach ( $front as $row ) {
-			if ( is_array( $row ) && (string) (int) $live_id === trim( (string) $row['value'] ) ) {
-				return AB_MCP_Sync_Out::in_place();
-			}
-		}
-		return self::stuck( (int) $live_id );
+		return isset( $places[ (int) $live_id ] ) ? AB_MCP_Sync_Out::in_place() : self::stuck( (int) $live_id );
 	}
 
 	/**

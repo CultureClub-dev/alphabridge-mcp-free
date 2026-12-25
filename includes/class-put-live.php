@@ -1060,6 +1060,10 @@ final class AB_MCP_Put_Live {
 		$pieces    = array_column( (array) $in['pieces'], null, 'n' );
 		$rows      = (array) ( $in['unpaired']['put']['rows'] ?? array() );
 		$e         = self::reads( $e, $in );
+		// The home page the copy unpublished waits, without a run, until a setting of this click named another one (pro_round()),
+		// also one that becomes it only with the setting this click still brings: the live site shows the latest posts now.
+		$turns         = isset( $e['pro']['list']['option|show_on_front'] ) && ! isset( $mine['option|show_on_front'] );
+		$e['refused'] += array_intersect_key( self::homes( $in, array(), $turns ), (array) $e['goes'] );
 		$source    = null;
 		$goes      = array();
 		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
@@ -1297,6 +1301,8 @@ final class AB_MCP_Put_Live {
 			)
 		);
 		$e['moved']     = time();
+		// The home page this click held is none any more: the round takes it, and fetches it for that.
+		$e['refused']   = array_filter( (array) $e['refused'], static fn( array $one ): bool => AB_MCP_Transfer_Held::HOME !== ( $one['lock'] ?? null ) || null !== AB_MCP_Transfer_Held::now( $one ) );
 		$entries[ $at ] = $e;
 		return self::save( $entries ) ? '' : self::unkept();
 	}
@@ -2592,7 +2598,7 @@ final class AB_MCP_Put_Live {
 		$put   = (array) $in['unpaired']['put'];
 		$names = (array) ( $put['names'] ?? array() );
 		$all   = (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' );
-		$held  = self::held_back( $in );
+		$held  = self::held_back( $in, $list );
 		$stays = $held + (array) ( $put['stays'] ?? array() ) + array_filter( (array) ( $put['needs'] ?? array() ), static fn( array $images ): bool => array() !== array_intersect_key( $images, $held ) );
 		$can   = array_diff_key( $all, $stays );
 		$goes  = array_filter( $can, static fn( array $one ): bool => $one['goes'] );
@@ -2627,18 +2633,56 @@ final class AB_MCP_Put_Live {
 	 * The pieces the entrance itself finds held back, though the report lets
 	 * them go, by key: a file did not come along with the contents (bare()),
 	 * or the plan of a conflict refuses it for a rule of its own that nothing
-	 * else of the click lifts (AGAIN).
+	 * else of the click lifts (AGAIN), or it is the home page here (homes()).
 	 *
-	 * @param array $in The entrance of the person.
+	 * @param array $in   The entrance of the person.
+	 * @param array $list The list of an entrance, by key.
 	 * @return array<string,true>
 	 */
-	private static function held_back( array $in ) {
-		$out  = self::bare( $in );
+	private static function held_back( array $in, array $list ) {
+		$out  = self::bare( $in ) + array_map( '__return_true', self::homes( $in, $list ) );
 		$rows = (array) ( $in['unpaired']['put']['rows'] ?? array() );
 		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
 			$lock = $row['decide']['refused']['why']['lock'] ?? null;
 			if ( null !== $lock && ! in_array( $lock, self::AGAIN, true ) ) {
 				$out[ (string) ( $rows[ (int) $row['n'] ]['key'] ?? '' ) ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The pages the copy unpublished that are the home page or the posts page of
+	 * this site now, by key, each with why it stays published here
+	 * (AB_MCP_Transfer_Held::text()): visitors would find nothing there. None
+	 * whose place a setting of $list gives away: it goes with the same click,
+	 * after that setting. The writer asks it again
+	 * (AB_MCP_Sync_Post_Writer::precheck()). Reads only.
+	 *
+	 * @param array      $in    The entrance of the person, its report done.
+	 * @param array|null $list  The list of an entrance, by key; null to ask it.
+	 * @param bool       $turns Whether the pages the settings name count too while this site shows the latest posts (goes()).
+	 * @return array<string,array{lock:string,facts:array}>
+	 */
+	public static function homes( array $in, $list = null, $turns = false ) {
+		$put    = (array) ( $in['unpaired']['put'] ?? array() );
+		$hidden = array_diff_key( (array) ( $put['hidden'] ?? array() ), (array) ( $put['unseen'] ?? array() ) );
+		$places = array() === $hidden ? array() : (array) AB_MCP_Sync_Out::places( ! $turns );
+		$out    = array();
+		foreach ( array() === $places ? array() : array_intersect_key( (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' ), $hidden ) as $key => $one ) {
+			$at = $places[ (int) $one['live'] ] ?? null;
+			if ( null === $at ) {
+				continue;
+			}
+			$list = $list ?? ( self::listed( $in )['list'] ?? array() );
+			if ( ! isset( $list[ 'option|' . AB_MCP_Sync_Out::PLACES[ $at ] ] ) && ! isset( $list['option|show_on_front'] ) ) {
+				$out[ $key ] = array(
+					'lock'  => AB_MCP_Transfer_Held::HOME,
+					'facts' => array(
+						'home' => $at,
+						'id'   => (string) (int) $one['live'],
+					),
+				);
 			}
 		}
 		return $out;

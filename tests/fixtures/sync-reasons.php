@@ -510,6 +510,10 @@ return array(
 			'core' => array( array( 'wp-includes/nav-menu.php', 1137, 'function _wp_auto_add_pages_to_menu( $new_status, $old_status, $post ) {' ) ),
 			'plan' => 'Entscheid 21 (Seite der obersten Ebene)',
 		),
+		'post:home'                    => array(
+			'why'  => 'WordPress shows «not found» to a visitor where page_on_front or page_for_posts names a page that is not published; the setting is written after the pages, so the page waits for it (AB_MCP_Sync_Out::places()).',
+			'plan' => 'L1, Startseite beim Klick (Steuerung 25.12.2026, Option A)',
+		),
 		'post:author_unknown'          => array(
 			'why'  => 'An author is named by login on both sides (decision 25); without an account of that login here the post has no author to write.',
 			'plan' => 'Entscheid 25 (Autor über Login)',

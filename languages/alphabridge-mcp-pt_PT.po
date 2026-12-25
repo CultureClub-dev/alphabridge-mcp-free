@@ -13591,3 +13591,16 @@ msgstr "Antes da execução, a definição %1$s indicava a página %2$d. Essa p�
 
 msgid "It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again."
 msgstr "É a página inicial ou a página de artigos deste site (Definições → Leitura) e não estava publicada antes da execução, por isso esta página fica como está. Escolha aí primeiro outra página e depois planeie de novo o caminho de volta."
+
+msgid "This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again."
+msgstr "Com este clique, esta página fica como está no site de produção, porque aí é a página inicial e, caso contrário, deixaria de estar publicada. Quando a página inicial aí for outra (Definições → Leitura), clique de novo em «Publicar este estado»."
+
+msgid "This page stays as it is on the live site with this click, because it is the posts page there and would no longer be published. Once another page is the posts page there (Settings → Reading), click Put this state live again."
+msgstr "Com este clique, esta página fica como está no site de produção, porque aí é a página de artigos e, caso contrário, deixaria de estar publicada. Quando a página de artigos aí for outra (Definições → Leitura), clique de novo em «Publicar este estado»."
+
+msgid "The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there. First take over the setting that names another page, in a run of its own (or choose another page there), then take this one over."
+msgstr "A página inicial e a página de artigos deste site (Definições → Leitura) continuam publicadas enquanto tiverem essa função, para que os visitantes encontrem aí sempre uma página. Transfira primeiro, numa execução própria, a definição que indica outra página (ou escolha aí outra página) e depois transfira esta."
+
+#, php-format
+msgid "The page %1$d would be stored as %2$s."
+msgstr "A página %1$d seria guardada como %2$s."

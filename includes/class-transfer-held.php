@@ -59,6 +59,7 @@ final class AB_MCP_Transfer_Held {
 		'post:status_rule',
 		'post:status_date',
 		'post:menu_automatic',
+		'post:home',
 		'post:author_unknown',
 		'post:thumbnail',
 		'post:meta_rule',
@@ -77,6 +78,13 @@ final class AB_MCP_Transfer_Held {
 	 * (drafts()): no rule found before the first write, so not in LOCKS.
 	 */
 	const DRAFT = 'post:draft';
+
+	/**
+	 * The lock of a page the copy unpublished that is the home page or the
+	 * posts page of this site (AB_MCP_Sync_Out::places()): it stays published
+	 * until another page is that. Its facts: home, front or posts_page, and id.
+	 */
+	const HOME = 'post:home';
 
 	/**
 	 * The refusals before a run begins that concern its piece alone: it is
@@ -338,12 +346,17 @@ final class AB_MCP_Transfer_Held {
 	/**
 	 * A reason as it stands when it is shown: an address that is free by now
 	 * is none any more; where that does not read, it names nothing, so that
-	 * text() gives the general sentence. Reads only.
+	 * text() gives the general sentence. Nor is a page that was the home page
+	 * and is no more. Reads only.
 	 *
 	 * @param array|null $why why().
 	 * @return array{lock:string,facts:array}|null
 	 */
 	public static function now( $why ) {
+		if ( self::HOME === ( $why['lock'] ?? null ) && isset( $why['facts']['id'] ) ) {
+			$places = AB_MCP_Sync_Out::places( true );
+			return null === $places || isset( $places[ (int) $why['facts']['id'] ] ) ? $why : null;
+		}
 		if ( ! isset( $why['facts']['slug'] ) ) {
 			return $why;
 		}
@@ -455,6 +468,7 @@ final class AB_MCP_Transfer_Held {
 	 * Fields apart, with the way to have it alike; its field would name a page
 	 * or an image that is not here, or a plugin here protects it, only for a
 	 * piece that is here already; of a new one a draft is here (draft_here());
+	 * it is the home page or the posts page here (HOME);
 	 * a page of a page builder, by what keeps it back; else, also where nothing says which, the general one.
 	 *
 	 * @param array  $why  why(); none for a piece an image of which stays.
@@ -465,6 +479,11 @@ final class AB_MCP_Transfer_Held {
 	public static function text( array $why = array(), $name = '', $new = false ) {
 		if ( self::draft_here( $why ) > 0 ) {
 			return __( 'This did not go live completely: on the live site it is a draft your visitors do not see. Open the draft, compare it with the copy and publish it.', 'alphabridge-mcp' );
+		}
+		if ( self::HOME === ( $why['lock'] ?? null ) && isset( $why['facts']['home'] ) ) {
+			return 'posts_page' === $why['facts']['home']
+				? __( 'This page stays as it is on the live site with this click, because it is the posts page there and would no longer be published. Once another page is the posts page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' )
+				: __( 'This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' );
 		}
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );
