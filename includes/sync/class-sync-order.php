@@ -49,9 +49,9 @@
  * route made only while fetching is not switched off and its mark holds
  * bind() as it is now; of any other only with write access on. A switch
  * that does not read counts as off (row_read()).
- * An order of copy (R1) makes no package: it is for the state of «Show the
- * copy to someone» on this copy, or names one of the two steps share and
- * private of AB_MCP_Copy_Board, with the state its page showed. Everything
+ * An order of copy (R1, R3a) makes no package: it is for the state of «Show
+ * the copy to someone» and of the «Restore points» on this copy, or names one
+ * of the steps of AB_MCP_Copy_Board, with the state its page showed. Everything
  * is asked before the step, at one place (cleared()), and nothing after it.
  * Each package this route made is marked (OPTION_MADE); the export quota
  * (three open exports of an account) is made room for by removing marked
@@ -478,8 +478,8 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
-	 * The state of «Show the copy to someone» for the production site of the
-	 * pair, after the one step its order names, where it names one
+	 * The state of «Show the copy to someone» and of the restore points for
+	 * the production site of the pair, after the one step its order names, where it names one
 	 * (AB_MCP_Copy_Board), under the account of the permission (cleared()).
 	 * Where only the state was asked, and the permission went while it was
 	 * read, no state, as in status().

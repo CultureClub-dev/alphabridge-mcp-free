@@ -144,7 +144,8 @@ final class AB_MCP_Sync_Pickup {
 	 * (R1; ask_board(), copy_board()): pair (pair_print() when asked), asked
 	 * (when it asked last, 0 where it is to ask at once), code ('' or why the
 	 * last question or step brought no state, one of BOARD_CODES), unclear
-	 * (whether a step went out since that state whose end is not known), at
+	 * (whether a step went out since that state whose end is not known;
+	 * points_unclear: one about its restore points, R3a), at
 	 * (when the copy gave the state), board (AB_MCP_Copy_Board::state(), null for
 	 * none yet), share_password (R2: while the copy is shared its password,
 	 * sealed with the salts of this site, AB_MCP_Preview_Protection::seal();
@@ -2234,7 +2235,8 @@ final class AB_MCP_Sync_Pickup {
 	 * - done: the copy did it, or stood so already.
 	 * - code: the copy answered why not: one of AB_MCP_Copy_Board::REFUSED;
 	 *   stale, where someone decided since the page was made (nothing
-	 *   changed there, and found is the state as it is); no_route, where it
+	 *   changed there, and found is the state as it is), likewise one of
+	 *   POINT_CODES for a step about its restore points; no_route, where it
 	 *   answered as for a route it does not know (an older version).
 	 * - nothing: proven that nothing happened there: nothing went out
 	 *   (running, anchor, failed: this site; fresh: see $due), or the copy
@@ -2246,10 +2248,10 @@ final class AB_MCP_Sync_Pickup {
 	 * A password kept here may open nothing after a step. So before a step
 	 * goes out the row says that its end is not known (unclear), also for a
 	 * request that never comes back; where that cannot be stored, nothing
-	 * goes out (failed).
+	 * goes out (failed). A step about the restore points ends no sharing.
 	 *
 	 * @param string      $do      The step; '' for the state alone.
-	 * @param string      $shown   The state the page showed (board, shown).
+	 * @param string      $shown   The state the page showed, as in AB_MCP_Copy_Board::STEPS.
 	 * @param object|null $fetcher See begin().
 	 * @param bool        $due     True for the question when the page opens:
 	 *                             it goes out only where it is due
@@ -2286,7 +2288,7 @@ final class AB_MCP_Sync_Pickup {
 					if ( $due && '' === $do && ! self::board_due( $found ) ) {
 						return self::board_end( 'nothing', 'fresh', $found );
 					}
-					$held = '' !== $do && '' !== ( $found['share_password'] ?? '' );
+					$held = '' !== $do && ! AB_MCP_Copy_Board::about_points( $do ) && '' !== ( $found['share_password'] ?? '' );
 					$mark = array(
 						'asked'   => 0,
 						'code'    => self::lost(),
@@ -2304,7 +2306,7 @@ final class AB_MCP_Sync_Pickup {
 						return self::board_end( 'nothing', 'failed', $found );
 					}
 					$end['code'] = self::silent( $end['code'], $fetcher );
-					return self::board_kept( $end, $print, '' !== $do, $found );
+					return self::board_kept( $end, $print, $do, $found );
 				} finally {
 					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 				}
@@ -2370,7 +2372,7 @@ final class AB_MCP_Sync_Pickup {
 	private static function keep_lost( $code ) {
 		$last = self::copy_board();
 		if ( '' !== $code && ( null !== $last || null === get_option( self::OPTION_BOARD, null ) ) ) {
-			self::board_kept( self::board_end( 'code', $code ), (string) AB_MCP_Sync_Anchor::pair_print(), false, $last );
+			self::board_kept( self::board_end( 'code', $code ), (string) AB_MCP_Sync_Anchor::pair_print(), '', $last );
 		} elseif ( '' === $code && '' !== self::lost() ) {
 			$last['asked'] = 0;
 			$last['code']  = '';
@@ -2397,15 +2399,15 @@ final class AB_MCP_Sync_Pickup {
 	 * it. A sharing whose end has come since reads as over, as on the copy
 	 * (ended()). Reads only.
 	 *
-	 * @return array{pair:string,asked:int,code:string,unclear:bool,at:int,board:array|null,share_password:string}|null
+	 * @return array{pair:string,asked:int,code:string,unclear:bool,points_unclear:bool,at:int,board:array|null,share_password:string}|null
 	 */
 	public static function copy_board() {
 		$found = get_option( self::OPTION_BOARD, null );
 		$print = AB_MCP_Sync_Anchor::pair_print();
-		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
+		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'unclear', 'points_unclear', 'at', 'board', 'share_password' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
 			return null;
 		}
-		$known = is_int( $found['asked'] ) && is_bool( $found['unclear'] ) && is_int( $found['at'] ) && is_string( $found['share_password'] )
+		$known = is_int( $found['asked'] ) && is_bool( $found['unclear'] ) && is_bool( $found['points_unclear'] ) && is_int( $found['at'] ) && is_string( $found['share_password'] )
 			&& ( '' === $found['code'] || in_array( $found['code'], self::BOARD_CODES, true ) || in_array( $found['code'], AB_MCP_Copy_Board::REFUSED, true ) )
 			&& ( null === $found['board'] || AB_MCP_Copy_Board::state( $found['board'] ) === $found['board'] );
 		return $known ? self::ended( $found ) : null;
@@ -2537,10 +2539,11 @@ final class AB_MCP_Sync_Pickup {
 		}
 		$board    = AB_MCP_Copy_Board::state( $data );
 		$password = $data['share_password'] ?? null;
+		$points   = AB_MCP_Copy_Board::about_points( $do );
 		if ( true !== $given || 200 !== $status || null === $board || 'copy' !== ( $data['purpose'] ?? null ) || $do !== ( $data['did'] ?? null )
-			|| ! is_string( $password ) || 1 !== preg_match( AB_MCP_Copy_Board::PASSWORD, $password )
+			|| ! is_string( $password ) || 1 !== preg_match( AB_MCP_Copy_Board::PASSWORD, $password ) || ( $points && null === $board['points'] )
 			// store and everything unknown: whether something changed there is not known.
-			|| ! in_array( $data['code'] ?? null, array( '', 'stale' ), true ) ) {
+			|| ! in_array( $data['code'] ?? null, array_merge( array( '', 'stale' ), $points ? AB_MCP_Copy_Board::POINT_CODES : array() ), true ) ) {
 			return self::board_end( 'unclear', $code );
 		}
 		return self::board_end( '' === $data['code'] ? 'done' : 'code', $data['code'], $board, $board['shared'] ? $password : '' );
@@ -2560,19 +2563,21 @@ final class AB_MCP_Sync_Pickup {
 	 *
 	 * @param array      $end   board_of().
 	 * @param string     $print pair_print() when asked.
-	 * @param bool       $step  Whether a step was ordered.
+	 * @param string     $do    The step ordered, '' for none.
 	 * @param array|null $last  copy_board() before.
 	 * @return array ask_board().
 	 */
-	private static function board_kept( array $end, $print, $step, $last ) {
+	private static function board_kept( array $end, $print, $do, $last ) {
 		$now     = time();
-		$unclear = $step && 'unclear' === $end['outcome'];
+		$unclear = '' !== $do && 'unclear' === $end['outcome'];
+		$points  = AB_MCP_Copy_Board::about_points( $do );
 		$row     = self::ended(
 			array(
 				'pair'           => $print,
 				'asked'          => $unclear ? 0 : $now,
 				'code'           => null !== $end['found'] || ( $unclear && ! in_array( $end['code'], self::LOST, true ) ) ? '' : $end['code'],
-				'unclear'        => null === $end['found'] && ( $unclear || ( $last['unclear'] ?? false ) ),
+				'unclear'        => null === $end['found'] && ( ( $unclear && ! $points ) || ( $last['unclear'] ?? false ) ),
+				'points_unclear' => null === $end['found'] && ( ( $unclear && $points ) || ( $last['points_unclear'] ?? false ) ),
 				'at'             => null !== $end['found'] ? $now : ( $last['at'] ?? 0 ),
 				'board'          => $end['found'] ?? $last['board'] ?? null,
 				'share_password' => null !== $end['found'] ? self::sealed_for( $end, $last ) : ( $last['share_password'] ?? '' ),

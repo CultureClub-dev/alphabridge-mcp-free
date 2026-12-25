@@ -558,9 +558,9 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-order.php' => array(
 			'AB_MCP_Auth::connection_state'        => array( 1, 'status(): the answer to the question of the production site whether an AI is connected here (V): the stored connections as verify_token() would let them in, three values; nothing of it is compared, hashed or written.' ),
 			'->get_header'                         => array( 2, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; request values, no stored value.' ),
-			'AB_MCP_Copy_Board::act'               => array( 1, 'board(): the one step the order of the production site names, share or private (R1), done as by the buttons of the card on this copy, after the one check of cleared(); no value of the takeover.' ),
+			'AB_MCP_Copy_Board::act'               => array( 1, 'board(): the one step the order of the production site names, of the sharing (R1) or of a restore point (R3a), done as by the buttons of the cards on this copy, after the one check of cleared(); no value of the takeover.' ),
 			'AB_MCP_Copy_Board::listed'            => array( 1, 'sheet(): compares the refs of an order of copy with the fixed list of steps; no stored value.' ),
-			'AB_MCP_Copy_Board::read'              => array( 1, 'board(): the state of the sharing of this copy for its production site (R1), values alone; nothing of it is compared, hashed or written.' ),
+			'AB_MCP_Copy_Board::read'              => array( 1, 'board(): the state of the sharing of this copy for its production site (R1), and its restore points (R3a), values alone; nothing of it is compared or hashed here.' ),
 			'AB_MCP_Settings::forget_cached'       => array( 1, 'cleared(): the settings read before the question back are forgotten, so role and pair are the stored ones right before a step.' ),
 			'AB_MCP_Site_Mode::is_full'            => array( 1, 'gives(): a package this route did not make (one of the AI connection) is given out only with write access on (decision 9); one it made also with it off.' ),
 			'AB_MCP_Staging::bind'                 => array( 7, 'proven(), fulfil(), allow(), forbid(), off(), bound() and account(): the value the pair is bound to now (proven(): before the question back, for cleared(); bound(): as stored, past every cache, for make() after the package, cleared() and forget()); the switches «off» and «on», a package made and its mark count only for the pair they were made for.' ),
@@ -580,6 +580,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_set_current_user'                  => array( 4, 'make(): the package is made as the account of the permission, and the account before comes back in finally; board(): so are a step and the state of the sharing (R1).' ),
 		),
 		'class-sync-pickup.php' => array(
+			'AB_MCP_Copy_Board::about_points' => array( 3, 'ask_board(), board_of() and board_kept(): whether a step is one about the restore points (R3a), by its own word; no stored value.' ),
 			'AB_MCP_Copy_Board::listed'     => array( 1, 'ask_board(): only a step of the fixed list goes out (R1); compares the values it is given.' ),
 			'AB_MCP_Copy_Board::state'      => array( 2, 'board_of() and copy_board(): the state a copy sent, or the one kept, checked value by value (R1); no stored value read.' ),
 			'AB_MCP_Guidance::settings_url' => array( 1, 'staging_page(): the page AlphaBridge → Staging, its path put after the stored address of the staging site for the sentence of no_permit and permit_account.' ),
