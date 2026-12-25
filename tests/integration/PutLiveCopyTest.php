@@ -122,11 +122,14 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
 	}
 
-	/** One request of the form of «Make a staging copy». */
+	/** One request of the form of «Make a staging copy», over https (at_https()). */
 	private static function step( array $post = array() ): void {
-		wp_cache_flush();
-		$end = self::of( SyncCopyTest::class, 'clicked', $post + array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
-		self::assertSame( 'redirect', $end[0], (string) $end[1] );
+		self::at_https(
+			static function () use ( $post ): void {
+				$end = self::of( SyncCopyTest::class, 'clicked', $post + array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
+				self::assertSame( 'redirect', $end[0], (string) $end[1] );
+			}
+		);
 	}
 
 	/** The copy as a hoster makes it: every table of A with the address replaced, the files of its uploads. */
@@ -154,10 +157,31 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertNotFalse( file_put_contents( self::mu(), "<?php\nrequire_once " . var_export( __DIR__ . '/support/copy-site.php', true ) . ";\nadd_filter( 'option_siteurl', static fn() => AB_IT_COPY_ADDRESS, 99 );\ndefine( 'WP_ACCESSIBLE_HOSTS', '127.0.0.1' );\n" ) );
 	}
 
-	/** The live site at $to instead of $from wherever a report names it: the rows home and siteurl of A, the origin of the preparation on both sites, the pair the copy stores. */
+	/**
+	 * $run while A is its https address: a preparation and a report go over
+	 * https only, and the sites of the tests have no TLS. This process is a
+	 * request over https meanwhile (SyncCopyTest::live_over_https()); before
+	 * and after it A is the http address that every case names.
+	 *
+	 * @return mixed What $run gave.
+	 */
+	private static function at_https( callable $run ) {
+		$http  = AB_MCP_IT_Sites::url( 'a' );
+		$https = self::of( SyncCopyTest::class, 'live' );
+		self::live_at( $http, $https );
+		$_SERVER['HTTPS'] = 'on';
+		try {
+			return $run();
+		} finally {
+			unset( $_SERVER['HTTPS'] );
+			self::live_at( $https, $http );
+		}
+	}
+
+	/** The live site at $to instead of $from wherever a preparation or a report names it: the rows home and siteurl of A, the origin of the noting and of the preparation on both sites, the pair the copy stores. */
 	private static function live_at( string $from, string $to ): void {
 		global $wpdb;
-		$copy = array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK );
+		$copy = array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK, AB_MCP_Sync_Start::OPTION_TAKING );
 		foreach ( array( 'a' => array_merge( array( 'home', 'siteurl' ), $copy ), 'b' => array_merge( array( 'ab_mcp_options' ), $copy ) ) as $site => $names ) {
 			foreach ( $names as $name ) {
 				$row = AB_MCP_IT_Sites::option_row( $site, $name );
@@ -177,29 +201,25 @@ final class PutLiveCopyTest extends TestCase {
 		wp_cache_flush();
 	}
 
+	/** A request to the copy, which reports to A at its end: the word of that, whether the copy is private, and what its place says. */
+	private static function reports(): array {
+		return AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'calls' => array(
+					array( 'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites', 'as' => 'fetcher' ),
+					array( 'call' => 'AB_MCP_Sync_Copy::claim', 'args' => array( '$fetcher' ), 'as' => 'word' ),
+					array( 'call' => 'AB_MCP_Preview_Protection::is_on', 'as' => 'private' ),
+					array( 'call' => 'AB_MCP_Sync_Copy::copy_line', 'as' => 'line' ),
+				),
+				'require' => array( __DIR__ . '/support/class-test-sync-fetcher.php' ),
+			)
+		)['results'];
+	}
+
 	/** The first request to the copy: it reports to A by itself and is its staging site, private, so every fetching of this class asks a private copy. */
 	private static function first_visit(): void {
-		// A copy reports over https only, and the sites of the tests have no
-		// TLS: for the report A is its https address (SyncCopyTest::live()),
-		// before and after it the http one that every case names.
-		$http  = AB_MCP_IT_Sites::url( 'a' );
-		$https = self::of( SyncCopyTest::class, 'live' );
-		self::live_at( $http, $https );
-		try {
-			$said = AB_MCP_IT_Process::calls(
-				'b',
-				array(
-					'calls' => array(
-						array( 'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites', 'as' => 'fetcher' ),
-						array( 'call' => 'AB_MCP_Sync_Copy::claim', 'args' => array( '$fetcher' ), 'as' => 'word' ),
-						array( 'call' => 'AB_MCP_Preview_Protection::is_on', 'as' => 'private' ),
-					),
-					'require' => array( __DIR__ . '/support/class-test-sync-fetcher.php' ),
-				)
-			)['results'];
-		} finally {
-			self::live_at( $https, $http );
-		}
+		$said = self::at_https( static fn(): array => self::reports() );
 		self::assertSame( array( 'ok', true ), array( $said['word'], $said['private'] ) );
 		wp_cache_flush();
 		self::assertSame( array( self::COPY, 'copy' ), array( AB_MCP_Staging::record()['pair']['partner_url'] ?? null, AB_MCP_Staging::record()['pair']['source'] ?? null ) );

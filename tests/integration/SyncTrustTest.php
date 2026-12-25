@@ -62,6 +62,7 @@ use WP_Error;
 
 require_once AB_MCP_DIR . 'includes/sync/class-sync-manifest.php';
 require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
+require_once __DIR__ . '/PutLiveCopyTest.php';
 
 final class SyncTrustTest extends TestCase {
 
@@ -553,7 +554,7 @@ final class SyncTrustTest extends TestCase {
 		self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print() );
 
 		// (iii) and (v): a copy prepared here is withdrawn; the same code again writes nothing.
-		self::assertIsArray( AB_MCP_Sync_Copy::prepare( $admin ) );
+		self::assertIsArray( ( new \ReflectionMethod( PutLiveCopyTest::class, 'at_https' ) )->invoke( null, static fn() => AB_MCP_Sync_Copy::prepare( $admin ) ) );
 		self::assertNotNull( AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET ) );
 		self::assertSame( 'redirect', self::saved_by_code( array( 'shown' => self::shown_of( self::trust_html() ) ) + $post )[0] );
 		self::assertNull( AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET ), 'The preparation is withdrawn: no report couples later.' );

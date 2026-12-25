@@ -27,6 +27,7 @@ use AB_MCP_Sync_Pickup;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
+require_once __DIR__ . '/PutLiveCopyTest.php';
 
 final class SyncCopyBoardTest extends TestCase {
 	use SyncMediaHelpers {
@@ -84,17 +85,11 @@ final class SyncCopyBoardTest extends TestCase {
 		return $end;
 	}
 
-	/**
-	 * A person prepares a copy on A; B reports itself as that copy and
-	 * arrives (AB_MCP_Sync_Copy::claim()). A report needs a public https
-	 * address (support/copy-site.php); after it both sites name the address
-	 * B has here.
-	 */
-	private static function arrived(): void {
+	/** The click on A and the report of B at $copy, with the rows of the preparation as a clone has them. */
+	private static function reported( string $copy ): void {
 		global $wpdb;
 		self::assertGreaterThan( 0, AB_MCP_Sync_Copy::prepare( self::admin() )['until'] );
-		$copy = 'https://kopie.example';
-		$b    = AB_MCP_IT_Sites::prefix( 'b' ) . 'options';
+		$b = AB_MCP_IT_Sites::prefix( 'b' ) . 'options';
 		foreach ( array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK ) as $name ) {
 			$wpdb->insert( $b, array( 'option_name' => $name, 'option_value' => AB_MCP_IT_Sites::option_row( 'a', $name )['option_value'], 'autoload' => 'off' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		}
@@ -117,7 +112,19 @@ final class SyncCopyBoardTest extends TestCase {
 			)
 		)['results']['word'];
 		self::assertSame( 'ok', $word );
+	}
 
+	/**
+	 * A person prepares a copy on A; B reports itself as that copy and
+	 * arrives (AB_MCP_Sync_Copy::claim()). Both need the https address of A
+	 * (PutLiveCopyTest::at_https()), and the report a public one of B
+	 * (support/copy-site.php); after it both sites name the address they
+	 * have here.
+	 */
+	private static function arrived(): void {
+		global $wpdb;
+		$copy = 'https://kopie.example';
+		( new \ReflectionMethod( PutLiveCopyTest::class, 'at_https' ) )->invoke( null, static fn() => self::reported( $copy ) );
 		$home = AB_MCP_IT_Sites::url( 'b' );
 		$here = array(
 			$copy                               => $home,
