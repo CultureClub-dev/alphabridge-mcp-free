@@ -546,6 +546,24 @@ Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
 - Ein Abholen zugleich, keines neben einem offenen Lauf; Paare für
   Bestehendes entstehen nicht durch das Holen; kein Multisite.
 
+## Die Kopie von der Live-Website aus zeigen (Karte «Show the copy to someone»)
+
+Die Live-Website fragt die Kopie und trägt ihr zwei Handgriffe auf: teilen (auch ein neues Passwort) und privat stellen
+(`AB_MCP_Sync_Pickup::ask_board()`, `AB_MCP_Copy_Board`, `AB_MCP_Admin::copy_share_html()`).
+
+- **«Nichts wurde geändert» gilt nur für die letzte Frage.** Nach einem unklaren Handgriff steht oben «Die Kopie hat
+  nicht rechtzeitig geantwortet …», bis die Kopie ihren Stand gibt (`unclear`). Scheitert die nächste Frage an der
+  Adresse oder der Rolle der Kopie, steht darunter zusätzlich der Satz für `address` oder `not_staging`
+  (`share_said()`); sein «Nichts wurde geändert» meint diese Frage, nicht den Handgriff davor. Ob der gewirkt hat, sagt
+  die Karte auf der Kopie.
+- **`blog_public` allein nicht geschrieben.** Nimmt die Datenbank beim Privatstellen genau diese Zeile nicht an, bleibt
+  die Einstellung «Sichtbarkeit für Suchmaschinen» auf «sichtbar» (`closed_now()`, `search_engines()` in
+  `class-preview-protection.php`). Die Kopie ist trotzdem geschlossen: Besucher und Suchmaschinen erhalten 401 mit
+  `noindex`.
+- **Ein neues Passwort, das auf der Kopie selbst gesetzt wurde.** Eine schon offene Seite auf der Live-Website zeigt
+  das alte, bis sie wieder fragt (beim nächsten Öffnen, wenn der Stand älter als fünf Minuten ist, oder mit «Check
+  again»). Die Karte nennt die Zeit der letzten Prüfung.
+
 ## Offen für spätere Zweige
 
 - «Offene Pläne verfallen» (Entscheid 4): mit den Plänen der Zweige 6 und 8
