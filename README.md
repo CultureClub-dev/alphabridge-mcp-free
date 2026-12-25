@@ -85,8 +85,9 @@ directory. It is the same code WordPress.org ships.
   `post_ids` keeps a run to the posts it names, `expected_count` writes only when the dry run still
   fits, protected options are never touched, and changed option rows get an undo point of their
   own (`options_undo_token`).
-- **Show the copy to someone** — a staging copy is private or shared. On the page AlphaBridge →
-  Staging of the copy, a person shares it with one click: a link and a password, new each time,
+- **Show the copy to someone** — a staging copy is private or shared; one made with «Make a
+  staging copy» makes itself private once it has connected with its live site, usually when it first
+  runs. On the page AlphaBridge → Staging of the copy, a person shares it with one click: a link and a password, new each time,
   that work for 3 days; then the copy is private again by itself. One button copies both, one makes
   the copy private at once. The password is stored sealed, shown on that card only to those who
   manage the site, and given by no tool: `wp_set_preview_protection` makes a copy private, ends a
@@ -153,7 +154,8 @@ Handing an AI access to a site should feel safe, so control comes first:
   confirming, with a ticked box, that changes take effect immediately, that it is at the site
   owner's own risk and that a current backup exists. The account, the time, the version of that
   notice and its wording are recorded. Switching on switches every tool on; switching off takes
-  one click.
+  one click. A staging copy made with «Make a staging copy» has it on once it has connected: the box
+  before that click is the confirmation for the copy, and only for it, never for the live site.
 - Every connection acts as a **real WordPress user**; every tool enforces the matching
   capability, including object-level checks. What that user may not do, the AI cannot do.
 - **Scoped connections** — read-only or content-only keys with optional expiry, rotatable in

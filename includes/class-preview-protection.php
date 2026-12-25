@@ -451,10 +451,11 @@ class AB_MCP_Preview_Protection {
 	const LOADER_VERSION = 3;
 
 	/**
-	 * Where a change came from.
+	 * Where a change came from; the copy itself as it connected (arrive()).
 	 */
 	const SOURCE_TOOL = 'tool';
 	const SOURCE_FORM = 'form';
+	const SOURCE_COPY = 'copy';
 
 	/** @var bool Whether WP Staging asked in this request and got the answer that our page stands in place of its login (replaces_login()). */
 	private static $login_replaced = false;
@@ -844,23 +845,63 @@ class AB_MCP_Preview_Protection {
 					self::settle_now();
 					return self::outcome( '' );
 				}
-				$stored = self::store(
-					array_merge(
-						array(
-							'on'          => true,
-							'hash'        => self::LOCKED,
-							'blog_public' => self::remembered( $state ),
-						),
-						$state['shared'] ? self::last_end( time() ) : array()
-					),
-					(int) $user_id,
-					(string) $source
-				);
-				$after = self::state();
-				return $stored && $after['on'] && ! $after['shared'] ? self::closed_now( $state ) : self::outcome( 'store' );
+				return self::close( $state, (int) $user_id, (string) $source );
 			}
 		);
 		return null === $done ? self::outcome( 'store' ) : $done;
+	}
+
+	/**
+	 * Store this copy as private, for a caller that holds the lock and asked
+	 * whether it may be (refusal()).
+	 *
+	 * @param array  $state   state() before.
+	 * @param int    $user_id Who.
+	 * @param string $source  Where from.
+	 * @return array As make_private().
+	 */
+	private static function close( array $state, $user_id, $source ) {
+		$stored = self::store(
+			array_merge(
+				array(
+					'on'          => true,
+					'hash'        => self::LOCKED,
+					'blog_public' => self::remembered( $state ),
+				),
+				$state['shared'] ? self::last_end( time() ) : array()
+			),
+			$user_id,
+			$source
+		);
+		$after = self::state();
+		return $stored && $after['on'] && ! $after['shared'] ? self::closed_now( $state ) : self::outcome( 'store' );
+	}
+
+	/**
+	 * A staging copy that connected with its live site makes itself private
+	 * (AB_MCP_Sync_Copy, which holds the lock, read the settings anew and
+	 * empties the page cache once the lock is free). Never outside a staging
+	 * copy confirmed at this address (refusal()). A decision since the role
+	 * stands here stays: private, shared or open. One from before came along
+	 * with the database of the live site and is none for this copy.
+	 *
+	 * @param int $user_id Who made the copy.
+	 * @return bool Whether nothing is left to do; false where this is no
+	 *              staging copy, or it did not read back as private.
+	 */
+	public static function arrive( $user_id ) {
+		if ( '' !== self::refusal( null ) ) {
+			return false;
+		}
+		$state = self::state();
+		if ( $state['since'] < AB_MCP_Staging::record()['role']['at'] ) {
+			return '' === self::close( $state, (int) $user_id, self::SOURCE_COPY )['error'];
+		}
+		if ( $state['on'] && self::SOURCE_COPY === $state['source'] ) {
+			// Its own, of a request that may have ended right after the record.
+			self::closed_now( array( 'on' => false ) );
+		}
+		return true;
 	}
 
 	/**
@@ -1535,7 +1576,7 @@ class AB_MCP_Preview_Protection {
 				'since'      => time(),
 				'user_id'    => $user_id,
 				'user_login' => $login,
-				'source'     => in_array( $source, array( self::SOURCE_TOOL, self::SOURCE_FORM ), true ) ? $source : '',
+				'source'     => in_array( $source, array( self::SOURCE_TOOL, self::SOURCE_FORM, self::SOURCE_COPY ), true ) ? $source : '',
 				'turn'       => bin2hex( random_bytes( 8 ) ),
 			),
 			'' !== $mark ? array( AB_MCP_Settings::MARK => $mark ) : array()
