@@ -2840,6 +2840,83 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( 'post:home' ), array_column( (array) $left, 'lock' ) );
 	}
 
+	/* ------------------- a new page with the address of the home page */
+
+	/**
+	 * The home page «home» and the page of posts «blog», saved long ago. On the
+	 * copy the one of $place has another name and address and is a draft, and a
+	 * new page has its address and its place. The ids of the two, the first the
+	 * one of $place, and the new page on the copy.
+	 */
+	private static function a_page_of_the_same_address( string $place, array $new = array(), array $set = array() ): array {
+		$ids = array( 'page_on_front' => self::on_a( 'page', 'home', array( 'post_title' => 'Home' ) ), 'page_for_posts' => self::on_a( 'page', 'blog', array( 'post_title' => 'Blog' ) ) );
+		update_option( 'show_on_front', 'page' );
+		foreach ( $ids as $name => $id ) {
+			update_option( $name, $id );
+			self::saved_at( 'a', $id, time() - 3 * DAY_IN_SECONDS );
+		}
+		self::a_copy();
+		self::with_the_settings();
+		$name = self::ADDRESS[ $place ];
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_name' => $name . '-alt', 'post_title' => 'Alt' ) ) ) );
+		$there = self::on_b( self::args( 'page', $name, 'Neu.', $new + array( 'post_title' => 'Neu' ) ) );
+		self::copy_of( 'set_on_the_copy', $set + array( $place => $there ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_status' => 'draft' ) ) ) );
+		return array( $ids[ $place ], $ids[ 'page_on_front' === $place ? 'page_for_posts' : 'page_on_front' ], $there );
+	}
+
+	private const ADDRESS = array( 'page_on_front' => 'home', 'page_for_posts' => 'blog' );
+
+	/** The address, title, status and the two times of a page of A, as its row holds them. */
+	private static function row_of( int $id ): array {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( "SELECT post_name, post_title, post_status, post_modified, post_modified_gmt FROM {$wpdb->posts} WHERE ID = %d", $id ), ARRAY_A );
+	}
+
+	/**
+	 * Prüft: the copy has a new home page (or page of posts) with the address
+	 * of the old one, which has another address there and is a draft. One click
+	 * puts all of it live, the old page under its address of the copy, and
+	 * nothing waits; one «Undo» brings the whole site back, the old page under
+	 * its address and with its times. The question says what goes. The live
+	 * site has both places after every write.
+	 * Sonst: the three wait for each other, however often the person clicks.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_for_posts' ) )]
+	public function testANewPageGoesLiveWithTheAddressOfTheOneWhosePlaceItTakes( string $place ): void {
+		list( $old, $other ) = self::a_page_of_the_same_address( $place );
+		$was   = self::site();
+		$row   = self::row_of( $old );
+		self::copy_of( 'asked' );
+		$text = self::question()[0];
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', $text );
+		self::assertStringContainsString( 'New on your live site: page “Neu”.', $text );
+		self::assertStringContainsString( 'Also going live: 1 setting.', $text );
+		$said = '';
+		self::assert_always_a_home(
+			static function () use ( &$said ): void {
+				$said = self::copy_of( 'yes' );
+			}
+		);
+		$click = self::copy_of( 'click' );
+		$new   = self::live_page( self::ADDRESS[ $place ] );
+		self::assertNotSame( $old, $new );
+		self::assertSame( array( 'done', false, array() ), array( $click['phase'], ! empty( $click['stop'] ), $click['open'] ) );
+		self::assertSame( array( $new, $other ), 'page_on_front' === $place ? self::places() : array_reverse( self::places() ) );
+		self::assertSame( array( self::ADDRESS[ $place ] . '-alt', 'Alt', 'draft' ), array_slice( array_values( self::row_of( $old ) ), 0, 3 ) );
+		self::assertSame( array(), array_intersect_key( self::copy_of( 'stayed' ), array_flip( self::HOME_STAYS ) ) );
+		self::assertStringContainsString( 'Live. Your visitors see it now.', $said );
+		self::assertSame( 3, $click['done'], 'The page, the setting and the old page; its other address is no change of its own.' );
+
+		self::undo_of( $click );
+		self::assertSame( $was, array_diff_key( self::site(), array( $new => true ) ) );
+		self::assertSame( array( $row, 'trash' ), array( self::row_of( $old ), self::status_of( $new ) ) );
+		list( $text, $print ) = self::card();
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', $text );
+		self::assertSame( '', $print );
+	}
+
 	/** The click as with Pro, with the settings of the home page (SyncRemoveTestOptionWriter). */
 	private static function with_the_settings(): void {
 		self::with_the_click();

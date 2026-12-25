@@ -90,6 +90,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-put-live-theme.php';
+require_once __DIR__ . '/class-put-live-address.php';
 require_once __DIR__ . '/class-transfer-view.php';
 
 /**
@@ -1153,9 +1154,13 @@ final class AB_MCP_Put_Live {
 				// on r3): it waits for the next click, which counts it.
 				continue;
 			}
-			$goes[] = $one;
+			$goes[ $key ] = $one;
 		}
-		return array( $e, $all, $goes );
+		// The address a page here gives up for one of them goes with it, in its run.
+		foreach ( is_array( $e['pro'] ) ? array_intersect_key( AB_MCP_Put_Live_Address::steps( $in, (array) $e['pro']['list'], (array) $e['goes'] ), $goes ) : array() as $key => $step ) {
+			$goes[ $key ]['address'] = $step;
+		}
+		return array( $e, $all, array_values( $goes ) );
 	}
 
 	/**
@@ -2239,6 +2244,7 @@ final class AB_MCP_Put_Live {
 					$e['seen'][ (int) $id ] = true;
 					$e['took']             += $keys;
 					$e['refused']          += self::left_of( (int) $id );
+					$e                      = AB_MCP_Put_Live_Address::moved( $e, (int) $id );
 					$e                      = self::judged( $e, (int) $id );
 				}
 			}
@@ -2482,7 +2488,8 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
-			if ( ! is_array( $object ) || ! isset( $object['seq'], $object['kind'], $object['staging_ref'] ) ) {
+			if ( ! is_array( $object ) || ! isset( $object['seq'], $object['kind'], $object['staging_ref'] ) || isset( $object[ AB_MCP_Sync_Post_Writer::ADDRESS ] ) ) {
+				// Another address for a page here is no change of the copy that went live.
 				continue;
 			}
 			$ref = (string) $object['staging_ref'];
@@ -3110,14 +3117,15 @@ final class AB_MCP_Put_Live {
 	 * of each line of the staging site by key, as the report compared it;
 	 * widgets, the ids of the widgets of each widget area there; menus, the
 	 * terms each widget area and menu item there names, by the key a menu
-	 * would have; with $env also env, the lines of the environment of both sites the
+	 * would have; pages, the page each setting of the home page names there;
+	 * with $env also env, the lines of the environment of both sites the
 	 * report compared (s, the staging site; l, this site), by kind and ref
 	 * (null where they do not read). Null where the report or its lines do
 	 * not read. Reads only.
 	 *
 	 * @param array|null $in  The entrance of the person.
 	 * @param bool       $env Whether the lines of the environment are read too.
-	 * @return array{versions:array<string,string>,widgets:array<string,string[]>,menus:array<string,string[]>,env:array|null}|null
+	 * @return array{versions:array<string,string>,widgets:array<string,string[]>,menus:array<string,string[]>,pages:array<string,string>,env:array|null}|null
 	 */
 	private static function context( $in, $env ) {
 		$active = AB_MCP_Sync_Anchor::active();
@@ -3134,11 +3142,15 @@ final class AB_MCP_Put_Live {
 			$versions = array();
 			$widgets  = array();
 			$menus    = array();
+			$pages    = array();
 			foreach ( (array) $lines['lines'] as $line ) {
 				if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) ) {
 					$ref              = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] );
 					$key              = self::key( (string) $line['kind'], $ref );
 					$versions[ $key ] = (string) $line['hash'];
+					if ( 'option' === $line['kind'] && in_array( $ref, AB_MCP_Sync_Out::PLACES, true ) && 'post' === ( $line['refs'][0]['space'] ?? null ) ) {
+						$pages[ $key ] = self::key( 'post', (string) $line['refs'][0]['id'] );
+					}
 					if ( 'widget_area' === $line['kind'] && is_array( $line['instances'] ?? null ) ) {
 						$widgets[ $ref ] = array_map( 'strval', array_values( $line['instances'] ) );
 					}
@@ -3155,6 +3167,7 @@ final class AB_MCP_Put_Live {
 					'versions' => $versions,
 					'widgets'  => $widgets,
 					'menus'    => $menus,
+					'pages'    => $pages,
 					'env'      => false,
 					'takes'    => null,
 					'found'    => $found,
@@ -3189,8 +3202,20 @@ final class AB_MCP_Put_Live {
 			'versions' => self::$context[ $id ]['versions'],
 			'widgets'  => self::$context[ $id ]['widgets'],
 			'menus'    => self::$context[ $id ]['menus'],
+			'pages'    => self::$context[ $id ]['pages'],
 			'env'      => false === self::$context[ $id ]['env'] ? null : self::$context[ $id ]['env'],
 		);
+	}
+
+	/**
+	 * The pages the settings of the home page name on the copy, by the key of
+	 * the setting; none for one that names none. Reads only.
+	 *
+	 * @param array $in The entrance of the person, its report done.
+	 * @return array<string,string>
+	 */
+	public static function pages_named( array $in ) {
+		return self::context( $in, false )['pages'] ?? array();
 	}
 
 	/**
