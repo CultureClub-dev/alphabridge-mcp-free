@@ -1700,6 +1700,37 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, a setting of the theme nobody changed, though its image did: one
+	 * edited on the live site alone (it has another file there), one deleted
+	 * on the copy alone, one deleted on both sites, and a number that is no
+	 * image on either. None of them is named, with the state the copy began
+	 * from; without it only the one whose number is another image on each site
+	 * is, as nothing says then which of the two was set last.
+	 * Sonst: red at e0d32f31, every one of them is named as a setting
+	 * changed on the copy.
+	 */
+	public function testAnUnchangedSettingOfTheThemeIsNotNamedForWhatBecameOfItsImage(): void {
+		$image = static fn( string $name, int $red ): int => self::upload_a( $name . '.jpg', 'image/jpeg', self::jpeg( 60, 40, array( $red, 90, 20 ) ) );
+		$ids   = array( 'custom_logo' => $image( 'logo', 20 ), 'header_video' => $image( 'kopie', 60 ), 'header_sticky_logo' => $image( 'beide', 100 ), 'mobile_logo' => 999999 );
+		foreach ( $ids as $name => $id ) {
+			set_theme_mod( $name, $id );
+		}
+		self::a_copy();
+		self::assertSame( array(), self::theme_named()[0], 'As the copy began.' );
+
+		$edited = (string) preg_replace( '/\.jpg\z/', '-e1766000000.jpg', (string) get_attached_file( $ids['custom_logo'] ) );
+		self::assertNotFalse( file_put_contents( $edited, self::jpeg( 40, 40, array( 20, 90, 20 ) ) ) );
+		update_attached_file( $ids['custom_logo'], $edited );
+		wp_update_attachment_metadata( $ids['custom_logo'], wp_generate_attachment_metadata( $ids['custom_logo'], $edited ) );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $ids['header_video'] ), array( 'op' => 'delete_post', 'post' => $ids['header_sticky_logo'] ) ) );
+		wp_delete_attachment( $ids['header_sticky_logo'], true );
+		self::assertSame( array(), self::theme_named()[0] );
+
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertSame( array( 'custom_logo' ), self::theme_named()[0], 'Without the state.' );
+	}
+
+	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed
 	 * on the copy it counts once.
