@@ -179,6 +179,22 @@ final class SyncPackageTest extends TestCase {
 		self::assertIsArray( AB_MCP_Sync_Export::pack( $objects, 30, $within ), 'Within it, the package is made.' );
 	}
 
+	/**
+	 * Prüft: lines that go along are in the package where all fits, and at
+	 * each limit, also where one of them fits no chunk, the package is the one
+	 * without them.
+	 * Sonst: what was deleted on the copy stops the fetching.
+	 */
+	#[DataProvider( 'limits' )]
+	public function testLinesThatGoAlongNeverRefuseThePackage( string $what, array $max, int $count ): void {
+		$one  = array( 'k' => 'vvvvvvvvvvvvvvvvvvvv' );
+		$two  = array_fill( 0, $count, $one );
+		$lone = AB_MCP_Sync_Export::pack( array( $one ), 30 );
+		self::assertSame( $lone, AB_MCP_Sync_Export::pack( array( $one ), 30, array_map( static fn( $v ) => max( $v, 28, strlen( $lone['chunks'][0] ) ), $max ), array_fill( 0, 99, $one ) ), $what );
+		self::assertSame( $lone, AB_MCP_Sync_Export::pack( array( $one ), 30, array(), array( array( 'k' => str_repeat( 'v', 40 ) ) ) ) );
+		self::assertSame( AB_MCP_Sync_Export::pack( array_merge( array( $one ), $two ), 30 ), AB_MCP_Sync_Export::pack( array( $one ), 30, array(), $two ) );
+	}
+
 	public function testTheLimitsAreTheManifestsWhereNoneIsPassed(): void {
 		$refused = AB_MCP_Sync_Export::pack( array_fill( 0, AB_MCP_Sync_Manifest::MAX_OBJECTS + 1, array() ) );
 		self::assertSame( 'objects', $refused->get_error_data()['limit'] );

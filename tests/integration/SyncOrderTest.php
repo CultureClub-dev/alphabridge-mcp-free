@@ -488,7 +488,11 @@ final class SyncOrderTest extends TestCase {
 				array( 'op' => 'update_option', 'name' => 'ab_mcp_widget_times', 'value' => array( 'footer-1' => gmmktime( 10, 0, 0, 10, 4, 2026 ), 'footer-2' => gmmktime( 11, 0, 0, 10, 4, 2026 ) ) ),
 			)
 		);
+		// One deleted here for good out of the trash: its line has no field of its own (AB_MCP_Sync_Gone).
+		$gone = self::on_b( array( 'post_type' => 'page', 'post_title' => 'Weg', 'post_name' => 'weg', 'post_status' => 'publish', 'post_content' => 'Inhalt.' ) );
+		self::b( array( array( 'op' => 'trash_post', 'post' => $gone ), array( 'op' => 'raw_post', 'post' => $gone, 'set' => array( 'post_modified_gmt' => '2026-10-05 06:00:00' ) ), array( 'op' => 'delete_post', 'post' => $gone ) ) );
 		$dated = array(
+			'post:' . $gone       => gmmktime( 6, 0, 0, 10, 5, 2026 ),
 			'post:' . $page       => gmmktime( 8, 0, 0, 10, 1, 2026 ),
 			'attachment:' . $image => gmmktime( 9, 30, 0, 10, 2, 2026 ),
 			'post:' . $shut        => gmmktime( 7, 15, 0, 10, 3, 2026 ),
@@ -531,6 +535,7 @@ final class SyncOrderTest extends TestCase {
 			$taken = \AB_MCP_Sync_Import::taken( self::import_package( $got['data'], 'inventory', null ) );
 			self::assertIsArray( $taken, is_wp_error( $taken ) ? $case . ': ' . $taken->get_error_message() : $case );
 			$lines = array();
+			self::assertContains( 'post:' . $gone, array_map( static fn( array $line ): string => $line['kind'] . ':' . $line['ref'], $taken['lines'] ) );
 			foreach ( $taken['lines'] as $line ) {
 				$key = $line['kind'] . ':' . $line['ref'];
 				self::assertSame( array(), array_values( array_diff( array_keys( $line ), self::OLD_FIELDS, $announced ? array( 'modified' ) : array() ) ), $case . ': ' . $key );
