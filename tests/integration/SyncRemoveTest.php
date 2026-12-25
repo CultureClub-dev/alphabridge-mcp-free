@@ -708,9 +708,10 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: the front page, the page of posts, a page this account may not
-	 * delete, and every page of a site that keeps no trash stay, each with
-	 * its key.
+	 * Prüft: the front page, the page of posts, the one a plugin names as
+	 * either for this request (a language plugin its translation), a page
+	 * this account may not delete, and every page of a site that keeps no
+	 * trash stay, each with its key.
 	 * Sonst: the front page is reset, or WordPress deletes for good.
 	 */
 	public function testWhatTheTrashWouldChangeBesideThePageStaysWithItsKey(): void {
@@ -724,6 +725,12 @@ final class SyncRemoveTest extends TestCase {
 		self::trashed_on_copy( $front, $posts, $page );
 		$report = self::report( self::staged() );
 		self::assertSame( array( $front => 'front', $posts => 'posts_page' ), self::kept( $report, $front, $posts, $page ) );
+		$names = static fn(): int => $page;
+		foreach ( array( 'page_on_front' => 'front', 'page_for_posts' => 'posts_page' ) as $option => $key ) {
+			add_filter( "option_$option", $names );
+			self::assertSame( array( $page => $key ), self::kept( $report, $page ), "As WordPress reads $option in this request." );
+			remove_filter( "option_$option", $names );
+		}
 		$deny = static fn( $caps, $cap, $user, $args ) => 'delete_post' === $cap && $page === (int) ( $args[0] ?? 0 ) ? array( 'do_not_allow' ) : $caps;
 		add_filter( 'map_meta_cap', $deny, 10, 4 );
 		self::assertSame( array( $page => 'right' ), self::kept( $report, $page ) );

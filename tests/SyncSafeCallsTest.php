@@ -511,6 +511,7 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-out.php' => array(
 			'__'                => array( 13, 'why a post or page stays outside the trash of this site or in it (stays(), under(), unread(), back(), above()), and what a step of a way back says of one it leaves (later()), in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes (L1-1).' ),
 			'current_user_can'  => array( 1, 'stays(): the right to delete this post (delete_post), as wp-admin asks it before the trash; a right, no stored value of the comparison (L1-1).' ),
+			'get_option'        => array( 1, 'stays(): the front page and the page of posts as WordPress reads them in this request before it resets them (_reset_front_page_settings_for_post()), beside their rows; no value the takeover compares (L1-1).' ),
 			'$class::takes'     => array( 1, 'takes(): the entrance another plugin admitted (admit()) says whether it takes a kind and type; it is given names, no stored value (L1-1).' ),
 			'$class::take_out'  => array( 1, 'take_out(): the entrance lays the post into the trash of this site, under the lock of the step and with its backup; its answer does not count, the step reads the post back from its rows (L1-1).' ),
 			'stick_post'        => array( 1, 'returned(): a post that was sticky before the step is so again once the way back took it out of the trash; read back from the row of the option (L1-1).' ),
