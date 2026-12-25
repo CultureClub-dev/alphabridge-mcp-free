@@ -166,6 +166,15 @@ return array(
 		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
 	),
 	array(
+		'id'      => 'copy-board/question-says-why',
+		'clause'  => 'share_end(): a question of the card «Restore points» whose end is not known says there why, as every other fault',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "( '' === \$do || 'unclear' !== \$end['outcome'] )",
+		'replace' => "'unclear' !== \$end['outcome']",
+		'run'     => $board( 'testOneQuestionBringsBothCards' ),
+		'expect'  => '/testOneQuestionBringsBothCards/',
+	),
+	array(
 		'id'      => 'copy-board/lost-only-sure',
 		'clause'  => 'lost(): the card that leads back stands only for another key and for a copy that is no staging site, never for a copy that is silent',
 		'file'    => 'includes/sync/class-sync-pickup.php',

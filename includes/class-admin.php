@@ -1666,7 +1666,8 @@ class AB_MCP_Admin {
 			return 'no_route' === $end['code'] || ( $end['found'][ $points ? 'points_unclear' : 'unclear' ] ?? false ) ? $end['code'] : 'nothing';
 		}
 		if ( $end['kept'] ) {
-			return $points && 'unclear' !== $end['outcome'] ? $end['code'] : '';
+			// That the end of a step is not known the card keeps itself (points_unclear); a question has no such end.
+			return $points && ( '' === $do || 'unclear' !== $end['outcome'] ) ? $end['code'] : '';
 		}
 		if ( '' === $do || 'done' === $end['outcome'] ) {
 			return 'failed';

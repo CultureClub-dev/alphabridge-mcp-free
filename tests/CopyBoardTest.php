@@ -2915,6 +2915,13 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( self::said( $answer['html'] ), self::said( $answer['points'] ) );
 		self::assertCount( 1, self::said( $answer['points'] ) );
 		self::assertSame( array(), self::said( self::points_card() ), 'Opened anew the other card says it for both.' );
+
+		// It had the sheet and was silent then: of a question that is no more than any other fault.
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		$answer = self::send( $form )[1];
+		self::assertSame( array( array( self::SILENT ), array( self::SILENT ) ), array( self::said( $answer['html'] ), self::said( $answer['points'] ) ) );
+		self::assertSame( array( self::SILENT ), self::said( self::press( 'Check again' ) ), 'Without JavaScript as well.' );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::press( 'Save this state' ) ), 'A step says that its end is not known.' );
 	}
 
 	/**
