@@ -3304,6 +3304,10 @@ class AB_MCP_Sync_Post_Writer {
 		$postarr['post_parent'] = (int) $postarr['post_parent'];
 		$postarr['menu_order']  = (int) $postarr['menu_order'];
 		$postarr['edit_date']   = true;
+		// Its template is no column of the row and stays as it is: read along by
+		// wp_update_post(), one the active theme does not have would end the
+		// call with an error after the row was written.
+		$postarr['page_template'] = '';
 		// The last read, after every check above that may run a hook (the
 		// menus, the navigation, the styles), against what the step wrote,
 		// then the call (AB_MCP_Sync_Write; Codex rounds 2 and 3 of branch

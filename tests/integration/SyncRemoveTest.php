@@ -793,6 +793,72 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( 'publish', 'neues-angebot' ), array( self::status_of( $page ), get_post_field( 'post_name', $page ) ) );
 	}
 
+	/**
+	 * Prüft: a page with a template only the theme from before has comes back
+	 * from the trash with it, whenever the theme changes: between two steps of
+	 * the run that takes the page out, before that run and back only after its
+	 * way back, or between the run and its way back. The step of the way back
+	 * is done each time.
+	 * Sonst: after the relaunch is undone, the page shows without its
+	 * template, or the way back counts as not whole.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'within' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'before' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'after' ) )]
+	public function testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive( string $when ): void {
+		$themes = array( 'twentytwentyfive', 'twentytwentyone' );
+		self::assertSame( $themes[0], get_stylesheet() );
+		$page = self::on_a( 'page', 'angebot', array( 'page_template' => 'page-no-title' ) );
+		self::a_copy();
+		$was = self::state( $page );
+		self::assertSame( array( 'page-no-title' ), $was['meta']['_wp_page_template'], 'The case.' );
+		self::trashed_on_copy( $page );
+		$turn = static function ( int $to ) use ( $themes ): void {
+			switch_theme( $themes[ $to ] );
+			self::assertSame( 0 === $to, isset( wp_get_theme()->get_page_templates( null, 'page' )['page-no-title'] ), 'The case.' );
+		};
+		if ( 'before' === $when ) {
+			$turn( 1 );
+		}
+		$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $page ) )['run_id'];
+		self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		if ( 'within' === $when ) {
+			$turn( 1 );
+		}
+		self::assertSame( 'closed_done', self::finish( $run )['state'], (string) wp_json_encode( self::run_status( $run )['steps'] ) );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		if ( 'before' !== $when ) {
+			$turn( 'after' === $when ? 1 : 0 );
+		}
+		$back = self::back( $run );
+		self::assertSame( array( 'done', 'closed_reverted' ), array( self::said_back( $back, $page, $run )[0], $back['state'] ), self::said_back( $back, $page, $run )[1] );
+		if ( 'within' !== $when ) {
+			$turn( 0 );
+		}
+		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a post a plugin gives another title as the way back saves it is
+	 * out of the trash, and the way back says that it is not whole: it is
+	 * sticky again, and no note of the trash stays.
+	 * Sonst: at its next stay in the trash WordPress reads the time of this
+	 * one and deletes it for good too early.
+	 */
+	public function testAPostThatComesBackWithAnotherTitleKeepsNoNoteOfTheTrash(): void {
+		$post = self::on_a( 'post', 'aktion' );
+		stick_post( $post );
+		self::a_copy();
+		self::trashed_on_copy( $post );
+		$run   = (int) self::taken_out( $post )['run_id'];
+		$title = static fn( array $data ): array => array_merge( $data, array( 'post_title' => 'Von einem Plugin' ) );
+		add_filter( 'wp_insert_post_data', $title );
+		$back = self::back( $run );
+		remove_filter( 'wp_insert_post_data', $title );
+		self::assertSame( array( 'unclear', 'publish', 'Von einem Plugin' ), array( self::said_back( $back, $post, $run )[0], self::status_of( $post ), get_post_field( 'post_title', $post ) ), 'The case.' );
+		self::assertSame( array( array(), true ), array( self::notes_of( $post ), is_sticky( $post ) ) );
+	}
+
 	/** What a plan locks, by its own answer: the entries, whether it takes others or none. */
 	private static function locked_in( array $args ): array {
 		\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
@@ -933,9 +999,10 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: the front page, the page of posts, a page this account may not
-	 * delete, and every page of a site that keeps no trash stay, each with
-	 * its key.
+	 * Prüft: the front page, the page of posts, the one a plugin names as
+	 * either for this request (a language plugin its translation), a page
+	 * this account may not delete, and every page of a site that keeps no
+	 * trash stay, each with its key.
 	 * Sonst: the front page is reset, or WordPress deletes for good.
 	 */
 	public function testWhatTheTrashWouldChangeBesideThePageStaysWithItsKey(): void {
@@ -949,6 +1016,12 @@ final class SyncRemoveTest extends TestCase {
 		self::trashed_on_copy( $front, $posts, $page );
 		$report = self::report( self::staged() );
 		self::assertSame( array( $front => 'front', $posts => 'posts_page' ), self::kept( $report, $front, $posts, $page ) );
+		$names = static fn(): int => $page;
+		foreach ( array( 'page_on_front' => 'front', 'page_for_posts' => 'posts_page' ) as $option => $key ) {
+			add_filter( "option_$option", $names );
+			self::assertSame( array( $page => $key ), self::kept( $report, $page ), "As WordPress reads $option in this request." );
+			remove_filter( "option_$option", $names );
+		}
 		$deny = static fn( $caps, $cap, $user, $args ) => 'delete_post' === $cap && $page === (int) ( $args[0] ?? 0 ) ? array( 'do_not_allow' ) : $caps;
 		add_filter( 'map_meta_cap', $deny, 10, 4 );
 		self::assertSame( array( $page => 'right' ), self::kept( $report, $page ) );

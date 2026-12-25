@@ -1921,6 +1921,9 @@ final class AB_MCP_Sync_Engine {
 		$since = time();
 		// Laying it there saves it: no revision of it is deleted by that.
 		$w::keeping_revisions( $live_id, static fn() => AB_MCP_Sync_Out::take_out( $live_id ) );
+		// Saving it, WordPress stores default for a template the active theme
+		// does not have (wp_insert_post()): the one of before again.
+		$w::restore_meta( $live_id, '_wp_page_template', $w::meta_values( $current, '_wp_page_template' ), $w::meta_hash( (array) $w::meta_values_now( $live_id, '_wp_page_template' ) ) );
 		AB_MCP_Change_Lock::touch();
 		$now = $w::current( $live_id );
 		if ( $now === $current && AB_MCP_Sync_Out::sticky( $live_id ) === $journal['object']['sticky'] ) {
@@ -4270,9 +4273,11 @@ final class AB_MCP_Sync_Engine {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
 		}
 		$all_back = $put['all_back'];
-		$untrash  = ! empty( $object['trash'] ) && 'restored' === ( $put['parts'][0]['state'] ?? null );
+		$state    = empty( $object['trash'] ) ? null : ( $put['parts'][0]['state'] ?? null );
+		$untrash  = 'restored' === $state || ( 'unclear' === $state && 'trash' !== ( AB_MCP_Sync_Rows::post( (int) $live_id )['post_status'] ?? 'trash' ) );
 		if ( $untrash ) {
-			// Out of the trash by this step: what belongs to it beside its row.
+			// Out of the trash by this step, also where its row then reads other
+			// than the backup: what belongs to it beside its row.
 			$all_back = AB_MCP_Sync_Out::returned( $object, $live_id, $ctx['source'] ) && $all_back;
 		}
 		self::emptied( $w, $live_id, $journal );

@@ -2866,6 +2866,33 @@ return array(
 		'run'     => $it( 'SyncRemoveTest', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree' ),
 		'expect'  => '/testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree/',
 	),
+	array(
+		'id'      => 'lauf/trash-template-as-before',
+		'clause'  => 'trashed(): the template WordPress replaces with default under a theme that does not have it is the one of before again',
+		'file'    => $en,
+		'search'  => "\$w::meta_values( \$current, '_wp_page_template' ), \$w::meta_hash( (array)",
+		'replace' => "array( 'default' ), \$w::meta_hash( (array)",
+		'run'     => $it( 'SyncRemoveTest', 'testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive' ),
+		'expect'  => '/testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive/',
+	),
+	array(
+		'id'      => 'lauf/trash-template-not-with-the-row',
+		'clause'  => 'restore_row(): the row goes back without the template, which the active theme may not have',
+		'file'    => $pw,
+		'search'  => "\t\t\$postarr['page_template'] = '';",
+		'replace' => "/* removed */",
+		'run'     => $it( 'SyncRemoveTest', 'testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive' ),
+		'expect'  => '/testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive/',
+	),
+	array(
+		'id'      => 'lauf/trash-notes-by-the-status',
+		'clause'  => 'revert_boundary(): what belongs to a post goes back once it is out of the trash, also where its row reads other than the backup',
+		'file'    => $en,
+		'search'  => "\t\t\$untrash  = 'restored' === \$state || (",
+		'replace' => "\t\t\$untrash  = 'restored' === \$state || false && (",
+		'run'     => $it( 'SyncRemoveTest', 'testAPostThatComesBackWithAnotherTitleKeepsNoNoteOfTheTrash' ),
+		'expect'  => '/testAPostThatComesBackWithAnotherTitleKeepsNoNoteOfTheTrash/',
+	),
 	// What was deleted for good out of the trash of the staging copy (L1).
 	array(
 		'id'      => 'lauf/gone-only-out-of-the-trash',

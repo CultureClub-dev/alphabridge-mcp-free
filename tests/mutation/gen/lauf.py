@@ -922,6 +922,15 @@ e('trash-read-back', 'trashed(): the step is done only where the post reads back
 e('trash-back-asks', 'revert_boundary(): a post comes out of the trash only where it can be as it was', EN,
   "\t\t$held = AB_MCP_Sync_Out::back( $journal, $live_id, $backup );",
   "\t\t$held = null;", 'rem', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree')
+e('trash-template-as-before', 'trashed(): the template WordPress replaces with default under a theme that does not have it is the one of before again', EN,
+  "$w::meta_values( $current, '_wp_page_template' ), $w::meta_hash( (array)",
+  "array( 'default' ), $w::meta_hash( (array)", 'rem', 'testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive')
+e('trash-template-not-with-the-row', 'restore_row(): the row goes back without the template, which the active theme may not have', PW,
+  "\t\t$postarr['page_template'] = '';",
+  '', 'rem', 'testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive')
+e('trash-notes-by-the-status', 'revert_boundary(): what belongs to a post goes back once it is out of the trash, also where its row reads other than the backup', EN,
+  "\t\t$untrash  = 'restored' === $state || (",
+  "\t\t$untrash  = 'restored' === $state || false && (", 'rem', 'testAPostThatComesBackWithAnotherTitleKeepsNoNoteOfTheTrash')
 # What was deleted for good out of the trash of the staging copy (L1).
 e('gone-only-out-of-the-trash', 'deleted(): only what lay in the trash is noted, never what a plugin or an import deletes past it', GN,
   "\t\t$trash      = null !== $one && $one['trash'];",
