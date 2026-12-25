@@ -579,7 +579,7 @@ final class SyncTrustTest extends TestCase {
 		self::live_a();
 		$said = AB_MCP_Sync_Copy::save_code( $b['code'], $admin, self::fetcher() );
 		self::refused( $said, 'ab_mcp_sync_pickup_key' );
-		self::assertStringContainsString( 'Reconnect it on the page AlphaBridge → Staging', $said->get_error_message() );
+		self::assertStringContainsString( 'copy the pairing code of the staging site again', $said->get_error_message(), 'With the way of a code that is out of date.' );
 		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a(), 'M6: the saving stays.' );
 		self::assertSame( $b['key']['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
 
