@@ -1617,4 +1617,85 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( 'publish', 'trash' ), array( self::status_of( $page ), self::status_of( $other ) ) );
 		self::assertSame( 'comments', self::trash_of( array( $page ) )[0] );
 	}
+
+	/** The sentences of what stays with this click for what may change with it. */
+	private const WITH_THIS_CLICK = array(
+		'front'      => 'Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again.',
+		'posts_page' => 'Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again.',
+		'under'      => 'Stays on the live site with this click, because it has pages under it there. Once those pages have another parent page there or are gone, click Put this state live again.',
+	);
+
+	/** The home page the live site has now: its id and whether visitors see it. */
+	private static function home_page(): array {
+		wp_cache_flush();
+		$id = (int) get_option( 'page_on_front' );
+		return array( $id, self::status_of( $id ) );
+	}
+
+	/** The page of A with this slug, put live by a click: its id. */
+	private static function live_page( string $slug ): int {
+		$page = get_page_by_path( $slug );
+		self::assertInstanceOf( \WP_Post::class, $page, $slug );
+		return $page->ID;
+	}
+
+	/**
+	 * Prüft: the home page, the posts page and a page above one the copy moved
+	 * away are deleted on the copy, where other pages have their place. The
+	 * first click puts the new pages and their settings live and leaves these
+	 * three, each with its sentence, which stands whatever the click changes;
+	 * the next one takes two of them, and the third, which has a page under it
+	 * only the live site has, stays for that. The live site has a home page
+	 * its visitors see after every step.
+	 * Sonst: the live site is without a home page between two steps, or a
+	 * sentence promises what the next click does not do.
+	 */
+	public function testTheHomePageThePostsPageAndAPageAboveGoWithTheClickAfterTheirPlaceIsFree(): void {
+		$home  = self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) );
+		$blog  = self::on_a( 'page', 'altes-blog' );
+		$above = self::on_a( 'page', 'oben' );
+		$child = self::on_a( 'page', 'unten', array( 'post_parent' => $above ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		update_option( 'page_for_posts', $blog );
+		self::a_copy();
+		self::on_a( 'page', 'nur-hier', array( 'post_parent' => $home ) );
+		self::with_the_click();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $child, 'post_parent' => 0 ) ) ) );
+		$there = array( 'page_on_front' => self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.' ) ), 'page_for_posts' => self::on_b( self::args( 'page', 'neues-blog', 'Beiträge.' ) ) );
+		self::copy_of( 'set_on_the_copy', $there );
+		self::trashed_on_copy( $home, $blog, $above );
+		$homes = array();
+		$look  = static function () use ( &$homes ): void {
+			$homes[] = self::home_page()[1];
+		};
+		add_action( 'save_post', $look );
+		add_action( 'trashed_post', $look );
+		add_action( 'update_option_page_on_front', $look );
+
+		self::copy_of( 'asked' );
+		self::assertSame( array(), self::trash_keys() );
+		$text = self::question()[0];
+		self::assertStringContainsString( '3 things you deleted on the copy stay on the live site. The list below says why. ' . self::WITH_THIS_CLICK['front'] . ' page “Alte Startseite”', $text );
+		self::assertStringContainsString( self::WITH_THIS_CLICK['posts_page'], $text );
+		self::assertStringContainsString( self::WITH_THIS_CLICK['under'], $text );
+		self::assertStringNotContainsString( 'back from the trash', $text, 'Nothing goes there.' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'publish', 'publish', 0 ), array( self::status_of( $home ), self::status_of( $blog ), self::status_of( $above ), (int) get_post_field( 'post_parent', $child ) ) );
+		// The setting, as the part of Pro in the same click writes it after the pages.
+		update_option( 'page_on_front', self::live_page( 'neue-startseite' ) );
+		update_option( 'page_for_posts', self::live_page( 'neues-blog' ) );
+
+		self::copy_of( 'asked' );
+		self::assertEqualsCanonicalizing( array( 'post|' . $blog, 'post|' . $above ), self::trash_keys() );
+		$text = self::question()[0];
+		self::assertStringContainsString( '1 thing you deleted on the copy stays on the live site. The list below says why. ' . self::WITH_THIS_CLICK['under'] . ' page “Alte Startseite”', $text );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'trash', 'trash' ), array( self::status_of( $home ), self::status_of( $blog ), self::status_of( $above ) ) );
+		self::copy_of( 'undone' );
+		self::assertSame( array( 'publish', 'publish' ), array( self::status_of( $blog ), self::status_of( $above ) ) );
+		self::assertSame( array( self::live_page( 'neue-startseite' ), 'publish' ), self::home_page() );
+		self::assertNotSame( array(), $homes );
+		self::assertSame( array( 'publish' ), array_values( array_unique( $homes ) ), 'After every step.' );
+	}
 }

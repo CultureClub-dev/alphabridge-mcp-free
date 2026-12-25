@@ -1465,6 +1465,13 @@ final class AB_MCP_Transfer_View {
 		switch ( $why ) {
 			case 'comments':
 				return __( 'Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+			// The click may change these three itself; what it says holds either way.
+			case 'front':
+				return __( 'Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' );
+			case 'posts_page':
+				return __( 'Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' );
+			case 'under':
+				return __( 'Stays on the live site with this click, because it has pages under it there. Once those pages have another parent page there or are gone, click Put this state live again.', 'alphabridge-mcp' );
 			case 'trash':
 				return __( 'Stays on the live site, because the live site has no trash and WordPress would delete it for good. To remove it, delete it on the live site yourself.', 'alphabridge-mcp' );
 			case 'changed':
