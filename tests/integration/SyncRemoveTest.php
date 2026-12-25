@@ -2217,6 +2217,10 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( 'publish', 'trash', 'trash' ), array( self::status_of( $home ), self::status_of( $blog ), self::status_of( $above ) ) );
 		self::copy_of( 'undone' );
 		self::assertSame( array( 'publish', 'publish' ), array( self::status_of( $blog ), self::status_of( $above ) ) );
+		// The later cases of this process save without this look, which empties the caches.
+		remove_action( 'save_post', $look );
+		remove_action( 'trashed_post', $look );
+		remove_action( 'update_option_page_on_front', $look );
 		self::assertSame( array( self::live_page( 'neue-startseite' ), 'publish' ), self::home_page() );
 		self::assertNotSame( array(), $homes );
 		self::assertSame( array( 'publish' ), array_values( array_unique( $homes ) ), 'After every step.' );
