@@ -371,6 +371,25 @@ final class CopyBoardTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft: where the copy cannot store the password to be shown again, the
+	 * answer to the step brings it this once; the state then has none.
+	 * Sonst: the copy is shared with a password nobody ever sees.
+	 */
+	public function testAPasswordTheCopyCannotStoreComesWithTheStepOnce(): void {
+		// The seal no longer opens, as on a server that cannot make one.
+		$seal = static function ( $days ) {
+			$GLOBALS['ab_test_salt'] = 'other-salt-';
+			return $days;
+		};
+		add_filter( 'ab_mcp_preview_share_days', $seal );
+		$data = $this->order( array( self::step( 'share', Preview::fingerprint() ) ) )->get_data();
+		self::assertSame( array( '', true ), array( $data['code'], $data['shared'] ) );
+		self::assertTrue( self::opens( $data['share_password'] ) );
+		$data = $this->order( array() )->get_data();
+		self::assertTrue( $data['shared'] && '' === $data['share_password'] );
+	}
+
 	/* --------------------------- the copy: one check before every step */
 
 	/** Each reason a copy takes no step: what is so once its live site gave the sheet, and its code. */
