@@ -1097,6 +1097,22 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a post with notes of an earlier stay that another plugin keeps
+	 * out of the trash stays as it was, and the step says so.
+	 */
+	public function testAPageWithOldNotesThatAPluginKeepsOutOfTheTrashStays(): void {
+		$page = self::on_a( 'page', 'frueher' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		add_post_meta( $page, '_wp_trash_meta_status', 'draft' );
+		add_post_meta( $page, '_wp_trash_meta_time', time() - 40 * DAY_IN_SECONDS );
+		add_filter( 'pre_trash_post', '__return_false' );
+		$status = self::taken_out( $page );
+		remove_filter( 'pre_trash_post', '__return_false' );
+		self::assertSame( array( 'publish', 'failed', array() ), array( self::status_of( $page ), self::writes( $status )[0]['state'], self::notes_of( $page ) ) );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is
