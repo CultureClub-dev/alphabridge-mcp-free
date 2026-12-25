@@ -279,8 +279,9 @@ final class AB_MCP_Sync_Out {
 	 * is not as the step left it. Changed in the trash since: it stays, as
 	 * any object changed since a run wrote it. As the step laid it, but the
 	 * page above it in the trash, a right of this account missing, its day
-	 * over, a menu that would add it by itself, or its address taken: it
-	 * stays too, and may go back later.
+	 * over, a menu that would add it by itself, its address taken, or a field
+	 * WordPress would change as this account saves it: it stays too, and may
+	 * go back later.
 	 *
 	 * @param array $journal The journal of the step that wrote.
 	 * @param int   $live_id The object here.
@@ -332,6 +333,11 @@ final class AB_MCP_Sync_Out {
 				$id,
 				$now['row']['post_name']
 			);
+		}
+		$field = null === $held ? AB_MCP_Sync_Post_Writer::row_changes( $backup['row'], $backup['row']['post_type'] ) : null;
+		if ( null !== $field ) {
+			/* translators: %s: a column of the table posts. */
+			$held = AB_MCP_Sync_Post_Writer::locked( 'post:sanitizer', sprintf( __( 'Field %s.', 'alphabridge-mcp' ), $field ) );
 		}
 		return null === $held ? null : ( is_wp_error( $held ) ? $held->get_error_message() : (string) $held['note'] );
 	}

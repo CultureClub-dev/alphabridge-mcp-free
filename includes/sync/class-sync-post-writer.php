@@ -1150,8 +1150,7 @@ class AB_MCP_Sync_Post_Writer {
 		// The sanitizers ahead (decision 17): the fields through
 		// sanitize_post() as wp_insert_post() runs it, in the rights of this
 		// account (kses without unfiltered_html), compared slashed.
-		$fields = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered', 'comment_status', 'ping_status', 'post_mime_type' );
-		$field  = self::sanitizer_changes( array_intersect_key( $prepared['postarr'], array_flip( array_merge( $fields, array( 'post_name' ) ) ) ), $fields, $type );
+		$field = self::row_changes( $prepared['postarr'], $type );
 		// Without unfiltered_html also each text a field of ACF would get, of
 		// whatever type, as the content of the post: ACF puts it through kses
 		// as its own forms save, and the exception to its no is none to that.
@@ -1169,6 +1168,21 @@ class AB_MCP_Sync_Post_Writer {
 			return self::locked( 'post:sanitizer', sprintf( __( 'Field %s.', 'alphabridge-mcp' ), $field ) );
 		}
 		return true;
+	}
+
+	/**
+	 * The first field of the row of a post WordPress would change as it saves
+	 * it with the rights of this account: asked of what a step writes
+	 * (precheck()) and of what the way back takes out of the trash
+	 * (AB_MCP_Sync_Out::back()).
+	 *
+	 * @param array  $row  The columns of the post, not slashed.
+	 * @param string $type Post type.
+	 * @return string|null
+	 */
+	public static function row_changes( array $row, $type ) {
+		$fields = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered', 'comment_status', 'ping_status', 'post_mime_type' );
+		return self::sanitizer_changes( array_intersect_key( $row, array_flip( array_merge( $fields, array( 'post_name' ) ) ) ), $fields, $type );
 	}
 
 	/**

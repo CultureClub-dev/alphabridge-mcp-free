@@ -909,6 +909,33 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a page whose content WordPress would shorten for this account as
+	 * it saves it stays in the trash, with the field, and comes back whole by
+	 * an account that may store it.
+	 * Sonst: the page goes public without a part of its content.
+	 */
+	public function testAPageWordPressWouldShortenStaysInTheTrash(): void {
+		$html = '<p>Karte</p><iframe src="https://example.org/karte"></iframe>';
+		list( $page, $run ) = self::one_out( 'anfahrt', array( 'post_content' => $html ) );
+		$there = self::state( $page );
+		$deny  = static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+		kses_init();
+		try {
+			$back = self::back( $run );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+			kses_init();
+		}
+		list( $state, $why ) = self::said_back( $back, $page, $run );
+		self::assertSame( array( 'failed', $there ), array( $state, self::state( $page ) ) );
+		self::assertStringContainsString( 'post:sanitizer', $why );
+		self::assertStringContainsString( 'Field post_content.', $why );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( array( 'publish', $html ), array( self::status_of( $page ), get_post_field( 'post_content', $page ) ) );
+	}
+
+	/**
 	 * Prüft: a page in the trash that does not read whole there: the step is
 	 * unclear and says that it is in the trash and that it does not read
 	 * whole, its pair names the run, and the way back brings it back.
