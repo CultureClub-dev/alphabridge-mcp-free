@@ -372,4 +372,131 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( array( 401, 401, 401 ), self::sees( 'b', $cookie ), 'The open browser is out.' );
 		self::assertTrue( array( 401, '' ) === self::browse( 'b', '/', '', $copied[1] ), 'The password as well.' );
 	}
+
+	/** One request of the browser of the administrator of B, who signed in there: status, where it leads, the page. */
+	private static function there( string $path, ?array $form = null ): array {
+		static $cookies = array();
+		if ( null === $form ) {
+			$in = wp_remote_post(
+				AB_MCP_IT_Sites::url( 'b', '/wp-login.php' ),
+				array(
+					'timeout'     => 60,
+					'redirection' => 0,
+					'body'        => array(
+						'log' => AB_MCP_IT_Sites::credential( 'b', 'login' ),
+						'pwd' => AB_MCP_IT_Sites::credential( 'b', 'password' ),
+					),
+				)
+			);
+			self::assertSame( 302, (int) wp_remote_retrieve_response_code( $in ) );
+			$cookies = array();
+			foreach ( wp_remote_retrieve_cookies( $in ) as $given ) {
+				$cookies[] = $given->name . '=' . rawurlencode( $given->value );
+			}
+		}
+		$answer = wp_remote_request(
+			AB_MCP_IT_Sites::url( 'b', $path ),
+			array(
+				'method'      => null === $form ? 'GET' : 'POST',
+				'timeout'     => 60,
+				'redirection' => 0,
+				'headers'     => array( 'Cookie' => implode( '; ', $cookies ) ),
+				'body'        => $form,
+			)
+		);
+		self::assertIsArray( $answer );
+		return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ) );
+	}
+
+	/** The page «Staging» of B after a form of it ended with this notice; null opens it. */
+	private static function their_page( ?string $notice = null ): DOMXPath {
+		list( $status, , $html ) = self::there( '/wp-admin/admin.php?page=alphabridge-staging' . ( null === $notice ? '' : '&ab_notice=' . $notice ) );
+		self::assertSame( 200, $status );
+		$page = new DOMDocument();
+		$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+		return new DOMXPath( $page );
+	}
+
+	/** Click a button in this part of the page «Staging» of B, with what the form holds; the page after it. */
+	private static function click_there( DOMXPath $page, string $part, string $button ): DOMXPath {
+		$form = $page->query( '//*[@id="' . $part . '"]//form[.//button[normalize-space(.)="' . $button . '"]]' );
+		self::assertSame( 1, $form->length, $button . ' in ' . $part );
+		$sent = array();
+		foreach ( $page->query( './/input[not(@type="radio") or @checked] | .//select', $form->item( 0 ) ) as $in ) {
+			$set                                = 'select' === $in->nodeName ? $page->query( './/option[@selected]', $in )->item( 0 ) : $in;
+			$sent[ $in->getAttribute( 'name' ) ] = null === $set ? '' : $set->getAttribute( 'value' );
+		}
+		list( $status, $to ) = self::there( '/wp-admin/admin-post.php', $sent );
+		self::assertSame( 302, $status );
+		self::assertSame( 1, preg_match( '/[?&]ab_notice=([a-z_]+)/', $to, $notice ), $to );
+		return self::their_page( $notice[1] );
+	}
+
+	/** The pairing code the page «Staging» of B shows to copy, in sight: nothing folded around it. */
+	private static function code_there( DOMXPath $page ): string {
+		$copy = $page->query( '//*[@id="ab-staging-trust"]//button[@data-copy]' );
+		self::assertSame( 1, $copy->length );
+		self::assertSame( 0, $page->query( 'ancestor::details[not(@open)]', $copy->item( 0 ) )->length );
+		return $copy->item( 0 )->getAttribute( 'data-copy' );
+	}
+
+	/**
+	 * Prüft: the role of B saved again as it is changes nothing. Where B has
+	 * no key any more, A says to look on the page of B, which has the button
+	 * that makes it on top; then, and after «Renew the key» on B, the card on
+	 * A leads back: the code a person carries over connects both again, and A
+	 * shares B, whose visitor comes in with the new password; A is open to
+	 * everyone the whole time.
+	 * Sonst: the person cannot reach the copy from its live site any more,
+	 * and makes it anew over the work on it.
+	 */
+	public function testACodeCarriedOverConnectsTheCopyAgainAndTheLiveSiteSharesIt(): void {
+		self::pair();
+		self::public_names();
+		$lost = static fn( DOMXPath $card ): int => $card->query( '//section[@data-ab-lost]' )->length;
+		$card = self::click( self::live_card(), 'Check again' );
+		$key  = AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Key::OPTION_SOURCE );
+		self::click_there( self::their_page(), 'ab-staging', 'Save' );
+		self::assertTrue( AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Key::OPTION_SOURCE ) === $key );
+		$card = self::click( $card, 'Check again' );
+		self::assertSame( 0, $lost( $card ), 'The role saved again as it is.' );
+		$card = self::click( $card, 'Make this copy private' );
+
+		foreach ( array( 'Make the key' => 'Share with a password', 'Renew the key' => 'New password' ) as $made => $shares ) {
+			if ( 'Make the key' === $made ) {
+				self::b(
+					array(
+						array(
+							'op'   => 'delete_option',
+							'name' => AB_MCP_Sync_Key::OPTION_SOURCE,
+						),
+					)
+				);
+				$card = self::click( $card, 'Check again' );
+				self::assertSame( 0, $lost( $card ) );
+				self::assertStringContainsString( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', $card->document->textContent );
+			}
+			$page = self::their_page();
+			$page = self::click_there( $page, 'Make the key' === $made ? 'ab-staging-place' : 'ab-staging-trust', $made );
+			$code = self::code_there( $page );
+			$card = self::click( $card, 'Check again' );
+			self::assertSame( 1, $lost( $card ), $made );
+			self::assertSame( self::NAMES['b'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-staging-trust', $card->query( '//a[starts-with(normalize-space(.), "Reconnect")]' )->item( 0 )->getAttribute( 'href' ) );
+
+			list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', array( 'pairing_code' => $code ) + self::fields( $card, 'Save and fetch' ) );
+			self::assertSame( 302, $status );
+			self::assertSame( 0, strpos( $to, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging' ), $to );
+			self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: Save and fetch' );
+			$card = self::live_card();
+			self::assertSame( 0, $lost( $card ), $made . ': connected again.' );
+
+			$card   = self::click( self::click( $card, 'Check again' ), $shares );
+			$copied = explode( "\nPassword: ", $card->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-copy' ) );
+			self::assertSame( array( 2, self::NAMES['b'] . '/' ), array( count( $copied ), $copied[0] ) );
+			list( $status, $cookie ) = self::browse( 'b', '/', '', $copied[1] );
+			self::assertSame( 303, $status, $made );
+			self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), $made . ': in with what was copied.' );
+			self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'Nobody else.' );
+		}
+	}
 }
