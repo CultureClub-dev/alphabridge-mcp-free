@@ -1733,7 +1733,7 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 	await page.wait( 5000 );
 	await page.answer( { html: SHARE_NEW, later: false } );
 	assert.deepEqual( [ page.puts, page.card.note.textContent, page.document.activeElement ], [ [ SHARE_NEW ], '', null ], 'and the focus stays where it is' );
-	assert.equal( page.card.copy.attrs[ 'data-left' ], '105', 'the seconds left count from the load of the page' );
+	assert.equal( page.card.copy.attrs[ 'data-left' ], '100', 'the seconds left count from when the question went out, never more than there are' );
 	assert.equal( page.sent.length, 1, 'once' );
 	cases++;
 }
@@ -1870,6 +1870,17 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 	assert.deepEqual( [ page.puts.length, page.sent.length ], [ 0, 2 ] );
 	await page.answer( { html: SHARE_NEW, later: false, gone: false } );
 	assert.deepEqual( page.puts, [ SHARE_NEW ] );
+	// Nor one that was on its way longer than its sharing goes on.
+	const slow = runShare( { due: true } );
+	await slow.wait( 2000 );
+	await slow.answer( { html: shareCard( 'x', 1 ), later: false, gone: false } );
+	assert.deepEqual( [ slow.puts.length, slow.sent.length ], [ 0, 2 ] );
+	const later = runShare();
+	await later.wait( 30000 );
+	later.fire( 'submit', later.card.again );
+	await later.wait( 5000 );
+	await later.answer( { html: shareCard( 'x', 100 ), later: false, gone: false } );
+	assert.equal( later.card.copy.attrs[ 'data-left' ], '130', 'of a question 30 seconds after the load' );
 	const fresh = runShare( { due: true } );
 	await fresh.answer( { html: ENDED, later: false, gone: false } );
 	assert.deepEqual( fresh.puts, [ ENDED ], 'one that still runs is put in' );

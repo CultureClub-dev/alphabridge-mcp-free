@@ -1670,7 +1670,7 @@
 			}
 		}
 
-		// at: when the answer came; its seconds left count from there, those of the page from its load.
+		// at: when the question went out; the seconds left in its answer count from there, those of the page from its load.
 		function put( html, due, mine, at ) {
 			var el   = card();
 			var next = document.createElement( 'template' );
@@ -1731,6 +1731,7 @@
 			}
 			// An answer that comes after its time, or after the next question began, ends nothing.
 			var mine   = ++asked;
+			var at     = Date.now();
 			var button = form.querySelector( 'button' );
 			out             = mine;
 			button.disabled = true;
@@ -1759,7 +1760,7 @@
 						}, LATER );
 					}
 				} else if ( 'string' === typeof answer.html && 0 === answer.html.indexOf( '<section ' ) ) {
-					put( answer.html, due, mine, Date.now() );
+					put( answer.html, due, mine, at );
 				}
 			};
 			timer = setTimeout( function () {
