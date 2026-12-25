@@ -1193,8 +1193,8 @@
 		} );
 		document.addEventListener( 'click', function ( e ) {
 			var link = e.target && e.target.closest ? e.target.closest( 'a[href]' ) : null;
-			// A link that opens a tab of its own («Open the copy») leaves this page as it is.
-			if ( link && '_blank' !== link.getAttribute( 'target' ) ) {
+			// A link that opens a tab of its own («Open the copy») leaves this page as it is, and so does one the page answers itself («Cancel» in the question of a restore point).
+			if ( link && ! e.defaultPrevented && '_blank' !== link.getAttribute( 'target' ) ) {
 				leave( true );
 			}
 		} );

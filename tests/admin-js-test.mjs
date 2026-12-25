@@ -760,6 +760,8 @@ function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, s
 		] ),
 		// «Abort» of the open run (run_line()): its own form, without the key.
 		abort: () => node( 'FORM', { method: 'post' }, [ node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_abort' } ), node( 'INPUT', { type: 'hidden', name: 'run_id', value: '17' } ), node( 'BUTTON', {} ) ] ),
+		// The question before ✕ of a restore point, open: its «Cancel» (restore_point_yes()).
+		ask: () => node( 'DIV', { class: 'ab-rp__ask', id: 'ab-rp-ask-remove-1' }, [ node( 'A', { class: 'ab-btn ab-btn--ghost ab-rp__cancel', href: '#ab-restore-points' } ) ] ),
 		// Another form of the page (Take over of a piece).
 		other: () => node( 'FORM', { method: 'post' }, [ node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_take' } ), node( 'BUTTON', {} ) ] ),
 	};
@@ -810,7 +812,7 @@ function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, s
 	const tick = () => { const due = timers.splice( 0 ); for ( const t of due ) { if ( t.fn ) { assert.equal( t.ms, 1000, 'after one second' ); t.fn(); } } };
 	// H1: the timers as they are, with their pause; the clock moves on by it.
 	const wait = () => { const due = timers.splice( 0 ); const ms = []; for ( const t of due ) { if ( t.fn ) { ms.push( t.ms ); if ( clock ) { clock.now += t.ms; } t.fn(); } } return ms; };
-	const click = ( target ) => { for ( const fn of listeners.click || [] ) { fn( { target, preventDefault() {} } ); } };
+	const click = ( target ) => { const e = { target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; for ( const fn of listeners.click || [] ) { fn( e ); } };
 	const said = ( form ) => { const l = form.querySelector( '[data-ab-auto-line]' ); return l && ! l.hidden ? l.children.filter( ( c ) => 'SPAN' === c.tagName && ! c.hidden ).map( ( c ) => c.textContent ).join( '' ) : ''; };
 	const leave = () => { for ( const fn of winListeners.pagehide || [] ) { fn( {} ); } };
 	// H2: the person types into a field of the page.
@@ -967,6 +969,13 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	assert.equal( tab.said( tab.built[ 0 ] ), 'This page goes on by itself.' );
 	tab.tick();
 	assert.equal( tab.sent.length, 1, 'a link into a tab of its own: this page goes on' );
+	// «Cancel» in the question of a restore point stays on the page: the question hides, and the page goes on.
+	const stay = runAuto( { forms: [ 'run', 'ask' ] } );
+	stay.click( stay.built[ 1 ].querySelector( '.ab-rp__cancel' ) );
+	assert.equal( stay.built[ 1 ].hidden, true, '«Cancel» hides the question' );
+	assert.equal( stay.said( stay.built[ 0 ] ), 'This page goes on by itself.' );
+	stay.tick();
+	assert.equal( stay.sent.length, 1, '«Cancel»: this page goes on' );
 	const hide = runAuto( { forms: [ 'run' ] } );
 	hide.leave();
 	hide.tick();
