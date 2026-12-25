@@ -278,8 +278,8 @@ e('paket/key-answer-site-form', 'answer(): the staging site names itself as site
   'address', 'testANameStoredWithBrokenBytesIsRefusedWithTheWay')
 
 e('paket/key-route-none', 'rest_key(): 404 where there is no key to give', K,
-  "\t\tif ( null === $answer ) {\n\t\t\treturn new WP_Error( 'ab_mcp_staging_key_none'",
-  "\t\tif ( false ) {\n\t\t\treturn new WP_Error( 'ab_mcp_staging_key_none'",
+  "\t\tif ( null === $answer ) {\n\t\t\t$stand = AB_MCP_Staging::ROLE_STAGING",
+  "\t\tif ( false ) {\n\t\t\t$stand = AB_MCP_Staging::ROLE_STAGING",
   'trust', 'testTheRouteGivesThePublicPartToAnyoneAndNothingElse')
 e('paket/key-route-no-store', 'rest_key(): the answer is not stored on the way', K,
   "\t\t$response->header( 'Cache-Control', 'no-store' );",

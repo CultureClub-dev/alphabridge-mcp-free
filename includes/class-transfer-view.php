@@ -629,8 +629,8 @@ final class AB_MCP_Transfer_View {
 		$chain = null === $in ? array( null, false ) : self::chain_of( $view, $in );
 		if ( null !== $active ) {
 			// Only with a current state: without one the card above has no button «Put this state live».
-			// Nor while its question stands or another person puts live (put_button()).
-			$html .= self::has_state( $in ) ? '<p class="ab-direct__status">' . ( self::put_button( $view ) ? esc_html__( 'To put changes live, use Put this state live above.', 'alphabridge-mcp' ) . ' ' : '' ) . esc_html__( 'Here you see what stayed on the copy and why, and what already went live.', 'alphabridge-mcp' ) . '</p>' : '';
+			// Nor while its question stands or another person puts live (put_button()), or while the copy is not connected any more.
+			$html .= self::has_state( $in ) ? '<p class="ab-direct__status">' . ( self::put_button( $view ) && ! ( class_exists( 'AB_MCP_Sync_Pickup' ) && '' !== AB_MCP_Sync_Pickup::lost() ) ? esc_html__( 'To put changes live, use Put this state live above.', 'alphabridge-mcp' ) . ' ' : '' ) . esc_html__( 'Here you see what stayed on the copy and why, and what already went live.', 'alphabridge-mcp' ) . '</p>' : '';
 		} elseif ( 'production' === $view['side'] ) {
 			$html .= '<p class="ab-direct__status">' . esc_html( $view['status']['next'] ) . '</p>';
 		} elseif ( ! $runs ) {
@@ -705,7 +705,7 @@ final class AB_MCP_Transfer_View {
 	 * @param array $view AB_MCP_Transfer::view().
 	 * @return string HTML, escaped.
 	 */
-	private static function outcome_html( array $view ) {
+	public static function outcome_html( array $view ) {
 		if ( null === $view['outcome'] ) {
 			return '';
 		}
@@ -806,8 +806,8 @@ final class AB_MCP_Transfer_View {
 		$which = '' !== $code ? $code : ( $mine ? (string) $outcome['code'] : '' );
 		$care  = self::pickup_care( $which );
 		$who   = null === $care ? '' : $care['who'];
-		// An open chain of «Put all live» or of «Undo all» holds the page like an open takeover (step 7), and so does a click of «Put this state live» that goes on (P, E), and the end of its «Undo» on the one page that says it.
-		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'] && empty( $view['chain']['open'] ) && empty( $view['chain']['back']['open'] ) && empty( $view['put']['marks'] ) && empty( $view['put']['ended'] );
+		// An open chain of «Put all live» or of «Undo all» holds the page like an open takeover (step 7), and so does a click of «Put this state live» that goes on (P, E), and the end of its «Undo» on the one page that says it, and a pairing code refused on top of the page.
+		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'] && empty( $view['chain']['open'] ) && empty( $view['chain']['back']['open'] ) && empty( $view['put']['marks'] ) && empty( $view['put']['ended'] ) && empty( $view['coded'] );
 		$blind = $goes && $mine && 'run' === $who && null === $view['open'];
 		if ( $blind ) {
 			$care = array(
@@ -1101,7 +1101,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$click = is_array( $put['click'] ) ? $put['click'] : null;
 		$said  = AB_MCP_Put_Live::plain( (string) $said );
-		$html  = '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . implode( '</p><p class="ab-direct__status ab-ready__said">', array_map( array( self::class, 'put_said' ), explode( "\n", $said ) ) ) . '</p>';
+		$html  = self::put_answer( $said );
 		if ( self::put_asks( $click ) ) {
 			return $html . self::put_question( $click );
 		}
@@ -1125,6 +1125,16 @@ final class AB_MCP_Transfer_View {
 			$html .= self::put_stopped( $click, '' !== $undo ) . $undo . self::put_licence( $click );
 		}
 		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
+	}
+
+	/**
+	 * The answer of the last step of the card, a paragraph for each line.
+	 *
+	 * @param string $said Plain text (AB_MCP_Put_Live::plain()), '' for none.
+	 * @return string HTML, escaped.
+	 */
+	private static function put_answer( $said ) {
+		return '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . implode( '</p><p class="ab-direct__status ab-ready__said">', array_map( array( self::class, 'put_said' ), explode( "\n", $said ) ) ) . '</p>';
 	}
 
 	/**
@@ -1155,20 +1165,22 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * The card where nothing says that the copy is ready (no report holds, or
-	 * its fetching is not done): of put_html() only the lines whose «Undo» the
+	 * The card where nothing says that the copy is ready (no report holds, its
+	 * fetching is not done, or the copy is not connected any more): the answer
+	 * of the last step, and of put_html() only the lines whose «Undo» the
 	 * person can click or that goes on, and right after its last step the one
 	 * it ended. Without what names the button «Put this state live», which
 	 * stands only on the whole card. All text escaped.
 	 *
-	 * @param array $view    AB_MCP_Transfer::view(), with put.
-	 * @param bool  $ok      Whether the last step of the card went through.
-	 * @param bool  $stepped Whether a step of the card opened the page.
+	 * @param array  $view    AB_MCP_Transfer::view(), with put.
+	 * @param bool   $ok      Whether the last step of the card went through.
+	 * @param bool   $stepped Whether a step of the card opened the page.
+	 * @param string $said    The answer of that step, '' for none.
 	 * @return string HTML, escaped; '' for none.
 	 */
-	public static function put_undo_html( array $view, $ok = true, $stepped = false ) {
+	public static function put_undo_html( array $view, $ok = true, $stepped = false, $said = '' ) {
 		$put  = is_array( $view['put'] ?? null ) ? $view['put'] : array();
-		$html = '';
+		$html = '' === (string) $said ? '' : self::put_answer( AB_MCP_Put_Live::plain( (string) $said ) );
 		foreach ( array( $put['line'] ?? null, $put['back'] ?? null ) as $line ) {
 			$undo = is_array( $line ) && ! empty( $line['mine'] ) ? $line['undo'] ?? null : null;
 			if ( is_array( $undo ) && ( $undo['can'] || $undo['open'] || ( $stepped && (int) $undo['undone'] > 0 ) ) ) {

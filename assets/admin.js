@@ -1429,7 +1429,7 @@
 	 * last counts: each question has its number. Without fetch the form goes
 	 * to the server as a form. ---- */
 	( function () {
-		var CODES = [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' ];
+		var CODES = [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer', 'role' ];
 		var TONES = [ 'ok', 'off', 'bad' ];
 		var KEPT  = [ 'running', 'failed' ];
 		var LIMIT = 30000;
@@ -1521,8 +1521,8 @@
 				at.textContent = 'bad' === tone ? '· ' + checked : '';
 			}
 			if ( open ) {
-				// The button of this site's own page build (copy_view()).
-				open.innerHTML = d.go[ tone ];
+				// The button of this site's own page build (copy_view()): the one of the code, where it has one.
+				open.innerHTML = d.go[ a.code ] || d.go[ tone ];
 			}
 		}
 
@@ -1613,7 +1613,10 @@
 	 * click on a step, with the end of the sharing and with an answer that
 	 * does not carry it any more, the password on the card may open nothing:
 	 * it goes at once. Where the answer says that this site has no such copy any more (gone), the
-	 * card goes, with its password. Without a valid answer the card stays as
+	 * card goes, with its password. Where the copy is not connected any more
+	 * (data-ab-lost, copy_lost_html()), or is again, the rest of the page is
+	 * another one too, so it is loaded anew; a code that was pasted is never
+	 * lost to an answer. Without a valid answer the card stays as
 	 * it is; without fetch every form goes to the server. ---- */
 	( function () {
 		var ID    = 'ab-copy-share';
@@ -1631,6 +1634,23 @@
 
 		function card() {
 			return document.getElementById( ID );
+		}
+
+		// Is this the card that leads back to a copy that is not connected any more, or does it hold it?
+		function lost( root ) {
+			return ( !! root.getAttribute && null !== root.getAttribute( 'data-ab-lost' ) ) || null !== root.querySelector( '[data-ab-lost]' );
+		}
+
+		// The button that copies link and password; the one of the card that leads back copies only the address of this site.
+		function both( root ) {
+			return ! root || lost( root ) ? null : root.querySelector( '.ab-copy' );
+		}
+
+		// Did the person fill in a field here that a new card, or a new page, would empty?
+		function typed( root ) {
+			return Array.prototype.some.call( root.querySelectorAll( 'input, textarea' ), function ( f ) {
+				return 'checkbox' === f.type || 'radio' === f.type ? f.checked !== f.defaultChecked : f.value !== f.defaultValue;
+			} );
 		}
 
 		function say( el, what ) {
@@ -1660,7 +1680,7 @@
 		// The password on the card may open nothing any more: it goes, and the button that copies it.
 		function hide() {
 			var el = card();
-			var b  = el ? el.querySelector( '.ab-copy' ) : null;
+			var b  = both( el );
 			var p  = el ? el.querySelector( '.ab-share__password' ) : null;
 			if ( b ) {
 				b.closest( 'p' ).remove();
@@ -1674,13 +1694,13 @@
 		function put( html, due, mine, at ) {
 			var el   = card();
 			var next = document.createElement( 'template' );
-			var old  = el ? el.querySelector( '.ab-copy' ) : null;
+			var old  = both( el );
 			var copy;
 			if ( ! el || sent || mine !== asked ) {
 				return;
 			}
 			next.innerHTML = html;
-			copy           = next.content.querySelector( '.ab-copy' );
+			copy           = both( next.content );
 			// Also where the new card still waits for the person.
 			if ( old && ( ! copy || copy.getAttribute( 'data-copy' ) !== old.getAttribute( 'data-copy' ) ) ) {
 				hide();
@@ -1689,10 +1709,14 @@
 				ask( due, TRIES );
 				return;
 			}
-			if ( due && busy( el ) ) {
+			if ( ( due && busy( el ) ) || typed( el ) ) {
 				setTimeout( function () {
 					put( html, due, mine, at );
 				}, LOOK );
+				return;
+			}
+			if ( lost( el ) !== lost( next.content ) && ! typed( document ) ) {
+				window.location.reload();
 				return;
 			}
 			el.outerHTML = html;
@@ -1780,7 +1804,7 @@
 
 		// Each second, not one timer for the whole time: a computer that slept would be late.
 		function watch() {
-			var b = card() ? card().querySelector( '.ab-copy' ) : null;
+			var b = both( card() );
 			if ( b && runOut( b ) ) {
 				hide();
 				ask( true, TRIES );
