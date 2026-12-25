@@ -4173,7 +4173,12 @@ final class AB_MCP_Sync_Engine {
 		// nothing read or written, its kind and subtype marked in its result,
 		// so taken_back() of the way back does not count it and a way back
 		// with the writer plans it again (Z4).
-		$skip = self::skipped_of( $journal );
+		// So is one of a post a later run laid into the trash (AB_MCP_Sync_Out::later()).
+		$pair_id = isset( $object['pair_id'] ) ? (int) $object['pair_id'] : ( null !== $forward['pair_id'] ? (int) $forward['pair_id'] : null );
+		$skip    = self::skipped_of( $journal ) ?? AB_MCP_Sync_Out::later( $journal, $pair_id, (int) $took['run'] );
+		if ( is_wp_error( $skip ) ) {
+			return $skip;
+		}
 		if ( null !== $skip ) {
 			$closed = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => $skip ), 'planned' );
 			if ( is_wp_error( $closed ) ) {
@@ -4188,7 +4193,6 @@ final class AB_MCP_Sync_Engine {
 			return $begun;
 		}
 		AB_MCP_Sync_Run::touch( $run_id );
-		$pair_id = isset( $object['pair_id'] ) ? (int) $object['pair_id'] : ( null !== $forward['pair_id'] ? (int) $forward['pair_id'] : null );
 		// A step without a backup wrote nothing (it failed before the backup):
 		// there is nothing to take back; the plan leaves such a step out (B9).
 		if ( ! is_array( $journal['backup'] ) ) {

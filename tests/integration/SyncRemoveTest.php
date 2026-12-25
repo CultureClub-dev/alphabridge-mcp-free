@@ -160,6 +160,15 @@ final class SyncRemoveTest extends TestCase {
 		return $run;
 	}
 
+	/** A new page of the copy put live by a run of the tool to its close: its number. */
+	private static function put_new( int $staging ): int {
+		$report = self::report( self::staged() );
+		$entry  = array_values( array_filter( $report['all'], static fn( array $one ): bool => 'post' === $one['kind'] && (string) $staging === (string) ( $one['staging']['ref'] ?? '' ) ) )[0];
+		$run    = (int) self::begun( array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array( (int) $entry['n'] ), 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $staging ) ) ) ) ) )['run_id'];
+		self::assertSame( 'closed_done', self::finish( $run )['state'] );
+		return $run;
+	}
+
 	/** What $fn gives while the database answers with an error to each query $which picks. */
 	private static function unread( callable $which, callable $fn ) {
 		global $wpdb;
@@ -626,9 +635,12 @@ final class SyncRemoveTest extends TestCase {
 
 	/** What the step of a way back says of an object of A: its state and its sentence. */
 	private static function said_back( array $back, int $id, int $run_id ): array {
-		$seqs = array_column( \AB_MCP_Sync_Run::get( $run_id )['plan']['objects'], 'seq', 'live_ref' );
+		$seqs = array();
+		foreach ( \AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			$seqs[ (int) $step['seq'] ] = (int) ( $step['parts']['object']['live_ref'] ?? 0 );
+		}
 		foreach ( \AB_MCP_Sync_Run::steps( (int) $back['run_id'] ) as $step ) {
-			if ( 'revert' === $step['op'] && (int) $seqs[ $id ] === (int) $step['parts']['forward_seq'] ) {
+			if ( 'revert' === $step['op'] && $id === $seqs[ (int) $step['parts']['forward_seq'] ] ) {
 				return array( $step['state'], (string) $step['result']['message'] );
 			}
 		}
@@ -848,6 +860,52 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
 		self::assertSame( 'closed_reverted', ( $click ? $goes() : self::back( $first ) )['state'] );
 		self::assertSame( $was, self::state( $under ) );
+	}
+
+	/**
+	 * Prüft: the way back of an earlier run asked for by its number leaves a
+	 * page a later run laid into the trash whole, its fields and its pair as
+	 * well, whether the earlier run changed or made the page, says where it
+	 * is, and stays open; the way back of the later run still brings it back
+	 * as it was, and after that the one of the earlier run goes.
+	 * Sonst: a field goes back under the later run, which then takes the page
+	 * for one a person changed, and the page stays in the trash.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	public function testTheWayBackOfAnEarlierRunLeavesAPageOfALaterRunWhole( bool $made ): void {
+		$page = $made ? 0 : self::on_a( 'page', 'angebot', array( 'meta_input' => array( 'untertitel' => 'Alt' ) ) );
+		self::a_copy();
+		$was = $made ? null : self::state( $page );
+		if ( $made ) {
+			$there = self::on_b( self::args( 'page', 'angebot', 'Auf der Kopie neu.', array( 'meta_input' => array( 'untertitel' => 'Neu' ) ) ) );
+			$first = self::put_new( $there );
+			$page  = (int) get_page_by_path( 'angebot' )->ID;
+		} else {
+			$there = $page;
+			self::b(
+				array(
+					array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Auf der Kopie geändert.' ) ),
+					array( 'op' => 'update_meta', 'post' => $page, 'key' => 'untertitel', 'value' => 'Neu' ),
+				)
+			);
+			$first = self::put_live( $page );
+		}
+		$then = self::state( $page );
+		self::assertSame( array( 'Neu' ), $then['meta']['untertitel'] );
+		self::trashed_on_copy( $there );
+		$second = (int) self::taken_out( $page )['run_id'];
+		$out    = self::state( $page );
+		self::assertSame( 'trash', $out['post']['post_status'] );
+
+		$back = self::back( $first );
+		self::assertSame( array( 'closed_findings', $out ), array( $back['state'], self::state( $page ) ) );
+		self::assertSame( array( 'skipped', 'The way back stopped for this object. It is in the trash of this site, not deleted for good.' ), self::said_back( $back, $page, $first ) );
+
+		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
+		self::assertSame( $then, self::state( $page ) );
+		self::back( $first );
+		$made ? self::assertSame( 'trash', self::status_of( $page ) ) : self::assertSame( $was, self::state( $page ) );
 	}
 
 	/**

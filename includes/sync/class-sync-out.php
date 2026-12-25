@@ -26,7 +26,8 @@
  * THE WAY BACK (back(), returned()): only for a post that still lies in the
  * trash as the step laid it there, and only where WordPress would put it
  * back as it was. No way back of any step, with the entrance or without,
- * puts a post under a page that lies in the trash here.
+ * puts a post under a page that lies in the trash here, or writes one a
+ * later run laid there (later()).
  *
  * @package AlphaBridge_MCP
  */
@@ -231,6 +232,40 @@ final class AB_MCP_Sync_Out {
 		$parts = AB_MCP_Sync_Post_Writer::hashes( $now, array(), array() );
 		ksort( $parts );
 		return AB_MCP_Sync_Canon::hash( $parts );
+	}
+
+	/**
+	 * What a step of a way back says of a post it leaves whole: it lies in
+	 * the trash here, and its pair names a later run than the one that wrote
+	 * the step, as AB_MCP_Transfer_All::later_of() asks for a click. Its way
+	 * back is that of the later run, which finds it only as that run left it.
+	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
+	 * and may go once the later run did.
+	 *
+	 * @param array    $journal The journal of the step that wrote.
+	 * @param int|null $pair_id Its pair.
+	 * @param int      $run_id  The run that wrote.
+	 * @return array|WP_Error|null The result of the step: message, stays, parts; null for any other object.
+	 */
+	public static function later( array $journal, $pair_id, $run_id ) {
+		$object = $journal['object'];
+		$row    = 'post' === ( $object['kind'] ?? 'post' ) && null !== $pair_id ? AB_MCP_Sync_Rows::post( (int) ( $object['live_ref'] ?? 0 ) ) : null;
+		$pair   = is_array( $row ) && 'trash' === $row['post_status'] ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
+		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
+			return is_wp_error( $pair ) ? $pair : null;
+		}
+		return array(
+			/* translators: %s: why the way back stopped, one or more whole sentences. */
+			'message' => sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
+			'stays'   => 'changed',
+			'parts'   => array_map(
+				static fn( $part ) => array(
+					'part'  => $part['part'],
+					'state' => 'left',
+				),
+				$journal['parts'] ?? array()
+			),
+		);
 	}
 
 	/**
