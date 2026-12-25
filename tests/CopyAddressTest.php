@@ -199,4 +199,32 @@ final class CopyAddressTest extends TestCase {
 		self::assertSame( 'address', Copy::claim( $live ) );
 		self::assertSame( array( array(), $kept ), array( $live->asked, self::kept() ) );
 	}
+
+	/** @return array<string,array{0:string}> What the row home of a copy at https://copy.example.test says. */
+	public static function rows(): array {
+		return array(
+			'https stored' => array( 'https://copy.example.test' ),
+			'http stored'  => array( 'http://copy.example.test' ),
+		);
+	}
+
+	/**
+	 * Prüft: the live site runs over http only, its copy over https: the
+	 * copy sends nothing, writes nothing, and its place says that it cannot
+	 * reach the live site by itself.
+	 * Sonst: the report, and the proof that it is the copy, goes to the live
+	 * site in clear text.
+	 */
+	#[DataProvider( 'rows' )]
+	public function testACopyReportsToAnHttpsAddressOnly( string $stored ): void {
+		self::$live = 'http://www.example.test';
+		self::click();
+		self::at( self::$copy );
+		$GLOBALS['ab_test_options']['home'] = $stored;
+		$live = self::nobody();
+		$rows = $GLOBALS['ab_test_options'];
+		self::assertSame( 'address', Copy::claim( $live ) );
+		self::assertSame( array( array(), $rows ), array( $live->asked, $GLOBALS['ab_test_options'] ) );
+		self::assertStringStartsWith( 'This copy cannot reach http://www.example.test by itself', Copy::copy_line() );
+	}
 }

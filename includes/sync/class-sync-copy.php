@@ -475,8 +475,8 @@ final class AB_MCP_Sync_Copy {
 	 * role or pair here, settled()): copy_used, copy_expired. With the
 	 * secret: copy_trying after a try (at: the time in the row of the try),
 	 * copy_connecting before; without it, or past its end, copy_expired;
-	 * copy_address where own() is no public https address, so it cannot
-	 * report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
+	 * copy_address where own() is no public https address, or the live site
+	 * no https address, so it cannot report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
 	 * live site, G2). address: the live site. null on a site that is no
 	 * copy: no mark, the mark of this address, a role staging stored.
 	 *
@@ -506,7 +506,7 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] || $mark['until'] < time() ) {
 			return self::lage( 'copy_expired', $mark['until'], $live );
 		}
-		if ( ! self::reachable( $own ) ) {
+		if ( ! self::reachable( $own, $live ) ) {
 			return self::lage( 'copy_address', $mark['until'], $live );
 		}
 		return is_string( $try ) ? self::lage( 'copy_trying', $mark['until'], $live, (int) $try ) : self::lage( 'copy_connecting', $mark['until'], $live );
@@ -599,15 +599,18 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * Whether a live site can be reached from $own: an https address whose
+	 * Whether the live site can be reached from $own: an https address whose
 	 * host resolves to public addresses only (G2), as the live site takes
-	 * only such a pair.
+	 * only such a pair; and the live site at an https address, as nothing of
+	 * the pair goes over http (a staging site asks its live site back only
+	 * over https too, AB_MCP_Sync_Order::get()).
 	 *
-	 * @param string $own This site, own().
+	 * @param string $own  This site, own().
+	 * @param string $live The origin of the preparation.
 	 * @return bool
 	 */
-	private static function reachable( $own ) {
-		return 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
+	private static function reachable( $own, $live ) {
+		return 0 === strpos( $live, 'https://' ) && 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
 	}
 
 	/**
@@ -692,8 +695,8 @@ final class AB_MCP_Sync_Copy {
 	 * Staging opens, before it renders (H7); no scheduled event.
 	 *
 	 * A copy is only a site that carries the mark and a readable secret of
-	 * the same origin, before their end, and whose own() is another address
-	 * than that origin, https and public (G2); own() unclear (the row home
+	 * the same origin, before their end, that origin an https address, and
+	 * whose own() is another one, https and public (G2); own() unclear (the row home
 	 * does not read, or the address comes from wp-config.php or a filter)
 	 * counts as a shared table: no report, nothing written, nothing removed
 	 * (same_db). A role staging stored already is a site a person took over
@@ -737,7 +740,8 @@ final class AB_MCP_Sync_Copy {
 	 *                             AB_MCP_Outbound::get(); anything else for
 	 *                             that.
 	 * @return string The word: ok, used; none (no copy here, or nothing to
-	 *                do), same_db, address (not https or not public),
+	 *                do), same_db, address (one of the two not https, or
+	 *                this one not public),
 	 *                expired, wait (another report, a try within
 	 *                TRY_GAP, a row that does not read), invalid (S2),
 	 *                unreached (no answer with a valid proof), store (the
@@ -779,7 +783,8 @@ final class AB_MCP_Sync_Copy {
 		if ( $mark['until'] < time() || $prep['until'] < time() ) {
 			return self::spent( $mark, 'expired' );
 		}
-		if ( ! self::reachable( $own ) ) {
+		$live = (string) hex2bin( $prep['origin'] );
+		if ( ! self::reachable( $own, $live ) ) {
 			return 'address';
 		}
 		$name = self::report_lock();
@@ -787,7 +792,7 @@ final class AB_MCP_Sync_Copy {
 			return 'wait';
 		}
 		try {
-			return self::report( (string) hex2bin( $prep['origin'] ), $own, $prep, $mark, $staged, $fetcher );
+			return self::report( $live, $own, $prep, $mark, $staged, $fetcher );
 		} finally {
 			self::report_unlock( $name );
 		}

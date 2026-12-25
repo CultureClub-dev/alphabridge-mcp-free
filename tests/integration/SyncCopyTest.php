@@ -68,7 +68,8 @@
  * (support/class-test-http-row.php): A prepares, B reports, is private and
  * hidden from search engines; A stays the live site in a request without
  * https, and takes no report there; an address of another host or folder
- * than the row home names stays unclear.
+ * than the row home names stays unclear. Where A runs over http only, B
+ * sends nothing. In every other case A runs over https (live_over_https()).
  *
  * @package AlphaBridge_MCP
  */
@@ -124,11 +125,13 @@ final class SyncCopyTest extends TestCase {
 
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
+		self::live_over_https();
 		wp_set_current_user( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'] );
 	}
 
 	protected function tearDown(): void {
 		AB_MCP_Test_Http_Row::off();
+		unset( $_SERVER['HTTPS'] );
 		// The loader of the copy that made itself private is a file of B, which reset() leaves.
 		$loader = AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/mu-plugins/' . \AB_MCP_Preview_Protection::LOADER_FILE;
 		if ( is_file( $loader ) ) {
@@ -1548,6 +1551,57 @@ final class SyncCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the live site runs over http only, the copy over https with a
+	 * row that says http://: it sends nothing, its table stays as it is, and
+	 * its place says that it cannot reach the live site by itself.
+	 * Sonst: the report goes to the live site in clear text.
+	 */
+	public function testACopyOfASiteWithoutHttpsSendsNothing(): void {
+		AB_MCP_IT_Sites::reset( 'b' );
+		try {
+			self::rows_say( self::HTTP_LIVE );
+			AB_MCP_Test_Http_Row::on( self::HTTP_LIVE, false );
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			self::assertSame( self::HTTP_LIVE, hex2bin( self::mark( 'a' )['origin'] ?? '' ) );
+			self::cloned( self::HTTP_COPY, self::HTTP_LIVE );
+			// What WordPress and the plugin keep at the first request of any site.
+			self::over_https_on_b(
+				array(
+					array(
+						'call' => 'remove_action',
+						'args' => array( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) ),
+					),
+				)
+			);
+			$before = self::table( 'b' );
+			$b      = self::over_https_on_b(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Http_Row::live',
+						'args' => array( self::HTTP_LIVE ),
+						'as'   => 'live',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$live' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::copy_line',
+						'as'   => 'line',
+					),
+				)
+			);
+			self::assertSame( array( 'address', array() ), array( $b['word'], $b['live']['calls'] ) );
+			self::assertStringStartsWith( 'This copy cannot reach ' . self::HTTP_LIVE . ' by itself', $b['line'] );
+			self::assertSame( $before, self::table( 'b' ), 'The options table of the copy unchanged.' );
+		} finally {
+			AB_MCP_Test_Http_Row::off();
+			AB_MCP_IT_Sites::reset( 'b' );
+		}
+	}
+
+	/**
 	 * Prüft: a second website on the table of the live site, its address in
 	 * wp-config.php (another host, or a folder of the same one), while the
 	 * row home says http://: the button prepares nothing, no report is
@@ -1693,7 +1747,7 @@ final class SyncCopyTest extends TestCase {
 		}
 		$wpdb->update( $b . 'options', array( 'option_name' => $b . 'user_roles' ), array( 'option_name' => $a . 'user_roles' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( $wpdb->prepare( "UPDATE `{$b}usermeta` SET meta_key = CONCAT(%s, SUBSTRING(meta_key, %d)) WHERE meta_key LIKE %s", $b, strlen( $a ) + 1, $wpdb->esc_like( $a ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$from    = $from ?? self::live();
+		$from    = null === $from ? array( self::live(), AB_MCP_IT_Sites::url( 'a' ) ) : $from;
 		$replace = static function ( $value ) use ( &$replace, $from, $address ) {
 			if ( is_array( $value ) ) {
 				return array_map( $replace, $value );
@@ -1735,9 +1789,15 @@ final class SyncCopyTest extends TestCase {
 		return null === $active ? null : $active['key_id'];
 	}
 
-	/** The address of A as the report names it. */
+	/** The address of A as the report names it: over https, as a copy reports to no other. */
 	private static function live(): string {
-		return AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'a' ) );
+		return 'https://' . substr( AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'a' ) ), 7 );
+	}
+
+	/** A runs over https, as behind a proxy that ends TLS: its rows say so, and this process is a request over https (AB_MCP_Test_Sync_Fetcher asks its server so). Whoever calls it unsets $_SERVER['HTTPS'] at the end of the test. */
+	private static function live_over_https(): void {
+		self::rows_say( self::live() );
+		$_SERVER['HTTPS'] = 'on';
 	}
 
 	/** The 32 bytes A stored, read past every cache. */
