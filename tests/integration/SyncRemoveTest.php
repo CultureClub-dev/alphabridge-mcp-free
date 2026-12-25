@@ -803,6 +803,34 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a page in the trash that does not read whole there: the step is
+	 * unclear and says that it is in the trash and that it does not read
+	 * whole, its pair names the run, and the way back brings it back.
+	 * Sonst: the step says WordPress did not lay it there, or the way back of
+	 * an earlier run takes the page for its own.
+	 */
+	public function testAPageThatDoesNotReadWholeInTheTrashSaysThatItIsThere(): void {
+		$page = self::on_a( 'page', 'seite' );
+		self::a_copy();
+		$was = self::state( $page );
+		self::trashed_on_copy( $page );
+		$plan   = self::plan_for( self::report( self::staged() ), $page );
+		$run    = (int) self::begun( $plan )['run_id'];
+		$status = self::unread(
+			static fn( string $query ): bool => array() !== SyncRemoveTestEntrance::$asked && self::within( 'trashed' ) && self::within( 'live_hash' ),
+			static function () use ( $run ): array {
+				self::finish( $run );
+				return self::run_status( $run );
+			}
+		);
+		$step = self::writes( $status )[0];
+		self::assertSame( array( 'trash', 'unclear', $run ), array( self::status_of( $page ), $step['state'], (int) self::state( $page )['pair']['last_run'] ) );
+		self::assertSame( 'It is in the trash of this site, not deleted for good. Every part read back as written, but the object as a whole does not hash to its target (a filter of this site changed what the rows hold, or the object cannot be read whole).', $step['result']['message'] );
+		self::back( $run );
+		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is

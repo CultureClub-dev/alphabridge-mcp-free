@@ -1865,9 +1865,11 @@ final class AB_MCP_Sync_Engine {
 	 * own, and the target of the step is the post as it lies there. Read as it
 	 * was, the step failed and its backup is no longer in its journal: it
 	 * wrote nothing, so nothing counts it as written or takes it back.
-	 * Anything else is unclear. The pair keeps its bases and takes the number
-	 * of the run, by which the way back of an earlier run knows that a later
-	 * one changed the object (AB_MCP_Transfer_All::later_of()).
+	 * Anything else is unclear, also a post in the trash that does not read
+	 * whole there. Wherever it lies in the trash, the pair keeps its bases and
+	 * takes the number of the run, by which the way back of an earlier run
+	 * knows that a later one changed the object
+	 * (AB_MCP_Transfer_All::later_of()).
 	 *
 	 * @param int    $run_id  Run.
 	 * @param int    $seq     Step.
@@ -1919,22 +1921,22 @@ final class AB_MCP_Sync_Engine {
 			$journal['parts'][0]         = array_merge( $journal['parts'][0], array( 'target' => $after, 'state' => 'read', 'after' => $after, 'post' => $after, 'own' => true, 'own_after' => $after, 'own_target' => $after ) );
 			$journal['object']['laid']   = AB_MCP_Sync_Out::laid( $now );
 			$journal['object']['target'] = $hash;
-			if ( null !== $hash ) {
-				$pair    = AB_MCP_Sync_Pairs::get( $pair_id );
-				$rebased = is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
-					$pair_id,
-					array(
-						'canon'        => (string) $pair['canon'],
-						'base_live'    => (string) $pair['base_live'],
-						'base_staging' => (string) $pair['base_staging'],
-						'base_origin'  => (string) $pair['base_origin'],
-						'last_run'     => $run_id,
-					),
-					AB_MCP_Sync_Pairs::snapshot_hash( $before )
-				) : $pair;
-				$state   = is_array( $rebased ) ? 'done' : 'unclear';
-				$message = __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) . ( is_wp_error( $rebased ) ? ' ' . $rebased->get_error_message() : '' );
-			}
+			$pair                        = AB_MCP_Sync_Pairs::get( $pair_id );
+			$rebased                     = is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
+				$pair_id,
+				array(
+					'canon'        => (string) $pair['canon'],
+					'base_live'    => (string) $pair['base_live'],
+					'base_staging' => (string) $pair['base_staging'],
+					'base_origin'  => (string) $pair['base_origin'],
+					'last_run'     => $run_id,
+				),
+				AB_MCP_Sync_Pairs::snapshot_hash( $before )
+			) : $pair;
+			$state                       = null !== $hash && is_array( $rebased ) ? 'done' : 'unclear';
+			$message                     = __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' )
+				. ( null === $hash ? ' ' . __( 'Every part read back as written, but the object as a whole does not hash to its target (a filter of this site changed what the rows hold, or the object cannot be read whole).', 'alphabridge-mcp' ) : '' )
+				. ( is_wp_error( $rebased ) ? ' ' . $rebased->get_error_message() : '' );
 		}
 		$result = array(
 			'message'  => $message,
