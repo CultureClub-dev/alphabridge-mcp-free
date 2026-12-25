@@ -540,15 +540,15 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * What a click says that changed nothing a visitor sees, while changes of
-	 * the copy stay there.
+	 * What a click says that changed nothing a visitor sees, with the changes
+	 * of the copy that stay there.
 	 *
-	 * @param int     $n     How many stay.
+	 * @param int     $n     How many stay; for 0 the sentence alone.
 	 * @param array[] $names As changes_text().
 	 * @return string Plain text.
 	 */
 	public static function nothing_text( $n, array $names ) {
-		return __( 'Nothing changed for your visitors.', 'alphabridge-mcp' ) . ' ' . self::changes_text( $n, $names );
+		return __( 'Nothing changed for your visitors.', 'alphabridge-mcp' ) . ( $n > 0 ? ' ' . self::changes_text( $n, $names ) : '' );
 	}
 
 	/**
@@ -1177,7 +1177,7 @@ final class AB_MCP_Transfer_View {
 		foreach ( array( $put['line'] ?? null, $put['past'] ?? null, $put['back'] ?? null ) as $line ) {
 			$undo = is_array( $line ) && ! empty( $line['mine'] ) ? $line['undo'] ?? null : null;
 			if ( is_array( $undo ) && ( $undo['can'] || $undo['open'] || ( $stepped && (int) $undo['undone'] > 0 ) ) ) {
-				$html .= self::put_line( array( 'stop' => false, 'named' => array() ) + $line, $put['click'] ?? null, $ok );
+				$html .= self::put_line( array( 'stop' => false, 'named' => array(), 'stayed' => array() ) + $line, $put['click'] ?? null, $ok );
 			}
 		}
 		return $html;
@@ -1579,7 +1579,8 @@ final class AB_MCP_Transfer_View {
 	 * once it took every run back sentence 12 with its time; sentence 16
 	 * where the guard stopped it, until its Undo is at its end (it names
 	 * «Undo»), that of the licence of Pro (put_licence()), sentence 21 with
-	 * the titles, and one for each
+	 * the titles, that of the pages and posts deleted on the copy that were
+	 * changed here since (stayed), and one for each
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
@@ -1615,6 +1616,11 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', 'Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', count( $named ), 'alphabridge-mcp' ), wp_sprintf( '%l', $named ) ) ) . '</p>';
+		}
+		$stayed = array_values( (array) ( $line['stayed'] ?? array() ) );
+		if ( array() !== $stayed ) {
+			/* translators: %s: the titles, joined, of pages and posts deleted on the copy. */
+			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Stays on the live site: %s. It was changed there after you confirmed. To remove it, put it in the trash on the live site.', 'Stay on the live site: %s. They were changed there after you confirmed. To remove them, put them in the trash on the live site.', count( $stayed ), 'alphabridge-mcp' ), wp_sprintf( '%l', $stayed ) ) ) . '</p>';
 		}
 		foreach ( (array) ( $line['behind'] ?? array() ) as $one ) {
 			$said = 'menu' === ( $one[0] ?? '' )

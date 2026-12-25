@@ -2003,6 +2003,117 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'trash', self::status_of( $page ) );
 	}
 
+	/** What the card says once, right after a click that put nothing before the visitors. */
+	private const NOTHING = 'Nothing changed for your visitors.';
+
+	/**
+	 * Prüft: the copy deleted a draft of the live site; with it alone nothing
+	 * goes live, so the click says once that nothing changed for the visitors,
+	 * with what is still on the copy where something is. A new draft of the
+	 * copy beside it goes to the live site unpublished, and only it is counted
+	 * so. A page visitors saw is gone for them: «Live.».
+	 * Sonst: «Live. Your visitors see it now.» of a draft in the trash, or that
+	 * it «stays unpublished» on the live site.
+	 */
+	public function testADraftThatGoesIntoTheTrashChangesNothingForTheVisitors(): void {
+		$draft = array( 'post_status' => 'draft' );
+		$ids   = array( self::on_a( 'page', 'entwurf-1', $draft ), self::on_a( 'page', 'entwurf-2', $draft ), self::on_a( 'page', 'entwurf-3', $draft ), self::on_a( 'page', 'entwurf-4', $draft ), self::on_a( 'page', 'seite' ) );
+		self::a_copy();
+		self::with_the_click();
+		$click = static function ( int ...$gone ): string {
+			self::trashed_on_copy( ...$gone );
+			self::copy_of( 'asked' );
+			$said = self::copy_of( 'yes' );
+			self::assertSame( array_fill( 0, count( $gone ), 'trash' ), array_map( array( self::class, 'status_of' ), $gone ) );
+			return $said;
+		};
+		self::assertSame( self::NOTHING . ' 1 change did not go live. Why, and what to do, is under More settings → Takeover.', $click( $ids[0] ), 'The plugin that makes the copy stays.' );
+		SyncRemoveTestClick::$whole = true;
+		self::assertSame( self::NOTHING, $click( $ids[1] ) );
+		self::on_b( self::args( 'page', 'neuer-entwurf', 'Noch nicht fertig.', $draft ) );
+		self::assertSame( '1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', $click( $ids[2] ) );
+		self::assertSame( 'Live. Your visitors see it now.', $click( $ids[3], $ids[4] ) );
+	}
+
+	/**
+	 * Prüft: changed on the live site after «Yes», a page deleted on the copy
+	 * stays, and the card says so by its title and with the way to remove it,
+	 * not that something was «not replaced»; the list says the same. One a
+	 * person put into the trash there meanwhile is neither changed nor open:
+	 * the card and the list say nothing of it.
+	 * Sonst: the card advises a click that would never take it.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 1 ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 2 ) )]
+	public function testAPageChangedOnTheLiveSiteAfterYesStaysAndTheCardSaysSo( int $n ): void {
+		$ids = array( self::on_a( 'page', 'preise', array( 'post_title' => 'Preise' ) ), self::on_a( 'post', 'aktion', array( 'post_title' => 'Aktion' ) ) );
+		$own = self::on_a( 'page', 'von-hand', array( 'post_title' => 'Von Hand' ) );
+		$out = self::on_a( 'page', 'geht' );
+		self::a_copy();
+		self::with_the_click();
+		SyncRemoveTestClick::$whole = true;
+		$ids = array_slice( $ids, 0, $n );
+		self::trashed_on_copy( $own, $out, ...$ids );
+		foreach ( $ids as $id ) {
+			self::saved_at( 'b', $id, time() - 100 );
+		}
+		self::copy_of( 'asked' );
+		SyncRemoveTestClick::$first = static function () use ( $ids, $own ): void {
+			foreach ( $ids as $id ) {
+				wp_update_post( array( 'ID' => $id, 'post_content' => 'Auf der Live-Site geändert.' ) );
+			}
+			wp_trash_post( $own );
+		};
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'trash', 'trash' ), array( self::status_of( $own ), self::status_of( $out ) ) );
+		self::assertSame( array( array_fill( 0, $n, 'publish' ), array( $out ) ), array( array_map( array( self::class, 'status_of' ), $ids ), SyncRemoveTestEntrance::$asked ) );
+		$text = self::card()[0];
+		$said = array(
+			1 => 'Stays on the live site: Preise. It was changed there after you confirmed. To remove it, put it in the trash on the live site.',
+			2 => 'Stay on the live site: Preise and Aktion. They were changed there after you confirmed. To remove them, put them in the trash on the live site.',
+		)[ $n ];
+		self::assertStringContainsString( $said, $text );
+		self::assertStringNotContainsString( 'Not replaced', $text );
+		self::assertStringNotContainsString( 'Von Hand', $text . wp_json_encode( self::copy_of( 'stayed' ) ) );
+		self::assertSame( array( self::STAYS['changed'] => 1 === $n ? array( 'page “Preise”' ) : array( 'page “Preise”', 'post “Aktion”' ) ), self::out_list() );
+	}
+
+	/**
+	 * Prüft: the licence of Pro ends after «Yes», before the pages deleted on
+	 * the copy went: they stay, and the card says once that they cannot go
+	 * now either. Where only a setting is open, the sentence as before.
+	 * Sonst: nobody says why the pages are still there.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testALicenceThatEndsInTheClickSaysThatDeletedPagesStay( bool $deleted ): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		self::a_copy();
+		self::with_the_click();
+		if ( $deleted ) {
+			self::trashed_on_copy( $page );
+		} else {
+			self::copy_of( 'set_on_the_copy', array( 'blogdescription' => 'Neu' ) );
+			SyncRemoveTestClick::$settings = array( 'blogdescription' );
+		}
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		$ended = static fn(): bool => true;
+		add_filter( 'ab_mcp_pro_licence_ended', $ended );
+		try {
+			self::assertIsString( \AB_MCP_Put_Live::step( 'go', (string) self::copy_of( 'click' )['print'], true, new PutLiveCopyFetcher() ) );
+			self::without_licence();
+			for ( $i = 0; $i < 60 && 'take' === self::copy_of( 'click' )['phase']; $i++ ) {
+				self::assertIsString( \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+			}
+			$text = self::card()[0];
+		} finally {
+			remove_filter( 'ab_mcp_pro_licence_ended', $ended );
+		}
+		self::assertSame( array( 'done', 'publish' ), array( self::copy_of( 'click' )['phase'], self::status_of( $page ) ) );
+		self::assertSame( 1, substr_count( $text, 'Your Pro licence has ended' ), $text );
+		self::assertStringContainsString( $deleted ? 'Your Pro licence has ended, so design, plugins, settings and deleted pages and posts cannot go live now. Renew it first.' : 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.', $text );
+	}
+
 	/* ------------------------- the settings of the home page, and «Undo» */
 
 	/** What visitors get as home page while $fn goes on, looked at before each write of the database and at the end: each «number status» once, in its order. */
