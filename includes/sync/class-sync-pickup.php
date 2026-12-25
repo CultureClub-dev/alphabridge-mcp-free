@@ -140,6 +140,14 @@ final class AB_MCP_Sync_Pickup {
 	/** What may stand under code in OPTION_BOARD, beside the codes of AB_MCP_Copy_Board::REFUSED. */
 	const BOARD_CODES = array( 'no_connection', 'no_answer', 'no_route', 'unclear' );
 
+	/**
+	 * Seconds this site asks no more by itself where the copy answered as for
+	 * a route it does not know (R1): a copy of an older version counts every
+	 * such order as a failed try, and AB_MCP_Sync_Order::RATE of them in a
+	 * minute hold back fetching too.
+	 */
+	const BOARD_PAUSE = 3600;
+
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
 
@@ -2203,7 +2211,7 @@ final class AB_MCP_Sync_Pickup {
 	 *   changed there, and found is the state as it is); no_route, where it
 	 *   answered as for a route it does not know (an older version).
 	 * - nothing: proven that nothing happened there: nothing went out
-	 *   (running, anchor, failed: this site), or the copy never had the
+	 *   (running, anchor, failed: this site; fresh, see $due), or the copy never had the
 	 *   sheet and no longer can (no_connection, no_route, no_answer).
 	 * - unclear: everything else; whether the copy did it, the next question
 	 *   shows, which the next opening of the page then asks at once.
@@ -2211,6 +2219,9 @@ final class AB_MCP_Sync_Pickup {
 	 * @param string      $do      The step; '' for the state alone.
 	 * @param string      $shown   The state the page showed (board, shown).
 	 * @param object|null $fetcher See begin().
+	 * @param bool        $due     True for the question when the page opens: it goes out only where the last one is
+	 *                             older than STATUS_DUE, failed or not, or than BOARD_PAUSE after no_route. A step
+	 *                             is never held back.
 	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}|WP_Error
 	 *               share_password: while the copy is shared, where it can be
 	 *               shown; it is stored nowhere on this site. found:
@@ -2218,9 +2229,9 @@ final class AB_MCP_Sync_Pickup {
 	 *               store what it learned; false where there was nothing.
 	 *               WP_Error where the caller is no person.
 	 */
-	public static function ask_board( $do = '', $shown = '', $fetcher = null ) {
+	public static function ask_board( $do = '', $shown = '', $fetcher = null, $due = false ) {
 		return AB_MCP_Staging_Gate::as_person(
-			static function () use ( $do, $shown, $fetcher ) {
+			static function () use ( $do, $shown, $fetcher, $due ) {
 				$refs = '' === $do ? array() : array(
 					array(
 						'kind' => $do,
@@ -2232,17 +2243,21 @@ final class AB_MCP_Sync_Pickup {
 				}
 				$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
 				if ( null === $lock ) {
-					return self::board_end( 'nothing', 'running' );
+					return self::board_end( 'nothing', 'running', self::copy_board() );
 				}
 				try {
 					$print = AB_MCP_Sync_Anchor::pair_print();
 					if ( null === $print ) {
 						return self::board_end( 'nothing', 'anchor' );
 					}
+					$found = self::copy_board();
+					if ( $due && '' === $do && null !== $found && $found['asked'] > time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE ) ) {
+						return self::board_end( 'nothing', 'fresh', $found );
+					}
 					$end = self::order( 'copy', null, null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher, null, $refs );
 					if ( is_wp_error( $end ) ) {
 						// Nothing went out (no partner, no random bytes, the order not stored).
-						return self::board_end( 'nothing', 'failed' );
+						return self::board_end( 'nothing', 'failed', $found );
 					}
 					return self::board_kept( $end, $print, '' !== $do );
 				} finally {
@@ -2278,16 +2293,16 @@ final class AB_MCP_Sync_Pickup {
 	 *
 	 * @param string     $outcome  done, code, nothing or unclear.
 	 * @param string     $code     The code, '' for done.
-	 * @param array|null $board    The state the copy sent (AB_MCP_Copy_Board::state()).
+	 * @param array|null $found    The state the copy sent (AB_MCP_Copy_Board::state()), or what is kept already.
 	 * @param string     $password The password it sent.
 	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}
 	 */
-	private static function board_end( $outcome, $code, $board = null, $password = '' ) {
+	private static function board_end( $outcome, $code, $found = null, $password = '' ) {
 		return array(
 			'outcome'        => $outcome,
 			'code'           => $code,
 			'share_password' => $password,
-			'found'          => $board,
+			'found'          => $found,
 			'kept'           => false,
 		);
 	}

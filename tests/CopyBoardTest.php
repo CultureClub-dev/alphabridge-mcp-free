@@ -604,7 +604,7 @@ final class CopyBoardTest extends TestCase {
 
 		delete_option( AB_MCP_Sync_Pickup::OPTION_ORDER );
 		$this->wire();
-		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
 		self::assertCount( 2, $GLOBALS['ab_test_http'], 'The next opening asks at once.' );
 		$this->on( 'staging' );
 		self::assertSame( $print, Preview::fingerprint(), 'For the state alone.' );
@@ -686,5 +686,63 @@ final class CopyBoardTest extends TestCase {
 		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
 		$this->on( 'staging' );
 		self::assertSame( $shown, Preview::fingerprint() );
+	}
+
+	/** The last question was asked this long ago. */
+	private static function asked_ago( int $seconds ): void {
+		$row          = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+		$row['asked'] = time() - $seconds;
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
+	}
+
+	/**
+	 * Prüft: a copy of an older version answers as for a route it does not
+	 * know, to the question and to a step; for an hour the opening of the
+	 * page then asks no more, while «Check again» does.
+	 * Sonst: every opening counts there as a failed try, and six in a minute
+	 * hold back fetching too.
+	 */
+	public function testAnOlderCopyIsAskedByItselfOnceAnHourOnly(): void {
+		$shown = Preview::fingerprint();
+		$this->copy_answers( 404, self::no_route() );
+		$GLOBALS['ab_test_http'] = array();
+		foreach ( array( '', 'share' ) as $do ) {
+			$end = AB_MCP_Sync_Pickup::ask_board( $do, $shown );
+			self::assertSame( array( 'code', 'no_route' ), self::ended( $end ) );
+			self::assertSame( array( 'no_route', null ), array( $end['found']['code'], $end['found']['board'] ) );
+		}
+		foreach ( array( 0, 301, 3590 ) as $ago ) {
+			self::asked_ago( $ago );
+			$end = AB_MCP_Sync_Pickup::ask_board( '', '', null, true );
+			self::assertSame( array( 'nothing', 'fresh' ), self::ended( $end ), $ago . ' s ago.' );
+			self::assertSame( 'no_route', $end['found']['code'] );
+		}
+		self::assertCount( 2, $GLOBALS['ab_test_http'] );
+		AB_MCP_Sync_Pickup::ask_board();
+		self::assertCount( 3, $GLOBALS['ab_test_http'], '«Check again» asks.' );
+		self::asked_ago( 3601 );
+		AB_MCP_Sync_Pickup::ask_board( '', '', null, true );
+		self::assertCount( 4, $GLOBALS['ab_test_http'], 'After an hour by itself again: the copy may have been updated.' );
+	}
+
+	/**
+	 * Prüft: the opening of the page asks once in five minutes, also where
+	 * the question failed; a step is never held back by it.
+	 * Sonst: every opening of the page waits for the copy.
+	 */
+	public function testTheOpeningOfThePageAsksOnceInFiveMinutes(): void {
+		$this->wire();
+		$GLOBALS['ab_test_http'] = array();
+		$first                   = AB_MCP_Sync_Pickup::ask_board( '', '', null, true );
+		self::assertSame( array( 'done', '' ), self::ended( $first ) );
+		$again = AB_MCP_Sync_Pickup::ask_board( '', '', null, true );
+		self::assertSame( array( 'nothing', 'fresh', $first['found'] ), array( ...self::ended( $again ), $again['found'] ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $first['found']['board']['shown'], null, true ) ) );
+		self::assertCount( 2, $GLOBALS['ab_test_http'] );
+		self::asked_ago( 301 );
+		$this->copy_answers( 500, 'broken' );
+		self::assertSame( array( 'unclear', 'no_answer' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
+		self::assertSame( array( 'nothing', 'fresh' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
+		self::assertCount( 3, $GLOBALS['ab_test_http'] );
 	}
 }
