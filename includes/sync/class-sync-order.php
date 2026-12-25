@@ -479,8 +479,9 @@ final class AB_MCP_Sync_Order {
 
 	/**
 	 * The state of «Show the copy to someone» and of the restore points for
-	 * the production site of the pair, after the one step its order names, where it names one
-	 * (AB_MCP_Copy_Board), under the account of the permission (cleared()).
+	 * the production site of the pair, after the one step its order names,
+	 * where it names one (AB_MCP_Copy_Board), under the account of the
+	 * permission (cleared()).
 	 * Where only the state was asked, and the permission went while it was
 	 * read, no state, as in status().
 	 *
