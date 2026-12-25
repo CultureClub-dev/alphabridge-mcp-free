@@ -172,6 +172,54 @@ final class SyncContentTest extends TestCase {
 		self::assertSame( 'Seit 1950', $lines['option|blogdescription']['content']['row']['value'] );
 	}
 
+	/**
+	 * Prüft, settings Astra and Kadence keep in options of their own, among
+	 * them one with the name of a credential, one with a script, one with a
+	 * credential in a field, and one whose name says nothing: no value of any
+	 * is in the packages of the inventory, nor in a package of objects that
+	 * asks for each of them and for the option itself. The one with the name
+	 * of a credential is in none by its name either; the option itself is no
+	 * object any more.
+	 * Sonst: a key or a text of the copy leaves it in a package.
+	 */
+	public function testNoValueOfASettingInAnOptionOfAThemeIsInAPackage(): void {
+		self::pair();
+		$words = array( 'google_maps_api_key' => 'Zitronenfalter4711', 'zz-skript' => '<script>var a = "Admiral4712";</script>', 'zz-fach' => array( 'api_key' => 'Segelfalter4713', 'breite' => 'Kaisermantel4714' ), 'gmap_id' => 'Postillion4715', 'zz-farbe' => 'Perlmutt4716' );
+		self::b(
+			array(
+				array( 'op' => 'update_option', 'name' => 'astra-settings', 'value' => $words ),
+				array( 'op' => 'update_option', 'name' => 'astra-color-palettes', 'value' => array( 'palettes' => array( 'Trauermantel4717' ) ) ),
+				array( 'op' => 'update_option', 'name' => 'kadence_global_palette', 'value' => '{"palette":[{"color":"Schachbrett4718"}]}' ),
+			)
+		);
+		$none = static function ( $of, string $where ): void {
+			$text = (string) json_encode( $of, JSON_THROW_ON_ERROR );
+			foreach ( array( 'Zitronenfalter4711', 'Admiral4712', 'Segelfalter4713', 'Kaisermantel4714', 'Postillion4715', 'Perlmutt4716', 'Trauermantel4717', 'Schachbrett4718', 'google_maps_api_key' ) as $word ) {
+				self::assertStringNotContainsString( $word, $text, $where );
+			}
+		};
+		$lines = array();
+		foreach ( self::staged() as $id ) {
+			foreach ( AB_MCP_Sync_Import::taken( $id )['lines'] as $line ) {
+				$lines[ $line['kind'] . '|' . ( is_string( $line['ref'] ?? null ) ? $line['ref'] : '' ) ] = $line;
+			}
+		}
+		$none( $lines, 'The inventory.' );
+		$hash = static fn( array $all ): array => array_map( static fn( array $line ): bool => isset( $line['hash'] ), array_filter( $all, static fn( string $key ): bool => 0 === strpos( $key, 'theme_mod|option:' ), ARRAY_FILTER_USE_KEY ) );
+		$want = array( 'theme_mod|option:astra-settings/zz-skript' => false, 'theme_mod|option:astra-settings/zz-fach' => false, 'theme_mod|option:astra-settings/gmap_id' => true, 'theme_mod|option:astra-settings/zz-farbe' => true, 'theme_mod|option:astra-color-palettes' => true, 'theme_mod|option:kadence_global_palette' => true );
+		self::assertEquals( $want, $hash( $lines ), 'What holds a script or a credential has no hash.' );
+
+		self::clear_b();
+		$refs    = array( array( 'kind' => 'option', 'ref' => 'astra-settings' ), array( 'kind' => 'theme_mod', 'ref' => 'option:astra-settings/google_maps_api_key' ), array( 'kind' => 'theme_mod', 'ref' => 'option:blogname/x' ) );
+		$refs    = array_merge( $refs, array_map( static fn( string $one ): array => array_combine( array( 'kind', 'ref' ), explode( '|', $one, 2 ) ), array_keys( $want ) ) );
+		$package = self::b( array( array( 'op' => 'export', 'purpose' => 'objects', 'report_hash' => str_repeat( 'a', 64 ), 'refs' => $refs, 'as' => 'package' ) ) )['package'];
+		$taken   = AB_MCP_Sync_Import::taken( self::import_package( $package, 'objects', str_repeat( 'a', 64 ) ), 'objects' );
+		self::assertIsArray( $taken, is_wp_error( $taken ) ? $taken->get_error_message() : '' );
+		$none( $taken, 'The package of objects.' );
+		self::assertEquals( $want, $hash( array_column( array_map( static fn( array $line ): array => array( $line['kind'] . '|' . $line['ref'], $line ), $taken['lines'] ), 1, 0 ) ) );
+		self::assertSame( array( 'astra-settings', 'option:blogname/x' ), array_column( $package['withheld']['objects'], 'ref' ), 'No object.' );
+	}
+
 	/* ------------------------------------------------- the field rule */
 
 	public function testATakeOverOfAPageDeletesNoRevisionOfItWhereTheSiteKeepsANumberOfThem(): void {

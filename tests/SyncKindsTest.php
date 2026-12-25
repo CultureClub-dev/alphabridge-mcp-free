@@ -731,6 +731,48 @@ final class SyncKindsTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Kinds::get( 'post' ) );
 	}
 
+	public function testASettingOfAThemeIsNamedByTheOptionThatHoldsIt(): void {
+		foreach (
+			array(
+				'eins/farbe'                   => array( 'theme_mods_eins', 'farbe' ),
+				'eins'                         => array( 'theme_mods_eins', null ),
+				'option:astra-settings/farbe'  => array( 'astra-settings', 'farbe' ),
+				'option:astra-settings/a/b'    => array( 'astra-settings', 'a/b' ),
+				'option:astra-color-palettes'  => array( 'astra-color-palettes', null ),
+				'astra-settings/farbe'         => array( 'theme_mods_astra-settings', 'farbe' ),
+			) as $ref => list( $row, $key )
+		) {
+			self::assertSame( $ref, AB_MCP_Sync_Kinds::theme_ref( $row, $key ) );
+			self::assertSame( $row, AB_MCP_Sync_Kinds::theme_row_of( $ref ) );
+		}
+	}
+
+	/** Prüft, each option of the table holds settings one by one, as theme_mods_<stylesheet> does; another option of the same theme stays one of a plugin. */
+	public function testAnOptionOfAThemeHoldsSettingsAsItsThemeModsDo(): void {
+		foreach ( AB_MCP_Sync_Kinds::THEME_ROWS as $name => $row ) {
+			self::assertSame( AB_MCP_Sync_Kinds::option( 'theme_mods_eins' ), AB_MCP_Sync_Kinds::option( $name ), $name );
+			self::assertMatchesRegularExpression( '/^[a-z]+\z/', $row['theme'] );
+			self::assertIsBool( $row['whole'] );
+		}
+		self::assertSame( array( 'astra-color-palettes', 'kadence_global_palette' ), array_keys( array_filter( AB_MCP_Sync_Kinds::THEME_ROWS, static fn( array $row ): bool => $row['whole'] ) ) );
+		foreach ( array( 'astra_partials_config_cache', 'generate_dynamic_css_output', 'astra-settings-2' ) as $name ) {
+			self::assertSame( 'option:*', AB_MCP_Sync_Kinds::option( $name )['key'], $name );
+		}
+	}
+
+	/** Prüft, what a theme or WordPress notes in the settings of a theme for itself is none a person set: by its name at any depth, a license in every spelling. */
+	public function testWhatAThemeNotesForItselfIsNoSettingOfAPerson(): void {
+		foreach ( array( 'theme-auto-version', 'is_theme_queue_running', 'initial_version', 'sidebars_widgets', 'wp_classic_sidebars', 'license', 'zz_license_status', 'zzLicenseKey', 'licence_ok', 'envato_purchase_code' ) as $name ) {
+			self::assertTrue( AB_MCP_Sync_Kinds::theme_never( $name ), $name );
+		}
+		foreach ( array( 'custom_logo', 'version', 'theme_auto_version', 'sidebar', 'zz_purchase', 0, '' ) as $name ) {
+			self::assertFalse( AB_MCP_Sync_Kinds::theme_never( $name ), (string) $name );
+		}
+		$value = array( 'farbe' => 'rot', 'license_status' => 'a', 'tief' => array( array( 'initial_version' => '1', 'breite' => 3 ), 'initial_version' ) );
+		self::assertSame( array( 'farbe' => 'rot', 'tief' => array( array( 'breite' => 3 ), 'initial_version' ) ), AB_MCP_Sync_Kinds::theme_kept( $value ), 'By the name, not by the value.' );
+		self::assertSame( 'initial_version', AB_MCP_Sync_Kinds::theme_kept( 'initial_version' ) );
+	}
+
 	public function testTheRolesFollowThePrefixOfTheSite(): void {
 		self::assertSame( 'locked', AB_MCP_Sync_Kinds::option( 'wp_2_user_roles', 'wp_2_' )['status'] );
 		self::assertSame( 'option:*', AB_MCP_Sync_Kinds::option( 'wp_user_roles', 'wp_2_' )['key'], 'Another prefix: not the roles of this site.' );

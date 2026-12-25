@@ -54,6 +54,41 @@ final class SyncStartCountsTest extends TestCase {
 		self::assertSame( array( 'theme_mod|eins/custom_logo' => true ), AB_MCP_Sync_Start::as_began( '', $both( array( array( 'id' => 5 ) ) ), $both( array() ) ) );
 	}
 
+	/**
+	 * Prüft, a copy of an older version sends what WordPress notes in the
+	 * settings of a theme for itself (sidebars_widgets) as a setting: it is no
+	 * change of the copy, whether this site has a state or not.
+	 * Sonst: red at 566b2a89, the card names it until the copy is updated.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testWhatAThemeNotesForItselfIsNoChangeAlsoFromAnOlderCopy(): void {
+		require_once __DIR__ . '/../includes/sync/class-sync-order.php'; // As in testWhatAClickNamedIsKeptForItsSourceOnly().
+		$line = static fn( string $name ): array => array( 'kind' => 'theme_mod', 'ref' => 'eins/' . $name, 'identity' => array( 'name' => 'theme_mods_eins', 'theme_mod' => $name ), 'complete' => true, 'hash' => 'x' );
+		self::assertSame( array( 'theme_mod|eins/sidebars_widgets' => true ), AB_MCP_Sync_Start::as_began( '', array( $line( 'sidebars_widgets' ), $line( 'zz_farbe' ) ), array() ) );
+	}
+
+	/**
+	 * Prüft, when a state tells of each setting in an option of a theme: with
+	 * the settings of that option, or without any; not where the option did
+	 * not read then, nor that setting, nor where a version before noted it as
+	 * one option.
+	 * Sonst: after an update of the plugin a colour only the live site changed
+	 * is called a change of the copy.
+	 */
+	public function testAStateTellsOfASettingOnlyWhereItsOptionWasReadThen(): void {
+		$key   = "theme_mod\0option:astra-settings/zz";
+		$tells = static fn( ?array $state ): bool => ( new \ReflectionMethod( AB_MCP_Sync_Start::class, 'tells' ) )->invoke( null, $state, 'astra-settings', $key );
+		$other = array( "theme_mod\0eins/zz" => array( 'hash' => 'x' ) );
+		self::assertTrue( $tells( $other ), 'No settings then.' );
+		self::assertTrue( $tells( $other + array( "theme_mod\0option:astra-settings/mehr" => array( 'hash' => 'x' ) ) ), 'Another one then.' );
+		self::assertTrue( $tells( array( $key => array( 'hash' => 'x' ) ) ) );
+		self::assertFalse( $tells( null ), 'No state.' );
+		self::assertFalse( $tells( array( $key => array( 'hash' => null ) ) ), 'Held then.' );
+		self::assertFalse( $tells( $other + array( "theme_mod\0option:astra-settings" => array( 'hash' => null ) ) ), 'It did not read then.' );
+		self::assertFalse( $tells( $other + array( "option\0astra-settings" => array( 'hash' => 'x' ) ) ), 'One option then.' );
+	}
+
 	public static function cases(): array {
 		$page  = array( 'post_type' => 'page', 'post_name' => 'team', 'language' => 'de' );
 		$part  = array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'eins' );

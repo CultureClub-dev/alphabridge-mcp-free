@@ -2618,6 +2618,42 @@ final class SyncPackageTest extends TestCase {
 		self::assertIsString( AB_MCP_Sync_Export::requested( $request, time() ) );
 	}
 
+	/**
+	 * Prüft, an export by hand of a site whose themes keep thousands of
+	 * settings in one row each: a row that could take the package past what
+	 * one holds begins the next, so each is made; every setting is in one of
+	 * them once, and the options behind the rows are too.
+	 * Sonst: red at ecfda82d, the export stops with «more than one package
+	 * holds», at the same cursor each time.
+	 */
+	public function testARowOfManySettingsBeginsAPackageOfItsOwn(): void {
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' ) );
+		$rows = array( 'theme_mods_zz' => 3500, 'generate_settings' => 1942 );
+		foreach ( $rows as $name => $n ) {
+			update_option( $name, array_fill_keys( array_map( static fn( int $i ): string => 'zz' . $i, range( 1, $n ) ), 'rot' ), false );
+		}
+		update_option( 'zz_dahinter', 'x', false );
+		$seen   = array();
+		$counts = array();
+		$cursor = null;
+		do {
+			$package = AB_MCP_Sync_Export::make( 'inventory', $cursor );
+			self::assertIsArray( $package, is_wp_error( $package ) ? $package->get_error_message() : '' );
+			$counts[] = $package['objects'];
+			$cursor   = $package['cursor'];
+			foreach ( $package['kinds'] as $kind ) {
+				$seen[ $kind['kind'] ][] = $kind['complete'];
+			}
+		} while ( null !== $cursor && count( $counts ) < 9 );
+		self::assertNull( $cursor );
+		self::assertLessThanOrEqual( \AB_MCP_Sync_Manifest::MAX_OBJECTS, max( $counts ) );
+		$all = \AB_MCP_Sync_Inventory::run( \AB_MCP_Sync_Inventory::source( \AB_MCP_IT_Sync_Steps::addresses() ) )['objects'];
+		self::assertGreaterThan( 3500 + 1942, count( $all ) );
+		self::assertSame( count( array_filter( $all, static fn( array $one ): bool => 'b9' !== $one['status'] ) ), array_sum( $counts ), 'Each object once.' );
+		self::assertNotContains( true, $seen['theme_mod'], 'No package says that it holds every setting.' );
+	}
+
 	/* ------------------------------------------ unpacked within limits (8) */
 
 	public function testAnImportUnpacksEachLineWithinTheLimitsAndChecksItAgain(): void {
@@ -2653,6 +2689,14 @@ final class SyncPackageTest extends TestCase {
 		$state     = self::import_relayed( self::package_of( str_repeat( '1b', 16 ), array( array( self::option_line( 'zz_live_only_name' ), $name_only ) ) ) );
 		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
 		self::assertSame( 0, $state['held'], 'Without that rule, nothing held; a theme mod row by its name only goes through.' );
+		// Settings a theme keeps in an option of its own, each and as a whole, also of a row this site has no entry for: a newer copy is no reason to refuse it.
+		$own = array();
+		foreach ( array( 'option:astra-settings/zz_farbe' => array( 'name' => 'astra-settings', 'theme_mod' => 'zz_farbe' ), 'option:astra-color-palettes' => array( 'name' => 'astra-color-palettes' ), 'option:zz-spaeter/a/b' => array( 'name' => 'zz-spaeter', 'theme_mod' => 'a/b' ), 'zz/a' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'a' ) ) as $ref => $identity ) {
+			$own[] = array( 'identity' => $identity, 'ref' => $ref ) + $name_only;
+		}
+		$state = self::import_relayed( self::package_of( str_repeat( '1b', 15 ) . 'a0', array( $own ) ) );
+		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
+		self::assertSame( array( true, 0 ), array( $state['complete'], $state['held'] ), 'Both forms of a setting of the theme.' );
 		// A row that could not be read names its object by its ref: held where that names a credential.
 		$state = self::import_relayed( self::package_of( str_repeat( '1d', 16 ), array( array( array( 'complete' => false, 'identity' => array(), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'api_token', 'status' => 'z8', 'unread' => array( 'options' ) ) ) ) ) );
 		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
@@ -2795,6 +2839,9 @@ final class SyncPackageTest extends TestCase {
 			'a weak reference of a post' => array( self::package_of( str_repeat( 'a5', 15 ) . 'aa', array( array( array( 'identity' => array( 'post_name' => 'x', 'post_type' => 'page', 'theme' => '' ), 'kind' => 'post', 'locks' => array(), 'ref' => '7', 'refs' => array( array( 'at' => 'post_parent', 'id' => 3, 'space' => 'post', 'strength' => 'weak' ) ), 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a post with another identity' => array( self::package_of( str_repeat( '6e', 16 ), array( array( array( 'identity' => array( 'name' => 'x' ), 'kind' => 'post', 'locks' => array(), 'ref' => '7', 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a theme mod of another key' => array( self::package_of( str_repeat( '6f', 16 ), array( array( array( 'identity' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'zz/b', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
+			'a setting of a theme of another option' => array( self::package_of( str_repeat( '6f', 15 ) . 'a0', array( array( array( 'identity' => array( 'name' => 'generate_settings', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'option:astra-settings/a', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
+			'a setting of a theme in an option without its prefix' => array( self::package_of( str_repeat( '6f', 15 ) . 'a1', array( array( array( 'identity' => array( 'name' => 'astra-settings', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'astra-settings/a', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
+			'a theme mod named as an option' => array( self::package_of( str_repeat( '6f', 15 ) . 'a2', array( array( array( 'identity' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'option:theme_mods_zz/a', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a status of another form' => array( self::package_of( str_repeat( '7a', 16 ), array( array( self::option_line( 'zz_t', array( 'status' => 'Z8 ' ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'menus that are no ids'    => array( self::package_of( str_repeat( '7b', 16 ), array( array( array( 'identity' => array( 'menus' => array( 'x' ), 'object' => '', 'parent' => null, 'position' => '1', 'target' => null, 'type' => 'custom' ), 'kind' => 'menu_item', 'locks' => array(), 'ref' => '9', 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a widget area of another name' => array( self::package_of( str_repeat( '7c', 16 ), array( array( array( 'identity' => array( 'area' => 'sidebar-1' ), 'kind' => 'widget_area', 'locks' => array(), 'ref' => 'sidebar-2', 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
@@ -2941,7 +2988,7 @@ final class SyncPackageTest extends TestCase {
 		update_post_meta( $units, 'api_token', 'x2' );
 		update_post_meta( $units, 'zz_related', (string) $post );
 		update_option( 'password_1', 'guarded' );
-		update_option( 'theme_mods_zzbroken', 'not an array' );
+		update_option( 'theme_mods_zzbroken', array( 'zz' => new \stdClass() ) );
 		wp_update_custom_css_post( 'body { color: #123; }' );
 		// What ordinary sites hold (Codex round 3 of part 3): the state of a
 		// batch of WooCommerce, named with its class and backslashes
@@ -2993,7 +3040,7 @@ final class SyncPackageTest extends TestCase {
 		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->postmeta} ( post_id, meta_key, meta_value ) VALUES ( %d, UNHEX(%s), %s )", $bytes, '7a7ae9', (string) $post ) );
 		// A row of theme mods named in bytes whose value does not unpack: its name only.
 		$wpdb->query( "ALTER TABLE {$wpdb->options} MODIFY option_name VARBINARY(191) NOT NULL DEFAULT ''" );
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( UNHEX(%s), %s, 'off' )", bin2hex( "theme_mods_z\xE9" ), 'not an array' ) );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( UNHEX(%s), %s, 'off' )", bin2hex( "theme_mods_z\xE9" ), 'a:1:{s:2:"zz";O:8:"stdClass":0:{}}' ) );
 		// A row whose meta could not be read; an option that could not be looked up.
 		$break = static function ( $query ) use ( $wpdb, $unread ) {
 			return false !== strpos( $query, "FROM {$wpdb->postmeta} WHERE post_id = {$unread} " ) || false !== strpos( $query, "WHERE option_name = 'zz_unreadable_name' LIMIT 1" ) ? 'SELECT broken FROM ab_it_no_such_table' : $query;

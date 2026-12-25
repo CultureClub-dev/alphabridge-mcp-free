@@ -1441,8 +1441,8 @@ e('paket/p3r1-identity-widget', 'identity_fits(): a widget area by its area (two
   "\t\t\t\treturn $text['area'] === $ref;", "\t\t\t\treturn true;", 'itpkg', P3['unpack_it'])
 e('paket/p3r1-identity-option', 'identity_fits(): an option by its name (two sites)', IM,
   "\t\t\t\treturn $text['name'] === $ref;", "\t\t\t\treturn true;", 'itpkg', P3['unpack_it'])
-e('paket/p3r1-identity-theme-mod', 'identity_fits(): a theme mod by its stylesheet and key (two sites)', IM,
-  "\t\t\t\treturn 0 === strpos( $text['name'], 'theme_mods_' ) &&", "\t\t\t\treturn true ||", 'itpkg', P3['unpack_it'])
+e('paket/p3r1-identity-theme-mod', 'identity_fits(): a setting of a theme by its option and key (two sites)', IM,
+  "\t\t\t\treturn AB_MCP_Sync_Kinds::theme_ref( $text['name'], $text['theme_mod'] ?? null ) === $ref;", "\t\t\t\treturn true;", 'itpkg', P3['unpack_it'])
 e('paket/p3r1-identity-css', 'identity_fits(): the additional CSS by its stylesheet and post (two sites)', IM,
   "\t\t\t\treturn $text['stylesheet'] . ( $identity['linked'] ? '' : '@' . $identity['post'] ) === $ref;", "\t\t\t\treturn true;", 'itpkg', P3['unpack_it'])
 e('paket/p3r1-identity-name-only', 'identity_fits(): a theme mod row by its name only (two sites)', IM,
