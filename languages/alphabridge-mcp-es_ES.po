@@ -1692,6 +1692,18 @@ msgstr "WordPress solo programa una entrada para una fecha posterior al guardado
 msgid "Working…"
 msgstr "Procesando…"
 
+msgid "1. Click «Reconnect». The copy opens. Choose «Staging site» there, enter the address shown below and click «Save». 2. Copy the pairing code that appears. 3. Paste it here and click «Save and fetch»."
+msgstr "1. Haz clic en «Volver a conectar». Se abre la copia. Elige allí «Sitio de staging», introduce la dirección indicada abajo y haz clic en «Guardar». 2. Copia el código de emparejamiento que aparece. 3. Pégalo aquí y haz clic en «Guardar y traer»."
+
+msgid "1. Click «Reconnect». The copy opens. Copy the pairing code there. 2. Paste it here and click «Save and fetch»."
+msgstr "1. Haz clic en «Volver a conectar». Se abre la copia. Copia allí el código de emparejamiento. 2. Pégalo aquí y haz clic en «Guardar y traer»."
+
+msgid "Your staging copy is no longer connected"
+msgstr "Tu copia de staging ya no está conectada"
+
+msgid "This happens when the copy was made again, or its role or key was changed. Your live site stays as it is."
+msgstr "Esto ocurre cuando la copia se ha vuelto a crear o cuando se ha cambiado su rol o su clave. Tu sitio de producción se queda como está."
+
 msgctxt "tool label"
 msgid "Write a file to the deploy area"
 msgstr "Escribir un archivo en el área de despliegue"
@@ -11459,6 +11471,9 @@ msgstr "El administrador con el que trabaja la descarga en el sitio de staging y
 msgid "The staging site runs an older version of AlphaBridge, which gives nothing out while its write access is off: update AlphaBridge on the staging site, or switch its write access on, then try again."
 msgstr "El sitio de staging usa una versión anterior de AlphaBridge, que no entrega nada mientras su acceso de escritura está desactivado: actualiza AlphaBridge en el sitio de staging o activa allí el acceso de escritura y vuelve a intentarlo."
 
+msgid "Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging."
+msgstr "Tu copia de staging ya no está conectada. Vuelve a conectarla en la página AlphaBridge → Staging."
+
 #, php-format
 msgid "The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging."
 msgstr "El sitio de producción %s sigue descargando sus cambios desde aquí; desactívalo en la página AlphaBridge → Staging."
@@ -12181,6 +12196,10 @@ msgid "So the code of %s did not replace that pair: once that is fixed, paste th
 msgstr "Así que el código de %s no ha sustituido ese emparejamiento: una vez resuelto, vuelve a pegar el código en la página AlphaBridge → Staging y haz clic en Guardar y traer; Continuar la descarga seguiría con el emparejamiento antiguo."
 
 #, php-format
+msgid "The code names no live site. On the staging copy, on its page AlphaBridge → Staging, enter %s as the address of the other site and click Save, then copy its new pairing code."
+msgstr "El código no indica ningún sitio de producción. En la copia de staging, en su página AlphaBridge → Staging, introduce %s como dirección del otro sitio y haz clic en «Guardar», luego copia su nuevo código de emparejamiento."
+
+#, php-format
 msgid "Run %d takes no step, and nothing was written: in this edition of AlphaBridge a run of an AI assistant goes on only with AlphaBridge Pro, active with a licence."
 msgstr "La ejecución %d no ejecuta ningún paso y no se ha escrito nada: en esta edición de AlphaBridge, una ejecución de un asistente de IA solo continúa con AlphaBridge Pro, activo con una licencia."
 
@@ -12452,6 +12471,9 @@ msgstr "Tu copia de staging está lista"
 msgid "Open the copy"
 msgstr "Abrir la copia"
 
+msgid "Reconnect"
+msgstr "Volver a conectar"
+
 msgid "Look at it and let your AI work there."
 msgstr "Échale un vistazo y deja que tu IA trabaje allí."
 
@@ -12518,6 +12540,9 @@ msgstr "Comprobado el %s"
 
 msgid "Connect on the copy"
 msgstr "Conectar en la copia"
+
+msgid "The copy does not answer right now. Open it to see whether it is still there."
+msgstr "La copia no responde en este momento. Ábrela para ver si todavía existe."
 
 msgid "Not reachable"
 msgstr "No accesible"
