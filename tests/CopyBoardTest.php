@@ -1510,6 +1510,32 @@ final class CopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: where the copy says that the very same sharing goes on, and only
+	 * the live site cannot store that it asked, the password kept stays, also
+	 * of a copy that cannot give it again; with another sharing it goes, as
+	 * with none.
+	 * Sonst: the one place that still knows a password that opens the copy
+	 * loses it.
+	 */
+	public function testAKeptPasswordStaysWhereOnlyTheTimeOfTheQuestionCannotBeStored(): void {
+		foreach ( array( array( 'shown' => str_repeat( 'c', 16 ), 'shared' => true, 'until' => time() + 900 ), array( 'shared' => false ) ) as $other ) {
+			$password = $this->shared();
+			$same     = array( 'shown' => AB_MCP_Sync_Pickup::copy_board()['board']['shown'], 'shared' => true, 'until' => time() + 900 );
+			$row      = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+			$filter   = self::refuses();
+			$this->copy_answers( 200, self::sent( '', $same ) );
+			$card = self::click( 'Check again' );
+			self::assertSame( array( self::FAILED ), self::said( $card ) );
+			self::assertTrue( $row === get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+			self::assertTrue( self::offers( $card, $password ) );
+			$this->copy_answers( 200, self::sent( '', $other + $same ) );
+			self::assertFalse( self::offers( self::click( 'Check again' ), $password ) );
+			self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+			remove_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter );
+		}
+	}
+
+	/**
 	 * Prüft: a form of the card acts only with its nonce, with the right, by a
 	 * POST, for a step of the list, and on a live site with its copy; the
 	 * form of the card on a copy does nothing here.

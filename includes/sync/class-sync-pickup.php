@@ -2469,7 +2469,8 @@ final class AB_MCP_Sync_Pickup {
 	 * at once, and unclear stays beside the code until the copy gives its
 	 * state, whatever a question in between runs into. Whether it could be
 	 * stored changes nothing of what came of the step; but where a state the
-	 * copy sent could not, a password kept beside the one before goes.
+	 * copy sent could not, and it names another sharing or none, a password
+	 * kept beside the one before goes.
 	 *
 	 * @param array      $end   board_of().
 	 * @param string     $print pair_print() when asked.
@@ -2492,7 +2493,7 @@ final class AB_MCP_Sync_Pickup {
 			)
 		);
 		$end['kept'] = self::board_put( $row );
-		if ( ! $end['kept'] && null !== $end['found'] && '' !== ( $last['share_password'] ?? '' ) ) {
+		if ( ! $end['kept'] && null !== $end['found'] && '' !== ( $last['share_password'] ?? '' ) && ! self::same_sharing( $end['found'], $last ) ) {
 			delete_option( self::OPTION_BOARD );
 		}
 		$end['found'] = $row;
@@ -2517,8 +2518,7 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * The password to keep beside a state the copy sent: the one it gave,
 	 * sealed; where it gave none, though it is shared (its server cannot
-	 * store one), the one kept already, only for the very same sharing
-	 * (shown: another one after every sharing).
+	 * store one), the one kept already, only for the very same sharing.
 	 *
 	 * @param array      $end  board_of(), with a state.
 	 * @param array|null $last copy_board() before.
@@ -2528,7 +2528,19 @@ final class AB_MCP_Sync_Pickup {
 		if ( '' !== $end['share_password'] ) {
 			return AB_MCP_Preview_Protection::seal( $end['share_password'] );
 		}
-		return $end['found']['shared'] && $end['found']['shown'] === ( $last['board']['shown'] ?? null ) ? $last['share_password'] : '';
+		return self::same_sharing( $end['found'], $last ) ? $last['share_password'] : '';
+	}
+
+	/**
+	 * Does the state the copy sent name the sharing this site knows already
+	 * (shown: another one after every sharing), and does it go on?
+	 *
+	 * @param array      $board AB_MCP_Copy_Board::state().
+	 * @param array|null $last  copy_board() before.
+	 * @return bool
+	 */
+	private static function same_sharing( array $board, $last ) {
+		return $board['shared'] && $board['shown'] === ( $last['board']['shown'] ?? null );
 	}
 
 	/* --------------------------------------------------------- entrance */
