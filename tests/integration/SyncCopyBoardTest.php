@@ -585,6 +585,7 @@ final class SyncCopyBoardTest extends TestCase {
 		$rows = static fn(): array => $wpdb->get_results( 'SELECT * FROM `' . AB_MCP_IT_Sites::prefix( 'b' ) . 'options` ORDER BY option_id', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
 		list( $names, $folder ) = self::folder_files();
 		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-connection', '' ), self::admin_asks( '/?ab_mcp_open=connection' ), 'The live site has it too, for the links of its copy.' );
+		self::assertSame( array( 200, '' ), array_slice( self::admin_asks( '/copy/?ab_mcp_open=staging' ), 0, 2 ), 'For a copy in a folder that is not there any more it answers as without it.' );
 
 		foreach ( array( '', '/wp' ) as $lies ) {
 			if ( '' !== $lies ) {

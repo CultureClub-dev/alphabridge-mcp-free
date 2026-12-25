@@ -245,12 +245,18 @@ class AB_MCP_Guidance {
 	 * is, and nothing of the site is given out, as it answers before the gate
 	 * of a private copy (plugins_loaded; AB_MCP_Preview_Protection). Not
 	 * admin_url(): where a plugin hides the admin behind another name, a
-	 * visitor does not learn it here.
+	 * visitor does not learn it here. At the address of this site alone:
+	 * WordPress also answers for a folder that is not there, and the link to
+	 * a copy that was deleted there must not open the page of this site.
 	 */
 	public static function open_page() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared with the words of a fixed list; nothing changes.
 		$word = $_GET['ab_mcp_open'] ?? '';
 		if ( ! is_string( $word ) || ! isset( self::PAGES[ $word ] ) || is_admin() || 'index.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+			return;
+		}
+		$path = explode( '?', (string) ( $_SERVER['REQUEST_URI'] ?? '' ), 2 )[0]; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared with the address of this site alone.
+		if ( '/' !== AB_MCP_Preview_Protection::strip_home( $path ) ) {
 			return;
 		}
 		nocache_headers();

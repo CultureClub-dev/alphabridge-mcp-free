@@ -44,6 +44,8 @@ use AB_MCP_Tools_Taxonomy_Comments;
 use ReflectionMethod;
 use ReflectionProperty;
 
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+
 final class GuidanceTest extends TestCase {
 
 	protected function setUp(): void {
@@ -125,9 +127,10 @@ final class GuidanceTest extends TestCase {
 
 	/* ------------------------------ the pages of the other site of a pair */
 
-	/** What this site does with a request to its entry: where it leads and how, null where it goes on as without it. */
-	private static function entry( array $query, bool $admin = false, string $script = 'index.php' ): ?array {
-		$before                       = array( $_GET, $GLOBALS['pagenow'] ?? null );
+	/** What this site does with a request to its entry, at $path or at its address: where it leads and how, null where it goes on as without it. */
+	private static function entry( array $query, bool $admin = false, string $script = 'index.php', ?string $path = null ): ?array {
+		$before                       = array( $_GET, $GLOBALS['pagenow'] ?? null, $_SERVER );
+		$_SERVER['REQUEST_URI']       = ( $path ?? parse_url( $GLOBALS['ab_test_home'], PHP_URL_PATH ) . '/' ) . '?' . http_build_query( $query );
 		$_GET                         = $query;
 		$GLOBALS['pagenow']           = $script;
 		$GLOBALS['ab_test_is_admin']  = $admin;
@@ -141,7 +144,7 @@ final class GuidanceTest extends TestCase {
 			return array( $exit->kind, $exit->status, $exit->detail, $GLOBALS['ab_test_nocache'] );
 		} finally {
 			self::assertSame( $options, $GLOBALS['ab_test_options'], 'Nothing is written.' );
-			list( $_GET, $GLOBALS['pagenow'] ) = $before;
+			list( $_GET, $GLOBALS['pagenow'], $_SERVER ) = $before;
 			unset( $GLOBALS['ab_test_is_admin'] );
 		}
 	}
@@ -197,6 +200,39 @@ final class GuidanceTest extends TestCase {
 	#[\PHPUnit\Framework\Attributes\DataProvider( 'noEntry' )]
 	public function testAnythingButAWordOfTheEntryChangesNothing( array $query, bool $admin = false, string $script = 'index.php' ): void {
 		self::assertNull( self::entry( $query, $admin, $script ) );
+	}
+
+	/** home and siteurl of this site, the path of a request it answers, and whether that is its own address. */
+	public static function requests(): array {
+		$root   = array( 'https://example.test', 'https://example.test' );
+		$folder = array( 'https://example.test/a', 'https://example.test/a' );
+		return array(
+			'its address'                               => array( ...$root, '/', true ),
+			'without the slash'                         => array( ...$root, '', true ),
+			'WordPress in a folder of its own'          => array( 'https://example.test', 'https://example.test/wp', '/', true ),
+			'a folder that is not there'                => array( ...$root, '/copy/', false ),
+			'without the slash there'                   => array( ...$root, '/copy', false ),
+			'in a folder, its address'                  => array( ...$folder, '/a/', true ),
+			'in a folder, without the slash'            => array( ...$folder, '/a', true ),
+			'in a folder a server in front took away'   => array( ...$folder, '/', true ),
+			'in a folder, WordPress in one of its own'  => array( 'https://example.test/a', 'https://example.test/a/wp', '/a/', true ),
+			'in a folder, one in it that is not there'  => array( ...$folder, '/a/copy/', false ),
+			'in a folder, one beside it'                => array( ...$folder, '/ab/', false ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: the entry is at the address of this site
+	 * alone, also where that is a folder. A request for a folder that is not
+	 * there, which WordPress answers too, goes on as without it.
+	 * Sonst: once the copy in a folder is deleted, its link opens the page
+	 * «Staging» of the live site, and the person takes that for the copy.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'requests' )]
+	public function testTheEntryIsAtTheAddressOfThisSiteAlone( string $home, string $core, string $path, bool $own ): void {
+		$GLOBALS['ab_test_home']     = $home;
+		$GLOBALS['ab_test_site_url'] = $core;
+		self::assertSame( $own ? array( 'redirect', 302, $core . '/wp-admin/admin.php?page=alphabridge-staging', 1 ) : null, self::entry( array( 'ab_mcp_open' => 'staging' ), false, 'index.php', $path ) );
 	}
 
 	/** home and siteurl of the live site, and whether its links go over the entry of its copy. */
