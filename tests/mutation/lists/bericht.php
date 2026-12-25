@@ -3844,7 +3844,7 @@ return array(
 		'id'      => 'bericht/op-menu-rest',
 		'clause'  => 'operation_locks(): a rest in such a menu takes no lock',
 		'file'    => $de,
-		'search'  => "\t\t\tif ( '0' === \$item['rule'] ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === \$item['kind'] ) {",
+		'search'  => "\t\t\tif ( '0' === \$item['rule'] || 'remove' === \$item['action'] ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === \$item['kind'] ) {",
 		'replace' => "\t\t\tif ( false ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === \$item['kind'] ) {",
 		'run'     => $unit( 'SyncReportTest', 'testAMenuWithAnItemRemovedOnStagingIsLockedAsAWhole' ),
 		'expect'  => '/testAMenuWithAnItemRemovedOnStagingIsLockedAsAWhole/',

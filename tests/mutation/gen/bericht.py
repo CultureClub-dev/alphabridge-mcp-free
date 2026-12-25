@@ -949,7 +949,7 @@ e('op-menu-new-item', 'operation_locks(): an item of the staging menu is locked,
 e('op-menu-lock', 'operation_locks(): the lock of the menu as a whole', D,
   "\t\t\t\t$items[ $i ]['locks'][] = self::lock( 'menu:remove_item' );\n", "", 'rep', MENU)
 e('op-menu-rest', 'operation_locks(): a rest in such a menu takes no lock', D,
-  "\t\t\tif ( '0' === $item['rule'] ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === $item['kind'] ) {", "\t\t\tif ( false ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === $item['kind'] ) {", 'rep', MENU)
+  "\t\t\tif ( '0' === $item['rule'] || 'remove' === $item['action'] ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === $item['kind'] ) {", "\t\t\tif ( false ) {\n\t\t\t\tcontinue;\n\t\t\t} elseif ( 'menu' === $item['kind'] ) {", 'rep', MENU)
 
 # ------------------------------------------------------------ graph
 e('graph-candidates', 'graph(): the staging candidates of an object new on both sides are targets', D,

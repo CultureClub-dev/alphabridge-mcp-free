@@ -49,6 +49,7 @@ RUNS = {
     'wrt': ('unit', 'SyncWritersTest'),
     'rem': ('it', 'SyncRemoveTest'),
     'gon': ('unit', 'SyncGoneTest'),
+    'out': ('it', 'SyncStructureOutTest'),
 }
 
 entries = []
@@ -421,7 +422,7 @@ e('engine-rest-residual', 'revert_new(): a new object stays as a rest, its pair 
   "\t\t\t\t$kept = is_array( $pair ) && 'residual' !== $pair['state'] ? AB_MCP_Sync_Pairs::set_state(",
   "\t\t\t\t$kept = false ? AB_MCP_Sync_Pairs::set_state(", 'ssp', 'testTakingBackARunOfOnePieceLaysItsNewPostIntoTheTrashAndLeavesItsImageAsARest')
 e('engine-pair-restore', 'pair_back(): the pair goes back to its snapshot before the step (decision 10)', EN,
-  "\t\t$restored = AB_MCP_Sync_Pairs::restore( $pair_id, (string) $forward['pair_before'], $now_hash );", "\t\t$restored = true;", 'it', E2E)
+  "\t\t$restored = self::pair_again( $pair_id, (string) $forward['pair_before'], 'revert' === $pair['base_origin'] );", "\t\t$restored = true;", 'it', E2E)
 # The pre-check of Z8b branch 5, V12 (it meets the ordinary case: a takeover,
 # its pair discarded, the way back): the pair is read and its snapshot checked
 # before it is hashed; a pair that is gone is a state, one that cannot be read
@@ -915,8 +916,8 @@ e('trash-menu-item-is-no-child', 'children(): an item of a menu is no page under
   "NOT IN ( 'attachment', 'revision', 'nav_menu_item' )",
   "NOT IN ( 'attachment', 'revision' )", 'rem', 'testPagesUnderAPageGoBeforeItAndComeBackAfterIt')
 e('trash-stays-under-the-lock', 'boundary_out(): what holds a page is asked again under the lock of the step', EN,
-  "\t\t$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : null;",
-  "\t\t$stays = null;", 'rem', 'testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn')
+  "\t\t$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : (",
+  "\t\t$stays = $trash ? null : (", 'rem', 'testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn')
 e('trash-read-back', 'trashed(): the step is done only where the post reads back with the status trash', EN,
   "\t\tif ( is_array( $now ) && 'trash' === $now['row']['post_status'] ) {",
   "\t\tif ( is_array( $now ) ) {", 'rem', 'testAStepThatDoesNotReadTheTrashBackIsUnclear')
@@ -938,8 +939,8 @@ e('trash-notes-by-the-status', 'revert_boundary(): what belongs to a post goes b
   "\t\t$untrash  = 'restored' === $state || false && (", 'rem', 'testAPostThatComesBackWithAnotherTitleKeepsNoNoteOfTheTrash')
 # What was deleted for good out of the trash of the staging copy (L1).
 e('gone-only-out-of-the-trash', 'deleted(): only what lay in the trash is noted, never what a plugin or an import deletes past it', GN,
-  "\t\t$trash      = null !== $one && $one['trash'];",
-  "\t\t$trash      = null !== $one;", 'gon', 'testOnlyAPageOrAPostDeletedOutOfTheTrashIsNoted')
+  "\t\t\t\t\t\t'counts' => 'trash' === $post->post_status,",
+  "\t\t\t\t\t\t'counts' => true,", 'gon', 'testOnlyAPageOrAPostDeletedOutOfTheTrashIsNoted')
 e('gone-of-this-pair', 'copy(): the notes hold for the pair they were made for only', GN,
   "\t\treturn $bind . ':' . ( is_string( $again ) ? $again : '' );",
   "\t\treturn ':' . ( is_string( $again ) ? $again : '' );", 'gon', 'testTheNotesHoldForThisCopyAndItsPairOnly')
@@ -947,14 +948,33 @@ e('gone-first-note', 'change(): the first note makes the row, which swap() does 
   "\t\t\tif ( null === $row ? self::first( (string) $text ) : AB_MCP_Sync_Order::swap( self::OPTION, $row, $text ) ) {",
   "\t\t\tif ( AB_MCP_Sync_Order::swap( self::OPTION, (string) $row, $text ) ) {", 'rem', 'testTheFirstNoteOfACopyIsKeptAndSoAreThoseOfTwoRequestsAtOnce')
 e('gone-what-is-there', 'lines(): what is there on the staging site is never said to be deleted', GN,
-  "\t\t\t\t\t\t$there = AB_MCP_Sync_Rows::there( 'post', array_keys( $out ) );",
-  "\t\t\t\t\t\t$there = array();", 'gon', 'testWhatIsThereHasNoNoteAndNoNumberComesTwice')
+  "\t\t\t\t\t\t$out   = array_diff_key( $out, $there );\n",
+  "", 'gon', 'testWhatIsThereHasNoNoteAndNoNumberComesTwice')
 e('gone-in-its-package', 'lines(): a note goes into the one package that read the place of its number', GN,
-  "$id > $after && $id <= $end",
-  "true", 'gon', 'testANoteGoesIntoThePackageThatReadItsNumber')
+  "\t\treturn $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );",
+  "\t\treturn true;", 'gon', 'testANoteGoesIntoThePackageThatReadItsNumber')
 e('gone-language', 'lines(): the line names the language the page had', GN,
   "'language' => $language,",
   "'language' => '',", 'gon', 'testTheLineIsTheOneOfAPageInTheTrash')
+# A menu item, a category or a tag deleted on the staging copy (L1-3).
+e('out-missing-is-no-proof', 'laid_there(): that an object is missing there says nothing, only its line with trash does', DE,
+  "\t\tif ( ! self::trashed( $item['s'] ) || null === $item['subtype'] || self::subtype( $item['s'] ) !== $item['subtype']\n\t\t\t|| !",
+  "\t\tif ( ( null !== $item['s'] && ! self::trashed( $item['s'] ) )\n\t\t\t|| !", 'out', 'testEveryWayAPersonDeletesAMenuItemOrACategoryIsNoted')
+e('gone-by-a-person', 'person(): what a request without a person who may do it deletes is not noted', GN,
+  "$owner ) && current_user_can( $cap, ...$args );",
+  "$owner );", 'out', 'testEveryWayAPersonDeletesAMenuItemOrACategoryIsNoted')
+e('gone-by-the-taxonomy-number', 'within(): a term goes into the package that read its term_taxonomy_id, not its term_id', GN,
+  "$place = is_string( $key ) ? (int) ( $note[3] ?? 0 ) : $key;",
+  "$place = (int) ltrim( (string) $key, 't' );", 'gon', 'testATermGoesByItsTaxonomyNumberAndAMenuItemByThePlaceOfTheItems')
+e('out-whole-menu', 'whole_menus(): the items of a menu deleted there as a whole stay here', DE,
+  "\t\t\tif ( null !== $in && ( array() === $in || array() !== array_diff( $in, $there ) ) ) {",
+  "\t\t\tif ( false ) {", 'out', 'testTheItemsOfAMenuDeletedAsAWholeStay')
+e('out-last-run', 'ran(): a step that takes something out writes its run at the pair, by which an earlier way back knows it', EN,
+  "\t\t\t\t'last_run'     => (int) $run_id,",
+  "\t\t\t\t'last_run'     => (int) $pair['last_run'],", 'out', 'testAMenuItemOfTwoRunsComesBackRunByRun')
+e('out-brought-back-stays', 'pair_again(): what the way back brought back carries that origin, so no later report offers it again', EN,
+  "\t\t\t\t'base_origin'  => 'revert',",
+  "\t\t\t\t'base_origin'  => (string) $pair['base_origin'],", 'out', 'testAMenuItemOfTwoRunsComesBackRunByRun')
 
 
 def test_of(expect):

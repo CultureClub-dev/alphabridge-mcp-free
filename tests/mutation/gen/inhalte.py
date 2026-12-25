@@ -73,7 +73,7 @@ e('engine-check-no-writer', 'check_item(): no step writes a kind without a write
 
 # --------------------------------------------- the plan
 e('plan-item-kind', 'verdict(): the item carries the kind of the entry', PU,
-  "\t\t\t\t'kind'        => (string) $entry['kind'],", "\t\t\t\t'kind'        => 'post',", 'unit', 'testWhichEntryOfAReportIsAStepLockedOrNothing')
+  "\t\t\t\t'n'           => $n,\n\t\t\t\t'kind'        => (string) $entry['kind'],", "\t\t\t\t'n'           => $n,\n\t\t\t\t'kind'        => 'post',", 'unit', 'testWhichEntryOfAReportIsAStepLockedOrNothing')
 e('plan-order-space', 'order(): a new term in the space of terms, a new post in the space of posts', PU,
   "\t\t\t\t$at[ ( in_array( $item['kind'], AB_MCP_Sync_Proposal::SPACES['term'], true ) ? 'term' : 'post' ) . \"\\0\" . $item['staging_ref'] ] = $n;", "\t\t\t\t$at[ 'post' . \"\\0\" . $item['staging_ref'] ] = $n;", 'unit', 'testTheOrderOfTheGraphPutsANewTermBeforeThePostThatIsFiledUnderIt')
 

@@ -1020,7 +1020,8 @@ final class SyncStructureOutTest extends TestCase {
 	 * the REST API and by the tool, a category deleted in wp-admin, and an
 	 * item WordPress deletes with that category: each is noted once with its
 	 * menu, or its term_taxonomy_id, and each is offered on the live site.
-	 * What a request without a person deletes is not noted and stays.
+	 * What a request without a person deletes is not noted and stays; the item
+	 * left in the menu goes with its new place.
 	 * Sonst: a way of wp-admin takes an item away on the copy only.
 	 */
 	public function testEveryWayAPersonDeletesAMenuItemOrACategoryIsNoted(): void {
@@ -1045,7 +1046,7 @@ final class SyncStructureOutTest extends TestCase {
 
 		$report = self::report( self::staged() );
 		$says   = static fn( string $kind, int $id ): string => self::entry_for( $report, $kind, $id )['action'];
-		self::assertSame( array( 'remove', 'remove', 'remove', 'remove', 'locked', 'locked' ), array_map( static fn( int $id ): string => $says( 'menu_item', $id ), $ids ) );
+		self::assertSame( array( 'remove', 'remove', 'remove', 'remove', 'locked', 'take_over' ), array_map( static fn( int $id ): string => $says( 'menu_item', $id ), $ids ) );
 		self::assertSame( array( 'remove', 'remove' ), array( $says( 'menu_item', $with ), $says( 'term', $term ) ) );
 		self::assertStringContainsString( 'it is taken out of this site only where select names its entry by its number', self::entry_for( $report, 'term', $term )['words'] );
 	}
