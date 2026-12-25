@@ -84,7 +84,7 @@ return array(
 		'clause'  => 'handle_copy_board(): a form of the card acts only with its nonce',
 		'file'    => 'includes/class-admin.php',
 		'search'  => "\t\tcheck_admin_referer( 'ab_mcp_copy_board' );\n",
-		'replace' => '',
+		'replace' => "\t\t// Its nonce is not asked.\n",
 		'run'     => $board( 'testAFormOfTheCardNeedsItsNonceTheRightAndAPost' ),
 		'expect'  => '/testAFormOfTheCardNeedsItsNonceTheRightAndAPost/',
 	),
