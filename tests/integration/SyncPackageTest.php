@@ -2618,6 +2618,42 @@ final class SyncPackageTest extends TestCase {
 		self::assertIsString( AB_MCP_Sync_Export::requested( $request, time() ) );
 	}
 
+	/**
+	 * Prüft, an export by hand of a site whose themes keep thousands of
+	 * settings in one row each: a row that could take the package past what
+	 * one holds begins the next, so each is made; every setting is in one of
+	 * them once, and the options behind the rows are too.
+	 * Sonst: red at ecfda82d, the export stops with «more than one package
+	 * holds», at the same cursor each time.
+	 */
+	public function testARowOfManySettingsBeginsAPackageOfItsOwn(): void {
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' ) );
+		$rows = array( 'theme_mods_zz' => 3500, 'generate_settings' => 1942 );
+		foreach ( $rows as $name => $n ) {
+			update_option( $name, array_fill_keys( array_map( static fn( int $i ): string => 'zz' . $i, range( 1, $n ) ), 'rot' ), false );
+		}
+		update_option( 'zz_dahinter', 'x', false );
+		$seen   = array();
+		$counts = array();
+		$cursor = null;
+		do {
+			$package = AB_MCP_Sync_Export::make( 'inventory', $cursor );
+			self::assertIsArray( $package, is_wp_error( $package ) ? $package->get_error_message() : '' );
+			$counts[] = $package['objects'];
+			$cursor   = $package['cursor'];
+			foreach ( $package['kinds'] as $kind ) {
+				$seen[ $kind['kind'] ][] = $kind['complete'];
+			}
+		} while ( null !== $cursor && count( $counts ) < 9 );
+		self::assertNull( $cursor );
+		self::assertLessThanOrEqual( \AB_MCP_Sync_Manifest::MAX_OBJECTS, max( $counts ) );
+		$all = \AB_MCP_Sync_Inventory::run( \AB_MCP_Sync_Inventory::source( \AB_MCP_IT_Sync_Steps::addresses() ) )['objects'];
+		self::assertGreaterThan( 3500 + 1942, count( $all ) );
+		self::assertSame( count( array_filter( $all, static fn( array $one ): bool => 'b9' !== $one['status'] ) ), array_sum( $counts ), 'Each object once.' );
+		self::assertNotContains( true, $seen['theme_mod'], 'No package says that it holds every setting.' );
+	}
+
 	/* ------------------------------------------ unpacked within limits (8) */
 
 	public function testAnImportUnpacksEachLineWithinTheLimitsAndChecksItAgain(): void {

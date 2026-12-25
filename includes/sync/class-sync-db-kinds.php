@@ -1857,9 +1857,14 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 				if ( $seen > 0 && AB_MCP_Sync_Inventory::out_of_time( $source ) ) {
 					return array( 'objects' => $objects, 'cursor' => array( 'after' => $after ) );
 				}
+				$entries = $this->entries( $row, $source );
+				if ( $seen > 0 && isset( $source['objects'], $source['most'] ) && $source['objects'] + count( $entries ) > $source['most'] ) {
+					// With what may stand before it, more than a package holds: the next one begins with it (AB_MCP_Sync_Export::source()).
+					return array( 'objects' => $objects, 'cursor' => array( 'after' => $after ) );
+				}
 				$after = $row['option_id'];
 				++$seen;
-				foreach ( $this->entries( $row, $source ) as $entry ) {
+				foreach ( $entries as $entry ) {
 					$objects[] = $entry;
 				}
 			}
