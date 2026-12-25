@@ -1031,6 +1031,36 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: every revision of the page is still there after the run and its
+	 * way back, on a site that keeps two.
+	 * Sonst: the save into the trash makes a new one and WordPress deletes
+	 * the oldest for good.
+	 */
+	public function testNoRevisionIsDeletedOnTheWayIntoTheTrashAndBack(): void {
+		$page = self::on_a( 'page', 'seite' );
+		foreach ( array( 'Eins.', 'Zwei.', 'Drei.' ) as $text ) {
+			wp_update_post( array( 'ID' => $page, 'post_content' => $text ) );
+		}
+		$old = array_keys( wp_get_post_revisions( $page, array( 'order' => 'ASC' ) ) );
+		self::assertGreaterThan( 2, count( $old ) );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		$two = static fn(): int => 2;
+		add_filter( 'wp_revisions_to_keep', $two );
+		add_filter( 'wp_save_post_revision_check_for_changes', '__return_false' );
+		try {
+			$run = (int) self::taken_out( $page )['run_id'];
+			self::assertSame( 'trash', self::status_of( $page ) );
+			self::assertSame( array(), array_diff( $old, array_keys( wp_get_post_revisions( $page ) ) ) );
+			self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		} finally {
+			remove_filter( 'wp_revisions_to_keep', $two );
+			remove_filter( 'wp_save_post_revision_check_for_changes', '__return_false' );
+		}
+		self::assertSame( array(), array_diff( $old, array_keys( wp_get_post_revisions( $page ) ) ) );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is

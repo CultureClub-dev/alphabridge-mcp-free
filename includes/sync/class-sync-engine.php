@@ -1918,7 +1918,8 @@ final class AB_MCP_Sync_Engine {
 			/* translators: %s: the error of the database (one or more whole sentences). */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The journal of the step could not be written ahead of its first part, so nothing of the object was written (%s)', 'alphabridge-mcp' ), $ahead->get_error_message() ) );
 		}
-		AB_MCP_Sync_Out::take_out( $live_id );
+		// Laying it there saves it: no revision of it is deleted by that.
+		$w::keeping_revisions( $live_id, static fn() => AB_MCP_Sync_Out::take_out( $live_id ) );
 		AB_MCP_Change_Lock::touch();
 		$now = $w::current( $live_id );
 		if ( $now === $current && AB_MCP_Sync_Out::sticky( $live_id ) === $journal['object']['sticky'] ) {
