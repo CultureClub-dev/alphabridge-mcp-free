@@ -454,9 +454,10 @@ final class SyncCopyBoardTest extends TestCase {
 
 	/**
 	 * Prüft: a person on A keeps the state of B before the next task of her
-	 * AI: the point stands on B, on its own card and on the one of A; removed
-	 * on A, after the question, it is gone on both, and the point from the
-	 * beginning stays. A gets no restore point and no row about one.
+	 * AI, on a B whose page nobody has opened: her question sets its first
+	 * point; the one she saves stands on B, on its own card and on the one of
+	 * A; removed on A, after the question, it is gone on both, and the first
+	 * one stays. A gets no restore point and no row about one.
 	 * Sonst: she has to log in to the copy for it, or her live site gets a
 	 * point of its own.
 	 */
@@ -469,11 +470,12 @@ final class SyncCopyBoardTest extends TestCase {
 			return array_column( maybe_unserialize( $row['option_value'] ?? 'a:0:{}' )['points'] ?? array(), 'origin', 'id' );
 		};
 		$none  = static fn(): array => array( AB_MCP_IT_Sites::option_row( 'a', Points::OPTION ), AB_MCP_IT_Sites::option_row( 'a', Points::MARK ) );
-		list( $card ) = $cards();
+		$card  = self::live_card( null, 'ab-restore-points' );
+		self::assertSame( array(), $there(), 'None yet: the page of B sets one too, so it opens only after the question.' );
 		self::sent( self::fields( $card, 'Check again' ), '#ab-restore-points' );
-		list( $card, $copy ) = $cards();
 		$first = array_key_first( $there() );
 		self::assertSame( array( $first => 'auto' ), $there(), 'The first point came with the question.' );
+		list( $card, $copy ) = $cards();
 		self::assertSame( array( array( $first ), array( '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
 
 		self::sent( self::fields( $card, 'Save this state' ), '&ab_notice=rp_saved#ab-restore-points' );
