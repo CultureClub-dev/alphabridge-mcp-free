@@ -161,6 +161,66 @@ final class SyncCanonFormTest extends TestCase {
 		self::assertFalse( AB_MCP_Sync_Canon::unserialized( 'b:0;' )['value'] );
 	}
 
+	/** The settings of a theme with a header image chosen in the Customizer, as Custom_Image_Header::set_header_image() stores them. */
+	private static function theme_row( array $over = array() ): array {
+		return $over + array(
+			'header_image'      => self::LIVE . '/wp-content/uploads/2026/12/kopf.jpg',
+			'header_image_data' => (object) array(
+				'attachment_id' => 12,
+				'url'           => self::LIVE . '/wp-content/uploads/2026/12/kopf.jpg',
+				'thumbnail_url' => self::LIVE . '/wp-content/uploads/2026/12/kopf.jpg',
+				'height'        => 250,
+				'width'         => 1000,
+			),
+			'header_textcolor'  => '333333',
+		);
+	}
+
+	public function testTheRowOfAThemeReadsWithTheHeaderImageOfWordPressAndGivesItsBytesBack(): void {
+		$raw  = serialize( self::theme_row() );
+		$read = AB_MCP_Sync_Canon::theme_row( $raw );
+		self::assertSame( array( true, '' ), array( $read['ok'], $read['why'] ) );
+		self::assertInstanceOf( \stdClass::class, $read['value']['header_image_data'] );
+		self::assertSame( 12, $read['value']['header_image_data']->attachment_id );
+		self::assertSame( '333333', $read['value']['header_textcolor'] );
+		self::assertSame( $raw, serialize( $read['value'] ) );
+		// A row without the object reads as every stored value does.
+		foreach ( array( serialize( array( 'header_image_data' => array( 'attachment_id' => 12 ) ) ), serialize( array() ), 'kein Array', 'b:0;' ) as $plain ) {
+			self::assertSame( AB_MCP_Sync_Canon::unserialized( $plain ), AB_MCP_Sync_Canon::theme_row( $plain ) );
+		}
+		// Nowhere else: an option or a field with the text of such a row stays locked.
+		self::assertSame( array( false, 'php_object' ), array( AB_MCP_Sync_Canon::unserialized( $raw )['ok'], AB_MCP_Sync_Canon::unserialized( $raw )['why'] ) );
+		self::value( $raw, $acc );
+		self::assertSame( array( '*:php_object' ), array_column( $acc['locks'], 'key' ) );
+	}
+
+	public static function other_objects(): array {
+		$raw  = serialize( self::theme_row() );
+		$data = self::theme_row()['header_image_data'];
+		$deep = (object) ( array( 'more' => (object) array( 'a' => 1 ) ) + (array) $data );
+		return array(
+			'another class there'             => array( str_replace( 'O:8:"stdClass"', 'O:8:"DemoKlas"', $raw ) ),
+			'the class in capital letters'    => array( str_replace( 'O:8:"stdClass"', 'O:8:"STDCLASS"', $raw ) ),
+			'the object under another name'   => array( serialize( array( 'header_video_data' => $data ) ) ),
+			'one level deeper'                => array( serialize( array( 'zz' => array( 'header_image_data' => $data ) ) ) ),
+			'one level deeper beside the array of it' => array( serialize( array( 'header_image_data' => (array) $data, 'zz' => array( 'header_image_data' => $data ) ) ) ),
+			'a second object beside it'       => array( serialize( self::theme_row( array( 'zz' => (object) array( 'a' => 1 ) ) ) ) ),
+			'a second object inside it'       => array( serialize( self::theme_row( array( 'header_image_data' => $deep ) ) ) ),
+			'its text inside a text'          => array( serialize( array( 'zz' => $raw, 'o' => (object) array() ) ) ),
+			'a reference inside it'           => array( str_replace( 's:5:"width";i:1000;', 's:5:"width";R:2;', $raw ) ),
+			'a key of it as a number'         => array( str_replace( 's:5:"width";i:1000;', 'i:5;i:1000;', $raw ) ),
+			'a character more than was stored' => array( $raw . "\n" ),
+		);
+	}
+
+	#[DataProvider( 'other_objects' )]
+	public function testARowOfAThemeWithAnyOtherObjectStaysLocked( string $raw ): void {
+		$read = AB_MCP_Sync_Canon::theme_row( $raw );
+		self::assertSame( array( false, null, 'php_object' ), array( $read['ok'], $read['value'], $read['why'] ) );
+		self::assertSame( AB_MCP_Sync_Canon::unserialized( $raw ), $read );
+		self::assertFalse( class_exists( 'DemoKlas', false ) );
+	}
+
 	public function testTooDeepAndTooManyLayersLock(): void {
 		$deep = 'i:1;';
 		for ( $i = 0; $i < AB_MCP_Sync_Canon::MAX_DEPTH + 2; $i++ ) {

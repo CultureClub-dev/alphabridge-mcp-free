@@ -786,6 +786,18 @@ return array(
 		'expect'  => '/Changed or removed on the live site only/',
 	),
 	array(
+		'id'      => 'inhalte/as-began-image',
+		'clause'  => 'as_began(): a setting of the theme with one value on both sites is looked at as well, for the image behind it',
+		'file'    => $st,
+		'search'  => "			\$same  = \$line['hash'] === ( \$there['hash'] ?? null );",
+		'replace' => "			\$same  = \$line['hash'] === ( \$there['hash'] ?? null );
+			if ( \$same ) {
+				continue;
+			}",
+		'run'     => $it( 'PutLiveCopyTest', 'testAnUnchangedSettingOfTheThemeIsNotNamedForWhatBecameOfItsImage' ),
+		'expect'  => '/As the copy began/',
+	),
+	array(
 		'id'      => 'inhalte/locked-setting-value',
 		'clause'  => 'object_line(): a locked setting carries no value',
 		'file'    => $ex,
