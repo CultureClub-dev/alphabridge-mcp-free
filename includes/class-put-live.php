@@ -2006,6 +2006,8 @@ final class AB_MCP_Put_Live {
 		$listed = false === $listed ? self::listed( $in ) : $listed;
 		$list   = null === $listed ? array() : $listed['list'];
 		$names  = (array) ( $put['names'] ?? array() );
+		// The settings that stay with their page say so, before a click and after it.
+		$held += array_map( static fn(): array => array( 'lock' => AB_MCP_Transfer_Held::UNPUBLISHED, 'facts' => array() ), (array) ( $listed['front'] ?? array() ) );
 		foreach ( array_intersect_key( $held, $names ) as $key => $why ) {
 			$names[ $key ]['held'] = $why;
 		}
@@ -2606,11 +2608,27 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * What the next click leaves as the home page or the posts page here keeps
+	 * its address, by key with why (going()), for the list. Reads only.
+	 *
+	 * @param array $in The entrance of the person, its report done.
+	 * @return array<string,array{lock:string,facts:array}>
+	 */
+	public static function waits( array $in ) {
+		$put = (array) $in['unpaired']['put'];
+		if ( array() === AB_MCP_Put_Live_Address::holders( (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' ) ) ) {
+			return array();
+		}
+		return self::going( $in, (array) ( self::listed( $in )['list'] ?? array() ) )['waits'];
+	}
+
+	/**
 	 * What the entrance lists for the question (listed() of SEAM, F2):
 	 * list by key (sorted, so the print reads the same twice), with each page
 	 * and post that goes into the trash (TRASH), which no entrance adds, groups
 	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
-	 * text), quiet (QUIET, by key), stay (with quiet counted here);
+	 * text), quiet (QUIET, by key), stay (with quiet counted here), front (the
+	 * settings going() takes out of the list, by key);
 	 * null without an entrance or where it lists nothing it reads.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -2647,6 +2665,10 @@ final class AB_MCP_Put_Live {
 		}
 		$quiet = is_array( $said[ self::QUIET ] ?? null ) ? array_fill_keys( array_filter( $said[ self::QUIET ], 'is_string' ), true ) : null;
 		$going = array() === $put ? null : self::going( $in, $list );
+		// The settings of the home page that stay with their page are none of the click.
+		$front               = (array) ( $going['front'] ?? array() );
+		$list                = array_diff_key( $list, $front );
+		$groups['settings'] -= min( $groups['settings'], count( $front ) );
 		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
 		$names = static fn( $of ): array => array_values( array_filter( array_map( 'strval', array_filter( is_array( $of ) ? $of : array(), 'is_scalar' ) ), 'strlen' ) );
 		return array(
@@ -2657,9 +2679,10 @@ final class AB_MCP_Put_Live {
 			'on'     => $names( $said['on'] ?? null ),
 			'off'    => $names( $said['off'] ?? null ),
 			'theme'  => $names( $said['theme'] ?? null ),
-			self::BOTH => max( 0, (int) ( $said[ self::BOTH ] ?? 0 ) ),
+			self::BOTH => max( 0, (int) ( $said[ self::BOTH ] ?? 0 ) - count( array_filter( array_column( $front, self::BOTH ) ) ) ),
 			self::QUIET => (array) $quiet,
 			'stay'   => max( 0, $stay ),
+			'front'  => $front,
 		);
 	}
 
@@ -2686,26 +2709,40 @@ final class AB_MCP_Put_Live {
 	 * among them; hidden, how many of goes and brought no visitor sees then, as
 	 * they are not published on the copy or go with such ones alone; unseen,
 	 * the keys of those the live site does not show now either; more, how many
-	 * go with Pro. Reads only.
+	 * go with Pro; waits, what does not go as the home page or the posts page
+	 * here keeps its address, by key with why (AB_MCP_Put_Live_Address::waits());
+	 * front, the settings of the list that stay with a page they name (front()
+	 * there). Reads only.
 	 *
 	 * @param array $in   The entrance of the person, its report done.
 	 * @param array $list The list of an entrance, by key.
-	 * @return array{goes:array<string,true>,brought:array<string,true>,held:int,stay:int,hidden:int,unseen:array<string,true>,more:int}
+	 * @return array{goes:array<string,true>,brought:array<string,true>,held:int,stay:int,hidden:int,unseen:array<string,true>,more:int,waits:array<string,array>,front:array}
 	 */
 	private static function going( array $in, array $list ) {
 		// What goes into the trash brings nothing and lifts nothing.
-		$list  = array_diff_key( $list, self::laid( $list ) );
+		$laid  = self::laid( $list );
+		$list  = array_diff_key( $list, $laid );
 		$put   = (array) $in['unpaired']['put'];
 		$names = (array) ( $put['names'] ?? array() );
 		$all   = (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' );
-		$held  = self::held_back( $in, $list );
-		$stays = $held + (array) ( $put['stays'] ?? array() ) + array_filter( (array) ( $put['needs'] ?? array() ), static fn( array $images ): bool => array() !== array_intersect_key( $images, $held ) );
-		$can   = array_diff_key( $all, $stays );
-		$goes  = array_filter( $can, static fn( array $one ): bool => $one['goes'] );
+		$waits = array();
+		$front = array();
 		do {
-			$then  = array_filter( array_diff_key( $can, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff_key( array_flip( $one['after'] ), $goes, $list ) );
-			$goes += $then;
-		} while ( array() !== $then );
+			// What waits for its address stays, with it the settings that name it, and with them the page whose place they give away.
+			$held  = self::held_back( $in, $list ) + $waits;
+			$stays = $held + (array) ( $put['stays'] ?? array() ) + array_filter( (array) ( $put['needs'] ?? array() ), static fn( array $images ): bool => array() !== array_intersect_key( $images, $held ) );
+			$can   = array_diff_key( $all, $stays );
+			$goes  = array_filter( $can, static fn( array $one ): bool => $one['goes'] );
+			do {
+				$then  = array_filter( array_diff_key( $can, $goes ), static fn( array $one ): bool => array() !== ( $one['after'] ?? array() ) && array() === array_diff_key( array_flip( $one['after'] ), $goes, $list ) );
+				$goes += $then;
+			} while ( array() !== $then );
+			$more   = AB_MCP_Put_Live_Address::waits( $in, $list, $laid, $goes );
+			$with   = AB_MCP_Put_Live_Address::front( $in, $list, array_diff_key( $goes, $more ) );
+			$waits += $more;
+			$front += $with;
+			$list   = array_diff_key( $list, $with );
+		} while ( array() !== $more || array() !== $with );
 		$drafts  = (array) ( $put['hidden'] ?? array() );
 		$brought = array();
 		foreach ( $goes as $key => $one ) {
@@ -2726,6 +2763,8 @@ final class AB_MCP_Put_Live {
 			'hidden'  => count( array_intersect_key( $goes, $drafts ) ) + count( $quiet ),
 			'unseen'  => (array) ( $put['unseen'] ?? array() ) + $true( $quiet ),
 			'more'    => count( array_keys( array_column( array_diff_key( $names, $brought ), 'why' ), 'pro', true ) ),
+			'waits'   => $waits,
+			'front'   => $front,
 		);
 	}
 
@@ -2948,7 +2987,7 @@ final class AB_MCP_Put_Live {
 		}
 		sort( $keys );
 		$out['trash'] = self::trash_said( $put, $list );
-		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, self::QUIET => true ) ) + self::pro_blank();
+		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, 'front' => true, self::QUIET => true ) ) + self::pro_blank();
 		if ( isset( $out['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
 			// What the switch will move, as the question finds it.
 			$out['pro']['places'] = AB_MCP_Put_Live_Theme::places( self::theme_of( $in ) );

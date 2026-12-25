@@ -69,6 +69,97 @@ final class AB_MCP_Put_Live_Address {
 	}
 
 	/**
+	 * Of what would go with a click the pages that cannot, as the home page or
+	 * the posts page here has their address and keeps it, by key, each with why
+	 * (AB_MCP_Transfer_Held::text()). None whose address the click frees: such a
+	 * step goes (steps()), or the page that has it goes itself, after settings
+	 * that go without the piece, or into the trash. The check before the first
+	 * write says it (found()); where it does not, for one as the contents are
+	 * not fetched, the piece counts, and its run asks again. Any other page or
+	 * image that has the address is found by that run alone. Reads only.
+	 *
+	 * @param array              $in   The entrance, its report done.
+	 * @param array              $list The list of an entrance, by key, without what goes into the trash.
+	 * @param array              $laid What goes into the trash, by key.
+	 * @param array<string,true> $goes What would go with the click.
+	 * @return array<string,array{lock:string,facts:array}>
+	 */
+	public static function waits( array $in, array $list, array $laid, array $goes ): array {
+		$put   = (array) $in['unpaired']['put'];
+		$all   = array_intersect_key( (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' ), $goes );
+		$there = array_column( $all, 'live' );
+		$laid  = array_map( 'intval', array_column( array_column( array_filter( $laid, static fn( array $one ): bool => 'post' === $one['kind'] ), 'live' ), 'ref' ) );
+		$out   = array();
+		$steps = null;
+		foreach ( self::holders( $all, ! isset( $list['option|show_on_front'] ) ) as $key => $id ) {
+			$frees = in_array( $id, $laid, true ) || ( in_array( $id, $there, true ) && self::settings_go( $in, $list, array_diff_key( $goes, array( $key => true ) ) ) );
+			$steps = $frees ? $steps : $steps ?? self::steps( $in, $list, $goes );
+			$found = $frees || isset( $steps[ $key ] ) ? null : self::found( $in, (string) $key, null );
+			foreach ( is_array( $found ) ? $found : array() as $one ) {
+				if ( 'post:slug_collision' === ( $one['lock'] ?? null ) && $key === $one['kind'] . '|' . $one['staging_ref'] ) {
+					$out[ $key ] = array(
+						'lock'  => $one['lock'],
+						'facts' => 1 === count( $found ) ? (array) ( $one['facts'] ?? array() ) : array(),
+					);
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Which of these pieces want the address the home page or the posts page
+	 * here has, by their key the number of that page. Reads only.
+	 *
+	 * @param array $all  Pieces by key: kind, subtype, live, slug.
+	 * @param bool  $seen As AB_MCP_Sync_Out::places().
+	 * @return array<string,int>
+	 */
+	public static function holders( array $all, $seen = false ): array {
+		$out = array();
+		foreach ( array_keys( (array) AB_MCP_Sync_Out::places( $seen ) ) as $id ) {
+			$row = AB_MCP_Sync_Rows::post( $id );
+			foreach ( is_array( $row ) ? $all : array() as $key => $one ) {
+				if ( 'post' === $one['kind'] && $row['post_type'] === $one['subtype'] && (string) $row['post_name'] === $one['slug'] && $id !== $one['live'] ) {
+					$out[ $key ] = $id;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The settings of the home page in the list of a click that stay with a
+	 * page one of them names: it changed on the copy, does not go with the
+	 * click and is not published here. All of them then, as AlphaBridge Pro
+	 * holds them together. Reads only.
+	 *
+	 * @param array              $in   The entrance, its report done.
+	 * @param array              $list The list of an entrance, by key.
+	 * @param array<string,true> $goes What goes with the click.
+	 * @return array Of the list, by key.
+	 */
+	public static function front( array $in, array $list, array $goes ): array {
+		$names = (array) ( $in['unpaired']['put']['names'] ?? array() );
+		$set   = array_intersect_key( $list, self::settings() );
+		foreach ( array() === $set ? array() : array_intersect_key( AB_MCP_Put_Live::pages_named( $in ), $set ) as $page ) {
+			if ( isset( $names[ $page ] ) && ! isset( $goes[ $page ] ) && ! isset( $list[ $page ] ) && ! self::published( (int) $names[ $page ]['live'], $page ) ) {
+				return $set;
+			}
+		}
+		return array();
+	}
+
+	/**
+	 * The settings of the home page by the key a list has them under.
+	 *
+	 * @return array<string,true>
+	 */
+	private static function settings(): array {
+		return array_fill_keys( array_map( static fn( string $name ): string => 'option|' . $name, self::FRONT ), true );
+	}
+
+	/**
 	 * The pages the copy unpublished that are the home page or the posts page
 	 * here, whose place a setting of the click names another page for, by key.
 	 *
@@ -99,7 +190,7 @@ final class AB_MCP_Put_Live_Address {
 	 */
 	private static function settings_go( array $in, array $list, array $goes ): bool {
 		$put = (array) $in['unpaired']['put'];
-		$set = array_fill_keys( array_map( static fn( string $name ): string => 'option|' . $name, self::FRONT ), true );
+		$set = self::settings();
 		if ( array() !== array_diff_key( array_intersect_key( $set, (array) $put['names'] ), $list ) ) {
 			return false;
 		}
@@ -129,15 +220,15 @@ final class AB_MCP_Put_Live_Address {
 	}
 
 	/**
-	 * What the check before the first write finds for a piece with the step
-	 * before it, as its run would.
+	 * What the check before the first write finds for a piece, as its run
+	 * would, with such a step before it or without.
 	 *
-	 * @param array  $in   The entrance.
-	 * @param string $key  The piece.
-	 * @param array  $step entry, slug.
+	 * @param array      $in   The entrance.
+	 * @param string     $key  The piece.
+	 * @param array|null $step entry, slug; null for none.
 	 * @return array[]|WP_Error|null Null where the piece is not known.
 	 */
-	private static function found( array $in, $key, array $step ) {
+	private static function found( array $in, $key, $step ) {
 		$put = (array) $in['unpaired']['put'];
 		$set = array_column( (array) $put['set'], null, 'key' );
 		$n   = (int) ( $put['goal'][ $key ]['n'] ?? $set[ $key ]['n'] ?? 0 );

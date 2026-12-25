@@ -378,6 +378,7 @@ final class SyncRemoveTest extends TestCase {
 			\AB_MCP_Put_Live::admit( null );
 			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, self::$writers );
 		}
+		remove_filter( 'content_save_pre', array( self::class, 'stored_otherwise' ) );
 		AB_MCP_Sync_Pickup::cancel();
 		self::copy_of( 'leave_copy' );
 		$this->media_tear_down();
@@ -2844,24 +2845,35 @@ final class SyncRemoveTest extends TestCase {
 
 	/**
 	 * The home page «home» and the page of posts «blog», saved long ago. On the
-	 * copy the one of $place has another name and address and is a draft, and a
-	 * new page has its address and its place. The ids of the two, the first the
-	 * one of $place, and the new page on the copy.
+	 * copy the one of $place has another name and address and is a draft, or
+	 * with $how it is in the trash there (gone), and a new page has its address
+	 * and its place. With $how the old one has another address (name). The ids
+	 * of the two, the first the one of $place, and the new page on the copy.
 	 */
-	private static function a_page_of_the_same_address( string $place, array $new = array(), array $set = array() ): array {
-		$ids = array( 'page_on_front' => self::on_a( 'page', 'home', array( 'post_title' => 'Home' ) ), 'page_for_posts' => self::on_a( 'page', 'blog', array( 'post_title' => 'Blog' ) ) );
+	private static function a_page_of_the_same_address( string $place, array $new = array(), array $set = array(), array $how = array() ): array {
+		$name = $how['name'] ?? self::ADDRESS[ $place ];
+		$ids  = array();
+		foreach ( array( 'page_on_front' => 'Home', 'page_for_posts' => 'Blog' ) as $at => $title ) {
+			$ids[ $at ] = self::on_a( 'page', $at === $place ? $name : self::ADDRESS[ $at ], array( 'post_title' => $title ) );
+		}
+		self::on_a( 'page', 'angebot', array( 'post_title' => 'Angebot' ) );
 		update_option( 'show_on_front', 'page' );
-		foreach ( $ids as $name => $id ) {
-			update_option( $name, $id );
+		foreach ( $ids as $at => $id ) {
+			update_option( $at, $id );
 			self::saved_at( 'a', $id, time() - 3 * DAY_IN_SECONDS );
 		}
 		self::a_copy();
 		self::with_the_settings();
-		$name = self::ADDRESS[ $place ];
-		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_name' => $name . '-alt', 'post_title' => 'Alt' ) ) ) );
+		if ( isset( $how['gone'] ) ) {
+			self::trashed_on_copy( $ids[ $place ] );
+		} else {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_name' => self::ADDRESS[ $place ] . '-alt', 'post_title' => 'Alt' ) ) ) );
+		}
 		$there = self::on_b( self::args( 'page', $name, 'Neu.', $new + array( 'post_title' => 'Neu' ) ) );
-		self::copy_of( 'set_on_the_copy', $set + array( $place => $there ) );
-		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_status' => 'draft' ) ) ) );
+		self::copy_of( 'set_on_the_copy', $set + array( $place => $there ) + ( isset( $how['gone'] ) ? array( 'show_on_front' => 'page' ) : array() ) );
+		if ( ! isset( $how['gone'] ) ) {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_status' => 'draft' ) ) ) );
+		}
 		return array( $ids[ $place ], $ids[ 'page_on_front' === $place ? 'page_for_posts' : 'page_on_front' ], $there );
 	}
 
@@ -3015,6 +3027,97 @@ final class SyncRemoveTest extends TestCase {
 		wp_trash_post( $new );
 		self::undo_of( $click );
 		self::assertSame( $row, self::row_of( $old ) );
+	}
+
+	/** Every address a page of A gets while a call runs, in turn. */
+	private static function addresses_of( int $id, callable $fn ): array {
+		$out  = array( self::row_of( $id )['post_name'] );
+		$hear = static function ( $at, $after ) use ( &$out, $id ): void {
+			if ( (int) $at === $id && end( $out ) !== $after->post_name ) {
+				$out[] = $after->post_name;
+			}
+		};
+		add_action( 'post_updated', $hear, 10, 2 );
+		try {
+			$fn();
+		} finally {
+			remove_action( 'post_updated', $hear, 10 );
+		}
+		return $out;
+	}
+
+	/** A filter of this site that changes the content of the new page as it is saved. */
+	public static function stored_otherwise( $content ): string {
+		return str_replace( 'Neu.', 'Anders.', (string) $content );
+	}
+
+	/** What the whole page «Staging» says. */
+	private static function page_said(): string {
+		return self::text_of( \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+	}
+
+	private const KEEPS_ITS_ADDRESS = array(
+		'page_on_front'  => '“Neu” is not on the live site yet: its address “home” belongs to the home page there. Please give it another address on the copy, then click Put this state live again.',
+		'page_for_posts' => '“Neu” is not on the live site yet: its address “blog” belongs to the posts page there. Please give it another address on the copy, then click Put this state live again.',
+	);
+
+	/**
+	 * Prüft: the new page has the address of the home page (or the page of
+	 * posts) here, and this click does not free it: no entrance takes the
+	 * setting (setting), or another one of the home page the copy changed
+	 * (part), nothing but the pages goes (alone), the new page has a password
+	 * (password) or a content this site would store otherwise (stored), a
+	 * person changed the old one here as well (both), or the copy deleted it
+	 * (gone). The question
+	 * counts neither the new page nor the setting, only the third page the copy
+	 * changed, and the list says before any write why the new page waits; the
+	 * click brings that third page and changes nothing else here.
+	 * Sonst: the question says a page becomes visible that no click brings.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'setting' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_for_posts', 'setting' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'alone' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'password' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'gone' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_for_posts', 'gone' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'part' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'stored' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front', 'both' ) )]
+	public function testTheQuestionCountsNoPageWhoseAddressTheHomePageKeeps( string $place, string $case ): void {
+		list( $old, $other ) = self::a_page_of_the_same_address( $place, 'password' === $case ? array( 'post_password' => 'geheim' ) : array(), array(), 'gone' === $case ? array( 'gone' => true ) : array() );
+		if ( 'setting' === $case ) {
+			SyncRemoveTestClick::$settings = array();
+		}
+		if ( 'alone' === $case ) {
+			\AB_MCP_Put_Live::admit( null );
+		}
+		$page = self::live_page( 'angebot' );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Auf der Kopie geändert.' ) ) ) );
+		if ( 'part' === $case ) {
+			self::copy_of( 'set_on_the_copy', array( 'page_for_posts' => $page ) );
+			SyncRemoveTestClick::$settings = array( 'page_on_front' );
+		}
+		if ( 'stored' === $case ) {
+			add_filter( 'content_save_pre', array( self::class, 'stored_otherwise' ) );
+		}
+		if ( 'both' === $case ) {
+			wp_update_post( array( 'ID' => $old, 'post_title' => 'Home von heute' ) );
+		}
+		$was = self::site();
+		$row = self::row_of( $old );
+		self::copy_of( 'asked' );
+		$text = self::question()[0];
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', $text );
+		foreach ( array( 'New on your live site', 'Also going live' ) as $said ) {
+			self::assertStringNotContainsString( $said, $text );
+		}
+		$said = self::page_said();
+		self::assertSame( 'password' !== $case, str_contains( $said, self::KEEPS_ITS_ADDRESS[ $place ] ), $said );
+		self::assertStringNotContainsString( 'perhaps because an image or something in the trash', $said );
+		self::assertSame( array( self::row_of( $old )['post_name'] ), self::addresses_of( $old, static fn() => self::copy_of( 'yes' ) ) );
+		$was[ $page ][3] = 'Auf der Kopie geändert.';
+		self::assertSame( array( $was, $row ), array( self::site(), self::row_of( $old ) ) );
+		self::assertSame( 'password' !== $case, str_contains( self::page_said(), self::KEEPS_ITS_ADDRESS[ $place ] ) );
 	}
 
 	/** The click as with Pro, with the settings of the home page (SyncRemoveTestOptionWriter). */

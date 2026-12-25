@@ -1517,9 +1517,9 @@ final class AB_MCP_Transfer {
 	 * what its last takeover for this report found (taken()), else what the
 	 * newest click of the person found, while the copy holds what that click
 	 * bound (AB_MCP_Put_Live::left()), or that it is the home page here
-	 * (homes()); and a page that names an image that
-	 * stays, for one of these or as the report holds it back (stays): its
-	 * button would take it without the image. Where the file of that image
+	 * (homes()), or that this one keeps its address (waits()); and a page that
+	 * names an image that stays, for one of these or as the report holds it
+	 * back (stays): its button would take it without the image. Where the file of that image
 	 * did not come along, the sentence for that (image). A row the report
 	 * holds back itself keeps its own; an address free by now is no reason
 	 * (AB_MCP_Transfer_Held::now()). Only for the page: a click tries each
@@ -1532,7 +1532,7 @@ final class AB_MCP_Transfer {
 	 */
 	private static function left_rows( array $out, array $taken ) {
 		$put  = (array) $out['unpaired']['put'];
-		$left = AB_MCP_Put_Live::left( $out ) + AB_MCP_Put_Live::homes( $out );
+		$left = AB_MCP_Put_Live::left( $out ) + AB_MCP_Put_Live::homes( $out ) + AB_MCP_Put_Live::waits( $out );
 		$bare = AB_MCP_Put_Live::bare( $out );
 		$own  = static fn( $key, $n ) => AB_MCP_Transfer_Held::now( isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null ) );
 		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
