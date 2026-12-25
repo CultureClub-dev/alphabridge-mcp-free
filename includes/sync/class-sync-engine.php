@@ -4272,9 +4272,11 @@ final class AB_MCP_Sync_Engine {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
 		}
 		$all_back = $put['all_back'];
-		$untrash  = ! empty( $object['trash'] ) && 'restored' === ( $put['parts'][0]['state'] ?? null );
+		$state    = empty( $object['trash'] ) ? null : ( $put['parts'][0]['state'] ?? null );
+		$untrash  = 'restored' === $state || ( 'unclear' === $state && 'trash' !== ( AB_MCP_Sync_Rows::post( (int) $live_id )['post_status'] ?? 'trash' ) );
 		if ( $untrash ) {
-			// Out of the trash by this step: what belongs to it beside its row.
+			// Out of the trash by this step, also where its row then reads other
+			// than the backup: what belongs to it beside its row.
 			$all_back = AB_MCP_Sync_Out::returned( $object, $live_id, $ctx['source'] ) && $all_back;
 		}
 		self::emptied( $w, $live_id, $journal );
