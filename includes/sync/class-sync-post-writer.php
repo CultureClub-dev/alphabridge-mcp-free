@@ -4140,7 +4140,8 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * Whether a menu of this site adds pages of the top level by itself
 	 * (_wp_auto_add_pages_to_menu(): the option nav_menu_options, read from
-	 * its row); one that does not read counts as yes (menu_adds()).
+	 * its row, and only the menus that are here); one that does not read
+	 * counts as yes (menu_adds()).
 	 *
 	 * @return bool
 	 */
@@ -4161,7 +4162,18 @@ class AB_MCP_Sync_Post_Writer {
 			return null === $row ? null : false;
 		}
 		$read = AB_MCP_Sync_Canon::unserialized( $row['value'] );
-		return $read['ok'] ? is_array( $read['value'] ) && ! empty( $read['value']['auto_add'] ) : null;
+		if ( ! $read['ok'] ) {
+			return null;
+		}
+		$adds = is_array( $read['value'] ) ? ( $read['value']['auto_add'] ?? null ) : null;
+		if ( empty( $adds ) || ! is_array( $adds ) ) {
+			// As the core reads it: no list, no automatic.
+			return false;
+		}
+		// Only a menu that is still here adds pages: WordPress leaves the
+		// number of a deleted one in the list until it saves another menu.
+		$there = AB_MCP_Sync_Rows::there( 'term', array_filter( $adds, 'is_scalar' ) );
+		return null === $there ? null : array() !== $there;
 	}
 
 	/**
