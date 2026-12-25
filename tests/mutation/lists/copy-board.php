@@ -3,7 +3,10 @@
  * The staging copy served from its live site (AB_MCP_Copy_Board,
  * AB_MCP_Sync_Order::cleared(), AB_MCP_Sync_Pickup::ask_board()): only the
  * fixed list, only on a staging copy with a table of its own, only while
- * fetching is on, and only for a person on the live site.
+ * fetching is on, and only for a person on the live site. And the card on the
+ * live site (AB_MCP_Admin::copy_share_html(), handle_copy_board()): its
+ * password only sealed and only for its pair, its forms only with their
+ * nonce, and only on a live site with its copy.
  *
  * @package AlphaBridge_MCP
  */
@@ -57,5 +60,41 @@ return array(
 		'replace' => "\$due = false ) {\n\t\treturn call_user_func(\n\t\t\tstatic function () use ( \$do, \$shown, \$fetcher, \$due ) {",
 		'run'     => $board( 'testOnlyAPersonWithoutATokenAsks' ),
 		'expect'  => '/testOnlyAPersonWithoutATokenAsks/',
+	),
+	array(
+		'id'      => 'copy-board/sealed',
+		'clause'  => 'sealed_for(): the live site keeps the password only under a seal',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "return AB_MCP_Preview_Protection::seal( \$end['share_password'] );",
+		'replace' => "return \$end['share_password'];",
+		'run'     => $board( 'testThePasswordIsKeptSealedOnTheLiveSite' ),
+		'expect'  => '/testThePasswordIsKeptSealedOnTheLiveSite/',
+	),
+	array(
+		'id'      => 'copy-board/pair',
+		'clause'  => 'copy_board(): what is known of the copy, its password too, holds only for the pair it was asked for',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "array( 'pair', 'asked', 'code', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) || ! hash_equals( \$print, \$found['pair'] ) ) {",
+		'replace' => "array( 'pair', 'asked', 'code', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) ) {",
+		'run'     => $board( 'testWhatIsKnownOfTheCopyGoesWithThePair' ),
+		'expect'  => '/testWhatIsKnownOfTheCopyGoesWithThePair/',
+	),
+	array(
+		'id'      => 'copy-board/nonce',
+		'clause'  => 'handle_copy_board(): a form of the card acts only with its nonce',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "\t\tcheck_admin_referer( 'ab_mcp_copy_board' );\n",
+		'replace' => '',
+		'run'     => $board( 'testAFormOfTheCardNeedsItsNonceTheRightAndAPost' ),
+		'expect'  => '/testAFormOfTheCardNeedsItsNonceTheRightAndAPost/',
+	),
+	array(
+		'id'      => 'copy-board/live-with-copy',
+		'clause'  => 'has_copy(): the card stands only on a confirmed live site with its copy',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "return self::production_of_a_pair() && class_exists( 'AB_MCP_Sync_Pickup' ) && null !== AB_MCP_Sync_Anchor::pair_print();",
+		'replace' => "return null !== AB_MCP_Staging::record()['pair'];",
+		'run'     => $board( 'testTheCardStandsOnlyOnALiveSiteWithItsCopy' ),
+		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
 	),
 );
