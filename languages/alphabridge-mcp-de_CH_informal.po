@@ -11331,8 +11331,8 @@ msgstr "Die Beiträge %s hängen darunter, und ihre Adressen würden sich mit ih
 msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
 msgstr "Es ist die Startseite oder die Beitragsseite dieser Website (Einstellungen → Lesen), die WordPress zurücksetzt, wenn es sie in den Papierkorb legt, darum wird es nicht in den Papierkorb gelegt."
 
-msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
-msgstr "Ein neuer Beitrag oder eine neue Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Vorschau es mit will «trash where unchanged» nennt: wo es noch so ist, wie sein Schritt es hinterliess, und nichts an ihm hängt, das seine Sicherung nicht enthält (Kommentare, Menüeinträge, die es nennen, Beiträge darunter, die Startseite oder die Beitragsseite), was es enthält, zuerst in die Sicherung seines Schritts, zurückgelesen, und sein Paar wird verworfen; es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Sonst, und wo diese Website keinen Papierkorb führt, bleibt es als Rest, und die Antwort nennt den Grund. Bilder und alle anderen Arten bleiben als Rest."
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Only a page that is the home page or the posts page now is no rest: its step stays open; choose another page under Settings → Reading first, then plan the way back again. Images and every other kind stay as a rest."
+msgstr "Ein neuer Beitrag oder eine neue Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Vorschau es mit will «trash where unchanged» nennt: wo es noch so ist, wie sein Schritt es hinterliess, und nichts an ihm hängt, das seine Sicherung nicht enthält (Kommentare, Menüeinträge, die es nennen, Beiträge darunter, die Startseite oder die Beitragsseite), was es enthält, zuerst in die Sicherung seines Schritts, zurückgelesen, und sein Paar wird verworfen; es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Sonst, und wo diese Website keinen Papierkorb führt, bleibt es als Rest, und die Antwort nennt den Grund. Nur eine Seite, die jetzt die Startseite oder die Beitragsseite ist, ist kein Rest: Ihr Schritt bleibt offen. Wähl unter «Einstellungen» → «Lesen» zuerst eine andere Seite, dann plane den Rückweg nochmals. Bilder und alle anderen Arten bleiben als Rest."
 
 msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
 msgstr "Das Journal seines Schritts nennt keinen seiner Teile mit dem Hash, mit dem er geschrieben wurde, darum wird es nicht in den Papierkorb gelegt."
@@ -13305,8 +13305,8 @@ msgstr "Einstellungen von Plugins und ihre eigenen Daten, zum Beispiel Einträge
 msgid "This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew."
 msgstr "Das wurde auf der Live-Website gelöscht, darum bringt der Klick es nicht zurück. Willst du es dort wieder haben, hol es auf der Live-Website aus dem Papierkorb oder leg es dort neu an."
 
-msgid "This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself."
-msgstr "Das wurde auf der Kopie entfernt. Der Klick löscht auf der Live-Website keine Inhalte, darum bleibt es dort. Brauchst du es nicht mehr, entferne es dort selbst."
+msgid "This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself."
+msgstr "Das wurde auf der Kopie entfernt. Der Klick lässt es auf der Live-Website stehen. Brauchst du es nicht mehr, entferne es dort selbst."
 
 msgid "This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site."
 msgstr "Das enthält etwas, das der Klick nicht prüfen kann, zum Beispiel ein Skript. Darum bleibt es auf der Kopie. Mach diese Änderung bitte direkt auf der Live-Website."
@@ -13315,12 +13315,12 @@ msgid "This is protected by a password. The click never takes passwords along, s
 msgstr "Das ist mit einem Kennwort geschützt. Der Klick nimmt nie Kennwörter mit, darum bleibt es auf der Kopie. Mach diese Änderung bitte direkt auf der Live-Website."
 
 #, php-format
-msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
-msgstr "Auf der Kopie wurde daraus entfernt: %s. Der Klick löscht auf der Live-Website keine Inhalte, darum bleibt es dort ganz, wie es ist. Entferne dasselbe auf der Live-Website und klick dann nochmals auf «Diesen Stand live stellen»."
+msgid "Removed from it on the copy: %s. The click does not remove this on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
+msgstr "Auf der Kopie wurde daraus entfernt: %s. Der Klick entfernt das auf der Live-Website nicht, darum bleibt es dort ganz, wie es ist. Entferne dasselbe auf der Live-Website und klick dann nochmals auf «Diesen Stand live stellen»."
 
 #, php-format
-msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site."
-msgstr "Auf der Kopie wurde daraus entfernt: %s. Der Klick löscht auf der Live-Website keine Inhalte, darum bleibt es dort ganz, wie es ist. Mach deine Änderungen daran bitte direkt auf der Live-Website."
+msgid "Removed from it on the copy: %s. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site."
+msgstr "Auf der Kopie wurde daraus entfernt: %s. Der Klick entfernt das auf der Live-Website nicht, darum bleibt es dort ganz, wie es ist. Mach deine Änderungen daran bitte direkt auf der Live-Website."
 
 #, php-format
 msgid "This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s."
@@ -13530,3 +13530,64 @@ msgstr "Es liegt im Papierkorb dieser Website und ist nicht endgültig gelöscht
 #, php-format
 msgid "Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again."
 msgstr "Die übergeordnete Seite %d liegt im Papierkorb dieser Website, darum bleibt diese Seite, wie sie ist. Hol zuerst die übergeordnete Seite aus dem Papierkorb und plane dann den Rückweg nochmals."
+
+msgid "Your Pro licence has ended, so design, plugins, settings and deleted pages and posts cannot go live now. Renew it first."
+msgstr "Deine Pro-Lizenz gilt nicht mehr. Design, Plugins, Einstellungen und gelöschte Seiten und Beiträge können darum gerade nicht live gehen. Erneuere sie zuerst."
+
+msgid "Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
+msgstr "«Rückgängig» setzt Dateien, Plugins und das Theme zurück und holt gelöschte Seiten und Beiträge aus dem Papierkorb zurück. Manches Neue kann bleiben, etwa ein neuer Menüeintrag oder Einstellungen, die ein Plugin beim Einschalten angelegt hat."
+
+#, php-format
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
+msgstr[0] "%d Ding, das du auf der Kopie gelöscht hast, wird auch auf der Live-Website gelöscht. Seiten und Beiträge kommen dort in den Papierkorb."
+msgstr[1] "%d Dinge, die du auf der Kopie gelöscht hast, werden auch auf der Live-Website gelöscht. Seiten und Beiträge kommen dort in den Papierkorb."
+
+#, php-format
+msgid "%d thing you deleted on the copy stays on the live site. The list below says why."
+msgid_plural "%d things you deleted on the copy stay on the live site. The list below says why."
+msgstr[0] "%d Ding, das du auf der Kopie gelöscht hast, bleibt auf der Live-Website. Die Liste darunter sagt, warum."
+msgstr[1] "%d Dinge, die du auf der Kopie gelöscht hast, bleiben auf der Live-Website. Die Liste darunter sagt, warum."
+
+msgid "Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site."
+msgstr "Bleibt auf der Live-Website, weil es dort Kommentare hat. Um es zu entfernen, leg es auf der Live-Website in den Papierkorb."
+
+msgid "Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again."
+msgstr "Bleibt bei diesem Klick auf der Live-Website, weil es dort die Startseite ist. Ist dort eine andere Seite die Startseite («Einstellungen» → «Lesen»), klick nochmals auf «Diesen Stand live stellen»."
+
+msgid "Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again."
+msgstr "Bleibt bei diesem Klick auf der Live-Website, weil es dort die Beitragsseite ist. Ist dort eine andere Seite die Beitragsseite («Einstellungen» → «Lesen»), klick nochmals auf «Diesen Stand live stellen»."
+
+msgid "Stays on the live site with this click, because it has pages under it there. Once those pages have another parent page there or are gone, click Put this state live again."
+msgstr "Bleibt bei diesem Klick auf der Live-Website, weil es dort Unterseiten hat. Haben die Unterseiten dort eine andere übergeordnete Seite oder sind sie weg, klick nochmals auf «Diesen Stand live stellen»."
+
+msgid "Stays on the live site, because the live site has no trash and WordPress would delete it for good. To remove it, delete it on the live site yourself."
+msgstr "Bleibt auf der Live-Website, weil sie keinen Papierkorb hat und WordPress es endgültig löschen würde. Um es zu entfernen, lösch es auf der Live-Website selbst."
+
+msgid "Stays on the live site, because it was changed there after you made the copy. To remove it, put it in the trash on the live site."
+msgstr "Bleibt auf der Live-Website, weil es dort geändert wurde, nachdem du die Kopie gemacht hast. Um es zu entfernen, leg es auf der Live-Website in den Papierkorb."
+
+msgid "Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site."
+msgstr "Bleibt auf der Live-Website, weil es dort gespeichert wurde, nachdem du es auf der Kopie gelöscht hast. Um es zu entfernen, leg es auf der Live-Website in den Papierkorb."
+
+msgid "This goes to the trash on the live site with the next click on Put this state live."
+msgstr "Das kommt mit dem nächsten Klick auf «Diesen Stand live stellen» auf der Live-Website in den Papierkorb."
+
+msgid "Stays on the live site. To remove it, put it in the trash there yourself."
+msgstr "Bleibt auf der Live-Website. Um es zu entfernen, leg es dort selbst in den Papierkorb."
+
+#, php-format
+msgid "Stays on the live site: %s. It was changed there after you confirmed. To remove it, put it in the trash on the live site."
+msgid_plural "Stay on the live site: %s. They were changed there after you confirmed. To remove them, put them in the trash on the live site."
+msgstr[0] "Bleibt auf der Live-Website: %s. Das wurde nach deiner Bestätigung dort geändert. Um es zu entfernen, leg es auf der Live-Website in den Papierkorb."
+msgstr[1] "Bleiben auf der Live-Website: %s. Diese wurden nach deiner Bestätigung dort geändert. Um sie zu entfernen, leg sie auf der Live-Website in den Papierkorb."
+
+msgid "A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again."
+msgstr "Ein späterer Lauf hat es in den Papierkorb dieser Website gelegt, darum lässt dieser Rückweg es, wie es ist. Nimm zuerst den späteren Lauf zurück, dann diesen nochmals."
+
+#, php-format
+msgid "The setting %1$s named page %2$d before the run. That page is not published on this site now (it may be in the trash or deleted), so the setting stays as it is. Publish the page and plan the way back again, or choose a page under Settings → Reading."
+msgstr "Die Einstellung %1$s nannte vor dem Lauf die Seite %2$d. Diese Seite ist auf dieser Website jetzt nicht veröffentlicht (sie kann im Papierkorb liegen oder gelöscht sein), darum bleibt die Einstellung, wie sie ist. Veröffentliche die Seite und plane den Rückweg nochmals, oder wähl unter «Einstellungen» → «Lesen» eine Seite."
+
+msgid "It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again."
+msgstr "Das ist die Startseite oder die Beitragsseite dieser Website («Einstellungen» → «Lesen»), und sie war vor dem Lauf nicht veröffentlicht, darum bleibt diese Seite, wie sie ist. Wähl dort zuerst eine andere Seite, dann plane den Rückweg nochmals."
