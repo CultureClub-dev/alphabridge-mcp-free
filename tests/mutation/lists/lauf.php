@@ -133,6 +133,8 @@ $dk = 'includes/sync/class-sync-db-kinds.php';
 $bk = 'includes/sync/class-sync-backup.php';
 $cn = 'includes/sync/class-sync-canon.php';
 $sh = 'includes/sync/class-sync-shown.php';
+$de = 'includes/sync/class-sync-decision.php';
+$ro = 'includes/sync/class-sync-rows.php';
 
 return array(
 	array(
@@ -2816,5 +2818,51 @@ return array(
 		'replace' => "\t\treturn null !== \$w && method_exists( \$w, \$method );",
 		'run'     => $unit( 'SyncWritersTest', 'testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically' ),
 		'expect'  => '/testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically/',
+	),
+	// What is in the trash of the staging copy, into the trash of the live site (L1-1).
+	array(
+		'id'      => 'lauf/trash-not-by-missing',
+		'clause'  => 'goes_out(): only what the line of the staging site says is in its trash goes, never what it no longer has',
+		'file'    => $de,
+		'search'  => "\t\treturn self::trashed( \$item['s'] ) && null !== \$item['subtype'] && self::subtype( \$item['s'] ) === \$item['subtype']",
+		'replace' => "\t\treturn null !== \$item['subtype']",
+		'run'     => $it( 'SyncRemoveTest', 'testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance' ),
+		'expect'  => '/testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance/',
+	),
+	array(
+		'id'      => 'lauf/trash-menu-item-is-no-child',
+		'clause'  => 'children(): an item of a menu is no page under the page above the one it names',
+		'file'    => $ro,
+		'search'  => "NOT IN ( 'attachment', 'revision', 'nav_menu_item' )",
+		'replace' => "NOT IN ( 'attachment', 'revision' )",
+		'run'     => $it( 'SyncRemoveTest', 'testPagesUnderAPageGoBeforeItAndComeBackAfterIt' ),
+		'expect'  => '/testPagesUnderAPageGoBeforeItAndComeBackAfterIt/',
+	),
+	array(
+		'id'      => 'lauf/trash-stays-under-the-lock',
+		'clause'  => 'boundary_out(): what holds a page is asked again under the lock of the step',
+		'file'    => $en,
+		'search'  => "\t\t\$stays = \$trash ? AB_MCP_Sync_Out::stays( \$live_id ) : null;",
+		'replace' => "\t\t\$stays = null;",
+		'run'     => $it( 'SyncRemoveTest', 'testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn' ),
+		'expect'  => '/testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn/',
+	),
+	array(
+		'id'      => 'lauf/trash-read-back',
+		'clause'  => 'trashed(): the step is done only where the post reads back with the status trash',
+		'file'    => $en,
+		'search'  => "\t\tif ( is_array( \$now ) && 'trash' === \$now['row']['post_status'] ) {",
+		'replace' => "\t\tif ( is_array( \$now ) ) {",
+		'run'     => $it( 'SyncRemoveTest', 'testAStepThatDoesNotReadTheTrashBackIsUnclear' ),
+		'expect'  => '/testAStepThatDoesNotReadTheTrashBackIsUnclear/',
+	),
+	array(
+		'id'      => 'lauf/trash-back-asks',
+		'clause'  => 'revert_boundary(): a post comes out of the trash only where it can be as it was',
+		'file'    => $en,
+		'search'  => "\t\t\$held = empty( \$object['trash'] ) ? null : AB_MCP_Sync_Out::back( \$journal, \$live_id, \$backup );",
+		'replace' => "\t\t\$held = null;",
+		'run'     => $it( 'SyncRemoveTest', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree' ),
+		'expect'  => '/testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree/',
 	),
 );

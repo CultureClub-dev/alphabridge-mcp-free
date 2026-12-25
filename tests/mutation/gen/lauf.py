@@ -30,7 +30,9 @@ DK = 'includes/sync/class-sync-db-kinds.php'
 BK = 'includes/sync/class-sync-backup.php'
 CN = 'includes/sync/class-sync-canon.php'
 SH = 'includes/sync/class-sync-shown.php'
-FILEVAR = {SH: '$sh', PU: '$pu', RV: '$rv', EN: '$en', PW: '$pw', GU: '$gu', RS: '$rs', RU: '$ru', SC: '$sc', TS: '$ts', G: '$g', DK: '$dk', BK: '$bk', CN: '$cn'}
+DE = 'includes/sync/class-sync-decision.php'
+RO = 'includes/sync/class-sync-rows.php'
+FILEVAR = {SH: '$sh', PU: '$pu', RV: '$rv', EN: '$en', PW: '$pw', GU: '$gu', RS: '$rs', RU: '$ru', SC: '$sc', TS: '$ts', G: '$g', DK: '$dk', BK: '$bk', CN: '$cn', DE: '$de', RO: '$ro'}
 
 RUNS = {
     'unit': ('unit', 'SyncRunTest'),
@@ -43,6 +45,7 @@ RUNS = {
     'wbw': ('it', 'SyncWayBackWithoutWriterTest'),
     'ssp': ('it', 'SyncSinglePieceTest'),
     'wrt': ('unit', 'SyncWritersTest'),
+    'rem': ('it', 'SyncRemoveTest'),
 }
 
 entries = []
@@ -901,6 +904,23 @@ e('seam-static', 'seam(): only a method that can be called statically takes part
   "\t\treturn null !== $w && is_callable( array( $w, $method ) );",
   "\t\treturn null !== $w && method_exists( $w, $method );", 'wrt', 'testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically')
 
+# What is in the trash of the staging copy, into the trash of the live site (L1-1).
+e('trash-not-by-missing', 'goes_out(): only what the line of the staging site says is in its trash goes, never what it no longer has', DE,
+  "\t\treturn self::trashed( $item['s'] ) && null !== $item['subtype'] && self::subtype( $item['s'] ) === $item['subtype']",
+  "\t\treturn null !== $item['subtype']", 'rem', 'testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance')
+e('trash-menu-item-is-no-child', 'children(): an item of a menu is no page under the page above the one it names', RO,
+  "NOT IN ( 'attachment', 'revision', 'nav_menu_item' )",
+  "NOT IN ( 'attachment', 'revision' )", 'rem', 'testPagesUnderAPageGoBeforeItAndComeBackAfterIt')
+e('trash-stays-under-the-lock', 'boundary_out(): what holds a page is asked again under the lock of the step', EN,
+  "\t\t$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : null;",
+  "\t\t$stays = null;", 'rem', 'testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn')
+e('trash-read-back', 'trashed(): the step is done only where the post reads back with the status trash', EN,
+  "\t\tif ( is_array( $now ) && 'trash' === $now['row']['post_status'] ) {",
+  "\t\tif ( is_array( $now ) ) {", 'rem', 'testAStepThatDoesNotReadTheTrashBackIsUnclear')
+e('trash-back-asks', 'revert_boundary(): a post comes out of the trash only where it can be as it was', EN,
+  "\t\t$held = empty( $object['trash'] ) ? null : AB_MCP_Sync_Out::back( $journal, $live_id, $backup );",
+  "\t\t$held = null;", 'rem', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree')
+
 
 def test_of(expect):
     return expect.split(' with data set "', 1)[0]
@@ -1082,6 +1102,8 @@ $dk = 'includes/sync/class-sync-db-kinds.php';
 $bk = 'includes/sync/class-sync-backup.php';
 $cn = 'includes/sync/class-sync-canon.php';
 $sh = 'includes/sync/class-sync-shown.php';
+$de = 'includes/sync/class-sync-decision.php';
+$ro = 'includes/sync/class-sync-rows.php';
 
 return array(''')
 for (id_, clause, file, search, replace, run, expect) in entries:

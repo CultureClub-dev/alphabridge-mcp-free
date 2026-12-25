@@ -1288,8 +1288,9 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * What an entry of the report is for the plan: an item (create, update,
-	 * or remove for a font removed on staging, font_out()), locked (with
-	 * reason and stage), or nothing (a choice that writes nothing).
+	 * or remove for a font removed on staging, font_out(), and for a post or
+	 * page in the trash there, trash_out()), locked (with reason and stage),
+	 * or nothing (a choice that writes nothing).
 	 *
 	 * @param array       $entry    Entry.
 	 * @param string|null $choice   The choice for a conflict.

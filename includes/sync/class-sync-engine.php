@@ -1751,6 +1751,9 @@ final class AB_MCP_Sync_Engine {
 	 * took nothing out (why); unclear where it did not end. Its pair stays
 	 * as it is: the next report finds the object removed on both sides
 	 * (row 10). The font file goes with a later run of the code (font_note()).
+	 * A post or page in the trash of the staging site goes the same way up to
+	 * its backup, asked once more what holds it (AB_MCP_Sync_Out::stays());
+	 * then the entrance lays it into the trash of this site (trashed()).
 	 *
 	 * @param array $run  Run.
 	 * @param array $step Step.
