@@ -13465,3 +13465,13 @@ msgid "First decide about the image “%s”: its row under “Different on the 
 msgid_plural "First decide about the images %s: their rows under “Different on the copy and on the live site” have a button. Then click Put this state live again."
 msgstr[0] "Decida primeiro sobre a imagem «%s»: a linha dela em «Diferente na cópia e no site de produção» tem um botão. Depois clique de novo em «Publicar este estado»."
 msgstr[1] "Decida primeiro sobre as imagens %s: as linhas delas em «Diferente na cópia e no site de produção» têm um botão. Depois clique de novo em «Publicar este estado»."
+
+msgid "Deleted on staging, unchanged on this site: it goes into the trash of this site only where select names its entry by its number, never with all=true. The way back brings it back."
+msgstr "Eliminado no site de staging, inalterado neste site: a entrada só vai para o lixo deste site se select a nomear pelo seu número, nunca com all=true. O caminho de volta recupera-a."
+
+msgid "It is in the trash of this site, not deleted for good."
+msgstr "Está no lixo deste site, não foi eliminado definitivamente."
+
+#, php-format
+msgid "Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again."
+msgstr "A sua página superior %d está no lixo deste site, por isso esta página fica como está. Tire primeiro a página superior do lixo e depois planeie de novo o caminho de volta."

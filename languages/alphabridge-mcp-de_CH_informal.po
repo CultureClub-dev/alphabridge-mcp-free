@@ -13465,3 +13465,13 @@ msgid "First decide about the image “%s”: its row under “Different on the 
 msgid_plural "First decide about the images %s: their rows under “Different on the copy and on the live site” have a button. Then click Put this state live again."
 msgstr[0] "Entscheide zuerst über das Bild «%s»: Die Zeile unter «Auf der Kopie und auf der Live-Website verschieden» hat einen Knopf. Klicke danach nochmals auf «Diesen Stand live stellen»."
 msgstr[1] "Entscheide zuerst über die Bilder %s: Die Zeilen unter «Auf der Kopie und auf der Live-Website verschieden» haben einen Knopf. Klicke danach nochmals auf «Diesen Stand live stellen»."
+
+msgid "Deleted on staging, unchanged on this site: it goes into the trash of this site only where select names its entry by its number, never with all=true. The way back brings it back."
+msgstr "Auf der Staging-Website gelöscht, auf dieser Website unverändert: Der Eintrag kommt hier nur in den Papierkorb, wenn select ihn mit seiner Nummer nennt, nie mit all=true. Der Rückweg holt ihn zurück."
+
+msgid "It is in the trash of this site, not deleted for good."
+msgstr "Es liegt im Papierkorb dieser Website und ist nicht endgültig gelöscht."
+
+#, php-format
+msgid "Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again."
+msgstr "Die übergeordnete Seite %d liegt im Papierkorb dieser Website, darum bleibt diese Seite, wie sie ist. Hol zuerst die übergeordnete Seite aus dem Papierkorb und plane dann den Rückweg nochmals."
