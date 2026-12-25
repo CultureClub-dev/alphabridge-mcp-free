@@ -155,6 +155,9 @@ final class CopyWriteAccessTest extends TestCase {
 		self::connected();
 		self::assertTrue( Mode::arrive( $prep ) );
 		self::assertTrue( Mode::is_full(), 'Switched off on the live site after the click: agreed for the copy.' );
+		AB_MCP_Settings::set( Mode::KEY, Mode::READ );
+		self::assertTrue( Mode::arrive( $prep ) );
+		self::assertTrue( Mode::is_full(), 'An entry that it was switched on here keeps nothing off.' );
 		Mode::switch_to_read( 3, Mode::SOURCE_FORM );
 		self::assertTrue( Mode::arrive( $prep ) );
 		self::assertFalse( Mode::is_full(), 'Switched off here.' );
@@ -203,15 +206,31 @@ final class CopyWriteAccessTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: where the database keeps write access off, the call says so.
-	 * Sonst: the copy counts as ready and nothing tries again.
+	 * Prüft: where the database keeps write access off, the call says so and
+	 * neither history, log nor add-ons hear of a switching on; the next call
+	 * switches it on, and then they do, once.
+	 * Sonst: the copy counts as ready, or the next try takes the entry for a
+	 * decision made here, and write access stays off for good.
 	 */
-	public function testAWriteThatIsNotStoredIsNoSuccess(): void {
+	public function testAWriteThatIsNotStoredIsNoSuccessAndIsTriedAgain(): void {
 		$prep = self::click();
 		self::cloned();
 		self::connected();
-		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => Mode::FULL === ( $value[ Mode::KEY ] ?? '' ) ? $old : $value, 10, 2 );
+		$refused = true;
+		add_filter(
+			'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS,
+			static function ( $value, $old ) use ( &$refused ) {
+				return $refused && Mode::FULL === ( $value[ Mode::KEY ] ?? '' ) ? $old : $value;
+			},
+			10,
+			2
+		);
+		$told = static fn(): int => count( array_filter( $GLOBALS['ab_test_actions'], static fn( array $call ): bool => 'ab_mcp_site_mode_changed' === $call[0] ) );
 		self::assertFalse( Mode::arrive( $prep ) );
-		self::assertFalse( Mode::is_full() );
+		self::assertSame( array( false, array(), '', 0 ), array( Mode::is_full(), Mode::history(), self::logged(), $told() ) );
+		$refused = false;
+		self::assertTrue( Mode::arrive( $prep ) );
+		self::assertSame( array( true, 1, 1 ), array( Mode::is_full(), count( Mode::history() ), $told() ) );
+		self::assertStringContainsString( 'as agreed by user3', self::logged() );
 	}
 }

@@ -32,6 +32,15 @@ return array(
 		'expect'  => '/testALiveSiteNeverSwitchesItOnByItself/',
 	),
 	array(
+		'id'      => 'copy-arrives/noted-only-when-on',
+		'clause'  => 'switch_on(): a copy notes the switching on only once it reads back as on',
+		'file'    => $mode,
+		'search'  => "\t\t\tif ( ! self::is_full() ) {\n\t\t\t\treturn \$record;",
+		'replace' => "\t\t\tif ( false ) {\n\t\t\t\treturn \$record;",
+		'run'     => $test( 'CopyWriteAccessTest', 'testAWriteThatIsNotStoredIsNoSuccessAndIsTriedAgain' ),
+		'expect'  => '/testAWriteThatIsNotStoredIsNoSuccessAndIsTriedAgain/',
+	),
+	array(
 		'id'      => 'copy-arrives/private-only-on-a-copy',
 		'clause'  => 'AB_MCP_Preview_Protection::arrive(): never closes a live site, nor before the role stands',
 		'file'    => $preview,

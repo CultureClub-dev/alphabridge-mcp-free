@@ -873,7 +873,7 @@ class AB_MCP_Site_Mode {
 			return false;
 		}
 		$agreed = self::copy_consent( $prep['until'], $prep['secret'] );
-		if ( null === $agreed || self::is_full() || self::switched_here_since( (int) $prep['at'] ) ) {
+		if ( null === $agreed || self::is_full() || self::switched_off_here_since( (int) $prep['at'] ) ) {
 			return true;
 		}
 		$when = (int) $agreed['time'];
@@ -888,21 +888,20 @@ class AB_MCP_Site_Mode {
 				)
 			)
 		);
-		AB_MCP_Settings::forget_cached();
 		return self::is_full();
 	}
 
 	/**
-	 * Was write access last switched at this very address, since a time? The
-	 * history a copy brings along holds the switches of its live site too.
+	 * Was write access last switched off at this very address, since a time?
+	 * The history a copy brings along holds the switches of its live site too.
 	 *
 	 * @param int $since Unix time.
 	 * @return bool
 	 */
-	private static function switched_here_since( $since ) {
+	private static function switched_off_here_since( $since ) {
 		$history = self::history();
 		$last    = end( $history );
-		return is_array( $last ) && (int) ( $last['time'] ?? 0 ) >= $since && AB_MCP_Settings::names_this_site( $last[ AB_MCP_Settings::MARK ] ?? null );
+		return is_array( $last ) && self::READ === ( $last['mode'] ?? '' ) && (int) ( $last['time'] ?? 0 ) >= $since && AB_MCP_Settings::names_this_site( $last[ AB_MCP_Settings::MARK ] ?? null );
 	}
 
 	/**
@@ -943,6 +942,10 @@ class AB_MCP_Site_Mode {
 		do_action( 'ab_mcp_reset_switches', $user_id, $source );
 		if ( self::SOURCE_COPY === $source ) {
 			AB_MCP_Settings::set( self::KEY, self::FULL );
+			AB_MCP_Settings::forget_cached();
+			if ( ! self::is_full() ) {
+				return $record; // Refused: no log, no history of what is not on.
+			}
 		}
 
 		$who = '' !== $record['user_login'] ? $record['user_login'] : '?';
@@ -1003,7 +1006,7 @@ class AB_MCP_Site_Mode {
 		);
 
 		self::changed( self::READ, $user_id );
-		// With the mark of this address, as a switch-on has it (switched_here_since()).
+		// With the mark of this address, as a switch-on has it (switched_off_here_since()).
 		self::remember(
 			AB_MCP_Settings::marked(
 				array(
