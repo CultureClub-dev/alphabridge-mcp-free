@@ -765,12 +765,11 @@ final class AB_MCP_Sync_Copy {
 			return 'none';
 		}
 		$prep   = self::prep();
-		$role   = self::role();
 		$staged = self::staged();
-		if ( false === $prep || null === $role || false === $staged ) {
+		if ( false === $prep || false === $staged ) {
 			return 'wait';
 		}
-		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
+		if ( AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) ) {
 			return self::rest();
 		}
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] ) {
@@ -978,7 +977,7 @@ final class AB_MCP_Sync_Copy {
 			self::fresh();
 			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, (int) $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
 			$now   = AB_MCP_Sync_Key::current();
-			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to ) || ! self::arrive( $prep ) ) {
+			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to, self::staged() ) || ! self::arrive( $prep ) ) {
 				return 'store';
 			}
 			self::finish();
@@ -1028,13 +1027,15 @@ final class AB_MCP_Sync_Copy {
 			return 'none';
 		}
 		try {
-			$mark = self::mark();
-			$prep = self::prep();
-			if ( false === $mark || false === $prep || false === self::staged() ) {
+			$mark   = self::mark();
+			$prep   = self::prep();
+			$staged = self::staged();
+			if ( false === $mark || false === $prep || false === $staged ) {
 				return 'wait'; // Not readable now: nothing goes before it is known whether the copy arrived.
 			}
+			// Role and pair from the one record that did read.
 			$due = is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin'] && min( $prep['until'], $mark['until'] ) >= time()
-				&& AB_MCP_Staging::ROLE_STAGING === self::role() && self::paired( (string) hex2bin( $prep['origin'] ) );
+				&& AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) && self::paired( (string) hex2bin( $prep['origin'] ), $staged );
 			if ( $due ) {
 				if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
 					return 'wait';
@@ -1055,20 +1056,19 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * Whether the settings, past every cache, hold the role staging site and
-	 * the pair with $to from the report of a copy.
+	 * Whether a record holds the role staging site and the pair with $to
+	 * from the report of a copy.
 	 *
-	 * @param string $to The live site.
+	 * @param string           $to     The live site.
+	 * @param array|null|false $staged The record (staged()).
 	 * @return bool
 	 */
-	private static function paired( $to ) {
-		$options = self::options();
-		$staging = null !== $options && isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array();
-		return isset( $staging['role']['value'], $staging['pair']['partner_url'], $staging['pair']['partner_role'], $staging['pair']['source'] )
-			&& AB_MCP_Staging::ROLE_STAGING === $staging['role']['value']
-			&& AB_MCP_Staging::normalize_url( $to ) === $staging['pair']['partner_url']
-			&& AB_MCP_Staging::ROLE_PRODUCTION === $staging['pair']['partner_role']
-			&& AB_MCP_Staging::SOURCE_COPY === $staging['pair']['source'];
+	private static function paired( $to, $staged ) {
+		return isset( $staged['role']['value'], $staged['pair']['partner_url'], $staged['pair']['partner_role'], $staged['pair']['source'] )
+			&& AB_MCP_Staging::ROLE_STAGING === $staged['role']['value']
+			&& AB_MCP_Staging::normalize_url( $to ) === $staged['pair']['partner_url']
+			&& AB_MCP_Staging::ROLE_PRODUCTION === $staged['pair']['partner_role']
+			&& AB_MCP_Staging::SOURCE_COPY === $staged['pair']['source'];
 	}
 
 	/**
@@ -1948,15 +1948,23 @@ final class AB_MCP_Sync_Copy {
 	 * @return string|null
 	 */
 	private static function role() {
-		$options = self::options();
-		if ( null === $options ) {
+		return self::role_in( self::staged() );
+	}
+
+	/**
+	 * role() in a record that was read already.
+	 *
+	 * @param array|null|false $staged The record (staged()).
+	 * @return string|null
+	 */
+	private static function role_in( $staged ) {
+		if ( false === $staged ) {
 			return null;
 		}
-		$staging = isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array();
-		if ( AB_MCP_Settings::staging_inherited( $staging ) ) {
+		if ( AB_MCP_Settings::staging_inherited( (array) $staged ) ) {
 			return '';
 		}
-		return isset( $staging['role']['value'] ) && is_string( $staging['role']['value'] ) ? $staging['role']['value'] : '';
+		return isset( $staged['role']['value'] ) && is_string( $staged['role']['value'] ) ? $staged['role']['value'] : '';
 	}
 
 	/**

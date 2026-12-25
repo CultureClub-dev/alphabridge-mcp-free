@@ -230,6 +230,37 @@ final class CopyArrivesTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: whichever read of the settings the database refuses while the
+	 * rest is still to do, the preparation stays, and a later request does it.
+	 * Sonst: one refused read, and the copy stays open and without write
+	 * access for good.
+	 */
+	public function testARefusedReadNeverEndsThePreparation(): void {
+		for ( $nth = 1, $refused = true; $refused; ++$nth ) {
+			self::live_site();
+			$prep = self::click();
+			self::cloned();
+			self::connected();
+			$refused = false;
+			self::read_from_a_database(
+				static function ( string $name, int $read ) use ( $nth, &$refused ): bool {
+					$now     = AB_MCP_Settings::OPT_OPTIONS === $name && $read === $nth;
+					$refused = $refused || $now;
+					return $now;
+				}
+			);
+			$word = $this->report( $prep );
+			if ( $refused ) {
+				self::assertSame( array( 'wait', $prep ), array( $word, $GLOBALS['ab_test_options'][ Copy::OPTION_SECRET ] ?? null ), 'Read ' . $nth );
+				$word = $this->report( $prep );
+			}
+			self::assertSame( 'ok', $word );
+			self::assertSame( array( 'staging', true, true, array() ), self::finds() );
+		}
+		self::assertGreaterThan( 2, $nth, 'At least one read was refused.' );
+	}
+
+	/**
 	 * Prüft: a site a person connected by hand is neither closed nor opened
 	 * for writing by a preparation that is left on it; that goes.
 	 * Sonst: a staging site its visitors use is closed without a click.
