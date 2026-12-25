@@ -941,6 +941,10 @@ class AB_MCP_Site_Mode {
 		 */
 		do_action( 'ab_mcp_reset_switches', $user_id, $source );
 		if ( self::SOURCE_COPY === $source ) {
+			AB_MCP_Settings::forget_cached();
+			if ( ! self::recorded( $record ) ) {
+				return $record; // Refused: never on without what was agreed to beside it.
+			}
 			AB_MCP_Settings::set( self::KEY, self::FULL );
 			AB_MCP_Settings::forget_cached();
 			if ( ! self::is_full() ) {
@@ -981,6 +985,23 @@ class AB_MCP_Site_Mode {
 		$now = self::confirmation();
 		self::remember( array( 'mode' => self::FULL ) + ( null !== $now ? $now : $record ) );
 		return $record;
+	}
+
+	/**
+	 * Is the agreement of a copy stored: the record as it came from there,
+	 * with its wording and the time it was given? An add-on may add to it.
+	 *
+	 * @param array $record The record of switch_on().
+	 * @return bool
+	 */
+	private static function recorded( array $record ) {
+		$stored = self::confirmation();
+		foreach ( array( 'source', 'notice_hash', 'agreed' ) as $field ) {
+			if ( ( $stored[ $field ] ?? null ) !== $record[ $field ] ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

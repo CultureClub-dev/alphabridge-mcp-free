@@ -41,6 +41,15 @@ return array(
 		'expect'  => '/testAWriteThatIsNotStoredIsNoSuccessAndIsTriedAgain/',
 	),
 	array(
+		'id'      => 'copy-arrives/on-only-with-the-record',
+		'clause'  => 'switch_on(): a copy goes on only beside the stored record of the agreement',
+		'file'    => $mode,
+		'search'  => "\t\t\tif ( ! self::recorded( \$record ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $test( 'CopyWriteAccessTest', 'testItNeverGoesOnWithoutTheRecordOfTheAgreement' ),
+		'expect'  => '/testItNeverGoesOnWithoutTheRecordOfTheAgreement/',
+	),
+	array(
 		'id'      => 'copy-arrives/private-only-on-a-copy',
 		'clause'  => 'AB_MCP_Preview_Protection::arrive(): never closes a live site, nor before the role stands',
 		'file'    => $preview,

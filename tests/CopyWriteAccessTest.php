@@ -233,4 +233,46 @@ final class CopyWriteAccessTest extends TestCase {
 		self::assertSame( array( true, 1, 1 ), array( Mode::is_full(), count( Mode::history() ), $told() ) );
 		self::assertStringContainsString( 'as agreed by user3', self::logged() );
 	}
+
+	/** @return array<string,array{0:bool}> */
+	public static function earlierRecords(): array {
+		return array(
+			'none before'                     => array( false ),
+			'one of the live site from before' => array( true ),
+		);
+	}
+
+	/**
+	 * Prüft: write access goes on only beside the stored record of what was
+	 * agreed to for this copy; where the database refuses that record, the
+	 * next call tries again.
+	 * Sonst: write access is on and nothing, or a text of another day, says
+	 * who agreed to what.
+	 */
+	#[DataProvider( 'earlierRecords' )]
+	public function testItNeverGoesOnWithoutTheRecordOfTheAgreement( bool $earlier ): void {
+		if ( $earlier ) {
+			Mode::switch_to_full( 3, Mode::SOURCE_FORM, true );
+			Mode::switch_to_read( 3, Mode::SOURCE_FORM );
+		}
+		$prep = self::click();
+		self::cloned();
+		self::connected();
+		$refused = true;
+		$before  = array( Mode::confirmation(), Mode::history(), self::logged() );
+		add_filter(
+			'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS,
+			static function ( $value, $old ) use ( &$refused ) {
+				return $refused && Mode::SOURCE_COPY === ( $value[ Mode::KEY_CONFIRMATION ]['source'] ?? '' ) ? $old : $value;
+			},
+			10,
+			2
+		);
+		self::assertFalse( Mode::arrive( $prep ) );
+		self::assertFalse( Mode::is_full() );
+		self::assertSame( $before, array( Mode::confirmation(), Mode::history(), self::logged() ) );
+		$refused = false;
+		self::assertTrue( Mode::arrive( $prep ) );
+		self::assertSame( array( true, Mode::SOURCE_COPY, $prep['at'] ), array( Mode::is_full(), Mode::confirmation()['source'], Mode::confirmation()['agreed'] ) );
+	}
 }
