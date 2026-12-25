@@ -1873,7 +1873,8 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $fetched ) {
 			return $coupled;
 		}
-		$why  = is_wp_error( $fetched ) ? $fetched->get_error_message() : __( 'Fetching with the key of the code took no package of the staging site over within one click.', 'alphabridge-mcp' );
+		// The key of the code is out of date (key): the code is to be copied again. That the copy is not connected (said()) would speak of the pair that stays.
+		$why  = is_wp_error( $fetched ) ? ( 'ab_mcp_sync_pickup_key' === $fetched->get_error_code() ? __( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 'alphabridge-mcp' ) : $fetched->get_error_message() ) : __( 'Fetching with the key of the code took no package of the staging site over within one click.', 'alphabridge-mcp' );
 		$text = self::stays( $pair ) . ' ' . $why . ' ' . sprintf(
 			/* translators: %s: address of the staging site the pairing code names. */
 			__( 'So the code of %s did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair.', 'alphabridge-mcp' ),

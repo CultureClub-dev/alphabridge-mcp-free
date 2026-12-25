@@ -1165,6 +1165,28 @@ final class CopyBoardTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft: a pairing code whose key the copy has replaced since does not
+	 * replace the pair that stands, and the answer says to copy the code
+	 * again; it does not say that the copy is not connected any more, for
+	 * the connection that stands is as it was.
+	 * Sonst: one answer says that the pair stays and that it is gone.
+	 */
+	public function testACodeThatIsOutOfDateSaysToCopyItAgain(): void {
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Sync_Key::replace() );
+		$old = AB_MCP_Sync_Key::pairing_code();
+		self::assertIsArray( AB_MCP_Sync_Key::replace() );
+		$this->wire();
+		$active = AB_MCP_Sync_Anchor::active();
+		$said   = \AB_MCP_Sync_Copy::save_code( $old, 3 );
+		self::assertInstanceOf( WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_sync_pickup_key', $said->get_error_code() );
+		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with ' . self::COPY . '. The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch. So the code of ' . self::COPY . ' did not replace that pair', $said->get_error_message() );
+		self::assertStringNotContainsString( self::LOST, $said->get_error_message() );
+		self::assertSame( $active, AB_MCP_Sync_Anchor::active() );
+	}
+
 	/* ------------------------------------ the password on the live site (R2) */
 
 	/** What the row of the live site holds under share_password; '' for none. Never a password as it is (ended()). */

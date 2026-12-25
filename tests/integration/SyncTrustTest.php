@@ -675,7 +675,8 @@ final class SyncTrustTest extends TestCase {
 		$said = AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, self::fetcher() );
 		self::refused( $said, 'ab_mcp_sync_pickup_key' );
 		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with https://c-staging.example.org. ', $said->get_error_message() );
-		self::assertStringContainsString( 'Reconnect it on the page AlphaBridge → Staging', $said->get_error_message(), 'With the way of the fetching.' );
+		self::assertStringContainsString( 'copy the pairing code of the staging site again', $said->get_error_message(), 'With the way of a code that is out of date.' );
+		self::assertStringNotContainsString( 'no longer connected', $said->get_error_message(), 'C is.' );
 		self::assertStringContainsString( 'paste the code again on the page AlphaBridge → Staging and click Save and fetch', $said->get_error_message(), 'MITTEL 1: after undo() the way is the code again.' );
 		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
 		self::assertSame( $c, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
