@@ -4,7 +4,8 @@
  * orders, copy, for the state of «Show the copy to someone» and for one of
  * two steps, share and private (AB_MCP_Sync_Order, AB_MCP_Copy_Board); and
  * the live site that asks and says what came of it
- * (AB_MCP_Sync_Pickup::ask_board()).
+ * (AB_MCP_Sync_Pickup::ask_board()), and that keeps the password sealed while
+ * the copy is shared (R2).
  *
  * Both sites are real here (SyncTrustSites): the order goes to the route of
  * the copy, the question back to the route of the live site. Two WordPress
@@ -19,6 +20,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Admin;
 use AB_MCP_Copy_Board as Board;
 use AB_MCP_Preview_Protection as Preview;
 use AB_MCP_Settings;
@@ -27,8 +29,14 @@ use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Order;
 use AB_MCP_Sync_Pickup;
+use AbTestExit;
+use AbTestJsonExit;
+use DOMDocument;
+use DOMXPath;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -51,16 +59,34 @@ final class CopyBoardTest extends TestCase {
 
 	const COPY = 'https://staging.example.com';
 
+	/** The sentences of the card on the live site (R2). */
+	const TITLE       = 'Show the copy to someone';
+	const WHERE       = 'This works on your staging copy. Your live site stays as it is.';
+	const PRIVATE     = 'Private: only people who can log in to this copy see it.';
+	const NOTHING     = 'That did not work: the copy could not be reached. Nothing was changed. Try again in a minute.';
+	const UNCLEAR     = 'The copy did not answer in time. Click «Check again» to see whether it worked.';
+	const STEP        = 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.';
+	const ADDRESS     = 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there.';
+	const STALE       = 'This page was out of date. Nothing was changed. Please try again.';
+	const RUNNING     = 'A fetch is running. Check again in a moment.';
+	const UPDATE      = 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.';
+	const NOT_STAGING = 'That did not work: only a staging copy can be shared or made private. Nothing was changed.';
+	const UNSAVED     = 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.';
+	const FAILED      = 'The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later.';
+	const CARD        = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share';
+
 	/** The keys of the answer of the copy, sorted. */
 	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
 
 	protected function setUp(): void {
 		// Only in this process: it takes the name wpdb, which other tests give a stand-in of their own.
 		require_once __DIR__ . '/support/wpdb-options-fake.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-grant.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
 		require_once __DIR__ . '/../includes/class-copy-board.php';
+		require_once __DIR__ . '/../includes/class-protected-store.php';
 		ab_test_reset();
 		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' === $cap;
 		\define( 'WPMU_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-copy-board-' . getmypid() );
@@ -73,7 +99,8 @@ final class CopyBoardTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['wpdb'] );
+		unset( $GLOBALS['wpdb'], $_SERVER['REQUEST_METHOD'] );
+		$_GET = $_POST = $_REQUEST = array();
 		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $file ) {
 			unlink( $file );
 		}
@@ -519,11 +546,11 @@ final class CopyBoardTest extends TestCase {
 
 		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $asked['found']['board']['shown'] );
 		self::assertSame( array( 'done', '', true ), array( ...self::ended( $shared ), $shared['kept'] ) );
-		self::assertSame( array( 'pair', 'asked', 'code', 'at', 'board' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		self::assertSame( array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
 		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step' ), array_keys( $shared['found']['board'] ) );
 		self::assertTrue( $shared['found']['board']['shared'] );
 		self::assertFalse( $GLOBALS['ab_test_autoload'][ AB_MCP_Sync_Pickup::OPTION_BOARD ] );
-		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and stays out of the table.' );
+		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and never as it is into the table.' );
 		self::assertFalse( Preview::state()['on'], 'The live site is open.' );
 		self::assertFalse( array_key_exists( Preview::KEY, get_option( AB_MCP_Settings::OPT_OPTIONS ) ), 'Nothing was ever decided about it here.' );
 		$this->on( 'staging' );
@@ -629,7 +656,7 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( array( 'unclear', $code ), self::ended( $end ) );
 		self::assertTrue( '' === $end['share_password'] );
 		self::assertCount( 1, $GLOBALS['ab_test_http'], 'No second try.' );
-		self::assertSame( array( 0, 'unclear', $before['at'], $before['board'] ), array( $end['found']['asked'], $end['found']['code'], $end['found']['at'], $end['found']['board'] ), 'The last state stays, with the word that it may not be so any more.' );
+		self::assertSame( array( 0, true, $before['at'], $before['board'] ), array( $end['found']['asked'], $end['found']['unclear'], $end['found']['at'], $end['found']['board'] ), 'The last state stays, with the word that it may not be so any more.' );
 
 		delete_option( AB_MCP_Sync_Pickup::OPTION_ORDER );
 		$this->wire();
@@ -775,6 +802,214 @@ final class CopyBoardTest extends TestCase {
 		self::assertCount( 3, $GLOBALS['ab_test_http'] );
 	}
 
+	/* ------------------------------------ the password on the live site (R2) */
+
+	/** What the row of the live site holds under share_password; '' for none. Never a password as it is (ended()). */
+	private static function sealed(): string {
+		return (string) ( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD )['share_password'] ?? '' );
+	}
+
+	/** The copy is shared from the live site; the password. Never into an assertion. */
+	private function shared(): string {
+		$this->wire();
+		$end = AB_MCP_Sync_Pickup::ask_board( 'share', AB_MCP_Sync_Pickup::ask_board()['found']['board']['shown'] );
+		self::assertSame( array( 'done', '' ), self::ended( $end ) );
+		self::assertTrue( '' !== $end['share_password'] );
+		return $end['share_password'];
+	}
+
+	/** Change the kept state of the sharing. */
+	private static function kept( array $board ): void {
+		$row          = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+		$row['board'] = array_merge( $row['board'], $board );
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
+	}
+
+	/**
+	 * Prüft: the live site keeps the password sealed with its own salts, in a
+	 * field the redactor hides, and shows it again to who manages the site.
+	 * Sonst: whoever reads the database of the live site opens the copy, or
+	 * the person never sees the password again.
+	 */
+	public function testThePasswordIsKeptSealedOnTheLiveSite(): void {
+		$password = $this->shared();
+		self::assertStringStartsWith( Preview::SEAL, self::sealed() );
+		self::assertFalse( str_contains( serialize( $GLOBALS['ab_test_options'] ), $password ), 'No row holds it as it is.' );
+		self::assertTrue( \AB_MCP_Redactor::redacts_key( 'share_password' ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+
+		$can                    = $GLOBALS['ab_test_can'];
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		self::assertNull( AB_MCP_Sync_Pickup::share_password(), 'Only for who manages the site.' );
+		$GLOBALS['ab_test_can']  = $can;
+		$GLOBALS['ab_test_salt'] = 'other-salt-';
+		self::assertNull( AB_MCP_Sync_Pickup::share_password(), 'With other salts the seal does not open.' );
+	}
+
+	/**
+	 * Prüft: the sealed password goes once the copy is private, whoever made
+	 * it so, and with the end of the sharing, by the clock alone; a question
+	 * that fails takes nothing away.
+	 * Sonst: the live site keeps or shows a password that opens nothing.
+	 */
+	public function testTheKeptPasswordGoesWithTheSharing(): void {
+		$password = $this->shared();
+		$this->copy_answers( 500, 'broken' );
+		self::assertSame( array( 'unclear', 'no_answer' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password(), 'A question that fails says nothing about it.' );
+
+		// Private on the copy itself; the live site learns it with its next question.
+		$this->on( 'staging' );
+		self::assertSame( '', Preview::make_private( 3, Preview::SOURCE_FORM )['error'] );
+		$this->wire();
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( '' === self::sealed() && null === AB_MCP_Sync_Pickup::share_password() );
+
+		// The end came, and nobody asked since.
+		$this->shared();
+		$end = time() - 5;
+		self::kept( array( 'until' => $end ) );
+		self::assertNull( AB_MCP_Sync_Pickup::share_password() );
+		$board = AB_MCP_Sync_Pickup::copy_board()['board'];
+		self::assertSame( array( true, false, 0, $end ), array( $board['on'], $board['shared'], $board['until'], $board['ended'] ), 'Private, as the copy is.' );
+		self::assertTrue( '' !== self::sealed() );
+		AB_MCP_Sync_Pickup::settle_board();
+		self::assertTrue( '' === self::sealed(), 'Gone from the table too.' );
+		self::assertSame( $board, get_option( AB_MCP_Sync_Pickup::OPTION_BOARD )['board'] );
+
+		// A sharing without an end (Pro on the copy) runs on.
+		$password = $this->shared();
+		self::kept( array( 'until' => 0, 'days' => 0 ) );
+		AB_MCP_Sync_Pickup::settle_board();
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+	}
+
+	/**
+	 * Prüft: with the first password kept, the daily clean-up is planned that
+	 * takes it away after the end of its sharing; without one nothing is.
+	 * Sonst: on a site that never fetched anything the seal of a sharing that
+	 * is over stays in the table until someone opens the page.
+	 */
+	public function testAKeptPasswordHasItsDailyCleanUp(): void {
+		require_once __DIR__ . '/support/schedule-functions.php';
+		$GLOBALS['ab_test_schedule'] = array();
+		$this->wire();
+		AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( array(), $GLOBALS['ab_test_schedule'] );
+		$this->shared();
+		self::assertSame( array( \AB_MCP_Protected_Store::CRON => 'daily' ), $GLOBALS['ab_test_schedule'] );
+	}
+
+	/**
+	 * Prüft: where the copy cannot give the password again, the live site goes
+	 * on showing the one it has, as long as the copy names the same sharing;
+	 * with another one it has none.
+	 * Sonst: the password vanishes five minutes after the click, or the page
+	 * shows one that no longer opens the copy.
+	 */
+	public function testTheKeptPasswordStaysWithTheVerySameSharing(): void {
+		$password = $this->shared();
+		$state    = static fn( string $shown ): array => self::sent( '', array( 'shared' => true, 'until' => time() + 900, 'shown' => $shown ) );
+		$this->copy_answers( 200, $state( AB_MCP_Sync_Pickup::copy_board()['board']['shown'] ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+		$this->copy_answers( 200, $state( str_repeat( 'c', 16 ) ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( AB_MCP_Sync_Pickup::copy_board()['board']['shared'] && null === AB_MCP_Sync_Pickup::share_password() && '' === self::sealed() );
+	}
+
+	/** Every way a question ends without a state of the copy, and the sentence that says why. */
+	public static function noState(): array {
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		$ends    = self::endsOfAClick();
+		$asks    = 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.';
+		return array(
+			'no answer in time'          => array( 'no_connection', $asks, $timeout ),
+			'the copy is not reached'    => array( 'no_connection', $asks, $timeout, null, false ),
+			'a broken answer'            => array( 'no_answer', self::UPDATE, 500, 'broken' ),
+			'fetching switched off'      => array( 'no_permit', ...$ends['fetching switched off there'] ),
+			'its account is gone'        => array( 'permit_account', ...$ends['its account is gone'] ),
+			'another key'                => array( 'key', ...$ends['another key'] ),
+			'another address'            => array( 'address', ...$ends['its table names another address'] ),
+			'an older version'           => array( 'no_route', ...$ends['an older version'] ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: after a step whose end is not known the live
+	 * site goes on saying so until the copy gives its state, whatever the
+	 * next question runs into, or a step the copy did not take; under it the
+	 * card says why that brought none.
+	 * Sonst: the page says only why the last question failed, and the person
+	 * believes nothing happened though the copy is shared.
+	 */
+	#[DataProvider( 'noState' )]
+	public function testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState( string $code, string $why, $status, $data = null, bool $give = true ): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::click( 'Share with a password' ) ) );
+		$board = AB_MCP_Sync_Pickup::copy_board();
+		self::assertSame( array( true, '', 0 ), array( $board['unclear'], $board['code'], $board['asked'] ) );
+		// Where the copy had the sheet and gave no word, a second step would be unclear itself.
+		$steps = ! $give || 409 === $status || 404 === $status ? array( 'Share with a password' ) : array();
+		foreach ( array( 'Check again', ...$steps, 'Check again' ) as $button ) {
+			$this->copy_answers( $status, $data, $give );
+			self::assertSame( array( self::UNCLEAR, $why ), self::said( self::click( $button ) ), $button );
+			$board = AB_MCP_Sync_Pickup::copy_board();
+			self::assertSame( array( true, $code ), array( $board['unclear'], $board['code'] ) );
+			self::assertEqualsWithDelta( time(), $board['asked'], 2, 'And it asks no more often than before.' );
+		}
+		$this->wire();
+		self::assertSame( array(), self::said( self::click( 'Check again' ) ) );
+		self::assertSame( array( false, '' ), array( AB_MCP_Sync_Pickup::copy_board()['unclear'], AB_MCP_Sync_Pickup::copy_board()['code'] ) );
+	}
+
+	/** Is a password, or a button that copies one, anywhere on this card? */
+	private static function offers( string $card, string $password ): bool {
+		return str_contains( $card, $password ) || self::xpath( $card )->query( '//input[contains(@class, "ab-share__password")] | //input[contains(@class, "ab-share__link")] | //button[contains(@class, "ab-copy")]' )->length > 0;
+	}
+
+	/** The two steps on a shared copy. */
+	public static function onShared(): array {
+		return array(
+			'a new password' => array( 'New password' ),
+			'private again'  => array( 'Make private again' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each step on a shared copy: where its end is not
+	 * known, the card shows neither link nor password and copies nothing,
+	 * also after a question that failed; the seal stays, and with the state
+	 * of the very same sharing the password is there again.
+	 * Sonst: the person sends a password that may open nothing any more, or
+	 * loses one that still opens the copy.
+	 */
+	#[DataProvider( 'onShared' )]
+	public function testAPasswordThatMayBeOverIsNeitherShownNorCopied( string $button ): void {
+		$password = $this->shared();
+		$shown    = AB_MCP_Sync_Pickup::copy_board()['board']['shown'];
+		self::assertTrue( self::offers( self::card(), $password ) );
+
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		$card = self::click( $button );
+		self::assertSame( array( self::UNCLEAR ), self::said( $card ) );
+		self::assertFalse( self::offers( $card, $password ) );
+		self::assertNull( AB_MCP_Sync_Pickup::share_password() );
+		self::assertSame( array( 'New password', 'Make private again', 'Check again' ), self::buttons( $card ) );
+		self::assertStringNotContainsString( 'this password', self::text( $card ) );
+		$this->copy_answers( 409, array( 'refused' => 'no_permit' ) );
+		self::assertFalse( self::offers( self::click( 'Check again' ), $password ), 'Nor after a question that brought no state.' );
+		self::assertStringStartsWith( Preview::SEAL, self::sealed() );
+
+		// The step never came through: the same sharing, by a copy that cannot give its password again.
+		$this->copy_answers( 200, self::sent( '', array( 'shared' => true, 'until' => time() + 900, 'shown' => $shown ) ) );
+		$card = self::click( 'Check again' );
+		self::assertSame( array(), self::said( $card ) );
+		self::assertTrue( self::offers( $card, $password ) && $password === AB_MCP_Sync_Pickup::share_password() );
+	}
+
 	/** What ends the pair on the live site, each by the hand of a person. */
 	public static function ends(): array {
 		return array(
@@ -791,13 +1026,588 @@ final class CopyBoardTest extends TestCase {
 	 */
 	#[DataProvider( 'ends' )]
 	public function testWhatIsKnownOfTheCopyGoesWithThePair( ?array $saved ): void {
-		$this->wire();
-		$row = AB_MCP_Sync_Pickup::ask_board()['found'];
-		self::assertSame( $row, get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
-		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => str_repeat( 'c', 64 ) ) + $row, false );
+		$this->shared();
+		$row = AB_MCP_Sync_Pickup::copy_board();
+		self::assertTrue( $row === get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+		$other = array( 'pair' => str_repeat( 'c', 64 ) ) + $row;
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $other, false );
 		self::assertNull( AB_MCP_Sync_Pickup::copy_board(), 'Of another pair.' );
+		self::assertNull( AB_MCP_Sync_Pickup::share_password(), 'So is its password.' );
+		AB_MCP_Sync_Pickup::settle_board();
+		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ), 'And it goes with the next opening of the page.' );
 		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
 		self::assertNotInstanceOf( WP_Error::class, null === $saved ? AB_MCP_Staging::remove_pair() : AB_MCP_Staging::save( $saved[0], $saved[1], null, 3, 'form' ) );
 		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+	}
+
+	/* ------------------------------- the card on the live site (R2) */
+
+	/** The card on the live site as the page draws it, after a form that came back with this notice; '' for none. */
+	private static function card( string $said = '' ): string {
+		return (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'copy_share_html' ) )->invoke( new AB_MCP_Admin(), $said );
+	}
+
+	private static function xpath( string $html ): DOMXPath {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		return new DOMXPath( $doc );
+	}
+
+	/** The text of a piece of HTML, its white space folded. */
+	private static function text( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', self::xpath( str_replace( '<', ' <', $html ) )->document->textContent ) );
+	}
+
+	/** The buttons of the card, in their order. */
+	private static function buttons( string $card ): array {
+		return array_map( static fn( $b ): string => trim( $b->textContent ), iterator_to_array( self::xpath( $card )->query( '//button' ) ) );
+	}
+
+	/** The fields the button with this name of the card sends. */
+	private static function form( string $button, ?string $card = null ): array {
+		$x    = self::xpath( $card ?? self::card() );
+		$form = $x->query( '//form[.//button[normalize-space(.)="' . $button . '"]]' );
+		self::assertSame( 1, $form->length, 'One form with the button ' . $button );
+		self::assertSame( array( 'post', admin_url( 'admin-post.php' ) ), array( $form->item( 0 )->getAttribute( 'method' ), $form->item( 0 )->getAttribute( 'action' ) ) );
+		$out = array();
+		foreach ( $x->query( './/input', $form->item( 0 ) ) as $in ) {
+			$out[ $in->getAttribute( 'name' ) ] = $in->getAttribute( 'value' );
+		}
+		return $out;
+	}
+
+	/** Send a form of the card: how it ended, and what came with it. */
+	private static function send( array $fields, string $method = 'POST' ): array {
+		$_SERVER['REQUEST_METHOD'] = $method;
+		$_POST                     = $fields;
+		$_REQUEST                  = $fields;
+		try {
+			( new AB_MCP_Admin() )->handle_copy_board();
+		} catch ( AbTestJsonExit $json ) {
+			return array( 'json', $json->payload );
+		} catch ( AbTestExit $exit ) {
+			return array( $exit->kind, $exit->detail );
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+		}
+		self::fail( 'The form ended without an answer.' );
+	}
+
+	/** Click a button of the card as it stands; the card the person then sees. */
+	private static function click( string $button ): string {
+		list( $kind, $to ) = self::send( self::form( $button ) );
+		self::assertSame( 'redirect', $kind );
+		return self::after( $to );
+	}
+
+	/** The card after this address. */
+	private static function after( string $to ): string {
+		self::assertSame( self::CARD, (string) preg_replace( '/&ab_notice=share_[a-z_]+/', '', $to ) );
+		parse_str( (string) parse_url( $to, PHP_URL_QUERY ), $query );
+		return self::card( substr( (string) ( $query['ab_notice'] ?? '' ), strlen( 'share_' ) ) );
+	}
+
+	/** What the card says beside the state: its lines in a frame. */
+	private static function said( string $card ): array {
+		return array_map( static fn( $p ): string => trim( $p->textContent ), iterator_to_array( self::xpath( $card )->query( '//div[contains(@class, "notice")]/p' ) ) );
+	}
+
+	/** A button of the card does not wait for a lock that is held. */
+	private static function impatient(): void {
+		( new ReflectionProperty( AB_MCP_Admin::class, 'step_wait' ) )->setValue( null, 0 );
+	}
+
+	/**
+	 * Prüft: the whole way on the live site: what the copy shows now, share
+	 * it, link and password of the COPY to copy together, a new password,
+	 * private again; each click goes to the copy, the live site itself is
+	 * never shared or closed.
+	 * Sonst: the person has to log in to the copy, sends the address of the
+	 * live site, or locks its visitors out.
+	 */
+	public function testOnTheLiveSiteTheCardSharesTheCopyAndMakesItPrivate(): void {
+		$this->wire();
+		$card = self::card();
+		self::assertSame( self::TITLE . ' ' . self::WHERE . ' Not checked yet. Check again More about this on the copy (opens in a new tab)', self::text( $card ) );
+		$link = self::xpath( $card )->query( '//a[starts-with(normalize-space(.), "More about this on the copy")]' )->item( 0 );
+		self::assertSame( array( self::COPY . '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', '_blank', 'noopener' ), array( $link->getAttribute( 'href' ), $link->getAttribute( 'target' ), $link->getAttribute( 'rel' ) ) );
+
+		$card = self::click( 'Check again' );
+		self::assertStringStartsWith( self::TITLE . ' ' . self::WHERE . ' ' . self::PRIVATE . ' Share with a password The link works for 3 days. Then the copy is private again.', self::text( $card ) );
+		self::assertSame( array( 'Share with a password', 'Check again' ), self::buttons( $card ) );
+		self::assertStringContainsString( 'Checked ' . wp_date( 'Y-m-d H:i', AB_MCP_Sync_Pickup::copy_board()['at'] ), self::text( $card ) );
+		self::assertSame( array(), self::said( $card ) );
+
+		$card     = self::click( 'Share with a password' );
+		$x        = self::xpath( $card );
+		$password = $x->query( '//input[contains(@class, "ab-share__password")]' )->item( 0 )->getAttribute( 'value' );
+		$until    = AB_MCP_Sync_Pickup::copy_board()['board']['until'];
+		self::assertStringStartsWith( self::TITLE . ' ' . self::WHERE . ' Shared until ' . wp_date( 'j M, H:i', $until ) . ' Anyone with this link and this password can see the copy.', self::text( $card ) );
+		self::assertSame( array( 'Copy link and password', 'New password', 'Make private again', 'Check again' ), self::buttons( $card ) );
+		self::assertSame( self::COPY . '/', $x->query( '//input[contains(@class, "ab-share__link")]' )->item( 0 )->getAttribute( 'value' ) );
+		self::assertTrue( self::COPY . "/\nPassword: " . $password === $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-copy' ) );
+		self::assertEqualsWithDelta( $until - time(), (int) $x->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-left' ), 5 );
+		self::assertFalse( str_contains( serialize( $GLOBALS['ab_test_options'] ), $password ) );
+		self::assertStringNotContainsString( 'Good to know', self::text( $card ) );
+		self::assertStringNotContainsString( 'Open the copy to everyone', self::text( $card ) );
+		$this->on( 'staging' );
+		self::assertTrue( self::opens( $password ), 'The password on the card opens the copy.' );
+		$this->on( 'live' );
+
+		$card = self::click( 'New password' );
+		$new  = self::xpath( $card )->query( '//input[contains(@class, "ab-share__password")]' )->item( 0 )->getAttribute( 'value' );
+		$this->on( 'staging' );
+		self::assertTrue( self::opens( $new ) );
+		self::assertFalse( self::opens( $password ), 'The one before is out.' );
+		$this->on( 'live' );
+
+		$card = self::click( 'Make private again' );
+		self::assertStringContainsString( self::PRIVATE, self::text( $card ) );
+		self::assertStringContainsString( ' Last shared until ' . wp_date( 'j M, H:i', AB_MCP_Sync_Pickup::copy_board()['board']['ended'] ) . '. ', self::text( $card ) );
+		self::assertFalse( str_contains( $card, $new ) );
+		self::assertFalse( array_key_exists( Preview::KEY, get_option( AB_MCP_Settings::OPT_OPTIONS ) ), 'Nothing was ever decided about the live site.' );
+		$this->on( 'staging' );
+		self::assertSame( array( true, false ), array( Preview::state()['on'], Preview::state()['shared'] ) );
+	}
+
+	/** Every end of a click, and what the card says then; a code of the copy, or what is so while it is asked. */
+	public static function endsOfAClick(): array {
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		$staging = self::COPY . '/wp-admin/admin.php?page=alphabridge-staging';
+		return array(
+			'the copy cannot be reached'       => array( self::NOTHING, $timeout, null, false ),
+			'its server breaks before it asks' => array( self::NOTHING, 503, null, false ),
+			'no answer after it had the sheet' => array( self::UNCLEAR, $timeout ),
+			'a broken answer'                  => array( self::UNCLEAR, 500, 'broken' ),
+			'a write that may stand there'     => array( self::UNCLEAR, 200, self::sent( 'share', array( 'code' => 'store' ) ) ),
+			'someone decided since'            => array( self::STALE, 200, self::sent( 'share', array( 'code' => 'stale' ) ) ),
+			'fetching switched off there'      => array( 'Fetching is switched off on the staging site: switch it on again on its page AlphaBridge → Staging (' . $staging . '), then try again.', 409, array( 'refused' => 'no_permit' ) ),
+			'its account is gone'              => array( 'The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (' . $staging . '), switch fetching off and on again, then try again.', 409, array( 'refused' => 'permit_account' ) ),
+			'another key'                      => array( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 409, array( 'refused' => 'key' ) ),
+			'its table names another address'  => array( self::ADDRESS, 409, array( 'refused' => 'address' ) ),
+			'no staging copy any more'         => array( self::NOT_STAGING, 409, array( 'refused' => 'not_staging' ) ),
+			'an older version'                 => array( self::UPDATE, 404, self::no_route() ),
+			'one that never asked back'        => array( self::UPDATE, 404, self::no_route(), false ),
+			'a fetch holds the lock'           => array( self::RUNNING, 'lock' ),
+			'this site cannot store the order' => array( self::UNSAVED, 'order' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: every end of a click has its one sentence on
+	 * the card, beside the last state; «Nothing was changed» stands only
+	 * where that is proven.
+	 * Sonst: the person clicks and sees nothing happen, or believes a copy
+	 * that is shared is private.
+	 */
+	#[DataProvider( 'endsOfAClick' )]
+	public function testEveryEndOfAClickHasItsSentence( string $sentence, $status, $data = null, bool $give = true ): void {
+		self::impatient();
+		$this->wire();
+		self::click( 'Check again' );
+		$form = self::form( 'Share with a password' );
+		$lock = null;
+		if ( 'lock' === $status ) {
+			$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		} elseif ( 'order' === $status ) {
+			$GLOBALS['wpdb']            = new \wpdb();
+			$GLOBALS['wpdb']->refused[] = AB_MCP_Sync_Pickup::OPTION_ORDER;
+		} else {
+			$this->copy_answers( $status, $data, $give );
+		}
+		list( $kind, $to ) = self::send( $form );
+		unset( $GLOBALS['wpdb'] );
+		if ( null !== $lock ) {
+			AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		}
+		self::assertSame( 'redirect', $kind );
+		$card = self::after( $to );
+		self::assertSame( array( $sentence ), self::said( $card ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $card ), 'The state the copy gave last, with its time.' );
+		self::assertStringContainsString( ' Checked ', self::text( $card ) );
+	}
+
+	/**
+	 * Prüft: a click waits while the lock is held for a moment, as by the
+	 * question the page asks in the background, and then goes through.
+	 * Sonst: the first click after opening the page fails.
+	 */
+	public function testAClickWaitsForALockThatIsHeldForAMoment(): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$form = self::form( 'Share with a password' );
+		self::assertIsString( AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 1 ) );
+		self::assertStringContainsString( ' Shared until ', self::text( self::after( self::send( $form )[1] ) ) );
+	}
+
+	/**
+	 * Prüft: «Check again» that fails says why, never that nothing was
+	 * changed, and leaves the last state with its time; a copy of an older
+	 * version nobody could ask yet has a card with the way and no button that
+	 * shares.
+	 * Sonst: the person reads of a change nobody asked for, or clicks a
+	 * button that cannot work.
+	 */
+	public function testAQuestionThatFailsSaysWhy(): void {
+		$this->copy_answers( 404, self::no_route() );
+		$card = self::click( 'Check again' );
+		self::assertSame( array( self::UPDATE ), self::said( $card ) );
+		self::assertSame( array( 'Check again' ), self::buttons( $card ) );
+		self::assertStringNotContainsString( 'Checked', self::text( $card ) );
+
+		$this->wire();
+		self::click( 'Check again' );
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ), null, false );
+		$card = self::click( 'Check again' );
+		self::assertSame( array( AB_MCP_Sync_Pickup::said( 'no_connection' )->get_error_message() ), self::said( $card ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $card ) );
+
+		// This site cannot store what the copy said.
+		$this->wire();
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, static fn( $value, $old ) => $old, 10, 2 );
+		self::assertSame( array( self::FAILED ), self::said( self::click( 'Check again' ) ) );
+	}
+
+	/** The question of the browser over the form «Check again»; what it answers. */
+	private static function background( bool $due = true ): array {
+		list( $kind, $answer ) = self::send( self::form( 'Check again' ) + array( 'reply' => 'json' ) + ( $due ? array( 'due' => '1' ) : array() ) );
+		self::assertSame( 'json', $kind );
+		self::assertSame( array( 'html', 'later', 'gone' ), array_keys( $answer ) );
+		return $answer;
+	}
+
+	/** Is the card marked for the browser to ask? */
+	private static function due(): bool {
+		return self::xpath( self::card() )->query( '//section[@data-ab-share-due]' )->length > 0;
+	}
+
+	/**
+	 * Prüft: drawing the card asks nothing; without a state, with one older
+	 * than five minutes and after an unclear click it is marked, and the
+	 * browser asks once and gets the card as it stands then; an older copy is
+	 * asked by itself once an hour only.
+	 * Sonst: the page waits for the copy, or shows an old state for good.
+	 */
+	public function testTheBrowserAsksWhereTheStateIsOldAndGetsTheCard(): void {
+		$this->wire();
+		$GLOBALS['ab_test_http'] = array();
+		self::assertTrue( self::due(), 'No state yet.' );
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'The page asks nothing.' );
+		$answer = self::background();
+		self::assertSame( array( false, false ), array( $answer['later'], $answer['gone'] ) );
+		self::assertSame( self::card(), $answer['html'] );
+		self::assertStringContainsString( self::PRIVATE, self::text( $answer['html'] ) );
+		self::assertCount( 1, $GLOBALS['ab_test_http'] );
+		self::assertFalse( self::due() );
+		self::assertSame( self::card(), self::background()['html'], 'Another window asked already: the same card.' );
+		self::assertCount( 1, $GLOBALS['ab_test_http'], 'Not asked again.' );
+
+		// Someone shares it on the copy itself.
+		$this->on( 'staging' );
+		$password = Preview::share( 3, Preview::SOURCE_FORM )['password'];
+		$this->on( 'live' );
+		self::asked_ago( 299 );
+		self::assertFalse( self::due() );
+		self::asked_ago( 301 );
+		self::assertTrue( self::due() );
+		$html = self::background()['html'];
+		self::assertStringContainsString( ' Shared until ', self::text( $html ) );
+		self::assertTrue( str_contains( $html, $password ) );
+
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::click( 'New password' ) ) );
+		self::assertTrue( self::due(), 'After an unclear click at once.' );
+		$this->wire();
+		self::assertSame( array(), self::said( self::background()['html'] ) );
+
+		$this->copy_answers( 404, self::no_route() );
+		self::click( 'Check again' );
+		self::asked_ago( 3500 );
+		self::assertFalse( self::due() );
+		self::asked_ago( 3601 );
+		self::assertTrue( self::due() );
+	}
+
+	/**
+	 * Prüft: while the lock is held the question in the background is only
+	 * put off, with no word about it; «Check again» says that a fetch runs.
+	 * Where the pair is gone meanwhile, or its key is no longer confirmed,
+	 * both say that.
+	 * Sonst: the page reports a fault that is none, or goes on showing the
+	 * password of a copy this site has no more.
+	 */
+	public function testALockThatIsHeldPutsTheQuestionOff(): void {
+		$this->wire();
+		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		self::assertSame( array( 'html' => '', 'later' => true, 'gone' => false ), self::background() );
+		$answer = self::background( false );
+		self::assertFalse( $answer['later'] );
+		self::assertSame( array( self::RUNNING ), self::said( $answer['html'] ) );
+		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+
+		$form = self::form( 'Check again' ) + array( 'reply' => 'json' );
+		$gone = array( 'json', array( 'html' => '', 'later' => false, 'gone' => true ) );
+		$key  = get_option( AB_MCP_Sync_Anchor::OPTION );
+		delete_option( AB_MCP_Sync_Anchor::OPTION );
+		self::assertSame( $gone, self::send( $form + array( 'due' => '1' ) ), 'The key is not confirmed any more.' );
+		update_option( AB_MCP_Sync_Anchor::OPTION, $key, false );
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
+		self::assertSame( $gone, self::send( $form + array( 'due' => '1' ) ), 'The pair is gone.' );
+		self::assertSame( $gone, self::send( $form ) );
+	}
+
+	/**
+	 * Prüft: where a step is missing on the copy itself, the card says so
+	 * and leads there.
+	 * Sonst: the person shares a copy whose lock has a gap she cannot see.
+	 */
+	public function testAStepThatIsMissingOnTheCopyIsSaid(): void {
+		$this->copy_answers( 200, self::sent( '', array( 'step' => true ) ) );
+		self::assertSame( array( self::STEP ), self::said( self::click( 'Check again' ) ) );
+		$this->copy_answers( 409, array( 'refused' => 'address' ) );
+		self::assertSame( array( self::ADDRESS, self::STEP ), self::said( self::click( 'Check again' ) ), 'Why there is no newer state, beside the last one.' );
+	}
+
+	/** Why a copy whose role stands does not confirm its address to its live site (notNow()). */
+	public static function notItsAddress(): array {
+		return array(
+			'its own table names another site' => array( 'own' ),
+			'its own table does not read'      => array( 'unread' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: where the live site is refused as the copy
+	 * cannot confirm its address, the way the card on the live site names
+	 * holds: the card on the copy itself shares it and makes it private.
+	 * Sonst: the person is sent to a card that does not work either.
+	 */
+	#[DataProvider( 'notItsAddress' )]
+	public function testWhereItsAddressIsNotConfirmedTheCopyIsSharedOnItsOwnCard( string $what ): void {
+		$this->on( 'staging' );
+		self::bring( $what );
+		self::assertSame( array( '', AB_MCP_Staging::ROLE_STAGING ), array( \AB_MCP_Sync_Copy::own(), AB_MCP_Staging::role() ) );
+		$card  = static fn(): string => (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'share_card_html' ) )->invoke( new AB_MCP_Admin() );
+		$press = static function ( string $button ) use ( $card ): string {
+			$_POST    = self::form( $button, $card() );
+			$_REQUEST = $_POST;
+			try {
+				( new AB_MCP_Admin() )->handle_preview_protection();
+			} catch ( AbTestExit $exit ) {
+				self::assertSame( array( 'redirect', 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-preview' ), array( $exit->kind, $exit->detail ), $button );
+			}
+			return $card();
+		};
+		self::assertStringContainsString( self::PRIVATE, self::text( $card() ) );
+		$html     = $press( 'Share with a password' );
+		$password = self::xpath( $html )->query( '//input[contains(@class, "ab-share__password")]' )->item( 0 )->getAttribute( 'value' );
+		self::assertTrue( self::opens( $password ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $press( 'Make private again' ) ) );
+		self::assertSame( array( true, false ), array( Preview::state()['on'], Preview::state()['shared'] ) );
+		self::assertFalse( self::opens( $password ) );
+	}
+
+	/**
+	 * Prüft: where the live site cannot keep the password, the person gets it
+	 * in the answer of the click, once, with the link of the copy.
+	 * Sonst: the copy is shared with a password nobody ever sees.
+	 */
+	public function testAPasswordTheLiveSiteCannotKeepIsShownOnce(): void {
+		$this->wire();
+		self::click( 'Check again' );
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, static fn( $value, $old ) => $old, 10, 2 );
+		list( $kind, $page ) = self::send( self::form( 'Share with a password' ) );
+		self::assertSame( 'die', $kind );
+		self::assertGreaterThan( 0, $GLOBALS['ab_test_nocache'] ?? 0, 'No cache keeps it.' );
+		$codes = self::xpath( $page )->query( '//code' );
+		self::assertSame( self::COPY . '/', $codes->item( 0 )->textContent );
+		$text = self::text( $page );
+		self::assertTrue( str_contains( $text, 'Note this password down now — it is shown only once.' ) && str_contains( $text, 'Shared until ' ) );
+		self::assertSame( self::CARD, self::xpath( $page )->query( '//a' )->item( 0 )->getAttribute( 'href' ) );
+		$password = $codes->item( 1 )->textContent;
+		$this->on( 'staging' );
+		self::assertTrue( self::opens( $password ) );
+	}
+
+	/** The table of the live site refuses to write what it knows of the copy, or what $but lets through; the filter, to take it away again. */
+	private static function refuses( ?callable $but = null ): callable {
+		$filter = static fn( $value, $old ) => null !== $but && $but( $value ) ? $value : $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter, 10, 2 );
+		return $filter;
+	}
+
+	/**
+	 * Prüft: a new password the live site cannot keep comes with the answer
+	 * of the click, once, also where the one before is still kept there; the
+	 * card shows that one no more, from the moment the step goes out.
+	 * Sonst: the person copies the password of before, which opens nothing,
+	 * and never sees the new one.
+	 */
+	public function testOfANewPasswordTheLiveSiteCannotKeepTheOldOneIsNeverShown(): void {
+		$old    = $this->shared();
+		$filter = self::refuses( static fn( $value ): bool => $value['unclear'] );
+		$wire   = $GLOBALS['ab_test_http_answer'];
+		$during = null;
+		$GLOBALS['ab_test_http_answer'] = static function ( ...$call ) use ( $wire, $old, &$during ) {
+			$during = self::offers( self::card(), $old );
+			return $wire( ...$call );
+		};
+		list( $kind, $page ) = self::send( self::form( 'New password' ) );
+		self::assertSame( 'die', $kind );
+		$new = self::xpath( $page )->query( '//code' )->item( 1 )->textContent;
+		self::assertTrue( $new !== $old );
+		self::assertFalse( $during, 'Not while the copy is asked: this request may never come back.' );
+		self::assertFalse( self::offers( self::card(), $old ) );
+		$this->on( 'staging' );
+		self::assertTrue( self::opens( $new ) && ! self::opens( $old ) );
+
+		// The next question finds the state; the live site can keep it again.
+		$this->on( 'live' );
+		remove_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter );
+		self::assertTrue( self::offers( self::click( 'Check again' ), $new ) );
+	}
+
+	/**
+	 * Prüft: where the live site cannot even note that a step goes out, a
+	 * step that may end the password it shows does not go out, and the card
+	 * says so; a state it cannot keep takes the password of before with it.
+	 * Sonst: the card goes on showing a password that opens nothing.
+	 */
+	public function testAPasswordThatIsShownIsNeverChangedUnnoted(): void {
+		$old = $this->shared();
+		$this->on( 'staging' );
+		$stands = self::stands();
+		$this->on( 'live' );
+		$filter                  = self::refuses();
+		$GLOBALS['ab_test_http'] = array();
+		foreach ( array( 'New password', 'Make private again' ) as $button ) {
+			$card = self::click( $button );
+			self::assertSame( array( self::UNSAVED ), self::said( $card ) );
+			self::assertTrue( self::offers( $card, $old ), 'It still opens the copy.' );
+		}
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing went to the copy.' );
+		$this->on( 'staging' );
+		self::assertSame( $stands, self::stands() );
+
+		// A new password by the hand of someone on the copy itself.
+		self::assertSame( '', Preview::share( 3, Preview::SOURCE_FORM )['error'] );
+		$this->on( 'live' );
+		$card = self::click( 'Check again' );
+		self::assertSame( array( self::FAILED ), self::said( $card ) );
+		self::assertFalse( self::offers( $card, $old ) );
+
+		// The sheet of the step could not be stored: the password stands as before.
+		remove_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter );
+		$now  = $this->shared();
+		$form = self::form( 'New password' );
+		$GLOBALS['wpdb']            = new \wpdb();
+		$GLOBALS['wpdb']->refused[] = AB_MCP_Sync_Pickup::OPTION_ORDER;
+		$to                         = self::send( $form )[1];
+		unset( $GLOBALS['wpdb'] );
+		$card = self::after( $to );
+		self::assertSame( array( self::UNSAVED ), self::said( $card ) );
+		self::assertTrue( self::offers( $card, $now ) );
+	}
+
+	/**
+	 * Prüft: where the copy says that the very same sharing goes on, and only
+	 * the live site cannot store that it asked, the password kept stays, also
+	 * of a copy that cannot give it again; with another sharing it goes, as
+	 * with none.
+	 * Sonst: the one place that still knows a password that opens the copy
+	 * loses it.
+	 */
+	public function testAKeptPasswordStaysWhereOnlyTheTimeOfTheQuestionCannotBeStored(): void {
+		foreach ( array( array( 'shown' => str_repeat( 'c', 16 ), 'shared' => true, 'until' => time() + 900 ), array( 'shared' => false ) ) as $other ) {
+			$password = $this->shared();
+			$same     = array( 'shown' => AB_MCP_Sync_Pickup::copy_board()['board']['shown'], 'shared' => true, 'until' => time() + 900 );
+			$row      = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+			$filter   = self::refuses();
+			$this->copy_answers( 200, self::sent( '', $same ) );
+			$card = self::click( 'Check again' );
+			self::assertSame( array( self::FAILED ), self::said( $card ) );
+			self::assertTrue( $row === get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+			self::assertTrue( self::offers( $card, $password ) );
+			$this->copy_answers( 200, self::sent( '', $other + $same ) );
+			self::assertFalse( self::offers( self::click( 'Check again' ), $password ) );
+			self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+			remove_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, $filter );
+		}
+	}
+
+	/**
+	 * Prüft: a form of the card acts only with its nonce, with the right, by a
+	 * POST, for a step of the list, and on a live site with its copy; the
+	 * form of the card on a copy does nothing here.
+	 * Sonst: a link in a mail shares the copy.
+	 */
+	public function testAFormOfTheCardNeedsItsNonceTheRightAndAPost(): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$form                    = self::form( 'Share with a password' );
+		$GLOBALS['ab_test_http'] = array();
+		$row                     = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+		foreach ( array( array( '_wpnonce' => 'nonce-ab_mcp_preview_protection' ) + $form, array_diff_key( $form, array( '_wpnonce' => 1 ) ) ) as $unsigned ) {
+			self::assertSame( 'die', self::send( $unsigned )[0], 'Another nonce, or none.' );
+		}
+		$can                    = $GLOBALS['ab_test_can'];
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		self::assertSame( array( 'die', 'Insufficient permissions.' ), self::send( $form ) );
+		$GLOBALS['ab_test_can'] = $can;
+		self::assertSame( array( 'redirect', self::CARD ), self::send( $form, 'GET' ) );
+		foreach ( array( array( 'preview' => 'off' ), array( 'preview' => 'keep' ), array( 'shown' => 'made up' ) ) as $over ) {
+			list( , $to ) = self::send( $over + $form );
+			self::assertSame( array( self::STALE ), self::said( self::after( $to ) ) );
+		}
+		$on_copy = array( '_wpnonce' => 'nonce-ab_mcp_preview_protection' ) + $form;
+		foreach ( array( 'share', 'private' ) as $choice ) {
+			$_POST = $_REQUEST = array( 'preview' => $choice, 'shown' => '' ) + $on_copy;
+			try {
+				( new AB_MCP_Admin() )->handle_preview_protection();
+			} catch ( AbTestExit $exit ) {
+				self::assertStringContainsString( 'ab_notice=preview_not_staging', $exit->detail );
+			}
+		}
+		self::assertFalse( Preview::state()['on'], 'The live site stays open.' );
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing went to the copy.' );
+		self::assertSame( $row, get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+
+		// The pair went meanwhile, in another window.
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
+		self::assertStringContainsString( 'ab_notice=preview_stale', self::send( $form )[1] );
+		self::assertSame( array(), $GLOBALS['ab_test_http'] );
+	}
+
+	/**
+	 * Prüft: the copy itself says what its live site does here, beside the
+	 * one switch that holds all of it (the fetching, the steps).
+	 * Sonst: the person on the copy does not know who shared it, nor how to
+	 * stop it.
+	 */
+	public function testTheCopySaysWhatItsLiveSiteDoesHere(): void {
+		$this->on( 'staging' );
+		$text = static fn(): string => self::text( (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'staging_pickup_html' ) )->invoke( new AB_MCP_Admin() ) );
+		self::assertSame( 'The live site https://www.example.com fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not. Switch fetching off', $text() );
+		self::assertTrue( AB_MCP_Sync_Order::forbid( 3 ) );
+		self::assertStringStartsWith( 'Fetching is switched off: the live site https://www.example.com fetches nothing from here.', $text() );
+	}
+
+	/**
+	 * Prüft: the card stands only on a live site with its copy and the key of
+	 * it confirmed here.
+	 * Sonst: buttons stand on a site that has no copy to share.
+	 */
+	public function testTheCardStandsOnlyOnALiveSiteWithItsCopy(): void {
+		$this->on( 'live' );
+		self::assertNotSame( '', self::card() );
+		$options = $GLOBALS['ab_test_options'];
+		delete_option( AB_MCP_Sync_Anchor::OPTION );
+		self::assertSame( '', self::card(), 'The key is not confirmed.' );
+		$GLOBALS['ab_test_options'] = $options;
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
+		self::assertSame( '', self::card(), 'No copy.' );
+		$this->on( 'staging' );
+		self::assertSame( '', self::card(), 'On the copy its own card stands.' );
 	}
 }

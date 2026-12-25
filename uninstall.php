@@ -188,7 +188,7 @@ $ab_mcp_options = array(
 	// is connected there (V, AB_MCP_Sync_Pickup::OPTION_STATUS).
 	'ab_mcp_copy_status',
 	// What this site knows of «Show the copy to someone» on its staging
-	// copy (R1, AB_MCP_Sync_Pickup::OPTION_BOARD), without the password.
+	// copy (R1, AB_MCP_Sync_Pickup::OPTION_BOARD), its password sealed (R2).
 	'ab_mcp_copy_board',
 	// The moments of the takeover on the page «Staging» (Z8, branch 12;
 	// AB_MCP_Transfer_Moments::OPTION): which notice showed, the switch

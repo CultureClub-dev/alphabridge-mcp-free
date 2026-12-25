@@ -100,7 +100,7 @@ final class AdminPagesTest extends TestCase {
 	/* ------------------------------------------------------------ addresses */
 
 	public function testTheAnchorsOfTheCardStagingLeadToStaging(): void {
-		foreach ( array( AB_MCP_Admin::STAGING_CARD, AB_MCP_Staging::ANCHOR, AB_MCP_Preview_Protection::ANCHOR, AB_MCP_Staging_Gate::ANCHOR ) as $anchor ) {
+		foreach ( array( AB_MCP_Admin::STAGING_CARD, AB_MCP_Admin::COPY_SHARE, AB_MCP_Staging::ANCHOR, AB_MCP_Preview_Protection::ANCHOR, AB_MCP_Staging_Gate::ANCHOR ) as $anchor ) {
 			self::assertContains( $anchor, AB_MCP_Guidance::STAGING_ANCHORS );
 			self::assertSame( self::ADMIN . 'alphabridge-staging#' . $anchor, AB_MCP_Guidance::settings_url( $anchor ) );
 		}
@@ -126,11 +126,12 @@ final class AdminPagesTest extends TestCase {
 		sort( $ids );
 		// The card of the state and the card «Your staging copy is ready»
 		// stand only in their state (O1), the cards «Restore points» (S1) and
-		// «Show the copy to someone» only on a confirmed staging copy;
+		// «Show the copy to someone» only on a confirmed staging copy, the
+		// latter with an id of its own on a live site with its copy (R2);
 		// StagingPageTest and ShareCardTest find their ids on a page that
 		// shows them. The details of a run stand only where the page shows
 		// one (StagingTransferTest).
-		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title', 'ab-staging-run', 'ab-restore-points', 'ab-preview' ) ) );
+		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title', 'ab-staging-run', 'ab-restore-points', 'ab-preview', AB_MCP_Admin::COPY_SHARE ) ) );
 		sort( $table );
 		self::assertSame( $table, $ids, 'Every id on «Staging» is in the table, and every other entry of the table is on the page.' );
 		foreach ( $ids as $id ) {

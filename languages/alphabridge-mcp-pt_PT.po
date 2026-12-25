@@ -5585,6 +5585,9 @@ msgstr "Um plugin de staging do diretório de plugins do WordPress, que cria a c
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Um site de staging que já tem: instale aí o AlphaBridge MCP e introduza o endereço acima."
 
+msgid "This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin."
+msgstr "Esta cópia é privada, mas não foi possível esvaziar a sua cache de páginas; os visitantes talvez ainda vejam páginas antigas. Esvazie a cache nas definições do seu plugin de cache."
+
 msgid "Make this copy private"
 msgstr "Tornar esta cópia privada"
 
@@ -5618,6 +5621,15 @@ msgstr "Quem souber o endereço passa então a ver a cópia, e os motores de pes
 
 msgid "Open the copy to everyone"
 msgstr "Abrir a cópia a todos"
+
+msgid "This works on your staging copy. Your live site stays as it is."
+msgstr "Isto atua na sua cópia de staging. O seu site de produção fica como está."
+
+msgid "The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one."
+msgstr "Na cópia falta mais um passo. Abra-a: aí o cartão «Mostrar a cópia a alguém» diz qual."
+
+msgid "More about this on the copy"
+msgstr "Mais sobre isto na cópia"
 
 msgid "This password can no longer be shown here. For one you can copy, click «New password»."
 msgstr "Esta senha já não pode ser mostrada aqui. Para obter uma que possa copiar, clique em «Nova senha»."
@@ -11376,8 +11388,8 @@ msgid "Fetching is switched off: the live site %s fetches nothing from here. Swi
 msgstr "A obtenção está desativada: o site de produção %s não obtém nada daqui. Ative a obtenção para que volte a obter."
 
 #, php-format
-msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
-msgstr "O site de produção %s obtém daqui as suas alterações por si próprio. Desative a obtenção se não o deve fazer."
+msgid "The live site %s fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not."
+msgstr "O site de produção %s obtém daqui as alterações, partilha esta cópia e usa os seus pontos de restauro. Desative a obtenção se não o deve fazer."
 
 msgid "Switch fetching on"
 msgstr "Ativar a obtenção"
@@ -12564,8 +12576,17 @@ msgstr "Os motores de pesquisa estão bloqueados neste site. Para os permitir, a
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Esta página estava desatualizada. Nada foi alterado. Tente novamente."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
+msgstr "Isto não funciona a partir do site de produção: não foi possível confirmar o endereço da cópia. Nada foi alterado. Abra a cópia e use aí o cartão «Mostrar a cópia a alguém»."
+
 msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
 msgstr "Esta página estava desatualizada. Nada foi alterado. Abra novamente «AlphaBridge → Ligação IA» e tente novamente."
+
+msgid "That did not work: the copy could not be reached. Nothing was changed. Try again in a minute."
+msgstr "Não funcionou: não foi possível chegar à cópia. Nada foi alterado. Tente novamente daqui a um minuto."
+
+msgid "The copy did not answer in time. Click «Check again» to see whether it worked."
+msgstr "A cópia não respondeu a tempo. Clique em «Verificar novamente» para ver se funcionou."
 
 msgid "That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later."
 msgstr "Não funcionou: não foi possível guardar a alteração. Tente novamente. Se voltar a acontecer, a base de dados deste site não aceita alterações neste momento; tente novamente mais tarde."
