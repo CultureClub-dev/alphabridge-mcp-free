@@ -1870,6 +1870,34 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * L1-2, rule 2. Prüft: the click lays pages and posts into the trash of
+	 * the live site only where both entrances are there, that of the click and
+	 * that of the trash, and the latter takes both types.
+	 * Sonst: beside an older Pro, whose click takes nothing out, the card
+	 * names pages it does not take.
+	 */
+	public function testTheTrashNeedsTheEntranceOfTheClickAndThatOfTheTrashForBothTypes(): void {
+		self::assertSame( 'trash', AB_MCP_Put_Live::TRASH );
+		$says = static function ( bool $click, ?array $types ): bool {
+			PutLivePageTestTrash::$types = (array) $types;
+			try {
+				self::assertTrue( AB_MCP_Put_Live::admit( $click ? PutLivePageTestEntrance::class : null ) );
+				self::assertTrue( \AB_MCP_Sync_Out::admit( null === $types ? null : PutLivePageTestTrash::class ) );
+				return AB_MCP_Put_Live::trashes();
+			} finally {
+				AB_MCP_Put_Live::admit( null );
+				\AB_MCP_Sync_Out::admit( null );
+			}
+		};
+		self::assertTrue( $says( true, array( 'post', 'page' ) ) );
+		self::assertFalse( $says( false, null ), 'No Pro, or its licence ended.' );
+		self::assertFalse( $says( true, null ), 'An older Pro: the click, not the trash.' );
+		self::assertFalse( $says( false, array( 'post', 'page' ) ), 'The trash alone, over the tools.' );
+		self::assertFalse( $says( true, array( 'post' ) ) );
+		self::assertFalse( $says( true, array( 'page' ) ) );
+	}
+
+	/**
 	 * R7 (H3). Prüft that every refusal of «Put this state live» worded as
 	 * a WP_Error is one AnswerWayTest reads (so it names its way there).
 	 */
@@ -1908,5 +1936,20 @@ final class PutLivePageTestEntrance {
 
 	public static function accept_back( $run_id ) {
 		return array();
+	}
+}
+
+/** The entrance into the trash of the live site (AB_MCP_Sync_Out::admit()) for the types a case sets; it takes nothing out. */
+final class PutLivePageTestTrash {
+
+	/** @var string[] The types it takes. */
+	public static $types = array();
+
+	public static function takes( $kind, $subtype ) {
+		return 'post' === $kind && in_array( $subtype, self::$types, true );
+	}
+
+	public static function take_out( $live_id ) {
+		return false;
 	}
 }

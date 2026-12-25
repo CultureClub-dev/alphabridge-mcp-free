@@ -1196,7 +1196,7 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/** The sentence of what was removed on the copy. */
-	private const L4 = 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.';
+	private const L4 = 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.';
 
 	/** The list «Stayed on the copy» of the page: by its sentence what it holds for, a line each. */
 	private static function stayed(): array {
@@ -1271,7 +1271,7 @@ final class PutLiveCopyTest extends TestCase {
 
 		$stays = array(
 			'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.' => array( 'page “weg”' ),
-			'Removed from it on the copy: menu item “Kontakt”. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.' => array( 'menu “Haupt”' ),
+			'Removed from it on the copy: menu item “Kontakt”. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.' => array( 'menu “Haupt”' ),
 			'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks.' => array( 'setting “Permalink structure”' ),
 			// The must-use plugin that makes the copy.
 			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”', 'and 1 more' ),

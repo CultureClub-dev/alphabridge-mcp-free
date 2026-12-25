@@ -271,7 +271,10 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+
+	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them. */
+	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest' );
 
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
@@ -537,15 +540,15 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * What a click says that changed nothing a visitor sees, while changes of
-	 * the copy stay there.
+	 * What a click says that changed nothing a visitor sees, with the changes
+	 * of the copy that stay there.
 	 *
-	 * @param int     $n     How many stay.
+	 * @param int     $n     How many stay; for 0 the sentence alone.
 	 * @param array[] $names As changes_text().
 	 * @return string Plain text.
 	 */
 	public static function nothing_text( $n, array $names ) {
-		return __( 'Nothing changed for your visitors.', 'alphabridge-mcp' ) . ' ' . self::changes_text( $n, $names );
+		return __( 'Nothing changed for your visitors.', 'alphabridge-mcp' ) . ( $n > 0 ? ' ' . self::changes_text( $n, $names ) : '' );
 	}
 
 	/**
@@ -1087,7 +1090,9 @@ final class AB_MCP_Transfer_View {
 	 * goes on with sentence 4 or 9 and the mark (only after a step that went
 	 * through), else with sentence 2 or 3 of the last report; then the line
 	 * of the newest click of the site (sentence 10, sentence 16 where it
-	 * stopped, sentence 21 for what waits). All text escaped.
+	 * stopped, sentence 21 for what waits), and once that is taken back whole
+	 * the lines of the one taken back last and of the one before it, with its
+	 * «Undo» (past, back). All text escaped.
 	 *
 	 * @param array  $view AB_MCP_Transfer::view(), with put.
 	 * @param string $said The answer of the last step of the card, '' for none.
@@ -1124,7 +1129,7 @@ final class AB_MCP_Transfer_View {
 			$undo  = self::undo_form( $click, false );
 			$html .= self::put_stopped( $click, '' !== $undo ) . $undo . self::put_licence( $click );
 		}
-		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
+		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['past'] ?? null, $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
 	}
 
 	/**
@@ -1181,10 +1186,10 @@ final class AB_MCP_Transfer_View {
 	public static function put_undo_html( array $view, $ok = true, $stepped = false, $said = '' ) {
 		$put  = is_array( $view['put'] ?? null ) ? $view['put'] : array();
 		$html = '' === (string) $said ? '' : self::put_answer( AB_MCP_Put_Live::plain( (string) $said ) );
-		foreach ( array( $put['line'] ?? null, $put['back'] ?? null ) as $line ) {
+		foreach ( array( $put['line'] ?? null, $put['past'] ?? null, $put['back'] ?? null ) as $line ) {
 			$undo = is_array( $line ) && ! empty( $line['mine'] ) ? $line['undo'] ?? null : null;
 			if ( is_array( $undo ) && ( $undo['can'] || $undo['open'] || ( $stepped && (int) $undo['undone'] > 0 ) ) ) {
-				$html .= self::put_line( array( 'stop' => false, 'named' => array() ) + $line, $put['click'] ?? null, $ok );
+				$html .= self::put_line( array( 'stop' => false, 'named' => array(), 'stayed' => array() ) + $line, $put['click'] ?? null, $ok );
 			}
 		}
 		return $html;
@@ -1198,7 +1203,7 @@ final class AB_MCP_Transfer_View {
 	 * @return bool
 	 */
 	public static function put_ended( array $view ) {
-		foreach ( array( $view['put']['line'] ?? null, $view['put']['back'] ?? null ) as $line ) {
+		foreach ( array( $view['put']['line'] ?? null, $view['put']['past'] ?? null, $view['put']['back'] ?? null ) as $line ) {
 			if ( is_array( $line ) && ! empty( $line['mine'] ) && (int) ( $line['undo']['undone'] ?? 0 ) > 0 ) {
 				return true;
 			}
@@ -1313,7 +1318,8 @@ final class AB_MCP_Transfer_View {
 	 * with an entrance (pro) the groups that go live as well, the plugins
 	 * and themes that go live in a new version and those removed into a
 	 * backup, the plugins turned on and off and the new theme, by name;
-	 * then how many changes stay as they are on the live site
+	 * then what it says of the pages and posts deleted on the copy
+	 * (put_trash()), and how many changes stay as they are on the live site
 	 * (stay), as a link to «More settings» → «Takeover»; right after it,
 	 * without an entrance and where Pro is offered, how many of them go with
 	 * Pro (Pz, more) with «Get Pro»; with an entrance,
@@ -1378,6 +1384,7 @@ final class AB_MCP_Transfer_View {
 			}
 			$html .= array() === $said ? '' : '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
 		}
+		$html .= self::put_trash( (array) ( $click['trash'] ?? array() ) );
 		if ( $stay > 0 ) {
 			// Sentence 4 in the wording of Thomas (20.12.2026 13:34:08), its link kept.
 			/* translators: %d: changes of the copy that do not go live with this click and stay as they are on the live site. */
@@ -1391,9 +1398,105 @@ final class AB_MCP_Transfer_View {
 			}
 		}
 		if ( null !== $pro ) {
-			$html .= '<p class="ab-ready__small">' . esc_html__( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' ) . '</p>';
+			$undo  = in_array( AB_MCP_Put_Live::TRASH, array_column( (array) ( $click['trash'] ?? array() ), 'line' ), true )
+				? __( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' )
+				: __( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' );
+			$html .= '<p class="ab-ready__small">' . esc_html( $undo ) . '</p>';
 		}
 		return $html;
+	}
+
+	/**
+	 * What the question says of the pages and posts deleted on the copy
+	 * (AB_MCP_Put_Live::trash_said()): how many go into the trash of the live
+	 * site, each by its name, then how many stay, under each reason those it
+	 * holds for. Every one is named, the first ones openly, the others behind
+	 * the line that counts them (stays_rows()).
+	 *
+	 * @param array[] $all trash of AB_MCP_Put_Live::shown() click.
+	 * @return string HTML, escaped; '' for none.
+	 */
+	private static function put_trash( array $all ) {
+		$rows = self::trash_rows( $all );
+		$list = static fn( array $of ): string => '<ul class="ab-staging-transfer__list-of-stays">' . self::stays_rows( array_values( array_intersect_key( $rows, $of ) ), array(), count( $of ) ) . '</ul>';
+		$goes = array_filter( $all, static fn( array $one ): bool => AB_MCP_Put_Live::TRASH === $one['line'] );
+		$left = array_diff_key( $all, $goes );
+		$html = '';
+		if ( array() !== $goes ) {
+			/* translators: %d: pages and posts deleted on the copy. */
+			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
+		}
+		if ( array() !== $left ) {
+			/* translators: %d: pages and posts deleted on the copy. */
+			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy stays on the live site. The list below says why.', '%d things you deleted on the copy stay on the live site. The list below says why.', count( $left ), 'alphabridge-mcp' ), count( $left ) ) ) . '</p>';
+		}
+		foreach ( self::OUT as $why ) {
+			$of    = array_filter( $left, static fn( array $one ): bool => $why === $one['why'] );
+			$html .= array() === $of ? '' : '<p class="ab-direct__status">' . esc_html( self::out_text( $why ) ) . '</p>' . $list( $of );
+		}
+		return $html;
+	}
+
+	/**
+	 * Pages and posts deleted on the copy, each by its title on the live site,
+	 * by its number there where it has none or where this account may not read
+	 * it, and as the way to it in wp-admin. Where two would read the same, also
+	 * once they are cut, each has its number behind it.
+	 *
+	 * @param array[] $all By key: subtype and live, the number here.
+	 * @return array<string,string> By the same key: HTML, escaped.
+	 */
+	private static function trash_rows( array $all ) {
+		$words = array();
+		$urls  = array();
+		foreach ( $all as $key => $one ) {
+			$id            = (int) $one['live'];
+			$fresh         = false === wp_cache_get( $id, 'posts' );
+			$words[ $key ] = self::change_word( array( 'kind' => 'post', 'subtype' => $one['subtype'], 'live' => (string) $id, 'ref' => (string) $id, 'name' => '' ) );
+			$urls[ $key ]  = (string) get_edit_post_link( $id, 'raw' );
+			if ( $fresh ) {
+				// As stays_items(): only its title was needed.
+				wp_cache_delete( $id, 'posts' );
+			}
+		}
+		$times = array_count_values( $words );
+		foreach ( $words as $key => $word ) {
+			$word          = esc_html( $times[ $word ] > 1 ? $word . ' (#' . (int) $all[ $key ]['live'] . ')' : $word );
+			$words[ $key ] = '' === $urls[ $key ] ? $word : '<a href="' . esc_url( $urls[ $key ] ) . '">' . $word . '</a>';
+		}
+		return $words;
+	}
+
+	/**
+	 * Why a page or post deleted on the copy stays on the live site, and what
+	 * the person can do (AB_MCP_Sync_Out::each()). The one place of these
+	 * sentences, for the question and the list «Stayed on the copy»; there
+	 * also of one the next click takes (AB_MCP_Put_Live::remains()).
+	 *
+	 * @param string $why One of OUT, or next.
+	 * @return string Plain text.
+	 */
+	private static function out_text( $why ) {
+		switch ( $why ) {
+			case 'comments':
+				return __( 'Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+			// The click may change these three itself; what it says holds either way.
+			case 'front':
+				return __( 'Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' );
+			case 'posts_page':
+				return __( 'Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' );
+			case 'under':
+				return __( 'Stays on the live site with this click, because it has pages under it there. Once those pages have another parent page there or are gone, click Put this state live again.', 'alphabridge-mcp' );
+			case 'trash':
+				return __( 'Stays on the live site, because the live site has no trash and WordPress would delete it for good. To remove it, delete it on the live site yourself.', 'alphabridge-mcp' );
+			case 'changed':
+				return __( 'Stays on the live site, because it was changed there after you made the copy. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+			case 'saved':
+				return __( 'Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+			case 'next':
+				return __( 'This goes to the trash on the live site with the next click on Put this state live.', 'alphabridge-mcp' );
+		}
+		return __( 'Stays on the live site. To remove it, put it in the trash there yourself.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -1488,11 +1591,12 @@ final class AB_MCP_Transfer_View {
 	 * once it took every run back sentence 12 with its time; sentence 16
 	 * where the guard stopped it, until its Undo is at its end (it names
 	 * «Undo»), that of the licence of Pro (put_licence()), sentence 21 with
-	 * the titles, and one for each
+	 * the titles, that of the pages and posts deleted on the copy that were
+	 * changed here since (stayed), and one for each
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
-	 * @param array|null $line  AB_MCP_Put_Live::shown() line or back (the click whose Undo a newer one that wrote nothing leaves).
+	 * @param array|null $line  AB_MCP_Put_Live::shown() line, past or back (the click whose Undo a newer one leaves that wrote nothing or is taken back).
 	 * @param array|null $click AB_MCP_Put_Live::shown() click: the newest of the person.
 	 * @param bool       $ok    Whether the last step of the card went through (the mark only then).
 	 * @return string HTML, escaped.
@@ -1524,6 +1628,11 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', 'Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', count( $named ), 'alphabridge-mcp' ), wp_sprintf( '%l', $named ) ) ) . '</p>';
+		}
+		$stayed = array_values( (array) ( $line['stayed'] ?? array() ) );
+		if ( array() !== $stayed ) {
+			/* translators: %s: the titles, joined, of pages and posts deleted on the copy. */
+			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Stays on the live site: %s. It was changed there after you confirmed. To remove it, put it in the trash on the live site.', 'Stay on the live site: %s. They were changed there after you confirmed. To remove them, put them in the trash on the live site.', count( $stayed ), 'alphabridge-mcp' ), wp_sprintf( '%l', $stayed ) ) ) . '</p>';
 		}
 		foreach ( (array) ( $line['behind'] ?? array() ) as $one ) {
 			$said = 'menu' === ( $one[0] ?? '' )
@@ -1724,7 +1833,8 @@ final class AB_MCP_Transfer_View {
 	 * card and its question count (AB_MCP_Put_Live::remains()), under each
 	 * reason its sentence once and what it holds for by kind and name
 	 * (stays_rows()); the settings of a theme have their sentence only;
-	 * what the next click can take is not listed, only counted, nor is what
+	 * what the next click can take is not listed, only counted, but for a page
+	 * or post it lays into the trash, which has no row elsewhere; nor is what
 	 * has its button or its reason in its row under «Different on the copy
 	 * and on the live site».
 	 * At the end what is in no number: the settings and the data of plugins.
@@ -1739,11 +1849,12 @@ final class AB_MCP_Transfer_View {
 			return '';
 		}
 		$groups = array_fill_keys( self::REASONS, array() );
+		$out    = self::trash_rows( array_filter( $stays, static fn( array $one ): bool => 'out' === ( $one['why'] ?? null ) ) );
 		foreach ( $stays as $key => $one ) {
 			$why  = (string) ( $one['why'] ?? '' );
 			$text = self::stays_text( (string) $key, $one, $in );
 			// Two menus can have one sentence, but each what was removed from it.
-			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = $one;
+			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = 'out' === $why ? $out[ $key ] : $one;
 		}
 		// What the next click takes has its row above, or on a later page of it; what is different on both sites its row there.
 		unset( $groups['row'][''], $groups['unclear'][''] );
@@ -1768,7 +1879,7 @@ final class AB_MCP_Transfer_View {
 					$text = '<p><strong>' . esc_html( self::words_list( self::words_of( $all, $n ), $n ) ) . '</strong></p>' . $text . self::stays_parts( (array) ( $all[0]['parts'] ?? array() ) );
 				} elseif ( 'theme' !== $why ) {
 					// What the person opens or removes themselves: each with the way to this very one.
-					$words = self::stays_items( $all, $room - count( $rows ), in_array( $why, array( 'draft', 'removed', 'locked', 'password' ), true ) );
+					$words = 'out' === $why ? array_slice( $all, 0, $room - count( $rows ) ) : self::stays_items( $all, $room - count( $rows ), in_array( $why, array( 'draft', 'removed', 'locked', 'password' ), true ) );
 					/* translators: %d: how many. */
 					$text .= '<ul>' . ( array() === $words ? '<li>' . esc_html( sprintf( _n( '%d other item', '%d other items', $n, 'alphabridge-mcp' ), $n ) ) . '</li>' : self::stays_rows( $words, array(), $n ) ) . '</ul>';
 				}
@@ -1896,15 +2007,17 @@ final class AB_MCP_Transfer_View {
 			case 'gone':
 				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
 			case 'removed':
-				return __( 'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
+				return __( 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
+			case 'out':
+				return self::out_text( (string) $one['out'] );
 			case 'part':
 				$parts = (array) ( $one['parts'] ?? array() );
 				// Only with an entrance the next click brings the rest of it.
 				$said = null === AB_MCP_Put_Live::admitted()
 					/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
-					? __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.', 'alphabridge-mcp' )
+					? __( 'Removed from it on the copy: %s. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.', 'alphabridge-mcp' )
 					/* translators: %s: what was removed, by kind and name, e.g. menu item “Contact”, menu item “Prices” and 2 more. */
-					: __( 'Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' );
+					: __( 'Removed from it on the copy: %s. The click does not remove this on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', 'alphabridge-mcp' );
 				return sprintf( $said, self::words_list( self::words_of( $parts, self::REMOVED ), count( $parts ) ) );
 			case 'locked':
 				return __( 'This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site.', 'alphabridge-mcp' );

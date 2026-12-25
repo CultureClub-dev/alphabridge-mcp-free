@@ -23,11 +23,16 @@
  * WHAT STAYS (stays()): what the trash would change besides the post. Asked
  * for the plan, and again under the lock of the step.
  *
+ * FOR A PERSON (each()): of all a click could take out, what goes and why the
+ * rest stays, before the click asks.
+ *
  * THE WAY BACK (back(), returned()): only for a post that still lies in the
  * trash as the step laid it there, and only where WordPress would put it
  * back as it was. No way back of any step, with the entrance or without,
  * puts a post under a page that lies in the trash here, or writes one a
- * later run laid there (later()).
+ * later run laid there (later()); and none sets the front page or the page
+ * of posts of this site to one its visitors do not see (unpublished()), or
+ * takes the one that is so now out of the public (home()).
  *
  * @package AlphaBridge_MCP
  */
@@ -47,6 +52,12 @@ final class AB_MCP_Sync_Out {
 
 	/** Where the base of a pair comes from for an object to go: a run that wrote it, or the state the copy began from. */
 	const ORIGINS = array( 'push', 'clone' );
+
+	/** The keys of stays() the page has a sentence of its own for (each()); every other is rest there. */
+	const SAID = array( 'comments', 'front', 'posts_page', 'trash' );
+
+	/** The settings that name the front page and the page of posts (Settings → Reading). */
+	const PLACES = array( 'page_on_front', 'page_for_posts' );
 
 	/** The notes WordPress keeps on a post in the trash: the status it had, since when, and its address. */
 	const NOTES = array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
@@ -188,10 +199,89 @@ final class AB_MCP_Sync_Out {
 		foreach ( $front as $key => $option ) {
 			// As its row says, and as WordPress asks it for the trash: a plugin may name a translation for this request.
 			if ( ( is_array( $option ) && (string) $id === trim( (string) $option['value'] ) ) || $id === (int) get_option( 'front' === $key ? 'page_on_front' : 'page_for_posts' ) ) {
-				return $answer( $key, __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' ) );
+				return $answer( $key, self::in_place() );
 			}
 		}
 		return empty( $children[ $id ] ) ? null : self::under( $children[ $id ] );
+	}
+
+	/**
+	 * Why the front page and the page of posts stay outside the trash
+	 * (stays(); of a new page AB_MCP_Sync_Post_Writer::held()).
+	 *
+	 * @return string
+	 */
+	public static function in_place() {
+		return __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * What a click does with each page and post removed on the copy, the one
+	 * place that says it, for the question, the list «Stayed on the copy» and
+	 * the list a click writes from: '' where it lays it into the trash of this
+	 * site, else the first reason that holds it here: comments, front,
+	 * posts_page or trash (stays()), under (a page under it stays, also one
+	 * of these), changed or saved (of_report()), or rest. One that is no longer here, or in the trash here already, is left out: nothing
+	 * stays of it. The plan and the step ask stays() again. Reads only.
+	 *
+	 * @param array<string,array> $entries The entries of the report, by key (AB_MCP_Transfer::unpaired()).
+	 * @return array<string,string> By the same key.
+	 */
+	public static function each( array $entries ) {
+		$out  = array();
+		$free = array();
+		foreach ( $entries as $key => $entry ) {
+			$id  = (int) ( $entry['live']['ref'] ?? 0 );
+			$row = AB_MCP_Sync_Rows::post( $id );
+			if ( false === $row || ( is_array( $row ) && 'trash' === $row['post_status'] ) ) {
+				continue;
+			}
+			$held = self::stays( $id, false );
+			if ( null !== $held ) {
+				$out[ $key ] = in_array( $held['key'], self::SAID, true ) ? $held['key'] : 'rest';
+				continue;
+			}
+			$free[ $key ] = $id;
+			$out[ $key ]  = self::of_report( $entry, $row );
+		}
+		$below = AB_MCP_Sync_Rows::children( array_values( $free ) );
+		if ( null === $below ) {
+			return array_replace( $out, array_fill_keys( array_keys( $free ), 'rest' ) );
+		}
+		$goes = array_filter( $free, static fn( $key ): bool => '' === $out[ $key ], ARRAY_FILTER_USE_KEY );
+		do {
+			$was  = $goes;
+			$goes = array_filter( $was, static fn( int $id ): bool => array() === array_diff( $below[ $id ] ?? array(), $was ) );
+		} while ( count( $goes ) < count( $was ) );
+		foreach ( $free as $key => $id ) {
+			$out[ $key ] = array() === array_diff( $below[ $id ] ?? array(), $goes ) ? $out[ $key ] : 'under';
+		}
+		return $out;
+	}
+
+	/**
+	 * What the report and the two times say of a page or post removed on the
+	 * copy that nothing holds here (each()): changed, this site changed it
+	 * since the copy was made; saved, it was saved here after the copy laid it
+	 * into its trash, so that one a person took back with «Undo» (or out of
+	 * the trash) stays, though it reads as before; rest, the report does not
+	 * say remove, or one of the times is missing; '' where it goes. Both times
+	 * are those WordPress gives with each save, in UTC.
+	 *
+	 * @param array      $entry The entry of the report.
+	 * @param array|null $row   Its row here.
+	 * @return string
+	 */
+	private static function of_report( array $entry, $row ) {
+		if ( 'deleted_against_changed_live' === ( $entry['result'] ?? null ) ) {
+			return 'changed';
+		}
+		$here  = AB_MCP_Sync_Rows::modified_at( $row['post_modified_gmt'] ?? null );
+		$there = (int) ( $entry['trashed'] ?? 0 );
+		if ( 'remove' !== ( $entry['action'] ?? null ) || $here < 1 || $there < 1 ) {
+			return 'rest';
+		}
+		return $here > $there ? 'saved' : '';
 	}
 
 	/**
@@ -268,7 +358,8 @@ final class AB_MCP_Sync_Out {
 	 * the step, as AB_MCP_Transfer_All::later_of() asks for a click. Its way
 	 * back is that of the later run, which finds it only as that run left it.
 	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
-	 * and may go once the later run did.
+	 * and may go once the later run did. Only where a step of that run laid it
+	 * there does it say so; else a person did.
 	 *
 	 * @param array    $journal The journal of the step that wrote.
 	 * @param int|null $pair_id Its pair.
@@ -282,9 +373,13 @@ final class AB_MCP_Sync_Out {
 		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
 			return is_wp_error( $pair ) ? $pair : null;
 		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $pair['last_run'] );
+		$laid  = array_filter( is_array( $steps ) ? $steps : array(), static fn( $step ): bool => ! empty( $step['parts']['object']['trash'] ) && (string) $object['live_ref'] === (string) ( $step['parts']['object']['live_ref'] ?? '' ) );
 		return array(
-			/* translators: %s: why the way back stopped, one or more whole sentences. */
-			'message' => sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
+			'message' => array() !== $laid
+				? __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
+				/* translators: %s: why the way back stopped, one or more whole sentences. */
+				: sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
 			'stays'   => 'changed',
 			'parts'   => array_map(
 				static fn( $part ) => array(
@@ -297,9 +392,11 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * What the way back asks before it writes a post: of every step that
-	 * changed its row, whether the page above it lies in the trash
-	 * (above()); then, of a step that laid it into the trash, whether it may
+	 * What the way back asks before it writes an object: of the settings of
+	 * PLACES, whether the page they named is published (unpublished()); of
+	 * every step that changed the row of a post, whether the page above it
+	 * lies in the trash (above()) and whether it is the front page now
+	 * (home()); then, of a step that laid it into the trash, whether it may
 	 * come out again.
 	 *
 	 * That only where it lies there and the step read it back (laid); null
@@ -311,15 +408,18 @@ final class AB_MCP_Sync_Out {
 	 * WordPress would change as this account saves it: it stays too, and may
 	 * go back later, as where it does not read.
 	 *
-	 * @param array $journal The journal of the step that wrote.
-	 * @param int   $live_id The object here.
-	 * @param array $backup  The backup of that step.
+	 * @param array      $journal The journal of the step that wrote.
+	 * @param int|string $live_id The object here.
+	 * @param array      $backup  The backup of that step.
 	 * @return string|array|null Why it stays and the way back stays open; what the step of the way back says of its parts, as AB_MCP_Sync_Engine::put_back(), where it changed since; null to go on.
 	 */
 	public static function back( array $journal, $live_id, array $backup ) {
 		$id = (int) $live_id;
+		if ( 'option' === ( $journal['object']['kind'] ?? 'post' ) ) {
+			return self::unpublished( $journal, (string) $live_id, $backup );
+		}
 		if ( empty( $journal['object']['trash'] ) ) {
-			return 'post' === ( $journal['object']['kind'] ?? 'post' ) ? self::above( $backup, $id, $journal['parts'] ) : null;
+			return 'post' === ( $journal['object']['kind'] ?? 'post' ) ? self::above( $backup, $id, $journal['parts'] ) ?? self::home( $journal, $id, $backup ) : null;
 		}
 		$laid = $journal['object']['laid'] ?? null;
 		$now  = AB_MCP_Sync_Post_Writer::current( $id );
@@ -374,6 +474,112 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
+	 * Why the setting of the front page or of the page of posts does not go
+	 * back: the page it named before the step is not published here now, so
+	 * visitors would find nothing there, or does not read. Only where it would
+	 * go back (goes()); 0 names none and goes back.
+	 *
+	 * @param array  $journal The journal of the step.
+	 * @param string $name    The setting.
+	 * @param array  $backup  The backup of the step.
+	 * @return string|null
+	 */
+	private static function unpublished( array $journal, $name, array $backup ) {
+		$page = in_array( $name, self::PLACES, true ) ? (int) ( $backup['row']['value'] ?? 0 ) : 0;
+		$row  = $page > 0 ? AB_MCP_Sync_Rows::post( $page ) : false;
+		if ( $page < 1 || 'publish' === ( $row['post_status'] ?? null ) || ! self::goes( $journal, $name, $backup ) ) {
+			return null;
+		}
+		return null === $row
+			? self::row_unread( $page )
+			/* translators: 1: the name of the setting (page_on_front or page_for_posts), 2: number of the page. */
+			: sprintf( __( 'The setting %1$s named page %2$d before the run. That page is not published on this site now (it may be in the trash or deleted), so the setting stays as it is. Publish the page and plan the way back again, or choose a page under Settings → Reading.', 'alphabridge-mcp' ), $name, $page );
+	}
+
+	/**
+	 * Why the row of a post does not go back to a status its visitors do not
+	 * see: it is the front page or the page of posts here now, or that does
+	 * not read. Only where it would go back (goes()).
+	 *
+	 * @param array $journal The journal of the step.
+	 * @param int   $live_id The post here.
+	 * @param array $backup  The backup of the step.
+	 * @return string|null
+	 */
+	private static function home( array $journal, $live_id, array $backup ) {
+		$here = 'publish' === ( $backup['row']['post_status'] ?? 'publish' ) ? array() : array_map( array( 'AB_MCP_Sync_Rows', 'option' ), self::PLACES );
+		$is   = array_filter( $here, static fn( $row ): bool => null === $row || (string) $live_id === trim( (string) ( $row['value'] ?? '' ) ) );
+		if ( array() === $is || ! self::goes( $journal, $live_id, $backup ) ) {
+			return null;
+		}
+		return in_array( null, $is, true )
+			? self::row_unread( $live_id )
+			: self::stays_home();
+	}
+
+	/**
+	 * Why the page that is the front page or the page of posts here now stays
+	 * published on a way back, whose step stays open (home(); of a new page
+	 * AB_MCP_Sync_Engine::revert_new()).
+	 *
+	 * @return string
+	 */
+	public static function stays_home() {
+		return __( 'It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * Whether a setting of PLACES these runs wrote can go back now: it is as
+	 * its step left it, and the page it named is published. After an Undo has
+	 * asked each run that means the page came back only behind it, by an older
+	 * run, so that what stayed goes with one more turn
+	 * (AB_MCP_Transfer_All::undo_plan()).
+	 *
+	 * @param int[] $runs The runs.
+	 * @return bool
+	 */
+	public static function place_free( array $runs ) {
+		foreach ( $runs as $run ) {
+			$steps = AB_MCP_Sync_Run::steps( (int) $run );
+			foreach ( is_array( $steps ) ? array_column( $steps, 'parts' ) : array() as $of ) {
+				$name   = 'option' === ( $of['object']['kind'] ?? null ) ? (string) ( $of['object']['live_ref'] ?? '' ) : '';
+				$backup = in_array( $name, self::PLACES, true ) && is_array( $of['backup'] ?? null ) ? AB_MCP_Sync_Backup::get( (int) $run, $of['backup'] ) : null;
+				if ( is_array( $backup ) && null !== AB_MCP_Sync_Engine::writer_of( $of ) && self::goes( $of, $name, $backup ) && null === self::unpublished( $of, $name, $backup ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * That what a way back asks first does not read, so nothing is written.
+	 *
+	 * @param int $id The post.
+	 * @return string
+	 */
+	private static function row_unread( $id ) {
+		/* translators: %d: post ID. */
+		return sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $id );
+	}
+
+	/**
+	 * Whether the row of an object would go back (AB_MCP_Sync_Engine::decide()):
+	 * one changed since, or that does not read, stays either way.
+	 *
+	 * @param array      $journal The journal of the step.
+	 * @param int|string $live_id The object here.
+	 * @param array      $backup  The backup of the step.
+	 * @return bool
+	 */
+	private static function goes( array $journal, $live_id, array $backup ) {
+		$part = array_column( $journal['parts'], null, 'part' )['row'] ?? null;
+		$w    = AB_MCP_Sync_Engine::writer_of( $journal );
+		$now  = null === $part ? null : $w::current( $live_id );
+		return is_array( $now ) && 'put_back' === AB_MCP_Sync_Engine::decide( $part, $w::part_hash( $now, 'row' ), $w::part_hash( $backup, 'row' ) )['state'];
+	}
+
+	/**
 	 * Why the row of a post does not go back for the page above it in its
 	 * backup: that one lies in the trash here, where nobody can open it, or
 	 * does not read. Only where the row would go back
@@ -396,8 +602,7 @@ final class AB_MCP_Sync_Out {
 			return null;
 		}
 		return null === $over
-			/* translators: %d: post ID. */
-			? sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $parent )
+			? self::row_unread( $parent )
 			/* translators: %d: number of the page above it. */
 			: sprintf( __( 'Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again.', 'alphabridge-mcp' ), $parent );
 	}

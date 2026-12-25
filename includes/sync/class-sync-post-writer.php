@@ -2626,7 +2626,7 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		foreach ( $front as $row ) {
 			if ( is_array( $row ) && (string) (int) $live_id === trim( (string) $row['value'] ) ) {
-				return __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
+				return AB_MCP_Sync_Out::in_place();
 			}
 		}
 		return self::stuck( (int) $live_id );

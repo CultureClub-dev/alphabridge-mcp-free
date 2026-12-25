@@ -1534,7 +1534,7 @@ final class AB_MCP_Transfer_All {
 		// The page sends only an open Undo by itself; any other step is a click.
 		$click = ! self::back_open( $back );
 		$since = $click ? 0 : (int) ( $back['busy'] ?? 0 );
-		$back  = is_array( $back ) ? array_diff_key( $back, array( 'busy' => true ) ) : null;
+		$back  = is_array( $back ) ? array_diff_key( $back, array( 'busy' => true ) + ( $click ? array( 'twice' => true ) : array() ) ) : null;
 		$step  = self::undo_step( $put, $user, $seed, $back, $keep, $more, $accept, $changed, $click, $busy );
 		if ( in_array( $step[0]['code'] ?? '', self::LOCKED, true ) ) {
 			$since = $since > 0 ? $since : time();
@@ -1688,7 +1688,10 @@ final class AB_MCP_Transfer_All {
 	 * without an end: the new entry of the run holds the one before (was),
 	 * which stands again where a later plan finds nothing left. Where no run
 	 * is left to go, again counts those runs, and the Undo is not at its end
-	 * (AB_MCP_Put_Live::undo_locked()).
+	 * (AB_MCP_Put_Live::undo_locked()). Of these it plans once more by itself,
+	 * at most once a click of the person (twice), where the old home page came
+	 * back only behind the setting that names it (AB_MCP_Sync_Out::
+	 * place_free()): then the setting goes, and with it the new home page.
 	 *
 	 * @param array    $back   The Undo.
 	 * @param int[]    $ids    The runs of the click, the youngest first (put_back()).
@@ -1726,7 +1729,11 @@ final class AB_MCP_Transfer_All {
 		usort( $next, static fn( $a, $b ): int => (int) $b['run'] <=> (int) $a['run'] );
 		if ( array() === $next ) {
 			// Where a run began meanwhile (open), nothing is planned and nothing said.
-			$rest   = $plan( array_keys( $part, false, true ) );
+			$rest = $plan( array_keys( $part, false, true ) );
+			if ( array() !== $rest['runs'] && empty( $back['twice'] ) && AB_MCP_Sync_Out::place_free( $ids ) ) {
+				// Once: the old home page is back only now.
+				return self::undo_plan( array( 'twice' => true ) + $back, $ids, (string) $seed, $accept, $keep, $changed, true );
+			}
 			$again += count( $rest['runs'] ) + (int) $rest['unread'] + (int) $rest['open'];
 		}
 		$new = array();

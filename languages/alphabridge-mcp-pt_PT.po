@@ -11331,8 +11331,8 @@ msgstr "Os artigos %s estão por baixo dele, e os seus endereços mudariam com e
 msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
 msgstr "É a página inicial ou a página de artigos deste site (Definições → Leitura), que o WordPress repõe quando a põe no lixo, por isso não é posto no lixo."
 
-msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
-msgstr "Um artigo ou página nova que a execução criou vai para o lixo deste site onde a pré-visualização o indica com will «trash where unchanged»: onde ainda está como o seu passo o deixou e nada depende dele que a sua cópia de segurança não contenha (comentários, itens de menu que o nomeiam, artigos por baixo, a página inicial ou a página de artigos), com o que contém primeiro na cópia de segurança do seu passo, relida, e o seu par é descartado; restaurá-lo a partir do lixo em wp-admin se deve ficar (o WordPress recupera-o como rascunho). Caso contrário, e onde este site não tem lixo, fica como resto e a resposta diz porquê. As imagens e todos os outros tipos ficam como resto."
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Only a page that is the home page or the posts page now is no rest: its step stays open; choose another page under Settings → Reading first, then plan the way back again. Images and every other kind stay as a rest."
+msgstr "Um artigo ou página nova que a execução criou vai para o lixo deste site onde a pré-visualização o indica com will «trash where unchanged»: onde ainda está como o seu passo o deixou e nada depende dele que a sua cópia de segurança não contenha (comentários, itens de menu que o nomeiam, artigos por baixo, a página inicial ou a página de artigos), com o que contém primeiro na cópia de segurança do seu passo, relida, e o seu par é descartado; restaurá-lo a partir do lixo em wp-admin se deve ficar (o WordPress recupera-o como rascunho). Caso contrário, e onde este site não tem lixo, fica como resto e a resposta diz porquê. Só uma página que é agora a página inicial ou a página de artigos não é um resto: o seu passo fica aberto; escolha primeiro outra página em Definições → Leitura e depois planeie de novo o caminho de volta. As imagens e todos os outros tipos ficam como resto."
 
 msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
 msgstr "O diário do seu passo não nomeia nenhuma das suas partes com o hash com que foi escrita, por isso não é posto no lixo."
@@ -13305,8 +13305,8 @@ msgstr "O clique não assume as definições dos plugins nem os dados que os plu
 msgid "This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew."
 msgstr "Isto foi eliminado no site de produção, por isso o clique não o traz de volta. Se o quiser aí de novo, restaure-o a partir do lixo do site de produção ou crie-o aí de novo."
 
-msgid "This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself."
-msgstr "Isto foi removido na cópia. O clique não elimina conteúdos no site de produção, por isso continua aí. Se já não precisar dele, remova-o diretamente aí."
+msgid "This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself."
+msgstr "Isto foi removido na cópia. O clique deixa-o no site de produção. Se já não precisar dele, remova-o diretamente aí."
 
 msgid "This contains something the click cannot check, a script for example, so it stays on the copy. Please make this change directly on the live site."
 msgstr "Isto contém algo que o clique não consegue verificar, por exemplo um script, por isso fica na cópia. Faça, por favor, esta alteração diretamente no site de produção."
@@ -13315,12 +13315,12 @@ msgid "This is protected by a password. The click never takes passwords along, s
 msgstr "Isto está protegido por uma senha. O clique nunca leva senhas, por isso fica na cópia. Faça, por favor, esta alteração diretamente no site de produção."
 
 #, php-format
-msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
-msgstr "Na cópia foi removido daí: %s. O clique não elimina conteúdos no site de produção, por isso aí tudo fica como está. Remova o mesmo no site de produção e depois clique de novo em Publicar este estado."
+msgid "Removed from it on the copy: %s. The click does not remove this on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again."
+msgstr "Na cópia foi removido daí: %s. O clique não remove isto no site de produção, por isso aí tudo fica como está. Remova o mesmo no site de produção e depois clique de novo em Publicar este estado."
 
 #, php-format
-msgid "Removed from it on the copy: %s. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site."
-msgstr "Na cópia foi removido daí: %s. O clique não elimina conteúdos no site de produção, por isso aí tudo fica como está. Faça, por favor, as suas alterações a este menu diretamente no site de produção."
+msgid "Removed from it on the copy: %s. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site."
+msgstr "Na cópia foi removido daí: %s. O clique não remove isto no site de produção, por isso aí tudo fica como está. Faça, por favor, as suas alterações a este menu diretamente no site de produção."
 
 #, php-format
 msgid "This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s."
@@ -13530,3 +13530,64 @@ msgstr "Está no lixo deste site, não foi eliminado definitivamente."
 #, php-format
 msgid "Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again."
 msgstr "A sua página superior %d está no lixo deste site, por isso esta página fica como está. Tire primeiro a página superior do lixo e depois planeie de novo o caminho de volta."
+
+msgid "Your Pro licence has ended, so design, plugins, settings and deleted pages and posts cannot go live now. Renew it first."
+msgstr "A sua licença Pro já não é válida. Por isso, o design, os plugins, as definições e a eliminação de páginas e artigos não podem passar para o site de produção neste momento. Renove-a primeiro."
+
+msgid "Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
+msgstr "Anular repõe os ficheiros, os plugins e o tema e recupera do lixo as páginas e artigos eliminados. Algumas coisas novas podem ficar, como uma nova ligação no menu ou definições que um plugin criou ao ser ativado."
+
+#, php-format
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
+msgstr[0] "%d coisa que eliminou na cópia será também eliminada no site de produção. Aí, as páginas e artigos vão para o lixo."
+msgstr[1] "%d coisas que eliminou na cópia serão também eliminadas no site de produção. Aí, as páginas e artigos vão para o lixo."
+
+#, php-format
+msgid "%d thing you deleted on the copy stays on the live site. The list below says why."
+msgid_plural "%d things you deleted on the copy stay on the live site. The list below says why."
+msgstr[0] "%d coisa que eliminou na cópia fica no site de produção. A lista abaixo diz porquê."
+msgstr[1] "%d coisas que eliminou na cópia ficam no site de produção. A lista abaixo diz porquê."
+
+msgid "Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site."
+msgstr "Fica no site de produção, porque aí tem comentários. Para o remover, ponha-o no lixo no site de produção."
+
+msgid "Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again."
+msgstr "Com este clique, fica no site de produção, porque aí é a página inicial. Quando a página inicial aí for outra (Definições → Leitura), clique de novo em «Publicar este estado»."
+
+msgid "Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again."
+msgstr "Com este clique, fica no site de produção, porque aí é a página de artigos. Quando a página de artigos aí for outra (Definições → Leitura), clique de novo em «Publicar este estado»."
+
+msgid "Stays on the live site with this click, because it has pages under it there. Once those pages have another parent page there or are gone, click Put this state live again."
+msgstr "Com este clique, fica no site de produção, porque aí tem páginas por baixo. Quando essas páginas tiverem aí outra página superior ou já não existirem, clique de novo em «Publicar este estado»."
+
+msgid "Stays on the live site, because the live site has no trash and WordPress would delete it for good. To remove it, delete it on the live site yourself."
+msgstr "Fica no site de produção, porque este não tem lixo e o WordPress o eliminaria definitivamente. Para o remover, elimine-o diretamente no site de produção."
+
+msgid "Stays on the live site, because it was changed there after you made the copy. To remove it, put it in the trash on the live site."
+msgstr "Fica no site de produção, porque aí foi alterado depois de ter feito a cópia. Para o remover, ponha-o no lixo no site de produção."
+
+msgid "Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site."
+msgstr "Fica no site de produção, porque aí foi guardado depois de o ter eliminado na cópia. Para o remover, ponha-o no lixo no site de produção."
+
+msgid "This goes to the trash on the live site with the next click on Put this state live."
+msgstr "Com o próximo clique em «Publicar este estado», vai para o lixo no site de produção."
+
+msgid "Stays on the live site. To remove it, put it in the trash there yourself."
+msgstr "Fica no site de produção. Para o remover, ponha-o diretamente aí no lixo."
+
+#, php-format
+msgid "Stays on the live site: %s. It was changed there after you confirmed. To remove it, put it in the trash on the live site."
+msgid_plural "Stay on the live site: %s. They were changed there after you confirmed. To remove them, put them in the trash on the live site."
+msgstr[0] "Fica no site de produção: %s. Foi alterado aí após a sua confirmação. Para o remover, ponha-o no lixo no site de produção."
+msgstr[1] "Ficam no site de produção: %s. Foram alterados aí após a sua confirmação. Para os remover, ponha-os no lixo no site de produção."
+
+msgid "A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again."
+msgstr "Uma execução posterior colocou-o no lixo deste site, por isso este caminho de volta deixa-o como está. Reverta primeiro a execução posterior e depois esta de novo."
+
+#, php-format
+msgid "The setting %1$s named page %2$d before the run. That page is not published on this site now (it may be in the trash or deleted), so the setting stays as it is. Publish the page and plan the way back again, or choose a page under Settings → Reading."
+msgstr "Antes da execução, a definição %1$s indicava a página %2$d. Essa página não está publicada neste site agora (pode estar no lixo ou eliminada), por isso a definição fica como está. Publique a página e planeie de novo o caminho de volta, ou escolha uma página em Definições → Leitura."
+
+msgid "It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again."
+msgstr "É a página inicial ou a página de artigos deste site (Definições → Leitura) e não estava publicada antes da execução, por isso esta página fica como está. Escolha aí primeiro outra página e depois planeie de novo o caminho de volta."

@@ -15,7 +15,7 @@
  * held (where it stopped and the sentence of the cause, '' for none),
  * report_id, count (n and m of the question), hidden (how many of n are
  * not published on the copy; B8 after Codex) and unseen (the keys of those
- * the live site does not show either), set (every conflict of an active
+ * the live site does not show either, also of what goes into the trash), set (every conflict of an active
  * pair of the whole report the question confirmed, by its pair,
  * with the fingerprint of its version on the live site then: the hash
  * its writer reads, as Take all back compares it), goal (every piece n
@@ -44,14 +44,17 @@
  * wait (how many rows of the report of the question wait for their own
  * button: unclear pairs and rows changed on both sites outside set; B7
  * after Codex at the end of P), open and named (at its end: what it counted
- * and did not bring, by key; the titles of sentence 21), behind (each widget area and menu
+ * and did not bring, by key; the titles of sentence 21), stayed (the titles
+ * of the pages and posts it was to lay into the trash that were changed on
+ * the live site after the question), behind (each widget area and menu
  * its theme switch left behind: kind, name), ended; undo (its
  * Undo as AB_MCP_Transfer_All::put_back() keeps it, null before) and
  * undone (the time the Undo took every run back, 0 before; phase undone
  * from its first step on); stay and more (what the question says of the
  * changes of the copy that are no piece: how many stay as they are on
  * the live site, and without Pro how many would go with Pro; Pz of
- * «Pro-Klick»); pro (null where no entrance listed anything): the part
+ * «Pro-Klick»); trash (what it says of each page and post removed on the
+ * copy, trash_said()); pro (null where no entrance listed anything): the part
  * of the entrance (see admit()) with the list its question confirmed
  * (list, by key; the print binds it), the groups and names its sentences
  * say (groups, new, gone, on, off, theme), where the rounds stand (part: code, chain or
@@ -196,6 +199,14 @@ final class AB_MCP_Put_Live {
 	 */
 	const LINE = 'line';
 
+	/**
+	 * The third line (LINE): a page or a post that goes into the trash of the
+	 * live site, as it lies in that of the copy. This plugin lists it itself
+	 * (listed()), an entrance never does. By this constant an entrance knows
+	 * that the click does so; whether the click does here, trashes() says.
+	 */
+	const TRASH = 'trash';
+
 	/** The groups of listed() the question names («Also going live: …»). */
 	const GROUPS = array( 'design', 'plugins', 'settings' );
 
@@ -263,6 +274,24 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * Whether a click lays pages and posts into the trash of the live site
+	 * (L1-2): the entrance of the click is there, and the one into the trash
+	 * (AB_MCP_Sync_Out) takes both types. The one place that says so: an older
+	 * Pro has the first alone, whose click takes nothing out, and where this
+	 * is false nothing of it is worked out, said or bound.
+	 *
+	 * @return bool
+	 */
+	public static function trashes() {
+		if ( null === self::$entrance ) {
+			return false;
+		}
+		// The engine first, at which another plugin admits the entrance into the trash.
+		require_once __DIR__ . '/sync/class-sync-engine.php';
+		return array() === array_filter( AB_MCP_Sync_Out::TYPES, static fn( string $type ): bool => ! AB_MCP_Sync_Out::takes( 'post', $type ) );
+	}
+
+	/**
 	 * What fetching brings beside the pieces for a report (N1 of
 	 * «Pro-Klick»): the names() of the entrance, null without one. A
 	 * fetching keeps this name (AB_MCP_Sync_Pickup::NAMERS), so a step of
@@ -308,12 +337,13 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * One step of «Undo» of the newest click of the person (D, H1): the
+	 * One step of «Undo» of the click of the person the card offers it for,
+	 * her newest, then click by click the one before (undo_at(); D, H1): the
 	 * handler, and the page sends the next while it goes on. Only with
 	 * $confirmed true (the nonce of the form, bound to the print of the
 	 * click, checked), for a person, on the live site with the confirmed
-	 * key, under the lock of the chains, and only for the newest click of
-	 * the person with $print that put something live; else nothing
+	 * key, under the lock of the chains, and only for that click with $print,
+	 * that put something live; else nothing
 	 * happens. No question first (as in the picture): the first step sets
 	 * the click undone (after it no round begins), then AB_MCP_Transfer_All::
 	 * put_back(), one run a step.
@@ -470,7 +500,7 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The step of undo(), the lock held, for the person (D): only the
 	 * newest click of the person, or the one before where that wrote nothing
-	 * (undo_at()), with $print, in phase take (stopped,
+	 * or is taken back whole (undo_at()), with $print, in phase take (stopped,
 	 * resting or going on), done or undone, with a run; the first step sets
 	 * it undone and keeps it before anything else (H1: no round after it);
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
@@ -489,7 +519,7 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function undo_locked( $print ) {
 		$entries = self::entries();
-		$at      = self::undo_at( $entries, (int) get_current_user_id() );
+		$at      = self::undo_at( $entries, (int) get_current_user_id(), $print );
 		$e       = null === $at ? null : $entries[ $at ];
 		if ( null !== $e && is_array( $e['pro'] ) ) {
 			// A run of the entrance a request left outside the click is entered first (N2).
@@ -589,29 +619,45 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The place of the click of the person whose Undo holds: her newest; but
 	 * where that does not go on and wrote nothing on the live site
-	 * (wrote_nothing()), the newest before it that wrote something, as long as
-	 * it can be undone or its Undo began, and did not end before the newest
-	 * click was made. So a click that came to nothing takes no Undo away, and
-	 * one that wrote something leaves only its own. Null for no click.
+	 * (wrote_nothing()), or its Undo took it back whole (undone), the newest
+	 * before it that is neither, as long as it can be undone or its Undo began.
+	 * So a click that came to nothing takes no Undo away, one that wrote
+	 * something leaves only its own, and the Undo goes back click by click
+	 * (L1-2): nothing older while anything of a newer one is still to go back,
+	 * and after a newer one went back only what still has a backup
+	 * (pro_kept()). Where none holds, the last one taken back since the newest
+	 * was made, whose line says so, else the newest. Null for no click.
 	 *
 	 * @param array[] $entries The entries, the newest first.
 	 * @param int     $me      The person.
+	 * @param string  $print   The print of a form: of a click taken back since then, it finds that click, not the one before it; '' for none.
 	 * @return int|null
 	 */
-	private static function undo_at( array $entries, $me ) {
+	private static function undo_at( array $entries, $me, $print = '' ) {
 		$newest = null;
+		$last   = null;
+		$whole  = false;
 		foreach ( $entries as $i => $one ) {
 			if ( $me !== (int) $one['user'] ) {
 				continue;
 			}
 			$newest = $newest ?? $i;
+			$last   = $last ?? $i;
 			if ( self::wrote_nothing( $one ) ) {
 				continue;
 			}
-			$holds = 'undone' === $one['phase'] ? 0 === (int) $one['undone'] || (int) $one['undone'] > (int) $entries[ $newest ]['begun'] : self::undoable( $one );
-			return $holds ? $i : $newest;
+			if ( 'undone' === $one['phase'] && (int) $one['undone'] > 0 ) {
+				$whole = true;
+				$last  = (int) $one['undone'] > (int) $entries[ $newest ]['begun'] ? $i : $last;
+				if ( $last === $i && '' !== $print && hash_equals( (string) $one['print'], $print ) ) {
+					return $i;
+				}
+				continue;
+			}
+			$holds = 'undone' === $one['phase'] || ( self::undoable( $one ) && ( ! $whole || self::pro_kept( $one, self::runs_of( $one ) ) ) );
+			return $holds ? $i : $last;
 		}
-		return $newest;
+		return $last;
 	}
 
 	/**
@@ -1582,10 +1628,11 @@ final class AB_MCP_Put_Live {
 	 * (AB_MCP_Transfer::backups()), or that does not read (A1 of Prüfstelle
 	 * 2: a click is not kept by its runs without end). Reads only.
 	 *
-	 * @param array $e The entry.
+	 * @param array      $e   The entry.
+	 * @param int[]|null $ids Other runs of the click (runs_of()); null for those of its entrance.
 	 * @return bool
 	 */
-	private static function pro_kept( array $e ) {
+	private static function pro_kept( array $e, $ids = null ) {
 		$back = array();
 		foreach ( (array) ( is_array( $e['undo'] ) ? ( $e['undo']['runs'] ?? array() ) : array() ) as $way ) {
 			if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
@@ -1593,7 +1640,7 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		$keep = false;
-		foreach ( self::pro_runs( $e ) as $id ) {
+		foreach ( $ids ?? self::pro_runs( $e ) as $id ) {
 			if ( isset( $back[ $id ] ) ) {
 				continue;
 			}
@@ -1678,15 +1725,19 @@ final class AB_MCP_Put_Live {
 	 * announced to be turned off and to go live in a new version, whose files
 	 * there are not those bound of the copy; and with a unit to be removed
 	 * that is still there)
-	 * and the titles of what the copy did not replace (named: sentence 21).
+	 * and the titles of what the copy did not replace (named: sentence 21), or
+	 * did not take into the trash as it was changed here since (stayed); one
+	 * that is gone from this site by another hand is neither, nor open.
 	 * Before it ends it tries once more what it can have lifted (retry()).
 	 * Sentence 13 only where nothing the question counted is open on any
 	 * page of the report (open()); else it stopped (sentence 16; (3) of the
 	 * local Codex on r3), and only where something went live that a visitor
 	 * sees: where all of it is unpublished, as on the copy, the sentence of
-	 * the question on it (unseen), and where nothing a visitor sees went live
-	 * and something is still only on the copy, that nothing changed for them,
-	 * with that (remains()).
+	 * the question on it (unseen), without what went into the trash, which
+	 * stays unpublished nowhere; and where nothing a visitor sees went live
+	 * and something is still only on the copy, or all of it went into the
+	 * trash, that nothing changed for them, with what is still there
+	 * (remains()).
 	 *
 	 * @param array[]    $entries The entries.
 	 * @param int        $at      The entry of the click.
@@ -1711,11 +1762,12 @@ final class AB_MCP_Put_Live {
 		$kept       = array_diff_key( (array) $e['kept'], $e['took'] );
 		$pro        = is_array( $e['pro'] ) ? (array) $e['pro']['took'] : array();
 		$open       = array_diff_key( (array) $e['goal'], $e['took'], $pro, $kept ) + array_intersect_key( (array) $e['again'], $e['goal'] );
-		$e['named'] = array();
-		foreach ( $kept as $live ) {
-			$post         = $live > 0 ? get_post( (int) $live ) : null;
-			$e['named'][] = $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : '#' . (int) $live;
-		}
+		$title      = static function ( int $live ): string {
+			$post = $live > 0 ? get_post( $live ) : null;
+			return $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : '#' . $live;
+		};
+		$e['named']  = array_map( static fn( $live ): string => $title( (int) $live ), array_values( $kept ) );
+		$e['stayed'] = array();
 		if ( is_array( $e['pro'] ) ) {
 			// What the entrance listed beside the pieces and its runs did not
 			// write: changed on the live site since the question, it was not
@@ -1728,6 +1780,17 @@ final class AB_MCP_Put_Live {
 			foreach ( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], $e['took'], $pro ) as $key => $one ) {
 				$bound = is_array( $one['bound'] ?? null ) ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
 				$here  = is_array( $bound ) && 'live' === self::since( $one['bound'], AB_MCP_Put_Live_Theme::given_up( $one['bound'], $bound, $e['pro']['list'], $pro ) );
+				if ( self::TRASH === ( $one[ self::LINE ] ?? null ) ) {
+					$row = AB_MCP_Sync_Rows::post( (int) $one['live']['ref'] );
+					if ( false === $row || 'trash' === ( $row['post_status'] ?? null ) ) {
+						// Gone from this site by another hand.
+						continue;
+					}
+					if ( $here ) {
+						$e['stayed'][] = $title( (int) $one['live']['ref'] );
+						continue;
+					}
+				}
 				if ( AB_MCP_Put_Live_Theme::stays( $e['pro'], $key, $here ) ) {
 					$stays[ $key ] = array( (string) $one['kind'], self::admin_name( (string) $key, $one, $now ) );
 				} elseif ( $here ) {
@@ -1794,13 +1857,16 @@ final class AB_MCP_Put_Live {
 		self::said( $in );
 		$wrote = $e['took'] + $pro;
 		$seen  = array_diff_key( $wrote, (array) $e['unseen'] );
+		$there = array_diff_key( $wrote, self::laid( is_array( $e['pro'] ) ? (array) $e['pro']['list'] : array() ) );
 		$said  = array();
 		if ( (int) $e['done'] > 0 && array() !== $wrote ) {
-			$said = array_merge( array( array() !== $seen ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : AB_MCP_Transfer_View::hidden_text( count( $wrote ) ) ), self::check_said( $e ) );
+			$live = array() !== $seen ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : AB_MCP_Transfer_View::hidden_text( count( $there ) );
+			$said = array_merge( array() !== $seen + $there ? array( $live ) : array(), self::check_said( $e ) );
 		}
 		$rest = array() === $seen ? self::remains( $in, $entries ) : null;
-		if ( null !== $rest && $rest['n'] > 0 ) {
-			$said[] = AB_MCP_Transfer_View::nothing_text( $rest['n'], $rest['names'] );
+		$n    = (int) ( $rest['n'] ?? 0 );
+		if ( array() === $seen && ( $n > 0 || ( array() !== $wrote && array() === $there ) ) ) {
+			$said[] = AB_MCP_Transfer_View::nothing_text( $n, (array) ( $rest['names'] ?? array() ) );
 		}
 		return implode( "\n", $said );
 	}
@@ -1819,7 +1885,10 @@ final class AB_MCP_Put_Live {
 	 * takes it, next(); without an entrance that
 	 * brings it nothing goes «with Pro» that Pro did not list; draft, a new
 	 * post or page of which the click left a draft here,
-	 * AB_MCP_Transfer_Held::draft_here()); ended,
+	 * AB_MCP_Transfer_Held::draft_here()), and beside them each page or post
+	 * the next click lays into the trash (TRASH), as out next, where the card
+	 * names it with the way to this list: after a click that came to its end,
+	 * or that stopped before it; ended,
 	 * whether a click came to its end over this report; listed, whether an
 	 * entrance lists something of it. The card, the question
 	 * (over its report alone) and the list under «Takeover» read this and
@@ -1877,6 +1946,7 @@ final class AB_MCP_Put_Live {
 		$goes   = array_diff_key( $counts, array_diff_key( $gone, $open ) );
 		$tried  = array_intersect_key( $goes, $open );
 		$left   = array_diff_key( $names, $counts, $quiet );
+		$laid   = array_filter( array_intersect_key( $names, $goes, self::laid( $list ) ), static fn( $key ): bool => isset( $tried[ $key ] ) ? isset( $next[ $key ] ) : $ended, ARRAY_FILTER_USE_KEY );
 		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
 		return array(
 			'n'      => count( $goes ) - count( $tried ) + $stay,
@@ -1887,7 +1957,7 @@ final class AB_MCP_Put_Live {
 			'stay'   => $stay,
 			'stays'  => array_map(
 				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
-				$draft + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
+				$draft + array_map( static fn( array $one ): array => array( 'out' => 'next' ) + $one, $laid ) + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
 		);
 	}
@@ -1898,7 +1968,8 @@ final class AB_MCP_Put_Live {
 	 * to its end, and one that did left what the question did not name
 	 * (unnamed()), what it wrote and the copy changed again, and what the copy
 	 * changed since the question (open() is the same rule for the whole).
-	 * The rest it could not take, nor can another. Reads only.
+	 * The rest it could not take, nor can another; nor a page or post it was to
+	 * lay into the trash and could not (TRASH). Reads only.
 	 *
 	 * @param array      $e    The entry of the click.
 	 * @param array      $open Of its open, by key.
@@ -1907,7 +1978,8 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function next( array $e, array $open, $in ) {
 		$parts = array() === $open || ! empty( $e['stop'] ) ? array() : self::parts( $in );
-		$takes = static fn( $key ): bool => ! empty( $e['stop'] ) || isset( $e['again'][ $key ] ) || self::unnamed( $e, $key ) || ( is_array( $parts ) && ! self::as_bound( $e, $key, $parts ) );
+		$laid  = self::laid( is_array( $e['pro'] ) ? (array) $e['pro']['list'] : array() );
+		$takes = static fn( $key ): bool => ! empty( $e['stop'] ) || ( ! isset( $laid[ $key ] ) && ( isset( $e['again'][ $key ] ) || self::unnamed( $e, $key ) || ( is_array( $parts ) && ! self::as_bound( $e, $key, $parts ) ) ) );
 		return array_map( static fn(): array => array( 'next' => true ), array_filter( $open, $takes, ARRAY_FILTER_USE_KEY ) );
 	}
 
@@ -2033,12 +2105,15 @@ final class AB_MCP_Put_Live {
 	 * without its word the card says nothing of it. Asked each time the card
 	 * is drawn, never stored: no more once the licence holds again. A sentence
 	 * beside the click, no cause: it stops nothing and stands in for none.
+	 * Where a page or post it was to lay into the trash is open, it names
+	 * these as well.
 	 *
 	 * @param array $e The entry.
 	 * @return string The sentence, '' for none.
 	 */
 	private static function licence_ended( array $e ) {
-		if ( self::runs( $e ) || ! in_array( $e['phase'], array( 'take', 'done' ), true ) || null !== self::$entrance || ! is_array( $e['pro'] ) || array() === array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], (array) $e['took'], (array) $e['pro']['took'] ) ) {
+		$open = is_array( $e['pro'] ) ? array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], (array) $e['took'], (array) $e['pro']['took'] ) : array();
+		if ( self::runs( $e ) || ! in_array( $e['phase'], array( 'take', 'done' ), true ) || null !== self::$entrance || array() === $open ) {
 			return '';
 		}
 		/**
@@ -2048,7 +2123,12 @@ final class AB_MCP_Put_Live {
 		 *
 		 * @param bool $ended Whether it ended. Default false.
 		 */
-		return true === apply_filters( 'ab_mcp_pro_licence_ended', false ) ? __( 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.', 'alphabridge-mcp' ) : '';
+		if ( true !== apply_filters( 'ab_mcp_pro_licence_ended', false ) ) {
+			return '';
+		}
+		return array() !== self::laid( $open )
+			? __( 'Your Pro licence has ended, so design, plugins, settings and deleted pages and posts cannot go live now. Renew it first.', 'alphabridge-mcp' )
+			: __( 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -2421,7 +2501,8 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * What the entrance lists for the question (listed() of SEAM, F2):
-	 * list by key (sorted, so the print reads the same twice), groups
+	 * list by key (sorted, so the print reads the same twice), with each page
+	 * and post that goes into the trash (TRASH), which no entrance adds, groups
 	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
 	 * text), quiet (QUIET, by key), stay (with quiet counted here);
 	 * null without an entrance or where it lists nothing it reads.
@@ -2437,16 +2518,27 @@ final class AB_MCP_Put_Live {
 		}
 		$list = array();
 		foreach ( is_array( $said['list'] ?? null ) ? $said['list'] : array() as $key => $one ) {
-			if ( is_string( $key ) && '' !== $key && is_array( $one ) ) {
+			if ( is_string( $key ) && '' !== $key && is_array( $one ) && self::TRASH !== ( $one[ self::LINE ] ?? null ) ) {
 				$list[ $key ] = $one;
 			}
+		}
+		$put = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
+		// What goes into the trash is listed here alone, by the one place that says it (AB_MCP_Sync_Out::each()).
+		foreach ( array_keys( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), '', true ) as $key ) {
+			$one          = $put['names'][ $key ];
+			$list[ $key ] = array(
+				'kind'     => $one['kind'],
+				'subtype'  => $one['subtype'],
+				'staging'  => array( 'ref' => $one['ref'] ),
+				'live'     => array( 'ref' => $one['live'] ),
+				self::LINE => self::TRASH,
+			);
 		}
 		ksort( $list );
 		$groups = array();
 		foreach ( self::GROUPS as $group ) {
 			$groups[ $group ] = max( 0, (int) ( $said['groups'][ $group ] ?? 0 ) );
 		}
-		$put   = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
 		$quiet = is_array( $said[ self::QUIET ] ?? null ) ? array_fill_keys( array_filter( $said[ self::QUIET ], 'is_string' ), true ) : null;
 		$going = array() === $put ? null : self::going( $in, $list );
 		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
@@ -2463,6 +2555,16 @@ final class AB_MCP_Put_Live {
 			self::QUIET => (array) $quiet,
 			'stay'   => max( 0, $stay ),
 		);
+	}
+
+	/**
+	 * Of the list of a click what goes into the trash (TRASH), by key.
+	 *
+	 * @param array $list The list.
+	 * @return array
+	 */
+	private static function laid( array $list ) {
+		return array_filter( $list, static fn( $one ): bool => self::TRASH === ( $one[ self::LINE ] ?? null ) );
 	}
 
 	/**
@@ -2485,6 +2587,8 @@ final class AB_MCP_Put_Live {
 	 * @return array{goes:array<string,true>,brought:array<string,true>,held:int,stay:int,hidden:int,unseen:array<string,true>,more:int}
 	 */
 	private static function going( array $in, array $list ) {
+		// What goes into the trash brings nothing and lifts nothing.
+		$list  = array_diff_key( $list, self::laid( $list ) );
 		$put   = (array) $in['unpaired']['put'];
 		$names = (array) ( $put['names'] ?? array() );
 		$all   = (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' );
@@ -2608,7 +2712,9 @@ final class AB_MCP_Put_Live {
 	 * (how many it says go live, of the pieces and with them) and goes (which
 	 * pieces: no other goes with this click, unnamed()), and the print over
 	 * report_id, n, m, set, the newest run of the site, each thing of the
-	 * lines (key, kind, line) and goes, with pro its list as well; binds, the
+	 * lines (key, kind, line) and goes, with pro its list as well, and trash
+	 * (trash_said()): each page and post removed on the copy with its line and
+	 * why it stays; binds, the
 	 * same and everything it says without the report (binds()). Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -2651,6 +2757,9 @@ final class AB_MCP_Put_Live {
 		$out['goes']   = $going['goes'];
 		$out['hidden'] = $going['hidden'];
 		$out['unseen'] = $going['unseen'];
+		foreach ( self::laid( $list ) as $key => $one ) {
+			$out['unseen'] += 'publish' === ( AB_MCP_Sync_Rows::post( (int) $one['live']['ref'] )['post_status'] ?? null ) ? array() : array( $key => true );
+		}
 		// What the entrance lists that this site changed as well, beside the pieces (BOTH).
 		$out['count']['m'] = count( array_intersect_key( array_column( (array) $put['set'], null, 'key' ), $going['goes'] ) ) + ( null === $listed ? 0 : $listed[ self::BOTH ] );
 		foreach ( null === $listed ? array() : $listed['list'] as $key => $one ) {
@@ -2671,6 +2780,7 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		sort( $keys );
+		$out['trash'] = self::trash_said( $put, $list );
 		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, self::QUIET => true ) ) + self::pro_blank();
 		if ( isset( $out['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
 			// What the switch will move, as the question finds it.
@@ -2680,8 +2790,33 @@ final class AB_MCP_Put_Live {
 		$whys         = array_map( static fn( array $one ): string => (string) ( $one['why'] ?? '' ), (array) ( $left['stays'] ?? array() ) );
 		$out['binds'] = self::binds( $out, array( $keys, $whys, $latest, (string) ( AB_MCP_Sync_Anchor::active()['source_id'] ?? '' ) ) );
 		$printed      = array( $out['report_id'], $count['n'], $out['count']['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), $latest, $keys, array_keys( $going['goes'] ) );
+		$printed      = array() === $out['trash'] ? $printed : array_merge( $printed, array( $out['trash'] ) );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
+		return $out;
+	}
+
+	/**
+	 * What the question says of each page and post removed on the copy, by its
+	 * key: its type, its number here, and either its line (TRASH, it is in the
+	 * list of the click and goes) or why it stays (AB_MCP_Sync_Out::each()).
+	 * Empty without a click that does so (trashes()).
+	 *
+	 * @param array $put  put of AB_MCP_Transfer::unpaired().
+	 * @param array $list listed() list.
+	 * @return array<string,array{subtype:string,live:string,line:string,why:string}>
+	 */
+	private static function trash_said( array $put, array $list ) {
+		$out = array();
+		foreach ( (array) ( $put['trash'] ?? array() ) as $key => $why ) {
+			$goes        = self::TRASH === ( $list[ $key ][ self::LINE ] ?? null );
+			$out[ $key ] = array(
+				'subtype' => (string) ( $put['names'][ $key ]['subtype'] ?? '' ),
+				'live'    => (string) ( $put['names'][ $key ]['live'] ?? '0' ),
+				'line'    => $goes ? self::TRASH : '',
+				'why'     => $goes ? '' : ( '' === $why ? 'rest' : $why ),
+			);
+		}
 		return $out;
 	}
 
@@ -3302,6 +3437,7 @@ final class AB_MCP_Put_Live {
 			'done'      => 0,
 			'open'      => array(),
 			'named'     => array(),
+			'stayed'    => array(),
 			'behind'    => array(),
 			'ended'     => 0,
 			'undo'      => null,
@@ -3309,6 +3445,7 @@ final class AB_MCP_Put_Live {
 			'stay'      => 0,
 			'more'      => 0,
 			'lines'     => array(),
+			'trash'     => array(),
 			'asks'      => null,
 			'goes'      => null,
 			'binds'     => '',
@@ -3435,13 +3572,15 @@ final class AB_MCP_Put_Live {
 	 * carries the mark, no other form does); click, the newest click of the
 	 * person where it stands, else null; line, that click where it put
 	 * something live, else the newest click of the site that did, with
-	 * mine; back, beside a line of a click that wrote nothing, the click
-	 * before it whose Undo holds (undo_at()), null for none. That one carries
-	 * back also where it is line, as the newest has none; the Undo of the
-	 * newest is not offered beside it. Reads only.
+	 * mine; back, beside a line of a click that wrote nothing or is taken back
+	 * whole, the click before it whose Undo holds (undo_at()), null for none.
+	 * That one carries back also where it is line, as the newest has none; the
+	 * Undo of the newest is not offered beside it. past, of the clicks taken
+	 * back between these two the last, so that its line says so before the next
+	 * «Undo» is offered; null for none. Reads only.
 	 *
 	 * @param array|null $in The entrance of the person.
-	 * @return array{n:int|null,rest:array|null,listed:bool,stays:array[],other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
+	 * @return array{n:int|null,rest:array|null,listed:bool,stays:array[],other:bool,marks:bool,click:array|null,line:array|null,past:array|null,back:array|null}
 	 */
 	public static function shown( $in = null ) {
 		require_once __DIR__ . '/sync/class-sync-pickup.php';
@@ -3458,20 +3597,29 @@ final class AB_MCP_Put_Live {
 			'marks'  => false,
 			'click'  => null,
 			'line'   => null,
+			'past'   => null,
 			'back'   => null,
 		);
 		$me    = (int) get_current_user_id();
 		$lined = static fn( array $one ): bool => in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) );
 		$mine  = null;
 		$undo  = self::undo_at( $all, $me );
+		$begun = 0;
 		foreach ( $all as $i => $one ) {
 			$out['other'] = $out['other'] || ( $me !== (int) $one['user'] && self::runs( $one ) );
+			if ( null !== $out['click'] && null !== $undo && $i < $undo && $me === (int) $one['user'] && (int) $one['undone'] > $begun ) {
+				$out['past'] = self::status( $one ) + array(
+					'mine' => true,
+					'back' => true,
+				);
+			}
 			if ( null === $out['click'] && $me === (int) $one['user'] ) {
+				$begun        = (int) $one['begun'];
 				$out['click'] = self::status( $one );
 				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take', 'undone' ), true );
 				$undo         = $undo === $i ? null : $undo;
 				if ( null !== $undo && is_array( $out['click']['undo'] ) ) {
-					// It wrote nothing: the Undo is that of the click before it.
+					// It wrote nothing, or is taken back: the Undo is that of the click before it.
 					$out['click']['undo']['can'] = false;
 				}
 				$mine = $lined( $one ) ? $out['click'] + array( 'mine' => true ) : null;
@@ -3479,6 +3627,10 @@ final class AB_MCP_Put_Live {
 			if ( null === $out['line'] && $lined( $one ) ) {
 				$out['line'] = self::status( $one ) + array( 'mine' => $me === (int) $one['user'] );
 			}
+		}
+		if ( null === $mine ) {
+			// The newest has no line of its own: that of the one taken back last first.
+			list( $mine, $out['past'] ) = array( $out['past'], null );
 		}
 		// A later click of another person does not take the line of the
 		// newest click of the person, nor its Undo (B2 after Codex).
@@ -3494,8 +3646,9 @@ final class AB_MCP_Put_Live {
 				// Beside the line of the newest click only when it went live and
 				// its Undo: what waits now, the newest says.
 				$out['back'] = array(
-					'stop'  => false,
-					'named' => array(),
+					'stop'   => false,
+					'named'  => array(),
+					'stayed' => array(),
 				) + $back;
 			}
 		}
@@ -3533,10 +3686,12 @@ final class AB_MCP_Put_Live {
 			'stay'   => (int) $e['stay'],
 			'more'   => (int) $e['more'],
 			'lines'  => (array) $e['lines'],
+			'trash'  => (array) $e['trash'],
 			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,
 			'named'  => array_values( (array) $e['named'] ),
+			'stayed' => array_values( (array) $e['stayed'] ),
 			'behind' => array_values( (array) ( $e['behind'] ?? array() ) ),
 			// The time of its line: one undone before its end has none, so when it began.
 			'ended'  => (int) $e['ended'] > 0 ? (int) $e['ended'] : (int) $e['begun'],

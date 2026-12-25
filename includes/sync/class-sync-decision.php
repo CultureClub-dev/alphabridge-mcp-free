@@ -216,7 +216,7 @@ final class AB_MCP_Sync_Decision {
 
 	/**
 	 * Said in the entry of a post or page in the trash of the staging site and
-	 * unchanged here (goes_out()): taken into the trash of this site only on
+	 * unchanged here (laid_there()): taken into the trash of this site only on
 	 * the choice of a person by its number, never by itself.
 	 */
 	const TO_TRASH = 'Deleted on staging, unchanged on this site: it goes into the trash of this site only where select names its entry by its number, never with all=true. The way back brings it back.';
@@ -556,9 +556,11 @@ final class AB_MCP_Sync_Decision {
 			$out['words']  = self::UNIT_WORDS['deleted_on_staging'] . ' ' . self::FONT_GONE;
 			return $out;
 		}
-		if ( 3 === $row && '3' === $rule && self::goes_out( $item ) ) {
-			$out['action'] = 'remove';
-			$out['words']  = self::TO_TRASH;
+		$laid = 3 === $row && '3' === $rule ? self::laid_there( $item ) : null;
+		if ( null !== $laid && AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) ) {
+			$out['action']  = 'remove';
+			$out['words']   = self::TO_TRASH;
+			$out['trashed'] = $laid;
 			return $out;
 		}
 		if ( 3 === $row || 7 === $row ) {
@@ -572,17 +574,22 @@ final class AB_MCP_Sync_Decision {
 
 	/**
 	 * Whether an object of row 3 may go into the trash of this site
-	 * (AB_MCP_Sync_Out): the entrance takes its kind, the line of the staging
-	 * site is there and says trash, of the same type, and the base of its pair
-	 * was set by a run or by the copy. An object without a line there never
-	 * goes, whatever the inventory holds.
+	 * (AB_MCP_Sync_Out), the entrance aside: the line of the staging site is
+	 * there and says trash, of the same type, and the base of its pair was set
+	 * by a run or by the copy. An object without a line there never goes,
+	 * whatever the inventory holds. Its entry carries what this gives
+	 * (trashed), where the entrance takes its kind.
 	 *
 	 * @param array $item The item of the pair.
-	 * @return bool
+	 * @return int|null When the staging site laid it there: its last save (0 where the line has no time); null where it may not.
 	 */
-	private static function goes_out( array $item ) {
-		return self::trashed( $item['s'] ) && null !== $item['subtype'] && self::subtype( $item['s'] ) === $item['subtype']
-			&& in_array( $item['pair']['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true ) && AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] );
+	private static function laid_there( array $item ) {
+		if ( ! self::trashed( $item['s'] ) || null === $item['subtype'] || self::subtype( $item['s'] ) !== $item['subtype']
+			|| ! in_array( $item['pair']['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true ) ) {
+			return null;
+		}
+		$at = $item['s']['modified'] ?? null;
+		return is_int( $at ) && $at > 0 ? $at : 0;
 	}
 
 	/**
@@ -1365,6 +1372,9 @@ final class AB_MCP_Sync_Decision {
 		}
 		if ( isset( $item['single'] ) ) {
 			$out['single'] = $item['single'];
+		}
+		if ( isset( $item['trashed'] ) ) {
+			$out['trashed'] = $item['trashed'];
 		}
 		$one         = null !== $item['s'] ? $item['s'] : $item['l'];
 		$out['sort'] = AB_MCP_Sync_Canon::encode( array( is_array( $one ) && isset( $one['identity'] ) ? $one['identity'] : array(), is_array( $one ) ? ( $one['ref'] ?? ( $one['ref_sha256'] ?? '' ) ) : '', null === $item['pair'] ? 0 : (int) $item['pair']['id'] ) );

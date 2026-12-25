@@ -51,6 +51,269 @@ final class SyncRemoveTestEntrance {
 	}
 }
 
+/**
+ * A writer of the settings of Settings → Reading as Pro has one: it writes the
+ * value with update_option(), the page it names by its number here, and puts
+ * the value of the backup back raw, only where the row holds what the step
+ * left, asking nothing about the page. So what keeps a setting is of the core.
+ */
+final class SyncRemoveTestOptionWriter {
+
+	const WAY_ROW     = 'refusable';
+	const VALUE_RULES = \AB_MCP_Sync_Post_Writer::VALUE_RULES;
+	const PART_ORDER  = array( 'row' );
+
+	public static function ref_of( $raw ) {
+		return is_scalar( $raw ) && '' !== (string) $raw ? (string) $raw : null;
+	}
+
+	public static function plan_lock( array $entry, $as_draft, callable $lock ) {
+		return null;
+	}
+
+	public static function target_of( array $line, array $item, array $ctx ) {
+		$name    = (string) $line['identity']['name'];
+		$plan    = \AB_MCP_Sync_Refs::plan( $ctx['map'], $ctx['addresses'], $ctx['routes'] ?? null );
+		$changed = false;
+		$written = \AB_MCP_Sync_Refs::rewrite_option( \AB_MCP_Sync_Option_Schema::CORE[ $name ], \AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['value'] ), $plan, $changed );
+		$target  = \AB_MCP_Sync_Canon::mapped( $line['form'], $ctx['map'] );
+		return array() !== \AB_MCP_Sync_Post_Writer::unresolved( $plan['missing'], $ctx['pending'] ?? array() ) ? new \WP_Error( 'ab_mcp_sync_locked', 'The page it names has no counterpart here.' ) : array(
+			'type'        => $name,
+			'name'        => $name,
+			'status'      => null,
+			'value'       => $written,
+			'columns'     => array( 'value' => $written ),
+			'target_form' => $target,
+			'target_hash' => \AB_MCP_Sync_Canon::hash( $target ),
+			'identity'    => $line['identity'],
+			'as_draft'    => false,
+		);
+	}
+
+	public static function precheck( array $prepared, $live_id, $now ) {
+		return true;
+	}
+
+	public static function live_rule( $live_id, array $source ) {
+		return true;
+	}
+
+	public static function journal_parts( array $prepared, $current ) {
+		return array(
+			array(
+				'part'   => 'row',
+				'way'    => self::WAY_ROW,
+				'before' => self::part_hash( $current, 'row' ),
+				'target' => self::row_hash( $prepared['columns'] ),
+			),
+		);
+	}
+
+	public static function current( $live_id ) {
+		$row = \AB_MCP_Sync_Rows::option( (string) $live_id );
+		return ! is_array( $row ) ? null : array(
+			'row'   => array( 'value' => (string) $row['value'] ),
+			'meta'  => array(),
+			'terms' => array(),
+		);
+	}
+
+	public static function part_hash( $current, $part ) {
+		return 'row' === $part && is_array( $current ) ? self::row_hash( $current['row'] ) : null;
+	}
+
+	public static function row_hash( array $columns ) {
+		return \AB_MCP_Sync_Canon::hash( (string) $columns['value'] );
+	}
+
+	public static function live_hash( $live_id, array $source ) {
+		$read = \AB_MCP_Sync_Db_Kinds::for_pair( 'option' )->canonical( array( 'kind' => 'option', 'ref' => (string) $live_id, 'source' => $source ) );
+		return ! empty( $read['complete'] ) ? (string) $read['hash'] : null;
+	}
+
+	public static function with_row( array $prepared, $live_id, $current = null ) {
+		return array();
+	}
+
+	public static function through_row( array $prepared, $name ) {
+		return false;
+	}
+
+	public static function write_row( array $prepared, $live_id, $pre = null ) {
+		$name = (string) $prepared['name'];
+		\AB_MCP_Sync_Guard::only( $name, $prepared['value'], static fn() => update_option( $name, $prepared['value'] ) );
+		return $name;
+	}
+
+	public static function write_part( $live_id, $name, array $prepared, $pre ) {
+		return new \WP_Error( 'ab_mcp_sync_write_failed', 'A setting has its row only.' );
+	}
+
+	public static function post_write( $live_id ) {
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( (string) $live_id, 'options' );
+		return array( 'options' );
+	}
+
+	public static function guard_of( $live_id, $subtype ) {
+		return array( 'posts' => array(), 'taxonomies' => array(), 'terms' => array(), 'options' => array( (string) ( $live_id ?? $subtype ) ) );
+	}
+
+	public static function subtype_of( array $object ) {
+		return (string) ( $object['identity']['name'] ?? '' );
+	}
+
+	public static function title_of( array $prepared ) {
+		return (string) $prepared['name'];
+	}
+
+	public static function restore_right( $part, $live_id, array $backup, array $now ) {
+		return true;
+	}
+
+	public static function restore_part( $name, $live_id, array $backup, $hash, $now ) {
+		global $wpdb;
+		$is = self::current( $live_id );
+		if ( ! is_array( $is ) || ! hash_equals( (string) $hash, self::row_hash( $is['row'] ) ) ) {
+			return array( 'state' => 'left', 'note' => 'The setting was changed since the step wrote it.' );
+		}
+		$wpdb->update( $wpdb->options, array( 'option_value' => $backup['row']['value'] ), array( 'option_name' => (string) $live_id, 'option_value' => $is['row']['value'] ) );
+		self::post_write( $live_id );
+		return array( 'state' => self::current( $live_id )['row'] === $backup['row'] ? 'restored' : 'unclear' );
+	}
+
+	public static function before_value( $part, $backup, $now, $live_id ) {
+		return 'value: ' . (string) ( $backup['row']['value'] ?? '' );
+	}
+}
+
+/**
+ * The entrance of «Put this state live» as Pro has it (L1-2): it lists what a
+ * case sets beside the pieces, and its part content takes out what the list of
+ * the click holds with the line TRASH, each confirmed once more, in one run of
+ * the core. With $settings it also lists the settings of that name the copy
+ * changed, has them fetched, and writes them in the same part
+ * (SyncRemoveTestOptionWriter).
+ */
+final class SyncRemoveTestClick {
+
+	/** @var array<string,array> What it lists beside the pieces and the trash, by key. */
+	public static $list = array();
+
+	/** @var string[] The settings it takes over, by their names. */
+	public static $settings = array();
+
+	/** @var bool Whether it leaves the plugin that makes the copy of this test out of what stays, so that a click can bring everything. */
+	public static $whole = false;
+
+	/** @var callable|null What its part content does before the trash, once: function ( array $click ): ?WP_Error, which stops the click. */
+	public static $first = null;
+
+	/** @var array[] The list of the click each step was given. */
+	public static $given = array();
+
+	public static function reset(): void {
+		self::$list     = array();
+		self::$settings = array();
+		self::$whole    = false;
+		self::$first    = null;
+		self::$given    = array();
+	}
+
+	/** The entries of a report, by the key of a list of the click. */
+	private static function entries( string $id ): array {
+		$found = \AB_MCP_Sync_Report::find( $id, (string) AB_MCP_Sync_Anchor::active()['source_id'] );
+		$out   = array();
+		foreach ( $found['index']['parts'] as $one ) {
+			foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $one, \AB_MCP_Sync_Report::concurrent() ) as $entry ) {
+				$out[ $entry['kind'] . '|' . ( $entry['staging']['ref'] ?? '' ) ] = $entry;
+			}
+		}
+		return $out;
+	}
+
+	/** The settings of $settings the copy changed, by their key. */
+	private static function changed( string $id ): array {
+		return array() === self::$settings ? array() : array_filter( array_intersect_key( self::entries( $id ), array_fill_keys( array_map( static fn( string $name ): string => 'option|' . $name, self::$settings ), true ) ), static fn( array $entry ): bool => 'take_over' === $entry['action'] );
+	}
+
+	public static function names( $report_id ) {
+		$set = array_map( static fn( array $entry ): array => array( 'kind' => 'option', 'ref' => $entry['staging']['ref'] ), array_values( self::changed( (string) $report_id ) ) );
+		return array() === $set ? null : array( 'objects' => $set, 'media' => array(), 'code' => array() );
+	}
+
+	public static function listed( $in ) {
+		if ( ! is_array( $in ) || empty( $in['report']['done'] ) ) {
+			return null;
+		}
+		$set = self::changed( (string) $in['report']['report_id'] );
+		return array(
+			'list'                     => self::$list + $set,
+			'groups'                   => array( 'design' => count( self::$list ), 'settings' => count( $set ) ),
+			\AB_MCP_Put_Live::QUIET    => self::$whole ? array_values( preg_grep( '/^mu_plugin\|/', array_map( 'strval', array_keys( $in['unpaired']['put']['names'] ) ) ) ) : array(),
+		);
+	}
+
+	public static function runs( $ids ): array {
+		return array();
+	}
+
+	public static function accept_back( $run_id ): array {
+		return array();
+	}
+
+	public static function step( $part, $click, $keep ) {
+		if ( 'content' !== $part ) {
+			return 'skip';
+		}
+		self::$given[] = $click['list'];
+		$open          = \AB_MCP_Sync_Run::open_run();
+		if ( is_array( $open ) && isset( $click['runs'][ (int) $open['run_id'] ] ) ) {
+			$said = \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => (int) $open['run_id'] ) );
+			return is_wp_error( $said ) ? $said : ( in_array( (string) $said['state'], \AB_MCP_Sync_Schema::CLOSED, true ) ? 'wrote' : 'step' );
+		}
+		if ( ! empty( $click['finish'] ) ) {
+			return 'skip';
+		}
+		if ( null !== self::$first ) {
+			$first       = self::$first;
+			self::$first = null;
+			$said        = $first( $click );
+			if ( is_wp_error( $said ) ) {
+				return $said;
+			}
+		}
+		$id     = (string) \AB_MCP_Sync_Report::mine();
+		$set    = array_intersect_key( self::changed( $id ), $click['list'] );
+		$select = array();
+		foreach ( self::entries( $id ) as $key => $entry ) {
+			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] );
+			if ( ( $out || isset( $set[ $key ] ) ) && \AB_MCP_Put_Live::confirmed( $entry ) ) {
+				$select[] = (int) $entry['n'];
+			}
+		}
+		$packages = array() === $set ? array() : array( 'packages' => \AB_MCP_Sync_Import::own_for( (string) \AB_MCP_Sync_Report::find( $id, (string) AB_MCP_Sync_Anchor::active()['source_id'] )['index']['report_hash'] ) );
+		do {
+			if ( array() === $select ) {
+				return 'skip';
+			}
+			$args   = array( 'action' => 'plan', 'report_id' => $id, 'select' => $select ) + $packages;
+			$plan   = \AB_MCP_Sync_Push::plan( $args );
+			$locked = is_wp_error( $plan ) ? array() : array_column( $plan['locked'], 'n' );
+			$select = array_values( array_diff( $select, $locked ) );
+		} while ( array() !== $locked );
+		if ( is_wp_error( $plan ) ) {
+			return 'ab_mcp_sync_push_nothing' === $plan->get_error_code() ? 'skip' : $plan;
+		}
+		$state = (string) \AB_MCP_Sync_Push::state( $args );
+		$now   = time();
+		\AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, \AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, $now ), $now );
+		$run  = \AB_MCP_Sync_Push::call( $args );
+		$kept = is_wp_error( $run ) ? $run : $keep( (int) $run['run_id'] );
+		return true === $kept ? 'step' : $kept;
+	}
+}
+
 final class SyncRemoveTest extends TestCase {
 
 	use SyncMediaHelpers {
@@ -65,11 +328,18 @@ final class SyncRemoveTest extends TestCase {
 		SyncRemoveTestEntrance::$asked = array();
 		SyncRemoveTestEntrance::$does  = null;
 		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
+		SyncRemoveTestClick::reset();
+		self::$writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
 	}
+
+	/** @var array The writers of the core, put back after each case. */
+	private static $writers = array();
 
 	protected function tearDown(): void {
 		if ( class_exists( 'AB_MCP_Sync_Out' ) ) {
 			AB_MCP_Sync_Out::admit( null );
+			\AB_MCP_Put_Live::admit( null );
+			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, self::$writers );
 		}
 		AB_MCP_Sync_Pickup::cancel();
 		self::copy_of( 'leave_copy' );
@@ -1167,8 +1437,8 @@ final class SyncRemoveTest extends TestCase {
 	/**
 	 * Prüft: the way back of an earlier run asked for by its number leaves a
 	 * page a later run laid into the trash whole, its fields and its pair as
-	 * well, whether the earlier run changed or made the page, says where it
-	 * is, and stays open; the way back of the later run still brings it back
+	 * well, whether the earlier run changed or made the page, says that a later
+	 * run laid it there and goes back first, and stays open; the way back of the later run still brings it back
 	 * as it was, and after that the one of the earlier run goes.
 	 * Sonst: a field goes back under the later run, which then takes the page
 	 * for one a person changed, and the page stays in the trash.
@@ -1202,12 +1472,32 @@ final class SyncRemoveTest extends TestCase {
 
 		$back = self::back( $first );
 		self::assertSame( array( 'closed_findings', $out ), array( $back['state'], self::state( $page ) ) );
-		self::assertSame( array( 'skipped', 'The way back stopped for this object. It is in the trash of this site, not deleted for good.' ), self::said_back( $back, $page, $first ) );
+		self::assertSame( array( 'skipped', 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.' ), self::said_back( $back, $page, $first ) );
 
 		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
 		self::assertSame( $then, self::state( $page ) );
 		self::back( $first );
 		$made ? self::assertSame( 'trash', self::status_of( $page ) ) : self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: two runs change a page, then a person lays it into the trash on
+	 * the live site. The way back of the first leaves it there and says where
+	 * it is, not that a run laid it there.
+	 * Sonst: the sentence sends the person to the way back of a run that does
+	 * not bring the page back.
+	 */
+	public function testAPageAPersonLaidIntoTheTrashIsNotSaidToBeOfARun(): void {
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		$runs = array();
+		foreach ( array( 'Zuerst.', 'Danach.' ) as $text ) {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => $text ) ) ) );
+			$runs[] = self::put_live( $page );
+		}
+		wp_trash_post( $page );
+		self::assertSame( array( 'skipped', 'The way back stopped for this object. It is in the trash of this site, not deleted for good.' ), self::said_back( self::back( $runs[0] ), $page, $runs[0] ) );
+		self::assertSame( 'trash', self::status_of( $page ) );
 	}
 
 	/**
@@ -1575,5 +1865,1081 @@ final class SyncRemoveTest extends TestCase {
 		self::assertNull( $proposal['next_after'] );
 		$beside = array_values( array_filter( $proposal['entries'], static fn( array $one ): bool => 'post' === $one['kind'] && in_array( (string) $draft, array_map( 'strval', array_merge( array( $one['live']['ref'] ?? '' ), array_column( $one['candidates']['live'] ?? array(), 'ref' ) ) ), true ) ) );
 		self::assertSame( array( 'live_only' ), array_column( $beside, 'category' ) );
+	}
+
+	/* ----------------------------------------- «Put this state live» (L1-2) */
+
+	/** The click as with Pro: its entrance beside that of the trash; the wp_site_push of Pro its part content calls. */
+	private static function with_the_click(): void {
+		self::assertTrue( \AB_MCP_Put_Live::admit( SyncRemoveTestClick::class ) );
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
+	}
+
+	/** What the report says of the change of the copy, for the page (put of AB_MCP_Transfer). */
+	private static function put_now(): array {
+		return AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+	}
+
+	/** Of put trash, the word for each of these objects of A. */
+	private static function trash_of( array $ids ): array {
+		$trash = self::put_now()['trash'] ?? null;
+		self::assertIsArray( $trash );
+		return array_map( static fn( int $id ) => $trash[ 'post|' . $id ] ?? null, $ids );
+	}
+
+	/** The keys the plan of the core gives for the same objects, those that go left out. */
+	private static function planned_keys( int ...$ids ): array {
+		return self::kept( self::report( self::staged() ), ...$ids );
+	}
+
+	/**
+	 * Prüft: one place says of each page and post removed on the copy whether
+	 * a click lays it into the trash of the live site ('') or why it stays,
+	 * the first reason that holds, and the plan of the core holds the same
+	 * ones for the same reason: comments, the front page, the page of posts,
+	 * a page under it that stays, though it is on the copy's list itself;
+	 * changed on the live site; and rest for one deleted there for good or
+	 * with a base a person confirmed. Those that go stand in no list of what
+	 * stays yet; without the entrance of the click nothing of it is said.
+	 * Sonst: the question, the list and the click each say another thing.
+	 */
+	public function testOnePlaceSaysOfEachPageWhetherItGoesOrWhyItStays(): void {
+		$ids = array();
+		foreach ( array( 'geht', 'besprochen', 'start', 'blog', 'geaendert', 'endgueltig', 'bestaetigt', 'oben', 'verein' ) as $name ) {
+			$ids[ $name ] = self::on_a( 'page', $name );
+		}
+		$ids['aktion'] = self::on_a( 'post', 'aktion' );
+		$ids['unten']  = self::on_a( 'page', 'unten', array( 'post_parent' => $ids['oben'] ) );
+		$ids['team']   = self::on_a( 'page', 'team', array( 'post_parent' => $ids['verein'] ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $ids['start'] );
+		update_option( 'page_for_posts', $ids['blog'] );
+		self::a_copy();
+		foreach ( array( $ids['besprochen'], $ids['unten'] ) as $id ) {
+			self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $id, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		}
+		// Only the live site has it, under one that would go.
+		$here = self::on_a( 'page', 'nur-hier', array( 'post_parent' => $ids['start'] ) );
+		self::trashed_on_copy( ...array_values( array_diff_key( $ids, array( 'endgueltig' => 0 ) ) ) );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $ids['endgueltig'] ) ) );
+		wp_update_post( array( 'ID' => $ids['geaendert'], 'post_content' => 'Auf der Live-Site geändert.' ) );
+		global $wpdb;
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'proposal' ), array( 'kind' => 'post', 'live_ref' => (string) $ids['bestaetigt'] ) );
+		self::copy_of( 'fetched' );
+		self::assertArrayNotHasKey( 'trash', self::put_now(), 'Without the entrance of the click.' );
+		self::assertSame( 'removed', self::put_now()['names'][ 'post|' . $ids['geht'] ]['why'] );
+
+		self::with_the_click();
+		$says = array(
+			'geht'       => '',
+			'besprochen' => 'comments',
+			'start'      => 'front',
+			'blog'       => 'posts_page',
+			'geaendert'  => 'changed',
+			'endgueltig' => 'rest',
+			'bestaetigt' => 'rest',
+			'oben'       => 'under',
+			'verein'     => '',
+			'aktion'     => '',
+			'unten'      => 'comments',
+			'team'       => '',
+		);
+		self::copy_of( 'fetched' );
+		self::assertSame( $says, self::trash_of( $ids ) );
+		$goes = array_intersect_key( $ids, array_filter( $says, static fn( string $why ): bool => '' === $why ) );
+		$held = array_intersect_key( $ids, array_flip( array( 'besprochen', 'start', 'blog', 'oben', 'unten' ) ) );
+		$want = array();
+		foreach ( $held as $name => $id ) {
+			$want[ $id ] = $says[ $name ];
+		}
+		ksort( $want );
+		self::assertSame( $want, self::planned_keys( ...array_values( $goes + $held ) ) );
+		self::assertSame( 'publish', self::status_of( $here ) );
+
+		// The front page is another one now: the page under it holds it.
+		update_option( 'page_on_front', 0 );
+		self::assertSame( 'under', self::trash_of( $ids )['start'], 'The next reason.' );
+		wp_trash_post( $ids['geht'] );
+		self::assertNull( self::trash_of( $ids )['geht'], 'In the trash here already: nothing to say of it.' );
+		\AB_MCP_Test_Seam::install( \AB_MCP_Sync_Post_Writer::class, 'naht_sync_post_trash', new \AB_MCP_Sync_Post_Trash_Calls(), array( array( 'method' => 'has_trash', 'kind' => 'return', 'value' => false ) ) );
+		try {
+			self::assertSame( 'trash', self::trash_of( $ids )['aktion'] );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+	}
+
+	/** The time of the last save of an object of A or of the copy set (UTC). */
+	private static function saved_at( string $site, int $id, int $at ): void {
+		global $wpdb;
+		$row = array( 'post_modified_gmt' => gmdate( 'Y-m-d H:i:s', $at ), 'post_modified' => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $at ) ) );
+		$wpdb->update( AB_MCP_IT_Sites::prefix( $site ) . 'posts', $row, array( 'ID' => $id ) );
+		wp_cache_flush();
+	}
+
+	/**
+	 * Prüft: a page saved on the live site after the copy laid it into its
+	 * trash stays, though nothing in it is another; one saved there before
+	 * goes, also in the same second. Changed there counts before saved.
+	 * Without one of the two times it stays, for no reason the page would
+	 * name.
+	 * Sonst: whoever took it back with «Undo» loses it again with the next
+	 * click.
+	 */
+	public function testAPageSavedOnTheLiveSiteAfterTheCopyDeletedItStays(): void {
+		$ids = array();
+		foreach ( array( 'danach', 'davor', 'gleich', 'geaendert', 'ohne-zeit' ) as $name ) {
+			$ids[ $name ] = self::on_a( 'page', $name );
+		}
+		self::a_copy();
+		self::with_the_click();
+		self::trashed_on_copy( ...array_values( $ids ) );
+		$at = time() - 100;
+		foreach ( $ids as $id ) {
+			self::saved_at( 'b', $id, $at );
+		}
+		wp_update_post( array( 'ID' => $ids['geaendert'], 'post_content' => 'Auf der Live-Site geändert.' ) );
+		self::saved_at( 'a', $ids['danach'], $at + 1 );
+		self::saved_at( 'a', $ids['davor'], $at - 1 );
+		self::saved_at( 'a', $ids['gleich'], $at );
+		self::saved_at( 'a', $ids['geaendert'], $at + 1 );
+		self::copy_of( 'fetched' );
+		$says = array( 'danach' => 'saved', 'davor' => '', 'gleich' => '', 'geaendert' => 'changed', 'ohne-zeit' => '' );
+		self::assertSame( $says, self::trash_of( $ids ) );
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_modified_gmt' => '0000-00-00 00:00:00' ), array( 'ID' => $ids['ohne-zeit'] ) );
+		self::assertSame( 'rest', self::trash_of( $ids )['ohne-zeit'], 'The live site has no time.' );
+		self::saved_at( 'a', $ids['ohne-zeit'], $at - 1 );
+		$wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'posts', array( 'post_modified_gmt' => '0000-00-00 00:00:00' ), array( 'ID' => $ids['ohne-zeit'] ) );
+		self::copy_of( 'fetched' );
+		self::assertSame( 'rest', self::trash_of( $ids )['ohne-zeit'], 'The copy has none.' );
+	}
+
+	/** The question of the card: its text, and by each name in a list of it the address the name leads to. */
+	private static function question(): array {
+		$html = \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		$doc  = new \DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		$out = array();
+		foreach ( ( new \DOMXPath( $doc ) )->query( '//div[contains(@class, "ab-ready__ask")]//ul//a' ) as $a ) {
+			$out[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+		}
+		return array( self::text_of( $html ), $out );
+	}
+
+	private static function text_of( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $html ) ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
+	/** The keys of what the list of the click lays into the trash. */
+	private static function trash_keys(): array {
+		$list = self::copy_of( 'click' )['pro']['list'] ?? array();
+		$keys = array_keys( array_filter( $list, static fn( array $one ): bool => \AB_MCP_Put_Live::TRASH === ( $one[ \AB_MCP_Put_Live::LINE ] ?? null ) ) );
+		sort( $keys );
+		return $keys;
+	}
+
+	/**
+	 * Prüft, the whole way of a person: a page and a post deleted on the copy;
+	 * the question names both by their titles, each the way to it, «Yes» lays
+	 * both into the trash of the live site, and «Undo» brings both back. Then
+	 * the next click: both were saved here since, so they are not on its list
+	 * and stay public, and another page deleted on the copy goes.
+	 * Sonst: a page disappears nobody read the name of, or the next click
+	 * takes away again what the person took back.
+	 */
+	public function testAPageAndAPostDeletedOnTheCopyGoWithTheClickComeBackWithUndoAndStayThen(): void {
+		$page = self::on_a( 'page', 'altes-angebot', array( 'post_title' => 'Altes Angebot' ) );
+		$post = self::on_a( 'post', 'aktion', array( 'post_title' => 'Aktion im März' ) );
+		$more = self::on_a( 'page', 'team', array( 'post_title' => 'Team' ) );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $post ) );
+		self::with_the_click();
+		self::trashed_on_copy( $page, $post );
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		list( $text, $names ) = self::question();
+		self::assertStringContainsString( '2 things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', $text );
+		self::assertStringNotContainsString( 'visible to your visitors', $text );
+		self::assertEquals( array( 'page “Altes Angebot”' => get_edit_post_link( $page, 'raw' ), 'post “Aktion im März”' => get_edit_post_link( $post, 'raw' ) ), $names );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'trash', 'trash', 'done' ), array( self::status_of( $page ), self::status_of( $post ), self::copy_of( 'click' )['phase'] ) );
+		self::copy_of( 'undone' );
+		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
+
+		self::trashed_on_copy( $more );
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		self::assertSame( array( 'post|' . $more ), self::trash_keys() );
+		list( $text, $names ) = self::question();
+		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( '2 things you deleted on the copy stay on the live site. The list below says why. Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site.', $text );
+		self::assertCount( 3, $names );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'publish', 'trash' ), array( self::status_of( $page ), self::status_of( $post ), self::status_of( $more ) ) );
+	}
+
+	/**
+	 * Prüft: the question names every page it lays into the trash, however
+	 * many, and the list of the click holds exactly these. Pages of the same
+	 * title, without one, or alike up to where the name is cut can be told
+	 * apart by their number on the live site.
+	 * Sonst: past the first ones a page disappears nobody read of.
+	 */
+	public function testTheQuestionNamesEveryPageThatGoesSoThatEachCanBeToldApart(): void {
+		$long = str_repeat( 'Unser grosses Sommerprogramm ', 3 );
+		$ids  = array( self::on_a( 'page', 'kontakt', array( 'post_title' => 'Kontakt' ) ), self::on_a( 'page', 'kontakt-2', array( 'post_title' => 'Kontakt' ) ), self::on_a( 'page', 'ohne', array( 'post_title' => '' ) ), self::on_a( 'page', 'lang-1', array( 'post_title' => $long . 'eins' ) ), self::on_a( 'page', 'lang-2', array( 'post_title' => $long . 'zwei' ) ) );
+		foreach ( range( 6, 101 ) as $n ) {
+			$ids[] = self::on_a( 'page', 'seite-' . $n, array( 'post_title' => 'Seite ' . $n ) );
+		}
+		self::a_copy();
+		self::with_the_click();
+		self::trashed_on_copy( ...$ids );
+		self::copy_of( 'asked' );
+		$keys = array_map( static fn( int $id ): string => 'post|' . $id, $ids );
+		sort( $keys );
+		self::assertSame( $keys, self::trash_keys() );
+		list( $text, $names ) = self::question();
+		self::assertStringContainsString( '101 things you deleted on the copy will also be deleted', $text );
+		self::assertStringContainsString( 'and 91 more', $text );
+		self::assertCount( 101, $names, 'Each its own name.' );
+		self::assertEqualsCanonicalizing( array_map( static fn( int $id ): string => (string) get_edit_post_link( $id, 'raw' ), $ids ), array_values( $names ) );
+		foreach ( array( 0 => 'page “Kontakt” (#%d)', 1 => 'page “Kontakt” (#%d)', 2 => 'page “#%d”' ) as $i => $name ) {
+			self::assertArrayHasKey( sprintf( $name, $ids[ $i ] ), $names );
+		}
+		self::assertArrayHasKey( 'page “Seite 101”', $names );
+	}
+
+	/**
+	 * Prüft: a comment that comes while the question stands makes it another
+	 * one: «Yes» changes nothing and says so; one that comes after «Yes»
+	 * holds the page, the other goes.
+	 * Sonst: the click does what the question did not say.
+	 */
+	public function testACommentThatComesInTheMeantimeKeepsThePage(): void {
+		$page  = self::on_a( 'page', 'seite', array( 'post_title' => 'Seite' ) );
+		$other = self::on_a( 'page', 'andere', array( 'post_title' => 'Andere' ) );
+		self::a_copy();
+		self::with_the_click();
+		self::trashed_on_copy( $page, $other );
+		$comment = static function () use ( $page ): int {
+			return (int) wp_insert_comment( array( 'comment_post_ID' => $page, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) );
+		};
+		self::copy_of( 'asked' );
+		$id = $comment();
+		self::assertStringStartsWith( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live.', self::copy_of( 'yes' ) );
+		self::assertSame( array( 'publish', 'publish', array() ), array( self::status_of( $page ), self::status_of( $other ), SyncRemoveTestEntrance::$asked ) );
+		wp_delete_comment( $id, true );
+
+		self::copy_of( 'asked' );
+		SyncRemoveTestClick::$first = static fn( array $click ) => $comment();
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'trash' ), array( self::status_of( $page ), self::status_of( $other ) ) );
+		self::assertSame( 'comments', self::trash_of( array( $page ) )[0] );
+	}
+
+	/** The sentences of what stays with this click for what may change with it. */
+	private const WITH_THIS_CLICK = array(
+		'front'      => 'Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again.',
+		'posts_page' => 'Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again.',
+		'under'      => 'Stays on the live site with this click, because it has pages under it there. Once those pages have another parent page there or are gone, click Put this state live again.',
+	);
+
+	/** The home page the live site has now: its id and whether visitors see it. */
+	private static function home_page(): array {
+		wp_cache_flush();
+		$id = (int) get_option( 'page_on_front' );
+		return array( $id, self::status_of( $id ) );
+	}
+
+	/** The page of A with this slug, put live by a click: its id. */
+	private static function live_page( string $slug ): int {
+		$page = get_page_by_path( $slug );
+		self::assertInstanceOf( \WP_Post::class, $page, $slug );
+		return $page->ID;
+	}
+
+	/**
+	 * Prüft: the home page, the posts page and a page above one the copy moved
+	 * away are deleted on the copy, where other pages have their place. The
+	 * first click puts the new pages and their settings live and leaves these
+	 * three, each with its sentence, which stands whatever the click changes;
+	 * the next one takes two of them, and the third, which has a page under it
+	 * only the live site has, stays for that. The live site has a home page
+	 * its visitors see after every step.
+	 * Sonst: the live site is without a home page between two steps, or a
+	 * sentence promises what the next click does not do.
+	 */
+	public function testTheHomePageThePostsPageAndAPageAboveGoWithTheClickAfterTheirPlaceIsFree(): void {
+		$home  = self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) );
+		$blog  = self::on_a( 'page', 'altes-blog' );
+		$above = self::on_a( 'page', 'oben' );
+		$child = self::on_a( 'page', 'unten', array( 'post_parent' => $above ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		update_option( 'page_for_posts', $blog );
+		self::a_copy();
+		self::on_a( 'page', 'nur-hier', array( 'post_parent' => $home ) );
+		self::with_the_click();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $child, 'post_parent' => 0 ) ) ) );
+		$there = array( 'page_on_front' => self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.' ) ), 'page_for_posts' => self::on_b( self::args( 'page', 'neues-blog', 'Beiträge.' ) ) );
+		self::copy_of( 'set_on_the_copy', $there );
+		self::trashed_on_copy( $home, $blog, $above );
+		$homes = array();
+		$look  = static function () use ( &$homes ): void {
+			$homes[] = self::home_page()[1];
+		};
+		add_action( 'save_post', $look );
+		add_action( 'trashed_post', $look );
+		add_action( 'update_option_page_on_front', $look );
+
+		self::copy_of( 'asked' );
+		self::assertSame( array(), self::trash_keys() );
+		$text = self::question()[0];
+		self::assertStringContainsString( '3 things you deleted on the copy stay on the live site. The list below says why. ' . self::WITH_THIS_CLICK['front'] . ' page “Alte Startseite”', $text );
+		self::assertStringContainsString( self::WITH_THIS_CLICK['posts_page'], $text );
+		self::assertStringContainsString( self::WITH_THIS_CLICK['under'], $text );
+		self::assertStringNotContainsString( 'back from the trash', $text, 'Nothing goes there.' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'publish', 'publish', 0 ), array( self::status_of( $home ), self::status_of( $blog ), self::status_of( $above ), (int) get_post_field( 'post_parent', $child ) ) );
+		// The setting, as the part of Pro in the same click writes it after the pages.
+		update_option( 'page_on_front', self::live_page( 'neue-startseite' ) );
+		update_option( 'page_for_posts', self::live_page( 'neues-blog' ) );
+
+		self::copy_of( 'asked' );
+		self::assertEqualsCanonicalizing( array( 'post|' . $blog, 'post|' . $above ), self::trash_keys() );
+		$text = self::question()[0];
+		self::assertStringContainsString( '1 thing you deleted on the copy stays on the live site. The list below says why. ' . self::WITH_THIS_CLICK['under'] . ' page “Alte Startseite”', $text );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'trash', 'trash' ), array( self::status_of( $home ), self::status_of( $blog ), self::status_of( $above ) ) );
+		self::copy_of( 'undone' );
+		self::assertSame( array( 'publish', 'publish' ), array( self::status_of( $blog ), self::status_of( $above ) ) );
+		// The later cases of this process save without this look, which empties the caches.
+		remove_action( 'save_post', $look );
+		remove_action( 'trashed_post', $look );
+		remove_action( 'update_option_page_on_front', $look );
+		self::assertSame( array( self::live_page( 'neue-startseite' ), 'publish' ), self::home_page() );
+		self::assertNotSame( array(), $homes );
+		self::assertSame( array( 'publish' ), array_values( array_unique( $homes ) ), 'After every step.' );
+	}
+
+	/** The list «Stayed on the copy» of what was deleted there: by its sentence the names, a line each, both in the order of the alphabet. */
+	private static function out_list(): array {
+		return self::sorted( array_filter( self::copy_of( 'stayed' ), static fn( string $text ): bool => 1 === preg_match( '/^(Stays on the live site|This goes to the trash|This was removed)/', $text ), ARRAY_FILTER_USE_KEY ) );
+	}
+
+	private static function sorted( array $by ): array {
+		ksort( $by );
+		return array_map(
+			static function ( array $names ): array {
+				sort( $names );
+				return $names;
+			},
+			$by
+		);
+	}
+
+	/** The sentences of the other reasons a page deleted on the copy stays. */
+	private const STAYS = array(
+		'comments' => 'Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site.',
+		'changed'  => 'Stays on the live site, because it was changed there after you made the copy. To remove it, put it in the trash on the live site.',
+		'rest'     => 'Stays on the live site. To remove it, put it in the trash there yourself.',
+		'next'     => 'This goes to the trash on the live site with the next click on Put this state live.',
+	);
+
+	/**
+	 * Prüft: «Stayed on the copy» names each page deleted there that stays
+	 * with the sentence and the name of the question, two of one title by
+	 * their numbers, each the way to it, before the click and after it; none
+	 * that goes, and nowhere that a click deletes nothing. One the click could
+	 * not lay into the trash, though nothing holds it, has the sentence
+	 * without a reason. The home page, no more so after the click, is on the
+	 * card with the way to the list, and there with what the next click does,
+	 * which does it. Without the entrance of the click each has the one
+	 * sentence that the click leaves it.
+	 * Sonst: the page says of a page what the click does not do, or the card
+	 * sends the person to a list that does not name it.
+	 */
+	public function testTheListSaysOfEachDeletedPageWhatTheQuestionSaysAndTheClickDoes(): void {
+		$ids = array();
+		foreach ( array( 'geht' => 'Geht', 'klemmt' => 'Klemmt', 'kontakt' => 'Kontakt', 'kontakt-2' => 'Kontakt', 'start' => 'Start' ) as $name => $title ) {
+			$ids[ $name ] = self::on_a( 'page', $name, array( 'post_title' => $title ) );
+		}
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $ids['start'] );
+		self::a_copy();
+		$new = self::on_a( 'page', 'neue-startseite' );
+		foreach ( array( $ids['kontakt'], $ids['kontakt-2'] ) as $id ) {
+			self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $id, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		}
+		self::trashed_on_copy( ...array_values( $ids ) );
+		self::copy_of( 'fetched' );
+		self::assertSame( array( 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.' ), array_keys( self::out_list() ), 'Without the entrance of the click.' );
+		self::with_the_click();
+		self::copy_of( 'asked' );
+		$held = array(
+			self::STAYS['comments']         => array( 'page “Kontakt” (#' . $ids['kontakt'] . ')', 'page “Kontakt” (#' . $ids['kontakt-2'] . ')' ),
+			self::WITH_THIS_CLICK['front'] => array( 'page “Start”' ),
+		);
+		self::assertSame( self::sorted( $held ), self::out_list() );
+		$text = self::question()[0];
+		foreach ( $held as $sentence => $names ) {
+			self::assertSame( 1, preg_match( '/' . preg_quote( $sentence, '/' ) . ' (?:' . implode( ' ?|', array_map( static fn( string $name ): string => preg_quote( $name, '/' ), $names ) ) . ' ?){' . count( $names ) . '}/u', $text ), $text );
+		}
+		$html = \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+		self::assertStringNotContainsString( 'deletes no content', $html );
+		self::assertStringContainsString( '<a href="' . esc_url( (string) get_edit_post_link( $ids['kontakt'], 'raw' ) ) . '">page “Kontakt” (#' . $ids['kontakt'] . ')</a>', $html );
+
+		$keep = static fn( $goes, $post ) => 'klemmt' === $post->post_name ? false : $goes;
+		add_filter( 'pre_trash_post', $keep, 10, 2 );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'trash', 'publish' ), array( self::status_of( $ids['geht'] ), self::status_of( $ids['klemmt'] ) ) );
+		self::assertSame( self::sorted( $held + array( self::STAYS['rest'] => array( 'page “Klemmt”' ) ) ), self::out_list() );
+		remove_filter( 'pre_trash_post', $keep, 10 );
+
+		update_option( 'page_on_front', $new );
+		self::assertStringContainsString( 'page “Start”', self::card()[0] );
+		self::assertStringContainsString( 'Why, and what to do, is under More settings → Takeover.', self::card()[0] );
+		self::assertSame( array( 'page “Start”' ), self::out_list()[ self::STAYS['next'] ] ?? null, (string) wp_json_encode( self::out_list(), JSON_UNESCAPED_UNICODE ) );
+		self::copy_of( 'asked' );
+		self::assertContains( 'post|' . $ids['start'], self::trash_keys() );
+		self::copy_of( 'yes' );
+		self::assertSame( 'trash', self::status_of( $ids['start'] ) );
+	}
+
+	/**
+	 * Prüft: a click that stopped before the page deleted on the copy went;
+	 * the card counts it as not live yet and says how to go on, the list says
+	 * nothing of it, and the next click takes it.
+	 * Sonst: the list tells the person to do by hand what the click goes on
+	 * with.
+	 */
+	public function testAPageAStoppedClickDidNotReachGoesWithTheNextOne(): void {
+		$page = self::on_a( 'page', 'altes-angebot', array( 'post_title' => 'Altes Angebot' ) );
+		self::a_copy();
+		self::with_the_click();
+		SyncRemoveTestClick::$whole = true;
+		self::trashed_on_copy( $page );
+		self::copy_of( 'asked' );
+		SyncRemoveTestClick::$first = static fn() => new \WP_Error( 'x', 'Stopped by the test.' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( true, 'publish' ), array( self::copy_of( 'click' )['stop'], self::status_of( $page ) ) );
+		self::assertSame( 'Put this state live 1 change on the copy, not live yet. Stopped after 0 of 1 changes. Stopped by the test. To go on, click Put this state live.', self::card()[0] );
+		self::assertSame( array(), self::out_list() );
+		for ( $i = 0; $i < 60 && 'publish' === self::status_of( $page ) && 'confirm' !== self::copy_of( 'click' )['phase']; $i++ ) {
+			self::assertIsString( \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+		}
+		self::assertSame( 'trash', self::status_of( $page ) );
+	}
+
+	/** What the card says once, right after a click that put nothing before the visitors. */
+	private const NOTHING = 'Nothing changed for your visitors.';
+
+	/**
+	 * Prüft: the copy deleted a draft of the live site; with it alone nothing
+	 * goes live, so the click says once that nothing changed for the visitors,
+	 * with what is still on the copy where something is. A new draft of the
+	 * copy beside it goes to the live site unpublished, and only it is counted
+	 * so. A page visitors saw is gone for them: «Live.».
+	 * Sonst: «Live. Your visitors see it now.» of a draft in the trash, or that
+	 * it «stays unpublished» on the live site.
+	 */
+	public function testADraftThatGoesIntoTheTrashChangesNothingForTheVisitors(): void {
+		$draft = array( 'post_status' => 'draft' );
+		$ids   = array( self::on_a( 'page', 'entwurf-1', $draft ), self::on_a( 'page', 'entwurf-2', $draft ), self::on_a( 'page', 'entwurf-3', $draft ), self::on_a( 'page', 'entwurf-4', $draft ), self::on_a( 'page', 'seite' ) );
+		self::a_copy();
+		self::with_the_click();
+		$click = static function ( int ...$gone ): string {
+			self::trashed_on_copy( ...$gone );
+			self::copy_of( 'asked' );
+			$said = self::copy_of( 'yes' );
+			self::assertSame( array_fill( 0, count( $gone ), 'trash' ), array_map( array( self::class, 'status_of' ), $gone ) );
+			return $said;
+		};
+		self::assertSame( self::NOTHING . ' 1 change did not go live. Why, and what to do, is under More settings → Takeover.', $click( $ids[0] ), 'The plugin that makes the copy stays.' );
+		SyncRemoveTestClick::$whole = true;
+		self::assertSame( self::NOTHING, $click( $ids[1] ) );
+		self::on_b( self::args( 'page', 'neuer-entwurf', 'Noch nicht fertig.', $draft ) );
+		self::assertSame( '1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', $click( $ids[2] ) );
+		self::assertSame( 'Live. Your visitors see it now.', $click( $ids[3], $ids[4] ) );
+	}
+
+	/**
+	 * Prüft: changed on the live site after «Yes», a page deleted on the copy
+	 * stays, and the card says so by its title and with the way to remove it,
+	 * not that something was «not replaced»; the list says the same. One a
+	 * person put into the trash there meanwhile is neither changed nor open:
+	 * the card and the list say nothing of it.
+	 * Sonst: the card advises a click that would never take it.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 1 ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 2 ) )]
+	public function testAPageChangedOnTheLiveSiteAfterYesStaysAndTheCardSaysSo( int $n ): void {
+		$ids = array( self::on_a( 'page', 'preise', array( 'post_title' => 'Preise' ) ), self::on_a( 'post', 'aktion', array( 'post_title' => 'Aktion' ) ) );
+		$own = self::on_a( 'page', 'von-hand', array( 'post_title' => 'Von Hand' ) );
+		$out = self::on_a( 'page', 'geht' );
+		self::a_copy();
+		self::with_the_click();
+		SyncRemoveTestClick::$whole = true;
+		$ids = array_slice( $ids, 0, $n );
+		self::trashed_on_copy( $own, $out, ...$ids );
+		foreach ( $ids as $id ) {
+			self::saved_at( 'b', $id, time() - 100 );
+		}
+		self::copy_of( 'asked' );
+		SyncRemoveTestClick::$first = static function () use ( $ids, $own ): void {
+			foreach ( $ids as $id ) {
+				wp_update_post( array( 'ID' => $id, 'post_content' => 'Auf der Live-Site geändert.' ) );
+			}
+			wp_trash_post( $own );
+		};
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'trash', 'trash' ), array( self::status_of( $own ), self::status_of( $out ) ) );
+		self::assertSame( array( array_fill( 0, $n, 'publish' ), array( $out ) ), array( array_map( array( self::class, 'status_of' ), $ids ), SyncRemoveTestEntrance::$asked ) );
+		$text = self::card()[0];
+		$said = array(
+			1 => 'Stays on the live site: Preise. It was changed there after you confirmed. To remove it, put it in the trash on the live site.',
+			2 => 'Stay on the live site: Preise and Aktion. They were changed there after you confirmed. To remove them, put them in the trash on the live site.',
+		)[ $n ];
+		self::assertStringContainsString( $said, $text );
+		self::assertStringNotContainsString( 'Not replaced', $text );
+		self::assertStringNotContainsString( 'Von Hand', $text . wp_json_encode( self::copy_of( 'stayed' ) ) );
+		self::assertSame( array( self::STAYS['changed'] => 1 === $n ? array( 'page “Preise”' ) : array( 'page “Preise”', 'post “Aktion”' ) ), self::out_list() );
+	}
+
+	/**
+	 * Prüft: the licence of Pro ends after «Yes», before the pages deleted on
+	 * the copy went: they stay, and the card says once that they cannot go
+	 * now either. Where only a setting is open, the sentence as before.
+	 * Sonst: nobody says why the pages are still there.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testALicenceThatEndsInTheClickSaysThatDeletedPagesStay( bool $deleted ): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		self::a_copy();
+		self::with_the_click();
+		if ( $deleted ) {
+			self::trashed_on_copy( $page );
+		} else {
+			self::copy_of( 'set_on_the_copy', array( 'blogdescription' => 'Neu' ) );
+			SyncRemoveTestClick::$settings = array( 'blogdescription' );
+		}
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		$ended = static fn(): bool => true;
+		add_filter( 'ab_mcp_pro_licence_ended', $ended );
+		try {
+			self::assertIsString( \AB_MCP_Put_Live::step( 'go', (string) self::copy_of( 'click' )['print'], true, new PutLiveCopyFetcher() ) );
+			self::without_licence();
+			for ( $i = 0; $i < 60 && 'take' === self::copy_of( 'click' )['phase']; $i++ ) {
+				self::assertIsString( \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+			}
+			$text = self::card()[0];
+		} finally {
+			remove_filter( 'ab_mcp_pro_licence_ended', $ended );
+		}
+		self::assertSame( array( 'done', 'publish' ), array( self::copy_of( 'click' )['phase'], self::status_of( $page ) ) );
+		self::assertSame( 1, substr_count( $text, 'Your Pro licence has ended' ), $text );
+		self::assertStringContainsString( $deleted ? 'Your Pro licence has ended, so design, plugins, settings and deleted pages and posts cannot go live now. Renew it first.' : 'Your Pro licence has ended, so design, plugins and settings cannot go live now. Renew it first.', $text );
+	}
+
+	/* ------------------------- the settings of the home page, and «Undo» */
+
+	/** What visitors get as home page while $fn goes on, looked at before each write of the database and at the end: each «number status» once, in its order. */
+	private static function homes( callable $fn ): array {
+		global $wpdb;
+		$seen = array();
+		$busy = false;
+		$look = static function ( $query ) use ( &$seen, &$busy, $wpdb ) {
+			if ( ! $busy && 1 === preg_match( '/^\s*(INSERT|UPDATE|DELETE|REPLACE)/i', (string) $query ) ) {
+				$busy = true;
+				foreach ( array( 'page_on_front', 'page_for_posts' ) as $name ) {
+					$seen[ (string) $wpdb->get_var( "SELECT CONCAT( o.option_value, ' ', COALESCE( p.post_status, 'gone' ) ) FROM {$wpdb->options} o LEFT JOIN {$wpdb->posts} p ON p.ID = o.option_value WHERE o.option_name = '$name'" ) ] = true;
+				}
+				$busy = false;
+			}
+			return $query;
+		};
+		add_filter( 'query', $look );
+		try {
+			$fn();
+			$look( 'UPDATE' );
+		} finally {
+			remove_filter( 'query', $look );
+		}
+		return array_keys( $seen );
+	}
+
+	/** Whether visitors had a home page and a page of posts all the time (homes()). */
+	private static function assert_always_a_home( callable $fn ): void {
+		$homes = self::homes( $fn );
+		self::assertNotSame( array(), $homes );
+		self::assertSame( array(), array_values( array_filter( $homes, static fn( string $one ): bool => ! str_ends_with( $one, ' publish' ) ) ), (string) wp_json_encode( $homes ) );
+	}
+
+	/**
+	 * A site whose home page and page of posts the copy deleted, where two
+	 * others have their places: new ones, or with $draft two that were drafts
+	 * on both sites. With $gone «draft» the old ones are drafts there instead. The question of the first click is confirmed: these two
+	 * and the settings are live. The four pages of A, the old ones first, and
+	 * the click.
+	 */
+	private static function a_new_home( bool $draft = false, string $gone = 'trash' ): array {
+		$old = array( self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) ), self::on_a( 'page', 'altes-blog', array( 'post_title' => 'Altes Blog' ) ) );
+		$new = $draft ? array( self::on_a( 'page', 'neue-startseite', array( 'post_status' => 'draft' ) ), self::on_a( 'page', 'neues-blog', array( 'post_status' => 'draft' ) ) ) : array();
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $old[0] );
+		update_option( 'page_for_posts', $old[1] );
+		self::a_copy();
+		self::with_the_click();
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-engine.php';
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'option', \AB_MCP_Sync_Writers::WHOLE, SyncRemoveTestOptionWriter::class ) );
+		SyncRemoveTestClick::$settings = array( 'page_on_front', 'page_for_posts' );
+		if ( $draft ) {
+			self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => 'publish' ) ), $new ) );
+			$there = $new;
+		} else {
+			$there = array( self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.' ) ), self::on_b( self::args( 'page', 'neues-blog', 'Beiträge.' ) ) );
+		}
+		self::copy_of( 'set_on_the_copy', array( 'page_on_front' => $there[0], 'page_for_posts' => $there[1] ) );
+		'trash' === $gone ? self::trashed_on_copy( ...$old ) : self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => $gone ) ), $old ) );
+		$click = static function (): void {
+			self::copy_of( 'asked' );
+			self::copy_of( 'yes' );
+		};
+		// The pages of a click go before the settings: an old one the copy made a draft is that here before its place is another's.
+		'trash' === $gone ? self::assert_always_a_home( $click ) : $click();
+		$new = array( self::live_page( 'neue-startseite' ), self::live_page( 'neues-blog' ) );
+		$there = 'trash' === $gone ? 'publish' : $gone;
+		self::assertSame( array( $new, array( $there, $there ) ), array( self::places(), array_map( array( self::class, 'status_of' ), $old ) ) );
+		return array_merge( $old, $new, array( self::copy_of( 'click' ) ) );
+	}
+
+	/** The home page and the page of posts the live site names now. */
+	private static function places(): array {
+		wp_cache_flush();
+		return array( (int) get_option( 'page_on_front' ), (int) get_option( 'page_for_posts' ) );
+	}
+
+	/** What the steps of the last way back of a click say of the settings, by their name: state and sentence. */
+	private static function settings_said( array $click ): array {
+		$out = array();
+		foreach ( array_keys( (array) $click['pro']['runs'] ) as $run ) {
+			$name = array();
+			foreach ( \AB_MCP_Sync_Run::steps( (int) $run ) as $step ) {
+				$name[ (int) $step['seq'] ] = (string) ( $step['parts']['object']['live_ref'] ?? '' );
+			}
+			$ways = \AB_MCP_Sync_Run::reverts_of( (int) $run );
+			usort( $ways, static fn( array $a, array $b ): int => (int) $a['run_id'] <=> (int) $b['run_id'] );
+			foreach ( \AB_MCP_Sync_Run::steps( (int) end( $ways )['run_id'] ) as $step ) {
+				if ( 'revert' === $step['op'] ) {
+					$out[ $name[ (int) $step['parts']['forward_seq'] ] ] = array( $step['state'], (string) $step['result']['message'] );
+				}
+			}
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** The sentence of a setting that stays, as the page it named is not published (S7). */
+	private static function stays_set( string $name, int $page ): array {
+		return array( 'failed', "Not written: The setting $name named page $page before the run. That page is not published on this site now (it may be in the trash or deleted), so the setting stays as it is. Publish the page and plan the way back again, or choose a page under Settings → Reading." );
+	}
+
+	/**
+	 * Prüft: the pages that were home page and page of posts before a click
+	 * are not published on the live site any more, laid into the trash, made
+	 * a draft or deleted there by hand. «Undo» of the click leaves both
+	 * settings as they are, each with the page it named, and the two new
+	 * pages that have these places, and stays open; once the old pages are
+	 * published, «Undo» puts the settings back and the new pages into the
+	 * trash. The live site has a home page and a page of posts its visitors
+	 * see all the time.
+	 * Sonst: the live site shows «not found» as its home page.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'trash' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'draft' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'gone' ) )]
+	public function testASettingNeverGoesBackToAPageThatIsNotPublished( string $now ): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home();
+		foreach ( array( $home, $blog ) as $id ) {
+			'trash' === $now ? wp_trash_post( $id ) : ( 'draft' === $now ? wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) ) : wp_delete_post( $id, true ) );
+		}
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( $new, $posts ), self::places() );
+		self::assertSame( array( 'page_for_posts' => self::stays_set( 'page_for_posts', $blog ), 'page_on_front' => self::stays_set( 'page_on_front', $home ) ), self::settings_said( $click ) );
+		self::assertSame( array( array( 'failed', self::HOME_NOW ), array( 'failed', self::HOME_NOW ) ), array( self::last_said( $new ), self::last_said( $posts ) ) );
+		self::assertSame( array( 'undone', 0 ), array( self::copy_of( 'click' )['phase'], self::copy_of( 'click' )['undone'] ), 'Its way back is still open.' );
+		if ( 'gone' === $now ) {
+			return;
+		}
+		foreach ( array( $home, $blog ) as $id ) {
+			wp_untrash_post( $id );
+			wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
+		}
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( array( $home, $blog ), 'trash', 'trash' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
+	}
+
+	/** The sentence of a page that stays published, as it is the home page or the page of posts now. */
+	private const HOME_NOW = 'Not written: It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.';
+
+	/**
+	 * Prüft: a click publishes two pages that were drafts on the live site
+	 * and makes them home page and page of posts; the old ones lie in the
+	 * trash there since. «Undo» leaves the settings, and with them both pages
+	 * published, each with why, and stays open. Once the old ones are
+	 * published, «Undo» brings the whole site back as it was, the two pages
+	 * drafts again. The live site has both places all the time.
+	 * Sonst: the home page visitors have becomes a draft under them.
+	 */
+	public function testThePageThatIsTheHomePageNeverGoesBackToADraft(): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home( true );
+		wp_trash_post( $home );
+		wp_trash_post( $blog );
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( array( $new, $posts ), 'publish', 'publish' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertSame( array( array( 'failed', self::HOME_NOW ), array( 'failed', self::HOME_NOW ) ), array( self::last_said( $new ), self::last_said( $posts ) ) );
+		self::assertSame( 0, self::copy_of( 'click' )['undone'], 'Its way back is still open.' );
+		foreach ( array( $home, $blog ) as $id ) {
+			wp_untrash_post( $id );
+			wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
+		}
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( array( $home, $blog ), 'draft', 'draft' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::text_of( \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) ) );
+	}
+
+	/**
+	 * Prüft: the copy has a new home page and page of posts, and the old ones
+	 * are drafts there; all of it goes live with one click. One «Undo» brings
+	 * the whole site back: first the settings stay, as the old pages are
+	 * drafts, then these are published again, the new ones stay as they are
+	 * home page and page of posts, and what stayed goes once more by itself:
+	 * the settings, then the new pages into the trash. The live site has a
+	 * home page and a page of posts its visitors see all the time.
+	 * So it is where the new ones were drafts on both sites before the click.
+	 * Sonst: a page nobody wants stays public, or a second «Undo» is needed.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, 'trash' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, 'draft' ) )]
+	public function testOneUndoBringsTheOldHomePageBackAndTakesTheNewOneAway( bool $draft, string $then ): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home( $draft, 'draft' );
+		self::undo_of( $click );
+		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', $then, $then ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
+		list( $text, $print ) = self::card();
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', $text );
+		self::assertSame( '', $print );
+	}
+
+	/** What the last way back of the run that wrote an object of A last says of it: state and sentence. */
+	private static function last_said( int $id ): array {
+		$run  = (int) self::state( $id )['pair']['last_run'];
+		$ways = \AB_MCP_Sync_Run::reverts_of( $run );
+		usort( $ways, static fn( array $a, array $b ): int => (int) $a['run_id'] <=> (int) $b['run_id'] );
+		return self::said_back( end( $ways ), $id, $run );
+	}
+
+	/* ------------------------------------------- «Undo», click by click */
+
+	/** The next click of the person to its end, live with a home page all the time: the click. */
+	private static function clicked(): array {
+		self::assert_always_a_home(
+			static function (): void {
+				self::copy_of( 'asked' );
+				self::copy_of( 'yes' );
+			}
+		);
+		$click = self::copy_of( 'click' );
+		self::assertSame( 'done', $click['phase'] );
+		return $click;
+	}
+
+	/** The card: its text, and the print of the click its one «Undo» takes back ('' for none). */
+	private static function card(): array {
+		$html = \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		self::assertLessThanOrEqual( 1, substr_count( $html, 'value="ab_mcp_put_live_undo"' ), 'One Undo.' );
+		preg_match( '/value="ab_mcp_put_live_undo"><input type="hidden" name="state" value="([^"]+)"/', $html, $found );
+		return array( self::text_of( $html ), (string) ( $found[1] ?? '' ) );
+	}
+
+	/** The click of this id as the option keeps it now. */
+	private static function click_of( array $click ): array {
+		return ( new \ReflectionMethod( PutLiveTest::class, 'click_of' ) )->invoke( null, (string) $click['id'] );
+	}
+
+	/** «Undo» of a click by its form, steps until it does not go on, live with a home page all the time. */
+	private static function undo_of( array $click ): void {
+		self::assert_always_a_home(
+			static function () use ( $click ): void {
+				for ( $i = 0; $i < 60; $i++ ) {
+					self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+					if ( ! \AB_MCP_Transfer_All::undo_said( self::click_of( $click )['undo'] ?? null )['open'] ) {
+						return;
+					}
+				}
+				self::fail( 'The Undo did not end.' );
+			}
+		);
+	}
+
+	/** The licence of Pro ended: no entrance of the click and none into the trash; the writers stay for the «Undo» of the person (Pro admits them for that). */
+	private static function without_licence(): void {
+		\AB_MCP_Put_Live::admit( null );
+		AB_MCP_Sync_Out::admit( null );
+	}
+
+	/** The pages, their addresses and the settings of the live site as its visitors have them. */
+	private static function site(): array {
+		wp_cache_flush();
+		$out = array( 'places' => self::places() );
+		foreach ( get_posts( array( 'post_type' => array( 'page', 'post' ), 'post_status' => array( 'publish', 'draft' ), 'numberposts' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) ) as $post ) {
+			$out[ $post->ID ] = array( $post->post_name, $post->post_status, $post->post_title, $post->post_content, $post->post_parent );
+		}
+		return $out;
+	}
+
+	/**
+	 * Prüft: the first click puts a new home page and page of posts live, the
+	 * second lays the old ones into the trash, then the licence of Pro ends.
+	 * The card offers «Undo» of the second alone; once that is whole, that of
+	 * the first, by its own form, and says beside it that the second is
+	 * undone. After it the live site is as before both, its settings too, and
+	 * no «Undo» is left. It has a home page and a page of posts all the time.
+	 * A form of the second click sent once more changes nothing.
+	 * Sonst: whoever clicked twice gets back only the second click.
+	 */
+	public function testUndoGoesBackClickByClick(): void {
+		list( $home, $blog, $new, $posts, $first ) = self::a_new_home();
+		$was = array( $home => array( 'alte-startseite', 'publish' ), $blog => array( 'altes-blog', 'publish' ) );
+		self::assertSame( $first['print'], self::card()[1] );
+		$between = self::site();
+		$second  = self::clicked();
+		self::assertSame( array( 'trash', 'trash', array( $new, $posts ) ), array( self::status_of( $home ), self::status_of( $blog ), self::places() ) );
+		self::assertSame( $second['print'], self::card()[1], 'Before it, that of the newest click alone.' );
+		self::without_licence();
+
+		self::undo_of( $second );
+		self::assertSame( $between, self::site() );
+		list( $text, $print ) = self::card();
+		self::assertSame( $first['print'], $print );
+		self::assertMatchesRegularExpression( '/Put live [^·]+\(2 changes\) · undone at \S+ \S+ Undone\. Your live site is as it was before\. Put live [^·]+\(4 changes\) · Undo$/', $text );
+
+		self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $second['print'], true ) );
+		self::assertSame( array( $between, 'done' ), array( self::site(), self::click_of( $first )['phase'] ), 'Nothing twice, and nothing of the first.' );
+
+		self::undo_of( $first );
+		$is = self::site();
+		self::assertSame( array( $home, $blog ), $is['places'] );
+		self::assertSame( $was, array( $home => array_slice( $is[ $home ], 0, 2 ), $blog => array_slice( $is[ $blog ], 0, 2 ) ) );
+		self::assertSame( array( 'trash', 'trash' ), array( self::status_of( $new ), self::status_of( $posts ) ) );
+		list( $text, $print ) = self::card();
+		self::assertSame( '', $print );
+		self::assertMatchesRegularExpression( '/Put live [^·]+\(4 changes\) · undone at \S+ \S+ Undone\. Your live site is as it was before\.$/', $text );
+	}
+
+	/** The form of this click refused as out of date, the live site as it is. */
+	private static function assert_out_of_date( array $click ): void {
+		$is   = self::site();
+		$said = \AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		self::assertSame( array( 'ab_mcp_put_live_stale', $is ), array( is_wp_error( $said ) ? $said->get_error_code() : $said, self::site() ) );
+	}
+
+	/** The backups of every run of a click kept until then, or gone. */
+	private static function backups_of( array $click, bool $kept ): void {
+		global $wpdb;
+		foreach ( ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $click['id'] ) as $run ) {
+			$wpdb->update( \AB_MCP_Sync_Schema::table( 'runs' ), array( 'keep_until' => time() + ( $kept ? DAY_IN_SECONDS : -60 ), 'forward_closed_at' => 0 ), array( 'run_id' => $run ) ); // phpcs:ignore WordPress.DB
+			self::assertSame( $kept ? 'until' : 'gone', AB_MCP_Transfer::backups( \AB_MCP_Sync_Run::get( $run ), \AB_MCP_Sync_Schema::backup_rows() )['state'] );
+		}
+	}
+
+	/**
+	 * Prüft: a click changes two pages, the next lays one of them into the
+	 * trash. As long as the «Undo» of the second leaves that page there, whose
+	 * address another one took, the card offers this «Undo» only, and the form
+	 * of the first is out of date. Once it is whole, that of the first, but
+	 * not without its backups. Stopped after one of the two pages it goes on
+	 * where it stood, and no new click begins before. After it both pages are
+	 * as before the first click.
+	 * Sonst: the first click goes back under what the second left, or the card
+	 * offers an «Undo» that can bring nothing back.
+	 */
+	public function testNoOlderUndoBeforeTheNewerOneIsWhole(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'team' );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $other ) );
+		self::with_the_click();
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_content' => 'Auf der Kopie geändert.' ) ), array( $page, $other ) ) );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$first = self::copy_of( 'click' );
+		$then  = self::state( $page );
+		self::trashed_on_copy( $page );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$second = self::copy_of( 'click' );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		self::assert_out_of_date( $first );
+
+		$taker = self::on_a( 'page', 'angebot' );
+		self::copy_of( 'undone' );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		list( $text, $print ) = self::card();
+		self::assertSame( $second['print'], $print );
+		self::assertStringEndsWith( '(1 change) · Undo 1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+		self::assert_out_of_date( $first );
+
+		wp_delete_post( $taker, true );
+		self::copy_of( 'undone' );
+		self::assertSame( $then, self::state( $page ) );
+		self::assertSame( $first['print'], self::card()[1] );
+		self::backups_of( $first, false );
+		self::assertSame( '', self::card()[1] );
+		self::assertStringNotContainsString( '(2 changes)', self::card()[0] );
+		self::assert_out_of_date( $first );
+		self::backups_of( $first, true );
+		self::assertSame( $first['print'], self::card()[1] );
+
+		self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $first['print'], true ) );
+		$half = array( self::state( $page ), self::state( $other ) );
+		self::assertCount( 1, array_filter( array_keys( $was ), static fn( int $i ): bool => $was[ $i ] === $half[ $i ] ), 'One page a step.' );
+		self::assertSame( '', \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+		self::assertSame( $second['id'], self::copy_of( 'click' )['id'], 'No new click while it goes on.' );
+		self::keep_click( $first, array( 'moved' => time() - \AB_MCP_Transfer_All::FRESH - 1 ) );
+		list( $text, $print ) = self::card();
+		self::assertSame( $first['print'], $print );
+		self::assertStringEndsWith( '(2 changes) · Undo', $text, 'Stopped: the button, and nothing said yet.' );
+		self::copy_of_undo( $first );
+		self::assertSame( $was, array( self::state( $page ), self::state( $other ) ) );
+		self::assertSame( '', self::card()[1] );
+	}
+
+	/** Fields of a click set in the option, its Undo with them: a page nobody reloaded for a while. */
+	private static function keep_click( array $click, array $over ): void {
+		$list = (array) get_option( \AB_MCP_Put_Live::OPTION );
+		foreach ( $list as $i => $one ) {
+			if ( $one['id'] === $click['id'] ) {
+				$list[ $i ]         = array_merge( $one, $over );
+				$list[ $i ]['undo'] = array_merge( (array) $one['undo'], $over );
+			}
+		}
+		update_option( \AB_MCP_Put_Live::OPTION, $list, false );
+	}
+
+	/** «Undo» of a click by its form to its end. */
+	private static function copy_of_undo( array $click ): void {
+		for ( $i = 0; $i < 60 && 0 === (int) self::click_of( $click )['undone']; $i++ ) {
+			self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		}
+		self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
+	}
+
+	/**
+	 * Prüft: three clicks that each change the same page. «Undo» goes back
+	 * through all of them, each time to the text before that click, and the
+	 * card says of the one just taken back that it is, before it offers the
+	 * next.
+	 * Sonst: the person does not see that a click went back, clicks «Undo»
+	 * again and loses one more.
+	 */
+	public function testUndoOfThreeClicksSaysEachTimeWhichOneWentBack(): void {
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		$texts  = array( get_post( $page )->post_content );
+		$clicks = array();
+		foreach ( array( 'Eins.', 'Zwei.', 'Drei.' ) as $text ) {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => $text ) ) ) );
+			self::copy_of( 'asked' );
+			self::copy_of( 'yes' );
+			$clicks[] = self::copy_of( 'click' );
+			$texts[]  = $text;
+		}
+		$undone = 'Put live [^·]+\(1 change\) · undone at \S+ \S+ Undone\. Your live site is as it was before\.';
+		$next   = ' Put live [^·]+\(1 change\) · Undo';
+		$lines  = array( 2 => "/ $undone$next$/", 1 => "/ $undone $undone$next$/", 0 => "/ $undone $undone $undone$/" );
+		foreach ( array( 2, 1, 0 ) as $i ) {
+			self::assertSame( $clicks[ $i ]['print'], self::card()[1] );
+			self::copy_of_undo( $clicks[ $i ] );
+			self::assertSame( $texts[ $i ], self::state( $page )['post']['post_content'] );
+			self::assertMatchesRegularExpression( $lines[ $i ], self::card()[0] );
+		}
+		self::assertSame( '', self::card()[1] );
+	}
+
+	/**
+	 * Prüft: two clicks, then a person changes on the live site the page both
+	 * wrote. «Undo» of the second leaves her version, says so, and offers the
+	 * first, as nothing of the second is left to go back; that one brings the
+	 * other page back and leaves her version as well.
+	 * Sonst: the way back click by click takes her work away, or ends for good
+	 * at the first page she touched.
+	 */
+	public function testWhatAPersonChangedSinceStaysThroughBothUndos(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'team' );
+		self::a_copy();
+		$was    = self::state( $other );
+		$clicks = array();
+		foreach ( array( array( $page, $other ), array( $page ) ) as $n => $ids ) {
+			self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_content' => "Kopie $n." ) ), $ids ) );
+			self::copy_of( 'asked' );
+			self::copy_of( 'yes' );
+			$clicks[] = self::copy_of( 'click' );
+		}
+		wp_update_post( array( 'ID' => $page, 'post_content' => 'Von Hand.' ) );
+		$said = 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.';
+		self::copy_of_undo( $clicks[1] );
+		self::assertMatchesRegularExpression( '/undone at \\S+ \\S+ ' . preg_quote( $said, '/' ) . ' Put live [^·]+\\(2 changes\\) · Undo$/', self::card()[0] );
+		self::assertSame( $clicks[0]['print'], self::card()[1] );
+		self::copy_of_undo( $clicks[0] );
+		self::assertSame( array( 'Von Hand.', $was ), array( self::state( $page )['post']['post_content'], self::state( $other ) ) );
+		self::assertStringEndsWith( $said, self::card()[0] );
+	}
+
+	/** The way back of one run of a click as its person takes it under «More settings» → «Takeover» → «Details»: how it closed. */
+	private static function by_hand( int $run ): string {
+		$of   = array( 'run_id' => $run );
+		$back = \AB_MCP_Sync_Revert::begin_for_person( $of, \AB_MCP_Sync_Revert::plan_for_person( $of )['state'], true );
+		self::assertIsArray( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+		self::assertIsString( AB_MCP_Transfer::go_on( (int) $back['run_id'] ) );
+		return (string) \AB_MCP_Sync_Run::get( (int) $back['run_id'] )['state'];
+	}
+
+	/**
+	 * Prüft: two clicks as above, the pages that became home page and page of
+	 * posts drafts before. The ways back of the runs of the first click are
+	 * taken first, one by one, while the old pages lie in the trash of the
+	 * second: the settings and the pages stay, each says why. Then «Undo» of
+	 * the second click and of the first bring the whole site back. It has a
+	 * home page and a page of posts all the time.
+	 * Sonst: in this order the live site has no home page, or the first click
+	 * can never go back whole.
+	 */
+	public function testTheFirstClickTakenBackFirstLeavesTheHomePage(): void {
+		list( $home, $blog, $new, $posts, $first ) = self::a_new_home( true );
+		$second = self::clicked();
+		$is     = self::site();
+		$runs   = array_merge( array_keys( $first['pro']['runs'] ), ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $first['id'] ) );
+		self::assert_always_a_home(
+			static function () use ( $runs ): void {
+				foreach ( $runs as $run ) {
+					self::assertSame( 'closed_findings', self::by_hand( (int) $run ) );
+				}
+			}
+		);
+		self::assertSame( $is, self::site() );
+		self::assertSame( array( 'page_for_posts' => self::stays_set( 'page_for_posts', $blog ), 'page_on_front' => self::stays_set( 'page_on_front', $home ) ), self::settings_said( $first ) );
+		self::assertSame( array( 'failed', self::HOME_NOW ), self::last_said( $new ) );
+
+		self::assertSame( $second['print'], self::card()[1] );
+		self::undo_of( $second );
+		self::assertSame( $first['print'], self::card()[1] );
+		self::undo_of( $first );
+		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', 'draft', 'draft' ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', self::card()[0] );
 	}
 }
