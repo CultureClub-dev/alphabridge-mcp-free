@@ -21,6 +21,7 @@ use AB_MCP_IT_Sites;
 use AB_MCP_Preview_Protection as Preview;
 use AB_MCP_Settings;
 use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Pickup;
 use PHPUnit\Framework\TestCase;
@@ -81,6 +82,55 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertFalse( $end['found']['board']['step'] );
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: ' . $do );
 		return $end;
+	}
+
+	/**
+	 * A person prepares a copy on A; B reports itself as that copy and
+	 * arrives (AB_MCP_Sync_Copy::claim()). A report needs a public https
+	 * address (support/copy-site.php); after it both sites name the address
+	 * B has here.
+	 */
+	private static function arrived(): void {
+		global $wpdb;
+		self::assertGreaterThan( 0, AB_MCP_Sync_Copy::prepare( self::admin() )['until'] );
+		$copy = 'https://kopie.example';
+		$b    = AB_MCP_IT_Sites::prefix( 'b' ) . 'options';
+		foreach ( array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK ) as $name ) {
+			$wpdb->insert( $b, array( 'option_name' => $name, 'option_value' => AB_MCP_IT_Sites::option_row( 'a', $name )['option_value'], 'autoload' => 'off' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		$wpdb->update( $b, array( 'option_value' => $copy ), array( 'option_name' => 'home' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$word = AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'require' => array( __DIR__ . '/support/copy-site.php' ),
+				'calls'   => array(
+					array(
+						'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites',
+						'as'   => 'live',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$live' ),
+						'as'   => 'word',
+					),
+				),
+			)
+		)['results']['word'];
+		self::assertSame( 'ok', $word );
+
+		$home = AB_MCP_IT_Sites::url( 'b' );
+		$here = array(
+			$copy                               => $home,
+			AB_MCP_Settings::site_mark( $copy ) => AB_MCP_Settings::site_mark( $home ),
+		);
+		foreach ( array( 'a', 'b' ) as $site ) {
+			$table = AB_MCP_IT_Sites::prefix( $site ) . 'options';
+			foreach ( $wpdb->get_results( "SELECT option_id, option_value FROM `$table` WHERE option_name = 'home' OR option_name LIKE 'ab\\_mcp%'", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$new = maybe_serialize( map_deep( maybe_unserialize( $row['option_value'] ), static fn( $value ) => is_string( $value ) ? strtr( $value, $here ) : $value ) );
+				$wpdb->update( $table, array( 'option_value' => $new ), array( 'option_id' => $row['option_id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+		wp_cache_flush();
 	}
 
 	/** Prüft: see the header. Sonst: the person has to log in to the copy, or a click there reaches the visitors of the live site. */
@@ -154,5 +204,20 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( array( 404, 'rest_no_route' ), array( $again['status'], $again['data']['code'] ) );
 		self::assertTrue( AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Settings::OPT_OPTIONS ) === $row );
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), 'The visitor stays in.' );
+	}
+
+	/** Prüft: a copy that has just arrived made itself private (F3), its live site sees that, and a person there shares it. Sonst: the page of the live site shows an open copy, or the first click there does nothing. */
+	public function testACopyThatHasJustArrivedIsPrivateForItsLiveSiteAndSharedFromThere(): void {
+		self::arrived();
+		self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'It closed itself.' );
+		$board = self::step( '', '' )['found']['board'];
+		self::assertSame( array( true, false, 0, 0 ), array( $board['on'], $board['shared'], $board['until'], $board['ended'] ), 'Private, never shared.' );
+
+		$shared = self::step( 'share', $board['shown'] );
+		self::assertTrue( $shared['found']['board']['shared'] );
+		list( $status, $cookie ) = self::browse( 'b', '/', '', $shared['share_password'] );
+		self::assertSame( 303, $status );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), 'In with the password.' );
+		self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'Nobody else.' );
 	}
 }
