@@ -7,6 +7,11 @@
  * through the test fetcher of the pickup: B's route in a process of B,
  * which asks A back over HTTP.
  *
+ * And the whole way of the person (R2), over HTTP alone: the page «Staging»
+ * of A, its forms, the copied link and password in the browser of a visitor
+ * of B, and private again; both sites under a public https name
+ * (support/https-names.php), with the fetcher of the shipped code.
+ *
  * No assertion hands a password to PHPUnit: a failure would print it.
  *
  * @package AlphaBridge_MCP
@@ -24,6 +29,8 @@ use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Pickup;
+use DOMDocument;
+use DOMXPath;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
@@ -33,7 +40,18 @@ final class SyncCopyBoardTest extends TestCase {
 		tearDown as private clear;
 	}
 
+	/** The public names of the two sites in the case over HTTP. */
+	private const NAMES = array(
+		'a' => 'https://live.example',
+		'b' => 'https://kopie.example',
+	);
+
 	protected function tearDown(): void {
+		foreach ( array_keys( self::NAMES ) as $site ) {
+			if ( is_file( self::names_file( $site ) ) ) {
+				unlink( self::names_file( $site ) );
+			}
+		}
 		$this->clear();
 		// The loader is a file of B, which reset() leaves.
 		AB_MCP_IT_Sites::reset( 'b' );
@@ -118,11 +136,16 @@ final class SyncCopyBoardTest extends TestCase {
 		)['results']['word'];
 		self::assertSame( 'ok', $word );
 
-		$home = AB_MCP_IT_Sites::url( 'b' );
-		$here = array(
-			$copy                               => $home,
-			AB_MCP_Settings::site_mark( $copy ) => AB_MCP_Settings::site_mark( $home ),
-		);
+		self::renamed( array( $copy => AB_MCP_IT_Sites::url( 'b' ) ) );
+	}
+
+	/** Both sites know these addresses (from => to) by another name from now on. */
+	private static function renamed( array $names ): void {
+		global $wpdb;
+		$here = $names;
+		foreach ( $names as $from => $to ) {
+			$here[ AB_MCP_Settings::site_mark( $from ) ] = AB_MCP_Settings::site_mark( $to );
+		}
 		foreach ( array( 'a', 'b' ) as $site ) {
 			$table = AB_MCP_IT_Sites::prefix( $site ) . 'options';
 			foreach ( $wpdb->get_results( "SELECT option_id, option_value FROM `$table` WHERE option_name = 'home' OR option_name LIKE 'ab\\_mcp%'", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -148,8 +171,8 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), 'In with the password.' );
 		self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'Nobody else.' );
 		self::assertTrue( self::step( '', '' )['share_password'] === $shared['share_password'], 'The state brings it again.' );
-		$holds = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_value LIKE %s OR option_value LIKE %s", '%' . $wpdb->esc_like( $shared['share_password'] ) . '%', '%share\\_password%' ) );
-		self::assertSame( 0, $holds, 'No row of the live site holds it.' );
+		$holds = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_value LIKE %s", '%' . $wpdb->esc_like( $shared['share_password'] ) . '%' ) );
+		self::assertSame( 0, $holds, 'No row of the live site holds it as it is.' );
 		self::assertSame( 'no', str_replace( array( 'off', 'auto-off' ), 'no', (string) AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Pickup::OPTION_BOARD )['autoload'] ) );
 
 		self::step( 'private', $shared['found']['board']['shown'] );
@@ -219,5 +242,123 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( 303, $status );
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), 'In with the password.' );
 		self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'Nobody else.' );
+	}
+
+	/** The must-use plugin that gives a site its public name. */
+	private static function names_file( string $site ): string {
+		return AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/mu-plugins/ab-it-https-names.php';
+	}
+
+	/** Both sites have a public https name from now on (support/https-names.php). */
+	private static function public_names(): void {
+		$here = array();
+		foreach ( self::NAMES as $site => $name ) {
+			$here[ $name ] = AB_MCP_IT_Sites::url( $site );
+		}
+		self::renamed( array_flip( $here ) );
+		foreach ( self::NAMES as $site => $name ) {
+			self::assertTrue( wp_mkdir_p( dirname( self::names_file( $site ) ) ) );
+			file_put_contents( self::names_file( $site ), '<?php $ab_it_names = ' . var_export( $here, true ) . '; $ab_it_name = ' . var_export( $name, true ) . '; require ' . var_export( __DIR__ . '/support/https-names.php', true ) . ';' );
+		}
+	}
+
+	/** One request of the browser of the administrator of A, signed in: status, where it leads, the page. */
+	private static function admin_asks( string $path, ?array $form = null ): array {
+		static $cookie = null;
+		if ( null === $cookie || null === $form ) {
+			$until  = time() + HOUR_IN_SECONDS;
+			$token  = \WP_Session_Tokens::get_instance( self::admin() )->create( $until );
+			$hash   = md5( self::NAMES['a'] );
+			$cookie = 'wordpress_sec_' . $hash . '=' . rawurlencode( wp_generate_auth_cookie( self::admin(), $until, 'secure_auth', $token ) ) . '; wordpress_logged_in_' . $hash . '=' . rawurlencode( wp_generate_auth_cookie( self::admin(), $until, 'logged_in', $token ) );
+		}
+		$answer = wp_remote_request(
+			AB_MCP_IT_Sites::url( 'a', $path ),
+			array(
+				'method'      => null === $form ? 'GET' : 'POST',
+				'timeout'     => 60,
+				'redirection' => 0,
+				'headers'     => array( 'Cookie' => $cookie ),
+				'body'        => $form,
+			)
+		);
+		self::assertIsArray( $answer );
+		return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ) );
+	}
+
+	/** The card on the page «Staging» of A, or in the HTML given. */
+	private static function live_card( ?string $html = null ): DOMXPath {
+		if ( null === $html ) {
+			list( $status, , $html ) = self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging' );
+			self::assertSame( 200, $status );
+		}
+		$page = new DOMDocument();
+		$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$card = ( new DOMXPath( $page ) )->query( '//section[@id="ab-copy-share"]' );
+		self::assertSame( 1, $card->length );
+		$out = new DOMDocument();
+		$out->appendChild( $out->importNode( $card->item( 0 ), true ) );
+		return new DOMXPath( $out );
+	}
+
+	/** What the button with this name of the card sends. */
+	private static function fields( DOMXPath $card, string $button ): array {
+		$form = $card->query( '//form[.//button[normalize-space(.)="' . $button . '"]]' );
+		self::assertSame( 1, $form->length, $button . ' on: ' . ( str_contains( $card->document->textContent, 'Password' ) ? 'a shared copy' : $card->document->textContent ) );
+		self::assertSame( self::NAMES['a'] . '/wp-admin/admin-post.php', $form->item( 0 )->getAttribute( 'action' ) );
+		$out = array();
+		foreach ( $card->query( './/input', $form->item( 0 ) ) as $in ) {
+			$out[ $in->getAttribute( 'name' ) ] = $in->getAttribute( 'value' );
+		}
+		return $out;
+	}
+
+	/** Click a button of the card on A; the card after it. A stays open. */
+	private static function click( DOMXPath $card, string $button ): DOMXPath {
+		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', self::fields( $card, $button ) );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share' ), array( $status, $to ) );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: ' . $button );
+		return self::live_card();
+	}
+
+	/**
+	 * Prüft: a person stays on the page «Staging» of A: her browser fetches
+	 * the state of B in the background, one click shares B, what the button
+	 * copies lets a visitor in on B, one click makes B private, and the
+	 * visitor is out; A is open to everyone the whole time.
+	 * Sonst: she has to log in to the copy, what she sends opens nothing, or
+	 * the visitors of the live site meet a lock.
+	 */
+	public function testOverTheFormsOfTheLiveSiteTheCopyIsSharedWithAVisitorAndPrivateAgain(): void {
+		global $wpdb;
+		self::pair();
+		self::public_names();
+		$card = self::live_card();
+		self::assertSame( 1, $card->query( '//section[@data-ab-share-due]' )->length );
+		list( $status, , $json ) = self::admin_asks(
+			'/wp-admin/admin-post.php',
+			self::fields( $card, 'Check again' ) + array(
+				'reply' => 'json',
+				'due'   => '1',
+			)
+		);
+		$answer = json_decode( $json, true );
+		self::assertSame( array( 200, false ), array( $status, $answer['later'] ?? null ) );
+		$card = self::click( self::live_card( $answer['html'] ), 'Make this copy private' );
+		self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ) );
+
+		$card   = self::click( $card, 'Share with a password' );
+		$copied = explode( "\nPassword: ", $card->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-copy' ) );
+		self::assertSame( array( 2, self::NAMES['b'] . '/' ), array( count( $copied ), $copied[0] ) );
+		list( $status, $cookie ) = self::browse( 'b', '/', '', $copied[1] );
+		self::assertSame( 303, $status );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), 'In with what was copied.' );
+		self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'Nobody else.' );
+		$holds = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_value LIKE %s", '%' . $wpdb->esc_like( $copied[1] ) . '%' ) );
+		self::assertSame( 0, $holds, 'No row of the live site holds the password as it is.' );
+
+		$card = self::click( $card, 'Make private again' );
+		self::assertSame( 0, $card->query( '//input[contains(@class, "ab-share__password")]' )->length );
+		self::assertSame( array( 401, 401, 401 ), self::sees( 'b', $cookie ), 'The open browser is out.' );
+		self::assertTrue( array( 401, '' ) === self::browse( 'b', '/', '', $copied[1] ), 'The password as well.' );
 	}
 }
