@@ -3241,11 +3241,12 @@ class AB_MCP_Admin {
 	 * WP_HOME names another one than the database (wp_home_text()), nor where
 	 * the pages and WordPress itself (the options home and siteurl, not what
 	 * a language plugin makes of them) lie on two hosts, as on a live site
-	 * that got only one of them back.
+	 * that got only one of them back. Also for the state the live site gets
+	 * (AB_MCP_Copy_Board::read()).
 	 *
 	 * @return bool
 	 */
-	private static function address_fits() {
+	public static function address_fits() {
 		$host = static function ( $url ) {
 			return (string) preg_replace( '/^www\./', '', strtolower( is_string( $url ) ? (string) wp_parse_url( $url, PHP_URL_HOST ) : '' ) );
 		};

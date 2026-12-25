@@ -116,8 +116,8 @@ final class AB_MCP_Sync_Order {
 	/** The fields of the order sheet, sorted. */
 	const FIELDS = array( 'cursor', 'expires', 'format', 'key_id', 'live', 'order', 'purpose', 'refs', 'report_hash', 'secret', 'staging' );
 
-	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it; env and code since «Pro-Klick» (F1). */
-	const PURPOSES = array( 'inventory', 'env', 'objects', 'media', 'code', 'status' );
+	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it; env and code since «Pro-Klick» (F1); copy is the state of the sharing and one step of AB_MCP_Copy_Board::STEPS (R1). */
+	const PURPOSES = array( 'inventory', 'env', 'objects', 'media', 'code', 'status', 'copy' );
 
 	/** The purposes of a series: each package with the cursor of the one before, no report. */
 	const SERIES = array( 'inventory', 'env' );
@@ -344,6 +344,10 @@ final class AB_MCP_Sync_Order {
 			// Nothing is made for it: no series, no report, no refs.
 			return null === $sheet['cursor'] && null === $sheet['report_hash'] && array() === $sheet['refs'] ? $sheet : null;
 		}
+		if ( 'copy' === $sheet['purpose'] ) {
+			// The state alone, or exactly one step of the fixed list.
+			return null === $sheet['cursor'] && null === $sheet['report_hash'] && AB_MCP_Copy_Board::listed( $sheet['refs'] ) ? $sheet : null;
+		}
 		$max = 'media' === $sheet['purpose'] ? self::MAX_MEDIA : self::MAX_REFS;
 		if ( null !== $sheet['cursor'] || ! is_string( $sheet['report_hash'] ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $sheet['report_hash'] ) ) {
 			return null;
@@ -375,6 +379,9 @@ final class AB_MCP_Sync_Order {
 		}
 		if ( 'status' === $order['purpose'] ) {
 			return self::status( $bind, $user_id );
+		}
+		if ( 'copy' === $order['purpose'] ) {
+			return self::board( $order, $user_id );
 		}
 		// One making at a time (busy only after the question back, B5).
 		$making = self::lock( self::OPTION_MAKING, self::MAKING_TTL );
@@ -416,6 +423,41 @@ final class AB_MCP_Sync_Order {
 				'writes'    => (bool) $state['writes'],
 				'last_used' => max( 0, (int) $state['last_used'] ),
 			),
+			200
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * The state of «Show the copy to someone» for the production site of the
+	 * pair, after the one step its order names, where it names one
+	 * (AB_MCP_Copy_Board), under the account of the permission.
+	 *
+	 * @param array $order   The order sheet.
+	 * @param int   $user_id The account of the permission.
+	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for none), code (AB_MCP_Copy_Board::act()) and the state.
+	 */
+	private static function board( array $order, $user_id ) {
+		$step   = $order['refs'][0] ?? null;
+		$before = get_current_user_id();
+		try {
+			wp_set_current_user( $user_id );
+			$done  = null === $step ? null : AB_MCP_Copy_Board::act( $step['kind'], $step['ref'], $user_id );
+			$state = AB_MCP_Copy_Board::read();
+		} finally {
+			wp_set_current_user( $before );
+		}
+		if ( $state['shared'] && '' === $state['share_password'] && null !== $done ) {
+			// This server cannot store it to be shown again: this once.
+			$state['share_password'] = $done['share_password'];
+		}
+		$response = new WP_REST_Response(
+			array(
+				'purpose' => 'copy',
+				'did'     => null === $step ? '' : $step['kind'],
+				'code'    => null === $done ? '' : $done['code'],
+			) + $state,
 			200
 		);
 		$response->header( 'Cache-Control', 'no-store' );
