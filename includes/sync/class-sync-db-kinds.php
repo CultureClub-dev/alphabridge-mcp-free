@@ -2034,7 +2034,9 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	/**
 	 * One result per key of a theme mods row that no kind takes over (locked
 	 * Z8d; the positions and the CSS post belong to menu and custom_css), of
-	 * the pair kind theme_mod, with its form.
+	 * the pair kind theme_mod, with its form; also beside the header image
+	 * WordPress stores as an object (AB_MCP_Sync_Canon::theme_row()), and the
+	 * images they name as references (leaf()).
 	 *
 	 * @param array $row    Row.
 	 * @param array $source Source.
