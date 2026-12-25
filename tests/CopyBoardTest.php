@@ -89,6 +89,8 @@ final class CopyBoardTest extends TestCase {
 	const POINTS      = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-restore-points';
 	const BUSY        = 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.';
 	const UNREAD      = 'Something went wrong. Please reload and try again.';
+	const LEAD        = 'Go back to a restore point to undo changes made on this copy since then.';
+	const LEAD_LIVE   = 'Go back to a restore point on the copy to undo changes made there since then.';
 	const AT_POINTS   = 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there.';
 	const NO_COPY     = 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.';
 
@@ -2689,7 +2691,7 @@ final class CopyBoardTest extends TestCase {
 
 		$card = self::press( 'Check again' );
 		$text = self::text( $card );
-		self::assertStringStartsWith( 'Restore points ' . self::WHERE . ' 2 of 3 used. Go back to a restore point to undo changes made on this copy since then. ' . wp_date( 'j M Y, H:i', 1766002000 ), $text );
+		self::assertStringStartsWith( 'Restore points ' . self::WHERE . ' 2 of 3 used. ' . self::LEAD_LIVE . ' ' . wp_date( 'j M Y, H:i', 1766002000 ), $text );
 		self::assertStringContainsString( ' when the copy was made · 5 changes since then ', $text );
 		self::assertSame( array( '✕', 'Yes, remove', '✕', 'Yes, remove', 'Save this state', 'Check again' ), self::buttons( $card ) );
 		self::assertStringNotContainsString( 'Back to ', $text );
@@ -2724,8 +2726,10 @@ final class CopyBoardTest extends TestCase {
 
 	/**
 	 * Prüft, one case for each state of the points: the card on the live site
-	 * says in the same words what the card on the copy says, «Back to» aside.
-	 * Sonst: the two pages say different things of the same points.
+	 * says in the same words what the card on the copy says, «Back to» aside
+	 * and with its own line about going back, which only the copy does.
+	 * Sonst: the two pages say different things of the same points, or the
+	 * person looks on the live site for a way back that is not there.
 	 */
 	#[DataProvider( 'pointStates' )]
 	public function testTheCardOnTheLiveSiteSaysWhatTheOneOnTheCopySays( array $points, array $stored, array $database ): void {
@@ -2738,7 +2742,8 @@ final class CopyBoardTest extends TestCase {
 		$live = self::press( 'Check again' );
 		$this->on( 'staging' );
 		$copy = (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'restore_points_card_html' ) )->invoke( new AB_MCP_Admin() );
-		self::assertSame( self::common( $copy ), self::common( $live ) );
+		self::assertSame( array( 0, substr_count( $copy, self::LEAD ) ), array( substr_count( $live, self::LEAD ), substr_count( $live, self::LEAD_LIVE ) ) );
+		self::assertSame( str_replace( self::LEAD, self::LEAD_LIVE, self::common( $copy ) ), self::common( $live ) );
 		self::assertStringNotContainsString( 'ab_mcp_restore_point_', $live, 'No form of the card on the copy.' );
 		$closed = static fn( string $card ): array => array_map( static fn( $b ): bool => $b->hasAttribute( 'disabled' ), iterator_to_array( self::xpath( $card )->query( '//form[not(contains(@class, "ab-rp__back"))][not(contains(@class, "ab-share__again"))]//button' ) ) );
 		self::assertSame( $closed( $copy ), $closed( $live ), 'The same buttons are closed.' );

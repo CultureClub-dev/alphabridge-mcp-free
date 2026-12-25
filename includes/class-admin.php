@@ -6269,7 +6269,11 @@ class AB_MCP_Admin {
 				? sprintf( __( '%d restore points.', 'alphabridge-mcp' ), $count )
 				/* translators: 1: restore points that stand, 2: how many there may be. */
 				: sprintf( __( '%1$d of %2$d used.', 'alphabridge-mcp' ), $count, $max )
-		) . ' ' . esc_html__( 'Go back to a restore point to undo changes made on this copy since then.', 'alphabridge-mcp' ) . '</p>';
+		) . ' ' . (
+			'' === $live
+				? esc_html__( 'Go back to a restore point to undo changes made on this copy since then.', 'alphabridge-mcp' )
+				: esc_html__( 'Go back to a restore point on the copy to undo changes made there since then.', 'alphabridge-mcp' )
+		) . '</p>';
 		$html .= self::restore_points_outcome( $list );
 		if ( $list['first'] ) {
 			// B5 after Codex: the first point could not be set.
