@@ -944,6 +944,21 @@ final class SyncReportTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft, a locked setting of a theme on one site only: the words say where
+	 * it is, and no more. One without a lock, and another kind, as before.
+	 * Sonst: red at d631e4db, «new: created on this site» stands beside the
+	 * lock that keeps it from being created.
+	 */
+	public function testALockedSettingOfAThemeOnOneSiteOnlyIsNotCalledCreated(): void {
+		$one = static fn( string $kind, array $lock ): array => self::line( $kind, 'eins/farbe', 'option' === $kind ? array( 'name' => 'eins/farbe' ) : array( 'name' => 'theme_mods_eins', 'theme_mod' => 'farbe' ), self::h( 'n' ), array( 'locks' => $lock ) );
+		$is  = array( array( 'at' => 'theme_mod', 'key' => 'theme_mod:*', 'stage' => 'Z8d', 'reason' => 'x' ) );
+		self::assertSame( 'Only on staging.', self::report( array( $one( 'theme_mod', $is ) ), array() )['entries'][0]['words'] );
+		self::assertSame( 'Only on this site.', self::report( array(), array( $one( 'theme_mod', $is ) ) )['entries'][0]['words'] );
+		self::assertSame( AB_MCP_Sync_Decision::WORDS['only_staging'], self::report( array( $one( 'theme_mod', array() ) ), array() )['entries'][0]['words'] );
+		self::assertSame( AB_MCP_Sync_Decision::WORDS['only_staging'], self::report( array( $one( 'option', $is ) ), array() )['entries'][0]['words'] );
+	}
+
 	/** @return array<string,array{0:string,1:string|null}> The option of the settings, and the setting; null for one that is a setting as a whole. */
 	public static function themeSettings(): array {
 		return array(

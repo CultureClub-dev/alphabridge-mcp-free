@@ -1278,6 +1278,9 @@ final class AB_MCP_Sync_Decision {
 	private static function entry( array $item ) {
 		$locks  = self::locks_of( $item );
 		$action = $item['action'];
+		if ( 'theme_mod' === $item['kind'] && array() !== $locks && in_array( $item['result'], array( 'only_staging', 'only_live' ), true ) ) {
+			$item['words'] = self::UNIT_WORDS[ $item['result'] ]; // Where it is, and no more: it is not created.
+		}
 		// What a takeover would write, held back: locked, or waiting.
 		if ( in_array( $action, array( 'take_over', 'create', 'delete', 'choose' ), true ) && array() !== $locks ) {
 			$action = 'locked';
