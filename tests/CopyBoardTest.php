@@ -81,6 +81,14 @@ final class CopyBoardTest extends TestCase {
 	const FAILED      = 'The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later.';
 	const CARD        = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share';
 
+	/** The card where the copy is not connected any more (K1): its title, its sentence, and the steps for each word of AB_MCP_Sync_Pickup::LOST. */
+	const LOST     = 'Your staging copy is no longer connected';
+	const LOST_WHY = 'This happens when the copy was made again, or its role or key was changed. Your live site stays as it is.';
+	const LOST_WAY = array(
+		'key'  => '1. Click «Reconnect». The copy opens. Copy the pairing code there. 2. Paste it here and click «Save and fetch».',
+		'role' => '1. Click «Reconnect». The copy opens. Choose «Staging site» there, enter the address shown below and click «Save». 2. Copy the pairing code that appears. 3. Paste it here and click «Save and fetch».',
+	);
+
 	/** The keys of the answer of the copy, sorted. */
 	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
 
@@ -1281,7 +1289,6 @@ final class CopyBoardTest extends TestCase {
 			'a broken answer'            => array( 'no_answer', self::UPDATE, 500, 'broken' ),
 			'fetching switched off'      => array( 'no_permit', ...$ends['fetching switched off there'] ),
 			'its account is gone'        => array( 'permit_account', ...$ends['its account is gone'] ),
-			'another key'                => array( 'key', ...$ends['another key'] ),
 			'another address'            => array( 'address', ...$ends['its table names another address'] ),
 			'an older version'           => array( 'no_route', ...$ends['an older version'] ),
 		);
@@ -1536,7 +1543,6 @@ final class CopyBoardTest extends TestCase {
 			'someone decided since'            => array( self::STALE, 200, self::sent( 'share', array( 'code' => 'stale' ) ) ),
 			'fetching switched off there'      => array( 'Fetching is switched off on the staging site: switch it on again on its page AlphaBridge → Staging (' . $staging . '), then try again.', 409, array( 'refused' => 'no_permit' ) ),
 			'its account is gone'              => array( 'The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (' . $staging . '), switch fetching off and on again, then try again.', 409, array( 'refused' => 'permit_account' ) ),
-			'another key'                      => array( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 409, array( 'refused' => 'key' ) ),
 			'its table names another address'  => array( self::ADDRESS, 409, array( 'refused' => 'address' ) ),
 			'no staging copy any more'         => array( self::NOT_STAGING, 409, array( 'refused' => 'not_staging' ) ),
 			'an older version'                 => array( self::UPDATE, 404, self::no_route() ),
@@ -1943,6 +1949,144 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( 'The live site https://www.example.com fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not. Switch fetching off', $text() );
 		self::assertTrue( AB_MCP_Sync_Order::forbid( 3 ) );
 		self::assertStringStartsWith( 'Fetching is switched off: the live site https://www.example.com fetches nothing from here.', $text() );
+	}
+
+	/* ------------------- the card where the copy is not connected (K1) */
+
+	/** A copy that is not connected any more, by the hand of a person there: with a new key, or made again from the live site. */
+	private function parted( string $how ): void {
+		if ( 'key' === $how ) {
+			$this->renewed();
+		} else {
+			$this->cloned();
+			$this->on( 'live' );
+		}
+	}
+
+	public static function parts(): array {
+		return array(
+			'its key was renewed'                 => array( 'key', 'ab-staging-trust' ),
+			'it was made again from the live site' => array( 'role', 'ab-staging' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: the card says that the copy is not connected
+	 * any more, leads with one link to the very place on the copy, and has the
+	 * field for its code; where the role is missing there, the address of the
+	 * live site to copy. Nothing of the sharing of before is left, no link and
+	 * no password, also with a step whose end is not known; the link changes
+	 * nothing.
+	 * Sonst: the person reads how to update a copy that is up to date, or
+	 * sends a password for a copy nobody can reach from here.
+	 */
+	#[DataProvider( 'parts' )]
+	public function testWhereTheCopyIsNotConnectedTheCardLeadsBack( string $how, string $anchor ): void {
+		$password = $this->shared();
+		self::assertTrue( self::offers( self::card(), $password ) );
+		$this->parted( $how );
+		$stands = $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ];
+		$cards  = array(
+			'asked'   => self::click( 'Check again' ),
+			'clicked' => self::after( self::send( array( 'preview' => 'private', 'shown' => str_repeat( 'b', 16 ), '_wpnonce' => 'nonce-ab_mcp_copy_board' ) )[1] ),
+		);
+		self::assertSame( $how, AB_MCP_Sync_Pickup::lost() );
+		foreach ( $cards as $when => $card ) {
+			$x = self::xpath( $card );
+			self::assertSame( array(), self::said( $card ), $when . ': the card says it itself.' );
+			self::assertSame( self::LOST, trim( $x->query( '//section[@id="ab-copy-share"][@data-ab-lost]//h2' )->item( 0 )->textContent ) );
+			self::assertStringContainsString( self::LOST_WHY . ' Reconnect', self::text( $card ) );
+			self::assertStringContainsString( self::LOST_WAY[ $how ], self::text( $card ) );
+			$links = $x->query( '//a' );
+			self::assertSame( 1, $links->length );
+			self::assertStringStartsWith( 'Reconnect', trim( $links->item( 0 )->textContent ) );
+			self::assertSame( array( self::COPY . '/wp-admin/admin.php?page=alphabridge-staging#' . $anchor, '_blank', 'noopener' ), array( $links->item( 0 )->getAttribute( 'href' ), $links->item( 0 )->getAttribute( 'target' ), $links->item( 0 )->getAttribute( 'rel' ) ) );
+			self::assertSame( 'role' === $how ? array( 'https://www.example.com' ) : array(), array_map( static fn( $b ): string => $b->getAttribute( 'data-copy' ), iterator_to_array( $x->query( '//button[contains(@class, "ab-copy")]' ) ) ), 'The address of the live site alone.' );
+			self::assertSame( array( ...( 'role' === $how ? array( 'Copy' ) : array() ), 'Save and fetch', 'Check again' ), self::buttons( $card ) );
+			self::assertSame( array( 'ab_mcp_staging_code', \AB_MCP_Sync_Copy::shown() ), array_values( array_intersect_key( self::form( 'Save and fetch', $card ), array( 'action' => 1, 'shown' => 1 ) ) ), 'The very form of «More settings».' );
+			self::assertSame( 1, $x->query( '//form//textarea[@name="pairing_code"][not(@readonly)]' )->length );
+			self::assertFalse( str_contains( $card, $password ) || str_contains( $card, 'ab-share__link' ) || str_contains( $card, 'ab-share__password' ) );
+			self::assertStringNotContainsString( self::TITLE, self::text( $card ) );
+		}
+		self::assertSame( $stands, $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ], 'Role and pair stay as they are.' );
+
+		// On the copy that very place has what the steps name.
+		$this->on( 'staging' );
+		$there = static fn( string $method ): DOMXPath => self::xpath( (string) ( new ReflectionMethod( AB_MCP_Admin::class, $method ) )->invoke( new AB_MCP_Admin() ) );
+		if ( 'role' === $how ) {
+			self::assertSame( 1, $there( 'staging_record_html' )->query( '//*[@id="ab-staging"]//label[normalize-space(.)="Staging site"]/input[@name="staging_role"]' )->length );
+		} else {
+			self::assertTrue( $there( 'staging_trust_html' )->query( '//*[@id="ab-staging-trust"]//button[@data-copy]' )->item( 0 )->getAttribute( 'data-copy' ) === AB_MCP_Sync_Key::pairing_code() );
+			delete_option( AB_MCP_Sync_Key::OPTION_SOURCE );
+			self::assertSame( 1, $there( 'staging_trust_html' )->query( '//*[@id="ab-staging-trust"]//button[normalize-space(.)="Make the key"]' )->length, 'A key that is missing is made there.' );
+		}
+	}
+
+	/** Every case in which it is not sure that the copy is gone: its own word, silence, no answer. */
+	public static function notParted(): array {
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		$none    = array( 'code' => 'ab_mcp_staging_key_none' );
+		return array(
+			'AlphaBridge is off there'                => array( 404, self::no_route(), false, 404, self::no_route() ),
+			'an older version, or its key is missing' => array( 404, self::no_route(), false, 404, $none ),
+			'it is gone, or moved'                    => array( $timeout, null, false, 0, null ),
+			'it sends elsewhere'                      => array( 302, null, false, 302, 'another' ),
+			'it is closed for maintenance'            => array( 503, 'x', false, 503, 'x' ),
+			'it is only busy'                         => array( 404, self::no_route(), false, 200, 'same' ),
+			'it does not reach this site'             => array( 404, self::no_route(), true, 200, 'same' ),
+			'fetching is switched off there'          => array( 409, array( 'refused' => 'no_permit' ), true, 200, 'same' ),
+			'its account is gone'                     => array( 409, array( 'refused' => 'permit_account' ), true, 200, 'same' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: the card of the sharing stays, with why the
+	 * question brought nothing, and has no way to connect anew.
+	 * Sonst: the person carries a code over though that helps nothing.
+	 */
+	#[DataProvider( 'notParted' )]
+	public function testWhereThatIsNotSureTheCardStays( $status, $data, bool $give, int $public, $body ): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$this->publicly( $public, $body );
+		$this->copy_answers( $status, $data, $give );
+		$card = self::click( 'Check again' );
+		self::assertCount( 1, self::said( $card ) );
+		self::assertStringContainsString( self::TITLE, self::text( $card ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $card ), 'The last state stays.' );
+		self::assertStringNotContainsString( 'Reconnect', $card );
+		self::assertStringNotContainsString( 'data-ab-lost', $card );
+		self::assertStringNotContainsString( 'pairing_code', $card );
+	}
+
+	/**
+	 * Prüft: the card that leads back asks again like the other one, in the
+	 * background and on a click; what this site itself ran into it says; and
+	 * where the copy answers again with its state, the card of the sharing is
+	 * back.
+	 * Sonst: a copy that is back stays «not connected» for good.
+	 */
+	public function testTheCardThatLeadsBackGoesWhereTheCopyAnswersAgain(): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$this->on( 'staging' );
+		$rows = $GLOBALS['ab_test_options'];
+		$this->parted( 'role' );
+		self::assertStringContainsString( self::LOST, self::background( false )['html'] );
+		self::assertFalse( self::due() );
+		self::asked_ago( 301 );
+		self::assertTrue( self::due() );
+		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		$card = self::click( 'Check again' );
+		self::assertSame( array( self::RUNNING ), self::said( $card ) );
+		self::assertStringContainsString( self::LOST, self::text( $card ) );
+		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		$this->on( 'staging' );
+		$GLOBALS['ab_test_options'] = $rows;
+		$this->on( 'live' );
+		$html = self::background()['html'];
+		self::assertStringContainsString( self::PRIVATE, self::text( $html ) );
+		self::assertStringNotContainsString( self::LOST, self::text( $html ) );
 	}
 
 	/**

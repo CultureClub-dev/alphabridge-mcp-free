@@ -1608,7 +1608,10 @@ const SHARE_NEW  = '<section class="ab-card ab-share" id="ab-copy-share">new</se
 // One that is shared, with what its button copies and the seconds left; the card the page has copies x.
 const shareCard = ( copy, left ) => `<section class="ab-card ab-share" id="ab-copy-share"><button class="ab-copy" data-copy="${ copy }" data-left="${ left }">x</button></section>`;
 
-function runShare( { due = false, fetch = true, auto = null, fetching = null, left = '100' } = {} ) {
+// The card that leads back to a copy that is not connected any more (copy_lost_html()): the button in it copies the address of the live site.
+const SHARE_LOST = '<section class="ab-card ab-share ab-share--lost" id="ab-copy-share" data-ab-lost="1">lost</section>';
+
+function runShare( { due = false, fetch = true, auto = null, fetching = null, left = '100', lost = false } = {} ) {
 	const listeners = {};
 	const sent      = [];
 	const pending   = [];
@@ -1654,12 +1657,16 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 		const copy  = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-copy', 'data-copy': 'x', 'data-left': left } );
 		const pass  = node( 'INPUT', { class: 'ab-select ab-share__password', value: 'x' } );
 		const note  = node( 'SPAN', { class: 'ab-share__note', 'data-checking': 'Wird geprüft …', 'data-working': 'Wird ausgeführt …' } );
-		const el    = node( 'SECTION', { id: 'ab-copy-share', class: 'ab-card ab-share', ...( marked ? { 'data-ab-share-due': '1' } : {} ) }, [ node( 'LABEL', { class: 'ab-share__field ab-field' }, [ node( 'INPUT', { class: 'ab-select ab-share__link' } ) ] ), node( 'LABEL', { class: 'ab-share__field ab-field' }, [ pass ] ), node( 'P', {}, [ copy ] ), step, again, note ] );
+		const code  = node( 'TEXTAREA', { name: 'pairing_code' } );
+		const save  = node( 'FORM', {}, [ code, node( 'BUTTON', { type: 'submit' } ) ] );
+		code.value  = code.defaultValue = '';
+		const el    = lost ? node( 'SECTION', { id: 'ab-copy-share', class: 'ab-card ab-share', 'data-ab-lost': '1', ...( marked ? { 'data-ab-share-due': '1' } : {} ) }, [ node( 'DIV', { class: 'ab-field' }, [ node( 'BUTTON', { type: 'button', class: 'ab-btn ab-copy', 'data-copy': 'live' } ) ] ), save, again, note ] ) : node( 'SECTION', { id: 'ab-copy-share', class: 'ab-card ab-share', ...( marked ? { 'data-ab-share-due': '1' } : {} ) }, [ node( 'LABEL', { class: 'ab-share__field ab-field' }, [ node( 'INPUT', { class: 'ab-select ab-share__link' } ) ] ), node( 'LABEL', { class: 'ab-share__field ab-field' }, [ pass ] ), node( 'P', {}, [ copy ] ), step, again, note ] );
 		Object.defineProperty( el, 'outerHTML', { set( html ) { puts.push( html ); draw( false ); } } );
-		current = { el, step, again, copy, note };
+		current = { el, step, again, copy, note, code, save };
 	};
 	const say      = auto ? node( 'SPAN', { 'data-ab-auto-say': auto } ) : null;
 	const other    = node( 'INPUT' );
+	other.value    = other.defaultValue = '';
 	// The form of the fetching beside the card (pickup_html()), which the script itself sends: a second after the load, or
 	// ({ retry: seconds }) as a refused step whose last send lies so long ago that its pause of a minute ends in so many seconds.
 	const store    = { 'ab-auto:pk': JSON.stringify( { click: now - 60000, sent: fetching ? now - 60000 + 1000 * ( fetching.retry || 0 ) : 0 } ) };
@@ -1674,20 +1681,21 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 		// A listener that captures runs before every other.
 		addEventListener( kind, fn, capture ) { listeners[ kind ] = capture ? [ fn, ...( listeners[ kind ] || [] ) ] : [ ...( listeners[ kind ] || [] ), fn ]; },
 		querySelector( sel ) { return matches( current.el, sel ) ? current.el : current.el.querySelector( sel ); },
-		querySelectorAll( sel ) { return [ ...( say ? [ say ] : [] ), ...( goes ? [ goes, ...goes.all() ] : [] ), current.el, ...current.el.all() ].filter( ( c ) => matches( c, sel ) ); },
+		querySelectorAll( sel ) { return [ other, ...( say ? [ say ] : [] ), ...( goes ? [ goes, ...goes.all() ] : [] ), current.el, ...current.el.all() ].filter( ( c ) => matches( c, sel ) ); },
 		getElementById( id ) { return 'ab-copy-share' === id ? current.el : null; },
 		// A template: of the card in it only its copy button.
 		createElement() {
 			return { set innerHTML( html ) {
 				const b      = /class="ab-copy" data-copy="([^"]*)" data-left="(\d+)"/.exec( html );
-				this.content = node( 'DIV', {}, b ? [ node( 'BUTTON', { class: 'ab-copy', 'data-copy': b[ 1 ], 'data-left': b[ 2 ] } ) ] : [] );
+				const gone   = html.includes( 'data-ab-lost' );
+				this.content = node( 'DIV', {}, b || gone ? [ node( 'SECTION', gone ? { 'data-ab-lost': '1' } : {}, [ node( 'BUTTON', { class: 'ab-copy', 'data-copy': b ? b[ 1 ] : 'live', ...( b ? { 'data-left': b[ 2 ] } : {} ) } ) ] ) ] : [] );
 			} };
 		},
 	};
 	draw( due );
 	const window = {
 		abMcpAdmin: { ajaxUrl: '', nonce: 'n', screen: 'staging', stagingAnchors: [], stagingUrl: '' },
-		location: { hash: '', replace() {} },
+		location: { hash: '', replace() {}, reload() { pages.push( 'reload' ); } },
 		localStorage: { getItem( k ) { return fetching && k in store ? store[ k ] : null; }, setItem( k, v ) { store[ k ] = v; }, ...( fetching ? { removeItem( k ) { delete store[ k ]; } } : {} ) },
 		addEventListener() {},
 		FormData: class {
@@ -1750,6 +1758,36 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 	assert.equal( page.document.activeElement, page.card.again.children[ 2 ] );
 	// Without fetch the form goes to the server.
 	assert.equal( runShare( { fetch: false } ).fire( 'submit', page.card.again ), false );
+	cases++;
+}
+{
+	// K1: the copy is not connected any more: the password goes at once, and the page is drawn anew, as nothing can go live from it; so it is where the copy is back.
+	const page = runShare( { due: true } );
+	await page.answer( { html: SHARE_LOST, later: false } );
+	assert.deepEqual( [ page.pages, page.puts, page.offers().slice( 1 ) ], [ [ 'reload' ], [], [ false, false ] ] );
+	const back = runShare( { due: true, lost: true } );
+	await back.answer( { html: SHARE_NEW, later: false } );
+	assert.deepEqual( [ back.pages, back.puts ], [ [ 'reload' ], [] ] );
+	// Not under what the person typed elsewhere on the page: then the card alone.
+	const typed = runShare( { due: true } );
+	typed.other.value = 'x';
+	await typed.answer( { html: SHARE_LOST, later: false } );
+	assert.deepEqual( [ typed.pages, typed.puts ], [ [], [ SHARE_LOST ] ] );
+	cases++;
+}
+{
+	// The card that leads back: the same again takes its place, never under a code the person pasted, also after «Check again»; «Save and fetch» goes to the server once, and the address of the live site stays to copy.
+	const page = runShare( { due: true, lost: true } );
+	await page.answer( { html: SHARE_LOST, later: false } );
+	assert.deepEqual( [ page.pages, page.puts ], [ [], [ SHARE_LOST ] ] );
+	page.card.code.value = 'a code';
+	assert.equal( page.fire( 'submit', page.card.again ), true );
+	await page.answer( { html: SHARE_LOST, later: false } );
+	await page.wait( 60000 );
+	assert.deepEqual( [ page.puts.length, page.card.code.value ], [ 1, 'a code' ] );
+	assert.equal( page.fire( 'submit', page.card.save ), false );
+	assert.deepEqual( [ page.card.note.textContent, null !== page.card.el.querySelector( '.ab-copy' ) ], [ 'Wird ausgeführt …', true ] );
+	assert.equal( page.fire( 'submit', page.card.save ), true, 'once' );
 	cases++;
 }
 {

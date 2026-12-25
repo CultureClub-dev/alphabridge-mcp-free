@@ -1660,6 +1660,48 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, on the live site whose copy is not connected any more (K1): no
+	 * button «Put this state live» and no question of one, nothing that says
+	 * the copy is ready; the answer of the last step stays, and «Undo» of an
+	 * earlier click; a click that is putting live right now, or stopped half
+	 * way, keeps its card to its end.
+	 * Sonst: the person starts what cannot work, loses her way back, or a
+	 * takeover stands still half way.
+	 */
+	public function testWhileTheCopyIsNotConnectedNothingNewGoesLive(): void {
+		$this->paired();
+		$this->anchored();
+		$this->on( 'live' );
+		$print = \AB_MCP_Sync_Anchor::pair_print();
+		update_option( \AB_MCP_Sync_Pickup::OPTION, array( 'user' => 3, 'pair' => $print, 'stage' => 'done', 'packages' => array(), 'code' => '', 'at' => time() ), false );
+		$lost = static fn( string $code ) => update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $print, 'asked' => time(), 'code' => $code, 'unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' ), false );
+		$card = static function ( array $put, string $said = '' ): string {
+			$m = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
+			return (string) $m->invoke( new AB_MCP_Admin(), self::view( $put ), array( 'partner_url' => 'https://staging.example.com' ), $said, false );
+		};
+		$done = self::click( array( 'phase' => 'done', 'ended' => 1766150000, 'undo' => self::undo() ) );
+		$done = array( 'click' => $done, 'line' => $done + array( 'mine' => true ) );
+		$asks = array( 'click' => self::click( array( 'phase' => 'confirm' ) ) );
+		$more = static fn(): string => AB_MCP_Transfer_View::html( self::view( array(), array( 'entrance' => array( 'report' => array( 'done' => true, 'created' => 1766150000, 'report_id' => 'r1' ), 'pieces' => array(), 'next' => null ) ) ) );
+		$lost( 'no_answer' );
+		self::assertStringContainsString( 'use Put this state live above', $more() );
+		foreach ( array( $card( array() ), $card( $done ) ) as $html ) {
+			self::assertStringContainsString( 'Put this state live', $html );
+		}
+		foreach ( array( 'key', 'role' ) as $code ) {
+			$lost( $code );
+			self::assertSame( array( '', '' ), array( $card( array() ), $card( $asks ) ), $code );
+			self::assertMatchesRegularExpression( '/^Put live \S+ \S+ \(3 changes\) · Undo$/', self::text( $card( $done ) ), $code );
+			$html = $card( $done, 'The answer of the step.' );
+			self::assertMatchesRegularExpression( '/^The answer of the step. Put live \S+ \S+ \(3 changes\) · Undo$/', self::text( $html ), $code );
+			foreach ( array( array(), array( 'stop' => true, 'held' => 'x', 'undo' => self::undo() ) ) as $over ) {
+				self::assertStringContainsString( 'ab-ready__put', $card( array( 'click' => self::click( $over ) ) ), $code . ': half way.' );
+			}
+			self::assertStringNotContainsString( 'use Put this state live above', $more() );
+		}
+	}
+
+	/**
 	 * P2-B1 of Prüfstelle 2 of P. Prüft a fetching of the click that fails
 	 * with a sentence naming «Fetch the state from staging» (the staging
 	 * site no longer knows the fetch), while no report is done: the card

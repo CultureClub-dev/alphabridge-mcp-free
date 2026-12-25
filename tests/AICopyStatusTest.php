@@ -565,7 +565,7 @@ final class AICopyStatusTest extends TestCase {
 			);
 			$row = self::copy_row( self::page() );
 			self::assertSame( array( 'bad', 'Not reachable' ), array( $row['tone'], $row['word'] ), $code );
-			$way = 'no_answer' === $code ? self::UPDATE : AB_MCP_Sync_Pickup::said( $code )->get_error_message();
+			$way = 'no_answer' === $code ? self::UPDATE : AB_MCP_Sync_Pickup::said( 'role' === $code ? 'key' : $code )->get_error_message();
 			self::assertSame( $way, $row['small'], $code . ': one line, its way.' );
 			self::assertStringStartsWith( 'Open the copy', $row['go'], $code );
 			self::assertSame( $copy, $row['href'], $code );

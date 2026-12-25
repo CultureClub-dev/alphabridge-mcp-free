@@ -1146,7 +1146,9 @@ class AB_MCP_Admin {
 	 * What to do where the copy gave no answer to a question, or refused it:
 	 * the sentence of its case in said(), or for an answer that is no answer
 	 * and for a route it does not know the line to update the copy (PB1,
-	 * PB3).
+	 * PB3); for a copy that is no staging site any more (role) the sentence of
+	 * one with another key, as the way is the same card
+	 * (copy_lost_html()).
 	 *
 	 * @param string $code One of AB_MCP_Sync_Pickup::STATUS_CODES, or no_route.
 	 * @return string Unescaped text.
@@ -1154,7 +1156,7 @@ class AB_MCP_Admin {
 	private static function copy_way( $code ) {
 		return 'no_answer' === $code || 'no_route' === $code
 			? __( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', 'alphabridge-mcp' )
-			: AB_MCP_Sync_Pickup::said( $code )->get_error_message();
+			: AB_MCP_Sync_Pickup::said( 'role' === $code ? 'key' : $code )->get_error_message();
 	}
 
 	/**
@@ -1605,7 +1607,7 @@ class AB_MCP_Admin {
 	 * @return string
 	 */
 	private static function share_end( $do, array $end ) {
-		if ( 'fresh' === $end['code'] ) {
+		if ( 'fresh' === $end['code'] || ( $end['kept'] && in_array( $end['code'], AB_MCP_Sync_Pickup::LOST, true ) ) ) {
 			return '';
 		}
 		if ( in_array( $end['code'], array( 'running', 'stale' ), true ) ) {
@@ -3373,6 +3375,9 @@ class AB_MCP_Admin {
 	 * so first, until the copy gives its state, and has neither link nor
 	 * password till then: the password may be over.
 	 *
+	 * Where it is sure that the copy is not connected any more, the card that
+	 * leads back stands in its place (copy_lost_html()).
+	 *
 	 * @param string $said What a form came back with (share_said()); '' for
 	 *                     none: then why the last question brought no state.
 	 * @return string HTML, escaped.
@@ -3382,6 +3387,10 @@ class AB_MCP_Admin {
 			return '';
 		}
 		AB_MCP_Sync_Pickup::settle_board();
+		$lost = AB_MCP_Sync_Pickup::lost();
+		if ( '' !== $lost ) {
+			return $this->copy_lost_html( $lost, $said );
+		}
 		$found = AB_MCP_Sync_Pickup::copy_board();
 		$board = $found['board'] ?? null;
 		$copy  = self::copy_address();
@@ -3405,16 +3414,75 @@ class AB_MCP_Admin {
 			$html  .= $board['step'] ? $frame( __( 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.', 'alphabridge-mcp' ) ) : '';
 			$html  .= 0 !== $board['days'] ? self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) ) : '';
 		}
-		$html .= '<div class="ab-share__foot">';
-		if ( null !== $board ) {
+		$more = '<a href="' . esc_url( self::copy_staging_page( AB_MCP_Preview_Protection::ANCHOR ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'More about this on the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
+		return $html . self::copy_share_foot( null !== $board ? $found['at'] : 0, $more ) . '</section>';
+	}
+
+	/**
+	 * The end of the card on the live site: the time of what it shows,
+	 * «Check again» and the note of admin.js.
+	 *
+	 * @param int    $at   The time, 0 for none.
+	 * @param string $more What stands after the button, HTML, escaped.
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_share_foot( $at, $more = '' ) {
+		$html = '<div class="ab-share__foot">';
+		if ( $at > 0 ) {
 			/* translators: %s: date and time of the question to the staging copy. */
-			$html .= '<span class="ab-share__when">' . esc_html( sprintf( __( 'Checked %s', 'alphabridge-mcp' ), self::site_datetime( $found['at'] ) ) ) . '</span>';
+			$html .= '<span class="ab-share__when">' . esc_html( sprintf( __( 'Checked %s', 'alphabridge-mcp' ), self::site_datetime( $at ) ) ) . '</span>';
 		}
 		$html .= '<form class="ab-share__again" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . self::copy_board_fields();
-		$html .= '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></form>';
-		$html .= '<a href="' . esc_url( $copy . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . AB_MCP_Preview_Protection::ANCHOR ) . '" target="_blank" rel="noopener">' . esc_html__( 'More about this on the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
-		$html .= '<span class="ab-share__note" role="status" data-checking="' . esc_attr__( 'Checking…', 'alphabridge-mcp' ) . '" data-working="' . esc_attr__( 'Working…', 'alphabridge-mcp' ) . '"></span>';
-		return $html . '</div></section>';
+		$html .= '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></form>' . $more;
+		return $html . '<span class="ab-share__note" role="status" data-checking="' . esc_attr__( 'Checking…', 'alphabridge-mcp' ) . '" data-working="' . esc_attr__( 'Working…', 'alphabridge-mcp' ) . '"></span></div>';
+	}
+
+	/**
+	 * The page «Staging» of the copy of this live site, at one of its parts.
+	 *
+	 * @param string $anchor Id of the part.
+	 * @return string
+	 */
+	private static function copy_staging_page( $anchor ) {
+		return self::copy_address() . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . $anchor;
+	}
+
+	/**
+	 * The card in the place of «Show the copy to someone» where it is sure
+	 * that the copy is not connected any more (AB_MCP_Sync_Pickup::lost();
+	 * K1): what happened, «Reconnect», the steps, and the form for the
+	 * pairing code of «More settings». «Reconnect» is a link and changes
+	 * nothing: it opens the page «Staging» of the copy at its pairing code
+	 * (where its key is missing, at «Make the key»), or, where it is no
+	 * staging site any more, at its role; for that the address of this site
+	 * stands here to copy. What a person pastes here is checked and saved by
+	 * handle_staging_code() alone. No link and no password of the sharing of
+	 * before.
+	 *
+	 * @param string $lost One of AB_MCP_Sync_Pickup::LOST.
+	 * @param string $said See copy_share_html(); only what this site itself ran into is said.
+	 * @return string HTML, escaped.
+	 */
+	private function copy_lost_html( $lost, $said ) {
+		$found = AB_MCP_Sync_Pickup::copy_board();
+		$role  = 'role' === $lost;
+		$way   = $role
+			? __( '1. Click «Reconnect». The copy opens. Choose «Staging site» there, enter the address shown below and click «Save». 2. Copy the pairing code that appears. 3. Paste it here and click «Save and fetch».', 'alphabridge-mcp' )
+			: __( '1. Click «Reconnect». The copy opens. Copy the pairing code there. 2. Paste it here and click «Save and fetch».', 'alphabridge-mcp' );
+		$html  = '<section class="ab-card ab-share ab-share--lost" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title" data-ab-lost="1"' . ( AB_MCP_Sync_Pickup::board_due( $found ) ? ' data-ab-share-due="1"' : '' ) . '>';
+		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Your staging copy is no longer connected', 'alphabridge-mcp' ) . '</h2>';
+		if ( in_array( $said, array( 'running', 'failed' ), true ) ) {
+			$html .= '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( self::share_said( $said ) ) . '</p></div>';
+		}
+		$html .= '<p>' . esc_html__( 'This happens when the copy was made again, or its role or key was changed. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p><a class="ab-btn ab-btn--big" href="' . esc_url( self::copy_staging_page( $role ? AB_MCP_Staging::ANCHOR : self::STAGING_TRUST ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Reconnect', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		// Each step on a line of its own.
+		$html .= '<p class="ab-share__steps">' . preg_replace( '/ (?=[23]\. )/', '<br>', esc_html( $way ) ) . '</p>';
+		if ( $role ) {
+			// The address the code of the copy must name (AB_MCP_Sync_Anchor::check_code()).
+			$html .= $this->copy_field( AB_MCP_Sync_Key::site_form( home_url() ), __( 'Address of the other site', 'alphabridge-mcp' ) );
+		}
+		return $html . $this->staging_code_html( false ) . self::copy_share_foot( $found['asked'] ) . '</section>';
 	}
 
 	/**
@@ -3851,11 +3919,12 @@ class AB_MCP_Admin {
 	 * (AB_MCP_Sync_Copy::shown(), H4): where they changed by the click,
 	 * nothing is saved.
 	 *
+	 * @param bool $titled False on the card that leads back to the copy (copy_lost_html()), which has a title of its own.
 	 * @return string HTML, escaped.
 	 */
-	private function staging_code_html() {
+	private function staging_code_html( $titled = true ) {
 		$pair  = AB_MCP_Staging::record()['pair'];
-		$html  = '<h3 class="ab-setting__title">' . esc_html__( 'Key for taking changes over', 'alphabridge-mcp' ) . '</h3>';
+		$html  = $titled ? '<h3 class="ab-setting__title">' . esc_html__( 'Key for taking changes over', 'alphabridge-mcp' ) . '</h3>' : '';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_code', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_code"><input type="hidden" name="shown" value="' . esc_attr( class_exists( 'AB_MCP_Sync_Copy' ) ? AB_MCP_Sync_Copy::shown() : '' ) . '">';
 		$html .= '<p class="ab-field"><label>' . esc_html__( 'Pairing code of the staging site', 'alphabridge-mcp' ) . ' <textarea name="pairing_code" class="large-text code" rows="3"></textarea></label></p>';
@@ -4014,7 +4083,8 @@ class AB_MCP_Admin {
 	 * In any other state the card says nothing of the copy and holds only the
 	 * line of the click with its «Undo», where the person has one to click or
 	 * one that goes on (AB_MCP_Transfer_View::put_undo_html()): a report holds
-	 * a day, a backup longer.
+	 * a day, a backup longer. So it is while the copy is not connected any
+	 * more, then with the answer of the last step.
 	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
@@ -4028,7 +4098,7 @@ class AB_MCP_Admin {
 			return '';
 		}
 		if ( ! self::whole_card( $transfer, $said ) ) {
-			$undo = AB_MCP_Transfer_View::put_undo_html( $transfer, $ok, $stepped );
+			$undo = AB_MCP_Transfer_View::put_undo_html( $transfer, $ok, $stepped, $said );
 			return '' === $undo ? '' : '<section class="ab-card ab-ready" id="ab-ready-title">' . $undo . '</section>';
 		}
 		$address = (string) $pair['partner_url'];
@@ -4052,7 +4122,9 @@ class AB_MCP_Admin {
 	 * Whether the card stands whole (copy_ready_html()): the copy is ready, or
 	 * a click of «Put this state live» holds it (one that goes on or stopped,
 	 * or its question, not one that rests; that of another person; the answer
-	 * of the last step).
+	 * of the last step). While the copy is not connected any more
+	 * (AB_MCP_Sync_Pickup::lost()) nothing new goes live from it: then only
+	 * for a click half way through (take), which comes to its end.
 	 *
 	 * @param array  $transfer AB_MCP_Transfer::view() of the page.
 	 * @param string $said     The answer of the last step, '' for none.
@@ -4062,6 +4134,9 @@ class AB_MCP_Admin {
 		$report = $transfer['report'] ?? null;
 		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
 		$phase  = (string) ( $put['click']['phase'] ?? '' );
+		if ( 'take' !== $phase && '' !== AB_MCP_Sync_Pickup::lost() ) {
+			return false;
+		}
 		if ( null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'take' ), true ) || ( 'confirm' === $phase && ! $put['click']['rests'] ) || '' !== AB_MCP_Put_Live::plain( $said ) ) ) {
 			return true;
 		}
