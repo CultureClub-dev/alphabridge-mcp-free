@@ -1534,9 +1534,10 @@ class AB_MCP_Admin {
 	 * answer to this very click (password_once()).
 	 *
 	 * With reply=json the question of admin.js: html, the card as it stands
-	 * then ('' for none), and later, where the lock was held: with due=1 (the
+	 * then ('' for none); later, where the lock was held: with due=1 (the
 	 * question when the page opens, only where it is due) that is no fault,
-	 * and it asks again later. A step always answers as a form.
+	 * and it asks again later; and gone, where this site has no such copy any
+	 * more, so the card goes too. A step always answers as a form.
 	 */
 	public function handle_copy_board() {
 		$this->guard();
@@ -1556,6 +1557,7 @@ class AB_MCP_Admin {
 				array(
 					'html'  => $later || ! is_array( $end ) ? '' : $this->copy_share_html( self::share_end( '', $end ) ),
 					'later' => $later,
+					'gone'  => ! self::has_copy(),
 				)
 			);
 		}

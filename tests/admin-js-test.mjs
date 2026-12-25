@@ -1636,6 +1636,7 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 			querySelector( sel ) { return this.all().find( ( c ) => matches( c, sel ) ) || null; },
 			querySelectorAll( sel ) { return this.all().filter( ( c ) => matches( c, sel ) ); },
 			focus() { document.activeElement = this; },
+			remove() { if ( current && current.el === this ) { current = { ...current, el: null }; } else { this.parentElement.children = this.parentElement.children.filter( ( c ) => c !== this ); } },
 		};
 		for ( const c of children ) { c.parentElement = n; }
 		return n;
@@ -1818,10 +1819,24 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 	cases++;
 }
 {
+	// The pair is gone: the server says so, and the card goes with its password, at once, also while the person is in it.
+	for ( const due of [ true, false ] ) {
+		const page = runShare( { due } );
+		if ( ! due ) { page.fire( 'submit', page.card.again ); }
+		page.document.activeElement = page.card.copy;
+		await page.answer( { html: '', later: false, gone: true } );
+		assert.deepEqual( [ page.card.el, page.puts.length ], [ null, 0 ], due ? 'in the background' : '«Check again»' );
+		await page.wait( 60000 );
+		assert.equal( page.sent.length, 1, 'nothing is asked any more' );
+	}
+	cases++;
+}
+{
 	// No valid answer, or none in time: the card as it stands, its button free.
-	for ( const [ name, answer, ok ] of [ [ 'status 403', { html: SHARE_NEW, later: false }, false ], [ 'a sign-in page', new SyntaxError( 'not JSON' ), true ], [ 'null', null, true ], [ 'no card any more', { html: '', later: false }, true ], [ 'no card', { html: '<p>x</p>', later: false }, true ] ] ) {
+	for ( const [ name, answer, ok ] of [ [ 'status 403', { html: SHARE_NEW, later: false }, false ], [ 'a sign-in page', new SyntaxError( 'not JSON' ), true ], [ 'null', null, true ], [ 'nothing in it', { html: '', later: false, gone: false }, true ], [ 'an empty one', {}, true ], [ 'a pair that is not gone for sure', { html: '', later: false, gone: 1 }, true ], [ 'no card', { html: '<p>x</p>', later: false }, true ] ] ) {
 		const page = runShare( { due: true } );
 		await page.answer( answer, ok );
+		assert.ok( page.card.el, name );
 		assert.deepEqual( [ page.puts.length, page.card.note.textContent, page.card.again.children[ 2 ].disabled ], [ 0, '', false ], name );
 	}
 	const late = runShare( { due: true } );

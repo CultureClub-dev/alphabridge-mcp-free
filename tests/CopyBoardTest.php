@@ -1253,7 +1253,7 @@ final class CopyBoardTest extends TestCase {
 	private static function background( bool $due = true ): array {
 		list( $kind, $answer ) = self::send( self::form( 'Check again' ) + array( 'reply' => 'json' ) + ( $due ? array( 'due' => '1' ) : array() ) );
 		self::assertSame( 'json', $kind );
-		self::assertSame( array( 'html', 'later' ), array_keys( $answer ) );
+		self::assertSame( array( 'html', 'later', 'gone' ), array_keys( $answer ) );
 		return $answer;
 	}
 
@@ -1275,7 +1275,7 @@ final class CopyBoardTest extends TestCase {
 		self::assertTrue( self::due(), 'No state yet.' );
 		self::assertSame( array(), $GLOBALS['ab_test_http'], 'The page asks nothing.' );
 		$answer = self::background();
-		self::assertFalse( $answer['later'] );
+		self::assertSame( array( false, false ), array( $answer['later'], $answer['gone'] ) );
 		self::assertSame( self::card(), $answer['html'] );
 		self::assertStringContainsString( self::PRIVATE, self::text( $answer['html'] ) );
 		self::assertCount( 1, $GLOBALS['ab_test_http'] );
@@ -1312,20 +1312,29 @@ final class CopyBoardTest extends TestCase {
 	/**
 	 * Prüft: while the lock is held the question in the background is only
 	 * put off, with no word about it; «Check again» says that a fetch runs.
-	 * Sonst: the page reports a fault that is none.
+	 * Where the pair is gone meanwhile, or its key is no longer confirmed,
+	 * both say that.
+	 * Sonst: the page reports a fault that is none, or goes on showing the
+	 * password of a copy this site has no more.
 	 */
 	public function testALockThatIsHeldPutsTheQuestionOff(): void {
 		$this->wire();
 		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
-		self::assertSame( array( 'html' => '', 'later' => true ), self::background() );
+		self::assertSame( array( 'html' => '', 'later' => true, 'gone' => false ), self::background() );
 		$answer = self::background( false );
 		self::assertFalse( $answer['later'] );
 		self::assertSame( array( self::RUNNING ), self::said( $answer['html'] ) );
 		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
 
-		$form = self::form( 'Check again' );
+		$form = self::form( 'Check again' ) + array( 'reply' => 'json' );
+		$gone = array( 'json', array( 'html' => '', 'later' => false, 'gone' => true ) );
+		$key  = get_option( AB_MCP_Sync_Anchor::OPTION );
+		delete_option( AB_MCP_Sync_Anchor::OPTION );
+		self::assertSame( $gone, self::send( $form + array( 'due' => '1' ) ), 'The key is not confirmed any more.' );
+		update_option( AB_MCP_Sync_Anchor::OPTION, $key, false );
 		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
-		self::assertSame( array( 'json', array( 'html' => '', 'later' => false ) ), self::send( $form + array( 'reply' => 'json', 'due' => '1' ) ), 'The pair is gone.' );
+		self::assertSame( $gone, self::send( $form + array( 'due' => '1' ) ), 'The pair is gone.' );
+		self::assertSame( $gone, self::send( $form ) );
 	}
 
 	/**

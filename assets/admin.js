@@ -1594,9 +1594,10 @@
 	 * something in the old one (the focus, a button under the pointer, a
 	 * click or key a moment ago). «Check again» asks without due and puts the
 	 * card in at once. A step goes to the server as a form, once; its answer
-	 * may take as long as the copy does, so the card says «Working…». Without
-	 * a valid answer the card stays as it is; without fetch every form goes
-	 * to the server. ---- */
+	 * may take as long as the copy does, so the card says «Working…». Where
+	 * the answer says that this site has no such copy any more (gone), the
+	 * card goes, with its password. Without a valid answer the card stays as
+	 * it is; without fetch every form goes to the server. ---- */
 	( function () {
 		var ID    = 'ab-copy-share';
 		var LIMIT = 40000;
@@ -1705,7 +1706,9 @@
 				if ( ! answer || 'object' !== typeof answer ) {
 					return;
 				}
-				if ( true === answer.later ) {
+				if ( true === answer.gone ) {
+					card().remove();
+				} else if ( true === answer.later ) {
 					if ( due && left > 0 ) {
 						setTimeout( function () {
 							ask( due, left - 1 );
