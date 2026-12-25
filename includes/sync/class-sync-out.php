@@ -186,7 +186,8 @@ final class AB_MCP_Sync_Out {
 			return $answer( 'comments', sprintf( __( 'It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $comments ) ) );
 		}
 		foreach ( $front as $key => $option ) {
-			if ( is_array( $option ) && (string) $id === trim( (string) $option['value'] ) ) {
+			// As its row says, and as WordPress asks it for the trash: a plugin may name a translation for this request.
+			if ( ( is_array( $option ) && (string) $id === trim( (string) $option['value'] ) ) || $id === (int) get_option( 'front' === $key ? 'page_on_front' : 'page_for_posts' ) ) {
 				return $answer( $key, __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' ) );
 			}
 		}
