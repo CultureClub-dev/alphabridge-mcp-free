@@ -2398,6 +2398,79 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringNotContainsString( 'This site is paired', self::text( self::page( self::STAGING . '&ab_notice=copy_code' ) ) );
 	}
 
+	/** Click a button of the card «Put this state live», or its «Undo»: where the person lands. */
+	private static function put_live( string $action = 'put_live', string $state = '' ): string {
+		require_once __DIR__ . '/../includes/class-put-live.php';
+		$schema = new \ReflectionProperty( \AB_MCP_Sync_Schema::class, 'status' );
+		$schema->setValue( null, array( 'available' => true ) );
+		$GLOBALS['wpdb']           = new \AbTestSyncWpdb();
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array( 'state' => $state, '_wpnonce' => 'nonce-ab_mcp_' . $action . ( '' === $state ? '' : '_' . $state ) );
+		$_REQUEST                  = $_POST;
+		try {
+			( new AB_MCP_Admin() )->{'handle_' . $action}();
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'redirect', $exit->kind );
+			return $exit->detail;
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+			$schema->setValue( null, null );
+			unset( $GLOBALS['wpdb'] );
+		}
+		self::fail( 'The form ended without an answer.' );
+	}
+
+	/** Where the click of the person stands before: none yet, or half way. */
+	public static function clicks(): array {
+		return array(
+			'a new click'  => array( array() ),
+			'one half way' => array( array( 'id' => 'c0ffee00c0ffee00', 'user' => 3, 'phase' => 'take', 'stop' => true, 'held' => 'x', 'moved' => time() - 60, 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() ) ),
+		);
+	}
+
+	/**
+	 * Prüft: «Put this state live» that stops, a new click or one half way,
+	 * where the copy is not connected any more: the person lands on top of the
+	 * page, where the card that leads back stands. One that stops for another
+	 * reason lands at its own card, as before, and so do a step that stops
+	 * nothing and an «Undo», which needs no copy.
+	 * Sonst: the person sees the sentence and, right under it, the button that
+	 * replaces the copy; the way back stands above, out of sight.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'clicks' )]
+	public function testAClickThatStopsLandsOnTheCardThatLeadsBackOnlyWhereTheCopyIsNotConnected( array $click ): void {
+		$stands = static function () use ( $click ): void {
+			update_option( 'ab_mcp_put_live', array() === $click ? array() : array( $click ), false );
+		};
+		$held   = static function () use ( $click ): string {
+			$kept = \AB_MCP_Transfer::take_outcome();
+			return array() === $click ? $kept['text'] : \AB_MCP_Put_Live::shown()['click']['held'];
+		};
+		$card   = self::STAGING . '&ab_notice=put_live#ab-ready-title';
+		$this->wire();
+		self::click( 'Check again' );
+		$this->on( 'staging' );
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Sync_Order::forbid( 3 ) );
+		$this->on( 'live' );
+		$stands();
+		self::assertSame( $card, self::put_live() );
+		self::assertSame( array( '', AB_MCP_Sync_Pickup::said( 'no_permit' )->get_error_message() ), array( AB_MCP_Sync_Pickup::lost(), $held() ) );
+
+		$this->on( 'staging' );
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Sync_Order::allow( 3 ) );
+		$this->renewed();
+		foreach ( array( 'found now', 'known before' ) as $when ) {
+			$stands();
+			self::assertSame( self::STAGING . '&ab_notice=put_live', self::put_live(), $when );
+			self::assertSame( array( 'key', self::RECONNECT ), array( AB_MCP_Sync_Pickup::lost(), $held() ), $when );
+		}
+		self::assertSame( $card, self::put_live( 'put_live_undo', str_repeat( 'a', 64 ) ) );
+		// A step that stops nothing: the question of the click stands.
+		update_option( 'ab_mcp_put_live', array( array( 'id' => 'c0ffee00c0ffee01', 'user' => 3, 'phase' => 'confirm', 'moved' => time(), 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() ) ), false );
+		self::assertSame( array( $card, 'key' ), array( self::put_live(), AB_MCP_Sync_Pickup::lost() ) );
+	}
+
 	/**
 	 * Prüft: the card stands only on a live site with its copy and the key of
 	 * it confirmed here.

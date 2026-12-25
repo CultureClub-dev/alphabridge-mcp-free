@@ -467,6 +467,35 @@ final class SyncCopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * «Put this state live» on A while B has another key already: the person
+	 * lands on top of the page, the card that leads back stands first there,
+	 * and the page says once, in sight, why the click stopped.
+	 */
+	private static function put_live_stops(): void {
+		$page = static function ( string $html ): DOMXPath {
+			$doc = new DOMDocument();
+			$doc->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+			return new DOMXPath( $doc );
+		};
+		$x    = $page( self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging' )[2] );
+		$sent = array();
+		foreach ( $x->query( '//form[.//button[normalize-space(.)="Put this state live"]]//input' ) as $in ) {
+			$sent[ $in->getAttribute( 'name' ) ] = $in->getAttribute( 'value' );
+		}
+		self::assertSame( 'ab_mcp_put_live', $sent['action'] ?? '' );
+		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', $sent );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=put_live' ), array( $status, $to ) );
+		$x    = $page( self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=put_live' )[2] );
+		$tops = $x->query( '//div[contains(@class, "ab-main")]/*' );
+		self::assertSame( array( 'ab-copy-share', '1', 'ab-ready-title' ), array( $tops->item( 0 )->getAttribute( 'id' ), $tops->item( 0 )->getAttribute( 'data-ab-lost' ), $tops->item( 1 )->getAttribute( 'id' ) ) );
+		$said = 'Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging.';
+		// Folded away, the form of the fetching says where that stands, as before.
+		$seen = implode( ' ', array_map( static fn( $el ): string => $el->textContent, iterator_to_array( $x->query( '//div[contains(@class, "ab-main")]/*[not(self::details)]' ) ) ) );
+		self::assertSame( array( $said, 1 ), array( trim( $tops->item( 1 )->textContent ), substr_count( $seen, $said ) ) );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: Put this state live' );
+	}
+
+	/**
 	 * Prüft: the role of B saved again as it is changes nothing. Where B has
 	 * no key any more, A says to look on the page of B, which has the button
 	 * that makes it on top; then, and after «Renew the key» on B, the card on
@@ -475,7 +504,8 @@ final class SyncCopyBoardTest extends TestCase {
 	 * everyone the whole time. The answer stands on top of the page, once:
 	 * that of a code from before also where the page loads itself anew, with
 	 * the card that leads back right under it; that of the right one over the
-	 * cards of a copy that is connected.
+	 * cards of a copy that is connected. «Put this state live» that stops for
+	 * the new key leads to that card too.
 	 * Sonst: the person cannot reach the copy from its live site any more,
 	 * and makes it anew over the work on it.
 	 */
@@ -510,6 +540,10 @@ final class SyncCopyBoardTest extends TestCase {
 			$page = self::click_there( $page, 'Make the key' === $made ? 'ab-staging-place' : 'ab-staging-trust', $made );
 			$old  = $code;
 			$code = self::code_there( $page );
+			if ( null !== $old ) {
+				self::put_live_stops();
+				$card = self::live_card();
+			}
 			$card = self::click( $card, 'Check again' );
 			self::assertSame( 1, $lost( $card ), $made );
 			self::assertSame( self::NAMES['b'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-staging-trust', $card->query( '//a[starts-with(normalize-space(.), "Reconnect")]' )->item( 0 )->getAttribute( 'href' ) );

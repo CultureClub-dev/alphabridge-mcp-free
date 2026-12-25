@@ -2273,7 +2273,10 @@ class AB_MCP_Admin {
 	 * AB_MCP_Put_Live::step(): only with manage_options, as a POST, with
 	 * the nonce of the form (bound to the print of the question for «Yes»
 	 * and «Cancel»). Back to the card, which shows where the click stands
-	 * and the answer of the step.
+	 * and the answer of the step; where it stopped and the copy is not
+	 * connected any more, to the top of the page, where the card that leads
+	 * back to the copy stands (copy_lost_html()). An «Undo» needs no copy
+	 * and goes back to its card always.
 	 */
 	public function handle_put_live() {
 		$this->guard();
@@ -2283,8 +2286,15 @@ class AB_MCP_Admin {
 		check_admin_referer( 'ab_mcp_put_live' . ( '' === $state ? '' : '_' . $state ) );
 		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		AB_MCP_Transfer::load();
-		AB_MCP_Transfer::keep_outcome( AB_MCP_Put_Live::step( in_array( $do, array( 'go', 'cancel' ), true ) && '' !== $state ? $do : '', $state, true ) );
-		wp_safe_redirect( add_query_arg( array( 'ab_notice' => 'put_live' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#ab-ready-title' );
+		$said = AB_MCP_Put_Live::step( in_array( $do, array( 'go', 'cancel' ), true ) && '' !== $state ? $do : '', $state, true );
+		AB_MCP_Transfer::keep_outcome( $said );
+		$lost = '' !== AB_MCP_Sync_Pickup::lost();
+		if ( $lost && ! is_wp_error( $said ) ) {
+			// One that stops half way says so on its card and gives no refusal.
+			$click = AB_MCP_Put_Live::shown()['click'];
+			$lost  = null !== $click && 'take' === $click['phase'] && $click['stop'];
+		}
+		wp_safe_redirect( add_query_arg( array( 'ab_notice' => 'put_live' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . ( $lost ? '' : '#ab-ready-title' ) );
 		exit;
 	}
 
