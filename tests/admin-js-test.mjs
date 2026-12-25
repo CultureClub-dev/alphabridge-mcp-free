@@ -1659,7 +1659,7 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 	const pages    = [];
 	const goes     = ! fetching ? null : node( 'FORM', { 'data-ab-auto-key': 'pk', 'data-ab-auto': 'objects:7', 'data-ab-auto-press': 'go_on', 'data-ab-auto-fresh': '0', ...( fetching.retry ? { 'data-ab-auto-retry': '5', 'data-ab-auto-wait': '1', 'data-ab-auto-code': 'busy' } : {} ) }, [
 		node( 'BUTTON', { value: 'go_on' } ),
-		node( 'P', { 'data-ab-auto-line': '' }, [ 'goes', 'working', 'long', 'rest', 'wait' ].map( ( what ) => { const s = node( 'SPAN', { 'data-ab-auto-say': what } ); s.hidden = true; return s; } ) ),
+		node( 'P', { 'data-ab-auto-line': '' }, [ 'goes', 'working', 'long', 'rest', 'wait' ].map( ( what ) => { const s = node( 'SPAN', { 'data-ab-auto-say': what } ); s.hidden = true; return s; } ).concat( node( 'BUTTON', { 'data-ab-auto-pause': '' } ) ) ),
 	] );
 	if ( goes ) { goes.requestSubmit = () => { fire( 'submit', goes ); pages.push( 'fetching' ); }; }
 	const document = {
@@ -1694,6 +1694,7 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 	const settle = () => new Promise( ( r ) => setTimeout( r, 0 ) );
 	return {
 		sent, puts, other, document, pages, fire,
+		pause() { for ( const fn of listeners.click ) { fn( { target: goes.querySelector( '[data-ab-auto-pause]' ) } ); } },
 		said() { return goes.querySelectorAll( '[data-ab-auto-say]' ).filter( ( s ) => ! s.hidden ).map( ( s ) => s.attrs[ 'data-ab-auto-say' ] ); },
 		get card() { return current; },
 		auto( what ) { say.hidden = null === what; },
@@ -1759,6 +1760,23 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 	assert.equal( page.sent.length, 1, 'and asks once the fetching rests' );
 	const rests = runShare( { due: true, auto: 'rest' } );
 	assert.equal( rests.sent.length, 1, 'a fetching that rests holds nothing back' );
+	// A refused step that is tried again within the time a question may take: it comes first too; one that comes later holds nothing back.
+	for ( const seconds of [ 5, 19 ] ) {
+		const soon = runShare( { due: true, fetching: { retry: seconds } } );
+		assert.deepEqual( soon.said(), [ 'wait' ] );
+		await soon.wait( 1000 * seconds - 1 );
+		assert.deepEqual( [ soon.sent.length, soon.pages.length ], [ 0, 0 ], seconds + ' seconds' );
+		await soon.wait( 1 );
+		assert.deepEqual( [ soon.sent.length, soon.pages ], [ 0, [ 'fetching' ] ] );
+	}
+	assert.equal( runShare( { due: true, fetching: { retry: 40 } } ).sent.length, 1 );
+	// The person ends the fetching while the question waits for it: it goes out.
+	const ended = runShare( { due: true, fetching: { retry: 10 } } );
+	ended.pause();
+	await ended.wait( 3000 );
+	assert.equal( ended.sent.length, 1 );
+	await ended.wait( 60000 );
+	assert.deepEqual( ended.pages, [] );
 	cases++;
 }
 {

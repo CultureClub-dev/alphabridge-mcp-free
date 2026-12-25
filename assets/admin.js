@@ -939,6 +939,10 @@
 		}
 	} );
 
+	/* ---- When the script below sends its form next by itself, 0 for not at
+	 * all: the question of the card «Show the copy to someone» waits for it. ---- */
+	var fetchAt = 0;
+
 	/* ---- Goes on by itself (Bildschirm P2): a form the server marked
 	 * with data-ab-auto (the fetching of the state of the staging site, «Go
 	 * on» of the open takeover of this person) is sent once, a second after
@@ -1100,10 +1104,15 @@
 			}
 		}
 		function stop() {
+			fetchAt = 0;
 			if ( timer ) {
 				clearTimeout( timer );
 				timer = null;
 			}
+		}
+		function plan( go, ms ) {
+			fetchAt = Date.now() + ms;
+			timer   = setTimeout( go, ms );
 		}
 		// The person sends a form, follows a link or leaves the page: nothing goes by itself after it.
 		function leave( rest ) {
@@ -1245,8 +1254,9 @@
 			armed = { form: form, key: key, stand: stand, sent: false };
 			var pause = tries( form ) || opening( form ) ? Math.max( WAIT, due( form, rec ) - now ) : WAIT;
 			say( form, pause > WAIT ? 'wait' : 'goes' );
-			timer = setTimeout( function go() {
+			plan( function go() {
 				timer   = null;
+				fetchAt = 0;
 				var now = Date.now();
 				var rec = read( key );
 				if ( gone ) {
@@ -1254,7 +1264,7 @@
 				}
 				// A field of the page changed and not saved: neither a reload nor a send.
 				if ( edited() ) {
-					timer = setTimeout( go, WAIT );
+					plan( go, WAIT );
 					return;
 				}
 				if ( ! rec.stop && rec.stand !== stand ) {
@@ -1270,7 +1280,7 @@
 				// Another tab tried it again meanwhile: the next pause.
 				if ( ( tries( form ) || opening( form ) ) && due( form, rec ) > now ) {
 					say( form, 'wait' );
-					timer = setTimeout( go, due( form, rec ) - now );
+					plan( go, due( form, rec ) - now );
 					return;
 				}
 				if ( newer( form, key, now ) ) {
@@ -1278,7 +1288,7 @@
 				}
 				var focus = document.activeElement;
 				if ( focus && /^(INPUT|TEXTAREA|SELECT)$/.test( focus.tagName || '' ) && focus.closest && focus.closest( 'form' ) !== form ) {
-					timer = setTimeout( go, WAIT );
+					plan( go, WAIT );
 					return;
 				}
 				rec.sent           = now;
@@ -1588,9 +1598,10 @@
 	 * where the server marked its state as due (data-ab-share-due) the browser
 	 * asks once in the background, over the form «Check again» and its nonce
 	 * (reply=json, due=1), and puts in the card the server drew. The fetching
-	 * that begins by itself comes first, as both need the same lock; where
-	 * something else holds it, that is no fault: it is asked again LATER, a
-	 * few times, without a word. The new card waits while the person does
+	 * that begins by itself, or tries again within the time a question may
+	 * take (SOON), comes first, as both need the same lock; where something
+	 * else holds it, that is no fault: it is asked again LATER, a few times,
+	 * without a word. The new card waits while the person does
 	 * something in the old one (the focus, a button under the pointer, a
 	 * click or key a moment ago). «Check again» asks without due and puts the
 	 * card in at once. A step goes to the server as a form, once; its answer
@@ -1604,6 +1615,7 @@
 		var LATER = 20000;
 		var TRIES = 6;
 		var LOOK  = 3000;
+		var SOON  = 20000;
 		var QUIET = 10000;
 		var STUCK = 90000;
 		var asked = 0;
@@ -1630,7 +1642,7 @@
 
 		// The fetching goes on by itself in a moment, or right now (its line says so).
 		function fetching() {
-			return Array.prototype.some.call( document.querySelectorAll( '[data-ab-auto-say]' ), function ( el ) {
+			return ( fetchAt > 0 && fetchAt - Date.now() < SOON ) || Array.prototype.some.call( document.querySelectorAll( '[data-ab-auto-say]' ), function ( el ) {
 				return ! el.hidden && -1 !== [ 'goes', 'working' ].indexOf( el.getAttribute( 'data-ab-auto-say' ) );
 			} );
 		}
