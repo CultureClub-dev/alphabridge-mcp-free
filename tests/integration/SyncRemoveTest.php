@@ -964,6 +964,23 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a page that does not read as the way back asks whether it may
+	 * come out stays in the trash with the reason, and the way back stays
+	 * open.
+	 * Sonst: it goes out unasked, here under another address than it had.
+	 */
+	public function testAPageThatDoesNotReadStaysInTheTrashAndMayGoBackLater(): void {
+		list( $page, $run ) = self::one_out( 'angebot' );
+		$there = self::state( $page );
+		$new   = self::on_a( 'page', 'angebot' );
+		$back  = self::unread( static fn( string $query ): bool => self::within( 'back' ) && self::within( 'current' ) && self::within( 'revert_boundary' ) && ! self::within( 'put_back' ), static fn(): array => self::back( $run ) );
+		self::assertSame( array( 'failed', "Not written: A row of the post $page could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause." ), self::said_back( $back, $page, $run ) );
+		self::assertSame( $there, self::state( $page ) );
+		wp_delete_post( $new, true );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is

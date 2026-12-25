@@ -281,7 +281,7 @@ final class AB_MCP_Sync_Out {
 	 * page above it in the trash, a right of this account missing, its day
 	 * over, a menu that would add it by itself, its address taken, or a field
 	 * WordPress would change as this account saves it: it stays too, and may
-	 * go back later.
+	 * go back later, as where it does not read.
 	 *
 	 * @param array $journal The journal of the step that wrote.
 	 * @param int   $live_id The object here.
@@ -295,6 +295,9 @@ final class AB_MCP_Sync_Out {
 		}
 		$laid = $journal['object']['laid'] ?? null;
 		$now  = AB_MCP_Sync_Post_Writer::current( $id );
+		if ( is_wp_error( $now ) ) {
+			return $now->get_error_message();
+		}
 		if ( ! is_string( $laid ) || ! is_array( $now ) || 'trash' !== $now['row']['post_status'] ) {
 			return null;
 		}
