@@ -863,7 +863,7 @@ final class AB_MCP_Sync_Engine {
 			}
 			if ( null !== $waits ) {
 				if ( ! $peek ) {
-					AB_MCP_Sync_Run::update_step(
+					$saved = AB_MCP_Sync_Run::update_step(
 						(int) $run['run_id'],
 						(int) $step['seq'],
 						array(
@@ -873,8 +873,9 @@ final class AB_MCP_Sync_Engine {
 						),
 						'planned'
 					);
-					// For the steps after it in this call: what waits for it is skipped as well, and the next phase may begin.
-					$by[ (int) $step['seq'] ]['state'] = 'skipped';
+					// For the steps after it in this call: what waits for it is skipped as well, and the next phase may
+					// begin; not where that was not saved, then the next call goes on from here.
+					$by[ (int) $step['seq'] ]['state'] = is_wp_error( $saved ) ? 'planned' : 'skipped';
 				}
 				continue;
 			}

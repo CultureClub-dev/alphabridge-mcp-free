@@ -1007,6 +1007,30 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a step skipped for the one it waits for counts as skipped only
+	 * once that is saved: where the database does not take it, the call runs
+	 * nothing of a later phase, and the next call goes on.
+	 * Sonst: the clean-up and the check of the run begin while a step before
+	 * them is still planned.
+	 */
+	public function testAStepCountsAsSkippedOnlyOnceThatIsSaved(): void {
+		$over  = self::on_a( 'page', 'eins' );
+		$under = self::on_a( 'page', 'zwei', array( 'post_parent' => $over ) );
+		self::a_copy();
+		self::trashed_on_copy( $under, $over );
+		$run  = (int) self::begun( self::plan_for( self::report( self::staged() ), $over, $under ) )['run_id'];
+		$next = static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		$next();
+		self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $under, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		$next();
+		$said = self::unread( static fn( string $query ): bool => str_contains( $query, 'UPDATE' ) && str_contains( $query, 'skipped' ) && self::within( 'pick' ), $next );
+		self::assertNull( $said['step'] ?? null, 'Nothing of a later phase runs.' );
+		self::assertEquals( array( $under => 'failed', $over => 'planned' ), self::by_plan( $run, self::run_status( $run ) ) );
+		self::assertSame( 'closed_findings', self::finish( $run )['state'] );
+		self::assertEquals( array( $under => 'failed', $over => 'skipped' ), self::by_plan( $run, self::run_status( $run ) ) );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is
