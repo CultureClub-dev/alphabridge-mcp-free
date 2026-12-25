@@ -220,16 +220,19 @@ class AB_MCP_Guidance {
 	 * image of its live site, so it can lie so only where this live site
 	 * does. Then the link goes over the entry of the copy (open_page()),
 	 * which knows; else straight to the page, which a copy of an older
-	 * version has too.
+	 * version has too. The other way round nothing follows from here, as the
+	 * copying may have laid the folder flat: a link to the live site always
+	 * goes over its entry.
 	 *
 	 * @param string $address The stored address of the other site.
 	 * @param string $page    A word of PAGES.
 	 * @param string $anchor  Id on the page, '' for none; the browser keeps it on the way over the entry.
+	 * @param bool   $live    Whether the other site is the live site.
 	 * @return string
 	 */
-	public static function page_of_other_site( $address, $page, $anchor = '' ) {
+	public static function page_of_other_site( $address, $page, $anchor = '', $live = false ) {
 		$path  = static fn( $option ) => untrailingslashit( (string) wp_parse_url( (string) get_option( $option ), PHP_URL_PATH ) );
-		$entry = $path( 'siteurl' ) !== $path( 'home' );
+		$entry = $live || $path( 'siteurl' ) !== $path( 'home' );
 		return untrailingslashit( $address ) . ( $entry ? '/?ab_mcp_open=' . $page : '/wp-admin/admin.php?page=' . self::PAGES[ $page ] ) . ( '' !== $anchor ? '#' . $anchor : '' );
 	}
 

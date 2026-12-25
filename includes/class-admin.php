@@ -989,7 +989,7 @@ class AB_MCP_Admin {
 		$pair   = $record['pair'];
 
 		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
-			$side = null !== $pair ? $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the live site', 'alphabridge-mcp' ) ) : '';
+			$side = null !== $pair ? $this->ext_button( AB_MCP_Guidance::page_of_other_site( $pair['partner_url'], 'connection', 'ab-connected', true ), __( 'Open the live site', 'alphabridge-mcp' ) ) : '';
 			$rows = self::own_row_now()
 				. self::linked_row( '', __( 'Live site', 'alphabridge-mcp' ), '', __( 'Shown on the live site: open it to see whether your AI is connected there.', 'alphabridge-mcp' ), $side );
 		} elseif ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
@@ -1254,20 +1254,6 @@ class AB_MCP_Admin {
 	 */
 	private static function side_link( $url, $label ) {
 		return '<a class="ab-linked__side ab-linked__go" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
-	}
-
-	/**
-	 * The page «AI Connection» of the other site of the pair, from its
-	 * stored address, at «Is your AI connected?» (ab-connected) or at
-	 * «Connect your AI» (ab-connect): no other parameter, no sign-in of its
-	 * own (opening it without signing in again comes with E).
-	 *
-	 * @param string $address The stored address of the other site.
-	 * @param string $anchor  ab-connected or ab-connect.
-	 * @return string
-	 */
-	private static function connection_page_of( $address, $anchor ) {
-		return untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['connection'] . '#' . $anchor;
 	}
 
 	/**
@@ -4494,7 +4480,7 @@ class AB_MCP_Admin {
 			case 'staging_copy':
 				/* translators: %s: address of the live site. */
 				$text = sprintf( __( 'This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address );
-				$link = untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'];
+				$link = AB_MCP_Guidance::page_of_other_site( $address, 'staging', '', true );
 				break;
 			default: // unread.
 				$text = __( 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute. If it stays so, the database of this site does not answer at the moment; try again later.', 'alphabridge-mcp' );

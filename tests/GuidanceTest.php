@@ -228,6 +228,7 @@ final class GuidanceTest extends TestCase {
 			self::assertSame( $base . ( $entry ? '/?ab_mcp_open=staging' : '/wp-admin/admin.php?page=alphabridge-staging' ) . '#ab-preview', AB_MCP_Guidance::page_of_other_site( $copy, 'staging', 'ab-preview' ) );
 			self::assertSame( $base . ( $entry ? '/?ab_mcp_open=connection' : '/wp-admin/admin.php?page=alphabridge-connection' ), AB_MCP_Guidance::page_of_other_site( $copy, 'connection' ) );
 		}
+		self::assertSame( 'https://live.test/?ab_mcp_open=staging', AB_MCP_Guidance::page_of_other_site( 'https://live.test', 'staging', '', true ), 'To the live site always.' );
 	}
 
 	/* ----------------------------------------------- the tools of Pro */
