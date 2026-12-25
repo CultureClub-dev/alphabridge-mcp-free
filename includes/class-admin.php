@@ -3857,8 +3857,10 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * Whether the production site fetches from here, with the one switch
-	 * (staging_key_html()); empty where it has nothing to fetch from.
+	 * What the production site does here, with the one switch that holds all
+	 * of it (staging_key_html()): it fetches, and it shares this copy and
+	 * uses its restore points (AB_MCP_Sync_Order::board()); empty where it
+	 * has nothing to fetch from.
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -3877,7 +3879,7 @@ class AB_MCP_Admin {
 			return $html;
 		}
 		/* translators: %s: address of the live site. */
-		$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'The live site %s fetches its changes from here by itself. Switch fetching off if it should not.', 'alphabridge-mcp' ), $permit['live'] ) ) . '</p>';
+		$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'The live site %s fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not.', 'alphabridge-mcp' ), $permit['live'] ) ) . '</p>';
 		$html .= '<input type="hidden" name="pickup" value="forbid">';
 		$html .= '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Switch fetching off', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html;

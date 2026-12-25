@@ -1336,6 +1336,20 @@ final class CopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the copy itself says what its live site does here, beside the
+	 * one switch that holds all of it (the fetching, the steps).
+	 * Sonst: the person on the copy does not know who shared it, nor how to
+	 * stop it.
+	 */
+	public function testTheCopySaysWhatItsLiveSiteDoesHere(): void {
+		$this->on( 'staging' );
+		$text = static fn(): string => self::text( (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'staging_pickup_html' ) )->invoke( new AB_MCP_Admin() ) );
+		self::assertSame( 'The live site https://www.example.com fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not. Switch fetching off', $text() );
+		self::assertTrue( AB_MCP_Sync_Order::forbid( 3 ) );
+		self::assertStringStartsWith( 'Fetching is switched off: the live site https://www.example.com fetches nothing from here.', $text() );
+	}
+
+	/**
 	 * Prüft: the card stands only on a live site with its copy and the key of
 	 * it confirmed here.
 	 * Sonst: buttons stand on a site that has no copy to share.
