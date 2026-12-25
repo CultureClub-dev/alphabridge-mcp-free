@@ -2071,7 +2071,7 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 				$out[] = array( 'kind' => 'theme_mod' ) + $this->bare( $ref, array( 'status' => 'b9', 'key' => $answer['key'], 'stage' => null, 'reason' => null ) );
 				continue;
 			}
-			$form = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key );
+			$form = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key, self::leaf( (string) $row['name'], (string) $key, $acc ) );
 			// The net over the raw value, after the readers of the key.
 			AB_MCP_Sync_Net::check( $acc, $mark, 'option', 'theme_mod:' . $key, $value, $source['ctx'] );
 			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $ref, array( 'name' => $row['name'], 'theme_mod' => (string) $key ), array( 'name' => $row['name'], 'theme_mod' => (string) $key, 'value' => $form ), $acc );
@@ -2079,6 +2079,31 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 			$out[]            = $result;
 		}
 		return $out;
+	}
+
+	/**
+	 * The schema of a setting of a theme: a whole number above 0 where the
+	 * table has an image (AB_MCP_Sync_Refs::THEME_IMAGES) is the number of an
+	 * image in the form, whether that image is still there or not, so
+	 * deleting it does not change the setting; the reference only where it is
+	 * an attachment of this site. Everything else there (nothing, 0, an
+	 * address in a field another theme names alike) stays as it is.
+	 *
+	 * @param string $row The option that holds the setting.
+	 * @param string $key The setting.
+	 * @param array  $acc Accumulator.
+	 * @return callable
+	 */
+	public static function leaf( $row, $key, array &$acc ) {
+		return static function ( $value, $path ) use ( $row, $key, &$acc ) {
+			$at = '' === $path ? $key : $key . '.' . $path;
+			$id = AB_MCP_Sync_Refs::theme_image( $row, $at ) ? AB_MCP_Sync_Canon::id_spelling( $value ) : 0;
+			if ( ! $id ) {
+				return null;
+			}
+			$target = array( 'space' => 'post', 'type' => 'attachment' );
+			return null === AB_MCP_Sync_Field_Refs::space( $key, $id, $acc, $target ) ? AB_MCP_Sync_Canon::ref( 'post', $id ) : self::id_ref( 'post', $id, $acc, 'theme_mod:' . $at );
+		};
 	}
 
 	/**

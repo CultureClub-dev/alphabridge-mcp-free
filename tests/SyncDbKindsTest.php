@@ -5,7 +5,8 @@
  * AB_MCP_Sync_Kinds::OWNERSHIP gives it, writes in phase 5, and answers every
  * method that writes or asks for the rights to write with
  * ab_mcp_sync_not_in_branch; the inventory's budget and the status of its
- * objects. Reading against WordPress is tests/integration (SyncCanonTest,
+ * objects; the images the settings of a theme name (AB_MCP_Sync_Kind_Option::
+ * leaf()). Reading against WordPress is tests/integration (SyncCanonTest,
  * SyncLocksTest).
  *
  * @package AlphaBridge_MCP
@@ -18,6 +19,7 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Db_Kinds;
 use AB_MCP_Sync_Inventory;
+use AB_MCP_Sync_Kind_Option;
 use AB_MCP_Sync_Kind_Post;
 use AB_MCP_Sync_Kinds;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -206,6 +208,102 @@ final class SyncDbKindsTest extends TestCase {
 		$acc = AB_MCP_Sync_Canon::acc();
 		\AB_MCP_Sync_Credentials::column( $acc, 'term', 'api_key', 'x' );
 		self::assertSame( array( '*:credential_field' ), array_column( $acc['locks'], 'key' ) );
+	}
+
+	/* ------------------------------ the images the settings of a theme name */
+
+	/**
+	 * A setting of a theme as the inventory reads it, on a site whose posts
+	 * are $posts (id => type; null: the table does not answer).
+	 *
+	 * @return array{0:mixed,1:array[],2:array} The form, the references (id, at), the accumulator.
+	 */
+	private static function theme_setting( string $row, string $key, $value, ?array $posts ): array {
+		$saved           = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = new class( $posts ) {
+			public $posts       = 'wp_posts';
+			public $last_error  = '';
+			public $last_result = array();
+			private $types;
+			public function __construct( ?array $types ) {
+				$this->types = $types;
+			}
+			public function prepare( $query, ...$args ) {
+				return vsprintf( $query, $args );
+			}
+			public function query( $sql ) {
+				if ( null === $this->types || 1 !== preg_match( '/^SELECT post_type FROM wp_posts WHERE ID = (\d+)$/', $sql, $m ) ) {
+					return false;
+				}
+				$type              = $this->types[ (int) $m[1] ] ?? null;
+				$this->last_result = null === $type ? array() : array( (object) array( 'post_type' => $type ) );
+				return count( $this->last_result );
+			}
+		};
+		try {
+			$acc  = AB_MCP_Sync_Canon::acc();
+			$form = AB_MCP_Sync_Canon::structure( $value, AB_MCP_Sync_Canon::context( array( 'https://live.test', 'https://kopie.test' ) ), $acc, 'option', 'theme_mod:' . $key, AB_MCP_Sync_Kind_Option::leaf( $row, $key, $acc ) );
+			return array( $form, array_map( static fn( array $ref ): array => array( $ref['space'], $ref['id'], $ref['at'], $ref['strength'] ), $acc['refs'] ), $acc );
+		} finally {
+			$GLOBALS['wpdb'] = $saved;
+		}
+	}
+
+	/** @return array<string,array{0:string,1:string,2:string[]}> The row, the setting, the path to its number. */
+	public static function themeImages(): array {
+		$out = array( 'the header image' => array( 'theme_mods_eins', 'header_image_data', array( 'attachment_id' ) ) );
+		foreach ( array( 'custom_logo', 'header_video', 'header_sticky_logo', 'header_sticky_mobile_logo', 'transparent_header_logo', 'transparent_header_mobile_logo', 'mobile_logo' ) as $name ) {
+			$out[ $name ] = array( 'theme_mods_eins-child', $name, array() );
+		}
+		return $out + array(
+			'a background of Astra'               => array( 'astra-settings', 'footer-bg-obj', array( 'background-media' ) ),
+			'a background of Astra, by the device' => array( 'astra-settings', 'site-layout-outside-bg-obj-responsive', array( 'desktop', 'background-media' ) ),
+		);
+	}
+
+	#[DataProvider( 'themeImages' )]
+	public function testANumberThatIsAnImageOfAThemeIsReadAsThatImage( string $row, string $key, array $path ): void {
+		$at     = implode( '.', array_merge( array( 'theme_mod:' . $key ), $path ) );
+		$with   = static function ( $value ) use ( $path ) {
+			foreach ( array_reverse( $path ) as $name ) {
+				$value = array( $name => $value, 'width' => 12 );
+			}
+			return $value;
+		};
+		$marker = $with( array( '~ref' => 'post', 'id' => 12 ) );
+		$named  = array( array( 'post', 12, $at, 'strong' ) );
+		self::assertSame( array( $marker, $named ), array_slice( self::theme_setting( $row, $key, $with( 12 ), array( 12 => 'attachment' ) ), 0, 2 ) );
+		self::assertSame( array( $marker, $named ), array_slice( self::theme_setting( $row, $key, $with( '12' ), array( 12 => 'attachment' ) ), 0, 2 ), 'As text.' );
+		// The image deleted, or the number of a page: the same form, so the setting has the same hash, and no reference.
+		foreach ( array( array(), array( 12 => 'page' ) ) as $posts ) {
+			list( $form, $refs, $acc ) = self::theme_setting( $row, $key, $with( 12 ), $posts );
+			self::assertSame( array( $marker, array(), array(), array(), array() ), array( $form, $refs, $acc['locks'], $acc['spelling'], $acc['unread'] ) );
+		}
+		// What names no image stays as it is.
+		foreach ( array( '', 0, '0', null, false, true, -1, '12px', 1.5, 'logo-2026.png' ) as $value ) {
+			list( $form, $refs, $acc ) = self::theme_setting( $row, $key, $with( $value ), array( 12 => 'attachment' ) );
+			self::assertSame( array( $with( $value ), array(), array(), array(), array() ), array( $form, $refs, $acc['locks'], $acc['spelling'], $acc['unread'] ), var_export( $value, true ) );
+		}
+		// A table that does not answer: not read whole, never «no image».
+		self::assertSame( array( 'posts' ), self::theme_setting( $row, $key, $with( 12 ), null )[2]['unread'] );
+	}
+
+	public function testAnyOtherNumberOfAThemeStaysANumber(): void {
+		$at = array( 12 => 'attachment' );
+		foreach (
+			array(
+				array( 'theme_mods_eins', 'zz_breite', 12 ),
+				array( 'theme_mods_eins', 'zz', array( 'custom_logo' => 12, 'attachment_id' => 12 ) ),
+				array( 'theme_mods_eins', 'custom_logo', array( 'width' => 12 ) ),
+				array( 'theme_mods_eins', 'header_image_data', array( 'height' => 12, 'more' => array( 'attachment_id' => 12 ) ) ),
+				array( 'theme_mods_eins', 'footer-bg-obj', array( 'background-media' => 12 ) ),
+				array( 'astra-settings', 'custom_logo', 12 ),
+				array( 'astra-settings', 'zz-background-media', 12 ),
+				array( 'zz_theme_settings', 'custom_logo', 12 ),
+			) as list( $row, $key, $value )
+		) {
+			self::assertSame( array( $value, array() ), array_slice( self::theme_setting( $row, $key, $value, $at ), 0, 2 ), $row . ' ' . $key );
+		}
 	}
 
 	/** A row of a post as the table holds it. */

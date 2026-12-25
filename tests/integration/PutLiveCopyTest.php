@@ -1610,6 +1610,17 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertContains( 'setting “Permalink structure”', $named()[0], 'Without the state.' );
 	}
 
+	/** After a fetching, the settings of the theme the card counts as changes of the copy, and how many changes it counts in all. */
+	private static function theme_named(): array {
+		self::fetched();
+		$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+		$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
+		$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
+		sort( $refs );
+		self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
+		return array( $refs, $put['stay'] );
+	}
+
 	/**
 	 * Prüft, settings of the theme, all in the one row of the theme: one only
 	 * the live site changed or removed since the copy was made is no change of
@@ -1626,15 +1637,7 @@ final class PutLiveCopyTest extends TestCase {
 			set_theme_mod( $name, 'rot' );
 		}
 		self::a_copy();
-		$named = static function (): array {
-			self::fetched();
-			$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
-			$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
-			$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
-			sort( $refs );
-			self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
-			return array( $refs, $put['stay'] );
-		};
+		$named = static fn(): array => self::theme_named();
 		set_theme_mod( 'zz_live', 'blau' );
 		remove_theme_mod( 'zz_live_weg' );
 		list( $refs, $stay ) = $named();
@@ -1656,6 +1659,44 @@ final class PutLiveCopyTest extends TestCase {
 
 		delete_option( AB_MCP_Sync_Start::OPTION );
 		self::assertSame( array( array( 'zz_beide', 'zz_kopie', 'zz_live', 'zz_live_weg', 'zz_neu' ), $stay + 5 ), $named(), 'Without the state.' );
+	}
+
+	/**
+	 * Prüft, a setting of the theme that names an image by its number: the
+	 * same image set on both sites, where it has two numbers, is no change of
+	 * the copy; another image on each site with the same number is one. Both
+	 * settings stay locked.
+	 * Sonst: red at ed28bc08, the logo a person set on the live site by hand
+	 * stays under «Stayed on the copy», and one with another image is named
+	 * nowhere.
+	 */
+	public function testAnImageOfTheThemeIsComparedByTheImageNotByItsNumber(): void {
+		self::a_copy();
+		$image = static fn( int $red ): string => self::jpeg( 60, 40, array( $red, 90, 20 ) );
+		$here  = self::upload_a( 'hier.jpg', 'image/jpeg', $image( 20 ) );
+		$there = self::upload_b( 'dort.jpg', 'image/jpeg', $image( 200 ) );
+		self::assertSame( $here, $there, 'The case: one number, two images.' );
+		$here_logo = self::upload_a( 'logo.jpg', 'image/jpeg', $image( 100 ) );
+		self::upload_b( 'nurdort.jpg', 'image/jpeg', $image( 140 ) );
+		$there_logo = self::upload_b( 'logo.jpg', 'image/jpeg', $image( 100 ) );
+		self::assertNotSame( $here_logo, $there_logo, 'The case: one image, two numbers.' );
+		set_theme_mod( 'header_video', $here );
+		set_theme_mod( 'custom_logo', $here_logo );
+		self::b(
+			array(
+				array( 'op' => 'theme_mod', 'name' => 'header_video', 'value' => $there ),
+				array( 'op' => 'theme_mod', 'name' => 'custom_logo', 'value' => $there_logo ),
+			)
+		);
+		self::assertSame( array( 'header_video' ), self::theme_named()[0] );
+		$locks = array();
+		foreach ( self::of( SyncPickupPairsTest::class, 'entries' ) as $entry ) {
+			if ( 'theme_mod' === $entry['kind'] ) {
+				$locks[ str_replace( get_stylesheet() . '/', '', $entry['live']['ref'] ) ] = array_values( array_unique( array_column( $entry['locks'], 'key' ) ) );
+			}
+		}
+		ksort( $locks );
+		self::assertSame( array( 'custom_logo' => array( 'theme_mod:*' ), 'header_video' => array( 'theme_mod:*' ) ), $locks );
 	}
 
 	/**
