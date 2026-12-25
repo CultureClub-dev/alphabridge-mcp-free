@@ -1559,7 +1559,7 @@ final class AB_MCP_Transfer_View {
 			case 'used':
 				return __( 'Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself.', 'alphabridge-mcp' );
 			case 'linked':
-				return __( 'Stays on the live site, because a menu or a page there still links to it. Remove that link, then click Put this state live again.', 'alphabridge-mcp' );
+				return __( 'Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again.', 'alphabridge-mcp' );
 			// WordPress lets nobody delete it, so no word of that.
 			case 'default':
 				return __( 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.', 'alphabridge-mcp' );

@@ -1029,7 +1029,7 @@ final class SyncStructureOutTest extends TestCase {
 		'back'    => 'Stays on the live site, because Undo brought it back there. To remove it, delete it there yourself.',
 		'other'   => 'Stays on the live site. To remove it, delete it there yourself.',
 		'used'    => 'Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself.',
-		'linked'  => 'Stays on the live site, because a menu or a page there still links to it. Remove that link, then click Put this state live again.',
+		'linked'  => 'Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again.',
 		'default' => 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.',
 		'removed' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
 	);
