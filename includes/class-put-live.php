@@ -196,6 +196,14 @@ final class AB_MCP_Put_Live {
 	 */
 	const LINE = 'line';
 
+	/**
+	 * The third line (LINE): a page or a post that goes into the trash of the
+	 * live site, as it lies in that of the copy. This plugin lists it itself
+	 * (listed()), an entrance never does. By this constant an entrance knows
+	 * that the click does so; whether the click does here, trashes() says.
+	 */
+	const TRASH = 'trash';
+
 	/** The groups of listed() the question names («Also going live: …»). */
 	const GROUPS = array( 'design', 'plugins', 'settings' );
 
@@ -260,6 +268,24 @@ final class AB_MCP_Put_Live {
 	 */
 	public static function admitted() {
 		return self::$entrance;
+	}
+
+	/**
+	 * Whether a click lays pages and posts into the trash of the live site
+	 * (L1-2): the entrance of the click is there, and the one into the trash
+	 * (AB_MCP_Sync_Out) takes both types. The one place that says so: an older
+	 * Pro has the first alone, whose click takes nothing out, and where this
+	 * is false nothing of it is worked out, said or bound.
+	 *
+	 * @return bool
+	 */
+	public static function trashes() {
+		if ( null === self::$entrance ) {
+			return false;
+		}
+		// The engine first, at which another plugin admits the entrance into the trash.
+		require_once __DIR__ . '/sync/class-sync-engine.php';
+		return array() === array_filter( AB_MCP_Sync_Out::TYPES, static fn( string $type ): bool => ! AB_MCP_Sync_Out::takes( 'post', $type ) );
 	}
 
 	/**
