@@ -918,7 +918,7 @@ e('trash-read-back', 'trashed(): the step is done only where the post reads back
   "\t\tif ( is_array( $now ) && 'trash' === $now['row']['post_status'] ) {",
   "\t\tif ( is_array( $now ) ) {", 'rem', 'testAStepThatDoesNotReadTheTrashBackIsUnclear')
 e('trash-back-asks', 'revert_boundary(): a post comes out of the trash only where it can be as it was', EN,
-  "\t\t$held = empty( $object['trash'] ) ? null : AB_MCP_Sync_Out::back( $journal, $live_id, $backup );",
+  "\t\t$held = AB_MCP_Sync_Out::back( $journal, $live_id, $backup );",
   "\t\t$held = null;", 'rem', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree')
 
 

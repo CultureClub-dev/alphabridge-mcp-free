@@ -2860,7 +2860,7 @@ return array(
 		'id'      => 'lauf/trash-back-asks',
 		'clause'  => 'revert_boundary(): a post comes out of the trash only where it can be as it was',
 		'file'    => $en,
-		'search'  => "\t\t\$held = empty( \$object['trash'] ) ? null : AB_MCP_Sync_Out::back( \$journal, \$live_id, \$backup );",
+		'search'  => "\t\t\$held = AB_MCP_Sync_Out::back( \$journal, \$live_id, \$backup );",
 		'replace' => "\t\t\$held = null;",
 		'run'     => $it( 'SyncRemoveTest', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree' ),
 		'expect'  => '/testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree/',
