@@ -1,0 +1,61 @@
+<?php
+/**
+ * A staging copy that connected with its live site makes itself private and
+ * switches its write access on (AB_MCP_Sync_Copy::arrive()): with whose
+ * agreement, in which order, and which sites never do.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+$mode    = 'includes/class-site-mode.php';
+$preview = 'includes/class-preview-protection.php';
+$copy    = 'includes/sync/class-sync-copy.php';
+$test    = static fn( string $class, string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $name . '( |$)/' );
+
+return array(
+	array(
+		'id'      => 'copy-arrives/agreement',
+		'clause'  => 'AB_MCP_Site_Mode::arrive(): only the agreement bound to the preparation of this copy',
+		'file'    => $mode,
+		'search'  => "self::copy_consent( \$prep['until'], \$prep['secret'] );",
+		'replace' => 'self::copy_consent();',
+		'run'     => $test( 'CopyWriteAccessTest', 'testWithoutTheAgreementOfThisCopyItStaysOff' ),
+		'expect'  => '/testWithoutTheAgreementOfThisCopyItStaysOff/',
+	),
+	array(
+		'id'      => 'copy-arrives/write-access-only-on-a-copy',
+		'clause'  => 'AB_MCP_Site_Mode::arrive(): never on a live site, nor before the role stands',
+		'file'    => $mode,
+		'search'  => "\t\tif ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {\n\t\t\treturn false;",
+		'replace' => "\t\tif ( false ) {\n\t\t\treturn false;",
+		'run'     => $test( 'CopyWriteAccessTest', 'testALiveSiteNeverSwitchesItOnByItself' ),
+		'expect'  => '/testALiveSiteNeverSwitchesItOnByItself/',
+	),
+	array(
+		'id'      => 'copy-arrives/private-only-on-a-copy',
+		'clause'  => 'AB_MCP_Preview_Protection::arrive(): never closes a live site, nor before the role stands',
+		'file'    => $preview,
+		'search'  => "\t\tif ( '' !== self::refusal( null ) ) {\n\t\t\treturn false;",
+		'replace' => "\t\tif ( false ) {\n\t\t\treturn false;",
+		'run'     => $test( 'CopyPrivateTest', 'testNoOtherSiteIsClosed' ),
+		'expect'  => '/testNoOtherSiteIsClosed/',
+	),
+	array(
+		'id'      => 'copy-arrives/private-first',
+		'clause'  => 'arrive(): private first, write access only once that stands',
+		'file'    => $copy,
+		'search'  => "AB_MCP_Preview_Protection::arrive( (int) \$prep['user_id'] ) && AB_MCP_Site_Mode::arrive( \$prep );",
+		'replace' => "AB_MCP_Site_Mode::arrive( \$prep ) && AB_MCP_Preview_Protection::arrive( (int) \$prep['user_id'] );",
+		'run'     => $test( 'CopyArrivesTest', 'testItIsTriedUntilTheEndOfThePreparation' ),
+		'expect'  => '/testItIsTriedUntilTheEndOfThePreparation/',
+	),
+	array(
+		'id'      => 'copy-arrives/by-hand',
+		'clause'  => 'rest(): only a copy whose pair came from its report arrives, not a site connected by hand',
+		'file'    => $copy,
+		'search'  => " && self::paired( (string) hex2bin( \$prep['origin'] ) );",
+		'replace' => ';',
+		'run'     => $test( 'CopyArrivesTest', 'testASiteConnectedByHandStaysAsItIs' ),
+		'expect'  => '/testASiteConnectedByHandStaysAsItIs/',
+	),
+);
