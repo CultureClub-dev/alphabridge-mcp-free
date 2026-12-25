@@ -6,8 +6,8 @@
  * wp_staging_status with the next step, the role of the site and the
  * other site of its pair (the pair in the hub only as a note, no link: the
  * hub's way is not public yet), how to make the staging copy (the host's
- * own guide only where one was read), the preview protection and «Staging
- * first» with every connection. It adds no form, action or nonce of its own; it folds
+ * own guide only where one was read), a password protection that is on
+ * outside a staging copy and «Staging first» with every connection. It adds no form, action or nonce of its own; it folds
  * per user and is never taken off the page.
  *
  * What must hold:
@@ -16,7 +16,7 @@
  *   the connection check and the fine-tuning of the settings page), with its
  *   parts in the order of the checklist, each form once.
  * - Every form in the card is signed for its own handler, and every action
- *   of the card (four forms, two ajax calls) is refused without its nonce
+ *   of the card (four forms, one ajax call) is refused without its nonce
  *   and without manage_options; a form lands on a part inside the card.
  * - The checklist is the one wp_staging_status reports, item for item,
  *   with its state as a word; the first open item is the next step.
@@ -65,7 +65,7 @@ final class StagingCardTest extends TestCase {
 	const STAGING = 'https://staging.example.test';
 
 	/** The parts of the card, in their order. */
-	const PARTS = array( 'ab-staging-checklist', 'ab-staging', 'ab-staging-copy', 'ab-preview', 'ab-staging-first' );
+	const PARTS = array( 'ab-staging-checklist', 'ab-staging', 'ab-staging-copy', 'ab-staging-first' );
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -196,7 +196,7 @@ final class StagingCardTest extends TestCase {
 			case 'staging protected and paired':
 				$GLOBALS['ab_test_home'] = self::STAGING;
 				AB_MCP_Staging::save( 'staging', 'https://example.test', null, 7, AB_MCP_Staging::SOURCE_FORM );
-				AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+				AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 				return;
 		}
 		self::fail( 'Unknown state ' . $name );
@@ -232,9 +232,9 @@ final class StagingCardTest extends TestCase {
 		}
 		$sorted = $at;
 		sort( $sorted );
-		self::assertSame( $sorted, $at, 'Checklist, role, staging copy, preview protection, Staging first.' );
+		self::assertSame( $sorted, $at, 'Checklist, role, staging copy, Staging first.' );
 
-		foreach ( array( 'ab_mcp_staging', 'ab_mcp_preview_protection', 'ab_mcp_staging_first' ) as $action ) {
+		foreach ( array( 'ab_mcp_staging', 'ab_mcp_staging_first' ) as $action ) {
 			self::assertSame( 1, substr_count( $html, '<input type="hidden" name="action" value="' . $action . '">' ), $action . ': one form, no double.' );
 		}
 	}
@@ -242,7 +242,10 @@ final class StagingCardTest extends TestCase {
 	/* ------------------------------------------------------------ actions */
 
 	public function testEveryFormInTheCardIsSignedForItsOwnHandler(): void {
-		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+		// On outside a staging copy: only there the section stands in this card.
+		ab_test_staging_copy();
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+		AB_MCP_Staging::save( 'production', '', null, 7, AB_MCP_Staging::SOURCE_FORM );
 		$hash = self::connect( 'Claude' );
 		Gate::save_state( array( 'kind' => 'user', 'id' => '9' ), array( Gate::FIELD_SEEN => time() ) );
 		Gate::set_setting( Gate::REQUIRE );
@@ -262,7 +265,6 @@ final class StagingCardTest extends TestCase {
 		self::assertSame( array( 'ab_mcp_preview_protection', 'ab_mcp_staging', 'ab_mcp_staging_code', 'ab_mcp_staging_connection', 'ab_mcp_staging_first' ), array_keys( $actions ), 'The four forms of before and «Save and fetch» (K5); none of the card\'s own.' );
 		self::assertSame( 2, $x->query( '//form//input[@name="action"][@value="ab_mcp_staging_connection"]' )->length, 'A release for the connection and for the account.' );
 		self::assertStringContainsString( 'name="hash" value="' . $hash . '"', $this->card() );
-		self::assertSame( 1, $x->query( '//button[@data-preview="password"]' )->length, 'A new password over ajax.' );
 	}
 
 	/** @return array<string,array{0:string,1:string,2:array,3:string}> */
@@ -282,9 +284,11 @@ final class StagingCardTest extends TestCase {
 
 	#[DataProvider( 'handlers' )]
 	public function testEveryActionOfTheCardNeedsItsNonceAndManageOptions( string $handler, string $action, array $post, string $anchor ): void {
-		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
+		ab_test_staging_copy();
+		AB_MCP_Preview_Protection::share( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		Gate::set_setting( Gate::REQUIRE );
 		$post['hash'] = self::connect( 'Claude' );
+		$post['shown'] = AB_MCP_Preview_Protection::fingerprint();
 		$before       = self::stored();
 
 		$exit = $this->submit( $handler, $post, 'nonce-ab_mcp_save' );
@@ -302,19 +306,19 @@ final class StagingCardTest extends TestCase {
 		self::assertSame( 'redirect', $exit->kind );
 		self::assertNotSame( $before, self::stored(), 'With both, it acts.' );
 		self::assertStringEndsWith( '#' . $anchor, $exit->detail );
-		self::assertContains( $anchor, self::PARTS, 'It lands on a part of the card.' );
+		self::assertContains( $anchor, array_merge( self::PARTS, array( 'ab-preview' ) ), 'It lands on a part of the card, or on the card «Show the copy to someone».' );
 	}
 
 	/** @return array<string,array{0:string,1:array}> */
 	public static function ajaxHandlers(): array {
 		return array(
-			'fold the card'           => array( 'ajax_staging_card', array( 'folded' => '1' ) ),
-			'switch the protection on' => array( 'ajax_preview_protection', array( 'preview' => 'on' ) ),
+			'fold the card' => array( 'ajax_staging_card', array( 'folded' => '1' ) ),
 		);
 	}
 
 	#[DataProvider( 'ajaxHandlers' )]
 	public function testTheAjaxOfTheCardNeedsTheNonceAndManageOptions( string $handler, array $post ): void {
+		ab_test_staging_copy();
 		$GLOBALS['ab_test_ajax_strict'] = true;
 		$before                         = serialize( array( $GLOBALS['ab_test_options'], $GLOBALS['ab_test_meta_store'] ) );
 
@@ -427,39 +431,6 @@ final class StagingCardTest extends TestCase {
 		self::assertStringStartsWith( 'Next step Staging site there and answering', self::text( $next->item( 0 ) ) );
 		self::assertSame( 1, $x->query( './/p[contains(@class, "ab-staging-checklist__check")]', $next->item( 0 ) )->length, 'The check, said for the person.' );
 		self::assertSame( 0, $x->query( '//p[contains(@class, "ab-staging-checklist__in-place")]' )->length, 'Not in place before the check.' );
-	}
-
-	public function testSwitchingTheProtectionOnOverAjaxBringsTheCardUpToDate(): void {
-		self::state( 'staging unprotected' );
-		$before = $this->admin( 'staging_checklist_html', AB_MCP_Staging::report( false ) );
-		self::assertStringContainsString( 'Next step</span> <b>Password protection on the staging site', $before );
-
-		$_POST = array( 'preview' => 'on' );
-		try {
-			( new AB_MCP_Admin() )->ajax_preview_protection();
-			self::fail( 'No answer.' );
-		} catch ( AbTestJsonExit $exit ) {
-			self::assertSame( 200, $exit->status );
-			$data = $exit->payload;
-		}
-		self::assertSame( AB_MCP_Preview_Protection::PASSWORD_LENGTH, strlen( $data['password'] ), 'The password, once.' );
-		$card = self::xpath( $this->card() );
-		self::assertSame( $this->admin( 'staging_checklist_html', AB_MCP_Staging::report( false ) ), $data['staging_checklist'], 'The checklist as a reload would show it.' );
-		self::assertStringContainsString( 'Done</span> <b>Password protection on the staging site', $data['staging_checklist'] );
-		self::assertStringStartsWith( '<div class="ab-staging ab-staging-checklist" id="ab-staging-checklist">', $data['staging_checklist'], 'It takes the place of the old one.' );
-		self::assertSame( self::text( $card->query( '//p[contains(@class, "ab-staging-card__state")]' )->item( 0 ) ), $data['staging_state'] );
-		self::assertSame( 'Staging site. Checklist: 3 of 4 done. Staging first: ask.', $data['staging_state'] );
-		self::assertSame( self::text( $card->query( '//p[contains(@class, "ab-staging__suggestion")]' )->item( 0 ) ), $data['staging_suggestion'] );
-		self::assertStringContainsString( 'The password protection is on.', $data['staging_suggestion'] );
-
-		$_POST = array( 'preview' => 'password' );
-		try {
-			( new AB_MCP_Admin() )->ajax_preview_protection();
-			self::fail( 'No answer.' );
-		} catch ( AbTestJsonExit $exit ) {
-			self::assertSame( 200, $exit->status );
-			self::assertSame( $data['staging_checklist'], $exit->payload['staging_checklist'], 'A new password: the same checklist, sent all the same.' );
-		}
 	}
 
 	public function testTheStateLineSaysRoleChecklistAndSetting(): void {
@@ -598,7 +569,7 @@ final class StagingCardTest extends TestCase {
 		self::state( 'staging unprotected' );
 		$html = $this->card();
 		self::assertStringNotContainsString( 'id="ab-staging-copy"', $html );
-		self::assertStringContainsString( 'id="ab-preview"', $html, 'Its protection is.' );
+		self::assertStringNotContainsString( 'id="ab-preview"', $html, 'Its protection is a card of its own (ShareCardTest).' );
 	}
 
 	/* --------------------------------------------------------------- fold */
@@ -662,7 +633,7 @@ final class StagingCardTest extends TestCase {
 		self::assertSame( 'Work on a staging site first', self::text( $h2 ) );
 		self::assertSame( 0, $x->query( '//summary//h2 | //details//h2' )->length, 'The heading is no part of the fold.' );
 		self::assertSame( 'Steps and settings', self::text( $x->query( '//details[contains(@class, "ab-staging-card__fold")]/summary' )->item( 0 ) ) );
-		foreach ( array( 'ab-staging-checklist', 'ab-staging', 'ab-staging-copy', 'ab-preview', 'ab-staging-first' ) as $id ) {
+		foreach ( self::PARTS as $id ) {
 			self::assertSame( 1, $x->query( '//*[@id="' . $id . '"]/h3' )->length, $id . ' has its heading.' );
 		}
 		self::assertSame( 1, $x->query( '//label[@for="ab-staging-partner"]' )->length );

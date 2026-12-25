@@ -280,102 +280,111 @@ function runConnectionPage( { hash = '', stored = null } ) {
 	assert.equal( page.reveal.scrolled, true, 'and is scrolled to' );
 	cases++;
 }
-/* ---- The preview protection: switching on over ajax shows the password once
- * and, where the loader for wp-activate.php could not be written, the note
- * and the file to create at once, as a reload would. ---- */
-async function runPreview( answer ) {
+/* ---- A copy button («Copy link and password» of the card «Show the copy to
+ * someone», and every other) says «Copied» only once the text is on the
+ * clipboard: over navigator.clipboard, and where that is missing (a copy
+ * without https) or refuses, the way of before (execCommand). Where both
+ * fail it keeps its name. A second click while it says so does not leave
+ * «Copied» there for good. ---- */
+async function runCopy( { clipboard = null, command = false, clicks = 1, attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b' }, card = true, back = null, clock = null } ) {
 	const listeners = {};
-	const node = ( attrs = {}, children = [] ) => {
-		const n = {
-			attrs, children, hidden: 'hidden' in attrs, value: '', textContent: '', innerHTML: '', disabled: false, dataset: {},
-			getAttribute( k ) { return k in this.attrs ? this.attrs[ k ] : null; },
-			matches( sel ) {
-				return sel.split( ',' ).some( ( one ) => {
-					one = one.trim();
-					if ( one.startsWith( '#' ) ) { return this.attrs.id === one.slice( 1 ); }
-					if ( one.startsWith( '.' ) ) { return ( this.attrs.class || '' ).split( ' ' ).includes( one.slice( 1 ) ); }
-					if ( one.startsWith( '[' ) ) { return one.slice( 1, -1 ) in this.attrs; }
-					return false;
-				} );
-			},
-			closest( sel ) { let c = this; while ( c ) { if ( c.matches( sel ) ) { return c; } c = c.parent || null; } return null; },
-			all() { return this.children.flatMap( ( c ) => [ c, ...c.all() ] ); },
-			querySelector( sel ) { return this.all().find( ( c ) => c.matches( sel ) ) || null; },
-			querySelectorAll( sel ) { return this.all().filter( ( c ) => c.matches( sel ) ); },
-		};
-		for ( const c of children ) { c.parent = n; }
-		return n;
+	const timers    = [];
+	const written   = [];
+	const said      = [];
+	const page      = [];
+	const reloads   = [];
+	const onWindow  = {};
+	let label = 'Copy link and password';
+	const button = {
+		get textContent() { return label; },
+		set textContent( t ) { label = t; said.push( t ); },
+		getAttribute( k ) { return k in attrs ? attrs[ k ] : null; },
+		closest( sel ) { return '.ab-copy' === sel ? this : null; },
+		focus() {},
 	};
-	const onBtn    = node( { class: 'ab-btn ab-preview-ajax', 'data-preview': 'on', 'data-when': 'off' } );
-	const renewBtn = node( { class: 'ab-btn ab-preview-ajax', 'data-preview': 'password', 'data-when': 'on', hidden: '' } );
-	const offForm  = node( { class: 'ab-preview__off', 'data-when': 'on', hidden: '' } );
-	const password = node( { class: 'ab-select ab-preview-password' } );
-	const reveal   = node( { class: 'ab-reveal ab-preview-reveal', hidden: '' }, [ password ] );
-	const status   = node( { class: 'ab-direct__status ab-preview-status' } );
-	const since    = node( { class: 'ab-note ab-preview-since', 'data-when': 'on', hidden: '' } );
-	const text     = node( { class: 'ab-preview__loader-text' } );
-	const source   = node( { class: 'ab-preview__source' } );
-	const loader   = node( { class: 'notice ab-preview__loader', hidden: '' }, [ text, source ] );
-	const card     = node( { id: 'ab-preview', class: 'ab-staging ab-preview' }, [ status, since, reveal, onBtn, renewBtn, offForm, loader ] );
-	// The rest of the card «Staging», outside the part of the protection.
-	const checklist  = node( { id: 'ab-staging-checklist', class: 'ab-staging ab-staging-checklist' } );
-	checklist.outerHTML = '<div id="ab-staging-checklist">before</div>';
-	const stateLine  = node( { class: 'ab-direct__status ab-staging-card__state' } );
-	const suggestion = node( { class: 'ab-note ab-staging__suggestion' } );
-	const page       = node( { id: 'ab-staging-card' }, [ stateLine, checklist, suggestion, card ] );
 	const document = {
 		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
-		querySelector( sel ) { return page.querySelector( sel ); },
-		querySelectorAll( sel ) { return page.querySelectorAll( sel ); },
-		getElementById( id ) { return page.all().find( ( c ) => c.attrs.id === id ) || null; },
+		querySelector( sel ) { return card && '.ab-share' === sel ? {} : null; },
+		querySelectorAll() { return []; },
+		getElementById() { return null; },
+		createElement() { return { style: {}, value: '', setAttribute() {}, select() { this.selected = true; } }; },
+		execCommand( what ) {
+			if ( 'throw' === command ) { throw new Error( 'refused' ); }
+			if ( command && 'copy' === what && 1 === page.length && page[ 0 ].selected ) { written.push( page[ 0 ].value ); }
+			return command;
+		},
+		body: { appendChild( el ) { page.push( el ); }, removeChild( el ) { page.splice( page.indexOf( el ), 1 ); } },
 	};
-	let sent = null;
+	const navigator = null === clipboard ? {} : { clipboard: { writeText( text ) { if ( clipboard ) { written.push( text ); return Promise.resolve(); } return Promise.reject( new Error( 'refused' ) ); } } };
 	const window = {
-		abMcpAdmin: { ajaxUrl: 'https://example.test/wp-admin/admin-ajax.php', nonce: 'n' },
-		location: { hash: '' },
+		abMcpAdmin: { copied: 'Copied' },
+		location: { hash: '', reload() { reloads.push( true ); } },
 		localStorage: { getItem() { return null; }, setItem() {} },
-		addEventListener() {},
-		FormData: class { constructor() { this.fields = {}; } append( k, v ) { this.fields[ k ] = v; } },
-		fetch( url, init ) { sent = { url, body: init.body.fields }; return Promise.resolve( { json: () => Promise.resolve( answer ) } ); },
-		alert( msg ) { throw new Error( 'alert: ' + msg ); },
+		addEventListener( kind, fn ) { ( onWindow[ kind ] = onWindow[ kind ] || [] ).push( fn ); },
 	};
-	vm.runInNewContext( code, { document, window, console } );
-	for ( const fn of listeners.click || [] ) {
-		fn( { target: onBtn, preventDefault() {} } );
+	// The clock of the person's computer, in seconds: at the load and at the click.
+	const at = null === clock ? {} : { Date: { now: () => clock[ 0 ] * 1000 } };
+	vm.runInNewContext( code, { document, window, console, navigator, ...at, setTimeout( fn ) { timers.push( fn ); return timers.length; } } );
+	timers.length = 0;
+	if ( null !== clock ) {
+		clock = [ clock[ 1 ] ];
 	}
-	// The fetch and its json() resolve in two steps.
-	await new Promise( ( r ) => setTimeout( r, 0 ) );
-	return { sent, card, onBtn, renewBtn, offForm, password, reveal, status, since, loader, text, source, checklist, stateLine, suggestion };
+	if ( null !== back ) {
+		( onWindow.pageshow || [] ).forEach( ( fn ) => fn( { persisted: back } ) );
+	}
+	for ( let i = 0; i < clicks; i++ ) {
+		for ( const fn of listeners.click || [] ) {
+			fn( { target: button, preventDefault() {} } );
+		}
+		await new Promise( ( r ) => setTimeout( r, 0 ) );
+	}
+	timers.forEach( ( fn ) => fn() );
+	return { written, said, label, left: page.length, reloads: reloads.length };
 }
 
-const written = await runPreview( { success: true, data: { password: 'abcdEFGH23456789', status: 'On since now', since: 'Switched on now by user7.', loader: { path: '/mu/alphabridge-preview-protection.php', written: true }, loader_note: '', loader_source: '', staging_checklist: '<div class="ab-staging ab-staging-checklist" id="ab-staging-checklist">after</div>', staging_state: 'Staging site. Checklist: 3 of 4 done. Staging first: ask.', staging_suggestion: 'Suggestion: staging site. The preview protection is on.' } } );
-assert.equal( written.sent.body.action, 'ab_mcp_preview_protection' );
-assert.equal( written.sent.body.preview, 'on' );
-assert.equal( written.password.value, 'abcdEFGH23456789', 'the password, shown once' );
-assert.equal( written.reveal.hidden, false );
-assert.equal( written.status.textContent, 'On since now' );
-assert.equal( written.since.textContent, 'Switched on now by user7.', 'small under the state line' );
-assert.equal( written.since.hidden, false );
-assert.equal( written.onBtn.hidden, true, 'on is done' );
-assert.equal( written.renewBtn.hidden, false );
-assert.equal( written.offForm.hidden, false );
-assert.equal( written.loader.hidden, true, 'the loader was written: no note' );
-assert.equal( written.text.textContent, '' );
-// The checklist, the line under the title and the suggestion follow, as a reload would show them.
-assert.equal( written.checklist.outerHTML, '<div class="ab-staging ab-staging-checklist" id="ab-staging-checklist">after</div>', 'the checklist is the one of the answer' );
-assert.equal( written.stateLine.textContent, 'Staging site. Checklist: 3 of 4 done. Staging first: ask.' );
-assert.equal( written.suggestion.textContent, 'Suggestion: staging site. The preview protection is on.' );
-assert.equal( written.password.value, 'abcdEFGH23456789', 'the password stays shown' );
-cases++;
-
-const missing = await runPreview( { success: true, data: { password: 'abcdEFGH23456789', status: 'On since now', loader: { path: '/mu/alphabridge-preview-protection.php', written: false }, loader_note: 'could not be written to /mu/alphabridge-preview-protection.php', loader_source: "<?php\n// ab-mcp-preview-loader" } } );
-assert.equal( missing.loader.hidden, false, 'the note shows at once, without a reload' );
-assert.equal( missing.text.textContent, 'could not be written to /mu/alphabridge-preview-protection.php' );
-assert.equal( missing.source.value, "<?php\n// ab-mcp-preview-loader", 'with the file to create' );
-assert.equal( missing.password.value, 'abcdEFGH23456789', 'and the password all the same' );
-assert.equal( missing.checklist.outerHTML, '<div id="ab-staging-checklist">before</div>', 'an answer without a checklist leaves it as it is' );
-assert.equal( missing.stateLine.textContent, '' );
-cases++;
+for ( const [ name, how, copied ] of [
+	[ 'the clipboard takes it', { clipboard: true }, true ],
+	[ 'no clipboard on http, the way of before works', { command: true }, true ],
+	[ 'the clipboard refuses, the way of before works', { clipboard: false, command: true }, true ],
+	[ 'no clipboard, and the way of before fails', { command: false }, false ],
+	[ 'the clipboard refuses, and the way of before throws', { clipboard: false, command: 'throw' }, false ],
+	[ 'nothing to copy', { clipboard: true, command: true, attrs: {} }, false ],
+] ) {
+	const out = await runCopy( how );
+	assert.deepEqual( out.written, copied ? [ 'https://copy.example.test/\nPassword: a-b' ] : [], name + ': link and password, in two lines' );
+	assert.deepEqual( out.said, copied ? [ 'Copied', 'Copy link and password' ] : [], name + ': «Copied» only once it is' );
+	assert.equal( out.label, 'Copy link and password', name );
+	assert.equal( out.left, 0, name + ': nothing left on the page' );
+	cases++;
+}
+{
+	const out = await runCopy( { clipboard: true, clicks: 2 } );
+	assert.equal( out.written.length, 2 );
+	assert.equal( out.label, 'Copy link and password', 'two quick clicks: the button gets its name back' );
+	cases++;
+}
+// The seconds the sharing has left as the server gave the page (data-left): once as many have passed since, nothing is
+// copied and the page is loaded anew, so the card says what stands now; before, it copies as ever. The clock of the
+// computer may be wrong by days: only the time that passed on it counts.
+const server = Math.floor( Date.now() / 1000 );
+const DAYS   = 2 * 86400;
+for ( const [ name, off ] of [ [ 'the clock is right', 0 ], [ 'the clock is two days ahead', DAYS ], [ 'the clock is two days behind', -DAYS ] ] ) {
+	for ( const [ when, passed, ends ] of [ [ 'at once', 0, false ], [ 'a second before the end', 3599, false ], [ 'at the end', 3600, true ], [ 'days after', DAYS, true ] ] ) {
+		const attrs = { 'data-copy': 'https://copy.example.test/\nPassword: a-b', 'data-left': '3600' };
+		const out   = await runCopy( { clipboard: true, command: true, attrs, clock: [ server + off, server + off + passed ] } );
+		assert.deepEqual( [ out.written.length, out.said.length, out.reloads ], ends ? [ 0, 0, 1 ] : [ 1, 2, 0 ], name + ', ' + when );
+		cases++;
+	}
+}
+// The page back from the cache of the browser shows a password of before: loaded anew where the card stands, nowhere else.
+for ( const [ name, how, reloads ] of [
+	[ 'back from the cache', { back: true }, 1 ],
+	[ 'loaded as usual', { back: false }, 0 ],
+	[ 'back, without the card', { back: true, card: false }, 0 ],
+] ) {
+	assert.equal( ( await runCopy( { clicks: 0, ...how } ) ).reloads, reloads, name );
+	cases++;
+}
 
 /* ---- The card «Staging»: its details element folds by itself; a click on
  * its summary also keeps the choice for this user over ajax (folded=1 when
@@ -568,15 +577,8 @@ async function runStagingPage( { hash = '', open = true } ) {
 		for ( const c of children ) { c.parentElement = n; }
 		return n;
 	};
-	const onBtn    = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-preview-ajax', 'data-preview': 'on', 'data-when': 'off' } );
-	const renewBtn = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-btn--ghost ab-preview-ajax', 'data-preview': 'password', 'data-when': 'on', hidden: '' } );
-	const offForm  = node( 'FORM', { method: 'post', class: 'ab-preview__off', 'data-when': 'on', hidden: '' }, [ node( 'BUTTON', { class: 'ab-btn ab-btn--ghost' } ) ] );
-	const password = node( 'INPUT', { type: 'text', class: 'ab-select ab-preview-password' } );
-	const copy     = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-btn--ghost ab-btn--sm ab-copy', 'data-copy-target': '.ab-preview-password' } );
-	const reveal   = node( 'DIV', { class: 'ab-reveal ab-preview-reveal', hidden: '' }, [ node( 'DIV', { class: 'ab-field' }, [ password, copy ] ) ] );
-	const status   = node( 'P', { class: 'ab-direct__status ab-preview-status' } );
-	const loader   = node( 'DIV', { class: 'notice notice-warning inline ab-preview__loader', hidden: '' }, [ node( 'P', { class: 'ab-preview__loader-text' } ), node( 'DETAILS', {}, [ node( 'SUMMARY' ), node( 'TEXTAREA', { class: 'ab-preview__source' } ) ] ) ] );
-	const preview  = node( 'DIV', { id: 'ab-preview', class: 'ab-staging ab-preview' }, [ node( 'H3', { class: 'ab-setting__title' } ), status, reveal, node( 'DIV', { class: 'ab-preview__actions' }, [ onBtn, renewBtn, offForm ] ), loader ] );
+	// The section «Password protection» outside a staging copy; on one the card stands above, not folded (ShareCardTest).
+	const preview  = node( 'DIV', { id: 'ab-preview', class: 'ab-staging ab-preview' }, [ node( 'H3', { class: 'ab-setting__title' } ), node( 'P', { class: 'ab-direct__status ab-preview-status' } ), node( 'DIV', { class: 'ab-preview__actions' }, [ node( 'FORM', { method: 'post', class: 'ab-preview__off' }, [ node( 'BUTTON', { type: 'submit', class: 'ab-btn ab-btn--ghost' } ) ] ) ] ) ] );
 	const checklist = node( 'DIV', { id: 'ab-staging-checklist', class: 'ab-staging ab-staging-checklist' } );
 	const record    = node( 'DIV', { id: 'ab-staging', class: 'ab-staging' }, [ node( 'FORM', { method: 'post' }, [ node( 'INPUT', { type: 'url', id: 'ab-staging-partner', name: 'partner_url' } ), node( 'SELECT', { id: 'ab-staging-host', name: 'host', class: 'ab-select' } ) ] ) ] );
 	const copyPart  = node( 'DIV', { id: 'ab-staging-copy', class: 'ab-staging ab-staging-copy' } );
@@ -599,7 +601,7 @@ async function runStagingPage( { hash = '', open = true } ) {
 		getElementById( id ) { return body.all().find( ( c ) => c.attrs.id === id ) || null; },
 		createElement( tagName ) { return node( tagName.toUpperCase() ); },
 	};
-	const answer = { success: true, data: { password: 'abcdEFGH23456789', status: 'On since now', loader: { written: true }, loader_note: '', loader_source: '' } };
+	const answer = { success: true, data: {} };
 	const replaced = [];
 	const window = {
 		abMcpAdmin: { ajaxUrl: 'https://example.test/wp-admin/admin-ajax.php', nonce: 'n', working: 'Working…', screen: 'staging', stagingAnchors: STAGING_ANCHORS, stagingUrl: STAGING_URL },
@@ -618,7 +620,7 @@ async function runStagingPage( { hash = '', open = true } ) {
 		}
 		await new Promise( ( r ) => setTimeout( r, 0 ) );
 	};
-	return { sent, click, onBtn, renewBtn, offForm, password, reveal, status, details, summary, preview, replaced, more };
+	return { sent, click, details, summary, preview, replaced, more };
 }
 
 {
@@ -629,15 +631,6 @@ async function runStagingPage( { hash = '', open = true } ) {
 	assert.equal( page.preview.scrolled, true, 'and lands on it' );
 	assert.equal( page.sent.length, 0, 'loading sends nothing' );
 	assert.deepEqual( page.replaced, [], '«Staging» itself never leads on' );
-	await page.click( page.onBtn );
-	assert.deepEqual( page.sent.map( ( s ) => s.body ), [ { action: 'ab_mcp_preview_protection', nonce: 'n', preview: 'on' } ], '«Switch on» asks over ajax, with the nonce of the page' );
-	assert.equal( page.sent[ 0 ].url, 'https://example.test/wp-admin/admin-ajax.php' );
-	assert.equal( page.password.value, 'abcdEFGH23456789', 'the password, shown once' );
-	assert.equal( page.reveal.hidden, false );
-	assert.equal( page.status.textContent, 'On since now' );
-	assert.equal( page.onBtn.hidden, true );
-	assert.equal( page.renewBtn.hidden, false );
-	assert.equal( page.offForm.hidden, false );
 	cases++;
 }
 {

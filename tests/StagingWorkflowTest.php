@@ -445,8 +445,8 @@ final class StagingWorkflowTest extends TestCase {
 			'the way: drafts, for posts and pages'  => 'For changes to posts and pages alone, drafts and previews published once approved are a way too',
 			'not for media and the rest'            => 'Media, menus, settings and the other changes take effect at once, so try them on staging first; without AlphaBridge Pro on the production site, only pages, posts and media go live from there, and the rest is made again on the production site.',
 			'nothing of the host it does not say'   => 'Name a host and its staging function only where wp_staging_status names them',
-			'the password protection'               => 'switch on the password protection with wp_set_preview_protection (enabled=true), or on its page AlphaBridge → Staging',
-			'a protection on already'               => 'If the protection is on already, the answer says changed=false and carries no password: ask the person for the password they have, or, only with their yes, set a new one with new_password=true, which signs every visitor out; say so first.',
+			'the copy is private'                   => '5. Make the staging site private. On the staging site, call wp_set_preview_protection with enabled=true, or the person clicks «Make this copy private» on the page AlphaBridge → Staging of this copy; then only people who can log in to this copy see it.',
+			'private or shared already'             => 'If it is private or shared already, the answer says changed=false, and nothing changes.',
 			'what will go live, said before'        => 'Say now what will go live from the staging site: without AlphaBridge Pro on the production site, pages, posts and media. Name what else the change needs, and that you will make it on the production site afterwards if you are connected to it with write access, or tell the person how.',
 			'the list of the rest'                  => 'Keep a list of what you changed that is no page, post or media, with the values, and of what you deleted.',
 			'the list worked through'               => 'Where AlphaBridge Pro is not active on the production site, the takeover carries pages, posts and media only. Then work through your list: if you are connected to the production site with write access, read each menu, term or setting on the staging site and write it on the production site with the same tools, after showing the person what will change, and ask the person before you delete there what you deleted on the staging site; otherwise tell the person how to do it in wp-admin. Without such a pair,',
@@ -465,7 +465,8 @@ final class StagingWorkflowTest extends TestCase {
 			'read there, write here, without a pair' => 'Without such a pair, read each changed page, post, menu, term or setting on the staging site and write it on the production site with the same tools',
 			'undo where a tool records a point'     => 'Where a tool records an undo point, its answer carries an undo token, and wp_undo with it takes the change back',
 			'and where it records none'             => 'where the answer has none, tell the person that this change has no way back through AlphaBridge',
-			'the password of step 5'                => 'show it to the person with that password, and get their approval',
+			'who shows it, and how'                 => 'To show it to someone without an account there, the person uses the card «Show the copy to someone» on the page AlphaBridge → Staging of this copy and passes on the link and the password shown there. wp_staging_status on the staging site says under preview_protection until when it is shared; after that it is private again.',
+			'the approval of step 6'                => 'Make the change there with the usual tools, show it to the person, who sees it logged in there, and get their approval.',
 			'the check after it'                    => '8. Check. If you are connected to the production site, read the changed objects there again; otherwise ask the person to open them. Tell the person what changed and where to look.',
 			'the person decides'                    => 'If the person would rather not use staging, or chooses drafts, go ahead that way',
 		);
@@ -528,7 +529,7 @@ final class StagingWorkflowTest extends TestCase {
 	}
 
 	public function testTheChecklistThePromptAndTheSentenceKeepDraftsToPostsAndPages(): void {
-		$items    = AB_MCP_Staging::checklist( AB_MCP_Staging::ROLE_PRODUCTION, null, null, false, array( 'name' => '' ) );
+		$items    = AB_MCP_Staging::checklist( AB_MCP_Staging::ROLE_PRODUCTION, null, null, array( 'enabled' => false ), array( 'name' => '' ) );
 		$fallback = '';
 		foreach ( $items as $item ) {
 			if ( 'staging_connected' === $item['id'] ) {
@@ -631,7 +632,7 @@ final class StagingWorkflowTest extends TestCase {
 		$texts['live, next']     = AB_MCP_Staging::report( false )['next_step'];
 		$texts['prompt']         = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0]['text'];
 		$this->on( 'staging' );
-		\AB_MCP_Preview_Protection::enable( 3, \AB_MCP_Preview_Protection::SOURCE_FORM );
+		\AB_MCP_Preview_Protection::share( 3, \AB_MCP_Preview_Protection::SOURCE_FORM );
 		$texts['staging']       = self::instructions( self::staging_registry() );
 		$texts['staging, next'] = AB_MCP_Staging::report( false )['next_step'];
 		foreach ( array( 'no key', 'live without a key', 'live', 'live, next', 'prompt', 'staging', 'staging, next' ) as $what ) {

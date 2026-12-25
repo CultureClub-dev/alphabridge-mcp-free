@@ -795,7 +795,7 @@ class AB_MCP_Settings {
 	 * Drop the options of this request from the object cache, so the next
 	 * read is the row (AB_MCP_Sync_Copy::fresh()).
 	 */
-	private static function forget_cached() {
+	public static function forget_cached() {
 		if ( function_exists( 'wp_cache_delete' ) ) {
 			wp_cache_delete( 'alloptions', 'options' );
 			wp_cache_delete( self::OPT_OPTIONS, 'options' );

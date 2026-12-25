@@ -177,7 +177,7 @@ class AB_MCP_Admin {
 	 * The name of the constant wp-config.php sets for the address of this
 	 * site, read for sentences on «Staging» only (wp_home_text(), and
 	 * sentence 11c and the host's password protection in
-	 * preview_section_html()). A seam:
+	 * preview_live_html() and preview_host_html()). A seam:
 	 * the tests name a constant of their own, as WP_HOME cannot be defined
 	 * in their process and taken back.
 	 *
@@ -233,11 +233,9 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_audit_clear', array( $this, 'handle_audit_clear' ) );
 		add_action( 'admin_post_ab_mcp_review_dismiss', array( $this, 'handle_review_dismiss' ) );
 		add_action( 'admin_post_ab_mcp_review_go', array( $this, 'handle_review_go' ) );
-		// The preview protection of a staging site (free since 4.15.0): off
-		// by form; on and a new password over ajax, which shows the
-		// password once (as a token is shown), so no plaintext is persisted.
+		// The card «Show the copy to someone» and the section «Password
+		// protection» (AB_MCP_Preview_Protection): plain forms.
 		add_action( 'admin_post_ab_mcp_preview_protection', array( $this, 'handle_preview_protection' ) );
-		add_action( 'wp_ajax_ab_mcp_preview_protection', array( $this, 'ajax_preview_protection' ) );
 		// The role of the site, the other site of its pair and the host
 		// (free since 4.15.0, AB_MCP_Staging): a plain form.
 		add_action( 'admin_post_ab_mcp_staging', array( $this, 'handle_staging_record' ) );
@@ -667,15 +665,23 @@ class AB_MCP_Admin {
 	 * site, what about search engines (preview_inherited_html()), and the
 	 * way to the section. Switching the protection on or off ends it, over
 	 * either button of sentence 4 too. A protection that applies here has
-	 * no notice: its section says it (preview_status_text(), 7 and 11c).
+	 * no notice: its section says it (preview_status_text(), 7 and 11c). On a
+	 * staging copy, which has the card in place of the section
+	 * (share_card_html()): that it is open, with the way to the card.
 	 */
 	public function preview_notice() {
 		if ( ! current_user_can( 'manage_options' ) || ! AB_MCP_Preview_Protection::state()['inherited'] ) {
 			return;
 		}
-		$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'The password protection of your staging copy is off here. Visitors can see this site.', 'alphabridge-mcp' ) . '</p>';
-		$html .= $this->preview_inherited_html( true );
-		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">' . esc_html__( 'Open Password protection', 'alphabridge-mcp' ) . '</a></p></div>';
+		$link = '<a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">';
+		$html = '<div class="notice notice-warning ab-preview-notice"><p>';
+		if ( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ) {
+			$html .= esc_html__( 'Open: everyone who knows the address can see this copy.', 'alphabridge-mcp' ) . ' ' . $link . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</a></p></div>';
+		} else {
+			$html .= esc_html__( 'The password protection of your staging copy is off here. Visitors can see this site.', 'alphabridge-mcp' ) . '</p>';
+			$html .= $this->preview_inherited_html( true );
+			$html .= '<p>' . $link . esc_html__( 'Open Password protection', 'alphabridge-mcp' ) . '</a></p></div>';
+		}
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	}
 
@@ -696,8 +702,7 @@ class AB_MCP_Admin {
 		if ( AB_MCP_Preview_Protection::kept_away() ) {
 			$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__kept">';
 			$html .= '<p>' . esc_html__( 'Search engines are still blocked on this site, as they were on your staging copy.', 'alphabridge-mcp' ) . '</p><p>';
-			$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false );
-			$html .= '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
+			$html .= self::preview_fields();
 			// What this page showed: the protection inherited (A1). The handler
 			// switches off nothing that applies here by the time it is sent.
 			$html .= '<input type="hidden" name="inherited" value="1">';
@@ -707,7 +712,7 @@ class AB_MCP_Admin {
 		}
 		if ( AB_MCP_Preview_Protection::discouraged() ) {
 			// Switching off sets back only a remembered value other than 0 (B1).
-			$remembered = AB_MCP_Preview_Protection::state()['blog_public'];
+			$remembered = AB_MCP_Preview_Protection::gives_back();
 			if ( null === $remembered || '0' === $remembered ) {
 				return '<p>' . esc_html__( 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.', 'alphabridge-mcp' ) . '</p>';
 			}
@@ -1510,32 +1515,83 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The form of the preview protection (AB_MCP_Preview_Protection): off,
-	 * and keep for «Keep them blocked» of sentence 4
-	 * (preview_inherited_html()), which lets an inherited protection go and
-	 * leaves blog_public as it is (AB_MCP_Preview_Protection::keep()).
-	 * Switching off takes a password away and shows nothing new, so it is a
-	 * plain form; on and a new password, which show the password once, run
-	 * over ajax (ajax_preview_protection()). Any other value changes nothing.
+	 * The buttons of the card «Show the copy to someone» and of the section
+	 * «Password protection» (AB_MCP_Preview_Protection), each a plain form:
+	 * share (always with a new password), private, off, and keep for «Keep
+	 * them blocked» of sentence 4 (preview_inherited_html()), which lets an
+	 * inherited protection go and leaves blog_public as it is. Each carries
+	 * the state its page showed (preview_fields()): where someone decided
+	 * since, in another window or through an assistant, nothing changes, and
+	 * the page says so. Any other value changes nothing either.
+	 *
+	 * What came of it the card says itself, so there is no notice for it;
+	 * the password is on the card alone, never in the address it leads to.
+	 * Where this server cannot store it to be shown again, the person gets
+	 * it in the answer to this very click (password_once()).
 	 */
 	public function handle_preview_protection() {
 		$this->guard();
 		check_admin_referer( 'ab_mcp_preview_protection' );
 		$choice = isset( $_POST['preview'] ) ? sanitize_key( wp_unslash( $_POST['preview'] ) ) : '';
+		$shown  = isset( $_POST['shown'] ) ? sanitize_key( wp_unslash( $_POST['shown'] ) ) : null;
+		$anchor = AB_MCP_Preview_Protection::ANCHOR;
+		$user   = get_current_user_id();
 		// The buttons of sentence 4 were shown for an inherited protection
-		// (preview_inherited_html()): sent after it was switched on here, in
-		// another tab or over ajax, they switch nothing off (A1).
-		if ( ! empty( $_POST['inherited'] ) && ! AB_MCP_Preview_Protection::state()['inherited'] ) {
-			$this->redirect( 'preview_stale', AB_MCP_Preview_Protection::ANCHOR );
+		// (preview_inherited_html()): sent once it applies here, they switch
+		// nothing off (A1).
+		AB_MCP_Settings::forget_cached();
+		if ( null === $shown || ! hash_equals( AB_MCP_Preview_Protection::fingerprint(), $shown ) || ( ! empty( $_POST['inherited'] ) && ! AB_MCP_Preview_Protection::state()['inherited'] ) ) {
+			$this->redirect( 'preview_stale', $anchor );
 		}
-		if ( 'off' === $choice ) {
-			$off = AB_MCP_Preview_Protection::disable( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
-			$this->redirect( empty( $off['kept'] ) ? 'preview_off' : 'preview_kept', AB_MCP_Preview_Protection::ANCHOR );
+		switch ( $choice ) {
+			case 'share':
+			case 'private':
+				$done = 'share' === $choice
+					? AB_MCP_Preview_Protection::share( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown )
+					: AB_MCP_Preview_Protection::make_private( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown );
+				if ( '' !== $done['error'] ) {
+					$this->redirect( 'store' === $done['error'] ? 'preview_kept' : 'preview_' . $done['error'], $anchor );
+				}
+				if ( '' !== $done['password'] && null === AB_MCP_Preview_Protection::share_password() ) {
+					self::password_once( $done );
+				}
+				$this->redirect( '', $anchor );
+				break;
+			case 'off':
+			case 'keep':
+				$off = 'off' === $choice
+					? AB_MCP_Preview_Protection::disable( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown )
+					: AB_MCP_Preview_Protection::keep( $user, AB_MCP_Preview_Protection::SOURCE_FORM, $shown );
+				if ( ! empty( $off['kept'] ) || ! empty( $off['stale'] ) ) {
+					$this->redirect( empty( $off['kept'] ) ? 'preview_stale' : 'preview_kept', $anchor );
+				}
+				if ( 'keep' === $choice ) {
+					$this->redirect( 'saved', $anchor );
+				}
+				$this->redirect( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ? '' : 'preview_off', $anchor );
+				break;
 		}
-		if ( 'keep' === $choice ) {
-			AB_MCP_Preview_Protection::keep( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
-		}
-		$this->redirect( 'saved', AB_MCP_Preview_Protection::ANCHOR );
+		$this->redirect( 'preview_stale', $anchor );
+	}
+
+	/**
+	 * The answer to «Share with a password» where the password cannot be
+	 * stored to be shown again (AB_MCP_Preview_Protection::seal(): a server
+	 * without sodium): link and password, once, on a page of their own that
+	 * no cache keeps. The card says from then on that it cannot show it.
+	 *
+	 * @param array $shared AB_MCP_Preview_Protection::share().
+	 */
+	private static function password_once( array $shared ) {
+		nocache_headers();
+		$title = __( 'Show the copy to someone', 'alphabridge-mcp' );
+		$html  = '<h1>' . esc_html( $title ) . '</h1>';
+		$html .= '<p>' . esc_html( AB_MCP_Preview_Protection::shared_text( $shared['until'] ) ) . '<br>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p><strong>' . esc_html__( 'Note this password down now — it is shown only once.', 'alphabridge-mcp' ) . '</strong></p>';
+		$html .= '<p>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '<br><code>' . esc_html( home_url( '/' ) ) . '</code></p>';
+		$html .= '<p>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '<br><code>' . esc_html( $shared['password'] ) . '</code></p>';
+		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">AlphaBridge → ' . esc_html__( 'Staging', 'alphabridge-mcp' ) . '</a></p>';
+		wp_die( $html, esc_html( $title ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	}
 
 	/**
@@ -2153,52 +2209,6 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * AJAX: switch the preview protection on, or set a new password, and
-	 * return the password ONCE, straight to the administrator's browser, as
-	 * a new token is returned. Only the hash is stored.
-	 */
-	public function ajax_preview_protection() {
-		$this->ajax_guard();
-		check_ajax_referer( 'ab_mcp_ajax', 'nonce' );
-		$choice  = isset( $_POST['preview'] ) ? sanitize_key( wp_unslash( $_POST['preview'] ) ) : '';
-		$user_id = get_current_user_id();
-		if ( 'on' === $choice ) {
-			$result = AB_MCP_Preview_Protection::enable( $user_id, AB_MCP_Preview_Protection::SOURCE_FORM );
-			if ( ! $result['changed'] ) {
-				wp_send_json_error( array( 'message' => __( 'Password protection is already on. To set a new password, click “New password” under Password protection.', 'alphabridge-mcp' ) ), 409 );
-			}
-		} elseif ( 'password' === $choice ) {
-			$result = AB_MCP_Preview_Protection::renew_password( $user_id, AB_MCP_Preview_Protection::SOURCE_FORM );
-			if ( null === $result ) {
-				wp_send_json_error( array( 'message' => __( 'The password protection is off, so there is no password to renew. Switch it on first; that sets a password.', 'alphabridge-mcp' ) ), 409 );
-			}
-		} else {
-			wp_send_json_error( array( 'message' => __( 'Unknown setting; nothing was changed.', 'alphabridge-mcp' ) ), 400 );
-		}
-		// The loader for the requests WordPress serves without plugins: where
-		// switching on could not write it, the answer carries the note and the
-		// file to create, so the card shows them at once, as a reload would.
-		// So do the checklist, the line under the card's title and the
-		// suggestion for the role, which the protection changes: a reload
-		// would lose the password shown once.
-		$written = AB_MCP_Preview_Protection::loader_current();
-		$report  = AB_MCP_Staging::report( false );
-		wp_send_json_success(
-			array(
-				'password'           => $result['password'],
-				'status'             => $this->preview_status_text(),
-				'since'              => $this->preview_since_text(),
-				'loader'             => AB_MCP_Preview_Protection::loader_status( $written ),
-				'loader_note'        => $written ? '' : $this->preview_loader_note(),
-				'loader_source'      => $written ? '' : AB_MCP_Preview_Protection::loader_source(),
-				'staging_checklist'  => $this->staging_checklist_html( $report ),
-				'staging_state'      => $this->staging_state_text( $report ),
-				'staging_suggestion' => $this->staging_suggestion_text( AB_MCP_Staging::suggestion() ),
-			)
-		);
-	}
-
-	/**
 	 * AJAX: keep whether the current user folded the card «Staging»
 	 * (STAGING_CARD_FOLDED), from the click on its summary (admin.js).
 	 * folded=1 folds it, anything else unfolds it. Only the user's own
@@ -2385,14 +2395,14 @@ class AB_MCP_Admin {
 	 * (AB_MCP_Guidance::settings_url()): the forms of the card «Staging» to
 	 * «Staging», every other form to «AI Connection».
 	 *
-	 * @param string $notice Notice key.
+	 * @param string $notice Notice key; '' for none, where the page says itself what came of it.
 	 * @param string $anchor Id on the page to land on, '' for the top.
 	 */
 	private function redirect( $notice, $anchor = '' ) {
 		$url  = AB_MCP_Guidance::settings_url( $anchor );
 		$hash = strpos( $url, '#' );
 		$base = false === $hash ? $url : substr( $url, 0, $hash );
-		wp_safe_redirect( add_query_arg( array( 'ab_notice' => $notice ), $base ) . ( false === $hash ? '' : substr( $url, $hash ) ) );
+		wp_safe_redirect( ( '' === $notice ? $base : add_query_arg( array( 'ab_notice' => $notice ), $base ) ) . ( false === $hash ? '' : substr( $url, $hash ) ) );
 		exit;
 	}
 
@@ -2442,8 +2452,9 @@ class AB_MCP_Admin {
 	 * sentence, the marker WordPress puts admin notices after, the
 	 * notice of a form, the line of an interrupted run (Z8); then one column:
 	 * the card of the state with «Make a staging copy» and its box
-	 * (transfer_pickup_html()), the card «AlphaBridge Pro» (free edition
-	 * only), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
+	 * (transfer_pickup_html()), on a staging copy «Restore points» and «Show
+	 * the copy to someone» (share_card_html()), the card «AlphaBridge Pro»
+	 * (free edition only), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
 	 * AB_MCP_Transfer_View), the open swaps of plugins and themes where no
 	 * add-on names them (Z8b branch 10), and «More settings», folded (14a):
 	 * the card «Staging» as it stood (it folds per user inside, as before)
@@ -2480,6 +2491,7 @@ class AB_MCP_Admin {
 		}
 		echo $this->transfer_pickup_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
 		echo $this->restore_points_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside restore_points_card_html().
+		echo $this->share_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside share_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
@@ -2875,7 +2887,8 @@ class AB_MCP_Admin {
 	 * the role of the site, the other site of its pair and the host
 	 * (staging_record_html()); how to make the
 	 * staging copy, with the host's own guide where one is known
-	 * (staging_host_html()); the preview protection (preview_section_html());
+	 * (staging_host_html()); a password protection that is on or came along
+	 * outside a staging copy (preview_section_html());
 	 * «Staging first» with every connection (staging_first_html()). Each part
 	 * keeps its form, its action, its nonce and the anchor the tools and
 	 * the notices link to; the card adds none of them.
@@ -2886,8 +2899,7 @@ class AB_MCP_Admin {
 	 * and is never taken off the page: the links of wp_staging_status, of
 	 * the preview protection and of the refusal of «Staging first» lead into
 	 * it (an address naming a part inside opens it, admin.js unfold()), and
-	 * a staging site needs its role and its protection whatever «Staging
-	 * first» says. Folded, it is one line. Nothing in it advertises: no
+	 * a staging site needs its role whatever «Staging first» says. Folded, it is one line. Nothing in it advertises: no
 	 * edition, no price, no trial (the staging concept, section 7, until the
 	 * first report of differences).
 	 *
@@ -2949,7 +2961,8 @@ class AB_MCP_Admin {
 
 	/**
 	 * Did the page come from a form of the card «Staging»: a notice of the
-	 * role, the key, «Staging first» or the preview protection? Then the
+	 * role, the key, «Staging first» or the section «Password protection»
+	 * (on a staging copy its card stands above, share_card_html())? Then the
 	 * card and «More settings» around it open, so its notice and anchor
 	 * land in sight.
 	 *
@@ -2958,7 +2971,7 @@ class AB_MCP_Admin {
 	private static function staging_form_came() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
 		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
-		return 0 === strpos( $notice, 'staging_' ) || 0 === strpos( $notice, 'preview_' );
+		return 0 === strpos( $notice, 'staging_' ) || ( 0 === strpos( $notice, 'preview_' ) && AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() );
 	}
 
 	/**
@@ -2971,9 +2984,7 @@ class AB_MCP_Admin {
 	 * said for the person (the tool's check is written for the assistant);
 	 * else a staging site that could not be asked, whose finding says why.
 	 * Where the way is in place, the tool's next_step says what to do now.
-	 * The other site is not asked from here. Also sent after the preview
-	 * protection is switched on over ajax (ajax_preview_protection()), so
-	 * the card shows it at once, as a reload would.
+	 * The other site is not asked from here.
 	 *
 	 * @param array $report AB_MCP_Staging::report().
 	 * @return string HTML, escaped.
@@ -3060,82 +3071,221 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The preview protection (AB_MCP_Preview_Protection), a part of the card
-	 * «Staging»: what it does, its state, the password shown once after
-	 * switching on or renewing, and the buttons. On and a new password run
-	 * over ajax (ajax_preview_protection()), so the password reaches only
-	 * this browser, once; off is a plain form (handle_preview_protection()).
-	 * It ends with what the protection does not cover and, where the loader
-	 * is missing, the file to create. admin.js finds the part by its id
-	 * (AB_MCP_Preview_Protection::ANCHOR) and its data-when elements.
+	 * The card «Show the copy to someone» (AB_MCP_Preview_Protection), only
+	 * on a site whose role staging is confirmed here. One of three states,
+	 * each with its one next click: private («Share with a password»);
+	 * shared, until when, with link and password and one button that copies
+	 * both, a new password and «Make private again»; open («Make this copy
+	 * private»). Under it, in the free edition, the small card about Pro, and
+	 * folded what the protection does not cover and «Open the copy to
+	 * everyone». A loader that is missing, and the question whether this is
+	 * the live site where the addresses do not fit, stand open.
+	 *
+	 * The one place that shows the password, for manage_options only
+	 * (share_password() asks for it again), as long as the copy is shared.
+	 * The page is not stored on the way: WordPress sends nocache_headers()
+	 * before every page of wp-admin (wp-admin/admin.php).
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function share_card_html() {
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+			return '';
+		}
+		$state = AB_MCP_Preview_Protection::state();
+		$days  = AB_MCP_Preview_Protection::share_days();
+		$html  = '<section class="ab-card ab-share" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '" aria-labelledby="ab-share-title">';
+		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
+		if ( ! $state['on'] ) {
+			$html .= '<p class="ab-share__state">' . esc_html__( 'Open: everyone who knows the address can see this copy.', 'alphabridge-mcp' ) . '</p>';
+			$html .= self::preview_button( 'private', __( 'Make this copy private', 'alphabridge-mcp' ), 'ab-btn ab-btn--big' );
+		} elseif ( $state['shared'] ) {
+			$html .= $this->shared_html( $state, $days );
+		} else {
+			$html .= '<p class="ab-share__state">' . esc_html__( 'Private: only people who can log in to this copy see it.', 'alphabridge-mcp' ) . '</p>';
+			$html .= self::preview_button( 'share', __( 'Share with a password', 'alphabridge-mcp' ), 'ab-btn ab-btn--big' );
+			$html .= '<p class="ab-note">' . esc_html(
+				0 === $days
+					? __( 'The link works until you make the copy private again.', 'alphabridge-mcp' )
+					/* translators: %d: days the copy stays shared. */
+					: sprintf( _n( 'The link works for %d day. Then the copy is private again.', 'The link works for %d days. Then the copy is private again.', $days, 'alphabridge-mcp' ), $days )
+			) . '</p>';
+			if ( $state['ended'] > 0 ) {
+				/* translators: %s: date and time, such as 21 Dec, 14:12. */
+				$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last shared until %s.', 'alphabridge-mcp' ), AB_MCP_Preview_Protection::end_text( $state['ended'] ) ) ) . '</p>';
+			}
+		}
+		$live = $state['on'] ? $this->preview_live_html() : '';
+		$fits = self::address_fits();
+		if ( $state['on'] ) {
+			$html .= $this->preview_loader_html() . ( $fits ? '' : $live );
+		}
+		$html .= self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) );
+		if ( $state['on'] ) {
+			$html .= '<details class="ab-share__more"><summary>' . esc_html__( 'Good to know', 'alphabridge-mcp' ) . '</summary>';
+			$html .= $this->preview_limits_html() . ( $fits ? $live : '' ) . $this->preview_host_html();
+			$html .= '<p class="ab-note">' . esc_html__( 'Everyone who knows the address then sees the copy, and search engines may list it.', 'alphabridge-mcp' ) . '</p>';
+			$html .= self::preview_button( 'off', __( 'Open the copy to everyone', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' ) . '</details>';
+		}
+		return $html . '</section>';
+	}
+
+	/**
+	 * The card while the copy is shared (share_card_html()). Where the
+	 * password cannot be shown any more (share_password() null: other salts,
+	 * or a server without sodium), a sentence with the way in its place, and
+	 * no button that would copy the link alone.
+	 *
+	 * @param array $state AB_MCP_Preview_Protection::state().
+	 * @param int   $days  AB_MCP_Preview_Protection::share_days().
+	 * @return string HTML, escaped.
+	 */
+	private function shared_html( array $state, $days ) {
+		$link     = home_url( '/' );
+		$password = AB_MCP_Preview_Protection::share_password();
+		$html     = '<p class="ab-share__state">' . esc_html( AB_MCP_Preview_Protection::shared_text( $state['until'] ) ) . '</p>';
+		$html    .= '<p>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
+		$html    .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $link ) . '" class="ab-select ab-share__link"></label>';
+		if ( null === $password ) {
+			$html .= '<p class="ab-share__gone">' . esc_html__( 'This password can no longer be shown here. For one you can copy, click «New password».', 'alphabridge-mcp' ) . '</p>';
+		} else {
+			$html .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $password ) . '" autocomplete="off" class="ab-select ab-share__password"></label>';
+			/* translators: %s: the password. The second line of what the button copies, after the link. */
+			$copy  = $link . "\n" . sprintf( __( 'Password: %s', 'alphabridge-mcp' ), $password );
+			// With the seconds the sharing has left, after which the button copies nothing (admin.js).
+			$html .= '<p><button type="button" class="ab-btn ab-btn--big ab-copy" data-copy="' . esc_attr( $copy ) . '"' . ( $state['until'] > 0 ? ' data-left="' . max( 0, (int) $state['until'] - time() ) . '"' : '' ) . '>' . esc_html__( 'Copy link and password', 'alphabridge-mcp' ) . '</button></p>';
+		}
+		$html .= '<div class="ab-share__quiet"><div>' . self::preview_button( 'share', __( 'New password', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' );
+		$html .= '<p class="ab-note">' . esc_html(
+			0 === $days
+				? __( 'The old password stops working at once.', 'alphabridge-mcp' )
+				/* translators: %d: days the copy stays shared. */
+				: sprintf( _n( 'The old password stops working at once, and the %d day starts again.', 'The old password stops working at once, and the %d days start again.', $days, 'alphabridge-mcp' ), $days )
+		) . '</p></div>';
+		return $html . self::preview_button( 'private', __( 'Make private again', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' ) . '</div>';
+	}
+
+	/**
+	 * One button of the card «Show the copy to someone» or of the section
+	 * «Password protection», as a form of its own (handle_preview_protection()).
+	 *
+	 * @param string $choice share, private or off.
+	 * @param string $label  Plain text.
+	 * @param string $button Class of the button.
+	 * @return string HTML, escaped.
+	 */
+	private static function preview_button( $choice, $label, $button ) {
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__' . esc_attr( $choice ) . '">' . self::preview_fields()
+			. '<input type="hidden" name="preview" value="' . esc_attr( $choice ) . '"><button type="submit" class="' . esc_attr( $button ) . '">' . esc_html( $label ) . '</button></form>';
+	}
+
+	/**
+	 * The fields every form of handle_preview_protection() carries: its
+	 * nonce, its action and the state the page shows
+	 * (AB_MCP_Preview_Protection::fingerprint()).
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function preview_fields() {
+		return wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_preview_protection"><input type="hidden" name="shown" value="' . esc_attr( AB_MCP_Preview_Protection::fingerprint() ) . '">';
+	}
+
+	/**
+	 * The section «Password protection» in the card «Staging», only outside a
+	 * staging copy (which has the card share_card_html()), and only where a
+	 * protection is on here or came along with a copy: what it does, its
+	 * state, since when, and «Switch off». It switches nothing on: no page of
+	 * a live site has a button that closes it. The same anchor as the card
+	 * (AB_MCP_Preview_Protection::ANCHOR), so every link finds one of them.
 	 *
 	 * @return string HTML, escaped.
 	 */
 	private function preview_section_html() {
 		$state = AB_MCP_Preview_Protection::state();
-		$on    = $state['on'];
-
+		if ( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() || ( ! $state['on'] && ! $state['inherited'] ) ) {
+			return '';
+		}
 		$html  = '<div class="ab-staging ab-preview" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '">';
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Password protection', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-note">' . esc_html__( 'For a staging site: visitors without a login see a password page instead of the site, and search engines are told to stay away. Signed-in users, connected apps and the hub keep working as before.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p class="ab-direct__status ab-preview-status">' . esc_html( $this->preview_status_text() ) . '</p>';
-		// Small under the state line, while on: since when and by whom
-		// (sentence 6; admin.js fills it from the ajax answer).
-		$html .= '<p class="ab-note ab-preview-since" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html( $this->preview_since_text() ) . '</p>';
-		// The counter case, a named limit: on a live site whose own address
-		// still names the copy, the protection of the copy applies, and
-		// AlphaBridge cannot tell the two apart. While on, under the state
-		// line, what to do there: sentence 7, or 11c where WP_HOME is set,
-		// with the technical line small under it, as for the address
-		// (admin.js shows data-when="on").
-		if ( defined( self::$home_constant ) ) {
-			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. What you can do: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the address of your live site in the line with WP_HOME.', 'alphabridge-mcp' ) . '<br><small class="ab-preview__live-host">' . esc_html__( 'Technical detail: WP_HOME in wp-config.php still names the staging copy.', 'alphabridge-mcp' ) . '</small></p>';
+		if ( $state['on'] ) {
+			$html .= '<p class="ab-note ab-preview-since">' . esc_html( $this->preview_since_text() ) . '</p>' . $this->preview_live_html() . $this->preview_host_html();
 		} else {
-			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.', 'alphabridge-mcp' ) . '</p>';
+			// A protection stored that does not apply at this address: what
+			// about search engines, with the two buttons of F2 where they are due.
+			$html .= $this->preview_inherited_html( false );
 		}
-		// K1, a named limit: where WP_HOME follows the request, a request
-		// under another host name passes the protection. Where WP_HOME is set,
-		// the way that holds anyway, while on (admin.js shows data-when="on").
+		$html .= '<div class="ab-preview__actions">' . self::preview_button( 'off', __( 'Switch off', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' ) . '</div>';
+		return $html . $this->preview_limits_html() . ( $state['on'] ? $this->preview_loader_html() : '' ) . '</div>';
+	}
+
+	/**
+	 * The counter case, a named limit: on a live site whose own address
+	 * still names the copy, the protection of the copy applies, and
+	 * AlphaBridge cannot tell the two apart. While on, what to do there:
+	 * sentence 7, or 11c where WP_HOME is set, with the technical line small
+	 * under it, as for the address.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function preview_live_html() {
 		if ( defined( self::$home_constant ) ) {
-			$html .= '<p class="ab-note ab-preview__host" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'On this server the password may not stop every visitor. To be safe, also use the password protection of your host.', 'alphabridge-mcp' ) . '</p>';
+			return '<p class="ab-note ab-preview__live">' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. What you can do: open the file manager of your hosting. First make a copy of the file wp-config.php. Then open it and put the address of your live site in the line with WP_HOME.', 'alphabridge-mcp' ) . '<br><small class="ab-preview__live-host">' . esc_html__( 'Technical detail: WP_HOME in wp-config.php still names the staging copy.', 'alphabridge-mcp' ) . '</small></p>';
 		}
-		// A protection stored that does not apply at this address: what
-		// about search engines, with the two buttons of F2 where they are
-		// due. Switched on over ajax, it goes (admin.js shows data-when="on").
-		if ( $state['inherited'] ) {
-			$html .= '<div class="ab-preview__inherited" data-when="off">' . $this->preview_inherited_html( false ) . '</div>';
+		return '<p class="ab-note ab-preview__live">' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * Do the addresses this site knows of itself name one site? Not where
+	 * WP_HOME names another one than the database (wp_home_text()), nor where
+	 * the pages and WordPress itself (the options home and siteurl, not what
+	 * a language plugin makes of them) lie on two hosts, as on a live site
+	 * that got only one of them back.
+	 *
+	 * @return bool
+	 */
+	private static function address_fits() {
+		$host = static function ( $url ) {
+			return (string) preg_replace( '/^www\./', '', strtolower( is_string( $url ) ? (string) wp_parse_url( $url, PHP_URL_HOST ) : '' ) );
+		};
+		$core = $host( get_option( 'siteurl' ) );
+		return ( '' === $core || $core === $host( get_option( 'home' ) ) ) && '' === self::wp_home_text();
+	}
+
+	/**
+	 * K1, a named limit: where WP_HOME follows the request, a request under
+	 * another host name passes the protection. Where WP_HOME is set, the way
+	 * that holds anyway.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function preview_host_html() {
+		return ! defined( self::$home_constant ) ? '' : '<p class="ab-note ab-preview__host">' . esc_html__( 'On this server the password may not stop every visitor. To be safe, also use the password protection of your host.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * What the protection does not cover (AB_MCP_Preview_Protection::limits(),
+	 * for the person).
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function preview_limits_html() {
+		return '<p class="ab-note">' . esc_html__( 'What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless a rule of the server closes that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data.', 'alphabridge-mcp' ) . '</p>';
+	}
+
+	/**
+	 * The requests WordPress serves without plugins: where the loader for
+	 * them is missing while the protection is on, the file to create by hand.
+	 *
+	 * @return string HTML, escaped; '' while it is there.
+	 */
+	private function preview_loader_html() {
+		if ( AB_MCP_Preview_Protection::loader_current() ) {
+			return '';
 		}
-
-		// The password, shown once after switching on or renewing (admin.js
-		// fills it from the ajax answer); hidden until then.
-		$html .= '<div class="ab-reveal ab-preview-reveal" hidden>';
-		$html .= '<div class="notice notice-warning inline ab-reveal__warn"><p><strong>' . esc_html__( 'Note this password down now — it is shown only once.', 'alphabridge-mcp' ) . '</strong> ' . esc_html__( 'Only its hash is stored. Visitors enter it once and are remembered for 14 days; a new password signs them all out.', 'alphabridge-mcp' ) . '</p></div>';
-		$html .= '<div class="ab-field"><input type="text" readonly value="" class="ab-select ab-preview-password" aria-label="' . esc_attr__( 'Preview password', 'alphabridge-mcp' ) . '"><button type="button" class="ab-btn ab-btn--ghost ab-btn--sm ab-copy" data-copy-target=".ab-preview-password">' . esc_html__( 'Copy', 'alphabridge-mcp' ) . '</button></div>';
-		$html .= '</div>';
-
-		$html .= '<div class="ab-preview__actions">';
-		$html .= '<button type="button" class="ab-btn ab-preview-ajax" data-preview="on" data-when="off"' . ( $on ? ' hidden' : '' ) . '>' . esc_html__( 'Switch on', 'alphabridge-mcp' ) . '</button> ';
-		$html .= '<button type="button" class="ab-btn ab-btn--ghost ab-preview-ajax" data-preview="password" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'New password', 'alphabridge-mcp' ) . '</button> ';
-		// «Switch off» also beside «Switch on» for an inherited protection.
-		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__off" data-when="on"' . ( $on || $state['inherited'] ? '' : ' hidden' ) . '>';
-		$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false );
-		$html .= '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
-		$html .= '<input type="hidden" name="preview" value="off">';
-		$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html__( 'Switch off', 'alphabridge-mcp' ) . '</button>';
-		$html .= '</form>';
-		$html .= '</div>';
-
-		$html .= '<p class="ab-note">' . esc_html__( 'What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless a rule of the server closes that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data.', 'alphabridge-mcp' ) . '</p>';
-		// The requests WordPress serves without plugins: where the loader for
-		// them is missing, the person can create it by hand. The block is
-		// always there, hidden while nothing is missing, so the ajax answer of
-		// switching on (ajax_preview_protection()) can show it at once, as a
-		// reload would (admin.js).
-		$missing = $on && ! AB_MCP_Preview_Protection::loader_current();
-		$html   .= '<div class="notice notice-warning inline ab-preview__loader"' . ( $missing ? '' : ' hidden' ) . '><p class="ab-preview__loader-text">' . ( $missing ? esc_html( $this->preview_loader_note() ) : '' ) . '</p>';
-		$html   .= '<details><summary>' . esc_html__( 'File content', 'alphabridge-mcp' ) . '</summary><textarea readonly rows="12" class="ab-preview__source" aria-label="' . esc_attr__( 'File content', 'alphabridge-mcp' ) . '">' . ( $missing ? esc_textarea( AB_MCP_Preview_Protection::loader_source() ) : '' ) . '</textarea></details></div>';
-		$html   .= '</div>';
-		return $html;
+		return '<div class="notice notice-warning inline ab-preview__loader"><p class="ab-preview__loader-text">' . esc_html( $this->preview_loader_note() ) . '</p>'
+			. '<details><summary>' . esc_html__( 'File content', 'alphabridge-mcp' ) . '</summary><textarea readonly rows="12" class="ab-preview__source" aria-label="' . esc_attr__( 'File content', 'alphabridge-mcp' ) . '">' . esc_textarea( AB_MCP_Preview_Protection::loader_source() ) . '</textarea></details></div>';
 	}
 
 	/**
@@ -3511,7 +3661,8 @@ class AB_MCP_Admin {
 	 * sentences of fetching and replacing say where it stands; they stay
 	 * below this card after it too. The address of the copy, and «Open the
 	 * copy» in a new tab (opening it without signing in again comes with
-	 * the branch E). Beside «Open the copy» «Put
+	 * the branch E); under it the way to the card «Show the copy to someone»
+	 * on the copy (share_card_html()). Beside «Open the copy» «Put
 	 * this state live» (P, E; AB_MCP_Transfer_View::put_html()), also while
 	 * its click fetches (then the fetch of the pair is not done),
 	 * with the answer of its last step (B6; also one that names a button of
@@ -3545,7 +3696,7 @@ class AB_MCP_Admin {
 		$html    = '<section class="ab-card ab-ready" aria-labelledby="ab-ready-title">';
 		$html   .= '<p class="ab-ready__head"><span class="ab-ready__tick" aria-hidden="true">✓</span><span><span class="ab-ready__title" id="ab-ready-title">' . esc_html__( 'Your staging copy is ready', 'alphabridge-mcp' ) . '</span><small class="ab-ready__address">' . esc_html( $address ) . '</small></span></p>';
 		$html   .= '<div class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>' . AB_MCP_Transfer_View::put_html( $transfer, $said, $ok ) . '</div>';
-		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
+		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . AB_MCP_Preview_Protection::ANCHOR ) . '" target="_blank" rel="noopener">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 		if ( AB_MCP_Transfer_View::put_button( $transfer ) ) {
 			// What the button puts live; under it the small card about Pro,
 			// which says nothing where Pro already runs (decision B). Only
@@ -3880,8 +4031,7 @@ class AB_MCP_Admin {
 
 	/**
 	 * The suggestion for the role, from what the site shows: a hint, never
-	 * proof. The preview protection is one of the hints, so the answer of
-	 * switching it on over ajax carries this line too.
+	 * proof.
 	 *
 	 * @param array $suggestion AB_MCP_Staging::suggestion().
 	 * @return string Unescaped text.
@@ -4005,9 +4155,10 @@ class AB_MCP_Admin {
 	/**
 	 * The state line of the password protection (sentence 6): on, for the
 	 * visitors of which address (the option home, as the protection reads
-	 * it), with what happens to search engines; one stored that does not
-	 * apply here (sentence 3); or off. Since when and by whom stands small
-	 * under it (preview_since_text()).
+	 * it), with what happens to search engines; private, where there is no
+	 * password (AB_MCP_Preview_Protection::state()); or one stored that does
+	 * not apply here (sentence 3). Since when and by whom stands small under
+	 * it (preview_since_text()).
 	 *
 	 * @return string Unescaped text.
 	 */
@@ -4016,8 +4167,8 @@ class AB_MCP_Admin {
 		if ( $state['inherited'] ) {
 			return __( 'The password protection of your staging copy is off here. Visitors can see this site.', 'alphabridge-mcp' );
 		}
-		if ( ! $state['on'] ) {
-			return __( 'Off: visitors see the site.', 'alphabridge-mcp' );
+		if ( ! $state['shared'] ) {
+			return __( 'Private: visitors cannot see this site', 'alphabridge-mcp' );
 		}
 		$home = get_option( 'home' );
 		/* translators: %s: the address of this site. */
@@ -4026,15 +4177,12 @@ class AB_MCP_Admin {
 
 	/**
 	 * Small under the state line while the password protection applies
-	 * here (sentence 6): since when and by whom; '' while it does not.
+	 * here (sentence 6): since when and by whom.
 	 *
 	 * @return string Unescaped text.
 	 */
 	private function preview_since_text() {
 		$state = AB_MCP_Preview_Protection::state();
-		if ( ! $state['on'] ) {
-			return '';
-		}
 		$who = '' !== $state['user_login'] ? $state['user_login'] : '#' . $state['user_id'];
 		/* translators: 1: date and time, 2: user name. */
 		return sprintf( __( 'Switched on %1$s by %2$s.', 'alphabridge-mcp' ), self::site_datetime( $state['since'] ), $who );
@@ -5803,7 +5951,7 @@ class AB_MCP_Admin {
 	/**
 	 * Enqueue the script of the plugin's pages (copy buttons, the choice of
 	 * assistant, the capability switches and search, the token create/rotate
-	 * flow, the preview protection and the fold of the card «Staging») and
+	 * flow and the fold of the card «Staging») and
 	 * its stylesheet — on «AI Connection» and «Staging» only
 	 * (is_own_screen()).
 	 *
@@ -5950,6 +6098,7 @@ class AB_MCP_Admin {
 			'mode_notice_dismissed' => array( 'success', __( 'Noted. Whether AI assistants may write on this site is shown at the top of this page.', 'alphabridge-mcp' ) ),
 			'terms_notice_dismissed' => array( 'success', __( 'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.', 'alphabridge-mcp' ) ),
 			'preview_off'      => array( 'success', __( 'The password protection is off: visitors see the site again, and the search engine visibility is back as it was before.', 'alphabridge-mcp' ) ),
+			'preview_not_staging' => array( 'error', __( 'That did not work: only a staging copy can be shared or made private. Nothing was changed.', 'alphabridge-mcp' ) ),
 			'preview_stale'    => array( 'error', __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ) ),
 			'preview_kept'     => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.', 'alphabridge-mcp' ) ),
 			'staging_saved'    => array( 'success', __( 'Saved: the role of this site, the address of the other site and the host.', 'alphabridge-mcp' ) . ( 'staging_saved' === $_GET['ab_notice'] ? self::saved_next() : '' ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- compared only.

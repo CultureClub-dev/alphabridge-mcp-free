@@ -2,9 +2,11 @@
 /**
  * Staging: the tools around a staging site (free since 4.15.0).
  *
- * The first of them switches the preview protection of a staging site on
- * or off (AB_MCP_Preview_Protection); the second reports where the site
- * stands on the way to a staging site and what to do next (AB_MCP_Staging).
+ * The first of them makes a staging copy private, ends a sharing or opens
+ * the copy (AB_MCP_Preview_Protection); a person shares it, with a click on
+ * the page, and no answer here carries a password. The second reports where
+ * the site stands on the way to a staging site and what to do next
+ * (AB_MCP_Staging).
  * With the second come the guided prompt staging_workflow and, in the
  * server instructions, the question whether to work on staging first.
  * The group «Staging» grows with the later stages of the staging workflow:
@@ -68,22 +70,23 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 		$r->register(
 			'wp_set_preview_protection',
 			array(
-				'description' => 'Switch the password protection of this site on or off, or set a new shared password. With the protection on, a visitor without a WordPress login sees a password page (HTTP 401) instead of every page, post, archive, feed, search, the sitemaps of SEO plugins and the AJAX answers of plugins for visitors (admin-ajax.php, admin-post.php and the ?wc-ajax= of WooCommerce; the heartbeat and the password generator of the core keep answering), and the public REST API (wp/v2, oembed/1.0 and every other namespace) answers such a visitor 401 as well; a visitor who enters the password is remembered in a browser cookie for 14 days. Switching on also sets the search engine visibility to discouraged (blog_public=0; the earlier value is remembered and written back when switching off), sends X-Robots-Tag: noindex on every answer, marks every answer as not cacheable and empties the page cache of the supported caching plugins. What stays reachable: this MCP endpoint and the sign-in of apps, wp-admin and wp-login.php, the REST root /wp-json/ (the hub reads it to find the endpoint), the OAuth documents below /.well-known/, and the REST API for signed-in users and application passwords, so Gutenberg, the hub and the connected assistants keep working. What it does not cover: files under /wp-content/uploads/, which the web server delivers without PHP, stay reachable by their address unless a rule of the server closes that folder; caches outside PHP (a host cache, Cloudflare APO, a CDN) are not emptied; what a plugin answers before WordPress has parsed the request is not held back (the payment callbacks of the wc-api of WooCommerce, a download over ?download_file= and other handlers on init or wp_loaded), nor is pingback.ping of xmlrpc.php, which needs no login; the shared password identifies nobody, so the protection suits a staging site shown to a client, not confidential data. The password is generated here and returned once, in password, for the person to pass on to whoever should see the preview; only its hash is stored, and a new password signs every visitor out. Deactivating the plugin lifts the protection and writes the search engine visibility back; activating it again restores both, with the same password. For the few requests WordPress serves without loading plugins (wp-activate.php) the plugin keeps a small must-use loader in wp-content/mu-plugins/ while the protection is on; where that folder cannot be written, not_covered says so and loader_source holds the file to create by hand. Returns enabled, changed, password (only when a new one was set), blog_public, blog_public_before, since, set_by, page_cache and not_covered, and kept with kept_note where switching off changed nothing. Needs manage_options and write access.',
+				'description' => 'Make this staging copy private, end a sharing that runs, or open the copy to everyone. While it is private, only people who can log in to it see it: every other visitor gets a page that says so (HTTP 401) instead of every page, post, archive, feed, search, the sitemaps of SEO plugins and the AJAX answers of plugins for visitors (admin-ajax.php, admin-post.php and the ?wc-ajax= of WooCommerce; the heartbeat and the password generator of the core keep answering), and the public REST API (wp/v2, oembed/1.0 and every other namespace) answers such a visitor 401 as well. This tool never gives a password. A person shares the copy with one: “Share with a password” on the page AlphaBridge → Staging of this copy. While it is shared, whoever has the password sees the copy, and a browser cookie remembers them for 14 days at most; at the end of the sharing the copy is private again by itself. Only a site confirmed as a staging copy is made private; on any other site this tool only switches the protection off. Making the copy private also sets the search engine visibility to discouraged (blog_public=0; the earlier value is remembered and written back when the copy is opened), sends X-Robots-Tag: noindex on every answer, marks every answer as not cacheable and empties the page cache of the supported caching plugins. What stays reachable: this MCP endpoint and the sign-in of apps, wp-admin and wp-login.php, the REST root /wp-json/ (the hub reads it to find the endpoint), the OAuth documents below /.well-known/, and the REST API for signed-in users and application passwords, so Gutenberg, the hub and the connected assistants keep working. What it does not cover: files under /wp-content/uploads/, which the web server delivers without PHP, stay reachable by their address unless a rule of the server closes that folder; caches outside PHP (a host cache, Cloudflare APO, a CDN) are not emptied; what a plugin answers before WordPress has parsed the request is not held back (the payment callbacks of the wc-api of WooCommerce, a download over ?download_file= and other handlers on init or wp_loaded), nor is pingback.ping of xmlrpc.php, which needs no login; the shared password identifies nobody, so the protection suits a staging site shown to a client, not confidential data. Deactivating the plugin lifts the protection and writes the search engine visibility back; activating it again restores both, and a sharing whose end has not come runs on. For the few requests WordPress serves without loading plugins (wp-activate.php) the plugin keeps a small must-use loader in wp-content/mu-plugins/ while the protection is on; where that folder cannot be written, not_covered says so and loader_source holds the file to create by hand. Returns enabled, changed, shared, shared_until and last_shared_until (UTC; empty without an end and where there was none), to_share (while the copy is private: how a person shares it) or shared_note, blog_public, blog_public_before, since, set_by, page_cache and not_covered, and kept with kept_note where switching off changed nothing. Needs manage_options and write access.',
 				'capability'  => 'manage_options',
-				// Switching on hides the site from visitors and switching off
-				// shows it again; both are taken back by the same call, and
-				// nothing of the site is overwritten.
+				// Private hides the copy from visitors and open shows it to
+				// them; the same call takes either back, and nothing of the
+				// site is overwritten. A sharing that was ended is shared anew
+				// by a person, with one click.
 				'destructive' => false,
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'enabled'      => array(
+						'enabled' => array(
 							'type'        => 'boolean',
-							'description' => 'true switches the protection on and sets a password when it was off; false switches it off and writes the earlier search engine visibility back. When omitted, the state stays as it is and the answer reports it.',
+							'description' => 'true makes an open copy private; one that is private or shared already stays as it is, and the answer says until when it is shared. false opens the copy to everyone and writes the earlier search engine visibility back. When omitted, the state stays as it is and the answer reports it.',
 						),
-						'new_password' => array(
+						'private' => array(
 							'type'        => 'boolean',
-							'description' => 'true replaces the shared password while the protection is on; the new one is in the answer, once, and every visitor has to enter it again. Default false. Switching on sets a password anyway.',
+							'description' => 'true makes the copy private also while it is shared: its password and every browser it let in stop working at once. It goes before enabled. Default false.',
 						),
 					),
 				),
@@ -94,7 +97,7 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 		$r->register(
 			'wp_staging_status',
 			array(
-				'description' => 'Report where this site stands on the way to a staging site, and what to do next. Returns role: the role a person confirmed (production, staging, or unconfirmed, which counts as the production site), with who confirmed it, when and where (the page AlphaBridge → Staging or the hub), and inherited where a role is stored but was not confirmed at this address (the role stored, the reason: push where its pair names this site, as after a host pushed the staging site to live, else address; and a note to pass on), and a suggestion from what the site shows: the environment type WordPress reports, an address beginning with staging., stage., dev. or test. or ending in .test, .local or .localhost, the password protection, the search engine visibility. A suggestion is never proof; only a person confirms the role, on the page AlphaBridge → Staging or in the hub. Returns pair (the other site of the pair, its role and who confirmed it where, or null), host (chosen by the person, detected from what the server shows with the evidence, or unknown; guide: the address of the host\'s own guide to its staging function where one is known, else null), preview_protection, blog_public, checklist (role confirmed, staging site there and answering, password protection on the staging site, pair set: each with done true, false, or null where it is decided on the other site or not checked yet, its finding and, while open, numbered steps), next_step (the first open step with a direct link, to pass on to the person), warnings and transfer: the takeover from the staging site, by side (staging: its key with the fingerprint, or null; production: the key of the staging site active or prepared with its fingerprint, whether the tables of the takeover are there, and the run that is not closed with its state, steps by state and the way; for an interrupted run, or one whose begun step lost its request, its journal: each step with its parts and their states, the rest: the steps not run with their objects, the objects left as a rest and the unclear steps; none: not paired), with next, the way on. Where this site is not the staging site, transfer.store is the protected store as its record holds it, not checked anew (recorded, where, checked, proved, and code: whether plugins and themes go into it there), and where this installation reads the open swaps of code, transfer.code names each open swap with its unit, run, step, target, where its old version is, its instruction and the way back (state read, or no_store where no store is recorded), or state unknown with the way. With check_partner=true it also asks the other site of the pair once whether AlphaBridge MCP answers there: one GET to its MCP endpoint without a token, only when every address of its host is public and tied to those addresses, not through a proxy, no redirect followed; the result is in partner_check. Reads only and changes nothing. Needs manage_options.',
+				'description' => 'Report where this site stands on the way to a staging site, and what to do next. Returns role: the role a person confirmed (production, staging, or unconfirmed, which counts as the production site), with who confirmed it, when and where (the page AlphaBridge → Staging or the hub), and inherited where a role is stored but was not confirmed at this address (the role stored, the reason: push where its pair names this site, as after a host pushed the staging site to live, else address; and a note to pass on), and a suggestion from what the site shows: the environment type WordPress reports, an address beginning with staging., stage., dev. or test. or ending in .test, .local or .localhost, the password protection, the search engine visibility. A suggestion is never proof; only a person confirms the role, on the page AlphaBridge → Staging or in the hub. Returns pair (the other site of the pair, its role and who confirmed it where, or null), host (chosen by the person, detected from what the server shows with the evidence, or unknown; guide: the address of the host\'s own guide to its staging function where one is known, else null), preview_protection (enabled, since; whether the copy is shared with a password, shared_until, and last_shared_until where a sharing is over, in UTC, each empty where there is none; never the password), blog_public, checklist (role confirmed, staging site there and answering, password protection on the staging site, pair set: each with done true, false, or null where it is decided on the other site or not checked yet, its finding and, while open, numbered steps), next_step (the first open step with a direct link, to pass on to the person), warnings and transfer: the takeover from the staging site, by side (staging: its key with the fingerprint, or null; production: the key of the staging site active or prepared with its fingerprint, whether the tables of the takeover are there, and the run that is not closed with its state, steps by state and the way; for an interrupted run, or one whose begun step lost its request, its journal: each step with its parts and their states, the rest: the steps not run with their objects, the objects left as a rest and the unclear steps; none: not paired), with next, the way on. Where this site is not the staging site, transfer.store is the protected store as its record holds it, not checked anew (recorded, where, checked, proved, and code: whether plugins and themes go into it there), and where this installation reads the open swaps of code, transfer.code names each open swap with its unit, run, step, target, where its old version is, its instruction and the way back (state read, or no_store where no store is recorded), or state unknown with the way. With check_partner=true it also asks the other site of the pair once whether AlphaBridge MCP answers there: one GET to its MCP endpoint without a token, only when every address of its host is public and tied to those addresses, not through a proxy, no redirect followed; the result is in partner_check. Reads only and changes nothing. Needs manage_options.',
 				'capability'  => 'manage_options',
 				'readonly'    => true,
 				// With check_partner it asks another site, the one of the
@@ -597,8 +600,8 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 				. "2. Look where the site stands. Call wp_staging_status and pass its findings on in plain words. Call it again after each step of setting up (steps 4 and 5), on the site you are working on: it checks the role, the pair, whether the staging site answers and its password protection, and next_step says what comes next. It does not check the work or what was carried over: for that, read the objects on both sites with the reading tools.\n"
 				. "3. Choose the way with the person: first the button «Make a staging copy» on the page AlphaBridge → Staging of this site. After that one click, the copy the person makes within 24 hours connects by itself as the staging site, with its key: no role, no address and no key to enter on either site. Otherwise a staging copy made with the host's staging function or with a staging plugin, or an existing staging site connected to this one. " . AB_MCP_Staging::drafts_in_prompt() . " Follow the steps of the checklist. Name a host and its staging function only where wp_staging_status names them, and describe nothing of the host's or the plugin's screens beyond what it says. Say now what will go live from the staging site: without AlphaBridge Pro on the production site, pages, posts and media. Name what else the change needs, and that you will make it on the production site afterwards if you are connected to it with write access, or tell the person how.\n"
 				. "4. Set it up. The person makes the copy, in the host's control panel or the plugin's own screen, and AlphaBridge MCP has to be active on it. Without the button, on the page AlphaBridge → Staging of each site, the person confirms its role and enters the address of the other site; a copy can carry the settings of this site, so check the role on the copy. Then the person connects you to the staging site as well, so you can work there.\n"
-				. "5. Protect the staging site. On the staging site, switch on the password protection with wp_set_preview_protection (enabled=true), or on its page AlphaBridge → Staging, and give the person the password from the answer for whoever should see the preview. If the protection is on already, the answer says changed=false and carries no password: ask the person for the password they have, or, only with their yes, set a new one with new_password=true, which signs every visitor out; say so first.\n"
-				. "6. Work on the staging site. Make the change there with the usual tools, show it to the person with that password, and get their approval. Keep a list of what you changed that is no page, post or media, with the values, and of what you deleted.\n"
+				. "5. Make the staging site private. On the staging site, call wp_set_preview_protection with enabled=true, or the person clicks «Make this copy private» on the page AlphaBridge → Staging of this copy; then only people who can log in to this copy see it. If it is private or shared already, the answer says changed=false, and nothing changes.\n"
+				. "6. Work on the staging site. Make the change there with the usual tools, show it to the person, who sees it logged in there, and get their approval. To show it to someone without an account there, the person uses the card «Show the copy to someone» on the page AlphaBridge → Staging of this copy and passes on the link and the password shown there. wp_staging_status on the staging site says under preview_protection until when it is shared; after that it is private again. Keep a list of what you changed that is no page, post or media, with the values, and of what you deleted.\n"
 				. ( $ai ? "7. Carry it over: report, approval, takeover, check, way back. This needs a connection that can write on both sites; if one is missing or only reads, tell the person how to get it: "
 					: "7. Carry it over: takeover, check, way back. For the click you need no access to the production site. For your list, and where the two sites are no pair, you need a connection that can write on the production site; if it is missing or only reads, tell the person how to get it: " )
 				. "connect you on the page AlphaBridge → AI Connection on that site (Connect your AI assistant) or add the site in the hub, with the access level Full (Content reaches posts, pages, media, terms and comments only) and write access switched on there. "
@@ -835,66 +838,49 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 	}
 
 	/**
-	 * wp_set_preview_protection.
+	 * wp_set_preview_protection: private, open, or only the state. It never
+	 * shares and never gives a password: a person does that, with a click.
 	 *
 	 * @param array $a Arguments.
 	 * @return array|WP_Error
 	 */
 	public static function set_preview_protection( array $a ) {
-		$enabled = array_key_exists( 'enabled', $a ) ? self::b( $a, 'enabled' ) : null;
-		$renew   = self::b( $a, 'new_password' );
+		// Without a value (null too) the state stays: nothing opens a copy unasked.
+		$enabled = isset( $a['enabled'] ) ? self::b( $a, 'enabled' ) : null;
 		$user_id = get_current_user_id();
 		$state   = AB_MCP_Preview_Protection::state();
+		$done    = array( 'changed' => false );
 
-		$changed    = false;
-		$password   = '';
-		$page_cache = null;
-		$off        = array();
-
-		if ( false === $enabled ) {
-			// An inherited protection too (state()): it goes the way of off.
-			if ( $state['on'] || $state['inherited'] ) {
-				$off        = AB_MCP_Preview_Protection::disable( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL );
-				$changed    = $off['changed'];
-				$page_cache = $off['page_cache'];
-			}
+		if ( self::b( $a, 'private' ) ) {
+			// Closed goes before open, where a call asks for both.
+			$done = AB_MCP_Preview_Protection::make_private( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL );
 		} elseif ( true === $enabled && ! $state['on'] ) {
-			$on         = AB_MCP_Preview_Protection::enable( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL );
-			$changed    = $on['changed'];
-			$password   = $on['password'];
-			$page_cache = $on['page_cache'];
-		} elseif ( $renew ) {
-			// On, or asked to stay on: a new password.
-			$new = AB_MCP_Preview_Protection::renew_password( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL );
-			if ( null === $new ) {
-				return new WP_Error(
-					'ab_mcp_preview_off',
-					AB_MCP_Guidance::compose(
-						__( 'The password protection is off, so there is no password to renew.', 'alphabridge-mcp' ),
-						__( '1. Switch it on with enabled=true, which sets a password and returns it once. 2. Pass the password on to whoever should see the preview.', 'alphabridge-mcp' ),
-						AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR )
-					)
-				);
-			}
-			$changed  = $new['changed'];
-			$password = $new['password'];
+			// Only what is open here: with the decision this call read, so that a sharing a person began since is not ended.
+			$done = AB_MCP_Preview_Protection::make_private( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL, AB_MCP_Preview_Protection::fingerprint() );
+		} elseif ( false === $enabled && ( $state['on'] || $state['inherited'] ) ) {
+			// An inherited protection too (state()): it goes the way of off.
+			$done = AB_MCP_Preview_Protection::disable( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL );
+		}
+		if ( ! empty( $done['error'] ) ) {
+			return self::preview_error( $done['error'] );
 		}
 
 		$out            = AB_MCP_Preview_Protection::summary();
-		$out['changed'] = $changed;
-		if ( '' !== $password ) {
-			$out['password']      = $password;
-			$out['password_note'] = 'Shown this once; only its hash is stored. Visitors enter it on the password page and are remembered for 14 days; a new password signs them all out.';
-		} elseif ( $out['enabled'] ) {
-			$out['password_note'] = 'The password stays as it was and is not shown again; new_password=true sets a new one and returns it once.';
+		$out['changed'] = $done['changed'];
+		$copy           = AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role();
+		if ( $out['shared'] ) {
+			$out['shared_note'] = 'This copy is shared ' . ( '' !== $out['shared_until'] ? 'until ' . $out['shared_until'] : 'without an end' )
+				. ( $copy ? '. private=true ends the sharing at once.' : '. This site is not confirmed as a staging copy, so it cannot be made private here; enabled=false switches the protection off.' );
+		} elseif ( $out['enabled'] && $copy ) {
+			$out['to_share'] = 'To share it with a password, a person clicks “Share with a password” on the page AlphaBridge → Staging of this copy.';
 		}
-		if ( null !== $page_cache ) {
-			$out['page_cache'] = $page_cache;
+		if ( $done['changed'] ) {
+			$out['page_cache'] = $done['page_cache'];
 		}
-		if ( ! empty( $off['kept'] ) ) {
-			// Nothing switched off (AB_MCP_Preview_Protection::switch_off(), A3): why, and the way.
+		if ( ! empty( $done['kept'] ) ) {
+			// Nothing switched off (AB_MCP_Preview_Protection::switch_off()): why, and the way.
 			$out['kept']      = true;
-			$out['kept_note'] = 'Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write), so the inherited protection stays stored. Once the database of this site accepts changes again, switch off again.';
+			$out['kept_note'] = 'Nothing was switched off: the change did not read back as written (the database refused or changed the write, or another change was being saved at the same moment), so the protection stays stored as it was. Try again; if it stays so, switch off again once the database of this site accepts changes again.';
 		}
 		$out['not_covered'] = AB_MCP_Preview_Protection::limits();
 		if ( $out['enabled'] && is_array( $out['loader'] ) && ! $out['loader']['written'] ) {
@@ -902,5 +888,23 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 			$out['loader_source'] = AB_MCP_Preview_Protection::loader_source();
 		}
 		return $out;
+	}
+
+	/**
+	 * Why wp_set_preview_protection did not make the copy private, with the
+	 * way, in the sentences of the page.
+	 *
+	 * @param string $error What make_private() gave: not_staging, stale or store.
+	 * @return WP_Error
+	 */
+	private static function preview_error( $error ) {
+		$link = AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR );
+		if ( 'not_staging' === $error ) {
+			return new WP_Error( 'ab_mcp_preview_not_staging', AB_MCP_Guidance::compose( __( 'That did not work: only a staging copy can be shared or made private. Nothing was changed.', 'alphabridge-mcp' ), AB_MCP_Staging::role_steps(), $link ) );
+		}
+		if ( 'stale' === $error ) {
+			return new WP_Error( 'ab_mcp_preview_stale', AB_MCP_Guidance::compose( __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ), '', $link ) );
+		}
+		return new WP_Error( 'ab_mcp_preview_store', AB_MCP_Guidance::compose( __( 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.', 'alphabridge-mcp' ), '', $link ) );
 	}
 }

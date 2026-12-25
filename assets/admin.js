@@ -34,10 +34,54 @@
 		window.location.replace( cfg.stagingUrl + '#' + id );
 	}() );
 
-	/* ---- Copy buttons (static value via data-copy, or live input via data-copy-target) ---- */
+	/* ---- Copy buttons (static value via data-copy, or live input via
+	 * data-copy-target). A button says «Copied» only once the text is on the
+	 * clipboard: a site without https has no navigator.clipboard, and a
+	 * browser may refuse it; then the way of before (execCommand), and where
+	 * that fails too, the button stays as it is. One with an end (data-left,
+	 * the seconds left as the server gave the page: link and password of a
+	 * shared copy) copies nothing once as many have passed since the page
+	 * loaded: it is loaded anew and says what stands now. The clock of this
+	 * computer may be wrong, so only the time that passed on it counts. ---- */
+	var loadedAt = Date.now();
+
+	function copyBefore( text ) {
+		var t  = document.createElement( 'textarea' );
+		var ok = false;
+		t.value = text;
+		t.setAttribute( 'readonly', '' );
+		t.style.position = 'fixed';
+		t.style.opacity  = '0';
+		document.body.appendChild( t );
+		t.select();
+		try {
+			ok = document.execCommand( 'copy' );
+		} catch ( err ) {
+			ok = false;
+		}
+		document.body.removeChild( t );
+		return ok;
+	}
+
+	function copied( b ) {
+		var o = b.textContent;
+		if ( o === copiedLabel ) {
+			return;
+		}
+		b.textContent = copiedLabel;
+		setTimeout( function () {
+			b.textContent = o;
+		}, 1200 );
+	}
+
 	document.addEventListener( 'click', function ( e ) {
 		var b = e.target.closest ? e.target.closest( '.ab-copy' ) : null;
 		if ( ! b ) {
+			return;
+		}
+		var left = b.getAttribute( 'data-left' );
+		if ( null !== left && Date.now() - loadedAt >= parseInt( left, 10 ) * 1000 ) {
+			window.location.reload();
 			return;
 		}
 		var text = b.getAttribute( 'data-copy' );
@@ -46,14 +90,30 @@
 			var el  = sel ? document.querySelector( sel ) : null;
 			text = el ? el.value : '';
 		}
-		if ( text && navigator.clipboard ) {
-			navigator.clipboard.writeText( text );
+		if ( ! text ) {
+			return;
 		}
-		var o = b.textContent;
-		b.textContent = copiedLabel;
-		setTimeout( function () {
-			b.textContent = o;
-		}, 1200 );
+		function before() {
+			if ( copyBefore( text ) ) {
+				copied( b );
+				b.focus();
+			}
+		}
+		if ( navigator.clipboard ) {
+			navigator.clipboard.writeText( text ).then( function () {
+				copied( b );
+			}, before );
+		} else {
+			before();
+		}
+	} );
+
+	/* ---- The card «Show the copy to someone», back from the cache of the
+	 * browser, shows the password of before: loaded anew. ---- */
+	window.addEventListener( 'pageshow', function ( e ) {
+		if ( e.persisted && document.querySelector( '.ab-share' ) ) {
+			window.location.reload();
+		}
 	} );
 
 	/* ---- The choice of the app in «Connect your AI»: one part shows. The
@@ -879,81 +939,6 @@
 		}
 	} );
 
-	/* ---- Preview protection: switch on, new password (over ajax, so the
-	 * password is shown once, straight to this browser, as a token is). Off
-	 * is a plain form. ---- */
-	document.addEventListener( 'click', function ( e ) {
-		var btn = e.target.closest ? e.target.closest( '.ab-preview-ajax' ) : null;
-		if ( ! btn ) {
-			return;
-		}
-		e.preventDefault();
-		var card = btn.closest( '#ab-preview' ) || document;
-		busy( btn, true );
-		ajax( 'ab_mcp_preview_protection', { preview: btn.getAttribute( 'data-preview' ) || '' } ).then( function ( res ) {
-			busy( btn, false );
-			if ( ! res || ! res.success ) {
-				fail( res && res.data && res.data.message );
-				return;
-			}
-			var input = card.querySelector( '.ab-preview-password' );
-			if ( input ) {
-				input.value = res.data.password || '';
-			}
-			var reveal = card.querySelector( '.ab-preview-reveal' );
-			if ( reveal ) {
-				reveal.hidden = false;
-			}
-			var status = card.querySelector( '.ab-preview-status' );
-			if ( status ) {
-				status.textContent = res.data.status || '';
-			}
-			// Small under the state line: since when and by whom.
-			var since = card.querySelector( '.ab-preview-since' );
-			if ( since ) {
-				since.textContent = res.data.since || '';
-			}
-			// The loader for the requests WordPress serves without plugins:
-			// where switching on could not write it, the answer carries the
-			// note and the file to create; shown at once, as a reload would.
-			var loader = card.querySelector( '.ab-preview__loader' );
-			if ( loader ) {
-				var note   = res.data.loader_note || '';
-				var text   = loader.querySelector( '.ab-preview__loader-text' );
-				var source = loader.querySelector( '.ab-preview__source' );
-				if ( text ) {
-					text.textContent = note;
-				}
-				if ( source ) {
-					source.value = res.data.loader_source || '';
-				}
-				loader.hidden = '' === note;
-			}
-			// The protection is on now: the buttons and the form for «on».
-			Array.prototype.forEach.call( card.querySelectorAll( '[data-when]' ), function ( el ) {
-				el.hidden = 'on' !== el.getAttribute( 'data-when' );
-			} );
-			// The rest of the card «Staging» the protection changes: its
-			// checklist (rendered and escaped by the server), the line under
-			// its title and the suggestion for the role, as a reload would
-			// show them, without losing the password shown once.
-			var checklist = document.getElementById( 'ab-staging-checklist' );
-			if ( checklist && res.data.staging_checklist ) {
-				checklist.outerHTML = res.data.staging_checklist;
-			}
-			var stateLine = document.querySelector( '.ab-staging-card__state' );
-			if ( stateLine && res.data.staging_state ) {
-				stateLine.textContent = res.data.staging_state;
-			}
-			var suggestion = document.querySelector( '.ab-staging__suggestion' );
-			if ( suggestion && res.data.staging_suggestion ) {
-				suggestion.textContent = res.data.staging_suggestion;
-			}
-		} ).catch( function () {
-			busy( btn, false );
-			fail();
-		} );
-	} );
 	/* ---- Goes on by itself (Bildschirm P2): a form the server marked
 	 * with data-ab-auto (the fetching of the state of the staging site, «Go
 	 * on» of the open takeover of this person) is sent once, a second after

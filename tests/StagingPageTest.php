@@ -511,7 +511,7 @@ final class StagingPageTest extends TestCase {
 			}
 		}
 		self::assertSame( 'addon-staging', $x->query( './*[last()]', $more )->item( 0 )->getAttribute( 'id' ), 'The boxes of add-ons at its end.' );
-		foreach ( array( 'ab_mcp_staging', 'ab_mcp_preview_protection', 'ab_mcp_staging_first', 'ab_mcp_staging_code' ) as $action ) {
+		foreach ( array( 'ab_mcp_staging', 'ab_mcp_staging_first', 'ab_mcp_staging_code' ) as $action ) {
 			self::assertSame( 1, $x->query( '//input[@name="action"][@value="' . $action . '"]' )->length, $action . ': once on the page.' );
 			self::assertSame( 1, $x->query( './/input[@name="action"][@value="' . $action . '"]', $more )->length, $action . ': under «More settings».' );
 		}
@@ -615,6 +615,23 @@ final class StagingPageTest extends TestCase {
 		self::fetched( array(), $this->fetchable() );
 		$ready = self::xpath( self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => 'https://staging.example.com' ) ) );
 		self::assertSame( array( 'ab-ready-title' ), array_map( static fn( $el ) => $el->getAttribute( 'id' ), iterator_to_array( $ready->query( '//*[@id]' ) ) ) );
+	}
+
+	/**
+	 * Prüft: the card «Your staging copy is ready» on the live site leads in a
+	 * new tab to the card «Show the copy to someone» on the copy, whatever the
+	 * address of the copy ends with; the live site has no such card.
+	 * Sonst: whoever just made the copy does not find how to show it.
+	 */
+	public function testTheCardReadyLeadsToTheCardThatSharesOnTheCopy(): void {
+		self::fetched( array(), $this->fetchable() );
+		foreach ( array( 'https://staging.example.com', 'https://example.com/copy/' ) as $copy ) {
+			$x    = self::xpath( self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => $copy ) ) );
+			$link = $x->query( '//a[starts-with(normalize-space(.), "Show the copy to someone")]' );
+			self::assertSame( 1, $link->length );
+			self::assertSame( array( rtrim( $copy, '/' ) . '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', '_blank', 'noopener' ), array( $link->item( 0 )->getAttribute( 'href' ), $link->item( 0 )->getAttribute( 'target' ), $link->item( 0 )->getAttribute( 'rel' ) ) );
+		}
+		self::assertStringNotContainsString( 'ab-share', self::page() );
 	}
 
 	/* --------------------------------------------- T7 on «Staging» */

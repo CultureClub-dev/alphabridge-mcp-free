@@ -357,7 +357,7 @@ final class BundledTranslationsTest extends TestCase {
 	 * fall back to English (French «Statut» turned «Status» again stays red).
 	 */
 	const SAME_AS_ENGLISH_IN = array(
-		'de' => array( "tool group\x04Export", "main group of tools\x04Shop (WooCommerce)", 'Status', 'Token', 'Undo', "main group of tools\x04Undo", "tool group\x04Undo", 'Widgets', "tool group\x04Widgets", 'Plugins & Themes' ),
+		'de' => array( "tool group\x04Export", "main group of tools\x04Shop (WooCommerce)", 'Status', 'Token', 'Undo', "main group of tools\x04Undo", "tool group\x04Undo", 'Widgets', "tool group\x04Widgets", 'Plugins & Themes', 'Link' ),
 		'fr' => array( 'Actions', 'Assistant', 'Widgets', "tool group\x04Widgets", "kind of an object\x04menu", "kind of an object\x04option", "a page of wp-admin\x04%1\$s → %2\$s" ),
 		// The way through the menu of wp-admin («Settings → Permalinks») has
 		// its quotes in German only.
@@ -366,9 +366,11 @@ final class BundledTranslationsTest extends TestCase {
 		// menu, template, pattern and plugin: WordPress writes them so in
 		// Italian, and Italian quotes them as English does (the changes the
 		// card names).
-		'it' => array( 'Database', "tool group\x04Database", 'Media', "tool group\x04Media", 'Token', 'Password', "%d plugin\0%d plugins", "a change on the copy\x04menu “%s”", "a change on the copy\x04template “%s”", "a change on the copy\x04pattern “%s”", "a change on the copy\x04plugin “%s”", "a change on the copy\x04%1\$s “%2\$s”", "a page of wp-admin\x04%1\$s → %2\$s" ),
-		'es' => array( 'Token', 'Widgets', "tool group\x04Widgets", "%d plugin\0%d plugins", "a page of wp-admin\x04%1\$s → %2\$s" ),
-		'pt' => array( 'Token', 'Widgets', "tool group\x04Widgets", "%d plugin\0%d plugins", "a page of wp-admin\x04%1\$s → %2\$s" ),
+		// The end of a sharing («21 Dic, 14:12»): the three write day, short
+		// month and time as English does.
+		'it' => array( 'Database', "tool group\x04Database", 'Media', "tool group\x04Media", 'Token', 'Password', 'Password: %s', 'Link', "end of a sharing\x04j M, H:i", "%d plugin\0%d plugins", "a change on the copy\x04menu “%s”", "a change on the copy\x04template “%s”", "a change on the copy\x04pattern “%s”", "a change on the copy\x04plugin “%s”", "a change on the copy\x04%1\$s “%2\$s”", "a page of wp-admin\x04%1\$s → %2\$s" ),
+		'es' => array( 'Token', "end of a sharing\x04j M, H:i", 'Widgets', "tool group\x04Widgets", "%d plugin\0%d plugins", "a page of wp-admin\x04%1\$s → %2\$s" ),
+		'pt' => array( 'Token', 'Link', "end of a sharing\x04j M, H:i", 'Widgets', "tool group\x04Widgets", "%d plugin\0%d plugins", "a page of wp-admin\x04%1\$s → %2\$s" ),
 	);
 
 	/**

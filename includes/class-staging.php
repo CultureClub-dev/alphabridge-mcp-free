@@ -1327,15 +1327,18 @@ class AB_MCP_Staging {
 		$protection  = AB_MCP_Preview_Protection::summary();
 
 		$out['preview_protection'] = array(
-			'enabled' => $protection['enabled'],
-			'since'   => $protection['since'],
+			'enabled'           => $protection['enabled'],
+			'since'             => $protection['since'],
+			'shared'            => $protection['shared'],
+			'shared_until'      => $protection['shared_until'],
+			'last_shared_until' => $protection['last_shared_until'],
 		);
 		if ( ! empty( $protection['inherited'] ) ) {
 			$out['preview_protection']['inherited'] = true;
 		}
 		$out['blog_public']        = $protection['blog_public'];
 
-		$items            = self::checklist( $out['role']['value'], $out['pair'], $partner_check, $protection['enabled'], $out['host'] );
+		$items            = self::checklist( $out['role']['value'], $out['pair'], $partner_check, $protection, $out['host'] );
 		$out['checklist'] = $items;
 		$out['next_step'] = self::next_step( $items, $out['role']['value'], $out['pair'] );
 
@@ -1355,6 +1358,17 @@ class AB_MCP_Staging {
 	}
 
 	/**
+	 * How a person makes this site a staging copy or confirms its role: the
+	 * steps of the first item of the checklist, and of every refusal that
+	 * holds only outside a staging copy (wp_set_preview_protection).
+	 *
+	 * @return string
+	 */
+	public static function role_steps() {
+		return __( '1. Open the page AlphaBridge → Staging. 2. On the live site, click «Make a staging copy» there: that confirms it as the production site, and the copy made afterwards connects by itself as its staging site. 3. Otherwise choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. Save.', 'alphabridge-mcp' );
+	}
+
+	/**
 	 * The checklist of the staging way, in order: role confirmed, a staging
 	 * site there and answering, its preview protection on, the pair set; on
 	 * a production site with a pair the key of its staging site confirmed.
@@ -1365,11 +1379,11 @@ class AB_MCP_Staging {
 	 * @param string     $role       The confirmed role or ROLE_UNCONFIRMED.
 	 * @param array|null $pair       Pair as summary() reports it.
 	 * @param array|null $check      Result of check_partner(), or null.
-	 * @param bool       $protected  Whether the preview protection is on.
+	 * @param array      $protection AB_MCP_Preview_Protection::summary(): enabled, shared, shared_until.
 	 * @param array      $host       As host() reports it.
 	 * @return array<int,array>
 	 */
-	public static function checklist( $role, $pair, $check, $protected, array $host ) {
+	public static function checklist( $role, $pair, $check, array $protection, array $host ) {
 		$staging = self::ROLE_STAGING === $role;
 		$items   = array();
 
@@ -1387,7 +1401,7 @@ class AB_MCP_Staging {
 				__( 'Role confirmed', 'alphabridge-mcp' ),
 				false,
 				__( 'The role of this site is not confirmed yet, so it counts as the production site.', 'alphabridge-mcp' ),
-				__( '1. Open the page AlphaBridge → Staging. 2. On the live site, click «Make a staging copy» there: that confirms it as the production site, and the copy made afterwards connects by itself as its staging site. 3. Otherwise choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. Save.', 'alphabridge-mcp' )
+				self::role_steps()
 			);
 		}
 
@@ -1420,15 +1434,20 @@ class AB_MCP_Staging {
 		$title = __( 'Password protection on the staging site', 'alphabridge-mcp' );
 		if ( ! $staging ) {
 			$items[] = self::item( 'protection_on_staging', $title, null, __( 'The password protection is checked on the staging site itself.', 'alphabridge-mcp' ) );
-		} elseif ( $protected ) {
-			$items[] = self::item( 'protection_on_staging', $title, true, __( 'The password protection is on.', 'alphabridge-mcp' ) );
+		} elseif ( ! empty( $protection['enabled'] ) ) {
+			$items[] = self::item(
+				'protection_on_staging',
+				$title,
+				true,
+				! empty( $protection['shared'] ) ? AB_MCP_Preview_Protection::shared_text( (int) strtotime( $protection['shared_until'] ) ) : __( 'This copy is private.', 'alphabridge-mcp' )
+			);
 		} else {
 			$items[] = self::item(
 				'protection_on_staging',
 				$title,
 				false,
-				__( 'The password protection is off: visitors and search engines can read the staging site.', 'alphabridge-mcp' ),
-				__( '1. Switch on the password protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview.', 'alphabridge-mcp' )
+				__( 'Open: everyone who knows the address can see this copy.', 'alphabridge-mcp' ),
+				__( 'Click «Make this copy private» on the page AlphaBridge → Staging of this copy.', 'alphabridge-mcp' )
 			);
 		}
 
@@ -1500,7 +1519,7 @@ class AB_MCP_Staging {
 			case 'unbound':
 				return self::item( 'staging_connected', $title, null, $check['finding'] );
 			case 'login':
-				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. Switch off the host\'s password protection for the staging site. 2. Switch on the password protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in.', 'alphabridge-mcp' ) );
+				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. On the page AlphaBridge → Staging of this copy, click «Make this copy private», unless it is private already. 2. Switch off the host\'s password protection for the staging site.', 'alphabridge-mcp' ) );
 			case 'redirect':
 				return self::item( 'staging_connected', $title, false, $check['finding'], __( '1. If that is the staging site, enter that address on the page AlphaBridge → Staging. 2. Check again.', 'alphabridge-mcp' ) );
 			case 'proxy':
@@ -1637,7 +1656,7 @@ class AB_MCP_Staging {
 		$other = null !== $pair ? $pair['partner_url'] : '';
 		return self::ROLE_STAGING === $role
 			/* translators: %s: address of the production site. */
-			? sprintf( __( 'This site is the protected staging site of %s. Make the changes here. To show them to someone, give them the password of the password protection. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', 'alphabridge-mcp' ), $other )
+			? sprintf( __( 'This site is the protected staging site of %s. Make the changes here. To show them to someone, use «Show the copy to someone» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live».', 'alphabridge-mcp' ), $other )
 			/* translators: %s: address of the staging site. */
 			: sprintf( __( 'The staging site %s is paired with this site. Make the changes there. Once they are approved, open AlphaBridge → Staging on this site and click «Put this state live».', 'alphabridge-mcp' ), $other );
 	}

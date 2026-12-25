@@ -173,6 +173,12 @@ add_action( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) );
 // WP Staging asks for a login on every REST route of a copy it made: three
 // routes of ours, which check who asks themselves, pass (behind_login()).
 add_filter( 'wpstg.frontend.allowRestRequestWithoutLogin', array( 'AB_MCP_Sync_Copy', 'behind_login' ), 10, 2 );
+// And it shows its login on every page there, from init on. On a copy that
+// was shared it gives way to our own page for a visitor, only where our lock
+// holds in the same request (replaces_login(), which says why it is asked in
+// time). Added as this file loads: WP Staging itself starts later, on
+// plugins_loaded.
+add_filter( 'wpstg.frontend.showLoginForm', array( 'AB_MCP_Preview_Protection', 'replaces_login' ) );
 // When a person last saved the widgets of an area: WordPress keeps no such
 // time, and with it the live site can say that an area no click may read was
 // changed on the copy (AB_MCP_Sync_Start::locked()).

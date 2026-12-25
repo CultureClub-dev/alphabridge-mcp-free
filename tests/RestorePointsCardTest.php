@@ -1074,7 +1074,7 @@ final class RestorePointsCardTest extends TestCase {
 		$render = new ReflectionMethod( AB_MCP_Admin::class, 'render_staging' );
 		$body   = implode( '', array_slice( (array) file( (string) $render->getFileName() ), $render->getStartLine() - 1, $render->getEndLine() - $render->getStartLine() + 1 ) );
 		self::assertSame( 1, substr_count( $admin, '$this->restore_points_card_html()' ), 'Drawn in one place.' );
-		self::assertMatchesRegularExpression( '/echo \$this->restore_points_card_html\(\);[^\n]*\n\s*echo \$this->pro_card_html\(\);/', $body, 'In render_staging(), right before the card «AlphaBridge Pro».' );
+		self::assertMatchesRegularExpression( '/echo \$this->restore_points_card_html\(\);[^\n]*\n\s*echo \$this->share_card_html\(\);[^\n]*\n\s*echo \$this->pro_card_html\(\);/', $body, 'In render_staging(), with «Show the copy to someone» right before the card «AlphaBridge Pro».' );
 
 		$this->staging();
 		$html = $this->card();

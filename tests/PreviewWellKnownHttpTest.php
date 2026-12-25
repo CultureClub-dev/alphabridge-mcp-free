@@ -151,7 +151,9 @@ final class PreviewWellKnownHttpTest extends TestCase {
 
 		self::assertSame( $recorded['status'], $answer['status'], $answer['raw'] );
 		self::assertSame( $recorded['headers'], $answer['kept'], 'No-cache, X-Robots-Tag, CORS and the mark as main sent them.' );
-		self::assertSame( $recorded['body'], $answer['body'], 'Byte for byte as main.' );
+		// The password page has another first sentence since 4.23.0.
+		$body = str_replace( 'This site is a preview and not public yet. Enter the password you were given to see it; the browser then remembers you for 14 days.', 'Enter the password you were sent to see this preview.', $recorded['body'] );
+		self::assertSame( $body, $answer['body'], 'Byte for byte as main.' );
 		self::assertSame( '0', $answer['headers']['x-ab-test-fetches'] ?? null, 'Nothing fetched for these.' );
 		self::assertStringNotContainsString( 'LATE-', $answer['body'] );
 	}

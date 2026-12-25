@@ -581,6 +581,12 @@ msgstr "Supprimer un point de restauration"
 msgid "Dismiss"
 msgstr "Ignorer"
 
+msgid "Open: everyone who knows the address can see this copy."
+msgstr "Ouverte : toute personne qui connaît l’adresse voit cette copie."
+
+msgid "Show the copy to someone"
+msgstr "Montrer la copie à quelqu’un"
+
 #, php-format
 msgid "Download failed (HTTP %d). Check that the URL opens the file itself, without a login, or send the content with wp_upload_media."
 msgstr "Échec du téléchargement (HTTP %d). Vérifiez que l'URL ouvre le fichier lui-même, sans authentification, ou envoyez le contenu avec wp_upload_media."
@@ -987,6 +993,17 @@ msgstr "Origine non autorisée : une page de navigateur ne peut appeler ce poin
 
 msgid "Other"
 msgstr "Autre"
+
+msgid "Shared"
+msgstr "Partagée"
+
+#, php-format
+msgid "Shared until %s"
+msgstr "Partagée jusqu’au %s"
+
+msgctxt "end of a sharing"
+msgid "j M, H:i"
+msgstr "j M à H:i"
 
 msgctxt "tool group"
 msgid "Other"
@@ -4973,15 +4990,6 @@ msgid "Coupon %d has been used or is held by an order being paid, and the undo m
 msgstr "Le code promo %d a été utilisé ou est réservé par une commande en cours de paiement, et l'annulation ne met à la corbeille qu'un code promo inutilisé, même avec force=true : les commandes qui l'ont utilisé le conservent. Pour le retirer de l'usage, donnez-lui une date d'expiration ou une limite d'utilisation sous Marketing › Codes promo dans wp-admin ; wp_wc_list_coupons liste les codes promo."
 
 # The preview protection of a staging site (4.15.0).
-msgid "Password protection is already on. To set a new password, click “New password” under Password protection."
-msgstr "La protection par mot de passe est déjà activée. Pour définir un nouveau mot de passe, cliquez sur « Nouveau mot de passe » sous Protection par mot de passe."
-
-msgid "The password protection is off, so there is no password to renew. Switch it on first; that sets a password."
-msgstr "La protection par mot de passe est désactivée, il n’y a donc pas de mot de passe à renouveler. Activez-la d’abord ; cela définit un mot de passe."
-
-msgid "Unknown setting; nothing was changed."
-msgstr "Réglage inconnu ; rien n’a été modifié."
-
 msgid "Staging"
 msgstr "Staging"
 
@@ -4998,11 +5006,8 @@ msgstr "Pour un site de staging : les visiteurs non connectés voient une page d
 msgid "Note this password down now — it is shown only once."
 msgstr "Notez ce mot de passe maintenant — il n’est affiché qu’une seule fois."
 
-msgid "Only its hash is stored. Visitors enter it once and are remembered for 14 days; a new password signs them all out."
-msgstr "Seule son empreinte (hash) est stockée. Les visiteurs le saisissent une fois et restent reconnus pendant 14 jours ; un nouveau mot de passe les déconnecte tous."
-
-msgid "Preview password"
-msgstr "Mot de passe de l’aperçu"
+msgid "Link"
+msgstr "Lien"
 
 msgid "Switch on"
 msgstr "Activer"
@@ -5010,14 +5015,23 @@ msgstr "Activer"
 msgid "New password"
 msgstr "Nouveau mot de passe"
 
+msgid "The old password stops working at once."
+msgstr "L’ancien mot de passe cesse aussitôt de fonctionner."
+
+#, php-format
+msgid "The old password stops working at once, and the %d day starts again."
+msgid_plural "The old password stops working at once, and the %d days start again."
+msgstr[0] "L’ancien mot de passe cesse aussitôt de fonctionner, et la période de %d jour recommence."
+msgstr[1] "L’ancien mot de passe cesse aussitôt de fonctionner, et la période de %d jours recommence."
+
+msgid "Make private again"
+msgstr "Rendre de nouveau privée"
+
 msgid "Switch off"
 msgstr "Désactiver"
 
 msgid "What it does not cover: files under /wp-content/uploads/ stay reachable by their address unless a rule of the server closes that folder; a cache outside PHP (a host cache, a CDN) may still show pages until you purge it there; what a plugin answers before WordPress has read the request (payment callbacks such as the wc-api of WooCommerce, downloads such as ?download_file=) and the pingbacks of xmlrpc.php are not held back; the shared password identifies nobody, so it suits a staging site shown to a client, not confidential data."
 msgstr "Ce qu’elle ne couvre pas : les fichiers sous /wp-content/uploads/ restent accessibles par leur adresse sauf si une règle du serveur ferme ce dossier ; un cache hors PHP (cache de l’hébergeur, CDN) peut continuer d’afficher des pages jusqu’à ce que vous le vidiez là-bas ; ce qu’une extension répond avant que WordPress ait lu la requête (retours de paiement comme le wc-api de WooCommerce, téléchargements comme ?download_file=) et les pingbacks de xmlrpc.php ne sont pas retenus ; le mot de passe partagé n’identifie personne, il convient donc à un site de staging montré à un client, pas à des données confidentielles."
-
-msgid "Off: visitors see the site."
-msgstr "Désactivée : les visiteurs voient le site."
 
 #, php-format
 msgid "On. Visitors of %s need the password. Search engines are blocked until you switch this off."
@@ -5026,14 +5040,17 @@ msgstr "Activée. Les visiteurs de %s ont besoin du mot de passe. Les moteurs de
 msgid "The password protection is off: visitors see the site again, and the search engine visibility is back as it was before."
 msgstr "La protection par mot de passe est désactivée : les visiteurs voient de nouveau le site, et la visibilité pour les moteurs de recherche est revenue à ce qu’elle était."
 
+msgid "That did not work: only a staging copy can be shared or made private. Nothing was changed."
+msgstr "Cela n’a pas fonctionné : seule une copie de staging peut être partagée ou rendue privée. Rien n’a été modifié."
+
 msgid "Preview"
 msgstr "Aperçu"
 
-msgid "This site is a preview and not public yet. Enter the password you were given to see it; the browser then remembers you for 14 days."
-msgstr "Ce site est un aperçu et n’est pas encore public. Saisissez le mot de passe qui vous a été remis pour le voir ; ce navigateur vous reconnaîtra ensuite pendant 14 jours."
+msgid "This preview has ended"
+msgstr "Cet aperçu est terminé"
 
-msgid "That password is not right. Check it with the person who gave it to you and try again."
-msgstr "Ce mot de passe n’est pas le bon. Vérifiez-le auprès de la personne qui vous l’a remis et réessayez."
+msgid "This site is private"
+msgstr "Ce site est privé"
 
 msgid "Password"
 msgstr "Mot de passe"
@@ -5047,14 +5064,20 @@ msgstr "Les membres de ce site se connectent comme d’habitude."
 msgid "Log in"
 msgstr "Se connecter"
 
+msgid "To see it again, ask the person who sent you the link to share it once more. You will get a new password for it."
+msgstr "Pour le revoir, demandez à la personne qui vous a envoyé le lien de le partager à nouveau. Vous recevrez pour cela un nouveau mot de passe."
+
+msgid "If you have an account here, log in to see it."
+msgstr "Si vous avez un compte ici, connectez-vous pour le voir."
+
+msgid "Enter the password you were sent to see this preview."
+msgstr "Saisissez le mot de passe que vous avez reçu pour voir cet aperçu."
+
+msgid "This password does not work. If you were sent a newer one, use that one."
+msgstr "Ce mot de passe ne fonctionne pas. Si vous en avez reçu un plus récent, utilisez celui-là."
+
 msgid "This site is a preview behind a password, so its REST API answers only signed-in users (a cookie with a nonce, or an application password) and visitors who entered the preview password in their browser. Enter it on the password page of the site, sign in, or ask the site administrator; the MCP endpoint and the sign-in of AlphaBridge MCP are open as always."
 msgstr "Ce site est un aperçu protégé par un mot de passe ; son API REST ne répond donc qu’aux utilisateurs connectés (cookie avec nonce, ou mot de passe d’application) et aux visiteurs qui ont saisi le mot de passe de l’aperçu dans leur navigateur. Saisissez-le sur la page de mot de passe du site, connectez-vous ou demandez à l’administrateur du site ; le point de terminaison MCP et la connexion d’AlphaBridge MCP restent ouverts comme toujours."
-
-msgid "The password protection is off, so there is no password to renew."
-msgstr "La protection par mot de passe est désactivée, il n’y a donc pas de mot de passe à renouveler."
-
-msgid "1. Switch it on with enabled=true, which sets a password and returns it once. 2. Pass the password on to whoever should see the preview."
-msgstr "1. Activez-la avec enabled=true ; cela définit un mot de passe et le renvoie une fois. 2. Transmettez le mot de passe à ceux qui doivent voir l’aperçu."
 
 msgctxt "tool label"
 msgid "Switch the password protection on or off"
@@ -5063,6 +5086,9 @@ msgstr "Activer ou désactiver la protection par mot de passe"
 #, php-format
 msgid "WordPress serves a few requests without loading plugins (wp-activate.php: feeds and the REST API), and the loader that answers them for the protection could not be written to %s. Create that file by hand with the content below, or give the folder write permission; until then those requests answer without the password."
 msgstr "WordPress sert quelques requêtes sans charger les extensions (wp-activate.php : flux et API REST), et le chargeur qui y répond pour la protection n’a pas pu être écrit dans %s. Créez ce fichier à la main avec le contenu ci-dessous, ou donnez au dossier le droit d’écriture ; jusque-là, ces requêtes répondent sans mot de passe."
+
+msgid "Private: visitors cannot see this site"
+msgstr "Privé : les visiteurs ne voient pas ce site"
 
 msgid "File content"
 msgstr "Contenu du fichier"
@@ -5258,11 +5284,11 @@ msgstr "Protection par mot de passe sur le site de staging"
 msgid "The password protection is checked on the staging site itself."
 msgstr "La protection par mot de passe se vérifie sur le site de staging lui-même."
 
-msgid "The password protection is off: visitors and search engines can read the staging site."
-msgstr "La protection par mot de passe est désactivée : les visiteurs et les moteurs de recherche peuvent lire le site de staging."
+msgid "This copy is private."
+msgstr "Cette copie est privée."
 
-msgid "1. Switch on the password protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview."
-msgstr "1. Activez la protection par mot de passe sur la page AlphaBridge → Staging, ou faites appeler wp_set_preview_protection par l’assistant. 2. Transmettez le mot de passe affiché à ceux qui doivent voir l’aperçu."
+msgid "Click «Make this copy private» on the page AlphaBridge → Staging of this copy."
+msgstr "Cliquez sur « Rendre cette copie privée » sur la page AlphaBridge → Staging de cette copie."
 
 msgid "Pair set"
 msgstr "Paire définie"
@@ -5285,8 +5311,8 @@ msgstr "1. Confirmez le rôle de ce site, s’il ne l’est pas encore. 2. Saisi
 msgid "The staging site %s is entered; whether it answers has not been checked."
 msgstr "Le site de staging %s est saisi ; s’il répond n’a pas été vérifié."
 
-msgid "1. Switch off the host's password protection for the staging site. 2. Switch on the password protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in."
-msgstr "1. Désactivez la protection par mot de passe de l’hébergeur pour le site de staging. 2. Activez-y plutôt la protection par mot de passe d’AlphaBridge MCP : elle tient les visiteurs à l’écart et laisse entrer les applications et le hub."
+msgid "1. On the page AlphaBridge → Staging of this copy, click «Make this copy private», unless it is private already. 2. Switch off the host's password protection for the staging site."
+msgstr "1. Sur la page AlphaBridge → Staging de cette copie, cliquez sur « Rendre cette copie privée », sauf si elle l’est déjà. 2. Désactivez la protection par mot de passe de l’hébergeur pour le site de staging."
 
 msgid "1. If that is the staging site, enter that address on the page AlphaBridge → Staging. 2. Check again."
 msgstr "1. Si c’est le site de staging, saisissez cette adresse sur la page AlphaBridge → Staging. 2. Vérifiez à nouveau."
@@ -5298,8 +5324,8 @@ msgid "1. Open the address in a browser and check that it is the staging site. 2
 msgstr "1. Ouvrez l’adresse dans un navigateur et vérifiez que c’est le site de staging. 2. Corrigez-la sur la page AlphaBridge → Staging si ce n’est pas le cas."
 
 #, php-format
-msgid "This site is the protected staging site of %s. Make the changes here. To show them to someone, give them the password of the password protection. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live»."
-msgstr "Ce site est le site de staging protégé de %s. Faites les modifications ici. Pour les montrer à quelqu’un, donnez-lui le mot de passe de la protection par mot de passe. Une fois qu’elles sont approuvées, ouvrez AlphaBridge → Staging sur le site de production et cliquez sur « Mettre cet état en ligne »."
+msgid "This site is the protected staging site of %s. Make the changes here. To show them to someone, use «Show the copy to someone» on the page AlphaBridge → Staging of this copy. Once they are approved, open AlphaBridge → Staging on the live site and click «Put this state live»."
+msgstr "Ce site est le site de staging protégé de %s. Faites les modifications ici. Pour les montrer à quelqu’un, utilisez « Montrer la copie à quelqu’un » sur la page AlphaBridge → Staging de cette copie. Une fois qu’elles sont approuvées, ouvrez AlphaBridge → Staging sur le site de production et cliquez sur « Mettre cet état en ligne »."
 
 msgctxt "tool label"
 msgid "Show the staging status"
@@ -5550,6 +5576,50 @@ msgstr "Une extension de staging du répertoire d’extensions WordPress, qui cr
 
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Un site de staging que vous avez déjà : installez-y AlphaBridge MCP et saisissez son adresse ci-dessus."
+
+msgid "Make this copy private"
+msgstr "Rendre cette copie privée"
+
+msgid "Private: only people who can log in to this copy see it."
+msgstr "Privée : seules les personnes qui peuvent se connecter à cette copie la voient."
+
+msgid "Share with a password"
+msgstr "Partager avec un mot de passe"
+
+msgid "The link works until you make the copy private again."
+msgstr "Le lien fonctionne jusqu’à ce que vous rendiez la copie de nouveau privée."
+
+#, php-format
+msgid "The link works for %d day. Then the copy is private again."
+msgid_plural "The link works for %d days. Then the copy is private again."
+msgstr[0] "Le lien fonctionne pendant %d jour. Ensuite, la copie redevient privée."
+msgstr[1] "Le lien fonctionne pendant %d jours. Ensuite, la copie redevient privée."
+
+#, php-format
+msgid "Last shared until %s."
+msgstr "Dernier partage jusqu’au %s."
+
+msgid "Pro shares without a time limit"
+msgstr "Avec Pro, vous partagez sans limite de durée"
+
+msgid "Good to know"
+msgstr "Bon à savoir"
+
+msgid "Everyone who knows the address then sees the copy, and search engines may list it."
+msgstr "Toute personne qui connaît l’adresse voit alors la copie, et les moteurs de recherche peuvent la référencer."
+
+msgid "Open the copy to everyone"
+msgstr "Ouvrir la copie à tout le monde"
+
+msgid "This password can no longer be shown here. For one you can copy, click «New password»."
+msgstr "Ce mot de passe ne peut plus être affiché ici. Pour en obtenir un que vous pouvez copier, cliquez sur « Nouveau mot de passe »."
+
+#, php-format
+msgid "Password: %s"
+msgstr "Mot de passe : %s"
+
+msgid "Copy link and password"
+msgstr "Copier le lien et le mot de passe"
 
 msgid "An assistant checks it from here: wp_staging_status with check_partner=true asks the other site once whether AlphaBridge MCP answers there."
 msgstr "Un assistant le vérifie d’ici : wp_staging_status avec check_partner=true demande une fois à l’autre site si AlphaBridge MCP y répond."
@@ -12440,6 +12510,9 @@ msgstr "Vérifié. Le résultat s'affiche dans la carte « Votre IA est-elle con
 msgid "The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later."
 msgstr "La vérification n’a pas pu être enregistrée sur ce site ; la carte affiche le dernier résultat. Vérifiez à nouveau. Si cela persiste, la base de données de ce site n’accepte aucune modification pour le moment ; vérifiez à nouveau plus tard."
 
+msgid "Anyone with this link and this password can see the copy."
+msgstr "Toute personne qui a ce lien et ce mot de passe voit la copie."
+
 msgid "Your staging copy was put on this site. Is this your live site? Confirm it below."
 msgstr "Votre copie de staging a été placée sur ce site. Est-ce votre site de production ? Confirmez-le ci-dessous."
 
@@ -12532,9 +12605,6 @@ msgstr "Activée le %1$s par %2$s."
 
 msgid "Technical detail: WP_HOME in wp-config.php differs from the Site Address in the database."
 msgstr "Détail technique : WP_HOME dans wp-config.php diffère de l’adresse web du site dans la base de données."
-
-msgid "Password protection on"
-msgstr "Protection par mot de passe activée"
 
 msgid "After a push, check here which AIs are connected. An older copy can bring back connections you had removed."
 msgstr "Après un push, vérifiez ici quelles IA sont connectées. Une copie plus ancienne peut ramener des connexions que vous aviez supprimées."

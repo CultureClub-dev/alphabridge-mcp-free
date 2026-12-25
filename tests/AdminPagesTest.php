@@ -125,11 +125,12 @@ final class AdminPagesTest extends TestCase {
 		$ids = array_values( array_unique( self::ids( self::staging_page() ) ) );
 		sort( $ids );
 		// The card of the state and the card «Your staging copy is ready»
-		// stand only in their state (O1), the card «Restore points» only on
-		// a confirmed staging copy (S1); StagingPageTest finds their ids on
-		// a page that shows them. The details of a run stand only where the
-		// page shows one (StagingTransferTest).
-		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title', 'ab-staging-run', 'ab-restore-points' ) ) );
+		// stand only in their state (O1), the cards «Restore points» (S1) and
+		// «Show the copy to someone» only on a confirmed staging copy;
+		// StagingPageTest and ShareCardTest find their ids on a page that
+		// shows them. The details of a run stand only where the page shows
+		// one (StagingTransferTest).
+		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title', 'ab-staging-run', 'ab-restore-points', 'ab-preview' ) ) );
 		sort( $table );
 		self::assertSame( $table, $ids, 'Every id on «Staging» is in the table, and every other entry of the table is on the page.' );
 		foreach ( $ids as $id ) {
@@ -170,8 +171,8 @@ final class AdminPagesTest extends TestCase {
 			'connection check'            => array( 'handle_connection_check', array( '_wpnonce' => 'nonce-ab_mcp_connection_check' ), 'connection', 'ab-doctor', 'connection_checked' ),
 			'clear the log'               => array( 'handle_audit_clear', array( '_wpnonce' => 'nonce-ab_mcp_audit_clear' ), 'connection', '', 'audit_cleared' ),
 			'review, from the page'       => array( 'handle_review_dismiss', array( '_wpnonce' => 'nonce-ab_mcp_review_dismiss' ), 'connection', '', 'review_dismissed' ),
-			'preview protection off'      => array( 'handle_preview_protection', array( '_wpnonce' => 'nonce-ab_mcp_preview_protection', 'preview' => 'off' ), 'staging', 'ab-preview', 'preview_off' ),
-			'preview protection, other'   => array( 'handle_preview_protection', array( '_wpnonce' => 'nonce-ab_mcp_preview_protection', 'preview' => 'x' ), 'staging', 'ab-preview', 'saved' ),
+			'preview protection off'      => array( 'handle_preview_protection', array( '_wpnonce' => 'nonce-ab_mcp_preview_protection', 'preview' => 'off', 'shown' => '' ), 'staging', 'ab-preview', 'preview_off' ),
+			'preview protection, other'   => array( 'handle_preview_protection', array( '_wpnonce' => 'nonce-ab_mcp_preview_protection', 'preview' => 'x', 'shown' => '' ), 'staging', 'ab-preview', 'preview_stale' ),
 			'role of this site'           => array( 'handle_staging_record', array( '_wpnonce' => 'nonce-ab_mcp_staging', 'staging_role' => 'production', 'partner_url' => 'https://staging.example.com/', 'host' => 'kinsta' ), 'staging', 'ab-staging', 'staging_saved' ),
 			'role, a bad host'            => array( 'handle_staging_record', array( '_wpnonce' => 'nonce-ab_mcp_staging', 'staging_role' => 'production', 'host' => 'nowhere' ), 'staging', 'ab-staging', 'staging_bad_host' ),
 			'staging first'               => array( 'handle_staging_first', array( '_wpnonce' => 'nonce-ab_mcp_staging_first', 'staging_first' => 'require' ), 'staging', 'ab-staging-first', 'staging_first_saved' ),
@@ -209,7 +210,7 @@ final class AdminPagesTest extends TestCase {
 		}
 		$actions = array_values( array_unique( $actions ) );
 		sort( $actions );
-		self::assertSame( array( 'ab_mcp_preview_protection', 'ab_mcp_staging', 'ab_mcp_staging_code', 'ab_mcp_staging_first' ), $actions, 'The ones the data rows above send to «Staging» (the connections of «Staging first» show with a connection; «Save and fetch» of K5 also without a role).' );
+		self::assertSame( array( 'ab_mcp_staging', 'ab_mcp_staging_code', 'ab_mcp_staging_first' ), $actions, 'The ones the data rows above send to «Staging» (the connections of «Staging first» show with a connection, those of the password protection on a staging copy or where it is on; «Save and fetch» of K5 also without a role).' );
 		$on_connection = array();
 		foreach ( self::xpath( self::connection_page() )->query( '//form//input[@name="action"]' ) as $input ) {
 			$on_connection[] = $input->getAttribute( 'value' );
@@ -310,14 +311,6 @@ final class AdminPagesTest extends TestCase {
 			'//section[@id="ab-staging-card"]/p[contains(@class, "ab-staging-card__state")]',
 			'//section[@id="ab-staging-card"]/details[contains(@class, "ab-staging-card__fold")]/summary[@class="ab-staging-card__summary"]',
 			'//details[contains(@class, "ab-staging-card__fold")]//div[@id="ab-staging-checklist"]',
-			'//details[contains(@class, "ab-staging-card__fold")]//div[@id="ab-preview"]',
-			'//div[@id="ab-preview"]//button[contains(@class, "ab-preview-ajax")][@data-preview="on"][@data-when="off"]',
-			'//div[@id="ab-preview"]//button[contains(@class, "ab-preview-ajax")][@data-preview="password"][@data-when="on"]',
-			'//div[@id="ab-preview"]//form[contains(@class, "ab-preview__off")][@data-when="on"]',
-			'//div[@id="ab-preview"]//div[contains(@class, "ab-preview-reveal")][@hidden]//input[contains(@class, "ab-preview-password")]',
-			'//div[@id="ab-preview"]//p[contains(@class, "ab-preview-status")]',
-			'//div[@id="ab-preview"]//div[contains(@class, "ab-preview__loader")]//*[contains(@class, "ab-preview__loader-text")]',
-			'//div[@id="ab-preview"]//div[contains(@class, "ab-preview__loader")]//textarea[contains(@class, "ab-preview__source")]',
 		) as $path ) {
 			self::assertSame( 1, $x->query( $path )->length, $path );
 		}

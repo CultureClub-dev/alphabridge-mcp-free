@@ -894,7 +894,7 @@ final class StagingGateTest extends TestCase {
 			}
 		}
 		self::assertStringContainsString( ' ' . AB_MCP_Staging::drafts_in_prompt() . ' Follow the steps', $prompt['text'] );
-		$items = AB_MCP_Staging::checklist( AB_MCP_Staging::ROLE_UNCONFIRMED, null, null, false, AB_MCP_Staging::host() );
+		$items = AB_MCP_Staging::checklist( AB_MCP_Staging::ROLE_UNCONFIRMED, null, null, array( 'enabled' => false ), AB_MCP_Staging::host() );
 		self::assertSame( AB_MCP_Staging::drafts_fallback(), $items[1]['fallback'] );
 		self::assertStringContainsString( ', or ' . AB_MCP_Staging::drafts_in_instructions() . '.', Gate::hint( false, false ) );
 		self::assertStringContainsString( ', or ' . AB_MCP_Staging::drafts_in_instructions() . '.', Gate::hint( false, true ) );
