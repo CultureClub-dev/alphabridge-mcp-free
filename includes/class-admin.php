@@ -1603,8 +1603,8 @@ class AB_MCP_Admin {
 			return $end['code'];
 		}
 		if ( '' !== $do && 'nothing' === $end['outcome'] ) {
-			// Proven: nothing happened. failed is a fault of this site.
-			return 'failed' === $end['code'] ? 'unsaved' : 'nothing';
+			// Proven: nothing happened. failed is a fault of this site. After a step whose end is not known only why, as that one may have changed something.
+			return 'failed' === $end['code'] ? 'unsaved' : ( ( $end['found']['unclear'] ?? false ) ? $end['code'] : 'nothing' );
 		}
 		if ( $end['kept'] ) {
 			return '';
@@ -3334,6 +3334,9 @@ class AB_MCP_Admin {
 	 * Without JavaScript «Check again» asks. The password shows for
 	 * manage_options only (share_password()), while the copy is shared.
 	 *
+	 * Where a step went out whose end is not known (unclear), the card says
+	 * so first, until the copy gives its state.
+	 *
 	 * @param string $said What a form came back with (share_said()); '' for
 	 *                     none: then why the last question brought no state.
 	 * @return string HTML, escaped.
@@ -3348,15 +3351,17 @@ class AB_MCP_Admin {
 		$copy  = self::copy_address();
 		$text  = self::share_said( $said );
 		$text  = '' !== $text ? $text : self::share_said( (string) ( $found['code'] ?? '' ) );
+		$open  = ( $found['unclear'] ?? false ) ? self::share_said( 'unclear' ) : '';
 		$frame = static function ( $line ) {
 			return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p></div>';
 		};
 		$html  = '<section class="ab-card ab-share" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title"' . ( AB_MCP_Sync_Pickup::board_due( $found ) ? ' data-ab-share-due="1"' : '' ) . '>';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
 		$html .= '<p class="ab-share__where">' . esc_html__( 'This works on your staging copy. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
-		$html .= '' !== $text ? $frame( $text ) : '';
+		$html .= '' !== $open ? $frame( $open ) : '';
+		$html .= '' !== $text && $open !== $text ? $frame( $text ) : '';
 		if ( null === $board ) {
-			$html .= '' === $text ? '<p class="ab-share__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
+			$html .= '' === $open . $text ? '<p class="ab-share__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
 		} else {
 			$fields = self::copy_board_fields() . '<input type="hidden" name="shown" value="' . esc_attr( $board['shown'] ) . '">';
 			$html  .= self::share_state_html( array( 'share_password' => (string) AB_MCP_Sync_Pickup::share_password() ) + $board, $copy . '/', $fields );

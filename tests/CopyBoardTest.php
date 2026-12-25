@@ -543,7 +543,7 @@ final class CopyBoardTest extends TestCase {
 
 		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $asked['found']['board']['shown'] );
 		self::assertSame( array( 'done', '', true ), array( ...self::ended( $shared ), $shared['kept'] ) );
-		self::assertSame( array( 'pair', 'asked', 'code', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		self::assertSame( array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
 		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step' ), array_keys( $shared['found']['board'] ) );
 		self::assertTrue( $shared['found']['board']['shared'] );
 		self::assertFalse( $GLOBALS['ab_test_autoload'][ AB_MCP_Sync_Pickup::OPTION_BOARD ] );
@@ -653,7 +653,7 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( array( 'unclear', $code ), self::ended( $end ) );
 		self::assertTrue( '' === $end['share_password'] );
 		self::assertCount( 1, $GLOBALS['ab_test_http'], 'No second try.' );
-		self::assertSame( array( 0, 'unclear', $before['at'], $before['board'] ), array( $end['found']['asked'], $end['found']['code'], $end['found']['at'], $end['found']['board'] ), 'The last state stays, with the word that it may not be so any more.' );
+		self::assertSame( array( 0, true, $before['at'], $before['board'] ), array( $end['found']['asked'], $end['found']['unclear'], $end['found']['at'], $end['found']['board'] ), 'The last state stays, with the word that it may not be so any more.' );
 
 		delete_option( AB_MCP_Sync_Pickup::OPTION_ORDER );
 		$this->wire();
@@ -899,26 +899,51 @@ final class CopyBoardTest extends TestCase {
 		self::assertTrue( AB_MCP_Sync_Pickup::copy_board()['board']['shared'] && null === AB_MCP_Sync_Pickup::share_password() && '' === self::sealed() );
 	}
 
+	/** Every way a question ends without a state of the copy, and the sentence that says why. */
+	public static function noState(): array {
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		$ends    = self::endsOfAClick();
+		$asks    = 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.';
+		return array(
+			'no answer in time'          => array( 'no_connection', $asks, $timeout ),
+			'the copy is not reached'    => array( 'no_connection', $asks, $timeout, null, false ),
+			'a broken answer'            => array( 'no_answer', self::UPDATE, 500, 'broken' ),
+			'fetching switched off'      => array( 'no_permit', ...$ends['fetching switched off there'] ),
+			'its account is gone'        => array( 'permit_account', ...$ends['its account is gone'] ),
+			'another key'                => array( 'key', ...$ends['another key'] ),
+			'another address'            => array( 'address', ...$ends['its table names another address'] ),
+			'an older version'           => array( 'no_route', ...$ends['an older version'] ),
+		);
+	}
+
 	/**
-	 * Prüft: after a step whose end is not known the live site goes on saying
-	 * so until the copy gives its state, also where the next question fails.
-	 * Sonst: the page says the copy was not reached, and the person believes
-	 * nothing happened though the copy is shared.
+	 * Prüft, one case for each: after a step whose end is not known the live
+	 * site goes on saying so until the copy gives its state, whatever the
+	 * next question runs into, or a step the copy did not take; under it the
+	 * card says why that brought none.
+	 * Sonst: the page says only why the last question failed, and the person
+	 * believes nothing happened though the copy is shared.
 	 */
-	public function testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState(): void {
+	#[DataProvider( 'noState' )]
+	public function testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState( string $code, string $why, $status, $data = null, bool $give = true ): void {
 		$this->wire();
-		$shown = AB_MCP_Sync_Pickup::ask_board()['found']['board']['shown'];
+		self::click( 'Check again' );
 		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
-		self::assertSame( array( 'unclear', 'no_connection' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $shown ) ) );
-		foreach ( array( true, false ) as $give ) {
-			$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ), null, $give );
-			AB_MCP_Sync_Pickup::ask_board();
-			self::assertSame( 'unclear', AB_MCP_Sync_Pickup::copy_board()['code'] );
-			self::assertEqualsWithDelta( time(), AB_MCP_Sync_Pickup::copy_board()['asked'], 2, 'And it asks no more often than before.' );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::click( 'Share with a password' ) ) );
+		$board = AB_MCP_Sync_Pickup::copy_board();
+		self::assertSame( array( true, '', 0 ), array( $board['unclear'], $board['code'], $board['asked'] ) );
+		// Where the copy had the sheet and gave no word, a second step would be unclear itself.
+		$steps = ! $give || 409 === $status || 404 === $status ? array( 'Share with a password' ) : array();
+		foreach ( array( 'Check again', ...$steps, 'Check again' ) as $button ) {
+			$this->copy_answers( $status, $data, $give );
+			self::assertSame( array( self::UNCLEAR, $why ), self::said( self::click( $button ) ), $button );
+			$board = AB_MCP_Sync_Pickup::copy_board();
+			self::assertSame( array( true, $code ), array( $board['unclear'], $board['code'] ) );
+			self::assertEqualsWithDelta( time(), $board['asked'], 2, 'And it asks no more often than before.' );
 		}
 		$this->wire();
-		AB_MCP_Sync_Pickup::ask_board();
-		self::assertSame( '', AB_MCP_Sync_Pickup::copy_board()['code'] );
+		self::assertSame( array(), self::said( self::click( 'Check again' ) ) );
+		self::assertSame( array( false, '' ), array( AB_MCP_Sync_Pickup::copy_board()['unclear'], AB_MCP_Sync_Pickup::copy_board()['code'] ) );
 	}
 
 	/** What ends the pair on the live site, each by the hand of a person. */

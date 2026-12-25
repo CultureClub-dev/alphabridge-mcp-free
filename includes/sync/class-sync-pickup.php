@@ -135,8 +135,9 @@ final class AB_MCP_Sync_Pickup {
 	 * What this site knows of «Show the copy to someone» on its staging copy
 	 * (R1; ask_board(), copy_board()): pair (pair_print() when asked), asked
 	 * (when it asked last, 0 where it is to ask at once), code ('' or why the
-	 * last question or step brought no state, one of BOARD_CODES), at (when
-	 * the copy gave the state), board (AB_MCP_Copy_Board::state(), null for
+	 * last question or step brought no state, one of BOARD_CODES), unclear
+	 * (whether a step went out since that state whose end is not known), at
+	 * (when the copy gave the state), board (AB_MCP_Copy_Board::state(), null for
 	 * none yet), share_password (R2: while the copy is shared its password,
 	 * sealed with the salts of this site, AB_MCP_Preview_Protection::seal();
 	 * '' for none, never the password as it is). No autoload; it goes with
@@ -146,7 +147,7 @@ final class AB_MCP_Sync_Pickup {
 	const OPTION_BOARD = 'ab_mcp_copy_board';
 
 	/** What may stand under code in OPTION_BOARD, beside the codes of AB_MCP_Copy_Board::REFUSED. */
-	const BOARD_CODES = array( 'no_connection', 'no_answer', 'no_route', 'unclear' );
+	const BOARD_CODES = array( 'no_connection', 'no_answer', 'no_route' );
 
 	/**
 	 * Seconds this site asks no more by itself where the copy answered as for
@@ -2295,15 +2296,15 @@ final class AB_MCP_Sync_Pickup {
 	 * it. A sharing whose end has come since reads as over, as on the copy
 	 * (ended()). Reads only.
 	 *
-	 * @return array{pair:string,asked:int,code:string,at:int,board:array|null,share_password:string}|null
+	 * @return array{pair:string,asked:int,code:string,unclear:bool,at:int,board:array|null,share_password:string}|null
 	 */
 	public static function copy_board() {
 		$found = get_option( self::OPTION_BOARD, null );
 		$print = AB_MCP_Sync_Anchor::pair_print();
-		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'at', 'board', 'share_password' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
+		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
 			return null;
 		}
-		$known = is_int( $found['asked'] ) && is_int( $found['at'] ) && is_string( $found['share_password'] )
+		$known = is_int( $found['asked'] ) && is_bool( $found['unclear'] ) && is_int( $found['at'] ) && is_string( $found['share_password'] )
 			&& ( '' === $found['code'] || in_array( $found['code'], self::BOARD_CODES, true ) || in_array( $found['code'], AB_MCP_Copy_Board::REFUSED, true ) )
 			&& ( null === $found['board'] || AB_MCP_Copy_Board::state( $found['board'] ) === $found['board'] );
 		return $known ? self::ended( $found ) : null;
@@ -2445,7 +2446,7 @@ final class AB_MCP_Sync_Pickup {
 	 * copy sent, while it is shared with its password under a seal of this
 	 * site (sealed_for()); where it sent none the last one stays, with why.
 	 * After a step whose end is unclear the next question of the page is due
-	 * at once, and unclear stays the word for it until the copy gives its
+	 * at once, and unclear stays beside the code until the copy gives its
 	 * state, whatever a question in between runs into. Whether it could be
 	 * stored changes nothing of what came of the step.
 	 *
@@ -2458,12 +2459,12 @@ final class AB_MCP_Sync_Pickup {
 		$now     = time();
 		$last    = self::copy_board();
 		$unclear = $step && 'unclear' === $end['outcome'];
-		$stays   = $unclear || ( 'unclear' === ( $last['code'] ?? '' ) && in_array( $end['code'], array( 'no_connection', 'no_answer' ), true ) );
 		$row     = self::ended(
 			array(
 				'pair'           => $print,
 				'asked'          => $unclear ? 0 : $now,
-				'code'           => null !== $end['found'] ? '' : ( $stays ? 'unclear' : $end['code'] ),
+				'code'           => null !== $end['found'] || $unclear ? '' : $end['code'],
+				'unclear'        => null === $end['found'] && ( $unclear || ( $last['unclear'] ?? false ) ),
 				'at'             => null !== $end['found'] ? $now : ( $last['at'] ?? 0 ),
 				'board'          => $end['found'] ?? $last['board'] ?? null,
 				'share_password' => null !== $end['found'] ? self::sealed_for( $end, $last ) : ( $last['share_password'] ?? '' ),
