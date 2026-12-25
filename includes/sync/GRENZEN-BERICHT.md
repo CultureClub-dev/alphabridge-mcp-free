@@ -498,6 +498,22 @@ Weg.
   Entwicklungsstand vor diesem Teil, keine Installation) und eine Zeile ohne
   `instances` sperren einen auf Staging geänderten Bereich als Ganzes (fail
   closed; Weg: das Paar verwerfen und neu paaren).
+- Nimmt der Eingang Widgets (L1-3), geht ein solcher Bereich, wenn diese
+  Website ihn seit der Basis nicht änderte und jede fehlende Instanz auf der
+  Kopie in keinem Bereich eines Themes mehr steht (`shown_widgets()`; eine als
+  Zugangsangabe ausgelassene zählt als noch da). Gemessen mit WordPress 7.1.3:
+  Die klassische Widget-Seite und der Block-Editor für Widgets löschen Instanz
+  und Einstellungen; der Customizer legt sie mit Formularen sofort, mit Blöcken
+  beim nächsten Besuch der Widget-Seite nach «Inactive widgets». Beides gilt als
+  entfernt, ebenso ein Widget, das WordPress aus dem Bereich nimmt, weil sein
+  Plugin auf der Kopie aus ist. Ein verschobenes Widget hält den Bereich, den es
+  verliess, samt allem, was dort sonst entfernt wurde; so liest sich auch ein
+  entferntes, dessen Nummer WordPress in einem anderen Bereich neu vergab.
+- Nach dem Rückweg nennt der nächste Bericht den Widget-Bereich wieder als
+  geändert, anders als Menüpunkte und Begriffe (Herkunft `revert`): Der Bereich
+  ist ein Objekt, die Herkunft hielte jede spätere Änderung darin zurück, und
+  löscht die Person das Widget dann auf dieser Website, sind beide Seiten
+  geändert und der Bereich bleibt erst recht.
 - Neue Terme mit Meta (`term:create_with_meta`): die Zeile zählt die
   Meta-Zeilen ihrer Form (`meta`); eine Meta-Zeile, die als Zugangsangabe
   ausgelassen ist (`b9` mit `meta:`), zählt mit, eine Zeile ohne die Zahl

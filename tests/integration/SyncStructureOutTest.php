@@ -910,6 +910,68 @@ final class SyncStructureOutTest extends TestCase {
 
 	/* --------------------------------- what of a menu or an area goes on */
 
+	/** The widgets of both areas of A: two text widgets that say the same and one more, the second area empty. */
+	private static function widgets_a(): void {
+		update_option( 'widget_text', array( 2 => array( 'title' => 'Zeiten', 'text' => 'Mo bis Fr.' ), 3 => array( 'title' => 'Zeiten', 'text' => 'Mo bis Fr.' ), 4 => array( 'title' => 'Hallo', 'text' => 'Willkommen.' ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'text-2', 'text-3', 'text-4' ), 'sidebar-2' => array(), 'array_version' => 3 ) );
+	}
+
+	/** Calls of support/widget-ways.php in a process of the copy as its administrator: what the last one gave. */
+	private static function widgets_b( string $call, ...$args ) {
+		$who = array( 'call' => 'wp_set_current_user', 'args' => array( (int) \AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'] ), 'as' => 'who' );
+		return \AB_MCP_IT_Process::calls( 'b', array( 'calls' => array( $who, array( 'call' => $call, 'args' => $args, 'as' => 'gave' ) ), 'require' => array( __DIR__ . '/support/widget-ways.php' ) ) )['results']['gave'];
+	}
+
+	/** What a new report says of an area of A: result, action, the keys of its locks. */
+	private static function area_said( string $area = 'sidebar-1' ): array {
+		foreach ( self::report( self::staged() )['all'] as $entry ) {
+			if ( 'widget_area' === $entry['kind'] && $area === ( $entry['live']['ref'] ?? null ) ) {
+				return array( $entry['result'], $entry['action'], array_column( $entry['locks'] ?? array(), 'key' ) );
+			}
+		}
+		self::fail( "No entry for $area." );
+	}
+
+	/**
+	 * Prüft: a person takes one of two widgets that say the same out of its
+	 * area on the copy, on the classic screen, in the block editor for widgets
+	 * and in the Customizer with widget forms and with blocks: WordPress
+	 * deletes it, or lays it with the inactive ones, at once or at the next
+	 * visit. Each way the area goes, before that visit and after it, where the
+	 * entrance takes widgets; without it the area stays whole as before.
+	 * Sonst: a way of WordPress keeps the area on the copy for good.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'screen', false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'editor', false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'customizer', true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'customizer-blocks', true ) )]
+	public function testAWidgetGoesOutOfItsAreaByEveryWayAPersonRemovesIt( string $way, bool $kept ): void {
+		self::widgets_a();
+		self::live( 'a_copy' );
+		self::assertSame( array(), self::widgets_b( 'ab_it_widget_without', $way, 'sidebar-1', 'text-3' ) );
+		self::assertSame( array( 'changed_on_staging', 'locked', array( 'widget_area:remove_instance' ) ), self::area_said() );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		self::assertSame( array( 'changed_on_staging', 'take_over', array() ), self::area_said() );
+		list( $lists, $texts ) = self::widgets_b( 'ab_it_widgets_visited' );
+		self::assertSame( array( array( 'text-2', 'text-4' ), array(), $kept, $kept ), array( array_values( $lists['sidebar-1'] ), $lists['sidebar-2'], in_array( 'text-3', $lists['wp_inactive_widgets'], true ), in_array( 3, $texts, true ) ) );
+		self::assertSame( array( 'changed_on_staging', 'take_over', array() ), self::area_said() );
+	}
+
+	/**
+	 * Prüft: one widget removed on the copy and another of the same area
+	 * dragged into the other one: the area they left stays whole, with the
+	 * entrance as without.
+	 * Sonst: the widget dragged stands in both areas of the live site, or in
+	 * none.
+	 */
+	public function testAnAreaAWidgetWasDraggedOutOfStaysWhole(): void {
+		self::widgets_a();
+		self::live( 'a_copy' );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		self::b( array( array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => array( 'text-3' ), 'sidebar-1' => array( 'text-2' ), 'sidebar-2' => array( 'text-4' ), 'array_version' => 3 ) ) ) );
+		self::assertSame( array( 'changed_on_staging', 'locked', array( 'widget_area:remove_instance' ) ), self::area_said() );
+	}
+
 	/**
 	 * Prüft: a menu item gone on the copy without a note (before it was
 	 * connected, or by an older AlphaBridge) stays on the live site, and the

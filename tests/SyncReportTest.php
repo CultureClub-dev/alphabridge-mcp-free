@@ -1102,13 +1102,61 @@ final class SyncReportTest extends TestCase {
 		$live    = array( self::menu( '15', 'main', 'l0' ), self::item( '151', 15, 'about', 'l0' ), self::item( '152', 15, 'kontakt', 'l0' ), self::item( '154', 15, 'rest', 'l0' ) );
 		$pairs   = array( self::pair( 1, 'menu', '15', '5' ), self::pair( 2, 'menu_item', '151', '51' ), self::pair( 3, 'menu_item', '152', '52' ), self::pair( 6, 'menu_item', '154', '54', 'residual' ) );
 		$report  = static fn(): array => self::report( $staging, $live, $pairs );
-		self::assertSame( $report(), self::with_entrance( array( 'term' ), $report ) );
+		self::assertSame( $report(), self::with_entrance( array( 'term', 'widget_area' ), $report ) );
 		$r = self::with_entrance( array( 'menu_item' ), $report );
 		$says = static fn( string $kind, string $ref ): array => array( self::of( $r, $kind, $ref )['action'], self::keys( self::of( $r, $kind, $ref ) ) );
 		self::assertSame( array( 'locked', array( '*:delete' ) ), $says( 'menu_item', '151' ) );
 		self::assertSame( array( 'take_over', array() ), $says( 'menu', '5' ) );
 		self::assertSame( array( 'take_over', array() ), $says( 'menu_item', '52' ) );
 		self::assertSame( array( 'create', array() ), $says( 'menu_item', '53' ) );
+	}
+
+	/**
+	 * L1-3, Regel 9. Prüft: where the entrance takes widgets out of an area, an
+	 * area without one of its widgets goes, also where that widget lies with
+	 * the inactive ones of the staging site or in an area that is gone there;
+	 * of two that say the same one may go. The words say it. It stays whole as
+	 * before where this site changed the area as well, where the widget stands
+	 * in another area there (with one removed beside it too), where it is still
+	 * there and only not in the package, and where the staging site does not
+	 * say what its areas hold. Without the kind the report is as without an
+	 * entrance.
+	 * Sonst: a widget goes here that the person only moved, or still has.
+	 */
+	public function testAWidgetRemovedOnStagingHoldsItsAreaOnlyWhereItIsNotSurelyRemoved(): void {
+		$area = static fn( string $name, string $hash, ?array $ids, array $over = array() ): array => self::line( 'widget_area', $name, array( 'area' => $name ), self::h( $hash ), ( null === $ids ? array() : array( 'instances' => $ids ) ) + $over );
+		$pair = self::pair( 7, 'widget_area', 'sidebar-1', 'sidebar-1', 'active', array( 'base_extra' => array( 'instances' => array( 'live' => array( 'text-5', 'text-6', 'text-7' ), 'staging' => array( 'text-2', 'text-3', 'text-4' ) ) ) ) );
+		$here = static fn( string $hash = 'l0' ): array => array( $area( 'sidebar-1', $hash, array( 'text-5', 'text-6', 'text-7' ) ), $area( 'sidebar-2', 'l0', array() ) );
+		$left = $area( 'sidebar-1', 's1', array( 'text-2', 'text-4' ) );
+		$whole = static fn(): bool => true;
+		$cases = array(
+			'removed'                           => array( true, array( $left ), $here(), $whole ),
+			'inactive there'                    => array( true, array( $left, $area( 'wp_inactive_widgets', 'n', array( 'text-3' ) ) ), $here(), $whole ),
+			'in an area that is gone there'     => array( true, array( $left, $area( 'orphaned_widgets_1', 'n', array( 'text-3' ) ) ), $here(), $whole ),
+			'every one removed'                 => array( true, array( $area( 'sidebar-1', 's1', array() ) ), $here(), $whole ),
+			'changed here as well'              => array( false, array( $left ), $here( 'l1' ), $whole ),
+			'moved'                             => array( false, array( $left, $area( 'sidebar-2', 's1', array( 'text-3' ) ) ), $here(), $whole ),
+			'one moved, one removed'            => array( false, array( $area( 'sidebar-1', 's1', array( 'text-2' ) ), $area( 'sidebar-2', 's1', array( 'text-3' ) ) ), $here(), $whole ),
+			'moved, there left out'             => array( false, array( $left, $area( 'sidebar-2', 's1', array(), array( 'b9' => array( 'widget:text-3' ) ) ) ), $here(), $whole ),
+			'still there, left out'             => array( false, array( $area( 'sidebar-1', 's1', array( 'text-2', 'text-4' ), array( 'b9' => array( 'widget:text-3' ) ) ) ), $here(), $whole ),
+			'another area does not say'         => array( false, array( $left, $area( 'sidebar-2', 's1', null ) ), $here(), $whole ),
+			'another area not read whole'       => array( false, array( $left, $area( 'sidebar-2', 's1', array(), array( 'complete' => false, 'unread' => array( 'widget_text' ) ) ) ), $here(), $whole ),
+			'not every area in the package'     => array( false, array( $left ), $here(), static fn( string $kind ): bool => 'widget_area' !== $kind ),
+			'its own widgets not known'         => array( false, array( $area( 'sidebar-1', 's1', null ) ), $here(), $whole ),
+		);
+		foreach ( $cases as $case => list( $goes, $s, $l, $complete ) ) {
+			$entry   = static fn(): array => self::of( self::report( $s, $l, array( $pair ), $complete ), 'widget_area', 'sidebar-1' );
+			$without = $entry();
+			self::assertContains( 'widget_area:remove_instance', self::keys( $without ), $case );
+			self::assertSame( $without, self::with_entrance( array( 'menu_item', 'term' ), $entry ), $case );
+			$with = self::with_entrance( array( 'widget_area' ), $entry );
+			if ( ! $goes ) {
+				self::assertSame( $without, $with, $case );
+				continue;
+			}
+			self::assertSame( array( 'changed_on_staging', 'take_over', array() ), array( $with['result'], $with['action'], self::keys( $with ) ), $case );
+			self::assertStringEndsWith( AB_MCP_Sync_Decision::WIDGET_OUT, $with['words'], $case );
+		}
 	}
 
 	public function testAWidgetAreaWithAnInstanceRemovedOnStagingIsLockedAsAWhole(): void {

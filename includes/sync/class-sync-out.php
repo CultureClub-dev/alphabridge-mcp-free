@@ -57,6 +57,14 @@ final class AB_MCP_Sync_Out {
 	/** The post types it is asked for. */
 	const TYPES = array( 'post', 'page' );
 
+	/**
+	 * What this core asks the entrance for beside posts and pages, by pair
+	 * kind: a menu item, a term of the TAXONOMIES, and a widget out of its area
+	 * (its writer does that as it writes the area). An entrance says yes to one
+	 * only where it is named here, so with an older core all is as before.
+	 */
+	const KINDS = array( 'menu_item', 'term', 'widget_area' );
+
 	/** The taxonomies whose terms are taken out here once they are deleted on the copy (structure()). */
 	const TAXONOMIES = array( 'category', 'post_tag', 'wp_pattern_category' );
 
@@ -148,7 +156,8 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * Whether the entrance takes an object of this kind; false without one.
+	 * Whether the entrance takes an object of this kind, of a widget area a
+	 * widget out of it; false without one.
 	 *
 	 * @param string      $kind    Pair kind.
 	 * @param string|null $subtype Post type, or taxonomy.
@@ -156,7 +165,7 @@ final class AB_MCP_Sync_Out {
 	 */
 	public static function takes( $kind, $subtype ) {
 		$class = self::$entrance;
-		return null !== $class && ( self::covers( $kind, $subtype ) || self::structure( $kind, $subtype ) ) && true === $class::takes( $kind, $subtype );
+		return null !== $class && ( self::covers( $kind, $subtype ) || ( in_array( $kind, self::KINDS, true ) && ( 'term' !== $kind || self::structure( $kind, $subtype ) ) ) ) && true === $class::takes( $kind, $subtype );
 	}
 
 	/**
