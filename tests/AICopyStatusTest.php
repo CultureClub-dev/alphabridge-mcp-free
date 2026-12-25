@@ -80,6 +80,10 @@ final class AICopyStatusTest extends TestCase {
 	/** The short line of an answer that is no answer (no_answer), sentence 18 after PB1. */
 	const UPDATE = 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.';
 
+	/** The copy does not answer now (k6), and it is not connected any more (k7). */
+	const SILENT = 'The copy does not answer right now. Open it to see whether it is still there.';
+	const LOST   = 'Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging.';
+
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
@@ -565,10 +569,16 @@ final class AICopyStatusTest extends TestCase {
 			);
 			$row = self::copy_row( self::page() );
 			self::assertSame( array( 'bad', 'Not reachable' ), array( $row['tone'], $row['word'] ), $code );
-			$way = 'no_answer' === $code ? self::UPDATE : AB_MCP_Sync_Pickup::said( 'role' === $code ? 'key' : $code )->get_error_message();
-			self::assertSame( $way, $row['small'], $code . ': one line, its way.' );
-			self::assertStringStartsWith( 'Open the copy', $row['go'], $code );
-			self::assertSame( $copy, $row['href'], $code );
+			$lost = in_array( $code, AB_MCP_Sync_Pickup::LOST, true );
+			$ways = array( 'no_answer' => self::UPDATE, 'no_connection' => self::SILENT, 'key' => self::LOST, 'role' => self::LOST );
+			self::assertSame( $ways[ $code ] ?? AB_MCP_Sync_Pickup::said( $code )->get_error_message(), $row['small'], $code . ': one line, its way.' );
+			// Not connected any more: to the card on this site that leads back; else to the copy.
+			self::assertStringStartsWith( $lost ? 'Reconnect' : 'Open the copy', $row['go'], $code );
+			self::assertSame( $lost ? 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share' : $copy, $row['href'], $code );
+			// The script sets the row in the same words and with the same button.
+			$view = ( new \ReflectionMethod( AB_MCP_Admin::class, 'copy_view' ) )->invoke( new AB_MCP_Admin( self::registry() ), \AB_MCP_Staging::record()['pair'] );
+			self::assertSame( $row['small'], $view['ways'][ $code ], $code );
+			self::assertStringContainsString( '>' . ( $lost ? 'Reconnect' : 'Open the copy' ), $view['go'][ $code ] ?? $view['go']['bad'], $code );
 			self::assertSame( 1, $row['forms']->length, $code . ': and Check again.' );
 			self::assertStringNotContainsString( 'not take the confirmed order', self::text( $row['el'] ), $code . ': never the sentence of not_taken.' );
 		}
@@ -597,7 +607,7 @@ final class AICopyStatusTest extends TestCase {
 		self::assertSame( 1, $when->length, 'Beside the word.' );
 		self::assertSame( 'Not reachable', $row['word'] );
 		self::assertSame( '· Checked ' . wp_date( 'Y-m-d H:i', $found['at'] ), self::text( $when->item( 0 ) ) );
-		self::assertSame( AB_MCP_Sync_Pickup::said( 'no_connection' )->get_error_message(), $row['small'], 'The one line of its way.' );
+		self::assertSame( self::SILENT, $row['small'], 'The one line of its way.' );
 
 		self::found( $print, array( 'at' => time() - 60 ) );
 		$row = self::copy_row( self::page() );

@@ -1429,7 +1429,7 @@
 	 * last counts: each question has its number. Without fetch the form goes
 	 * to the server as a form. ---- */
 	( function () {
-		var CODES = [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' ];
+		var CODES = [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer', 'role' ];
 		var TONES = [ 'ok', 'off', 'bad' ];
 		var KEPT  = [ 'running', 'failed' ];
 		var LIMIT = 30000;
@@ -1521,8 +1521,8 @@
 				at.textContent = 'bad' === tone ? '· ' + checked : '';
 			}
 			if ( open ) {
-				// The button of this site's own page build (copy_view()).
-				open.innerHTML = d.go[ tone ];
+				// The button of this site's own page build (copy_view()): the one of the code, where it has one.
+				open.innerHTML = d.go[ a.code ] || d.go[ tone ];
 			}
 		}
 

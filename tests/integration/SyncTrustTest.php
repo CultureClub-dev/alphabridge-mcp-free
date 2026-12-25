@@ -578,7 +578,7 @@ final class SyncTrustTest extends TestCase {
 		self::live_a();
 		$said = AB_MCP_Sync_Copy::save_code( $b['code'], $admin, self::fetcher() );
 		self::refused( $said, 'ab_mcp_sync_pickup_key' );
-		self::assertStringContainsString( 'Save and fetch', $said->get_error_message() );
+		self::assertStringContainsString( 'Reconnect it on the page AlphaBridge → Staging', $said->get_error_message() );
 		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a(), 'M6: the saving stays.' );
 		self::assertSame( $b['key']['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
 
@@ -675,7 +675,7 @@ final class SyncTrustTest extends TestCase {
 		$said = AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, self::fetcher() );
 		self::refused( $said, 'ab_mcp_sync_pickup_key' );
 		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with https://c-staging.example.org. ', $said->get_error_message() );
-		self::assertStringContainsString( 'Save and fetch', $said->get_error_message(), 'With the way of the fetching.' );
+		self::assertStringContainsString( 'Reconnect it on the page AlphaBridge → Staging', $said->get_error_message(), 'With the way of the fetching.' );
 		self::assertStringContainsString( 'paste the code again on the page AlphaBridge → Staging and click Save and fetch', $said->get_error_message(), 'MITTEL 1: after undo() the way is the code again.' );
 		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
 		self::assertSame( $c, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );

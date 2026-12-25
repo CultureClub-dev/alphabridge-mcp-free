@@ -76,6 +76,7 @@ final class CopyBoardTest extends TestCase {
 	const STALE       = 'This page was out of date. Nothing was changed. Please try again.';
 	const RUNNING     = 'A fetch is running. Check again in a moment.';
 	const UPDATE      = 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.';
+	const SILENT      = 'The copy does not answer right now. Open it to see whether it is still there.';
 	const NOT_STAGING = 'That did not work: only a staging copy can be shared or made private. Nothing was changed.';
 	const UNSAVED     = 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.';
 	const FAILED      = 'The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later.';
@@ -84,6 +85,7 @@ final class CopyBoardTest extends TestCase {
 	/** The card where the copy is not connected any more (K1): its title, its sentence, and the steps for each word of AB_MCP_Sync_Pickup::LOST. */
 	const LOST     = 'Your staging copy is no longer connected';
 	const LOST_WHY = 'This happens when the copy was made again, or its role or key was changed. Your live site stays as it is.';
+	const RECONNECT = 'Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging.';
 	const LOST_WAY = array(
 		'key'  => '1. Click «Reconnect». The copy opens. Copy the pairing code there. 2. Paste it here and click «Save and fetch».',
 		'role' => '1. Click «Reconnect». The copy opens. Choose «Staging site» there, enter the address shown below and click «Save». 2. Copy the pairing code that appears. 3. Paste it here and click «Save and fetch».',
@@ -1158,6 +1160,7 @@ final class CopyBoardTest extends TestCase {
 			update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $pair ) + $row, false );
 			$order = ( new ReflectionMethod( AB_MCP_Sync_Pickup::class, 'order' ) )->invoke( null, 'inventory', null, new \AB_MCP_Sync_Fetcher() );
 			self::assertSame( 'ab_mcp_sync_pickup_key', $order->get_error_code() );
+			self::assertSame( self::RECONNECT, $order->get_error_message(), 'It leads to that card.' );
 			self::assertSame( $pair === $row['pair'] ? 'key' : '', get_option( AB_MCP_Sync_Pickup::OPTION_BOARD )['code'] );
 		}
 	}
@@ -1282,10 +1285,9 @@ final class CopyBoardTest extends TestCase {
 	public static function noState(): array {
 		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
 		$ends    = self::endsOfAClick();
-		$asks    = 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.';
 		return array(
-			'no answer in time'          => array( 'no_connection', $asks, $timeout ),
-			'the copy is not reached'    => array( 'no_connection', $asks, $timeout, null, false ),
+			'no answer in time'          => array( 'no_connection', self::SILENT, $timeout ),
+			'the copy is not reached'    => array( 'no_connection', self::SILENT, $timeout, null, false ),
 			'a broken answer'            => array( 'no_answer', self::UPDATE, 500, 'broken' ),
 			'fetching switched off'      => array( 'no_permit', ...$ends['fetching switched off there'] ),
 			'its account is gone'        => array( 'permit_account', ...$ends['its account is gone'] ),
@@ -1467,9 +1469,9 @@ final class CopyBoardTest extends TestCase {
 		return self::card( substr( (string) ( $query['ab_notice'] ?? '' ), strlen( 'share_' ) ) );
 	}
 
-	/** What the card says beside the state: its lines in a frame. */
+	/** What the card says beside the state: its lines in a frame, without the link under one. */
 	private static function said( string $card ): array {
-		return array_map( static fn( $p ): string => trim( $p->textContent ), iterator_to_array( self::xpath( $card )->query( '//div[contains(@class, "notice")]/p' ) ) );
+		return array_map( static fn( $p ): string => trim( $p->textContent ), iterator_to_array( self::xpath( $card )->query( '//div[contains(@class, "notice")]/p[not(a)]' ) ) );
 	}
 
 	/** A button of the card does not wait for a lock that is held. */
@@ -1612,13 +1614,18 @@ final class CopyBoardTest extends TestCase {
 		$card = self::click( 'Check again' );
 		self::assertSame( array( self::UPDATE ), self::said( $card ) );
 		self::assertSame( array( 'Check again' ), self::buttons( $card ) );
+		self::assertSame( 0, self::xpath( $card )->query( '//div[contains(@class, "notice")]//a' )->length );
 		self::assertStringNotContainsString( 'Checked', self::text( $card ) );
 
 		$this->wire();
 		self::click( 'Check again' );
 		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ), null, false );
 		$card = self::click( 'Check again' );
-		self::assertSame( array( AB_MCP_Sync_Pickup::said( 'no_connection' )->get_error_message() ), self::said( $card ) );
+		self::assertSame( array( self::SILENT ), self::said( $card ) );
+		$open = self::xpath( $card )->query( '//div[contains(@class, "notice")]//a' );
+		self::assertSame( 1, $open->length, 'With the link to it.' );
+		self::assertStringStartsWith( 'Open the copy', trim( $open->item( 0 )->textContent ) );
+		self::assertSame( array( self::COPY . '/', '_blank', 'noopener' ), array( $open->item( 0 )->getAttribute( 'href' ), $open->item( 0 )->getAttribute( 'target' ), $open->item( 0 )->getAttribute( 'rel' ) ) );
 		self::assertStringContainsString( self::PRIVATE, self::text( $card ) );
 
 		// This site cannot store what the copy said.

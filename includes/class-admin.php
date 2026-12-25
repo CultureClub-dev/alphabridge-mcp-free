@@ -1088,7 +1088,7 @@ class AB_MCP_Admin {
 			$tone  = self::copy_tone( $found );
 			$word  = $view['words'][ $tone ];
 			$small = self::copy_small( $found, $view );
-			$go    = $view['go'][ $tone ];
+			$go    = $view['go'][ $found['code'] ] ?? $view['go'][ $tone ];
 			// A red finding has its one line for the way: the time of its
 			// question stands beside the word (B2 of Codex at the end of V).
 			$when = 'bad' === $tone ? '· ' . sprintf( $view['checked'], self::site_datetime( $found['at'] ) ) : '';
@@ -1105,9 +1105,10 @@ class AB_MCP_Admin {
 	 * the way of each code of a question that failed (the sentence of its
 	 * case in said(), or for an answer that is no answer the line to update
 	 * the copy, PB1 and PB3), the sentences while the script asks, the
-	 * button of each tone (to the copy's «AI Connection») and the form and
-	 * zone of the time (time_form()). The same words for the page and for
-	 * admin.js (data-ab-copy).
+	 * button of each tone (to the copy's «AI Connection»), or of a code that
+	 * has its own (LOST: the link to the card on this site that leads back,
+	 * copy_lost_html()), and the form and zone of the time (time_form()).
+	 * The same words for the page and for admin.js (data-ab-copy).
 	 *
 	 * @param array $pair The pair of this site.
 	 * @return array
@@ -1118,6 +1119,7 @@ class AB_MCP_Admin {
 			$ways[ $code ] = self::copy_way( $code );
 		}
 		$open = $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) );
+		$back = self::side_link( AB_MCP_Guidance::settings_url( self::COPY_SHARE, 'staging' ), __( 'Reconnect', 'alphabridge-mcp' ) );
 		return array(
 			'words'    => array(
 				'ok'  => __( 'Connected', 'alphabridge-mcp' ),
@@ -1137,7 +1139,7 @@ class AB_MCP_Admin {
 				'ok'  => $open,
 				'off' => $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connect' ), __( 'Connect on the copy', 'alphabridge-mcp' ) ),
 				'bad' => $open,
-			),
+			) + array_fill_keys( AB_MCP_Sync_Pickup::LOST, $back ),
 			'time'     => self::time_form(),
 		);
 	}
@@ -1146,14 +1148,18 @@ class AB_MCP_Admin {
 	 * What to do where the copy gave no answer to a question, or refused it:
 	 * the sentence of its case in said(), or for an answer that is no answer
 	 * and for a route it does not know the line to update the copy (PB1,
-	 * PB3); for a copy that is no staging site any more (role) the sentence of
-	 * one with another key, as the way is the same card
+	 * PB3); for one that does not answer at all (no_connection) to open it
+	 * and look; for a copy that is no staging site any more (role) the
+	 * sentence of one with another key, as the way is the same card
 	 * (copy_lost_html()).
 	 *
 	 * @param string $code One of AB_MCP_Sync_Pickup::STATUS_CODES, or no_route.
 	 * @return string Unescaped text.
 	 */
 	private static function copy_way( $code ) {
+		if ( 'no_connection' === $code ) {
+			return __( 'The copy does not answer right now. Open it to see whether it is still there.', 'alphabridge-mcp' );
+		}
 		return 'no_answer' === $code || 'no_route' === $code
 			? __( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', 'alphabridge-mcp' )
 			: AB_MCP_Sync_Pickup::said( 'role' === $code ? 'key' : $code )->get_error_message();
@@ -3394,17 +3400,17 @@ class AB_MCP_Admin {
 		$found = AB_MCP_Sync_Pickup::copy_board();
 		$board = $found['board'] ?? null;
 		$copy  = self::copy_address();
-		$text  = self::share_said( $said );
-		$text  = '' !== $text ? $text : self::share_said( (string) ( $found['code'] ?? '' ) );
+		$why   = '' !== self::share_said( $said ) ? $said : (string) ( $found['code'] ?? '' );
+		$text  = self::share_said( $why );
 		$open  = ( $found['unclear'] ?? false ) ? self::share_said( 'unclear' ) : '';
-		$frame = static function ( $line ) {
-			return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p></div>';
+		$frame = static function ( $line, $link = '' ) {
+			return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p>' . ( '' === $link ? '' : '<p>' . $link . '</p>' ) . '</div>';
 		};
 		$html  = '<section class="ab-card ab-share" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title"' . ( AB_MCP_Sync_Pickup::board_due( $found ) ? ' data-ab-share-due="1"' : '' ) . '>';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
 		$html .= '<p class="ab-share__where">' . esc_html__( 'This works on your staging copy. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '' !== $open ? $frame( $open ) : '';
-		$html .= '' !== $text && $open !== $text ? $frame( $text ) : '';
+		$html .= '' !== $text && $open !== $text ? $frame( $text, 'no_connection' === $why ? $this->ext_button( $copy . '/', __( 'Open the copy', 'alphabridge-mcp' ) ) : '' ) : '';
 		if ( null === $board ) {
 			$html .= '' === $open . $text ? '<p class="ab-share__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
 		} else {

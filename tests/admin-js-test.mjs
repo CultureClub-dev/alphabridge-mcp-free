@@ -1250,10 +1250,10 @@ const COPY_DATA = {
 	used: 'Zuletzt verwendet am %s',
 	unused: 'Noch nicht verwendet',
 	checked: 'Geprüft am %s',
-	ways: { no_connection: 'Way of no_connection.', no_permit: 'Way of no_permit.', permit_account: 'Way of permit_account.', key: 'Way of key.', no_answer: 'Way of no_answer.' },
+	ways: { no_connection: 'Way of no_connection.', no_permit: 'Way of no_permit.', permit_account: 'Way of permit_account.', key: 'Way of key.', no_answer: 'Way of no_answer.', role: 'Way of role.' },
 	running: 'Gerade läuft ein Abholen. Gleich noch einmal prüfen.',
 	checking: 'Wird geprüft …',
-	go: { ok: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connected">Kopie öffnen</a>', off: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connect">Auf der Kopie verbinden</a>', bad: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connected">Kopie öffnen</a>' },
+	go: { ok: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connected">Kopie öffnen</a>', off: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connect">Auf der Kopie verbinden</a>', bad: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connected">Kopie öffnen</a>', key: '<a href="https://example.test/y#ab-copy-share">Verbindung neu herstellen (key)</a>', role: '<a href="https://example.test/y#ab-copy-share">Verbindung neu herstellen (role)</a>' },
 	time: { format: 'd.m.Y, H:i', zone: 'Europe/Zurich', offset: 3600 },
 };
 const COPY_OK = { state: 'ok', at: 1766066460, code: '', purpose: 'status', connected: true, writes: false, last_used: 1750000000 };
@@ -1378,12 +1378,12 @@ function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DAT
 	cases++;
 }
 {
-	// A failed question: red, one line with its way, «Open the copy».
-	for ( const code of [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' ] ) {
+	// A failed question: red, one line with its way, «Open the copy»; where it is not connected any more, the link that leads back.
+	for ( const code of [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer', 'role' ] ) {
 		const page = runCopyRow( { answer: { state: 'bad', at: 1766066460, code } } );
 		await page.submit();
 		await page.settle();
-		assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--bad', dot: 'ab-linked__dot ab-linked__dot--bad', word: 'Nicht erreichbar', small: 'Way of ' + code + '.', note: '', open: COPY_DATA.go.bad, locked: false }, code );
+		assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--bad', dot: 'ab-linked__dot ab-linked__dot--bad', word: 'Nicht erreichbar', small: 'Way of ' + code + '.', note: '', open: COPY_DATA.go[ code ] || COPY_DATA.go.bad, locked: false }, code );
 	}
 	cases++;
 }
