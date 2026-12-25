@@ -745,4 +745,30 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( array( 'nothing', 'fresh' ), self::ended( AB_MCP_Sync_Pickup::ask_board( '', '', null, true ) ) );
 		self::assertCount( 3, $GLOBALS['ab_test_http'] );
 	}
+
+	/** What ends the pair on the live site, each by the hand of a person. */
+	public static function ends(): array {
+		return array(
+			'the pair is removed'    => array( null ),
+			'another copy is paired' => array( array( 'production', 'https://other.example.com' ) ),
+			'the role is another'    => array( array( 'staging', self::COPY ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: with the pair goes what this site knew of the
+	 * copy; the row of another pair is never read.
+	 * Sonst: the page shows the sharing of a copy that is gone.
+	 */
+	#[DataProvider( 'ends' )]
+	public function testWhatIsKnownOfTheCopyGoesWithThePair( ?array $saved ): void {
+		$this->wire();
+		$row = AB_MCP_Sync_Pickup::ask_board()['found'];
+		self::assertSame( $row, get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => str_repeat( 'c', 64 ) ) + $row, false );
+		self::assertNull( AB_MCP_Sync_Pickup::copy_board(), 'Of another pair.' );
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
+		self::assertNotInstanceOf( WP_Error::class, null === $saved ? AB_MCP_Staging::remove_pair() : AB_MCP_Staging::save( $saved[0], $saved[1], null, 3, 'form' ) );
+		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+	}
 }

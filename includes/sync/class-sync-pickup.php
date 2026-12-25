@@ -2288,6 +2288,19 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
+	 * What this site knows of the sharing of its copy goes with the pair it
+	 * was asked for (AB_MCP_Staging::save_locked(), remove_pair_locked());
+	 * where the pair stands as it was, it stays.
+	 *
+	 * @return void
+	 */
+	public static function forget_board() {
+		if ( null === self::copy_board() ) {
+			delete_option( self::OPTION_BOARD );
+		}
+	}
+
+	/**
 	 * What came of a question or a step (ask_board()), without a word of the
 	 * copy beside its values.
 	 *

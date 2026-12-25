@@ -187,6 +187,9 @@ $ab_mcp_options = array(
 	// The finding of the last question to the staging copy whether an AI
 	// is connected there (V, AB_MCP_Sync_Pickup::OPTION_STATUS).
 	'ab_mcp_copy_status',
+	// What this site knows of «Show the copy to someone» on its staging
+	// copy (R1, AB_MCP_Sync_Pickup::OPTION_BOARD), without the password.
+	'ab_mcp_copy_board',
 	// The moments of the takeover on the page «Staging» (Z8, branch 12;
 	// AB_MCP_Transfer_Moments::OPTION): which notice showed, the switch
 	// «Hide edition notes», the first report seen.

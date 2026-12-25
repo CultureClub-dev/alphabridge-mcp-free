@@ -615,6 +615,9 @@ class AB_MCP_Staging {
 			if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
 				AB_MCP_Sync_Order::forget();
 			}
+			if ( class_exists( 'AB_MCP_Sync_Pickup' ) ) {
+				AB_MCP_Sync_Pickup::forget_board();
+			}
 		}
 		// The restore points of a staging copy end on a stored decision only
 		// (P1 of the Steuerung): a role other than staging stored here, read
@@ -1988,6 +1991,9 @@ class AB_MCP_Staging {
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );
 			if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
 				AB_MCP_Sync_Order::forget();
+			}
+			if ( class_exists( 'AB_MCP_Sync_Pickup' ) ) {
+				AB_MCP_Sync_Pickup::forget_board();
 			}
 		}
 		return $had;
