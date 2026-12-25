@@ -214,24 +214,34 @@ final class SyncDbKindsTest extends TestCase {
 
 	/**
 	 * A setting of a theme as the inventory reads it, on a site whose posts
-	 * are $posts (id => type; null: the table does not answer).
+	 * are $posts (id => type; null: the table does not answer) and whose
+	 * attachments have $files (file => ids).
 	 *
 	 * @return array{0:mixed,1:array[],2:array} The form, the references (id, at), the accumulator.
 	 */
-	private static function theme_setting( string $row, string $key, $value, ?array $posts ): array {
+	private static function theme_setting( string $row, string $key, $value, ?array $posts, array $files = array() ): array {
 		$saved           = $GLOBALS['wpdb'] ?? null;
-		$GLOBALS['wpdb'] = new class( $posts ) {
+		$GLOBALS['wpdb'] = new class( $posts, $files ) {
 			public $posts       = 'wp_posts';
+			public $postmeta    = 'wp_postmeta';
 			public $last_error  = '';
 			public $last_result = array();
 			private $types;
-			public function __construct( ?array $types ) {
+			private $files;
+			public function __construct( ?array $types, array $files ) {
 				$this->types = $types;
+				$this->files = $files;
 			}
 			public function prepare( $query, ...$args ) {
 				return vsprintf( $query, $args );
 			}
 			public function query( $sql ) {
+				if ( null !== $this->types && false !== strpos( $sql, 'm.meta_value = BINARY ' ) ) {
+					// What the query means against a database: SyncCanonTest.
+					preg_match( '/m\.meta_value = BINARY (.*?) AND /s', $sql, $m );
+					$this->last_result = array_map( static fn( $id ) => (object) array( 'post_id' => (string) $id ), $this->files[ $m[1] ] ?? array() );
+					return count( $this->last_result );
+				}
 				if ( null === $this->types || 1 !== preg_match( '/^SELECT post_type FROM wp_posts WHERE ID = (\d+)$/', $sql, $m ) ) {
 					return false;
 				}
@@ -242,7 +252,7 @@ final class SyncDbKindsTest extends TestCase {
 		};
 		try {
 			$acc  = AB_MCP_Sync_Canon::acc();
-			$form = AB_MCP_Sync_Canon::structure( $value, AB_MCP_Sync_Canon::context( array( 'https://live.test', 'https://kopie.test' ) ), $acc, 'option', 'theme_mod:' . $key, AB_MCP_Sync_Kind_Option::leaf( $row, $key, $acc ) );
+			$form = AB_MCP_Sync_Canon::structure( $value, AB_MCP_Sync_Canon::context( array( 'https://live.test', 'https://kopie.test' ) ), $acc, 'option', 'theme_mod:' . $key, AB_MCP_Sync_Kind_Option::leaf( $row, $key, $acc, 'https://kopie.test/wp-content/uploads' ) );
 			return array( $form, array_map( static fn( array $ref ): array => array( $ref['space'], $ref['id'], $ref['at'], $ref['strength'] ), $acc['refs'] ), $acc );
 		} finally {
 			$GLOBALS['wpdb'] = $saved;
@@ -304,6 +314,42 @@ final class SyncDbKindsTest extends TestCase {
 		) {
 			self::assertSame( array( $value, array() ), array_slice( self::theme_setting( $row, $key, $value, $at ), 0, 2 ), $row . ' ' . $key );
 		}
+	}
+
+	/** @return array<string,array{0:string,1:int[]}> The text of the setting, the attachments it names. */
+	public static function themeAddresses(): array {
+		$up = '://kopie.test/wp-content/uploads/';
+		return array(
+			'a file of one attachment'         => array( 'https' . $up . '2026/12/grund.jpg', array( 12 ) ),
+			'the same over http'               => array( 'http' . $up . '2026/12/grund.jpg', array( 12 ) ),
+			'a file of two attachments'        => array( 'https' . $up . '2026/12/zweimal.jpg', array() ),
+			'a smaller size of it'             => array( 'https' . $up . '2026/12/grund-300x200.jpg', array() ),
+			'with a query'                     => array( 'https' . $up . '2026/12/grund.jpg?v=2', array() ),
+			'with a fragment'                  => array( 'https' . $up . '2026/12/grund.jpg#oben', array() ),
+			'a file of the theme'              => array( 'https://kopie.test/wp-content/themes/eins/2026/12/grund.jpg', array() ),
+			'a folder that begins alike'       => array( 'https://kopie.test/wp-content/uploads-2/2026/12/grund.jpg', array() ),
+			'another site'                     => array( 'https://cdn.test/wp-content/uploads/2026/12/grund.jpg', array() ),
+			'an address inside a text'         => array( 'url(https' . $up . '2026/12/grund.jpg)', array() ),
+			'the folder itself'                => array( 'https' . $up, array() ),
+			'no address'                       => array( '2026/12/grund.jpg', array() ),
+		);
+	}
+
+	#[DataProvider( 'themeAddresses' )]
+	public function testAnAddressThatIsAnImageOfThisSiteNamesItAndStaysAnAddress( string $text, array $ids ): void {
+		$files = array( '2026/12/grund.jpg' => array( 12 ), '2026/12/zweimal.jpg' => array( 12, 15 ), '' => array( 9 ) );
+		$ctx   = AB_MCP_Sync_Canon::context( array( 'https://live.test', 'https://kopie.test' ) );
+		foreach ( array( 'theme_mod:background_image' => array( 'background_image', $text ), 'theme_mod:zz.desktop.url' => array( 'zz', array( 'desktop' => array( 'url' => $text ) ) ) ) as $at => list( $key, $value ) ) {
+			list( $form, $refs, $acc ) = self::theme_setting( 'theme_mods_eins', $key, $value, array( 12 => 'attachment', 15 => 'attachment' ), $files );
+			$plain                     = AB_MCP_Sync_Canon::acc();
+			self::assertSame( AB_MCP_Sync_Canon::structure( $value, $ctx, $plain, 'option', 'theme_mod:' . $key ), $form, 'The form of before.' );
+			self::assertSame( array_map( static fn( int $id ): array => array( 'post', $id, $at, 'strong' ), $ids ), $refs );
+			self::assertSame( array( $plain['locks'], $plain['spelling'], array() ), array( $acc['locks'], $acc['spelling'], $acc['unread'] ), 'No other lock.' );
+		}
+	}
+
+	public function testAnAddressWhoseImageCannotBeAskedIsNotReadWhole(): void {
+		self::assertSame( array( 'postmeta' ), self::theme_setting( 'theme_mods_eins', 'background_image', 'https://kopie.test/wp-content/uploads/2026/12/grund.jpg', null )[2]['unread'] );
 	}
 
 	/** A row of a post as the table holds it. */

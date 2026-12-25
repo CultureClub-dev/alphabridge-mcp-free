@@ -579,6 +579,47 @@ final class SyncCanonTest extends TestCase {
 		self::assertSame( $raw, serialize( AB_MCP_Sync_Canon::theme_row( $raw )['value'] ) );
 	}
 
+	/**
+	 * Prüft, a background image of the theme, which WordPress stores as an
+	 * address: the one image with exactly that file is its reference, and its
+	 * hash stays that of the address. None where two images have the file, or
+	 * only one whose name differs in a letter case or a space at its end, or
+	 * a page that carries the same meta.
+	 * Sonst: red at bd937a72, no reference, so nothing says that the image
+	 * has to go with the setting.
+	 */
+	public function testTheAddressOfAnImageNamesTheOneImageWithThatFile(): void {
+		$url  = (string) \AB_MCP_Sync_Rows::uploads_url() . '/2026/12/grund.jpg';
+		$file = static function ( string $name, string $type = 'attachment' ): int {
+			$id = self::post( array( 'post_type' => $type, 'post_status' => 'attachment' === $type ? 'inherit' : 'publish', 'post_title' => $name ) );
+			add_post_meta( $id, '_wp_attached_file', '2026/12/' . $name );
+			return $id;
+		};
+		$read = static function (): array {
+			$kind = AB_MCP_Sync_Db_Kinds::for_pair( 'theme_mod' );
+			$one  = $kind->canonical( array( 'kind' => 'theme_mod', 'ref' => get_stylesheet() . '/background_image', 'source' => AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() ) ) );
+			self::assertTrue( $one['complete'], implode( ', ', $one['unread'] ) );
+			return array( $one['hash'], array_map( static fn( array $ref ): array => array( $ref['id'], $ref['at'], $ref['strength'] ), $one['refs'] ) );
+		};
+		set_theme_mod( 'background_image', $url );
+		$hash = $read()[0];
+		$file( 'Grund.jpg' );
+		$file( 'grund.jpg', 'page' );
+		$padded = $file( 'grund.jpg' );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => '2026/12/grund.jpg ' ), array( 'post_id' => $padded, 'meta_key' => '_wp_attached_file' ) );
+		self::assertSame( array( $hash, array() ), $read(), 'None with exactly this file.' );
+
+		$image = $file( 'grund.jpg' );
+		$named = array( $hash, array( array( $image, 'theme_mod:background_image', 'strong' ) ) );
+		self::assertSame( $named, $read() );
+		set_theme_mod( 'background_image', set_url_scheme( $url, 'https' ) );
+		self::assertSame( $named[1], $read()[1], 'http and https are one address.' );
+		set_theme_mod( 'background_image', $url );
+
+		$file( 'grund.jpg' );
+		self::assertSame( array( $hash, array() ), $read(), 'Two images with this file.' );
+	}
+
 	public function testTheBudgetHoldsAlsoOverRowsThatGiveNoObject(): void {
 		global $wpdb;
 		$parent = self::post( array( 'post_title' => 'Mit Revisionen' ) );

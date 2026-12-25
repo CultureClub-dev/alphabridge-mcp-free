@@ -2050,7 +2050,8 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 			$result['status'] = 'locked';
 			return array( $result );
 		}
-		$out = array();
+		$out     = array();
+		$uploads = AB_MCP_Sync_Rows::uploads_url();
 		foreach ( $read['value'] as $key => $value ) {
 			$answer = AB_MCP_Sync_Kinds::theme_mod( (string) $key );
 			if ( 'locked' !== $answer['status'] ) {
@@ -2071,7 +2072,7 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 				$out[] = array( 'kind' => 'theme_mod' ) + $this->bare( $ref, array( 'status' => 'b9', 'key' => $answer['key'], 'stage' => null, 'reason' => null ) );
 				continue;
 			}
-			$form = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key, self::leaf( (string) $row['name'], (string) $key, $acc ) );
+			$form = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key, self::leaf( (string) $row['name'], (string) $key, $acc, $uploads ) );
 			// The net over the raw value, after the readers of the key.
 			AB_MCP_Sync_Net::check( $acc, $mark, 'option', 'theme_mod:' . $key, $value, $source['ctx'] );
 			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $ref, array( 'name' => $row['name'], 'theme_mod' => (string) $key ), array( 'name' => $row['name'], 'theme_mod' => (string) $key, 'value' => $form ), $acc );
@@ -2087,23 +2088,51 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	 * image in the form, whether that image is still there or not, so
 	 * deleting it does not change the setting; the reference only where it is
 	 * an attachment of this site. Everything else there (nothing, 0, an
-	 * address in a field another theme names alike) stays as it is.
+	 * address in a field another theme names alike) stays as it is. A text of
+	 * any setting that is, as a whole, the address of a file of the uploads of
+	 * this site gives a reference to the one attachment with exactly that
+	 * file, and stays the address: so the image goes with it.
 	 *
-	 * @param string $row The option that holds the setting.
-	 * @param string $key The setting.
-	 * @param array  $acc Accumulator.
+	 * @param string      $row     The option that holds the setting.
+	 * @param string      $key     The setting.
+	 * @param array       $acc     Accumulator.
+	 * @param string|null $uploads AB_MCP_Sync_Rows::uploads_url().
 	 * @return callable
 	 */
-	public static function leaf( $row, $key, array &$acc ) {
-		return static function ( $value, $path ) use ( $row, $key, &$acc ) {
+	public static function leaf( $row, $key, array &$acc, $uploads ) {
+		return static function ( $value, $path ) use ( $row, $key, &$acc, $uploads ) {
 			$at = '' === $path ? $key : $key . '.' . $path;
 			$id = AB_MCP_Sync_Refs::theme_image( $row, $at ) ? AB_MCP_Sync_Canon::id_spelling( $value ) : 0;
-			if ( ! $id ) {
-				return null;
+			if ( $id ) {
+				$target = array( 'space' => 'post', 'type' => 'attachment' );
+				return null === AB_MCP_Sync_Field_Refs::space( $key, $id, $acc, $target ) ? AB_MCP_Sync_Canon::ref( 'post', $id ) : self::id_ref( 'post', $id, $acc, 'theme_mod:' . $at );
 			}
-			$target = array( 'space' => 'post', 'type' => 'attachment' );
-			return null === AB_MCP_Sync_Field_Refs::space( $key, $id, $acc, $target ) ? AB_MCP_Sync_Canon::ref( 'post', $id ) : self::id_ref( 'post', $id, $acc, 'theme_mod:' . $at );
+			$file = self::upload_named( $value, (string) $uploads );
+			$ids  = '' === $file ? array() : AB_MCP_Sync_Rows::attachments_of( $file );
+			if ( null === $ids ) {
+				$acc['unread'][] = 'postmeta';
+			} elseif ( 1 === count( $ids ) ) {
+				self::id_ref( 'post', $ids[0], $acc, 'theme_mod:' . $at );
+			}
+			return null;
 		};
+	}
+
+	/**
+	 * The file a text names where the whole text is its address under the
+	 * uploads of this site, http and https alike, without a query or a
+	 * fragment; '' for any other value, and where the uploads are not known.
+	 *
+	 * @param mixed  $value   A value of a setting.
+	 * @param string $uploads The address of the uploads, '' where not known.
+	 * @return string Relative to the uploads, byte for byte.
+	 */
+	private static function upload_named( $value, $uploads ) {
+		$base = (string) preg_replace( '#^https?:#i', '', $uploads ) . '/';
+		if ( '' === $uploads || ! is_string( $value ) || 1 !== preg_match( '#^https?:([^?\#]+)\z#i', $value, $m ) || 0 !== strpos( $m[1], $base ) ) {
+			return '';
+		}
+		return substr( $m[1], strlen( $base ) );
 	}
 
 	/**

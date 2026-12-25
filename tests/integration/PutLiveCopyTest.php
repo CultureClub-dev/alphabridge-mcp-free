@@ -1702,10 +1702,13 @@ final class PutLiveCopyTest extends TestCase {
 	/**
 	 * Prüft, a setting of the theme nobody changed, though its image did: one
 	 * edited on the live site alone (it has another file there), one deleted
-	 * on the copy alone, one deleted on both sites, and a number that is no
-	 * image on either. None of them is named, with the state the copy began
-	 * from; without it only the one whose number is another image on each site
-	 * is, as nothing says then which of the two was set last.
+	 * on the copy alone, one deleted on both sites, a number that is no image
+	 * on either, and a background only the live site finds among its images
+	 * (wp-config.php of site B names another address than its contents, so
+	 * the file is none of its uploads). None of them is named, with the state
+	 * the copy began from; without it only the one whose number is another
+	 * image on each site is, as nothing says then which of the two was set
+	 * last.
 	 * Sonst: red at e0d32f31, every one of them is named as a setting
 	 * changed on the copy.
 	 */
@@ -1715,6 +1718,7 @@ final class PutLiveCopyTest extends TestCase {
 		foreach ( $ids as $name => $id ) {
 			set_theme_mod( $name, $id );
 		}
+		set_theme_mod( 'background_image', wp_get_attachment_url( $image( 'grund', 140 ) ) );
 		self::a_copy();
 		self::assertSame( array(), self::theme_named()[0], 'As the copy began.' );
 
@@ -1728,6 +1732,32 @@ final class PutLiveCopyTest extends TestCase {
 
 		delete_option( AB_MCP_Sync_Start::OPTION );
 		self::assertSame( array( 'custom_logo' ), self::theme_named()[0], 'Without the state.' );
+	}
+
+	/**
+	 * Prüft, a site with a header image chosen in the Customizer, and on its
+	 * copy one colour of the theme changed: the card counts exactly this one,
+	 * and the list under «Takeover» says what to do about it. Before it was
+	 * changed nothing of the theme is named.
+	 * Sonst: red at bb680e32, the card is silent about the colour.
+	 */
+	public function testAColourChangedBesideAHeaderImageIsNamed(): void {
+		require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+		$image = self::upload_a( 'kopf.jpg', 'image/jpeg', self::jpeg( 100, 25, array( 20, 90, 200 ) ) );
+		set_theme_mod( 'header_textcolor', '333333' );
+		( new \Custom_Image_Header( '__return_null' ) )->set_header_image( array( 'attachment_id' => $image, 'url' => wp_get_attachment_url( $image ), 'height' => 25, 'width' => 100 ) );
+		self::a_copy();
+		$row = (string) AB_MCP_IT_Sites::option_row( 'b', 'theme_mods_' . get_stylesheet() )['option_value'];
+		self::assertStringContainsString( 's:17:"header_image_data";O:8:"stdClass":', $row, 'The case, on the copy as well.' );
+		list( $refs, $stay ) = self::theme_named();
+		self::assertSame( array(), $refs );
+		$said = 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.';
+		self::assertArrayNotHasKey( $said, self::stayed() );
+
+		self::b( array( array( 'op' => 'theme_mod', 'name' => 'header_textcolor', 'value' => 'c0392b' ) ) );
+		self::assertSame( array( array( 'header_textcolor' ), $stay + 1 ), self::theme_named() );
+		self::assertSame( array(), self::stayed()[ $said ] ?? null, 'The sentence, without a list of the settings.' );
+		self::assertSame( '333333', get_theme_mod( 'header_textcolor' ) );
 	}
 
 	/**
