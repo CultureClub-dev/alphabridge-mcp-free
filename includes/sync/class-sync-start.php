@@ -926,6 +926,9 @@ final class AB_MCP_Sync_Start {
 			$same  = $line['hash'] === ( $there['hash'] ?? null );
 			$alike = $same && AB_MCP_Sync_Proposal::mapped_same( $line, $there );
 			$named = array_filter( array( $line['refs'] ?? null, $there['refs'] ?? null ) );
+			if ( $same && 'theme_mod' !== $line['kind'] ) {
+				continue; // Behind the value only a setting of the theme is looked at.
+			}
 			if ( ! $same || ( ! $alike && 2 === count( $named ) ) ) {
 				// Another value, or one value that names another image on each site: the state says who set it.
 				$now[ $key ] = $line['hash'];

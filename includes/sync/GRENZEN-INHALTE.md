@@ -710,7 +710,8 @@ nicht geht oder anders ist, als man erwartet:
   Zahl. Einen Text, der als Ganzes die Adresse einer Datei unter dem
   Upload-Ordner dieser Website ist, vergleicht der Bericht weiter als Adresse;
   dazu nennt er das Bild mit genau dieser Datei. Kein Bild nennt er bei der
-  Adresse einer andern Website (CDN), einer verkleinerten Grösse, einer Datei,
+  Adresse einer andern Website (einem CDN, wenn es nicht als Upload-Adresse
+  dieser Website eingestellt ist), einer verkleinerten Grösse, einer Datei,
   die zwei Bilder der Mediathek haben, und in einem Netzwerk von Websites,
   dessen Upload-Ordner er nicht kennt (`AB_MCP_Sync_Rows::uploads_url()`).
 - Eine Theme-Einstellung mit demselben Wert auf beiden Websites zählt nicht,

@@ -41,6 +41,19 @@ final class SyncStartCountsTest extends TestCase {
 		return AB_MCP_Sync_Start::is( $line ) + array( 'ref' => $ref, 'hash' => $hash, 'instances' => null );
 	}
 
+	/**
+	 * Prüft, one value on both sites and an object behind it on one of them
+	 * only: a setting of the theme is no change of the copy, as nobody set
+	 * it; a setting of WordPress (the category of posts by mail) is left to
+	 * the comparison, as before.
+	 * Sonst: the card is silent about a setting of WordPress it named so far.
+	 */
+	public function testBehindTheValueOnlyASettingOfTheThemeIsLookedAt(): void {
+		$line = static fn( string $kind, string $ref, array $refs ): array => array( 'kind' => $kind, 'ref' => $ref, 'complete' => true, 'hash' => 'x' ) + ( array() === $refs ? array() : array( 'refs' => $refs ) );
+		$both = static fn( array $refs ): array => array( $line( 'theme_mod', 'eins/custom_logo', $refs ), $line( 'option', 'default_email_category', $refs ) );
+		self::assertSame( array( 'theme_mod|eins/custom_logo' => true ), AB_MCP_Sync_Start::as_began( '', $both( array( array( 'id' => 5 ) ) ), $both( array() ) ) );
+	}
+
 	public static function cases(): array {
 		$page  = array( 'post_type' => 'page', 'post_name' => 'team', 'language' => 'de' );
 		$part  = array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'eins' );
