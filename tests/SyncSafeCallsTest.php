@@ -618,6 +618,12 @@ final class SyncSafeCallsTest extends TestCase {
 			'maybe_unserialize'     => array( 1, 'row(): the rows of this class as WordPress stored them, read past every cache (AB_MCP_Sync_Order::row_read()); ids, counts and codes, never written back.' ),
 			'update_option'         => array( 3, 'note(): where the noting stands (no content, no autoload); bind(): the copy the state holds for; note_of(): what was removed on that copy before its first fetching, and what no click may read and was named (kind, number, the SHA-256 of the identity and the time this site had saved it, no content).' ),
 		),
+		// What was deleted for good out of the trash of the staging copy (L1).
+		'class-sync-gone.php' => array(
+			'AB_MCP_Settings::get'   => array( 1, 'copy(): the record of the role and the pair of this site, and the id of a copy cloned anew, whose notes are its own; no value the takeover compares or hashes.' ),
+			'AB_MCP_Staging::bind'   => array( 1, 'copy(): the value the pair is bound to, so that a list made for another pair is none.' ),
+			'AB_MCP_Staging::record' => array( 1, 'copy(): only the confirmed staging site of a pair keeps notes.' ),
+		),
 		'class-sync-widget-times.php' => array(
 			'current_user_can' => array( 1, 'stored(): whether the account of this request may edit widgets, so that only the save of a person gets a time; no stored value compared or hashed.' ),
 			'did_action'       => array( 1, 'stored(): whether WordPress knows by now who asks; the request, no stored value.' ),
