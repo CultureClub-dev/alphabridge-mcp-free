@@ -13591,3 +13591,16 @@ msgstr "Antes de la ejecución, el ajuste %1$s indicaba la página %2$d. Esa pá
 
 msgid "It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again."
 msgstr "Es la página de inicio o la página de entradas de este sitio (Ajustes → Lectura) y no estaba publicada antes de la ejecución, así que esta página se queda como está. Elige primero otra página allí y luego planifica de nuevo la vuelta atrás."
+
+msgid "This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again."
+msgstr "Con este clic, esta página se queda como está en el sitio de producción, porque allí es la página de inicio y, de lo contrario, dejaría de estar publicada. Cuando allí la página de inicio sea otra (Ajustes → Lectura), haz clic de nuevo en «Publicar este estado»."
+
+msgid "This page stays as it is on the live site with this click, because it is the posts page there and would no longer be published. Once another page is the posts page there (Settings → Reading), click Put this state live again."
+msgstr "Con este clic, esta página se queda como está en el sitio de producción, porque allí es la página de entradas y, de lo contrario, dejaría de estar publicada. Cuando allí la página de entradas sea otra (Ajustes → Lectura), haz clic de nuevo en «Publicar este estado»."
+
+msgid "The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there. First take over the setting that names another page, in a run of its own (or choose another page there), then take this one over."
+msgstr "La página de inicio y la página de entradas de este sitio (Ajustes → Lectura) siguen publicadas mientras tengan esa función, para que los visitantes encuentren siempre una página allí. Transfiere primero, en una ejecución propia, el ajuste que indica otra página (o elige otra página allí) y luego transfiere esta."
+
+#, php-format
+msgid "The page %1$d would be stored as %2$s."
+msgstr "La página %1$d se guardaría como %2$s."

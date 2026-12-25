@@ -13591,3 +13591,16 @@ msgstr "Die Einstellung %1$s nannte vor dem Lauf die Seite %2$d. Diese Seite ist
 
 msgid "It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again."
 msgstr "Das ist die Startseite oder die Beitragsseite dieser Website („Einstellungen“ → „Lesen“), und sie war vor dem Lauf nicht veröffentlicht, darum bleibt diese Seite, wie sie ist. Wähl dort zuerst eine andere Seite, dann plane den Rückweg nochmals."
+
+msgid "This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again."
+msgstr "Diese Seite bleibt mit diesem Klick auf der Live-Website, wie sie ist, weil sie dort die Startseite ist und sonst nicht mehr veröffentlicht wäre. Sobald dort eine andere Seite die Startseite ist („Einstellungen“ → „Lesen“), klick nochmals auf „Diesen Stand live stellen“."
+
+msgid "This page stays as it is on the live site with this click, because it is the posts page there and would no longer be published. Once another page is the posts page there (Settings → Reading), click Put this state live again."
+msgstr "Diese Seite bleibt mit diesem Klick auf der Live-Website, wie sie ist, weil sie dort die Beitragsseite ist und sonst nicht mehr veröffentlicht wäre. Sobald dort eine andere Seite die Beitragsseite ist („Einstellungen“ → „Lesen“), klick nochmals auf „Diesen Stand live stellen“."
+
+msgid "The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there. First take over the setting that names another page, in a run of its own (or choose another page there), then take this one over."
+msgstr "Die Startseite und die Beitragsseite dieser Website („Einstellungen“ → „Lesen“) bleiben veröffentlicht, solange sie das sind, damit Besucher dort immer eine Seite finden. Übernimm zuerst in einem eigenen Lauf die Einstellung, die eine andere Seite nennt (oder wähl dort eine andere Seite), dann übernimm diese."
+
+#, php-format
+msgid "The page %1$d would be stored as %2$s."
+msgstr "Die Seite %1$d würde als %2$s gespeichert."
