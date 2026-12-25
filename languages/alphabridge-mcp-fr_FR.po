@@ -11945,6 +11945,9 @@ msgstr "Prêt jusqu’au %s : créez maintenant la copie de staging, avec la fon
 msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
 msgstr "Cette adresse utilise la base de données du site de production, ou son adresse est définie hors de la base de données ; elle ne se connecte donc pas d’elle-même. Connectez-la avec le code d’appairage sous Autres moyens."
 
+msgid "This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy."
+msgstr "Ce site n’a pas d’adresse https, et une copie de staging ne se connecte qu’en https. Activez d’abord https, puis créez la copie."
+
 #, php-format
 msgid "This site is already the staging copy of %s; prepare a copy on the live site."
 msgstr "Ce site est déjà la copie de staging de %s ; préparez une copie sur le site de production."
@@ -11961,6 +11964,10 @@ msgstr "Rien n’a été modifié : la paire ou la clé du site de staging est e
 #, php-format
 msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
 msgstr "Pas encore de confirmation de %1$s. Dernier essai : %2$s. La copie réessaie jusqu’au %3$s ; ou utilisez Autres moyens."
+
+#, php-format
+msgid "The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key."
+msgstr "Le site de production %s n’a pas d’adresse https, et les deux sites ne se connectent qu’en https. Activez https sur le site de production, puis utilisez Autres moyens pour connecter cette copie avec une clé."
 
 msgid "Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address."
 msgstr "Cliquez d’abord ici sur « Créer une copie de staging », puis faites la copie avec la fonction de staging de votre hébergeur ou avec une extension de staging dans les 24 heures : elle se connecte d’elle-même dès qu’elle fonctionne à sa nouvelle adresse."

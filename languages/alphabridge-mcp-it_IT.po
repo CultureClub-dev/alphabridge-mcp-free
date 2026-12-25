@@ -11945,6 +11945,9 @@ msgstr "Pronto fino al %s: crea ora la copia di staging, con la funzione di stag
 msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
 msgstr "Questo indirizzo usa il database del sito di produzione, oppure il suo indirizzo è impostato fuori dal database, quindi non si collega da solo. Collegalo con il codice di abbinamento sotto Altri modi."
 
+msgid "This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy."
+msgstr "Questo sito non ha un indirizzo https, e una copia di staging si collega solo tramite https. Attiva prima https, poi crea la copia."
+
 #, php-format
 msgid "This site is already the staging copy of %s; prepare a copy on the live site."
 msgstr "Questo sito è già la copia di staging di %s; prepara una copia sul sito di produzione."
@@ -11961,6 +11964,10 @@ msgstr "Non è stato modificato nulla: la coppia o la chiave del sito di staging
 #, php-format
 msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
 msgstr "Ancora nessuna conferma da %1$s. Ultimo tentativo: %2$s. La copia riprova fino al %3$s; oppure usa Altri modi."
+
+#, php-format
+msgid "The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key."
+msgstr "Il sito di produzione %s non ha un indirizzo https, e i due siti si collegano solo tramite https. Attiva https sul sito di produzione, poi usa Altri modi per collegare questa copia con una chiave."
 
 msgid "Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address."
 msgstr "Fai prima clic qui su «Crea una copia di staging», poi fai la copia con la funzione di staging del tuo hosting o con un plugin di staging entro 24 ore: si collega da sola non appena funziona al suo nuovo indirizzo."

@@ -49,6 +49,10 @@
  * route made only while fetching is not switched off and its mark holds
  * bind() as it is now; of any other only with write access on. A switch
  * that does not read counts as off (row_read()).
+ * An order of copy (R1) makes no package: it is for the state of «Show the
+ * copy to someone» on this copy, or names one of the two steps share and
+ * private of AB_MCP_Copy_Board, with the state its page showed. Everything
+ * is asked before the step, at one place (cleared()), and nothing after it.
  * Each package this route made is marked (OPTION_MADE); the export quota
  * (three open exports of an account) is made room for by removing marked
  * packages only, never the one a cursor of this order continues, never a
@@ -116,13 +120,13 @@ final class AB_MCP_Sync_Order {
 	/** The fields of the order sheet, sorted. */
 	const FIELDS = array( 'cursor', 'expires', 'format', 'key_id', 'live', 'order', 'purpose', 'refs', 'report_hash', 'secret', 'staging' );
 
-	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it; env and code since «Pro-Klick» (F1). */
-	const PURPOSES = array( 'inventory', 'env', 'objects', 'media', 'code', 'status' );
+	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it; env and code since «Pro-Klick» (F1); copy is the state of the sharing and one step of AB_MCP_Copy_Board::STEPS (R1). */
+	const PURPOSES = array( 'inventory', 'env', 'objects', 'media', 'code', 'status', 'copy' );
 
 	/** The purposes of a series: each package with the cursor of the one before, no report. */
 	const SERIES = array( 'inventory', 'env' );
 
-	/** The codes after the question back (code_none: no file of the units of an order of code is packed here, or no packer of code makes it). */
+	/** The codes after the question back, for a package and status; those for copy are AB_MCP_Copy_Board::REFUSED (code_none: no file of the units of an order of code is packed here, or no packer of code makes it). */
 	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store_none', 'store_full', 'unknown', 'media_none', 'code_none', 'failed' );
 
 	/** The refusals of make() that read as unknown: the series is gone or stale. */
@@ -242,7 +246,8 @@ final class AB_MCP_Sync_Order {
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @param object          $fetcher See respond().
-	 * @return array|null
+	 * @return array|null The sheet and, beside its FIELDS, bind: the pair
+	 *                    whose production site was asked back (cleared()).
 	 */
 	private static function proven( WP_REST_Request $request, $fetcher ) {
 		if ( 'GET' !== $request->get_method() || '' !== (string) $request->get_body() ) {
@@ -262,6 +267,7 @@ final class AB_MCP_Sync_Order {
 			return null;
 		}
 		$live = AB_MCP_Sync_Key::site_form( $pair['partner_url'] );
+		$bind = AB_MCP_Staging::bind(); // Of the record $pair was read from.
 		$lock = self::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
 			return null;
@@ -294,7 +300,7 @@ final class AB_MCP_Sync_Order {
 		} finally {
 			self::unlock( self::OPTION_LOCK, $lock );
 		}
-		return $sheet;
+		return null === $sheet ? null : $sheet + array( 'bind' => $bind );
 	}
 
 	/**
@@ -344,6 +350,10 @@ final class AB_MCP_Sync_Order {
 			// Nothing is made for it: no series, no report, no refs.
 			return null === $sheet['cursor'] && null === $sheet['report_hash'] && array() === $sheet['refs'] ? $sheet : null;
 		}
+		if ( 'copy' === $sheet['purpose'] ) {
+			// The state alone, or exactly one step of the fixed list.
+			return null === $sheet['cursor'] && null === $sheet['report_hash'] && AB_MCP_Copy_Board::listed( $sheet['refs'] ) ? $sheet : null;
+		}
 		$max = 'media' === $sheet['purpose'] ? self::MAX_MEDIA : self::MAX_REFS;
 		if ( null !== $sheet['cursor'] || ! is_string( $sheet['report_hash'] ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $sheet['report_hash'] ) ) {
 			return null;
@@ -359,6 +369,9 @@ final class AB_MCP_Sync_Order {
 	 * @return WP_REST_Response
 	 */
 	private static function fulfil( array $order, $modified = false ) {
+		if ( 'copy' === $order['purpose'] ) {
+			return self::board( $order );
+		}
 		$bind = AB_MCP_Staging::bind();
 		// A switch that does not read counts as off. Write access off does
 		// not refuse the pair (make_for_pair()); the AI connection stays as it is.
@@ -416,6 +429,98 @@ final class AB_MCP_Sync_Order {
 				'writes'    => (bool) $state['writes'],
 				'last_used' => max( 0, (int) $state['last_used'] ),
 			),
+			200
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * The one check before every step the production site has done on this
+	 * copy (and before its state goes out), right before it, on the settings
+	 * and the key read past the cache of this request, as the question back
+	 * took its time: the role staging site, confirmed at this address; an
+	 * own table, whose row home names this very site
+	 * (AB_MCP_Sync_Copy::own(): with a table the live site shares, a step
+	 * here would be one there; role and row are needed both, as WP_HOME can
+	 * give this address over a row that names the live site); fetching not
+	 * switched off; the account of the permission still an administrator;
+	 * the key of the order the one here; and last, the pair still the one
+	 * whose production site was asked back (an order of a pair that ended
+	 * meanwhile does nothing for the new one, whose key may be the same).
+	 * After it nothing is asked again that could turn a step that was done
+	 * into a refusal.
+	 *
+	 * @param array $order The order sheet, with bind (proven()).
+	 * @return int|string The account; else the code of AB_MCP_Copy_Board::REFUSED.
+	 */
+	private static function cleared( array $order ) {
+		AB_MCP_Settings::forget_cached();
+		wp_cache_delete( AB_MCP_Sync_Key::OPTION_SOURCE, 'options' );
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+			return 'not_staging';
+		}
+		if ( '' === AB_MCP_Sync_Copy::own() ) {
+			return 'address';
+		}
+		if ( false !== self::off( true ) ) {
+			return 'no_permit';
+		}
+		$user_id = self::account();
+		if ( 0 === $user_id ) {
+			return 'permit_account';
+		}
+		$key = AB_MCP_Sync_Key::current();
+		if ( null === $key || ! hash_equals( (string) $key['key_id'], $order['key_id'] ) ) {
+			return 'key';
+		}
+		return self::bound() === $order['bind'] ? $user_id : 'no_permit';
+	}
+
+	/**
+	 * The state of «Show the copy to someone» for the production site of the
+	 * pair, after the one step its order names, where it names one
+	 * (AB_MCP_Copy_Board), under the account of the permission (cleared()).
+	 * Where only the state was asked, and the permission went while it was
+	 * read, no state, as in status().
+	 *
+	 * @param array $order The order sheet, with bind (proven()).
+	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for
+	 *                          none), code (AB_MCP_Copy_Board::act()) and the
+	 *                          state; or 409 with a code of
+	 *                          AB_MCP_Copy_Board::REFUSED: nothing was done.
+	 */
+	private static function board( array $order ) {
+		$user_id = self::cleared( $order );
+		if ( is_string( $user_id ) ) {
+			return self::refused( $user_id );
+		}
+		$step   = $order['refs'][0] ?? null;
+		$before = get_current_user_id();
+		try {
+			wp_set_current_user( $user_id );
+			$done  = null === $step ? null : AB_MCP_Copy_Board::act( $step['kind'], $step['ref'], $user_id );
+			$state = AB_MCP_Copy_Board::read();
+		} finally {
+			wp_set_current_user( $before );
+		}
+		if ( null === $step && ( self::bound() !== $order['bind'] || false !== self::off( true ) || self::account() !== $user_id ) ) {
+			return self::refused( 'no_permit' );
+		}
+		if ( null !== $done && 'not_staging' === $done['code'] ) {
+			// The role went between the check and the lock of the step: not done.
+			return self::refused( 'not_staging' );
+		}
+		if ( $state['shared'] && '' === $state['share_password'] && null !== $done ) {
+			// This server cannot store it to be shown again: this once.
+			$state['share_password'] = $done['share_password'];
+		}
+		$response = new WP_REST_Response(
+			array(
+				'purpose' => 'copy',
+				'did'     => null === $step ? '' : $step['kind'],
+				'code'    => null === $done ? '' : $done['code'],
+			) + $state,
 			200
 		);
 		$response->header( 'Cache-Control', 'no-store' );
@@ -574,7 +679,7 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
-	 * A code of CODES, with 409 and no-store.
+	 * A code of CODES, or of AB_MCP_Copy_Board::REFUSED for copy, with 409 and no-store.
 	 *
 	 * @param string $code Code.
 	 * @param array  $more The lists of media_none; the limit of quota.

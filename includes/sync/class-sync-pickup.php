@@ -57,6 +57,11 @@
  * that of the same account over a tool. Each request works BUDGET seconds,
  * then the page says that it goes on.
  *
+ * Beside the fetching, over the same line and under the same lock: the
+ * question whether an AI is connected on the copy (ask_status()), and «Show
+ * the copy to someone» from here (R1, ask_board()): its state, and one of
+ * two steps a person has the copy take.
+ *
  * Nothing beside an open run: a new report removes the earlier report of
  * the person (AB_MCP_Sync_Report::replace_own()), which an open run of a
  * piece still reads.
@@ -125,6 +130,28 @@ final class AB_MCP_Sync_Pickup {
 	 * does not know the question, or one that did not take this order).
 	 */
 	const STATUS_CODES = array( 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' );
+
+	/**
+	 * What this site knows of «Show the copy to someone» on its staging copy
+	 * (R1; ask_board(), copy_board()): pair (pair_print() when asked), asked
+	 * (when it asked last, 0 where it is to ask at once), code ('' or why the
+	 * last question or step brought no state, one of BOARD_CODES), at (when
+	 * the copy gave the state), board (AB_MCP_Copy_Board::state(), null for
+	 * none yet). Never the password. No autoload; it goes with the pair
+	 * (forget_board()) and on uninstall.
+	 */
+	const OPTION_BOARD = 'ab_mcp_copy_board';
+
+	/** What may stand under code in OPTION_BOARD, beside the codes of AB_MCP_Copy_Board::REFUSED. */
+	const BOARD_CODES = array( 'no_connection', 'no_answer', 'no_route', 'unclear' );
+
+	/**
+	 * Seconds this site asks no more by itself where the copy answered as for
+	 * a route it does not know (R1): a copy of an older version counts every
+	 * such order as a failed try, and AB_MCP_Sync_Order::RATE of them in a
+	 * minute hold back fetching too.
+	 */
+	const BOARD_PAUSE = 3600;
 
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
@@ -1850,9 +1877,10 @@ final class AB_MCP_Sync_Pickup {
 	 * Order a package of the staging site: the package the staging site
 	 * made, or why there is none (said()). For status (V) the answer to
 	 * the question whether an AI is connected there instead, with a wait of
-	 * its own (status_of()).
+	 * its own (status_of()); for copy (R1) what came of the question for its
+	 * sharing, or of the one step in $refs (board_of()).
 	 *
-	 * @param string      $purpose     inventory, env, objects, media, code, status.
+	 * @param string      $purpose     inventory, env, objects, media, code, status, copy.
 	 * @param array|null  $cursor      The cursor of the series, null for its first package (and for objects, media, code).
 	 * @param object      $fetcher     Fetcher.
 	 * @param string|null $report_hash The report the objects, media or code are for.
@@ -1889,7 +1917,7 @@ final class AB_MCP_Sync_Pickup {
 			$answer = $fetcher->get(
 				AB_MCP_Sync_Key::site_form( $partner ) . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Order::ROUTE . '&order=' . $order,
 				array(
-					'timeout'             => 'status' === $purpose ? self::STATUS_TIMEOUT : self::TIMEOUT,
+					'timeout'             => 'status' === $purpose || ( 'copy' === $purpose && array() === $refs ) ? self::STATUS_TIMEOUT : self::TIMEOUT,
 					'limit_response_size' => self::MAX_BYTES,
 					'redirection'         => 0,
 					'headers'             => array(
@@ -1902,28 +1930,35 @@ final class AB_MCP_Sync_Pickup {
 		} finally {
 			$given = self::closed( $open['hash'] );
 		}
+		if ( 'copy' === $purpose ) {
+			return self::board_of( $answer, $given, $refs[0]['kind'] ?? '' );
+		}
 		return 'status' === $purpose ? self::status_of( $answer, $given ) : self::answered( $answer, $purpose, $given );
 	}
 
 	/**
 	 * Close the open order (each order once): whether its sheet was given.
+	 * False is a proof: this very order stood here with its sheet not given,
+	 * and this call took it away, so the staging site never had it and gets
+	 * it no more. Where the row is missing, does not read, does not go or is
+	 * the one of another order, that is not known.
 	 *
 	 * @param string $hash The SHA-256 of the order.
-	 * @return bool
+	 * @return bool|null Null where it is not known.
 	 */
 	private static function closed( $hash ) {
 		for ( $try = 0; $try < 2; $try++ ) {
-			$old = AB_MCP_Sync_Order::row( self::OPTION_ORDER );
-			if ( null === $old ) {
-				return false;
+			$old = AB_MCP_Sync_Order::row_read( self::OPTION_ORDER );
+			if ( ! is_string( $old ) ) {
+				return null;
 			}
-			$open  = json_decode( $old, true );
-			$given = is_array( $open ) && isset( $open['hash'] ) && hash_equals( $hash, (string) $open['hash'] ) && true === ( $open['given'] ?? null );
+			$open = json_decode( $old, true );
+			$own  = is_array( $open ) && isset( $open['hash'] ) && hash_equals( $hash, (string) $open['hash'] );
 			if ( AB_MCP_Sync_Order::swap( self::OPTION_ORDER, $old, null ) ) {
-				return $given;
+				return $own && is_bool( $open['given'] ?? null ) ? $open['given'] : null;
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/**
@@ -1935,9 +1970,9 @@ final class AB_MCP_Sync_Pickup {
 	 * takes longer than the wait (F1 of «Pro-Klick»); fetching goes on
 	 * without it.
 	 *
-	 * @param mixed  $answer  The answer of the fetcher.
-	 * @param string $purpose The purpose ordered.
-	 * @param bool   $given   Whether this site gave the order sheet.
+	 * @param mixed     $answer  The answer of the fetcher.
+	 * @param string    $purpose The purpose ordered.
+	 * @param bool|null $given   Whether this site gave the order sheet (closed()).
 	 * @return array|WP_Error|null
 	 */
 	private static function answered( $answer, $purpose, $given ) {
@@ -2119,8 +2154,8 @@ final class AB_MCP_Sync_Pickup {
 	 * version answers as WordPress does for an unknown route). Never the
 	 * sentence of not_taken, never a text of the copy.
 	 *
-	 * @param mixed $answer The answer of the fetcher.
-	 * @param bool  $given  Whether this site gave the order sheet.
+	 * @param mixed     $answer The answer of the fetcher.
+	 * @param bool|null $given  Whether this site gave the order sheet (closed()).
 	 * @return array{code:string,connected:bool,writes:bool,last_used:int}
 	 */
 	private static function status_of( $answer, $given ) {
@@ -2164,6 +2199,199 @@ final class AB_MCP_Sync_Pickup {
 			'writes'    => false,
 			'last_used' => 0,
 		);
+	}
+
+	/* -------------------------------- «Show the copy to someone» from here */
+
+	/**
+	 * Ask the staging copy for the state of «Show the copy to someone», or
+	 * have it take one step of AB_MCP_Copy_Board::STEPS there (R1): for a
+	 * person only (as_person()), under the lock of the pickup, one request,
+	 * never a second by itself. This site does none of the steps on itself.
+	 *
+	 * What it says of a step, in outcome:
+	 * - done: the copy did it, or stood so already.
+	 * - code: the copy answered why not: one of AB_MCP_Copy_Board::REFUSED;
+	 *   stale, where someone decided since the page was made (nothing
+	 *   changed there, and found is the state as it is); no_route, where it
+	 *   answered as for a route it does not know (an older version).
+	 * - nothing: proven that nothing happened there: nothing went out
+	 *   (running, anchor, failed: this site; fresh: see $due), or the copy
+	 *   never had the sheet and no longer can (no_connection, no_route,
+	 *   no_answer).
+	 * - unclear: everything else; whether the copy did it, the next question
+	 *   shows, which the next opening of the page then asks at once.
+	 *
+	 * @param string      $do      The step; '' for the state alone.
+	 * @param string      $shown   The state the page showed (board, shown).
+	 * @param object|null $fetcher See begin().
+	 * @param bool        $due     True for the question when the page opens:
+	 *                             it goes out only where the last one is
+	 *                             older than STATUS_DUE, failed or not, or
+	 *                             than BOARD_PAUSE after no_route. A step is
+	 *                             never held back.
+	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}|WP_Error
+	 *               share_password: while the copy is shared, where it can be
+	 *               shown; it is stored nowhere on this site. found:
+	 *               copy_board() after it. kept: whether this site could
+	 *               store what it learned; false where there was nothing.
+	 *               WP_Error where the caller is no person.
+	 */
+	public static function ask_board( $do = '', $shown = '', $fetcher = null, $due = false ) {
+		return AB_MCP_Staging_Gate::as_person(
+			static function () use ( $do, $shown, $fetcher, $due ) {
+				$refs = '' === $do ? array() : array(
+					array(
+						'kind' => $do,
+						'ref'  => $shown,
+					),
+				);
+				if ( ! AB_MCP_Copy_Board::listed( $refs ) ) {
+					return self::board_end( 'nothing', 'failed' );
+				}
+				$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+				if ( null === $lock ) {
+					return self::board_end( 'nothing', 'running', self::copy_board() );
+				}
+				try {
+					$print = AB_MCP_Sync_Anchor::pair_print();
+					if ( null === $print ) {
+						return self::board_end( 'nothing', 'anchor' );
+					}
+					$found = self::copy_board();
+					if ( $due && '' === $do && null !== $found && $found['asked'] > time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE ) ) {
+						return self::board_end( 'nothing', 'fresh', $found );
+					}
+					$end = self::order( 'copy', null, null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher, null, $refs );
+					if ( is_wp_error( $end ) ) {
+						// Nothing went out (no partner, no random bytes, the order not stored).
+						return self::board_end( 'nothing', 'failed', $found );
+					}
+					return self::board_kept( $end, $print, '' !== $do );
+				} finally {
+					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+				}
+			}
+		);
+	}
+
+	/**
+	 * What this site knows of the sharing of its copy (OPTION_BOARD), only
+	 * where it belongs to the pair as it is now (pair_print()); null for
+	 * none, for one of another pair and for one not as ask_board() writes
+	 * it. Reads only.
+	 *
+	 * @return array{pair:string,asked:int,code:string,at:int,board:array|null}|null
+	 */
+	public static function copy_board() {
+		$found = get_option( self::OPTION_BOARD, null );
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'at', 'board' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
+			return null;
+		}
+		$known = is_int( $found['asked'] ) && is_int( $found['at'] )
+			&& ( '' === $found['code'] || in_array( $found['code'], self::BOARD_CODES, true ) || in_array( $found['code'], AB_MCP_Copy_Board::REFUSED, true ) )
+			&& ( null === $found['board'] || AB_MCP_Copy_Board::state( $found['board'] ) === $found['board'] );
+		return $known ? $found : null;
+	}
+
+	/**
+	 * What this site knows of the sharing of its copy goes with the pair it
+	 * was asked for (AB_MCP_Staging::save_locked(), remove_pair_locked());
+	 * where the pair stands as it was, it stays.
+	 *
+	 * @return void
+	 */
+	public static function forget_board() {
+		if ( null === self::copy_board() ) {
+			delete_option( self::OPTION_BOARD );
+		}
+	}
+
+	/**
+	 * What came of a question or a step (ask_board()), without a word of the
+	 * copy beside its values.
+	 *
+	 * @param string     $outcome  done, code, nothing or unclear.
+	 * @param string     $code     The code, '' for done.
+	 * @param array|null $found    The state the copy sent (AB_MCP_Copy_Board::state()), or copy_board().
+	 * @param string     $password The password it sent.
+	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}
+	 */
+	private static function board_end( $outcome, $code, $found = null, $password = '' ) {
+		return array(
+			'outcome'        => $outcome,
+			'code'           => $code,
+			'share_password' => $password,
+			'found'          => $found,
+			'kept'           => false,
+		);
+	}
+
+	/**
+	 * What the answer of the copy says (ask_board()). Whether this site gave
+	 * the sheet decides first: where it is proven that it did not, and that
+	 * it will not (closed() false), nothing happened, whatever came back;
+	 * where that is not known (null), it is unclear, whatever came back.
+	 *
+	 * @param mixed     $answer The answer of the fetcher.
+	 * @param bool|null $given  closed().
+	 * @param string    $do     The step ordered, '' for none.
+	 * @return array board_end(); found: the state the copy sent, null for none.
+	 */
+	private static function board_of( $answer, $given, $do ) {
+		$status = is_wp_error( $answer ) ? 0 : (int) wp_remote_retrieve_response_code( $answer );
+		$data   = 0 === $status ? null : json_decode( (string) wp_remote_retrieve_body( $answer ), true );
+		$data   = is_array( $data ) ? $data : array();
+		$route  = 404 === $status && 'rest_no_route' === ( $data['code'] ?? null );
+		$code   = 0 === $status || ( $status >= 300 && $status < 400 ) ? 'no_connection' : 'no_answer';
+		if ( false === $given ) {
+			return self::board_end( 'nothing', $route ? 'no_route' : $code );
+		}
+		if ( true === $given && $route ) {
+			return self::board_end( 'code', 'no_route' );
+		}
+		if ( true === $given && 409 === $status && array( 'refused' ) === array_keys( $data ) && in_array( $data['refused'], AB_MCP_Copy_Board::REFUSED, true ) ) {
+			return self::board_end( 'code', $data['refused'] );
+		}
+		$board    = AB_MCP_Copy_Board::state( $data );
+		$password = $data['share_password'] ?? null;
+		if ( true !== $given || 200 !== $status || null === $board || 'copy' !== ( $data['purpose'] ?? null ) || $do !== ( $data['did'] ?? null )
+			|| ! is_string( $password ) || 1 !== preg_match( AB_MCP_Copy_Board::PASSWORD, $password )
+			// store and everything unknown: whether something changed there is not known.
+			|| ! in_array( $data['code'] ?? null, array( '', 'stale' ), true ) ) {
+			return self::board_end( 'unclear', $code );
+		}
+		return self::board_end( '' === $data['code'] ? 'done' : 'code', $data['code'], $board, $board['shared'] ? $password : '' );
+	}
+
+	/**
+	 * Keep what a question or a step brought (OPTION_BOARD), without the
+	 * password: the state the copy sent; where it sent none the last one
+	 * stays, with why. After a step whose end is unclear the next question
+	 * of the page is due at once. Whether it could be stored changes nothing
+	 * of what came of the step.
+	 *
+	 * @param array  $end   board_of().
+	 * @param string $print pair_print() when asked.
+	 * @param bool   $step  Whether a step was ordered.
+	 * @return array ask_board().
+	 */
+	private static function board_kept( array $end, $print, $step ) {
+		$now     = time();
+		$last    = self::copy_board();
+		$unclear = $step && 'unclear' === $end['outcome'];
+		$row     = array(
+			'pair'  => $print,
+			'asked' => $unclear ? 0 : $now,
+			'code'  => null !== $end['found'] ? '' : ( $unclear ? 'unclear' : $end['code'] ),
+			'at'    => null !== $end['found'] ? $now : ( $last['at'] ?? 0 ),
+			'board' => $end['found'] ?? $last['board'] ?? null,
+		);
+		update_option( self::OPTION_BOARD, $row, false );
+		$end['found'] = self::copy_board();
+		$end['kept']  = $end['found'] === $row;
+		return $end;
 	}
 
 	/* --------------------------------------------------------- entrance */
