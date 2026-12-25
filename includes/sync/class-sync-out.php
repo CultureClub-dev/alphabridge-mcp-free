@@ -25,7 +25,8 @@
  *
  * THE WAY BACK (back(), returned()): only for a post that still lies in the
  * trash as the step laid it there, and only where WordPress would put it
- * back as it was.
+ * back as it was. No way back of any step, with the entrance or without,
+ * puts a post under a page that lies in the trash here.
  *
  * @package AlphaBridge_MCP
  */
@@ -233,23 +234,29 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * What the way back asks before it takes a post out of the trash again,
-	 * only where it lies there and the step that laid it there read it back
-	 * (laid); null for any other: the way back of a change decides then,
-	 * which leaves what is not as the step left it.
+	 * What the way back asks before it writes a post: of every step that
+	 * changed its row, whether the page above it lies in the trash
+	 * (above()); then, of a step that laid it into the trash, whether it may
+	 * come out again.
 	 *
-	 * Changed in the trash since: it stays, as any object changed since a
-	 * run wrote it. As the step laid it, but its parent still in the trash,
-	 * a right of this account missing, its day over, a menu that would add it
-	 * by itself, or its address taken: it stays too, and may go back later.
+	 * That only where it lies there and the step read it back (laid); null
+	 * for any other: the way back of a change decides then, which leaves what
+	 * is not as the step left it. Changed in the trash since: it stays, as
+	 * any object changed since a run wrote it. As the step laid it, but the
+	 * page above it in the trash, a right of this account missing, its day
+	 * over, a menu that would add it by itself, or its address taken: it
+	 * stays too, and may go back later.
 	 *
-	 * @param array $journal The journal of the step that laid it there.
-	 * @param int   $live_id The post here.
+	 * @param array $journal The journal of the step that wrote.
+	 * @param int   $live_id The object here.
 	 * @param array $backup  The backup of that step.
 	 * @return string|array|null Why it stays and the way back stays open; what the step of the way back says of its parts, as AB_MCP_Sync_Engine::put_back(), where it changed since; null to go on.
 	 */
 	public static function back( array $journal, $live_id, array $backup ) {
-		$id   = (int) $live_id;
+		$id = (int) $live_id;
+		if ( empty( $journal['object']['trash'] ) ) {
+			return 'post' === ( $journal['object']['kind'] ?? 'post' ) ? self::above( $backup, $id, $journal['parts'] ) : null;
+		}
 		$laid = $journal['object']['laid'] ?? null;
 		$now  = AB_MCP_Sync_Post_Writer::current( $id );
 		if ( ! is_string( $laid ) || ! is_array( $now ) || 'trash' !== $now['row']['post_status'] ) {
@@ -270,15 +277,9 @@ final class AB_MCP_Sync_Out {
 				'stays'    => 'changed',
 			);
 		}
-		$parent = (int) $backup['row']['post_parent'];
-		$over   = $parent > 0 ? AB_MCP_Sync_Rows::post( $parent ) : false;
-		if ( null === $over ) {
-			/* translators: %d: post ID. */
-			return sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $parent );
-		}
-		if ( is_array( $over ) && 'trash' === $over['post_status'] ) {
-			/* translators: %d: number of the page above it. */
-			return sprintf( __( 'Its parent page %d is still in the trash of this site, so this page stays there too. Take the parent page out of the trash first, then plan the way back again.', 'alphabridge-mcp' ), $parent );
+		$above = self::above( $backup, $id, $journal['parts'] );
+		if ( null !== $above ) {
+			return $above;
 		}
 		$may = AB_MCP_Sync_Post_Writer::restore_right( 'row', $id, $backup, $now );
 		if ( true !== $may ) {
@@ -298,6 +299,35 @@ final class AB_MCP_Sync_Out {
 			);
 		}
 		return null === $held ? null : ( is_wp_error( $held ) ? $held->get_error_message() : (string) $held['note'] );
+	}
+
+	/**
+	 * Why the row of a post does not go back for the page above it in its
+	 * backup: that one lies in the trash here, where nobody can open it, or
+	 * does not read. Only where the row would go back
+	 * (AB_MCP_Sync_Engine::decide()): one changed since stays either way.
+	 *
+	 * @param array   $backup  The backup of the step.
+	 * @param int     $live_id The post here.
+	 * @param array[] $parts   The parts of the journal of the step.
+	 * @return string|null
+	 */
+	private static function above( array $backup, $live_id, array $parts ) {
+		$parent = (int) ( $backup['row']['post_parent'] ?? 0 );
+		$part   = array_column( $parts, null, 'part' )['row'] ?? null;
+		$over   = $parent > 0 && null !== $part ? AB_MCP_Sync_Rows::post( $parent ) : false;
+		if ( false === $over || ( is_array( $over ) && 'trash' !== $over['post_status'] ) ) {
+			return null;
+		}
+		$row = AB_MCP_Sync_Rows::post( $live_id );
+		if ( false === $row || ( is_array( $row ) && 'put_back' !== AB_MCP_Sync_Engine::decide( $part, AB_MCP_Sync_Post_Writer::row_hash( $row ), AB_MCP_Sync_Post_Writer::row_hash( $backup['row'] ) )['state'] ) ) {
+			return null;
+		}
+		return null === $over
+			/* translators: %d: post ID. */
+			? sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $parent )
+			/* translators: %d: number of the page above it. */
+			: sprintf( __( 'Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again.', 'alphabridge-mcp' ), $parent );
 	}
 
 	/**

@@ -684,7 +684,7 @@ final class SyncRemoveTest extends TestCase {
 		$new = self::on_a( 'page', 'team' );
 		$back = self::back( $run );
 		self::assertSame( array( 'trash', 'trash' ), array( self::status_of( $over ), self::status_of( $under ) ) );
-		self::assertSame( array( 'failed', "Not written: Its parent page $over is still in the trash of this site, so this page stays there too. Take the parent page out of the trash first, then plan the way back again." ), self::said_back( $back, $under, $run ) );
+		self::assertSame( array( 'failed', "Not written: Its parent page $over is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again." ), self::said_back( $back, $under, $run ) );
 
 		wp_delete_post( $new, true );
 		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
@@ -800,6 +800,54 @@ final class SyncRemoveTest extends TestCase {
 		self::assertIsString( \AB_MCP_Transfer::go_on( (int) $back['run_id'] ) );
 		self::assertSame( 'closed_reverted', \AB_MCP_Sync_Run::get( (int) $back['run_id'] )['state'] );
 		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a run or a click puts a page to the top level that stood under
+	 * another one, a later run lays that other one into the trash. The way
+	 * back of the first leaves the page as it is, with the number of the
+	 * upper one, and stays open; once the upper one is back, it brings the
+	 * page back under it.
+	 * Sonst: a public page hangs under one nobody can open.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	public function testAPageNeverGoesBackUnderAPageInTheTrash( bool $click ): void {
+		$over  = self::on_a( 'page', 'team' );
+		$under = self::on_a( 'page', 'leitung', array( 'post_parent' => $over ) );
+		self::a_copy();
+		$was = self::state( $under );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $under, 'post_parent' => 0 ) ) ) );
+		if ( $click ) {
+			self::copy_of( 'first_click' );
+			$first = (int) self::state( $under )['pair']['last_run'];
+		} else {
+			$first = self::put_live( $under );
+		}
+		$top = self::state( $under );
+		self::assertSame( 0, $top['post']['post_parent'] );
+		self::trashed_on_copy( $over );
+		$second = (int) self::taken_out( $over )['run_id'];
+		self::assertSame( 'trash', self::status_of( $over ) );
+		$goes = static function () use ( $first ): array {
+			$of   = array( 'run_id' => $first );
+			$back = \AB_MCP_Sync_Revert::begin_for_person( $of, \AB_MCP_Sync_Revert::plan_for_person( $of )['state'], true );
+			self::assertIsArray( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+			\AB_MCP_Transfer::go_on( (int) $back['run_id'] );
+			return \AB_MCP_Sync_Run::get( (int) $back['run_id'] );
+		};
+		if ( $click ) {
+			self::copy_of( 'undone' );
+			$back = \AB_MCP_Sync_Run::reverts_of( $first )[0];
+		} else {
+			$back = self::back( $first );
+		}
+		self::assertSame( $top, self::state( $under ) );
+		self::assertSame( array( 'failed', "Not written: Its parent page $over is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again." ), self::said_back( $back, $under, $first ) );
+
+		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
+		self::assertSame( 'closed_reverted', ( $click ? $goes() : self::back( $first ) )['state'] );
+		self::assertSame( $was, self::state( $under ) );
 	}
 
 	/**
