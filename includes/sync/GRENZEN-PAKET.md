@@ -282,8 +282,9 @@ mit Beispiel und Grund; wo eine Ablehnung entsteht, nennt sie den Weg.
 - Eine gesperrte Option oder Theme-Einstellung trägt im Paket von Objekten
   Name, Abdruck und Sperre, aber keinen Wert
   (`AB_MCP_Sync_Export::object_line()`). Steht darin eine Adresse mit Nummer
-  (`?p=12`), nennt die Zeile weiter Fundstelle und Nummer, im Bestand wie im
-  Paket, weil der Vergleich sie auf beiden Seiten braucht.
+  (`?p=12`), nennt die Zeile weiter Fundstelle und Nummer, bei einem Autor
+  auch den Anmeldenamen, im Bestand wie im Paket, weil der Vergleich sie auf
+  beiden Seiten braucht.
 - Beim Import, sobald das Paket ganz geprüft ist, wird es entpackt und
   jede Zeile erneut geprüft, bevor es als vollständig gilt: jedes Stück
   stückweise aufgeblasen (je 512 Bytes Eingabe) und angehalten, sobald es
