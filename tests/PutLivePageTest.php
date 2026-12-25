@@ -1702,6 +1702,34 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft (K1): a click that stopped half way because the copy was not
+	 * connected any more says so while that holds; once the copy is connected
+	 * again, only how far it went and how to go on. Every other cause stays
+	 * as it was kept.
+	 * Sonst: beside a copy that is connected the card asks to connect it.
+	 */
+	public function testAStoppedClickNamesTheLostConnectionOnlyWhileItHolds(): void {
+		$this->paired();
+		$this->anchored();
+		$this->on( 'live' );
+		$board = array( 'pair' => \AB_MCP_Sync_Anchor::pair_print(), 'asked' => time(), 'code' => 'key', 'unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' );
+		$gone  = \AB_MCP_Sync_Pickup::said( 'key' )->get_error_message();
+		$card  = static function ( string $held ): string {
+			$click = array( 'id' => 'c0ffee00c0ffee00', 'user' => 3, 'phase' => 'take', 'stop' => true, 'held' => $held, 'moved' => time() - 60, 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() );
+			update_option( AB_MCP_Put_Live::OPTION, array( $click ), false );
+			$put = AB_MCP_Put_Live::shown();
+			self::assertSame( 'take', $put['click']['phase'] );
+			return self::text( AB_MCP_Transfer_View::put_html( self::view( $put ) ) );
+		};
+		update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, $board, false );
+		self::assertStringContainsString( 'Stopped after 0 of 3 changes. ' . $gone . ' To go on, click Put this state live.', $card( $gone ) );
+		delete_option( \AB_MCP_Sync_Pickup::OPTION_BOARD );
+		self::assertStringContainsString( 'Stopped after 0 of 3 changes. To go on, click Put this state live.', $card( $gone ) );
+		$other = \AB_MCP_Sync_Pickup::said( 'no_permit' )->get_error_message();
+		self::assertStringContainsString( 'Stopped after 0 of 3 changes. ' . $other . ' To go on, click Put this state live.', $card( $other ) );
+	}
+
+	/**
 	 * P2-B1 of Prüfstelle 2 of P. Prüft a fetching of the click that fails
 	 * with a sentence naming «Fetch the state from staging» (the staging
 	 * site no longer knows the fetch), while no report is done: the card
