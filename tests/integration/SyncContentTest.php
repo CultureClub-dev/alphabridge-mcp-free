@@ -119,6 +119,59 @@ final class SyncContentTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft, a package of objects with an option of a theme or plugin, a
+	 * setting of the theme and the tagline: the value of the first two, which no
+	 * takeover writes, is nowhere in it, nor in the packages of the inventory;
+	 * both are in it with the hash of the inventory and none counts as gone; the
+	 * tagline carries its value; the live site takes the package whole.
+	 * Sonst: red at 2a3db685, the value goes along in form, of the option in
+	 * content too.
+	 */
+	public function testTheValueOfALockedSettingIsNotInAPackageOfObjects(): void {
+		self::pair();
+		$word  = 'Zitronenfalter4711';
+		$theme = (string) AB_MCP_IT_Sites::option_row( 'b', 'stylesheet' )['option_value'];
+		self::b(
+			array(
+				array( 'op' => 'update_option', 'name' => 'zz_theme_settings', 'value' => array( 'farbe' => $word, 'rand' => 3 ) ),
+				array( 'op' => 'theme_mod', 'name' => 'zz_farbe', 'value' => $word ),
+				array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Seit 1950' ),
+			)
+		);
+		$wanted    = array( 'option|zz_theme_settings', 'theme_mod|' . $theme . '/zz_farbe', 'option|blogdescription' );
+		$inventory = array();
+		foreach ( self::staged() as $id ) {
+			$inventory = array_merge( $inventory, AB_MCP_Sync_Import::taken( $id )['lines'] );
+		}
+		$name = static fn( array $line ): string => $line['kind'] . '|' . ( is_string( $line['ref'] ) ? $line['ref'] : '' );
+		$had  = array_intersect_key( array_column( array_map( static fn( array $line ): array => array( $name( $line ), $line['hash'] ?? null ), $inventory ), 1, 0 ), array_flip( $wanted ) );
+		self::assertCount( 3, array_filter( $had ), 'Each in the inventory, with its hash.' );
+		self::assertStringNotContainsString( $word, (string) json_encode( $inventory, JSON_THROW_ON_ERROR ), 'Not in the inventory.' );
+
+		self::clear_b();
+		$package = self::b(
+			array(
+				array(
+					'op'          => 'export',
+					'purpose'     => 'objects',
+					'report_hash' => str_repeat( 'a', 64 ),
+					'refs'        => array_map( static fn( string $one ): array => array_combine( array( 'kind', 'ref' ), explode( '|', $one, 2 ) ), $wanted ),
+					'as'          => 'package',
+				),
+			)
+		)['package'];
+		self::assertSame( array( 'count' => 0, 'objects' => array() ), $package['withheld'], 'None is gone.' );
+		$taken = AB_MCP_Sync_Import::taken( self::import_package( $package, 'objects', str_repeat( 'a', 64 ) ), 'objects' );
+		self::assertIsArray( $taken, is_wp_error( $taken ) ? $taken->get_error_message() : '' );
+		self::assertSame( array( array(), 3 ), array( $taken['held'], count( $taken['lines'] ) ) );
+		$lines = array_combine( array_map( $name, $taken['lines'] ), $taken['lines'] );
+		self::assertStringNotContainsString( $word, (string) json_encode( $lines, JSON_THROW_ON_ERROR ), 'Not in the package of objects.' );
+		self::assertSame( array( 'locked', 'locked', 'z8' ), array_map( static fn( string $one ): string => $lines[ $one ]['status'], $wanted ) );
+		self::assertEquals( $had, array_map( static fn( array $line ): string => $line['hash'], $lines ), 'The hash of the inventory.' );
+		self::assertSame( 'Seit 1950', $lines['option|blogdescription']['content']['row']['value'] );
+	}
+
 	/* ------------------------------------------------- the field rule */
 
 	public function testATakeOverOfAPageDeletesNoRevisionOfItWhereTheSiteKeepsANumberOfThem(): void {
