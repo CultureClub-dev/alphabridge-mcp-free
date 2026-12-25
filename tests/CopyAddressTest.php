@@ -18,6 +18,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Preview_Protection as Preview;
 use AB_MCP_Sync_Copy as Copy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -130,6 +131,59 @@ final class CopyAddressTest extends TestCase {
 		$live = self::nobody();
 		self::assertSame( 'unreached', Copy::claim( $live ) );
 		self::assertSame( self::$live . '/?rest_route=/alphabridge/v1/staging-copy', $live->asked[0] ?? null );
+	}
+
+	/**
+	 * What the row home says, what WordPress gives as the address of the
+	 * request, and what this site is then: '' where that is unclear.
+	 *
+	 * @return array<string,array{0:string,1:string,2:string}>
+	 */
+	public static function addresses(): array {
+		return array(
+			'both the same'                        => array( 'https://www.example.test', 'https://www.example.test', 'https://www.example.test' ),
+			'http stored, a request over https'    => array( 'http://www.example.test', 'https://www.example.test', 'https://www.example.test' ),
+			'the same in a folder'                 => array( 'http://www.example.test/shop/', 'https://www.example.test/shop', 'https://www.example.test/shop' ),
+			'http stored, a request without https' => array( 'http://www.example.test', 'http://www.example.test', 'http://www.example.test' ),
+			'https stored, http outside'           => array( 'https://www.example.test', 'http://www.example.test', 'https://www.example.test' ),
+			'another host'                         => array( 'http://www.example.test', 'https://copy.example.test', '' ),
+			'another host, the scheme the same'    => array( 'https://www.example.test', 'https://copy.example.test', '' ),
+			'with and without www'                 => array( 'http://www.example.test', 'https://example.test', '' ),
+			'another folder'                       => array( 'http://www.example.test', 'https://www.example.test/copy', '' ),
+			'another folder, the scheme the same'  => array( 'https://www.example.test', 'https://www.example.test/copy', '' ),
+			'a port of its own'                    => array( 'http://www.example.test:8080', 'https://www.example.test:8080', '' ),
+			'a port on one side'                   => array( 'http://www.example.test', 'https://www.example.test:8443', '' ),
+			'no address stored'                    => array( '', 'https://www.example.test', '' ),
+		);
+	}
+
+	/**
+	 * Prüft: a site whose stored address differs from the one of the request
+	 * only in http:// against https:// is this site, by its https address;
+	 * every other difference stays unclear, as on a second website that
+	 * works on the table of the live site.
+	 * Sonst: «Make a staging copy» refuses a site that runs over https, or a
+	 * second website writes into the table of the live site.
+	 */
+	#[DataProvider( 'addresses' )]
+	public function testOnlyHttpAgainstHttpsIsTheSameWebsite( string $stored, string $request, string $own ): void {
+		$GLOBALS['ab_test_options']['home'] = $stored;
+		$GLOBALS['ab_test_home']            = $request;
+		self::assertSame( $own, Copy::own() );
+	}
+
+	/**
+	 * Prüft: a private copy whose stored address says http:// is hidden from
+	 * search engines.
+	 * Sonst: search engines list the copy beside the live site.
+	 */
+	public function testAPrivateCopyStoredWithHttpIsHiddenFromSearchEngines(): void {
+		self::at( self::$copy );
+		self::connected();
+		$GLOBALS['ab_test_options']['home'] = 'http://copy.example.test';
+		self::assertSame( '', Preview::make_private( 3, 'form' )['error'] );
+		self::assertTrue( Preview::is_on() );
+		self::assertSame( '0', (string) $GLOBALS['ab_test_options']['blog_public'] );
 	}
 
 	/**

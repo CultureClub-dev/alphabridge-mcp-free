@@ -1901,15 +1901,20 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The address of this site from its own table: the row home, past every
 	 * cache, WP_HOME and filter (AB_MCP_Sync_Order::row_read()), in the form
-	 * of AB_MCP_Sync_Key::site_form(), only where it reads and is
-	 * site_form( home_url() ); else '' (unclear: same_db, G1, G2).
+	 * of AB_MCP_Sync_Key::site_form(), only where it reads and names the
+	 * website of site_form( home_url() ) (same()); else '' (unclear: same_db,
+	 * G1, G2). Where the two differ in the scheme, the https address.
 	 *
 	 * @return string
 	 */
 	public static function own() {
 		$row  = AB_MCP_Sync_Order::row_read( 'home' );
 		$form = is_string( $row ) ? AB_MCP_Sync_Key::site_form( $row ) : '';
-		return '' !== $form && AB_MCP_Sync_Key::site_form( home_url() ) === $form ? $form : '';
+		$here = AB_MCP_Sync_Key::site_form( home_url() );
+		if ( ! self::same( $form, $here ) ) {
+			return '';
+		}
+		return 0 === strpos( $form, 'https://' ) ? $form : $here;
 	}
 
 	/**
