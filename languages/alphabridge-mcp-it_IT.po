@@ -13646,8 +13646,8 @@ msgstr "Con il prossimo clic su “Metti online questo stato” verrà rimosso d
 #, php-format
 msgid "Stays on the live site: %s. It was changed there after you confirmed. To remove it, delete it there yourself."
 msgid_plural "Stay on the live site: %s. They were changed there after you confirmed. To remove them, delete them there yourself."
-msgstr[0] "Resta sul sito di produzione: %s. È stato modificato lì dopo la tua conferma. Per rimuoverlo, eliminalo direttamente lì."
-msgstr[1] "Restano sul sito di produzione: %s. Sono stati modificati lì dopo la tua conferma. Per rimuoverli, eliminali direttamente lì."
+msgstr[0] "Resta sul sito di produzione: %s. Questo elemento è stato modificato lì dopo la tua conferma. Per rimuoverlo, eliminalo direttamente lì."
+msgstr[1] "Restano sul sito di produzione: %s. Questi elementi sono stati modificati lì dopo la tua conferma. Per rimuoverli, eliminali direttamente lì."
 
 msgid "It, or what hangs on it here (posts, menu items, terms under it), could not be read whole, so it is not taken out."
 msgstr "L'elemento, o ciò che qui dipende da esso (articoli, voci di menu, termini sotto di esso), non si è potuto leggere per intero, quindi non viene rimosso."
@@ -13671,7 +13671,7 @@ msgstr "Un'esecuzione successiva lo ha rimosso da questo sito, quindi questa via
 
 #, php-format
 msgid "It needs the %1$s %2$d, which a run took out of this site and which is not back yet, so it stays as it is. Once that one is back, plan the way back again."
-msgstr "Ha bisogno di %1$s %2$d, che un'esecuzione ha rimosso da questo sito e che non è ancora tornato, quindi resta com'è. Quando sarà tornato, pianifica di nuovo la via del ritorno."
+msgstr "Ha bisogno dell'elemento %1$s %2$d, che un'esecuzione ha rimosso da questo sito e che non è ancora tornato, quindi resta com'è. Quando quell'elemento sarà tornato, pianifica di nuovo la via del ritorno."
 
 msgid "Once that is no longer so, plan the way back again."
 msgstr "Quando non sarà più così, pianifica di nuovo la via del ritorno."
