@@ -3236,7 +3236,7 @@ final class SyncRemoveTest extends TestCase {
 	/* -------------------------------- what is new and still used here */
 
 	/** The sentence of something new that stays as long as something here uses it, after its reason. */
-	private const USED = ' Once nothing here uses it any more, plan the way back again.';
+	private const USED = ' Once that is no longer so, plan the way back again.';
 
 	/** The number and status of a new page of a click on the live site. */
 	private static function new_page( string $slug ): array {

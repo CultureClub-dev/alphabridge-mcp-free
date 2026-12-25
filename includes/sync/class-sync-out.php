@@ -274,7 +274,7 @@ final class AB_MCP_Sync_Out {
 		// After the default one, which WordPress lets nobody delete.
 		if ( ! current_user_can( $cap, $id ) ) {
 			/* translators: %s: a capability, as WordPress names it (delete_post, delete_term). */
-			return $answer( 'right', sprintf( __( 'This account may not delete it (%s), so it is not taken out. Ask an account that may delete it to do so in wp-admin.', 'alphabridge-mcp' ), $cap ) );
+			return $answer( 'right', sprintf( __( 'This account may not delete it (%s), so it is not taken out. Plan it again with an account that may delete it.', 'alphabridge-mcp' ), $cap ) );
 		}
 		$hanging = self::hanging( $kind, $id, $subtype );
 		if ( null === $hanging ) {
@@ -761,7 +761,7 @@ final class AB_MCP_Sync_Out {
 	 * @return string
 	 */
 	public static function stays_used() {
-		return __( 'Once nothing here uses it any more, plan the way back again.', 'alphabridge-mcp' );
+		return __( 'Once that is no longer so, plan the way back again.', 'alphabridge-mcp' );
 	}
 
 	/**
