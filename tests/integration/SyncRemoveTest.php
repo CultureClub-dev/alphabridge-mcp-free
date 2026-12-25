@@ -190,6 +190,16 @@ final class SyncRemoveTestOptionWriter {
 	}
 }
 
+/** A writer of navigations as Pro has one, on a site where the navigation would move the one shown in a block without a menu of its own: its check before the first write refuses it. */
+final class SyncRemoveTestNavigationWriter extends \AB_MCP_Sync_Post_Writer {
+
+	const TYPES = array( 'wp_navigation' );
+
+	public static function precheck( array $prepared, $live_id, $now ) {
+		return self::locked( 'post:navigation_fallback', 'It would show there.' );
+	}
+}
+
 /**
  * The entrance of «Put this state live» as Pro has it (L1-2): it lists what a
  * case sets beside the pieces, and its part content takes out what the list of
@@ -206,6 +216,9 @@ final class SyncRemoveTestClick {
 	/** @var string[] The settings it takes over, by their names. */
 	public static $settings = array();
 
+	/** @var string[] What else of the copy it takes over like them, by key; each once a click, as Pro leaves what its run refused. */
+	public static $also = array();
+
 	/** @var bool Whether it leaves the plugin that makes the copy of this test out of what stays, so that a click can bring everything. */
 	public static $whole = false;
 
@@ -218,6 +231,7 @@ final class SyncRemoveTestClick {
 	public static function reset(): void {
 		self::$list     = array();
 		self::$settings = array();
+		self::$also     = array();
 		self::$whole    = false;
 		self::$first    = null;
 		self::$given    = array();
@@ -235,13 +249,14 @@ final class SyncRemoveTestClick {
 		return $out;
 	}
 
-	/** The settings of $settings the copy changed, by their key. */
+	/** The settings of $settings the copy changed, and what $also names, by their key. */
 	private static function changed( string $id ): array {
-		return array() === self::$settings ? array() : array_filter( array_intersect_key( self::entries( $id ), array_fill_keys( array_map( static fn( string $name ): string => 'option|' . $name, self::$settings ), true ) ), static fn( array $entry ): bool => 'take_over' === $entry['action'] );
+		$keys = array_merge( array_map( static fn( string $name ): string => 'option|' . $name, self::$settings ), self::$also );
+		return array() === $keys ? array() : array_filter( array_intersect_key( self::entries( $id ), array_fill_keys( $keys, true ) ), static fn( array $entry ): bool => in_array( $entry['action'], array( 'take_over', 'create' ), true ) );
 	}
 
 	public static function names( $report_id ) {
-		$set = array_map( static fn( array $entry ): array => array( 'kind' => 'option', 'ref' => $entry['staging']['ref'] ), array_values( self::changed( (string) $report_id ) ) );
+		$set = array_map( static fn( array $entry ): array => array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ), array_values( self::changed( (string) $report_id ) ) );
 		return array() === $set ? null : array( 'objects' => $set, 'media' => array(), 'code' => array() );
 	}
 
@@ -288,6 +303,9 @@ final class SyncRemoveTestClick {
 		}
 		$id     = (string) \AB_MCP_Sync_Report::mine();
 		$set    = array_intersect_key( self::changed( $id ), $click['list'] );
+		foreach ( array_keys( $click['runs'] ) as $run ) {
+			$set = array_diff_key( $set, array_fill_keys( array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['staging_ref'], (array) \AB_MCP_Sync_Run::get( (int) $run )['plan']['objects'] ), true ) );
+		}
 		$select = array();
 		foreach ( self::entries( $id ) as $key => $entry ) {
 			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] );
@@ -3126,5 +3144,46 @@ final class SyncRemoveTest extends TestCase {
 		self::undo_of( $first );
 		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', 'draft', 'draft' ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
 		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', self::card()[0] );
+	}
+
+	/* --------------------------- what the check of a run of Pro refused */
+
+	/** The rows of the list «What went live so far», the newest first: the number of the run and its state. */
+	private static function run_list(): array {
+		preg_match_all( '/<tr><td>No\. (\d+),.*?<\/td><td>([^<]*)<\/td>/s', \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), $found, PREG_SET_ORDER );
+		return array_map( static fn( array $one ): array => array( (int) $one[1], $one[2] ), $found );
+	}
+
+	/** Why a navigation of the copy stays that would move the one of a block without a menu of its own. */
+	private const NAVIGATION = 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. The other changes are not affected. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.';
+
+	/** A click with a page and a new navigation the check of the run of Pro refuses. */
+	private static function a_navigation_refused(): array {
+		self::a_copy();
+		self::with_the_click();
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'post', array( 'wp_navigation' ), SyncRemoveTestNavigationWriter::class ) );
+		self::on_b( self::args( 'page', 'angebot', 'Neu.' ) );
+		$there = self::on_b( self::args( 'wp_navigation', 'hauptmenue', '<!-- wp:home-link /-->', array( 'post_title' => 'Hauptmenü' ) ) );
+		SyncRemoveTestClick::$also  = array( 'post|' . $there );
+		SyncRemoveTestClick::$whole = true;
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$click = self::copy_of( 'click' );
+		self::assertSame( array( 'done', false ), array( $click['phase'], ! empty( $click['stop'] ) ) );
+		return $click;
+	}
+
+	/**
+	 * Prüft: the click puts a page live, and the run of Pro refuses a new
+	 * navigation, as a navigation block without a menu of its own would show it.
+	 * «Stayed on the copy» names it with its own sentence, which sends the
+	 * person to that block on the copy, not to the live site.
+	 * Sonst: the person makes the navigation by hand on the live site, and there
+	 * the block shows another menu than before.
+	 */
+	public function testANavigationThatWouldShowInAnotherPlaceSaysWhatToDoOnTheCopy(): void {
+		self::a_navigation_refused();
+		self::assertSame( 'publish', self::status_of( self::live_page( 'angebot' ) ) );
+		self::assertSame( array( self::NAVIGATION => array( 'navigation “Hauptmenü”' ) ), self::copy_of( 'stayed' ) );
 	}
 }

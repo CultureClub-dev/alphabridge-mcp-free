@@ -2061,7 +2061,7 @@ final class AB_MCP_Transfer_View {
 					return '';
 				}
 		}
-		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+		return AB_MCP_Transfer_Held::NAVIGATION === ( $one['held']['lock'] ?? null ) ? AB_MCP_Transfer_Held::text( $one['held'] ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**

@@ -1917,6 +1917,7 @@ final class AB_MCP_Put_Live {
 		$open  = array();
 		$next  = array();
 		$draft = array();
+		$held  = array();
 		$ended = false;
 		foreach ( $entries as $e ) {
 			$read = (string) $in['report']['report_id'] === (string) $e['read'][0];
@@ -1927,6 +1928,7 @@ final class AB_MCP_Put_Live {
 				$gone += array_slice( (array) $e['took'], (int) $e['read'][1], null, true ) + array_slice( (array) ( $e['pro']['took'] ?? array() ), (int) $e['read'][2], null, true );
 				$next += self::next( $e + array( 'goes' => null ), array_diff_key( (array) $e['open'], $open ), $in );
 				$open += (array) $e['open'];
+				$held += (array) ( $e['pro']['held'] ?? array() );
 				foreach ( array_intersect_key( self::drafts( $e + array( 'refused' => array(), 'drafts' => array() ) ), (array) $e['open'] ) as $key => $why ) {
 					$id     = AB_MCP_Transfer_Held::draft_here( $why );
 					$draft += $id > 0 ? array(
@@ -1962,7 +1964,7 @@ final class AB_MCP_Put_Live {
 			'names'  => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
 			'stay'   => $stay,
 			'stays'  => array_map(
-				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
+				static fn( array $one ): array => ( isset( $held[ $one['kind'] . '|' . $one['ref'] ] ) ? array( 'held' => $held[ $one['kind'] . '|' . $one['ref'] ] ) : array() ) + ( null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one ),
 				$draft + array_map( static fn( array $one ): array => array( 'out' => 'next' ) + $one, $laid ) + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
 		);
@@ -2346,9 +2348,33 @@ final class AB_MCP_Put_Live {
 			}
 			$e['pro']['seen'][ $id ] = true;
 			$e['pro']['took']       += $keys;
+			$e['pro']['held']        = self::held_of( $id ) + (array) ( $e['pro']['held'] ?? array() );
 			$e                       = self::judged( $e, $id );
 		}
 		return $e;
+	}
+
+	/**
+	 * What the check before the first write of a run of the entrance refused
+	 * for a reason the list «Stayed on the copy» has a sentence of its own for
+	 * (AB_MCP_Transfer_Held::NAVIGATION), by key, as why() there. Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return array<string,array{lock:string,facts:array}>
+	 */
+	private static function held_of( $run_id ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$check = is_array( $steps ) ? array_column( $steps, 'result', 'op' )['check'] ?? null : null;
+		$out   = array();
+		foreach ( (array) ( $check['findings'] ?? array() ) as $one ) {
+			if ( AB_MCP_Transfer_Held::NAVIGATION === ( $one['lock'] ?? null ) ) {
+				$out[ self::key( (string) $one['kind'], (string) $one['staging_ref'] ) ] = array(
+					'lock'  => $one['lock'],
+					'facts' => array(),
+				);
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -2899,6 +2925,7 @@ final class AB_MCP_Put_Live {
 			'runs'   => array(),
 			'took'   => array(),
 			'seen'   => array(),
+			'held'   => array(),
 			'places' => null,
 			'moved'  => null,
 		);
