@@ -60,7 +60,8 @@ final class AB_MCP_Sync_Refs {
 	 * the id of a navigation link, a post with kind post-type, a term with
 	 * kind taxonomy; user_any: an author list as core/query reads it (list,
 	 * text of ids or one id, wp-includes/blocks.php:3033-3040); tax_query:
-	 * the terms of a query in both of its formats (:2902-2940); term_objects:
+	 * the terms of a query in both of its formats (:2902-2940), or a list of
+	 * their ids; term_objects:
 	 * a list of objects with an id (core/latest-posts categories).
 	 */
 	const BLOCKS = array(
@@ -86,6 +87,8 @@ final class AB_MCP_Sync_Refs {
 			'selectedAuthor' => 'user',
 			'categories'     => 'term_objects',
 		),
+		// The terms a person chose, a list of ids (render_block_core_term_template()).
+		'core/terms-query'        => array( 'termQuery.include' => 'tax_query' ),
 		// render_block_core_avatar() hands it to get_avatar() and
 		// get_the_author_meta() (wp-includes/blocks/avatar.php:36-37); the
 		// only other user ids of the core blocks are selectedAuthor and the
