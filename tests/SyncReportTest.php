@@ -1067,6 +1067,50 @@ final class SyncReportTest extends TestCase {
 		self::assertSame( array( 'locked', array( 'menu:remove_item' ) ), array( self::of( $r, 'menu', '6' )['action'], self::keys( self::of( $r, 'menu', '6' ) ) ), 'Its item gone on staging, kept here as a rest.' );
 	}
 
+	/** What $of answers with an entrance that takes these kinds (AB_MCP_Sync_Out::admit()). */
+	private static function with_entrance( array $kinds, callable $of ) {
+		$takes = new class() {
+			/** @var string[] */
+			public static $kinds = array();
+			public static function takes( $kind, $subtype ) {
+				return in_array( $kind, self::$kinds, true );
+			}
+			public static function take_out( $live_id ) {
+				throw new \LogicException( 'A report takes nothing out.' );
+			}
+		};
+		$takes::$kinds = $kinds;
+		\AB_MCP_Sync_Out::admit( null );
+		self::assertTrue( \AB_MCP_Sync_Out::admit( get_class( $takes ) ) );
+		try {
+			return $of();
+		} finally {
+			\AB_MCP_Sync_Out::admit( null );
+		}
+	}
+
+	/**
+	 * L1-3, Regel 6. Prüft: where the entrance takes menu items, an item gone
+	 * on the staging site without a note of its deletion stays here with its
+	 * own lock alone, and the rest of its menu goes: the other item, the new
+	 * one and the menu; a rest gone there holds nothing either. Where it takes
+	 * none, the report is what it is without an entrance.
+	 * Sonst: one removed item keeps every other change of its menu on the copy.
+	 */
+	public function testAnItemRemovedOnStagingHoldsNothingElseOfItsMenuWhereItemsAreTakenOut(): void {
+		$staging = array( self::menu( '5', 'main', 's1' ), self::item( '52', 5, 'kontakt', 's1' ), self::item( '53', 5, 'new', 'n' ) );
+		$live    = array( self::menu( '15', 'main', 'l0' ), self::item( '151', 15, 'about', 'l0' ), self::item( '152', 15, 'kontakt', 'l0' ), self::item( '154', 15, 'rest', 'l0' ) );
+		$pairs   = array( self::pair( 1, 'menu', '15', '5' ), self::pair( 2, 'menu_item', '151', '51' ), self::pair( 3, 'menu_item', '152', '52' ), self::pair( 6, 'menu_item', '154', '54', 'residual' ) );
+		$report  = static fn(): array => self::report( $staging, $live, $pairs );
+		self::assertSame( $report(), self::with_entrance( array( 'term' ), $report ) );
+		$r = self::with_entrance( array( 'menu_item' ), $report );
+		$says = static fn( string $kind, string $ref ): array => array( self::of( $r, $kind, $ref )['action'], self::keys( self::of( $r, $kind, $ref ) ) );
+		self::assertSame( array( 'locked', array( '*:delete' ) ), $says( 'menu_item', '151' ) );
+		self::assertSame( array( 'take_over', array() ), $says( 'menu', '5' ) );
+		self::assertSame( array( 'take_over', array() ), $says( 'menu_item', '52' ) );
+		self::assertSame( array( 'create', array() ), $says( 'menu_item', '53' ) );
+	}
+
 	public function testAWidgetAreaWithAnInstanceRemovedOnStagingIsLockedAsAWhole(): void {
 		$area  = static fn( string $state, array $ids ): array => self::line( 'widget_area', 'sidebar-1', array( 'area' => 'sidebar-1' ), self::h( $state ), array( 'instances' => $ids ) );
 		$extra = array( 'instances' => array( 'live' => array( 'text-5', 'block-7' ), 'staging' => array( 'text-2', 'block-3' ) ) );

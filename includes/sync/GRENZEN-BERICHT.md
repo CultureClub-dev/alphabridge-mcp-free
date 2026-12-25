@@ -487,7 +487,9 @@ Weg.
   und jeden Eintrag darin auf beiden Seiten, auch einen auf Staging neuen
   (`menu:remove_item`). Auch ein Rest (`residual`), den Staging entfernt hat,
   sperrt sein Menü (die sichere Seite); der Rest selbst bekommt keine Sperre
-  (Regel 0).
+  (Regel 0). Nimmt der Eingang Menüpunkte (L1-3, `AB_MCP_Sync_Out::takes()`),
+  fällt diese Sperre: Der entfernte Eintrag geht mit seinem Vermerk oder bleibt
+  allein, die übrigen Änderungen am Menü gehen.
 - Ein Widget-Bereich: entfernt heisst, eine Instanz seiner Basis fehlt auf
   Staging. Die Instanzen der Basis hält das Paar seit diesem Teil in
   `base_extra` (`instances`: `live`, `staging`), geschrieben von

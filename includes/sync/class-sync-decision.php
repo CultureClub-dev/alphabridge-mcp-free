@@ -58,7 +58,8 @@
  * a deleted object (*:restore_deleted), creating Additional CSS
  * (custom_css:create), creating a term with meta (term:create_with_meta), a
  * menu with an item removed on staging (menu:remove_item, the menu with all
- * its items), a widget area with an instance removed on staging
+ * its items, unless the entrance of AB_MCP_Sync_Out takes menu items), a
+ * widget area with an instance removed on staging
  * (widget_area:remove_instance, against the instances of its base in
  * base_extra), and mutual references. Each with its reason and stage.
  *
@@ -786,8 +787,9 @@ final class AB_MCP_Sync_Decision {
 	 * The locks of what a takeover would do (decisions 21, 25, 28): creating
 	 * Additional CSS, or updating CSS this site does not link to its
 	 * stylesheet; creating a term (or menu) with meta; a menu with an item
-	 * removed on staging, as a whole; a widget area with an instance removed
-	 * on staging, against the instances of its base.
+	 * removed on staging, as a whole, unless the entrance takes menu items
+	 * (L1-3: the item goes or stays by itself then); a widget area with an
+	 * instance removed on staging, against the instances of its base.
 	 *
 	 * @param array[] $items Items (changed in place).
 	 */
@@ -825,7 +827,7 @@ final class AB_MCP_Sync_Decision {
 				}
 			}
 		}
-		if ( array() === $menus['l'] ) {
+		if ( array() === $menus['l'] || AB_MCP_Sync_Out::takes( 'menu_item', null ) ) {
 			return;
 		}
 		// The staging menus of those menus, by their pairs.

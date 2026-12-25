@@ -908,6 +908,31 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( $was, self::rows_a() );
 	}
 
+	/* --------------------------------- what of a menu or an area goes on */
+
+	/**
+	 * Prüft: a menu item gone on the copy without a note (before it was
+	 * connected, or by an older AlphaBridge) stays on the live site, and the
+	 * item beside it that was renamed goes there; both ways the menu keeps its
+	 * other items. Without the entrance the whole menu stays, as before.
+	 * Sonst: one removed item keeps every other change of its menu away.
+	 */
+	public function testTheOtherItemsOfAMenuGoWhereOneIsGone(): void {
+		list( $menu, list( $gone, $named ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ) );
+		self::live( 'a_copy' );
+		self::calls_b( array( array( 'call' => 'wp_delete_post', 'args' => array( $gone, true ), 'as' => 'gone' ) ), false );
+		self::assertSame( array(), self::notes() );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $named, 'post_title' => 'Schreib uns' ) ) ) );
+		SyncStructureOutTestEntrance::$kinds = array();
+		self::assertSame( array( array( 'deleted_on_staging', 'locked' ), array( 'changed_on_staging', 'locked' ) ), array( self::said_of( 'menu_item', $gone ), self::said_of( 'menu_item', $named ) ) );
+		SyncStructureOutTestEntrance::$kinds = array( 'menu_item' );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), self::said_of( 'menu_item', $gone ) );
+		$status = self::run_of( array( 'menu_item', $named ) );
+		self::assertSame( array( 'closed_done', array( array( 'menu_item', $named, 'done' ) ) ), array( $status['state'], self::order_of( $status ) ), (string) wp_json_encode( $status['steps'] ) );
+		wp_cache_flush();
+		self::assertSame( array( 'Aktion', 'Schreib uns' ), array_column( wp_get_nav_menu_items( $menu ), 'title' ) );
+	}
+
 	/* ------------------------------------------- the notes of the copy */
 
 	/** Calls in a process of the copy as its administrator, or as nobody. */
