@@ -1322,6 +1322,9 @@ msgstr "Site Deploy (FTP/SFTP)"
 msgid "Something went wrong. Please reload and try again."
 msgstr "Etwas ist schiefgelaufen. Bitte lade die Seite neu und versuche es erneut."
 
+msgid "The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin."
+msgstr "Die Kopie ist privat, aber ihr Seiten-Cache liess sich nicht leeren; Besucher sehen vielleicht noch alte Seiten der Kopie. Öffne die Kopie und leere den Cache in den Einstellungen ihres Cache-Plugins."
+
 msgctxt "tool label"
 msgid "Start a large upload"
 msgstr "Grossen Upload beginnen"
@@ -12601,6 +12604,9 @@ msgstr "Suchmaschinen sind auf dieser Website gesperrt. Um sie zuzulassen, öffn
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Diese Seite war nicht mehr aktuell. Es wurde nichts geändert. Bitte versuche es noch einmal."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there."
+msgstr "Das geht von der Live-Website aus nicht: Die Adresse der Kopie liess sich nicht bestätigen. Nichts wurde geändert. Öffne die Kopie und nutze dort die Karte «Speicherpunkte»."
+
 msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
 msgstr "Das geht von der Live-Website aus nicht: Die Adresse der Kopie liess sich nicht bestätigen. Nichts wurde geändert. Öffne die Kopie und nutze dort die Karte «Die Kopie jemandem zeigen»."
 
@@ -12685,6 +12691,9 @@ msgstr "%d Speicherpunkte."
 
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Geh zu einem Speicherpunkt zurück, um zurückzunehmen, was seither auf dieser Kopie geändert wurde."
+
+msgid "Go back to a restore point on the copy to undo changes made there since then."
+msgstr "Geh auf der Kopie zu einem Speicherpunkt zurück, um zurückzunehmen, was seither dort geändert wurde."
 
 #, php-format
 msgid "%d day left"

@@ -23,6 +23,7 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Admin;
 use AB_MCP_Copy_Board as Board;
 use AB_MCP_Preview_Protection as Preview;
+use AB_MCP_Restore_Points as Points;
 use AB_MCP_Settings;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
@@ -31,6 +32,7 @@ use AB_MCP_Sync_Order;
 use AB_MCP_Sync_Pickup;
 use AbTestExit;
 use AbTestJsonExit;
+use AbTestRestoreCalls;
 use DOMDocument;
 use DOMXPath;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -80,7 +82,17 @@ final class CopyBoardTest extends TestCase {
 	const NOT_STAGING = 'That did not work: only a staging copy can be shared or made private. Nothing was changed.';
 	const UNSAVED     = 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.';
 	const FAILED      = 'The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later.';
+	const CACHE       = 'The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin.';
 	const CARD        = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share';
+
+	/** The card «Restore points» on the live site (R3a): where it stands, and its sentences for what a click ran into. */
+	const POINTS      = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-restore-points';
+	const BUSY        = 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.';
+	const UNREAD      = 'Something went wrong. Please reload and try again.';
+	const LEAD        = 'Go back to a restore point to undo changes made on this copy since then.';
+	const LEAD_LIVE   = 'Go back to a restore point on the copy to undo changes made there since then.';
+	const AT_POINTS   = 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there.';
+	const NO_COPY     = 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.';
 
 	/** The card where the copy is not connected any more (K1): its title, its sentence, and the steps for each word of AB_MCP_Sync_Pickup::LOST. */
 	const LOST     = 'Your staging copy is no longer connected';
@@ -92,7 +104,7 @@ final class CopyBoardTest extends TestCase {
 	);
 
 	/** The keys of the answer of the copy, sorted. */
-	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
+	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'points', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
 
 	protected function setUp(): void {
 		// Only in this process: it takes the name wpdb, which other tests give a stand-in of their own.
@@ -333,7 +345,7 @@ final class CopyBoardTest extends TestCase {
 	/** What the live site makes of it, as an assertion may print it: outcome and code; every row of its table without a password of the copy. */
 	private static function ended( $end ): array {
 		self::assertIsArray( $end );
-		self::assertSame( array( 'outcome', 'code', 'share_password', 'found', 'kept' ), array_keys( $end ) );
+		self::assertSame( array( 'outcome', 'code', 'share_password', 'found', 'kept', 'cache_left' ), array_keys( $end ) );
 		self::assertFalse( '' !== $end['share_password'] && str_contains( serialize( $GLOBALS['ab_test_options'] ), $end['share_password'] ), 'No row of the live site holds the password.' );
 		return array( $end['outcome'], $end['code'] );
 	}
@@ -488,6 +500,227 @@ final class CopyBoardTest extends TestCase {
 		self::assertFalse( Preview::state()['shared'] );
 	}
 
+	/** The page cache of the copy cannot be emptied, or can again. */
+	private static function cache( bool $works ): void {
+		$GLOBALS['ab_test_filters']['ab_mcp_pro_page_cache_purgers'] = array();
+		add_filter(
+			'ab_mcp_pro_page_cache_purgers',
+			static fn( array $purgers ): array => $purgers + array(
+				'a-cache' => static function () use ( $works ): void {
+					if ( ! $works ) {
+						throw new \RuntimeException( 'The cache does not answer.' );
+					}
+				},
+			)
+		);
+	}
+
+	/**
+	 * Prüft: with the step that makes it private, and with no other answer,
+	 * the copy says whether its page cache is emptied; not where the step was
+	 * not done.
+	 * Sonst: the live site cannot tell the person, or tells her of a cache
+	 * nobody tried to empty.
+	 */
+	public function testTheCopySaysWithPrivateAloneWhetherItsPageCacheIsEmptied(): void {
+		$cache = function ( string $do, ?string $shown = null ): ?bool {
+			$data = $this->order( '' === $do ? array() : array( self::step( $do, $shown ?? Preview::fingerprint() ) ) )->get_data();
+			return $data['page_cache'] ?? null;
+		};
+		self::cache( false );
+		self::assertSame( array( null, null, null ), array( $cache( '' ), $cache( 'share' ), $cache( 'private', str_repeat( 'f', 16 ) ) ) );
+		self::assertFalse( $cache( 'private' ) );
+		self::cache( true );
+		self::assertSame( array( null, true ), array( $cache( 'share' ), $cache( 'private' ) ) );
+	}
+
+	/* ---------------------------------- the restore points of the copy (R3a) */
+
+	/** The list the copy gives, over one without a point. */
+	private static function points_list( array $over = array() ): array {
+		return array_merge(
+			array(
+				'why'          => '',
+				'table'        => '',
+				'engine'       => '',
+				'max'          => 3,
+				'offer'        => true,
+				'first'        => false,
+				'room'         => '',
+				'back'         => '',
+				'back_time'    => 0,
+				'written'      => 0,
+				'trash'        => 0,
+				'kept'         => 0,
+				'expired'      => 0,
+				'expired_days' => 0,
+				'ended'        => 0,
+				'ended_at'     => 0,
+				'shown'        => str_repeat( 'c', 16 ),
+				'points'       => array(),
+			),
+			$over
+		);
+	}
+
+	/** One point as the copy gives it. */
+	private static function point( string $digit, array $over = array() ): array {
+		return array_merge(
+			array(
+				'id'         => str_repeat( $digit, 16 ),
+				'time'       => 1766000000 + 1000 * (int) hexdec( $digit ),
+				'expires'    => 1999999999,
+				'origin'     => 'hand',
+				'changes'    => 0,
+				'incomplete' => 0,
+			),
+			$over
+		);
+	}
+
+	/**
+	 * Restore points hold on the copy from now on, with these there, the
+	 * oldest first; $over: more of what the copy stores about them.
+	 */
+	private function points_hold( array $points = array(), array $over = array() ): AbTestRestoreCalls {
+		$here = $this->here;
+		$this->on( 'staging' );
+		$db = ab_test_restore_calls();
+		update_option( Points::DB_OPTION, (string) Points::VERSION );
+		update_option( Points::MARK, '1' );
+		foreach ( $points as $i => $point ) {
+			$points[ $i ] = array( 'number' => $i + 1, 'user' => 3, 'login' => 'berta', 'max_id' => 0, 'auto_drafts' => array(), 'later' => array() ) + $point;
+		}
+		$db->row = serialize( $over + array( 'points' => $points, 'next' => count( $points ), 'first' => AB_MCP_Staging::bind() ) );
+		$this->on( $here );
+		return $db;
+	}
+
+	/** Every state of the points: what the database of the copy holds and says, and what its list then says. */
+	public static function pointStates(): array {
+		$run = array( 'run' => 'r', 'until' => 1999999999, 'point' => 1, 'time' => 1766001000 );
+		return array(
+			'none'                               => array( array(), array(), array(), array() ),
+			'half full, the newest first'        => array( array( self::point( '1', array( 'origin' => 'auto' ) ), self::point( '2' ) ), array(), array( 'changed' => array( 1 => 4 ) ), array( 'points' => array( self::point( '2' ), self::point( '1', array( 'origin' => 'auto', 'changes' => 4 ) ) ) ) ),
+			'full'                               => array( array( self::point( '1' ), self::point( '2' ), self::point( '3' ) ), array(), array(), array( 'points' => array( self::point( '3' ), self::point( '2' ), self::point( '1' ) ) ) ),
+			'one whose time is over'             => array( array( self::point( '1', array( 'expires' => 1766604800 + 1000 ) ), self::point( '2' ) ), array(), array(), array( 'points' => array( self::point( '2' ) ), 'expired' => 1, 'expired_days' => 7 ) ),
+			'one that is incomplete'             => array( array( self::point( '1', array( 'incomplete' => 1766005000 ) ) ), array(), array(), array( 'points' => array( self::point( '1', array( 'incomplete' => 1766005000 ) ) ) ) ),
+			'one with an open mark'              => array( array( self::point( '1' ) ), array(), array( 'open' => array( 1 ) ), array( 'points' => array( self::point( '1', array( 'incomplete' => 1766001000 ) ) ) ) ),
+			'the changes do not read'            => array( array( self::point( '1' ) ), array(), array( 'uncounted' => true ), array( 'points' => array( self::point( '1', array( 'changes' => null ) ) ) ) ),
+			'no room left'                       => array( array( self::point( '1' ) ), array(), array( 'bytes' => 200000000 ), array( 'room' => 'full', 'points' => array( self::point( '1' ) ) ) ),
+			'the room cannot be counted'         => array( array( self::point( '1' ) ), array(), array( 'bytes' => null ), array( 'room' => 'unread', 'points' => array( self::point( '1' ) ) ) ),
+			'it goes back right now'             => array( array( self::point( '1' ) ), array( 'going' => $run ), array(), array( 'back' => 'going', 'back_time' => 1766001000, 'points' => array( self::point( '1' ) ) ) ),
+			'going back did not work'            => array( array( self::point( '1' ) ), array( 'going' => array( 'until' => 1766002000 ) + $run ), array(), array( 'back' => 'failed', 'points' => array( self::point( '1' ) ) ) ),
+			'it went back'                       => array( array( self::point( '1' ) ), array( 'result' => array( 'run' => 'r', 'time' => 1766001000, 'written' => 5, 'trash' => 2, 'kept' => 1 ) ), array(), array( 'back' => 'done', 'back_time' => 1766001000, 'written' => 5, 'trash' => 2, 'kept' => 1, 'points' => array( self::point( '1' ) ) ) ),
+			'points that ended'                  => array( array(), array( 'ended' => array( 'count' => 2, 'at' => 1766003000 ) ), array(), array( 'ended' => 2, 'ended_at' => 1766003000 ) ),
+			'the first one could not be set'     => array( array(), array( 'first' => 'of before' ), array( 'busy' => true ), array( 'first' => true ) ),
+			'the tables are not there yet'       => array( array(), array(), array( 'problems' => array( 'table missing' ) ), array( 'why' => 'tables', 'shown' => '' ) ),
+			'a table that is not InnoDB'         => array( array(), array(), array( 'engines' => array( 'wp_postmeta' => 'MyISAM' ) ), array( 'why' => 'engine', 'table' => 'wp_postmeta', 'engine' => 'MyISAM', 'shown' => '' ) ),
+			'an older database server'           => array( array(), array(), array( 'version' => '5.7.4-log' ), array( 'why' => 'server', 'shown' => '' ) ),
+			'its points do not read'             => array( array(), array(), array( 'unreadable' => true ), array( 'why' => 'unread', 'shown' => '' ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: with its state the copy gives its restore
+	 * points, each value of the fixed list and nothing besides: no sentence,
+	 * no account; and the live site keeps exactly that.
+	 * Sonst: the person sees other points on the live site than on the copy,
+	 * or a text of the copy stands on the live site.
+	 */
+	#[DataProvider( 'pointStates' )]
+	public function testTheCopyGivesItsRestorePointsAsAFixedList( array $points, array $stored, array $database, array $list ): void {
+		$db = $this->points_hold( $points, $stored );
+		foreach ( $database as $field => $value ) {
+			$db->$field = $value;
+		}
+		ini_set( 'error_log', '/dev/null' ); // What the copy notes of a read that fails.
+		$this->wire();
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		$got = AB_MCP_Sync_Pickup::copy_board()['board']['points'];
+		self::assertSame( isset( $list['shown'] ), '' === $got['shown'], 'A print of the list wherever there is one.' );
+		self::assertSame( self::points_list( $list ), array_merge( $got, array( 'shown' => $list['shown'] ?? str_repeat( 'c', 16 ) ) ) );
+	}
+
+	/**
+	 * Prüft: the first question sets the first point of a copy, as its card
+	 * does, and later ones none; the live site has none of its own.
+	 * Sonst: a copy nobody opens has nothing to go back to, or the question
+	 * leaves a trace on the live site.
+	 */
+	public function testTheFirstQuestionSetsTheFirstPointOnTheCopyAlone(): void {
+		$db = $this->points_hold( array(), array( 'first' => '' ) );
+		$this->wire();
+		foreach ( array( 'the first', 'the second' ) as $question ) {
+			$points = AB_MCP_Sync_Pickup::ask_board()['found']['board']['points']['points'];
+			self::assertSame( array( 'auto' ), array_column( $points, 'origin' ), $question );
+			self::assertSame( array_column( $db->state()['points'], 'id' ), array_column( $points, 'id' ) );
+		}
+		foreach ( array( Points::OPTION, Points::MARK, Points::DB_OPTION ) as $option ) {
+			self::assertArrayNotHasKey( $option, $GLOBALS['ab_test_options'], 'Nothing on the live site.' );
+		}
+	}
+
+	/**
+	 * Prüft: the print names which points stand and until when, not what
+	 * counts on with every change on the copy.
+	 * Sonst: every change of the AI turns the next click away, or a click
+	 * goes through on another list than the one shown.
+	 */
+	public function testThePrintNamesThePointsNotTheChangesSince(): void {
+		$db    = $this->points_hold( array( self::point( '1' ), self::point( '2' ) ) );
+		$shown = fn(): string => $this->order( array() )->get_data()['points']['shown'];
+		$was   = $shown();
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{16}\z/', $was );
+		$db->changed = array( 1 => 9 );
+		$db->open    = array( 2 );
+		self::assertSame( $was, $shown() );
+		foreach ( array( array( self::point( '1' ) ), array( self::point( '1' ), self::point( '3' ) ), array( self::point( '1' ), self::point( '2', array( 'expires' => 0 ) ) ) ) as $other ) {
+			$this->points_hold( $other );
+			self::assertNotSame( $was, $shown() );
+		}
+	}
+
+	/** What is no list of restore points: none (an older copy), or one value that is none of its kind. */
+	public static function noPoints(): array {
+		$list = self::points_list( array( 'points' => array( self::point( '1' ) ) ) );
+		$with = static fn( array $over ): array => array( array_merge( $list, $over ) );
+		return array(
+			'an older copy sends none'  => array( null ),
+			'a sentence for a word'     => $with( array( 'why' => 'Buy it now' ) ),
+			'a sentence for a table'    => $with( array( 'table' => 'Buy it now' ) ),
+			'a sentence for an engine'  => $with( array( 'engine' => 'Buy it now' ) ),
+			'a room it does not know'   => $with( array( 'room' => 'x' ) ),
+			'an end it does not know'   => $with( array( 'back' => 'x' ) ),
+			'a number as text'          => $with( array( 'max' => '3' ) ),
+			'a negative number'         => $with( array( 'written' => -1 ) ),
+			'no print'                  => $with( array( 'shown' => 'x' ) ),
+			'points that are no list'   => $with( array( 'points' => array( 'a' => self::point( '1' ) ) ) ),
+			'a point without its id'    => $with( array( 'points' => array( self::point( '1', array( 'id' => '1' ) ) ) ) ),
+			'an origin it does not know' => $with( array( 'points' => array( self::point( '1', array( 'origin' => 'Buy it now' ) ) ) ) ),
+			'changes as text'           => $with( array( 'points' => array( self::point( '1', array( 'changes' => 'many' ) ) ) ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: what is not exactly the list counts as none;
+	 * what a copy sends besides is left out; the sharing stands in both cases.
+	 * Sonst: a text of the copy stands on the live site, or an older copy
+	 * can no longer be shared from there.
+	 */
+	#[DataProvider( 'noPoints' )]
+	public function testTheLiveSiteKeepsNothingButTheListOfTheRestorePoints( ?array $points ): void {
+		$list = self::points_list( array( 'points' => array( self::point( '1' ) ) ) );
+		$this->copy_answers( 200, self::sent( '', array( 'points' => array_merge( $list, array( 'note' => 'Buy it now', 'points' => array( self::point( '1' ) + array( 'number' => 7, 'login' => 'berta' ) ) ) ) ) ) );
+		self::assertSame( $list, AB_MCP_Sync_Pickup::ask_board()['found']['board']['points'] );
+		$this->copy_answers( 200, self::sent( '', null === $points ? array() : array( 'points' => $points ) ) );
+		$end = AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( array( 'done', '' ), self::ended( $end ) );
+		self::assertTrue( $end['kept'] );
+		self::assertNull( $end['found']['board']['points'] );
+		self::assertTrue( $end['found']['board']['on'] );
+	}
+
 	public static function noList(): array {
 		$shown = str_repeat( 'a', 16 );
 		return array(
@@ -499,6 +732,9 @@ final class CopyBoardTest extends TestCase {
 			'without what it showed'  => array( array( array( 'kind' => 'share' ) ) ),
 			'null for what it showed' => array( array( array( 'kind' => 'share', 'ref' => null ) ) ),
 			'no print of a state'     => array( array( self::step( 'share', 'x' ) ) ),
+			'a point without a print' => array( array( self::step( 'point_save', '' ) ) ),
+			'a point by its number'   => array( array( self::step( 'point_remove', $shown . ':1' ) ) ),
+			'a point without the list' => array( array( self::step( 'point_remove', $shown ) ) ),
 			'a field more'            => array( array( self::step( 'share', $shown ) + array( 'days' => 30 ) ) ),
 			'no list'                 => array( self::step( 'share', $shown ) ),
 			'a cursor'                => array( array(), array( 'cursor' => array( 'package' => 'x' ) ) ),
@@ -528,11 +764,175 @@ final class CopyBoardTest extends TestCase {
 		$old = Preview::fingerprint();
 		self::assertSame( '', $this->order( array( self::step( 'share', $old ) ) )->get_data()['code'] );
 		$stands = self::stands();
-		foreach ( Board::STEPS as $kind ) {
+		foreach ( array( 'share', 'private' ) as $kind ) {
 			$data = $this->order( array( self::step( $kind, $old ) ) )->get_data();
 			self::assertSame( array( $kind, 'stale', true, Preview::fingerprint() ), array( $data['did'], $data['code'], $data['shared'], $data['shown'] ) );
 			self::assertTrue( self::opens( $data['share_password'] ), 'The password in force, not another one.' );
 			self::assertSame( $stands, self::stands(), $kind );
+		}
+	}
+
+	/** What an order for a step about the restore points came to: its code, and the ids and origins the answer lists, the newest first. */
+	private function on_points( string $do, string $ref ): array {
+		$answer = $this->order( array( self::step( $do, $ref ) ) );
+		self::assertNotNull( $answer );
+		$data = $answer->get_data();
+		self::assertSame( array( 200, $do ), array( $answer->get_status(), $data['did'] ) );
+		return array( $data['code'], array_column( $data['points']['points'], 'origin', 'id' ), $data['points']['shown'] );
+	}
+
+	/**
+	 * Prüft: a point is set on the copy, under the account of the permission,
+	 * and one is removed by its id; the answer carries the list after it, and
+	 * the sharing stands as it was.
+	 * Sonst: the person on the live site keeps no state before the next task
+	 * of the AI, or cannot make room for one.
+	 */
+	public function testTheCopySetsAndRemovesARestorePoint(): void {
+		$db     = $this->points_hold( array( self::point( '1', array( 'origin' => 'auto' ) ), self::point( '2' ) ) );
+		$stands = self::stands();
+		list( $one, $two ) = array( str_repeat( '1', 16 ), str_repeat( '2', 16 ) );
+		$list   = $this->order( array() )->get_data()['points']['shown'];
+
+		list( $code, $points, $list ) = $this->on_points( 'point_save', $list );
+		$new = (string) array_key_first( $points );
+		self::assertSame( array( '', array( $new => 'hand', $two => 'hand', $one => 'auto' ) ), array( $code, $points ) );
+		self::assertSame( array( $new, 3 ), array( end( $db->state()['points'] )['id'], end( $db->state()['points'] )['user'] ) );
+		self::assertSame( 0, $db->held, 'No lock is left.' );
+
+		list( $code, $points ) = $this->on_points( 'point_remove', $list . ':' . $two );
+		self::assertSame( array( '', array( $new => 'hand', $one => 'auto' ) ), array( $code, $points ) );
+		self::assertSame( array( $one, $new ), array_column( $db->state()['points'], 'id' ) );
+		self::assertSame( $stands, self::stands() );
+	}
+
+	/** What no longer fits the page of the live site: the step, whether its print is the one of now, and the point it names. */
+	public static function notThisList(): array {
+		return array(
+			'a point set on another list'        => array( 'point_save', false, '' ),
+			'one removed from another list'      => array( 'point_remove', false, '1' ),
+			'a point that is none of this copy'  => array( 'point_remove', true, 'f' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: where the page showed another list, or names
+	 * a point that is not there, nothing changes, and the answer carries the
+	 * list as it is.
+	 * Sonst: a page from before takes a point away the person never saw.
+	 */
+	#[DataProvider( 'notThisList' )]
+	public function testAStepOnAnotherListOfPointsChangesNothing( string $do, bool $now, string $digit ): void {
+		$db   = $this->points_hold( array( self::point( '1' ), self::point( '2' ) ) );
+		$row  = $db->row;
+		$list = $this->order( array() )->get_data()['points']['shown'];
+		$ref  = ( $now ? $list : str_repeat( 'a', 16 ) ) . ( '' === $digit ? '' : ':' . str_repeat( $digit, 16 ) );
+		self::assertSame( array( 'stale', array( str_repeat( '2', 16 ) => 'hand', str_repeat( '1', 16 ) => 'hand' ), $list ), $this->on_points( $do, $ref ) );
+		self::assertSame( $row, $db->row );
+	}
+
+	/** Why the copy sets or removes no point: the step, what holds it there, its word, and whether its points are as they were. */
+	public static function noPointNow(): array {
+		$going = array( 'going' => array( 'run' => 'r', 'until' => 1999999999, 'point' => 1, 'time' => 1766001000 ) );
+		return array(
+			'an AI writes, no point is set'           => array( 'point_save', array(), array( 'busy' => true ), 'busy' ),
+			'it goes back, no point is set'           => array( 'point_save', $going, array(), 'busy' ),
+			'it goes back, none is removed'           => array( 'point_remove', $going, array(), 'busy' ),
+			'all are used'                            => array( 'point_save', array(), array(), 'full', 1 ),
+			'nothing can be written, none is set'     => array( 'point_save', array(), array( 'unwritable' => true ), 'unread' ),
+			'nothing can be written, none is removed' => array( 'point_remove', array(), array( 'unwritable' => true ), 'unread' ),
+			'the tables went, no point is set'        => array( 'point_save', array(), array( 'problems' => array( 'gone' ) ), 'unavailable' ),
+			'the tables went, none is removed'        => array( 'point_remove', array(), array( 'problems' => array( 'gone' ) ), 'unavailable' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: what holds a step about the points comes back
+	 * as one word, never as a sentence, and the points stand as they were.
+	 * Sonst: the live site shows a sentence of the copy, or says it worked.
+	 */
+	#[DataProvider( 'noPointNow' )]
+	public function testWhatHoldsAStepAboutThePointsComesBackAsAWord( string $do, array $stored, array $database, string $code, int $max = 3 ): void {
+		$db = $this->points_hold( array( self::point( '1' ) ), $stored );
+		add_filter( 'ab_mcp_restore_points_max', static fn() => $max );
+		$list = $this->order( array() )->get_data()['points']['shown'];
+		foreach ( $database as $field => $value ) {
+			$db->$field = $value;
+		}
+		Points::forget();
+		( new ReflectionProperty( Points::class, 'naht_restore_points' ) )->setValue( null, $db );
+		ini_set( 'error_log', '/dev/null' ); // What the copy notes of it.
+		$row = $db->row;
+		self::assertSame( $code, $this->on_points( $do, 'point_save' === $do ? $list : $list . ':' . str_repeat( '1', 16 ) )[0] );
+		self::assertSame( $row, $db->row );
+	}
+
+	/**
+	 * Prüft: a person on the live site sets a point on the copy and removes
+	 * it, and the live site has no point of its own at any time; what holds
+	 * it there comes as its word, only for a step about the points.
+	 * Sonst: the click changes the live site, or its page cannot say why
+	 * nothing happened.
+	 */
+	public function testFromTheLiveSiteAPointIsSetAndRemovedOnTheCopyAlone(): void {
+		$db = $this->points_hold( array( self::point( '1' ) ) );
+		$this->wire();
+		$live = static function (): void {
+			foreach ( array( Points::OPTION, Points::MARK, Points::DB_OPTION ) as $option ) {
+				self::assertArrayNotHasKey( $option, $GLOBALS['ab_test_options'], 'Nothing on the live site.' );
+			}
+		};
+		$list = AB_MCP_Sync_Pickup::ask_board()['found']['board']['points'];
+		$end  = AB_MCP_Sync_Pickup::ask_board( 'point_save', $list['shown'] );
+		self::assertSame( array( 'done', '', true ), array( ...self::ended( $end ), $end['kept'] ) );
+		self::assertSame( $end['found'], AB_MCP_Sync_Pickup::copy_board() );
+		$list = $end['found']['board']['points'];
+		self::assertCount( 2, $list['points'] );
+		self::assertCount( 2, $db->state()['points'] );
+		$live();
+		$end = AB_MCP_Sync_Pickup::ask_board( 'point_remove', $list['shown'] . ':' . $list['points'][0]['id'] );
+		self::assertSame( array( 'done', '' ), self::ended( $end ) );
+		self::assertSame( array( str_repeat( '1', 16 ) ), array_column( $db->state()['points'], 'id' ) );
+		self::assertSame( array( str_repeat( '1', 16 ) ), array_column( $end['found']['board']['points']['points'], 'id' ) );
+		$live();
+
+		$list = self::points_list();
+		foreach ( Board::POINT_CODES as $code ) {
+			$this->copy_answers( 200, self::sent( 'point_save', array( 'code' => $code, 'points' => $list ) ) );
+			$end = AB_MCP_Sync_Pickup::ask_board( 'point_save', $list['shown'] );
+			self::assertSame( array( 'code', $code ), self::ended( $end ) );
+			self::assertSame( $list, $end['found']['board']['points'], 'With the list as it is.' );
+			$this->copy_answers( 200, self::sent( 'share', array( 'code' => $code, 'points' => $list ) ) );
+			self::assertSame( 'unclear', self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', '' ) )[0], 'No word of the sharing.' );
+		}
+	}
+
+	/**
+	 * Prüft: where it is not known whether a point was set, that stays until
+	 * the copy gives its state, whatever a question in between runs into; the
+	 * link and the password of the sharing stand as before, and the page asks
+	 * at once. An answer without a list is no end either.
+	 * Sonst: the person sets the same point twice, or loses the password she
+	 * shares because a point could not be set.
+	 */
+	public function testAnUnclearEndOfAStepAboutThePointsLeavesTheSharingAsItWas(): void {
+		$this->points_hold( array( self::point( '1' ) ) );
+		$password = $this->shared();
+		$shown    = AB_MCP_Sync_Pickup::copy_board()['board']['points']['shown'];
+		$timeout  = new WP_Error( 'http_request_failed', 'timeout' );
+		$flags    = static fn(): array => array( AB_MCP_Sync_Pickup::copy_board()['points_unclear'], AB_MCP_Sync_Pickup::copy_board()['unclear'], $password === AB_MCP_Sync_Pickup::share_password() );
+		self::assertSame( array( false, false, true ), $flags() );
+		foreach ( array( array( $timeout, null ), array( 200, self::sent( 'point_save' ) ) ) as $answer ) {
+			$this->copy_answers( ...$answer );
+			self::assertSame( 'unclear', self::ended( AB_MCP_Sync_Pickup::ask_board( 'point_save', $shown ) )[0] );
+			self::assertSame( array( true, false, true ), $flags() );
+			self::assertTrue( AB_MCP_Sync_Pickup::board_due( AB_MCP_Sync_Pickup::copy_board() ) );
+			$this->copy_answers( $timeout, null, false );
+			AB_MCP_Sync_Pickup::ask_board();
+			self::assertSame( array( true, false, true ), $flags(), 'A question that fails says nothing of it.' );
+			$this->wire();
+			self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+			self::assertSame( array( false, false, true ), $flags() );
 		}
 	}
 
@@ -625,15 +1025,19 @@ final class CopyBoardTest extends TestCase {
 	 */
 	#[DataProvider( 'notNow' )]
 	public function testTheCopyTakesNoStepWhereOneOfTheFiveDoesNotHold( string $what, string $code ): void {
+		$db     = $this->points_hold( array( self::point( '1' ) ) );
+		$list   = $this->order( array() )->get_data()['points']['shown'];
+		$points = $db->row;
 		$stands = self::stands();
 		$record = AB_MCP_Settings::get( Preview::KEY );
-		foreach ( array( array(), array( self::step( 'share', $stands[4] ) ), array( self::step( 'private', $stands[4] ) ) ) as $refs ) {
+		foreach ( array( array(), array( self::step( 'share', $stands[4] ) ), array( self::step( 'private', $stands[4] ) ), array( self::step( 'point_save', $list ) ), array( self::step( 'point_remove', $list . ':' . str_repeat( '1', 16 ) ) ) ) as $refs ) {
 			$options = $GLOBALS['ab_test_options'];
 			$users   = $GLOBALS['ab_test_users'];
 			$answer  = $this->order( $refs, array(), static fn() => self::bring( $what ) );
 			self::assertNotNull( $answer );
 			self::assertSame( array( 409, array( 'refused' => $code ), 'no-store' ), self::shown( $answer ) );
 			self::assertTrue( AB_MCP_Settings::get( Preview::KEY ) === $record, 'The record of the sharing is as it was.' );
+			self::assertSame( $points, $db->row, 'So are the restore points.' );
 			unset( $GLOBALS['wpdb'] );
 			$GLOBALS['ab_test_options'] = $options;
 			$GLOBALS['ab_test_users']   = $users;
@@ -683,8 +1087,8 @@ final class CopyBoardTest extends TestCase {
 
 		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $asked['found']['board']['shown'] );
 		self::assertSame( array( 'done', '', true ), array( ...self::ended( $shared ), $shared['kept'] ) );
-		self::assertSame( array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
-		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step' ), array_keys( $shared['found']['board'] ) );
+		self::assertSame( array( 'pair', 'asked', 'code', 'unclear', 'points_unclear', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step', 'points' ), array_keys( $shared['found']['board'] ) );
 		self::assertTrue( $shared['found']['board']['shared'] );
 		self::assertFalse( $GLOBALS['ab_test_autoload'][ AB_MCP_Sync_Pickup::OPTION_BOARD ] );
 		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and never as it is into the table.' );
@@ -853,7 +1257,8 @@ final class CopyBoardTest extends TestCase {
 	 * Prüft: only a person signed in on the live site who manages it asks and
 	 * has a step taken: a call with a token does not, nor an account without
 	 * that right, nor nobody; nothing goes out, nothing is stored.
-	 * Sonst: an AI connected to the live site opens the copy.
+	 * Sonst: an AI connected to the live site opens the copy, or removes a
+	 * restore point there.
 	 */
 	public function testOnlyAPersonWithoutATokenAsks(): void {
 		$shown = Preview::fingerprint();
@@ -868,8 +1273,8 @@ final class CopyBoardTest extends TestCase {
 		foreach ( $cases as $case => $as ) {
 			$can = $GLOBALS['ab_test_can'];
 			$as();
-			foreach ( array( '', 'share', 'private' ) as $do ) {
-				self::assertInstanceOf( WP_Error::class, AB_MCP_Sync_Pickup::ask_board( $do, $shown ), $case );
+			foreach ( array( '' => $shown, 'share' => $shown, 'private' => $shown, 'point_save' => $shown, 'point_remove' => $shown . ':' . $shown ) as $do => $ref ) {
+				self::assertInstanceOf( WP_Error::class, AB_MCP_Sync_Pickup::ask_board( $do, $ref ), $case );
 			}
 			$token->setValue( null, '' );
 			$GLOBALS['ab_test_can'] = $can;
@@ -924,6 +1329,7 @@ final class CopyBoardTest extends TestCase {
 	 * Sonst: every opening of the page waits for the copy.
 	 */
 	public function testTheOpeningOfThePageAsksOnceInFiveMinutes(): void {
+		$this->points_hold();
 		$this->wire();
 		$GLOBALS['ab_test_http'] = array();
 		$first                   = AB_MCP_Sync_Pickup::ask_board( '', '', null, true );
@@ -1793,6 +2199,49 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringContainsString( ' Checked ', self::text( $card ) );
 	}
 
+	/** What the copy says of its page cache with «Make private again»: not emptied, emptied, nothing (null); and whether the card names it. */
+	public static function caches(): array {
+		return array(
+			'it cannot be emptied'       => array( false, true ),
+			'it is emptied'              => array( true, false ),
+			'an older copy says nothing' => array( null, false ),
+		);
+	}
+
+	/**
+	 * Prüft: where the copy is private and its page cache was not emptied, the
+	 * card says so, once, as the answer to this very click: the browser does
+	 * not take it away with a question of its own, the page loaded again says
+	 * nothing, nor does it where the copy is shared again meanwhile; nothing of
+	 * it is kept with the state.
+	 * Sonst: the person believes strangers see nothing any more, or reads that
+	 * the cache is full long after she emptied it.
+	 */
+	#[DataProvider( 'caches' )]
+	public function testThatThePageCacheOfThePrivateCopyIsNotEmptiedIsSaidOnce( ?bool $works, bool $said ): void {
+		$this->shared();
+		$form = self::form( 'Make private again' );
+		if ( null === $works ) {
+			$this->copy_answers( 200, self::sent( 'private' ) );
+		} else {
+			self::cache( $works );
+		}
+		list( $kind, $to ) = self::send( $form );
+		self::assertSame( 'redirect', $kind );
+		self::assertFalse( self::due(), 'The answer to the click stays on the page.' );
+		$card = self::after( $to );
+		self::assertSame( $said ? array( self::CACHE ) : array(), self::said( $card ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $card ) );
+		self::assertSame( array(), self::said( self::after( $to ) ), 'The same address again.' );
+		self::assertStringNotContainsString( 'cache', serialize( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		if ( $said ) {
+			self::click( 'Share with a password' );
+			self::send( self::form( 'Make private again' ) );
+			self::assertStringContainsString( ' Shared until ', self::text( self::click( 'Share with a password' ) ) );
+			self::assertSame( array(), self::said( self::card( 'cache' ) ), 'Shared: the copy is not private.' );
+		}
+	}
+
 	/**
 	 * Prüft: a click waits while the lock is held for a moment, as by the
 	 * question the page asks in the background, and then goes through.
@@ -1843,7 +2292,7 @@ final class CopyBoardTest extends TestCase {
 	private static function background( bool $due = true ): array {
 		list( $kind, $answer ) = self::send( self::form( 'Check again' ) + array( 'reply' => 'json' ) + ( $due ? array( 'due' => '1' ) : array() ) );
 		self::assertSame( 'json', $kind );
-		self::assertSame( array( 'html', 'later', 'gone' ), array_keys( $answer ) );
+		self::assertSame( array( 'html', 'points', 'later', 'gone' ), array_keys( $answer ) );
 		return $answer;
 	}
 
@@ -1860,6 +2309,7 @@ final class CopyBoardTest extends TestCase {
 	 * Sonst: the page waits for the copy, or shows an old state for good.
 	 */
 	public function testTheBrowserAsksWhereTheStateIsOldAndGetsTheCard(): void {
+		$this->points_hold();
 		$this->wire();
 		$GLOBALS['ab_test_http'] = array();
 		self::assertTrue( self::due(), 'No state yet.' );
@@ -1910,14 +2360,14 @@ final class CopyBoardTest extends TestCase {
 	public function testALockThatIsHeldPutsTheQuestionOff(): void {
 		$this->wire();
 		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
-		self::assertSame( array( 'html' => '', 'later' => true, 'gone' => false ), self::background() );
+		self::assertSame( array( 'html' => '', 'points' => '', 'later' => true, 'gone' => false ), self::background() );
 		$answer = self::background( false );
 		self::assertFalse( $answer['later'] );
 		self::assertSame( array( self::RUNNING ), self::said( $answer['html'] ) );
 		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
 
 		$form = self::form( 'Check again' ) + array( 'reply' => 'json' );
-		$gone = array( 'json', array( 'html' => '', 'later' => false, 'gone' => true ) );
+		$gone = array( 'json', array( 'html' => '', 'points' => '', 'later' => false, 'gone' => true ) );
 		$key  = get_option( AB_MCP_Sync_Anchor::OPTION );
 		delete_option( AB_MCP_Sync_Anchor::OPTION );
 		self::assertSame( $gone, self::send( $form + array( 'due' => '1' ) ), 'The key is not confirmed any more.' );
@@ -1949,12 +2399,14 @@ final class CopyBoardTest extends TestCase {
 
 	/**
 	 * Prüft, one case for each: where the live site is refused as the copy
-	 * cannot confirm its address, the way the card on the live site names
-	 * holds: the card on the copy itself shares it and makes it private.
+	 * cannot confirm its address, the way the cards on the live site name
+	 * holds: the card on the copy itself shares it and makes it private, and
+	 * the one of its restore points sets and removes one.
 	 * Sonst: the person is sent to a card that does not work either.
 	 */
 	#[DataProvider( 'notItsAddress' )]
 	public function testWhereItsAddressIsNotConfirmedTheCopyIsSharedOnItsOwnCard( string $what ): void {
+		$db = $this->points_hold( array( self::point( '1' ) ) );
 		$this->on( 'staging' );
 		self::bring( $what );
 		self::assertSame( array( '', AB_MCP_Staging::ROLE_STAGING ), array( \AB_MCP_Sync_Copy::own(), AB_MCP_Staging::role() ) );
@@ -1976,6 +2428,19 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringContainsString( self::PRIVATE, self::text( $press( 'Make private again' ) ) );
 		self::assertSame( array( true, false ), array( Preview::state()['on'], Preview::state()['shared'] ) );
 		self::assertFalse( self::opens( $password ) );
+
+		foreach ( array( 'save' => array( array(), 2 ), 'remove' => array( array( 'point' => '1', 'confirm' => '1' ), 1 ) ) as $do => list( $sent, $stand ) ) {
+			$_SERVER['REQUEST_METHOD'] = 'POST';
+			$_POST                     = array( '_wpnonce' => 'nonce-ab_mcp_restore_point_' . $do . ( 'remove' === $do ? '_1' : '' ) ) + $sent;
+			$_REQUEST                  = $_POST;
+			try {
+				( new AB_MCP_Admin() )->{ 'handle_restore_point_' . $do }();
+				self::fail( 'The form ended without an answer.' );
+			} catch ( AbTestExit $exit ) {
+				self::assertStringContainsString( 'ab_notice=rp_' . $do, $exit->detail );
+			}
+			self::assertCount( $stand, $db->state()['points'] );
+		}
 	}
 
 	/**
@@ -2163,6 +2628,327 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringStartsWith( 'Fetching is switched off: the live site https://www.example.com fetches nothing from here.', $text() );
 	}
 
+	/* --------------------- the card «Restore points» on the live site (R3a) */
+
+	/** The card on the live site as the page draws it, after a form that came back with this notice; '' for none. */
+	private static function points_card( string $said = '' ): string {
+		return (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'copy_points_html' ) )->invoke( new AB_MCP_Admin(), $said );
+	}
+
+	/** Where a form of that card leads: the notice it comes back with, '' for none. */
+	private static function lands( array $fields ): string {
+		list( $kind, $to ) = self::send( $fields );
+		self::assertSame( 'redirect', $kind );
+		self::assertSame( self::POINTS, (string) preg_replace( '/&ab_notice=[a-z_]+/', '', $to ) );
+		parse_str( (string) parse_url( $to, PHP_URL_QUERY ), $query );
+		return (string) ( $query['ab_notice'] ?? '' );
+	}
+
+	/** Click a button of that card as it stands; the card the person then sees. */
+	private static function press( string $button ): string {
+		$notice = self::lands( self::form( $button, self::points_card() ) );
+		return self::points_card( str_starts_with( $notice, 'points_' ) ? substr( $notice, strlen( 'points_' ) ) : '' );
+	}
+
+	/** What the form of ✕ of a point sends; with its «Yes» where $yes is set. */
+	private static function cross( string $digit, bool $yes = true ): array {
+		$x   = self::xpath( self::points_card() );
+		$out = array();
+		foreach ( $x->query( '//form[@id="ab-rp-remove-' . str_repeat( $digit, 16 ) . '"]//input' ) as $in ) {
+			$out[ $in->getAttribute( 'name' ) ] = $in->getAttribute( 'value' );
+		}
+		self::assertNotSame( array(), $out );
+		$sure = $x->query( '//button[@form="ab-rp-remove-' . str_repeat( $digit, 16 ) . '"]' );
+		self::assertSame( array( 1, 'Yes, remove' ), array( $sure->length, trim( $sure->item( 0 )->textContent ) ) );
+		return $yes ? $out + array( $sure->item( 0 )->getAttribute( 'name' ) => $sure->item( 0 )->getAttribute( 'value' ) ) : $out;
+	}
+
+	/** The text of the card without what stands only on the live site, or, on the copy, without «Back to» and its question. */
+	private static function common( string $card ): string {
+		$x = self::xpath( str_replace( '<', ' <', $card ) );
+		foreach ( iterator_to_array( $x->query( '//*[contains(@class, "ab-share__where") or contains(@class, "ab-share__foot") or contains(@class, "ab-rp__back") or starts-with(@id, "ab-rp-ask-back-")]' ) ) as $el ) {
+			$el->parentNode->removeChild( $el );
+		}
+		return trim( (string) preg_replace( '/\s+/u', ' ', $x->document->textContent ) );
+	}
+
+	/**
+	 * Prüft: the whole way on the live site: which points the copy has, set
+	 * one, remove one after the question, each on the copy; the card has no
+	 * «Back to», a link leads to the copy for that; the answer of each click
+	 * is the one of the card on the copy.
+	 * Sonst: the person has to log in to the copy to keep a state, or a click
+	 * removes a point without asking.
+	 */
+	public function testOnTheLiveSiteTheCardSetsAndRemovesRestorePointsOfTheCopy(): void {
+		$db = $this->points_hold( array( self::point( '1', array( 'origin' => 'auto' ) ), self::point( '2' ) ) );
+		$db->changed = array( 1 => 5 );
+		$this->wire();
+		$card = self::points_card();
+		self::assertSame( 'Restore points ' . self::WHERE . ' Not checked yet. Check again More about this on the copy (opens in a new tab)', self::text( $card ) );
+		$link = self::xpath( $card )->query( '//a' )->item( 0 );
+		self::assertSame( array( self::COPY . '/wp-admin/admin.php?page=alphabridge-staging#ab-restore-points', '_blank', 'noopener' ), array( $link->getAttribute( 'href' ), $link->getAttribute( 'target' ), $link->getAttribute( 'rel' ) ) );
+
+		$card = self::press( 'Check again' );
+		$text = self::text( $card );
+		self::assertStringStartsWith( 'Restore points ' . self::WHERE . ' 2 of 3 used. ' . self::LEAD_LIVE . ' ' . wp_date( 'j M Y, H:i', 1766002000 ), $text );
+		self::assertStringContainsString( ' when the copy was made · 5 changes since then ', $text );
+		self::assertSame( array( '✕', 'Yes, remove', '✕', 'Yes, remove', 'Save this state', 'Check again' ), self::buttons( $card ) );
+		self::assertStringNotContainsString( 'Back to ', $text );
+		self::assertStringContainsString( ' Checked ' . wp_date( 'Y-m-d H:i', AB_MCP_Sync_Pickup::copy_board()['at'] ) . ' ', $text );
+		self::assertSame( array(), self::said( $card ) );
+
+		self::assertSame( 'rp_saved', self::lands( self::form( 'Save this state', self::points_card() ) ) );
+		self::assertCount( 3, $db->state()['points'] );
+		$card = self::points_card();
+		self::assertStringContainsString( ' 3 of 3 used. ', self::text( $card ) );
+		self::assertStringContainsString( ' All 3 restore points are used. Remove one with ✕ to save a new one. ', self::text( $card ) );
+		self::assertTrue( self::xpath( $card )->query( '//button[normalize-space(.)="Save this state"]' )->item( 0 )->hasAttribute( 'disabled' ) );
+
+		// ✕ alone, without JavaScript: the page asks, and nothing goes to the copy.
+		$orders            = self::orders();
+		list( $kind, $to ) = self::send( self::cross( '1', false ) );
+		self::assertSame( array( 'redirect', str_replace( '#', '&ab_rp_remove=' . str_repeat( '1', 16 ) . '#', self::POINTS ) ), array( $kind, $to ) );
+		self::assertSame( $orders, self::orders() );
+		$asks = static fn(): array => array_map( static fn( $el ): string => $el->getAttribute( 'id' ), iterator_to_array( self::xpath( self::points_card() )->query( '//div[contains(@class, "ab-rp__ask")][not(@hidden)]' ) ) );
+		self::assertSame( array(), $asks() );
+		$_GET['ab_rp_remove'] = str_repeat( '1', 16 );
+		self::assertSame( array( 'ab-rp-ask-remove-' . str_repeat( '1', 16 ) ), $asks() );
+		$_GET = array();
+
+		self::assertSame( 'rp_removed', self::lands( self::cross( '1' ) ) );
+		self::assertSame( array( 'hand', 'hand' ), array_column( $db->state()['points'], 'origin' ), 'Only the first one is gone.' );
+		self::assertStringContainsString( ' 2 of 3 used. ', self::text( self::points_card() ) );
+		foreach ( array( Points::OPTION, Points::MARK, Points::DB_OPTION ) as $option ) {
+			self::assertArrayNotHasKey( $option, $GLOBALS['ab_test_options'], 'Nothing on the live site.' );
+		}
+	}
+
+	/**
+	 * Prüft, one case for each state of the points: the card on the live site
+	 * says in the same words what the card on the copy says, «Back to» aside
+	 * and with its own line about going back, which only the copy does.
+	 * Sonst: the two pages say different things of the same points, or the
+	 * person looks on the live site for a way back that is not there.
+	 */
+	#[DataProvider( 'pointStates' )]
+	public function testTheCardOnTheLiveSiteSaysWhatTheOneOnTheCopySays( array $points, array $stored, array $database ): void {
+		$db = $this->points_hold( $points, $stored );
+		foreach ( $database as $field => $value ) {
+			$db->$field = $value;
+		}
+		ini_set( 'error_log', '/dev/null' );
+		$this->wire();
+		$live = self::press( 'Check again' );
+		$this->on( 'staging' );
+		$copy = (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'restore_points_card_html' ) )->invoke( new AB_MCP_Admin() );
+		self::assertSame( array( 0, substr_count( $copy, self::LEAD ) ), array( substr_count( $live, self::LEAD ), substr_count( $live, self::LEAD_LIVE ) ) );
+		self::assertSame( str_replace( self::LEAD, self::LEAD_LIVE, self::common( $copy ) ), self::common( $live ) );
+		self::assertStringNotContainsString( 'ab_mcp_restore_point_', $live, 'No form of the card on the copy.' );
+		$closed = static fn( string $card ): array => array_map( static fn( $b ): bool => $b->hasAttribute( 'disabled' ), iterator_to_array( self::xpath( $card )->query( '//form[not(contains(@class, "ab-rp__back"))][not(contains(@class, "ab-share__again"))]//button' ) ) );
+		self::assertSame( $closed( $copy ), $closed( $live ), 'The same buttons are closed.' );
+	}
+
+	/** Every end of a click on the card, and its one sentence: null where the list or the card in its place says it. */
+	public static function endsOfAPoint(): array {
+		$ends = self::endsOfAClick();
+		$sent = static fn( string $code ): array => array( 200, self::sent( 'point_save', array( 'code' => $code, 'points' => self::points_list( array( 'points' => array( self::point( '1' ) ) ) ) ) ) );
+		$out  = array(
+			'someone set or removed one since' => array( self::STALE, ...$sent( 'stale' ) ),
+			'an AI writes there'               => array( self::BUSY, ...$sent( 'busy' ) ),
+			'they do not read or write there'  => array( self::UNREAD, ...$sent( 'unread' ) ),
+			'all are used'                     => array( null, ...$sent( 'full' ) ),
+			'they do not hold there any more'  => array( null, ...$sent( 'unavailable' ) ),
+			'a word it does not know'          => array( self::UNCLEAR, ...$sent( 'store' ) ),
+			'no staging copy any more'         => array( self::NO_COPY, 409, array( 'refused' => 'not_staging' ) ),
+			'its table names another address'  => array( self::AT_POINTS, 409, array( 'refused' => 'address' ) ),
+		);
+		foreach ( array( 'the copy cannot be reached', 'its server breaks before it asks', 'no answer after it had the sheet', 'a broken answer', 'fetching switched off there', 'its account is gone', 'an older version', 'one that never asked back', 'a fetch holds the lock', 'this site cannot store the order' ) as $case ) {
+			$out[ $case ] = $ends[ $case ];
+		}
+		return $out;
+	}
+
+	/**
+	 * Prüft, one case for each: every end of a click on the card has its one
+	 * sentence there, beside the last list; «Nothing was changed» stands only
+	 * where that is proven.
+	 * Sonst: the person believes the state is kept, and lets the AI go on.
+	 */
+	#[DataProvider( 'endsOfAPoint' )]
+	public function testEveryEndOfAClickOnThePointsHasItsSentence( ?string $sentence, $status, $data = null, bool $give = true ): void {
+		self::impatient();
+		$this->points_hold( array( self::point( '1' ) ) );
+		$this->wire();
+		self::press( 'Check again' );
+		$lock = null;
+		if ( 'lock' === $status ) {
+			$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		} elseif ( 'order' === $status ) {
+			$GLOBALS['wpdb']            = new \wpdb();
+			$GLOBALS['wpdb']->refused[] = AB_MCP_Sync_Pickup::OPTION_ORDER;
+		} else {
+			$this->copy_answers( $status, $data, $give );
+		}
+		$notice = self::lands( self::form( 'Save this state', self::points_card() ) );
+		unset( $GLOBALS['wpdb'] );
+		if ( null !== $lock ) {
+			AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		}
+		self::assertStringStartsNotWith( 'rp_', $notice, 'Not as done.' );
+		$card = self::points_card( str_starts_with( $notice, 'points_' ) ? substr( $notice, strlen( 'points_' ) ) : '' );
+		self::assertSame( null === $sentence ? array() : array( $sentence ), self::said( $card ) );
+		self::assertStringContainsString( ' 1 of 3 used. ', self::text( $card ) );
+		self::assertStringContainsString( ' Checked ', self::text( $card ) );
+	}
+
+	/**
+	 * Prüft: where a point was set and this site could not store the answer,
+	 * the card says that it shows the last list, not that nothing happened;
+	 * where the end is not known, that stays through questions that fail, and
+	 * the other card goes on with its link and password.
+	 * Sonst: the person sets the point again, or thinks her sharing is over.
+	 */
+	public function testAPointThatWasSetButNotSeenHereIsNeverDenied(): void {
+		$db       = $this->points_hold( array( self::point( '1' ) ) );
+		$password = $this->shared();
+		$form     = self::form( 'Save this state', self::points_card() );
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD, static fn( $value, $old ) => $old, 10, 2 );
+		self::assertSame( 'points_failed', self::lands( $form ) );
+		self::assertSame( array( self::FAILED ), self::said( self::points_card( 'failed' ) ) );
+		self::assertCount( 2, $db->state()['points'] );
+		unset( $GLOBALS['ab_test_filters'][ 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_BOARD ] );
+
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		$this->copy_answers( $timeout );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::press( 'Save this state' ) ) );
+		self::assertSame( array(), self::said( self::card() ), 'The other card says nothing of it.' );
+		self::assertTrue( self::offers( self::card(), $password ) );
+		$this->copy_answers( $timeout, null, false );
+		self::assertSame( array( self::UNCLEAR, self::SILENT ), self::said( self::press( 'Check again' ) ) );
+		$this->wire();
+		$card = self::press( 'Check again' );
+		self::assertSame( array(), self::said( $card ) );
+		self::assertStringContainsString( ' 2 of 3 used. ', self::text( $card ) );
+	}
+
+	/**
+	 * Prüft: a copy of an older version sends no points: the card says to
+	 * update it and has no button for them, also where it knows no question
+	 * at all; its sharing works from here as before. A copy that has none, as
+	 * a network has no card either, gets none here.
+	 * Sonst: the person clicks a button that cannot work, or can no longer
+	 * share the copy.
+	 */
+	public function testAnOlderCopyIsToBeUpdatedForItsPoints(): void {
+		$this->copy_answers( 404, self::no_route() );
+		$card = self::press( 'Check again' );
+		self::assertSame( array( self::UPDATE ), self::said( $card ) );
+		self::assertSame( array( 'Check again' ), self::buttons( $card ) );
+		$this->copy_answers( 200, self::sent( '' ) );
+		$card = self::press( 'Check again' );
+		self::assertSame( array( self::UPDATE ), self::said( $card ) );
+		self::assertSame( array( 'Check again' ), self::buttons( $card ) );
+		self::assertStringNotContainsString( 'Not checked yet', self::text( $card ) );
+		self::assertSame( array(), self::said( self::card() ) );
+		self::assertSame( array( 'Share with a password', 'Check again' ), self::buttons( self::card() ) );
+		$this->copy_answers( 200, self::sent( '', array( 'points' => self::points_list( array( 'why' => 'network', 'shown' => '' ) ) ) ) );
+		AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( '', self::points_card() );
+	}
+
+	/**
+	 * Prüft: a point whose time is over is not on the card, whenever the list
+	 * was asked for; where a sentence of the card says to reload the page, the
+	 * page loaded again asks the copy at once, else once in five minutes; the
+	 * page a click leads to asks nothing.
+	 * Sonst: the card offers a point that is long gone, reloading shows the
+	 * same sentence over and over, or the answer to a click is gone before it
+	 * is read.
+	 */
+	public function testTheListOnTheLiveSiteKeepsToTheClock(): void {
+		$db = $this->points_hold( array( self::point( '1' ), self::point( '2' ) ) );
+		$this->wire();
+		AB_MCP_Sync_Pickup::ask_board();
+		$row = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+		$row['board']['points']['points'][1]['expires'] = time() - 1;
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
+		self::assertStringContainsString( ' 1 of 3 used. ', self::text( self::points_card() ) );
+		self::assertStringNotContainsString( str_repeat( '1', 16 ), self::points_card() );
+		self::assertFalse( self::due() );
+
+		ini_set( 'error_log', '/dev/null' );
+		foreach ( array( 'busy' => true, 'bytes' => null, 'problems' => array( 'missing' ), 'engines' => array( 'wp_posts' => 'MyISAM' ), 'version' => '5.0', 'unreadable' => true ) as $field => $value ) {
+			$db          = $this->points_hold( array( self::point( '1' ) ), 'busy' === $field ? array( 'first' => 'of before' ) : array() );
+			$db->$field = $value;
+			AB_MCP_Sync_Pickup::ask_board();
+			self::assertStringContainsStringIgnoringCase( 'reload', self::text( self::points_card() ), $field );
+			self::assertFalse( self::due(), $field );
+			self::asked_ago( 11 );
+			self::assertTrue( self::due(), $field );
+		}
+	}
+
+	/**
+	 * Prüft: one question of the browser brings both cards; «Check again» of
+	 * the card «Restore points» says there what it ran into, and the other
+	 * card what holds for both; without a copy both go.
+	 * Sonst: one card shows the state of before, or the person clicks and
+	 * sees nothing.
+	 */
+	public function testOneQuestionBringsBothCards(): void {
+		$this->points_hold( array( self::point( '1' ) ) );
+		$this->wire();
+		$GLOBALS['ab_test_http'] = array();
+		$answer                  = self::background();
+		self::assertCount( 1, $GLOBALS['ab_test_http'] );
+		self::assertSame( array( self::card(), self::points_card() ), array( $answer['html'], $answer['points'] ) );
+		self::assertStringContainsString( ' 1 of 3 used. ', self::text( $answer['points'] ) );
+
+		$form   = self::form( 'Check again', self::points_card() ) + array( 'reply' => 'json' );
+		$lock   = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		$answer = self::send( $form )[1];
+		self::assertSame( array( array(), array( self::RUNNING ) ), array( self::said( $answer['html'] ), self::said( $answer['points'] ) ) );
+		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		$this->copy_answers( 409, array( 'refused' => 'no_permit' ) );
+		$answer = self::send( $form )[1];
+		self::assertSame( self::said( $answer['html'] ), self::said( $answer['points'] ) );
+		self::assertCount( 1, self::said( $answer['points'] ) );
+		self::assertSame( array(), self::said( self::points_card() ), 'Opened anew the other card says it for both.' );
+
+		// It had the sheet and was silent then: of a question that is no more than any other fault.
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		$answer = self::send( $form )[1];
+		self::assertSame( array( array( self::SILENT ), array( self::SILENT ) ), array( self::said( $answer['html'] ), self::said( $answer['points'] ) ) );
+		self::assertSame( array( self::SILENT ), self::said( self::press( 'Check again' ) ), 'Without JavaScript as well.' );
+		self::assertSame( array( self::UNCLEAR ), self::said( self::press( 'Save this state' ) ), 'A step says that its end is not known.' );
+	}
+
+	/**
+	 * Prüft: a form of the card acts only with its nonce, the right and a
+	 * POST, and only as a step of the list; what is made up says that the
+	 * page was out of date, and nothing goes to the copy.
+	 * Sonst: a link in a mail removes a restore point.
+	 */
+	public function testAFormOfThePointsNeedsItsNonceTheRightAndAPost(): void {
+		$db = $this->points_hold( array( self::point( '1' ) ) );
+		$this->wire();
+		self::press( 'Check again' );
+		$form = self::cross( '1' );
+		$row  = $db->row;
+		$GLOBALS['ab_test_http'] = array();
+		self::assertSame( 'die', self::send( array( '_wpnonce' => 'nonce-ab_mcp_restore_point_remove_1' ) + $form )[0] );
+		$can                    = $GLOBALS['ab_test_can'];
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		self::assertSame( array( 'die', 'Insufficient permissions.' ), self::send( $form ) );
+		$GLOBALS['ab_test_can'] = $can;
+		self::assertSame( 'redirect', self::send( $form, 'GET' )[0] );
+		foreach ( array( array( 'preview' => 'point_back' ), array( 'point' => '1' ), array( 'shown' => '' ) ) as $over ) {
+			self::assertSame( 'points_stale', self::lands( $over + $form ) );
+		}
+		self::assertSame( array( array(), $row ), array( $GLOBALS['ab_test_http'], $db->row ) );
+	}
+
 	/* ------------------- the card where the copy is not connected (K1) */
 
 	/** A copy that is not connected any more, by the hand of a person there: with a new key, or made again from the live site. */
@@ -2203,6 +2989,9 @@ final class CopyBoardTest extends TestCase {
 			'clicked' => self::after( self::send( array( 'preview' => 'private', 'shown' => str_repeat( 'b', 16 ), '_wpnonce' => 'nonce-ab_mcp_copy_board' ) )[1] ),
 		);
 		self::assertSame( $how, AB_MCP_Sync_Pickup::lost() );
+		self::assertSame( '', self::points_card(), 'No restore points of a copy nobody can reach.' );
+		$at_points = array( 'preview' => 'point_save', 'shown' => str_repeat( 'b', 16 ), '_wpnonce' => 'nonce-ab_mcp_copy_board' );
+		self::assertSame( self::CARD, self::send( $at_points )[1], 'A click on them from before lands at the card that leads back.' );
 		foreach ( $cards as $when => $card ) {
 			$x = self::xpath( $card );
 			self::assertSame( array(), self::said( $card ), $when . ': the card says it itself.' );
@@ -2479,14 +3268,15 @@ final class CopyBoardTest extends TestCase {
 	 */
 	public function testTheCardStandsOnlyOnALiveSiteWithItsCopy(): void {
 		$this->on( 'live' );
-		self::assertNotSame( '', self::card() );
+		$cards = static fn(): array => array( '' !== self::card(), '' !== self::points_card() );
+		self::assertSame( array( true, true ), $cards() );
 		$options = $GLOBALS['ab_test_options'];
 		delete_option( AB_MCP_Sync_Anchor::OPTION );
-		self::assertSame( '', self::card(), 'The key is not confirmed.' );
+		self::assertSame( array( false, false ), $cards(), 'The key is not confirmed.' );
 		$GLOBALS['ab_test_options'] = $options;
 		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
-		self::assertSame( '', self::card(), 'No copy.' );
+		self::assertSame( array( false, false ), $cards(), 'No copy.' );
 		$this->on( 'staging' );
-		self::assertSame( '', self::card(), 'On the copy its own card stands.' );
+		self::assertSame( array( false, false ), $cards(), 'On the copy its own cards stand.' );
 	}
 }

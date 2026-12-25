@@ -6,8 +6,10 @@
  * fetching is on, and only for a person on the live site. And the card on the
  * live site (AB_MCP_Admin::copy_share_html(), handle_copy_board()): its
  * password only sealed, only for its pair and never where it may be over, its
- * forms only with their nonce, and only on a live site with its copy. And the
- * card that leads back to a copy that is not connected any more
+ * forms only with their nonce, and only on a live site with its copy. The
+ * restore points of the copy from there (AB_MCP_Copy_Board::point_step(),
+ * AB_MCP_Restore_Points::remove_shown()): only on the list the person saw,
+ * and only the very point she saw. And the card that leads back to a copy that is not connected any more
  * (AB_MCP_Sync_Pickup::lost(), silent(), AB_MCP_Sync_Anchor::key_there()):
  * only where that is sure.
  *
@@ -23,8 +25,8 @@ return array(
 		'id'      => 'copy-board/list',
 		'clause'  => 'listed(): a step is one of STEPS',
 		'file'    => 'includes/class-copy-board.php',
-		'search'  => "&& in_array( \$step['kind'], self::STEPS, true )",
-		'replace' => "&& is_string( \$step['kind'] )",
+		'search'  => "( self::STEPS[ \$step['kind'] ] ?? '' )",
+		'replace' => "( self::STEPS[ \$step['kind'] ] ?? self::SHOWN )",
 		'run'     => $board( 'testWhatIsNotExactlyOneStepOfTheListIsAnUnknownRoute' ),
 		'expect'  => '/testWhatIsNotExactlyOneStepOfTheList.*opens to everyone/',
 	),
@@ -56,6 +58,24 @@ return array(
 		'expect'  => '/' . $five . '.*fetching switched off/',
 	),
 	array(
+		'id'      => 'copy-board/points-print',
+		'clause'  => 'point_step(): a point is set or removed only while the points are the ones the page showed',
+		'file'    => 'includes/class-copy-board.php',
+		'search'  => "static fn( array \$points ) => hash_equals( self::print_of( \$points ), \$shown );",
+		'replace' => "static fn( array \$points ) => true;",
+		'run'     => $board( 'testAStepOnAnotherListOfPointsChangesNothing' ),
+		'expect'  => '/testAStepOnAnotherListOfPoints.*one removed from another list/',
+	),
+	array(
+		'id'      => 'copy-board/points-id',
+		'clause'  => 'remove_shown(): only the point with the very id the person saw goes',
+		'file'    => 'includes/class-restore-points.php',
+		'search'  => "\$number = array_search( \$id, array_column( \$state['points'], 'id', 'number' ), true );",
+		'replace' => "\$number = array_key_first( \$state['points'] );",
+		'run'     => $board( 'testAStepOnAnotherListOfPointsChangesNothing' ),
+		'expect'  => '/testAStepOnAnotherListOfPoints.*a point that is none of this copy/',
+	),
+	array(
 		'id'      => 'copy-board/person',
 		'clause'  => 'ask_board(): only a person on the live site, never a token',
 		'file'    => 'includes/sync/class-sync-pickup.php',
@@ -77,8 +97,8 @@ return array(
 		'id'      => 'copy-board/pair',
 		'clause'  => 'copy_board(): what is known of the copy, its password too, holds only for the pair it was asked for',
 		'file'    => 'includes/sync/class-sync-pickup.php',
-		'search'  => "array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) || ! hash_equals( \$print, \$found['pair'] ) ) {",
-		'replace' => "array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) ) {",
+		'search'  => "array( 'pair', 'asked', 'code', 'unclear', 'points_unclear', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) || ! hash_equals( \$print, \$found['pair'] ) ) {",
+		'replace' => "array( 'pair', 'asked', 'code', 'unclear', 'points_unclear', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) ) {",
 		'run'     => $board( 'testWhatIsKnownOfTheCopyGoesWithThePair' ),
 		'expect'  => '/testWhatIsKnownOfTheCopyGoesWithThePair/',
 	),
@@ -86,8 +106,8 @@ return array(
 		'id'      => 'copy-board/unclear-stays',
 		'clause'  => 'board_kept(): that the end of a step is not known stays until the copy gives its state',
 		'file'    => 'includes/sync/class-sync-pickup.php',
-		'search'  => "( \$unclear || ( \$last['unclear'] ?? false ) )",
-		'replace' => "\$unclear",
+		'search'  => "( ( \$unclear && ! \$points ) || ( \$last['unclear'] ?? false ) )",
+		'replace' => "\$unclear && ! \$points",
 		'run'     => $board( 'testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState' ),
 		'expect'  => '/testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState/',
 	),
@@ -113,8 +133,8 @@ return array(
 		'id'      => 'copy-board/gone',
 		'clause'  => 'handle_copy_board(): the answer says that the pair is gone, so the card goes',
 		'file'    => 'includes/class-admin.php',
-		'search'  => "'gone'  => ! self::has_copy(),",
-		'replace' => "'gone'  => false,",
+		'search'  => "'gone'   => ! self::has_copy(),",
+		'replace' => "'gone'   => false,",
 		'run'     => $board( 'testALockThatIsHeldPutsTheQuestionOff' ),
 		'expect'  => '/testALockThatIsHeldPutsTheQuestionOff/',
 	),
@@ -135,6 +155,24 @@ return array(
 		'replace' => "return null !== AB_MCP_Staging::record()['pair'];",
 		'run'     => $board( 'testTheCardStandsOnlyOnALiveSiteWithItsCopy' ),
 		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
+	),
+	array(
+		'id'      => 'copy-board/points-live-with-copy',
+		'clause'  => 'copy_points_html(): the card «Restore points» of the copy stands only on a confirmed live site with its copy',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "if ( ! self::has_copy() || '' !== AB_MCP_Sync_Pickup::lost() ) {\n\t\t\treturn '';",
+		'replace' => "if ( '' !== AB_MCP_Sync_Pickup::lost() ) {\n\t\t\treturn '';",
+		'run'     => $board( 'testTheCardStandsOnlyOnALiveSiteWithItsCopy' ),
+		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
+	),
+	array(
+		'id'      => 'copy-board/question-says-why',
+		'clause'  => 'share_end(): a question of the card «Restore points» whose end is not known says there why, as every other fault',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "( '' === \$do || 'unclear' !== \$end['outcome'] )",
+		'replace' => "'unclear' !== \$end['outcome']",
+		'run'     => $board( 'testOneQuestionBringsBothCards' ),
+		'expect'  => '/testOneQuestionBringsBothCards/',
 	),
 	array(
 		'id'      => 'copy-board/lost-only-sure',

@@ -1322,6 +1322,9 @@ msgstr "Site Deploy (FTP/SFTP)"
 msgid "Something went wrong. Please reload and try again."
 msgstr "Algo ha fallado. Recarga la página y vuelve a intentarlo."
 
+msgid "The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin."
+msgstr "La copia es privada, pero no se ha podido vaciar su caché de páginas; puede que los visitantes sigan viendo páginas antiguas de la copia. Abre la copia y vacía la caché en los ajustes de su plugin de caché."
+
 msgctxt "tool label"
 msgid "Start a large upload"
 msgstr "Iniciar una subida grande"
@@ -12601,6 +12604,9 @@ msgstr "Los motores de búsqueda están bloqueados en este sitio. Para permitirl
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Esta página estaba desactualizada. No se ha cambiado nada. Inténtalo de nuevo."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there."
+msgstr "Desde el sitio de producción no funciona: no se ha podido confirmar la dirección de la copia. No se ha cambiado nada. Abre la copia y usa allí la tarjeta «Puntos de restauración»."
+
 msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
 msgstr "Desde el sitio de producción no funciona: no se ha podido confirmar la dirección de la copia. No se ha cambiado nada. Abre la copia y usa allí la tarjeta «Enseñar la copia a alguien»."
 
@@ -12685,6 +12691,9 @@ msgstr "%d puntos de restauración."
 
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Vuelve a un punto de restauración para deshacer los cambios hechos en esta copia desde entonces."
+
+msgid "Go back to a restore point on the copy to undo changes made there since then."
+msgstr "Vuelve a un punto de restauración en la copia para deshacer los cambios hechos allí desde entonces."
 
 #, php-format
 msgid "%d day left"

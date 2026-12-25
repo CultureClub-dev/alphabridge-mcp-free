@@ -622,8 +622,9 @@ final class StagingPageTest extends TestCase {
 	 * someone» on this page (R2), after the big card about Pro and outside
 	 * everything that folds; the card «Your staging copy is ready» sends
 	 * nobody to the copy for it any more; without a copy there is no such
-	 * card. After a click the answer stands in the card, not on top of the
-	 * page, and «More settings» stays folded.
+	 * card, and under it the restore points of the copy. After a click the
+	 * answer stands in the card, not on top of the page, and «More settings»
+	 * stays folded.
 	 * Sonst: whoever just made the copy does not find how to show it.
 	 */
 	public function testTheCardThatSharesTheCopyStandsOnThePageOfTheLiveSite(): void {
@@ -633,7 +634,7 @@ final class StagingPageTest extends TestCase {
 		$_GET  = array( 'ab_notice' => 'share_nothing' );
 		$x     = self::xpath( self::page() );
 		$order = array_map( static fn( $el ): string => $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ), iterator_to_array( $x->query( '//div[@class="ab-main"]/*' ) ) );
-		self::assertSame( array( 'ab-card ab-procard', 'ab-copy-share', 'ab-moreset ab-moreset--staging' ), array_slice( $order, -3 ) );
+		self::assertSame( array( 'ab-card ab-procard', 'ab-copy-share', 'ab-restore-points', 'ab-moreset ab-moreset--staging' ), array_slice( $order, -4 ) );
 		self::assertSame( 1, $x->query( '//section[@id="ab-copy-share"]//*[contains(., "Nothing was changed.")][self::p]' )->length );
 		self::assertSame( 1, $x->query( '//p[contains(., "Nothing was changed.")]' )->length, 'Once on the page.' );
 		self::assertFalse( $x->query( '//details[contains(@class, "ab-moreset--staging")]' )->item( 0 )->hasAttribute( 'open' ) );
@@ -651,14 +652,14 @@ final class StagingPageTest extends TestCase {
 		$print = $this->fetchable();
 		self::fetched( array(), $print );
 		$order = static function ( string $code ) use ( $print ): array {
-			update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $print, 'asked' => time(), 'code' => $code, 'unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' ), false );
+			update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $print, 'asked' => time(), 'code' => $code, 'unclear' => false, 'points_unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' ), false );
 			$x = self::xpath( self::page() );
 			self::assertSame( 1, $x->query( '//*[@id="ab-staging-place"]//button[normalize-space(.)="Make a staging copy"]' )->length, $code );
 			self::assertSame( 'key' === $code || 'role' === $code ? 1 : 0, $x->query( '//section[@id="ab-copy-share"][@data-ab-lost]' )->length, $code );
 			return array_map( static fn( $el ): string => $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ), iterator_to_array( $x->query( '//div[@class="ab-main"]/*' ) ) );
 		};
 		foreach ( array( '', 'no_connection', 'no_answer' ) as $code ) {
-			self::assertSame( array( 'ab-staging-place', 'ab-card ab-procard', 'ab-copy-share', 'ab-moreset ab-moreset--staging' ), $order( $code ), 'As it was: ' . $code );
+			self::assertSame( array( 'ab-staging-place', 'ab-card ab-procard', 'ab-copy-share', 'ab-restore-points', 'ab-moreset ab-moreset--staging' ), $order( $code ), 'As it was: ' . $code );
 		}
 		foreach ( array( 'key', 'role' ) as $code ) {
 			self::assertSame( array( 'ab-copy-share', 'ab-staging-place', 'ab-card ab-procard', 'ab-moreset ab-moreset--staging' ), $order( $code ), $code );
