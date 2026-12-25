@@ -267,13 +267,14 @@ final class AB_MCP_Copy_Board {
 	 * @param string $kind    One of STEPS.
 	 * @param string $shown   What the page of the live site showed (read()), as in STEPS.
 	 * @param int    $user_id The account of the permission.
-	 * @return array{code:string,share_password:string} code: '' where it is
+	 * @return array{code:string,share_password:string,page_cache?:bool} code: '' where it is
 	 *               done or stood so already; else why not, as
 	 *               AB_MCP_Preview_Protection::share() says it (not_staging,
 	 *               stale; store: whether it changed something is not known),
 	 *               or one of POINT_CODES. share_password: of the sharing
 	 *               just made, given here once also where this server cannot
-	 *               store it.
+	 *               store it. page_cache: only of private that is done: false
+	 *               where the page cache of this copy could not be emptied.
 	 */
 	public static function act( $kind, $shown, $user_id ) {
 		if ( self::about_points( $kind ) ) {
@@ -289,7 +290,7 @@ final class AB_MCP_Copy_Board {
 		return array(
 			'code'           => $done['error'],
 			'share_password' => $done['password'],
-		);
+		) + ( 'private' === $kind && '' === $done['error'] ? array( 'page_cache' => array() === $done['page_cache']['failed'] ) : array() );
 	}
 
 	/**

@@ -132,8 +132,9 @@ class AB_MCP_Admin {
 
 	/**
 	 * The transient, per user, that says for the page after the redirect
-	 * that a click made the copy private and its page cache was not emptied
-	 * (cache_left()): said once, and over after five minutes.
+	 * that a click made the copy private and its page cache was not emptied,
+	 * on the copy (cache_left()) and on its live site (copy_share_html()):
+	 * said once (cache_click()), and over after five minutes.
 	 */
 	const CACHE_LEFT = 'ab_mcp_cache_left_';
 
@@ -1553,7 +1554,8 @@ class AB_MCP_Admin {
 	 * A step waits up to $step_wait seconds for the lock: it is then sent
 	 * once, as nothing went out before (running). What came of it the card
 	 * says (share_said()); the password, where this site cannot keep it, the
-	 * answer to this very click (password_once()).
+	 * answer to this very click (password_once()). That the page cache of the
+	 * private copy could not be emptied is said once, for this click.
 	 *
 	 * With reply=json the question of admin.js: html and points, the two cards
 	 * as they stand then ('' for none); later, where the lock was held: with
@@ -1622,6 +1624,10 @@ class AB_MCP_Admin {
 			self::password_once( $end['share_password'], $end['found']['board']['until'], self::copy_address() . '/', self::COPY_SHARE );
 		}
 		$said = self::share_end( $do, $end, $points );
+		if ( '' === $said && $end['cache_left'] ) {
+			set_transient( self::CACHE_LEFT . get_current_user_id(), 1, 5 * MINUTE_IN_SECONDS );
+			$said = 'cache';
+		}
 		if ( $points && '' !== AB_MCP_Sync_Pickup::lost() ) {
 			// The card that leads back to the copy stands there now, and this one not.
 			$this->redirect( '', self::COPY_SHARE );
@@ -1689,6 +1695,8 @@ class AB_MCP_Admin {
 				return __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' );
 			case 'unread':
 				return __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' );
+			case 'cache':
+				return __( 'The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin.', 'alphabridge-mcp' );
 			case 'nothing':
 				return __( 'That did not work: the copy could not be reached. Nothing was changed. Try again in a minute.', 'alphabridge-mcp' );
 			case 'unclear':
@@ -3395,14 +3403,25 @@ class AB_MCP_Admin {
 	 * @return bool
 	 */
 	private static function cache_left() {
-		$click = self::CACHE_LEFT . get_current_user_id();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; what it leads to is said to this user alone, once.
-		$left  = isset( $_GET['ab_notice'] ) && 'preview_cache' === sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) && false !== get_transient( $click );
+		$left  = isset( $_GET['ab_notice'] ) && 'preview_cache' === sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) && self::cache_click();
+		$tried = class_exists( 'AB_MCP_Sync_Copy' ) ? AB_MCP_Sync_Copy::cache_left() : null;
+		return null === $tried ? $left : $tried;
+	}
+
+	/**
+	 * Did a click of this person leave a page cache full, and is that not
+	 * said yet (CACHE_LEFT)? Asked once: after it, no more.
+	 *
+	 * @return bool
+	 */
+	private static function cache_click() {
+		$click = self::CACHE_LEFT . get_current_user_id();
+		$left  = false !== get_transient( $click );
 		if ( $left ) {
 			delete_transient( $click );
 		}
-		$tried = class_exists( 'AB_MCP_Sync_Copy' ) ? AB_MCP_Sync_Copy::cache_left() : null;
-		return null === $tried ? $left : $tried;
+		return $left;
 	}
 
 	/**
@@ -3464,6 +3483,10 @@ class AB_MCP_Admin {
 		$found = AB_MCP_Sync_Pickup::copy_board();
 		$board = $found['board'] ?? null;
 		$copy  = self::copy_address();
+		if ( 'cache' === $said && ! ( self::cache_click() && ( $board['on'] ?? false ) && ! $board['shared'] ) ) {
+			// Said already, or the copy is not private any more.
+			$said = '';
+		}
 		$why   = '' !== self::share_said( $said ) ? $said : (string) ( $found['code'] ?? '' );
 		$text  = self::share_said( $why );
 		$open  = ( $found['unclear'] ?? false ) ? self::share_said( 'unclear' ) : '';

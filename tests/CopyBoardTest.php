@@ -82,6 +82,7 @@ final class CopyBoardTest extends TestCase {
 	const NOT_STAGING = 'That did not work: only a staging copy can be shared or made private. Nothing was changed.';
 	const UNSAVED     = 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.';
 	const FAILED      = 'The check could not be saved on this site; the card shows the last result. Check again. If it stays so, the database of this site is not accepting changes at the moment; check again later.';
+	const CACHE       = 'The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin.';
 	const CARD        = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share';
 
 	/** The card «Restore points» on the live site (R3a): where it stands, and its sentences for what a click ran into. */
@@ -341,7 +342,7 @@ final class CopyBoardTest extends TestCase {
 	/** What the live site makes of it, as an assertion may print it: outcome and code; every row of its table without a password of the copy. */
 	private static function ended( $end ): array {
 		self::assertIsArray( $end );
-		self::assertSame( array( 'outcome', 'code', 'share_password', 'found', 'kept' ), array_keys( $end ) );
+		self::assertSame( array( 'outcome', 'code', 'share_password', 'found', 'kept', 'cache_left' ), array_keys( $end ) );
 		self::assertFalse( '' !== $end['share_password'] && str_contains( serialize( $GLOBALS['ab_test_options'] ), $end['share_password'] ), 'No row of the live site holds the password.' );
 		return array( $end['outcome'], $end['code'] );
 	}
@@ -494,6 +495,40 @@ final class CopyBoardTest extends TestCase {
 		self::assertGreaterThanOrEqual( $before, $private['ended'] );
 		self::assertTrue( '' === $private['share_password'] );
 		self::assertFalse( Preview::state()['shared'] );
+	}
+
+	/** The page cache of the copy cannot be emptied, or can again. */
+	private static function cache( bool $works ): void {
+		$GLOBALS['ab_test_filters']['ab_mcp_pro_page_cache_purgers'] = array();
+		add_filter(
+			'ab_mcp_pro_page_cache_purgers',
+			static fn( array $purgers ): array => $purgers + array(
+				'a-cache' => static function () use ( $works ): void {
+					if ( ! $works ) {
+						throw new \RuntimeException( 'The cache does not answer.' );
+					}
+				},
+			)
+		);
+	}
+
+	/**
+	 * Prüft: with the step that makes it private, and with no other answer,
+	 * the copy says whether its page cache is emptied; not where the step was
+	 * not done.
+	 * Sonst: the live site cannot tell the person, or tells her of a cache
+	 * nobody tried to empty.
+	 */
+	public function testTheCopySaysWithPrivateAloneWhetherItsPageCacheIsEmptied(): void {
+		$cache = function ( string $do, ?string $shown = null ): ?bool {
+			$data = $this->order( '' === $do ? array() : array( self::step( $do, $shown ?? Preview::fingerprint() ) ) )->get_data();
+			return $data['page_cache'] ?? null;
+		};
+		self::cache( false );
+		self::assertSame( array( null, null, null ), array( $cache( '' ), $cache( 'share' ), $cache( 'private', str_repeat( 'f', 16 ) ) ) );
+		self::assertFalse( $cache( 'private' ) );
+		self::cache( true );
+		self::assertSame( array( null, true ), array( $cache( 'share' ), $cache( 'private' ) ) );
 	}
 
 	/* ---------------------------------- the restore points of the copy (R3a) */
@@ -2161,6 +2196,49 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringContainsString( ' Checked ', self::text( $card ) );
 	}
 
+	/** What the copy says of its page cache with «Make private again»: not emptied, emptied, nothing (null); and whether the card names it. */
+	public static function caches(): array {
+		return array(
+			'it cannot be emptied'       => array( false, true ),
+			'it is emptied'              => array( true, false ),
+			'an older copy says nothing' => array( null, false ),
+		);
+	}
+
+	/**
+	 * Prüft: where the copy is private and its page cache was not emptied, the
+	 * card says so, once, as the answer to this very click: the browser does
+	 * not take it away with a question of its own, the page loaded again says
+	 * nothing, nor does it where the copy is shared again meanwhile; nothing of
+	 * it is kept with the state.
+	 * Sonst: the person believes strangers see nothing any more, or reads that
+	 * the cache is full long after she emptied it.
+	 */
+	#[DataProvider( 'caches' )]
+	public function testThatThePageCacheOfThePrivateCopyIsNotEmptiedIsSaidOnce( ?bool $works, bool $said ): void {
+		$this->shared();
+		$form = self::form( 'Make private again' );
+		if ( null === $works ) {
+			$this->copy_answers( 200, self::sent( 'private' ) );
+		} else {
+			self::cache( $works );
+		}
+		list( $kind, $to ) = self::send( $form );
+		self::assertSame( 'redirect', $kind );
+		self::assertFalse( self::due(), 'The answer to the click stays on the page.' );
+		$card = self::after( $to );
+		self::assertSame( $said ? array( self::CACHE ) : array(), self::said( $card ) );
+		self::assertStringContainsString( self::PRIVATE, self::text( $card ) );
+		self::assertSame( array(), self::said( self::after( $to ) ), 'The same address again.' );
+		self::assertStringNotContainsString( 'cache', serialize( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		if ( $said ) {
+			self::click( 'Share with a password' );
+			self::send( self::form( 'Make private again' ) );
+			self::assertStringContainsString( ' Shared until ', self::text( self::click( 'Share with a password' ) ) );
+			self::assertSame( array(), self::said( self::card( 'cache' ) ), 'Shared: the copy is not private.' );
+		}
+	}
+
 	/**
 	 * Prüft: a click waits while the lock is held for a moment, as by the
 	 * question the page asks in the background, and then goes through.
@@ -2760,9 +2838,11 @@ final class CopyBoardTest extends TestCase {
 	/**
 	 * Prüft: a point whose time is over is not on the card, whenever the list
 	 * was asked for; where a sentence of the card says to reload the page, the
-	 * page asks the copy at once, else once in five minutes.
-	 * Sonst: the card offers a point that is long gone, or reloading shows the
-	 * same sentence over and over.
+	 * page loaded again asks the copy at once, else once in five minutes; the
+	 * page a click leads to asks nothing.
+	 * Sonst: the card offers a point that is long gone, reloading shows the
+	 * same sentence over and over, or the answer to a click is gone before it
+	 * is read.
 	 */
 	public function testTheListOnTheLiveSiteKeepsToTheClock(): void {
 		$db = $this->points_hold( array( self::point( '1' ), self::point( '2' ) ) );
@@ -2781,6 +2861,8 @@ final class CopyBoardTest extends TestCase {
 			$db->$field = $value;
 			AB_MCP_Sync_Pickup::ask_board();
 			self::assertStringContainsStringIgnoringCase( 'reload', self::text( self::points_card() ), $field );
+			self::assertFalse( self::due(), $field );
+			self::asked_ago( 11 );
 			self::assertTrue( self::due(), $field );
 		}
 	}

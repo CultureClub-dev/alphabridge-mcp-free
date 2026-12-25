@@ -166,6 +166,9 @@ final class AB_MCP_Sync_Pickup {
 	 */
 	const BOARD_PAUSE = 3600;
 
+	/** Seconds the page a click leads to has to open before it counts as loaded again (board_due()). */
+	const BOARD_READ = 10;
+
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
 
@@ -2255,11 +2258,13 @@ final class AB_MCP_Sync_Pickup {
 	 * @param bool        $due     True for the question when the page opens:
 	 *                             it goes out only where it is due
 	 *                             (board_due()). A step is never held back.
-	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}|WP_Error
+	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool,cache_left:bool}|WP_Error
 	 *               share_password: while the copy is shared, where the copy
 	 *               gave it. found: copy_board() after it, or what it learned
 	 *               where it could not store it. kept: whether this site
-	 *               could; false where there was nothing.
+	 *               could; false where there was nothing. cache_left: true
+	 *               where the copy is private now and says that it could not
+	 *               empty its page cache; kept nowhere.
 	 *               WP_Error where the caller is no person.
 	 */
 	public static function ask_board( $do = '', $shown = '', $fetcher = null, $due = false ) {
@@ -2384,14 +2389,16 @@ final class AB_MCP_Sync_Pickup {
 	 * nothing is known yet, or the last question is older than STATUS_DUE,
 	 * failed or not, or than BOARD_PAUSE after no_route? At once where the
 	 * card says of the restore points to reload the page: they do not hold or
-	 * read on the copy, the first one could not be set, their room not counted.
+	 * read on the copy, the first one could not be set, their room not counted;
+	 * but not on the page a click has just led to (BOARD_READ), whose answer
+	 * the cards that come would take away.
 	 *
 	 * @param array|null $found copy_board().
 	 * @return bool
 	 */
 	public static function board_due( $found ) {
 		$list = $found['board']['points'] ?? null;
-		return null === $found || ( null !== $list && '' === $found['code'] && ( '' !== $list['why'] || $list['first'] || 'unread' === $list['room'] ) )
+		return null === $found || ( null !== $list && '' === $found['code'] && $found['asked'] < time() - self::BOARD_READ && ( '' !== $list['why'] || $list['first'] || 'unread' === $list['room'] ) )
 			|| $found['asked'] <= time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE );
 	}
 
@@ -2505,7 +2512,7 @@ final class AB_MCP_Sync_Pickup {
 	 * @param string     $code     The code, '' for done.
 	 * @param array|null $found    The state the copy sent (AB_MCP_Copy_Board::state()), or copy_board().
 	 * @param string     $password The password it sent.
-	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}
+	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool,cache_left:bool}
 	 */
 	private static function board_end( $outcome, $code, $found = null, $password = '' ) {
 		return array(
@@ -2514,6 +2521,7 @@ final class AB_MCP_Sync_Pickup {
 			'share_password' => $password,
 			'found'          => $found,
 			'kept'           => false,
+			'cache_left'     => false,
 		);
 	}
 
@@ -2552,7 +2560,9 @@ final class AB_MCP_Sync_Pickup {
 			|| ! in_array( $data['code'] ?? null, array_merge( array( '', 'stale' ), $points ? AB_MCP_Copy_Board::POINT_CODES : array() ), true ) ) {
 			return self::board_end( 'unclear', $code );
 		}
-		return self::board_end( '' === $data['code'] ? 'done' : 'code', $data['code'], $board, $board['shared'] ? $password : '' );
+		$end               = self::board_end( '' === $data['code'] ? 'done' : 'code', $data['code'], $board, $board['shared'] ? $password : '' );
+		$end['cache_left'] = 'private' === $do && false === ( $data['page_cache'] ?? null );
+		return $end;
 	}
 
 	/**
