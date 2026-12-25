@@ -115,29 +115,36 @@ final class AB_MCP_Sync_Canon {
 	 *                                 segment of digits in an address of the
 	 *                                 sites locks.
 	 * @param string[]|null $own       The addresses of that site, of
-	 *                                 $addresses; null: all of them.
+	 *                                 $addresses, with either scheme; null:
+	 *                                 all of them.
 	 * @return array
 	 */
 	public static function context( array $addresses, $users = null, $routes = null, $own = null ) {
 		$forms  = array();
 		$owners = array();
 		$sites  = array();
-		$mine   = null === $own ? null : array_map(
-			static function ( $a ) {
-				return rtrim( trim( (string) $a ), '/' );
-			},
-			$own
-		);
+		if ( null !== $own ) {
+			require_once dirname( __DIR__ ) . '/class-staging.php';
+		}
 		foreach ( $addresses as $address ) {
 			$address = rtrim( trim( (string) $address ), '/' );
 			if ( ! preg_match( '#^(https?):(//([^/\s]+)(.*))#i', $address, $parts ) ) {
 				continue;
 			}
+			// http:// and https:// of one address are one site: the rows of a
+			// site moved to https by its server alone still say http://, and
+			// home_url() of a request says https://.
+			$mine = null === $own || array() !== array_filter(
+				$own,
+				static function ( $one ) use ( $address ) {
+					return AB_MCP_Staging::same_site( $address, (string) $one );
+				}
+			);
 			$sites[] = array(
 				'scheme' => strtolower( $parts[1] ),
 				'host'   => strtolower( $parts[3] ),
 				'path'   => $parts[4],
-				'own'    => null === $mine || in_array( $address, $mine, true ),
+				'own'    => $mine,
 			);
 			// With its scheme and without it ("//host/path"). Percent-encoded
 			// (the value of a query variable, redirect_to=https%3A%2F%2F…) it
@@ -148,7 +155,7 @@ final class AB_MCP_Sync_Canon {
 					if ( ! isset( $forms[ $needle['needle'] ] ) ) {
 						$forms[ $needle['needle'] ] = $needle['form'];
 					}
-					$owners[ $needle['needle'] ] = ( isset( $owners[ $needle['needle'] ] ) && $owners[ $needle['needle'] ] ) || null === $mine || in_array( $address, $mine, true );
+					$owners[ $needle['needle'] ] = ( isset( $owners[ $needle['needle'] ] ) && $owners[ $needle['needle'] ] ) || $mine;
 				}
 			}
 		}

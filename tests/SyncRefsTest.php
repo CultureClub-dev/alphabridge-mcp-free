@@ -713,6 +713,103 @@ final class SyncRefsTest extends TestCase {
 		}
 	}
 
+	/** A live site and its copy as a request over https names them. */
+	public static function twoSites(): array {
+		return array(
+			'the copy in a folder'                    => array( 'https://live.test', 'https://live.test/kopie' ),
+			'the copy on a subdomain'                 => array( 'https://live.test', 'https://kopie.live.test' ),
+			'the live site in a folder, the copy in it' => array( 'https://live.test/blog', 'https://live.test/blog/kopie' ),
+		);
+	}
+
+	/** A text of the live site as a copy plugin leaves it on the copy: its address replaced as it stands, as JSON stores it and percent-encoded, whatever its scheme. */
+	private static function copied( string $text, string $live, string $copy ): string {
+		$pairs = array();
+		foreach ( array( static fn( $a ) => $a, static fn( $a ) => str_replace( '/', '\\/', $a ), 'rawurlencode' ) as $spelling ) {
+			$pairs[ $spelling( substr( $live, 6 ) ) ] = $spelling( substr( $copy, 6 ) );
+		}
+		return strtr( $text, $pairs );
+	}
+
+	/** What a site compares of a text: its form, the ids it names and the places that lock. $row: its own address as its rows hold it. */
+	private static function compared( string $text, string $own, string $other, ?string $row = null ): array {
+		$ctx  = AB_MCP_Sync_Canon::context( array( $own, $other ), static fn( $id ) => 'user' . $id, self::rules( '/%year%/%postname%/' ), array( $row ?? $own ) );
+		$acc  = AB_MCP_Sync_Canon::acc();
+		$form = AB_MCP_Sync_Refs::content( $text, $ctx, $acc, 'post', 'c' );
+		return array( $form, array_column( $acc['refs'], 'id' ), $acc['spelling'] );
+	}
+
+	/**
+	 * Prüft, a site whose rows say http:// and whose requests come over
+	 * https: an image of its own under uploads/2026/12/, a link with the
+	 * number of a page or a post and one to a month are its own, so they
+	 * lock nothing and read as on the copy, whichever scheme its rows name.
+	 * Sonst: red at bb9a5190, its own address passes for that of another
+	 * site, and a page with an image of its own never goes live.
+	 */
+	#[DataProvider( 'twoSites' )]
+	public function testHttpAndHttpsOfItsAddressAreOneSite( string $live, string $copy ): void {
+		$http = static fn( string $address ): string => 'http' . substr( $address, 5 );
+		foreach ( array(
+			'<!-- wp:cover {"url":"' . $live . '/wp-content/uploads/2026/12/raum.jpg"} /-->'          => array(),
+			'<!-- wp:cover {"url":"' . $http( $live ) . '/wp-content/uploads/2026/12/raum.jpg"} /-->' => array(),
+			'Siehe ' . $live . '/2026/12/ hier'                                                       => array(),
+			'Siehe ' . $live . '/?page_id=12 hier'                                                    => array( 12 ),
+			'Siehe ' . $live . '/?p=13 hier'                                                          => array( 13 ),
+		) as $text => $ids ) {
+			$here = self::compared( $text, $live, $copy, $http( $live ) );
+			self::assertSame( array( $ids, array() ), array( $here[1], $here[2] ), $text );
+			self::assertSame( self::compared( $text, $live, $copy ), $here, 'As where its rows say https://: ' . $text );
+			$there = self::copied( $text, $live, $copy );
+			self::assertSame( $here, self::compared( $there, $copy, $live ), $there );
+			self::assertSame( $here, self::compared( $there, $copy, $live, $http( $copy ) ), $there );
+		}
+	}
+
+	/**
+	 * Prüft, a site whose rows say https://: what it compares of texts
+	 * without an encoded link to itself is byte for byte what it was at
+	 * bb9a5190 (the SHA-256 of all of it, measured there), on the live site
+	 * and on its copy.
+	 * Sonst: after an update the two sites see changes nobody made.
+	 */
+	#[DataProvider( 'twoSites' )]
+	public function testWithoutAnEncodedLinkToTheSiteWhatIsComparedStaysByteForByte( string $live, string $copy ): void {
+		$http  = 'http' . substr( $live, 5 );
+		$host  = substr( $live, 8 );
+		$texts = array(
+			"Siehe $live/kontakt/, $http/kontakt/ und //$host/kontakt/.",
+			"Siehe $live/?page_id=12 und $live/?p=13&paged=2 hier.",
+			"Siehe $http/?p=12 hier.",
+			"Siehe $http/?s=winter&paged=2 hier.",
+			"Siehe $live/2026/12/ und $http/2026/12/ hier.",
+			"Siehe https://www.$host/?p=12 hier.",
+			'Siehe https://' . strtoupper( $host ) . '/kontakt/ hier.',
+			'Siehe /?p=12 und /kontakt/ hier.',
+			"<!-- wp:cover {\"url\":\"$live/wp-content/uploads/2026/12/raum.jpg\",\"id\":12} /-->",
+			"<!-- wp:cover {\"url\":\"$http/wp-content/uploads/2026/12/raum.jpg\",\"id\":12} /-->",
+			"<!-- wp:navigation-link {\"id\":12,\"kind\":\"post-type\",\"url\":\"$http/kontakt/\"} /-->",
+			'{"url":"' . str_replace( '/', '\\/', $http ) . '\\/kontakt\\/"}',
+			'Teilen: https://teilen.test/sharer.php?u=http%3A%2F%2Fandere.test%2Fkontakt%2F',
+			'Teilen: https://teilen.test/sharer.php?u=https%3A%2F%2Fandere.test%2F%3Fp%3D12',
+			"Suche: $http/?s=a%20b&ref=https%3A%2F%2Fandere.test%2F",
+			'Mail: mailto:?subject=Warum%3F&body=http%3A%2F%2Fandere.test%2F',
+			"<!-- wp:acme/karte {\"link\":\"$http/kontakt/?von=karte\",\"text\":\"$http\"} /-->",
+		);
+		$all = array();
+		foreach ( $texts as $text ) {
+			$all[] = array( self::compared( $text, $live, $copy ), self::compared( self::copied( $text, $live, $copy ), $copy, $live ) );
+		}
+		self::assertSame(
+			array(
+				'https://live.test/kopie'      => '09eecff4fb0b4f4650ad97c411a2fa91e28779e07f33a64dbf6005803ece9603',
+				'https://kopie.live.test'      => '0bad0dd815248608a7593bceaced47f3fc6b91dd04be2c45302896650f44d3be',
+				'https://live.test/blog/kopie' => '6ada0de9564c6b737685f142b2c266a890fc6beca15c7f6e5f5af456296d2dcc',
+			)[ $copy ],
+			hash( 'sha256', AB_MCP_Sync_Canon::encode( $all ) )
+		);
+	}
+
 	public function testWithoutTheRulesASegmentOfDigitsLocks(): void {
 		// Not known (another site, the row not read): as stored or decoded.
 		foreach ( array( 'Siehe https://staging.test/archives/12 hier', 'Siehe https://staging.test/%31%32/ hier' ) as $content ) {

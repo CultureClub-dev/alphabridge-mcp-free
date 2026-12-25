@@ -208,6 +208,7 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-canon.php'  => array(
 			'__' => array( 2, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'unserialize' => array( 1, 'unserialized(): after carries_record() refused every object, enum, reference and record, with allowed_classes => false.' ),
+			'AB_MCP_Staging::same_site' => array( 1, 'context(): whether an address of the two sites is one of this site, http:// and https:// alike; a comparison of the two addresses it is given, no stored value.' ),
 		),
 		// The trust of the takeover (Z8, decisions 4 and 5) reads no value it
 		// compares: its own options, the record of the site and its address.
