@@ -3120,6 +3120,68 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'password' !== $case, str_contains( self::page_said(), self::KEEPS_ITS_ADDRESS[ $place ] ) );
 	}
 
+	/**
+	 * Prüft: the address the old page has on the copy is not free here, so it
+	 * gets the next free one, as WordPress counts on: -2; where a published page
+	 * has that one, -3; a page in the trash has only the address it carries
+	 * there; one as long as an address can be is shortened first. All of it goes
+	 * live with one click.
+	 * Sonst: the old page gets an address WordPress changes, or none.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( array( 'home-alt' ), array(), 'home', 'home-2' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( array( 'home-alt', 'home-2' ), array(), 'home', 'home-3' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( array( 'home-alt' ), array( 'home-2' ), 'home', 'home-2' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( array( 'home-alt' ), array(), 'long', 'long-2' ) )]
+	public function testTheOldPageGetsTheNextFreeAddress( array $taken, array $trashed, string $name, string $gets ): void {
+		$long = static fn( string $of ): string => 'long' === $of ? str_repeat( 'a', 200 ) : ( 'long-2' === $of ? str_repeat( 'a', 198 ) . '-2' : $of );
+		$old  = self::a_page_of_the_same_address( 'page_on_front', array(), array(), array( 'name' => $long( $name ) ) )[0];
+		foreach ( $taken as $one ) {
+			self::on_a( 'page', $one );
+		}
+		foreach ( $trashed as $one ) {
+			$id = self::on_a( 'page', $one );
+			wp_trash_post( $id );
+			self::assertSame( $one . '__trashed', get_post_field( 'post_name', $id ) );
+		}
+		$had = self::addresses_of( $old, static fn() => self::clicked() );
+		self::assertSame( array( $long( $name ), $long( $gets ), 'home-alt' ), $had );
+		self::assertSame( array( self::live_page( $long( $name ) ), array() ), array( self::places()[0], self::copy_of( 'click' )['open'] ) );
+	}
+
+	/**
+	 * Wächter: on the copy a page that has no place in the settings is renamed
+	 * or deleted, and a new page has its address. One click brings all of it as
+	 * ever: the old page goes from its address straight to where the copy has
+	 * it, and one «Undo» takes it back.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'draft' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'publish' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'trash' ) )]
+	public function testAPageWithoutAPlaceGivesUpItsAddressAsEver( string $status ): void {
+		$ids = array( self::on_a( 'page', 'startseite' ), self::on_a( 'page', 'blog' ), self::on_a( 'page', 'home', array( 'post_title' => 'Home' ) ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $ids[0] );
+		update_option( 'page_for_posts', $ids[1] );
+		self::a_copy();
+		self::with_the_settings();
+		if ( 'trash' === $status ) {
+			self::trashed_on_copy( $ids[2] );
+		} else {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[2], 'post_name' => 'home-alt', 'post_status' => $status ) ) ) );
+		}
+		self::on_b( self::args( 'page', 'home', 'Neu.', array( 'post_title' => 'Neu' ) ) );
+		$was = self::site();
+		self::copy_of( 'asked' );
+		self::assertStringContainsString( 'New on your live site: page “Neu”.', self::question()[0] );
+		$had   = self::addresses_of( $ids[2], static fn() => self::copy_of( 'yes' ) );
+		$click = self::copy_of( 'click' );
+		$new   = self::live_page( 'home' );
+		self::assertSame( array( array( 'home', 'trash' === $status ? 'home__trashed' : 'home-alt' ), $status, 'publish' ), array( $had, self::status_of( $ids[2] ), self::status_of( $new ) ) );
+		self::assertSame( array( 'done', array() ), array( $click['phase'], $click['open'] ) );
+		self::undo_of( $click );
+		self::assertSame( $was, array_diff_key( self::site(), array( $new => true ) ) );
+	}
+
 	/** The click as with Pro, with the settings of the home page (SyncRemoveTestOptionWriter). */
 	private static function with_the_settings(): void {
 		self::with_the_click();
