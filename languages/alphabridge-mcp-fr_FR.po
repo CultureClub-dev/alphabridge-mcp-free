@@ -5585,6 +5585,9 @@ msgstr "Une extension de staging du répertoire d’extensions WordPress, qui cr
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Un site de staging que vous avez déjà : installez-y AlphaBridge MCP et saisissez son adresse ci-dessus."
 
+msgid "This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin."
+msgstr "Cette copie est privée, mais son cache de page n’a pas pu être vidé ; les visiteurs voient peut-être encore d’anciennes pages. Videz le cache dans les réglages de votre extension de cache."
+
 msgid "Make this copy private"
 msgstr "Rendre cette copie privée"
 
@@ -5618,6 +5621,15 @@ msgstr "Toute personne qui connaît l’adresse voit alors la copie, et les mote
 
 msgid "Open the copy to everyone"
 msgstr "Ouvrir la copie à tout le monde"
+
+msgid "This works on your staging copy. Your live site stays as it is."
+msgstr "Ceci agit sur votre copie de staging. Votre site de production reste tel quel."
+
+msgid "The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one."
+msgstr "Il manque encore une étape sur la copie. Ouvrez-la : la carte « Montrer la copie à quelqu’un » y indique laquelle."
+
+msgid "More about this on the copy"
+msgstr "En savoir plus à ce sujet sur la copie"
 
 msgid "This password can no longer be shown here. For one you can copy, click «New password»."
 msgstr "Ce mot de passe ne peut plus être affiché ici. Pour en obtenir un que vous pouvez copier, cliquez sur « Nouveau mot de passe »."
@@ -11376,8 +11388,8 @@ msgid "Fetching is switched off: the live site %s fetches nothing from here. Swi
 msgstr "La récupération est désactivée : le site de production %s ne récupère rien ici. Activez la récupération pour qu’il récupère à nouveau."
 
 #, php-format
-msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
-msgstr "Le site de production %s récupère lui-même ses modifications ici. Désactivez la récupération s’il ne doit pas le faire."
+msgid "The live site %s fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not."
+msgstr "Le site de production %s récupère les modifications ici, partage cette copie et utilise ses points de restauration. Désactivez la récupération s’il ne doit pas le faire."
 
 msgid "Switch fetching on"
 msgstr "Activer la récupération"
@@ -12564,8 +12576,17 @@ msgstr "Les moteurs de recherche sont bloqués sur ce site. Pour les autoriser, 
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Cette page n’était plus à jour. Rien n’a été modifié. Veuillez réessayer."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
+msgstr "Cela ne fonctionne pas depuis le site de production : l’adresse de la copie n’a pas pu être confirmée. Rien n’a été modifié. Ouvrez la copie et utilisez-y la carte « Montrer la copie à quelqu’un »."
+
 msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
 msgstr "Cette page n’était plus à jour. Rien n’a été modifié. Ouvrez à nouveau AlphaBridge → Connexion IA et réessayez."
+
+msgid "That did not work: the copy could not be reached. Nothing was changed. Try again in a minute."
+msgstr "Cela n’a pas fonctionné : la copie n’a pas pu être jointe. Rien n’a été modifié. Réessayez dans une minute."
+
+msgid "The copy did not answer in time. Click «Check again» to see whether it worked."
+msgstr "La copie n’a pas répondu à temps. Cliquez sur « Vérifier à nouveau » pour voir si cela a fonctionné."
 
 msgid "That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later."
 msgstr "Cela n’a pas fonctionné : la modification n’a pas pu être enregistrée. Veuillez réessayer. Si cela se reproduit, la base de données de ce site n’accepte aucune modification pour le moment ; réessayez plus tard."

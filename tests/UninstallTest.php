@@ -82,6 +82,11 @@ final class UninstallTest extends TestCase {
 		// (AB_MCP_Admin::RP_SAID, S1-2): it expires by itself and names no
 		// option.
 		'ab_mcp_rp_said_',
+		// The prefix of the transient that says for its user, once and for
+		// five minutes at most, that a click left the page cache of the copy
+		// full (AB_MCP_Admin::CACHE_LEFT): it expires by itself and names no
+		// option.
+		'ab_mcp_cache_left_',
 		// The action at which another plugin registers its packer for the purposes of a package
 		// (AB_MCP_Sync_Packers::ACTION, part 8.2a of the move); nothing stored.
 		'ab_mcp_sync_packers',

@@ -1774,12 +1774,22 @@ class AB_MCP_Preview_Protection {
 		if ( ! current_user_can( 'manage_options' ) || ! self::state()['shared'] ) {
 			return null;
 		}
-		$raw = AB_MCP_Settings::get( self::KEY, array() );
-		if ( ! isset( $raw['share_password'] ) || ! is_string( $raw['share_password'] ) || 0 !== strpos( $raw['share_password'], self::SEAL ) ) {
+		return self::unseal( AB_MCP_Settings::get( self::KEY, array() )['share_password'] ?? null );
+	}
+
+	/**
+	 * The password under a seal of this site (seal()); null where it does not
+	 * open: made with other salts, no seal, or no sodium here.
+	 *
+	 * @param mixed $sealed The seal as stored.
+	 * @return string|null
+	 */
+	public static function unseal( $sealed ) {
+		if ( ! is_string( $sealed ) || 0 !== strpos( $sealed, self::SEAL ) ) {
 			return null;
 		}
 		try {
-			$box   = (string) base64_decode( substr( $raw['share_password'], strlen( self::SEAL ) ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- bytes in an option, no code.
+			$box   = (string) base64_decode( substr( $sealed, strlen( self::SEAL ) ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- bytes in an option, no code.
 			$plain = sodium_crypto_secretbox_open( substr( $box, 24 ), substr( $box, 0, 24 ), self::seal_key() );
 			return is_string( $plain ) && '' !== $plain ? $plain : null;
 		} catch ( Throwable $e ) {
@@ -1793,12 +1803,13 @@ class AB_MCP_Preview_Protection {
 	 * Whoever reads the database alone does not read it; whoever has
 	 * wp-config.php as well can. Where the server cannot make it there is no
 	 * seal, never the password as it is: the sharing works, the password is
-	 * given once.
+	 * given once. Also for the live site, which keeps the password of its
+	 * copy under a seal of its own (AB_MCP_Sync_Pickup::share_password()).
 	 *
 	 * @param string $password Plain password.
 	 * @return string '' where it could not be made.
 	 */
-	private static function seal( $password ) {
+	public static function seal( $password ) {
 		try {
 			$nonce = random_bytes( 24 );
 			return self::SEAL . base64_encode( $nonce . sodium_crypto_secretbox( (string) $password, $nonce, self::seal_key() ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- bytes in an option, no code.

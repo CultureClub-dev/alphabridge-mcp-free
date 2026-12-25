@@ -5585,6 +5585,9 @@ msgstr "Un plugin de staging del directorio de plugins de WordPress, que crea la
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Un sitio de staging que ya tienes: instala allí AlphaBridge MCP e introduce su dirección arriba."
 
+msgid "This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin."
+msgstr "Esta copia es privada, pero no se ha podido vaciar su caché de páginas; puede que los visitantes sigan viendo páginas antiguas. Vacía la caché en los ajustes de tu plugin de caché."
+
 msgid "Make this copy private"
 msgstr "Hacer privada esta copia"
 
@@ -5618,6 +5621,15 @@ msgstr "Entonces cualquiera que conozca la dirección ve la copia, y los motores
 
 msgid "Open the copy to everyone"
 msgstr "Abrir la copia a todo el mundo"
+
+msgid "This works on your staging copy. Your live site stays as it is."
+msgstr "Esto actúa en tu copia de staging. Tu sitio de producción se queda como está."
+
+msgid "The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one."
+msgstr "En la copia falta un paso más. Ábrela: allí la tarjeta «Enseñar la copia a alguien» dice cuál."
+
+msgid "More about this on the copy"
+msgstr "Más sobre esto en la copia"
 
 msgid "This password can no longer be shown here. For one you can copy, click «New password»."
 msgstr "Esta contraseña ya no se puede mostrar aquí. Para obtener una que puedas copiar, haz clic en «Nueva contraseña»."
@@ -11376,8 +11388,8 @@ msgid "Fetching is switched off: the live site %s fetches nothing from here. Swi
 msgstr "La descarga está desactivada: el sitio de producción %s no descarga nada de aquí. Activa la descarga para que vuelva a descargar."
 
 #, php-format
-msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
-msgstr "El sitio de producción %s descarga por sí mismo sus cambios de aquí. Desactiva la descarga si no debe hacerlo."
+msgid "The live site %s fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not."
+msgstr "El sitio de producción %s descarga los cambios de aquí, comparte esta copia y usa sus puntos de restauración. Desactiva la descarga si no debe hacerlo."
 
 msgid "Switch fetching on"
 msgstr "Activar la descarga"
@@ -12564,8 +12576,17 @@ msgstr "Los motores de búsqueda están bloqueados en este sitio. Para permitirl
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Esta página estaba desactualizada. No se ha cambiado nada. Inténtalo de nuevo."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
+msgstr "Desde el sitio de producción no funciona: no se ha podido confirmar la dirección de la copia. No se ha cambiado nada. Abre la copia y usa allí la tarjeta «Enseñar la copia a alguien»."
+
 msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
 msgstr "Esta página estaba desactualizada. No se ha cambiado nada. Vuelve a abrir AlphaBridge → Conexión IA e inténtalo de nuevo."
+
+msgid "That did not work: the copy could not be reached. Nothing was changed. Try again in a minute."
+msgstr "No ha funcionado: no se ha podido llegar a la copia. No se ha cambiado nada. Vuelve a intentarlo en un minuto."
+
+msgid "The copy did not answer in time. Click «Check again» to see whether it worked."
+msgstr "La copia no ha respondido a tiempo. Haz clic en «Volver a comprobar» para ver si ha funcionado."
 
 msgid "That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later."
 msgstr "No ha funcionado: no se ha podido guardar el cambio. Inténtalo de nuevo. Si vuelve a ocurrir, la base de datos de este sitio no acepta cambios en este momento; vuelve a intentarlo más tarde."

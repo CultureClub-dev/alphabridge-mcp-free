@@ -72,7 +72,15 @@ final class FreeSinceFourNineUndoTest extends TestCase {
 
 	private string $uploads = '';
 
+	/** @var float|null When the request of the process began; null for none. */
+	private $request_began = null;
+
 	protected function setUp(): void {
+		// Each case is a request of its own, as for WordPress: the time a tool
+		// gives itself for its items counts from here, not from the start of
+		// the whole suite (AB_MCP_Tools_Search_Bulk).
+		$this->request_began           = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+		$_SERVER['REQUEST_TIME_FLOAT'] = microtime( true );
 		ab_test_reset();
 		ab_test_add_user( 7 );
 		$GLOBALS['ab_test_current_user'] = 7;
@@ -99,6 +107,11 @@ final class FreeSinceFourNineUndoTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		if ( null === $this->request_began ) {
+			unset( $_SERVER['REQUEST_TIME_FLOAT'] );
+		} else {
+			$_SERVER['REQUEST_TIME_FLOAT'] = $this->request_began;
+		}
 		unset( $GLOBALS['wpdb'], $GLOBALS['ab_test_upload_basedir'] );
 		( new ReflectionProperty( AB_MCP_Auth::class, 'current_scope' ) )->setValue( null, 'full' );
 		$dir = $this->uploads . '/ab-mcp-undo';

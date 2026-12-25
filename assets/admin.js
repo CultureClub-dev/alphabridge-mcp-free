@@ -45,6 +45,11 @@
 	 * computer may be wrong, so only the time that passed on it counts. ---- */
 	var loadedAt = Date.now();
 
+	function runOut( b ) {
+		var left = b.getAttribute( 'data-left' );
+		return null !== left && Date.now() - loadedAt >= parseInt( left, 10 ) * 1000;
+	}
+
 	function copyBefore( text ) {
 		var t  = document.createElement( 'textarea' );
 		var ok = false;
@@ -79,8 +84,7 @@
 		if ( ! b ) {
 			return;
 		}
-		var left = b.getAttribute( 'data-left' );
-		if ( null !== left && Date.now() - loadedAt >= parseInt( left, 10 ) * 1000 ) {
+		if ( runOut( b ) ) {
 			window.location.reload();
 			return;
 		}
@@ -939,6 +943,10 @@
 		}
 	} );
 
+	/* ---- When the script below sends its form next by itself, 0 for not at
+	 * all: the question of the card «Show the copy to someone» waits for it. ---- */
+	var fetchAt = 0;
+
 	/* ---- Goes on by itself (Bildschirm P2): a form the server marked
 	 * with data-ab-auto (the fetching of the state of the staging site, «Go
 	 * on» of the open takeover of this person) is sent once, a second after
@@ -1100,10 +1108,15 @@
 			}
 		}
 		function stop() {
+			fetchAt = 0;
 			if ( timer ) {
 				clearTimeout( timer );
 				timer = null;
 			}
+		}
+		function plan( go, ms ) {
+			fetchAt = Date.now() + ms;
+			timer   = setTimeout( go, ms );
 		}
 		// The person sends a form, follows a link or leaves the page: nothing goes by itself after it.
 		function leave( rest ) {
@@ -1168,7 +1181,8 @@
 		document.addEventListener( 'submit', function ( e ) {
 			var form = e.target;
 			var key  = form && form.getAttribute ? form.getAttribute( 'data-ab-auto-key' ) : null;
-			if ( own ) {
+			// «Check again» of the card «Show the copy to someone», asked without leaving the page: it goes on.
+			if ( own || ( e.defaultPrevented && form.closest( '.ab-share__again' ) ) ) {
 				return;
 			}
 			leave( null === key );
@@ -1244,8 +1258,9 @@
 			armed = { form: form, key: key, stand: stand, sent: false };
 			var pause = tries( form ) || opening( form ) ? Math.max( WAIT, due( form, rec ) - now ) : WAIT;
 			say( form, pause > WAIT ? 'wait' : 'goes' );
-			timer = setTimeout( function go() {
+			plan( function go() {
 				timer   = null;
+				fetchAt = 0;
 				var now = Date.now();
 				var rec = read( key );
 				if ( gone ) {
@@ -1253,7 +1268,7 @@
 				}
 				// A field of the page changed and not saved: neither a reload nor a send.
 				if ( edited() ) {
-					timer = setTimeout( go, WAIT );
+					plan( go, WAIT );
 					return;
 				}
 				if ( ! rec.stop && rec.stand !== stand ) {
@@ -1269,7 +1284,7 @@
 				// Another tab tried it again meanwhile: the next pause.
 				if ( ( tries( form ) || opening( form ) ) && due( form, rec ) > now ) {
 					say( form, 'wait' );
-					timer = setTimeout( go, due( form, rec ) - now );
+					plan( go, due( form, rec ) - now );
 					return;
 				}
 				if ( newer( form, key, now ) ) {
@@ -1277,7 +1292,7 @@
 				}
 				var focus = document.activeElement;
 				if ( focus && /^(INPUT|TEXTAREA|SELECT)$/.test( focus.tagName || '' ) && focus.closest && focus.closest( 'form' ) !== form ) {
-					timer = setTimeout( go, WAIT );
+					plan( go, WAIT );
 					return;
 				}
 				rec.sent           = now;
@@ -1580,5 +1595,245 @@
 				e.preventDefault();
 			}
 		} );
+	}() );
+
+	/* ---- «Show the copy to someone» on the live site (R2,
+	 * AB_MCP_Admin::copy_share_html()). The page never waits for the copy:
+	 * where the server marked its state as due (data-ab-share-due) the browser
+	 * asks once in the background, over the form «Check again» and its nonce
+	 * (reply=json, due=1), and puts in the card the server drew. The fetching
+	 * that begins by itself, or tries again within the time a question may
+	 * take (SOON), comes first, as both need the same lock; where something
+	 * else holds it, that is no fault: it is asked again LATER, a few times,
+	 * without a word. The new card waits while the person does
+	 * something in the old one (the focus, a button under the pointer, a
+	 * click or key a moment ago). «Check again» asks without due and puts the
+	 * card in at once. A step goes to the server as a form, once; its answer
+	 * may take as long as the copy does, so the card says «Working…». With the
+	 * click on a step, with the end of the sharing and with an answer that
+	 * does not carry it any more, the password on the card may open nothing:
+	 * it goes at once. Where the answer says that this site has no such copy any more (gone), the
+	 * card goes, with its password. Without a valid answer the card stays as
+	 * it is; without fetch every form goes to the server. ---- */
+	( function () {
+		var ID    = 'ab-copy-share';
+		var LIMIT = 40000;
+		var LATER = 20000;
+		var TRIES = 6;
+		var LOOK  = 3000;
+		var SOON  = 20000;
+		var QUIET = 10000;
+		var STUCK = 90000;
+		var asked = 0;
+		var out   = 0;
+		var last  = 0;
+		var sent  = false;
+
+		function card() {
+			return document.getElementById( ID );
+		}
+
+		function say( el, what ) {
+			var note = el.querySelector( '.ab-share__note' );
+			if ( note ) {
+				note.textContent = what ? note.getAttribute( 'data-' + what ) || '' : '';
+			}
+		}
+
+		function lock( el, locked ) {
+			Array.prototype.forEach.call( el.querySelectorAll( 'button' ), function ( b ) {
+				b.disabled = locked;
+			} );
+		}
+
+		// The fetching goes on by itself in a moment, or right now (its line says so).
+		function fetching() {
+			return ( fetchAt > 0 && fetchAt - Date.now() < SOON ) || Array.prototype.some.call( document.querySelectorAll( '[data-ab-auto-say]' ), function ( el ) {
+				return ! el.hidden && -1 !== [ 'goes', 'working' ].indexOf( el.getAttribute( 'data-ab-auto-say' ) );
+			} );
+		}
+
+		function busy( el ) {
+			return ( document.activeElement && el.contains( document.activeElement ) ) || Date.now() - last < QUIET || null !== el.querySelector( 'button:hover, a:hover' );
+		}
+
+		// The password on the card may open nothing any more: it goes, and the button that copies it.
+		function hide() {
+			var el = card();
+			var b  = el ? el.querySelector( '.ab-copy' ) : null;
+			var p  = el ? el.querySelector( '.ab-share__password' ) : null;
+			if ( b ) {
+				b.closest( 'p' ).remove();
+			}
+			if ( p ) {
+				p.closest( 'label' ).remove();
+			}
+		}
+
+		// at: when the question went out; the seconds left in its answer count from there, those of the page from its load.
+		function put( html, due, mine, at ) {
+			var el   = card();
+			var next = document.createElement( 'template' );
+			var old  = el ? el.querySelector( '.ab-copy' ) : null;
+			var copy;
+			if ( ! el || sent || mine !== asked ) {
+				return;
+			}
+			next.innerHTML = html;
+			copy           = next.content.querySelector( '.ab-copy' );
+			// Also where the new card still waits for the person.
+			if ( old && ( ! copy || copy.getAttribute( 'data-copy' ) !== old.getAttribute( 'data-copy' ) ) ) {
+				hide();
+			}
+			if ( copy && Date.now() - at >= parseInt( copy.getAttribute( 'data-left' ), 10 ) * 1000 ) {
+				ask( due, TRIES );
+				return;
+			}
+			if ( due && busy( el ) ) {
+				setTimeout( function () {
+					put( html, due, mine, at );
+				}, LOOK );
+				return;
+			}
+			el.outerHTML = html;
+			el           = card();
+			if ( ! el ) {
+				return;
+			}
+			Array.prototype.forEach.call( el.querySelectorAll( '.ab-copy[data-left]' ), function ( b ) {
+				b.setAttribute( 'data-left', parseInt( b.getAttribute( 'data-left' ), 10 ) + Math.floor( ( at - loadedAt ) / 1000 ) );
+			} );
+			var again = due ? null : el.querySelector( '.ab-share__again' );
+			if ( again ) {
+				again.querySelector( 'button' ).focus();
+			}
+		}
+
+		function ask( due, left ) {
+			var el   = card();
+			var form = el ? el.querySelector( '.ab-share__again' ) : null;
+			if ( ! form || 'function' !== typeof window.fetch || 'function' !== typeof window.FormData ) {
+				return false;
+			}
+			if ( out || sent ) {
+				return true;
+			}
+			if ( due && fetching() ) {
+				setTimeout( function () {
+					ask( due, left );
+				}, LOOK );
+				return true;
+			}
+			var body = new window.FormData( form );
+			body.append( 'reply', 'json' );
+			if ( due ) {
+				body.append( 'due', '1' );
+			}
+			// An answer that comes after its time, or after the next question began, ends nothing.
+			var mine   = ++asked;
+			var at     = Date.now();
+			var button = form.querySelector( 'button' );
+			out             = mine;
+			button.disabled = true;
+			say( el, 'checking' );
+			var timer = null;
+			var end   = function ( answer ) {
+				if ( mine !== out ) {
+					return;
+				}
+				out = 0;
+				clearTimeout( timer );
+				if ( sent ) {
+					return;
+				}
+				button.disabled = false;
+				say( el, '' );
+				if ( ! answer || 'object' !== typeof answer ) {
+					return;
+				}
+				if ( true === answer.gone ) {
+					card().remove();
+				} else if ( true === answer.later ) {
+					if ( due && left > 0 ) {
+						setTimeout( function () {
+							ask( due, left - 1 );
+						}, LATER );
+					}
+				} else if ( 'string' === typeof answer.html && 0 === answer.html.indexOf( '<section ' ) ) {
+					put( answer.html, due, mine, at );
+				}
+			};
+			timer = setTimeout( function () {
+				end( null );
+			}, LIMIT );
+			window.fetch( form.getAttribute( 'action' ), {
+				method: 'POST',
+				credentials: 'same-origin',
+				body: body
+			} ).then( function ( r ) {
+				return r && r.ok ? r.json() : null;
+			} ).then( end, function () {
+				end( null );
+			} );
+			return true;
+		}
+
+		// Each second, not one timer for the whole time: a computer that slept would be late.
+		function watch() {
+			var b = card() ? card().querySelector( '.ab-copy' ) : null;
+			if ( b && runOut( b ) ) {
+				hide();
+				ask( true, TRIES );
+			}
+			setTimeout( watch, 1000 );
+		}
+
+		function touch( e ) {
+			if ( e.target && e.target.closest && e.target.closest( '#' + ID ) ) {
+				last = Date.now();
+			}
+		}
+
+		if ( ! card() ) {
+			return;
+		}
+		document.addEventListener( 'pointerdown', touch );
+		document.addEventListener( 'keydown', touch );
+		// Before the listener of the fetching that begins by itself (capture): it rests only where the page is left.
+		document.addEventListener( 'submit', function ( e ) {
+			var el   = e.target && e.target.closest ? e.target.closest( '#' + ID ) : null;
+			var form = el ? e.target : null;
+			if ( ! form ) {
+				return;
+			}
+			if ( sent ) {
+				e.preventDefault();
+				return;
+			}
+			if ( form.closest( '.ab-share__again' ) ) {
+				if ( ask( false, 0 ) ) {
+					e.preventDefault();
+				}
+				return;
+			}
+			sent = true;
+			say( el, 'working' );
+			hide();
+			// After the browser took the form: a locked button is not sent.
+			setTimeout( function () {
+				lock( el, true );
+			}, 0 );
+			// No answer came: the browser asks for the card as it is.
+			setTimeout( function () {
+				sent = false;
+				lock( el, false );
+				say( el, '' );
+				ask( true, TRIES );
+			}, STUCK );
+		}, true );
+		setTimeout( watch, 1000 );
+		if ( null !== card().getAttribute( 'data-ab-share-due' ) ) {
+			ask( true, TRIES );
+		}
 	}() );
 }() );
