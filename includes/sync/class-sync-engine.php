@@ -867,6 +867,8 @@ final class AB_MCP_Sync_Engine {
 						),
 						'planned'
 					);
+					// For the steps after it in this call: what waits for it is skipped as well, and the next phase may begin.
+					$by[ (int) $step['seq'] ]['state'] = 'skipped';
 				}
 				continue;
 			}
@@ -1808,6 +1810,11 @@ final class AB_MCP_Sync_Engine {
 		if ( null === $hash || ! hash_equals( (string) $item['live_hash'], $hash ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s of this site changed since the plan (or cannot be read whole); nothing was written. Make a new report and plan again.', 'alphabridge-mcp' ), $item['kind'], $live_id ), $journal );
+		}
+		// What holds it here asked again: a comment, or a page under it, may have come since the plan.
+		$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : null;
+		if ( null !== $stays ) {
+			return self::fail_step( $run_id, $seq, 'begun', $stays['text'], $journal );
 		}
 		$fits   = AB_MCP_Sync_Backup::fits( $run_id, $current );
 		$backup = is_wp_error( $fits ) ? $fits : AB_MCP_Sync_Backup::put( $run_id, sprintf( 'step-%04d', $seq ), $current );

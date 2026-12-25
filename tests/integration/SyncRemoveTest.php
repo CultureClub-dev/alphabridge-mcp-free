@@ -401,4 +401,148 @@ final class SyncRemoveTest extends TestCase {
 		$steps = \AB_MCP_Sync_Push::shown( \AB_MCP_Sync_Push::plan( $alone ) )['steps'];
 		self::assertSame( \AB_MCP_Sync_Decision::TO_TRASH, $steps[1]['object']['takes_out'] );
 	}
+
+	/** The plan of the way back of a run as the preview shows it: by the object of A, what it does. */
+	private static function wills( int $run_id ): array {
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_revert' );
+		$plan = \AB_MCP_Sync_Revert::plan( array( 'action' => 'plan', 'run_id' => $run_id ) );
+		return is_wp_error( $plan ) ? array( $plan->get_error_code() ) : array_column( $plan['shown'], 'will', 'live_ref' );
+	}
+
+	/**
+	 * Prüft: a page changed on the live site between the plan and the run
+	 * stops the run before its first write.
+	 * Sonst: a change nobody saw in the preview disappears with the page.
+	 */
+	public function testAPageChangedSinceThePlanStaysAndNothingIsWritten(): void {
+		$page  = self::on_a( 'page', 'seite' );
+		$other = self::on_a( 'page', 'andere' );
+		self::a_copy();
+		self::trashed_on_copy( $page, $other );
+		$run = self::begun( self::plan_for( self::report( self::staged() ), $page, $other ) );
+		wp_update_post( array( 'ID' => $page, 'post_content' => 'Eben noch geändert.' ) );
+		self::assertSame( 'closed_aborted', self::finish( (int) $run['run_id'] )['state'] );
+		self::assertSame( array( array(), 'publish', 'publish' ), array( SyncRemoveTestEntrance::$asked, self::status_of( $page ), self::status_of( $other ) ) );
+	}
+
+	/**
+	 * Prüft: a comment that comes after the plan holds this page and the two
+	 * above it, each step above skipped in turn; the page beside them goes,
+	 * and the run comes to its check and closes with findings.
+	 * Sonst: the comment goes into the trash with the page, a page above goes
+	 * though one under it stayed, or the run stands still.
+	 */
+	public function testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn(): void {
+		$top    = self::on_a( 'page', 'eins' );
+		$middle = self::on_a( 'page', 'zwei', array( 'post_parent' => $top ) );
+		$low    = self::on_a( 'page', 'drei', array( 'post_parent' => $middle ) );
+		$beside = self::on_a( 'page', 'daneben' );
+		self::a_copy();
+		self::trashed_on_copy( $low, $middle, $top, $beside );
+		$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $top, $middle, $low, $beside ) )['run_id'];
+		$was = self::state( $low );
+		self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $low, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		for ( $i = 0; $i < 8 && 'open' === ( $answer['state'] ?? 'open' ); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+			self::assertIsArray( $answer['step'], 'No call says that no step is left while one is: ' . $answer['next'] );
+		}
+		self::assertSame( 'closed_findings', $answer['state'] );
+		$status = self::run_status( $run );
+		self::assertEquals( array( $low => 'failed', $middle => 'skipped', $top => 'skipped', $beside => 'done' ), self::by_plan( $run, $status ) );
+		self::assertStringContainsString( 'It has comments', self::writes( $status )[0]['result']['message'] . self::writes( $status )[1]['result']['message'] );
+		self::assertSame( array( $beside ), SyncRemoveTestEntrance::$asked );
+		self::assertSame( $was['pair'], self::state( $low )['pair'] );
+		self::assertSame( array( $beside => 'back' ), self::wills( $run ) );
+	}
+
+	/** The states of the write steps of a run by the object of A its plan names. */
+	private static function by_plan( int $run_id, array $status ): array {
+		$of = array_column( \AB_MCP_Sync_Run::get( $run_id )['plan']['objects'], 'live_ref', 'seq' );
+		return array_combine( array_map( static fn( array $step ): string => (string) $of[ $step['seq'] ], self::writes( $status ) ), array_column( self::writes( $status ), 'state' ) );
+	}
+
+	/**
+	 * Prüft: where the entrance does nothing, the step failed and wrote
+	 * nothing: the page, its pair and its sticky mark are as before, and the
+	 * way back names no step of the run.
+	 * Sonst: the way back of the run would take back what nobody did.
+	 */
+	public function testAStepWhoseEntranceDoesNothingWroteNothing(): void {
+		$post = self::on_a( 'post', 'beitrag' );
+		stick_post( $post );
+		self::a_copy();
+		self::trashed_on_copy( $post );
+		$was = self::state( $post );
+
+		SyncRemoveTestEntrance::$does = static fn() => true;
+		$status = self::taken_out( $post );
+		self::assertSame( array( 'closed_findings', 'failed', $was ), array( $status['state'], self::writes( $status )[0]['state'], self::state( $post ) ) );
+		self::assertSame( array( 'ab_mcp_sync_revert_nothing' ), self::wills( (int) $status['run_id'] ) );
+		self::assertSame( 'nothing', \AB_MCP_Sync_Revert::reach( \AB_MCP_Sync_Run::get( (int) $status['run_id'] ) )['back'] );
+	}
+
+	/**
+	 * Prüft: an entrance that does something else than asked leaves a step
+	 * that is unclear and a way back that lays nothing.
+	 * Sonst: a page nobody laid into the trash counts as laid there.
+	 */
+	public function testAStepThatDoesNotReadTheTrashBackIsUnclear(): void {
+		$page = self::on_a( 'page', 'entwurf' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		SyncRemoveTestEntrance::$does = static fn( int $id ) => wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) );
+		$status = self::taken_out( $page );
+		self::assertSame( 'unclear', self::writes( $status )[0]['state'] );
+		self::back( (int) $status['run_id'] );
+		self::assertSame( 'draft', self::status_of( $page ) );
+	}
+
+	/**
+	 * Prüft: a request that ends right after the entrance laid the page into
+	 * the trash: the step stays begun, and the way back lays nothing back and
+	 * makes nothing new.
+	 * Sonst: what nobody read back is taken for the step's own.
+	 */
+	public function testARequestThatEndsAfterTheTrashLeavesThePageThere(): void {
+		$page = self::on_a( 'page', 'abbruch' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $page ) )['run_id'];
+		self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		SyncRemoveTestEntrance::$does = static function ( int $id ) {
+			AB_MCP_Post_Status::trash_post( $id );
+			throw new \RuntimeException( 'The request ends here.' );
+		};
+		try {
+			\AB_MCP_Sync_Engine::next( \AB_MCP_Sync_Run::get( $run ) );
+			self::fail( 'The request did not end.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'The request ends here.', $e->getMessage() );
+		}
+		$count = wp_count_posts( 'page' );
+		self::assertSame( 'begun', self::writes( self::run_status( $run ) )[0]['state'] );
+		$back = self::back( $run );
+		self::assertSame( 'closed_findings', $back['state'] );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		wp_cache_flush();
+		self::assertEquals( $count, wp_count_posts( 'page' ) );
+	}
+
+	/**
+	 * Prüft: a page with notes of an earlier stay in the trash, older than
+	 * thirty days, is still there after the daily clean-up of WordPress.
+	 * Sonst: WordPress reads the old note first and deletes the page for good.
+	 */
+	public function testAPageWithOldNotesOfTheTrashIsNotDeletedForGood(): void {
+		$page = self::on_a( 'page', 'frueher' );
+		add_post_meta( $page, '_wp_trash_meta_status', 'draft' );
+		add_post_meta( $page, '_wp_trash_meta_time', time() - 40 * DAY_IN_SECONDS );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		self::assertSame( 'closed_done', self::taken_out( $page )['state'] );
+		wp_scheduled_delete();
+		self::assertSame( 'trash', self::status_of( $page ) );
+		self::assertSame( array( 'publish' ), get_post_meta( $page, '_wp_trash_meta_status' ) );
+	}
 }
