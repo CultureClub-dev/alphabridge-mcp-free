@@ -1605,8 +1605,12 @@ class AB_MCP_Admin {
 			return $end['code'];
 		}
 		if ( '' !== $do && 'nothing' === $end['outcome'] ) {
-			// Proven: nothing happened. failed is a fault of this site. After a step whose end is not known only why, as that one may have changed something.
-			return 'failed' === $end['code'] ? 'unsaved' : ( ( $end['found']['unclear'] ?? false ) ? $end['code'] : 'nothing' );
+			if ( 'failed' === $end['code'] ) {
+				// A fault of this site.
+				return 'unsaved';
+			}
+			// Proven: nothing happened. Only why, where the way is to update the copy, or where a step before it may have changed something.
+			return 'no_route' === $end['code'] || ( $end['found']['unclear'] ?? false ) ? $end['code'] : 'nothing';
 		}
 		if ( $end['kept'] ) {
 			return '';

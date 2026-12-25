@@ -1169,6 +1169,7 @@ final class CopyBoardTest extends TestCase {
 			'its table names another address'  => array( self::STEP, 409, array( 'refused' => 'address' ) ),
 			'no staging copy any more'         => array( self::NOT_STAGING, 409, array( 'refused' => 'not_staging' ) ),
 			'an older version'                 => array( self::UPDATE, 404, self::no_route() ),
+			'one that never asked back'        => array( self::UPDATE, 404, self::no_route(), false ),
 			'a fetch holds the lock'           => array( self::RUNNING, 'lock' ),
 			'this site cannot store the order' => array( self::UNSAVED, 'order' ),
 		);
