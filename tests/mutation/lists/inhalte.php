@@ -45,6 +45,7 @@ $tf = 'includes/class-transfer.php';
 $tv = 'includes/class-transfer-view.php';
 $pl = 'includes/class-put-live.php';
 $ac = 'includes/sync/class-sync-acf.php';
+$ou = 'includes/sync/class-sync-out.php';
 
 return array(
 	array(
@@ -973,5 +974,33 @@ return array(
 		'replace' => "\$refs = \$refs;",
 		'run'     => $it( 'PutLiveAcfTest', 'testUndoBringsTheFieldsOfAcfBackWhateverBecameOfAcf with data set #3' ),
 		'expect'  => '/testUndoBringsTheFieldsOfAcfBackWhateverBecameOfAcf/',
+	),
+	// What the copy deleted goes into the trash of the live site with the click (L1-2).
+	array(
+		'id'      => 'inhalte/trash-both-entrances',
+		'clause'  => 'trashes(): the entrance of the click alone is not enough, that into the trash takes both types',
+		'file'    => $pl,
+		'search'  => "\t\treturn array() === array_filter( AB_MCP_Sync_Out::TYPES, static fn( string \$type ): bool => ! AB_MCP_Sync_Out::takes( 'post', \$type ) );",
+		'replace' => "\t\treturn null !== self::admitted();",
+		'run'     => $unit( 'PutLivePageTest', 'testTheTrashNeedsTheEntranceOfTheClickAndThatOfTheTrashForBothTypes' ),
+		'expect'  => '/testTheTrashNeedsTheEntranceOfTheClickAndThatOfTheTrashForBothTypes/',
+	),
+	array(
+		'id'      => 'inhalte/trash-each-stays',
+		'clause'  => 'each(): what the plan and the step hold is asked before the question as well',
+		'file'    => $ou,
+		'search'  => "\t\t\t\$held = self::stays( \$id, false );",
+		'replace' => "\t\t\t\$held = null;",
+		'run'     => $it( 'SyncRemoveTest', 'testOnePlaceSaysOfEachPageWhetherItGoesOrWhyItStays' ),
+		'expect'  => '/testOnePlaceSaysOfEachPageWhetherItGoesOrWhyItStays/',
+	),
+	array(
+		'id'      => 'inhalte/trash-names-all',
+		'clause'  => 'put_trash(): every page that goes is named, however many',
+		'file'    => $tv,
+		'search'  => "self::stays_rows( array_values( array_intersect_key( \$rows, \$of ) ), array(), count( \$of ) )",
+		'replace' => "self::stays_rows( array_slice( array_values( array_intersect_key( \$rows, \$of ) ), 0, 100 ), array(), count( \$of ) )",
+		'run'     => $it( 'SyncRemoveTest', 'testTheQuestionNamesEveryPageThatGoesSoThatEachCanBeToldApart' ),
+		'expect'  => '/testTheQuestionNamesEveryPageThatGoesSoThatEachCanBeToldApart/',
 	),
 );
