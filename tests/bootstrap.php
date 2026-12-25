@@ -2358,6 +2358,8 @@ require_once __DIR__ . '/../includes/class-connection-doctor.php';
 require_once __DIR__ . '/../includes/class-site-address-journal.php';
 // The staging record (4.15.0): the site contract reports its role.
 require_once __DIR__ . '/../includes/class-staging.php';
+// The card «Show the copy to someone» draws from the list this class gives.
+require_once __DIR__ . '/../includes/class-copy-board.php';
 // «Staging first» (4.15.0): the gate in run_tool() and the schema of the writing tools.
 require_once __DIR__ . '/../includes/class-staging-gate.php';
 // Restore points of a staging copy (S1): the gate in run_tool() and the card

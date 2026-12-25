@@ -3092,36 +3092,17 @@ class AB_MCP_Admin {
 		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
 			return '';
 		}
-		$state = AB_MCP_Preview_Protection::state();
-		$days  = AB_MCP_Preview_Protection::share_days();
+		$board = AB_MCP_Copy_Board::read();
 		$html  = '<section class="ab-card ab-share" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '" aria-labelledby="ab-share-title">';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
-		if ( ! $state['on'] ) {
-			$html .= '<p class="ab-share__state">' . esc_html__( 'Open: everyone who knows the address can see this copy.', 'alphabridge-mcp' ) . '</p>';
-			$html .= self::preview_button( 'private', __( 'Make this copy private', 'alphabridge-mcp' ), 'ab-btn ab-btn--big' );
-		} elseif ( $state['shared'] ) {
-			$html .= $this->shared_html( $state, $days );
-		} else {
-			$html .= '<p class="ab-share__state">' . esc_html__( 'Private: only people who can log in to this copy see it.', 'alphabridge-mcp' ) . '</p>';
-			$html .= self::preview_button( 'share', __( 'Share with a password', 'alphabridge-mcp' ), 'ab-btn ab-btn--big' );
-			$html .= '<p class="ab-note">' . esc_html(
-				0 === $days
-					? __( 'The link works until you make the copy private again.', 'alphabridge-mcp' )
-					/* translators: %d: days the copy stays shared. */
-					: sprintf( _n( 'The link works for %d day. Then the copy is private again.', 'The link works for %d days. Then the copy is private again.', $days, 'alphabridge-mcp' ), $days )
-			) . '</p>';
-			if ( $state['ended'] > 0 ) {
-				/* translators: %s: date and time, such as 21 Dec, 14:12. */
-				$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last shared until %s.', 'alphabridge-mcp' ), AB_MCP_Preview_Protection::end_text( $state['ended'] ) ) ) . '</p>';
-			}
-		}
-		$live = $state['on'] ? $this->preview_live_html() : '';
-		$fits = self::address_fits();
-		if ( $state['on'] ) {
+		$html .= self::share_state_html( $board, home_url( '/' ), self::preview_fields() );
+		$live  = $board['on'] ? $this->preview_live_html() : '';
+		$fits  = self::address_fits();
+		if ( $board['on'] ) {
 			$html .= $this->preview_loader_html() . ( $fits ? '' : $live );
 		}
 		$html .= self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) );
-		if ( $state['on'] ) {
+		if ( $board['on'] ) {
 			$html .= '<details class="ab-share__more"><summary>' . esc_html__( 'Good to know', 'alphabridge-mcp' ) . '</summary>';
 			$html .= $this->preview_limits_html() . ( $fits ? $live : '' ) . $this->preview_host_html();
 			$html .= '<p class="ab-note">' . esc_html__( 'Everyone who knows the address then sees the copy, and search engines may list it.', 'alphabridge-mcp' ) . '</p>';
@@ -3131,38 +3112,73 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The card while the copy is shared (share_card_html()). Where the
-	 * password cannot be shown any more (share_password() null: other salts,
-	 * or a server without sodium), a sentence with the way in its place, and
-	 * no button that would copy the link alone.
+	 * One of the three states of the card «Show the copy to someone» with
+	 * its next click, from the list AB_MCP_Copy_Board::read() gives: on the
+	 * staging copy its own, on the live site the one the copy sent.
 	 *
-	 * @param array $state AB_MCP_Preview_Protection::state().
-	 * @param int   $days  AB_MCP_Preview_Protection::share_days().
+	 * @param array  $board  AB_MCP_Copy_Board::read().
+	 * @param string $link   The address of the copy, to send to someone.
+	 * @param string $fields The fields each form carries, HTML, escaped.
 	 * @return string HTML, escaped.
 	 */
-	private function shared_html( array $state, $days ) {
-		$link     = home_url( '/' );
-		$password = AB_MCP_Preview_Protection::share_password();
-		$html     = '<p class="ab-share__state">' . esc_html( AB_MCP_Preview_Protection::shared_text( $state['until'] ) ) . '</p>';
+	private static function share_state_html( array $board, $link, $fields ) {
+		if ( ! $board['on'] ) {
+			return '<p class="ab-share__state">' . esc_html__( 'Open: everyone who knows the address can see this copy.', 'alphabridge-mcp' ) . '</p>'
+				. self::preview_button( 'private', __( 'Make this copy private', 'alphabridge-mcp' ), 'ab-btn ab-btn--big', $fields );
+		}
+		if ( $board['shared'] ) {
+			return self::shared_html( $board, $link, $fields );
+		}
+		$days  = $board['days'];
+		$html  = '<p class="ab-share__state">' . esc_html__( 'Private: only people who can log in to this copy see it.', 'alphabridge-mcp' ) . '</p>';
+		$html .= self::preview_button( 'share', __( 'Share with a password', 'alphabridge-mcp' ), 'ab-btn ab-btn--big', $fields );
+		$html .= '<p class="ab-note">' . esc_html(
+			0 === $days
+				? __( 'The link works until you make the copy private again.', 'alphabridge-mcp' )
+				/* translators: %d: days the copy stays shared. */
+				: sprintf( _n( 'The link works for %d day. Then the copy is private again.', 'The link works for %d days. Then the copy is private again.', $days, 'alphabridge-mcp' ), $days )
+		) . '</p>';
+		if ( $board['ended'] > 0 ) {
+			/* translators: %s: date and time, such as 21 Dec, 14:12. */
+			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last shared until %s.', 'alphabridge-mcp' ), AB_MCP_Preview_Protection::end_text( $board['ended'] ) ) ) . '</p>';
+		}
+		return $html;
+	}
+
+	/**
+	 * The card while the copy is shared (share_state_html()). Where the
+	 * password cannot be shown any more (none in the list: other salts, or a
+	 * server without sodium), a sentence with the way in its place, and no
+	 * button that would copy the link alone.
+	 *
+	 * @param array  $board  As for share_state_html().
+	 * @param string $link   As for share_state_html().
+	 * @param string $fields As for share_state_html().
+	 * @return string HTML, escaped.
+	 */
+	private static function shared_html( array $board, $link, $fields ) {
+		$days     = $board['days'];
+		$password = $board['share_password'];
+		$html     = '<p class="ab-share__state">' . esc_html( AB_MCP_Preview_Protection::shared_text( $board['until'] ) ) . '</p>';
 		$html    .= '<p>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
 		$html    .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $link ) . '" class="ab-select ab-share__link"></label>';
-		if ( null === $password ) {
+		if ( '' === $password ) {
 			$html .= '<p class="ab-share__gone">' . esc_html__( 'This password can no longer be shown here. For one you can copy, click «New password».', 'alphabridge-mcp' ) . '</p>';
 		} else {
 			$html .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $password ) . '" autocomplete="off" class="ab-select ab-share__password"></label>';
 			/* translators: %s: the password. The second line of what the button copies, after the link. */
 			$copy  = $link . "\n" . sprintf( __( 'Password: %s', 'alphabridge-mcp' ), $password );
 			// With the seconds the sharing has left, after which the button copies nothing (admin.js).
-			$html .= '<p><button type="button" class="ab-btn ab-btn--big ab-copy" data-copy="' . esc_attr( $copy ) . '"' . ( $state['until'] > 0 ? ' data-left="' . max( 0, (int) $state['until'] - time() ) . '"' : '' ) . '>' . esc_html__( 'Copy link and password', 'alphabridge-mcp' ) . '</button></p>';
+			$html .= '<p><button type="button" class="ab-btn ab-btn--big ab-copy" data-copy="' . esc_attr( $copy ) . '"' . ( $board['until'] > 0 ? ' data-left="' . max( 0, $board['until'] - time() ) . '"' : '' ) . '>' . esc_html__( 'Copy link and password', 'alphabridge-mcp' ) . '</button></p>';
 		}
-		$html .= '<div class="ab-share__quiet"><div>' . self::preview_button( 'share', __( 'New password', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' );
+		$html .= '<div class="ab-share__quiet"><div>' . self::preview_button( 'share', __( 'New password', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost', $fields );
 		$html .= '<p class="ab-note">' . esc_html(
 			0 === $days
 				? __( 'The old password stops working at once.', 'alphabridge-mcp' )
 				/* translators: %d: days the copy stays shared. */
 				: sprintf( _n( 'The old password stops working at once, and the %d day starts again.', 'The old password stops working at once, and the %d days start again.', $days, 'alphabridge-mcp' ), $days )
 		) . '</p></div>';
-		return $html . self::preview_button( 'private', __( 'Make private again', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' ) . '</div>';
+		return $html . self::preview_button( 'private', __( 'Make private again', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost', $fields ) . '</div>';
 	}
 
 	/**
@@ -3172,10 +3188,11 @@ class AB_MCP_Admin {
 	 * @param string $choice share, private or off.
 	 * @param string $label  Plain text.
 	 * @param string $button Class of the button.
+	 * @param string $fields The fields of another handler, HTML, escaped; '' for preview_fields().
 	 * @return string HTML, escaped.
 	 */
-	private static function preview_button( $choice, $label, $button ) {
-		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__' . esc_attr( $choice ) . '">' . self::preview_fields()
+	private static function preview_button( $choice, $label, $button, $fields = '' ) {
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__' . esc_attr( $choice ) . '">' . ( '' !== $fields ? $fields : self::preview_fields() )
 			. '<input type="hidden" name="preview" value="' . esc_attr( $choice ) . '"><button type="submit" class="' . esc_attr( $button ) . '">' . esc_html( $label ) . '</button></form>';
 	}
 
