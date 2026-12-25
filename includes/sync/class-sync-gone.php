@@ -105,6 +105,57 @@ final class AB_MCP_Sync_Gone {
 		);
 	}
 
+	/**
+	 * The lines of a package of the inventory for what is noted, each as it
+	 * was while the post lay in the trash. Posts are read by rising number, so
+	 * a note goes into the one package that read the place of its number: no
+	 * number comes twice, and none lies outside a package that holds its kind
+	 * whole. A post that is there has no note any more; where that does not
+	 * read, there is no line.
+	 *
+	 * @param array[]    $packed   The objects of the package.
+	 * @param array|null $from     Where it began (AB_MCP_Sync_Inventory::run()).
+	 * @param array|null $to       Where it ended.
+	 * @param bool       $modified As AB_MCP_Sync_Export::line().
+	 * @return array[]
+	 */
+	public static function lines( array $packed, $from, $to, $modified ) {
+		$lines = self::quietly(
+			static function () use ( $packed, $from, $to, $modified ) {
+				$out   = array();
+				$after = 'post' === ( $from['kind'] ?? 'post' ) ? (int) ( $from['inner']['after'] ?? 0 ) : PHP_INT_MAX;
+				$end   = 'post' === ( $to['kind'] ?? '' ) ? (int) ( $to['inner']['after'] ?? 0 ) : PHP_INT_MAX;
+				self::change(
+					static function ( array $gone ) use ( &$out, $after, $end ) {
+						$out   = array_filter( $gone, static fn( $id ) => $id > $after && $id <= $end, ARRAY_FILTER_USE_KEY );
+						$there = AB_MCP_Sync_Rows::there( 'post', array_keys( $out ) );
+						$out   = null === $there ? array() : array_diff_key( $out, $there );
+						return array_diff_key( $gone, (array) $there );
+					}
+				);
+				// Read into this package before it was deleted: that line stays the one.
+				foreach ( $packed as $object ) {
+					if ( 'post' === $object['kind'] ) {
+						unset( $out[ $object['ref'] ] );
+					}
+				}
+				$lines = array();
+				foreach ( $out as $id => list( $type, $language, $at ) ) {
+					$identity = array(
+						'language'  => $language,
+						'post_name' => $id . ' __trashed', // With a space: no post has such an address.
+						'post_type' => $type,
+						'theme'     => '',
+					);
+					$object   = AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, array( 'row' => array( 'post_status' => 'trash' ) ), AB_MCP_Sync_Canon::acc() );
+					$lines[]  = AB_MCP_Sync_Export::line( $object + array( 'status' => 'z8', 'post_status' => 'trash', 'modified' => $at ), $modified );
+				}
+				return $lines;
+			}
+		);
+		return null === $lines ? array() : $lines;
+	}
+
 	/* --------------------------------------------------------------- the row */
 
 	/**

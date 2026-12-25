@@ -38,6 +38,7 @@ final class SyncGoneTest extends TestCase {
 		require_once __DIR__ . '/support/wpdb-options-fake.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-gone.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-export.php';
 		ab_test_reset();
 		$GLOBALS['wpdb'] = self::database();
 		$this->paired();
@@ -281,6 +282,121 @@ final class SyncGoneTest extends TestCase {
 		self::deleted( 9, 'inherit', 'revision' );
 		AB_MCP_Sync_Gone::deleted( 8, $page );
 		self::assertSame( 8, array_reverse( self::noted() )[0] );
+	}
+
+	/** The numbers of the lines of a package read from one cursor to another, beside these posts already in it. */
+	private static function lines( ?array $from = null, ?array $to = null, int ...$packed ): array {
+		$packed = array_map( static fn( int $id ): array => array( 'kind' => 'post', 'ref' => (string) $id ), $packed );
+		return array_map( 'intval', array_column( AB_MCP_Sync_Gone::lines( array_merge( array( array( 'kind' => 'custom_css', 'ref' => 'thema' ) ), $packed ), $from, $to, true ), 'ref' ) );
+	}
+
+	/**
+	 * Prüft: the line of a page deleted out of the trash says what its line
+	 * said while it lay there: its number, type and language, trash, and the
+	 * time its row had there, only where the order announced it and the row
+	 * had one. The import of the live site takes it. Its address is one
+	 * WordPress gives no post, so it is never the one of another page nor of a
+	 * draft without an address.
+	 * Sonst: the live site refuses the whole package, or offers another page.
+	 */
+	public function testTheLineIsTheOneOfAPageInTheTrash(): void {
+		require_once __DIR__ . '/../includes/sync/class-sync-import.php';
+		$GLOBALS['wpdb']->languages = array( 5 => 'de' );
+		self::deleted( 5 );
+		self::deleted( 6, 'trash', 'post', '0000-00-00 00:00:00' );
+		list( $page, $post ) = AB_MCP_Sync_Gone::lines( array(), null, null, true );
+		$at                  = array( 'modified' => strtotime( self::AT . ' UTC' ) );
+		self::assertSame( array( 'kind' => 'post', 'ref' => '5', 'identity' => array( 'language' => 'de', 'post_name' => '5 __trashed', 'post_type' => 'page', 'theme' => '' ), 'status' => 'z8', 'locks' => array(), 'post_status' => 'trash' ) + $at, array_intersect_key( $page, array_flip( array( 'kind', 'ref', 'identity', 'status', 'locks', 'post_status', 'modified' ) ) ) );
+		self::assertSame( array( 'language' => '', 'post_name' => '6 __trashed', 'post_type' => 'post', 'theme' => '' ), $post['identity'] );
+		self::assertArrayNotHasKey( 'modified', $post );
+		$plain = AB_MCP_Sync_Gone::lines( array(), null, null, false );
+		self::assertSame( array( array_diff_key( $page, $at ), $post ), $plain );
+		$takes = new \ReflectionMethod( \AB_MCP_Sync_Import::class, 'line_shaped' );
+		foreach ( array( $page, $post, $plain[0] ) as $line ) {
+			self::assertTrue( $takes->invoke( null, $line ) );
+		}
+	}
+
+	/**
+	 * Prüft: each note goes into the one package that read the place of its
+	 * number: after its beginning, up to its end; where the posts end in it,
+	 * all above. None into a package of the index of identities only, nor
+	 * into one of other kinds.
+	 * Sonst: a number comes twice or beside a package that holds every post,
+	 * and the live site refuses the whole fetching.
+	 */
+	public function testANoteGoesIntoThePackageThatReadItsNumber(): void {
+		foreach ( array( 15, 5, 10 ) as $id ) {
+			self::deleted( $id );
+		}
+		$post = static fn( ?int $after ): array => array( 'kind' => 'post', 'inner' => null === $after ? null : array( 'after' => $after ) );
+		$term = array( 'kind' => 'term', 'inner' => null );
+		self::assertSame( array( 15, 5, 10 ), self::lines() );
+		self::assertSame( array(), self::lines( null, $post( null ) ) );
+		self::assertSame( array(), self::lines( $post( null ), $post( null ) ) );
+		self::assertSame( array( 5 ), self::lines( $post( null ), $post( 5 ) ) );
+		self::assertSame( array( 10 ), self::lines( $post( 5 ), $post( 10 ) ) );
+		self::assertSame( array( 15 ), self::lines( $post( 10 ), $term ) );
+		self::assertSame( array( 15 ), self::lines( $post( 12 ), null ) );
+		self::assertSame( array(), self::lines( $term, null ) );
+		self::assertSame( array(), self::lines( $term, array( 'kind' => 'term', 'inner' => array( 'after' => 7 ) ) ) );
+		self::assertSame( array( 15, 5, 10 ), self::noted() );
+	}
+
+	/**
+	 * Prüft: a post that is there again, of whatever type, is never said to
+	 * be deleted, and its note goes; one the package read before it was
+	 * deleted comes once. Where the posts do not read, there is no line, and
+	 * the notes stay for the next package.
+	 * Sonst: a page a person brought back on the copy goes from the live site.
+	 */
+	public function testWhatIsThereHasNoNoteAndNoNumberComesTwice(): void {
+		foreach ( array( 5, 6, 7, 8 ) as $id ) {
+			self::deleted( $id );
+		}
+		$GLOBALS['wpdb']->before = static function ( string $query ): void {
+			if ( str_contains( $query, 'FROM wp_posts' ) ) {
+				throw new \RuntimeException( 'Gone away.' );
+			}
+		};
+		self::assertSame( array(), self::lines() );
+		self::assertSame( array( 5, 6, 7, 8 ), self::noted() );
+		$GLOBALS['wpdb']->before = null;
+		$GLOBALS['wpdb']->there  = array( 5 => 'page', 6 => 'product' );
+		self::assertSame( array( 8 ), self::lines( null, null, 7 ) );
+		self::assertSame( array( 7, 8 ), self::noted() );
+		$GLOBALS['wpdb']->there = array( 7 => 'page', 8 => 'page' );
+		self::assertSame( array(), self::lines() );
+		self::assertNull( self::row() );
+	}
+
+	/**
+	 * Prüft: whatever fails, a package is made, without lines: the row of the
+	 * notes does not read, or its database is gone; notes of another pair; no
+	 * notes; and where only their change is refused, the lines hold.
+	 * Sonst: the person cannot fetch the state of her copy.
+	 */
+	public function testNoNoteStopsAPackage(): void {
+		self::assertSame( array(), self::lines() );
+		self::deleted( 5 );
+		self::deleted( 6 );
+		$GLOBALS['wpdb']->unread = array( AB_MCP_Sync_Gone::OPTION );
+		self::assertSame( array(), self::lines() );
+		$GLOBALS['wpdb']->unread = array();
+		$GLOBALS['wpdb']->there  = array( 5 => 'page' );
+		$GLOBALS['wpdb']->before = static function ( string $query ): void {
+			if ( str_starts_with( $query, 'UPDATE' ) ) {
+				$GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] .= ' ';
+			}
+		};
+		self::assertSame( array( 6 ), self::lines() );
+		$GLOBALS['wpdb']->before = null;
+		$staging                 = AB_MCP_Settings::get( AB_MCP_Staging::KEY );
+		AB_MCP_Settings::set( AB_MCP_Staging::KEY, array( 'bind' => str_repeat( 'a', 32 ) ) + $staging );
+		self::assertSame( array(), self::lines() );
+		AB_MCP_Settings::set( AB_MCP_Staging::KEY, $staging );
+		unset( $GLOBALS['wpdb'] );
+		self::assertSame( array(), self::lines() );
 	}
 
 	/** @var string What the notes of the staging site are bound to. */
