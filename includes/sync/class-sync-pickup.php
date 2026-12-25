@@ -137,8 +137,11 @@ final class AB_MCP_Sync_Pickup {
 	 * (when it asked last, 0 where it is to ask at once), code ('' or why the
 	 * last question or step brought no state, one of BOARD_CODES), at (when
 	 * the copy gave the state), board (AB_MCP_Copy_Board::state(), null for
-	 * none yet). Never the password. No autoload; it goes with the pair
-	 * (forget_board()) and on uninstall.
+	 * none yet), share_password (R2: while the copy is shared its password,
+	 * sealed with the salts of this site, AB_MCP_Preview_Protection::seal();
+	 * '' for none, never the password as it is). No autoload; it goes with
+	 * the pair (forget_board()) and on uninstall, the password also with the
+	 * end of the sharing (settle_board()).
 	 */
 	const OPTION_BOARD = 'ab_mcp_copy_board';
 
@@ -2231,10 +2234,10 @@ final class AB_MCP_Sync_Pickup {
 	 *                             than BOARD_PAUSE after no_route. A step is
 	 *                             never held back.
 	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}|WP_Error
-	 *               share_password: while the copy is shared, where it can be
-	 *               shown; it is stored nowhere on this site. found:
-	 *               copy_board() after it. kept: whether this site could
-	 *               store what it learned; false where there was nothing.
+	 *               share_password: while the copy is shared, where the copy
+	 *               gave it. found: copy_board() after it, or what it learned
+	 *               where it could not store it. kept: whether this site
+	 *               could; false where there was nothing.
 	 *               WP_Error where the caller is no person.
 	 */
 	public static function ask_board( $do = '', $shown = '', $fetcher = null, $due = false ) {
@@ -2279,20 +2282,82 @@ final class AB_MCP_Sync_Pickup {
 	 * What this site knows of the sharing of its copy (OPTION_BOARD), only
 	 * where it belongs to the pair as it is now (pair_print()); null for
 	 * none, for one of another pair and for one not as ask_board() writes
-	 * it. Reads only.
+	 * it. A sharing whose end has come since reads as over, as on the copy
+	 * (ended()). Reads only.
 	 *
-	 * @return array{pair:string,asked:int,code:string,at:int,board:array|null}|null
+	 * @return array{pair:string,asked:int,code:string,at:int,board:array|null,share_password:string}|null
 	 */
 	public static function copy_board() {
 		$found = get_option( self::OPTION_BOARD, null );
 		$print = AB_MCP_Sync_Anchor::pair_print();
-		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'at', 'board' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
+		if ( null === $print || ! is_array( $found ) || array( 'pair', 'asked', 'code', 'at', 'board', 'share_password' ) !== array_keys( $found ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
 			return null;
 		}
-		$known = is_int( $found['asked'] ) && is_int( $found['at'] )
+		$known = is_int( $found['asked'] ) && is_int( $found['at'] ) && is_string( $found['share_password'] )
 			&& ( '' === $found['code'] || in_array( $found['code'], self::BOARD_CODES, true ) || in_array( $found['code'], AB_MCP_Copy_Board::REFUSED, true ) )
 			&& ( null === $found['board'] || AB_MCP_Copy_Board::state( $found['board'] ) === $found['board'] );
-		return $known ? $found : null;
+		return $known ? self::ended( $found ) : null;
+	}
+
+	/**
+	 * The password of the sharing of the copy that runs, to show it on this
+	 * site to whoever manages it; null for everyone else, while the copy is
+	 * not shared, for another pair, and where the seal does not open.
+	 *
+	 * @return string|null
+	 */
+	public static function share_password() {
+		$found = current_user_can( 'manage_options' ) ? self::copy_board() : null;
+		return null === $found ? null : AB_MCP_Preview_Protection::unseal( $found['share_password'] );
+	}
+
+	/**
+	 * A row of OPTION_BOARD as it stands now: from the second its sharing
+	 * names as its end on it is private, as on the copy, and without the
+	 * password.
+	 *
+	 * @param array $found The row.
+	 * @return array
+	 */
+	private static function ended( array $found ) {
+		$until = ( $found['board']['shared'] ?? false ) ? $found['board']['until'] : 0;
+		if ( $until > 0 && $until <= time() ) {
+			$found['board']['shared'] = false;
+			$found['board']['until']  = 0;
+			$found['board']['ended']  = $until;
+			$found['share_password']  = '';
+		}
+		return $found;
+	}
+
+	/**
+	 * The password of a sharing that is over goes from the table of this
+	 * site, and a row of a pair that is gone as a whole: when the page
+	 * «Staging» opens, and with the daily clean-up of the protected store
+	 * (alphabridge-mcp.php). Writes only where there is something to do, and
+	 * not beside a question or a fetch; the next opening does it then.
+	 *
+	 * @return void
+	 */
+	public static function settle_board() {
+		$row = get_option( self::OPTION_BOARD, null );
+		if ( null === $row || self::copy_board() === $row ) {
+			return;
+		}
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return;
+		}
+		try {
+			$found = self::copy_board();
+			if ( null === $found ) {
+				delete_option( self::OPTION_BOARD );
+			} else {
+				update_option( self::OPTION_BOARD, $found, false );
+			}
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
 	}
 
 	/**
@@ -2366,11 +2431,13 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Keep what a question or a step brought (OPTION_BOARD), without the
-	 * password: the state the copy sent; where it sent none the last one
-	 * stays, with why. After a step whose end is unclear the next question
-	 * of the page is due at once. Whether it could be stored changes nothing
-	 * of what came of the step.
+	 * Keep what a question or a step brought (OPTION_BOARD): the state the
+	 * copy sent, while it is shared with its password under a seal of this
+	 * site (sealed_for()); where it sent none the last one stays, with why.
+	 * After a step whose end is unclear the next question of the page is due
+	 * at once, and unclear stays the word for it until the copy gives its
+	 * state, whatever a question in between runs into. Whether it could be
+	 * stored changes nothing of what came of the step.
 	 *
 	 * @param array  $end   board_of().
 	 * @param string $print pair_print() when asked.
@@ -2381,17 +2448,38 @@ final class AB_MCP_Sync_Pickup {
 		$now     = time();
 		$last    = self::copy_board();
 		$unclear = $step && 'unclear' === $end['outcome'];
-		$row     = array(
-			'pair'  => $print,
-			'asked' => $unclear ? 0 : $now,
-			'code'  => null !== $end['found'] ? '' : ( $unclear ? 'unclear' : $end['code'] ),
-			'at'    => null !== $end['found'] ? $now : ( $last['at'] ?? 0 ),
-			'board' => $end['found'] ?? $last['board'] ?? null,
+		$stays   = $unclear || ( 'unclear' === ( $last['code'] ?? '' ) && in_array( $end['code'], array( 'no_connection', 'no_answer' ), true ) );
+		$row     = self::ended(
+			array(
+				'pair'           => $print,
+				'asked'          => $unclear ? 0 : $now,
+				'code'           => null !== $end['found'] ? '' : ( $stays ? 'unclear' : $end['code'] ),
+				'at'             => null !== $end['found'] ? $now : ( $last['at'] ?? 0 ),
+				'board'          => $end['found'] ?? $last['board'] ?? null,
+				'share_password' => null !== $end['found'] ? self::sealed_for( $end, $last ) : ( $last['share_password'] ?? '' ),
+			)
 		);
 		update_option( self::OPTION_BOARD, $row, false );
-		$end['found'] = self::copy_board();
-		$end['kept']  = $end['found'] === $row;
+		$end['kept']  = self::copy_board() === $row;
+		$end['found'] = $row;
 		return $end;
+	}
+
+	/**
+	 * The password to keep beside a state the copy sent: the one it gave,
+	 * sealed; where it gave none, though it is shared (its server cannot
+	 * store one), the one kept already, only for the very same sharing
+	 * (shown: another one after every sharing).
+	 *
+	 * @param array      $end  board_of(), with a state.
+	 * @param array|null $last copy_board() before.
+	 * @return string The seal, '' for none.
+	 */
+	private static function sealed_for( array $end, $last ) {
+		if ( '' !== $end['share_password'] ) {
+			return AB_MCP_Preview_Protection::seal( $end['share_password'] );
+		}
+		return $end['found']['shared'] && $end['found']['shown'] === ( $last['board']['shown'] ?? null ) ? $last['share_password'] : '';
 	}
 
 	/* --------------------------------------------------------- entrance */

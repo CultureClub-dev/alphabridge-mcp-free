@@ -214,6 +214,9 @@ add_action( 'plugins_loaded', array( 'AB_MCP_Sync_Guard', 'arm' ), 11, 0 );
 // or, after a self-check, in the uploads; its budgets; its daily clean-up.
 require_once AB_MCP_DIR . 'includes/class-protected-store.php';
 add_action( AB_MCP_Protected_Store::CRON, array( 'AB_MCP_Protected_Store', 'cleanup' ), 10, 0 );
+// Beside it, on the live site: the sealed password of its copy goes once the
+// sharing is over, also where nobody opens the page.
+add_action( AB_MCP_Protected_Store::CRON, array( 'AB_MCP_Sync_Pickup', 'settle_board' ), 10, 0 );
 // Restore points of a staging copy (S1): the image of an object before its
 // first change after a point, at the core's announcements; the two tables
 // are made on activation and admin_init only, never in a hook.

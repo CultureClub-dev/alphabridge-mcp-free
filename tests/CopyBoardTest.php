@@ -4,7 +4,8 @@
  * orders, copy, for the state of «Show the copy to someone» and for one of
  * two steps, share and private (AB_MCP_Sync_Order, AB_MCP_Copy_Board); and
  * the live site that asks and says what came of it
- * (AB_MCP_Sync_Pickup::ask_board()).
+ * (AB_MCP_Sync_Pickup::ask_board()), and that keeps the password sealed while
+ * the copy is shared (R2).
  *
  * Both sites are real here (SyncTrustSites): the order goes to the route of
  * the copy, the question back to the route of the live site. Two WordPress
@@ -519,11 +520,11 @@ final class CopyBoardTest extends TestCase {
 
 		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $asked['found']['board']['shown'] );
 		self::assertSame( array( 'done', '', true ), array( ...self::ended( $shared ), $shared['kept'] ) );
-		self::assertSame( array( 'pair', 'asked', 'code', 'at', 'board' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		self::assertSame( array( 'pair', 'asked', 'code', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
 		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step' ), array_keys( $shared['found']['board'] ) );
 		self::assertTrue( $shared['found']['board']['shared'] );
 		self::assertFalse( $GLOBALS['ab_test_autoload'][ AB_MCP_Sync_Pickup::OPTION_BOARD ] );
-		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and stays out of the table.' );
+		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and never as it is into the table.' );
 		self::assertFalse( Preview::state()['on'], 'The live site is open.' );
 		self::assertFalse( array_key_exists( Preview::KEY, get_option( AB_MCP_Settings::OPT_OPTIONS ) ), 'Nothing was ever decided about it here.' );
 		$this->on( 'staging' );
@@ -775,6 +776,128 @@ final class CopyBoardTest extends TestCase {
 		self::assertCount( 3, $GLOBALS['ab_test_http'] );
 	}
 
+	/* ------------------------------------ the password on the live site (R2) */
+
+	/** What the row of the live site holds under share_password; '' for none. Never a password as it is (ended()). */
+	private static function sealed(): string {
+		return (string) ( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD )['share_password'] ?? '' );
+	}
+
+	/** The copy is shared from the live site; the password. Never into an assertion. */
+	private function shared(): string {
+		$this->wire();
+		$end = AB_MCP_Sync_Pickup::ask_board( 'share', AB_MCP_Sync_Pickup::ask_board()['found']['board']['shown'] );
+		self::assertSame( array( 'done', '' ), self::ended( $end ) );
+		self::assertTrue( '' !== $end['share_password'] );
+		return $end['share_password'];
+	}
+
+	/** Change the kept state of the sharing. */
+	private static function kept( array $board ): void {
+		$row          = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+		$row['board'] = array_merge( $row['board'], $board );
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
+	}
+
+	/**
+	 * Prüft: the live site keeps the password sealed with its own salts, in a
+	 * field the redactor hides, and shows it again to who manages the site.
+	 * Sonst: whoever reads the database of the live site opens the copy, or
+	 * the person never sees the password again.
+	 */
+	public function testThePasswordIsKeptSealedOnTheLiveSite(): void {
+		$password = $this->shared();
+		self::assertStringStartsWith( Preview::SEAL, self::sealed() );
+		self::assertFalse( str_contains( serialize( $GLOBALS['ab_test_options'] ), $password ), 'No row holds it as it is.' );
+		self::assertTrue( \AB_MCP_Redactor::redacts_key( 'share_password' ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+
+		$can                    = $GLOBALS['ab_test_can'];
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		self::assertNull( AB_MCP_Sync_Pickup::share_password(), 'Only for who manages the site.' );
+		$GLOBALS['ab_test_can']  = $can;
+		$GLOBALS['ab_test_salt'] = 'other-salt-';
+		self::assertNull( AB_MCP_Sync_Pickup::share_password(), 'With other salts the seal does not open.' );
+	}
+
+	/**
+	 * Prüft: the sealed password goes once the copy is private, whoever made
+	 * it so, and with the end of the sharing, by the clock alone; a question
+	 * that fails takes nothing away.
+	 * Sonst: the live site keeps or shows a password that opens nothing.
+	 */
+	public function testTheKeptPasswordGoesWithTheSharing(): void {
+		$password = $this->shared();
+		$this->copy_answers( 500, 'broken' );
+		self::assertSame( array( 'unclear', 'no_answer' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password(), 'A question that fails says nothing about it.' );
+
+		// Private on the copy itself; the live site learns it with its next question.
+		$this->on( 'staging' );
+		self::assertSame( '', Preview::make_private( 3, Preview::SOURCE_FORM )['error'] );
+		$this->wire();
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( '' === self::sealed() && null === AB_MCP_Sync_Pickup::share_password() );
+
+		// The end came, and nobody asked since.
+		$this->shared();
+		$end = time() - 5;
+		self::kept( array( 'until' => $end ) );
+		self::assertNull( AB_MCP_Sync_Pickup::share_password() );
+		$board = AB_MCP_Sync_Pickup::copy_board()['board'];
+		self::assertSame( array( true, false, 0, $end ), array( $board['on'], $board['shared'], $board['until'], $board['ended'] ), 'Private, as the copy is.' );
+		self::assertTrue( '' !== self::sealed() );
+		AB_MCP_Sync_Pickup::settle_board();
+		self::assertTrue( '' === self::sealed(), 'Gone from the table too.' );
+		self::assertSame( $board, get_option( AB_MCP_Sync_Pickup::OPTION_BOARD )['board'] );
+
+		// A sharing without an end (Pro on the copy) runs on.
+		$password = $this->shared();
+		self::kept( array( 'until' => 0, 'days' => 0 ) );
+		AB_MCP_Sync_Pickup::settle_board();
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+	}
+
+	/**
+	 * Prüft: where the copy cannot give the password again, the live site goes
+	 * on showing the one it has, as long as the copy names the same sharing;
+	 * with another one it has none.
+	 * Sonst: the password vanishes five minutes after the click, or the page
+	 * shows one that no longer opens the copy.
+	 */
+	public function testTheKeptPasswordStaysWithTheVerySameSharing(): void {
+		$password = $this->shared();
+		$state    = static fn( string $shown ): array => self::sent( '', array( 'shared' => true, 'until' => time() + 900, 'shown' => $shown ) );
+		$this->copy_answers( 200, $state( AB_MCP_Sync_Pickup::copy_board()['board']['shown'] ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+		$this->copy_answers( 200, $state( str_repeat( 'c', 16 ) ) );
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertTrue( AB_MCP_Sync_Pickup::copy_board()['board']['shared'] && null === AB_MCP_Sync_Pickup::share_password() && '' === self::sealed() );
+	}
+
+	/**
+	 * Prüft: after a step whose end is not known the live site goes on saying
+	 * so until the copy gives its state, also where the next question fails.
+	 * Sonst: the page says the copy was not reached, and the person believes
+	 * nothing happened though the copy is shared.
+	 */
+	public function testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState(): void {
+		$this->wire();
+		$shown = AB_MCP_Sync_Pickup::ask_board()['found']['board']['shown'];
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		self::assertSame( array( 'unclear', 'no_connection' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $shown ) ) );
+		foreach ( array( true, false ) as $give ) {
+			$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ), null, $give );
+			AB_MCP_Sync_Pickup::ask_board();
+			self::assertSame( 'unclear', AB_MCP_Sync_Pickup::copy_board()['code'] );
+			self::assertEqualsWithDelta( time(), AB_MCP_Sync_Pickup::copy_board()['asked'], 2, 'And it asks no more often than before.' );
+		}
+		$this->wire();
+		AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( '', AB_MCP_Sync_Pickup::copy_board()['code'] );
+	}
+
 	/** What ends the pair on the live site, each by the hand of a person. */
 	public static function ends(): array {
 		return array(
@@ -791,11 +914,15 @@ final class CopyBoardTest extends TestCase {
 	 */
 	#[DataProvider( 'ends' )]
 	public function testWhatIsKnownOfTheCopyGoesWithThePair( ?array $saved ): void {
-		$this->wire();
-		$row = AB_MCP_Sync_Pickup::ask_board()['found'];
-		self::assertSame( $row, get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
-		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => str_repeat( 'c', 64 ) ) + $row, false );
+		$this->shared();
+		$row = AB_MCP_Sync_Pickup::copy_board();
+		self::assertTrue( $row === get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+		$other = array( 'pair' => str_repeat( 'c', 64 ) ) + $row;
+		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $other, false );
 		self::assertNull( AB_MCP_Sync_Pickup::copy_board(), 'Of another pair.' );
+		self::assertNull( AB_MCP_Sync_Pickup::share_password(), 'So is its password.' );
+		AB_MCP_Sync_Pickup::settle_board();
+		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ), 'And it goes with the next opening of the page.' );
 		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
 		self::assertNotInstanceOf( WP_Error::class, null === $saved ? AB_MCP_Staging::remove_pair() : AB_MCP_Staging::save( $saved[0], $saved[1], null, 3, 'form' ) );
 		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
