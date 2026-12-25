@@ -1609,10 +1609,10 @@
 	 * something in the old one (the focus, a button under the pointer, a
 	 * click or key a moment ago). «Check again» asks without due and puts the
 	 * card in at once. A step goes to the server as a form, once; its answer
-	 * may take as long as the copy does, so the card says «Working…». Once the
-	 * sharing ended, or no answer to a step came, the password on the card may
-	 * open nothing: it goes, and the browser asks for the card as it is. Where
-	 * the answer says that this site has no such copy any more (gone), the
+	 * may take as long as the copy does, so the card says «Working…». With the
+	 * click on a step, with the end of the sharing and with an answer that
+	 * does not carry it any more, the password on the card may open nothing:
+	 * it goes at once. Where the answer says that this site has no such copy any more (gone), the
 	 * card goes, with its password. Without a valid answer the card stays as
 	 * it is; without fetch every form goes to the server. ---- */
 	( function () {
@@ -1657,14 +1657,35 @@
 			return ( document.activeElement && el.contains( document.activeElement ) ) || Date.now() - last < QUIET || null !== el.querySelector( 'button:hover, a:hover' );
 		}
 
+		// The password on the card may open nothing any more: it goes, and the button that copies it.
+		function hide() {
+			var el = card();
+			var b  = el ? el.querySelector( '.ab-copy' ) : null;
+			var p  = el ? el.querySelector( '.ab-share__password' ) : null;
+			if ( b ) {
+				b.closest( 'p' ).remove();
+			}
+			if ( p ) {
+				p.closest( 'label' ).remove();
+			}
+		}
+
 		// at: when the answer came; its seconds left count from there, those of the page from its load.
 		function put( html, due, mine, at ) {
 			var el   = card();
-			var ends = /\sdata-left="(\d+)"/.exec( html );
+			var next = document.createElement( 'template' );
+			var old  = el ? el.querySelector( '.ab-copy' ) : null;
+			var copy;
 			if ( ! el || sent || mine !== asked ) {
 				return;
 			}
-			if ( ends && Date.now() - at >= parseInt( ends[ 1 ], 10 ) * 1000 ) {
+			next.innerHTML = html;
+			copy           = next.content.querySelector( '.ab-copy' );
+			// Also where the new card still waits for the person.
+			if ( old && ( ! copy || copy.getAttribute( 'data-copy' ) !== old.getAttribute( 'data-copy' ) ) ) {
+				hide();
+			}
+			if ( copy && Date.now() - at >= parseInt( copy.getAttribute( 'data-left' ), 10 ) * 1000 ) {
 				ask( due, TRIES );
 				return;
 			}
@@ -1756,25 +1777,12 @@
 			return true;
 		}
 
-		// The password on the card may open nothing any more.
-		function drop() {
-			var el = card();
-			var b  = el ? el.querySelector( '.ab-copy' ) : null;
-			var p  = el ? el.querySelector( '.ab-share__password' ) : null;
-			if ( b ) {
-				b.closest( 'p' ).remove();
-			}
-			if ( p ) {
-				p.closest( 'label' ).remove();
-			}
-			ask( true, TRIES );
-		}
-
 		// Each second, not one timer for the whole time: a computer that slept would be late.
 		function watch() {
 			var b = card() ? card().querySelector( '.ab-copy' ) : null;
 			if ( b && runOut( b ) ) {
-				drop();
+				hide();
+				ask( true, TRIES );
 			}
 			setTimeout( watch, 1000 );
 		}
@@ -1809,15 +1817,17 @@
 			}
 			sent = true;
 			say( el, 'working' );
+			hide();
 			// After the browser took the form: a locked button is not sent.
 			setTimeout( function () {
 				lock( el, true );
 			}, 0 );
+			// No answer came: the browser asks for the card as it is.
 			setTimeout( function () {
 				sent = false;
 				lock( el, false );
 				say( el, '' );
-				drop();
+				ask( true, TRIES );
 			}, STUCK );
 		}, true );
 		setTimeout( watch, 1000 );

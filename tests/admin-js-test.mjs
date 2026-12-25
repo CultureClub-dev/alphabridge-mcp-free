@@ -1604,7 +1604,9 @@ for ( const kind of [ 'back', 'remove' ] ) {
  * itself comes first; a lock that is held is no fault, it is asked again
  * later. The card stays while the person does something in it. «Check again»
  * asks without due; a step goes to the server as a form, once. ---- */
-const SHARE_NEW = '<section class="ab-card ab-share" id="ab-copy-share">new</section>';
+const SHARE_NEW  = '<section class="ab-card ab-share" id="ab-copy-share">new</section>';
+// One that is shared, with what its button copies and the seconds left; the card the page has copies x.
+const shareCard = ( copy, left ) => `<section class="ab-card ab-share" id="ab-copy-share"><button class="ab-copy" data-copy="${ copy }" data-left="${ left }">x</button></section>`;
 
 function runShare( { due = false, fetch = true, auto = null, fetching = null, left = '100' } = {} ) {
 	const listeners = {};
@@ -1636,7 +1638,11 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 			querySelector( sel ) { return this.all().find( ( c ) => matches( c, sel ) ) || null; },
 			querySelectorAll( sel ) { return this.all().filter( ( c ) => matches( c, sel ) ); },
 			focus() { document.activeElement = this; },
-			remove() { if ( current && current.el === this ) { current = { ...current, el: null }; } else { this.parentElement.children = this.parentElement.children.filter( ( c ) => c !== this ); } },
+			// As in a browser: the focus of what goes is on nothing.
+			remove() {
+				if ( document.activeElement && this.contains( document.activeElement ) ) { document.activeElement = null; }
+				if ( current && current.el === this ) { current = { ...current, el: null }; } else { this.parentElement.children = this.parentElement.children.filter( ( c ) => c !== this ); }
+			},
 		};
 		for ( const c of children ) { c.parentElement = n; }
 		return n;
@@ -1670,6 +1676,13 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 		querySelector( sel ) { return matches( current.el, sel ) ? current.el : current.el.querySelector( sel ); },
 		querySelectorAll( sel ) { return [ ...( say ? [ say ] : [] ), ...( goes ? [ goes, ...goes.all() ] : [] ), current.el, ...current.el.all() ].filter( ( c ) => matches( c, sel ) ); },
 		getElementById( id ) { return 'ab-copy-share' === id ? current.el : null; },
+		// A template: of the card in it only its copy button.
+		createElement() {
+			return { set innerHTML( html ) {
+				const b      = /class="ab-copy" data-copy="([^"]*)" data-left="(\d+)"/.exec( html );
+				this.content = node( 'DIV', {}, b ? [ node( 'BUTTON', { class: 'ab-copy', 'data-copy': b[ 1 ], 'data-left': b[ 2 ] } ) ] : [] );
+			} };
+		},
 	};
 	draw( due );
 	const window = {
@@ -1816,9 +1829,9 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 	] ) {
 		const page = runShare( { due: true } );
 		begin( page );
-		await page.answer( { html: SHARE_NEW, later: false } );
+		await page.answer( { html: shareCard( 'x', 90 ), later: false } );
 		await page.wait( 6000 );
-		assert.equal( page.puts.length, 0, name );
+		assert.deepEqual( [ page.puts.length, page.offers() ], [ 0, [ true, true, true ] ], name );
 		end( page );
 		await page.wait( 7000 );
 		assert.equal( page.puts.length, 1, name + ': after it' );
@@ -1847,7 +1860,7 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 }
 {
 	// An answer whose sharing ended while it waited for the person is not put in; the browser asks anew.
-	const ENDED = '<section class="ab-card ab-share" id="ab-copy-share"><button class="ab-copy" data-copy="x" data-left="5">x</button></section>';
+	const ENDED = shareCard( 'x', 5 );
 	const page  = runShare( { due: true } );
 	page.document.activeElement = page.card.copy;
 	await page.answer( { html: ENDED, later: false, gone: false } );
@@ -1863,13 +1876,31 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null, le
 	cases++;
 }
 {
-	// A step whose answer never came: its password may be over, so it goes, and the browser asks for the state.
+	// With the click on a step the password may be over: it goes at once. Where no answer ever comes, the browser asks for the state.
 	const page = runShare();
-	page.fire( 'submit', page.card.step );
+	assert.equal( page.fire( 'submit', page.card.step ), false, 'the form goes to the server' );
+	assert.deepEqual( page.offers(), [ true, false, false ] );
 	await page.wait( 89000 );
-	assert.deepEqual( [ page.card.copy.disabled, page.sent.length ], [ true, 0 ] );
+	assert.deepEqual( [ page.card.step.children[ 0 ].disabled, page.sent.length ], [ true, 0 ] );
 	await page.wait( 1000 );
-	assert.deepEqual( [ page.offers(), page.sent.length ], [ [ true, false, false ], 1 ] );
+	assert.deepEqual( [ page.card.step.children[ 0 ].disabled, page.offers(), page.sent.length ], [ false, [ true, false, false ], 1 ] );
+	// «Check again» changes nothing on the copy: the password stays.
+	const asks = runShare();
+	asks.fire( 'submit', asks.card.again );
+	assert.deepEqual( asks.offers(), [ true, true, true ] );
+	cases++;
+}
+{
+	// The answer in the background does not carry this password any more: it goes at once, and the new card comes when the person is done.
+	for ( const [ name, html ] of [ [ 'private by now', SHARE_NEW ], [ 'another password', shareCard( 'y', 90 ) ] ] ) {
+		const page = runShare( { due: true } );
+		page.card.step.children[ 0 ].hovered = true;
+		await page.answer( { html, later: false, gone: false } );
+		assert.deepEqual( [ page.puts.length, page.offers() ], [ 0, [ true, false, false ] ], name );
+		page.card.step.children[ 0 ].hovered = false;
+		await page.wait( 3000 );
+		assert.deepEqual( page.puts, [ html ], name );
+	}
 	cases++;
 }
 {
