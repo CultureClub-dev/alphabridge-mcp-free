@@ -771,4 +771,72 @@ final class SyncRemoveTest extends TestCase {
 			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
 		}
 	}
+
+	/** «Make a staging copy» and the copy, before its first fetching. */
+	private static function a_fresh_copy(): void {
+		self::copy_of( 'a_copy' );
+		self::assertNotFalse( file_put_contents( self::copy_of( 'mu' ), "if ( 'cli' === PHP_SAPI ) {\n\t\$_SERVER['HTTPS'] = 'on';\n}\n", FILE_APPEND ) );
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+	}
+
+	/** What the report of now says of an object of A: result and action. */
+	private static function said_of( int $id ): array {
+		$entry = self::entry_of( self::report( self::staged() ), $id );
+		return array( $entry['result'], $entry['action'] );
+	}
+
+	/**
+	 * Prüft: a page put into the trash of the copy before the first fetching
+	 * gets its pair by the state the copy began from, and is offered, goes and
+	 * comes back. One that lay in the trash when the site was copied and was
+	 * taken out of it on the live site since gets none and stays live. Without
+	 * the entrance neither has one.
+	 * Sonst: what a person deleted first of all on the copy never goes; or a
+	 * page she brought back disappears again.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testAPageInTheTrashBeforeTheFirstFetchingHasItsPairOnlyWithTheEntrance( bool $with ): void {
+		$page   = self::on_a( 'page', 'zuerst' );
+		$before = self::on_a( 'page', 'schon-weg' );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $before ) );
+		self::a_fresh_copy();
+		self::trashed_on_copy( $page );
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+		wp_untrash_post( $before );
+		remove_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10 );
+		self::assertSame( 'publish', self::status_of( $before ) );
+		if ( ! $with ) {
+			AB_MCP_Sync_Out::admit( null );
+		}
+		self::copy_of( 'fetched' );
+		self::assertSame( array( $with, false ), array( null !== self::state( $page )['pair'], null !== self::state( $before )['pair'] ), 'The state holds nothing that lay in the trash then.' );
+		if ( ! $with ) {
+			self::assertSame( array( 'only_live', 'keep' ), self::said_of( $page ) );
+			return;
+		}
+		self::assertSame( array( array( 'deleted_on_staging', 'remove' ), array( 'only_live', 'keep' ) ), array( self::said_of( $page ), self::said_of( $before ) ) );
+		$was = self::state( $page );
+		$run = (int) self::taken_out( $page )['run_id'];
+		self::assertSame( array( 'trash', 'publish' ), array( self::status_of( $page ), self::status_of( $before ) ) );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a copy connected with a code, which has no state it began from:
+	 * a page in its trash gets no pair, and nothing is offered.
+	 * Sonst: a page goes though nothing says that it is the same one.
+	 */
+	public function testWithoutAStateAPageInTheTrashHasNoPairAndIsNotOffered(): void {
+		$page = self::on_a( 'page', 'ohne-stand' );
+		self::copy_of( 'button' );
+		self::copy_of( 'copied', AB_MCP_IT_Sites::url( 'b' ) );
+		self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( \AB_MCP_Sync_Copy::OPTION_SECRET, \AB_MCP_Sync_Copy::OPTION_MARK ) ) );
+		self::pair();
+		self::trashed_on_copy( $page );
+		self::copy_of( 'fetched', new SyncPickupTestFetcher( array(), true ) );
+		self::assertNull( self::state( $page )['pair'] );
+		self::assertSame( array( 'only_live', 'keep' ), self::said_of( $page ) );
+	}
 }

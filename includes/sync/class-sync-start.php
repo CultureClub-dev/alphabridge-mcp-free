@@ -507,7 +507,10 @@ final class AB_MCP_Sync_Start {
 	 * the trash, and it is still the same one (is()); on this site it is the
 	 * same too, or gone or in the trash since: then its pair says that it
 	 * was deleted here, and nothing brings it back. A template in the trash
-	 * has another slug, so there its name does not count.
+	 * has another slug, so there its name does not count. A post or page in
+	 * the trash of the copy counts only where the entrance into the trash of
+	 * this site takes its type (AB_MCP_Sync_Out): its pair says then that it
+	 * was deleted there; without the entrance it has none, as before.
 	 *
 	 * @param array      $was  A line of of().
 	 * @param array|null $copy The line of the copy with its kind and ref.
@@ -518,7 +521,12 @@ final class AB_MCP_Sync_Start {
 		if ( null === $was['hash'] || ! AB_MCP_Sync_Pickup::takes( $was['kind'], $was['subtype'], $was['ref'] ) ) {
 			return false;
 		}
-		if ( ! is_array( $copy ) || in_array( $copy['post_status'] ?? '', array( 'trash', 'auto-draft' ), true ) ) {
+		$status = is_array( $copy ) ? ( $copy['post_status'] ?? '' ) : 'auto-draft';
+		if ( 'trash' === $status ) {
+			// The engine first, at which another plugin admits the entrance.
+			require_once __DIR__ . '/class-sync-engine.php';
+		}
+		if ( 'auto-draft' === $status || ( 'trash' === $status && ! AB_MCP_Sync_Out::takes( $was['kind'], $was['subtype'] ) ) ) {
 			return false;
 		}
 		$then = array_intersect_key( $was, array_flip( array( 'kind', 'subtype', 'language', 'name' ) ) );
