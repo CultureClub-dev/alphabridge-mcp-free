@@ -311,6 +311,91 @@ final class CopyBoardTest extends TestCase {
 		);
 	}
 
+	/* ------------------------------------ whether it is still a copy (K1) */
+
+	/** What the public route of this site answers anyone: status and code, '' for a key. */
+	private static function says(): array {
+		$answer = AB_MCP_Sync_Key::rest_key( new WP_REST_Request() );
+		return $answer instanceof WP_Error ? array( $answer->get_error_data()['status'], $answer->get_error_code() ) : array( $answer->get_status(), '' );
+	}
+
+	/** The copy was made again from the live site without «Make a staging copy»: the rows of the live site at the address of the copy. */
+	private function cloned(): void {
+		$this->on( 'live' );
+		$rows = $GLOBALS['ab_test_options'];
+		$this->on( 'staging' );
+		$GLOBALS['ab_test_options'] = array( 'home' => self::COPY ) + $rows;
+		AB_MCP_Settings::forget_cached();
+	}
+
+	/**
+	 * Prüft: a site that is for sure no confirmed staging site at its address
+	 * says so with a code of its own: a copy made again from the live site,
+	 * one at another address, one whose role a person took back, and the live
+	 * site itself; the words and the status stay those of every site without
+	 * a key.
+	 * Sonst: the live site cannot tell a copy that was made again from one
+	 * that does not answer.
+	 */
+	public function testASiteThatIsNoStagingSiteSaysSoOnItsPublicRoute(): void {
+		self::assertSame( array( 200, '' ), self::says() );
+		delete_option( AB_MCP_Sync_Key::OPTION_SOURCE );
+		self::assertSame( array( 404, 'ab_mcp_staging_key_none' ), self::says(), 'The role stands, its key is missing.' );
+		$words = AB_MCP_Sync_Key::rest_key( new WP_REST_Request() )->get_error_message();
+
+		$this->cloned();
+		self::assertSame( array( 404, AB_MCP_Sync_Key::NOT_STAGING ), self::says() );
+		self::assertSame( $words, AB_MCP_Sync_Key::rest_key( new WP_REST_Request() )->get_error_message() );
+		$this->on( 'live' );
+		self::assertSame( array( 404, AB_MCP_Sync_Key::NOT_STAGING ), self::says(), 'The live site: no more than that.' );
+
+		foreach ( array( 'moved', 'open' ) as $what ) {
+			$this->stores['staging'] = array();
+			$this->on( 'staging' );
+			self::assertIsArray( AB_MCP_Staging::save( 'staging', 'https://www.example.com', null, 3, 'form' ) );
+			self::assertSame( array( 200, '' ), self::says() );
+			if ( 'moved' === $what ) {
+				$GLOBALS['ab_test_home']            = 'https://other.example.com';
+				$GLOBALS['ab_test_options']['home'] = 'https://other.example.com';
+			} else {
+				self::assertIsArray( AB_MCP_Staging::save( AB_MCP_Staging::ROLE_UNCONFIRMED, '', null, 3, 'form' ) );
+			}
+			self::assertSame( array( 404, AB_MCP_Sync_Key::NOT_STAGING ), self::says(), $what );
+			$this->on( 'live' );
+		}
+	}
+
+	/** What keeps a site without a role from being sure of it: the row, and what it holds (null: it does not read; true: what it held as a copy). */
+	public static function notSure(): array {
+		return array(
+			'its settings do not read'              => array( AB_MCP_Settings::OPT_OPTIONS, null ),
+			'their row holds no settings'           => array( AB_MCP_Settings::OPT_OPTIONS, 'a:1:{s:7:"stag' ),
+			'their row still names it a copy'       => array( AB_MCP_Settings::OPT_OPTIONS, true ),
+			'its table is the one of the live site' => array( 'home', 'https://www.example.com' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: where the settings were not read past every
+	 * cache as settings, or its table names another site, the site answers as
+	 * before, like one whose key is missing.
+	 * Sonst: a database that fails for a moment reads as a copy that is gone,
+	 * and the person begins to connect anew.
+	 */
+	#[DataProvider( 'notSure' )]
+	public function testWhatWasNotReadForSureSaysNothingOfTheRole( string $name, $holds ): void {
+		$was = (string) maybe_serialize( get_option( AB_MCP_Settings::OPT_OPTIONS ) );
+		$this->cloned();
+		$GLOBALS['wpdb'] = new \wpdb();
+		self::assertSame( array( 404, AB_MCP_Sync_Key::NOT_STAGING ), self::says() );
+		if ( null === $holds ) {
+			$GLOBALS['wpdb']->unread[] = $name;
+		} else {
+			$GLOBALS['wpdb']->over[ $name ] = true === $holds ? $was : $holds;
+		}
+		self::assertSame( array( 404, 'ab_mcp_staging_key_none' ), self::says() );
+	}
+
 	/* -------------------------------------------------- the copy: its list */
 
 	/**

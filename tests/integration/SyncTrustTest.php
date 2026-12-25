@@ -237,7 +237,7 @@ final class SyncTrustTest extends TestCase {
 
 		$none = AB_MCP_IT_Sites::request( 'a', 'GET', '/alphabridge/v1/staging-key', array(), null, 'none' );
 		self::assertSame( 404, $none['status'], 'A site that is no staging site gives no key.' );
-		self::assertSame( 'ab_mcp_staging_key_none', $none['body']['code'] );
+		self::assertSame( AB_MCP_Sync_Key::NOT_STAGING, $none['body']['code'] );
 	}
 
 	public function testTheProductionSiteReadsTheRouteAndTheCodeButAsksOnlyOverHttps(): void {
