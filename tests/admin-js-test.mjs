@@ -1606,7 +1606,7 @@ for ( const kind of [ 'back', 'remove' ] ) {
  * asks without due; a step goes to the server as a form, once. ---- */
 const SHARE_NEW = '<section class="ab-card ab-share" id="ab-copy-share">new</section>';
 
-function runShare( { due = false, fetch = true, auto = null } = {} ) {
+function runShare( { due = false, fetch = true, auto = null, fetching = null } = {} ) {
 	const listeners = {};
 	const sent      = [];
 	const pending   = [];
@@ -1615,6 +1615,8 @@ function runShare( { due = false, fetch = true, auto = null } = {} ) {
 	let now         = 1766000000000;
 	const matches   = ( n, sel ) => sel.split( ',' ).map( ( s ) => s.trim() ).some( ( s ) => {
 		if ( s.endsWith( ':hover' ) ) { return n.hovered && n.tagName === s.slice( 0, -6 ).toUpperCase(); }
+		const own = /^([a-z]+)\[([\w-]+)(?:="([^"]*)")?\]$/i.exec( s );
+		if ( own ) { return n.tagName === own[ 1 ].toUpperCase() && own[ 2 ] in n.attrs && ( undefined === own[ 3 ] || n.attrs[ own[ 2 ] ] === own[ 3 ] ); }
 		const m = /^(?:#([\w-]+)|\.([\w-]+)|\.([\w-]+)\[([\w-]+)\]|\[([\w-]+)\]|([a-z]+))$/i.exec( s );
 		if ( ! m ) { return false; }
 		const has = ( c ) => ( n.attrs.class || '' ).split( ' ' ).includes( c );
@@ -1650,18 +1652,28 @@ function runShare( { due = false, fetch = true, auto = null } = {} ) {
 	};
 	const say      = auto ? node( 'SPAN', { 'data-ab-auto-say': auto } ) : null;
 	const other    = node( 'INPUT' );
+	// The form of the fetching beside the card (pickup_html()), which the script itself sends: a second after the load, or
+	// ({ retry: seconds }) as a refused step whose last send lies so long ago that its pause of a minute ends in so many seconds.
+	const store    = { 'ab-auto:pk': JSON.stringify( { click: now - 60000, sent: fetching ? now - 60000 + 1000 * ( fetching.retry || 0 ) : 0 } ) };
+	const pages    = [];
+	const goes     = ! fetching ? null : node( 'FORM', { 'data-ab-auto-key': 'pk', 'data-ab-auto': 'objects:7', 'data-ab-auto-press': 'go_on', 'data-ab-auto-fresh': '0', ...( fetching.retry ? { 'data-ab-auto-retry': '5', 'data-ab-auto-wait': '1', 'data-ab-auto-code': 'busy' } : {} ) }, [
+		node( 'BUTTON', { value: 'go_on' } ),
+		node( 'P', { 'data-ab-auto-line': '' }, [ 'goes', 'working', 'long', 'rest', 'wait' ].map( ( what ) => { const s = node( 'SPAN', { 'data-ab-auto-say': what } ); s.hidden = true; return s; } ) ),
+	] );
+	if ( goes ) { goes.requestSubmit = () => { fire( 'submit', goes ); pages.push( 'fetching' ); }; }
 	const document = {
 		activeElement: null,
-		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		// A listener that captures runs before every other.
+		addEventListener( kind, fn, capture ) { listeners[ kind ] = capture ? [ fn, ...( listeners[ kind ] || [] ) ] : [ ...( listeners[ kind ] || [] ), fn ]; },
 		querySelector( sel ) { return matches( current.el, sel ) ? current.el : current.el.querySelector( sel ); },
-		querySelectorAll( sel ) { return [ ...( say ? [ say ] : [] ), current.el, ...current.el.all() ].filter( ( c ) => matches( c, sel ) ); },
+		querySelectorAll( sel ) { return [ ...( say ? [ say ] : [] ), ...( goes ? [ goes, ...goes.all() ] : [] ), current.el, ...current.el.all() ].filter( ( c ) => matches( c, sel ) ); },
 		getElementById( id ) { return 'ab-copy-share' === id ? current.el : null; },
 	};
 	draw( due );
 	const window = {
 		abMcpAdmin: { ajaxUrl: '', nonce: 'n', screen: 'staging', stagingAnchors: [], stagingUrl: '' },
 		location: { hash: '', replace() {} },
-		localStorage: { getItem() { return null; }, setItem() {} },
+		localStorage: { getItem( k ) { return fetching && k in store ? store[ k ] : null; }, setItem( k, v ) { store[ k ] = v; }, ...( fetching ? { removeItem( k ) { delete store[ k ]; } } : {} ) },
 		addEventListener() {},
 		FormData: class {
 			constructor( f ) { this.fields = {}; for ( const i of f.querySelectorAll( 'input' ) ) { this.fields[ i.attrs.name ] = i.attrs.value; } }
@@ -1671,11 +1683,17 @@ function runShare( { due = false, fetch = true, auto = null } = {} ) {
 	if ( fetch ) {
 		window.fetch = ( url, init ) => { sent.push( { url, method: init.method, credentials: init.credentials, fields: init.body.fields } ); return new Promise( ( resolve ) => pending.push( resolve ) ); };
 	}
+	const fire = ( kind, target ) => {
+		const e = { target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+		for ( const fn of listeners[ kind ] || [] ) { fn( e ); }
+		return e.defaultPrevented;
+	};
 	class Clock extends Date { static now() { return now; } }
 	vm.runInNewContext( code, { document, window, console, navigator: {}, Date: Clock, Intl, JSON, setTimeout: ( fn, ms ) => timers.push( { fn, at: now + ms } ), clearTimeout: ( id ) => { if ( timers[ id - 1 ] ) { timers[ id - 1 ].fn = null; } } } );
 	const settle = () => new Promise( ( r ) => setTimeout( r, 0 ) );
 	return {
-		sent, puts, other, document,
+		sent, puts, other, document, pages, fire,
+		said() { return goes.querySelectorAll( '[data-ab-auto-say]' ).filter( ( s ) => ! s.hidden ).map( ( s ) => s.attrs[ 'data-ab-auto-say' ] ); },
 		get card() { return current; },
 		auto( what ) { say.hidden = null === what; },
 		async answer( a, ok = true ) { pending.shift()( { ok, json: () => ( a instanceof Error ? Promise.reject( a ) : Promise.resolve( a ) ) } ); await settle(); },
@@ -1686,7 +1704,6 @@ function runShare( { due = false, fetch = true, auto = null } = {} ) {
 			now = end;
 			await settle();
 		},
-		fire( kind, target ) { let prevented = false; for ( const fn of listeners[ kind ] || [] ) { fn( { target, preventDefault() { prevented = true; } } ); } return prevented; },
 	};
 }
 
@@ -1741,6 +1758,31 @@ function runShare( { due = false, fetch = true, auto = null } = {} ) {
 	assert.equal( page.sent.length, 1, 'and asks once the fetching rests' );
 	const rests = runShare( { due: true, auto: 'rest' } );
 	assert.equal( rests.sent.length, 1, 'a fetching that rests holds nothing back' );
+	cases++;
+}
+{
+	// «Check again» leaves the page as it is, so the fetching that begins by itself goes on after it; a step leaves the page, and nothing goes by itself any more.
+	const page = runShare( { fetching: {} } );
+	assert.deepEqual( page.said(), [ 'goes' ] );
+	assert.equal( page.fire( 'submit', page.card.again ), true );
+	assert.deepEqual( [ page.sent.length, page.said() ], [ 1, [ 'goes' ] ] );
+	await page.answer( { html: SHARE_NEW, later: false } );
+	await page.wait( 1000 );
+	assert.deepEqual( page.pages, [ 'fetching' ] );
+	const again = runShare( { fetching: { retry: 50 } } );
+	again.fire( 'submit', again.card.again );
+	await again.wait( 50000 );
+	assert.deepEqual( again.pages, [ 'fetching' ], 'so does the next try of a refused step' );
+	for ( const [ name, begin ] of [
+		[ 'a step', ( p ) => p.fire( 'submit', p.card.step ) ],
+		[ '«Check again» as a form', ( p ) => p.fire( 'submit', p.card.again ) ],
+	] ) {
+		const left = runShare( { fetching: {}, fetch: 'a step' === name } );
+		assert.equal( begin( left ), false );
+		assert.deepEqual( left.said(), [ 'rest' ], name );
+		await left.wait( 5000 );
+		assert.deepEqual( left.pages, [], name );
+	}
 	cases++;
 }
 {

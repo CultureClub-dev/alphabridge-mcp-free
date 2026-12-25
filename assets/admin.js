@@ -1168,7 +1168,8 @@
 		document.addEventListener( 'submit', function ( e ) {
 			var form = e.target;
 			var key  = form && form.getAttribute ? form.getAttribute( 'data-ab-auto-key' ) : null;
-			if ( own ) {
+			// «Check again» of the card «Show the copy to someone», asked without leaving the page: it goes on.
+			if ( own || ( e.defaultPrevented && form.closest( '.ab-share__again' ) ) ) {
 				return;
 			}
 			leave( null === key );
@@ -1740,6 +1741,7 @@
 		}
 		document.addEventListener( 'pointerdown', touch );
 		document.addEventListener( 'keydown', touch );
+		// Before the listener of the fetching that begins by itself (capture): it rests only where the page is left.
 		document.addEventListener( 'submit', function ( e ) {
 			var el   = e.target && e.target.closest ? e.target.closest( '#' + ID ) : null;
 			var form = el ? e.target : null;
@@ -1767,7 +1769,7 @@
 				lock( el, false );
 				say( el, '' );
 			}, STUCK );
-		} );
+		}, true );
 		if ( null !== card().getAttribute( 'data-ab-share-due' ) ) {
 			ask( true, TRIES );
 		}
