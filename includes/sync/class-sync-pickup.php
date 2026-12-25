@@ -2313,13 +2313,16 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * The password of the sharing of the copy that runs, to show it on this
 	 * site to whoever manages it; null for everyone else, while the copy is
-	 * not shared, for another pair, and where the seal does not open.
+	 * not shared, for another pair, and where the seal does not open. Null
+	 * too while it is not known what became of the last step (unclear): it
+	 * may open nothing any more. The seal stays, and the state of the very
+	 * same sharing brings it back (sealed_for()).
 	 *
 	 * @return string|null
 	 */
 	public static function share_password() {
 		$found = current_user_can( 'manage_options' ) ? self::copy_board() : null;
-		return null === $found ? null : AB_MCP_Preview_Protection::unseal( $found['share_password'] );
+		return null === $found || $found['unclear'] ? null : AB_MCP_Preview_Protection::unseal( $found['share_password'] );
 	}
 
 	/**

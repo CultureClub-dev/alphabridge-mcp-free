@@ -3335,7 +3335,8 @@ class AB_MCP_Admin {
 	 * manage_options only (share_password()), while the copy is shared.
 	 *
 	 * Where a step went out whose end is not known (unclear), the card says
-	 * so first, until the copy gives its state.
+	 * so first, until the copy gives its state, and has neither link nor
+	 * password till then: the password may be over.
 	 *
 	 * @param string $said What a form came back with (share_said()); '' for
 	 *                     none: then why the last question brought no state.
@@ -3364,7 +3365,7 @@ class AB_MCP_Admin {
 			$html .= '' === $open . $text ? '<p class="ab-share__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
 		} else {
 			$fields = self::copy_board_fields() . '<input type="hidden" name="shown" value="' . esc_attr( $board['shown'] ) . '">';
-			$html  .= self::share_state_html( array( 'share_password' => (string) AB_MCP_Sync_Pickup::share_password() ) + $board, $copy . '/', $fields );
+			$html  .= self::share_state_html( array( 'share_password' => $found['unclear'] ? null : (string) AB_MCP_Sync_Pickup::share_password() ) + $board, $copy . '/', $fields );
 			$html  .= $board['step'] && self::share_step() !== $text ? $frame( self::share_step() ) : '';
 			$html  .= 0 !== $board['days'] ? self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) ) : '';
 		}
@@ -3428,7 +3429,8 @@ class AB_MCP_Admin {
 	 * The card while the copy is shared (share_state_html()). Where the
 	 * password cannot be shown any more (none in the list: other salts, or a
 	 * server without sodium), a sentence with the way in its place, and no
-	 * button that would copy the link alone.
+	 * button that would copy the link alone. With null for the password it is
+	 * not known whether it still opens the copy: neither link nor password.
 	 *
 	 * @param array  $board  As for share_state_html().
 	 * @param string $link   As for share_state_html().
@@ -3439,11 +3441,13 @@ class AB_MCP_Admin {
 		$days     = $board['days'];
 		$password = $board['share_password'];
 		$html     = '<p class="ab-share__state">' . esc_html( AB_MCP_Preview_Protection::shared_text( $board['until'] ) ) . '</p>';
-		$html    .= '<p>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
-		$html    .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $link ) . '" class="ab-select ab-share__link"></label>';
+		if ( null !== $password ) {
+			$html .= '<p>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $link ) . '" class="ab-select ab-share__link"></label>';
+		}
 		if ( '' === $password ) {
 			$html .= '<p class="ab-share__gone">' . esc_html__( 'This password can no longer be shown here. For one you can copy, click «New password».', 'alphabridge-mcp' ) . '</p>';
-		} else {
+		} elseif ( null !== $password ) {
 			$html .= '<label class="ab-share__field ab-field"><span>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '</span><input type="text" readonly value="' . esc_attr( $password ) . '" autocomplete="off" class="ab-select ab-share__password"></label>';
 			/* translators: %s: the password. The second line of what the button copies, after the link. */
 			$copy  = $link . "\n" . sprintf( __( 'Password: %s', 'alphabridge-mcp' ), $password );

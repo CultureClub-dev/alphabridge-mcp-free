@@ -946,6 +946,51 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( array( false, '' ), array( AB_MCP_Sync_Pickup::copy_board()['unclear'], AB_MCP_Sync_Pickup::copy_board()['code'] ) );
 	}
 
+	/** Is a password, or a button that copies one, anywhere on this card? */
+	private static function offers( string $card, string $password ): bool {
+		return str_contains( $card, $password ) || self::xpath( $card )->query( '//input[contains(@class, "ab-share__password")] | //input[contains(@class, "ab-share__link")] | //button[contains(@class, "ab-copy")]' )->length > 0;
+	}
+
+	/** The two steps on a shared copy. */
+	public static function onShared(): array {
+		return array(
+			'a new password' => array( 'New password' ),
+			'private again'  => array( 'Make private again' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each step on a shared copy: where its end is not
+	 * known, the card shows neither link nor password and copies nothing,
+	 * also after a question that failed; the seal stays, and with the state
+	 * of the very same sharing the password is there again.
+	 * Sonst: the person sends a password that may open nothing any more, or
+	 * loses one that still opens the copy.
+	 */
+	#[DataProvider( 'onShared' )]
+	public function testAPasswordThatMayBeOverIsNeitherShownNorCopied( string $button ): void {
+		$password = $this->shared();
+		$shown    = AB_MCP_Sync_Pickup::copy_board()['board']['shown'];
+		self::assertTrue( self::offers( self::card(), $password ) );
+
+		$this->copy_answers( new WP_Error( 'http_request_failed', 'timeout' ) );
+		$card = self::click( $button );
+		self::assertSame( array( self::UNCLEAR ), self::said( $card ) );
+		self::assertFalse( self::offers( $card, $password ) );
+		self::assertNull( AB_MCP_Sync_Pickup::share_password() );
+		self::assertSame( array( 'New password', 'Make private again', 'Check again' ), self::buttons( $card ) );
+		self::assertStringNotContainsString( 'this password', self::text( $card ) );
+		$this->copy_answers( 409, array( 'refused' => 'no_permit' ) );
+		self::assertFalse( self::offers( self::click( 'Check again' ), $password ), 'Nor after a question that brought no state.' );
+		self::assertStringStartsWith( Preview::SEAL, self::sealed() );
+
+		// The step never came through: the same sharing, by a copy that cannot give its password again.
+		$this->copy_answers( 200, self::sent( '', array( 'shared' => true, 'until' => time() + 900, 'shown' => $shown ) ) );
+		$card = self::click( 'Check again' );
+		self::assertSame( array(), self::said( $card ) );
+		self::assertTrue( self::offers( $card, $password ) && $password === AB_MCP_Sync_Pickup::share_password() );
+	}
+
 	/** What ends the pair on the live site, each by the hand of a person. */
 	public static function ends(): array {
 		return array(
