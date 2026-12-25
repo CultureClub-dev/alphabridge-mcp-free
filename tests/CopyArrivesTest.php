@@ -327,6 +327,8 @@ final class CopyArrivesTest extends TestCase {
 		};
 		self::assertStringContainsString( 'Off. Your AI can read this site, but not change it. Switch on to allow changes here.', $admin( 'mode_card_html' ) );
 		$said = $admin( 'preview_inherited_html', true );
-		self::assertStringContainsString( 'Allow search engines', $said );
+		foreach ( array( 'Search engines are still blocked on this site, as they were on your staging copy.', 'Allow search engines', 'Keep them blocked' ) as $text ) {
+			self::assertStringContainsString( $text, $said );
+		}
 	}
 }

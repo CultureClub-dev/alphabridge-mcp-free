@@ -1030,7 +1030,10 @@ final class AB_MCP_Sync_Copy {
 		try {
 			$mark = self::mark();
 			$prep = self::prep();
-			$due  = is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin'] && min( $prep['until'], $mark['until'] ) >= time()
+			if ( false === $mark || false === $prep || false === self::staged() ) {
+				return 'wait'; // Not readable now: nothing goes before it is known whether the copy arrived.
+			}
+			$due = is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin'] && min( $prep['until'], $mark['until'] ) >= time()
 				&& AB_MCP_Staging::ROLE_STAGING === self::role() && self::paired( (string) hex2bin( $prep['origin'] ) );
 			if ( $due ) {
 				if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {

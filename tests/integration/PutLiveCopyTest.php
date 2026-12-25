@@ -1982,8 +1982,11 @@ PHP;
 		self::assertSame( array( 404, 'rest_no_route' ), self::answered( '/alphabridge/v1/staging-order' ) );
 		self::assertSame( array( 404, 'rest_no_route' ), self::answered( '/alphabridge/v1/staging-package' ) );
 		self::assertSame( array( 401, 'ab_mcp_unauthorized' ), self::answered( '/alphabridge/v1/mcp', 'POST' ), 'Our own refusal, without the key.' );
-		foreach ( array( '/', '/wp/v2/pages', '/wp/v2/pages/' . $page, '/alphabridge/v1', '/alphabridge/v1/staging-key', '/alphabridge/v1/staging-pair', '/alphabridge/v1/mcp/abc' ) as $route ) {
+		foreach ( array( '/', '/alphabridge/v1', '/alphabridge/v1/staging-key', '/alphabridge/v1/staging-pair', '/alphabridge/v1/mcp/abc' ) as $route ) {
 			self::assertSame( array( 401, 'rest_not_logged_in' ), self::answered( $route ), $route );
+		}
+		foreach ( array( '/wp/v2/pages', '/wp/v2/pages/' . $page ) as $route ) {
+			self::assertSame( array( 401, 'ab_mcp_preview_protected' ), self::answered( $route ), $route . ': the copy is private, so its own lock answers first.' );
 		}
 
 		self::assertSame( self::LIVE, self::first_click() );
