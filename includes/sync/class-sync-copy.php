@@ -484,7 +484,7 @@ final class AB_MCP_Sync_Copy {
 	 */
 	private static function copy_state() {
 		$mark = self::mark();
-		if ( ! is_array( $mark ) || bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+		if ( ! is_array( $mark ) || self::is_origin( AB_MCP_Sync_Key::site_form( home_url() ), $mark ) ) {
 			return null;
 		}
 		$live = (string) hex2bin( $mark['origin'] );
@@ -655,8 +655,8 @@ final class AB_MCP_Sync_Copy {
 			}
 		}
 		$mark = self::mark();
-		$own  = bin2hex( self::own() );
-		if ( is_array( $mark ) && $mark['until'] < $now && $own === $mark['origin'] ) {
+		$own  = self::own();
+		if ( is_array( $mark ) && $mark['until'] < $now && self::is_origin( $own, $mark ) ) {
 			self::drop( self::OPTION_MARK );
 		} elseif ( $gone && is_array( $mark ) && $mark['until'] < $now && '' !== $own && ! isset( $mark['word'] ) ) {
 			self::word( $mark, 'expired' );
@@ -680,7 +680,7 @@ final class AB_MCP_Sync_Copy {
 		if ( ! is_array( $mark ) || isset( $mark['word'] ) || ! isset( $mark['origin'], $mark['until'] ) || ! is_int( $mark['until'] ) ) {
 			return;
 		}
-		if ( bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+		if ( self::is_origin( AB_MCP_Sync_Key::site_form( home_url() ), $mark ) ) {
 			return;
 		}
 		self::claim();
@@ -761,7 +761,7 @@ final class AB_MCP_Sync_Copy {
 		if ( '' === $own ) {
 			return 'same_db';
 		}
-		if ( bin2hex( $own ) === $mark['origin'] ) {
+		if ( self::is_origin( $own, $mark ) ) {
 			return 'none';
 		}
 		$prep   = self::prep();
@@ -1215,7 +1215,7 @@ final class AB_MCP_Sync_Copy {
 	public static function settled() {
 		$mark = self::mark();
 		$own  = self::own();
-		if ( ! is_array( $mark ) || '' === $own || bin2hex( $own ) === $mark['origin'] ) {
+		if ( ! is_array( $mark ) || '' === $own || self::is_origin( $own, $mark ) ) {
 			return;
 		}
 		self::finish();
@@ -1244,10 +1244,10 @@ final class AB_MCP_Sync_Copy {
 		if ( false === $prep || false === $mark ) {
 			return false;
 		}
-		if ( is_array( $prep ) && ( $any || bin2hex( $own ) === $prep['origin'] ) && ! self::drop( self::OPTION_SECRET ) ) {
+		if ( is_array( $prep ) && ( $any || self::is_origin( $own, $prep ) ) && ! self::drop( self::OPTION_SECRET ) ) {
 			return false;
 		}
-		if ( is_array( $mark ) && ( $any || bin2hex( $own ) === $mark['origin'] ) && ! self::drop( self::OPTION_MARK ) ) {
+		if ( is_array( $mark ) && ( $any || self::is_origin( $own, $mark ) ) && ! self::drop( self::OPTION_MARK ) ) {
 			return false;
 		}
 		require_once __DIR__ . '/class-sync-start.php';
@@ -1910,6 +1910,39 @@ final class AB_MCP_Sync_Copy {
 		$row  = AB_MCP_Sync_Order::row_read( 'home' );
 		$form = is_string( $row ) ? AB_MCP_Sync_Key::site_form( $row ) : '';
 		return '' !== $form && AB_MCP_Sync_Key::site_form( home_url() ) === $form ? $form : '';
+	}
+
+	/**
+	 * Do two addresses, as AB_MCP_Sync_Key::site_form() writes them, name one
+	 * website? The same address, or one that differs only in http:// against
+	 * https:// and has no port of its own: WordPress gives home_url() the
+	 * https of a request over https also where the row home says http://, and
+	 * the scheme of the row in every other request (cron, the command line).
+	 * Every other difference is another website.
+	 *
+	 * @param string $a Address.
+	 * @param string $b Address.
+	 * @return bool
+	 */
+	private static function same( $a, $b ) {
+		$https = static function ( $form ) {
+			return preg_replace( '~^http://(?=[^/:]+(?:/|\z))~', 'https://', $form );
+		};
+		return '' !== $a && $https( $a ) === $https( $b );
+	}
+
+	/**
+	 * Is an address of this site the origin a preparation names (same())? The
+	 * one question of this class whether this is the live site or its copy.
+	 * The report itself is held to the byte (answer(), answer_locked()): it
+	 * is taken where the address this request came to is the one it names.
+	 *
+	 * @param string $form The address, own() or site_form( home_url() ).
+	 * @param array  $row  The mark or the secret.
+	 * @return bool
+	 */
+	private static function is_origin( $form, array $row ) {
+		return is_string( $row['origin'] ) && 1 === preg_match( '/^(?:[0-9a-f]{2})+\z/', $row['origin'] ) && self::same( $form, hex2bin( $row['origin'] ) );
 	}
 
 	/**
