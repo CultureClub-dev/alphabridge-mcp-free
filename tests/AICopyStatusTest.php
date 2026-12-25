@@ -80,6 +80,10 @@ final class AICopyStatusTest extends TestCase {
 	/** The short line of an answer that is no answer (no_answer), sentence 18 after PB1. */
 	const UPDATE = 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.';
 
+	/** The copy does not answer now (k6), and it is not connected any more (k7). */
+	const SILENT = 'The copy does not answer right now. Open it to see whether it is still there.';
+	const LOST   = 'Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging.';
+
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
@@ -185,13 +189,20 @@ final class AICopyStatusTest extends TestCase {
 	/**
 	 * The copy answers each order with $status and $data, after it fetched
 	 * the sheet of the order from this site where $give is set (the route of
-	 * the sheet, as the copy's question back reaches it).
+	 * the sheet, as the copy's question back reaches it). Its public route
+	 * gives $public with the status 404, nothing where that is null.
 	 */
-	private static function copy_answers( $status, $data = null, bool $give = true ): void {
-		$GLOBALS['ab_test_http_answer'] = static function ( string $url ) use ( $status, $data, $give ) {
-			if ( 0 !== strpos( $url, self::COPY . '/' ) ) {
-				// Not the copy (the self-test of the firewall on «AI Connection»).
+	private static function copy_answers( $status, $data = null, bool $give = true, ?array $public = null ): void {
+		$GLOBALS['ab_test_http_answer'] = static function ( string $url ) use ( $status, $data, $give, $public ) {
+			$route = 0 === strpos( $url, self::COPY . '/?rest_route=/alphabridge/v1/staging-key&' );
+			if ( 0 !== strpos( $url, self::COPY . '/' ) || ( $route && null === $public ) ) {
+				// Not the copy (the self-test of the firewall on «AI Connection»), or its public route in silence.
 				return new WP_Error( 'http_request_failed', 'No network in the tests.' );
+			}
+			if ( $route ) {
+				$status = 404;
+				$data   = $public;
+				$give   = false;
 			}
 			if ( $give ) {
 				parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
@@ -534,6 +545,19 @@ final class AICopyStatusTest extends TestCase {
 		);
 		self::assertSame( array( 'bad', 'no_answer' ), array( $json['state'], $json['code'] ) );
 
+		// A copy made again from the live site: silent, and its public route says that it is no staging site.
+		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
+		self::copy_answers( 404, array( 'code' => 'rest_no_route' ), false, array( 'code' => 'ab_mcp_staging_key_role', 'data' => array( 'site' => self::COPY ) ) );
+		list( , $json ) = self::send(
+			array(
+				'_wpnonce' => self::nonce(),
+				'reply'    => 'json',
+			)
+		);
+		self::assertSame( array( 'state', 'at', 'code' ), array_keys( $json ), 'A code, no values.' );
+		self::assertSame( array( 'bad', 'role' ), array( $json['state'], $json['code'] ) );
+		self::assertSame( 'role', AB_MCP_Sync_Pickup::lost(), 'The page «Staging» knows it too.' );
+
 		foreach ( AB_MCP_Sync_Pickup::STATUS_CODES as $code ) {
 			self::found(
 				$print,
@@ -545,10 +569,16 @@ final class AICopyStatusTest extends TestCase {
 			);
 			$row = self::copy_row( self::page() );
 			self::assertSame( array( 'bad', 'Not reachable' ), array( $row['tone'], $row['word'] ), $code );
-			$way = 'no_answer' === $code ? self::UPDATE : AB_MCP_Sync_Pickup::said( $code )->get_error_message();
-			self::assertSame( $way, $row['small'], $code . ': one line, its way.' );
-			self::assertStringStartsWith( 'Open the copy', $row['go'], $code );
-			self::assertSame( $copy, $row['href'], $code );
+			$lost = in_array( $code, AB_MCP_Sync_Pickup::LOST, true );
+			$ways = array( 'no_answer' => self::UPDATE, 'no_connection' => self::SILENT, 'key' => self::LOST, 'role' => self::LOST );
+			self::assertSame( $ways[ $code ] ?? AB_MCP_Sync_Pickup::said( $code )->get_error_message(), $row['small'], $code . ': one line, its way.' );
+			// Not connected any more: to the card on this site that leads back; else to the copy.
+			self::assertStringStartsWith( $lost ? 'Reconnect' : 'Open the copy', $row['go'], $code );
+			self::assertSame( $lost ? 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share' : $copy, $row['href'], $code );
+			// The script sets the row in the same words and with the same button.
+			$view = ( new \ReflectionMethod( AB_MCP_Admin::class, 'copy_view' ) )->invoke( new AB_MCP_Admin( self::registry() ), \AB_MCP_Staging::record()['pair'] );
+			self::assertSame( $row['small'], $view['ways'][ $code ], $code );
+			self::assertStringContainsString( '>' . ( $lost ? 'Reconnect' : 'Open the copy' ), $view['go'][ $code ] ?? $view['go']['bad'], $code );
 			self::assertSame( 1, $row['forms']->length, $code . ': and Check again.' );
 			self::assertStringNotContainsString( 'not take the confirmed order', self::text( $row['el'] ), $code . ': never the sentence of not_taken.' );
 		}
@@ -577,7 +607,7 @@ final class AICopyStatusTest extends TestCase {
 		self::assertSame( 1, $when->length, 'Beside the word.' );
 		self::assertSame( 'Not reachable', $row['word'] );
 		self::assertSame( '· Checked ' . wp_date( 'Y-m-d H:i', $found['at'] ), self::text( $when->item( 0 ) ) );
-		self::assertSame( AB_MCP_Sync_Pickup::said( 'no_connection' )->get_error_message(), $row['small'], 'The one line of its way.' );
+		self::assertSame( self::SILENT, $row['small'], 'The one line of its way.' );
 
 		self::found( $print, array( 'at' => time() - 60 ) );
 		$row = self::copy_row( self::page() );

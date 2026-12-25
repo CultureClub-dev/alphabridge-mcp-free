@@ -693,8 +693,97 @@ nicht geht oder anders ist, als man erwartet:
   Dasselbe gilt für jede Einstellung des Themes (Art `theme_mod`): Hat nur die
   Live-Website sie geändert oder entfernt, zählt sie nicht. Auf der Kopie
   geändert, auch wenn Live dieselbe änderte, dort neu oder ohne Anfangsstand
-  zählt sie weiter. Themes, die ihre Einstellungen in einer eigenen Option
-  ablegen (Astra), nennt die Karte wie jede Option eines Plugins nicht.
+  zählt sie weiter.
+- Themes, die Einstellungen in einer eigenen Option ablegen: Welche Option das
+  ist und zu welchem Theme sie gehört, sagt eine Tabelle
+  (`AB_MCP_Sync_Kinds::THEME_ROWS`; Astra, GeneratePress, die Palette von
+  Kadence). Jedes Feld zählt wie eine andere Theme-Einstellung, eine Palette
+  als Ganzes. Zu einem Theme ausserhalb der Tabelle schweigt die Karte wie zur
+  Option eines Plugins. Sie schweigt auch, wo niemand weiss, wer ein Feld
+  geändert hat: ohne Anfangsstand (Kopie mit Verbindungscode), wenn der
+  Anfangsstand die Option noch als Ganzes kennt (Kopie von vor diesem Teil;
+  Abhilfe ist eine neue Kopie) oder sie beim Erstellen der Kopie nicht lesbar
+  war, und wenn das Theme auf der Live-Website nicht läuft (nach seinem
+  Ordner; ein umbenannter Ordner zählt nicht).
+- Ohne Einstellungen ist ein Theme, wenn die Zeile fehlt oder lesbar ist und
+  keine hält (leer, `false`, bei einer Zeile mit einzelnen Feldern auch jeder
+  Text): Die Felder der andern Website sind dann neu. Lässt sich die Zeile auf
+  einer der zwei Websites nicht lesen (ein Objekt darin, beschädigt, bei einer
+  Palette auch ein Text, der kein JSON ist), wird keines ihrer Felder
+  verglichen, auch nicht mit einem Paar
+  (`AB_MCP_Sync_Decision::unread_rows()`).
+- Was ein Theme oder WordPress unter den Einstellungen für sich notiert, ist
+  keine Einstellung (`AB_MCP_Sync_Kinds::THEME_NEVER`, nach dem Namen, auch in
+  einem Unterfeld; nicht in einem Text aus JSON). Ein Merker, der dort nicht
+  steht und den ein Update des Themes selbst setzt, zählt mit. Der Import einer
+  Startvorlage kann hunderte Änderungen zählen: Astra legte beim ersten
+  Speichern einer frischen Website 1'942 Felder an.
+- Auf der Kopie entfernte Theme-Einstellungen nennt die Karte nicht. Eine
+  Kennung über 191 Zeichen, mit Steuerzeichen oder ungültigem UTF-8 wird nicht
+  verglichen und nicht gezählt; bei `astra-settings` bleiben für den Namen des
+  Feldes 169 Zeichen.
+- Eine Zeile mit Theme-Einstellungen wird als Ganzes gelesen. Beim Export von
+  Hand beginnt mit ihr das nächste Paket, wenn sie das Paket über seine Grenze
+  bringen könnte. Die Optionen verteilen sich dann auf mehrere Pakete, und eine
+  auf der Kopie gelöschte heisst «nicht verglichen». Eine einzelne Zeile mit
+  über 5'000 Feldern hält kein Paket: Der Export bleibt dort stehen.
+- Ist die Kopie auf diesem Stand und die Live-Website auf einem
+  Entwicklungsstand davor, scheitert das Holen, sobald die Kopie eine solche
+  Option hat, bis die Live-Website aktualisiert ist. Umgekehrt schweigt die
+  Karte zu diesen Feldern.
+- Eine Website mit einem Kopfbild aus dem Customizer: WordPress legt
+  `header_image_data` als Objekt ab. Nur dieses eine Objekt wird gelesen, nur
+  in der Zeile des Themes und nur, wenn das Gelesene wieder dieselben Bytes
+  gibt (`AB_MCP_Sync_Canon::theme_row()`). Jedes andere Objekt in den
+  Theme-Einstellungen sperrt die Zeile weiter ganz, und die Karte schweigt zu
+  allen ihren Einstellungen. Die Menüs und das zusätzliche CSS einer solchen
+  Website bleiben gesperrt wie zuvor. Ein neues Kopfbild zählt als zwei
+  Änderungen: die Adresse und die Daten dazu.
+- Bilder in den Theme-Einstellungen: Welche Zahl ein Bild ist, sagt eine
+  Tabelle (`AB_MCP_Sync_Refs::THEME_IMAGES`), nach dem Namen der Einstellung,
+  nicht nach dem Theme. Verglichen wird dort das Bild (seine Datei und
+  Sprache), nicht seine Nummer. Eine Zahl in einem andern Feld bleibt eine
+  Zahl. Einen Text, der als Ganzes die Adresse einer Datei unter dem
+  Upload-Ordner dieser Website ist, vergleicht der Bericht weiter als Adresse;
+  dazu nennt er das Bild mit genau dieser Datei. Kein Bild nennt er bei der
+  Adresse einer andern Website (einem CDN, wenn es nicht als Upload-Adresse
+  dieser Website eingestellt ist), einer verkleinerten Grösse, einer Datei,
+  die zwei Bilder der Mediathek haben, und in einem Netzwerk von Websites,
+  dessen Upload-Ordner er nicht kennt (`AB_MCP_Sync_Rows::uploads_url()`).
+- Eine Theme-Einstellung mit demselben Wert auf beiden Websites zählt nicht,
+  wenn eine der zwei kein Bild (mehr) dazu hat. Zeigt derselbe Wert auf jeder
+  Website ein anderes Bild, sagt der Anfangsstand, ob die Kopie sie geändert
+  hat; hat nur die Live-Website das Bild bearbeitet, zählt sie nicht. Fehlt der
+  Anfangsstand, zählt sie. Liegt die Bilddatei zweimal in der Mediathek, ist
+  nicht zu sagen, ob beide Websites dasselbe Bild zeigen: Ein solches Logo
+  gilt als verschieden, auch wenn es dasselbe ist. Es zählt, wenn es auf der
+  Kopie neu gesetzt wurde oder der Anfangsstand fehlt. Das alles gilt für die
+  Karte: Der Bericht für den Assistenten (`wp_site_diff`) nennt eine solche
+  Einstellung als verschieden, weil er sie ohne den Anfangsstand vergleicht.
+- Ist nur eine der zwei Websites auf diesem Stand, können unveränderte Logos
+  und Bildadressen als verschieden gelten, bei einem Kopfbild jede
+  Theme-Einstellung, und Änderungen auf der andern Seite können ungenannt
+  bleiben, in beiden Richtungen, bis beide aktualisiert sind. Bei einer Kopie
+  von vor der Aktualisierung trägt der Anfangsstand dafür noch den alten
+  Abdruck oder keinen; Abhilfe ist eine neue Kopie. Keine veröffentlichte
+  Fassung kennt den Anfangsstand.
+- Bei Astra und Kadence kann die Option `site_logo` das gelesene `custom_logo`
+  überstimmen: Die Website zeigt dann ein anderes Logo, als verglichen wird.
+  Die fünf Logos von Kadence und `background-media` von Astra in der Tabelle
+  stammen aus der Registrierung und der Konfiguration der Themes, nicht aus
+  gespeicherten Werten.
+- Geschrieben wird keine Theme-Einstellung. Wer sie später schreibt, schreibt
+  Nummern nur nach dieser Tabelle um. Eine Bildnummer über 0 ohne bestätigtes
+  Ziel auf der Live-Website hält ihre Einstellung zurück, auch an einer Stelle
+  der Tabelle; ist das Bild gepaart, muss dort die richtige Fassung liegen.
+  Dasselbe gilt für Bildadressen. Eine Zahl ausserhalb der Tabelle geht nur
+  mit, wenn sie auf der Kopie kein Objekt mit einer andern Nummer nennt
+  (`AB_MCP_Sync_Field_Refs::stays()`). `header_image` und `header_image_data`
+  gehen zusammen. Er schreibt nur in Optionen seiner eigenen Tabelle, denn der
+  Eingang fragt sie nicht, und lässt der Live-Website die Unterfelder, die
+  keine Einstellung sind (`theme_kept()`). Trägt ein Feld ein Kennwort, dessen
+  Name nichts sagt (etwa `gmap_id`), hält es heute nur die Sperre jeder
+  Theme-Einstellung zurück; vor dem Öffnen neu ansehen.
 - Die Zahl neben «Get Pro» lässt weg, was Pro sicher nicht mitnimmt: ein
   Plugin oder Theme, das neu dazukommt oder dessen Dateien sich ändern, wenn es
   auf der Kopie älter ist oder seine Version fehlt oder sich nicht lesen lässt,

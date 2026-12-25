@@ -187,6 +187,21 @@ final class AB_MCP_Sync_Refs {
 	const CORE_WIDGETS = array( 'archives', 'block', 'calendar', 'categories', 'custom_html', 'media_audio', 'media_gallery', 'media_image', 'media_video', 'meta', 'nav_menu', 'pages', 'recent-comments', 'recent-posts', 'rss', 'search', 'tag_cloud', 'text' );
 
 	/**
+	 * The settings of a theme whose number is an image, by the row that holds
+	 * them, each by the path of its field ("*." for a field of that name in any
+	 * setting of the row): the one list by which a number of a theme may be
+	 * read, and later written, as the image it names. By the name of the
+	 * setting, never by the theme, or every child theme were missing. Read in
+	 * WordPress 7.1.3 (custom_logo, header_video, header_image_data), and in
+	 * the registration and the configuration of Kadence 1.6.0.2 (its five
+	 * logos) and Astra 4.14.5 (the images of its backgrounds).
+	 */
+	const THEME_IMAGES = array(
+		'theme_mods_*'   => array( 'custom_logo', 'header_video', 'header_image_data.attachment_id', 'header_sticky_logo', 'header_sticky_mobile_logo', 'transparent_header_logo', 'transparent_header_mobile_logo', 'mobile_logo' ),
+		'astra-settings' => array( '*.background-media' ),
+	);
+
+	/**
 	 * The numeric attributes of core blocks that are plain numbers, from
 	 * the block.json of each block in WordPress 7.1.3 (type number or
 	 * integer), without the references of BLOCKS and without UNMAPPED.
@@ -296,6 +311,23 @@ final class AB_MCP_Sync_Refs {
 		}
 		$parser = new WP_Block_Parser();
 		return array( '~blocks' => self::canon_blocks( $parser->parse( $raw ), $ctx, $acc, $kind, $at, 0 ) );
+	}
+
+	/**
+	 * Whether a number at a place of the settings of a theme is an image
+	 * (THEME_IMAGES).
+	 *
+	 * @param string $row  The option that holds them.
+	 * @param string $path The setting, and after it the path in its value.
+	 * @return bool
+	 */
+	public static function theme_image( $row, $path ) {
+		foreach ( self::THEME_IMAGES[ 0 === strpos( $row, 'theme_mods_' ) ? 'theme_mods_*' : $row ] ?? array() as $field ) {
+			if ( $path === $field || ( '*' === $field[0] && str_ends_with( $path, substr( $field, 1 ) ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

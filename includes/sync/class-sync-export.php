@@ -16,7 +16,8 @@
  * WHAT IS IN IT, in this version: the inventory of this site
  * (AB_MCP_Sync_Inventory), as far as the budget of one call reaches (time,
  * and OBJECTS objects, below AB_MCP_Sync_Manifest::MAX_OBJECTS because a
- * row may give several), each object as line() writes it from a list of
+ * row may give several; a row of a theme with so many settings that it could
+ * go past that begins the next package), each object as line() writes it from a list of
  * what it may carry: identity, status, locks, hash, size, references by
  * id, the places of possible references, never a value of its content; an
  * object a credential holds only with its identity, status and locks. What is
@@ -1869,8 +1870,9 @@ final class AB_MCP_Sync_Export {
 	 * What every package reads this staging site with, the inventory and the
 	 * objects alike (the engine compares their hashes): the addresses of
 	 * both sites, and the mail addresses at the domain of this site as those
-	 * of the live site. Only after refusal(): this is the staging site of
-	 * the pair.
+	 * of the live site; and what a package holds at most (most), which the
+	 * reader of the options asks before a row with many settings. Only after
+	 * refusal(): this is the staging site of the pair.
 	 *
 	 * @param int|null    $objects See AB_MCP_Sync_Inventory::source().
 	 * @param string|null $index   See there.
@@ -1878,7 +1880,7 @@ final class AB_MCP_Sync_Export {
 	 */
 	private static function source( $objects = null, $index = null ) {
 		$live = AB_MCP_Staging::record()['pair']['partner_url'];
-		return AB_MCP_Sync_Inventory::source( array( home_url(), $live ), AB_MCP_Sync_Inventory::BUDGET, null, $objects, $index, AB_MCP_Sync_Canon::mail_rule( home_url(), $live ), true );
+		return AB_MCP_Sync_Inventory::source( array( home_url(), $live ), AB_MCP_Sync_Inventory::BUDGET, null, $objects, $index, AB_MCP_Sync_Canon::mail_rule( home_url(), $live ), true ) + array( 'most' => AB_MCP_Sync_Manifest::MAX_OBJECTS );
 	}
 
 	/**

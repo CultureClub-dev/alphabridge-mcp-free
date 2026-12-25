@@ -615,7 +615,9 @@ class AB_MCP_Staging {
 			if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
 				AB_MCP_Sync_Order::forget();
 			}
-			if ( class_exists( 'AB_MCP_Sync_Pickup' ) ) {
+			// On the live site a copy or a code may still be taken back: its
+			// caller does it then (AB_MCP_Sync_Copy::couple()).
+			if ( class_exists( 'AB_MCP_Sync_Pickup' ) && ! ( self::ROLE_PRODUCTION === $role && self::anew( $source ) ) ) {
 				AB_MCP_Sync_Pickup::forget_board();
 			}
 		}

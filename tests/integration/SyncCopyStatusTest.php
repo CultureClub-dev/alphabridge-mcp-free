@@ -372,6 +372,8 @@ final class SyncCopyStatusTest extends TestCase {
 			'connected not a bool'        => array( new SyncCopyStatusFetcher( 200, array( 'connected' => 1 ) + $shape ), 'no_answer', 200 ),
 			'another purpose'             => array( new SyncCopyStatusFetcher( 200, array( 'purpose' => 'inventory' ) + $shape ), 'no_answer', 200 ),
 		) as $case => list( $fetcher, $code, $given ) ) {
+			// Each case on its own: that the copy is not connected any more (key) would stay for the silent answers after it (K1).
+			delete_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
 			$found = AB_MCP_Sync_Pickup::ask_status( $fetcher );
 			self::assertIsArray( $found, $case );
 			self::assertSame( 1, $fetcher->calls, $case );
