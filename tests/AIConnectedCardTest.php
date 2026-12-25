@@ -548,8 +548,8 @@ final class AIConnectedCardTest extends TestCase {
 		$url = wp_parse_url( $a->getAttribute( 'href' ) );
 		self::assertSame( 'https', $url['scheme'] );
 		self::assertSame( 'www.example.com', $url['host'] );
-		self::assertSame( '/wp-admin/admin.php', $url['path'] );
-		self::assertSame( 'page=alphabridge-connection', $url['query'], 'Its page «AI Connection», no other parameter.' );
+		self::assertSame( '/', $url['path'], 'Over the entry of the live site, wherever WordPress lies there.' );
+		self::assertSame( 'ab_mcp_open=connection', $url['query'], 'Its page «AI Connection», no other parameter.' );
 		self::assertSame( 'ab-connected', $url['fragment'], 'At «Is your AI connected?» there, which sentence 19 points to (Lead after part 1).' );
 
 		// Without a pair: the sentence, no button.

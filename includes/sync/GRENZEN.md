@@ -110,6 +110,13 @@ SyncNetTest, SyncCanonFormTest).
   (`https://other.test/save/https%3A…`), in einem data-Attribut. Ebenso ein
   Ziel, das nur als Pfad im Ordner der Kopie steht
   (`redirect_to=%2Fkopie%2Fkonto%2F`).
+- Liegt die Kopie in einem Unterordner, geht ihre Adresse in der Schreibweise
+  mit www (`https://www.live.test/kopie/kontakt/`), von Hand getippt,
+  unverändert live und zeigt dort auf die Kopie. WordPress bietet diese
+  Schreibweise nirgends an. Gemessen am 25.12.2026.
+- Nennt ein Link die Kopie mit http statt https und mit einer Nummer
+  (`http://staging.test/?page_id=12`), bleibt die Seite mit Grund auf der
+  Kopie. Mit https geht sie live, mit der Nummer der Live-Website.
 - Userinfo vor dem Host (`https://viewer@staging.test/?p=12`,
   `https://_user:pw@staging.test/`), eigener wie fremder Host, auch ohne
   Ziffer, sperrt, weil der URL-Parser einen anderen Host liest als der

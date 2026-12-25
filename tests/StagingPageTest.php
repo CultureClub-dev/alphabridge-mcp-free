@@ -807,7 +807,7 @@ final class StagingPageTest extends TestCase {
 		$code = $x->query( '//*[@id="ab-staging-place"]//button[@data-copy]' );
 		self::assertSame( 1, $code->length );
 		self::assertTrue( $code->item( 0 )->getAttribute( 'data-copy' ) === \AB_MCP_Sync_Key::pairing_code() && \AB_MCP_Sync_Key::pairing_code() !== $old, 'The code of the new key.' );
-		self::assertSame( self::LIVE . '/wp-admin/admin.php?page=alphabridge-staging', $x->query( '//*[@id="ab-staging-place"]//a' )->item( 0 )->getAttribute( 'href' ) );
+		self::assertSame( self::LIVE . '/?ab_mcp_open=staging', $x->query( '//*[@id="ab-staging-place"]//a' )->item( 0 )->getAttribute( 'href' ), 'Over the entry of the live site, wherever WordPress lies there.' );
 
 		$record               = \AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
 		$record['pair']['at'] = time() - DAY_IN_SECONDS - 1;

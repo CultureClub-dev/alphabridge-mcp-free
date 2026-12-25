@@ -123,6 +123,8 @@ final class CopyBoardTest extends TestCase {
 		$this->anchored();
 		// Private, as a copy is since F1.
 		$this->on( 'staging' );
+		// No tables here, and a try to make them just now, so none is made: that the copy makes them is SyncCopyBoardTest.
+		update_option( Points::DB_OPTION, 'failed:' . Points::VERSION . ':' . time() );
 		self::assertSame( '', Preview::make_private( 3, Preview::SOURCE_FORM )['error'] );
 	}
 
@@ -3188,14 +3190,14 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringNotContainsString( 'This site is paired', self::text( self::page( self::STAGING . '&ab_notice=copy_code' ) ) );
 	}
 
-	/** Click a button of the card «Put this state live», or its «Undo»: where the person lands. */
-	private static function put_live( string $action = 'put_live', string $state = '' ): string {
+	/** Click a button of the card «Put this state live» ($do go: «Yes, put live»), or its «Undo»: where the person lands. */
+	private static function put_live( string $action = 'put_live', string $state = '', string $do = '' ): string {
 		require_once __DIR__ . '/../includes/class-put-live.php';
 		$schema = new \ReflectionProperty( \AB_MCP_Sync_Schema::class, 'status' );
 		$schema->setValue( null, array( 'available' => true ) );
 		$GLOBALS['wpdb']           = new \AbTestSyncWpdb();
 		$_SERVER['REQUEST_METHOD'] = 'POST';
-		$_POST                     = array( 'state' => $state, '_wpnonce' => 'nonce-ab_mcp_' . $action . ( '' === $state ? '' : '_' . $state ) );
+		$_POST                     = array( 'do' => $do, 'state' => $state, '_wpnonce' => 'nonce-ab_mcp_' . $action . ( '' === $state ? '' : '_' . $state ) );
 		$_REQUEST                  = $_POST;
 		try {
 			( new AB_MCP_Admin() )->{'handle_' . $action}();
@@ -3259,6 +3261,72 @@ final class CopyBoardTest extends TestCase {
 		// A step that stops nothing: the question of the click stands.
 		update_option( 'ab_mcp_put_live', array( array( 'id' => 'c0ffee00c0ffee01', 'user' => 3, 'phase' => 'confirm', 'moved' => time(), 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() ) ), false );
 		self::assertSame( array( $card, 'key' ), array( self::put_live(), AB_MCP_Sync_Pickup::lost() ) );
+	}
+
+	/** A click of the person whose «Yes» comes: its question stands, it rests, or it was taken back already. */
+	public static function questions(): array {
+		return array(
+			'its question stands'    => array( array( 'phase' => 'confirm', 'moved' => time() ), true ),
+			'its question rests'     => array( array( 'phase' => 'confirm', 'moved' => time() - 2 * DAY_IN_SECONDS ), true ),
+			'it is taken back'       => array( array( 'phase' => 'undone', 'moved' => time() - 60 ), false ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: «Yes, put live» on a page from before, where
+	 * this site knows by now that the copy is not connected any more, begins
+	 * nothing and asks the copy nothing: the click ends, and the person lands
+	 * at the card that leads back, with the sentence that says so. A click
+	 * that is over stays as it is.
+	 * Sonst: she reads that something changed and is to click again, which
+	 * goes nowhere either.
+	 */
+	#[DataProvider( 'questions' )]
+	public function testAYesForACopyThatIsNotConnectedLandsOnTheCardThatLeadsBack( array $click, bool $ends ): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$this->renewed();
+		self::click( 'Check again' );
+		self::assertSame( 'key', AB_MCP_Sync_Pickup::lost() );
+		$print = str_repeat( 'd', 64 );
+		update_option( 'ab_mcp_put_live', array( $click + array( 'id' => 'c0ffee00c0ffee02', 'user' => 3, 'print' => $print, 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() ) ), false );
+		$asked = self::orders();
+		$to    = self::put_live( 'put_live', $print, 'go' );
+		self::assertSame( $asked, self::orders() );
+		self::assertCount( $ends ? 0 : 1, get_option( 'ab_mcp_put_live' ) );
+		self::assertSame( $ends, self::RECONNECT === \AB_MCP_Transfer::take_outcome()['text'] );
+		self::assertSame( self::STAGING . '&ab_notice=put_live' . ( $ends ? '' : '#ab-ready-title' ), $to );
+	}
+
+	/**
+	 * Prüft: where WordPress lies in a folder of its own on the live site,
+	 * every link of it into the admin of the copy, and the address its
+	 * sentences name, goes over the entry of the copy, at the same place.
+	 * Sonst: one of them still leads nowhere.
+	 */
+	public function testWhereWordPressLiesInAFolderEveryLinkToTheCopyGoesOverItsEntry(): void {
+		$entry = self::COPY . '/?ab_mcp_open=';
+		$links = static function ( string $html ): array {
+			$out = array();
+			foreach ( self::xpath( $html )->query( '//a[starts-with(@href, "' . self::COPY . '")]' ) as $a ) {
+				$out[] = $a->getAttribute( 'href' );
+			}
+			return $out;
+		};
+		$this->points_hold( array( self::point( '1' ) ) );
+		$this->wire();
+		update_option( 'home', 'https://www.example.com' );
+		update_option( 'siteurl', 'https://www.example.com/wp' );
+		self::click( 'Check again' );
+		self::assertSame( array( $entry . 'staging#ab-preview' ), $links( self::card() ) );
+		self::assertSame( array( $entry . 'staging#ab-restore-points' ), $links( self::points_card() ) );
+		foreach ( array( 'no_permit', 'permit_account' ) as $code ) {
+			self::assertStringContainsString( ' (' . $entry . 'staging)', AB_MCP_Sync_Pickup::said( $code )->get_error_message() );
+		}
+		$view = ( new ReflectionMethod( AB_MCP_Admin::class, 'copy_view' ) )->invoke( new AB_MCP_Admin(), AB_MCP_Staging::record()['pair'] )['go'];
+		self::assertSame( array( $entry . 'connection#ab-connected', $entry . 'connection#ab-connect', $entry . 'connection#ab-connected' ), $links( $view['ok'] . $view['off'] . $view['bad'] ) );
+		$this->parted( 'key' );
+		self::assertSame( array( $entry . 'staging#ab-staging-trust' ), $links( self::click( 'Check again' ) ) );
 	}
 
 	/**

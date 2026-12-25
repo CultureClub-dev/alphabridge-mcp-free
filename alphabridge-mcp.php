@@ -218,6 +218,10 @@ add_action( 'plugins_loaded', array( 'AB_MCP_Sync_Schema', 'maybe_upgrade' ), 10
 // users and processes to it through the WordPress API (decision 19).
 require_once AB_MCP_DIR . 'includes/sync/class-sync-guard.php';
 add_action( 'plugins_loaded', array( 'AB_MCP_Sync_Guard', 'arm' ), 11, 0 );
+// The entry for a link of the other site of the pair to a page of the plugin
+// here (?ab_mcp_open=): before init, where the login of WP Staging and the
+// gate of a private copy begin.
+add_action( 'plugins_loaded', array( 'AB_MCP_Guidance', 'open_page' ), 10, 0 );
 // The protected store of the takeover (Z8): packages, reports and the
 // backups of a run, in a folder of this installation outside the web root
 // or, after a self-check, in the uploads; its budgets; its daily clean-up.
@@ -228,7 +232,8 @@ add_action( AB_MCP_Protected_Store::CRON, array( 'AB_MCP_Protected_Store', 'clea
 add_action( AB_MCP_Protected_Store::CRON, array( 'AB_MCP_Sync_Pickup', 'settle_board' ), 10, 0 );
 // Restore points of a staging copy (S1): the image of an object before its
 // first change after a point, at the core's announcements; the two tables
-// are made on activation and admin_init only, never in a hook.
+// are made on activation, on admin_init and before the live site of the copy
+// is answered about them, never in a hook that records.
 require_once AB_MCP_DIR . 'includes/class-restore-points.php';
 AB_MCP_Restore_Points::hook();
 require_once AB_MCP_DIR . 'includes/class-admin.php';

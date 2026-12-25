@@ -2844,8 +2844,6 @@ final class AB_MCP_Sync_Pickup {
 	 */
 	private static function staging_page() {
 		$partner = AB_MCP_Sync_Anchor::partner();
-		$base    = is_wp_error( $partner ) ? '' : AB_MCP_Sync_Key::site_form( $partner );
-		$here    = AB_MCP_Guidance::settings_url( '', 'staging' );
-		return $base . '/wp-admin/' . ltrim( substr( $here, strlen( admin_url() ) ), '/' );
+		return AB_MCP_Guidance::page_of_other_site( is_wp_error( $partner ) ? '' : AB_MCP_Sync_Key::site_form( $partner ), 'staging' );
 	}
 }
