@@ -6,8 +6,8 @@
  * and one step of STEPS (act()), by the same methods as the buttons of the
  * card on this copy (AB_MCP_Preview_Protection::share(), make_private()).
  *
- * This class asks nobody who may: AB_MCP_Sync_Order::board() does, at one
- * place before every step, under the account of the permission. The live
+ * This class asks nobody who may: AB_MCP_Sync_Order::cleared() does, the
+ * one place before every step, under the account of the permission. The live
  * site calls nothing here but state(), which reads what a copy sent.
  *
  * @package AlphaBridge_MCP
@@ -22,6 +22,9 @@ final class AB_MCP_Copy_Board {
 
 	/** The steps the live site may have done here; every other is no step. */
 	const STEPS = array( 'share', 'private' );
+
+	/** The codes of a copy that took no step (AB_MCP_Sync_Order::cleared()): its role, the address its table names, fetching switched off, the account of the permission, the key. */
+	const REFUSED = array( 'not_staging', 'address', 'no_permit', 'permit_account', 'key' );
 
 	/** The form of AB_MCP_Preview_Protection::fingerprint(): what a page showed; empty where nothing was decided yet. */
 	const SHOWN = '/^(?:[0-9a-f]{16})?\z/';

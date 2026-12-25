@@ -38,6 +38,7 @@ require_once __DIR__ . '/../includes/class-preview-protection.php';
 require_once __DIR__ . '/../includes/class-staging-gate.php';
 require_once __DIR__ . '/sync-run-stubs.php';
 require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/support/wpdb-options-fake.php';
 
 /**
  * In its own processes: the classes of the order and the pickup load only
@@ -157,6 +158,15 @@ final class CopyBoardTest extends TestCase {
 		return $request;
 	}
 
+	/** An answer of the copy, as an assertion may print it: without the password. */
+	private static function shown( WP_REST_Response $answer ): array {
+		$data = $answer->get_data();
+		if ( '' !== ( $data['share_password'] ?? '' ) ) {
+			$data['share_password'] = 'a password';
+		}
+		return array( $answer->get_status(), $data, $answer->get_headers()['Cache-Control'] ?? null );
+	}
+
 	/** Does this password open the copy now? */
 	private static function opens( $password ): bool {
 		$state = Preview::state();
@@ -255,5 +265,103 @@ final class CopyBoardTest extends TestCase {
 			self::assertTrue( self::opens( $data['share_password'] ), 'The password in force, not another one.' );
 			self::assertSame( $stands, self::stands(), $kind );
 		}
+	}
+
+	/* --------------------------- the copy: one check before every step */
+
+	/** Each reason a copy takes no step: what is so once its live site gave the sheet, and its code. */
+	public static function notNow(): array {
+		return array(
+			'no staging copy any more'          => array( 'role', 'not_staging' ),
+			'its own table names another site'  => array( 'own', 'address' ),
+			'its own table does not read'       => array( 'unread', 'address' ),
+			'fetching switched off'             => array( 'off', 'no_permit' ),
+			'the account is no administrator'   => array( 'account', 'permit_account' ),
+			'the account is gone'               => array( 'gone', 'permit_account' ),
+			'another key'                       => array( 'key', 'key' ),
+		);
+	}
+
+	/** Bring one of notNow() about, on the copy. */
+	private static function bring( string $what ): void {
+		switch ( $what ) {
+			case 'role':
+				// The live site of a pair, with the key it had: only the role speaks against it.
+				$raw                         = AB_MCP_Settings::get( AB_MCP_Staging::KEY );
+				$raw['role']['value']        = AB_MCP_Staging::ROLE_PRODUCTION;
+				$raw['pair']['partner_role'] = AB_MCP_Staging::ROLE_STAGING;
+				AB_MCP_Settings::set( AB_MCP_Staging::KEY, $raw );
+				self::assertSame( AB_MCP_Staging::ROLE_PRODUCTION, AB_MCP_Staging::role() );
+				self::assertNotNull( AB_MCP_Staging::record()['pair'] );
+				break;
+			case 'own':
+				// WP_HOME gives the address of the copy; the row of its table names the live site.
+				$GLOBALS['wpdb']               = new \wpdb();
+				$GLOBALS['wpdb']->over['home'] = 'https://www.example.com';
+				break;
+			case 'unread':
+				$GLOBALS['wpdb']           = new \wpdb();
+				$GLOBALS['wpdb']->unread[] = 'home';
+				break;
+			case 'off':
+				self::assertTrue( AB_MCP_Sync_Order::forbid( 3 ) );
+				break;
+			case 'account':
+				$GLOBALS['ab_test_can'] = static fn(): bool => false;
+				break;
+			case 'gone':
+				$GLOBALS['ab_test_users'] = array();
+				break;
+			case 'key':
+				self::assertIsArray( AB_MCP_Sync_Key::replace() );
+				break;
+		}
+	}
+
+	/**
+	 * Prüft, one case for each: where one of the five does not hold right
+	 * before the step (the role, the own table, the switch, the account, the
+	 * key), nothing changes on the copy, and its code says which; the
+	 * question for the state alone gets the code and no state.
+	 * Sonst: a site that is no copy of its own is locked or opened, or a
+	 * switch a person set does not hold.
+	 */
+	#[DataProvider( 'notNow' )]
+	public function testTheCopyTakesNoStepWhereOneOfTheFiveDoesNotHold( string $what, string $code ): void {
+		$stands = self::stands();
+		$record = AB_MCP_Settings::get( Preview::KEY );
+		foreach ( array( array(), array( self::step( 'share', $stands[4] ) ), array( self::step( 'private', $stands[4] ) ) ) as $refs ) {
+			$options = $GLOBALS['ab_test_options'];
+			$users   = $GLOBALS['ab_test_users'];
+			$answer  = $this->order( $refs, array(), static fn() => self::bring( $what ) );
+			self::assertNotNull( $answer );
+			self::assertSame( array( 409, array( 'refused' => $code ), 'no-store' ), self::shown( $answer ) );
+			self::assertTrue( AB_MCP_Settings::get( Preview::KEY ) === $record, 'The record of the sharing is as it was.' );
+			unset( $GLOBALS['wpdb'] );
+			$GLOBALS['ab_test_options'] = $options;
+			$GLOBALS['ab_test_users']   = $users;
+			$GLOBALS['ab_test_can']     = static fn( string $cap ): bool => 'manage_options' === $cap;
+		}
+		self::assertSame( '', $this->order( array( self::step( 'share', $stands[4] ) ) )->get_data()['code'], 'With all five it is shared.' );
+	}
+
+	/**
+	 * Prüft: a permission that goes while the step is done does not turn the
+	 * step that was done into a refusal; the question alone then gets no
+	 * state.
+	 * Sonst: the live site says nothing happened, and the copy is shared.
+	 */
+	public function testAPermissionThatGoesDuringTheStepRefusesNothingThatWasDone(): void {
+		$off = static function ( $days ) {
+			self::assertTrue( AB_MCP_Sync_Order::forbid( 3 ) );
+			return $days;
+		};
+		add_filter( 'ab_mcp_preview_share_days', $off );
+		$answer = $this->order( array( self::step( 'share', Preview::fingerprint() ) ) );
+		self::assertSame( array( 200, 'share', '', true ), array( $answer->get_status(), $answer->get_data()['did'], $answer->get_data()['code'], $answer->get_data()['shared'] ) );
+		self::assertTrue( self::opens( $answer->get_data()['share_password'] ) );
+
+		self::assertTrue( AB_MCP_Sync_Order::allow( 3 ) );
+		self::assertSame( array( 409, array( 'refused' => 'no_permit' ), 'no-store' ), self::shown( $this->order( array() ) ) );
 	}
 }

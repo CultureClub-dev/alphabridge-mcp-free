@@ -363,6 +363,9 @@ final class AB_MCP_Sync_Order {
 	 * @return WP_REST_Response
 	 */
 	private static function fulfil( array $order, $modified = false ) {
+		if ( 'copy' === $order['purpose'] ) {
+			return self::board( $order );
+		}
 		$bind = AB_MCP_Staging::bind();
 		// A switch that does not read counts as off. Write access off does
 		// not refuse the pair (make_for_pair()); the AI connection stays as it is.
@@ -379,9 +382,6 @@ final class AB_MCP_Sync_Order {
 		}
 		if ( 'status' === $order['purpose'] ) {
 			return self::status( $bind, $user_id );
-		}
-		if ( 'copy' === $order['purpose'] ) {
-			return self::board( $order, $user_id );
 		}
 		// One making at a time (busy only after the question back, B5).
 		$making = self::lock( self::OPTION_MAKING, self::MAKING_TTL );
@@ -430,15 +430,57 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
+	 * The one check before every step the production site has done on this
+	 * copy (and before its state goes out), right before it, on the settings
+	 * and the key read past the cache of this request, as the question back
+	 * took its time: the role staging site, confirmed at this address; an own table,
+	 * whose row home names this very site (AB_MCP_Sync_Copy::own(): with a
+	 * table the live site shares, a step here would be one there; role and
+	 * row are needed both, as WP_HOME can give this address over a row that
+	 * names the live site); fetching not switched off; the account of the
+	 * permission still an administrator; the key of the order the one here.
+	 * After it nothing is asked again that could turn a step that was done
+	 * into a refusal.
+	 *
+	 * @param string $key_id The key id of the order.
+	 * @return int|string The account; else the code of AB_MCP_Copy_Board::REFUSED.
+	 */
+	private static function cleared( $key_id ) {
+		AB_MCP_Settings::forget_cached();
+		wp_cache_delete( AB_MCP_Sync_Key::OPTION_SOURCE, 'options' );
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+			return 'not_staging';
+		}
+		if ( '' === AB_MCP_Sync_Copy::own() ) {
+			return 'address';
+		}
+		if ( false !== self::off( true ) ) {
+			return 'no_permit';
+		}
+		$user_id = self::account();
+		if ( 0 === $user_id ) {
+			return 'permit_account';
+		}
+		$key = AB_MCP_Sync_Key::current();
+		return null !== $key && hash_equals( (string) $key['key_id'], $key_id ) ? $user_id : 'key';
+	}
+
+	/**
 	 * The state of «Show the copy to someone» for the production site of the
 	 * pair, after the one step its order names, where it names one
-	 * (AB_MCP_Copy_Board), under the account of the permission.
+	 * (AB_MCP_Copy_Board), under the account of the permission (cleared()).
+	 * Where only the state was asked, and the permission went while it was
+	 * read, no state, as in status().
 	 *
-	 * @param array $order   The order sheet.
-	 * @param int   $user_id The account of the permission.
-	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for none), code (AB_MCP_Copy_Board::act()) and the state.
+	 * @param array $order The order sheet.
+	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for none), code (AB_MCP_Copy_Board::act()) and the state; or 409 with a code of AB_MCP_Copy_Board::REFUSED, where nothing was done.
 	 */
-	private static function board( array $order, $user_id ) {
+	private static function board( array $order ) {
+		$user_id = self::cleared( $order['key_id'] );
+		if ( is_string( $user_id ) ) {
+			return self::refused( $user_id );
+		}
+		$bind   = self::bound();
 		$step   = $order['refs'][0] ?? null;
 		$before = get_current_user_id();
 		try {
@@ -447,6 +489,13 @@ final class AB_MCP_Sync_Order {
 			$state = AB_MCP_Copy_Board::read();
 		} finally {
 			wp_set_current_user( $before );
+		}
+		if ( null === $step && ( self::bound() !== $bind || false !== self::off( true ) || self::account() !== $user_id ) ) {
+			return self::refused( 'no_permit' );
+		}
+		if ( null !== $done && 'not_staging' === $done['code'] ) {
+			// The role went between the check and the lock of the step: not done.
+			return self::refused( 'not_staging' );
 		}
 		if ( $state['shared'] && '' === $state['share_password'] && null !== $done ) {
 			// This server cannot store it to be shown again: this once.
