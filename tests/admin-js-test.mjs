@@ -1606,7 +1606,7 @@ for ( const kind of [ 'back', 'remove' ] ) {
  * asks without due; a step goes to the server as a form, once. ---- */
 const SHARE_NEW = '<section class="ab-card ab-share" id="ab-copy-share">new</section>';
 
-function runShare( { due = false, fetch = true, auto = null, fetching = null } = {} ) {
+function runShare( { due = false, fetch = true, auto = null, fetching = null, left = '100' } = {} ) {
 	const listeners = {};
 	const sent      = [];
 	const pending   = [];
@@ -1645,9 +1645,10 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 	const draw  = ( marked ) => {
 		const step  = node( 'FORM', { class: 'ab-preview__share' }, [ node( 'BUTTON', { type: 'submit' } ) ] );
 		const again = node( 'FORM', { class: 'ab-share__again', action: 'https://example.test/wp-admin/admin-post.php' }, [ node( 'INPUT', { name: 'action', value: 'ab_mcp_copy_board' } ), node( 'INPUT', { name: '_wpnonce', value: 'n-board' } ), node( 'BUTTON', { type: 'submit' } ) ] );
-		const copy  = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-copy', 'data-copy': 'x', 'data-left': '100' } );
+		const copy  = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-copy', 'data-copy': 'x', 'data-left': left } );
+		const pass  = node( 'INPUT', { class: 'ab-select ab-share__password', value: 'x' } );
 		const note  = node( 'SPAN', { class: 'ab-share__note', 'data-checking': 'Wird geprüft …', 'data-working': 'Wird ausgeführt …' } );
-		const el    = node( 'SECTION', { id: 'ab-copy-share', class: 'ab-card ab-share', ...( marked ? { 'data-ab-share-due': '1' } : {} ) }, [ copy, step, again, note ] );
+		const el    = node( 'SECTION', { id: 'ab-copy-share', class: 'ab-card ab-share', ...( marked ? { 'data-ab-share-due': '1' } : {} ) }, [ node( 'LABEL', { class: 'ab-share__field ab-field' }, [ node( 'INPUT', { class: 'ab-select ab-share__link' } ) ] ), node( 'LABEL', { class: 'ab-share__field ab-field' }, [ pass ] ), node( 'P', {}, [ copy ] ), step, again, note ] );
 		Object.defineProperty( el, 'outerHTML', { set( html ) { puts.push( html ); draw( false ); } } );
 		current = { el, step, again, copy, note };
 	};
@@ -1695,6 +1696,8 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 	return {
 		sent, puts, other, document, pages, fire,
 		pause() { for ( const fn of listeners.click ) { fn( { target: goes.querySelector( '[data-ab-auto-pause]' ) } ); } },
+		// The link, the password and the button that copies both, as they stand on the card.
+		offers() { return [ '.ab-share__link', '.ab-share__password', '.ab-copy' ].map( ( sel ) => null !== current.el.querySelector( sel ) ); },
 		said() { return goes.querySelectorAll( '[data-ab-auto-say]' ).filter( ( s ) => ! s.hidden ).map( ( s ) => s.attrs[ 'data-ab-auto-say' ] ); },
 		get card() { return current; },
 		auto( what ) { say.hidden = null === what; },
@@ -1738,7 +1741,7 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 }
 {
 	// The lock is held: no fault, nothing is said; asked again later, a few times.
-	const page = runShare( { due: true } );
+	const page = runShare( { due: true, left: '1000' } );
 	for ( let i = 1; i <= 7; i++ ) {
 		assert.equal( page.sent.length, i );
 		await page.answer( { html: '', later: true } );
@@ -1820,6 +1823,53 @@ function runShare( { due = false, fetch = true, auto = null, fetching = null } =
 		await page.wait( 7000 );
 		assert.equal( page.puts.length, 1, name + ': after it' );
 	}
+	cases++;
+}
+{
+	// The sharing ends while the page is open: password and button go, also while the person is in the card, and the browser fetches the card as it stands then.
+	const page = runShare();
+	page.document.activeElement = page.card.copy;
+	await page.wait( 99000 );
+	assert.deepEqual( [ page.offers(), page.sent.length ], [ [ true, true, true ], 0 ] );
+	await page.wait( 1000 );
+	assert.deepEqual( page.offers(), [ true, false, false ] );
+	assert.deepEqual( page.sent.map( ( s ) => s.fields.due ), [ '1' ] );
+	page.document.activeElement = null;
+	await page.answer( { html: SHARE_NEW, later: false, gone: false } );
+	assert.equal( page.puts.length, 1 );
+	assert.equal( page.sent.length, 1, 'once' );
+	// One without an end stays.
+	const open = runShare( { left: undefined } );
+	delete open.card.copy.attrs[ 'data-left' ];
+	await open.wait( 100000 );
+	assert.deepEqual( [ open.offers(), open.sent.length ], [ [ true, true, true ], 0 ] );
+	cases++;
+}
+{
+	// An answer whose sharing ended while it waited for the person is not put in; the browser asks anew.
+	const ENDED = '<section class="ab-card ab-share" id="ab-copy-share"><button class="ab-copy" data-copy="x" data-left="5">x</button></section>';
+	const page  = runShare( { due: true } );
+	page.document.activeElement = page.card.copy;
+	await page.answer( { html: ENDED, later: false, gone: false } );
+	await page.wait( 4000 );
+	page.document.activeElement = null;
+	await page.wait( 3000 );
+	assert.deepEqual( [ page.puts.length, page.sent.length ], [ 0, 2 ] );
+	await page.answer( { html: SHARE_NEW, later: false, gone: false } );
+	assert.deepEqual( page.puts, [ SHARE_NEW ] );
+	const fresh = runShare( { due: true } );
+	await fresh.answer( { html: ENDED, later: false, gone: false } );
+	assert.deepEqual( fresh.puts, [ ENDED ], 'one that still runs is put in' );
+	cases++;
+}
+{
+	// A step whose answer never came: its password may be over, so it goes, and the browser asks for the state.
+	const page = runShare();
+	page.fire( 'submit', page.card.step );
+	await page.wait( 89000 );
+	assert.deepEqual( [ page.card.copy.disabled, page.sent.length ], [ true, 0 ] );
+	await page.wait( 1000 );
+	assert.deepEqual( [ page.offers(), page.sent.length ], [ [ true, false, false ], 1 ] );
 	cases++;
 }
 {

@@ -45,6 +45,11 @@
 	 * computer may be wrong, so only the time that passed on it counts. ---- */
 	var loadedAt = Date.now();
 
+	function runOut( b ) {
+		var left = b.getAttribute( 'data-left' );
+		return null !== left && Date.now() - loadedAt >= parseInt( left, 10 ) * 1000;
+	}
+
 	function copyBefore( text ) {
 		var t  = document.createElement( 'textarea' );
 		var ok = false;
@@ -79,8 +84,7 @@
 		if ( ! b ) {
 			return;
 		}
-		var left = b.getAttribute( 'data-left' );
-		if ( null !== left && Date.now() - loadedAt >= parseInt( left, 10 ) * 1000 ) {
+		if ( runOut( b ) ) {
 			window.location.reload();
 			return;
 		}
@@ -1605,7 +1609,9 @@
 	 * something in the old one (the focus, a button under the pointer, a
 	 * click or key a moment ago). «Check again» asks without due and puts the
 	 * card in at once. A step goes to the server as a form, once; its answer
-	 * may take as long as the copy does, so the card says «Working…». Where
+	 * may take as long as the copy does, so the card says «Working…». Once the
+	 * sharing ended, or no answer to a step came, the password on the card may
+	 * open nothing: it goes, and the browser asks for the card as it is. Where
 	 * the answer says that this site has no such copy any more (gone), the
 	 * card goes, with its password. Without a valid answer the card stays as
 	 * it is; without fetch every form goes to the server. ---- */
@@ -1653,8 +1659,13 @@
 
 		// at: when the answer came; its seconds left count from there, those of the page from its load.
 		function put( html, due, mine, at ) {
-			var el = card();
+			var el   = card();
+			var ends = /\sdata-left="(\d+)"/.exec( html );
 			if ( ! el || sent || mine !== asked ) {
+				return;
+			}
+			if ( ends && Date.now() - at >= parseInt( ends[ 1 ], 10 ) * 1000 ) {
+				ask( due, TRIES );
 				return;
 			}
 			if ( due && busy( el ) ) {
@@ -1745,6 +1756,29 @@
 			return true;
 		}
 
+		// The password on the card may open nothing any more.
+		function drop() {
+			var el = card();
+			var b  = el ? el.querySelector( '.ab-copy' ) : null;
+			var p  = el ? el.querySelector( '.ab-share__password' ) : null;
+			if ( b ) {
+				b.closest( 'p' ).remove();
+			}
+			if ( p ) {
+				p.closest( 'label' ).remove();
+			}
+			ask( true, TRIES );
+		}
+
+		// Each second, not one timer for the whole time: a computer that slept would be late.
+		function watch() {
+			var b = card() ? card().querySelector( '.ab-copy' ) : null;
+			if ( b && runOut( b ) ) {
+				drop();
+			}
+			setTimeout( watch, 1000 );
+		}
+
 		function touch( e ) {
 			if ( e.target && e.target.closest && e.target.closest( '#' + ID ) ) {
 				last = Date.now();
@@ -1783,8 +1817,10 @@
 				sent = false;
 				lock( el, false );
 				say( el, '' );
+				drop();
 			}, STUCK );
 		}, true );
+		setTimeout( watch, 1000 );
 		if ( null !== card().getAttribute( 'data-ab-share-due' ) ) {
 			ask( true, TRIES );
 		}
