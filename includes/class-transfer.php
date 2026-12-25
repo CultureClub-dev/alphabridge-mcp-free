@@ -928,9 +928,8 @@ final class AB_MCP_Transfer {
 			unset( $out['unpaired']['gone'] );
 			$out['unpaired']['put'] += $images;
 			foreach ( $out['unpaired']['put']['names'] as $key => $one ) {
-				// A new page, post, pattern or category by its name on the copy, where the report has only its address.
-				$row  = '0' === $one['live'] && in_array( $one['kind'], array( 'post', 'term' ), true ) ? ( $lines['lines'][ $one['kind'] . "\0" . $one['ref'] ]['content']['row'] ?? array() ) : array();
-				$name = is_array( $row ) ? AB_MCP_Sync_Post_Writer::bytes( $row[ 'term' === $one['kind'] ? 'name' : 'post_title' ] ?? '' ) : '';
+				// A new page, post, pattern, category or menu item by its name on the copy, where the report has at most its address.
+				$name = '0' === $one['live'] && in_array( $one['kind'], array( 'post', 'term', 'menu_item' ), true ) ? self::name_there( $lines, $source, $one['kind'], $one['ref'] ) : '';
 				if ( '' !== $name ) {
 					$out['unpaired']['put']['names'][ $key ]['name'] = $name;
 				}
@@ -946,6 +945,33 @@ final class AB_MCP_Transfer {
 		// the same reading for the page and the click.
 		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
 		return $out;
+	}
+
+	/**
+	 * The name something has on the copy, as far as the person fetched it; a
+	 * menu item without a text of its own shows that of its page or category,
+	 * also as it is here.
+	 *
+	 * @param array  $lines  fetched().
+	 * @param string $source The source of the confirmed key.
+	 * @param string $kind   post, term or menu_item.
+	 * @param string $ref    Its number there.
+	 * @return string '' where it has none, or it is not in what was fetched.
+	 */
+	private static function name_there( array $lines, $source, $kind, $ref ) {
+		$is   = (array) ( $lines['lines'][ $kind . "\0" . $ref ]['content'] ?? array() );
+		$name = trim( AB_MCP_Sync_Post_Writer::bytes( $is['row'][ 'term' === $kind ? 'name' : 'post_title' ] ?? '' ) );
+		if ( '' !== $name || 'menu_item' !== $kind ) {
+			return $name;
+		}
+		$meta = array_map( array( 'AB_MCP_Sync_Post_Writer', 'bytes' ), array_column( (array) ( $is['meta'] ?? array() ), 1, 0 ) );
+		$of   = array( 'post_type' => 'post', 'taxonomy' => 'term' )[ $meta['_menu_item_type'] ?? '' ] ?? '';
+		$to   = (string) ( $meta['_menu_item_object_id'] ?? '' );
+		$name = '' === $of ? '' : self::name_there( $lines, $source, $of, $to );
+		$pair = '' === $of || '' !== $name ? null : AB_MCP_Sync_Pairs::find_staging( $source, $of, $to );
+		$id   = is_array( $pair ) ? (int) $pair['live_ref'] : 0;
+		$here = 'term' === $of ? get_term_field( 'name', $id, '', 'raw' ) : ( $id > 0 && current_user_can( 'read_post', $id ) ? get_post_field( 'post_title', $id, 'raw' ) : '' );
+		return is_string( $here ) && $id > 0 ? $here : $name;
 	}
 
 	/**

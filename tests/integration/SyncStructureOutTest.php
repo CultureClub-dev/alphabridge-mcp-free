@@ -1221,6 +1221,36 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( '', 'removed', false ), array( $put['names'][ "term|$term" ]['why'], $put['names'][ "menu_item|$item" ]['why'], isset( $put['trash'] ) ) );
 	}
 
+	/**
+	 * Prüft: a new menu item that waits on the copy has its name in the list:
+	 * its own, or that of the page or category it leads to, of one new on the
+	 * copy too; by its kind alone only where the contents were not fetched.
+	 * Sonst: the list says «menu item» and nobody knows which.
+	 */
+	public function testANewMenuItemThatWaitsHasItsName(): void {
+		list( $menu ) = self::menu_a( 'Haupt', self::link( 'Kontakt' ) );
+		$page = self::live( 'on_a', 'page', 'angebot', array( 'post_title' => 'Unser Angebot' ) );
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		$to   = static fn( string $type, string $object, $id ): array => array( 'menu-item-object-id' => $id, 'menu-item-object' => $object, 'menu-item-type' => $type, 'menu-item-status' => 'publish' );
+		$made = self::b(
+			array(
+				array( 'op' => 'insert_term', 'name' => 'Neuigkeiten', 'taxonomy' => 'category', 'args' => array( 'slug' => 'neuigkeiten' ), 'as' => 'term' ),
+				array( 'op' => 'nav_menu_item', 'menu' => $menu, 'args' => self::link( 'Anfahrt' ), 'as' => 'own' ),
+				array( 'op' => 'nav_menu_item', 'menu' => $menu, 'args' => $to( 'post_type', 'page', $page ), 'as' => 'page' ),
+				array( 'op' => 'nav_menu_item', 'menu' => $menu, 'args' => $to( 'taxonomy', 'category', '$term' ), 'as' => 'category' ),
+				array( 'op' => 'nav_menu_item', 'menu' => $menu, 'args' => self::link( 'Nicht geholt' ), 'as' => 'not' ),
+			)
+		);
+		SyncRemoveTestClick::$also = array( "menu_item|{$made['own']}", "menu_item|{$made['page']}", "menu_item|{$made['category']}", "term|{$made['term']}" );
+		self::copy_of( 'asked' );
+		SyncRemoveTestClick::$also = array();
+		$names = self::copy_of( 'stayed' )['Please make this change directly on the live site.'] ?? array();
+		$items = array_values( preg_grep( '/menu item/i', $names ) );
+		sort( $items );
+		self::assertSame( array( 'menu item', 'menu item “Anfahrt”', 'menu item “Neuigkeiten”', 'menu item “Unser Angebot”' ), $items, (string) wp_json_encode( $names, JSON_UNESCAPED_UNICODE ) );
+	}
+
 	/** The question that stands left with «Cancel», then a new one. */
 	private static function asked_anew(): void {
 		self::assertSame( '', \AB_MCP_Put_Live::step( 'cancel', (string) self::copy_of( 'click' )['print'], true ) );
