@@ -747,6 +747,19 @@ final class SyncKindsTest extends TestCase {
 		}
 	}
 
+	/** Prüft, each option of the table holds settings one by one, as theme_mods_<stylesheet> does; another option of the same theme stays one of a plugin. */
+	public function testAnOptionOfAThemeHoldsSettingsAsItsThemeModsDo(): void {
+		foreach ( AB_MCP_Sync_Kinds::THEME_ROWS as $name => $row ) {
+			self::assertSame( AB_MCP_Sync_Kinds::option( 'theme_mods_eins' ), AB_MCP_Sync_Kinds::option( $name ), $name );
+			self::assertMatchesRegularExpression( '/^[a-z]+\z/', $row['theme'] );
+			self::assertIsBool( $row['whole'] );
+		}
+		self::assertSame( array( 'astra-color-palettes', 'kadence_global_palette' ), array_keys( array_filter( AB_MCP_Sync_Kinds::THEME_ROWS, static fn( array $row ): bool => $row['whole'] ) ) );
+		foreach ( array( 'astra_partials_config_cache', 'generate_dynamic_css_output', 'astra-settings-2' ) as $name ) {
+			self::assertSame( 'option:*', AB_MCP_Sync_Kinds::option( $name )['key'], $name );
+		}
+	}
+
 	/** Prüft, what a theme or WordPress notes in the settings of a theme for itself is none a person set: by its name at any depth, a license in every spelling. */
 	public function testWhatAThemeNotesForItselfIsNoSettingOfAPerson(): void {
 		foreach ( array( 'theme-auto-version', 'is_theme_queue_running', 'initial_version', 'sidebars_widgets', 'wp_classic_sidebars', 'license', 'zz_license_status', 'zzLicenseKey', 'licence_ok', 'envato_purchase_code' ) as $name ) {

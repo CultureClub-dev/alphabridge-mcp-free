@@ -84,6 +84,11 @@ final class PutLiveCopyTest extends TestCase {
 		AB_MCP_Sync_Pickup::$clock    = null;
 		AB_MCP_Sync_Pickup::cancel();
 		self::leave_copy();
+		foreach ( array( 'a', 'b' ) as $site ) {
+			foreach ( self::THEMES as $theme ) {
+				self::remove_tree( AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/themes/' . $theme, AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/themes' );
+			}
+		}
 		$this->media_tear_down();
 	}
 
@@ -1615,7 +1620,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::fetched();
 		$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
 		$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
-		$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
+		$refs = array_map( static fn( string $key ): string => str_replace( array( 'theme_mod|' . get_stylesheet() . '/', 'theme_mod|' ), '', $key ), array_keys( $list ) );
 		sort( $refs );
 		self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
 		return array( $refs, $put['stay'] );
@@ -1685,6 +1690,173 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( array( array(), $stay ), self::theme_named() );
 		self::b( array( array( 'op' => 'theme_mod', 'name' => 'zz_kopf', 'value' => array( 'farbe' => 'blau', 'license_status' => 'neu' ) ) ) );
 		self::assertSame( array( array( 'zz_kopf' ), $stay + 1 ), self::theme_named() );
+	}
+
+	/** Themes by the names the table has them under (AB_MCP_Sync_Kinds::THEME_ROWS), empty ones, and a child theme. */
+	private const THEMES = array( 'astra', 'kadence', 'astra-kind' );
+
+	/** Site A, and with it a copy made of it, runs a theme of THEMES. */
+	private static function runs_theme( string $template, string $stylesheet = '' ): void {
+		foreach ( array( 'a', 'b' ) as $site ) {
+			foreach ( array( $template, $stylesheet ) as $theme ) {
+				$dir = AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/themes/' . $theme;
+				if ( '' !== $theme && ! is_dir( $dir ) ) {
+					self::assertTrue( mkdir( $dir ) );
+					self::assertNotFalse( file_put_contents( $dir . '/style.css', "/*\nTheme Name: $theme\nVersion: 1.0\n" . ( $theme === $template ? '' : "Template: $template\n" ) . "*/\n" ) );
+					self::assertNotFalse( file_put_contents( $dir . '/index.php', "<?php\n" ) );
+				}
+			}
+		}
+		update_option( 'template', $template );
+		update_option( 'stylesheet', '' === $stylesheet ? $template : $stylesheet );
+	}
+
+	/** Colours of a theme that are one setting: of Astra an array, of Kadence a text of JSON. */
+	private static function palette( string $first, bool $json = false ) {
+		$colours = array( 'palettes' => array( 'eins' => array( $first, '#222222' ) ), 'active' => 'eins' );
+		return $json ? (string) wp_json_encode( $colours ) : $colours;
+	}
+
+	/**
+	 * Prüft, a site with Astra (as its child theme) and its settings in
+	 * astra-settings, a row of its own: what only the live site changed is not
+	 * named; what the copy changed or set for the first time is, each setting
+	 * by itself, and its palette as one; the same after a click. A setting
+	 * that holds a script, one with the name of a credential and what the
+	 * theme notes for itself are not named, nor the palette of a theme that
+	 * does not run. Without the state the copy began from nothing says who
+	 * changed one, and none is named.
+	 * Sonst: red at bd112d08, the card is silent about a colour of Astra
+	 * changed on the copy.
+	 */
+	public function testASettingAThemeKeepsInAnOptionOfItsOwnIsCountedLikeAnyOther(): void {
+		self::runs_theme( 'astra', 'astra-kind' );
+		$page = self::page_a( 'angebot' );
+		$had  = array( 'zz-live' => 'rot', 'zz-kopie' => 'rot', 'zz-beide' => 'rot', 'zz-gleich' => array( 'desktop' => 12, 'tablet' => '' ), 'zz-skript' => '<script>a()</script>', 'google_maps_api_key' => 'Zitronenfalter4711', 'theme-auto-version' => '4.14.4' );
+		update_option( 'astra-settings', $had );
+		update_option( 'astra-color-palettes', self::palette( '#111111' ) );
+		update_option( 'kadence_global_palette', self::palette( '#111111', true ) );
+		self::a_copy();
+		update_option( 'astra-settings', array( 'zz-live' => 'blau', 'zz-beide' => 'blau', 'zz-nur-live' => 'blau' ) + $had );
+		list( $refs, $stay ) = self::theme_named();
+		self::assertSame( array(), $refs, 'Changed on the live site only.' );
+
+		self::set_on_the_copy(
+			array(
+				'astra-settings'         => array( 'zz-kopie' => 'gelb', 'zz-beide' => 'gelb', 'zz-neu' => 'gelb', 'zz-skript' => '<script>b()</script>', 'google_maps_api_key' => 'Admiral4712', 'theme-auto-version' => '4.14.5', 'is_theme_queue_running' => true ) + $had,
+				'astra-color-palettes'   => self::palette( '#c0392b' ),
+				'kadence_global_palette' => self::palette( '#c0392b', true ),
+			)
+		);
+		$there = array( array( 'option:astra-color-palettes', 'option:astra-settings/zz-beide', 'option:astra-settings/zz-kopie', 'option:astra-settings/zz-neu' ), $stay + 4 );
+		self::assertSame( $there, self::theme_named(), 'Changed on the copy, one of them on both, one new there.' );
+
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::first_click();
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		self::assertSame( $there, self::theme_named(), 'After a click.' );
+		self::assertSame( 'rot', get_option( 'astra-settings' )['zz-kopie'], 'Nothing of it goes live.' );
+
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertSame( array( array(), $stay ), self::theme_named(), 'Without the state.' );
+	}
+
+	/**
+	 * Prüft, a copy that runs another theme than the live site: a setting of
+	 * that theme changed there is not named, as nobody can set it on the live
+	 * site; once the live site runs it, it is. The palette of Kadence, a text
+	 * of JSON, is one setting.
+	 * Sonst: the list sends the person to settings the live site does not have.
+	 */
+	public function testASettingInAnOptionOfAThemeIsNamedOnlyWhereTheLiveSiteRunsThatTheme(): void {
+		self::runs_theme( 'kadence' );
+		self::runs_theme( 'astra' );
+		update_option( 'template', 'twentytwentyfive' );
+		update_option( 'stylesheet', 'twentytwentyfive' );
+		update_option( 'astra-settings', array( 'zz-farbe' => 'rot' ) );
+		update_option( 'kadence_global_palette', self::palette( '#111111', true ) );
+		self::a_copy();
+		self::set_on_the_copy( array( 'template' => 'astra', 'stylesheet' => 'astra', 'astra-settings' => array( 'zz-farbe' => 'gelb', 'zz-neu' => 'gelb' ), 'kadence_global_palette' => self::palette( '#c0392b', true ) ) );
+		self::assertSame( array(), self::theme_named()[0], 'Astra runs only on the copy.' );
+		self::runs_theme( 'astra' );
+		self::assertSame( array( 'option:astra-settings/zz-farbe', 'option:astra-settings/zz-neu' ), self::theme_named()[0] );
+		self::runs_theme( 'kadence' );
+		self::assertSame( array( 'option:kadence_global_palette' ), self::theme_named()[0] );
+	}
+
+	/**
+	 * Prüft, a copy connected with a pairing code, so without a state it began
+	 * from: a colour of Astra that is the same on both sites at the first
+	 * fetching and that only the live site changes after it is not named; nor
+	 * is one the copy changed, as nothing says who did.
+	 * Sonst: the card calls a change of the live site one of the copy.
+	 */
+	public function testWithoutAStateNoSettingInAnOptionOfAThemeIsNamed(): void {
+		self::runs_theme( 'astra' );
+		update_option( 'astra-settings', array( 'zz-farbe' => 'rot', 'zz-rand' => 'rot' ) );
+		self::copied( AB_MCP_IT_Sites::url( 'b' ) );
+		self::pair();
+		$named = static function (): array {
+			self::fetched( new SyncPickupTestFetcher( array(), true ) );
+			$put = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+			return array( array_keys( array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] ) ), $put['stay'] );
+		};
+		$at_first = $named();
+		self::assertSame( array(), $at_first[0] );
+		update_option( 'astra-settings', array( 'zz-farbe' => 'blau', 'zz-rand' => 'rot' ) );
+		self::assertSame( $at_first, $named(), 'Changed on the live site only.' );
+		self::set_on_the_copy( array( 'astra-settings' => array( 'zz-farbe' => 'rot', 'zz-rand' => 'gelb' ) ) );
+		self::assertSame( $at_first, $named(), 'Changed on the copy as well.' );
+	}
+
+	/**
+	 * Prüft, an option of a theme without settings on the live site (no row,
+	 * an empty text, an empty array): those of the copy are new there. One
+	 * that does not read, on the live site or on the copy, or a palette that
+	 * is a broken text: none of its settings is named, those of the other
+	 * options are; nor after it reads again, where it did not when the copy
+	 * was made.
+	 * Sonst: a setting is named that nobody changed.
+	 */
+	public function testAnOptionOfAThemeThatDoesNotReadIsNotOneWithoutSettings(): void {
+		self::runs_theme( 'astra' );
+		$raw   = static function ( string $name, ?string $value ): void {
+			global $wpdb;
+			delete_option( $name );
+			if ( null !== $value ) {
+				$wpdb->insert( $wpdb->options, array( 'option_name' => $name, 'option_value' => $value, 'autoload' => 'off' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+			wp_cache_flush();
+		};
+		$there = static fn( string $name, string $value ) => self::b( array( array( 'op' => 'raw_option', 'name' => $name, 'value' => $value ) ) );
+		$some  = serialize( array( 'zz-eins' => 'gelb' ) );
+		$bad   = serialize( array( 'zz-eins' => 'rot', 'zz-objekt' => new \stdClass() ) );
+		$raw( 'generate_settings', $bad );
+		self::a_copy();
+		$there( 'astra-settings', $some );
+		$there( 'astra-color-palettes', serialize( self::palette( '#c0392b' ) ) );
+		$new   = 'option:astra-settings/zz-eins';
+		$both  = array( 'option:astra-color-palettes', $new );
+		foreach ( array( null, '', 'a:0:{}', 'b:0;' ) as $none ) {
+			$raw( 'astra-settings', $none );
+			self::assertSame( $both, self::theme_named()[0], 'No settings on the live site: ' . var_export( $none, true ) );
+		}
+		$raw( 'astra-color-palettes', '' );
+		self::assertSame( $both, self::theme_named()[0], 'No palette on the live site.' );
+		foreach ( array( 'kein JSON', '{"palettes":[', serialize( new \stdClass() ), 'a:1:{s:3' ) as $broken ) {
+			$raw( 'astra-color-palettes', $broken );
+			self::assertSame( array( $new ), self::theme_named()[0], 'A palette that does not read: ' . $broken );
+		}
+		$raw( 'astra-settings', $bad );
+		self::assertSame( array(), self::theme_named()[0], 'Settings that do not read on the live site.' );
+		$raw( 'astra-settings', serialize( array( 'zz-eins' => 'rot' ) ) );
+		$there( 'astra-settings', $bad );
+		self::assertSame( array(), self::theme_named()[0], 'Settings that do not read on the copy.' );
+
+		update_option( 'template', 'generatepress' );
+		$raw( 'generate_settings', serialize( array( 'zz-eins' => 'rot' ) ) );
+		$there( 'generate_settings', $some );
+		self::assertSame( array(), self::theme_named()[0], 'They did not read when the copy was made.' );
 	}
 
 	/** The row of the settings of the theme in use on site A, as it stands in the database. */

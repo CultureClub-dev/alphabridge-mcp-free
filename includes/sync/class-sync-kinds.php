@@ -214,6 +214,23 @@ final class AB_MCP_Sync_Kinds {
 	);
 
 	/**
+	 * The options in which a theme keeps settings of the Customizer beside
+	 * theme_mods_<stylesheet>, each read like that one (option()): theme, the
+	 * folder of the theme they belong to (its template, so a child theme is
+	 * meant as well); whole, an option that is one setting, else each of its
+	 * keys is one. The one list of them; an option of a theme that is not in
+	 * it stays one of a plugin. Measured at Astra 4.14.5, GeneratePress 3.6.1
+	 * and Kadence 1.6.0.2 (OceanWP 4.3.0 has none).
+	 */
+	const THEME_ROWS = array(
+		'astra-settings'            => array( 'theme' => 'astra', 'whole' => false ),
+		'astra-color-palettes'      => array( 'theme' => 'astra', 'whole' => true ),
+		'generate_settings'         => array( 'theme' => 'generatepress', 'whole' => false ),
+		'generate_spacing_settings' => array( 'theme' => 'generatepress', 'whole' => false ),
+		'kadence_global_palette'    => array( 'theme' => 'kadence', 'whole' => true ),
+	);
+
+	/**
 	 * What WordPress or a theme notes for itself among the settings of a
 	 * theme, by the name of the key at any depth (measured at Astra 4.14.5
 	 * and Kadence 1.6.0.2; the widgets as WordPress keeps them when the theme
@@ -726,6 +743,9 @@ final class AB_MCP_Sync_Kinds {
 		}
 		if ( isset( self::OWNERSHIP[ 'option:' . $name ] ) ) {
 			return self::answer( 'option:' . $name, 'option:*' );
+		}
+		if ( isset( self::THEME_ROWS[ $name ] ) ) {
+			return self::answer( 'option:theme_mods_*', 'option:*' );
 		}
 		foreach ( array( 'widget_', 'theme_mods_' ) as $start ) {
 			if ( 0 === strpos( $name, $start ) && strlen( $name ) > strlen( $start ) ) {
