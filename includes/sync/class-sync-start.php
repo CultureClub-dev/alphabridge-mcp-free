@@ -884,11 +884,13 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * Of the settings each website has for itself
-	 * (AB_MCP_Sync_Option_Schema::FIELDS), which no click takes along and no
-	 * pair names, those that differ now and that the copy still has as it
-	 * began: only this site changed them, so they are no change of the copy.
-	 * Empty where no state says it.
+	 * Of the settings no click takes along and no pair names, those each
+	 * website has for itself (AB_MCP_Sync_Option_Schema::FIELDS) and those of
+	 * the theme (theme_mod), the ones that differ now and that the copy still
+	 * has as it began, by the hash of its line: only this site changed or
+	 * removed them, so they are no change of the copy. Never from what is
+	 * missing: one the state does not know, or whose line was not read whole,
+	 * is not among them, and where no state says it the answer is empty.
 	 *
 	 * @param string  $source_id The source of the confirmed key.
 	 * @param array[] $copy      The lines of the copy.
@@ -897,20 +899,30 @@ final class AB_MCP_Sync_Start {
 	 */
 	public static function as_began( $source_id, array $copy, array $live ) {
 		$read = static function ( array $lines ): array {
-			$own = array_filter( $lines, static fn( array $line ): bool => 'option' === ( $line['kind'] ?? null ) && in_array( $line['ref'] ?? null, AB_MCP_Sync_Option_Schema::FIELDS, true ) && ! empty( $line['complete'] ) );
-			return array_filter( array_column( $own, 'hash', 'ref' ), 'is_string' );
+			$out = array();
+			foreach ( $lines as $line ) {
+				$kind = $line['kind'] ?? null;
+				if ( ! in_array( $kind, array( 'option', 'theme_mod' ), true ) || empty( $line['complete'] ) || ! is_string( $line['hash'] ?? null ) ) {
+					continue;
+				}
+				// The name as the state has it (short()): it can hold bytes that are no UTF-8.
+				$ref = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ?? null );
+				if ( 'theme_mod' === $kind || in_array( $ref, AB_MCP_Sync_Option_Schema::FIELDS, true ) ) {
+					$out[ $kind . "\0" . $ref ] = $line['hash'];
+				}
+			}
+			return $out;
 		};
-		$here = $read( $live );
-		$now  = array_filter( $read( $copy ), static fn( $hash, $ref ): bool => ( $here[ $ref ] ?? null ) !== $hash, ARRAY_FILTER_USE_BOTH );
+		$now  = array_diff_assoc( $read( $copy ), $read( $live ) );
 		if ( array() === $now ) {
 			return array();
 		}
 		$bound = self::row( self::OPTION );
 		$state = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? self::state( $bound ) : null;
 		$out   = array();
-		foreach ( $now as $ref => $hash ) {
-			if ( ( $state[ "option\0" . $ref ]['hash'] ?? null ) === $hash ) {
-				$out[ 'option|' . $ref ] = true;
+		foreach ( $now as $key => $hash ) {
+			if ( ( $state[ $key ]['hash'] ?? null ) === $hash ) {
+				$out[ implode( '|', explode( "\0", $key, 2 ) ) ] = true;
 			}
 		}
 		return $out;

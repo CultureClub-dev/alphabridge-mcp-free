@@ -279,6 +279,12 @@ mit Beispiel und Grund; wo eine Ablehnung entsteht, nennt sie den Weg.
   geschützt führt (Status `guarded`, etwa `password_1`), sind kein B9: ihre
   Zeile trägt wie bisher Name und Status, keinen Hash und keinen Wert, dazu
   den Code ihres Grundes (unten, «Gründe ohne Sperre»).
+- Eine gesperrte Option oder Theme-Einstellung trägt im Paket von Objekten
+  Name, Abdruck und Sperre, aber keinen Wert
+  (`AB_MCP_Sync_Export::object_line()`). Steht darin eine Adresse mit Nummer
+  (`?p=12`), nennt die Zeile weiter Fundstelle und Nummer, bei einem Autor
+  auch den Anmeldenamen, im Bestand wie im Paket, weil der Vergleich sie auf
+  beiden Seiten braucht.
 - Beim Import, sobald das Paket ganz geprüft ist, wird es entpackt und
   jede Zeile erneut geprüft, bevor es als vollständig gilt: jedes Stück
   stückweise aufgeblasen (je 512 Bytes Eingabe) und angehalten, sobald es

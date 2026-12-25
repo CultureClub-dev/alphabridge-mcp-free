@@ -977,6 +977,45 @@ final class SyncPackageTest extends TestCase {
 		self::assertArrayNotHasKey( 'hash', $line, 'Not even its hash.' );
 	}
 
+	/**
+	 * Prüft, the line of a setting or of a setting of the theme that is locked:
+	 * the value stays on the copy, form and content are empty, the rest of the
+	 * line is as in the inventory; an open setting and a locked page carry both
+	 * (of the page the live site reads why it is locked); a locked setting a
+	 * credential holds has no hash and carries neither, or the live site refuses
+	 * the whole package.
+	 * Sonst: red at 2a3db685, form and content of both carry the value.
+	 */
+	public function testALockedSettingCarriesNoValueInAPackageOfObjects(): void {
+		$carried = array( 'form' => array( 'value' => 'RAW-FORM' ), 'content' => array( 'meta' => array(), 'row' => array( 'value' => 'RAW-CONTENT' ), 'terms' => array() ) );
+		$locked  = static fn( string $key ): array => array( array( 'key' => $key, 'stage' => 'Z8d', 'reason' => 'Locked.', 'at' => 'option' ) );
+		$option  = array( 'kind' => 'option', 'ref' => 'zz_settings', 'identity' => array( 'name' => 'zz_settings' ), 'status' => 'unclassified', 'locks' => $locked( 'option:unclassified' ) ) + $carried;
+		$objects = array(
+			'locked option'    => self::object( $option ),
+			'theme mod'        => self::object( array( 'kind' => 'theme_mod', 'ref' => 'zz/colour', 'identity' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'colour' ), 'status' => 'locked', 'locks' => $locked( 'option:theme_mods' ) ) + $carried ),
+			'open option'      => self::object( array( 'ref' => 'blogdescription', 'identity' => array( 'name' => 'blogdescription' ), 'status' => 'core', 'locks' => array() ) + $option ),
+			'locked page'      => self::object( $carried ),
+			'held by its lock' => self::object( array( 'locks' => $locked( 'option:credential_field' ) ) + $option ),
+		);
+		$has     = array();
+		foreach ( $objects as $case => $object ) {
+			$line         = AB_MCP_Sync_Export::object_line( $object );
+			$has[ $case ] = array( $line['form'] ?? null, $line['content'] ?? null );
+			self::assertSame( AB_MCP_Sync_Export::line( \AB_MCP_Sync_Inventory::entry( $object ) ), array_diff_key( $line, array( 'form' => true, 'content' => true ) ), $case . ': the rest as in the inventory.' );
+		}
+		$whole = array_values( $carried );
+		self::assertSame(
+			array(
+				'locked option'    => array( array(), array() ),
+				'theme mod'        => array( array(), array() ),
+				'open option'      => $whole,
+				'locked page'      => $whole,
+				'held by its lock' => array( null, null ),
+			),
+			$has
+		);
+	}
+
 	/* ------------------------------------------------------------ binding */
 
 	public function testAPackageIsBoundToTheKeyThePairAndTheirConfirmations(): void {
