@@ -191,10 +191,9 @@ final class CopyArrivesTest extends TestCase {
 		$key  = AB_MCP_Sync_Key::current();
 		$stop = false;
 
-		$before = $GLOBALS['ab_test_options'];
-		self::assertSame( 'wait', $this->report( $prep, $live ), 'Within a minute nothing.' );
-		unset( $before[ Copy::OPTION_LOCK ] );
-		self::assertTrue( $before === $GLOBALS['ab_test_options'] );
+		$before = array( $GLOBALS['ab_test_options'], $GLOBALS['ab_test_writes'] );
+		self::assertSame( 'wait', $this->report( $prep, $live ) );
+		self::assertTrue( array( $GLOBALS['ab_test_options'], $GLOBALS['ab_test_writes'] ) === $before, 'Within a minute nothing is written, no lock either.' );
 
 		self::later();
 		self::assertSame( 'ok', $this->report( $prep, $live ) );
@@ -222,10 +221,9 @@ final class CopyArrivesTest extends TestCase {
 		self::assertSame( array( 'staging', false, false, array( Copy::OPTION_SECRET, Copy::OPTION_MARK, Copy::OPTION_TRY ) ), self::finds(), 'Not private, so no write access either.' );
 
 		$GLOBALS['ab_test_filters'][ 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS ] = array();
-		self::later();
 		$GLOBALS['ab_test_options'][ Copy::OPTION_SECRET ]['until'] = time() - 1;
 		$GLOBALS['ab_test_options'][ Copy::OPTION_MARK ]['until']   = time() - 1;
-		self::assertSame( 'none', $this->report( $prep ) );
+		self::assertSame( 'none', $this->report( $prep ), 'At once, not a minute after the last try.' );
 		self::assertSame( array( 'staging', false, false, array() ), self::finds(), 'Open, with the button of its card.' );
 	}
 
@@ -269,7 +267,8 @@ final class CopyArrivesTest extends TestCase {
 		$prep = self::click();
 		self::cloned();
 		self::assertIsArray( AB_MCP_Staging::save_locked( 'staging', self::$live, 'production', 3, AB_MCP_Staging::SOURCE_FORM ) );
-		self::assertSame( 'none', $this->report( $prep ) );
+		update_option( Copy::OPTION_TRY, (string) time(), false );
+		self::assertSame( 'none', $this->report( $prep ), 'At once, whenever the last try was.' );
 		self::assertSame( array( 'staging', false, false, array() ), self::finds() );
 		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'] );
 	}

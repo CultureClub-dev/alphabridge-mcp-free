@@ -770,7 +770,8 @@ final class AB_MCP_Sync_Copy {
 			return 'wait';
 		}
 		if ( AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) ) {
-			return self::rest();
+			// Within a minute of the last try the pages of the copy only read.
+			return self::due( $mark, $prep, $staged ) && self::just_tried() ? 'wait' : self::rest();
 		}
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] ) {
 			return 'none';
@@ -1014,9 +1015,10 @@ final class AB_MCP_Sync_Copy {
 	 * What is left on a site whose role staging stands, under OPTION_LOCK and
 	 * read again there. Where its preparation still holds and the pair came
 	 * from its report, the request that took the answer ended before the copy
-	 * had arrived: that is done now (arrive()), TRY_GAP seconds after the
-	 * last try at the earliest. Then, and on a site a person connected by
-	 * hand or past the end of the preparation at once, the rows go (finish()).
+	 * had arrived (due()): that is done now (arrive()), TRY_GAP seconds after
+	 * the last try at the earliest, which claim() asks before the lock too.
+	 * Then, and on a site a person connected by hand or past the end of the
+	 * preparation at once, the rows go (finish()).
 	 *
 	 * @return string See claim(): ok, wait, store or none.
 	 */
@@ -1033,9 +1035,7 @@ final class AB_MCP_Sync_Copy {
 			if ( false === $mark || false === $prep || false === $staged ) {
 				return 'wait'; // Not readable now: nothing goes before it is known whether the copy arrived.
 			}
-			// Role and pair from the one record that did read.
-			$due = is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin'] && min( $prep['until'], $mark['until'] ) >= time()
-				&& AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) && self::paired( (string) hex2bin( $prep['origin'] ), $staged );
+			$due = self::due( $mark, $prep, $staged );
 			if ( $due ) {
 				if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
 					return 'wait';
@@ -1053,6 +1053,21 @@ final class AB_MCP_Sync_Copy {
 		}
 		AB_MCP_Page_Cache::purge_site();
 		return 'ok';
+	}
+
+	/**
+	 * Is the rest of the arrival of this copy still to do: its preparation
+	 * holds, and the one record given holds the role staging and the pair of
+	 * its report?
+	 *
+	 * @param array|null $mark   mark(), read.
+	 * @param array|null $prep   prep(), read.
+	 * @param array|null $staged staged(), read.
+	 * @return bool
+	 */
+	private static function due( $mark, $prep, $staged ) {
+		return is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin'] && min( $prep['until'], $mark['until'] ) >= time()
+			&& AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) && self::paired( (string) hex2bin( $prep['origin'] ), $staged );
 	}
 
 	/**
