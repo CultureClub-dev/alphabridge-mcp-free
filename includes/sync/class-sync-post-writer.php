@@ -3263,13 +3263,12 @@ class AB_MCP_Sync_Post_Writer {
 			$postarr['ID'] = (int) $live_id;
 			// No revision of the post deleted by the save (nothing is deleted
 			// in Z8): keeping_revisions().
-			$save = static fn() => self::keeping_revisions( (int) $live_id, static fn() => wp_update_post( wp_slash( $postarr ), true ) );
-			if ( isset( $prepared[ self::ADDRESS ] ) ) {
-				// Its template is no column and stays, as in restore_row().
-				$postarr['page_template'] = '';
-				$save                     = static fn() => self::at_times( $live_id, $prepared['times'], static fn() => self::keeping_revisions( (int) $live_id, static fn() => wp_update_post( wp_slash( $postarr ), true ) ) );
-			}
-			$id = $save();
+			// Of a step that only gives another address the template is no
+			// column and stays, as in restore_row().
+			$address  = isset( $prepared[ self::ADDRESS ] );
+			$postarr += $address ? array( 'page_template' => '' ) : array();
+			$save     = static fn() => self::keeping_revisions( (int) $live_id, static fn() => wp_update_post( wp_slash( $postarr ), true ) );
+			$id       = $address ? self::at_times( $live_id, $prepared['times'], $save ) : $save();
 		} else {
 			$id = wp_insert_post( wp_slash( $postarr ), true );
 		}
