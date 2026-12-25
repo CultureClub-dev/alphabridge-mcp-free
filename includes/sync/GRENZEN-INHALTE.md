@@ -1032,7 +1032,7 @@ Grenzen:
   genannt.
 - Speichert jemand auf der Kopie, ohne etwas zu ändern, gilt die Seite als geändert. Ändert sich nur ein Feld, ohne dass
   der Beitrag gespeichert wird, oder schreibt ein Plugin am Datum vorbei, bleibt sie still; speichert ein Plugin eine Seite von sich aus neu, wird sie genannt.
-- Auf der Kopie ganz gelöscht: Es gibt keine Zeile mehr, also liest niemand davon. Im Papierkorb der Kopie erkennt Live
+- Auf der Kopie am Papierkorb vorbei gelöscht: Es gibt keine Zeile mehr, also liest niemand davon. Im Papierkorb der Kopie erkennt Live
   sie am Namen (`…__trashed`); ein Entwurf ohne Namen im Papierkorb bleibt still.
 - Eine neue Seite steht mit ihrem Namen aus der Adresse da, nicht mit dem Titel, und ohne Link; ein Entwurf ohne Namen mit
   seiner Nummer.
@@ -1103,6 +1103,23 @@ Grenzen:
   wie bei jedem Zurückholen.
 - Darf das Konto kein ungefiltertes HTML speichern, filtert WordPress den Inhalt schon beim Verschieben in den Papierkorb,
   wie bei jedem Papierkorb in wp-admin; der Stand davor liegt in der Sicherung des Schritts.
+
+Endgültig gelöscht (`AB_MCP_Sync_Gone`): Leert jemand den Papierkorb der Kopie, löscht dort eine Seite oder tut es
+WordPress nach 30 Tagen, hält die Kopie Nummer, Art, Sprache und Zeit fest, und ihre Pakete nennen die Seite wie zuvor im
+Papierkorb. Dasselbe gilt für `wp_delete_post` mit `force`. Dass etwas fehlt, sagt nie, dass es gelöscht wurde.
+
+- Es bleibt live, was am Papierkorb vorbei gelöscht wurde (ein Plugin im Hintergrund, ein Import, WP-CLI, eine Kopie ohne
+  Papierkorb), was vor dieser Fassung oder vor der Verbindung geleert wurde, und von mehr als 500 das älteste. Hat ein
+  Paket keinen Platz mehr, geht es ohne diese Zeilen hinaus.
+- Nach dem Rückweg bietet der Bericht die Seite wieder an, wie eine im Papierkorb der Kopie. Die Zeile trägt die Zeit, die
+  die Seite dort hatte, nicht die des Leerens. Auf der Kopie lässt sie sich nicht mehr zurückholen.
+- Legt ein Import auf der Kopie unter derselben Nummer eine andere Seite an und löscht sie jemand, meint die Zeile die
+  Seite, die auf Live mit dieser Nummer ein Paar hat; so ist es auch im Papierkorb. Die Rückfrage nennt ihren Titel.
+- Verschwindet eine wieder angelegte Seite an WordPress vorbei, bevor jemand holt, gilt der alte Vermerk.
+- Trägt die Seite nur auf der Kopie ein Kennwort oder eine andere Sperre der Zugangsdaten-Prüfung, bietet der Bericht sie
+  im Papierkorb nicht an, nach dem Leeren schon: Gelöscht hat sie die Person, und «Undo» holt sie zurück.
+- Drei Sätze für die KI (`AB_MCP_Sync_Decision`) sagen «in the trash», auch wenn er geleert ist.
+- Ein Paar, dessen Seite auf beiden Seiten endgültig weg ist, bleibt bestehen (`deleted_both_trash`).
 
 ## Nicht als Mutation geführt
 
