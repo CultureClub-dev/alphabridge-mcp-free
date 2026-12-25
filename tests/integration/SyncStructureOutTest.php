@@ -1030,6 +1030,7 @@ final class SyncStructureOutTest extends TestCase {
 		'other'   => 'Stays on the live site. To remove it, delete it there yourself.',
 		'used'    => 'Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself.',
 		'linked'  => 'Stays on the live site, because a menu or a page there still links to it. Remove that link, then click Put this state live again.',
+		'default' => 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.',
 		'removed' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
 	);
 
@@ -1126,12 +1127,14 @@ final class SyncStructureOutTest extends TestCase {
 	 * under its reason, in the question as in the list: changed on the live
 	 * site; an item that has one under it only the live site has; a category
 	 * only a post of the live site has, or that a menu item there names; the
-	 * default one; an item and a category without a note. An item whose
+	 * default one, with the way to another one; an item and a category without
+	 * a note. An item whose
 	 * sub-item the copy moved up goes, and so does a category whose post the
 	 * click changes. A menu deleted as a whole stands in the list alone, once.
-	 * Once the link is gone, the next click takes that category.
+	 * Once the link is gone, the next click takes that category, and so it does
+	 * with the default one once another is chosen there.
 	 * Sonst: the person confirms something she did not read, or looks for a
-	 * reason in vain.
+	 * reason in vain, or is told to delete what WordPress does not let her.
 	 */
 	public function testTheQuestionSaysOfEverythingThatStaysWhy(): void {
 		list( $menu, list( $edited, $above, $parent, $child, $no_note, $last ) ) = self::menu_a( 'Haupt', self::link( 'Geändert' ), self::link( 'Oben', 2 ), self::link( 'Geht', 3 ), self::link( 'Rückt auf', 4 ), self::link( 'Ohne Vermerk', 5 ), self::link( 'Bleibt', 6 ) );
@@ -1165,8 +1168,9 @@ final class SyncStructureOutTest extends TestCase {
 			self::STAYS['above']   => array( 'menu item “Oben”' ),
 			self::STAYS['used']    => array( 'category “Gebraucht”' ),
 			self::STAYS['linked']  => array( 'category “Verlinkt”' ),
+			self::STAYS['default'] => array( 'category “Standard”' ),
 			self::STAYS['removed'] => array( 'menu item “Ohne Vermerk”' ),
-			self::STAYS['other']   => array( 'category “Standard”', 'category “Unbekannt”' ),
+			self::STAYS['other']   => array( 'category “Unbekannt”' ),
 		);
 		ksort( $stays );
 		self::assertSame( array( 'goes' => 2, 'stay' => 8, 'names' => array( 'category “Frei”', 'menu item “Geht”' ), 'stays' => $stays ), self::asks() );
@@ -1178,9 +1182,13 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( 'Von Hand geändert', 'Oben', 'Rückt auf', 'Ohne Vermerk', 'Bleibt', 'Nur hier', 'Verlinkt' ), self::titles_of( $menu ) );
 		self::assertSame( array( false, array( 'Impressum' ) ), array( term_exists( $ids['Frei'], 'category' ) !== null, self::titles_of( $whole ) ) );
 		wp_delete_post( $link, true );
-		self::assertSame( array( 'category “Verlinkt”' ), self::listed_out()['This is removed from the live site with the next click on Put this state live.'] ?? null );
+		$next = 'This is removed from the live site with the next click on Put this state live.';
+		self::assertSame( array( 'category “Verlinkt”' ), self::listed_out()[ $next ] ?? null );
+		update_option( 'default_category', 1 );
+		$both = array( 'category “Standard”', 'category “Verlinkt”' );
+		self::assertSame( array( $both, false ), array( self::listed_out()[ $next ] ?? null, isset( self::listed_out()[ self::STAYS['default'] ] ) ) );
 		self::copy_of( 'asked' );
-		self::assertSame( array( 'category “Verlinkt”' ), self::asks()['names'] );
+		self::assertSame( $both, self::asks()['names'] );
 	}
 
 	/**

@@ -274,7 +274,7 @@ final class AB_MCP_Transfer_View {
 	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
-	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'above', 'edited', 'back', 'removed', 'other' );
+	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'removed', 'other' );
 
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
@@ -1560,6 +1560,9 @@ final class AB_MCP_Transfer_View {
 				return __( 'Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself.', 'alphabridge-mcp' );
 			case 'linked':
 				return __( 'Stays on the live site, because a menu or a page there still links to it. Remove that link, then click Put this state live again.', 'alphabridge-mcp' );
+			// WordPress lets nobody delete it, so no word of that.
+			case 'default':
+				return __( 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.', 'alphabridge-mcp' );
 			case 'above':
 				return __( 'Stays on the live site, because something there is still under it. To remove it, delete it there yourself.', 'alphabridge-mcp' );
 			case 'edited':

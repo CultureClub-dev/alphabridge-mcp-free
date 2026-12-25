@@ -76,9 +76,10 @@ final class AB_MCP_Sync_Out {
 
 	/** The keys of holds() the page has a sentence of its own for, each as each() gives it; every other is other there. */
 	const HOLDS = array(
-		'under' => 'above',
-		'used'  => 'used',
-		'menu'  => 'linked',
+		'default' => 'default',
+		'under'   => 'above',
+		'used'    => 'used',
+		'menu'    => 'linked',
 	);
 
 	/** The settings that name the front page and the page of posts (Settings → Reading), by the key of stays(). */
