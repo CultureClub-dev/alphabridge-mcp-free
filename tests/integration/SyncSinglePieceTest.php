@@ -702,6 +702,27 @@ final class SyncSinglePieceTest extends TestCase {
 	}
 
 	/**
+	 * L1. Prüft: a run makes a page with a template of the theme, then another
+	 * theme without it is active, and the way back lays the page into the
+	 * trash: there it still has its template.
+	 * Sonst: the page comes back from the trash without it, though the theme
+	 * from before is active again.
+	 */
+	public function testANewPageKeepsItsTemplateInTheTrashWhateverThemeIsActive(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::on_b( self::args( 'page', 'mit-vorlage', '<!-- wp:paragraph --><p>Neu.</p><!-- /wp:paragraph -->', array( 'page_template' => 'page-no-title' ) ) );
+		$push = self::done_piece( 'mit-vorlage' );
+		$page = (int) get_page_by_path( 'mit-vorlage', OBJECT, 'page' )->ID;
+		self::assertSame( 'page-no-title', get_post_meta( $page, '_wp_page_template', true ), 'The case.' );
+		switch_theme( 'twentytwentyone' );
+		self::assertArrayNotHasKey( 'page-no-title', wp_get_theme()->get_page_templates( null, 'page' ), 'The case.' );
+		$back = self::back( $push );
+		wp_cache_flush();
+		self::assertSame( array( 'closed_reverted', 'trash', 'page-no-title' ), array( $back['state'], get_post_status( $page ), get_post_meta( $page, '_wp_page_template', true ) ) );
+	}
+
+	/**
 	 * T2-12, N2 of Prüfstelle 2 (Free). Prüft: a run of the AI makes a new
 	 * page and a new page under it here, both unchanged since; the way back
 	 * of the run goes from its last step to its first, so the page under it

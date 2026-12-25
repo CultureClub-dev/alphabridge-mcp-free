@@ -2557,6 +2557,8 @@ class AB_MCP_Sync_Post_Writer {
 			return __( 'This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash.', 'alphabridge-mcp' );
 		}
 		$calls->trash( (int) $live_id );
+		// WordPress stores default for a template the active theme does not have: the one of before again, as AB_MCP_Sync_Engine::trashed().
+		self::restore_meta( $live_id, '_wp_page_template', self::meta_values( $now, '_wp_page_template' ), self::meta_hash( (array) self::meta_values_now( (int) $live_id, '_wp_page_template' ) ) );
 		$read = self::current( $live_id );
 		if ( is_array( $read ) && 'trash' === $read['row']['post_status'] ) {
 			return true;
