@@ -474,7 +474,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'post:home'                    => array(
 			'stage'  => 'Z8',
-			'reason' => 'The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there: choose another page there first, then take this one over.',
+			'reason' => 'The home page and the posts page of this site (Settings → Reading) stay published as long as they are that, so that visitors always find a page there. First take over the setting that names another page, in a run of its own (or choose another page there), then take this one over.',
 		),
 		'post:author_unknown'          => array(
 			'stage'  => 'Z8',
