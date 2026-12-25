@@ -179,6 +179,110 @@ final class CopyBoardTest extends TestCase {
 		return array( $state['on'], $state['shared'], $state['until'], $state['ended'], Preview::fingerprint() );
 	}
 
+	/** The live site fetches from the copy over the wire: its order runs through the route of the copy, whose question back runs through the route of the live site. */
+	private function wire(): void {
+		$GLOBALS['ab_test_http_answer'] = function ( string $url, array $args ) {
+			self::assertStringStartsWith( self::COPY . '/?rest_route=/alphabridge/v1/staging-order&order=', $url );
+			$this->on( 'staging' );
+			$user                            = $GLOBALS['ab_test_current_user'];
+			$GLOBALS['ab_test_current_user'] = 0;
+			$live                            = new class( fn( string $order ): ?array => $this->given( $order ) ) {
+				private $sheet;
+				public function __construct( callable $sheet ) {
+					$this->sheet = $sheet;
+				}
+				public function get( $url, array $args = array() ) {
+					unset( $args );
+					parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
+					$sheet = ( $this->sheet )( $query['order'] );
+					return self::answer( null === $sheet ? 404 : 200, $sheet );
+				}
+				public static function answer( int $status, $data ): array {
+					return array(
+						'response' => array( 'code' => $status ),
+						'headers'  => array(),
+						'body'     => (string) wp_json_encode( $data ),
+					);
+				}
+			};
+			parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
+			$answer                          = AB_MCP_Sync_Order::respond( null, self::asked( $query['order'], $args['headers'][ AB_MCP_Sync_Order::HEADER ] ), $live );
+			$GLOBALS['ab_test_current_user'] = $user;
+			$this->on( 'live' );
+			return null === $answer ? $live::answer( 404, self::no_route() ) : $live::answer( $answer->get_status(), $answer->get_data() );
+		};
+		$this->on( 'live' );
+	}
+
+	/** The sheet the live site gives for an order, null for none. */
+	private function given( string $order ): ?array {
+		$here = $this->here;
+		$this->on( 'live' );
+		$request = new WP_REST_Request();
+		$request->set_method( 'GET' );
+		$request->set_route( '/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Pickup::ROUTE );
+		$request->set_query_params( array( 'order' => $order ) );
+		$response = AB_MCP_Sync_Pickup::serve( null, null, $request );
+		$this->on( $here );
+		return null === $response ? null : $response->get_data();
+	}
+
+	/** What WordPress answers for a route it does not know. */
+	private static function no_route(): array {
+		return array(
+			'code'    => 'rest_no_route',
+			'message' => 'No route was found matching the URL and request method.',
+			'data'    => array( 'status' => 404 ),
+		);
+	}
+
+	/** The copy answers so, after it fetched the sheet where $give is set; $then runs before the answer goes out. */
+	private function copy_answers( $status, $data = null, bool $give = true, ?callable $then = null ): void {
+		$GLOBALS['ab_test_http_answer'] = function ( string $url ) use ( $status, $data, $give, $then ) {
+			parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
+			if ( $give ) {
+				self::assertNotNull( $this->given( $query['order'] ), 'The sheet is given.' );
+			}
+			if ( null !== $then ) {
+				$then();
+			}
+			return $status instanceof WP_Error ? $status : array(
+				'response' => array( 'code' => $status ),
+				'headers'  => array(),
+				'body'     => is_string( $data ) ? $data : (string) wp_json_encode( $data ),
+			);
+		};
+		$this->on( 'live' );
+	}
+
+	/** What the live site makes of it, as an assertion may print it: outcome and code; every row of its table without a password of the copy. */
+	private static function ended( $end ): array {
+		self::assertIsArray( $end );
+		self::assertSame( array( 'outcome', 'code', 'share_password', 'found', 'kept' ), array_keys( $end ) );
+		self::assertFalse( '' !== $end['share_password'] && str_contains( serialize( $GLOBALS['ab_test_options'] ), $end['share_password'] ), 'No row of the live site holds the password.' );
+		return array( $end['outcome'], $end['code'] );
+	}
+
+	/** The state as a copy sends it, over a private one. */
+	private static function sent( string $did, array $over = array() ): array {
+		return array_merge(
+			array(
+				'purpose'        => 'copy',
+				'did'            => $did,
+				'code'           => '',
+				'on'             => true,
+				'shared'         => false,
+				'until'          => 0,
+				'ended'          => 0,
+				'days'           => 3,
+				'shown'          => str_repeat( 'b', 16 ),
+				'step'           => false,
+				'share_password' => '',
+			),
+			$over
+		);
+	}
+
 	/* -------------------------------------------------- the copy: its list */
 
 	/**
@@ -363,5 +467,159 @@ final class CopyBoardTest extends TestCase {
 
 		self::assertTrue( AB_MCP_Sync_Order::allow( 3 ) );
 		self::assertSame( array( 409, array( 'refused' => 'no_permit' ), 'no-store' ), self::shown( $this->order( array() ) ) );
+	}
+
+	/* ------------------------------------------------------ the live site */
+
+	/**
+	 * Prüft: a person on the live site asks for the state, shares the copy,
+	 * gets its password and makes it private, one request for each; the
+	 * password goes to the caller alone, and the live site itself is never
+	 * closed or opened.
+	 * Sonst: the person has to log in to the copy, the password lies in a
+	 * second database, or visitors of the live site meet a lock.
+	 */
+	public function testFromTheLiveSiteTheCopyIsSharedAndMadePrivate(): void {
+		$this->wire();
+		self::assertNull( AB_MCP_Sync_Pickup::copy_board(), 'Not asked yet.' );
+		$GLOBALS['ab_test_http'] = array();
+		$asked                   = AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( array( 'done', '' ), self::ended( $asked ) );
+		self::assertSame( AB_MCP_Sync_Pickup::copy_board(), $asked['found'] );
+		self::assertSame( array( true, false ), array( $asked['found']['board']['on'], $asked['found']['board']['shared'] ) );
+
+		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $asked['found']['board']['shown'] );
+		self::assertSame( array( 'done', '', true ), array( ...self::ended( $shared ), $shared['kept'] ) );
+		self::assertSame( array( 'pair', 'asked', 'code', 'at', 'board' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
+		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step' ), array_keys( $shared['found']['board'] ) );
+		self::assertTrue( $shared['found']['board']['shared'] );
+		self::assertFalse( $GLOBALS['ab_test_autoload'][ AB_MCP_Sync_Pickup::OPTION_BOARD ] );
+		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and stays out of the table.' );
+		self::assertFalse( Preview::state()['on'], 'The live site is open.' );
+		self::assertFalse( array_key_exists( Preview::KEY, get_option( AB_MCP_Settings::OPT_OPTIONS ) ), 'Nothing was ever decided about it here.' );
+		$this->on( 'staging' );
+		self::assertTrue( self::opens( $shared['share_password'] ), 'The password opens the copy.' );
+
+		$this->on( 'live' );
+		$private = AB_MCP_Sync_Pickup::ask_board( 'private', $shared['found']['board']['shown'] );
+		self::assertSame( array( 'done', '' ), self::ended( $private ) );
+		self::assertTrue( '' === $private['share_password'] );
+		self::assertFalse( $private['found']['board']['shared'] );
+		self::assertSame( array( 15, 45, 15, 45 ), array_map( static fn( array $call ) => $call['args']['timeout'], $GLOBALS['ab_test_http'] ), 'One request each.' );
+		self::assertNull( AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ) );
+		self::assertNull( AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_LOCK ) );
+		self::assertFalse( Preview::state()['on'], 'The live site is open.' );
+		$this->on( 'staging' );
+		self::assertFalse( Preview::state()['shared'] );
+	}
+
+	/**
+	 * Prüft: «nothing happened» stands only where it is proven: nothing went
+	 * out, or the sheet the copy never had is gone by the hand of this site;
+	 * an order that comes late finds none, and the copy stays as it was.
+	 * Sonst: the person is told nothing happened, and the copy opens a minute
+	 * later.
+	 */
+	public function testNothingHappenedOnlyWhereItIsProven(): void {
+		$stands = self::stands();
+		$late   = '';
+		$secret = '';
+		$gone   = function ( string $url, array $args ) use ( &$late, &$secret ) {
+			parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
+			$late   = $query['order'];
+			$secret = $args['headers'][ AB_MCP_Sync_Order::HEADER ];
+			return new WP_Error( 'http_request_failed', 'timeout' );
+		};
+		$this->on( 'live' );
+		$GLOBALS['ab_test_http']        = array();
+		$GLOBALS['ab_test_http_answer'] = $gone;
+		self::assertSame( array( 'nothing', 'no_connection' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $stands[4] ) ) );
+		self::assertCount( 1, $GLOBALS['ab_test_http'], 'No second try.' );
+		self::assertNull( $this->given( $late ), 'The order that comes late finds no sheet.' );
+		$this->copy_answers( 404, self::no_route(), false );
+		self::assertSame( array( 'nothing', 'no_route' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $stands[4] ) ) );
+		$this->copy_answers( 200, self::sent( 'share', array( 'shared' => true ) ), false );
+		self::assertSame( array( 'nothing', 'no_answer' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $stands[4] ) ), 'An answer to a sheet the copy never had.' );
+
+		// Nothing goes out.
+		$GLOBALS['ab_test_http'] = array();
+		$lock                    = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, 60 );
+		self::assertSame( array( 'nothing', 'running' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $stands[4] ) ) );
+		AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		foreach ( array( array( 'off', $stands[4] ), array( 'share', 'x' ), array( 'point_back', $stands[4] ) ) as list( $do, $shown ) ) {
+			self::assertSame( array( 'nothing', 'failed' ), self::ended( AB_MCP_Sync_Pickup::ask_board( $do, $shown ) ), 'No step of the list.' );
+		}
+		$GLOBALS['wpdb']            = new \wpdb();
+		$GLOBALS['wpdb']->refused[] = AB_MCP_Sync_Pickup::OPTION_ORDER;
+		self::assertSame( array( 'nothing', 'failed' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $stands[4] ) ), 'The order is not stored.' );
+		unset( $GLOBALS['wpdb'] );
+		delete_option( AB_MCP_Sync_Anchor::OPTION );
+		self::assertSame( array( 'nothing', 'anchor' ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $stands[4] ) ) );
+		self::assertSame( array(), $GLOBALS['ab_test_http'] );
+		$this->on( 'staging' );
+		self::assertSame( $stands, self::stands() );
+	}
+
+	public static function unclear(): array {
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		return array(
+			'no answer in time'               => array( $timeout, null, 'no_connection' ),
+			'sent elsewhere'                  => array( 302, null, 'no_connection' ),
+			'the copy broke off'              => array( 500, '<p>There has been a critical error', 'no_answer' ),
+			'a cut answer'                    => array( 200, '{"purpose":"copy","did":"share"', 'no_answer' ),
+			'the answer to another step'      => array( 200, self::sent( 'private' ), 'no_answer' ),
+			'a state that is none'            => array( 200, self::sent( 'share', array( 'until' => 'soon' ) ), 'no_answer' ),
+			'a password that is none'         => array( 200, self::sent( 'share', array( 'shared' => true, 'share_password' => "a\nb" ) ), 'no_answer' ),
+			'a word it does not know'         => array( 200, self::sent( 'share', array( 'code' => 'other' ) ), 'no_answer' ),
+			'a refusal it does not know'      => array( 409, array( 'refused' => 'busy' ), 'no_answer' ),
+			'a write that may stand there'    => array( 200, self::sent( 'share', array( 'code' => 'store' ) ), 'no_answer' ),
+			'its sheet is missing here'       => array( $timeout, null, 'no_connection', 'missing' ),
+			'its sheet does not read here'    => array( $timeout, null, 'no_connection', 'unread' ),
+			'its sheet does not go here'      => array( $timeout, null, 'no_connection', 'stuck' ),
+			'its sheet is one of another'     => array( $timeout, null, 'no_connection', 'another' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: once the copy may have had the sheet, or
+	 * where this site cannot prove that it had not, the outcome is unclear;
+	 * the step goes out once and never again by itself; the next opening of
+	 * the page asks for the state at once, and nothing else.
+	 * Sonst: the person is told nothing happened though the copy is shared,
+	 * or a second try ends the password she just sent.
+	 */
+	#[DataProvider( 'unclear' )]
+	public function testWhereItIsNotProvenItIsUnclearAndNothingIsTriedAgain( $status, $data, string $code, string $row = '' ): void {
+		$print = Preview::fingerprint();
+		$this->wire();
+		$before = AB_MCP_Sync_Pickup::ask_board()['found'];
+		$this->copy_answers( $status, $data, '' === $row, '' === $row ? null : static fn() => self::spoil( $row ) );
+		$GLOBALS['ab_test_http'] = array();
+		$end                     = AB_MCP_Sync_Pickup::ask_board( 'share', $print );
+		unset( $GLOBALS['wpdb'] );
+		self::assertSame( array( 'unclear', $code ), self::ended( $end ) );
+		self::assertTrue( '' === $end['share_password'] );
+		self::assertCount( 1, $GLOBALS['ab_test_http'], 'No second try.' );
+		self::assertSame( array( 0, 'unclear', $before['at'], $before['board'] ), array( $end['found']['asked'], $end['found']['code'], $end['found']['at'], $end['found']['board'] ), 'The last state stays, with the word that it may not be so any more.' );
+
+		delete_option( AB_MCP_Sync_Pickup::OPTION_ORDER );
+		$this->wire();
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		self::assertCount( 2, $GLOBALS['ab_test_http'], 'The next opening asks at once.' );
+		$this->on( 'staging' );
+		self::assertSame( $print, Preview::fingerprint(), 'For the state alone.' );
+	}
+
+	/** Spoil the row of the open sheet while the copy is asked. */
+	private static function spoil( string $what ): void {
+		$row = AB_MCP_Sync_Pickup::OPTION_ORDER;
+		if ( 'missing' === $what ) {
+			delete_option( $row );
+		} elseif ( 'another' === $what ) {
+			update_option( $row, (string) wp_json_encode( array( 'hash' => hash( 'sha256', 'x' ), 'given' => false ) ), false );
+		} else {
+			$GLOBALS['wpdb']            = new \wpdb();
+			$GLOBALS['wpdb']->{$what}[] = $row;
+		}
 	}
 }

@@ -29,8 +29,19 @@ final class AB_MCP_Copy_Board {
 	/** The form of AB_MCP_Preview_Protection::fingerprint(): what a page showed; empty where nothing was decided yet. */
 	const SHOWN = '/^(?:[0-9a-f]{16})?\z/';
 
-	/** The form of a password as the live site takes it: characters one sees, nothing longer. */
+	/** The form of a password as the live site takes it: characters one sees, nothing longer; '' for none. */
 	const PASSWORD = '/^[!-~]{0,64}\z/';
+
+	/** The state of the sharing without the password, as the live site keeps it: each value with its gettype(). */
+	const FIELDS = array(
+		'on'     => 'boolean',
+		'shared' => 'boolean',
+		'until'  => 'integer',
+		'ended'  => 'integer',
+		'days'   => 'integer',
+		'shown'  => 'string',
+		'step'   => 'boolean',
+	);
 
 	/**
 	 * Is this list of steps on an order sheet none (the state alone), or
@@ -95,5 +106,25 @@ final class AB_MCP_Copy_Board {
 			'code'           => $done['error'],
 			'share_password' => $done['password'],
 		);
+	}
+
+	/**
+	 * On the live site: the state in what a copy sent (read()), or as it is
+	 * kept there, exactly the values of FIELDS, so never the password and
+	 * never a text of the copy; null where one of them is none. What a copy
+	 * of a later version sends besides is left out.
+	 *
+	 * @param mixed $data The answer of the copy, or the state as kept.
+	 * @return array{on:bool,shared:bool,until:int,ended:int,days:int,shown:string,step:bool}|null
+	 */
+	public static function state( $data ) {
+		$state = array();
+		foreach ( self::FIELDS as $name => $type ) {
+			if ( ! is_array( $data ) || ! isset( $data[ $name ] ) || gettype( $data[ $name ] ) !== $type || ( is_int( $data[ $name ] ) && $data[ $name ] < 0 ) ) {
+				return null;
+			}
+			$state[ $name ] = $data[ $name ];
+		}
+		return 1 === preg_match( self::SHOWN, $state['shown'] ) && ( $state['on'] || ! $state['shared'] ) ? $state : null;
 	}
 }
