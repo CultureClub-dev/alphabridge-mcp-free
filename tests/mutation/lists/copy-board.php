@@ -210,10 +210,10 @@ return array(
 	),
 	array(
 		'id'      => 'copy-board/code-unnamed',
-		'clause'  => 'not_replaced(): a code that names no live site says what is missing on the copy',
+		'clause'  => 'why(): a code that names no live site says what is missing on the copy',
 		'file'    => 'includes/sync/class-sync-copy.php',
-		'search'  => "} elseif ( ! isset( \$key['live'] ) ) {",
-		'replace' => "} elseif ( false ) {",
+		'search'  => "if ( ! isset( \$key['live'] ) ) {",
+		'replace' => "if ( false ) {",
 		'run'     => $board( 'testACodeThatNamesNoLiveSiteSaysWhatIsMissingOnTheCopy' ),
 		'expect'  => '/testACodeThatNamesNoLiveSiteSaysWhatIsMissingOnTheCopy/',
 	),
