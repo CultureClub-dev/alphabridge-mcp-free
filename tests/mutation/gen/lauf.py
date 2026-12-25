@@ -32,7 +32,8 @@ CN = 'includes/sync/class-sync-canon.php'
 SH = 'includes/sync/class-sync-shown.php'
 DE = 'includes/sync/class-sync-decision.php'
 RO = 'includes/sync/class-sync-rows.php'
-FILEVAR = {SH: '$sh', PU: '$pu', RV: '$rv', EN: '$en', PW: '$pw', GU: '$gu', RS: '$rs', RU: '$ru', SC: '$sc', TS: '$ts', G: '$g', DK: '$dk', BK: '$bk', CN: '$cn', DE: '$de', RO: '$ro'}
+GN = 'includes/sync/class-sync-gone.php'
+FILEVAR = {SH: '$sh', PU: '$pu', RV: '$rv', EN: '$en', PW: '$pw', GU: '$gu', RS: '$rs', RU: '$ru', SC: '$sc', TS: '$ts', G: '$g', DK: '$dk', BK: '$bk', CN: '$cn', DE: '$de', RO: '$ro', GN: '$gn'}
 
 RUNS = {
     'unit': ('unit', 'SyncRunTest'),
@@ -46,6 +47,7 @@ RUNS = {
     'ssp': ('it', 'SyncSinglePieceTest'),
     'wrt': ('unit', 'SyncWritersTest'),
     'rem': ('it', 'SyncRemoveTest'),
+    'gon': ('unit', 'SyncGoneTest'),
 }
 
 entries = []
@@ -920,6 +922,25 @@ e('trash-read-back', 'trashed(): the step is done only where the post reads back
 e('trash-back-asks', 'revert_boundary(): a post comes out of the trash only where it can be as it was', EN,
   "\t\t$held = AB_MCP_Sync_Out::back( $journal, $live_id, $backup );",
   "\t\t$held = null;", 'rem', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree')
+# What was deleted for good out of the trash of the staging copy (L1).
+e('gone-only-out-of-the-trash', 'deleted(): only what lay in the trash is noted, never what a plugin or an import deletes past it', GN,
+  "\t\t$trash      = null !== $one && $one['trash'];",
+  "\t\t$trash      = null !== $one;", 'gon', 'testOnlyAPageOrAPostDeletedOutOfTheTrashIsNoted')
+e('gone-of-this-pair', 'copy(): the notes hold for the pair they were made for only', GN,
+  "\t\treturn $bind . ':' . ( is_string( $again ) ? $again : '' );",
+  "\t\treturn ':' . ( is_string( $again ) ? $again : '' );", 'gon', 'testTheNotesHoldForThisCopyAndItsPairOnly')
+e('gone-first-note', 'change(): the first note makes the row, which swap() does not', GN,
+  "\t\t\tif ( null === $row ? self::first( (string) $text ) : AB_MCP_Sync_Order::swap( self::OPTION, $row, $text ) ) {",
+  "\t\t\tif ( AB_MCP_Sync_Order::swap( self::OPTION, (string) $row, $text ) ) {", 'rem', 'testTheFirstNoteOfACopyIsKeptAndSoAreThoseOfTwoRequestsAtOnce')
+e('gone-what-is-there', 'lines(): what is there on the staging site is never said to be deleted', GN,
+  "\t\t\t\t\t\t$there = AB_MCP_Sync_Rows::there( 'post', array_keys( $out ) );",
+  "\t\t\t\t\t\t$there = array();", 'gon', 'testWhatIsThereHasNoNoteAndNoNumberComesTwice')
+e('gone-in-its-package', 'lines(): a note goes into the one package that read the place of its number', GN,
+  "$id > $after && $id <= $end",
+  "true", 'gon', 'testANoteGoesIntoThePackageThatReadItsNumber')
+e('gone-language', 'lines(): the line names the language the page had', GN,
+  "'language' => $language,",
+  "'language' => '',", 'gon', 'testTheLineIsTheOneOfAPageInTheTrash')
 
 
 def test_of(expect):
@@ -1104,6 +1125,7 @@ $cn = 'includes/sync/class-sync-canon.php';
 $sh = 'includes/sync/class-sync-shown.php';
 $de = 'includes/sync/class-sync-decision.php';
 $ro = 'includes/sync/class-sync-rows.php';
+$gn = 'includes/sync/class-sync-gone.php';
 
 return array(''')
 for (id_, clause, file, search, replace, run, expect) in entries:

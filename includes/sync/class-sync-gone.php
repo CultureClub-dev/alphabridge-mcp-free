@@ -1,32 +1,29 @@
 <?php
 /**
- * What the staging copy says of a page or a post a person deleted there for
- * good out of its trash: the same line her packages held while it lay in the
- * trash, so the live site offers to lay it into its own trash, never to
- * delete it for good (AB_MCP_Sync_Out). The live site needs nothing new.
+ * What a person deleted for good out of the trash of the staging copy: its
+ * packages go on naming the page or the post as they did while it lay there,
+ * so the live site, which needs nothing new, offers to lay it into its own
+ * trash (AB_MCP_Sync_Out).
  *
- * THE NOTE. WordPress keeps nothing of a post it deletes, and that a post is
- * missing says nothing (AB_MCP_Sync_Decision::goes_out()): the tool that made
- * the copy may have left it out. So the copy notes it itself, once WordPress
- * deleted the row (deleted()), and only where the post lay in the trash:
- * a person empties it or deletes one post there, or WordPress does so after
- * thirty days. A plugin or an import that deletes past the trash is no
- * person who deletes a page; the tool wp_delete_post with force acts on the
- * word of one (ordered()).
+ * THE NOTE. That a post is missing says nothing (AB_MCP_Sync_Decision::
+ * goes_out()): the tool that made the copy may have left it out. So the copy
+ * notes it, once WordPress deleted the row (deleted()), and only where it lay
+ * in the trash: a person emptied it, or WordPress did after thirty days. What
+ * a plugin or an import deletes past the trash is not noted; what the tool
+ * wp_delete_post deletes with force is (ordered()).
  *
  * WHAT IS NOTED, by number: the type, the language and the time of the last
- * save of the row as it lay in the trash; no title, no address, no content.
- * The time stays that one, not the time of emptying: a person who brought the
- * page back on the live site since keeps it when the trash of the copy is
- * emptied later. At most MAX, the oldest goes.
+ * save in the trash, not of the emptying: a page the person brought back on
+ * the live site since stays there when the trash is emptied later. No title,
+ * address or content. At most MAX, the oldest goes.
  *
- * FOR WHOM. Only a single site confirmed as the staging copy of a pair, with
- * the value its packages are bound to (AB_MCP_Staging::bind()) and, of a copy
- * cloned again after a push, its own (AB_MCP_Settings::COPY). A list made for
- * another is none, and the next note takes its place.
+ * FOR WHOM. Only a single site confirmed as the staging copy of a pair, by
+ * the value its packages are bound to (AB_MCP_Staging::bind()) and that of a
+ * copy cloned anew after a push (AB_MCP_Settings::COPY); a list of another is
+ * none.
  *
- * NOTHING HERE STOPS ANYTHING: what fails while a post is deleted is left,
- * and the page then stays live, as before.
+ * NOTHING HERE STOPS a deletion or a package: where it fails, the page stays
+ * live.
  *
  * @package AlphaBridge_MCP
  */
@@ -132,7 +129,7 @@ final class AB_MCP_Sync_Gone {
 	 * @return array[]
 	 */
 	public static function lines( array $packed, $from, $to, $modified ) {
-		$lines = self::quietly(
+		return (array) self::quietly(
 			static function () use ( $packed, $from, $to, $modified ) {
 				$out   = array();
 				$after = 'post' === ( $from['kind'] ?? 'post' ) ? (int) ( $from['inner']['after'] ?? 0 ) : PHP_INT_MAX;
@@ -153,19 +150,14 @@ final class AB_MCP_Sync_Gone {
 				}
 				$lines = array();
 				foreach ( $out as $id => list( $type, $language, $at ) ) {
-					$identity = array(
-						'language'  => $language,
-						'post_name' => $id . ' __trashed', // With a space: no post has such an address.
-						'post_type' => $type,
-						'theme'     => '',
-					);
+					// The space in the address: WordPress gives no post such a one.
+					$identity = array( 'language' => $language, 'post_name' => $id . ' __trashed', 'post_type' => $type, 'theme' => '' );
 					$object   = AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, array( 'row' => array( 'post_status' => 'trash' ) ), AB_MCP_Sync_Canon::acc() );
 					$lines[]  = AB_MCP_Sync_Export::line( $object + array( 'status' => 'z8', 'post_status' => 'trash', 'modified' => $at ), $modified );
 				}
 				return $lines;
 			}
 		);
-		return null === $lines ? array() : $lines;
 	}
 
 	/* --------------------------------------------------------------- the row */
@@ -234,18 +226,14 @@ final class AB_MCP_Sync_Gone {
 	}
 
 	/**
-	 * The first note makes the row, only where there is none
-	 * (AB_MCP_Sync_Order::swap() changes one that is there).
+	 * The first note makes the row, only where there is none: swap() changes
+	 * one that is there.
 	 *
 	 * @param string $text The row.
 	 * @return bool Whether this call made it.
 	 */
 	private static function first( $text ) {
 		global $wpdb;
-		if ( ! ( $wpdb instanceof wpdb ) ) {
-			// Without a database (the unit tests).
-			return null === get_option( self::OPTION, null ) && update_option( self::OPTION, $text, false );
-		}
 		return 1 === $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", self::OPTION, $text ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
 	}
 

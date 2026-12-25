@@ -135,6 +135,7 @@ $cn = 'includes/sync/class-sync-canon.php';
 $sh = 'includes/sync/class-sync-shown.php';
 $de = 'includes/sync/class-sync-decision.php';
 $ro = 'includes/sync/class-sync-rows.php';
+$gn = 'includes/sync/class-sync-gone.php';
 
 return array(
 	array(
@@ -2864,5 +2865,60 @@ return array(
 		'replace' => "\t\t\$held = null;",
 		'run'     => $it( 'SyncRemoveTest', 'testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree' ),
 		'expect'  => '/testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree/',
+	),
+	// What was deleted for good out of the trash of the staging copy (L1).
+	array(
+		'id'      => 'lauf/gone-only-out-of-the-trash',
+		'clause'  => 'deleted(): only what lay in the trash is noted, never what a plugin or an import deletes past it',
+		'file'    => $gn,
+		'search'  => "\t\t\$trash      = null !== \$one && \$one['trash'];",
+		'replace' => "\t\t\$trash      = null !== \$one;",
+		'run'     => $unit( 'SyncGoneTest', 'testOnlyAPageOrAPostDeletedOutOfTheTrashIsNoted' ),
+		'expect'  => '/testOnlyAPageOrAPostDeletedOutOfTheTrashIsNoted/',
+	),
+	array(
+		'id'      => 'lauf/gone-of-this-pair',
+		'clause'  => 'copy(): the notes hold for the pair they were made for only',
+		'file'    => $gn,
+		'search'  => "\t\treturn \$bind . ':' . ( is_string( \$again ) ? \$again : '' );",
+		'replace' => "\t\treturn ':' . ( is_string( \$again ) ? \$again : '' );",
+		'run'     => $unit( 'SyncGoneTest', 'testTheNotesHoldForThisCopyAndItsPairOnly' ),
+		'expect'  => '/testTheNotesHoldForThisCopyAndItsPairOnly/',
+	),
+	array(
+		'id'      => 'lauf/gone-first-note',
+		'clause'  => 'change(): the first note makes the row, which swap() does not',
+		'file'    => $gn,
+		'search'  => "\t\t\tif ( null === \$row ? self::first( (string) \$text ) : AB_MCP_Sync_Order::swap( self::OPTION, \$row, \$text ) ) {",
+		'replace' => "\t\t\tif ( AB_MCP_Sync_Order::swap( self::OPTION, (string) \$row, \$text ) ) {",
+		'run'     => $it( 'SyncRemoveTest', 'testTheFirstNoteOfACopyIsKeptAndSoAreThoseOfTwoRequestsAtOnce' ),
+		'expect'  => '/testTheFirstNoteOfACopyIsKeptAndSoAreThoseOfTwoRequestsAtOnce/',
+	),
+	array(
+		'id'      => 'lauf/gone-what-is-there',
+		'clause'  => 'lines(): what is there on the staging site is never said to be deleted',
+		'file'    => $gn,
+		'search'  => "\t\t\t\t\t\t\$there = AB_MCP_Sync_Rows::there( 'post', array_keys( \$out ) );",
+		'replace' => "\t\t\t\t\t\t\$there = array();",
+		'run'     => $unit( 'SyncGoneTest', 'testWhatIsThereHasNoNoteAndNoNumberComesTwice' ),
+		'expect'  => '/testWhatIsThereHasNoNoteAndNoNumberComesTwice/',
+	),
+	array(
+		'id'      => 'lauf/gone-in-its-package',
+		'clause'  => 'lines(): a note goes into the one package that read the place of its number',
+		'file'    => $gn,
+		'search'  => "\$id > \$after && \$id <= \$end",
+		'replace' => "true",
+		'run'     => $unit( 'SyncGoneTest', 'testANoteGoesIntoThePackageThatReadItsNumber' ),
+		'expect'  => '/testANoteGoesIntoThePackageThatReadItsNumber/',
+	),
+	array(
+		'id'      => 'lauf/gone-language',
+		'clause'  => 'lines(): the line names the language the page had',
+		'file'    => $gn,
+		'search'  => "'language' => \$language,",
+		'replace' => "'language' => '',",
+		'run'     => $unit( 'SyncGoneTest', 'testTheLineIsTheOneOfAPageInTheTrash' ),
+		'expect'  => '/testTheLineIsTheOneOfAPageInTheTrash/',
 	),
 );
