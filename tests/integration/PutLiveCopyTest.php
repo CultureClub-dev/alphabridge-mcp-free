@@ -1671,7 +1671,7 @@ final class PutLiveCopyTest extends TestCase {
 	 * for itself, changed or new on the copy: none of it is named, also not
 	 * inside a setting with several fields; another field of that setting
 	 * changed there is.
-	 * Sonst: red at 321cf014, the card tells the person to set on the live
+	 * Sonst: red at 566b2a89, the card tells the person to set on the live
 	 * site what nobody can set there.
 	 */
 	public function testWhatAThemeNotesForItselfIsNoChangeOfTheCopy(): void {
@@ -1726,7 +1726,7 @@ final class PutLiveCopyTest extends TestCase {
 	 * theme notes for itself are not named, nor the palette of a theme that
 	 * does not run. Without the state the copy began from nothing says who
 	 * changed one, and none is named.
-	 * Sonst: red at bd112d08, the card is silent about a colour of Astra
+	 * Sonst: red at ceb9af60, the card is silent about a colour of Astra
 	 * changed on the copy.
 	 */
 	public function testASettingAThemeKeepsInAnOptionOfItsOwnIsCountedLikeAnyOther(): void {

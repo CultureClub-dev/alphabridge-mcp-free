@@ -947,7 +947,7 @@ final class SyncReportTest extends TestCase {
 	/**
 	 * Prüft, a locked setting of a theme on one site only: the words say where
 	 * it is, and no more. One without a lock, and another kind, as before.
-	 * Sonst: red at d631e4db, «new: created on this site» stands beside the
+	 * Sonst: red at b82b9430, «new: created on this site» stands beside the
 	 * lock that keeps it from being created.
 	 */
 	public function testALockedSettingOfAThemeOnOneSiteOnlyIsNotCalledCreated(): void {

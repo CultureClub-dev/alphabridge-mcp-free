@@ -281,7 +281,7 @@ final class AB_MCP_Sync_Decision {
 	 * @return array entries (numbered), counts, blocked, pairs.
 	 */
 	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array(), $apart = null ) {
-		$ctx   = self::context( $complete, $b9, $pairs ) + array( 'unread' => self::unread_rows( $staging, $live ) );
+		$ctx   = self::context( $complete, $b9, $pairs );
 		$by    = array(
 			's' => self::index( $staging ),
 			'l' => self::index( $live ),
@@ -291,6 +291,7 @@ final class AB_MCP_Sync_Decision {
 			's' => array(),
 			'l' => array(),
 		);
+		$ctx['unread'] = self::unread_rows( $staging, $live );
 		foreach ( $pairs as $pair ) {
 			// A pair of a unit is decided with the environment only
 			// (unit_item()), never as an object: no second entry, no choice

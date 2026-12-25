@@ -58,7 +58,7 @@ final class SyncStartCountsTest extends TestCase {
 	 * Prüft, a copy of an older version sends what WordPress notes in the
 	 * settings of a theme for itself (sidebars_widgets) as a setting: it is no
 	 * change of the copy, whether this site has a state or not.
-	 * Sonst: red at 321cf014, the card names it until the copy is updated.
+	 * Sonst: red at 566b2a89, the card names it until the copy is updated.
 	 */
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
