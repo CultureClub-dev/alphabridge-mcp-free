@@ -2822,10 +2822,10 @@ return array(
 	// What is in the trash of the staging copy, into the trash of the live site (L1-1).
 	array(
 		'id'      => 'lauf/trash-not-by-missing',
-		'clause'  => 'goes_out(): only what the line of the staging site says is in its trash goes, never what it no longer has',
+		'clause'  => 'laid_there(): only what the line of the staging site says is in its trash goes, never what it no longer has',
 		'file'    => $de,
-		'search'  => "\t\treturn self::trashed( \$item['s'] ) && null !== \$item['subtype'] && self::subtype( \$item['s'] ) === \$item['subtype']",
-		'replace' => "\t\treturn null !== \$item['subtype']",
+		'search'  => "\t\tif ( ! self::trashed( \$item['s'] ) || null === \$item['subtype'] || self::subtype( \$item['s'] ) !== \$item['subtype']",
+		'replace' => "\t\tif ( null === \$item['subtype']",
 		'run'     => $it( 'SyncRemoveTest', 'testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance' ),
 		'expect'  => '/testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance/',
 	),

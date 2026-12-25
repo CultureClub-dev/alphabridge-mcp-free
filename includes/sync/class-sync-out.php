@@ -205,9 +205,7 @@ final class AB_MCP_Sync_Out {
 	 * the list a click writes from: '' where it lays it into the trash of this
 	 * site, else the first reason that holds it here: comments, front,
 	 * posts_page or trash (stays()), under (a page under it stays, also one
-	 * of these), changed (row 7 of the report), or rest. It goes only where
-	 * the report says remove (AB_MCP_Sync_Decision::table_result()). One that
-	 * is no longer here, or in the trash here already, is left out: nothing
+	 * of these), changed or saved (of_report()), or rest. One that is no longer here, or in the trash here already, is left out: nothing
 	 * stays of it. The plan and the step ask stays() again. Reads only.
 	 *
 	 * @param array<string,array> $entries The entries of the report, by key (AB_MCP_Transfer::unpaired()).
@@ -228,7 +226,7 @@ final class AB_MCP_Sync_Out {
 				continue;
 			}
 			$free[ $key ] = $id;
-			$out[ $key ]  = 'deleted_against_changed_live' === ( $entry['result'] ?? null ) ? 'changed' : ( 'remove' === ( $entry['action'] ?? null ) ? '' : 'rest' );
+			$out[ $key ]  = self::of_report( $entry, $row );
 		}
 		$below = AB_MCP_Sync_Rows::children( array_values( $free ) );
 		if ( null === $below ) {
@@ -243,6 +241,31 @@ final class AB_MCP_Sync_Out {
 			$out[ $key ] = array() === array_diff( $below[ $id ] ?? array(), $goes ) ? $out[ $key ] : 'under';
 		}
 		return $out;
+	}
+
+	/**
+	 * What the report and the two times say of a page or post removed on the
+	 * copy that nothing holds here (each()): changed, this site changed it
+	 * since the copy was made; saved, it was saved here after the copy laid it
+	 * into its trash, so that one a person took back with «Undo» (or out of
+	 * the trash) stays, though it reads as before; rest, the report does not
+	 * say remove, or one of the times is missing; '' where it goes. Both times
+	 * are those WordPress gives with each save, in UTC.
+	 *
+	 * @param array      $entry The entry of the report.
+	 * @param array|null $row   Its row here.
+	 * @return string
+	 */
+	private static function of_report( array $entry, $row ) {
+		if ( 'deleted_against_changed_live' === ( $entry['result'] ?? null ) ) {
+			return 'changed';
+		}
+		$here  = AB_MCP_Sync_Rows::modified_at( $row['post_modified_gmt'] ?? null );
+		$there = (int) ( $entry['trashed'] ?? 0 );
+		if ( 'remove' !== ( $entry['action'] ?? null ) || $here < 1 || $there < 1 ) {
+			return 'rest';
+		}
+		return $here > $there ? 'saved' : '';
 	}
 
 	/**

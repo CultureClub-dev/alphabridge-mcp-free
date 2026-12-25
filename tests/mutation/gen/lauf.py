@@ -905,9 +905,9 @@ e('seam-static', 'seam(): only a method that can be called statically takes part
   "\t\treturn null !== $w && method_exists( $w, $method );", 'wrt', 'testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically')
 
 # What is in the trash of the staging copy, into the trash of the live site (L1-1).
-e('trash-not-by-missing', 'goes_out(): only what the line of the staging site says is in its trash goes, never what it no longer has', DE,
-  "\t\treturn self::trashed( $item['s'] ) && null !== $item['subtype'] && self::subtype( $item['s'] ) === $item['subtype']",
-  "\t\treturn null !== $item['subtype']", 'rem', 'testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance')
+e('trash-not-by-missing', 'laid_there(): only what the line of the staging site says is in its trash goes, never what it no longer has', DE,
+  "\t\tif ( ! self::trashed( $item['s'] ) || null === $item['subtype'] || self::subtype( $item['s'] ) !== $item['subtype']",
+  "\t\tif ( null === $item['subtype']", 'rem', 'testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance')
 e('trash-menu-item-is-no-child', 'children(): an item of a menu is no page under the page above the one it names', RO,
   "NOT IN ( 'attachment', 'revision', 'nav_menu_item' )",
   "NOT IN ( 'attachment', 'revision' )", 'rem', 'testPagesUnderAPageGoBeforeItAndComeBackAfterIt')

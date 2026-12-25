@@ -1449,4 +1449,50 @@ final class SyncRemoveTest extends TestCase {
 			\AB_MCP_Test_Seam::restore_all();
 		}
 	}
+
+	/** The time of the last save of an object of A or of the copy set (UTC). */
+	private static function saved_at( string $site, int $id, int $at ): void {
+		global $wpdb;
+		$row = array( 'post_modified_gmt' => gmdate( 'Y-m-d H:i:s', $at ), 'post_modified' => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $at ) ) );
+		$wpdb->update( AB_MCP_IT_Sites::prefix( $site ) . 'posts', $row, array( 'ID' => $id ) );
+		wp_cache_flush();
+	}
+
+	/**
+	 * Prüft: a page saved on the live site after the copy laid it into its
+	 * trash stays, though nothing in it is another; one saved there before
+	 * goes, also in the same second. Changed there counts before saved.
+	 * Without one of the two times it stays, for no reason the page would
+	 * name.
+	 * Sonst: whoever took it back with «Undo» loses it again with the next
+	 * click.
+	 */
+	public function testAPageSavedOnTheLiveSiteAfterTheCopyDeletedItStays(): void {
+		$ids = array();
+		foreach ( array( 'danach', 'davor', 'gleich', 'geaendert', 'ohne-zeit' ) as $name ) {
+			$ids[ $name ] = self::on_a( 'page', $name );
+		}
+		self::a_copy();
+		self::with_the_click();
+		self::trashed_on_copy( ...array_values( $ids ) );
+		$at = time() - 100;
+		foreach ( $ids as $id ) {
+			self::saved_at( 'b', $id, $at );
+		}
+		wp_update_post( array( 'ID' => $ids['geaendert'], 'post_content' => 'Auf der Live-Site geändert.' ) );
+		self::saved_at( 'a', $ids['danach'], $at + 1 );
+		self::saved_at( 'a', $ids['davor'], $at - 1 );
+		self::saved_at( 'a', $ids['gleich'], $at );
+		self::saved_at( 'a', $ids['geaendert'], $at + 1 );
+		self::copy_of( 'fetched' );
+		$says = array( 'danach' => 'saved', 'davor' => '', 'gleich' => '', 'geaendert' => 'changed', 'ohne-zeit' => '' );
+		self::assertSame( $says, self::trash_of( $ids ) );
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_modified_gmt' => '0000-00-00 00:00:00' ), array( 'ID' => $ids['ohne-zeit'] ) );
+		self::assertSame( 'rest', self::trash_of( $ids )['ohne-zeit'], 'The live site has no time.' );
+		self::saved_at( 'a', $ids['ohne-zeit'], $at - 1 );
+		$wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'posts', array( 'post_modified_gmt' => '0000-00-00 00:00:00' ), array( 'ID' => $ids['ohne-zeit'] ) );
+		self::copy_of( 'fetched' );
+		self::assertSame( 'rest', self::trash_of( $ids )['ohne-zeit'], 'The copy has none.' );
+	}
 }
