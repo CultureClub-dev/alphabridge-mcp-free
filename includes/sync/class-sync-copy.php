@@ -1725,7 +1725,7 @@ final class AB_MCP_Sync_Copy {
 		$said = true === $done ? $fetched : AB_MCP_Sync_Pickup::begin( true, $fetcher );
 		/* translators: %s: address of the staging site the pairing code names. */
 		$paired = sprintf( __( 'This site is paired with the staging site %s.', 'alphabridge-mcp' ), AB_MCP_Staging::normalize_url( $key['site'] ) );
-		return is_wp_error( $said ) ? new WP_Error( $said->get_error_code(), $paired . ' ' . $said->get_error_message(), $said->get_error_data() ) : $paired . ' ' . $said;
+		return is_wp_error( $said ) ? new WP_Error( $said->get_error_code(), $paired . ' ' . ( isset( $key['live'] ) ? $said->get_error_message() : self::unnamed() ), $said->get_error_data() ) : $paired . ' ' . $said;
 	}
 
 	/**
@@ -1877,14 +1877,32 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $fetched ) {
 			return $coupled;
 		}
-		// The key of the code is out of date (key): the code is to be copied again. That the copy is not connected (said()) would speak of the pair that stays.
-		$why  = is_wp_error( $fetched ) ? ( 'ab_mcp_sync_pickup_key' === $fetched->get_error_code() ? __( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 'alphabridge-mcp' ) : $fetched->get_error_message() ) : __( 'Fetching with the key of the code took no package of the staging site over within one click.', 'alphabridge-mcp' );
+		if ( ! is_wp_error( $fetched ) ) {
+			$why = __( 'Fetching with the key of the code took no package of the staging site over within one click.', 'alphabridge-mcp' );
+		} elseif ( ! isset( $key['live'] ) ) {
+			$why = self::unnamed();
+		} else {
+			// The key of the code is out of date (key): the code is to be copied again. That the copy is not connected (said()) would speak of the pair that stays.
+			$why = 'ab_mcp_sync_pickup_key' === $fetched->get_error_code() ? __( 'The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch.', 'alphabridge-mcp' ) : $fetched->get_error_message();
+		}
 		$text = self::stays( $pair ) . ' ' . $why . ' ' . sprintf(
 			/* translators: %s: address of the staging site the pairing code names. */
 			__( 'So the code of %s did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair.', 'alphabridge-mcp' ),
 			AB_MCP_Staging::normalize_url( $key['site'] )
 		);
 		return new WP_Error( is_wp_error( $fetched ) ? $fetched->get_error_code() : 'ab_mcp_sync_copy_not_fetched', $text, is_wp_error( $fetched ) ? $fetched->get_error_data() : null );
+	}
+
+	/**
+	 * Why fetching failed with a code that names no live site: its copy knows
+	 * no live site, so it takes no order (AB_MCP_Sync_Order::proven()), until
+	 * a person enters the address there.
+	 *
+	 * @return string
+	 */
+	private static function unnamed() {
+		/* translators: %s: address of this live site. «the address of the other site» and «Save» are the field and the button of the form «Role of this site». */
+		return sprintf( __( 'The code names no live site. On the staging copy, on its page AlphaBridge → Staging, enter %s as the address of the other site and click Save, then copy its new pairing code.', 'alphabridge-mcp' ), AB_MCP_Sync_Key::site_form( home_url() ) );
 	}
 
 	/**

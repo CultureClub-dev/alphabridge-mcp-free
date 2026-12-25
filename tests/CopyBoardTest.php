@@ -1297,6 +1297,38 @@ final class CopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a pairing code of a copy that has the address of no live site,
+	 * so it takes no order: the answer says what is missing there, with the
+	 * address of this site to enter, also where this site had no pair; a code
+	 * that names the live site has the reason of the fetching as before.
+	 * Sonst: the person reads that the copy is busy or out of date, and
+	 * pastes the same code again and again.
+	 */
+	public function testACodeThatNamesNoLiveSiteSaysWhatIsMissingOnTheCopy(): void {
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		self::assertIsArray( AB_MCP_Sync_Key::replace() );
+		$code = AB_MCP_Sync_Key::pairing_code();
+		self::assertArrayNotHasKey( 'live', AB_MCP_Sync_Key::read_code( $code ) );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', 'https://www.example.com', null, 3, 'form' ) );
+		$named = AB_MCP_Sync_Key::pairing_code();
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		$this->wire();
+		$why  = 'The code names no live site. On the staging copy, on its page AlphaBridge → Staging, enter https://www.example.com as the address of the other site and click Save, then copy its new pairing code.';
+		$said = \AB_MCP_Sync_Copy::save_code( $code, 3 );
+		self::assertInstanceOf( WP_Error::class, $said );
+		self::assertSame( 'Nothing was changed: this site stays paired with ' . self::COPY . '. ' . $why . ' So the code of ' . self::COPY . ' did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair.', $said->get_error_message() );
+		$other = \AB_MCP_Sync_Copy::save_code( $named, 3 );
+		self::assertSame( $said->get_error_code(), $other->get_error_code() );
+		self::assertStringContainsString( AB_MCP_Sync_Pickup::said( 'not_confirmed' )->get_error_message(), $other->get_error_message() );
+		self::assertStringNotContainsString( 'names no live site', $other->get_error_message() );
+		self::assertNotInstanceOf( WP_Error::class, AB_MCP_Staging::remove_pair() );
+		$said = \AB_MCP_Sync_Copy::save_code( $code, 3 );
+		self::assertInstanceOf( WP_Error::class, $said );
+		self::assertSame( 'This site is paired with the staging site ' . self::COPY . '. ' . $why, $said->get_error_message() );
+	}
+
+	/**
 	 * Prüft: a pairing code that did not replace the pair leaves what is known
 	 * of the copy of that pair as it was: the card that leads back stands at
 	 * once, with its form for the next code, and asks no more often than
