@@ -160,21 +160,45 @@ final class PutLiveCopyTest extends TestCase {
 	/**
 	 * $run while A is its https address: a preparation and a report go over
 	 * https only, and the sites of the tests have no TLS. This process is a
-	 * request over https meanwhile (SyncCopyTest::live_over_https()); before
-	 * and after it A is the http address that every case names.
+	 * request over https meanwhile (SyncCopyTest::live_over_https()), and
+	 * what A stores names that address too, as the state that is noted then
+	 * is compared with the contents later (contents_at()); before and after
+	 * it A is the http address that every case names.
 	 *
 	 * @return mixed What $run gave.
 	 */
 	private static function at_https( callable $run ) {
 		$http  = AB_MCP_IT_Sites::url( 'a' );
 		$https = self::of( SyncCopyTest::class, 'live' );
+		self::contents_at( $http, $https );
 		self::live_at( $http, $https );
 		$_SERVER['HTTPS'] = 'on';
 		try {
 			return $run();
 		} finally {
 			unset( $_SERVER['HTTPS'] );
+			self::contents_at( $https, $http );
 			self::live_at( $https, $http );
+		}
+	}
+
+	/** The posts of A, their fields and its options name $to instead of $from, serialized values unpacked and packed again; the options of the plugin are those of live_at(). */
+	private static function contents_at( string $from, string $to ): void {
+		global $wpdb;
+		$pairs = array( $from => $to, str_replace( '/', '\\/', $from ) => str_replace( '/', '\\/', $to ) );
+		$rows  = array(
+			'posts'    => array( 'ID', array( 'post_content', 'post_excerpt', 'guid' ), '' ),
+			'postmeta' => array( 'meta_id', array( 'meta_value' ), '' ),
+			'options'  => array( 'option_id', array( 'option_value' ), " AND option_name NOT IN ( 'home', 'siteurl', 'cron' ) AND option_name NOT LIKE 'ab\\_mcp%' AND option_name NOT LIKE '%\\_transient\\_%'" ),
+		);
+		foreach ( $rows as $table => list( $key, $columns, $but ) ) {
+			foreach ( $columns as $column ) {
+				$found = $wpdb->get_results( $wpdb->prepare( "SELECT `$key` AS k, `$column` AS v FROM `{$wpdb->prefix}$table` WHERE `$column` LIKE %s$but", '%' . $wpdb->esc_like( substr( $from, strpos( $from, '//' ) + 2 ) ) . '%' ) ); // phpcs:ignore WordPress.DB
+				foreach ( $found as $row ) {
+					$new = maybe_serialize( map_deep( maybe_unserialize( $row->v ), static fn( $part ) => is_string( $part ) ? strtr( $part, $pairs ) : $part ) );
+					$wpdb->update( $wpdb->prefix . $table, array( $column => $new ), array( $key => $row->k ) ); // phpcs:ignore WordPress.DB
+				}
+			}
 		}
 	}
 
