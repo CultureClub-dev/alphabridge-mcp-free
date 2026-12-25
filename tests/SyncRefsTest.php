@@ -883,6 +883,25 @@ final class SyncRefsTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft, the address of the live site typed on the copy into the query of
+	 * a link (a share link, a return address), as it is or encoded: the copy
+	 * compares what the live site compares of the same text, and locks
+	 * nothing.
+	 * Sonst: red at 69e1e582 where it is typed as it is.
+	 */
+	#[DataProvider( 'twoSites' )]
+	public function testItsAddressTypedOnTheCopyReadsAsOnTheLiveSite( string $live, string $copy ): void {
+		foreach ( array( $live, 'http' . substr( $live, 5 ) ) as $own ) {
+			foreach ( array( "$own/kontakt/", "$own/", $own, "$own/2026/12/", rawurlencode( "$own/kontakt/" ) ) as $value ) {
+				$text = "Siehe https://teilen.test/sharer.php?u=$value hier";
+				$here = self::compared( $text, $live, $copy );
+				self::assertSame( array( array(), array() ), array( $here[1], $here[2] ), $text );
+				self::assertSame( $here, self::compared( $text, $copy, $live, null, true ), $text );
+			}
+		}
+	}
+
 	public function testWithoutTheRulesASegmentOfDigitsLocks(): void {
 		// Not known (another site, the row not read): as stored or decoded.
 		foreach ( array( 'Siehe https://staging.test/archives/12 hier', 'Siehe https://staging.test/%31%32/ hier' ) as $content ) {

@@ -2745,6 +2745,8 @@ PHP;
 	 * the copy, and with both the share link leads the visitors to the copy.
 	 * Red at c80cf12f where the plugin leaves the encoded ones: the page
 	 * nobody changed passes for changed.
+	 * Red at 69e1e582, a link typed on the copy with the address of the live
+	 * site as it is: the click stops at that page.
 	 */
 	#[TestWith( array( 'http' ) )]
 	#[TestWith( array( 'https' ) )]
@@ -2786,14 +2788,16 @@ PHP;
 
 			self::fetched();
 			self::assertSame( array_fill_keys( $ids, 'equal' ), self::said_of( $ids ), 'Nobody changed a page.' );
-			self::edited( array( $page['raum'] => strtr( $with['raum']( 'Neu.' ), $moved ), $page['teilen'] => strtr( $with['teilen']( 'Neu.' ), $moved ) ) );
+			// On the copy the person types a link that names the live site as it is.
+			$typed = static fn( string $html ): string => str_replace( '[typed]', '<a href="https://teilen.example/sharer.php?u=https:' . $live . '/kontakt/">Weitersagen</a>', $html );
+			self::edited( array( $page['raum'] => strtr( $with['raum']( 'Neu.' ), $moved ), $page['teilen'] => $typed( strtr( $with['teilen']( 'Neu. [typed]' ), $moved ) ) ) );
 			self::fetched();
 			self::assertSame( array( $page['raum'] => 'changed_on_staging', $page['teilen'] => 'changed_on_staging', $still => 'equal' ), self::said_of( $ids ) );
 			$click = self::asked();
 			self::assertSame( array( 2, 0, 1 ), array( $click['count']['n'] ?? null, $click['count']['m'] ?? null, $click['stay'] ?? null ), self::$answer );
 			self::assertSame( 1, self::named(), 'The must-use plugin that makes the copy.' );
 			self::assertStringStartsWith( self::LIVE, self::yes(), 'The sites of the tests have no TLS, so its check does not reach the page.' );
-			self::assertSame( array( $with['raum']( 'Neu.' ), $with['teilen']( 'Neu.' ) ), array( self::text_a( $page['raum'] ), self::text_a( $page['teilen'] ) ) );
+			self::assertSame( array( $with['raum']( 'Neu.' ), $typed( $with['teilen']( 'Neu. [typed]' ) ) ), array( self::text_a( $page['raum'] ), self::text_a( $page['teilen'] ) ) );
 			self::assertSame( $was[2], self::stored( $still ), 'The other page is not touched.' );
 			self::fetched();
 			self::assertSame( array_fill_keys( $ids, 'equal' ), self::said_of( $ids ), 'Nothing is left of it.' );

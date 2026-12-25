@@ -102,6 +102,8 @@ SyncNetTest, SyncCanonFormTest).
   nicht als geändert. Mit einer Nummer darin (`%3Fp%3D12`) sperrt sie auf der
   Kopie, weil es die Nummer der Live-Website ist; die Seite gilt dann als
   geändert, wo sie auf der Live-Website nicht auch sperrt.
+  Dasselbe gilt für die Adresse der Live-Website, die jemand auf der Kopie
+  selbst in einen Link tippt, verschlüsselt oder nicht.
 - Die Adresse der Kopie wird nur ersetzt, wo sie als Adresse steht oder in
   einem Abfragewert. Verschlüsselt an anderer Stelle geht sie mit auf die
   Live-Website: hinter «#» (`/#u=https%3A…`), im Pfad einer fremden Adresse

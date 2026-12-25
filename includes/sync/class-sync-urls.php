@@ -863,7 +863,7 @@ final class AB_MCP_Sync_Urls {
 			// where the encoding hides it (http%3A%2F%2Fhost); in http%3A//host
 			// it stands as it is and is replaced as any host of the text.
 			$hits = $whole ? self::hits( $decoded, $inner, $ctx, 0, $depth + 1 ) : self::ids( $decoded, $ctx, AB_MCP_Sync_Canon::address_cuts( $decoded, $ctx ) );
-			$site = $whole ? 'host' === $inner['form'] || ( $inner['moves'] && count( AB_MCP_Sync_Canon::address_cuts( $decoded, $ctx ) ) > count( AB_MCP_Sync_Canon::address_cuts( $value, $ctx ) ) ) : self::names_a_site( $decoded, $ctx );
+			$site = $whole ? in_array( $inner['form'], self::spelled( $ctx ), true ) || ( $inner['moves'] && count( AB_MCP_Sync_Canon::address_cuts( $decoded, $ctx ) ) > count( AB_MCP_Sync_Canon::address_cuts( $value, $ctx ) ) ) : self::names_a_site( $decoded, $ctx );
 			if ( array() === $hits && ! $site ) {
 				continue;
 			}
@@ -1052,12 +1052,24 @@ final class AB_MCP_Sync_Urls {
 			'own'   => $own,
 			// Rewritten only with the host, or from a root both sites share.
 			'safe'  => 'host' === $form || ( 'root' === $form && ! empty( $ctx['one_root'] ) ),
-			'moves' => in_array( null === $bare ? $form : $bare['form'], empty( $ctx['copy'] ) ? array( 'host' ) : array( 'host', 'other' ), true ),
+			'moves' => in_array( null === $bare ? $form : $bare['form'], self::spelled( $ctx ), true ),
 			'path'  => $path,
 			'end'   => false === $mark ? $hash : $mark,
 			'query' => false === $mark ? null : $mark + 1,
 			'why'   => $why,
 		);
+	}
+
+	/**
+	 * The forms of an address (read()) that name this site as its rows spell
+	 * it; on the staging copy also that of its live site, which stands for
+	 * itself there, left by the tool that made the copy or typed by a person.
+	 *
+	 * @param array $ctx Context.
+	 * @return string[]
+	 */
+	private static function spelled( array $ctx ) {
+		return empty( $ctx['copy'] ) ? array( 'host' ) : array( 'host', 'other' );
 	}
 
 	/**
