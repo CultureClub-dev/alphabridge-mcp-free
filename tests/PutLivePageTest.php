@@ -1674,7 +1674,7 @@ final class PutLivePageTest extends TestCase {
 		$this->on( 'live' );
 		$print = \AB_MCP_Sync_Anchor::pair_print();
 		update_option( \AB_MCP_Sync_Pickup::OPTION, array( 'user' => 3, 'pair' => $print, 'stage' => 'done', 'packages' => array(), 'code' => '', 'at' => time() ), false );
-		$lost = static fn( string $code ) => update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $print, 'asked' => time(), 'code' => $code, 'unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' ), false );
+		$lost = static fn( string $code ) => update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $print, 'asked' => time(), 'code' => $code, 'unclear' => false, 'points_unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' ), false );
 		$card = static function ( array $put, string $said = '' ): string {
 			$m = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
 			return (string) $m->invoke( new AB_MCP_Admin(), self::view( $put ), array( 'partner_url' => 'https://staging.example.com' ), $said, false );
@@ -1712,7 +1712,7 @@ final class PutLivePageTest extends TestCase {
 		$this->paired();
 		$this->anchored();
 		$this->on( 'live' );
-		$board = array( 'pair' => \AB_MCP_Sync_Anchor::pair_print(), 'asked' => time(), 'code' => 'key', 'unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' );
+		$board = array( 'pair' => \AB_MCP_Sync_Anchor::pair_print(), 'asked' => time(), 'code' => 'key', 'unclear' => false, 'points_unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' );
 		$gone  = \AB_MCP_Sync_Pickup::said( 'key' )->get_error_message();
 		$card  = static function ( string $held ): string {
 			$click = array( 'id' => 'c0ffee00c0ffee00', 'user' => 3, 'phase' => 'take', 'stop' => true, 'held' => $held, 'moved' => time() - 60, 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() );

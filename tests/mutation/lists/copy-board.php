@@ -6,8 +6,10 @@
  * fetching is on, and only for a person on the live site. And the card on the
  * live site (AB_MCP_Admin::copy_share_html(), handle_copy_board()): its
  * password only sealed, only for its pair and never where it may be over, its
- * forms only with their nonce, and only on a live site with its copy. And the
- * card that leads back to a copy that is not connected any more
+ * forms only with their nonce, and only on a live site with its copy. The
+ * restore points of the copy from there (AB_MCP_Copy_Board::point_step(),
+ * AB_MCP_Restore_Points::remove_shown()): only on the list the person saw,
+ * and only the very point she saw. And the card that leads back to a copy that is not connected any more
  * (AB_MCP_Sync_Pickup::lost(), silent(), AB_MCP_Sync_Anchor::key_there()):
  * only where that is sure.
  *
@@ -54,6 +56,24 @@ return array(
 		'replace' => "if ( false && false !== self::off( true ) ) {\n\t\t\treturn 'no_permit';",
 		'run'     => $board( $five ),
 		'expect'  => '/' . $five . '.*fetching switched off/',
+	),
+	array(
+		'id'      => 'copy-board/points-print',
+		'clause'  => 'point_step(): a point is set or removed only while the points are the ones the page showed',
+		'file'    => 'includes/class-copy-board.php',
+		'search'  => "static fn( array \$points ) => hash_equals( self::print_of( \$points ), \$shown );",
+		'replace' => "static fn( array \$points ) => true;",
+		'run'     => $board( 'testAStepOnAnotherListOfPointsChangesNothing' ),
+		'expect'  => '/testAStepOnAnotherListOfPoints.*one removed from another list/',
+	),
+	array(
+		'id'      => 'copy-board/points-id',
+		'clause'  => 'remove_shown(): only the point with the very id the person saw goes',
+		'file'    => 'includes/class-restore-points.php',
+		'search'  => "\$number = array_search( \$id, array_column( \$state['points'], 'id', 'number' ), true );",
+		'replace' => "\$number = array_key_first( \$state['points'] );",
+		'run'     => $board( 'testAStepOnAnotherListOfPointsChangesNothing' ),
+		'expect'  => '/testAStepOnAnotherListOfPoints.*a point that is none of this copy/',
 	),
 	array(
 		'id'      => 'copy-board/person',
@@ -133,6 +153,15 @@ return array(
 		'file'    => 'includes/class-admin.php',
 		'search'  => "return self::production_of_a_pair() && class_exists( 'AB_MCP_Sync_Pickup' ) && null !== AB_MCP_Sync_Anchor::pair_print();",
 		'replace' => "return null !== AB_MCP_Staging::record()['pair'];",
+		'run'     => $board( 'testTheCardStandsOnlyOnALiveSiteWithItsCopy' ),
+		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
+	),
+	array(
+		'id'      => 'copy-board/points-live-with-copy',
+		'clause'  => 'copy_points_html(): the card «Restore points» of the copy stands only on a confirmed live site with its copy',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "if ( ! self::has_copy() || '' !== AB_MCP_Sync_Pickup::lost() ) {\n\t\t\treturn '';",
+		'replace' => "if ( '' !== AB_MCP_Sync_Pickup::lost() ) {\n\t\t\treturn '';",
 		'run'     => $board( 'testTheCardStandsOnlyOnALiveSiteWithItsCopy' ),
 		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
 	),
