@@ -51,7 +51,8 @@
  * from its first step on); stay and more (what the question says of the
  * changes of the copy that are no piece: how many stay as they are on
  * the live site, and without Pro how many would go with Pro; Pz of
- * «Pro-Klick»); pro (null where no entrance listed anything): the part
+ * «Pro-Klick»); trash (what it says of each page and post removed on the
+ * copy, trash_said()); pro (null where no entrance listed anything): the part
  * of the entrance (see admit()) with the list its question confirmed
  * (list, by key; the print binds it), the groups and names its sentences
  * say (groups, new, gone, on, off, theme), where the rounds stand (part: code, chain or
@@ -2447,7 +2448,8 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * What the entrance lists for the question (listed() of SEAM, F2):
-	 * list by key (sorted, so the print reads the same twice), groups
+	 * list by key (sorted, so the print reads the same twice), with each page
+	 * and post that goes into the trash (TRASH), which no entrance adds, groups
 	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
 	 * text), quiet (QUIET, by key), stay (with quiet counted here);
 	 * null without an entrance or where it lists nothing it reads.
@@ -2463,16 +2465,27 @@ final class AB_MCP_Put_Live {
 		}
 		$list = array();
 		foreach ( is_array( $said['list'] ?? null ) ? $said['list'] : array() as $key => $one ) {
-			if ( is_string( $key ) && '' !== $key && is_array( $one ) ) {
+			if ( is_string( $key ) && '' !== $key && is_array( $one ) && self::TRASH !== ( $one[ self::LINE ] ?? null ) ) {
 				$list[ $key ] = $one;
 			}
+		}
+		$put = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
+		// What goes into the trash is listed here alone, by the one place that says it (AB_MCP_Sync_Out::each()).
+		foreach ( array_keys( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), '', true ) as $key ) {
+			$one          = $put['names'][ $key ];
+			$list[ $key ] = array(
+				'kind'     => $one['kind'],
+				'subtype'  => $one['subtype'],
+				'staging'  => array( 'ref' => $one['ref'] ),
+				'live'     => array( 'ref' => $one['live'] ),
+				self::LINE => self::TRASH,
+			);
 		}
 		ksort( $list );
 		$groups = array();
 		foreach ( self::GROUPS as $group ) {
 			$groups[ $group ] = max( 0, (int) ( $said['groups'][ $group ] ?? 0 ) );
 		}
-		$put   = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
 		$quiet = is_array( $said[ self::QUIET ] ?? null ) ? array_fill_keys( array_filter( $said[ self::QUIET ], 'is_string' ), true ) : null;
 		$going = array() === $put ? null : self::going( $in, $list );
 		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
@@ -2511,6 +2524,8 @@ final class AB_MCP_Put_Live {
 	 * @return array{goes:array<string,true>,brought:array<string,true>,held:int,stay:int,hidden:int,unseen:array<string,true>,more:int}
 	 */
 	private static function going( array $in, array $list ) {
+		// What goes into the trash brings nothing and lifts nothing.
+		$list  = array_filter( $list, static fn( array $one ): bool => self::TRASH !== ( $one[ self::LINE ] ?? null ) );
 		$put   = (array) $in['unpaired']['put'];
 		$names = (array) ( $put['names'] ?? array() );
 		$all   = (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' );
@@ -2634,7 +2649,9 @@ final class AB_MCP_Put_Live {
 	 * (how many it says go live, of the pieces and with them) and goes (which
 	 * pieces: no other goes with this click, unnamed()), and the print over
 	 * report_id, n, m, set, the newest run of the site, each thing of the
-	 * lines (key, kind, line) and goes, with pro its list as well; binds, the
+	 * lines (key, kind, line) and goes, with pro its list as well, and trash
+	 * (trash_said()): each page and post removed on the copy with its line and
+	 * why it stays; binds, the
 	 * same and everything it says without the report (binds()). Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -2697,6 +2714,7 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		sort( $keys );
+		$out['trash'] = self::trash_said( $put, $list );
 		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, self::QUIET => true ) ) + self::pro_blank();
 		if ( isset( $out['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
 			// What the switch will move, as the question finds it.
@@ -2706,8 +2724,33 @@ final class AB_MCP_Put_Live {
 		$whys         = array_map( static fn( array $one ): string => (string) ( $one['why'] ?? '' ), (array) ( $left['stays'] ?? array() ) );
 		$out['binds'] = self::binds( $out, array( $keys, $whys, $latest, (string) ( AB_MCP_Sync_Anchor::active()['source_id'] ?? '' ) ) );
 		$printed      = array( $out['report_id'], $count['n'], $out['count']['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), $latest, $keys, array_keys( $going['goes'] ) );
+		$printed      = array() === $out['trash'] ? $printed : array_merge( $printed, array( $out['trash'] ) );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
+		return $out;
+	}
+
+	/**
+	 * What the question says of each page and post removed on the copy, by its
+	 * key: its type, its number here, and either its line (TRASH, it is in the
+	 * list of the click and goes) or why it stays (AB_MCP_Sync_Out::each()).
+	 * Empty without a click that does so (trashes()).
+	 *
+	 * @param array $put  put of AB_MCP_Transfer::unpaired().
+	 * @param array $list listed() list.
+	 * @return array<string,array{subtype:string,live:string,line:string,why:string}>
+	 */
+	private static function trash_said( array $put, array $list ) {
+		$out = array();
+		foreach ( (array) ( $put['trash'] ?? array() ) as $key => $why ) {
+			$goes        = self::TRASH === ( $list[ $key ][ self::LINE ] ?? null );
+			$out[ $key ] = array(
+				'subtype' => (string) ( $put['names'][ $key ]['subtype'] ?? '' ),
+				'live'    => (string) ( $put['names'][ $key ]['live'] ?? '0' ),
+				'line'    => $goes ? self::TRASH : '',
+				'why'     => $goes ? '' : ( '' === $why ? 'rest' : $why ),
+			);
+		}
 		return $out;
 	}
 
@@ -3335,6 +3378,7 @@ final class AB_MCP_Put_Live {
 			'stay'      => 0,
 			'more'      => 0,
 			'lines'     => array(),
+			'trash'     => array(),
 			'asks'      => null,
 			'goes'      => null,
 			'binds'     => '',
@@ -3558,6 +3602,7 @@ final class AB_MCP_Put_Live {
 			'stay'   => (int) $e['stay'],
 			'more'   => (int) $e['more'],
 			'lines'  => (array) $e['lines'],
+			'trash'  => (array) $e['trash'],
 			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,

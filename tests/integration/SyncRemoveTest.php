@@ -1495,4 +1495,126 @@ final class SyncRemoveTest extends TestCase {
 		self::copy_of( 'fetched' );
 		self::assertSame( 'rest', self::trash_of( $ids )['ohne-zeit'], 'The copy has none.' );
 	}
+
+	/** The question of the card: its text, and by each name in a list of it the address the name leads to. */
+	private static function question(): array {
+		$html = \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		$doc  = new \DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		$out = array();
+		foreach ( ( new \DOMXPath( $doc ) )->query( '//div[contains(@class, "ab-ready__ask")]//ul//a' ) as $a ) {
+			$out[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+		}
+		return array( self::text_of( $html ), $out );
+	}
+
+	private static function text_of( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $html ) ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
+	/** The keys of what the list of the click lays into the trash. */
+	private static function trash_keys(): array {
+		$list = self::copy_of( 'click' )['pro']['list'] ?? array();
+		$keys = array_keys( array_filter( $list, static fn( array $one ): bool => \AB_MCP_Put_Live::TRASH === ( $one[ \AB_MCP_Put_Live::LINE ] ?? null ) ) );
+		sort( $keys );
+		return $keys;
+	}
+
+	/**
+	 * Prüft, the whole way of a person: a page and a post deleted on the copy;
+	 * the question names both by their titles, each the way to it, «Yes» lays
+	 * both into the trash of the live site, and «Undo» brings both back. Then
+	 * the next click: both were saved here since, so they are not on its list
+	 * and stay public, and another page deleted on the copy goes.
+	 * Sonst: a page disappears nobody read the name of, or the next click
+	 * takes away again what the person took back.
+	 */
+	public function testAPageAndAPostDeletedOnTheCopyGoWithTheClickComeBackWithUndoAndStayThen(): void {
+		$page = self::on_a( 'page', 'altes-angebot', array( 'post_title' => 'Altes Angebot' ) );
+		$post = self::on_a( 'post', 'aktion', array( 'post_title' => 'Aktion im März' ) );
+		$more = self::on_a( 'page', 'team', array( 'post_title' => 'Team' ) );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $post ) );
+		self::with_the_click();
+		self::trashed_on_copy( $page, $post );
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		list( $text, $names ) = self::question();
+		self::assertStringContainsString( '2 things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', $text );
+		self::assertStringNotContainsString( 'visible to your visitors', $text );
+		self::assertEquals( array( 'page “Altes Angebot”' => get_edit_post_link( $page, 'raw' ), 'post “Aktion im März”' => get_edit_post_link( $post, 'raw' ) ), $names );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'trash', 'trash', 'done' ), array( self::status_of( $page ), self::status_of( $post ), self::copy_of( 'click' )['phase'] ) );
+		self::copy_of( 'undone' );
+		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
+
+		self::trashed_on_copy( $more );
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		self::assertSame( array( 'post|' . $more ), self::trash_keys() );
+		list( $text, $names ) = self::question();
+		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( '2 things you deleted on the copy stay on the live site. The list below says why. Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site.', $text );
+		self::assertCount( 3, $names );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'publish', 'trash' ), array( self::status_of( $page ), self::status_of( $post ), self::status_of( $more ) ) );
+	}
+
+	/**
+	 * Prüft: the question names every page it lays into the trash, however
+	 * many, and the list of the click holds exactly these. Pages of the same
+	 * title, without one, or alike up to where the name is cut can be told
+	 * apart by their number on the live site.
+	 * Sonst: past the first ones a page disappears nobody read of.
+	 */
+	public function testTheQuestionNamesEveryPageThatGoesSoThatEachCanBeToldApart(): void {
+		$long = str_repeat( 'Unser grosses Sommerprogramm ', 3 );
+		$ids  = array( self::on_a( 'page', 'kontakt', array( 'post_title' => 'Kontakt' ) ), self::on_a( 'page', 'kontakt-2', array( 'post_title' => 'Kontakt' ) ), self::on_a( 'page', 'ohne', array( 'post_title' => '' ) ), self::on_a( 'page', 'lang-1', array( 'post_title' => $long . 'eins' ) ), self::on_a( 'page', 'lang-2', array( 'post_title' => $long . 'zwei' ) ) );
+		foreach ( range( 6, 101 ) as $n ) {
+			$ids[] = self::on_a( 'page', 'seite-' . $n, array( 'post_title' => 'Seite ' . $n ) );
+		}
+		self::a_copy();
+		self::with_the_click();
+		self::trashed_on_copy( ...$ids );
+		self::copy_of( 'asked' );
+		$keys = array_map( static fn( int $id ): string => 'post|' . $id, $ids );
+		sort( $keys );
+		self::assertSame( $keys, self::trash_keys() );
+		list( $text, $names ) = self::question();
+		self::assertStringContainsString( '101 things you deleted on the copy will also be deleted', $text );
+		self::assertStringContainsString( 'and 91 more', $text );
+		self::assertCount( 101, $names, 'Each its own name.' );
+		self::assertEqualsCanonicalizing( array_map( static fn( int $id ): string => (string) get_edit_post_link( $id, 'raw' ), $ids ), array_values( $names ) );
+		foreach ( array( 0 => 'page “Kontakt” (#%d)', 1 => 'page “Kontakt” (#%d)', 2 => 'page “#%d”' ) as $i => $name ) {
+			self::assertArrayHasKey( sprintf( $name, $ids[ $i ] ), $names );
+		}
+		self::assertArrayHasKey( 'page “Seite 101”', $names );
+	}
+
+	/**
+	 * Prüft: a comment that comes while the question stands makes it another
+	 * one: «Yes» changes nothing and says so; one that comes after «Yes»
+	 * holds the page, the other goes.
+	 * Sonst: the click does what the question did not say.
+	 */
+	public function testACommentThatComesInTheMeantimeKeepsThePage(): void {
+		$page  = self::on_a( 'page', 'seite', array( 'post_title' => 'Seite' ) );
+		$other = self::on_a( 'page', 'andere', array( 'post_title' => 'Andere' ) );
+		self::a_copy();
+		self::with_the_click();
+		self::trashed_on_copy( $page, $other );
+		$comment = static function () use ( $page ): int {
+			return (int) wp_insert_comment( array( 'comment_post_ID' => $page, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) );
+		};
+		self::copy_of( 'asked' );
+		$id = $comment();
+		self::assertStringStartsWith( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live.', self::copy_of( 'yes' ) );
+		self::assertSame( array( 'publish', 'publish', array() ), array( self::status_of( $page ), self::status_of( $other ), SyncRemoveTestEntrance::$asked ) );
+		wp_delete_comment( $id, true );
+
+		self::copy_of( 'asked' );
+		SyncRemoveTestClick::$first = static fn( array $click ) => $comment();
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'publish', 'trash' ), array( self::status_of( $page ), self::status_of( $other ) ) );
+		self::assertSame( 'comments', self::trash_of( array( $page ) )[0] );
+	}
 }

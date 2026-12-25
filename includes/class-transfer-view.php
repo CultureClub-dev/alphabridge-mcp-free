@@ -273,6 +273,9 @@ final class AB_MCP_Transfer_View {
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
 	const REASONS = array( 'draft', 'gone', 'removed', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
 
+	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them. */
+	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest' );
+
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
 		'locale'                        => 'General',
@@ -1301,7 +1304,8 @@ final class AB_MCP_Transfer_View {
 	 * with an entrance (pro) the groups that go live as well, the plugins
 	 * and themes that go live in a new version and those removed into a
 	 * backup, the plugins turned on and off and the new theme, by name;
-	 * then how many changes stay as they are on the live site
+	 * then what it says of the pages and posts deleted on the copy
+	 * (put_trash()), and how many changes stay as they are on the live site
 	 * (stay), as a link to «More settings» → «Takeover»; right after it,
 	 * without an entrance and where Pro is offered, how many of them go with
 	 * Pro (Pz, more) with «Get Pro»; with an entrance,
@@ -1366,6 +1370,7 @@ final class AB_MCP_Transfer_View {
 			}
 			$html .= array() === $said ? '' : '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
 		}
+		$html .= self::put_trash( (array) ( $click['trash'] ?? array() ) );
 		if ( $stay > 0 ) {
 			// Sentence 4 in the wording of Thomas (20.12.2026 13:34:08), its link kept.
 			/* translators: %d: changes of the copy that do not go live with this click and stay as they are on the live site. */
@@ -1379,9 +1384,95 @@ final class AB_MCP_Transfer_View {
 			}
 		}
 		if ( null !== $pro ) {
-			$html .= '<p class="ab-ready__small">' . esc_html__( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' ) . '</p>';
+			$undo  = in_array( AB_MCP_Put_Live::TRASH, array_column( (array) ( $click['trash'] ?? array() ), 'line' ), true )
+				? __( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' )
+				: __( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' );
+			$html .= '<p class="ab-ready__small">' . esc_html( $undo ) . '</p>';
 		}
 		return $html;
+	}
+
+	/**
+	 * What the question says of the pages and posts deleted on the copy
+	 * (AB_MCP_Put_Live::trash_said()): how many go into the trash of the live
+	 * site, each by its name, then how many stay, under each reason those it
+	 * holds for. Every one is named, the first ones openly, the others behind
+	 * the line that counts them (stays_rows()).
+	 *
+	 * @param array[] $all trash of AB_MCP_Put_Live::shown() click.
+	 * @return string HTML, escaped; '' for none.
+	 */
+	private static function put_trash( array $all ) {
+		$rows = self::trash_rows( $all );
+		$list = static fn( array $of ): string => '<ul class="ab-staging-transfer__list-of-stays">' . self::stays_rows( array_values( array_intersect_key( $rows, $of ) ), array(), count( $of ) ) . '</ul>';
+		$goes = array_filter( $all, static fn( array $one ): bool => AB_MCP_Put_Live::TRASH === $one['line'] );
+		$left = array_diff_key( $all, $goes );
+		$html = '';
+		if ( array() !== $goes ) {
+			/* translators: %d: pages and posts deleted on the copy. */
+			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
+		}
+		if ( array() !== $left ) {
+			/* translators: %d: pages and posts deleted on the copy. */
+			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy stays on the live site. The list below says why.', '%d things you deleted on the copy stay on the live site. The list below says why.', count( $left ), 'alphabridge-mcp' ), count( $left ) ) ) . '</p>';
+		}
+		foreach ( self::OUT as $why ) {
+			$of    = array_filter( $left, static fn( array $one ): bool => $why === $one['why'] );
+			$html .= array() === $of ? '' : '<p class="ab-direct__status">' . esc_html( self::out_text( $why ) ) . '</p>' . $list( $of );
+		}
+		return $html;
+	}
+
+	/**
+	 * Pages and posts deleted on the copy, each by its title on the live site,
+	 * by its number there where it has none or where this account may not read
+	 * it, and as the way to it in wp-admin. Where two would read the same, also
+	 * once they are cut, each has its number behind it.
+	 *
+	 * @param array[] $all By key: subtype and live, the number here.
+	 * @return array<string,string> By the same key: HTML, escaped.
+	 */
+	private static function trash_rows( array $all ) {
+		$words = array();
+		$urls  = array();
+		foreach ( $all as $key => $one ) {
+			$id            = (int) $one['live'];
+			$fresh         = false === wp_cache_get( $id, 'posts' );
+			$words[ $key ] = self::change_word( array( 'kind' => 'post', 'subtype' => $one['subtype'], 'live' => (string) $id, 'ref' => (string) $id, 'name' => '' ) );
+			$urls[ $key ]  = (string) get_edit_post_link( $id, 'raw' );
+			if ( $fresh ) {
+				// As stays_items(): only its title was needed.
+				wp_cache_delete( $id, 'posts' );
+			}
+		}
+		$times = array_count_values( $words );
+		foreach ( $words as $key => $word ) {
+			$word          = esc_html( $times[ $word ] > 1 ? $word . ' (#' . (int) $all[ $key ]['live'] . ')' : $word );
+			$words[ $key ] = '' === $urls[ $key ] ? $word : '<a href="' . esc_url( $urls[ $key ] ) . '">' . $word . '</a>';
+		}
+		return $words;
+	}
+
+	/**
+	 * Why a page or post deleted on the copy stays on the live site, and what
+	 * the person can do (AB_MCP_Sync_Out::each()). The one place of these
+	 * sentences, for the question and the list «Stayed on the copy».
+	 *
+	 * @param string $why One of OUT.
+	 * @return string Plain text.
+	 */
+	private static function out_text( $why ) {
+		switch ( $why ) {
+			case 'comments':
+				return __( 'Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+			case 'trash':
+				return __( 'Stays on the live site, because the live site has no trash and WordPress would delete it for good. To remove it, delete it on the live site yourself.', 'alphabridge-mcp' );
+			case 'changed':
+				return __( 'Stays on the live site, because it was changed there after you made the copy. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+			case 'saved':
+				return __( 'Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
+		}
+		return __( 'Stays on the live site. To remove it, put it in the trash there yourself.', 'alphabridge-mcp' );
 	}
 
 	/**
