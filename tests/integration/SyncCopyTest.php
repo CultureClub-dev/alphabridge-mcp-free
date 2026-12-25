@@ -56,6 +56,14 @@
  * the word expired until a person saves role or pair there. Red before
  * K2b: B shows the place of a live site.
  *
+ * The copy arrives (F3): after its report B is closed for visitors over
+ * HTTP and may be changed by the assistant, and A fetches from the private
+ * B; where the process of B is killed right after its role, between private
+ * and write access or before the end, the next request of B does the rest;
+ * an answer without a valid mac leaves B open and without write access; and
+ * the options of the finished B on A give A neither write access nor a
+ * closed door.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -108,6 +116,14 @@ final class SyncCopyTest extends TestCase {
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
 		wp_set_current_user( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'] );
+	}
+
+	protected function tearDown(): void {
+		// The loader of the copy that made itself private is a file of B, which reset() leaves.
+		$loader = AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/mu-plugins/' . \AB_MCP_Preview_Protection::LOADER_FILE;
+		if ( is_file( $loader ) ) {
+			unlink( $loader );
+		}
 	}
 
 	public static function tearDownAfterClass(): void {
@@ -1198,6 +1214,215 @@ final class SyncCopyTest extends TestCase {
 			self::assertSame( 'none', $seven['word'] );
 			self::assertNotNull( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), 'The younger secret stays on B (red before: gone).' );
 			self::assertSame( $until + 1, self::mark( 'b' )['until'] ?? null, 'Its mark stays.' );
+		} finally {
+			AB_MCP_IT_Sites::reset( 'b' );
+		}
+	}
+
+	/** Prepare as the current user, with the box, and B is the clone of A at its own address. */
+	private static function a_copy(): void {
+		AB_MCP_IT_Sites::reset( 'b' );
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+		self::cloned( self::COPY );
+	}
+
+	/** The calls of B that report with $answers, and what the person finds then. */
+	private static function arrives( string $answers = 'AB_MCP_Test_Sync_Fetcher::for_sites' ): array {
+		return array(
+			array(
+				'call' => $answers,
+				'as'   => 'live',
+			),
+			array(
+				'call' => 'AB_MCP_Sync_Copy::claim',
+				'args' => array( '$live' ),
+				'as'   => 'word',
+			),
+			array(
+				'call' => 'AB_MCP_Staging::role',
+				'as'   => 'role',
+			),
+			array(
+				'call' => 'AB_MCP_Preview_Protection::summary',
+				'as'   => 'private',
+			),
+			array(
+				'call' => 'AB_MCP_Site_Mode::is_full',
+				'as'   => 'writes',
+			),
+			array(
+				'call' => 'AB_MCP_Site_Mode::full_since_text',
+				'as'   => 'since',
+			),
+		);
+	}
+
+	/** What a visitor of B gets, over HTTP: the front page and the posts over REST. B answers there at its own address, so its options name that one for the time of the look. */
+	private static function visitor_of_b(): array {
+		global $wpdb;
+		$table = AB_MCP_IT_Sites::prefix( 'b' ) . 'options';
+		$home  = AB_MCP_IT_Sites::url( 'b' );
+		$rows  = $wpdb->get_results( "SELECT option_id, option_value FROM `$table`", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$mark  = AB_MCP_Settings::site_mark( self::COPY );
+		foreach ( $rows as $row ) {
+			$new = is_serialized( $row['option_value'] ) ? serialize( self::replaced( unserialize( $row['option_value'] ), array( self::COPY => $home, $mark => AB_MCP_Settings::site_mark( $home ) ) ) ) : str_replace( self::COPY, $home, $row['option_value'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize,WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- the copy at the address its server has.
+			if ( $new !== $row['option_value'] ) {
+				$wpdb->update( $table, array( 'option_value' => $new ), array( 'option_id' => $row['option_id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+		$out = array();
+		foreach ( array( '/', '/?rest_route=/wp/v2/posts' ) as $path ) {
+			$out[] = (int) wp_remote_retrieve_response_code( wp_remote_get( $home . $path, array( 'redirection' => 0, 'timeout' => 20 ) ) );
+		}
+		foreach ( $rows as $row ) {
+			$wpdb->update( $table, array( 'option_value' => $row['option_value'] ), array( 'option_id' => $row['option_id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		return $out;
+	}
+
+	/** A value with every string of $with replaced in it. */
+	private static function replaced( $value, array $with ) {
+		if ( is_array( $value ) ) {
+			return array_map( static fn( $part ) => self::replaced( $part, $with ), $value );
+		}
+		return is_string( $value ) ? strtr( $value, $with ) : $value;
+	}
+
+	/**
+	 * Prüft: a copy that reports is closed for visitors and may be changed by
+	 * the assistant, with the agreement given on the live site, and the live
+	 * site fetches from the private copy; the live site stays open and
+	 * without write access. The database of that copy on the live site
+	 * changes neither.
+	 * Sonst: the person has to set up the copy by hand, or a live site is
+	 * closed or open to an assistant without a click there.
+	 */
+	public function testACopyThatReportsIsPrivateAndMayBeChangedAndTheLiveSiteFetchesFromIt(): void {
+		global $wpdb;
+		try {
+			self::a_copy();
+			self::assertSame( array( 200, 200 ), self::visitor_of_b(), 'Before its report the copy is as the live site.' );
+			$b = self::as_copy( self::arrives() );
+			self::assertSame( array( 'ok', 'staging', true, false, 'copy', true ), array( $b['word'], $b['role'], $b['private']['enabled'], $b['private']['shared'], $b['private']['set_by']['source'], $b['writes'] ) );
+			self::assertStringContainsString( ' · agreed by ' . wp_get_current_user()->user_login . ' before the copy was made · ', $b['since'] );
+			self::assertSame( array( 401, 401 ), self::visitor_of_b(), 'Closed for visitors, over REST too.' );
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ) );
+
+			wp_cache_flush();
+			self::assertSame( array( false, false, '1' ), array( AB_MCP_Site_Mode::is_full(), \AB_MCP_Preview_Protection::is_on(), (string) get_option( 'blog_public' ) ), 'The live site stays as it is.' );
+			$package = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Sync_Export::make_for_pair',
+						'args' => array( 'inventory', null, null, array() ),
+						'as'   => 'package',
+					),
+				),
+				array( AB_MCP_DIR . 'includes/sync/class-sync-export.php' )
+			)['package'];
+			self::assertIsArray( AB_MCP_Sync_Manifest::verify( $package['manifest'] ?? '', array( 'purpose' => 'inventory' ) ), 'The live site takes what the private copy packs.' );
+
+			// A host puts the database of the copy over the live site: the
+			// settings of B at A, with the address of A.
+			$pushed = (string) AB_MCP_IT_Sites::option_row( 'b', 'ab_mcp_options' )['option_value'];
+			$wpdb->update( $wpdb->options, array( 'option_value' => $pushed ), array( 'option_name' => 'ab_mcp_options' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->update( $wpdb->options, array( 'option_value' => '0' ), array( 'option_name' => 'blog_public' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			wp_cache_flush();
+			self::assertSame( array( false, true ), array( AB_MCP_Site_Mode::is_full(), AB_MCP_Site_Mode::carried_over() ), 'Write access is off on the live site, and its card says why.' );
+			self::assertSame( array( false, true ), array( \AB_MCP_Preview_Protection::is_on(), \AB_MCP_Preview_Protection::kept_away() ), 'Open for visitors; the page says that search engines are still blocked.' );
+			self::assertSame( 200, (int) wp_remote_retrieve_response_code( wp_remote_get( AB_MCP_IT_Sites::url( 'a' ) . '/' ) ) );
+		} finally {
+			AB_MCP_IT_Sites::reset( 'b' );
+		}
+	}
+
+	/**
+	 * Where the process of the copy is killed: the write of its settings that
+	 * never comes, named by what it would hold, and what stands then (private,
+	 * write access).
+	 *
+	 * @return array<string,array{0:string[],1:array{0:bool,1:bool}}>
+	 */
+	public static function kills(): array {
+		return array(
+			'after the role, before private'     => array( array( 'ab_mcp_options', 's:6:\"source\";s:4:\"copy\";s:4:\"turn\"' ), array( false, false ) ),
+			'after private, before write access' => array( array( 'ab_mcp_options', 's:12:\"staging_copy\"' ), array( true, false ) ),
+			'after write access, before the end' => array( array( 'ab_mcp_mode_history' ), array( true, true ) ),
+		);
+	}
+
+	/**
+	 * Prüft: wherever the process of the copy is killed once its role stands,
+	 * a later request does the rest, with the key the live site confirmed and
+	 * without a second report.
+	 * Sonst: a copy stays open or without write access for good.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'kills' )]
+	public function testACopyThatWasKilledOnItsWayArrivesWithALaterRequest( array $write, array $stands ): void {
+		global $wpdb;
+		$b = AB_MCP_IT_Sites::prefix( 'b' ) . 'options';
+		try {
+			self::a_copy();
+			AB_MCP_IT_Process::abort(
+				'b',
+				array(
+					'require' => array( __DIR__ . '/support/copy-site.php' ),
+					'hooks'   => array(
+						array(
+							'hook'  => 'ab_it_the_copy_writes',
+							'point' => 'on its way',
+							'mode'  => 'no_shutdown',
+						),
+					),
+					'queries' => array(
+						array(
+							'hook'     => 'ab_it_the_copy_writes',
+							'starts'   => 'ab_mcp_mode_history' === $write[0] ? 'INSERT' : 'UPDATE',
+							'contains' => $write,
+						),
+					),
+					'calls'   => self::arrives(),
+				)
+			);
+			$looks = array( 'AB_MCP_Staging::role', 'AB_MCP_Preview_Protection::is_on', 'AB_MCP_Site_Mode::is_full', 'AB_MCP_Sync_Key::current' );
+			$quiet = array(
+				'call' => 'remove_action',
+				'args' => array( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) ),
+			);
+			$found = self::as_copy( array_merge( array( $quiet ), array_map( static fn( string $call ): array => array( 'call' => $call, 'as' => $call ), $looks ) ) );
+			self::assertSame( array( 'staging', $stands[0], $stands[1] ), array( $found[ $looks[0] ], $found[ $looks[1] ], $found[ $looks[2] ] ), 'What stands when it was killed.' );
+			self::assertIsArray( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), 'The preparation stays.' );
+
+			// A minute later; the lock of the killed process has run out.
+			self::aged();
+			$wpdb->update( $b, array( 'option_value' => ( time() - 1 ) . ':killed' ), array( 'option_name' => AB_MCP_Sync_Copy::OPTION_LOCK ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$then = self::as_copy( array_merge( self::arrives(), array( array( 'call' => 'AB_MCP_Sync_Key::current', 'as' => 'key' ) ) ) );
+			self::assertSame( array( 'ok', 'staging', true, true ), array( $then['word'], $then['role'], $then['private']['enabled'], $then['writes'] ) );
+			self::assertSame( array( array(), $found[ $looks[3] ] ), array( $then['live']['calls'], $then['key'] ), 'No second report, the same key.' );
+			self::assertSame( '0', AB_MCP_IT_Sites::option_row( 'b', 'blog_public' )['option_value'] );
+			foreach ( array( self::SECRET, self::MARK, self::TRY ) as $gone ) {
+				self::assertNull( AB_MCP_IT_Sites::option_row( 'b', $gone ), $gone );
+			}
+			wp_cache_flush();
+			self::assertSame( $then['key']['key_id'], self::active(), 'The key the live site confirmed.' );
+		} finally {
+			AB_MCP_IT_Sites::reset( 'b' );
+		}
+	}
+
+	/**
+	 * Prüft: a site its live site did not confirm as its copy stays open and
+	 * without write access.
+	 * Sonst: whoever answers in place of the live site closes it, or opens it
+	 * to an assistant.
+	 */
+	public function testWithoutTheConfirmationOfTheLiveSiteTheCopyStaysAsItIs(): void {
+		try {
+			self::a_copy();
+			$b = self::as_copy( self::arrives( 'AB_MCP_Test_Copy_Answers::forged' ), array( __DIR__ . '/support/copy-answers.php' ) );
+			self::assertSame( array( 'unreached', 'unconfirmed', false, false ), array( $b['word'], $b['role'], $b['private']['enabled'], $b['writes'] ) );
+			self::assertSame( '1', AB_MCP_IT_Sites::option_row( 'b', 'blog_public' )['option_value'] );
+			self::assertSame( array( 200, 200 ), self::visitor_of_b() );
 		} finally {
 			AB_MCP_IT_Sites::reset( 'b' );
 		}
