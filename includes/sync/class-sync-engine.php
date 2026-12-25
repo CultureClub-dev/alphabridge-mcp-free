@@ -635,6 +635,12 @@ final class AB_MCP_Sync_Engine {
 				}
 				AB_MCP_Store_Budget::release( (int) $run['run_id'] );
 				AB_MCP_Protected_Store::cleanup();
+				// A page it laid into the trash is still in the menus of the
+				// cached pages until phase 7: here where that did not run.
+				$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+				if ( is_array( $steps ) && array() === array_filter( $steps, static fn( array $one ) => 'post' === $one['op'] && 'done' === $one['state'] ) ) {
+					self::files_purged( false, self::trash_in( $steps ) );
+				}
 				$closed = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
 				return is_array( $closed ) ? $closed : $run;
 			},
@@ -3593,7 +3599,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * The page caches of the whole site emptied once at the end of phase 7
-	 * (run_post()) or of a way back (close_revert()) where a step of it
+	 * (run_post()), of a way back (close_revert()) or, for the trash alone, of
+	 * a run aborted before phase 7 (abort()), where a step of it
 	 * changed files of the uploads (GM-9-1; the steering 13.12. 21:50: once,
 	 * not by step): the caches of an attachment (post_write()) reach its own
 	 * page only, and every page that shows the file would show it as it

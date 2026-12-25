@@ -1005,6 +1005,39 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( $whole, 1 ), array( $sees(), $back ) );
 	}
 
+	/**
+	 * Prüft: a run aborted after its first page went empties the page cache
+	 * of the whole site once at its close; one aborted before anything went,
+	 * and one aborted after its own clean-up emptied it, do not.
+	 * Sonst: the menu on every cached page leads to a page that is not there.
+	 */
+	public function testARunAbortedAfterAPageWentEmptiesTheCacheOnce(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'zweite' );
+		self::a_copy();
+		self::trashed_on_copy( $page, $other );
+		foreach ( array( 1 => 0, 2 => 1, 4 => 1 ) as $calls => $times ) {
+			$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $page, $other ) )['run_id'];
+			self::assertSame(
+				$times,
+				self::purges(
+					static function () use ( $run, $calls ) {
+						for ( $i = 0; $i < $calls; $i++ ) {
+							self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+						}
+						$closed = self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) );
+						self::assertSame( 'closed_aborted', is_wp_error( $closed ) ? $closed->get_error_message() : $closed['state'] );
+					}
+				),
+				"After $calls calls."
+			);
+			self::assertSame( 1 === $calls ? 'publish' : 'trash', self::status_of( $page ) );
+			if ( $calls > 1 ) {
+				self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+			}
+		}
+	}
+
 	/** «Make a staging copy» and the copy, before its first fetching. */
 	private static function a_fresh_copy(): void {
 		self::copy_of( 'a_copy' );
