@@ -235,6 +235,33 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
+	 * Whether a post in the trash carries no time of an earlier stay there:
+	 * one from before the step is deleted, and the notes are read again.
+	 * With it the daily clean-up of WordPress (wp_scheduled_delete()) would
+	 * delete the post for good long before its thirty days.
+	 *
+	 * @param int $live_id The post here.
+	 * @param int $since   When the step began to lay it there (Unix time).
+	 * @return bool False also where the notes do not read.
+	 */
+	public static function dated( $live_id, $since ) {
+		foreach ( array( true, false ) as $first ) {
+			$notes = AB_MCP_Sync_Rows::meta( 'post', (int) $live_id );
+			if ( null === $notes ) {
+				return false;
+			}
+			$old = array_filter( $notes, static fn( $note ) => '_wp_trash_meta_time' === $note['key'] && (int) $note['value'] < $since );
+			if ( array() === $old ) {
+				return true;
+			}
+			foreach ( $first ? $old : array() as $note ) {
+				delete_post_meta( (int) $live_id, $note['key'], $note['value'] );
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * What a step of a way back says of a post it leaves whole: it lies in
 	 * the trash here, and its pair names a later run than the one that wrote
 	 * the step, as AB_MCP_Transfer_All::later_of() asks for a click. Its way

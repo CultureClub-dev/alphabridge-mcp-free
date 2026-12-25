@@ -1879,10 +1879,10 @@ final class AB_MCP_Sync_Engine {
 	 * was, the step failed and its backup is no longer in its journal: it
 	 * wrote nothing, so nothing counts it as written or takes it back.
 	 * Anything else is unclear, also a post in the trash that does not read
-	 * whole there. Wherever it lies in the trash, the pair keeps its bases and
-	 * takes the number of the run, by which the way back of an earlier run
-	 * knows that a later one changed the object
-	 * (AB_MCP_Transfer_All::later_of()).
+	 * whole there or keeps the time of an earlier stay (dated()). Wherever it
+	 * lies in the trash, the pair keeps its bases and takes the number of the
+	 * run, by which the way back of an earlier run knows that a later one
+	 * changed the object (AB_MCP_Transfer_All::later_of()).
 	 *
 	 * @param int    $run_id  Run.
 	 * @param int    $seq     Step.
@@ -1918,6 +1918,7 @@ final class AB_MCP_Sync_Engine {
 			/* translators: %s: the error of the database (one or more whole sentences). */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The journal of the step could not be written ahead of its first part, so nothing of the object was written (%s)', 'alphabridge-mcp' ), $ahead->get_error_message() ) );
 		}
+		$since = time();
 		// Laying it there saves it: no revision of it is deleted by that.
 		$w::keeping_revisions( $live_id, static fn() => AB_MCP_Sync_Out::take_out( $live_id ) );
 		AB_MCP_Change_Lock::touch();
@@ -1947,8 +1948,9 @@ final class AB_MCP_Sync_Engine {
 				),
 				AB_MCP_Sync_Pairs::snapshot_hash( $before )
 			) : $pair;
-			$state                       = null !== $hash && is_array( $rebased ) ? 'done' : 'unclear';
-			$message                     = __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' )
+			$dated                       = AB_MCP_Sync_Out::dated( $live_id, $since );
+			$state                       = null !== $hash && is_array( $rebased ) && $dated ? 'done' : 'unclear';
+			$message                     = ( $dated ? __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) : $message )
 				. ( null === $hash ? ' ' . __( 'Every part read back as written, but the object as a whole does not hash to its target (a filter of this site changed what the rows hold, or the object cannot be read whole).', 'alphabridge-mcp' ) : '' )
 				. ( is_wp_error( $rebased ) ? ' ' . $rebased->get_error_message() : '' );
 		}

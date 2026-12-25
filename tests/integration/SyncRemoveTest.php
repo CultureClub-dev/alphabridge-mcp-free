@@ -1061,6 +1061,42 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a note of an earlier stay in the trash that did not go before
+	 * goes after, read back; where it cannot go at all, the step is unclear
+	 * and sends the person to wp-admin. The way back goes either way.
+	 * Sonst: WordPress reads the old time and deletes the page for good, and
+	 * the step says it does not.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 1, 'done' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( PHP_INT_MAX, 'unclear' ) )]
+	public function testAnOldNoteOfTheTrashThatStaysIsNeverPassedOver( int $times, string $state ): void {
+		$page = self::on_a( 'page', 'frueher' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		add_post_meta( $page, '_wp_trash_meta_time', time() - 40 * DAY_IN_SECONDS );
+		$hold = static function ( $goes, $id, $key ) use ( $page, &$times ) {
+			return $page === (int) $id && '_wp_trash_meta_time' === $key && $times-- > 0 ? false : $goes;
+		};
+		add_filter( 'delete_post_metadata', $hold, 10, 3 );
+		try {
+			$status = self::taken_out( $page );
+		} finally {
+			remove_filter( 'delete_post_metadata', $hold, 10 );
+		}
+		$step = self::writes( $status )[0];
+		self::assertSame( array( 'trash', $state ), array( self::status_of( $page ), $step['state'] ) );
+		if ( 'done' === $state ) {
+			self::assertCount( 1, get_post_meta( $page, '_wp_trash_meta_time' ) );
+			wp_scheduled_delete();
+			self::assertSame( 'trash', self::status_of( $page ) );
+		} else {
+			self::assertSame( 'WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin.', $step['result']['message'] );
+		}
+		self::back( (int) $status['run_id'] );
+		self::assertSame( array( 'publish', array() ), array( self::status_of( $page ), self::notes_of( $page ) ) );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is
