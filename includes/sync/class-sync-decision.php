@@ -281,7 +281,7 @@ final class AB_MCP_Sync_Decision {
 	 * @return array entries (numbered), counts, blocked, pairs.
 	 */
 	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array(), $apart = null ) {
-		$ctx   = self::context( $complete, $b9, $pairs );
+		$ctx   = self::context( $complete, $b9, $pairs ) + array( 'unread' => self::unread_rows( $staging, $live ) );
 		$by    = array(
 			's' => self::index( $staging ),
 			'l' => self::index( $live ),
@@ -345,7 +345,7 @@ final class AB_MCP_Sync_Decision {
 			if ( 'realign' === $entry['category'] ) {
 				continue;
 			}
-			$items[] = self::match_item( $entry, $lines );
+			$items[] = self::match_item( $entry, $lines, $ctx['unread'] );
 		}
 		self::operation_locks( $items );
 		self::guard_locks( $items, $guarded );
@@ -377,6 +377,29 @@ final class AB_MCP_Sync_Decision {
 			'kinds'    => AB_MCP_Sync_Proposal::db_kinds(),
 			'paired'   => AB_MCP_Sync_Proposal::paired( $pairs ),
 		);
+	}
+
+	/**
+	 * The options that hold settings of a theme (AB_MCP_Sync_Kinds::
+	 * theme_ref()) and do not read on one of the two sites: its line has a
+	 * name, and neither a key nor a hash. Nothing says which settings such a
+	 * row holds, so each of them on the other site is not compared, instead
+	 * of new there or deleted here, with a pair or without one.
+	 *
+	 * @param array[] $staging Lines of the staging side.
+	 * @param array[] $live    Lines of this side.
+	 * @return array<string,true> By the encoded name of the option.
+	 */
+	private static function unread_rows( array $staging, array $live ) {
+		$out = array();
+		foreach ( array( $staging, $live ) as $lines ) {
+			foreach ( $lines as $line ) {
+				if ( 'theme_mod' === $line['kind'] && isset( $line['identity']['name'] ) && ! isset( $line['identity']['theme_mod'] ) && ! is_string( $line['hash'] ?? null ) ) {
+					$out[ AB_MCP_Sync_Canon::encode( $line['identity']['name'] ) ] = true;
+				}
+			}
+		}
+		return $out;
 	}
 
 	/* ------------------------------------------------------------ a pair */
@@ -425,6 +448,15 @@ final class AB_MCP_Sync_Decision {
 		}
 		if ( AB_MCP_Sync_Canon::VERSION !== $pair['canon'] ) {
 			return self::result( $item, 'not_compared', '3', null, 'none', sprintf( 'The bases of this pair are of the version %1$s of the comparison data, this site reads %2$s, so they are not compared here. Propose again (wp_site_pairs action=propose), which works the pair out in the version of now.', (string) $pair['canon'], AB_MCP_Sync_Canon::VERSION ) );
+		}
+		foreach ( 'theme_mod' === $pair['kind'] ? array( $pair['staging_ref'], $pair['live_ref'] ) : array() as $ref ) {
+			if ( isset( $ctx['unread'][ AB_MCP_Sync_Canon::encode( AB_MCP_Sync_Kinds::theme_row_of( $ref ) ) ] ) ) {
+				$item['sides'] = array(
+					'staging' => 'not_compared',
+					'live'    => 'not_compared',
+				);
+				return self::result( $item, 'not_compared', '3', null, 'none', AB_MCP_Sync_Proposal::why_no_hash( array( 'reason_code' => null, 'target' => null ) ) );
+			}
 		}
 		// Rule 1: unclear, like a conflict. A side a credential holds (a line
 		// held, or its name a credential here since it was paired) is not
@@ -600,13 +632,19 @@ final class AB_MCP_Sync_Decision {
 	/**
 	 * The item of an entry of the match: an object without a pair (rule 4).
 	 *
-	 * @param array $entry An entry of AB_MCP_Sync_Proposal::match().
-	 * @param array $lines Lines by side: kind NUL encoded ref => line.
+	 * @param array $entry  An entry of AB_MCP_Sync_Proposal::match().
+	 * @param array $lines  Lines by side: kind NUL encoded ref => line.
+	 * @param array $unread unread_rows().
 	 * @return array
 	 */
-	private static function match_item( array $entry, array $lines ) {
-		$s    = self::line_of( $entry['staging'], $entry['kind'], $lines['s'] );
-		$l    = self::line_of( $entry['live'], $entry['kind'], $lines['l'] );
+	private static function match_item( array $entry, array $lines, array $unread ) {
+		$s   = self::line_of( $entry['staging'], $entry['kind'], $lines['s'] );
+		$l   = self::line_of( $entry['live'], $entry['kind'], $lines['l'] );
+		$row = 'theme_mod' === $entry['kind'] ? ( $s ?? $l )['identity']['name'] ?? null : null;
+		if ( null !== $row && isset( $unread[ AB_MCP_Sync_Canon::encode( $row ) ] ) ) {
+			$entry['category'] = 'not_compared';
+			$entry['reason']   = AB_MCP_Sync_Proposal::why_no_hash( array( 'reason_code' => null, 'target' => null ) );
+		}
 		$item = array(
 			'kind'    => (string) $entry['kind'],
 			'subtype' => (string) $entry['subtype'],

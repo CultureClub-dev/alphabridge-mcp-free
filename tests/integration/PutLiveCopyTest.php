@@ -1661,6 +1661,50 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( array( array( 'zz_beide', 'zz_kopie', 'zz_live', 'zz_live_weg', 'zz_neu' ), $stay + 5 ), $named(), 'Without the state.' );
 	}
 
+	/** The row of the settings of the theme in use on site A, as it stands in the database. */
+	private static function theme_row_a( string $value ): void {
+		global $wpdb;
+		$wpdb->update( $wpdb->options, array( 'option_value' => $value ), array( 'option_name' => 'theme_mods_' . get_stylesheet() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		wp_cache_flush();
+	}
+
+	/**
+	 * Prüft, a site whose row of the settings of the theme does not read (a
+	 * plugin stored an object in it), on the live site and on the copy: the
+	 * card names no setting of it, with the state the copy began from and
+	 * without; once the row reads again it names the one changed on the copy.
+	 * A row that reads and holds no settings is one without any: what the
+	 * copy has is new there.
+	 * Sonst: red at 66f06ee3, every setting of the copy is named where the
+	 * row of the live site does not read, or none where that row is a text.
+	 */
+	public function testNoSettingOfARowThatDoesNotReadIsNamed(): void {
+		$row   = 'theme_mods_' . get_stylesheet();
+		$with  = static fn( string $blue, array $more = array() ): string => serialize( array( 'zz_eins' => $blue, 'zz_zwei' => 'rot' ) + $more );
+		$there = static fn( string $value ) => self::b( array( array( 'op' => 'raw_option', 'name' => $row, 'value' => $value ) ) );
+		$bad   = array( 'zz_objekt' => new \stdClass() );
+		update_option( $row, array( 'zz_eins' => 'rot', 'zz_zwei' => 'rot' ) );
+		self::a_copy();
+		$there( $with( 'blau' ) );
+		self::assertSame( array( 'zz_eins' ), self::theme_named()[0] );
+		self::theme_row_a( $with( 'rot', $bad ) );
+		self::assertSame( array(), self::theme_named()[0], 'Not read on the live site.' );
+		$there( $with( 'blau', $bad ) );
+		self::assertSame( array(), self::theme_named()[0], 'On neither.' );
+		self::theme_row_a( $with( 'rot' ) );
+		self::assertSame( array(), self::theme_named()[0], 'Not read on the copy.' );
+
+		$there( $with( 'blau' ) );
+		foreach ( array( '', 'kein Array', 'b:0;', 'a:0:{}' ) as $none ) {
+			self::theme_row_a( $none );
+			self::assertSame( array( 'zz_eins' ), self::theme_named()[0], 'No settings on the live site: ' . $none );
+		}
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertSame( array( 'zz_eins', 'zz_zwei' ), self::theme_named()[0], 'Both are only on the copy.' );
+		self::theme_row_a( $with( 'rot', $bad ) );
+		self::assertSame( array(), self::theme_named()[0], 'Not read on the live site, without the state.' );
+	}
+
 	/**
 	 * Prüft, a setting of the theme that names an image by its number: the
 	 * same image set on both sites, where it has two numbers, is no change of

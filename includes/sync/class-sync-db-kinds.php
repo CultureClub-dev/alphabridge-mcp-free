@@ -2046,8 +2046,12 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 		$stylesheet = substr( (string) $row['name'], strlen( 'theme_mods_' ) );
 		$acc        = AB_MCP_Sync_Canon::acc();
 		$read       = AB_MCP_Sync_Canon::theme_row( $row['value'] );
-		if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
-			AB_MCP_Sync_Canon::lock( $acc, 'option', $read['ok'] ? 'unreadable_value' : $read['why'], 'theme_mods' );
+		if ( $read['ok'] && ! is_array( $read['value'] ) ) {
+			return array(); // WordPress reads it as a theme without settings (get_theme_mods()).
+		}
+		if ( ! $read['ok'] ) {
+			// Only the name of the row, so that none of its settings on the other site is new there (AB_MCP_Sync_Decision::unread_rows()).
+			AB_MCP_Sync_Canon::lock( $acc, 'option', $read['why'], 'theme_mods' );
 			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $stylesheet, array( 'name' => $row['name'] ), array( 'name' => $row['name'], 'value' => AB_MCP_Sync_Canon::text( $row['value'], $source['ctx'], array(), $acc, 'value' ) ), $acc );
 			$result['status'] = 'locked';
 			return array( $result );

@@ -944,6 +944,41 @@ final class SyncReportTest extends TestCase {
 		}
 	}
 
+	/** @return array<string,array{0:string,1:string|null}> The option of the settings, and the setting; null for one that is a setting as a whole. */
+	public static function themeSettings(): array {
+		return array(
+			'a theme mod'              => array( 'theme_mods_eins', 'farbe' ),
+			'in an option of its own'  => array( 'astra-settings', 'farbe' ),
+			'an option as a whole'     => array( 'astra-color-palettes', null ),
+		);
+	}
+
+	/**
+	 * Prüft, the option that holds settings of a theme does not read on one
+	 * of the two sites (its line has a name, and no key and no hash): each of
+	 * its settings on the other site is not compared, without a pair and with
+	 * one, also an unclear one. A setting of another option is as before.
+	 * Sonst: red at 66f06ee3, a setting of the copy is new and one of the
+	 * live site only there, and with a pair it is deleted.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'themeSettings' )]
+	public function testASettingOfAThemeWhoseRowDoesNotReadOnOneSiteIsNotCompared( string $row, ?string $key ): void {
+		$lock = static fn( string $name ): array => array( 'status' => 'locked', 'locks' => array( array( 'at' => 'theme_mods', 'key' => $name ) + array_intersect_key( AB_MCP_Sync_Kinds::OWNERSHIP[ $name ] ?? AB_MCP_Sync_Kinds::LOCKS[ $name ], array( 'stage' => 1, 'reason' => 1 ) ) ) );
+		$one  = static fn( string $of, ?string $at ): array => self::line( 'theme_mod', AB_MCP_Sync_Kinds::theme_ref( $of, $at ), array( 'name' => $of ) + ( null === $at ? array() : array( 'theme_mod' => $at ) ), self::h( 's0' ), $lock( 'theme_mod:*' ) );
+		$bad  = array_diff_key( array_merge( self::line( 'theme_mod', AB_MCP_Sync_Kinds::theme_ref( $row ), array( 'name' => $row ), null ), $lock( '*:php_object' ) ), array_flip( array( 'canon', 'hash', 'mapped', 'size', 'complete', 'unread', 'refs', 'possible', 'b9' ) ) );
+		$good = array( $one( $row, $key ), $one( 'theme_mods_zwei', 'farbe' ) );
+		$ref  = AB_MCP_Sync_Kinds::theme_ref( $row, $key );
+		foreach ( array( 'live' => array( $good, array( $bad ) ), 'copy' => array( array( $bad ), $good ) ) as $site => list( $s, $l ) ) {
+			foreach ( array( '', 'active', 'unclear' ) as $state ) {
+				$r     = self::report( $s, $l, '' === $state ? array() : array( self::pair( 7, 'theme_mod', $ref, $ref, $state ) ) );
+				$entry = self::of( $r, 'theme_mod', $ref );
+				self::assertSame( array( 'not_compared', 'none' ), array( $entry['result'], $entry['action'] ), "Unreadable on the $site site, pair: $state." );
+				self::assertStringContainsString( 'a value that does not unpack', $entry['reason'] );
+				self::assertSame( 'live' === $site ? 'only_staging' : 'only_live', self::of( $r, 'theme_mod', 'zwei/farbe' )['result'], 'Of another option.' );
+			}
+		}
+	}
+
 	public function testCreatingAdditionalCssIsLockedAndOnlyLinkedCssIsUpdated(): void {
 		$css = static fn( string $ref, bool $linked, string $state ): array => self::line( 'custom_css', $ref, array( 'linked' => $linked, 'post' => 9, 'stylesheet' => 'twentytwenty' ), self::h( $state ) );
 		$r   = self::report( array( $css( 'twentytwenty', true, 'c' ) ), array() );

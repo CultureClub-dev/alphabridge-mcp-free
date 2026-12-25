@@ -2952,7 +2952,7 @@ final class SyncPackageTest extends TestCase {
 		update_post_meta( $units, 'api_token', 'x2' );
 		update_post_meta( $units, 'zz_related', (string) $post );
 		update_option( 'password_1', 'guarded' );
-		update_option( 'theme_mods_zzbroken', 'not an array' );
+		update_option( 'theme_mods_zzbroken', array( 'zz' => new \stdClass() ) );
 		wp_update_custom_css_post( 'body { color: #123; }' );
 		// What ordinary sites hold (Codex round 3 of part 3): the state of a
 		// batch of WooCommerce, named with its class and backslashes
@@ -3004,7 +3004,7 @@ final class SyncPackageTest extends TestCase {
 		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->postmeta} ( post_id, meta_key, meta_value ) VALUES ( %d, UNHEX(%s), %s )", $bytes, '7a7ae9', (string) $post ) );
 		// A row of theme mods named in bytes whose value does not unpack: its name only.
 		$wpdb->query( "ALTER TABLE {$wpdb->options} MODIFY option_name VARBINARY(191) NOT NULL DEFAULT ''" );
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( UNHEX(%s), %s, 'off' )", bin2hex( "theme_mods_z\xE9" ), 'not an array' ) );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( UNHEX(%s), %s, 'off' )", bin2hex( "theme_mods_z\xE9" ), 'a:1:{s:2:"zz";O:8:"stdClass":0:{}}' ) );
 		// A row whose meta could not be read; an option that could not be looked up.
 		$break = static function ( $query ) use ( $wpdb, $unread ) {
 			return false !== strpos( $query, "FROM {$wpdb->postmeta} WHERE post_id = {$unread} " ) || false !== strpos( $query, "WHERE option_name = 'zz_unreadable_name' LIMIT 1" ) ? 'SELECT broken FROM ab_it_no_such_table' : $query;

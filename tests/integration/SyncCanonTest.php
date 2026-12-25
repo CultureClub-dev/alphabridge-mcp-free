@@ -482,7 +482,7 @@ final class SyncCanonTest extends TestCase {
 		// A second CSS post of the stylesheet (left by an older save); the
 		// core gives it another slug, so it goes in as a row.
 		$wpdb->insert( $wpdb->posts, array( 'post_type' => 'custom_css', 'post_name' => get_stylesheet(), 'post_title' => get_stylesheet(), 'post_content' => 'p{}', 'post_status' => 'publish', 'post_excerpt' => '', 'to_ping' => '', 'pinged' => '', 'post_content_filtered' => '' ) );
-		add_option( 'theme_mods_kaputt', 'kein Array' );
+		add_option( 'theme_mods_kaputt', array( 'zz' => new \stdClass() ) );
 		add_option( 'ab_it_plugin_setting', 'x' );
 		add_option( 'ab_it_service_api_key', 'geheim' );
 
