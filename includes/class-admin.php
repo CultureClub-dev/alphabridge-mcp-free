@@ -2656,7 +2656,8 @@ class AB_MCP_Admin {
 	 * (transfer_pickup_html()), on a staging copy «Restore points» and «Show
 	 * the copy to someone» (share_card_html()), the card «AlphaBridge Pro»
 	 * (free edition only), on a live site with its copy «Show the copy to
-	 * someone» (copy_share_html()), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
+	 * someone» (copy_share_html(); where the copy is not connected any more,
+	 * the card in its place stands first), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
 	 * AB_MCP_Transfer_View), the open swaps of plugins and themes where no
 	 * add-on names them (Z8b branch 10), and «More settings», folded (14a):
 	 * the card «Staging» as it stood (it folds per user inside, as before)
@@ -2691,13 +2692,17 @@ class AB_MCP_Admin {
 			// On a staging copy: the live site sends the person here to read it (AB_MCP_Sync_Pickup::said(), store_none).
 			echo '<section class="ab-card"><p class="ab-direct__status">' . esc_html( (string) $transfer['store']['message'] ) . '</p></section>';
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
+		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
+		$share  = $this->copy_share_html( 0 === strpos( $notice, 'share_' ) ? substr( $notice, strlen( 'share_' ) ) : '' );
+		// Where the copy is not connected any more, the way back to it stands before the button that replaces it.
+		$first = class_exists( 'AB_MCP_Sync_Pickup' ) && '' !== AB_MCP_Sync_Pickup::lost();
+		echo $first ? $share : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_share_html().
 		echo $this->transfer_pickup_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
 		echo $this->restore_points_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside restore_points_card_html().
 		echo $this->share_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside share_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
-		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
-		echo $this->copy_share_html( 0 === strpos( $notice, 'share_' ) ? substr( $notice, strlen( 'share_' ) ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_share_html().
+		echo $first ? '' : $share; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_share_html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
 		// The section «Takeover» with the fetching folds under «More
@@ -3454,9 +3459,10 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The card in the place of «Show the copy to someone» where it is sure
+	 * The card instead of «Show the copy to someone» where it is sure
 	 * that the copy is not connected any more (AB_MCP_Sync_Pickup::lost();
-	 * K1): what happened, «Reconnect», the steps, and the form for the
+	 * K1), on the page above «Make a staging copy», which would replace the
+	 * copy with the work on it (render_staging()): what happened, «Reconnect», the steps, and the form for the
 	 * pairing code of «More settings». «Reconnect» is a link and changes
 	 * nothing: it opens the page «Staging» of the copy at its pairing code
 	 * (where its key is missing, at «Make the key»), or, where it is no

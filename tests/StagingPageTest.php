@@ -639,6 +639,32 @@ final class StagingPageTest extends TestCase {
 		self::assertFalse( $x->query( '//details[contains(@class, "ab-moreset--staging")]' )->item( 0 )->hasAttribute( 'open' ) );
 	}
 
+	/**
+	 * Prüft: where the copy is not connected any more, the card that leads
+	 * back to it stands first, above «Make a staging copy» and its button
+	 * that replaces the copy; every other card stays in its place. Where the
+	 * copy is connected, or that is not sure, the page keeps its order.
+	 * Sonst: the person makes the copy anew and loses the work on it, though
+	 * a code would have brought it back.
+	 */
+	public function testTheCardThatLeadsBackToTheCopyStandsAboveTheOneThatReplacesIt(): void {
+		$print = $this->fetchable();
+		self::fetched( array(), $print );
+		$order = static function ( string $code ) use ( $print ): array {
+			update_option( \AB_MCP_Sync_Pickup::OPTION_BOARD, array( 'pair' => $print, 'asked' => time(), 'code' => $code, 'unclear' => false, 'at' => 0, 'board' => null, 'share_password' => '' ), false );
+			$x = self::xpath( self::page() );
+			self::assertSame( 1, $x->query( '//*[@id="ab-staging-place"]//button[normalize-space(.)="Make a staging copy"]' )->length, $code );
+			self::assertSame( 'key' === $code || 'role' === $code ? 1 : 0, $x->query( '//section[@id="ab-copy-share"][@data-ab-lost]' )->length, $code );
+			return array_map( static fn( $el ): string => $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ), iterator_to_array( $x->query( '//div[@class="ab-main"]/*' ) ) );
+		};
+		foreach ( array( '', 'no_connection', 'no_answer' ) as $code ) {
+			self::assertSame( array( 'ab-staging-place', 'ab-card ab-procard', 'ab-copy-share', 'ab-moreset ab-moreset--staging' ), $order( $code ), 'As it was: ' . $code );
+		}
+		foreach ( array( 'key', 'role' ) as $code ) {
+			self::assertSame( array( 'ab-copy-share', 'ab-staging-place', 'ab-card ab-procard', 'ab-moreset ab-moreset--staging' ), $order( $code ), $code );
+		}
+	}
+
 	/* --------------------------------------------- T7 on «Staging» */
 
 	public function testAFreeSiteSeesTheCardProOnceAndAPaidOneDoesNot(): void {
