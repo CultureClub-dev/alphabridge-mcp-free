@@ -736,9 +736,11 @@ final class AB_MCP_Sync_Key {
 	 * past every cache, as settings or as none (AB_MCP_Sync_Anchor::stand()),
 	 * and holds no such role, as the settings of this request do not; and the
 	 * table is the one of this very site (AB_MCP_Sync_Copy::own()), so that
-	 * saving the role here changes no other site. A key that is missing and
-	 * every row that does not read keep the code of before. To anyone it says
-	 * no more than that; the words are the same.
+	 * saving the role here changes no other site. Beside it in the data
+	 * stands site, the address of this site as in the answer with a key: where
+	 * a copy in a folder is gone, the site above it answers in its place. A
+	 * key that is missing and every row that does not read keep the code of
+	 * before. To anyone it says no more than that; the words are the same.
 	 *
 	 * @param WP_REST_Request $request Request (unused).
 	 * @return WP_REST_Response|WP_Error
@@ -750,7 +752,8 @@ final class AB_MCP_Sync_Key {
 			$stand = AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() && class_exists( 'AB_MCP_Sync_Copy' ) && '' !== AB_MCP_Sync_Copy::own() ? AB_MCP_Sync_Anchor::stand( true ) : false;
 			$role  = false === $stand ? null : AB_MCP_Staging::record( $stand['record'] ?? array() )['role'];
 			$sure  = false !== $stand && ( null === $role || AB_MCP_Staging::ROLE_STAGING !== $role['value'] );
-			return new WP_Error( $sure ? self::NOT_STAGING : 'ab_mcp_staging_key_none', __( 'This site has no key of a staging site to give: it is not confirmed as the staging site, or its key is not made yet. On this site, confirm the role staging site and make its key on the page AlphaBridge → Staging; or use the address of the staging site.', 'alphabridge-mcp' ), array( 'status' => 404 ) );
+			$data  = array( 'status' => 404 ) + ( $sure ? array( 'site' => self::site_form( home_url() ) ) : array() );
+			return new WP_Error( $sure ? self::NOT_STAGING : 'ab_mcp_staging_key_none', __( 'This site has no key of a staging site to give: it is not confirmed as the staging site, or its key is not made yet. On this site, confirm the role staging site and make its key on the page AlphaBridge → Staging; or use the address of the staging site.', 'alphabridge-mcp' ), $data );
 		}
 		$response = new WP_REST_Response( $answer );
 		$response->header( 'Cache-Control', 'no-store' );

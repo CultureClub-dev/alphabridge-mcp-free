@@ -379,22 +379,27 @@ final class CopyBoardTest extends TestCase {
 	 * Prüft: a site that is for sure no confirmed staging site at its address
 	 * says so with a code of its own: a copy made again from the live site,
 	 * one at another address, one whose role a person took back, and the live
-	 * site itself; the words and the status stay those of every site without
-	 * a key.
+	 * site itself; it names its address beside it, as beside its key; the
+	 * words and the status stay those of every site without a key.
 	 * Sonst: the live site cannot tell a copy that was made again from one
-	 * that does not answer.
+	 * that does not answer, or takes its own answer for the one of a copy
+	 * that is gone.
 	 */
 	public function testASiteThatIsNoStagingSiteSaysSoOnItsPublicRoute(): void {
 		self::assertSame( array( 200, '' ), self::says() );
 		delete_option( AB_MCP_Sync_Key::OPTION_SOURCE );
 		self::assertSame( array( 404, 'ab_mcp_staging_key_none' ), self::says(), 'The role stands, its key is missing.' );
 		$words = AB_MCP_Sync_Key::rest_key( new WP_REST_Request() )->get_error_message();
+		$names = static fn(): array => AB_MCP_Sync_Key::rest_key( new WP_REST_Request() )->get_error_data();
+		self::assertSame( array( 'status' => 404 ), $names() );
 
 		$this->cloned();
 		self::assertSame( array( 404, AB_MCP_Sync_Key::NOT_STAGING ), self::says() );
 		self::assertSame( $words, AB_MCP_Sync_Key::rest_key( new WP_REST_Request() )->get_error_message() );
+		self::assertSame( array( 'status' => 404, 'site' => self::COPY ), $names() );
 		$this->on( 'live' );
 		self::assertSame( array( 404, AB_MCP_Sync_Key::NOT_STAGING ), self::says(), 'The live site: no more than that.' );
+		self::assertSame( array( 'status' => 404, 'site' => 'https://www.example.com' ), $names() );
 
 		foreach ( array( 'moved', 'open' ) as $what ) {
 			$this->stores['staging'] = array();
@@ -945,17 +950,22 @@ final class CopyBoardTest extends TestCase {
 
 	/** Every answer of the public route beside a silent copy; the code it leads to, '' where that of the order stays. */
 	public static function publicAnswers(): array {
-		$none = static fn( string $code ): array => array( 'code' => $code, 'message' => 'x', 'data' => array( 'status' => 404 ) );
+		$none = static fn( string $code, array $data = array() ): array => array( 'code' => $code, 'message' => 'x', 'data' => array( 'status' => 404 ) + $data );
+		$role = static fn( string $site ): array => $none( 'ab_mcp_staging_key_role', array( 'site' => $site ) );
 		return array(
 			'another key'                        => array( 'key', 200, 'another' ),
-			'no staging site any more'           => array( 'role', 404, $none( 'ab_mcp_staging_key_role' ) ),
+			'no staging site any more'           => array( 'role', 404, $role( self::COPY ) ),
+			'no staging site, the live site itself' => array( '', 404, $role( 'https://www.example.com' ) ),
+			'no staging site, over http'         => array( '', 404, $role( 'http://staging.example.com' ) ),
+			'no staging site, a folder below'    => array( '', 404, $role( self::COPY . '/shop' ) ),
+			'no staging site, without its address' => array( '', 404, $none( 'ab_mcp_staging_key_role' ) ),
 			'the very same key'                  => array( '', 200, 'same' ),
 			'another key for another address'    => array( '', 200, 'elsewhere' ),
 			'another key that does not read'     => array( '', 200, 'spoilt' ),
 			'a missing key, or an older version' => array( '', 404, $none( 'ab_mcp_staging_key_none' ) ),
 			'a route it does not know'           => array( '', 404, self::no_route() ),
-			'the word for no staging, in a 200'  => array( '', 200, $none( 'ab_mcp_staging_key_role' ) ),
-			'the word for no staging, in a 503'  => array( '', 503, $none( 'ab_mcp_staging_key_role' ) ),
+			'the word for no staging, in a 200'  => array( '', 200, $role( self::COPY ) ),
+			'the word for no staging, in a 503'  => array( '', 503, $role( self::COPY ) ),
 			'sent elsewhere'                     => array( '', 302, 'another' ),
 			'a sign-in before it'                => array( '', 401, $none( 'rest_forbidden' ) ),
 			'maintenance'                        => array( '', 503, '<p>Briefly unavailable for scheduled maintenance.' ),
@@ -988,8 +998,8 @@ final class CopyBoardTest extends TestCase {
 	/**
 	 * Prüft, one case for each: where the copy is silent, the live site asks
 	 * its public route once, reading only, without following a redirect, and
-	 * says «not connected any more» only for another key at exactly its
-	 * address and for the word that it is no staging site; every other answer
+	 * says «not connected any more» only for another key and for the word that
+	 * it is no staging site, each at exactly its address; every other answer
 	 * leaves what the order found. Nothing of the pair is written.
 	 * Sonst: a copy that is busy, closed for maintenance or behind a sign-in
 	 * reads as gone, and the person begins to connect anew for nothing.
@@ -1101,7 +1111,7 @@ final class CopyBoardTest extends TestCase {
 	 * her live site.
 	 */
 	public function testWithASharedTableNoRoleOnTheCopyIsAskedFor(): void {
-		$this->publicly( 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING ) );
+		$this->publicly( 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING, 'data' => array( 'site' => self::COPY ) ) );
 		$this->copy_answers( 404, self::no_route(), false );
 		$GLOBALS['wpdb']               = new \wpdb();
 		$GLOBALS['wpdb']->over['home'] = self::COPY;
@@ -1121,7 +1131,7 @@ final class CopyBoardTest extends TestCase {
 	public function testAnUnclearEndStaysBesideACopyThatIsNotConnected(): void {
 		$password = $this->shared();
 		$shown    = AB_MCP_Sync_Pickup::copy_board()['board']['shown'];
-		$this->publicly( 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING ) );
+		$this->publicly( 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING, 'data' => array( 'site' => self::COPY ) ) );
 		$this->copy_answers( 404, self::no_route(), false );
 		AB_MCP_Sync_Pickup::ask_board();
 		self::assertTrue( 'role' === AB_MCP_Sync_Pickup::lost() && null === AB_MCP_Sync_Pickup::share_password() && '' !== self::sealed() );

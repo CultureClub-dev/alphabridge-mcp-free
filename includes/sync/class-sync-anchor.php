@@ -183,8 +183,9 @@ final class AB_MCP_Sync_Anchor {
 	 * @param object|null $fetcher See prepare_from_partner().
 	 * @return string|false|null The id of its key, from an answer that names
 	 *                           exactly the address stored here; false where
-	 *                           the site says that it is no confirmed staging
-	 *                           site (AB_MCP_Sync_Key::NOT_STAGING); null for
+	 *                           the site at exactly that address says that it
+	 *                           is no confirmed staging site
+	 *                           (AB_MCP_Sync_Key::NOT_STAGING); null for
 	 *                           everything else, also for a redirect and where
 	 *                           nothing was asked (the address is not https).
 	 */
@@ -200,7 +201,7 @@ final class AB_MCP_Sync_Anchor {
 		$body     = 0 === $status ? '' : (string) wp_remote_retrieve_body( $response );
 		if ( 404 === $status ) {
 			$said = json_decode( $body, true );
-			return is_array( $said ) && AB_MCP_Sync_Key::NOT_STAGING === ( $said['code'] ?? null ) ? false : null;
+			return is_array( $said ) && AB_MCP_Sync_Key::NOT_STAGING === ( $said['code'] ?? null ) && '' !== $site && $site === ( $said['data']['site'] ?? null ) ? false : null;
 		}
 		$key = 200 === $status ? AB_MCP_Sync_Key::read_answer( $body ) : null;
 		return is_array( $key ) && '' !== $site && AB_MCP_Sync_Key::site_form( $key['site'] ) === $site ? $key['key_id'] : null;

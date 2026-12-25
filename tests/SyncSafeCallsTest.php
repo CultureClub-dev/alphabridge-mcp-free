@@ -232,7 +232,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'get_option'           => array( 4, 'found(), secret() and mac_secret(): the key and the secret of its MACs, in the three options this class writes itself.' ),
 			'update_option'        => array( 2, 'renew() and store_secret(): those three options, without autoload.' ),
 			'delete_option'        => array( 3, 'forget(): removes them.' ),
-			'home_url'             => array( 1, 'answer(): the own address the key names.' ),
+			'home_url'             => array( 2, 'answer(): the own address the key names; rest_key(): the same beside the word that this site is no staging site (K1).' ),
 		),
 		// What the account that makes a package may read (decision 9): its
 		// capabilities and the object as WordPress has it, never a value the

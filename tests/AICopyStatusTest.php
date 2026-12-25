@@ -547,7 +547,7 @@ final class AICopyStatusTest extends TestCase {
 
 		// A copy made again from the live site: silent, and its public route says that it is no staging site.
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
-		self::copy_answers( 404, array( 'code' => 'rest_no_route' ), false, array( 'code' => 'ab_mcp_staging_key_role' ) );
+		self::copy_answers( 404, array( 'code' => 'rest_no_route' ), false, array( 'code' => 'ab_mcp_staging_key_role', 'data' => array( 'site' => self::COPY ) ) );
 		list( , $json ) = self::send(
 			array(
 				'_wpnonce' => self::nonce(),
