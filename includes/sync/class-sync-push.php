@@ -1426,7 +1426,7 @@ final class AB_MCP_Sync_Push {
 				'as_draft'    => (bool) $as_draft,
 				'choice'      => $choice,
 				'action'      => $action,
-			) + ( isset( $one['lists'] ) ? array( 'single' => $one['lists'] ) : array() ),
+			) + ( isset( $one['lists'] ) ? array( 'single' => $one['lists'] ) : array() ) + ( empty( $entry['gone'] ) ? array() : array( 'gone' => $entry['gone'] ) ),
 		);
 	}
 
@@ -3476,6 +3476,9 @@ final class AB_MCP_Sync_Push {
 		}
 		if ( array() !== array_filter( $plan['objects'], array( 'AB_MCP_Sync_Out', 'removes' ) ) ) {
 			$out['effect'] .= ' ' . AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_OUT );
+		}
+		if ( array() !== array_column( $plan['objects'], 'gone' ) ) {
+			$out['effect'] .= ' ' . AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::WIDGET_OUT );
 		}
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,

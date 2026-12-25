@@ -432,6 +432,22 @@ final class SyncStructureOutTestItemWriter extends SyncStructureOutTestWriter {
 	}
 }
 
+/** A widget area, as the plan asks its writer (AB_MCP_Pro_Sync_Widget_Writer); no case runs a step of it. */
+final class SyncStructureOutTestAreaWriter {
+
+	public static function plan_lock( array $entry, $as_draft, callable $lock ) {
+		return null;
+	}
+
+	public static function ref_of( $raw ) {
+		return (string) $raw;
+	}
+
+	public static function current( $live_id ) {
+		return array( 'row' => array( 'widgets' => wp_json_encode( get_option( 'sidebars_widgets' )[ $live_id ] ) ), 'meta' => array(), 'terms' => array() );
+	}
+}
+
 /** The entrance of Pro once it takes these kinds as well (Pro 2). */
 final class SyncStructureOutTestEntrance {
 
@@ -980,6 +996,35 @@ final class SyncStructureOutTest extends TestCase {
 		self::areas_b( array( 'text-2', 'text-4' ), array() );
 		$why = 'A widget removed from it on staging would be taken out of it on this site as well, so it goes only where select names its entry by its number, never with all=true.';
 		self::assertSame( array( $why, $why, $no_writer ), array( $verdict( true, false ), $verdict( true, true ), $verdict( false, true ) ) );
+	}
+
+	/**
+	 * Prüft: the preview of a run that writes an area a widget was removed from
+	 * on the copy, chosen by its number, says at its end that this widget goes
+	 * out of it here as well and that the way back brings it back. Of an area
+	 * whose widget only says something else it says the rest alone, as before.
+	 * Sonst: the person confirms that nothing is deleted, and a widget goes.
+	 */
+	public function testThePreviewOfAnAreaSaysThatAWidgetGoesOutOfIt(): void {
+		self::widgets_a();
+		self::live( 'a_copy' );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'widget_area', \AB_MCP_Sync_Writers::WHOLE, SyncStructureOutTestAreaWriter::class ) );
+		$effect = static function (): string {
+			$report = self::report( self::staged() );
+			$entry  = self::entry_for( $report, 'widget_area', 'sidebar-1' );
+			\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
+			$plan   = \AB_MCP_Sync_Push::plan( array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array( $entry['n'] ), 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'widget_area', 'ref' => 'sidebar-1' ) ) ) ) ) );
+			self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+			$shown = \AB_MCP_Sync_Push::shown( $plan );
+			self::assertSame( array( 1, array() ), array( $shown['objects'], $shown['locked'] ) );
+			return $shown['effect'];
+		};
+		self::b( array( array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => array( 4 => array( 'title' => 'Hallo', 'text' => 'Neu.' ) ) + get_option( 'widget_text' ) ) ) );
+		$before = $effect();
+		self::assertStringNotContainsString( \AB_MCP_Sync_Decision::WIDGET_OUT, $before );
+		self::areas_b( array( 'text-2', 'text-4' ), array() );
+		self::assertSame( $before . ' ' . \AB_MCP_Sync_Decision::WIDGET_OUT, $effect() );
 	}
 
 	/**
