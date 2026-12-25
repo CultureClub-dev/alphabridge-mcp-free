@@ -225,7 +225,8 @@ add_action( AB_MCP_Protected_Store::CRON, array( 'AB_MCP_Protected_Store', 'clea
 add_action( AB_MCP_Protected_Store::CRON, array( 'AB_MCP_Sync_Pickup', 'settle_board' ), 10, 0 );
 // Restore points of a staging copy (S1): the image of an object before its
 // first change after a point, at the core's announcements; the two tables
-// are made on activation and admin_init only, never in a hook.
+// are made on activation, on admin_init and before the live site of the copy
+// is answered about them, never in a hook that records.
 require_once AB_MCP_DIR . 'includes/class-restore-points.php';
 AB_MCP_Restore_Points::hook();
 require_once AB_MCP_DIR . 'includes/class-admin.php';

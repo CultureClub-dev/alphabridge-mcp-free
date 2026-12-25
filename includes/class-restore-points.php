@@ -4167,9 +4167,10 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * On activation and admin_init: make or bring up the tables when the
-	 * stored version is not this one, not while a failed attempt is younger
-	 * than RETRY. Nothing on a network.
+	 * On activation and admin_init, and before the live site of this copy
+	 * gets its points or sets one (AB_MCP_Sync_Order::board()): make or bring
+	 * up the tables when the stored version is not this one, not while a
+	 * failed attempt is younger than RETRY. Nothing on a network.
 	 */
 	public static function maybe_upgrade() {
 		$stored = (string) get_option( self::DB_OPTION, '' );

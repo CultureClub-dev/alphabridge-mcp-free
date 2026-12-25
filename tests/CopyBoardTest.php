@@ -123,6 +123,8 @@ final class CopyBoardTest extends TestCase {
 		$this->anchored();
 		// Private, as a copy is since F1.
 		$this->on( 'staging' );
+		// No tables here, and a try to make them just now, so none is made: that the copy makes them is SyncCopyBoardTest.
+		update_option( Points::DB_OPTION, 'failed:' . Points::VERSION . ':' . time() );
 		self::assertSame( '', Preview::make_private( 3, Preview::SOURCE_FORM )['error'] );
 	}
 

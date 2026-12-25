@@ -498,6 +498,48 @@ final class SyncCopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: B updated itself, and nobody has opened its admin since, so the
+	 * two tables of its restore points are missing: «Check again» on A shows
+	 * its list with the first point. Where only their version is older, the
+	 * click that saves a point finds them up to date. Once a version: tables
+	 * that go after it are not made with a question.
+	 * Sonst: the person reads on A that the database of B lacks something,
+	 * and no reload helps; or every question changes the tables of B.
+	 */
+	public function testACopyThatUpdatedItselfGivesItsRestorePoints(): void {
+		global $wpdb;
+		self::pair();
+		self::public_names();
+		$names  = array_map( static fn( string $table ): string => AB_MCP_IT_Sites::prefix( 'b' ) . $table, array_values( Points::TABLES ) );
+		$there  = static fn(): array => array_values( array_filter( $names, static fn( string $name ): bool => $name === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $name ) ) ) ) );
+		$drop   = static function () use ( $wpdb, $names ): void {
+			foreach ( $names as $name ) {
+				$wpdb->query( "DROP TABLE IF EXISTS `$name`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+		};
+		$older  = static fn() => $wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_value' => '0' ), array( 'option_name' => Points::DB_OPTION ) );
+		$stored = static fn(): string => (string) ( AB_MCP_IT_Sites::option_row( 'b', Points::DB_OPTION )['option_value'] ?? '' );
+		$card   = static fn(): DOMXPath => self::live_card( null, 'ab-restore-points' );
+		self::assertSame( $names, $there() );
+
+		$drop();
+		self::assertSame( 1, $older() );
+		self::sent( self::fields( $card(), 'Check again' ), '#ab-restore-points' );
+		$shown = $card();
+		self::assertCount( 1, self::points( $shown ), $shown->document->textContent );
+		self::assertSame( array( $names, (string) Points::VERSION ), array( $there(), $stored() ) );
+
+		self::assertSame( 1, $older() );
+		self::sent( self::fields( $shown, 'Save this state' ), '&ab_notice=rp_saved#ab-restore-points' );
+		self::assertCount( 2, self::points( $card() ) );
+		self::assertSame( (string) Points::VERSION, $stored() );
+
+		$drop();
+		self::sent( self::fields( $card(), 'Check again' ), '#ab-restore-points' );
+		self::assertSame( array( array(), array() ), array( $there(), self::points( $card() ) ), 'Once a version.' );
+	}
+
+	/**
 	 * A code pasted into the card on A that leads back, «Save and fetch»:
 	 * what stands on top of the page the person lands on, and that page
 	 * loaded anew: whether it is a refusal, its whole text, how often the page
