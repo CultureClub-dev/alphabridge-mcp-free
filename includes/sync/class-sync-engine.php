@@ -1921,6 +1921,9 @@ final class AB_MCP_Sync_Engine {
 		$since = time();
 		// Laying it there saves it: no revision of it is deleted by that.
 		$w::keeping_revisions( $live_id, static fn() => AB_MCP_Sync_Out::take_out( $live_id ) );
+		// Saving it, WordPress stores default for a template the active theme
+		// does not have (wp_insert_post()): the one of before again.
+		$w::restore_meta( $live_id, '_wp_page_template', $w::meta_values( $current, '_wp_page_template' ), $w::meta_hash( (array) $w::meta_values_now( $live_id, '_wp_page_template' ) ) );
 		AB_MCP_Change_Lock::touch();
 		$now = $w::current( $live_id );
 		if ( $now === $current && AB_MCP_Sync_Out::sticky( $live_id ) === $journal['object']['sticky'] ) {
