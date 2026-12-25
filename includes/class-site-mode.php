@@ -951,6 +951,9 @@ class AB_MCP_Site_Mode {
 			if ( ! self::recorded( $record ) ) {
 				return $record; // Refused: never on without what was agreed to beside it.
 			}
+			if ( ! self::tools_on() ) {
+				return $record; // Refused: never on while a tool stays off and nothing says so.
+			}
 			AB_MCP_Settings::set( self::KEY, self::FULL );
 			AB_MCP_Settings::forget_cached();
 			if ( ! self::is_full() ) {
@@ -1008,6 +1011,20 @@ class AB_MCP_Site_Mode {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Is every tool on as the rows stand, after switch_all_tools_on(): no
+	 * stored switch says off, and the rule for switches saved before the
+	 * site mode is gone?
+	 *
+	 * @return bool False too where the switches do not read.
+	 */
+	private static function tools_on() {
+		$row      = AB_MCP_Sync_Order::row_read( AB_MCP_Settings::OPT_TOOLSTATE );
+		$switches = maybe_unserialize( (string) $row );
+		$switches = is_array( $switches ) ? $switches : array();
+		return false !== $row && array_filter( $switches ) === $switches && ! AB_MCP_Settings::get( AB_MCP_Settings::KEY_LEGACY_SWITCHES, false );
 	}
 
 	/**
