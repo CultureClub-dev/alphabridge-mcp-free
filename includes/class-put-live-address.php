@@ -25,6 +25,9 @@ final class AB_MCP_Put_Live_Address {
 	/** The settings of the home page: AlphaBridge Pro takes all of them or none. */
 	const FRONT = array( 'show_on_front', 'page_on_front', 'page_for_posts' );
 
+	/** @var array<string,array[]> What found() read in this request, by what it asked and the last change of a post here. */
+	private static $found = array();
+
 	/**
 	 * Which pieces of a click need that step before them: by the key of the
 	 * piece the entry of the old page in the report and the address it gets. Only
@@ -237,7 +240,16 @@ final class AB_MCP_Put_Live_Address {
 			'entry'     => $n,
 			AB_MCP_Sync_Post_Writer::ADDRESS => $step,
 		) + ( isset( $set[ $key ] ) ? array( 'choice' => 'staging' ) : array() );
-		return $n < 1 ? null : AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::would_find( $a ) );
+		if ( $n < 1 ) {
+			return null;
+		}
+		// The page asks the same several times: the question, the card and the list.
+		$at    = hash( 'sha256', (string) wp_json_encode( array( $a, get_current_user_id(), wp_cache_get_last_changed( 'posts' ) ) ) );
+		$found = self::$found[ $at ] ?? AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::would_find( $a ) );
+		if ( is_array( $found ) ) {
+			self::$found[ $at ] = $found;
+		}
+		return $found;
 	}
 
 	/**
