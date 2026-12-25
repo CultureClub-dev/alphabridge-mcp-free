@@ -82,6 +82,11 @@ final class SyncCopyBoardTest extends TestCase {
 			)
 		);
 		self::assertIsArray( $answer );
+		$to = (string) wp_remote_retrieve_header( $answer, 'location' );
+		if ( 301 === (int) wp_remote_retrieve_response_code( $answer ) && 0 === strpos( $to, self::NAMES[ $site ] . '/' ) ) {
+			// To the address of the feed with permalinks on, as a browser goes on.
+			return self::browse( $site, substr( $to, strlen( self::NAMES[ $site ] ) ), $cookie );
+		}
 		$given = wp_remote_retrieve_cookie( $answer, Preview::COOKIE );
 		return array( (int) wp_remote_retrieve_response_code( $answer ), is_object( $given ) ? Preview::COOKIE . '=' . rawurlencode( $given->value ) : '' );
 	}
