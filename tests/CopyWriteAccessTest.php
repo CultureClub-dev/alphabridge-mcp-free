@@ -252,6 +252,60 @@ final class CopyWriteAccessTest extends TestCase {
 		self::assertStringContainsString( 'as agreed by user3', self::logged() );
 	}
 
+	/**
+	 * Prüft: write access of a copy goes on only with every tool on, as the
+	 * rows read back; where the database refused one of them, or its read,
+	 * the next call does it.
+	 * Sonst: write access reads as on while tools stay off, and nothing
+	 * tries again.
+	 */
+	#[DataProvider( 'toolsThatStayOff' )]
+	public function testItNeverGoesOnWhileToolsAreOff( string $case ): void {
+		update_option( AB_MCP_Settings::OPT_TOOLSTATE, array( 'wp_create_post' => false ) );
+		if ( 'the rule of old switches' === $case ) {
+			AB_MCP_Settings::set( AB_MCP_Settings::KEY_LEGACY_SWITCHES, true );
+		}
+		$prep = self::click();
+		self::cloned();
+		self::connected();
+		$refused = true;
+		if ( 'the read' === $case ) {
+			self::read_from_a_database( static fn( string $name, int $nth ): bool => AB_MCP_Settings::OPT_TOOLSTATE === $name && 1 === $nth );
+		} elseif ( 'the switches' === $case ) {
+			add_filter(
+				'pre_update_option_' . AB_MCP_Settings::OPT_TOOLSTATE,
+				static function ( $value, $old ) use ( &$refused ) {
+					return $refused ? $old : $value;
+				},
+				10,
+				2
+			);
+		} else {
+			add_filter(
+				'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS,
+				static function ( $value, $old ) use ( &$refused ) {
+					return $refused && empty( $value[ AB_MCP_Settings::KEY_LEGACY_SWITCHES ] ) ? $old : $value;
+				},
+				10,
+				2
+			);
+		}
+		self::assertFalse( Mode::arrive( $prep ) );
+		self::assertSame( array( false, array(), '' ), array( Mode::is_full(), Mode::history(), self::logged() ) );
+		$refused = false;
+		self::assertTrue( Mode::arrive( $prep ) );
+		self::assertSame( array( true, array(), false ), array( Mode::is_full(), get_option( AB_MCP_Settings::OPT_TOOLSTATE ), AB_MCP_Settings::get( AB_MCP_Settings::KEY_LEGACY_SWITCHES, false ) ) );
+	}
+
+	/** @return array<string,array{0:string}> */
+	public static function toolsThatStayOff(): array {
+		return array(
+			'the switches'             => array( 'the switches' ),
+			'the rule of old switches' => array( 'the rule of old switches' ),
+			'the read'                 => array( 'the read' ),
+		);
+	}
+
 	/** @return array<string,array{0:bool}> */
 	public static function earlierRecords(): array {
 		return array(

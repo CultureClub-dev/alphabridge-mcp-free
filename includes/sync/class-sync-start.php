@@ -319,7 +319,7 @@ final class AB_MCP_Sync_Start {
 		if ( ! isset( $row['gid'], $row['user_id'], $row['origin'], $row['at'], $row['objects'], $row['parts'], $row['base'], $row['from'], $row['tries'], $row['code'] ) ) {
 			return null;
 		}
-		return (int) $user_id === $row['user_id'] && '' !== $origin && bin2hex( $origin ) === $row['origin'] && time() - (int) $row['at'] < AB_MCP_Protected_Store::KEEP['reports'] ? $row : null;
+		return (int) $user_id === $row['user_id'] && AB_MCP_Sync_Copy::is_origin( (string) $origin, $row ) && time() - (int) $row['at'] < AB_MCP_Protected_Store::KEEP['reports'] ? $row : null;
 	}
 
 	/**

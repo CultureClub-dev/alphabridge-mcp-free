@@ -11945,6 +11945,9 @@ msgstr "Listo hasta el %s: crea ahora la copia de staging, con la función de st
 msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
 msgstr "Esta dirección usa la base de datos del sitio de producción, o su dirección está definida fuera de la base de datos, así que no se conecta sola. Conéctala con el código de emparejamiento en Otras vías."
 
+msgid "This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy."
+msgstr "Este sitio no tiene una dirección https, y una copia de staging solo se conecta por https. Activa primero https y luego crea la copia."
+
 #, php-format
 msgid "This site is already the staging copy of %s; prepare a copy on the live site."
 msgstr "Este sitio ya es la copia de staging de %s; prepara una copia en el sitio de producción."
@@ -11961,6 +11964,10 @@ msgstr "No se ha cambiado nada: el par o la clave del sitio de staging se está 
 #, php-format
 msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
 msgstr "Todavía no hay confirmación de %1$s. Último intento: %2$s. La copia lo sigue intentando hasta el %3$s; o usa Otras vías."
+
+#, php-format
+msgid "The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key."
+msgstr "El sitio de producción %s no tiene una dirección https, y los dos sitios solo se conectan por https. Activa https en el sitio de producción y luego usa Otras vías para conectar esta copia con una clave."
 
 msgid "Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address."
 msgstr "Pulsa aquí primero «Crear una copia de staging» y después haz la copia con la función de staging de tu proveedor de hosting o con un plugin de staging en un plazo de 24 horas: se conecta por sí misma en cuanto funciona en su nueva dirección."

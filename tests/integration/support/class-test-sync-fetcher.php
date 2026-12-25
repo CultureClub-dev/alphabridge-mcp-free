@@ -58,7 +58,9 @@ final class AB_MCP_Test_Sync_Fetcher {
 
 	/**
 	 * GET an address of an integration site, as AB_MCP_Outbound::get() would
-	 * where the partner is public.
+	 * where the partner is public. The https address of a site is asked at
+	 * its http one with the header of a proxy that ends TLS
+	 * (bin/router.php), so WordPress there sees a request over https.
 	 *
 	 * @param string $url  Address.
 	 * @param array  $args Request arguments of WordPress; 'redirection' is
@@ -70,6 +72,10 @@ final class AB_MCP_Test_Sync_Fetcher {
 			'url'  => (string) $url,
 			'args' => $args,
 		);
+		if ( 0 === strpos( (string) $url, 'https://' ) && in_array( self::origin( 'http://' . substr( (string) $url, 8 ) ), $this->origins, true ) ) {
+			$url             = 'http://' . substr( (string) $url, 8 );
+			$args['headers'] = array( 'X-Forwarded-Proto' => 'https' ) + (array) ( $args['headers'] ?? array() );
+		}
 		if ( ! in_array( self::origin( (string) $url ), $this->origins, true ) ) {
 			return new WP_Error( 'ab_mcp_test_fetcher_foreign', 'The test fetcher asks only the integration sites.', array( 'url' => (string) $url ) );
 		}

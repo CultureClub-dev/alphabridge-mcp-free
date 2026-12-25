@@ -149,10 +149,11 @@ final class AB_MCP_Sync_Copy {
 	 * without it (AB_MCP_Sync_Start::without()).
 	 * A pair that stands stays until a copy reports. Refused with nothing
 	 * written: a token or no manage_options (person); multisite or an address
-	 * own() does not read (same_db); a confirmed staging site (staging: the
-	 * role is never changed, else its key goes); the lock held or a write that
-	 * does not read back (store); a refusal of AB_MCP_Staging::save() as it
-	 * comes.
+	 * own() does not read (same_db); a site without an https address (https:
+	 * its copy could not report, reachable()); a confirmed staging site
+	 * (staging: the role is never changed, else its key goes); the lock held
+	 * or a write that does not read back (store); a refusal of
+	 * AB_MCP_Staging::save() as it comes.
 	 *
 	 * @param int  $user_id Who prepares.
 	 * @param bool $anew    A click on the button; false for «Go on» of the same person.
@@ -173,6 +174,9 @@ final class AB_MCP_Sync_Copy {
 			// Over already: another tab came to the end, or something newer is here. Nothing begins anew.
 			$prep = self::prep();
 			return array( 'until' => is_array( $prep ) && $prep['user_id'] === $user_id && $prep['until'] >= time() ? $prep['until'] : 0 );
+		}
+		if ( 0 !== strpos( $own, 'https://' ) ) {
+			return new WP_Error( 'ab_mcp_sync_copy_https' );
 		}
 		if ( $anew ) {
 			$begun = self::under_lock( array( __CLASS__, 'begin_locked' ) );
@@ -392,6 +396,9 @@ final class AB_MCP_Sync_Copy {
 		if ( 'ab_mcp_sync_copy_same_db' === $code ) {
 			return __( 'This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways.', 'alphabridge-mcp' );
 		}
+		if ( 'ab_mcp_sync_copy_https' === $code ) {
+			return __( 'This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy.', 'alphabridge-mcp' );
+		}
 		if ( 'ab_mcp_sync_copy_staging' === $code ) {
 			$pair = AB_MCP_Staging::record()['pair'];
 			return null !== $pair
@@ -475,8 +482,8 @@ final class AB_MCP_Sync_Copy {
 	 * role or pair here, settled()): copy_used, copy_expired. With the
 	 * secret: copy_trying after a try (at: the time in the row of the try),
 	 * copy_connecting before; without it, or past its end, copy_expired;
-	 * copy_address where own() is no public https address, so it cannot
-	 * report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
+	 * copy_address where own() is no public https address, or the live site
+	 * no https address, so it cannot report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
 	 * live site, G2). address: the live site. null on a site that is no
 	 * copy: no mark, the mark of this address, a role staging stored.
 	 *
@@ -484,7 +491,7 @@ final class AB_MCP_Sync_Copy {
 	 */
 	private static function copy_state() {
 		$mark = self::mark();
-		if ( ! is_array( $mark ) || bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+		if ( ! is_array( $mark ) || self::is_origin( AB_MCP_Sync_Key::site_form( home_url() ), $mark ) ) {
 			return null;
 		}
 		$live = (string) hex2bin( $mark['origin'] );
@@ -506,7 +513,7 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] || $mark['until'] < time() ) {
 			return self::lage( 'copy_expired', $mark['until'], $live );
 		}
-		if ( ! self::reachable( $own ) ) {
+		if ( ! self::reachable( $own, $live ) ) {
 			return self::lage( 'copy_address', $mark['until'], $live );
 		}
 		return is_string( $try ) ? self::lage( 'copy_trying', $mark['until'], $live, (int) $try ) : self::lage( 'copy_connecting', $mark['until'], $live );
@@ -556,8 +563,9 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The sentence of the place of a copy (M3): copy_connecting, copy_trying
 	 * (the reason, the last try, the way), copy_used, copy_expired,
-	 * copy_address (B10 of the fix: the reason and the way) and same_db; ''
-	 * for every other (part K4). The page and the checklist say it (B12).
+	 * copy_address (B10 of the fix: the reason and the way; where the live
+	 * site has no https address, that is the reason) and same_db; '' for
+	 * every other (part K4). The page and the checklist say it (B12).
 	 *
 	 * @param array $lage What state() gave.
 	 * @return string
@@ -579,6 +587,10 @@ final class AB_MCP_Sync_Copy {
 			/* translators: 1: address of the live site, 2: date and time of the last try, 3: date and time. */
 			return sprintf( __( 'No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways.', 'alphabridge-mcp' ), $lage['address'], wp_date( 'Y-m-d H:i', (int) $lage['at'] ), wp_date( 'Y-m-d H:i', (int) $lage['until'] ) );
 		}
+		if ( 'copy_address' === $lage['state'] && 0 !== strpos( $lage['address'], 'https://' ) ) {
+			/* translators: %s: address of the live site. */
+			return sprintf( __( 'The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key.', 'alphabridge-mcp' ), $lage['address'] );
+		}
 		if ( 'copy_address' === $lage['state'] ) {
 			/* translators: %s: address of the live site. */
 			return sprintf( __( 'This copy cannot reach %s by itself: it needs a public https address. Use Other ways to connect it with a key.', 'alphabridge-mcp' ), $lage['address'] );
@@ -599,15 +611,18 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * Whether a live site can be reached from $own: an https address whose
+	 * Whether the live site can be reached from $own: an https address whose
 	 * host resolves to public addresses only (G2), as the live site takes
-	 * only such a pair.
+	 * only such a pair; and the live site at an https address, as nothing of
+	 * the pair goes over http (a staging site asks its live site back only
+	 * over https too, AB_MCP_Sync_Order::get()).
 	 *
-	 * @param string $own This site, own().
+	 * @param string $own  This site, own().
+	 * @param string $live The origin of the preparation.
 	 * @return bool
 	 */
-	private static function reachable( $own ) {
-		return 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
+	private static function reachable( $own, $live ) {
+		return 0 === strpos( $live, 'https://' ) && 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
 	}
 
 	/**
@@ -655,8 +670,8 @@ final class AB_MCP_Sync_Copy {
 			}
 		}
 		$mark = self::mark();
-		$own  = bin2hex( self::own() );
-		if ( is_array( $mark ) && $mark['until'] < $now && $own === $mark['origin'] ) {
+		$own  = self::own();
+		if ( is_array( $mark ) && $mark['until'] < $now && self::is_origin( $own, $mark ) ) {
 			self::drop( self::OPTION_MARK );
 		} elseif ( $gone && is_array( $mark ) && $mark['until'] < $now && '' !== $own && ! isset( $mark['word'] ) ) {
 			self::word( $mark, 'expired' );
@@ -680,7 +695,7 @@ final class AB_MCP_Sync_Copy {
 		if ( ! is_array( $mark ) || isset( $mark['word'] ) || ! isset( $mark['origin'], $mark['until'] ) || ! is_int( $mark['until'] ) ) {
 			return;
 		}
-		if ( bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+		if ( self::is_origin( AB_MCP_Sync_Key::site_form( home_url() ), $mark ) ) {
 			return;
 		}
 		self::claim();
@@ -692,8 +707,8 @@ final class AB_MCP_Sync_Copy {
 	 * Staging opens, before it renders (H7); no scheduled event.
 	 *
 	 * A copy is only a site that carries the mark and a readable secret of
-	 * the same origin, before their end, and whose own() is another address
-	 * than that origin, https and public (G2); own() unclear (the row home
+	 * the same origin, before their end, that origin an https address, and
+	 * whose own() is another one, https and public (G2); own() unclear (the row home
 	 * does not read, or the address comes from wp-config.php or a filter)
 	 * counts as a shared table: no report, nothing written, nothing removed
 	 * (same_db). A role staging stored already is a site a person took over
@@ -721,11 +736,11 @@ final class AB_MCP_Sync_Copy {
 	 * the role staging site paired with the live site, with the source copy
 	 * and the account of who prepared it (AB_MCP_Staging::save_locked(),
 	 * which leaves this key as it is; never save(), whose lock is this
-	 * one), read back past every cache; then the copy arrives (arrive());
-	 * only then the secret goes
+	 * one), read back past every cache; then the copy arrives (arrive())
+	 * and its page cache is emptied; only then the secret goes
 	 * (delete_option(), read back), then the mark and the row of the try.
-	 * Where it does not arrive, all three stay, and a later request does the
-	 * rest (rest()).
+	 * Where one of the two fails, all three stay, and a later request does
+	 * the rest (rest()).
 	 * Where the key or the role does not read back, the secret stays: the
 	 * next try names a new key, reads used and ends there (limits (b) and
 	 * (g)). used, with its proof: the mark carries the word used, the secret
@@ -737,12 +752,13 @@ final class AB_MCP_Sync_Copy {
 	 *                             AB_MCP_Outbound::get(); anything else for
 	 *                             that.
 	 * @return string The word: ok, used; none (no copy here, or nothing to
-	 *                do), same_db, address (not https or not public),
+	 *                do), same_db, address (one of the two not https, or
+	 *                this one not public),
 	 *                expired, wait (another report, a try within
 	 *                TRY_GAP, a row that does not read), invalid (S2),
 	 *                unreached (no answer with a valid proof), store (the
 	 *                confirmed key or role not stored, or the copy connected
-	 *                but did not arrive yet).
+	 *                but did not arrive or empty its page cache yet).
 	 */
 	public static function claim( $fetcher = null ) {
 		// A hook without arguments hands over '' (do_action()).
@@ -761,7 +777,7 @@ final class AB_MCP_Sync_Copy {
 		if ( '' === $own ) {
 			return 'same_db';
 		}
-		if ( bin2hex( $own ) === $mark['origin'] ) {
+		if ( self::is_origin( $own, $mark ) ) {
 			return 'none';
 		}
 		$prep   = self::prep();
@@ -779,7 +795,8 @@ final class AB_MCP_Sync_Copy {
 		if ( $mark['until'] < time() || $prep['until'] < time() ) {
 			return self::spent( $mark, 'expired' );
 		}
-		if ( ! self::reachable( $own ) ) {
+		$live = (string) hex2bin( $prep['origin'] );
+		if ( ! self::reachable( $own, $live ) ) {
 			return 'address';
 		}
 		$name = self::report_lock();
@@ -787,7 +804,7 @@ final class AB_MCP_Sync_Copy {
 			return 'wait';
 		}
 		try {
-			return self::report( (string) hex2bin( $prep['origin'] ), $own, $prep, $mark, $staged, $fetcher );
+			return self::report( $live, $own, $prep, $mark, $staged, $fetcher );
 		} finally {
 			self::report_unlock( $name );
 		}
@@ -932,18 +949,18 @@ final class AB_MCP_Sync_Copy {
 	 * goes (finish()): the place of this site is then the one stored. Else
 	 * the key (adopt()), then the role staging site paired with $to
 	 * (save_locked(), source copy), each read back past every cache, with
-	 * nothing in between; then the copy arrives (arrive()); only
-	 * then the secret goes, and where it reads back as gone, the mark and
-	 * the row of the try (M4; else claim() tries again at a later request).
-	 * Where the key or the role does not stand, or the copy did not arrive,
-	 * the secret stays.
+	 * nothing in between; then the copy arrives (arrive()) and its page cache
+	 * is emptied (emptied()); only then the secret goes, and where it reads
+	 * back as gone, the mark and the row of the try (M4; else claim() tries
+	 * again at a later request). Where the key or the role does not stand,
+	 * the copy did not arrive or the cache was not emptied, the secret stays.
 	 *
 	 * @param string     $to     The live site.
 	 * @param string     $key_id The key id the live site confirmed.
 	 * @param array      $prep   The secret as claim() read it.
 	 * @param array      $mark   The mark as claim() read it.
 	 * @param array|null $staged The record as claim() read it (staged()).
-	 * @return string ok, none (a person decided here) or store.
+	 * @return string ok, none (a person decided here), wait or store.
 	 */
 	private static function take( $to, $key_id, array $prep, array $mark, $staged ) {
 		// Another request of this site holds the lock for a moment: wait for
@@ -956,7 +973,6 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $lock ) {
 			return 'store';
 		}
-		$closed = false;
 		try {
 			$now_mark   = self::mark();
 			$now_prep   = self::prep();
@@ -979,29 +995,47 @@ final class AB_MCP_Sync_Copy {
 			self::fresh();
 			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, (int) $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
 			$now   = AB_MCP_Sync_Key::current();
-			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to, self::staged() ) || ! self::arrive( $prep, $closed ) ) {
+			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to, self::staged() ) ) {
 				return 'store';
 			}
-			self::finish();
-			return 'ok';
+			$arrived = self::arrive( $prep );
 		} finally {
-			self::unlocked( $lock, $closed );
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 		}
+		return self::emptied( $prep, $mark, $arrived );
 	}
 
 	/**
-	 * Free OPTION_LOCK, and only then, as that takes its time, empty the page
-	 * cache of a copy that was made private under it: it may hold pages from
-	 * before, whether the rest of the arrival succeeded or not.
+	 * The end of a try (take(), rest()), once OPTION_LOCK is free, as this
+	 * takes its time: the page cache of a copy that is private is emptied,
+	 * as it may hold pages from before, whether its write access went on or
+	 * not. Only where the copy arrived and every cache was emptied its
+	 * preparation goes, under the lock again: exactly this one, as a person
+	 * may have decided here meanwhile (finish()). Else it stays, and a later
+	 * request does both again (rest()).
 	 *
-	 * @param string $lock   The value lock() gave.
-	 * @param bool   $closed Whether the copy was made private (arrive()).
+	 * @param array $prep    The preparation this copy reported with.
+	 * @param array $mark    Its mark.
+	 * @param bool  $arrived What arrive() gave.
+	 * @return string See claim(): ok, wait or store.
 	 */
-	private static function unlocked( $lock, $closed ) {
-		AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
-		if ( $closed ) {
-			AB_MCP_Page_Cache::purge_site();
+	private static function emptied( array $prep, array $mark, $arrived ) {
+		if ( ! $arrived && ! AB_MCP_Preview_Protection::is_on() ) {
+			return 'store'; // Still open: nothing to hide.
 		}
+		if ( array() !== AB_MCP_Page_Cache::purge_site()['failed'] || ! $arrived ) {
+			return 'store';
+		}
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return 'wait';
+		}
+		try {
+			self::finish( $prep, $mark );
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+		return 'ok';
 	}
 
 	/**
@@ -1014,43 +1048,37 @@ final class AB_MCP_Sync_Copy {
 	 * neither takes back what a person decided on this copy. An add-on that
 	 * fails on the way is no reason to break the page of this request.
 	 *
-	 * @param array $prep   The preparation this copy reported with.
-	 * @param bool  $closed Set to true where this call made the copy private.
+	 * @param array $prep The preparation this copy reported with.
 	 * @return bool Whether both stand.
 	 */
-	private static function arrive( array $prep, &$closed ) {
+	private static function arrive( array $prep ) {
 		self::fresh();
-		$before = AB_MCP_Preview_Protection::fingerprint();
 		try {
 			return AB_MCP_Preview_Protection::arrive( (int) $prep['user_id'] ) && AB_MCP_Site_Mode::arrive( $prep );
 		} catch ( Throwable $e ) {
 			return false;
-		} finally {
-			$closed = $closed || AB_MCP_Preview_Protection::fingerprint() !== $before;
 		}
 	}
 
 	/**
 	 * What is left on a site whose role staging stands, under OPTION_LOCK and
 	 * read again there. Where its preparation still holds and the pair came
-	 * from its report, the request that took the answer ended before the copy
-	 * had arrived (due()): that is done now (arrive()), TRY_GAP seconds after
-	 * the last try at the earliest, which claim() asks before the lock too.
-	 * Then, and on a site a person connected by hand or past the end of the
-	 * preparation at once, the rows go (finish()).
+	 * from its report, the copy had not arrived yet or its page cache was not
+	 * emptied (due()): both are done now (arrive(), emptied()), TRY_GAP
+	 * seconds after the last try at the earliest, which claim() asks before
+	 * the lock too. On a site a person connected by hand and past the end of
+	 * the preparation the rows go at once (finish()); there the page cache of
+	 * such a copy is emptied once more before, whether that works or not,
+	 * under the lock, so that of many requests only one does it.
 	 *
 	 * @return string See claim(): ok, wait, store or none.
 	 */
 	private static function rest() {
 		ignore_user_abort( true );
-		// A lock that was left behind: its process was killed, maybe between
-		// making the copy private and emptying the page cache.
-		$left = null !== AB_MCP_Sync_Order::row_read( self::OPTION_LOCK );
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
 			return 'none';
 		}
-		$closed = false;
 		try {
 			$mark   = self::mark();
 			$prep   = self::prep();
@@ -1058,27 +1086,26 @@ final class AB_MCP_Sync_Copy {
 			if ( false === $mark || false === $prep || false === $staged ) {
 				return 'wait'; // Not readable now: nothing goes before it is known whether the copy arrived.
 			}
-			$due = self::due( $mark, $prep, $staged );
-			if ( $due ) {
-				if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
-					return 'wait';
+			if ( ! self::due( $mark, $prep, $staged ) ) {
+				if ( self::reported( $mark, $prep, $staged ) ) {
+					AB_MCP_Page_Cache::purge_site();
 				}
-				$closed = $left;
-				if ( ! self::arrive( $prep, $closed ) ) {
-					return 'store';
-				}
+				self::finish();
+				return 'none';
 			}
-			self::finish();
-			return $due ? 'ok' : 'none';
+			if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
+				return 'wait';
+			}
+			$arrived = self::arrive( $prep );
 		} finally {
-			self::unlocked( $lock, $closed );
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 		}
+		return self::emptied( $prep, $mark, $arrived );
 	}
 
 	/**
-	 * Is the rest of the arrival of this copy still to do: its preparation
-	 * holds, and the one record given holds the role staging and the pair of
-	 * its report?
+	 * Is something of the arrival of this copy still to do (reported()), and
+	 * does its preparation hold?
 	 *
 	 * @param array|null $mark   mark(), read.
 	 * @param array|null $prep   prep(), read.
@@ -1086,7 +1113,20 @@ final class AB_MCP_Sync_Copy {
 	 * @return bool
 	 */
 	private static function due( $mark, $prep, $staged ) {
-		return is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin'] && min( $prep['until'], $mark['until'] ) >= time()
+		return self::reported( $mark, $prep, $staged ) && min( $prep['until'], $mark['until'] ) >= time();
+	}
+
+	/**
+	 * Does the preparation left here belong to a copy whose report was taken:
+	 * the one record given holds the role staging and the pair of its report?
+	 *
+	 * @param array|null $mark   mark(), read.
+	 * @param array|null $prep   prep(), read.
+	 * @param array|null $staged staged(), read.
+	 * @return bool
+	 */
+	private static function reported( $mark, $prep, $staged ) {
+		return is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin']
 			&& AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) && self::paired( (string) hex2bin( $prep['origin'] ), $staged );
 	}
 
@@ -1215,7 +1255,7 @@ final class AB_MCP_Sync_Copy {
 	public static function settled() {
 		$mark = self::mark();
 		$own  = self::own();
-		if ( ! is_array( $mark ) || '' === $own || bin2hex( $own ) === $mark['origin'] ) {
+		if ( ! is_array( $mark ) || '' === $own || self::is_origin( $own, $mark ) ) {
 			return;
 		}
 		self::finish();
@@ -1244,10 +1284,10 @@ final class AB_MCP_Sync_Copy {
 		if ( false === $prep || false === $mark ) {
 			return false;
 		}
-		if ( is_array( $prep ) && ( $any || bin2hex( $own ) === $prep['origin'] ) && ! self::drop( self::OPTION_SECRET ) ) {
+		if ( is_array( $prep ) && ( $any || self::is_origin( $own, $prep ) ) && ! self::drop( self::OPTION_SECRET ) ) {
 			return false;
 		}
-		if ( is_array( $mark ) && ( $any || bin2hex( $own ) === $mark['origin'] ) && ! self::drop( self::OPTION_MARK ) ) {
+		if ( is_array( $mark ) && ( $any || self::is_origin( $own, $mark ) ) && ! self::drop( self::OPTION_MARK ) ) {
 			return false;
 		}
 		require_once __DIR__ . '/class-sync-start.php';
@@ -1901,15 +1941,54 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The address of this site from its own table: the row home, past every
 	 * cache, WP_HOME and filter (AB_MCP_Sync_Order::row_read()), in the form
-	 * of AB_MCP_Sync_Key::site_form(), only where it reads and is
-	 * site_form( home_url() ); else '' (unclear: same_db, G1, G2).
+	 * of AB_MCP_Sync_Key::site_form(), only where it reads and names the
+	 * website of site_form( home_url() ) (same()); else '' (unclear: same_db,
+	 * G1, G2). Where the two differ in the scheme, the https address.
 	 *
 	 * @return string
 	 */
 	public static function own() {
 		$row  = AB_MCP_Sync_Order::row_read( 'home' );
 		$form = is_string( $row ) ? AB_MCP_Sync_Key::site_form( $row ) : '';
-		return '' !== $form && AB_MCP_Sync_Key::site_form( home_url() ) === $form ? $form : '';
+		$here = AB_MCP_Sync_Key::site_form( home_url() );
+		if ( ! self::same( $form, $here ) ) {
+			return '';
+		}
+		return 0 === strpos( $form, 'https://' ) ? $form : $here;
+	}
+
+	/**
+	 * Do two addresses, as AB_MCP_Sync_Key::site_form() writes them, name one
+	 * website? The same address, or one that differs only in http:// against
+	 * https:// and has no port of its own: WordPress gives home_url() the
+	 * https of a request over https also where the row home says http://, and
+	 * the scheme of the row in every other request (cron, the command line).
+	 * Every other difference is another website.
+	 *
+	 * @param string $a Address.
+	 * @param string $b Address.
+	 * @return bool
+	 */
+	private static function same( $a, $b ) {
+		$https = static function ( $form ) {
+			return preg_replace( '~^http://(?=[^/:]+(?:/|\z))~', 'https://', $form );
+		};
+		return '' !== $a && $https( $a ) === $https( $b );
+	}
+
+	/**
+	 * Is an address of this site the origin a preparation names (same())? The
+	 * one question whether this is the live site or its copy, also for the
+	 * noting of its state before (AB_MCP_Sync_Start::taking()). The report
+	 * itself is held to the byte (answer(), answer_locked()): it is taken
+	 * where the address this request came to is the one it names.
+	 *
+	 * @param string $form The address, own() or site_form( home_url() ).
+	 * @param array  $row  The mark, the secret or the noting, with its origin.
+	 * @return bool
+	 */
+	public static function is_origin( $form, array $row ) {
+		return is_string( $row['origin'] ) && 1 === preg_match( '/^(?:[0-9a-f]{2})+\z/', $row['origin'] ) && self::same( $form, hex2bin( $row['origin'] ) );
 	}
 
 	/**

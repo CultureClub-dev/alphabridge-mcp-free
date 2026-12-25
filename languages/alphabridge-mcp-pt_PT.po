@@ -11945,6 +11945,9 @@ msgstr "Pronto até %s: crie agora a cópia de staging, com a função de stagin
 msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
 msgstr "Este endereço usa a base de dados do site de produção, ou o seu endereço está definido fora da base de dados, por isso não se liga sozinho. Ligue-o com o código de emparelhamento em Outras vias."
 
+msgid "This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy."
+msgstr "Este site não tem um endereço https, e uma cópia de staging só se liga através de https. Ative primeiro o https e depois crie a cópia."
+
 #, php-format
 msgid "This site is already the staging copy of %s; prepare a copy on the live site."
 msgstr "Este site já é a cópia de staging de %s; prepare uma cópia no site de produção."
@@ -11961,6 +11964,10 @@ msgstr "Nada foi alterado: o par ou a chave do site de staging está a ser alter
 #, php-format
 msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
 msgstr "Ainda sem confirmação de %1$s. Última tentativa: %2$s. A cópia continua a tentar até %3$s; ou use Outras vias."
+
+#, php-format
+msgid "The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key."
+msgstr "O site de produção %s não tem um endereço https, e os dois sites só se ligam através de https. Ative o https no site de produção e depois use Outras vias para ligar esta cópia com uma chave."
 
 msgid "Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address."
 msgstr "Clique primeiro aqui em «Criar uma cópia de staging» e depois faça a cópia com a função de staging do seu alojamento ou com um plugin de staging no prazo de 24 horas: liga-se por si própria assim que funcionar no novo endereço."
