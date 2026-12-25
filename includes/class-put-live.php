@@ -697,6 +697,31 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * Of these runs those that wrote nothing on the live site and whose click
+	 * went on past them: a later run of it was made, it goes on, or it came to
+	 * its end. The list «What went live so far» leaves them out; what they left
+	 * on the copy stands under «Stayed on the copy». The run a click stopped at
+	 * stays in the list, and one of no click this site still keeps. Reads only.
+	 *
+	 * @param array[] $runs Runs (AB_MCP_Sync_Run::page()).
+	 * @return array<int,true> By run.
+	 */
+	public static function passed( array $runs ) {
+		$ids = array_column( array_filter( $runs, static fn( array $run ): bool => 'closed_aborted' === $run['state'] ), 'run_id' );
+		$out = array();
+		foreach ( array() === $ids ? array() : self::entries() as $e ) {
+			$of = self::runs_of( $e );
+			$on = self::runs( $e ) || ( (int) $e['ended'] > 0 && empty( $e['stop'] ) );
+			foreach ( array_intersect( array_map( 'intval', $ids ), $of ) as $id ) {
+				if ( ( $on || max( $of ) > $id ) && self::unwritten( $id ) ) {
+					$out[ $id ] = true;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Whether no write step of a run began; false where its steps do not
 	 * read. With $journal, for a run whose write steps this plugin takes
 	 * itself (that of a chain), one that failed without a journal (parts)
@@ -1948,6 +1973,9 @@ final class AB_MCP_Put_Live {
 		$listed = false === $listed ? self::listed( $in ) : $listed;
 		$list   = null === $listed ? array() : $listed['list'];
 		$names  = (array) ( $put['names'] ?? array() );
+		foreach ( array_intersect_key( $held, $names ) as $key => $why ) {
+			$names[ $key ]['held'] = $why;
+		}
 		$going  = self::going( $in, $list );
 		$counts = $going['goes'] + $going['brought'] + $list;
 		$quiet  = null === $listed ? array() : $listed[ self::QUIET ];
@@ -1964,7 +1992,7 @@ final class AB_MCP_Put_Live {
 			'names'  => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
 			'stay'   => $stay,
 			'stays'  => array_map(
-				static fn( array $one ): array => ( isset( $held[ $one['kind'] . '|' . $one['ref'] ] ) ? array( 'held' => $held[ $one['kind'] . '|' . $one['ref'] ] ) : array() ) + ( null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one ),
+				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
 				$draft + array_map( static fn( array $one ): array => array( 'out' => 'next' ) + $one, $laid ) + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
 		);

@@ -754,9 +754,12 @@ final class AB_MCP_Transfer {
 			}
 			$keep = AB_MCP_Sync_Schema::backup_rows();
 			$on   = array();
+			$past = AB_MCP_Put_Live::passed( $page['runs'] );
 			foreach ( $page['runs'] as $run ) {
-				$view['runs'][]               = self::run_row( $run, $keep );
 				$on[ (int) $run['run_id'] ] = true;
+				if ( ! isset( $past[ (int) $run['run_id'] ] ) ) {
+					$view['runs'][] = self::run_row( $run, $keep );
+				}
 			}
 			$view['runs_next']  = $page['next'];
 			$view['runs_after'] = $after;

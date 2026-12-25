@@ -219,6 +219,9 @@ final class SyncRemoveTestClick {
 	/** @var string[] What else of the copy it takes over like them, by key; each once a click, as Pro leaves what its run refused. */
 	public static $also = array();
 
+	/** @var bool Whether the click stops at a run whose check refused something, as Pro does where that is more than its own piece. */
+	public static $stops = false;
+
 	/** @var bool Whether it leaves the plugin that makes the copy of this test out of what stays, so that a click can bring everything. */
 	public static $whole = false;
 
@@ -232,6 +235,7 @@ final class SyncRemoveTestClick {
 		self::$list     = array();
 		self::$settings = array();
 		self::$also     = array();
+		self::$stops    = false;
 		self::$whole    = false;
 		self::$first    = null;
 		self::$given    = array();
@@ -288,6 +292,9 @@ final class SyncRemoveTestClick {
 		$open          = \AB_MCP_Sync_Run::open_run();
 		if ( is_array( $open ) && isset( $click['runs'][ (int) $open['run_id'] ] ) ) {
 			$said = \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => (int) $open['run_id'] ) );
+			if ( self::$stops && is_array( $said ) && 'closed_aborted' === $said['state'] ) {
+				return new \WP_Error( 'ab_mcp_sync_run_aborted', 'The check refused it.' );
+			}
 			return is_wp_error( $said ) ? $said : ( in_array( (string) $said['state'], \AB_MCP_Sync_Schema::CLOSED, true ) ? 'wrote' : 'step' );
 		}
 		if ( ! empty( $click['finish'] ) ) {
@@ -3158,7 +3165,7 @@ final class SyncRemoveTest extends TestCase {
 	private const NAVIGATION = 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. The other changes are not affected. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.';
 
 	/** A click with a page and a new navigation the check of the run of Pro refuses. */
-	private static function a_navigation_refused(): array {
+	private static function a_navigation_refused( bool $stops = false ): array {
 		self::a_copy();
 		self::with_the_click();
 		self::assertTrue( \AB_MCP_Sync_Writers::register( 'post', array( 'wp_navigation' ), SyncRemoveTestNavigationWriter::class ) );
@@ -3166,10 +3173,11 @@ final class SyncRemoveTest extends TestCase {
 		$there = self::on_b( self::args( 'wp_navigation', 'hauptmenue', '<!-- wp:home-link /-->', array( 'post_title' => 'Hauptmenü' ) ) );
 		SyncRemoveTestClick::$also  = array( 'post|' . $there );
 		SyncRemoveTestClick::$whole = true;
+		SyncRemoveTestClick::$stops = $stops;
 		self::copy_of( 'asked' );
 		self::copy_of( 'yes' );
 		$click = self::copy_of( 'click' );
-		self::assertSame( array( 'done', false ), array( $click['phase'], ! empty( $click['stop'] ) ) );
+		self::assertSame( array( $stops ? 'take' : 'done', $stops ), array( $click['phase'], ! empty( $click['stop'] ) ) );
 		return $click;
 	}
 
@@ -3185,5 +3193,42 @@ final class SyncRemoveTest extends TestCase {
 		self::a_navigation_refused();
 		self::assertSame( 'publish', self::status_of( self::live_page( 'angebot' ) ) );
 		self::assertSame( array( self::NAVIGATION => array( 'navigation “Hauptmenü”' ) ), self::copy_of( 'stayed' ) );
+	}
+
+	/**
+	 * Prüft: a run of a click whose check refused everything wrote nothing,
+	 * and the click went on: «What went live so far» does not list it, also
+	 * once the click is undone. The run that wrote stands there, and the Undo.
+	 * Sonst: beside «Live. Your visitors see it now.» the person reads
+	 * «aborted, 0 of 4 done» without a name, and looks for a failure.
+	 */
+	public function testARunThatWroteNothingStandsInNoListWhereItsClickWentOn(): void {
+		$click = self::a_navigation_refused();
+		$empty = (int) array_key_first( $click['pro']['runs'] );
+		self::assertSame( 'closed_aborted', \AB_MCP_Sync_Run::get( $empty )['state'] );
+		$wrote = ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $click['id'] );
+		self::assertSame( array( array( $wrote[0], 'done' ) ), self::run_list() );
+		self::copy_of( 'undone' );
+		$rows = self::run_list();
+		self::assertSame( array( 2, array( $wrote[0], 'done' ), false ), array( count( $rows ), $rows[1], in_array( $empty, array_column( $rows, 0 ), true ) ) );
+	}
+
+	/**
+	 * Prüft: the same run where the click stopped at it stands in the list, as
+	 * the person looks there for why. Once she let the click go on to its end,
+	 * it stands there no more.
+	 * Sonst: a click that stopped leaves no trace of why, or one that came to
+	 * its end one of a failure.
+	 */
+	public function testTheRunAClickStoppedAtStaysInTheList(): void {
+		$click = self::a_navigation_refused( true );
+		$empty = (int) array_key_last( $click['pro']['runs'] );
+		self::assertContains( array( $empty, 'aborted' ), self::run_list() );
+		SyncRemoveTestClick::$stops = false;
+		for ( $i = 0; $i < 60 && 'take' === self::copy_of( 'click' )['phase']; $i++ ) {
+			self::assertIsString( \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+		}
+		self::assertSame( 'done', self::copy_of( 'click' )['phase'] );
+		self::assertNotContains( array( $empty, 'aborted' ), self::run_list() );
 	}
 }
