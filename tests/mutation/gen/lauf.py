@@ -33,7 +33,8 @@ SH = 'includes/sync/class-sync-shown.php'
 DE = 'includes/sync/class-sync-decision.php'
 RO = 'includes/sync/class-sync-rows.php'
 GN = 'includes/sync/class-sync-gone.php'
-FILEVAR = {SH: '$sh', PU: '$pu', RV: '$rv', EN: '$en', PW: '$pw', GU: '$gu', RS: '$rs', RU: '$ru', SC: '$sc', TS: '$ts', G: '$g', DK: '$dk', BK: '$bk', CN: '$cn', DE: '$de', RO: '$ro', GN: '$gn'}
+PL = 'includes/class-put-live.php'
+FILEVAR = {SH: '$sh', PU: '$pu', RV: '$rv', EN: '$en', PW: '$pw', GU: '$gu', RS: '$rs', RU: '$ru', SC: '$sc', TS: '$ts', G: '$g', DK: '$dk', BK: '$bk', CN: '$cn', DE: '$de', RO: '$ro', GN: '$gn', PL: '$pl'}
 
 RUNS = {
     'unit': ('unit', 'SyncRunTest'),
@@ -928,6 +929,10 @@ e('trash-template-as-before', 'trashed(): the template WordPress replaces with d
 e('trash-template-not-with-the-row', 'restore_row(): the row goes back without the template, which the active theme may not have', PW,
   "\t\t$postarr['page_template'] = '';",
   '', 'rem', 'testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive')
+e('home-waits-for-the-setting', 'goes() of AB_MCP_Put_Live: a page that is the home page, or becomes it with the click, goes after the setting that names another one', PL,
+  "\t\t$e['refused'] += array_intersect_key( self::homes( $in, array(), $turns ), (array) $e['goes'] );\n", '', 'rem', 'testAPageTheClickMakesTheHomePageIsPublished')
+e('home-under-the-lock', 'precheck(): the home page stays published, asked again under the lock of its step', PW,
+  "\t\t\tif ( isset( $places[ (int) $live_id ] ) ) {", "\t\t\tif ( false ) {", 'rem', 'testAPageThatBecomesTheHomePageBeforeItsStepStaysPublished')
 e('trash-notes-by-the-status', 'revert_boundary(): what belongs to a post goes back once it is out of the trash, also where its row reads other than the backup', EN,
   "\t\t$untrash  = 'restored' === $state || (",
   "\t\t$untrash  = 'restored' === $state || false && (", 'rem', 'testAPostThatComesBackWithAnotherTitleKeepsNoNoteOfTheTrash')

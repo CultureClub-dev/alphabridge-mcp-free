@@ -136,6 +136,7 @@ $sh = 'includes/sync/class-sync-shown.php';
 $de = 'includes/sync/class-sync-decision.php';
 $ro = 'includes/sync/class-sync-rows.php';
 $gn = 'includes/sync/class-sync-gone.php';
+$pl = 'includes/class-put-live.php';
 
 return array(
 	array(
@@ -2883,6 +2884,24 @@ return array(
 		'replace' => "/* removed */",
 		'run'     => $it( 'SyncRemoveTest', 'testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive' ),
 		'expect'  => '/testAPageKeepsItsTemplateThroughTheTrashWhateverThemeIsActive/',
+	),
+	array(
+		'id'      => 'lauf/home-waits-for-the-setting',
+		'clause'  => 'goes() of AB_MCP_Put_Live: a page that is the home page, or becomes it with the click, goes after the setting that names another one',
+		'file'    => $pl,
+		'search'  => "\t\t\$e['refused'] += array_intersect_key( self::homes( \$in, array(), \$turns ), (array) \$e['goes'] );\n",
+		'replace' => "/* removed */\n",
+		'run'     => $it( 'SyncRemoveTest', 'testAPageTheClickMakesTheHomePageIsPublished' ),
+		'expect'  => '/testAPageTheClickMakesTheHomePageIsPublished/',
+	),
+	array(
+		'id'      => 'lauf/home-under-the-lock',
+		'clause'  => 'precheck(): the home page stays published, asked again under the lock of its step',
+		'file'    => $pw,
+		'search'  => "\t\t\tif ( isset( \$places[ (int) \$live_id ] ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $it( 'SyncRemoveTest', 'testAPageThatBecomesTheHomePageBeforeItsStepStaysPublished' ),
+		'expect'  => '/testAPageThatBecomesTheHomePageBeforeItsStepStaysPublished/',
 	),
 	array(
 		'id'      => 'lauf/trash-notes-by-the-status',
