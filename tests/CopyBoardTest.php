@@ -1149,6 +1149,105 @@ final class CopyBoardTest extends TestCase {
 		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
 	}
 
+	/** Every way a copy says nothing: how the order ends, and what its public route answers. */
+	public static function saysNothing(): array {
+		$timeout = new WP_Error( 'http_request_failed', 'timeout' );
+		return array(
+			'no answer in time'                   => array( $timeout, null, false, 0, null ),
+			'sent elsewhere'                      => array( 302, null, false, 302, 'x' ),
+			'maintenance'                         => array( 503, 'x', false, 503, 'x' ),
+			'a broken answer after it took the order' => array( 500, 'broken', true, 0, null ),
+			'AlphaBridge is off there'            => array( 404, self::no_route(), false, 404, self::no_route() ),
+			'another site answers at its address' => array( 404, self::no_route(), false, 404, array( 'code' => AB_MCP_Sync_Key::NOT_STAGING, 'data' => array( 'site' => 'https://www.example.com' ) ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: once it was sure that the copy is not
+	 * connected any more, a copy that says nothing changes nothing of that,
+	 * for the page «Staging» and for «AI Connection», also with a step an
+	 * open page still sends: the card that leads back stays, and link and
+	 * password of the sharing of before stay away.
+	 * Sonst: a timeout brings back a password that opens nothing, and takes
+	 * the way back to the copy away.
+	 */
+	#[DataProvider( 'saysNothing' )]
+	public function testOnceItWasSureItStaysWhileTheCopySaysNothing( $status, $data, bool $give, int $public, $body ): void {
+		$password = $this->shared();
+		$shown    = AB_MCP_Sync_Pickup::copy_board()['board']['shown'];
+		$this->parted( 'role' );
+		self::click( 'Check again' );
+		self::assertSame( 'role', AB_MCP_Sync_Pickup::lost() );
+		$this->public = 0 === $public ? null : self::http( $public, $body );
+		$this->copy_answers( $status, $data, $give );
+		$ask = array(
+			'the page «Staging»' => static fn() => AB_MCP_Sync_Pickup::ask_board()['code'],
+			'«AI Connection»'    => static fn() => AB_MCP_Sync_Pickup::ask_status()['code'],
+			'a step'             => static fn() => AB_MCP_Sync_Pickup::ask_board( 'private', $shown )['code'],
+		);
+		foreach ( $ask as $who => $question ) {
+			self::assertSame( 'role', $question(), $who );
+			self::assertSame( 'role', AB_MCP_Sync_Pickup::lost(), $who );
+			$card = self::card();
+			self::assertStringContainsString( self::LOST, self::text( $card ), $who );
+			self::assertTrue( null === AB_MCP_Sync_Pickup::share_password() && ! str_contains( $card, $password ) && ! str_contains( $card, 'ab-share__link' ), $who );
+		}
+	}
+
+	/** Every way the copy of the same pair is heard again: the code beside its last state then, whether the page «Staging» asks at once, and the question with its answer (answers()). */
+	public static function heard(): array {
+		return array(
+			'its state'                       => array( '', false, 'copy', self::sent( '' ) ),
+			'a refusal of its own'            => array( 'no_permit', false, 'copy', array( 'refused' => 'no_permit' ), 409 ),
+			'the very key, though it is busy' => array( 'no_route', false, 'copy', self::no_route(), 404, 'same' ),
+			'its answer to «AI Connection»'   => array( '', true, 'status', array( 'purpose' => 'status', 'connected' => true, 'writes' => false, 'last_used' => 0 ) ),
+			'a package it made'               => array( '', true, 'inventory', array( 'purpose' => 'inventory', 'package_id' => str_repeat( 'a', 32 ), 'manifest' => array(), 'fetch' => array(), 'cursor' => null ) ),
+		);
+	}
+
+	/** One question of the live site, answered so by the copy. */
+	private function answers( string $purpose, array $data, int $status, string $public ): void {
+		if ( '' !== $public ) {
+			$this->publicly( 200, $public );
+		}
+		$this->copy_answers( $status, $data, 404 !== $status );
+		if ( 'copy' === $purpose ) {
+			AB_MCP_Sync_Pickup::ask_board();
+		} elseif ( 'status' === $purpose ) {
+			self::assertSame( '', AB_MCP_Sync_Pickup::ask_status()['code'] );
+		} else {
+			self::assertIsArray( ( new ReflectionMethod( AB_MCP_Sync_Pickup::class, 'order' ) )->invoke( null, $purpose, null, new \AB_MCP_Sync_Fetcher() ) );
+		}
+	}
+
+	/**
+	 * Prüft, one case for each: with the first word of the copy of the same
+	 * pair the finding is gone, whoever asked; where that word brought no
+	 * state for the page «Staging», the page asks at once.
+	 * Sonst: a copy that is connected reads as gone, or «AI Connection» and
+	 * «Staging» say two things of one copy.
+	 */
+	#[DataProvider( 'heard' )]
+	public function testTheFirstWordOfTheCopyEndsIt( string $code, bool $due, string $purpose, array $data, int $status = 200, string $public = '' ): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$this->on( 'staging' );
+		$rows = $GLOBALS['ab_test_options'];
+		$this->parted( 'role' );
+		self::click( 'Check again' );
+		self::assertSame( 'role', AB_MCP_Sync_Pickup::lost() );
+		$this->on( 'staging' );
+		$GLOBALS['ab_test_options'] = $rows;
+		$this->on( 'live' );
+		$this->answers( $purpose, $data, $status, $public );
+		self::assertSame( '', AB_MCP_Sync_Pickup::lost() );
+		$row = AB_MCP_Sync_Pickup::copy_board();
+		self::assertSame( $code, $row['code'] );
+		self::assertNotNull( $row['board'] );
+		self::assertSame( $due, self::due() );
+		self::assertStringNotContainsString( self::LOST, self::text( self::card() ) );
+	}
+
 	/**
 	 * Prüft: the question of «AI Connection» and the fetching, where the copy
 	 * says that its key is another one, leave that for the page «Staging»

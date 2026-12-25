@@ -1949,8 +1949,8 @@ final class AB_MCP_Sync_Pickup {
 			return self::status_of( $answer, $given );
 		}
 		$made = self::answered( $answer, $purpose, $given );
-		if ( is_wp_error( $made ) && 'ab_mcp_sync_pickup_key' === $made->get_error_code() ) {
-			self::keep_lost( 'key' );
+		if ( is_array( $made ) || ( is_wp_error( $made ) && 'ab_mcp_sync_pickup_key' === $made->get_error_code() ) ) {
+			self::keep_lost( is_array( $made ) ? '' : 'key' );
 		}
 		return $made;
 	}
@@ -2128,9 +2128,7 @@ final class AB_MCP_Sync_Pickup {
 						return 'failed';
 					}
 					$asked['code'] = self::silent( $asked['code'], $fetcher );
-					if ( in_array( $asked['code'], self::LOST, true ) ) {
-						self::keep_lost( $asked['code'] );
-					}
+					self::keep_lost( in_array( $asked['code'], self::LOST, true ) ? $asked['code'] : '' );
 					$found = array( 'pair' => $print, 'at' => time() ) + $asked;
 					update_option( self::OPTION_STATUS, $found, false );
 					return self::copy_status() === $found ? $found : 'failed';
@@ -2291,7 +2289,7 @@ final class AB_MCP_Sync_Pickup {
 					$held = '' !== $do && '' !== ( $found['share_password'] ?? '' );
 					$mark = array(
 						'asked'   => 0,
-						'code'    => '',
+						'code'    => self::lost(),
 						'unclear' => true,
 					);
 					if ( $held && ! self::board_put( array_merge( $found, $mark ) ) ) {
@@ -2324,25 +2322,33 @@ final class AB_MCP_Sync_Pickup {
 	 * this site is its own (AB_MCP_Sync_Copy::own()): with a shared one,
 	 * saving the role on the copy would change the one of this site.
 	 *
+	 * Once it was sure (lost()), a copy that says nothing changes nothing of
+	 * it: that code stays until the copy gives its state, its very key or any
+	 * other word of its own.
+	 *
 	 * @param string      $code    What the order found.
 	 * @param object|null $fetcher See begin().
 	 * @return string The code to keep.
 	 */
 	private static function silent( $code, $fetcher ) {
-		if ( ! in_array( $code, array( 'no_answer', 'no_route' ), true ) ) {
+		if ( ! in_array( $code, array( 'no_connection', 'no_answer', 'no_route' ), true ) ) {
 			return $code;
 		}
-		$there = AB_MCP_Sync_Anchor::key_there( $fetcher );
-		if ( false === $there ) {
-			return class_exists( 'AB_MCP_Sync_Copy' ) && '' !== AB_MCP_Sync_Copy::own() ? 'role' : $code;
+		$there = 'no_connection' === $code ? null : AB_MCP_Sync_Anchor::key_there( $fetcher );
+		if ( false === $there && class_exists( 'AB_MCP_Sync_Copy' ) && '' !== AB_MCP_Sync_Copy::own() ) {
+			return 'role';
 		}
 		$here = AB_MCP_Sync_Anchor::active();
-		return null !== $there && null !== $here && ! hash_equals( $here['key_id'], $there ) ? 'key' : $code;
+		if ( is_string( $there ) && null !== $here ) {
+			return hash_equals( $here['key_id'], $there ) ? $code : 'key';
+		}
+		$lost = self::lost();
+		return '' === $lost ? $code : $lost;
 	}
 
 	/**
 	 * Is it sure that the copy of this site is not connected any more, as of
-	 * the last word of it? Reads only.
+	 * the last word of it (silent())? Reads only.
 	 *
 	 * @return string One of LOST, '' for no.
 	 */
@@ -2353,17 +2359,22 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * Keep for the page «Staging» (lost()) what the question of «AI
-	 * Connection» or the fetching learned: their sentence leads there. The
-	 * row of another pair stays: while «Save and fetch» tries a new key, the
-	 * old pair may come back, with what is known of it.
+	 * Connection» or the fetching learned: their sentence leads there. Where
+	 * the copy was heard again, the finding goes, and the page asks for its
+	 * state at once. The row of another pair stays: while «Save and fetch»
+	 * tries a new key, the old pair may come back, with what is known of it.
 	 *
-	 * @param string $code One of LOST.
+	 * @param string $code One of LOST, or '' where the copy was heard.
 	 * @return void
 	 */
 	private static function keep_lost( $code ) {
 		$last = self::copy_board();
-		if ( null !== $last || null === get_option( self::OPTION_BOARD, null ) ) {
+		if ( '' !== $code && ( null !== $last || null === get_option( self::OPTION_BOARD, null ) ) ) {
 			self::board_kept( self::board_end( 'code', $code ), (string) AB_MCP_Sync_Anchor::pair_print(), false, $last );
+		} elseif ( '' === $code && '' !== self::lost() ) {
+			$last['asked'] = 0;
+			$last['code']  = '';
+			self::board_put( $last );
 		}
 	}
 
