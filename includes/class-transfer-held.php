@@ -494,7 +494,7 @@ final class AB_MCP_Transfer_Held {
 				: __( 'This page stays as it is on the live site with this click, because it is the home page there and would no longer be published. Once another page is the home page there (Settings → Reading), click Put this state live again.', 'alphabridge-mcp' );
 		}
 		if ( self::NAVIGATION === ( $why['lock'] ?? null ) ) {
-			return __( 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. The other changes are not affected. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.', 'alphabridge-mcp' );
+			return __( 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. What needs this navigation waits with it; the other changes go live. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.', 'alphabridge-mcp' );
 		}
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );
