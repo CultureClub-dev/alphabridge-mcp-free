@@ -1426,6 +1426,7 @@ final class AB_MCP_Transfer_View {
 			$undo  = in_array( AB_MCP_Put_Live::TRASH, array_column( (array) ( $click['trash'] ?? array() ), 'line' ), true )
 				? __( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' )
 				: __( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' );
+			$undo  = AB_MCP_Put_Live::takes_all_out() ? __( 'Undo puts files, plugins and the theme back, brings back what was deleted and removes what was new. New images, and settings a plugin made when it was turned on, can stay.', 'alphabridge-mcp' ) : $undo;
 			$html .= '<p class="ab-ready__small">' . esc_html( $undo ) . '</p>';
 		}
 		return $html;

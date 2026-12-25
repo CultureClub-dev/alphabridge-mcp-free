@@ -294,6 +294,18 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * Whether a click also takes menu items, categories, tags and widgets out of
+	 * the live site: the entrance takes every kind this core asks it for
+	 * (AB_MCP_Sync_Out::KINDS). Such a Pro takes out with «Undo» what was new
+	 * as well, and the question says so.
+	 *
+	 * @return bool
+	 */
+	public static function takes_all_out() {
+		return self::trashes() && array() === array_filter( AB_MCP_Sync_Out::KINDS, static fn( string $kind ): bool => ! AB_MCP_Sync_Out::takes( $kind, 'term' === $kind ? 'category' : null ) );
+	}
+
+	/**
 	 * What fetching brings beside the pieces for a report (N1 of
 	 * «Pro-Klick»): the names() of the entrance, null without one. A
 	 * fetching keeps this name (AB_MCP_Sync_Pickup::NAMERS), so a step of

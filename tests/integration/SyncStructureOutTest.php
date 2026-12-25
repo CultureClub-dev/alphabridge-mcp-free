@@ -1294,7 +1294,8 @@ final class SyncStructureOutTest extends TestCase {
 	 * area; two that read the same by their numbers. It names none whose area
 	 * the entrance leaves out, none that was only dragged into another area,
 	 * none out of the inactive ones, and none where the live site changed the
-	 * area as well.
+	 * area as well. What «Undo» does it says in full once the entrance takes
+	 * every kind out, and as before until then.
 	 * Sonst: a widget disappears nobody read the name of, or one is said to
 	 * go that stays.
 	 */
@@ -1318,6 +1319,11 @@ final class SyncStructureOutTest extends TestCase {
 			$six = array( 'widget “Navigation Menu” in “Fussbereich”', 'widget “Neues” in “Fussbereich”', 'widget “Ruf uns an, wir sind da.” in “Fussbereich”', 'widget “Search” in “Fussbereich”', 'widget “Zeiten” in “Fussbereich” (#text-2)', 'widget “Zeiten” in “Fussbereich” (#text-3)' );
 			self::assertSame( array( 'goes' => 6, 'stay' => 0, 'names' => $six, 'stays' => array() ), self::asks() );
 			self::assertSame( array(), self::live( 'trash_keys' ), 'The list has the area.' );
+			$undo = array( 'Undo puts files, plugins and the theme back, brings back what was deleted and removes what was new. New images, and settings a plugin made when it was turned on, can stay.', 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash.' );
+			self::assertSame( array( true, false ), array_map( static fn( string $one ): bool => str_contains( self::live( 'question' )[0], $one ), $undo ) );
+			SyncStructureOutTestEntrance::$kinds = array( 'menu_item', 'term' );
+			self::assertSame( array( false, true ), array_map( static fn( string $one ): bool => str_contains( self::live( 'question' )[0], $one ), $undo ), 'An entrance that does not take all of it out yet.' );
+			SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
 
 			SyncRemoveTestClick::$also = array();
 			self::areas_b( array( 'text-3', 'text-5' ) );
