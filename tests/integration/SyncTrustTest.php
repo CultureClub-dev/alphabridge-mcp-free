@@ -237,7 +237,8 @@ final class SyncTrustTest extends TestCase {
 
 		$none = AB_MCP_IT_Sites::request( 'a', 'GET', '/alphabridge/v1/staging-key', array(), null, 'none' );
 		self::assertSame( 404, $none['status'], 'A site that is no staging site gives no key.' );
-		self::assertSame( 'ab_mcp_staging_key_none', $none['body']['code'] );
+		self::assertSame( AB_MCP_Sync_Key::NOT_STAGING, $none['body']['code'] );
+		self::assertSame( array( 'status' => 404, 'site' => AB_MCP_IT_Sites::site( 'a' )['url'] ), $none['body']['data'], 'With its address, as beside a key.' );
 	}
 
 	public function testTheProductionSiteReadsTheRouteAndTheCodeButAsksOnlyOverHttps(): void {
@@ -578,7 +579,7 @@ final class SyncTrustTest extends TestCase {
 		self::live_a();
 		$said = AB_MCP_Sync_Copy::save_code( $b['code'], $admin, self::fetcher() );
 		self::refused( $said, 'ab_mcp_sync_pickup_key' );
-		self::assertStringContainsString( 'Save and fetch', $said->get_error_message() );
+		self::assertStringContainsString( 'copy the pairing code of the staging site again', $said->get_error_message(), 'With the way of a code that is out of date.' );
 		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a(), 'M6: the saving stays.' );
 		self::assertSame( $b['key']['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
 
@@ -675,7 +676,8 @@ final class SyncTrustTest extends TestCase {
 		$said = AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, self::fetcher() );
 		self::refused( $said, 'ab_mcp_sync_pickup_key' );
 		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with https://c-staging.example.org. ', $said->get_error_message() );
-		self::assertStringContainsString( 'Save and fetch', $said->get_error_message(), 'With the way of the fetching.' );
+		self::assertStringContainsString( 'copy the pairing code of the staging site again', $said->get_error_message(), 'With the way of a code that is out of date.' );
+		self::assertStringNotContainsString( 'no longer connected', $said->get_error_message(), 'C is.' );
 		self::assertStringContainsString( 'paste the code again on the page AlphaBridge → Staging and click Save and fetch', $said->get_error_message(), 'MITTEL 1: after undo() the way is the code again.' );
 		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
 		self::assertSame( $c, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );

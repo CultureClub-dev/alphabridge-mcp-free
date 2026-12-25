@@ -552,10 +552,11 @@ Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
 - Ein Abholen zugleich, keines neben einem offenen Lauf; Paare für
   Bestehendes entstehen nicht durch das Holen; kein Multisite.
 
-## Die Kopie von der Live-Website aus zeigen (Karte «Show the copy to someone»)
+## Die Kopie von der Live-Website aus bedienen (Karten «Show the copy to someone» und «Restore points»)
 
-Die Live-Website fragt die Kopie und trägt ihr zwei Handgriffe auf: teilen (auch ein neues Passwort) und privat stellen
-(`AB_MCP_Sync_Pickup::ask_board()`, `AB_MCP_Copy_Board`, `AB_MCP_Admin::copy_share_html()`).
+Die Live-Website fragt die Kopie und trägt ihr vier Handgriffe auf: teilen (auch ein neues Passwort), privat stellen,
+einen Speicherpunkt setzen und einen entfernen (`AB_MCP_Sync_Pickup::ask_board()`, `AB_MCP_Copy_Board`,
+`AB_MCP_Admin::copy_share_html()`, `copy_points_html()`).
 
 - **«Nichts wurde geändert» gilt nur für die letzte Frage.** Nach einem unklaren Handgriff steht oben «Die Kopie hat
   nicht rechtzeitig geantwortet …», bis die Kopie ihren Stand gibt (`unclear`). Scheitert die nächste Frage an der
@@ -569,6 +570,9 @@ Die Live-Website fragt die Kopie und trägt ihr zwei Handgriffe auf: teilen (auc
 - **Ein neues Passwort, das auf der Kopie selbst gesetzt wurde.** Eine schon offene Seite auf der Live-Website zeigt
   das alte, bis sie wieder fragt (beim nächsten Öffnen, wenn der Stand älter als fünf Minuten ist, oder mit «Check
   again»). Die Karte nennt die Zeit der letzten Prüfung.
+- **Ein ✕ auf der Kopie im selben Augenblick wie «Save this state» auf der Live-Website.** Der Abdruck der gezeigten
+  Liste wird unter der Sperre der Speicherpunkte geprüft (`point_step()`), die ein ✕ auf der Kopie nicht nimmt. Kommt
+  es genau dazwischen, wird der neue Punkt trotzdem gesetzt; keiner geht verloren.
 
 ## Offen für spätere Zweige
 

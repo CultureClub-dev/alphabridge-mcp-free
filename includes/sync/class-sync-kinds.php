@@ -214,6 +214,36 @@ final class AB_MCP_Sync_Kinds {
 	);
 
 	/**
+	 * The options in which a theme keeps settings of the Customizer beside
+	 * theme_mods_<stylesheet>, each read like that one (option()): theme, the
+	 * folder of the theme they belong to (its template, so a child theme is
+	 * meant as well); whole, an option that is one setting, else each of its
+	 * keys is one. The one list of them; an option of a theme that is not in
+	 * it stays one of a plugin. Measured at Astra 4.14.5, GeneratePress 3.6.1
+	 * and Kadence 1.6.0.2 (OceanWP 4.3.0 has none).
+	 */
+	const THEME_ROWS = array(
+		'astra-settings'            => array( 'theme' => 'astra', 'whole' => false ),
+		'astra-color-palettes'      => array( 'theme' => 'astra', 'whole' => true ),
+		'generate_settings'         => array( 'theme' => 'generatepress', 'whole' => false ),
+		'generate_spacing_settings' => array( 'theme' => 'generatepress', 'whole' => false ),
+		'kadence_global_palette'    => array( 'theme' => 'kadence', 'whole' => true ),
+	);
+
+	/**
+	 * What WordPress or a theme notes for itself among the settings of a
+	 * theme, by the name of the key at any depth (measured at Astra 4.14.5
+	 * and Kadence 1.6.0.2; the widgets as WordPress keeps them when the theme
+	 * is switched), and by THEME_NEVER_IN any key with one of these words in
+	 * its name: nobody sets it in the Customizer, so it is no setting, never
+	 * compared and never counted (theme_never(), theme_kept()).
+	 */
+	const THEME_NEVER = array( 'theme-auto-version', 'is_theme_queue_running', 'initial_version', 'sidebars_widgets', 'wp_classic_sidebars' );
+
+	/** See THEME_NEVER; in lower case. */
+	const THEME_NEVER_IN = array( 'license', 'licence', 'purchase_code' );
+
+	/**
 	 * Operations Z8 does not do on a kind it takes over ('*' for every
 	 * kind), with the reason and the stage that brings them.
 	 */
@@ -714,6 +744,9 @@ final class AB_MCP_Sync_Kinds {
 		if ( isset( self::OWNERSHIP[ 'option:' . $name ] ) ) {
 			return self::answer( 'option:' . $name, 'option:*' );
 		}
+		if ( isset( self::THEME_ROWS[ $name ] ) ) {
+			return self::answer( 'option:theme_mods_*', 'option:*' );
+		}
 		foreach ( array( 'widget_', 'theme_mods_' ) as $start ) {
 			if ( 0 === strpos( $name, $start ) && strlen( $name ) > strlen( $start ) ) {
 				return self::answer( 'option:' . $start . '*', 'option:*' );
@@ -728,6 +761,60 @@ final class AB_MCP_Sync_Kinds {
 	 */
 	public static function theme_mod( $key ) {
 		return self::answer( 'theme_mod:' . $key, 'theme_mod:*' );
+	}
+
+	/**
+	 * Whether a key among the settings of a theme is none (THEME_NEVER).
+	 *
+	 * @param string|int $key Key.
+	 * @return bool
+	 */
+	public static function theme_never( $key ) {
+		$name = strtolower( (string) $key );
+		return in_array( (string) $key, self::THEME_NEVER, true ) || array() !== array_filter( self::THEME_NEVER_IN, static fn( $word ) => false !== strpos( $name, $word ) );
+	}
+
+	/**
+	 * The value of a setting of a theme without the fields that are none
+	 * (theme_never()). Whoever writes a setting later keeps those of the
+	 * site it writes to.
+	 *
+	 * @param mixed $value Value.
+	 * @return mixed
+	 */
+	public static function theme_kept( $value ) {
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		$kept = array_filter( $value, static fn( $key ) => ! self::theme_never( $key ), ARRAY_FILTER_USE_KEY );
+		return array_map( array( __CLASS__, 'theme_kept' ), $kept );
+	}
+
+	/**
+	 * The ref of a setting of a theme, by the option that holds it, and of
+	 * such an option as a whole (without a key): of theme_mods_<stylesheet>
+	 * the stylesheet, of any other option its name with option: before it,
+	 * which no folder of a theme is called. The one place of this form;
+	 * theme_row_of() is its way back.
+	 *
+	 * @param string      $row The option.
+	 * @param string|null $key The setting.
+	 * @return string
+	 */
+	public static function theme_ref( $row, $key = null ) {
+		$row = (string) $row;
+		return ( 0 === strpos( $row, 'theme_mods_' ) ? substr( $row, strlen( 'theme_mods_' ) ) : 'option:' . $row ) . ( null === $key ? '' : '/' . $key );
+	}
+
+	/**
+	 * The option that holds a setting of a theme, by its ref (theme_ref()).
+	 *
+	 * @param string $ref Ref.
+	 * @return string
+	 */
+	public static function theme_row_of( $ref ) {
+		$of = explode( '/', (string) $ref, 2 )[0];
+		return 0 === strpos( $of, 'option:' ) ? substr( $of, strlen( 'option:' ) ) : 'theme_mods_' . $of;
 	}
 
 	/**
