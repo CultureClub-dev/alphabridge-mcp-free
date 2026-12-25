@@ -1610,6 +1610,17 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertContains( 'setting “Permalink structure”', $named()[0], 'Without the state.' );
 	}
 
+	/** After a fetching, the settings of the theme the card counts as changes of the copy, and how many changes it counts in all. */
+	private static function theme_named(): array {
+		self::fetched();
+		$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+		$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
+		$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
+		sort( $refs );
+		self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
+		return array( $refs, $put['stay'] );
+	}
+
 	/**
 	 * Prüft, settings of the theme, all in the one row of the theme: one only
 	 * the live site changed or removed since the copy was made is no change of
@@ -1626,15 +1637,7 @@ final class PutLiveCopyTest extends TestCase {
 			set_theme_mod( $name, 'rot' );
 		}
 		self::a_copy();
-		$named = static function (): array {
-			self::fetched();
-			$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
-			$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
-			$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
-			sort( $refs );
-			self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
-			return array( $refs, $put['stay'] );
-		};
+		$named = static fn(): array => self::theme_named();
 		set_theme_mod( 'zz_live', 'blau' );
 		remove_theme_mod( 'zz_live_weg' );
 		list( $refs, $stay ) = $named();
@@ -1656,6 +1659,105 @@ final class PutLiveCopyTest extends TestCase {
 
 		delete_option( AB_MCP_Sync_Start::OPTION );
 		self::assertSame( array( array( 'zz_beide', 'zz_kopie', 'zz_live', 'zz_live_weg', 'zz_neu' ), $stay + 5 ), $named(), 'Without the state.' );
+	}
+
+	/**
+	 * Prüft, a setting of the theme that names an image by its number: the
+	 * same image set on both sites, where it has two numbers, is no change of
+	 * the copy; another image on each site with the same number is one. Both
+	 * settings stay locked.
+	 * Sonst: red at ed28bc08, the logo a person set on the live site by hand
+	 * stays under «Stayed on the copy», and one with another image is named
+	 * nowhere.
+	 */
+	public function testAnImageOfTheThemeIsComparedByTheImageNotByItsNumber(): void {
+		self::a_copy();
+		$image = static fn( int $red ): string => self::jpeg( 60, 40, array( $red, 90, 20 ) );
+		$here  = self::upload_a( 'hier.jpg', 'image/jpeg', $image( 20 ) );
+		$there = self::upload_b( 'dort.jpg', 'image/jpeg', $image( 200 ) );
+		self::assertSame( $here, $there, 'The case: one number, two images.' );
+		$here_logo = self::upload_a( 'logo.jpg', 'image/jpeg', $image( 100 ) );
+		self::upload_b( 'nurdort.jpg', 'image/jpeg', $image( 140 ) );
+		$there_logo = self::upload_b( 'logo.jpg', 'image/jpeg', $image( 100 ) );
+		self::assertNotSame( $here_logo, $there_logo, 'The case: one image, two numbers.' );
+		set_theme_mod( 'header_video', $here );
+		set_theme_mod( 'custom_logo', $here_logo );
+		self::b(
+			array(
+				array( 'op' => 'theme_mod', 'name' => 'header_video', 'value' => $there ),
+				array( 'op' => 'theme_mod', 'name' => 'custom_logo', 'value' => $there_logo ),
+			)
+		);
+		self::assertSame( array( 'header_video' ), self::theme_named()[0] );
+		$locks = array();
+		foreach ( self::of( SyncPickupPairsTest::class, 'entries' ) as $entry ) {
+			if ( 'theme_mod' === $entry['kind'] ) {
+				$locks[ str_replace( get_stylesheet() . '/', '', $entry['live']['ref'] ) ] = array_values( array_unique( array_column( $entry['locks'], 'key' ) ) );
+			}
+		}
+		ksort( $locks );
+		self::assertSame( array( 'custom_logo' => array( 'theme_mod:*' ), 'header_video' => array( 'theme_mod:*' ) ), $locks );
+	}
+
+	/**
+	 * Prüft, a setting of the theme nobody changed, though its image did: one
+	 * edited on the live site alone (it has another file there), one deleted
+	 * on the copy alone, one deleted on both sites, a number that is no image
+	 * on either, and a background only the live site finds among its images
+	 * (wp-config.php of site B names another address than its contents, so
+	 * the file is none of its uploads). None of them is named, with the state
+	 * the copy began from; without it only the one whose number is another
+	 * image on each site is, as nothing says then which of the two was set
+	 * last.
+	 * Sonst: red at e0d32f31, every one of them is named as a setting
+	 * changed on the copy.
+	 */
+	public function testAnUnchangedSettingOfTheThemeIsNotNamedForWhatBecameOfItsImage(): void {
+		$image = static fn( string $name, int $red ): int => self::upload_a( $name . '.jpg', 'image/jpeg', self::jpeg( 60, 40, array( $red, 90, 20 ) ) );
+		$ids   = array( 'custom_logo' => $image( 'logo', 20 ), 'header_video' => $image( 'kopie', 60 ), 'header_sticky_logo' => $image( 'beide', 100 ), 'mobile_logo' => 999999 );
+		foreach ( $ids as $name => $id ) {
+			set_theme_mod( $name, $id );
+		}
+		set_theme_mod( 'background_image', wp_get_attachment_url( $image( 'grund', 140 ) ) );
+		self::a_copy();
+		self::assertSame( array(), self::theme_named()[0], 'As the copy began.' );
+
+		$edited = (string) preg_replace( '/\.jpg\z/', '-e1766000000.jpg', (string) get_attached_file( $ids['custom_logo'] ) );
+		self::assertNotFalse( file_put_contents( $edited, self::jpeg( 40, 40, array( 20, 90, 20 ) ) ) );
+		update_attached_file( $ids['custom_logo'], $edited );
+		wp_update_attachment_metadata( $ids['custom_logo'], wp_generate_attachment_metadata( $ids['custom_logo'], $edited ) );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $ids['header_video'] ), array( 'op' => 'delete_post', 'post' => $ids['header_sticky_logo'] ) ) );
+		wp_delete_attachment( $ids['header_sticky_logo'], true );
+		self::assertSame( array(), self::theme_named()[0] );
+
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertSame( array( 'custom_logo' ), self::theme_named()[0], 'Without the state.' );
+	}
+
+	/**
+	 * Prüft, a site with a header image chosen in the Customizer, and on its
+	 * copy one colour of the theme changed: the card counts exactly this one,
+	 * and the list under «Takeover» says what to do about it. Before it was
+	 * changed nothing of the theme is named.
+	 * Sonst: red at bb680e32, the card is silent about the colour.
+	 */
+	public function testAColourChangedBesideAHeaderImageIsNamed(): void {
+		require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+		$image = self::upload_a( 'kopf.jpg', 'image/jpeg', self::jpeg( 100, 25, array( 20, 90, 200 ) ) );
+		set_theme_mod( 'header_textcolor', '333333' );
+		( new \Custom_Image_Header( '__return_null' ) )->set_header_image( array( 'attachment_id' => $image, 'url' => wp_get_attachment_url( $image ), 'height' => 25, 'width' => 100 ) );
+		self::a_copy();
+		$row = (string) AB_MCP_IT_Sites::option_row( 'b', 'theme_mods_' . get_stylesheet() )['option_value'];
+		self::assertStringContainsString( 's:17:"header_image_data";O:8:"stdClass":', $row, 'The case, on the copy as well.' );
+		list( $refs, $stay ) = self::theme_named();
+		self::assertSame( array(), $refs );
+		$said = 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.';
+		self::assertArrayNotHasKey( $said, self::stayed() );
+
+		self::b( array( array( 'op' => 'theme_mod', 'name' => 'header_textcolor', 'value' => 'c0392b' ) ) );
+		self::assertSame( array( array( 'header_textcolor' ), $stay + 1 ), self::theme_named() );
+		self::assertSame( array(), self::stayed()[ $said ] ?? null, 'The sentence, without a list of the settings.' );
+		self::assertSame( '333333', get_theme_mod( 'header_textcolor' ) );
 	}
 
 	/**

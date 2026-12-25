@@ -888,9 +888,13 @@ final class AB_MCP_Sync_Start {
 	 * website has for itself (AB_MCP_Sync_Option_Schema::FIELDS) and those of
 	 * the theme (theme_mod), the ones that differ now and that the copy still
 	 * has as it began, by the hash of its line: only this site changed or
-	 * removed them, so they are no change of the copy. Never from what is
-	 * missing: one the state does not know, or whose line was not read whole,
-	 * is not among them, and where no state says it the answer is empty.
+	 * removed them, so they are no change of the copy. A setting of the theme
+	 * is one of them also where both sites hold the same value and only the
+	 * image behind its number became another one, edited on this site for
+	 * example. Where one of the two sites has no image behind the same value,
+	 * or both have the same one, nobody changed it, whatever the state says.
+	 * Never from what is missing: one the state does not know, or whose line
+	 * was not read whole, is not among them.
 	 *
 	 * @param string  $source_id The source of the confirmed key.
 	 * @param array[] $copy      The lines of the copy.
@@ -908,21 +912,36 @@ final class AB_MCP_Sync_Start {
 				// The name as the state has it (short()): it can hold bytes that are no UTF-8.
 				$ref = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ?? null );
 				if ( 'theme_mod' === $kind || in_array( $ref, AB_MCP_Sync_Option_Schema::FIELDS, true ) ) {
-					$out[ $kind . "\0" . $ref ] = $line['hash'];
+					$out[ $kind . "\0" . $ref ] = $line;
 				}
 			}
 			return $out;
 		};
-		$now  = array_diff_assoc( $read( $copy ), $read( $live ) );
-		if ( array() === $now ) {
-			return array();
+		$as   = static fn( string $key ): string => implode( '|', explode( "\0", $key, 2 ) );
+		$here = $read( $live );
+		$now  = array();
+		$out  = array();
+		foreach ( $read( $copy ) as $key => $line ) {
+			$there = $here[ $key ] ?? array();
+			$same  = $line['hash'] === ( $there['hash'] ?? null );
+			$alike = $same && AB_MCP_Sync_Proposal::mapped_same( $line, $there );
+			$named = array_filter( array( $line['refs'] ?? null, $there['refs'] ?? null ) );
+			if ( $same && 'theme_mod' !== $line['kind'] ) {
+				continue; // Behind the value only a setting of the theme is looked at.
+			}
+			if ( ! $same || ( ! $alike && 2 === count( $named ) ) ) {
+				// Another value, or one value that names another image on each site: the state says who set it.
+				$now[ $key ] = $line['hash'];
+			} elseif ( ! $alike || array() !== $named ) {
+				// One value, and no other image on the copy to take over. One the comparison finds alike by itself needs no word here.
+				$out[ $as( $key ) ] = true;
+			}
 		}
-		$bound = self::row( self::OPTION );
+		$bound = array() === $now ? array() : self::row( self::OPTION );
 		$state = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? self::state( $bound ) : null;
-		$out   = array();
 		foreach ( $now as $key => $hash ) {
 			if ( ( $state[ $key ]['hash'] ?? null ) === $hash ) {
-				$out[ implode( '|', explode( "\0", $key, 2 ) ) ] = true;
+				$out[ $as( $key ) ] = true;
 			}
 		}
 		return $out;
