@@ -68,8 +68,9 @@
  * (support/class-test-http-row.php): A prepares, B reports, is private and
  * hidden from search engines; A stays the live site in a request without
  * https, and takes no report there; an address of another host or folder
- * than the row home names stays unclear. Where A runs over http only, B
- * sends nothing. In every other case A runs over https (live_over_https()).
+ * than the row home names stays unclear. Where A runs over http only, the
+ * button prepares nothing, and a copy prepared before sends nothing. In
+ * every other case A runs over https (live_over_https()).
  *
  * @package AlphaBridge_MCP
  */
@@ -90,7 +91,9 @@ use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Manifest;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Order;
+use AB_MCP_Sync_Start;
 use AB_MCP_Test_Http_Row;
+use AB_MCP_Transfer;
 use LogicException;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
@@ -1551,18 +1554,36 @@ final class SyncCopyTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: the live site runs over http only, the copy over https with a
-	 * row that says http://: it sends nothing, its table stays as it is, and
-	 * its place says that it cannot reach the live site by itself.
-	 * Sonst: the report goes to the live site in clear text.
+	 * Prüft: the live site runs over http only: the click on «Make a staging
+	 * copy» says so and prepares nothing. A copy of a preparation from
+	 * before the button said so, over https with a row that says http://,
+	 * sends nothing, its table stays as it is, and its place says that the
+	 * live site has no https address.
+	 * Sonst: the person makes a copy that cannot connect by itself; the
+	 * report goes to the live site in clear text.
 	 */
 	public function testACopyOfASiteWithoutHttpsSendsNothing(): void {
+		global $wpdb;
+		$click = static function (): void {
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+		};
 		AB_MCP_IT_Sites::reset( 'b' );
 		try {
 			self::rows_say( self::HTTP_LIVE );
 			AB_MCP_Test_Http_Row::on( self::HTTP_LIVE, false );
-			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
-			self::assertSame( self::HTTP_LIVE, hex2bin( self::mark( 'a' )['origin'] ?? '' ) );
+			$click();
+			$said = get_transient( AB_MCP_Transfer::OUTCOME . get_current_user_id() );
+			self::assertSame( array( 'ab_mcp_sync_copy_https', 'This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy.' ), array( $said['code'] ?? null, $said['text'] ?? null ) );
+			self::assertSame( array( null, null, null, 'unconfirmed' ), array( AB_MCP_IT_Sites::option_row( 'a', self::SECRET ), self::mark( 'a' ), AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Start::OPTION_TAKING ), AB_MCP_Staging::role() ), 'Nothing is prepared.' );
+
+			AB_MCP_Test_Http_Row::on( self::HTTP_LIVE );
+			$click();
+			foreach ( array( self::SECRET, self::MARK ) as $name ) {
+				$row = array( 'origin' => bin2hex( self::HTTP_LIVE ) ) + maybe_unserialize( AB_MCP_IT_Sites::option_row( 'a', $name )['option_value'] );
+				$wpdb->update( $wpdb->options, array( 'option_value' => maybe_serialize( $row ) ), array( 'option_name' => $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+			wp_cache_flush();
+			AB_MCP_Test_Http_Row::on( self::HTTP_LIVE, false );
 			self::cloned( self::HTTP_COPY, self::HTTP_LIVE );
 			// What WordPress and the plugin keep at the first request of any site.
 			self::over_https_on_b(
@@ -1593,7 +1614,7 @@ final class SyncCopyTest extends TestCase {
 				)
 			);
 			self::assertSame( array( 'address', array() ), array( $b['word'], $b['live']['calls'] ) );
-			self::assertStringStartsWith( 'This copy cannot reach ' . self::HTTP_LIVE . ' by itself', $b['line'] );
+			self::assertSame( 'The live site ' . self::HTTP_LIVE . ' has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key.', $b['line'] );
 			self::assertSame( $before, self::table( 'b' ), 'The options table of the copy unchanged.' );
 		} finally {
 			AB_MCP_Test_Http_Row::off();

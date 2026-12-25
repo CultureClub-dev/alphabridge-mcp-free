@@ -61,6 +61,18 @@ final class CopyAddressTest extends TestCase {
 		return array( array_key_exists( Copy::OPTION_SECRET, $GLOBALS['ab_test_options'] ), $GLOBALS['ab_test_options'][ Copy::OPTION_MARK ] ?? null );
 	}
 
+	/** The noting of the state of the live site, begun by a click over https and not whole yet. */
+	private static function noting(): void {
+		require_once __DIR__ . '/../includes/class-protected-store.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-start.php';
+		self::assertIsArray( Mode::record_copy_consent( 3 ) );
+		update_option(
+			Start::OPTION_TAKING,
+			array( 'gid' => 'g', 'user_id' => 3, 'origin' => bin2hex( self::$live ), 'at' => time(), 'objects' => 20, 'parts' => 1, 'base' => '', 'from' => 0, 'tries' => 1, 'code' => '' ),
+			false
+		);
+	}
+
 	/** The preparation past its end. */
 	private static function past(): void {
 		foreach ( array( Copy::OPTION_SECRET, Copy::OPTION_MARK ) as $name ) {
@@ -200,6 +212,31 @@ final class CopyAddressTest extends TestCase {
 		$kept = self::kept();
 		self::assertSame( 'address', Copy::claim( $live ) );
 		self::assertSame( array( array(), $kept ), array( $live->asked, self::kept() ) );
+		self::assertSame( 'This copy cannot reach https://www.example.test by itself: it needs a public https address. Use Other ways to connect it with a key.', Copy::copy_line(), 'What is missing is missing here.' );
+	}
+
+	/**
+	 * Prüft: «Make a staging copy» on a site that runs over http only: the
+	 * click says so with the way, and nothing is prepared; «Go on» of a
+	 * noting begun over https does the same, and the noting stays.
+	 * Sonst: the person makes a copy that cannot connect by itself, and
+	 * reads why only there.
+	 */
+	public function testWithoutAnHttpsAddressTheButtonSaysSoAndPreparesNothing(): void {
+		$said = static function ( bool $anew ): string {
+			$end = Copy::outcome( Copy::prepare( 3, $anew ) );
+			return is_wp_error( $end ) ? $end->get_error_code() . ': ' . $end->get_error_message() : 'prepared: ' . $end;
+		};
+		$text = 'ab_mcp_sync_copy_https: This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy.';
+		self::at( 'http://www.example.test' );
+		$rows = $GLOBALS['ab_test_options'];
+		self::assertSame( $text, $said( true ) );
+		self::assertSame( $rows, $GLOBALS['ab_test_options'], 'Nothing is written.' );
+
+		self::noting();
+		$rows = $GLOBALS['ab_test_options'];
+		self::assertSame( $text, $said( false ) );
+		self::assertSame( $rows, $GLOBALS['ab_test_options'], 'The noting stays as it is.' );
 	}
 
 	/**
@@ -227,14 +264,7 @@ final class CopyAddressTest extends TestCase {
 	 */
 	#[DataProvider( 'open_at' )]
 	public function testTheNotingGoesOnAtTheAddressItBeganAt( string $address, string $state ): void {
-		require_once __DIR__ . '/../includes/class-protected-store.php';
-		require_once __DIR__ . '/../includes/sync/class-sync-start.php';
-		self::assertIsArray( Mode::record_copy_consent( 3 ) );
-		update_option(
-			Start::OPTION_TAKING,
-			array( 'gid' => 'g', 'user_id' => 3, 'origin' => bin2hex( self::$live ), 'at' => time(), 'objects' => 20, 'parts' => 1, 'base' => '', 'from' => 0, 'tries' => 1, 'code' => '' ),
-			false
-		);
+		self::noting();
 		self::at( $address );
 		self::assertSame( $state, Copy::state()['state'] );
 	}
@@ -249,8 +279,8 @@ final class CopyAddressTest extends TestCase {
 
 	/**
 	 * Prüft: the live site runs over http only, its copy over https: the
-	 * copy sends nothing, writes nothing, and its place says that it cannot
-	 * reach the live site by itself.
+	 * copy sends nothing, writes nothing, and its place says that the live
+	 * site has no https address, with the way.
 	 * Sonst: the report, and the proof that it is the copy, goes to the live
 	 * site in clear text.
 	 */
@@ -264,6 +294,6 @@ final class CopyAddressTest extends TestCase {
 		$rows = $GLOBALS['ab_test_options'];
 		self::assertSame( 'address', Copy::claim( $live ) );
 		self::assertSame( array( array(), $rows ), array( $live->asked, $GLOBALS['ab_test_options'] ) );
-		self::assertStringStartsWith( 'This copy cannot reach http://www.example.test by itself', Copy::copy_line() );
+		self::assertSame( 'The live site http://www.example.test has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key.', Copy::copy_line() );
 	}
 }

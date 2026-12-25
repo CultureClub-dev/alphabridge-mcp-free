@@ -686,6 +686,43 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( $was, array( hash_file( 'sha256', $file ), self::meta_a( $image, '_wp_attachment_image_alt' ), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $image ) ) ) );
 	}
 
+	/**
+	 * Prüft: a copy of a preparation from before the button asked for https,
+	 * whose origin is the http address of the live site, says that the live
+	 * site has no https address and sends nothing. Once the live site has
+	 * one, the way that sentence names connects the two: the copy saved as
+	 * the staging site of that address, its pairing code pasted on the live
+	 * site, which pairs and fetches to the end.
+	 * Sonst: the sentence sends the person a way that does not connect.
+	 */
+	public function testACopyOfASiteWithoutHttpsConnectsWithItsCodeOnceThatSiteHasHttps(): void {
+		self::page_a( 'angebot' );
+		self::button();
+		self::copied();
+		$said = self::reports();
+		self::assertSame( array( 'address', false, 'The live site ' . AB_MCP_IT_Sites::url( 'a' ) . ' has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key.' ), array( $said['word'], $said['private'], $said['line'] ) );
+		self::assertNull( AB_MCP_Staging::record()['pair'] );
+
+		$live = self::of( SyncCopyTest::class, 'live' );
+		self::of( SyncCopyTest::class, 'live_over_https' );
+		try {
+			$b    = self::b(
+				array(
+					array( 'op' => 'staging_save', 'role' => 'staging', 'partner_url' => $live, 'source' => 'form' ),
+					array( 'op' => 'pairing_code', 'as' => 'code' ),
+				)
+			);
+			$said = AB_MCP_Sync_Copy::save_code( $b['code'], self::admin(), new PutLiveCopyFetcher() );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+			self::assertSame( array( self::COPY, 'code' ), array( AB_MCP_Staging::record()['pair']['partner_url'], AB_MCP_Staging::record()['pair']['source'] ) );
+			self::assertSame( self::COPY, AB_MCP_Sync_Anchor::active()['partner_url'] ?? null );
+			self::fetched();
+			self::assertSame( array( null, null ), array( AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Copy::OPTION_SECRET ), AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Copy::OPTION_MARK ) ), 'The copy waits for nothing any more.' );
+		} finally {
+			unset( $_SERVER['HTTPS'] );
+		}
+	}
+
 	/* ------------------------------------------------ the state it began from */
 
 	/** A row of the options of A past every cache, unpacked; null for none. */

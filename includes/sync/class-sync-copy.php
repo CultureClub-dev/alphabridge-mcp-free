@@ -149,10 +149,11 @@ final class AB_MCP_Sync_Copy {
 	 * without it (AB_MCP_Sync_Start::without()).
 	 * A pair that stands stays until a copy reports. Refused with nothing
 	 * written: a token or no manage_options (person); multisite or an address
-	 * own() does not read (same_db); a confirmed staging site (staging: the
-	 * role is never changed, else its key goes); the lock held or a write that
-	 * does not read back (store); a refusal of AB_MCP_Staging::save() as it
-	 * comes.
+	 * own() does not read (same_db); a site without an https address (https:
+	 * its copy could not report, reachable()); a confirmed staging site
+	 * (staging: the role is never changed, else its key goes); the lock held
+	 * or a write that does not read back (store); a refusal of
+	 * AB_MCP_Staging::save() as it comes.
 	 *
 	 * @param int  $user_id Who prepares.
 	 * @param bool $anew    A click on the button; false for «Go on» of the same person.
@@ -173,6 +174,9 @@ final class AB_MCP_Sync_Copy {
 			// Over already: another tab came to the end, or something newer is here. Nothing begins anew.
 			$prep = self::prep();
 			return array( 'until' => is_array( $prep ) && $prep['user_id'] === $user_id && $prep['until'] >= time() ? $prep['until'] : 0 );
+		}
+		if ( 0 !== strpos( $own, 'https://' ) ) {
+			return new WP_Error( 'ab_mcp_sync_copy_https' );
 		}
 		if ( $anew ) {
 			$begun = self::under_lock( array( __CLASS__, 'begin_locked' ) );
@@ -392,6 +396,9 @@ final class AB_MCP_Sync_Copy {
 		if ( 'ab_mcp_sync_copy_same_db' === $code ) {
 			return __( 'This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways.', 'alphabridge-mcp' );
 		}
+		if ( 'ab_mcp_sync_copy_https' === $code ) {
+			return __( 'This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy.', 'alphabridge-mcp' );
+		}
 		if ( 'ab_mcp_sync_copy_staging' === $code ) {
 			$pair = AB_MCP_Staging::record()['pair'];
 			return null !== $pair
@@ -556,8 +563,9 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The sentence of the place of a copy (M3): copy_connecting, copy_trying
 	 * (the reason, the last try, the way), copy_used, copy_expired,
-	 * copy_address (B10 of the fix: the reason and the way) and same_db; ''
-	 * for every other (part K4). The page and the checklist say it (B12).
+	 * copy_address (B10 of the fix: the reason and the way; where the live
+	 * site has no https address, that is the reason) and same_db; '' for
+	 * every other (part K4). The page and the checklist say it (B12).
 	 *
 	 * @param array $lage What state() gave.
 	 * @return string
@@ -578,6 +586,10 @@ final class AB_MCP_Sync_Copy {
 		if ( 'copy_trying' === $lage['state'] ) {
 			/* translators: 1: address of the live site, 2: date and time of the last try, 3: date and time. */
 			return sprintf( __( 'No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways.', 'alphabridge-mcp' ), $lage['address'], wp_date( 'Y-m-d H:i', (int) $lage['at'] ), wp_date( 'Y-m-d H:i', (int) $lage['until'] ) );
+		}
+		if ( 'copy_address' === $lage['state'] && 0 !== strpos( $lage['address'], 'https://' ) ) {
+			/* translators: %s: address of the live site. */
+			return sprintf( __( 'The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key.', 'alphabridge-mcp' ), $lage['address'] );
 		}
 		if ( 'copy_address' === $lage['state'] ) {
 			/* translators: %s: address of the live site. */
