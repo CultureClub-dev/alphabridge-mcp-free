@@ -10,7 +10,8 @@
  * And the whole way of the person (R2), over HTTP alone: the page «Staging»
  * of A, its forms, the copied link and password in the browser of a visitor
  * of B, and private again; both sites under a public https name
- * (support/https-names.php), with the fetcher of the shipped code.
+ * (support/https-names.php), with the fetcher of the shipped code. The same
+ * way the person sets a restore point on B and removes it (R3a).
  *
  * No assertion hands a password to PHPUnit: a failure would print it.
  *
@@ -24,6 +25,7 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Preview_Protection as Preview;
+use AB_MCP_Restore_Points as Points;
 use AB_MCP_Settings;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Copy;
@@ -296,24 +298,24 @@ final class SyncCopyBoardTest extends TestCase {
 		return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ) );
 	}
 
-	/** The card on the page «Staging» of A, or in the HTML given. */
-	private static function live_card( ?string $html = null ): DOMXPath {
+	/** The card on the page «Staging» of A, or in the HTML given: «Show the copy to someone», or the one with this id. */
+	private static function live_card( ?string $html = null, string $id = 'ab-copy-share' ): DOMXPath {
 		if ( null === $html ) {
 			list( $status, , $html ) = self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging' );
 			self::assertSame( 200, $status );
 		}
 		$page = new DOMDocument();
 		$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
-		$card = ( new DOMXPath( $page ) )->query( '//section[@id="ab-copy-share"]' );
+		$card = ( new DOMXPath( $page ) )->query( '//section[@id="' . $id . '"]' );
 		self::assertSame( 1, $card->length );
 		$out = new DOMDocument();
 		$out->appendChild( $out->importNode( $card->item( 0 ), true ) );
 		return new DOMXPath( $out );
 	}
 
-	/** What the button with this name of the card sends. */
-	private static function fields( DOMXPath $card, string $button ): array {
-		$form = $card->query( '//form[.//button[normalize-space(.)="' . $button . '"]]' );
+	/** What the button with this name of the card sends, for the restore point with this id where one is named. */
+	private static function fields( DOMXPath $card, string $button, string $point = '' ): array {
+		$form = $card->query( '//form[.//button[normalize-space(.)="' . $button . '"]]' . ( '' === $point ? '' : '[input[@name="point" and @value="' . $point . '"]]' ) );
 		self::assertSame( 1, $form->length, $button . ' on: ' . ( str_contains( $card->document->textContent, 'Password' ) ? 'a shared copy' : $card->document->textContent ) );
 		self::assertSame( self::NAMES['a'] . '/wp-admin/admin-post.php', $form->item( 0 )->getAttribute( 'action' ) );
 		$out = array();
@@ -325,10 +327,15 @@ final class SyncCopyBoardTest extends TestCase {
 
 	/** Click a button of the card on A; the card after it. A stays open. */
 	private static function click( DOMXPath $card, string $button ): DOMXPath {
-		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', self::fields( $card, $button ) );
-		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share' ), array( $status, $to ) );
+		self::sent( self::fields( $card, $button ), '#ab-copy-share' );
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: ' . $button );
 		return self::live_card();
+	}
+
+	/** Send a form of a card on A; it leads back to the page «Staging», and there to this. */
+	private static function sent( array $fields, string $to ): void {
+		list( $status, $where ) = self::admin_asks( '/wp-admin/admin-post.php', $fields );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging' . $to ), array( $status, $where ) );
 	}
 
 	/**
@@ -438,6 +445,54 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( 1, $copy->length );
 		self::assertSame( 0, $page->query( 'ancestor::details[not(@open)]', $copy->item( 0 ) )->length );
 		return $copy->item( 0 )->getAttribute( 'data-copy' );
+	}
+
+	/** The ids of the restore points on the card of A, or on the one of B, the newest first. */
+	private static function points( DOMXPath $card ): array {
+		return array_map( static fn( $in ): string => $in->getAttribute( 'value' ), iterator_to_array( $card->query( '//section[@id="ab-restore-points"]//form[contains(@class, "ab-rp__remove")]/input[@name="point"]' ) ) );
+	}
+
+	/**
+	 * Prüft: a person on A keeps the state of B before the next task of her
+	 * AI: the point stands on B, on its own card and on the one of A; removed
+	 * on A, after the question, it is gone on both, and the point from the
+	 * beginning stays. A gets no restore point and no row about one.
+	 * Sonst: she has to log in to the copy for it, or her live site gets a
+	 * point of its own.
+	 */
+	public function testFromTheLiveSiteARestorePointIsSetOnTheCopyAndRemovedAgain(): void {
+		self::pair();
+		self::public_names();
+		$cards = static fn(): array => array( self::live_card( null, 'ab-restore-points' ), self::their_page() );
+		$there = static function (): array {
+			$row = AB_MCP_IT_Sites::option_row( 'b', Points::OPTION );
+			return array_column( maybe_unserialize( $row['option_value'] ?? 'a:0:{}' )['points'] ?? array(), 'origin', 'id' );
+		};
+		$none  = static fn(): array => array( AB_MCP_IT_Sites::option_row( 'a', Points::OPTION ), AB_MCP_IT_Sites::option_row( 'a', Points::MARK ) );
+		list( $card ) = $cards();
+		self::sent( self::fields( $card, 'Check again' ), '#ab-restore-points' );
+		list( $card, $copy ) = $cards();
+		$first = array_key_first( $there() );
+		self::assertSame( array( $first => 'auto' ), $there(), 'The first point came with the question.' );
+		self::assertSame( array( array( $first ), array( '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
+
+		self::sent( self::fields( $card, 'Save this state' ), '&ab_notice=rp_saved#ab-restore-points' );
+		list( $card, $copy ) = $cards();
+		$new = (string) array_key_last( $there() );
+		self::assertSame( array( $first => 'auto', $new => 'hand' ), $there() );
+		self::assertSame( array( array( $new, $first ), array( '2', '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
+		self::assertStringContainsString( '2 of 3 used.', $card->document->textContent );
+		self::assertSame( array( null, null ), $none() );
+
+		$remove = self::fields( $card, '✕', $new );
+		self::sent( $remove, '&ab_rp_remove=' . $new . '#ab-restore-points' );
+		self::assertCount( 2, $there(), 'Not without the question.' );
+		self::sent( array( 'confirm' => '1' ) + $remove, '&ab_notice=rp_removed#ab-restore-points' );
+		list( $card, $copy ) = $cards();
+		self::assertSame( array( $first => 'auto' ), $there() );
+		self::assertSame( array( array( $first ), array( '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
+		self::assertSame( array( null, null ), $none() );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ) );
 	}
 
 	/**
