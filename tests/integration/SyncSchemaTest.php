@@ -20,9 +20,11 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Admin;
 use AB_MCP_IT_Sites;
 use AB_MCP_Sync_Pairs;
 use AB_MCP_Sync_Schema;
+use AB_MCP_Transfer;
 use PHPUnit\Framework\TestCase;
 use WP_Error;
 
@@ -230,6 +232,13 @@ final class SyncSchemaTest extends TestCase {
 		AB_MCP_IT_Sites::request( 'b', 'GET', '/' );
 		self::assertCount( 3, self::tables( 'b' ), 'Site B has its own.' );
 		self::assertSame( 1, $wpdb->insert( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'source_id' => 'src', 'kind' => 'post', 'live_ref' => '1', 'staging_ref' => '1' ) ) );
+		// The marks of a user go with the row of their end (uninstall.php); one that only looks like them stays.
+		$marks = array( AB_MCP_Transfer::OUTCOME . 'top_7', AB_MCP_Transfer::OUTCOME . '7', AB_MCP_Admin::RP_SAID . '7' );
+		$other = strtr( AB_MCP_Transfer::OUTCOME, '_', 'x' ) . '7';
+		foreach ( array_merge( $marks, array( $other ) ) as $mark ) {
+			set_transient( $mark, 1, 300 );
+			self::assertNotNull( AB_MCP_IT_Sites::option_row( 'a', '_transient_timeout_' . $mark ) );
+		}
 
 		$command = array( PHP_BINARY, __DIR__ . '/bin/uninstall-site.php', AB_MCP_IT_Sites::state_file(), 'a' );
 		$process = proc_open( $command, array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
@@ -243,6 +252,11 @@ final class SyncSchemaTest extends TestCase {
 
 		self::assertSame( array(), self::tables( 'a' ) );
 		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Schema::OPTION ) );
+		foreach ( $marks as $mark ) {
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', '_transient_' . $mark ), $mark );
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', '_transient_timeout_' . $mark ), $mark );
+		}
+		self::assertNotNull( AB_MCP_IT_Sites::option_row( 'a', '_transient_' . $other ) );
 		self::assertCount( 3, self::tables( 'b' ), 'The other site keeps its tables.' );
 		self::assertSame( (string) AB_MCP_Sync_Schema::VERSION, AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Schema::OPTION )['option_value'] );
 	}

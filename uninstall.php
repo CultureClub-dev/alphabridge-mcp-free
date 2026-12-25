@@ -237,6 +237,20 @@ $ab_mcp_cron = static function () {
 	}
 };
 
+// The marks a person has waiting for her next page, transients of every user
+// on the current site, each with the row of its end: the outcome of a form of
+// «Staging», also the one on top of it (AB_MCP_Transfer::OUTCOME), and what
+// «Back to» refused (AB_MCP_Admin::RP_SAID). By their names in the table: with
+// an external object cache none stands there, and they end by themselves.
+$ab_mcp_user_marks = static function () {
+	global $wpdb;
+	foreach ( array( 'ab_mcp_transfer_outcome_', 'ab_mcp_rp_said_' ) as $ab_mcp_mark ) {
+		foreach ( array( '_transient_', '_transient_timeout_' ) as $ab_mcp_row ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $ab_mcp_row . $ab_mcp_mark ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- by the beginning of their names; no function of WordPress does that.
+		}
+	}
+};
+
 // Remove the snapshot files of the undo points: the folder ab-mcp-undo in
 // the uploads of the current site, with what is in it (the snapshots, its
 // index.php and .htaccess). Nothing below it is a folder. A closure, not a
@@ -304,6 +318,7 @@ foreach ( $ab_mcp_options as $ab_mcp_option ) {
 }
 $ab_mcp_undo_files();
 $ab_mcp_cron();
+$ab_mcp_user_marks();
 $ab_mcp_sync_tables();
 
 // Whether a user folded the card «Staging» on the settings page
@@ -338,6 +353,7 @@ if ( is_multisite() ) {
 		}
 		$ab_mcp_undo_files();
 		$ab_mcp_cron();
+		$ab_mcp_user_marks();
 		$ab_mcp_sync_tables();
 		restore_current_blog();
 	}

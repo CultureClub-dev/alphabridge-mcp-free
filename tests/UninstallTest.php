@@ -76,13 +76,11 @@ final class UninstallTest extends TestCase {
 		'ab_mcp_sync_changed_before_write',
 		// The prefix of the transient that holds the outcome of a form of the
 		// section «Takeover» for its user for five minutes, until the page
-		// shows it (AB_MCP_Transfer::OUTCOME, Z8 branch 12): it expires by
-		// itself and names no option.
+		// shows it (AB_MCP_Transfer::OUTCOME, Z8 branch 12), and of the one
+		// that holds what «Back to» refused, for ten (AB_MCP_Admin::RP_SAID,
+		// S1-2): no options by these names; their rows go by the prefix
+		// (testTheMarksOfEveryUserGoWithTheirEnds).
 		'ab_mcp_transfer_outcome_',
-		// The prefix of the transient that holds what «Back to» refused for
-		// its user for ten minutes, until the page shows it
-		// (AB_MCP_Admin::RP_SAID, S1-2): it expires by itself and names no
-		// option.
 		'ab_mcp_rp_said_',
 		// The prefix of the transient that says for its user, once and for
 		// five minutes at most, that a click left the page cache of the copy
@@ -325,6 +323,54 @@ final class UninstallTest extends TestCase {
 		self::assertSame( '', get_user_meta( 7, \AB_MCP_Admin::STAGING_CARD_FOLDED, true ) );
 		self::assertSame( '', get_user_meta( 9, \AB_MCP_Admin::STAGING_CARD_FOLDED, true ) );
 		self::assertSame( 'Not ours', get_user_meta( 9, 'nickname', true ), 'only the plugin\'s own key goes' );
+	}
+
+	/** The marks a person has waiting for her next page, by the prefix of their transients. */
+	public static function marks(): array {
+		return array(
+			'the outcome of a form'            => array( \AB_MCP_Transfer::OUTCOME . '7' ),
+			'the outcome on top of the page'   => array( \AB_MCP_Transfer::OUTCOME . 'top_7' ),
+			'what «Back to» refused'           => array( \AB_MCP_Admin::RP_SAID . '7' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: the mark of a user goes with the row of its
+	 * end, on every site of a network, and no row that only looks like it;
+	 * none while Pro is there. What MariaDB makes of the statement:
+	 * tests/integration/SyncSchemaTest.php.
+	 * Sonst: rows of the plugin stay in the table once it is deleted.
+	 */
+	#[DataProvider( 'marks' )]
+	public function testTheMarksOfEveryUserGoWithTheirEnds( string $mark ): void {
+		$goes = static function ( string $name ): int {
+			$hits = 0;
+			foreach ( $GLOBALS['wpdb']->queries as $query ) {
+				if ( 1 === preg_match( "/^DELETE FROM wp_options WHERE option_name LIKE '(.*)'\z/", $query, $m ) ) {
+					$like  = preg_split( '/(\\\\.|[%_])/', stripslashes( $m[1] ), -1, PREG_SPLIT_DELIM_CAPTURE );
+					$form  = implode( '', array_map( static fn( string $part ): string => array( '%' => '.*', '_' => '.' )[ $part ] ?? preg_quote( 2 === strlen( $part ) && '\\' === $part[0] ? $part[1] : $part, '/' ), $like ) );
+					$hits += preg_match( '/^' . $form . '\z/', $name );
+				}
+			}
+			return $hits;
+		};
+		$this->runUninstall();
+		self::assertSame( array( 1, 1 ), array( $goes( '_transient_' . $mark ), $goes( '_transient_timeout_' . $mark ) ) );
+		foreach ( array( $mark, '_transient_' . strtr( $mark, '_', '-' ), '_transient_other_' . $mark, '_site_transient_' . $mark ) as $other ) {
+			self::assertSame( 0, $goes( $other ), $other );
+		}
+
+		$GLOBALS['wpdb']              = new \AbTestSyncWpdb();
+		$GLOBALS['ab_test_multisite'] = true;
+		$GLOBALS['ab_test_sites']     = array( 1, 2 );
+		$this->runUninstall();
+		self::assertSame( 3, $goes( '_transient_' . $mark ), 'The current site, then each site of the network.' );
+
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		mkdir( dirname( WP_PLUGIN_DIR . self::PRO_FILE ), 0777, true );
+		file_put_contents( WP_PLUGIN_DIR . self::PRO_FILE, '<?php' );
+		$this->runUninstall();
+		self::assertSame( 0, $goes( '_transient_' . $mark ), 'Pro shares the core.' );
 	}
 
 	public function testEverySiteOfANetworkIsCleanedNotOnlyTheFirstHundred(): void {
