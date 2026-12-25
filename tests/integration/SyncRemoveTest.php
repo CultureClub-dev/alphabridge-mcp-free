@@ -2059,4 +2059,305 @@ final class SyncRemoveTest extends TestCase {
 		usort( $ways, static fn( array $a, array $b ): int => (int) $a['run_id'] <=> (int) $b['run_id'] );
 		return self::said_back( end( $ways ), $id, $run );
 	}
+
+	/* ------------------------------------------- «Undo», click by click */
+
+	/** The next click of the person to its end, live with a home page all the time: the click. */
+	private static function clicked(): array {
+		self::assert_always_a_home(
+			static function (): void {
+				self::copy_of( 'asked' );
+				self::copy_of( 'yes' );
+			}
+		);
+		$click = self::copy_of( 'click' );
+		self::assertSame( 'done', $click['phase'] );
+		return $click;
+	}
+
+	/** The card: its text, and the print of the click its one «Undo» takes back ('' for none). */
+	private static function card(): array {
+		$html = \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+		self::assertLessThanOrEqual( 1, substr_count( $html, 'value="ab_mcp_put_live_undo"' ), 'One Undo.' );
+		preg_match( '/value="ab_mcp_put_live_undo"><input type="hidden" name="state" value="([^"]+)"/', $html, $found );
+		return array( self::text_of( $html ), (string) ( $found[1] ?? '' ) );
+	}
+
+	/** The click of this id as the option keeps it now. */
+	private static function click_of( array $click ): array {
+		return ( new \ReflectionMethod( PutLiveTest::class, 'click_of' ) )->invoke( null, (string) $click['id'] );
+	}
+
+	/** «Undo» of a click by its form, steps until it does not go on, live with a home page all the time. */
+	private static function undo_of( array $click ): void {
+		self::assert_always_a_home(
+			static function () use ( $click ): void {
+				for ( $i = 0; $i < 60; $i++ ) {
+					self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+					if ( ! \AB_MCP_Transfer_All::undo_said( self::click_of( $click )['undo'] ?? null )['open'] ) {
+						return;
+					}
+				}
+				self::fail( 'The Undo did not end.' );
+			}
+		);
+	}
+
+	/** The licence of Pro ended: no entrance of the click and none into the trash; the writers stay for the «Undo» of the person (Pro admits them for that). */
+	private static function without_licence(): void {
+		\AB_MCP_Put_Live::admit( null );
+		AB_MCP_Sync_Out::admit( null );
+	}
+
+	/** The pages, their addresses and the settings of the live site as its visitors have them. */
+	private static function site(): array {
+		wp_cache_flush();
+		$out = array( 'places' => self::places() );
+		foreach ( get_posts( array( 'post_type' => array( 'page', 'post' ), 'post_status' => array( 'publish', 'draft' ), 'numberposts' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) ) as $post ) {
+			$out[ $post->ID ] = array( $post->post_name, $post->post_status, $post->post_title, $post->post_content, $post->post_parent );
+		}
+		return $out;
+	}
+
+	/**
+	 * Prüft: the first click puts a new home page and page of posts live, the
+	 * second lays the old ones into the trash, then the licence of Pro ends.
+	 * The card offers «Undo» of the second alone; once that is whole, that of
+	 * the first, by its own form, and says beside it that the second is
+	 * undone. After it the live site is as before both, its settings too, and
+	 * no «Undo» is left. It has a home page and a page of posts all the time.
+	 * A form of the second click sent once more changes nothing.
+	 * Sonst: whoever clicked twice gets back only the second click.
+	 */
+	public function testUndoGoesBackClickByClick(): void {
+		list( $home, $blog, $new, $posts, $first ) = self::a_new_home();
+		$was = array( $home => array( 'alte-startseite', 'publish' ), $blog => array( 'altes-blog', 'publish' ) );
+		self::assertSame( $first['print'], self::card()[1] );
+		$between = self::site();
+		$second  = self::clicked();
+		self::assertSame( array( 'trash', 'trash', array( $new, $posts ) ), array( self::status_of( $home ), self::status_of( $blog ), self::places() ) );
+		self::assertSame( $second['print'], self::card()[1], 'Before it, that of the newest click alone.' );
+		self::without_licence();
+
+		self::undo_of( $second );
+		self::assertSame( $between, self::site() );
+		list( $text, $print ) = self::card();
+		self::assertSame( $first['print'], $print );
+		self::assertMatchesRegularExpression( '/Put live [^·]+\(2 changes\) · undone at \S+ \S+ Undone\. Your live site is as it was before\. Put live [^·]+\(4 changes\) · Undo$/', $text );
+
+		self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $second['print'], true ) );
+		self::assertSame( array( $between, 'done' ), array( self::site(), self::click_of( $first )['phase'] ), 'Nothing twice, and nothing of the first.' );
+
+		self::undo_of( $first );
+		$is = self::site();
+		self::assertSame( array( $home, $blog ), $is['places'] );
+		self::assertSame( $was, array( $home => array_slice( $is[ $home ], 0, 2 ), $blog => array_slice( $is[ $blog ], 0, 2 ) ) );
+		self::assertSame( array( 'trash', 'trash' ), array( self::status_of( $new ), self::status_of( $posts ) ) );
+		list( $text, $print ) = self::card();
+		self::assertSame( '', $print );
+		self::assertMatchesRegularExpression( '/Put live [^·]+\(4 changes\) · undone at \S+ \S+ Undone\. Your live site is as it was before\.$/', $text );
+	}
+
+	/** The form of this click refused as out of date, the live site as it is. */
+	private static function assert_out_of_date( array $click ): void {
+		$is   = self::site();
+		$said = \AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		self::assertSame( array( 'ab_mcp_put_live_stale', $is ), array( is_wp_error( $said ) ? $said->get_error_code() : $said, self::site() ) );
+	}
+
+	/** The backups of every run of a click kept until then, or gone. */
+	private static function backups_of( array $click, bool $kept ): void {
+		global $wpdb;
+		foreach ( ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $click['id'] ) as $run ) {
+			$wpdb->update( \AB_MCP_Sync_Schema::table( 'runs' ), array( 'keep_until' => time() + ( $kept ? DAY_IN_SECONDS : -60 ), 'forward_closed_at' => 0 ), array( 'run_id' => $run ) ); // phpcs:ignore WordPress.DB
+			self::assertSame( $kept ? 'until' : 'gone', AB_MCP_Transfer::backups( \AB_MCP_Sync_Run::get( $run ), \AB_MCP_Sync_Schema::backup_rows() )['state'] );
+		}
+	}
+
+	/**
+	 * Prüft: a click changes two pages, the next lays one of them into the
+	 * trash. As long as the «Undo» of the second leaves that page there, whose
+	 * address another one took, the card offers this «Undo» only, and the form
+	 * of the first is out of date. Once it is whole, that of the first, but
+	 * not without its backups. Stopped after one of the two pages it goes on
+	 * where it stood, and no new click begins before. After it both pages are
+	 * as before the first click.
+	 * Sonst: the first click goes back under what the second left, or the card
+	 * offers an «Undo» that can bring nothing back.
+	 */
+	public function testNoOlderUndoBeforeTheNewerOneIsWhole(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'team' );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $other ) );
+		self::with_the_click();
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_content' => 'Auf der Kopie geändert.' ) ), array( $page, $other ) ) );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$first = self::copy_of( 'click' );
+		$then  = self::state( $page );
+		self::trashed_on_copy( $page );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$second = self::copy_of( 'click' );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		self::assert_out_of_date( $first );
+
+		$taker = self::on_a( 'page', 'angebot' );
+		self::copy_of( 'undone' );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		list( $text, $print ) = self::card();
+		self::assertSame( $second['print'], $print );
+		self::assertStringEndsWith( '(1 change) · Undo 1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+		self::assert_out_of_date( $first );
+
+		wp_delete_post( $taker, true );
+		self::copy_of( 'undone' );
+		self::assertSame( $then, self::state( $page ) );
+		self::assertSame( $first['print'], self::card()[1] );
+		self::backups_of( $first, false );
+		self::assertSame( '', self::card()[1] );
+		self::assertStringNotContainsString( '(2 changes)', self::card()[0] );
+		self::assert_out_of_date( $first );
+		self::backups_of( $first, true );
+		self::assertSame( $first['print'], self::card()[1] );
+
+		self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $first['print'], true ) );
+		$half = array( self::state( $page ), self::state( $other ) );
+		self::assertCount( 1, array_filter( array_keys( $was ), static fn( int $i ): bool => $was[ $i ] === $half[ $i ] ), 'One page a step.' );
+		self::assertSame( '', \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+		self::assertSame( $second['id'], self::copy_of( 'click' )['id'], 'No new click while it goes on.' );
+		self::keep_click( $first, array( 'moved' => time() - \AB_MCP_Transfer_All::FRESH - 1 ) );
+		list( $text, $print ) = self::card();
+		self::assertSame( $first['print'], $print );
+		self::assertStringEndsWith( '(2 changes) · Undo', $text, 'Stopped: the button, and nothing said yet.' );
+		self::copy_of_undo( $first );
+		self::assertSame( $was, array( self::state( $page ), self::state( $other ) ) );
+		self::assertSame( '', self::card()[1] );
+	}
+
+	/** Fields of a click set in the option, its Undo with them: a page nobody reloaded for a while. */
+	private static function keep_click( array $click, array $over ): void {
+		$list = (array) get_option( \AB_MCP_Put_Live::OPTION );
+		foreach ( $list as $i => $one ) {
+			if ( $one['id'] === $click['id'] ) {
+				$list[ $i ]         = array_merge( $one, $over );
+				$list[ $i ]['undo'] = array_merge( (array) $one['undo'], $over );
+			}
+		}
+		update_option( \AB_MCP_Put_Live::OPTION, $list, false );
+	}
+
+	/** «Undo» of a click by its form to its end. */
+	private static function copy_of_undo( array $click ): void {
+		for ( $i = 0; $i < 60 && 0 === (int) self::click_of( $click )['undone']; $i++ ) {
+			self::assertSame( '', \AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		}
+		self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
+	}
+
+	/**
+	 * Prüft: three clicks that each change the same page. «Undo» goes back
+	 * through all of them, each time to the text before that click, and the
+	 * card says of the one just taken back that it is, before it offers the
+	 * next.
+	 * Sonst: the person does not see that a click went back, clicks «Undo»
+	 * again and loses one more.
+	 */
+	public function testUndoOfThreeClicksSaysEachTimeWhichOneWentBack(): void {
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		$texts  = array( get_post( $page )->post_content );
+		$clicks = array();
+		foreach ( array( 'Eins.', 'Zwei.', 'Drei.' ) as $text ) {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => $text ) ) ) );
+			self::copy_of( 'asked' );
+			self::copy_of( 'yes' );
+			$clicks[] = self::copy_of( 'click' );
+			$texts[]  = $text;
+		}
+		$undone = 'Put live [^·]+\(1 change\) · undone at \S+ \S+ Undone\. Your live site is as it was before\.';
+		$next   = ' Put live [^·]+\(1 change\) · Undo';
+		$lines  = array( 2 => "/ $undone$next$/", 1 => "/ $undone $undone$next$/", 0 => "/ $undone $undone $undone$/" );
+		foreach ( array( 2, 1, 0 ) as $i ) {
+			self::assertSame( $clicks[ $i ]['print'], self::card()[1] );
+			self::copy_of_undo( $clicks[ $i ] );
+			self::assertSame( $texts[ $i ], self::state( $page )['post']['post_content'] );
+			self::assertMatchesRegularExpression( $lines[ $i ], self::card()[0] );
+		}
+		self::assertSame( '', self::card()[1] );
+	}
+
+	/**
+	 * Prüft: two clicks, then a person changes on the live site the page both
+	 * wrote. «Undo» of the second leaves her version, says so, and offers the
+	 * first, as nothing of the second is left to go back; that one brings the
+	 * other page back and leaves her version as well.
+	 * Sonst: the way back click by click takes her work away, or ends for good
+	 * at the first page she touched.
+	 */
+	public function testWhatAPersonChangedSinceStaysThroughBothUndos(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'team' );
+		self::a_copy();
+		$was    = self::state( $other );
+		$clicks = array();
+		foreach ( array( array( $page, $other ), array( $page ) ) as $n => $ids ) {
+			self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_content' => "Kopie $n." ) ), $ids ) );
+			self::copy_of( 'asked' );
+			self::copy_of( 'yes' );
+			$clicks[] = self::copy_of( 'click' );
+		}
+		wp_update_post( array( 'ID' => $page, 'post_content' => 'Von Hand.' ) );
+		$said = 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.';
+		self::copy_of_undo( $clicks[1] );
+		self::assertMatchesRegularExpression( '/undone at \\S+ \\S+ ' . preg_quote( $said, '/' ) . ' Put live [^·]+\\(2 changes\\) · Undo$/', self::card()[0] );
+		self::assertSame( $clicks[0]['print'], self::card()[1] );
+		self::copy_of_undo( $clicks[0] );
+		self::assertSame( array( 'Von Hand.', $was ), array( self::state( $page )['post']['post_content'], self::state( $other ) ) );
+		self::assertStringEndsWith( $said, self::card()[0] );
+	}
+
+	/** The way back of one run of a click as its person takes it under «More settings» → «Takeover» → «Details»: how it closed. */
+	private static function by_hand( int $run ): string {
+		$of   = array( 'run_id' => $run );
+		$back = \AB_MCP_Sync_Revert::begin_for_person( $of, \AB_MCP_Sync_Revert::plan_for_person( $of )['state'], true );
+		self::assertIsArray( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+		self::assertIsString( AB_MCP_Transfer::go_on( (int) $back['run_id'] ) );
+		return (string) \AB_MCP_Sync_Run::get( (int) $back['run_id'] )['state'];
+	}
+
+	/**
+	 * Prüft: two clicks as above, the pages that became home page and page of
+	 * posts drafts before. The ways back of the runs of the first click are
+	 * taken first, one by one, while the old pages lie in the trash of the
+	 * second: the settings and the pages stay, each says why. Then «Undo» of
+	 * the second click and of the first bring the whole site back. It has a
+	 * home page and a page of posts all the time.
+	 * Sonst: in this order the live site has no home page, or the first click
+	 * can never go back whole.
+	 */
+	public function testTheFirstClickTakenBackFirstLeavesTheHomePage(): void {
+		list( $home, $blog, $new, $posts, $first ) = self::a_new_home( true );
+		$second = self::clicked();
+		$is     = self::site();
+		$runs   = array_merge( array_keys( $first['pro']['runs'] ), ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $first['id'] ) );
+		self::assert_always_a_home(
+			static function () use ( $runs ): void {
+				foreach ( $runs as $run ) {
+					self::assertSame( 'closed_findings', self::by_hand( (int) $run ) );
+				}
+			}
+		);
+		self::assertSame( $is, self::site() );
+		self::assertSame( array( 'page_for_posts' => self::stays_set( 'page_for_posts', $blog ), 'page_on_front' => self::stays_set( 'page_on_front', $home ) ), self::settings_said( $first ) );
+		self::assertSame( array( 'failed', self::HOME_NOW ), self::last_said( $new ) );
+
+		self::assertSame( $second['print'], self::card()[1] );
+		self::undo_of( $second );
+		self::assertSame( $first['print'], self::card()[1] );
+		self::undo_of( $first );
+		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', 'draft', 'draft' ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', self::card()[0] );
+	}
 }

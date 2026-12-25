@@ -335,12 +335,13 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * One step of «Undo» of the newest click of the person (D, H1): the
+	 * One step of «Undo» of the click of the person the card offers it for,
+	 * her newest, then click by click the one before (undo_at(); D, H1): the
 	 * handler, and the page sends the next while it goes on. Only with
 	 * $confirmed true (the nonce of the form, bound to the print of the
 	 * click, checked), for a person, on the live site with the confirmed
-	 * key, under the lock of the chains, and only for the newest click of
-	 * the person with $print that put something live; else nothing
+	 * key, under the lock of the chains, and only for that click with $print,
+	 * that put something live; else nothing
 	 * happens. No question first (as in the picture): the first step sets
 	 * the click undone (after it no round begins), then AB_MCP_Transfer_All::
 	 * put_back(), one run a step.
@@ -497,7 +498,7 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The step of undo(), the lock held, for the person (D): only the
 	 * newest click of the person, or the one before where that wrote nothing
-	 * (undo_at()), with $print, in phase take (stopped,
+	 * or is taken back whole (undo_at()), with $print, in phase take (stopped,
 	 * resting or going on), done or undone, with a run; the first step sets
 	 * it undone and keeps it before anything else (H1: no round after it);
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
@@ -516,7 +517,7 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function undo_locked( $print ) {
 		$entries = self::entries();
-		$at      = self::undo_at( $entries, (int) get_current_user_id() );
+		$at      = self::undo_at( $entries, (int) get_current_user_id(), $print );
 		$e       = null === $at ? null : $entries[ $at ];
 		if ( null !== $e && is_array( $e['pro'] ) ) {
 			// A run of the entrance a request left outside the click is entered first (N2).
@@ -616,29 +617,45 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The place of the click of the person whose Undo holds: her newest; but
 	 * where that does not go on and wrote nothing on the live site
-	 * (wrote_nothing()), the newest before it that wrote something, as long as
-	 * it can be undone or its Undo began, and did not end before the newest
-	 * click was made. So a click that came to nothing takes no Undo away, and
-	 * one that wrote something leaves only its own. Null for no click.
+	 * (wrote_nothing()), or its Undo took it back whole (undone), the newest
+	 * before it that is neither, as long as it can be undone or its Undo began.
+	 * So a click that came to nothing takes no Undo away, one that wrote
+	 * something leaves only its own, and the Undo goes back click by click
+	 * (L1-2): nothing older while anything of a newer one is still to go back,
+	 * and after a newer one went back only what still has a backup
+	 * (pro_kept()). Where none holds, the last one taken back since the newest
+	 * was made, whose line says so, else the newest. Null for no click.
 	 *
 	 * @param array[] $entries The entries, the newest first.
 	 * @param int     $me      The person.
+	 * @param string  $print   The print of a form: of a click taken back since then, it finds that click, not the one before it; '' for none.
 	 * @return int|null
 	 */
-	private static function undo_at( array $entries, $me ) {
+	private static function undo_at( array $entries, $me, $print = '' ) {
 		$newest = null;
+		$last   = null;
+		$whole  = false;
 		foreach ( $entries as $i => $one ) {
 			if ( $me !== (int) $one['user'] ) {
 				continue;
 			}
 			$newest = $newest ?? $i;
+			$last   = $last ?? $i;
 			if ( self::wrote_nothing( $one ) ) {
 				continue;
 			}
-			$holds = 'undone' === $one['phase'] ? 0 === (int) $one['undone'] || (int) $one['undone'] > (int) $entries[ $newest ]['begun'] : self::undoable( $one );
-			return $holds ? $i : $newest;
+			if ( 'undone' === $one['phase'] && (int) $one['undone'] > 0 ) {
+				$whole = true;
+				$last  = (int) $one['undone'] > (int) $entries[ $newest ]['begun'] ? $i : $last;
+				if ( $last === $i && '' !== $print && hash_equals( (string) $one['print'], $print ) ) {
+					return $i;
+				}
+				continue;
+			}
+			$holds = 'undone' === $one['phase'] || ( self::undoable( $one ) && ( ! $whole || self::pro_kept( $one, self::runs_of( $one ) ) ) );
+			return $holds ? $i : $last;
 		}
-		return $newest;
+		return $last;
 	}
 
 	/**
@@ -1609,10 +1626,11 @@ final class AB_MCP_Put_Live {
 	 * (AB_MCP_Transfer::backups()), or that does not read (A1 of Prüfstelle
 	 * 2: a click is not kept by its runs without end). Reads only.
 	 *
-	 * @param array $e The entry.
+	 * @param array      $e   The entry.
+	 * @param int[]|null $ids Other runs of the click (runs_of()); null for those of its entrance.
 	 * @return bool
 	 */
-	private static function pro_kept( array $e ) {
+	private static function pro_kept( array $e, $ids = null ) {
 		$back = array();
 		foreach ( (array) ( is_array( $e['undo'] ) ? ( $e['undo']['runs'] ?? array() ) : array() ) as $way ) {
 			if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
@@ -1620,7 +1638,7 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		$keep = false;
-		foreach ( self::pro_runs( $e ) as $id ) {
+		foreach ( $ids ?? self::pro_runs( $e ) as $id ) {
 			if ( isset( $back[ $id ] ) ) {
 				continue;
 			}
@@ -3505,13 +3523,15 @@ final class AB_MCP_Put_Live {
 	 * carries the mark, no other form does); click, the newest click of the
 	 * person where it stands, else null; line, that click where it put
 	 * something live, else the newest click of the site that did, with
-	 * mine; back, beside a line of a click that wrote nothing, the click
-	 * before it whose Undo holds (undo_at()), null for none. That one carries
-	 * back also where it is line, as the newest has none; the Undo of the
-	 * newest is not offered beside it. Reads only.
+	 * mine; back, beside a line of a click that wrote nothing or is taken back
+	 * whole, the click before it whose Undo holds (undo_at()), null for none.
+	 * That one carries back also where it is line, as the newest has none; the
+	 * Undo of the newest is not offered beside it. past, of the clicks taken
+	 * back between these two the last, so that its line says so before the next
+	 * «Undo» is offered; null for none. Reads only.
 	 *
 	 * @param array|null $in The entrance of the person.
-	 * @return array{n:int|null,rest:array|null,listed:bool,stays:array[],other:bool,marks:bool,click:array|null,line:array|null,back:array|null}
+	 * @return array{n:int|null,rest:array|null,listed:bool,stays:array[],other:bool,marks:bool,click:array|null,line:array|null,past:array|null,back:array|null}
 	 */
 	public static function shown( $in = null ) {
 		require_once __DIR__ . '/sync/class-sync-pickup.php';
@@ -3528,20 +3548,29 @@ final class AB_MCP_Put_Live {
 			'marks'  => false,
 			'click'  => null,
 			'line'   => null,
+			'past'   => null,
 			'back'   => null,
 		);
 		$me    = (int) get_current_user_id();
 		$lined = static fn( array $one ): bool => in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) );
 		$mine  = null;
 		$undo  = self::undo_at( $all, $me );
+		$begun = 0;
 		foreach ( $all as $i => $one ) {
 			$out['other'] = $out['other'] || ( $me !== (int) $one['user'] && self::runs( $one ) );
+			if ( null !== $out['click'] && null !== $undo && $i < $undo && $me === (int) $one['user'] && (int) $one['undone'] > $begun ) {
+				$out['past'] = self::status( $one ) + array(
+					'mine' => true,
+					'back' => true,
+				);
+			}
 			if ( null === $out['click'] && $me === (int) $one['user'] ) {
+				$begun        = (int) $one['begun'];
 				$out['click'] = self::status( $one );
 				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take', 'undone' ), true );
 				$undo         = $undo === $i ? null : $undo;
 				if ( null !== $undo && is_array( $out['click']['undo'] ) ) {
-					// It wrote nothing: the Undo is that of the click before it.
+					// It wrote nothing, or is taken back: the Undo is that of the click before it.
 					$out['click']['undo']['can'] = false;
 				}
 				$mine = $lined( $one ) ? $out['click'] + array( 'mine' => true ) : null;
@@ -3549,6 +3578,10 @@ final class AB_MCP_Put_Live {
 			if ( null === $out['line'] && $lined( $one ) ) {
 				$out['line'] = self::status( $one ) + array( 'mine' => $me === (int) $one['user'] );
 			}
+		}
+		if ( null === $mine ) {
+			// The newest has no line of its own: that of the one taken back last first.
+			list( $mine, $out['past'] ) = array( $out['past'], null );
 		}
 		// A later click of another person does not take the line of the
 		// newest click of the person, nor its Undo (B2 after Codex).

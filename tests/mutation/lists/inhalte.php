@@ -1012,4 +1012,13 @@ return array(
 		'run'     => $it( 'SyncRemoveTest', 'testASettingNeverGoesBackToAPageThatIsNotPublished with data set #0' ),
 		'expect'  => '/testASettingNeverGoesBackToAPageThatIsNotPublished/',
 	),
+	array(
+		'id'      => 'inhalte/undo-click-by-click-whole',
+		'clause'  => 'undo_at(): no older click is offered while anything of a newer one is still to go back',
+		'file'    => $pl,
+		'search'  => "\t\t\tif ( 'undone' === \$one['phase'] && (int) \$one['undone'] > 0 ) {",
+		'replace' => "\t\t\tif ( 'undone' === \$one['phase'] ) {",
+		'run'     => $it( 'SyncRemoveTest', 'testNoOlderUndoBeforeTheNewerOneIsWhole' ),
+		'expect'  => '/testNoOlderUndoBeforeTheNewerOneIsWhole/',
+	),
 );

@@ -1090,7 +1090,9 @@ final class AB_MCP_Transfer_View {
 	 * goes on with sentence 4 or 9 and the mark (only after a step that went
 	 * through), else with sentence 2 or 3 of the last report; then the line
 	 * of the newest click of the site (sentence 10, sentence 16 where it
-	 * stopped, sentence 21 for what waits). All text escaped.
+	 * stopped, sentence 21 for what waits), and once that is taken back whole
+	 * the lines of the one taken back last and of the one before it, with its
+	 * «Undo» (past, back). All text escaped.
 	 *
 	 * @param array  $view AB_MCP_Transfer::view(), with put.
 	 * @param string $said The answer of the last step of the card, '' for none.
@@ -1127,7 +1129,7 @@ final class AB_MCP_Transfer_View {
 			$undo  = self::undo_form( $click, false );
 			$html .= self::put_stopped( $click, '' !== $undo ) . $undo . self::put_licence( $click );
 		}
-		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
+		return $html . self::put_line( $put['line'], $click, $ok ) . self::put_line( $put['past'] ?? null, $click, $ok ) . self::put_line( $put['back'] ?? null, $click, $ok );
 	}
 
 	/**
@@ -1172,7 +1174,7 @@ final class AB_MCP_Transfer_View {
 	public static function put_undo_html( array $view, $ok = true, $stepped = false ) {
 		$put  = is_array( $view['put'] ?? null ) ? $view['put'] : array();
 		$html = '';
-		foreach ( array( $put['line'] ?? null, $put['back'] ?? null ) as $line ) {
+		foreach ( array( $put['line'] ?? null, $put['past'] ?? null, $put['back'] ?? null ) as $line ) {
 			$undo = is_array( $line ) && ! empty( $line['mine'] ) ? $line['undo'] ?? null : null;
 			if ( is_array( $undo ) && ( $undo['can'] || $undo['open'] || ( $stepped && (int) $undo['undone'] > 0 ) ) ) {
 				$html .= self::put_line( array( 'stop' => false, 'named' => array() ) + $line, $put['click'] ?? null, $ok );
@@ -1189,7 +1191,7 @@ final class AB_MCP_Transfer_View {
 	 * @return bool
 	 */
 	public static function put_ended( array $view ) {
-		foreach ( array( $view['put']['line'] ?? null, $view['put']['back'] ?? null ) as $line ) {
+		foreach ( array( $view['put']['line'] ?? null, $view['put']['past'] ?? null, $view['put']['back'] ?? null ) as $line ) {
 			if ( is_array( $line ) && ! empty( $line['mine'] ) && (int) ( $line['undo']['undone'] ?? 0 ) > 0 ) {
 				return true;
 			}
@@ -1578,7 +1580,7 @@ final class AB_MCP_Transfer_View {
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
-	 * @param array|null $line  AB_MCP_Put_Live::shown() line or back (the click whose Undo a newer one that wrote nothing leaves).
+	 * @param array|null $line  AB_MCP_Put_Live::shown() line, past or back (the click whose Undo a newer one leaves that wrote nothing or is taken back).
 	 * @param array|null $click AB_MCP_Put_Live::shown() click: the newest of the person.
 	 * @param bool       $ok    Whether the last step of the card went through (the mark only then).
 	 * @return string HTML, escaped.
