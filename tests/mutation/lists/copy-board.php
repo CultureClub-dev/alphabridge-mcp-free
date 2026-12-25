@@ -6,7 +6,10 @@
  * fetching is on, and only for a person on the live site. And the card on the
  * live site (AB_MCP_Admin::copy_share_html(), handle_copy_board()): its
  * password only sealed, only for its pair and never where it may be over, its
- * forms only with their nonce, and only on a live site with its copy.
+ * forms only with their nonce, and only on a live site with its copy. And the
+ * card that leads back to a copy that is not connected any more
+ * (AB_MCP_Sync_Pickup::lost(), silent(), AB_MCP_Sync_Anchor::key_there()):
+ * only where that is sure.
  *
  * @package AlphaBridge_MCP
  */
@@ -132,5 +135,41 @@ return array(
 		'replace' => "return null !== AB_MCP_Staging::record()['pair'];",
 		'run'     => $board( 'testTheCardStandsOnlyOnALiveSiteWithItsCopy' ),
 		'expect'  => '/testTheCardStandsOnlyOnALiveSiteWithItsCopy/',
+	),
+	array(
+		'id'      => 'copy-board/lost-only-sure',
+		'clause'  => 'lost(): the card that leads back stands only for another key and for a copy that is no staging site, never for a copy that is silent',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "return in_array( \$code, self::LOST, true ) ? \$code : '';",
+		'replace' => "return \$code;",
+		'run'     => $board( 'testWhereThatIsNotSureTheCardStays' ),
+		'expect'  => '/testWhereThatIsNotSureTheCardStays/',
+	),
+	array(
+		'id'      => 'copy-board/same-key',
+		'clause'  => 'silent(): a copy that has the very key confirmed here is connected',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "null !== \$here && ! hash_equals( \$here['key_id'], \$there ) ? 'key'",
+		'replace' => "null !== \$here ? 'key'",
+		'run'     => $board( 'testOnlyAnotherKeyOrNoStagingSiteSaysTheCopyIsNotConnected' ),
+		'expect'  => '/testOnlyAnotherKeyOrNoStagingSite.*the very same key/',
+	),
+	array(
+		'id'      => 'copy-board/public-https',
+		'clause'  => 'key_there(): the public route is asked over https only',
+		'file'    => 'includes/sync/class-sync-anchor.php',
+		'search'  => "if ( is_wp_error( \$partner ) || 0 !== strpos( \$partner, 'https://' ) ) {\n\t\t\treturn null;",
+		'replace' => "if ( is_wp_error( \$partner ) ) {\n\t\t\treturn null;",
+		'run'     => $board( 'testThePublicRouteIsAskedOnlyOverHttpsAtTheStoredAddress' ),
+		'expect'  => '/testThePublicRouteIsAskedOnlyOverHttpsAtTheStoredAddress/',
+	),
+	array(
+		'id'      => 'copy-board/public-address',
+		'clause'  => 'key_there(): another key counts only from an answer that names exactly the stored address',
+		'file'    => 'includes/sync/class-sync-anchor.php',
+		'search'  => "is_array( \$key ) && '' !== \$site && AB_MCP_Sync_Key::site_form( \$key['site'] ) === \$site ? \$key['key_id'] : null;",
+		'replace' => "is_array( \$key ) ? \$key['key_id'] : null;",
+		'run'     => $board( 'testOnlyAnotherKeyOrNoStagingSiteSaysTheCopyIsNotConnected' ),
+		'expect'  => '/testOnlyAnotherKeyOrNoStagingSite.*another key for another address/',
 	),
 );
