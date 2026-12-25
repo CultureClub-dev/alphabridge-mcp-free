@@ -399,6 +399,46 @@ final class SyncGoneTest extends TestCase {
 		self::assertSame( array(), self::lines() );
 	}
 
+	/**
+	 * Prüft: the tool wp_delete_post with force deletes past the trash on the
+	 * word of a person: the page it deleted is noted with the time of now, one
+	 * WordPress did not delete is not, nor is another one deleted before it,
+	 * an automatic draft or a type of a plugin. One that lay in the trash
+	 * keeps the time it had there.
+	 * Sonst: what a person had deleted on the copy stays live; or a page goes
+	 * that nobody asked for.
+	 */
+	public function testThePageTheToolDeletedForGoodIsNoted(): void {
+		$tool = static function ( int $id ) {
+			ab_test_add_post( $id, array( 'post_type' => 'page', 'post_status' => 'publish' ) );
+			return \AB_MCP_Tools_Content::delete_post( array( 'id' => $id, 'force' => true ) );
+		};
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+
+		self::deleted( 5, 'publish' );
+		$GLOBALS['ab_test_delete_refused'] = true;
+		self::assertSame( 'ab_mcp_delete_failed', $tool( 5 )->get_error_code() );
+		$GLOBALS['ab_test_delete_refused'] = false;
+		self::assertSame( array(), self::noted() );
+		$now = time();
+		self::assertSame( array( 'deleted' => true, 'permanent' => true, 'id' => 5 ), $tool( 5 ) );
+		$note = json_decode( (string) self::row(), true )['gone'][5];
+		self::assertSame( array( 'page', '' ), array_slice( $note, 0, 2 ) );
+		self::assertGreaterThanOrEqual( $now, $note[2] );
+
+		self::deleted( 6, 'publish' );
+		$tool( 7 );
+		$tool( 6 );
+		self::deleted( 8, 'auto-draft' );
+		$tool( 8 );
+		self::deleted( 9, 'publish', 'product' );
+		$tool( 9 );
+		self::assertSame( array( 5 ), self::noted() );
+		self::deleted( 10 );
+		$tool( 10 );
+		self::assertSame( strtotime( self::AT . ' UTC' ), json_decode( (string) self::row(), true )['gone'][10][2] );
+	}
+
 	/** @var string What the notes of the staging site are bound to. */
 	private static $bound = '';
 

@@ -8,10 +8,11 @@
  * THE NOTE. WordPress keeps nothing of a post it deletes, and that a post is
  * missing says nothing (AB_MCP_Sync_Decision::goes_out()): the tool that made
  * the copy may have left it out. So the copy notes it itself, once WordPress
- * deleted the row (deleted()), and only where the post lay in the trash,
- * where a person empties it, deletes one post for good, or WordPress does so
- * after thirty days. A plugin or an import that deletes past the trash is no
- * person who deletes a page.
+ * deleted the row (deleted()), and only where the post lay in the trash:
+ * a person empties it or deletes one post there, or WordPress does so after
+ * thirty days. A plugin or an import that deletes past the trash is no
+ * person who deletes a page; the tool wp_delete_post with force acts on the
+ * word of one (ordered()).
  *
  * WHAT IS NOTED, by number: the type, the language and the time of the last
  * save of the row as it lay in the trash; no title, no address, no content.
@@ -45,6 +46,9 @@ final class AB_MCP_Sync_Gone {
 
 	/** @var array<int,array{trash:bool,note:array}> By number what a post is, between the two calls of its deletion: WordPress deletes the revisions of a page within them. */
 	private static $held = array();
+
+	/** @var array<int,array> By its number the note of the post deleted last, where it did not lie in the trash: ordered(). */
+	private static $past = array();
 
 	/**
 	 * A post is about to be deleted for good (before_delete_post, before any
@@ -93,16 +97,24 @@ final class AB_MCP_Sync_Gone {
 		if ( 'revision' === ( $post->post_type ?? '' ) ) {
 			return;
 		}
-		self::quietly(
-			static function () use ( $id, $one ) {
-				self::change(
-					static function ( array $gone ) use ( $id, $one ) {
-						unset( $gone[ $id ] );
-						return null !== $one && $one['trash'] ? array_slice( $gone + array( $id => $one['note'] ), - self::MAX, null, true ) : $gone;
-					}
-				);
-			}
-		);
+		$trash      = null !== $one && $one['trash'];
+		self::$past = null === $one || $trash ? array() : array( $id => $one['note'] );
+		self::note( $id, $trash ? $one['note'] : null );
+	}
+
+	/**
+	 * The tool wp_delete_post deleted this post past the trash, with force on
+	 * the word of a person: noted as well, with the time of now. Called only
+	 * once it did (AB_MCP_Tools_Content::delete_post()).
+	 *
+	 * @param int $id The post.
+	 */
+	public static function ordered( $id ) {
+		$note       = self::$past[ (int) $id ] ?? null;
+		self::$past = array();
+		if ( null !== $note ) {
+			self::note( (int) $id, array( $note[0], $note[1], time() ) );
+		}
 	}
 
 	/**
@@ -157,6 +169,25 @@ final class AB_MCP_Sync_Gone {
 	}
 
 	/* --------------------------------------------------------------- the row */
+
+	/**
+	 * Note a post as the newest, or take its note away.
+	 *
+	 * @param int        $id   The post.
+	 * @param array|null $note Its note; null for none.
+	 */
+	private static function note( $id, $note ) {
+		self::quietly(
+			static function () use ( $id, $note ) {
+				self::change(
+					static function ( array $gone ) use ( $id, $note ) {
+						unset( $gone[ $id ] );
+						return null === $note ? $gone : array_slice( $gone + array( $id => $note ), - self::MAX, null, true );
+					}
+				);
+			}
+		);
+	}
 
 	/**
 	 * What the notes are bound to, on a staging copy that keeps them (see the

@@ -469,6 +469,30 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( false, false, false, false, false, true ), self::on_copy( ...$ids ) );
 	}
 
+	/**
+	 * Prüft: a public page an AI assistant deleted for good on the copy on the
+	 * word of a person (wp_delete_post with force) is offered, with the time
+	 * of that deletion.
+	 * Sonst: only what a person deletes in wp-admin goes along.
+	 */
+	public function testWhatTheToolDeletedForGoodOnTheCopyIsOffered(): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		self::a_copy();
+		$now  = time();
+		$said = \AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'calls' => array(
+					array( 'call' => 'wp_set_current_user', 'args' => array( (int) AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'] ), 'as' => 'who' ),
+					array( 'call' => 'AB_MCP_Tools_Content::delete_post', 'args' => array( array( 'id' => $page, 'force' => true ) ), 'as' => 'said' ),
+				),
+			)
+		)['results']['said'];
+		self::assertSame( array( 'deleted' => true, 'permanent' => true, 'id' => $page ), $said );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), self::said_of( $page ) );
+		self::assertGreaterThanOrEqual( $now, self::line_of( $page )['modified'] ?? 0 );
+	}
+
 	/** The notes WordPress keeps on an object of A for the trash: the status, the time, the address it had. */
 	private static function notes_of( int $id ): array {
 		wp_cache_flush();
