@@ -4213,7 +4213,14 @@ final class AB_MCP_Sync_Engine {
 		// one place of the rule; decision 23), the row first, then every part
 		// read again. A part of an object that deviated, and a part never read
 		// back (an interrupted step), is left with its value before.
-		$put      = self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
+		// One the step laid into the trash is asked first whether it may come
+		// out as it was (AB_MCP_Sync_Out::back()): where not, it stays there
+		// whole and its way back stays open.
+		$held = empty( $object['trash'] ) ? null : AB_MCP_Sync_Out::back( $journal, $live_id, $backup );
+		if ( is_string( $held ) ) {
+			return self::fail_step( $run_id, $seq, 'begun', $held, null, true );
+		}
+		$put      = $held ?? self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
 		$outcomes = array();
 		foreach ( $journal['parts'] as $i => $part ) {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
