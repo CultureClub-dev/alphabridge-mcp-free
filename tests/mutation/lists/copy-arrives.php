@@ -69,7 +69,7 @@ return array(
 	),
 	array(
 		'id'      => 'copy-arrives/by-hand',
-		'clause'  => 'due(): only a copy whose pair came from its report arrives, not a site connected by hand',
+		'clause'  => 'reported(): only a copy whose pair came from its report arrives, not a site connected by hand',
 		'file'    => $copy,
 		'search'  => " && self::paired( (string) hex2bin( \$prep['origin'] ), \$staged );",
 		'replace' => ';',
@@ -78,11 +78,20 @@ return array(
 	),
 	array(
 		'id'      => 'copy-arrives/one-reading',
-		'clause'  => 'due(): the role from the record that did read, not read once more',
+		'clause'  => 'reported(): the role from the record that did read, not read once more',
 		'file'    => $copy,
 		'search'  => "\t\t\t&& AB_MCP_Staging::ROLE_STAGING === self::role_in( \$staged )",
 		'replace' => "\t\t\t&& AB_MCP_Staging::ROLE_STAGING === self::role()",
 		'run'     => $test( 'CopyArrivesTest', 'testARefusedReadNeverEndsThePreparation' ),
 		'expect'  => '/testARefusedReadNeverEndsThePreparation/',
+	),
+	array(
+		'id'      => 'copy-arrives/cache-emptied-first',
+		'clause'  => 'emptied(): the preparation stays until every page cache was emptied',
+		'file'    => $copy,
+		'search'  => "if ( array() !== AB_MCP_Page_Cache::purge_site()['failed'] || ! \$arrived ) {",
+		'replace' => "if ( array() === AB_MCP_Page_Cache::purge_site() || ! \$arrived ) {",
+		'run'     => $test( 'CopyArrivesTest', 'testThePreparationGoesOnlyOnceThePageCacheIsEmptied' ),
+		'expect'  => '/testThePreparationGoesOnlyOnceThePageCacheIsEmptied/',
 	),
 );

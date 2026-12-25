@@ -88,15 +88,31 @@ final class CopyArrivesTest extends TestCase {
 		$this->seen[] = ! Mode::is_full() || AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role();
 	}
 
-	/** Each time the page cache is emptied: was the lock still held? */
-	private static function watch_the_page_cache( array &$locked ): void {
+	/**
+	 * A page cache, and each time it is emptied: was the lock still held?
+	 *
+	 * @param array         $locked Filled with the answers.
+	 * @param callable|null $purge  What happens as it is emptied.
+	 */
+	private static function watch_the_page_cache( array &$locked, ?callable $purge = null ): void {
 		add_filter(
 			'ab_mcp_pro_page_cache_purgers',
-			static function ( $purgers ) use ( &$locked ) {
-				$locked[] = array_key_exists( Copy::OPTION_LOCK, $GLOBALS['ab_test_options'] );
+			static function ( $purgers ) use ( &$locked, $purge ) {
+				$purgers['a-cache'] = static function () use ( &$locked, $purge ): void {
+					$locked[] = array_key_exists( Copy::OPTION_LOCK, $GLOBALS['ab_test_options'] );
+					if ( null !== $purge ) {
+						$purge();
+					}
+				};
 				return $purgers;
 			}
 		);
+	}
+
+	/** The preparation is past its end. */
+	private static function past_the_end(): void {
+		$GLOBALS['ab_test_options'][ Copy::OPTION_SECRET ]['until'] = time() - 1;
+		$GLOBALS['ab_test_options'][ Copy::OPTION_MARK ]['until']   = time() - 1;
 	}
 
 	/** What a person finds on the copy: role, private, write access, and what is left of the preparation. */
@@ -226,8 +242,7 @@ final class CopyArrivesTest extends TestCase {
 		self::assertSame( array( 'staging', false, false, array( Copy::OPTION_SECRET, Copy::OPTION_MARK, Copy::OPTION_TRY ) ), self::finds(), 'Not private, so no write access either.' );
 
 		$GLOBALS['ab_test_filters'][ 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS ] = array();
-		$GLOBALS['ab_test_options'][ Copy::OPTION_SECRET ]['until'] = time() - 1;
-		$GLOBALS['ab_test_options'][ Copy::OPTION_MARK ]['until']   = time() - 1;
+		self::past_the_end();
 		self::assertSame( 'none', $this->report( $prep ), 'At once, not a minute after the last try.' );
 		self::assertSame( array( 'staging', false, false, array() ), self::finds(), 'Open, with the button of its card.' );
 	}
@@ -263,15 +278,87 @@ final class CopyArrivesTest extends TestCase {
 		self::assertGreaterThan( 2, $nth, 'At least one read was refused.' );
 	}
 
+	/** The rows of a preparation that still has something to do. */
+	private static function waits(): array {
+		return array( Copy::OPTION_SECRET, Copy::OPTION_MARK, Copy::OPTION_TRY );
+	}
+
 	/**
-	 * Prüft: once the copy is private its page cache is emptied, after the
-	 * lock, whether its write access went on or not, and not again with every
-	 * later try; where the process was killed before it came to that, the
-	 * next one does it.
-	 * Sonst: strangers go on seeing pages of a private copy from the cache,
-	 * or the cache of a copy is emptied every minute for a day.
+	 * Prüft: the preparation goes only once the page cache of the private
+	 * copy is emptied; where that failed, a later request does it, a minute
+	 * after the last try at the earliest.
+	 * Sonst: strangers go on seeing pages of a private copy from the cache.
 	 */
-	public function testThePageCacheIsEmptiedOncePerMakingPrivate(): void {
+	public function testThePreparationGoesOnlyOnceThePageCacheIsEmptied(): void {
+		$prep = self::click();
+		self::cloned();
+		$emptied = array();
+		$fails   = true;
+		self::watch_the_page_cache(
+			$emptied,
+			static function () use ( &$fails ): void {
+				if ( $fails ) {
+					throw new \RuntimeException( 'The cache does not answer.' );
+				}
+			}
+		);
+		$live = self::live_answers( $prep );
+		self::assertSame( 'store', $this->report( $prep, $live ) );
+		self::assertSame( array( 'staging', true, true, self::waits() ), self::finds(), 'Arrived, and its cache still to empty.' );
+		self::assertSame( 'wait', $this->report( $prep, $live ) );
+		self::assertCount( 1, $emptied, 'Not within a minute.' );
+		$fails = false;
+		self::later();
+		self::assertSame( 'ok', $this->report( $prep, $live ) );
+		self::assertSame( array( 'staging', true, true, array() ), self::finds() );
+		self::assertSame( array( false, false ), $emptied, 'Once more, each time after the lock.' );
+		self::assertSame( array( 1, 1 ), array( $live->asked, count( Mode::history() ) ), 'Nothing else is done twice.' );
+	}
+
+	/**
+	 * Prüft: a cache that never empties is tried until the end of the
+	 * preparation and once more by the request that cleans up after it; the
+	 * same where the process was killed before it came to that.
+	 * Sonst: the copy tries for good, or a killed process leaves its pages
+	 * in the cache.
+	 */
+	public function testAfterTheEndOfThePreparationTheCacheIsEmptiedOnceMore(): void {
+		$emptied = array();
+		$never   = static function (): void {
+			throw new \RuntimeException( 'The cache does not answer.' );
+		};
+		$prep = self::click();
+		self::cloned();
+		self::watch_the_page_cache( $emptied, $never );
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::later();
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::past_the_end();
+		self::assertSame( 'none', $this->report( $prep ), 'At once.' );
+		self::assertSame( array( 'staging', true, true, array() ), self::finds() );
+		self::assertCount( 3, $emptied );
+		self::assertSame( 'none', $this->report( $prep ) );
+		self::assertCount( 3, $emptied, 'That was the last time.' );
+
+		self::live_site();
+		$prep = self::click();
+		self::cloned();
+		self::connected();
+		self::assertTrue( Preview::arrive( 3 ) );
+		$killed = array();
+		self::watch_the_page_cache( $killed );
+		self::past_the_end();
+		self::assertSame( 'none', $this->report( $prep ) );
+		self::assertSame( array( 'staging', true, false, array() ), self::finds() );
+		self::assertCount( 1, $killed );
+	}
+
+	/**
+	 * Prüft: a copy whose write access did not go on is private all the same,
+	 * so its cache is emptied with every try.
+	 * Sonst: its pages stay in the cache until the write access works.
+	 */
+	public function testThePageCacheIsEmptiedWithoutTheWriteAccessToo(): void {
 		$prep = self::click();
 		self::cloned();
 		$emptied = array();
@@ -286,22 +373,45 @@ final class CopyArrivesTest extends TestCase {
 			2
 		);
 		self::assertSame( 'store', $this->report( $prep ) );
-		self::assertSame( array( 'staging', true, false ), array_slice( self::finds(), 0, 3 ) );
-		self::assertSame( array( false ), $emptied, 'Private, so emptied, and after the lock.' );
-		self::later();
-		self::assertSame( 'store', $this->report( $prep ) );
-		self::assertSame( array( false ), $emptied, 'Not with the next try.' );
-
-		// As a process leaves it that was killed on its way: its lock, run out.
-		self::later();
-		$GLOBALS['ab_test_options'][ Copy::OPTION_LOCK ] = ( time() - 1 ) . ':killed';
-		self::assertSame( 'store', $this->report( $prep ) );
-		self::assertSame( array( false, false ), $emptied, 'Whether that one emptied it is not known.' );
-
+		self::assertSame( array( 'staging', true, false, self::waits() ), self::finds() );
+		self::assertSame( array( false ), $emptied, 'After the lock.' );
 		$refused = false;
 		self::later();
 		self::assertSame( 'ok', $this->report( $prep ) );
-		self::assertSame( array( false, false ), $emptied );
+		self::assertSame( array( 'staging', true, true, array() ), self::finds() );
+	}
+
+	/**
+	 * Prüft: what happens on the copy while its cache is emptied stays: a
+	 * preparation begun meanwhile, and the lock of another request, after
+	 * which a later one cleans up.
+	 * Sonst: the click of a person at that moment is lost.
+	 */
+	public function testWhatHappensWhileTheCacheIsEmptiedStays(): void {
+		$prep = self::click();
+		self::cloned();
+		$emptied = array();
+		$other   = array( 'secret' => str_repeat( 'a', 64 ) ) + $prep;
+		$during  = static function (): void {
+			$GLOBALS['ab_test_options'][ Copy::OPTION_LOCK ] = ( time() + 30 ) . ':another';
+		};
+		self::watch_the_page_cache(
+			$emptied,
+			static function () use ( &$during ): void {
+				$during();
+			}
+		);
+		self::assertSame( 'wait', $this->report( $prep ) );
+		self::assertSame( array( 'staging', true, true, array_merge( self::waits(), array( Copy::OPTION_LOCK ) ) ), self::finds() );
+
+		unset( $GLOBALS['ab_test_options'][ Copy::OPTION_LOCK ] );
+		$during = static function () use ( $other ): void {
+			$GLOBALS['ab_test_options'][ Copy::OPTION_SECRET ] = $other;
+		};
+		self::later();
+		$this->report( $prep );
+		self::assertSame( $other, $GLOBALS['ab_test_options'][ Copy::OPTION_SECRET ] ?? null );
+		self::assertArrayHasKey( Copy::OPTION_MARK, $GLOBALS['ab_test_options'] );
 	}
 
 	/**
