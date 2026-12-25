@@ -4788,8 +4788,9 @@ final class AB_MCP_Sync_Engine {
 	 * (missing_files( $live_id, $journal ) of its writer, the paths) go into
 	 * the result as files_missing, the answer naming the way back of the run
 	 * of the code that took them. Its pair stayed as it was. Otherwise nothing
-	 * is laid in: failed with why where nothing was laid, unclear where its
-	 * writer did not end or the object reads otherwise.
+	 * is laid in: failed with why where nothing was laid (open for a later way
+	 * back where its writer laid nothing, as its place is another's now),
+	 * unclear where its writer did not end or the object reads otherwise.
 	 *
 	 * @param int        $run_id  The run of the way back.
 	 * @param array      $step    This step: its entry in parts (forward_run, forward_seq, in).
@@ -4837,7 +4838,7 @@ final class AB_MCP_Sync_Engine {
 		$hash = $w::live_hash( $live_id, $ctx['source'] );
 		if ( is_string( $done ) && null === $w::current( $live_id ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: why (one or more whole sentences). */
-			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not lay the %1$s %2$s in again: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, $done ) );
+			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not lay the %1$s %2$s in again: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, $done ), null, true );
 		}
 		$in = true === $done && null !== $hash && hash_equals( (string) ( $object['before'] ?? '' ), $hash );
 		// The files the object names that are not at their place (a font face
