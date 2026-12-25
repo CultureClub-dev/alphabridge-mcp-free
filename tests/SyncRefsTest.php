@@ -810,6 +810,45 @@ final class SyncRefsTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Prüft, a link that names an address of the site encoded in a value of
+	 * its query (a share link, a login link), with http:// or https:// in
+	 * either place: it reads the same on the live site and on its copy,
+	 * locks nothing, and written to the live site it is byte for byte what
+	 * stood there, in every place the copy may have. The live site takes the
+	 * address of the copy in such a link not for its own.
+	 * Sonst: red at bb9a5190 with http://, a page nobody changed passes for
+	 * changed, and the link of the visitors leads to the copy.
+	 */
+	#[DataProvider( 'twoSites' )]
+	public function testItsAddressEncodedInALinkIsItsOwnWithEitherScheme( string $live, string $copy ): void {
+		$http = 'http' . substr( $live, 5 );
+		foreach ( array( 'https://teilen.test/sharer.php?u=', "$live/wp-login.php?redirect_to=", "$http/wp-login.php?redirect_to=" ) as $link ) {
+			foreach ( array( $live, $http ) as $own ) {
+				foreach ( array( rawurlencode( "$own/kontakt/" ), urlencode( "$own/~kontakt/" ), rawurlencode( $own ), rawurlencode( "$own/2026/12/" ) ) as $value ) {
+					$text  = "Siehe $link$value hier";
+					$there = self::copied( $text, $live, $copy );
+					self::assertNotSame( $text, $there );
+					$here = self::compared( $text, $live, $copy );
+					self::assertSame( array( array(), array() ), array( $here[1], $here[2] ), $text );
+					self::assertSame( $here, self::compared( $there, $copy, $live ), $there );
+					$written = AB_MCP_Sync_Refs::rewrite_content( $there, AB_MCP_Sync_Refs::plan( array(), array( $copy => $live ), self::rules( '/%year%/%postname%/' ) ) );
+					self::assertSame( array( $text, array() ), array( $written['content'], $written['missing'] ), $there );
+					self::assertNotSame( $here[0], self::compared( $there, $live, $copy )[0], 'The address of the copy on the live site: ' . $there );
+				}
+			}
+		}
+		// Its host stored as it is after an encoded colon: read where it stands, as before, not locked.
+		$text  = 'Siehe https://teilen.test/sharer.php?u=http%3A' . substr( $live, 6 ) . '/kontakt/ hier';
+		$there = self::copied( $text, $live, $copy );
+		$here  = self::compared( $text, $live, $copy );
+		self::assertSame( array( $here[0], array(), array() ), self::compared( $there, $copy, $live ) );
+		self::assertSame( $text, AB_MCP_Sync_Refs::rewrite_content( $there, AB_MCP_Sync_Refs::plan( array(), array( $copy => $live ) ) )['content'] );
+		// A link to share another site is left alone.
+		$text = 'Siehe https://teilen.test/sharer.php?u=http%3A%2F%2Fandere.test%2Fkontakt%2F hier';
+		self::assertSame( $text, AB_MCP_Sync_Refs::rewrite_content( $text, AB_MCP_Sync_Refs::plan( array(), array( $copy => $live ) ) )['content'] );
+	}
+
 	public function testWithoutTheRulesASegmentOfDigitsLocks(): void {
 		// Not known (another site, the row not read): as stored or decoded.
 		foreach ( array( 'Siehe https://staging.test/archives/12 hier', 'Siehe https://staging.test/%31%32/ hier' ) as $content ) {

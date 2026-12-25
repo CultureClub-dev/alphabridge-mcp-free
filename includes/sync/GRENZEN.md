@@ -53,7 +53,8 @@ SyncNetTest, SyncCanonFormTest).
 - Ein kodierter Abfragewert in Klein- oder Mischschreibung der
   Percent-Escapes (`redirect_to=%2f%3fp%3d12`, `%2F?p%3D12`) sperrt, weil
   keine Kodierung (roh, `rawurlencode()`, `urlencode()`) den Wert Byte für
-  Byte reproduziert (Runde 23).
+  Byte reproduziert (Runde 23). Das gilt für die eigene Adresse mit http
+  wie mit https (`u=http%3a%2f%2fstaging.test%2f`).
 - Ein Abfragewert, der tiefer als zwei Stufen verschachtelt ist
   (`?a=enc(/?b=enc(/?c=enc(/?p=12)))`), sperrt, weil die Rundreise sonst
   die Tiefe neu zählte (Runden 22, 23).
@@ -62,9 +63,11 @@ SyncNetTest, SyncCanonFormTest).
   erst eine zweite Dekodierung die Adresse zeigt, die kein Leser liest
   (Runden 23, 24).
 - Ein Abfragewert in einer Adresse, die selbst nicht umschreibbar ist
-  (seitenrelativ `wp-login.php?redirect_to=…`, andere Schreibweise des
-  Hosts, die andere Site des Paars), sperrt, weil die äussere Adresse nicht
-  kanonisch ist (Runde 23).
+  (seitenrelativ `wp-login.php?redirect_to=…`, ein Pfad ab «/», wenn die
+  Kopie in einem Ordner liegt, eine andere Schreibweise des Hosts, die
+  andere Site des Paars), sperrt, weil die äussere Adresse nicht kanonisch
+  ist (Runde 23). Nur http statt https ist keine andere Schreibweise: Der
+  Host wird ersetzt, und der Wert mit ihm.
 - Ein root- oder seitenrelatives Ziel in einem Abfragewert unter einem
   fremden Host – der Wert selbst oder eine Adresse in einem Share-Text –
   sperrt, wenn es eine Objektreferenz trägt, wie der Adressleser sie
@@ -84,6 +87,11 @@ SyncNetTest, SyncCanonFormTest).
 
 ## Hosts
 
+- http und https einer Adresse sind dieselbe Website, auch wo die Datenbank
+  noch http nennt und die Anfragen über https kommen. Rechnet dort eine der
+  zwei Websites in einer Anfrage ohne https, stimmt der Vergleich nicht:
+  Seiten, die niemand geändert hat, gelten als geändert. Gemessen am
+  25.12.2026 mit WP Staging: Im Klick kam das bei 442 Anfragen nie vor.
 - Userinfo vor dem Host (`https://viewer@staging.test/?p=12`,
   `https://_user:pw@staging.test/`), eigener wie fremder Host, auch ohne
   Ziffer, sperrt, weil der URL-Parser einen anderen Host liest als der

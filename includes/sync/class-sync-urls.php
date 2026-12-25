@@ -703,11 +703,14 @@ final class AB_MCP_Sync_Urls {
 		}
 		$read   = self::read( $url, $ctx );
 		$stored = null !== $at && substr( $text, $at, strlen( $url ) ) === $url;
+		// Where its host goes along though only its scheme differs (moves),
+		// the values of its query are rewritten as well; its own ids lock.
+		$values = $read['moves'] && $stored ? $at : null;
 		// Rewritten where it is rewritten (safe) and stored as read; an
 		// address of no site (foreign) holds nothing of its own to rewrite,
 		// the values of its query are rewritten where it is stored as read.
 		$at = ( $read['safe'] || 'foreign' === $read['form'] ) && $stored ? $at : null;
-		return self::hits( $url, $read, $ctx, $at, 0 );
+		return self::hits( $url, $read, $ctx, $at, 0, $values );
 	}
 
 	/**
@@ -720,20 +723,23 @@ final class AB_MCP_Sync_Urls {
 	 * as the URL parser reads it (userinfo, "%" in the host: A-5, A-6)
 	 * locks.
 	 *
-	 * @param string   $url   Address.
-	 * @param array    $read  read().
-	 * @param array    $ctx   Context.
-	 * @param int|null $at    Where it stands as stored, or null.
-	 * @param int      $depth How many query values above it.
+	 * @param string   $url    Address.
+	 * @param array    $read   read().
+	 * @param array    $ctx    Context.
+	 * @param int|null $at     Where it stands as stored, or null.
+	 * @param int      $depth  How many query values above it.
+	 * @param int|null $values The same for the values of its query, where
+	 *                         they are rewritten and its own ids are not;
+	 *                         null: as $at.
 	 * @return array See ids().
 	 */
-	private static function hits( $url, array $read, array $ctx, $at, $depth ) {
+	private static function hits( $url, array $read, array $ctx, $at, $depth, $values = null ) {
 		if ( 'invalid' === $read['form'] ) {
 			return array( self::lock( (int) $at, strlen( $url ), $read['why'] ) );
 		}
 		$out = 'foreign' === $read['form'] ? array() : array_merge( self::query_ids( $url, $read['query'], $at ), self::path_ids( $url, $read, $ctx, $at ) );
 		if ( null !== $read['query'] ) {
-			$out = array_merge( $out, self::query_values( $url, $read['query'], $at, $ctx, $depth, 'page' === $read['form'], 'foreign' === $read['form'] ) );
+			$out = array_merge( $out, self::query_values( $url, $read['query'], $values ?? $at, $ctx, $depth, 'page' === $read['form'], 'foreign' === $read['form'] ) );
 		}
 		return $out;
 	}
@@ -768,11 +774,11 @@ final class AB_MCP_Sync_Urls {
 	 * an id inside is not read as stored or too deep (the round trip would
 	 * count the depth anew), where no encoding writes the value so
 	 * (lower-case escapes, a mix), where the address it stands in is not
-	 * rewritten (not stored as read, another spelling of the host,
-	 * relative to the page, of the other site), and where "&" cannot be
-	 * told from "&amp;" (no WP_HTML_Decoder). A host of no site inside is
-	 * none of this; a value stored as it is in an address relative to the
-	 * page is read where it stands (ROOT), not here.
+	 * rewritten (not stored as read, another spelling of the host by more
+	 * than its scheme, relative to the page, of the other site), and where
+	 * "&" cannot be told from "&amp;" (no WP_HTML_Decoder). A host of no
+	 * site inside is none of this; a value stored as it is in an address
+	 * relative to the page is read where it stands (ROOT), not here.
 	 *
 	 * A value that is no address by itself but holds an address of the
 	 * sites (a share text: body=Lesen%3A%20https%3A%2F%2F…; Codex, round
@@ -853,9 +859,12 @@ final class AB_MCP_Sync_Urls {
 			}
 			// What the address inside names, read as any address (a text as
 			// prose); without an id in it and without the host of a site,
-			// nothing is rewritten.
+			// nothing is rewritten. Its own host after the other scheme counts
+			// where the encoding hides it (http%3A%2F%2Fhost); in http%3A//host
+			// it stands as it is and is replaced as any host of the text.
 			$hits = $whole ? self::hits( $decoded, $inner, $ctx, 0, $depth + 1 ) : self::ids( $decoded, $ctx, AB_MCP_Sync_Canon::address_cuts( $decoded, $ctx ) );
-			if ( array() === $hits && ! ( $whole ? $inner['own'] && 'host' === $inner['form'] : self::names_a_site( $decoded, $ctx ) ) ) {
+			$site = $whole ? 'host' === $inner['form'] || ( $inner['moves'] && count( AB_MCP_Sync_Canon::address_cuts( $decoded, $ctx ) ) > count( AB_MCP_Sync_Canon::address_cuts( $value, $ctx ) ) ) : self::names_a_site( $decoded, $ctx );
+			if ( array() === $hits && ! $site ) {
 				continue;
 			}
 			if ( null === $encoder || null === $at ) {
@@ -957,7 +966,7 @@ final class AB_MCP_Sync_Urls {
 	 *
 	 * @param string $url Address.
 	 * @param array  $ctx Context.
-	 * @return array{form:string,own:bool,safe:bool,path:int,end:int,query:int|null,why?:string}
+	 * @return array{form:string,own:bool,safe:bool,moves:bool,path:int,end:int,query:int|null,why?:string}
 	 *               form: host (the exact spelling of a site), variant
 	 *               (another spelling of its host), other (the other site),
 	 *               root (relative to the root), page (relative to the
@@ -966,7 +975,11 @@ final class AB_MCP_Sync_Urls {
 	 *               are; Codex, round 23, A-1), invalid (no address as the
 	 *               URL parser reads it: userinfo before the host, "%" in
 	 *               it – Codex, round 23, A-5/A-6: locked, why names it);
-	 *               own: of the site whose content it is.
+	 *               own: of the site whose content it is; moves: its host
+	 *               is replaced on the way to the other site, as
+	 *               AB_MCP_Sync_Canon::address_cuts() finds it: the exact
+	 *               spelling, or one that differs by its scheme only
+	 *               (http://host where the site is https://host).
 	 */
 	private static function read( $url, array $ctx ) {
 		$lead = $url;
@@ -980,8 +993,9 @@ final class AB_MCP_Sync_Urls {
 				$exact = (string) $needle;
 			}
 		}
-		$own = true;
-		$why = null;
+		$own  = true;
+		$why  = null;
+		$bare = null;
 		if ( preg_match( self::HOST_AT_START, $lead, $m ) && preg_match( '/[@%]/', $m[2], $bad ) ) {
 			// Userinfo before the host, or an escape in it: the URL parser
 			// reads another host than the text shows.
@@ -1006,6 +1020,8 @@ final class AB_MCP_Sync_Urls {
 				$own   = $site['own'] && null !== $under;
 				$form  = 'variant';
 				$path  = null === $under ? strlen( $m[0] ) : $under;
+				// Without its scheme, "//host": the exact spelling, or not.
+				$bare = '' === $m[1] ? null : self::read( substr( $lead, strlen( $m[1] ) + 1 ), $ctx );
 			}
 		} elseif ( preg_match( '#^[A-Za-z][A-Za-z0-9+.\-]*:#', $lead, $m ) ) {
 			$own  = false;
@@ -1034,6 +1050,7 @@ final class AB_MCP_Sync_Urls {
 			'own'   => $own,
 			// Rewritten only with the host, or from a root both sites share.
 			'safe'  => 'host' === $form || ( 'root' === $form && ! empty( $ctx['one_root'] ) ),
+			'moves' => 'host' === $form || ( null !== $bare && 'host' === $bare['form'] ),
 			'path'  => $path,
 			'end'   => false === $mark ? $hash : $mark,
 			'query' => false === $mark ? null : $mark + 1,
