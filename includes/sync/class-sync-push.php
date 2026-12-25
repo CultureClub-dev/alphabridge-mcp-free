@@ -2275,7 +2275,7 @@ final class AB_MCP_Sync_Push {
 		$locked = array();
 		$goes   = array();
 		foreach ( $items as $n => $item ) {
-			if ( null !== $item['live_ref'] ) {
+			if ( isset( $item['live_ref'] ) ) {
 				$goes[ $item['kind'] ][ (int) $item['live_ref'] ] = $n;
 			}
 		}

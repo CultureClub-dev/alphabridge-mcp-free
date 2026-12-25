@@ -792,6 +792,122 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( $ids['spaeter'] ), wp_get_post_categories( $own ) );
 	}
 
+	/* -------------------------------- the way back, always two runs together */
+
+	/** What the last way back of a run says of an object: state and sentence. */
+	private static function back_said( array $back, string $kind ): array {
+		foreach ( \AB_MCP_Sync_Run::steps( (int) $back['run_id'] ) as $step ) {
+			$took = 'revert' === $step['op'] ? \AB_MCP_Sync_Run::wrote( \AB_MCP_Sync_Run::get( (int) $back['run_id'] ), $step ) : null;
+			if ( is_array( $took ) && $kind === $took['record']['parts']['object']['kind'] ) {
+				return array( $step['state'], $step['result']['message'] );
+			}
+		}
+		self::fail( 'No step.' );
+	}
+
+	/**
+	 * Prüft: a run renames a menu item, or makes it, a later one takes it out.
+	 * The way back of the first, asked for first, leaves it out, says that a
+	 * later run took it out, and stays open. That of the later run brings it
+	 * back as the first left it, under its number; then that of the first
+	 * brings the old name back, or takes the new item away. In the order of
+	 * «Undo» it is the same. What was brought back stays: no later report
+	 * offers it again, after both ways back either.
+	 * Sonst: the item comes back under the later run, or never; or the next
+	 * click takes away what «Undo» brought back.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, false ) )]
+	public function testAMenuItemOfTwoRunsComesBackRunByRun( bool $made, bool $first_first ): void {
+		list( $menu, list( $item ) ) = self::menu_a( 'Haupt', self::link( 'Alt' ) );
+		self::live( 'a_copy' );
+		$was   = self::rows_a();
+		$there = self::b( array( array( 'op' => 'nav_menu_item', 'menu' => $menu, 'args' => self::link( 'Neu', $made ? 2 : 1 ), 'as' => 'item' ) + ( $made ? array() : array( 'item' => $item ) ) ) )['item'];
+		$first = self::run_of( array( 'menu_item', $there, $made ? 'staging' : 'live' ) );
+		self::assertSame( 'closed_done', $first['state'], (string) wp_json_encode( $first['steps'] ) );
+		$id   = self::order_of( $first )[0][1];
+		$then = self::rows_a();
+		self::live( 'emptied_on_copy', $there );
+		$second = self::run_of( array( 'menu_item', $id ) );
+		self::assertSame( array( 'closed_done', null ), array( $second['state'], get_post( $id ) ) );
+		if ( $first_first ) {
+			self::assertSame( array( 'skipped', 'A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again.' ), self::back_said( self::back( (int) $first['run_id'] ), 'menu_item' ) );
+			self::assertNull( get_post( $id ) );
+		}
+		self::assertSame( 'closed_reverted', self::back( (int) $second['run_id'] )['state'] );
+		self::assertSame( $then, self::rows_a() );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), self::said_of( 'menu_item', $id ) );
+		self::assertSame( 'closed_reverted', self::back( (int) $first['run_id'] )['state'] );
+		self::assertSame( $was, self::rows_a() );
+		if ( ! $made ) {
+			self::assertSame( array( 'deleted_on_staging', 'locked' ), self::said_of( 'menu_item', $id ) );
+		}
+	}
+
+	/**
+	 * Prüft: a run makes a category and a post in it, a later one takes the
+	 * category out, which the post lost on the copy. The way back of the later
+	 * run brings the category back and gives it to the post; that of the first
+	 * lays the post into the trash and takes the category out.
+	 * Sonst: the post comes back without its category.
+	 */
+	public function testACategoryAndAPostOfTwoRunsGoBackRunByRun(): void {
+		self::live( 'a_copy' );
+		$term = self::b( array( array( 'op' => 'insert_term', 'name' => 'Neues', 'taxonomy' => 'category', 'args' => array( 'slug' => 'neues' ), 'as' => 'term' ) ) )['term'];
+		$post = self::on_b( self::args( 'post', 'aktion', 'Neu.', array( 'post_category' => array( $term ) ) ) );
+		$first = self::run_of( array( 'term', $term, 'staging' ), array( 'post', $post, 'staging' ) );
+		self::assertSame( 'closed_done', $first['state'], (string) wp_json_encode( $first['steps'] ) );
+		$cat  = (int) get_term_by( 'slug', 'neues', 'category' )->term_id;
+		$page = get_page_by_path( 'aktion', OBJECT, 'post' )->ID;
+		$then = self::rows_a();
+		self::deleted_on_copy( $term );
+		$second = self::run_of( array( 'term', $cat ), array( 'post', $page ) );
+		self::assertSame( 'closed_done', $second['state'], (string) wp_json_encode( $second['steps'] ) );
+		wp_cache_flush();
+		self::assertSame( array( null, array( 1 ) ), array( get_term( $cat ), wp_get_post_categories( $page ) ) );
+		self::assertSame( 'closed_reverted', self::back( (int) $second['run_id'] )['state'] );
+		self::assertSame( $then, self::rows_a() );
+		self::assertSame( 'closed_reverted', self::back( (int) $first['run_id'] )['state'] );
+		wp_cache_flush();
+		self::assertSame( array( null, 'trash' ), array( get_term( $cat ), get_post_status( $page ) ) );
+	}
+
+	/**
+	 * Prüft: a page in the trash and a post the run changed both had the
+	 * category it took out, and a menu item named it. The category cannot come
+	 * back, as another one has its address: its step stays open, and so do
+	 * those of the three, which say what they wait for. Once the address is
+	 * free, one more way back brings all of it back row by row.
+	 * Sonst: the three count as brought back or as changed by a person, and
+	 * never get their category again.
+	 */
+	public function testWhatNeedsACategoryThatIsNotBackWaitsForIt(): void {
+		$term  = (int) wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) )['term_id'];
+		$trash = self::live( 'on_a', 'post', 'alt', array( 'post_category' => array( $term ) ) );
+		$post  = self::live( 'on_a', 'post', 'rabatt', array( 'post_category' => array( $term ) ) );
+		list( , list( $item ) ) = self::menu_a( 'Haupt', self::to_term( $term, 1 ), self::link( 'Kontakt', 2 ) );
+		self::live( 'a_copy' );
+		$was = self::rows_a();
+		self::live( 'trashed_on_copy', $trash );
+		self::deleted_on_copy( $term );
+		$status = self::run_of( array( 'term', $term ), array( 'post', $trash ), array( 'post', $post ), array( 'menu_item', $item ) );
+		self::assertSame( 'closed_done', $status['state'], (string) wp_json_encode( $status['steps'] ) );
+		$gone = self::rows_a();
+
+		SyncStructureOutTestTermWriter::$refuses = 'Its address is taken by another one.';
+		$back = self::back( (int) $status['run_id'] );
+		self::assertSame( $gone, self::rows_a() );
+		$steps = array_values( array_filter( $back['steps'], static fn( array $step ): bool => 'revert' === $step['op'] ) );
+		self::assertSame( array_fill( 0, 4, array( 'failed', true ) ), array_map( static fn( array $step ): array => array( $step['state'], $step['result']['again'] ?? null ), $steps ), (string) wp_json_encode( $steps ) );
+		self::assertSame( "Not written: It needs the term $term, which a run took out of this site and which is not back yet, so it stays as it is. Once that one is back, plan the way back again.", self::back_said( $back, 'menu_item' )[1] );
+
+		SyncStructureOutTestTermWriter::$refuses = null;
+		self::assertSame( 'closed_reverted', self::back( (int) $status['run_id'] )['state'] );
+		self::assertSame( $was, self::rows_a() );
+	}
+
 	/* ------------------------------------------- the notes of the copy */
 
 	/** Calls in a process of the copy as its administrator, or as nobody. */

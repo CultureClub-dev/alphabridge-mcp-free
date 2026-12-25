@@ -4103,7 +4103,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		$later   = ( $last[ ( $one['parts']['object']['kind'] ?? 'post' ) . ':' . (string) $live_id ] ?? (int) $one['seq'] ) !== (int) $one['seq'];
 		$hash    = self::is_ref( $live_id ) && null !== $w && ! $later ? $w::live_hash( $live_id, $ctx['source'] ) : null;
-		if ( $later || ( null !== $hash && hash_equals( $target, $hash ) ) || AB_MCP_Sync_Out::without( (array) $one['parts'], $live_id, (int) $run['run_id'] ) ) {
+		if ( $later || ( null !== $hash && hash_equals( $target, $hash ) ) || AB_MCP_Sync_Out::without( (array) $one['parts'], $live_id, (int) ( $run['run_id'] ?? 0 ) ) ) {
 			return array( $live_id, null );
 		}
 		return array(
@@ -4839,7 +4839,10 @@ final class AB_MCP_Sync_Engine {
 	 * hashes as before the run. Files it names that are not at their place
 	 * (missing_files( $live_id, $journal ) of its writer, the paths) go into
 	 * the result as files_missing, the answer naming the way back of the run
-	 * of the code that took them. Its pair stayed as it was. Otherwise nothing
+	 * of the code that took them. Its pair goes back to its snapshot of before
+	 * the step (pair_again()); that of a menu item or a term says from then on
+	 * that it was brought back (revert), so that no later click takes it out
+	 * again. Otherwise nothing
 	 * is laid in: failed with why where nothing was laid (open for a later way
 	 * back where its writer laid nothing, as its place is another's now),
 	 * unclear where its writer did not end or the object reads otherwise.
@@ -4879,6 +4882,11 @@ final class AB_MCP_Sync_Engine {
 			}
 			$data[] = $one;
 		}
+		$was   = AB_MCP_Sync_Out::structure( (string) $object['kind'], self::subtype_in( $journal ) ) ? AB_MCP_Sync_Backup::get( $took['run'], $journal['backup'] ) : array();
+		$waits = is_wp_error( $was ) ? $was->get_error_message() : AB_MCP_Sync_Out::waits( (string) $object['kind'], $was );
+		if ( null !== $waits ) {
+			return self::fail_step( $run_id, $seq, 'begun', $waits, null, true );
+		}
 		$covers = $w::guard_of( $live_id, $w::subtype_of( $object ) );
 		$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'], false );
 		$now    = is_wp_error( $guard ) ? $guard : $w::current( $live_id );
@@ -4916,6 +4924,12 @@ final class AB_MCP_Sync_Engine {
 		);
 		if ( array() !== $missing ) {
 			$result['files_missing'] = $missing;
+		}
+		$again = $in ? self::pair_again( (int) $object['pair_id'], (string) $took['record']['pair_before'], array() !== $was ) : null;
+		if ( is_wp_error( $again ) ) {
+			$in = false;
+			/* translators: %s: the error of the object pairs (one or more whole sentences). */
+			$result['message'] .= ' ' . sprintf( __( 'The pair did not go back to its state before. %s', 'alphabridge-mcp' ), $again->get_error_message() );
 		}
 		$ended  = self::end_step( $run_id, $seq, array( 'state' => $in ? 'done' : 'unclear', 'result' => $result ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] );
@@ -4974,12 +4988,37 @@ final class AB_MCP_Sync_Engine {
 			AB_MCP_Sync_Pairs::set_state( $pair_id, 'unclear', $now_hash );
 			return array( $all_back, '', null, array() );
 		}
-		$restored = AB_MCP_Sync_Pairs::restore( $pair_id, (string) $forward['pair_before'], $now_hash );
+		$restored = self::pair_again( $pair_id, (string) $forward['pair_before'], 'revert' === $pair['base_origin'] );
 		if ( is_wp_error( $restored ) ) {
 			/* translators: %s: the error of the object pairs (one or more whole sentences). */
 			return array( false, ' ' . sprintf( __( 'The pair did not go back to its state before. %s', 'alphabridge-mcp' ), $restored->get_error_message() ), null, array() );
 		}
 		return array( true, '', null, array() );
+	}
+
+	/**
+	 * A pair back to its snapshot of before a step. One that says its object was
+	 * brought back (the origin revert: a menu item or a term, revert_out())
+	 * goes on saying so, also through the way back of an earlier run.
+	 *
+	 * @param int    $pair_id The pair.
+	 * @param string $before  The snapshot.
+	 * @param bool   $brought Whether its object was brought back.
+	 * @return array|WP_Error|null The pair as stored; null where it is gone.
+	 */
+	private static function pair_again( $pair_id, $before, $brought ) {
+		$now  = AB_MCP_Sync_Pairs::get( $pair_id );
+		$pair = is_array( $now ) ? AB_MCP_Sync_Pairs::restore( $pair_id, $before, AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $pair_id ) ) ) : $now;
+		return ! is_array( $pair ) || ! $brought ? $pair : AB_MCP_Sync_Pairs::rebase(
+			$pair_id,
+			array(
+				'canon'        => (string) $pair['canon'],
+				'base_live'    => (string) $pair['base_live'],
+				'base_staging' => (string) $pair['base_staging'],
+				'base_origin'  => 'revert',
+			),
+			AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $pair_id ) )
+		);
 	}
 
 	/**

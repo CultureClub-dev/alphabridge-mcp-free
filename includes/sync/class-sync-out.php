@@ -35,8 +35,9 @@
  * THE WAY BACK (back(), returned()): only for a post that still lies in the
  * trash as the step laid it there, and only where WordPress would put it
  * back as it was. No way back of any step, with the entrance or without,
- * puts a post under a page that lies in the trash here, or writes one a
- * later run laid there (later()); and none sets the front page or the page
+ * puts a post under a page that lies in the trash here, writes one a
+ * later run laid there or took out (later()), or brings something back
+ * without what it needs (waits()); and none sets the front page or the page
  * of posts of this site to one its visitors do not see (unpublished()), or
  * takes the one that is so now out of the public (home()).
  *
@@ -504,13 +505,14 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * What a step of a way back says of a post it leaves whole: it lies in
-	 * the trash here, and its pair names a later run than the one that wrote
+	 * What a step of a way back says of an object it leaves whole: a post lies in
+	 * the trash here, or any other is gone, and its pair names a later run than the one that wrote
 	 * the step, as AB_MCP_Transfer_All::later_of() asks for a click. Its way
 	 * back is that of the later run, which finds it only as that run left it.
 	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
 	 * and may go once the later run did. Only where a step of that run laid it
-	 * there does it say so; else a person did.
+	 * there does it say so; else a person did. Something gone that no step of
+	 * that run took out (by_run()) goes the way it goes without one.
 	 *
 	 * @param array    $journal The journal of the step that wrote.
 	 * @param int|null $pair_id Its pair.
@@ -519,16 +521,29 @@ final class AB_MCP_Sync_Out {
 	 */
 	public static function later( array $journal, $pair_id, $run_id ) {
 		$object = $journal['object'];
-		$row    = 'post' === ( $object['kind'] ?? 'post' ) && null !== $pair_id ? AB_MCP_Sync_Rows::post( (int) ( $object['live_ref'] ?? 0 ) ) : null;
-		$pair   = is_array( $row ) && 'trash' === $row['post_status'] ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
+		$kind   = (string) ( $object['kind'] ?? 'post' );
+		$ref    = (string) ( $object['live_ref'] ?? '' );
+		if ( null === $pair_id || '' === $ref ) {
+			return null;
+		}
+		$row   = 'post' === $kind ? AB_MCP_Sync_Rows::post( (int) $ref ) : null;
+		$trash = is_array( $row ) && 'trash' === $row['post_status'];
+		$w     = AB_MCP_Sync_Engine::writer_of( $journal );
+		$gone  = 'post' === $kind ? false === $row : null !== $w && null === $w::current( AB_MCP_Sync_Engine::live_of( $w, $ref ) );
+		$pair  = $trash || $gone ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
 		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
 			return is_wp_error( $pair ) ? $pair : null;
 		}
-		$steps = AB_MCP_Sync_Run::steps( (int) $pair['last_run'] );
-		$laid  = array_filter( is_array( $steps ) ? $steps : array(), static fn( $step ): bool => ! empty( $step['parts']['object']['trash'] ) && (string) $object['live_ref'] === (string) ( $step['parts']['object']['live_ref'] ?? '' ) );
+		$run = self::by_run( $pair, $kind, $ref );
+		if ( $gone && ! $run ) {
+			return null;
+		}
+		$said = $gone
+			? __( 'A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
+			: __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' );
 		return array(
-			'message' => array() !== $laid
-				? __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
+			'message' => $run
+				? $said
 				/* translators: %s: why the way back stopped, one or more whole sentences. */
 				: sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
 			'stays'   => 'changed',
@@ -603,7 +618,8 @@ final class AB_MCP_Sync_Out {
 	 * PLACES, whether the page they named is published (unpublished()); of
 	 * every step that changed the row of a post, whether the page above it
 	 * lies in the trash (above()) and whether it is the front page now
-	 * (home()); then, of a step that laid it into the trash, whether it may
+	 * (home()); of every step whether what the object needs is here (waits());
+	 * then, of a step that laid it into the trash, whether it may
 	 * come out again.
 	 *
 	 * That only where it lies there and the step read it back (laid); null
@@ -626,7 +642,9 @@ final class AB_MCP_Sync_Out {
 			return self::unpublished( $journal, (string) $live_id, $backup );
 		}
 		if ( empty( $journal['object']['trash'] ) ) {
-			return 'post' === ( $journal['object']['kind'] ?? 'post' ) ? self::above( $backup, $id, $journal['parts'] ) ?? self::home( $journal, $id, $backup ) : null;
+			$kind  = (string) ( $journal['object']['kind'] ?? 'post' );
+			$waits = self::waits( $kind, $backup, array_column( $journal['parts'], 'part' ) );
+			return 'post' === $kind ? self::above( $backup, $id, $journal['parts'] ) ?? $waits ?? self::home( $journal, $id, $backup ) : $waits;
 		}
 		$laid = $journal['object']['laid'] ?? null;
 		$now  = AB_MCP_Sync_Post_Writer::current( $id );
@@ -637,6 +655,10 @@ final class AB_MCP_Sync_Out {
 			return null;
 		}
 		if ( ! hash_equals( $laid, self::laid( $now ) ) ) {
+			$waits = self::waits( 'post', $backup );
+			if ( null !== $waits ) {
+				return $waits;
+			}
 			return array(
 				'all_back' => false,
 				'parts'    => array(
