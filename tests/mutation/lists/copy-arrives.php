@@ -2,7 +2,8 @@
 /**
  * A staging copy that connected with its live site makes itself private and
  * switches its write access on (AB_MCP_Sync_Copy::arrive()): with whose
- * agreement, in which order, and which sites never do.
+ * agreement, in which order, and which sites never do; and which address is
+ * this site, the live site or its copy (own(), is_origin()).
  *
  * @package AlphaBridge_MCP
  */
@@ -84,5 +85,32 @@ return array(
 		'replace' => "\t\t\t&& AB_MCP_Staging::ROLE_STAGING === self::role()",
 		'run'     => $test( 'CopyArrivesTest', 'testARefusedReadNeverEndsThePreparation' ),
 		'expect'  => '/testARefusedReadNeverEndsThePreparation/',
+	),
+	array(
+		'id'      => 'copy-arrives/http-and-https',
+		'clause'  => 'same(): http:// against https:// of one address is one website',
+		'file'    => $copy,
+		'search'  => "return '' !== \$a && \$https( \$a ) === \$https( \$b );",
+		'replace' => "return '' !== \$a && \$a === \$b;",
+		'run'     => $test( 'CopyAddressTest', 'testOnlyHttpAgainstHttpsIsTheSameWebsite' ),
+		'expect'  => '/testOnlyHttpAgainstHttpsIsTheSameWebsite/',
+	),
+	array(
+		'id'      => 'copy-arrives/host-and-folder',
+		'clause'  => 'own(): another host or folder than the row home names is unclear (a second website on the table of the live site)',
+		'file'    => $copy,
+		'search'  => "\t\tif ( ! self::same( \$form, \$here ) ) {",
+		'replace' => "\t\tif ( '' === \$form ) {",
+		'run'     => $test( 'CopyAddressTest', 'testOnlyHttpAgainstHttpsIsTheSameWebsite' ),
+		'expect'  => '/another host.*another folder/s',
+	),
+	array(
+		'id'      => 'copy-arrives/live-without-https',
+		'clause'  => 'is_origin(): the live site stays the live site in a request without https',
+		'file'    => $copy,
+		'search'  => "self::same( \$form, hex2bin( \$row['origin'] ) );",
+		'replace' => "hex2bin( \$row['origin'] ) === \$form;",
+		'run'     => $test( 'CopyAddressTest', 'testTheLiveSiteIsTheLiveSiteInARequestWithoutHttps' ),
+		'expect'  => '/testTheLiveSiteIsTheLiveSiteInARequestWithoutHttps/',
 	),
 );
