@@ -3319,7 +3319,7 @@ class AB_MCP_Admin {
 		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
 			return '';
 		}
-		$board = AB_MCP_Copy_Board::read();
+		$board = AB_MCP_Copy_Board::sharing();
 		$html  = '<section class="ab-card ab-share" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '" aria-labelledby="ab-share-title">';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
 		if ( self::cache_left() && $board['on'] && ! $board['shared'] ) {
@@ -3525,10 +3525,10 @@ class AB_MCP_Admin {
 
 	/**
 	 * One of the three states of the card «Show the copy to someone» with
-	 * its next click, from the list AB_MCP_Copy_Board::read() gives: on the
+	 * its next click, from the list AB_MCP_Copy_Board::sharing() gives: on the
 	 * staging copy its own, on the live site the one the copy sent.
 	 *
-	 * @param array  $board  AB_MCP_Copy_Board::read().
+	 * @param array  $board  AB_MCP_Copy_Board::sharing().
 	 * @param string $link   The address of the copy, to send to someone.
 	 * @param string $fields The fields each form carries, HTML, escaped.
 	 * @return string HTML, escaped.

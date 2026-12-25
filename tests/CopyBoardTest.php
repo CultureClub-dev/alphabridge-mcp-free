@@ -23,6 +23,7 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Admin;
 use AB_MCP_Copy_Board as Board;
 use AB_MCP_Preview_Protection as Preview;
+use AB_MCP_Restore_Points as Points;
 use AB_MCP_Settings;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
@@ -31,6 +32,7 @@ use AB_MCP_Sync_Order;
 use AB_MCP_Sync_Pickup;
 use AbTestExit;
 use AbTestJsonExit;
+use AbTestRestoreCalls;
 use DOMDocument;
 use DOMXPath;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -92,7 +94,7 @@ final class CopyBoardTest extends TestCase {
 	);
 
 	/** The keys of the answer of the copy, sorted. */
-	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
+	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'points', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
 
 	protected function setUp(): void {
 		// Only in this process: it takes the name wpdb, which other tests give a stand-in of their own.
@@ -488,6 +490,193 @@ final class CopyBoardTest extends TestCase {
 		self::assertFalse( Preview::state()['shared'] );
 	}
 
+	/* ---------------------------------- the restore points of the copy (R3a) */
+
+	/** The list the copy gives, over one without a point. */
+	private static function points_list( array $over = array() ): array {
+		return array_merge(
+			array(
+				'why'          => '',
+				'table'        => '',
+				'engine'       => '',
+				'max'          => 3,
+				'offer'        => true,
+				'first'        => false,
+				'room'         => '',
+				'back'         => '',
+				'back_time'    => 0,
+				'written'      => 0,
+				'trash'        => 0,
+				'kept'         => 0,
+				'expired'      => 0,
+				'expired_days' => 0,
+				'ended'        => 0,
+				'ended_at'     => 0,
+				'shown'        => str_repeat( 'c', 16 ),
+				'points'       => array(),
+			),
+			$over
+		);
+	}
+
+	/** One point as the copy gives it. */
+	private static function point( string $digit, array $over = array() ): array {
+		return array_merge(
+			array(
+				'id'         => str_repeat( $digit, 16 ),
+				'time'       => 1766000000 + 1000 * (int) hexdec( $digit ),
+				'expires'    => 1999999999,
+				'origin'     => 'hand',
+				'changes'    => 0,
+				'incomplete' => 0,
+			),
+			$over
+		);
+	}
+
+	/**
+	 * Restore points hold on the copy from now on, with these there, the
+	 * oldest first; $over: more of what the copy stores about them.
+	 */
+	private function points_hold( array $points = array(), array $over = array() ): AbTestRestoreCalls {
+		$here = $this->here;
+		$this->on( 'staging' );
+		$db = ab_test_restore_calls();
+		update_option( Points::DB_OPTION, (string) Points::VERSION );
+		update_option( Points::MARK, '1' );
+		foreach ( $points as $i => $point ) {
+			$points[ $i ] = array( 'number' => $i + 1, 'user' => 3, 'login' => 'berta', 'max_id' => 0, 'auto_drafts' => array(), 'later' => array() ) + $point;
+		}
+		$db->row = serialize( $over + array( 'points' => $points, 'next' => count( $points ), 'first' => AB_MCP_Staging::bind() ) );
+		$this->on( $here );
+		return $db;
+	}
+
+	/** Every state of the points: what the database of the copy holds and says, and what its list then says. */
+	public static function pointStates(): array {
+		$run = array( 'run' => 'r', 'until' => 1999999999, 'point' => 1, 'time' => 1766001000 );
+		return array(
+			'none'                               => array( array(), array(), array(), array() ),
+			'half full, the newest first'        => array( array( self::point( '1', array( 'origin' => 'auto' ) ), self::point( '2' ) ), array(), array( 'changed' => array( 1 => 4 ) ), array( 'points' => array( self::point( '2' ), self::point( '1', array( 'origin' => 'auto', 'changes' => 4 ) ) ) ) ),
+			'full'                               => array( array( self::point( '1' ), self::point( '2' ), self::point( '3' ) ), array(), array(), array( 'points' => array( self::point( '3' ), self::point( '2' ), self::point( '1' ) ) ) ),
+			'one whose time is over'             => array( array( self::point( '1', array( 'expires' => 1766604800 + 1000 ) ), self::point( '2' ) ), array(), array(), array( 'points' => array( self::point( '2' ) ), 'expired' => 1, 'expired_days' => 7 ) ),
+			'one that is incomplete'             => array( array( self::point( '1', array( 'incomplete' => 1766005000 ) ) ), array(), array(), array( 'points' => array( self::point( '1', array( 'incomplete' => 1766005000 ) ) ) ) ),
+			'one with an open mark'              => array( array( self::point( '1' ) ), array(), array( 'open' => array( 1 ) ), array( 'points' => array( self::point( '1', array( 'incomplete' => 1766001000 ) ) ) ) ),
+			'the changes do not read'            => array( array( self::point( '1' ) ), array(), array( 'uncounted' => true ), array( 'points' => array( self::point( '1', array( 'changes' => null ) ) ) ) ),
+			'no room left'                       => array( array( self::point( '1' ) ), array(), array( 'bytes' => 200000000 ), array( 'room' => 'full', 'points' => array( self::point( '1' ) ) ) ),
+			'the room cannot be counted'         => array( array( self::point( '1' ) ), array(), array( 'bytes' => null ), array( 'room' => 'unread', 'points' => array( self::point( '1' ) ) ) ),
+			'it goes back right now'             => array( array( self::point( '1' ) ), array( 'going' => $run ), array(), array( 'back' => 'going', 'back_time' => 1766001000, 'points' => array( self::point( '1' ) ) ) ),
+			'going back did not work'            => array( array( self::point( '1' ) ), array( 'going' => array( 'until' => 1766002000 ) + $run ), array(), array( 'back' => 'failed', 'points' => array( self::point( '1' ) ) ) ),
+			'it went back'                       => array( array( self::point( '1' ) ), array( 'result' => array( 'run' => 'r', 'time' => 1766001000, 'written' => 5, 'trash' => 2, 'kept' => 1 ) ), array(), array( 'back' => 'done', 'back_time' => 1766001000, 'written' => 5, 'trash' => 2, 'kept' => 1, 'points' => array( self::point( '1' ) ) ) ),
+			'points that ended'                  => array( array(), array( 'ended' => array( 'count' => 2, 'at' => 1766003000 ) ), array(), array( 'ended' => 2, 'ended_at' => 1766003000 ) ),
+			'the first one could not be set'     => array( array(), array( 'first' => 'of before' ), array( 'busy' => true ), array( 'first' => true ) ),
+			'the tables are not there yet'       => array( array(), array(), array( 'problems' => array( 'table missing' ) ), array( 'why' => 'tables', 'shown' => '' ) ),
+			'a table that is not InnoDB'         => array( array(), array(), array( 'engines' => array( 'wp_postmeta' => 'MyISAM' ) ), array( 'why' => 'engine', 'table' => 'wp_postmeta', 'engine' => 'MyISAM', 'shown' => '' ) ),
+			'an older database server'           => array( array(), array(), array( 'version' => '5.7.4-log' ), array( 'why' => 'server', 'shown' => '' ) ),
+			'its points do not read'             => array( array(), array(), array( 'unreadable' => true ), array( 'why' => 'unread', 'shown' => '' ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: with its state the copy gives its restore
+	 * points, each value of the fixed list and nothing besides: no sentence,
+	 * no account; and the live site keeps exactly that.
+	 * Sonst: the person sees other points on the live site than on the copy,
+	 * or a text of the copy stands on the live site.
+	 */
+	#[DataProvider( 'pointStates' )]
+	public function testTheCopyGivesItsRestorePointsAsAFixedList( array $points, array $stored, array $database, array $list ): void {
+		$db = $this->points_hold( $points, $stored );
+		foreach ( $database as $field => $value ) {
+			$db->$field = $value;
+		}
+		ini_set( 'error_log', '/dev/null' ); // What the copy notes of a read that fails.
+		$this->wire();
+		self::assertSame( array( 'done', '' ), self::ended( AB_MCP_Sync_Pickup::ask_board() ) );
+		$got = AB_MCP_Sync_Pickup::copy_board()['board']['points'];
+		self::assertSame( isset( $list['shown'] ), '' === $got['shown'], 'A print of the list wherever there is one.' );
+		self::assertSame( self::points_list( $list ), array_merge( $got, array( 'shown' => $list['shown'] ?? str_repeat( 'c', 16 ) ) ) );
+	}
+
+	/**
+	 * Prüft: the first question sets the first point of a copy, as its card
+	 * does, and later ones none; the live site has none of its own.
+	 * Sonst: a copy nobody opens has nothing to go back to, or the question
+	 * leaves a trace on the live site.
+	 */
+	public function testTheFirstQuestionSetsTheFirstPointOnTheCopyAlone(): void {
+		$db = $this->points_hold( array(), array( 'first' => '' ) );
+		$this->wire();
+		foreach ( array( 'the first', 'the second' ) as $question ) {
+			$points = AB_MCP_Sync_Pickup::ask_board()['found']['board']['points']['points'];
+			self::assertSame( array( 'auto' ), array_column( $points, 'origin' ), $question );
+			self::assertSame( array_column( $db->state()['points'], 'id' ), array_column( $points, 'id' ) );
+		}
+		foreach ( array( Points::OPTION, Points::MARK, Points::DB_OPTION ) as $option ) {
+			self::assertArrayNotHasKey( $option, $GLOBALS['ab_test_options'], 'Nothing on the live site.' );
+		}
+	}
+
+	/**
+	 * Prüft: the print names which points stand and until when, not what
+	 * counts on with every change on the copy.
+	 * Sonst: every change of the AI turns the next click away, or a click
+	 * goes through on another list than the one shown.
+	 */
+	public function testThePrintNamesThePointsNotTheChangesSince(): void {
+		$db    = $this->points_hold( array( self::point( '1' ), self::point( '2' ) ) );
+		$shown = fn(): string => $this->order( array() )->get_data()['points']['shown'];
+		$was   = $shown();
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{16}\z/', $was );
+		$db->changed = array( 1 => 9 );
+		$db->open    = array( 2 );
+		self::assertSame( $was, $shown() );
+		foreach ( array( array( self::point( '1' ) ), array( self::point( '1' ), self::point( '3' ) ), array( self::point( '1' ), self::point( '2', array( 'expires' => 0 ) ) ) ) as $other ) {
+			$this->points_hold( $other );
+			self::assertNotSame( $was, $shown() );
+		}
+	}
+
+	/** What is no list of restore points: none (an older copy), or one value that is none of its kind. */
+	public static function noPoints(): array {
+		$list = self::points_list( array( 'points' => array( self::point( '1' ) ) ) );
+		$with = static fn( array $over ): array => array( array_merge( $list, $over ) );
+		return array(
+			'an older copy sends none'  => array( null ),
+			'a sentence for a word'     => $with( array( 'why' => 'Buy it now' ) ),
+			'a sentence for a table'    => $with( array( 'table' => 'Buy it now' ) ),
+			'a sentence for an engine'  => $with( array( 'engine' => 'Buy it now' ) ),
+			'a room it does not know'   => $with( array( 'room' => 'x' ) ),
+			'an end it does not know'   => $with( array( 'back' => 'x' ) ),
+			'a number as text'          => $with( array( 'max' => '3' ) ),
+			'a negative number'         => $with( array( 'written' => -1 ) ),
+			'no print'                  => $with( array( 'shown' => 'x' ) ),
+			'points that are no list'   => $with( array( 'points' => array( 'a' => self::point( '1' ) ) ) ),
+			'a point without its id'    => $with( array( 'points' => array( self::point( '1', array( 'id' => '1' ) ) ) ) ),
+			'an origin it does not know' => $with( array( 'points' => array( self::point( '1', array( 'origin' => 'Buy it now' ) ) ) ) ),
+			'changes as text'           => $with( array( 'points' => array( self::point( '1', array( 'changes' => 'many' ) ) ) ) ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: what is not exactly the list counts as none;
+	 * what a copy sends besides is left out; the sharing stands in both cases.
+	 * Sonst: a text of the copy stands on the live site, or an older copy
+	 * can no longer be shared from there.
+	 */
+	#[DataProvider( 'noPoints' )]
+	public function testTheLiveSiteKeepsNothingButTheListOfTheRestorePoints( ?array $points ): void {
+		$list = self::points_list( array( 'points' => array( self::point( '1' ) ) ) );
+		$this->copy_answers( 200, self::sent( '', array( 'points' => array_merge( $list, array( 'note' => 'Buy it now', 'points' => array( self::point( '1' ) + array( 'number' => 7, 'login' => 'berta' ) ) ) ) ) ) );
+		self::assertSame( $list, AB_MCP_Sync_Pickup::ask_board()['found']['board']['points'] );
+		$this->copy_answers( 200, self::sent( '', null === $points ? array() : array( 'points' => $points ) ) );
+		$end = AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( array( 'done', '' ), self::ended( $end ) );
+		self::assertTrue( $end['kept'] );
+		self::assertNull( $end['found']['board']['points'] );
+		self::assertTrue( $end['found']['board']['on'] );
+	}
+
 	public static function noList(): array {
 		$shown = str_repeat( 'a', 16 );
 		return array(
@@ -684,7 +873,7 @@ final class CopyBoardTest extends TestCase {
 		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $asked['found']['board']['shown'] );
 		self::assertSame( array( 'done', '', true ), array( ...self::ended( $shared ), $shared['kept'] ) );
 		self::assertSame( array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ), array_keys( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) ) );
-		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step' ), array_keys( $shared['found']['board'] ) );
+		self::assertSame( array( 'on', 'shared', 'until', 'ended', 'days', 'shown', 'step', 'points' ), array_keys( $shared['found']['board'] ) );
 		self::assertTrue( $shared['found']['board']['shared'] );
 		self::assertFalse( $GLOBALS['ab_test_autoload'][ AB_MCP_Sync_Pickup::OPTION_BOARD ] );
 		self::assertTrue( array( 'done', '' ) === self::ended( AB_MCP_Sync_Pickup::ask_board() ), 'Asked again: the password comes along, and never as it is into the table.' );
