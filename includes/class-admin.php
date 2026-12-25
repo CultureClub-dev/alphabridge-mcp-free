@@ -1710,7 +1710,10 @@ class AB_MCP_Admin {
 			case 'failed':
 				return self::copy_failed();
 			case 'address':
-				// The card on the copy asks its role alone (AB_MCP_Preview_Protection::share()), so it works there.
+				// The cards on the copy go by its role, not by this address (AB_MCP_Preview_Protection::share(), AB_MCP_Restore_Points::applies()), so it works there.
+				if ( $points ) {
+					return __( 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there.', 'alphabridge-mcp' );
+				}
 				return __( 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there.', 'alphabridge-mcp' );
 			case 'not_staging':
 				return __( 'That did not work: only a staging copy can be shared or made private. Nothing was changed.', 'alphabridge-mcp' );

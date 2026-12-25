@@ -89,6 +89,7 @@ final class CopyBoardTest extends TestCase {
 	const POINTS      = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#ab-restore-points';
 	const BUSY        = 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.';
 	const UNREAD      = 'Something went wrong. Please reload and try again.';
+	const AT_POINTS   = 'This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there.';
 	const NO_COPY     = 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.';
 
 	/** The card where the copy is not connected any more (K1): its title, its sentence, and the steps for each word of AB_MCP_Sync_Pickup::LOST. */
@@ -2396,12 +2397,14 @@ final class CopyBoardTest extends TestCase {
 
 	/**
 	 * Prüft, one case for each: where the live site is refused as the copy
-	 * cannot confirm its address, the way the card on the live site names
-	 * holds: the card on the copy itself shares it and makes it private.
+	 * cannot confirm its address, the way the cards on the live site name
+	 * holds: the card on the copy itself shares it and makes it private, and
+	 * the one of its restore points sets and removes one.
 	 * Sonst: the person is sent to a card that does not work either.
 	 */
 	#[DataProvider( 'notItsAddress' )]
 	public function testWhereItsAddressIsNotConfirmedTheCopyIsSharedOnItsOwnCard( string $what ): void {
+		$db = $this->points_hold( array( self::point( '1' ) ) );
 		$this->on( 'staging' );
 		self::bring( $what );
 		self::assertSame( array( '', AB_MCP_Staging::ROLE_STAGING ), array( \AB_MCP_Sync_Copy::own(), AB_MCP_Staging::role() ) );
@@ -2423,6 +2426,19 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringContainsString( self::PRIVATE, self::text( $press( 'Make private again' ) ) );
 		self::assertSame( array( true, false ), array( Preview::state()['on'], Preview::state()['shared'] ) );
 		self::assertFalse( self::opens( $password ) );
+
+		foreach ( array( 'save' => array( array(), 2 ), 'remove' => array( array( 'point' => '1', 'confirm' => '1' ), 1 ) ) as $do => list( $sent, $stand ) ) {
+			$_SERVER['REQUEST_METHOD'] = 'POST';
+			$_POST                     = array( '_wpnonce' => 'nonce-ab_mcp_restore_point_' . $do . ( 'remove' === $do ? '_1' : '' ) ) + $sent;
+			$_REQUEST                  = $_POST;
+			try {
+				( new AB_MCP_Admin() )->{ 'handle_restore_point_' . $do }();
+				self::fail( 'The form ended without an answer.' );
+			} catch ( AbTestExit $exit ) {
+				self::assertStringContainsString( 'ab_notice=rp_' . $do, $exit->detail );
+			}
+			self::assertCount( $stand, $db->state()['points'] );
+		}
 	}
 
 	/**
@@ -2740,8 +2756,9 @@ final class CopyBoardTest extends TestCase {
 			'they do not hold there any more'  => array( null, ...$sent( 'unavailable' ) ),
 			'a word it does not know'          => array( self::UNCLEAR, ...$sent( 'store' ) ),
 			'no staging copy any more'         => array( self::NO_COPY, 409, array( 'refused' => 'not_staging' ) ),
+			'its table names another address'  => array( self::AT_POINTS, 409, array( 'refused' => 'address' ) ),
 		);
-		foreach ( array( 'the copy cannot be reached', 'its server breaks before it asks', 'no answer after it had the sheet', 'a broken answer', 'fetching switched off there', 'its account is gone', 'its table names another address', 'an older version', 'one that never asked back', 'a fetch holds the lock', 'this site cannot store the order' ) as $case ) {
+		foreach ( array( 'the copy cannot be reached', 'its server breaks before it asks', 'no answer after it had the sheet', 'a broken answer', 'fetching switched off there', 'its account is gone', 'an older version', 'one that never asked back', 'a fetch holds the lock', 'this site cannot store the order' ) as $case ) {
 			$out[ $case ] = $ends[ $case ];
 		}
 		return $out;
