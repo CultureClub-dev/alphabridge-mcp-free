@@ -19,7 +19,9 @@
  * row may give several), each object as line() writes it from a list of
  * what it may carry: identity, status, locks, hash, size, references by
  * id, the places of possible references, never a value of its content; an
- * object a credential holds only with its identity, status and locks. What is
+ * object a credential holds only with its identity, status and locks; and of
+ * a page or a post deleted here for good out of the trash the line it had
+ * there (AB_MCP_Sync_Gone). What is
  * left is the next package: the answer carries the cursor to go on from,
  * which names this package; the packages of one inventory are one series
  * and count as one open export (AB_MCP_Store_Budget). The manifest lists
