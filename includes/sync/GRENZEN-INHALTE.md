@@ -690,6 +690,11 @@ nicht geht oder anders ist, als man erwartet:
   geändert wurde. So bleibt es auch bei der Sprache der Website, die der
   Anfangsstand nicht kennt. Hat die Einstellung ein Paar (über die KI), gilt
   dessen Grundlage, nicht der Anfangsstand.
+  Dasselbe gilt für jede Einstellung des Themes (Art `theme_mod`): Hat nur die
+  Live-Website sie geändert oder entfernt, zählt sie nicht. Auf der Kopie
+  geändert, auch wenn Live dieselbe änderte, dort neu oder ohne Anfangsstand
+  zählt sie weiter. Themes, die ihre Einstellungen in einer eigenen Option
+  ablegen (Astra), nennt die Karte wie jede Option eines Plugins nicht.
 - Die Zahl neben «Get Pro» lässt weg, was Pro sicher nicht mitnimmt: ein
   Plugin oder Theme, das neu dazukommt oder dessen Dateien sich ändern, wenn es
   auf der Kopie älter ist oder seine Version fehlt oder sich nicht lesen lässt,
