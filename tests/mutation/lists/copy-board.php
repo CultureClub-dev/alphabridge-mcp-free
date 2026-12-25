@@ -5,8 +5,8 @@
  * fixed list, only on a staging copy with a table of its own, only while
  * fetching is on, and only for a person on the live site. And the card on the
  * live site (AB_MCP_Admin::copy_share_html(), handle_copy_board()): its
- * password only sealed and only for its pair, its forms only with their
- * nonce, and only on a live site with its copy.
+ * password only sealed, only for its pair and never where it may be over, its
+ * forms only with their nonce, and only on a live site with its copy.
  *
  * @package AlphaBridge_MCP
  */
@@ -78,6 +78,42 @@ return array(
 		'replace' => "array( 'pair', 'asked', 'code', 'unclear', 'at', 'board', 'share_password' ) !== array_keys( \$found ) || ! is_string( \$found['pair'] ) ) {",
 		'run'     => $board( 'testWhatIsKnownOfTheCopyGoesWithThePair' ),
 		'expect'  => '/testWhatIsKnownOfTheCopyGoesWithThePair/',
+	),
+	array(
+		'id'      => 'copy-board/unclear-stays',
+		'clause'  => 'board_kept(): that the end of a step is not known stays until the copy gives its state',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "( \$unclear || ( \$last['unclear'] ?? false ) )",
+		'replace' => "\$unclear",
+		'run'     => $board( 'testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState' ),
+		'expect'  => '/testAnUnclearEndStaysUnclearUntilTheCopyGivesItsState/',
+	),
+	array(
+		'id'      => 'copy-board/may-be-over',
+		'clause'  => 'share_password(): none while the end of a step is not known',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "return null === \$found || \$found['unclear'] ? null",
+		'replace' => "return null === \$found ? null",
+		'run'     => $board( 'testAPasswordThatMayBeOverIsNeitherShownNorCopied' ),
+		'expect'  => '/testAPasswordThatMayBeOverIsNeitherShownNorCopied/',
+	),
+	array(
+		'id'      => 'copy-board/noted-before',
+		'clause'  => 'ask_board(): before a step that may end the password kept, the row says so',
+		'file'    => 'includes/sync/class-sync-pickup.php',
+		'search'  => "if ( \$held && ! self::board_put( array_merge( \$found, \$mark ) ) ) {",
+		'replace' => "if ( false && \$held && ! self::board_put( array_merge( \$found, \$mark ) ) ) {",
+		'run'     => $board( 'testOfANewPasswordTheLiveSiteCannotKeepTheOldOneIsNeverShown' ),
+		'expect'  => '/testOfANewPasswordTheLiveSiteCannotKeepTheOldOneIsNeverShown/',
+	),
+	array(
+		'id'      => 'copy-board/gone',
+		'clause'  => 'handle_copy_board(): the answer says that the pair is gone, so the card goes',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "'gone'  => ! self::has_copy(),",
+		'replace' => "'gone'  => false,",
+		'run'     => $board( 'testALockThatIsHeldPutsTheQuestionOff' ),
+		'expect'  => '/testALockThatIsHeldPutsTheQuestionOff/',
 	),
 	array(
 		'id'      => 'copy-board/nonce',
