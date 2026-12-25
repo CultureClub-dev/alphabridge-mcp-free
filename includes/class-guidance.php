@@ -214,6 +214,57 @@ class AB_MCP_Guidance {
 	}
 
 	/**
+	 * A page of the plugin on the other site of the pair, from its stored
+	 * address. Where WordPress lies there is not known here: in a folder of
+	 * its own, the admin does not stand under that address. The copy is an
+	 * image of its live site, so it can lie so only where this live site
+	 * does. Then the link goes over the entry of the copy (open_page()),
+	 * which knows; else straight to the page, which a copy of an older
+	 * version has too. The other way round nothing follows from here, as the
+	 * copying may have laid the folder flat: a link to the live site always
+	 * goes over its entry.
+	 *
+	 * @param string $address The stored address of the other site.
+	 * @param string $page    A word of PAGES.
+	 * @param string $anchor  Id on the page, '' for none; the browser keeps it on the way over the entry.
+	 * @param bool   $live    Whether the other site is the live site.
+	 * @return string
+	 */
+	public static function page_of_other_site( $address, $page, $anchor = '', $live = false ) {
+		$path  = static fn( $option ) => untrailingslashit( (string) wp_parse_url( (string) get_option( $option ), PHP_URL_PATH ) );
+		$entry = $live || $path( 'siteurl' ) !== $path( 'home' );
+		return untrailingslashit( $address ) . ( $entry ? '/?ab_mcp_open=' . $page : '/wp-admin/admin.php?page=' . self::PAGES[ $page ] ) . ( '' !== $anchor ? '#' . $anchor : '' );
+	}
+
+	/**
+	 * The entry at the address of this site for a link of the other site of
+	 * the pair (page_of_other_site()): ?ab_mcp_open= with a word of PAGES
+	 * leads to that page here, wherever WordPress lies, and whoever is not
+	 * signed in comes to the login there first. It does nothing else: of the
+	 * request the word alone counts, anything but such a word leaves it as it
+	 * is, and nothing of the site is given out, as it answers before the gate
+	 * of a private copy (plugins_loaded; AB_MCP_Preview_Protection). Not
+	 * admin_url(): where a plugin hides the admin behind another name, a
+	 * visitor does not learn it here. At the address of this site alone:
+	 * WordPress also answers for a folder that is not there, and the link to
+	 * a copy that was deleted there must not open the page of this site.
+	 */
+	public static function open_page() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared with the words of a fixed list; nothing changes.
+		$word = $_GET['ab_mcp_open'] ?? '';
+		if ( ! is_string( $word ) || ! isset( self::PAGES[ $word ] ) || is_admin() || 'index.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+			return;
+		}
+		$path = explode( '?', (string) ( $_SERVER['REQUEST_URI'] ?? '' ), 2 )[0]; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared with the address of this site alone.
+		if ( '/' !== AB_MCP_Preview_Protection::strip_home( $path ) ) {
+			return;
+		}
+		nocache_headers();
+		wp_redirect( site_url( '', 'admin' ) . '/wp-admin/admin.php?page=' . self::PAGES[ $word ] ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- the address of this site as stored, whose host may be another than that of home.
+		exit;
+	}
+
+	/**
 	 * The handover() in English, for an answer whose own sentences are
 	 * English (compose() with $translate false). The same words as the text
 	 * handover() translates; a test holds them together.

@@ -501,6 +501,8 @@ final class AB_MCP_Sync_Order {
 		$before = get_current_user_id();
 		try {
 			wp_set_current_user( $user_id );
+			// After an update nobody may have opened the admin here, which makes the tables of the restore points.
+			AB_MCP_Restore_Points::maybe_upgrade();
 			$done  = null === $step ? null : AB_MCP_Copy_Board::act( $step['kind'], $step['ref'], $user_id );
 			$state = AB_MCP_Copy_Board::read();
 		} finally {

@@ -22,6 +22,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Guidance;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Preview_Protection as Preview;
@@ -53,6 +54,11 @@ final class SyncCopyBoardTest extends TestCase {
 		foreach ( array_keys( self::NAMES ) as $site ) {
 			if ( is_file( self::names_file( $site ) ) ) {
 				unlink( self::names_file( $site ) );
+			}
+		}
+		foreach ( self::folder_files() as $file ) {
+			if ( is_file( $file ) || is_link( $file ) ) {
+				unlink( $file );
 			}
 		}
 		$this->clear();
@@ -495,6 +501,113 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( array( array( $first ), array( '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
 		self::assertSame( array( null, null ), $none() );
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ) );
+	}
+
+	/**
+	 * Prüft: B updated itself, and nobody has opened its admin since, so the
+	 * two tables of its restore points are missing: «Check again» on A shows
+	 * its list with the first point. Where only their version is older, the
+	 * click that saves a point finds them up to date. Once a version: tables
+	 * that go after it are not made with a question.
+	 * Sonst: the person reads on A that the database of B lacks something,
+	 * and no reload helps; or every question changes the tables of B.
+	 */
+	public function testACopyThatUpdatedItselfGivesItsRestorePoints(): void {
+		global $wpdb;
+		self::pair();
+		self::public_names();
+		$names  = array_map( static fn( string $table ): string => AB_MCP_IT_Sites::prefix( 'b' ) . $table, array_values( Points::TABLES ) );
+		$there  = static fn(): array => array_values( array_filter( $names, static fn( string $name ): bool => $name === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $name ) ) ) ) );
+		$drop   = static function () use ( $wpdb, $names ): void {
+			foreach ( $names as $name ) {
+				$wpdb->query( "DROP TABLE IF EXISTS `$name`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+		};
+		$older  = static fn() => $wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_value' => '0' ), array( 'option_name' => Points::DB_OPTION ) );
+		$stored = static fn(): string => (string) ( AB_MCP_IT_Sites::option_row( 'b', Points::DB_OPTION )['option_value'] ?? '' );
+		$card   = static fn(): DOMXPath => self::live_card( null, 'ab-restore-points' );
+		self::assertSame( $names, $there() );
+
+		$drop();
+		self::assertSame( 1, $older() );
+		self::sent( self::fields( $card(), 'Check again' ), '#ab-restore-points' );
+		$shown = $card();
+		self::assertCount( 1, self::points( $shown ), $shown->document->textContent );
+		self::assertSame( array( $names, (string) Points::VERSION ), array( $there(), $stored() ) );
+
+		self::assertSame( 1, $older() );
+		self::sent( self::fields( $shown, 'Save this state' ), '&ab_notice=rp_saved#ab-restore-points' );
+		self::assertCount( 2, self::points( $card() ) );
+		self::assertSame( (string) Points::VERSION, $stored() );
+
+		$drop();
+		self::sent( self::fields( $card(), 'Check again' ), '#ab-restore-points' );
+		self::assertSame( array( array(), array() ), array( $there(), self::points( $card() ) ), 'Once a version.' );
+	}
+
+	/** The must-use plugin that says that WordPress lies in the folder wp on B, and that folder, a link to where it lies. */
+	private static function folder_files(): array {
+		$root = AB_MCP_IT_Sites::docroot( 'b' );
+		return array( $root . '/wp-content/mu-plugins/ab-it-folder.php', $root . '/wp' );
+	}
+
+	/**
+	 * Prüft: the link A makes where WordPress lies in a folder of its own
+	 * there leads to the page «Staging» of B, one that took the folder over
+	 * and one the copying laid flat, while B is private: a visitor comes to
+	 * its login with that page to go on to, whoever is signed in to the page
+	 * itself. The entry gives no page of B out, no cache keeps it, and
+	 * it changes no row of B; with another word B answers as without it.
+	 * Sonst: «Reconnect» leads nowhere on such a site, or the entry is a way
+	 * around the lock of the copy.
+	 */
+	public function testALinkOfALiveSiteWithWordPressInAFolderLeadsToThePageOfItsCopy(): void {
+		global $wpdb;
+		self::pair();
+		self::step( 'private', self::step( '', '' )['found']['board']['shown'] );
+		self::public_names();
+		$core = static fn( string $url ): string => $url . '/wp';
+		add_filter( 'option_siteurl', $core, 100 );
+		$link = AB_MCP_Guidance::page_of_other_site( self::NAMES['b'], 'staging', 'ab-preview' );
+		remove_filter( 'option_siteurl', $core, 100 );
+		self::assertSame( self::NAMES['b'] . '/?ab_mcp_open=staging#ab-preview', $link );
+		$asks = static function ( string $path ): array {
+			$answer = wp_remote_get(
+				AB_MCP_IT_Sites::url( 'b', $path ),
+				array(
+					'timeout'     => 60,
+					'redirection' => 0,
+				)
+			);
+			self::assertIsArray( $answer );
+			return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ), (string) wp_remote_retrieve_header( $answer, 'cache-control' ) );
+		};
+		$rows = static fn(): array => $wpdb->get_results( 'SELECT * FROM `' . AB_MCP_IT_Sites::prefix( 'b' ) . 'options` ORDER BY option_id', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+		list( $names, $folder ) = self::folder_files();
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-connection', '' ), self::admin_asks( '/?ab_mcp_open=connection' ), 'The live site has it too, for the links of its copy.' );
+		self::assertSame( array( 200, '' ), array_slice( self::admin_asks( '/copy/?ab_mcp_open=staging' ), 0, 2 ), 'For a copy in a folder that is not there any more it answers as without it.' );
+
+		foreach ( array( '', '/wp' ) as $lies ) {
+			if ( '' !== $lies ) {
+				file_put_contents( $names, '<?php add_filter( "option_siteurl", static fn( $url ) => $url . "/wp", 100 );' );
+				self::assertTrue( symlink( '.', $folder ) );
+			}
+			$page   = $lies . '/wp-admin/admin.php?page=alphabridge-staging';
+			$before = $rows();
+			list( $status, $to, $body, $cache ) = $asks( '/?ab_mcp_open=staging' );
+			self::assertSame( array( 302, self::NAMES['b'] . $page, '' ), array( $status, $to, $body ), $lies );
+			self::assertStringContainsString( 'no-store', $cache );
+			self::assertTrue( $before === $rows(), 'No row of B changes.' );
+			self::assertSame( array( 401, '' ), array_slice( $asks( '/?ab_mcp_open=plugins' ), 0, 2 ), 'Private, as without it.' );
+
+			list( $status, $to ) = $asks( $page );
+			self::assertSame( 302, $status );
+			self::assertStringStartsWith( self::NAMES['b'] . $lies . '/wp-login.php?redirect_to=' . rawurlencode( self::NAMES['b'] . $page ), $to );
+			list( $status, $to, $body ) = self::there( '/?ab_mcp_open=staging' );
+			self::assertSame( array( 302, self::NAMES['b'] . $page, '' ), array( $status, $to, $body ), 'Signed in too.' );
+			list( $status, , $html ) = self::there( $page );
+			self::assertSame( array( 200, true ), array( $status, str_contains( $html, 'id="ab-preview"' ) ) );
+		}
 	}
 
 	/**
