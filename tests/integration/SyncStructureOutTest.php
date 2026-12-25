@@ -995,6 +995,232 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( 'Aktion', 'Schreib uns' ), array_column( wp_get_nav_menu_items( $menu ), 'title' ) );
 	}
 
+	/* ------------------------------ what the question and the list say */
+
+	/** The sentences of why something without a trash stays on the live site. */
+	private const STAYS = array(
+		'edited'  => 'Stays on the live site, because it was changed there after you made the copy. To remove it, delete it there yourself.',
+		'above'   => 'Stays on the live site, because something there is still under it. To remove it, delete it there yourself.',
+		'back'    => 'Stays on the live site, because Undo brought it back there. To remove it, delete it there yourself.',
+		'other'   => 'Stays on the live site. To remove it, delete it there yourself.',
+		'used'    => 'Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself.',
+		'linked'  => 'Stays on the live site, because a menu or a page there still links to it. Remove that link, then click Put this state live again.',
+		'removed' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
+	);
+
+	/** The question of the card: how many it says go and stay, the names of those that go, and by its sentence the names of those that stay. */
+	private static function asks(): array {
+		$doc = new \DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$x   = new \DOMXPath( $doc );
+		$out = array( 'goes' => 0, 'stay' => 0, 'names' => array(), 'stays' => array() );
+		foreach ( $x->query( '//div[contains(@class, "ab-ready__ask")]//ul[contains(@class, "list-of-stays")]' ) as $list ) {
+			$names = array_map( static fn( $li ): string => trim( $li->textContent ), iterator_to_array( $x->query( './li', $list ) ) );
+			sort( $names );
+			$head = trim( $x->query( './preceding-sibling::p[1]', $list )->item( 0 )->textContent );
+			if ( str_ends_with( $head, 'Pages and posts go to the trash there.' ) ) {
+				$out['goes']  = (int) $head;
+				$out['names'] = $names;
+			} else {
+				$out['stays'][ $head ] = $names;
+			}
+		}
+		foreach ( $x->query( '//div[contains(@class, "ab-ready__ask")]/p' ) as $p ) {
+			$out['stay'] = str_ends_with( trim( $p->textContent ), 'The list below says why.' ) ? (int) trim( $p->textContent ) : $out['stay'];
+		}
+		ksort( $out['stays'] );
+		return $out;
+	}
+
+	/** The list «Stayed on the copy» of what was deleted there: by its sentence the names. */
+	private static function listed_out(): array {
+		return self::live( 'out_list' );
+	}
+
+	/** Titles of the items of a menu of A, past every cache. */
+	private static function titles_of( int $menu ): array {
+		wp_cache_flush();
+		return wp_list_pluck( (array) wp_get_nav_menu_items( $menu ), 'title' );
+	}
+
+	/**
+	 * Prüft, the whole way of a person: a menu item, a category two posts have
+	 * and a tag deleted on the copy, another item renamed there. The question
+	 * counts and names the three, each the way to it, and nothing that stays;
+	 * «Yes» takes them out of the live site, both posts lose the category, the
+	 * other item has its new name; «Undo» brings all of it back. The next
+	 * click names the three as what stays, as «Undo» brought them back, in the
+	 * question and in the list, and takes none of them.
+	 * Sonst: something disappears nobody read the name of, or it goes again
+	 * right after the person took it back.
+	 */
+	public function testTheQuestionNamesTheMenuItemTheCategoryAndTheTagThatGo(): void {
+		list( $menu, list( $gone, $named ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ) );
+		$term  = (int) wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) )['term_id'];
+		$tag   = (int) wp_insert_term( 'Sommer', 'post_tag', array( 'slug' => 'sommer' ) )['term_id'];
+		$posts = array( self::live( 'on_a', 'post', 'eins' ), self::live( 'on_a', 'post', 'zwei' ) );
+		foreach ( $posts as $post ) {
+			wp_set_object_terms( $post, array( $term ), 'category' );
+		}
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		$was = self::rows_a();
+		self::live( 'emptied_on_copy', $gone );
+		self::deleted_on_copy( $term );
+		self::deleted_on_copy( $tag, 'post_tag' );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $named, 'post_title' => 'Schreib uns' ) ) ) );
+		SyncRemoveTestClick::$also = array( "menu_item|$named" );
+
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+		$three = array( 'Tag “Sommer”', 'category “Aktionen”', 'menu item “Aktion”' );
+		self::assertSame( array( 'goes' => 3, 'stay' => 0, 'names' => $three, 'stays' => array() ), self::asks() );
+		self::assertSame( array( "menu_item|$gone", "term|$term", "term|$tag" ), self::live( 'trash_keys' ) );
+		self::assertSame( array( 'Tag “Sommer”' => get_edit_term_link( $tag, 'post_tag' ), 'category “Aktionen”' => get_edit_term_link( $term, 'category' ), 'menu item “Aktion”' => admin_url( "nav-menus.php?action=edit&menu=$menu" ) ), self::sorted_keys( self::live( 'question' )[1] ) );
+		self::assertSame( array(), self::listed_out() );
+
+		self::assertSame( 'Live. Your visitors see it now.', self::copy_of( 'yes' ) );
+		self::assertSame( array( array( 'Schreib uns' ), null, null ), array( self::titles_of( $menu ), get_term( $term ), get_term( $tag ) ) );
+		self::assertSame( array( false, false ), array_map( static fn( int $post ): bool => has_category( 'aktionen', $post ), $posts ) );
+		self::copy_of( 'undone' );
+		self::assertSame( $was, self::rows_a() );
+
+		self::copy_of( 'asked' );
+		self::assertSame( array( 'goes' => 0, 'stay' => 3, 'names' => array(), 'stays' => array( self::STAYS['back'] => $three ) ), self::asks() );
+		self::assertSame( array( self::STAYS['back'] => $three ), self::listed_out() );
+		self::copy_of( 'yes' );
+		self::assertSame( array( array( 'Aktion', 'Schreib uns' ), 'Aktionen', 'Sommer' ), array( self::titles_of( $menu ), get_term( $term )->name, get_term( $tag )->name ) );
+	}
+
+	private static function sorted_keys( array $by ): array {
+		ksort( $by );
+		return $by;
+	}
+
+	/**
+	 * Prüft: everything deleted on the copy that stays is counted and named
+	 * under its reason, in the question as in the list: changed on the live
+	 * site; an item that has one under it only the live site has; a category
+	 * only a post of the live site has, or that a menu item there names; the
+	 * default one; an item and a category without a note. An item whose
+	 * sub-item the copy moved up goes, and so does a category whose post the
+	 * click changes. A menu deleted as a whole stands in the list alone, once.
+	 * Once the link is gone, the next click takes that category.
+	 * Sonst: the person confirms something she did not read, or looks for a
+	 * reason in vain.
+	 */
+	public function testTheQuestionSaysOfEverythingThatStaysWhy(): void {
+		list( $menu, list( $edited, $above, $parent, $child, $no_note, $last ) ) = self::menu_a( 'Haupt', self::link( 'Geändert' ), self::link( 'Oben', 2 ), self::link( 'Geht', 3 ), self::link( 'Rückt auf', 4 ), self::link( 'Ohne Vermerk', 5 ), self::link( 'Bleibt', 6 ) );
+		update_post_meta( $child, '_menu_item_menu_item_parent', (string) $parent );
+		list( $whole, list( $in_whole ) ) = self::menu_a( 'Fuss', self::link( 'Impressum' ) );
+		$ids = array();
+		foreach ( array( 'Umbenannt', 'Gebraucht', 'Verlinkt', 'Standard', 'Unbekannt', 'Frei' ) as $name ) {
+			$ids[ $name ] = (int) wp_insert_term( $name, 'category', array( 'slug' => strtolower( $name ) ) )['term_id'];
+		}
+		$post = self::live( 'on_a', 'post', 'eins' );
+		wp_set_object_terms( $post, array( $ids['Frei'] ), 'category' );
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		self::live( 'emptied_on_copy', $edited, $above, $parent );
+		self::b( array( array( 'op' => 'update_meta', 'post' => $child, 'key' => '_menu_item_menu_item_parent', 'value' => '0' ), array( 'op' => 'delete_nav_menu', 'menu' => $whole ) ) );
+		self::calls_b( array( array( 'call' => 'wp_delete_post', 'args' => array( $no_note, true ), 'as' => 'one' ), array( 'call' => 'wp_delete_term', 'args' => array( $ids['Unbekannt'], 'category' ), 'as' => 'two' ) ), false );
+		foreach ( array_diff_key( $ids, array( 'Unbekannt' => 0 ) ) as $id ) {
+			self::deleted_on_copy( $id );
+		}
+		wp_update_post( array( 'ID' => $edited, 'post_title' => 'Von Hand geändert' ) );
+		wp_update_term( $ids['Umbenannt'], 'category', array( 'description' => 'Von Hand.' ) );
+		wp_update_nav_menu_item( $menu, 0, self::link( 'Nur hier', 7, $above ) );
+		wp_set_object_terms( self::live( 'on_a', 'post', 'nur-hier' ), array( $ids['Gebraucht'] ), 'category' );
+		$link = wp_update_nav_menu_item( $menu, 0, self::to_term( $ids['Verlinkt'], 8 ) );
+		update_option( 'default_category', $ids['Standard'] );
+		SyncRemoveTestClick::$also = array( "menu_item|$child" );
+
+		self::copy_of( 'asked' );
+		$stays = array(
+			self::STAYS['edited']  => array( 'category “Umbenannt”', 'menu item “Von Hand geändert”' ),
+			self::STAYS['above']   => array( 'menu item “Oben”' ),
+			self::STAYS['used']    => array( 'category “Gebraucht”' ),
+			self::STAYS['linked']  => array( 'category “Verlinkt”' ),
+			self::STAYS['removed'] => array( 'menu item “Ohne Vermerk”' ),
+			self::STAYS['other']   => array( 'category “Standard”', 'category “Unbekannt”' ),
+		);
+		ksort( $stays );
+		self::assertSame( array( 'goes' => 2, 'stay' => 8, 'names' => array( 'category “Frei”', 'menu item “Geht”' ), 'stays' => $stays ), self::asks() );
+		$list = $stays;
+		$list[ self::STAYS['removed'] ] = array( 'menu “Fuss”', 'menu “Haupt”, menu item “Ohne Vermerk”' );
+		self::assertSame( $list, self::listed_out() );
+
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'Von Hand geändert', 'Oben', 'Rückt auf', 'Ohne Vermerk', 'Bleibt', 'Nur hier', 'Verlinkt' ), self::titles_of( $menu ) );
+		self::assertSame( array( false, array( 'Impressum' ) ), array( term_exists( $ids['Frei'], 'category' ) !== null, self::titles_of( $whole ) ) );
+		wp_delete_post( $link, true );
+		self::assertSame( array( 'category “Verlinkt”' ), self::listed_out()['This is removed from the live site with the next click on Put this state live.'] ?? null );
+		self::copy_of( 'asked' );
+		self::assertSame( array( 'category “Verlinkt”' ), self::asks()['names'] );
+	}
+
+	/**
+	 * Prüft: after «Yes» an item deleted on the copy is changed on the live
+	 * site, a category too in the second case, and a person deletes another
+	 * item there herself: what was changed stays, and the card says so by name
+	 * and what to do, nothing of a trash; the list says the same. Of the one
+	 * that is gone neither says anything.
+	 * Sonst: the card sends the person to a trash these things do not have.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	public function testWhatWasChangedAfterYesStaysAndTheCardSaysSo( bool $both ): void {
+		list( $menu, list( $item, $own ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Von Hand', 2 ), self::link( 'Bleibt', 3 ) );
+		$term = (int) wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) )['term_id'];
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		SyncRemoveTestClick::$whole = true;
+		self::live( 'emptied_on_copy', $item, $own );
+		self::deleted_on_copy( $term );
+		self::copy_of( 'asked' );
+		self::assertSame( 3, self::asks()['goes'] );
+		SyncRemoveTestClick::$first = static function () use ( $item, $own, $term, $both ): void {
+			wp_update_post( array( 'ID' => $item, 'post_title' => 'Aktion bis Mai' ) );
+			wp_delete_post( $own, true );
+			if ( $both ) {
+				wp_update_term( $term, 'category', array( 'description' => 'Von Hand.' ) );
+			}
+		};
+		self::copy_of( 'yes' );
+		self::assertSame( array( array( 'Aktion bis Mai', 'Bleibt' ), $both ), array( self::titles_of( $menu ), term_exists( $term, 'category' ) !== null ) );
+		$text = self::live( 'card' )[0];
+		self::assertStringContainsString( $both ? 'Stay on the live site: category “Aktionen” and menu item “Aktion bis Mai”. They were changed there after you confirmed. To remove them, delete them there yourself.' : 'Stays on the live site: menu item “Aktion bis Mai”. It was changed there after you confirmed. To remove it, delete it there yourself.', str_replace( 'menu item “Aktion bis Mai” and category “Aktionen”', 'category “Aktionen” and menu item “Aktion bis Mai”', $text ) );
+		self::assertStringNotContainsString( 'trash', $text );
+		self::assertStringNotContainsString( 'Von Hand', $text . wp_json_encode( self::copy_of( 'stayed' ) ) );
+		self::assertSame( array( self::STAYS['edited'] => $both ? array( 'category “Aktionen”', 'menu item “Aktion bis Mai”' ) : array( 'menu item “Aktion bis Mai”' ) ), self::listed_out() );
+	}
+
+	/**
+	 * Prüft: with a Pro that takes no menu items and terms yet, the question
+	 * counts none, and the list says what it said before; with the entrance of
+	 * the click gone, no category counts as one that goes with Pro.
+	 * Sonst: something changes for whoever has not updated Pro.
+	 */
+	public function testWithoutAnEntranceForThemTheQuestionAndTheListAreAsBefore(): void {
+		list( , list( $item ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ) );
+		$term = (int) wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) )['term_id'];
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		self::live( 'emptied_on_copy', $item );
+		self::deleted_on_copy( $term );
+		SyncStructureOutTestEntrance::$kinds = array();
+		self::copy_of( 'fetched' );
+		$list = self::copy_of( 'stayed' );
+		self::assertSame( array( 'menu “Haupt”' ), $list['Removed from it on the copy: menu item “Aktion”. The click does not remove this on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.'] ?? null, (string) wp_json_encode( $list, JSON_UNESCAPED_UNICODE ) );
+		self::assertContains( 'category “Aktionen”', $list['Please make this change directly on the live site.'] ?? array(), (string) wp_json_encode( $list, JSON_UNESCAPED_UNICODE ) );
+		self::assertSame( array(), self::live( 'put_now' )['trash'] );
+
+		SyncStructureOutTestEntrance::$kinds = array( 'menu_item', 'term' );
+		\AB_MCP_Put_Live::admit( null );
+		self::copy_of( 'fetched' );
+		$put = self::live( 'put_now' );
+		self::assertSame( array( '', 'removed', false ), array( $put['names'][ "term|$term" ]['why'], $put['names'][ "menu_item|$item" ]['why'], isset( $put['trash'] ) ) );
+	}
+
 	/* ------------------------------------------- the notes of the copy */
 
 	/** Calls in a process of the copy as its administrator, or as nobody. */

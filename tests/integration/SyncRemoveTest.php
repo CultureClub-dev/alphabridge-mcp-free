@@ -316,7 +316,7 @@ final class SyncRemoveTestClick {
 		}
 		$select = array();
 		foreach ( self::entries( $id ) as $key => $entry ) {
-			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] );
+			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'];
 			if ( ( $out || isset( $set[ $key ] ) ) && \AB_MCP_Put_Live::confirmed( $entry ) ) {
 				$select[] = (int) $entry['n'];
 			}
@@ -2254,7 +2254,7 @@ final class SyncRemoveTest extends TestCase {
 
 	/** The list «Stayed on the copy» of what was deleted there: by its sentence the names, a line each, both in the order of the alphabet. */
 	private static function out_list(): array {
-		return self::sorted( array_filter( self::copy_of( 'stayed' ), static fn( string $text ): bool => 1 === preg_match( '/^(Stays on the live site|This goes to the trash|This was removed)/', $text ), ARRAY_FILTER_USE_KEY ) );
+		return self::sorted( array_filter( self::copy_of( 'stayed' ), static fn( string $text ): bool => 1 === preg_match( '/^(Stays on the live site|This goes to the trash|This is removed|This was removed)/', $text ), ARRAY_FILTER_USE_KEY ) );
 	}
 
 	private static function sorted( array $by ): array {

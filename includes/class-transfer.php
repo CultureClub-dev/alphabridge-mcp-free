@@ -924,6 +924,8 @@ final class AB_MCP_Transfer {
 		$out['next']     = $page['next'];
 		$out['unpaired'] = null === $images ? null : self::unpaired( $found, $taken, $out['run'], $leaves, (array) $images['stays'] );
 		if ( null !== $out['unpaired'] ) {
+			$gone = $out['unpaired']['gone'];
+			unset( $out['unpaired']['gone'] );
 			$out['unpaired']['put'] += $images;
 			foreach ( $out['unpaired']['put']['names'] as $key => $one ) {
 				// A new page, post, pattern or category by its name on the copy, where the report has only its address.
@@ -932,6 +934,9 @@ final class AB_MCP_Transfer {
 				if ( '' !== $name ) {
 					$out['unpaired']['put']['names'][ $key ]['name'] = $name;
 				}
+			}
+			if ( AB_MCP_Put_Live::trashes() ) {
+				$out['unpaired']['put'] = self::taken_out( $out['unpaired']['put'], $gone, AB_MCP_Put_Live::along( $out ) );
 			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
@@ -1128,7 +1133,10 @@ final class AB_MCP_Transfer {
 	 * (in_menus()); unseen, the keys of those of hidden that the live site
 	 * does not show now; trash, with a click that lays pages and posts into
 	 * the trash (AB_MCP_Put_Live::trashes()), what it does with each removed on
-	 * the copy (into_trash()); needs and stays, images_of() (entrance_read()).
+	 * the copy (taken_out(), of gone); needs and stays, images_of() (entrance_read()). Beside
+	 * put gone, the entries a click could take out of this site: each page and
+	 * post removed on the copy, and each menu item and term where the entrance
+	 * takes these (AB_MCP_Sync_Out::takes()).
 	 * Which of goal and set a click brings, and what goes live with them, says
 	 * AB_MCP_Put_Live::going(). Reads only.
 	 *
@@ -1223,7 +1231,8 @@ final class AB_MCP_Transfer {
 				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;
 				}
-				if ( $removed && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] ?? null ) ) {
+				// A category or tag is none of the contents (AB_MCP_Sync_Start::CONTENTS): its pair says it.
+				if ( ( $removed || ( in_array( $result, self::REMOVED, true ) && 'term' === $entry['kind'] ) ) && self::may_go( $entry ) ) {
 					$trash[ self::name_key( $entry ) ] = $entry;
 				}
 				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
@@ -1254,31 +1263,47 @@ final class AB_MCP_Transfer {
 			++$out['put']['stay'];
 			$out['put']['names'][ $key ] = self::named_by( $one ) + array( 'why' => $one['why'] );
 		}
-		$out['put'] = self::in_menus( AB_MCP_Put_Live::trashes() ? self::into_trash( $out['put'], $trash ) : $out['put'], $menus );
+		$out['put'] = self::in_menus( $out['put'], $menus );
+		// The items of a menu removed as a whole count with it alone.
+		$out['gone'] = array_intersect_key( $trash, $out['put']['names'] );
 		return $out;
 	}
 
 	/**
-	 * put of unpaired() with trash: of each page and post removed on the copy
-	 * whether the click lays it into the trash of this site or why it stays
+	 * Whether a click could take the object of an entry out of this site: a
+	 * page or post, or a menu item or term where the entrance takes its kind.
+	 *
+	 * @param array $entry The entry.
+	 * @return bool
+	 */
+	private static function may_go( array $entry ) {
+		$subtype = $entry['subtype'] ?? null;
+		return AB_MCP_Sync_Out::covers( $entry['kind'], $subtype ) || ( AB_MCP_Sync_Out::structure( $entry['kind'], $subtype ) && AB_MCP_Sync_Out::takes( $entry['kind'], $subtype ) );
+	}
+
+	/**
+	 * put of unpaired() with trash: of each of gone
+	 * whether the click takes it out of this site or why it stays
 	 * (AB_MCP_Sync_Out::each()), by key; its name has why out, and in out that
-	 * reason (rest for one that goes: so it stands in the list where a click
+	 * reason (rest or other for one that goes: so it stands in the list where a click
 	 * tried it and could not). One that is there no more, or in the
 	 * trash there since the report, counts and stands nowhere.
 	 *
-	 * @param array               $put     put of unpaired(), its names with why.
-	 * @param array<string,array> $removed The entries of these, by name_key().
+	 * @param array                         $put     put of unpaired(), its names with why.
+	 * @param array<string,array>           $removed The entries of these, by name_key().
+	 * @param array<string,array<int,true>> $with    What the click writes (AB_MCP_Put_Live::along()).
 	 * @return array
 	 */
-	private static function into_trash( array $put, array $removed ) {
-		$put['trash'] = AB_MCP_Sync_Out::each( $removed );
+	private static function taken_out( array $put, array $removed, array $with ) {
+		$put['trash'] = AB_MCP_Sync_Out::each( $removed, $with );
 		$none         = array_intersect_key( array_diff_key( $removed, $put['trash'] ), $put['names'] );
 		$put['names'] = array_diff_key( $put['names'], $none );
 		$put['stay'] -= count( $none );
-		foreach ( array_intersect_key( $put['trash'], $put['names'] ) as $key => $why ) {
+		// One the copy has no note of keeps the reason it has without a click that takes such things out.
+		foreach ( array_diff( array_intersect_key( $put['trash'], $put['names'] ), array( 'removed' ) ) as $key => $why ) {
 			$put['names'][ $key ] = array(
 				'why' => 'out',
-				'out' => '' === $why ? 'rest' : $why,
+				'out' => '' !== $why ? $why : ( 'post' === $put['names'][ $key ]['kind'] ? 'rest' : 'other' ),
 			) + $put['names'][ $key ];
 		}
 		return $put;
@@ -1304,8 +1329,8 @@ final class AB_MCP_Transfer {
 	 * Why a change of the copy stays there when a click goes, by what the
 	 * report says of it alone, the first that holds: gone, deleted on this
 	 * site since; removed, removed on the copy (contents only; asked only of
-	 * what is proven removed; a page or post that a click could lay into the
-	 * trash has out instead, into_trash()); part, something was removed
+	 * what is proven removed; what a click could take out of this site
+	 * has out instead, taken_out()); part, something was removed
 	 * from it there, so it stays whole (a menu: in_menus()); setting, one each
 	 * website has for itself; pro, a takeover
 	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
@@ -1697,7 +1722,9 @@ final class AB_MCP_Transfer {
 	 * change it (changed on this site only, the same, only on this site, nothing to do); 2 where
 	 * a takeover writes it (new or changed on the copy, a plugin or theme
 	 * switched or removed there, a conflict of a pair, waiting for an object
-	 * of the same takeover); 1 for every other change of the copy (locked,
+	 * of the same takeover); 1 for every other change of the copy (locked, a
+	 * menu item or term removed there, of which AB_MCP_Sync_Out::each() says
+	 * whether it goes,
 	 * an unclear pair, new on both sites, a unit that differs without a
 	 * pair, one deleted on one site and changed on the other, of which the
 	 * live site keeps its own; not a file of the uploads a plugin took away).
@@ -1729,6 +1756,9 @@ final class AB_MCP_Transfer {
 		}
 		$action = (string) ( $entry['action'] ?? '' );
 		$result = $entry['result'] ?? null;
+		if ( 'remove' === $action && AB_MCP_Sync_Out::structure( $entry['kind'] ?? null, $unit ) ) {
+			return 1;
+		}
 		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === $result ) ) {
 			return 2;
 		}

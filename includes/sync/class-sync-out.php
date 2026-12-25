@@ -74,6 +74,13 @@ final class AB_MCP_Sync_Out {
 	/** The keys of stays() the page has a sentence of its own for (each()); every other is rest there. */
 	const SAID = array( 'comments', 'front', 'posts_page', 'trash' );
 
+	/** The keys of holds() the page has a sentence of its own for, each as each() gives it; every other is other there. */
+	const HOLDS = array(
+		'under' => 'above',
+		'used'  => 'used',
+		'menu'  => 'linked',
+	);
+
 	/** The settings that name the front page and the page of posts (Settings → Reading), by the key of stays(). */
 	const PLACES = array(
 		'front'      => 'page_on_front',
@@ -377,7 +384,8 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * What a click does with each page and post removed on the copy, the one
+	 * What a click does with each page and post removed on the copy, and with
+	 * each menu item and term (out_of()), the one
 	 * place that says it, for the question, the list «Stayed on the copy» and
 	 * the list a click writes from: '' where it lays it into the trash of this
 	 * site, else the first reason that holds it here: comments, front,
@@ -385,10 +393,85 @@ final class AB_MCP_Sync_Out {
 	 * of these), changed or saved (of_report()), or rest. One that is no longer here, or in the trash here already, is left out: nothing
 	 * stays of it. The plan and the step ask stays() again. Reads only.
 	 *
-	 * @param array<string,array> $entries The entries of the report, by key (AB_MCP_Transfer::unpaired()).
+	 * @param array<string,array>           $entries The entries of the report, by key (AB_MCP_Transfer::unpaired()).
+	 * @param array<string,array<int,true>> $with    What else the click writes here, by kind and number (AB_MCP_Put_Live::along()).
 	 * @return array<string,string> By the same key.
 	 */
-	public static function each( array $entries ) {
+	public static function each( array $entries, array $with = array() ) {
+		$things = array_filter( $entries, static fn( array $entry ): bool => self::structure( $entry['kind'], $entry['subtype'] ?? null ) );
+		$out    = self::into_trash( array_diff_key( $entries, $things ) );
+		foreach ( array_keys( $out, '', true ) as $key ) {
+			$with['post'][ (int) $entries[ $key ]['live']['ref'] ] = true;
+		}
+		return $out + self::out_of( $things, $with );
+	}
+
+	/**
+	 * Whether an object is still on this site, outside its trash; one that does
+	 * not read is.
+	 *
+	 * @param string $kind    Pair kind: post, menu_item or term.
+	 * @param int    $live_id The object here.
+	 * @return bool
+	 */
+	public static function here( $kind, $live_id ) {
+		$there = AB_MCP_Sync_Rows::there( 'term' === $kind ? 'term' : 'post', array( (int) $live_id ) );
+		return null === $there || ( array() !== $there && 'trash' !== ( reset( $there )['post_status'] ?? '' ) );
+	}
+
+	/**
+	 * What a click does with each menu item and term removed on the copy
+	 * (each()): '' where it takes it out of this site, else edited, this site
+	 * changed it since the copy was made; back, «Undo» brought it back here;
+	 * removed (a menu item) or other (a term), the report does not say remove,
+	 * as the copy has no note of it; or what holds it here (HOLDS), asked as the
+	 * plan does, with what goes along and what the click writes.
+	 *
+	 * @param array<string,array>           $entries The entries, by key.
+	 * @param array<string,array<int,true>> $with    What the click writes or takes out beside them, by kind and number.
+	 * @return array<string,string> By the same key; none for one that is no longer here.
+	 */
+	private static function out_of( array $entries, array $with ) {
+		$out  = array();
+		$goes = array();
+		foreach ( $entries as $key => $entry ) {
+			$id = (int) ( $entry['live']['ref'] ?? 0 );
+			if ( ! self::here( $entry['kind'], $id ) ) {
+				continue;
+			}
+			$out[ $key ] = '';
+			if ( 'deleted_against_changed_live' === ( $entry['result'] ?? null ) ) {
+				$out[ $key ] = 'edited';
+			} elseif ( 'revert' === ( $entry['pair']['origin'] ?? null ) ) {
+				$out[ $key ] = 'back';
+			} elseif ( 'remove' !== ( $entry['action'] ?? null ) ) {
+				$out[ $key ] = 'menu_item' === $entry['kind'] ? 'removed' : 'other';
+			} else {
+				$goes[ $key ]                  = $id;
+				$with[ $entry['kind'] ][ $id ] = true;
+			}
+		}
+		do {
+			$was = count( $goes );
+			foreach ( $goes as $key => $id ) {
+				$kind = $entries[ $key ]['kind'];
+				$held = self::holds( $kind, $entries[ $key ]['subtype'] ?? null, $id, $with );
+				if ( null !== $held ) {
+					$out[ $key ] = self::HOLDS[ $held['key'] ] ?? 'other';
+					unset( $goes[ $key ], $with[ $kind ][ $id ] );
+				}
+			}
+		} while ( count( $goes ) < $was );
+		return $out;
+	}
+
+	/**
+	 * Of each() the pages and posts.
+	 *
+	 * @param array<string,array> $entries The entries, by key.
+	 * @return array<string,string> By the same key.
+	 */
+	private static function into_trash( array $entries ) {
 		$out  = array();
 		$free = array();
 		foreach ( $entries as $key => $entry ) {

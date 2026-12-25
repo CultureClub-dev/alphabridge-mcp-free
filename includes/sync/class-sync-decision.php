@@ -1467,8 +1467,9 @@ final class AB_MCP_Sync_Decision {
 	 * The pair of an entry as shown: its number, state, override and last
 	 * run; an active one with what the step of a piece that wrote it last
 	 * left out (base_extra left_out, T2-P3), as the pair holds it: places,
-	 * targets, cases and what this site keeps there, by numbers. The pair
-	 * of an entry without a list as before.
+	 * targets, cases and what this site keeps there, by numbers; and origin,
+	 * where a way back brought the object back here (base_origin revert). The
+	 * pair of an entry without a list as before.
 	 *
 	 * @param array|null $pair The pair of the item.
 	 * @return array|null
@@ -1486,6 +1487,9 @@ final class AB_MCP_Sync_Decision {
 		$list = $pair['base_extra']['left_out'] ?? null;
 		if ( 'active' === $pair['state'] && is_array( $list ) && array() !== $list ) {
 			$out['left_out'] = $list;
+		}
+		if ( 'revert' === ( $pair['base_origin'] ?? null ) ) {
+			$out['origin'] = 'revert';
 		}
 		return $out;
 	}
