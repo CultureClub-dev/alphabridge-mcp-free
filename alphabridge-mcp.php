@@ -187,6 +187,13 @@ add_filter( 'wpstg.frontend.showLoginForm', array( 'AB_MCP_Preview_Protection', 
 // changed on the copy (AB_MCP_Sync_Start::locked()).
 require_once AB_MCP_DIR . 'includes/sync/class-sync-widget-times.php';
 add_action( 'updated_option', array( 'AB_MCP_Sync_Widget_Times', 'stored' ), 10, 3 );
+// A page or a post deleted for good out of the trash of a staging copy:
+// WordPress keeps nothing of it, and that it is missing says nothing, so the
+// copy notes it once its row is gone (AB_MCP_Sync_Gone). First of all
+// callbacks, while its terms still name its language.
+require_once AB_MCP_DIR . 'includes/sync/class-sync-gone.php';
+add_action( 'before_delete_post', array( 'AB_MCP_Sync_Gone', 'before' ), PHP_INT_MIN, 2 );
+add_action( 'deleted_post', array( 'AB_MCP_Sync_Gone', 'deleted' ), 10, 2 );
 // The pickup of the production site (T5): a person fetches the state of the
 // staging site with one click; the order sheet goes out once, to the
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).

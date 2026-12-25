@@ -103,6 +103,11 @@ final class SyncRemoveTest extends TestCase {
 		self::b( array_map( static fn( int $id ): array => array( 'op' => 'trash_post', 'post' => $id ), $ids ) );
 	}
 
+	/** Objects deleted for good on the copy out of its trash, as «Empty Trash» does it. */
+	private static function emptied_on_copy( int ...$ids ): void {
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'delete_post', 'post' => $id ), $ids ) );
+	}
+
 	/** An object of A as the comparison and the visitor have it, and its pair, read past every cache; its notes of the trash beside them (not the former address WordPress notes at every way out of the trash). */
 	private static function state( int $id ): array {
 		wp_cache_flush();
@@ -262,6 +267,51 @@ final class SyncRemoveTest extends TestCase {
 		foreach ( array( $page, $post ) as $id ) {
 			self::assertSame( array(), self::notes_of( $id ) );
 		}
+	}
+
+	/** Whether the copy has each of these posts, in its table. */
+	private static function on_copy( int ...$ids ): array {
+		global $wpdb;
+		return array_map( static fn( int $id ): bool => null !== $wpdb->get_var( $wpdb->prepare( 'SELECT ID FROM `' . AB_MCP_IT_Sites::prefix( 'b' ) . 'posts` WHERE ID = %d', $id ) ), $ids ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The notes of the copy of what was deleted out of its trash, by number; null without the row. */
+	private static function noted(): ?array {
+		$row = AB_MCP_IT_Sites::option_row( 'b', \AB_MCP_Sync_Gone::OPTION );
+		return null === $row ? null : json_decode( (string) $row['option_value'], true )['gone'];
+	}
+
+	/**
+	 * Prüft, on the database: the very first page deleted out of the trash of
+	 * a copy is noted, with its type and the time its row had there, and
+	 * without a word of it, in a row WordPress does not load with every
+	 * request. Of two requests that write the first note at once, and of two
+	 * that change the notes at once, both pages are noted.
+	 * Sonst: the row that is not there yet is never made, and no page ever
+	 * goes; or one of two pages stays live.
+	 */
+	public function testTheFirstNoteOfACopyIsKeptAndSoAreThoseOfTwoRequestsAtOnce(): void {
+		$ids = array();
+		foreach ( range( 1, 6 ) as $n ) {
+			$ids[ $n ] = self::on_a( 'page', 'seite-' . $n );
+		}
+		self::a_copy();
+		self::trashed_on_copy( ...$ids );
+		self::b( array( array( 'op' => 'raw_post', 'post' => $ids[1], 'set' => array( 'post_modified_gmt' => '2026-10-01 08:00:00' ) ) ) );
+		self::assertNull( self::noted() );
+		self::emptied_on_copy( $ids[1] );
+		self::assertSame( array( $ids[1] => array( 'page', '', gmmktime( 8, 0, 0, 10, 1, 2026 ) ) ), self::noted() );
+		$row = AB_MCP_IT_Sites::option_row( 'b', \AB_MCP_Sync_Gone::OPTION );
+		self::assertSame( 'no', $row['autoload'] );
+		self::assertStringNotContainsStringIgnoringCase( 'seite', $row['option_value'] );
+
+		$at_once = static fn( int $one, int $other ) => self::b( array( array( 'op' => 'delete_post', 'post' => $one, 'meanwhile' => $other ) ) );
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Gone::OPTION ) ) );
+		$at_once( $ids[2], $ids[3] );
+		self::assertSame( array( $ids[3], $ids[2] ), array_keys( (array) self::noted() ), 'The first note of both.' );
+		$at_once( $ids[4], $ids[5] );
+		self::assertSame( array( $ids[3], $ids[2], $ids[5], $ids[4] ), array_keys( (array) self::noted() ) );
+		self::assertSame( array( false, false, false, false, false, true ), self::on_copy( ...$ids ) );
 	}
 
 	/** The notes WordPress keeps on an object of A for the trash: the status, the time, the address it had. */

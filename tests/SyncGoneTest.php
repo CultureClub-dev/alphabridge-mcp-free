@@ -13,25 +13,278 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Settings;
+use AB_MCP_Staging;
+use AB_MCP_Sync_Gone;
 use AB_MCP_Sync_Identity;
 use AB_MCP_Sync_Rows;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/SyncIdentitySites.php';
+require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/sync-run-stubs.php';
 
+/** In its own processes: the stand-in takes the name wpdb, which other tests give one of their own. */
+#[\PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]
+#[\PHPUnit\Framework\Attributes\PreserveGlobalState( false )]
 final class SyncGoneTest extends TestCase {
 
-	/** The database of the process, put back after a case. */
-	private $db;
+	use SyncTrustSites;
+
+	/** When the pages of the cases were laid into the trash. */
+	private const AT = '2026-09-21 10:00:00';
 
 	protected function setUp(): void {
-		$this->db = $GLOBALS['wpdb'] ?? null;
+		require_once __DIR__ . '/support/wpdb-options-fake.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-gone.php';
 		ab_test_reset();
+		$GLOBALS['wpdb'] = self::database();
+		$this->paired();
+		$this->on( 'staging' );
 	}
 
-	protected function tearDown(): void {
-		$GLOBALS['wpdb'] = $this->db;
+	/* ------------------------------------------------------------ helpers */
+
+	/** The database of a site: the rows of its options (support/wpdb-options-fake.php), and what the note and the lines ask of a post. */
+	private static function database(): \wpdb {
+		return new class() extends \wpdb {
+			public $prefix             = 'wp_';
+			public $posts              = 'wp_posts';
+			public $terms              = 'wp_terms';
+			public $term_taxonomy      = 'wp_term_taxonomy';
+			public $term_relationships = 'wp_term_relationships';
+			public $last_result        = array();
+			/** @var array<int,string> The posts that are there, by number: their type. */
+			public $there = array();
+			/** @var array<int,string> The language of a post, as Polylang keeps it. */
+			public $languages = array();
+			/** @var callable|null Asked before each statement (its text, its values). */
+			public $before = null;
+
+			public function get_var( $sql ) {
+				$this->asked( $sql );
+				return parent::get_var( $sql );
+			}
+
+			public function query( $sql ) {
+				list( $query, $args ) = $this->asked( $sql );
+				$this->last_error     = '';
+				if ( str_contains( $query, 'FROM wp_term_relationships AS tr' ) ) {
+					$rows = isset( $this->languages[ $args[0] ] ) ? array( array( 'term_taxonomy_id' => 7, 'term_order' => 0, 'term_id' => 7, 'taxonomy' => 'language', 'slug' => $this->languages[ $args[0] ] ) ) : array();
+				} elseif ( str_contains( $query, 'FROM information_schema.TABLES' ) ) {
+					$rows = array();
+				} elseif ( str_starts_with( $query, 'SELECT ID AS id, post_type, post_status FROM wp_posts WHERE ID IN (' ) ) {
+					$rows = array();
+					foreach ( array_intersect_key( $this->there, array_flip( $args[0] ) ) as $id => $type ) {
+						$rows[] = array( 'id' => (string) $id, 'post_type' => $type, 'post_status' => 'publish' );
+					}
+				} else {
+					return parent::query( $sql );
+				}
+				$this->last_result = array_map( static fn( $row ) => (object) $row, $rows );
+				return count( $rows );
+			}
+
+			private function asked( string $sql ): array {
+				list( $query, $args ) = explode( "\0", $sql, 2 );
+				$args                 = json_decode( $args, true );
+				if ( null !== $this->before ) {
+					( $this->before )( $query, $args );
+				}
+				return array( $query, $args );
+			}
+		};
 	}
+
+	/** A post WordPress deletes for good, as wp_delete_post() tells of it: before the first of its rows goes, and once its own row is gone. */
+	private static function deleted( int $id, string $status = 'trash', string $type = 'page', string $at = self::AT, bool $announced = true ): void {
+		$post = (object) array( 'ID' => $id, 'post_type' => $type, 'post_status' => $status, 'post_modified_gmt' => $at, 'post_title' => 'Geheimer Titel', 'post_name' => 'geheim__trashed', 'post_content' => 'Geheim.' );
+		if ( $announced ) {
+			AB_MCP_Sync_Gone::before( $id, $post );
+		}
+		if ( isset( $GLOBALS['wpdb'] ) ) {
+			$GLOBALS['wpdb']->languages = array(); // Its terms go before its row.
+		}
+		AB_MCP_Sync_Gone::deleted( $id, $post );
+	}
+
+	/** The row of the notes; null without one. */
+	private static function row(): ?string {
+		return $GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] ?? null;
+	}
+
+	/** The numbers noted, in the order of the row. */
+	private static function noted(): array {
+		return null === self::row() ? array() : array_keys( json_decode( (string) self::row(), true )['gone'] );
+	}
+
+	/* --------------------------------------------------------------- cases */
+
+	/**
+	 * Prüft: a page or a post deleted for good out of the trash is noted with
+	 * its type, its language and the time its row had there, and no word of
+	 * it. Not: one deleted past the trash, in whatever status, an automatic
+	 * draft, a revision, an image, a type of a plugin.
+	 * Sonst: a page a plugin or an import took away without a person goes
+	 * from the live site.
+	 */
+	public function testOnlyAPageOrAPostDeletedOutOfTheTrashIsNoted(): void {
+		$GLOBALS['wpdb']->languages = array( 5 => 'de' );
+		self::deleted( 5 );
+		self::deleted( 6, 'trash', 'post', '0000-00-00 00:00:00' );
+		self::assertSame( array( 5 => array( 'page', 'de', strtotime( self::AT . ' UTC' ) ), 6 => array( 'post', '', 0 ) ), json_decode( (string) self::row(), true )['gone'] );
+		self::assertStringNotContainsStringIgnoringCase( 'geheim', (string) self::row() );
+		$was = self::row();
+		foreach ( array( 'publish', 'draft', 'private', 'future', 'auto-draft' ) as $i => $status ) {
+			self::deleted( 10 + $i, $status );
+		}
+		self::deleted( 20, 'inherit', 'revision' );
+		self::deleted( 21, 'trash', 'product' );
+		self::deleted( 22, 'trash', 'attachment', self::AT, false );
+		self::assertSame( $was, self::row() );
+	}
+
+	/**
+	 * Prüft: only a single site confirmed as the staging copy of a live site
+	 * notes; not the live site, not one whose role nobody confirmed, not one
+	 * without the value its packages are bound to, not a network. Notes made
+	 * for another pair, or on the copy this one was cloned from anew, do not
+	 * hold: the first note of now takes their place.
+	 * Sonst: the list of one copy says of another that its pages were deleted.
+	 */
+	public function testTheNotesHoldForThisCopyAndItsPairOnly(): void {
+		$staging = AB_MCP_Settings::get( AB_MCP_Staging::KEY );
+		$with    = static function ( array $raw ): array {
+			AB_MCP_Settings::set( AB_MCP_Staging::KEY, $raw );
+			unset( $GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] );
+			self::deleted( 5 );
+			return self::noted();
+		};
+		self::assertSame( array( 5 ), $with( $staging ) );
+		self::assertSame( array(), $with( array_diff_key( $staging, array( 'bind' => 0 ) ) ) );
+		self::assertSame( array(), $with( array_diff_key( $staging, array( 'pair' => 0 ) ) ) );
+		self::assertSame( array(), $with( array_diff_key( $staging, array( 'role' => 0 ) ) ) );
+		$GLOBALS['ab_test_multisite'] = true;
+		self::assertSame( array(), $with( $staging ) );
+		$GLOBALS['ab_test_multisite'] = false;
+		$this->on( 'live' );
+		self::deleted( 5 );
+		self::assertNull( self::row() );
+		$this->on( 'staging' );
+
+		self::assertSame( array( 5 ), $with( $staging ) );
+		foreach ( array( array( 'bind' => str_repeat( 'a', 32 ) ), array( AB_MCP_Settings::COPY => array( 'id' => str_repeat( 'b', 32 ) ) ) ) as $i => $new ) {
+			$staging = $new + $staging;
+			AB_MCP_Settings::set( AB_MCP_Staging::KEY, $staging );
+			self::deleted( 6 + $i );
+			self::assertSame( array( 6 + $i ), self::noted() );
+		}
+		self::deleted( 9 );
+		self::assertSame( array( 7, 9 ), self::noted() );
+	}
+
+	/**
+	 * Prüft: a page that came back with its number and is then deleted past
+	 * the trash is noted no more, and one deleted out of the trash again has
+	 * the time of now; the others stay.
+	 * Sonst: an earlier note speaks for a deletion that does not count.
+	 */
+	public function testAnotherDeletionOfTheSameNumberTakesTheNoteAway(): void {
+		foreach ( array( 5, 6, 7 ) as $id ) {
+			self::deleted( $id );
+		}
+		self::deleted( 5, 'publish' );
+		self::deleted( 6, 'trash', 'product' );
+		self::assertSame( array( 7 ), self::noted() );
+		self::deleted( 7, 'trash', 'page', '2026-09-22 10:00:00' );
+		self::assertSame( array( 'page', '', strtotime( '2026-09-22 10:00:00 UTC' ) ), json_decode( (string) self::row(), true )['gone'][7] );
+		self::deleted( 7, 'draft' );
+		self::assertNull( self::row(), 'None left: no row.' );
+	}
+
+	/**
+	 * Prüft: of 501 the newest 500 are noted.
+	 * Sonst: the row grows without an end, or the newest is not kept.
+	 */
+	public function testTheOldestOfMoreThanFiveHundredGoes(): void {
+		foreach ( range( 1, 501 ) as $id ) {
+			self::deleted( $id );
+		}
+		self::assertSame( range( 2, 501 ), self::noted() );
+	}
+
+	/**
+	 * Prüft: whatever fails, the deletion goes on without a word: a database
+	 * that refuses to read or to write, one that throws, a post that says
+	 * nothing of itself; and what was noted before stays as it was.
+	 * Sonst: a person cannot empty the trash of her copy.
+	 */
+	public function testNoNoteStopsADeletion(): void {
+		self::deleted( 5 );
+		$was = self::row();
+		foreach ( array( 'SELECT option_value', 'UPDATE', 'SELECT tr.' ) as $what ) {
+			$GLOBALS['wpdb']->before = static function ( string $query ) use ( $what ): void {
+				if ( str_starts_with( $query, $what ) ) {
+					throw new \RuntimeException( 'Gone away.' );
+				}
+			};
+			self::deleted( 6 );
+			self::assertSame( $was, self::row(), $what );
+		}
+		$GLOBALS['wpdb']->before = null;
+		$GLOBALS['wpdb']->unread = array( AB_MCP_Sync_Gone::OPTION );
+		self::deleted( 6 );
+		$GLOBALS['wpdb']->unread = array();
+		AB_MCP_Sync_Gone::before( 6, null );
+		AB_MCP_Sync_Gone::deleted( 6, null );
+		self::assertSame( $was, self::row() );
+		unset( $GLOBALS['wpdb'] );
+		self::deleted( 8, 'publish' );
+	}
+
+	/**
+	 * Prüft: where another request writes its note in between, for the first
+	 * note and for a later one, both are kept; where one does so again and
+	 * again, this one is left and theirs stay. The notes deleted within the
+	 * deletion of a page, as WordPress does with its revisions, change
+	 * nothing of it.
+	 * Sonst: a note writes over that of another request.
+	 */
+	public function testTwoRequestsAtOnceKeepBothNotes(): void {
+		$other = static function ( int $id, int $times ): void {
+			$GLOBALS['wpdb']->before = static function ( string $query ) use ( &$id, &$times ): void {
+				if ( $times > 0 && ( str_starts_with( $query, 'INSERT' ) || str_starts_with( $query, 'UPDATE' ) ) ) {
+					--$times;
+					$list                 = null === self::row() ? array( 'for' => self::$bound, 'gone' => array() ) : json_decode( (string) self::row(), true );
+					$list['gone'][ $id++ ] = array( 'page', '', 1 );
+					$GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] = json_encode( $list );
+				}
+			};
+		};
+		self::deleted( 1 );
+		self::$bound = json_decode( (string) self::row(), true )['for'];
+		unset( $GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] );
+		$other( 100, 1 );
+		self::deleted( 5 );
+		self::assertSame( array( 100, 5 ), self::noted(), 'The first of both.' );
+		$other( 200, 1 );
+		self::deleted( 6 );
+		self::assertSame( array( 100, 5, 200, 6 ), self::noted() );
+		$other( 300, 9 );
+		self::deleted( 7 );
+		self::assertSame( array( 100, 5, 200, 6, 300, 301 ), self::noted(), 'Two tries.' );
+		$GLOBALS['wpdb']->before = null;
+
+		$page = (object) array( 'ID' => 8, 'post_type' => 'page', 'post_status' => 'trash', 'post_modified_gmt' => self::AT );
+		AB_MCP_Sync_Gone::before( 8, $page );
+		self::deleted( 9, 'inherit', 'revision' );
+		AB_MCP_Sync_Gone::deleted( 8, $page );
+		self::assertSame( 8, array_reverse( self::noted() )[0] );
+	}
+
+	/** @var string What the notes of the staging site are bound to. */
+	private static $bound = '';
 
 	/**
 	 * Prüft: the language of one post, read by itself, is the one its line in
