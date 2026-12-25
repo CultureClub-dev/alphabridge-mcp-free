@@ -44,6 +44,8 @@ use AB_MCP_Tools_Taxonomy_Comments;
 use ReflectionMethod;
 use ReflectionProperty;
 
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+
 final class GuidanceTest extends TestCase {
 
 	protected function setUp(): void {
@@ -121,6 +123,148 @@ final class GuidanceTest extends TestCase {
 		self::assertSame( 'https://example.test/wp-admin/admin.php?page=alphabridge-connection', AB_MCP_Guidance::settings_url() );
 		self::assertSame( 'https://example.test/wp-admin/admin.php?page=alphabridge-connection#ab-mode', AB_MCP_Guidance::settings_url( 'ab-mode' ) );
 		self::assertSame( 'https://example.test/wp-admin/admin.php?page=alphabridge-connection#ab-tool-wp_xonclick', AB_MCP_Guidance::settings_url( 'ab-tool-wp_x"onclick=' ), 'Only letters, digits, «-» and «_» survive.' );
+	}
+
+	/* ------------------------------ the pages of the other site of a pair */
+
+	/** What this site does with a request to its entry, at $path or at its address: where it leads and how, null where it goes on as without it. */
+	private static function entry( array $query, bool $admin = false, string $script = 'index.php', ?string $path = null ): ?array {
+		$before                       = array( $_GET, $GLOBALS['pagenow'] ?? null, $_SERVER );
+		$_SERVER['REQUEST_URI']       = ( $path ?? parse_url( $GLOBALS['ab_test_home'], PHP_URL_PATH ) . '/' ) . '?' . http_build_query( $query );
+		$_GET                         = $query;
+		$GLOBALS['pagenow']           = $script;
+		$GLOBALS['ab_test_is_admin']  = $admin;
+		$GLOBALS['ab_test_nocache']   = 0;
+		$options                      = $GLOBALS['ab_test_options'];
+		try {
+			AB_MCP_Guidance::open_page();
+			self::assertSame( 0, $GLOBALS['ab_test_nocache'] );
+			return null;
+		} catch ( \AbTestExit $exit ) {
+			return array( $exit->kind, $exit->status, $exit->detail, $GLOBALS['ab_test_nocache'] );
+		} finally {
+			self::assertSame( $options, $GLOBALS['ab_test_options'], 'Nothing is written.' );
+			list( $_GET, $GLOBALS['pagenow'], $_SERVER ) = $before;
+			unset( $GLOBALS['ab_test_is_admin'] );
+		}
+	}
+
+	/** Where WordPress lies on this site, and the address of its admin. */
+	public static function places(): array {
+		return array(
+			'at its address'                 => array( 'https://example.test', 'https://example.test' ),
+			'in a folder of its own'         => array( 'https://example.test', 'https://example.test/wp' ),
+			'in one of a site in a folder'   => array( 'https://example.test/copy', 'https://example.test/copy/wp' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each place of WordPress: the entry leads to the very
+	 * page of its word on this site, answers nothing else, writes nothing and
+	 * is kept by no cache; what else the request carries does not go along.
+	 * Sonst: the button on the other site of the pair leads nowhere where
+	 * WordPress lies in a folder of its own.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'places' )]
+	public function testTheEntryLeadsToThePageOfItsWordOnThisVerySite( string $home, string $core ): void {
+		$GLOBALS['ab_test_home']     = $home;
+		$GLOBALS['ab_test_site_url'] = $core;
+		foreach ( AB_MCP_Guidance::PAGES as $word => $page ) {
+			$there = array( 'redirect', 302, $core . '/wp-admin/admin.php?page=' . $page, 1 );
+			self::assertSame( $there, self::entry( array( 'ab_mcp_open' => $word ) ) );
+			self::assertSame( $there, self::entry( array( 'ab_mcp_open' => $word, 'page' => 'other', 'redirect_to' => 'https://other.test/', 'ab_notice' => 'saved' ) ), 'Its word alone counts.' );
+		}
+	}
+
+	/** What is no word of the entry, or no request of its address. */
+	public static function noEntry(): array {
+		return array(
+			'nothing'                => array( array() ),
+			'an empty word'          => array( array( 'ab_mcp_open' => '' ) ),
+			'another word'           => array( array( 'ab_mcp_open' => 'plugins' ) ),
+			'the name of a page'     => array( array( 'ab_mcp_open' => 'alphabridge-staging' ) ),
+			'another spelling'       => array( array( 'ab_mcp_open' => 'Staging' ) ),
+			'an address'             => array( array( 'ab_mcp_open' => 'https://other.test/' ) ),
+			'a list'                 => array( array( 'ab_mcp_open' => array( 'staging' ) ) ),
+			'a word of another name' => array( array( 'open' => 'staging' ) ),
+			'in the admin'           => array( array( 'ab_mcp_open' => 'staging' ), true ),
+			'at another script'      => array( array( 'ab_mcp_open' => 'staging' ), false, 'wp-login.php' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: with anything else the site answers as
+	 * without the entry.
+	 * Sonst: an address someone sends leads a person where they want her.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'noEntry' )]
+	public function testAnythingButAWordOfTheEntryChangesNothing( array $query, bool $admin = false, string $script = 'index.php' ): void {
+		self::assertNull( self::entry( $query, $admin, $script ) );
+	}
+
+	/** home and siteurl of this site, the path of a request it answers, and whether that is its own address. */
+	public static function requests(): array {
+		$root   = array( 'https://example.test', 'https://example.test' );
+		$folder = array( 'https://example.test/a', 'https://example.test/a' );
+		return array(
+			'its address'                               => array( ...$root, '/', true ),
+			'without the slash'                         => array( ...$root, '', true ),
+			'WordPress in a folder of its own'          => array( 'https://example.test', 'https://example.test/wp', '/', true ),
+			'a folder that is not there'                => array( ...$root, '/copy/', false ),
+			'without the slash there'                   => array( ...$root, '/copy', false ),
+			'in a folder, its address'                  => array( ...$folder, '/a/', true ),
+			'in a folder, without the slash'            => array( ...$folder, '/a', true ),
+			'in a folder a server in front took away'   => array( ...$folder, '/', true ),
+			'in a folder, WordPress in one of its own'  => array( 'https://example.test/a', 'https://example.test/a/wp', '/a/', true ),
+			'in a folder, one in it that is not there'  => array( ...$folder, '/a/copy/', false ),
+			'in a folder, one beside it'                => array( ...$folder, '/ab/', false ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: the entry is at the address of this site
+	 * alone, also where that is a folder. A request for a folder that is not
+	 * there, which WordPress answers too, goes on as without it.
+	 * Sonst: once the copy in a folder is deleted, its link opens the page
+	 * «Staging» of the live site, and the person takes that for the copy.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'requests' )]
+	public function testTheEntryIsAtTheAddressOfThisSiteAlone( string $home, string $core, string $path, bool $own ): void {
+		$GLOBALS['ab_test_home']     = $home;
+		$GLOBALS['ab_test_site_url'] = $core;
+		self::assertSame( $own ? array( 'redirect', 302, $core . '/wp-admin/admin.php?page=alphabridge-staging', 1 ) : null, self::entry( array( 'ab_mcp_open' => 'staging' ), false, 'index.php', $path ) );
+	}
+
+	/** home and siteurl of the live site, and whether its links go over the entry of its copy. */
+	public static function liveSites(): array {
+		return array(
+			'WordPress at its address'       => array( 'https://live.test', 'https://live.test', false ),
+			'a slash more'                   => array( 'https://live.test', 'https://live.test/', false ),
+			'http and https'                 => array( 'http://live.test', 'https://live.test', false ),
+			'the whole site in a folder'     => array( 'https://live.test/shop', 'https://live.test/shop', false ),
+			'WordPress in a folder'          => array( 'https://live.test', 'https://live.test/wp', true ),
+			'and the site in another'        => array( 'https://live.test/shop', 'https://live.test/shop/core', true ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each live site: only where WordPress lies in a
+	 * folder of its own there does a link to a page of the copy go over the
+	 * entry of the copy, whether that is in a folder or on a subdomain;
+	 * else it is the address of the page, as ever.
+	 * Sonst: «Reconnect» leads nowhere, or an older copy that has no entry
+	 * can no longer be opened from its live site.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'liveSites' )]
+	public function testALinkToTheCopyGoesOverItsEntryWhereWordPressLiesInAFolderOfItsOwn( string $home, string $core, bool $entry ): void {
+		update_option( 'home', $home );
+		update_option( 'siteurl', $core );
+		foreach ( array( 'https://live.test/copy', 'https://copy.live.test/' ) as $copy ) {
+			$base = rtrim( $copy, '/' );
+			self::assertSame( $base . ( $entry ? '/?ab_mcp_open=staging' : '/wp-admin/admin.php?page=alphabridge-staging' ) . '#ab-preview', AB_MCP_Guidance::page_of_other_site( $copy, 'staging', 'ab-preview' ) );
+			self::assertSame( $base . ( $entry ? '/?ab_mcp_open=connection' : '/wp-admin/admin.php?page=alphabridge-connection' ), AB_MCP_Guidance::page_of_other_site( $copy, 'connection' ) );
+		}
+		self::assertSame( 'https://live.test/?ab_mcp_open=staging', AB_MCP_Guidance::page_of_other_site( 'https://live.test', 'staging', '', true ), 'To the live site always.' );
 	}
 
 	/* ----------------------------------------------- the tools of Pro */
