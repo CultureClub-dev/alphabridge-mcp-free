@@ -214,6 +214,19 @@ final class AB_MCP_Sync_Kinds {
 	);
 
 	/**
+	 * What WordPress or a theme notes for itself among the settings of a
+	 * theme, by the name of the key at any depth (measured at Astra 4.14.5
+	 * and Kadence 1.6.0.2; the widgets as WordPress keeps them when the theme
+	 * is switched), and by THEME_NEVER_IN any key with one of these words in
+	 * its name: nobody sets it in the Customizer, so it is no setting, never
+	 * compared and never counted (theme_never(), theme_kept()).
+	 */
+	const THEME_NEVER = array( 'theme-auto-version', 'is_theme_queue_running', 'initial_version', 'sidebars_widgets', 'wp_classic_sidebars' );
+
+	/** See THEME_NEVER; in lower case. */
+	const THEME_NEVER_IN = array( 'license', 'licence', 'purchase_code' );
+
+	/**
 	 * Operations Z8 does not do on a kind it takes over ('*' for every
 	 * kind), with the reason and the stage that brings them.
 	 */
@@ -728,6 +741,33 @@ final class AB_MCP_Sync_Kinds {
 	 */
 	public static function theme_mod( $key ) {
 		return self::answer( 'theme_mod:' . $key, 'theme_mod:*' );
+	}
+
+	/**
+	 * Whether a key among the settings of a theme is none (THEME_NEVER).
+	 *
+	 * @param string|int $key Key.
+	 * @return bool
+	 */
+	public static function theme_never( $key ) {
+		$name = strtolower( (string) $key );
+		return in_array( (string) $key, self::THEME_NEVER, true ) || array() !== array_filter( self::THEME_NEVER_IN, static fn( $word ) => false !== strpos( $name, $word ) );
+	}
+
+	/**
+	 * The value of a setting of a theme without the fields that are none
+	 * (theme_never()). Whoever writes a setting later keeps those of the
+	 * site it writes to.
+	 *
+	 * @param mixed $value Value.
+	 * @return mixed
+	 */
+	public static function theme_kept( $value ) {
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		$kept = array_filter( $value, static fn( $key ) => ! self::theme_never( $key ), ARRAY_FILTER_USE_KEY );
+		return array_map( array( __CLASS__, 'theme_kept' ), $kept );
 	}
 
 	/**

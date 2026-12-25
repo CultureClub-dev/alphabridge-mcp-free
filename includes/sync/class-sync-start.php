@@ -922,6 +922,10 @@ final class AB_MCP_Sync_Start {
 		$now  = array();
 		$out  = array();
 		foreach ( $read( $copy ) as $key => $line ) {
+			if ( 'theme_mod' === $line['kind'] && AB_MCP_Sync_Kinds::theme_never( AB_MCP_Sync_Post_Writer::bytes( $line['identity']['theme_mod'] ?? '' ) ) ) {
+				$out[ $as( $key ) ] = true; // No setting: a copy of an older version still sends it.
+				continue;
+			}
 			$there = $here[ $key ] ?? array();
 			$same  = $line['hash'] === ( $there['hash'] ?? null );
 			$alike = $same && AB_MCP_Sync_Proposal::mapped_same( $line, $there );

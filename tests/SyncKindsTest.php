@@ -747,6 +747,19 @@ final class SyncKindsTest extends TestCase {
 		}
 	}
 
+	/** Prüft, what a theme or WordPress notes in the settings of a theme for itself is none a person set: by its name at any depth, a license in every spelling. */
+	public function testWhatAThemeNotesForItselfIsNoSettingOfAPerson(): void {
+		foreach ( array( 'theme-auto-version', 'is_theme_queue_running', 'initial_version', 'sidebars_widgets', 'wp_classic_sidebars', 'license', 'zz_license_status', 'zzLicenseKey', 'licence_ok', 'envato_purchase_code' ) as $name ) {
+			self::assertTrue( AB_MCP_Sync_Kinds::theme_never( $name ), $name );
+		}
+		foreach ( array( 'custom_logo', 'version', 'theme_auto_version', 'sidebar', 'zz_purchase', 0, '' ) as $name ) {
+			self::assertFalse( AB_MCP_Sync_Kinds::theme_never( $name ), (string) $name );
+		}
+		$value = array( 'farbe' => 'rot', 'license_status' => 'a', 'tief' => array( array( 'initial_version' => '1', 'breite' => 3 ), 'initial_version' ) );
+		self::assertSame( array( 'farbe' => 'rot', 'tief' => array( array( 'breite' => 3 ), 'initial_version' ) ), AB_MCP_Sync_Kinds::theme_kept( $value ), 'By the name, not by the value.' );
+		self::assertSame( 'initial_version', AB_MCP_Sync_Kinds::theme_kept( 'initial_version' ) );
+	}
+
 	public function testTheRolesFollowThePrefixOfTheSite(): void {
 		self::assertSame( 'locked', AB_MCP_Sync_Kinds::option( 'wp_2_user_roles', 'wp_2_' )['status'] );
 		self::assertSame( 'option:*', AB_MCP_Sync_Kinds::option( 'wp_user_roles', 'wp_2_' )['key'], 'Another prefix: not the roles of this site.' );

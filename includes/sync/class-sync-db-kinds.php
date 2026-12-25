@@ -2060,7 +2060,7 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 		$uploads = AB_MCP_Sync_Rows::uploads_url();
 		foreach ( $read['value'] as $key => $value ) {
 			$answer = AB_MCP_Sync_Kinds::theme_mod( (string) $key );
-			if ( 'locked' !== $answer['status'] ) {
+			if ( 'locked' !== $answer['status'] || AB_MCP_Sync_Kinds::theme_never( $key ) ) {
 				continue;
 			}
 			// The header image as WordPress stores it (theme_row()): its fields are read like those of any other setting.
@@ -2078,7 +2078,9 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 				$out[] = array( 'kind' => 'theme_mod' ) + $this->bare( $ref, array( 'status' => 'b9', 'key' => $answer['key'], 'stage' => null, 'reason' => null ) );
 				continue;
 			}
-			$form = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key, self::leaf( (string) $row['name'], (string) $key, $acc, $uploads ) );
+			// After the credential check, which reads the value whole.
+			$value = AB_MCP_Sync_Kinds::theme_kept( $value );
+			$form  = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key, self::leaf( (string) $row['name'], (string) $key, $acc, $uploads ) );
 			// The net over the raw value, after the readers of the key.
 			AB_MCP_Sync_Net::check( $acc, $mark, 'option', 'theme_mod:' . $key, $value, $source['ctx'] );
 			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $ref, array( 'name' => $row['name'], 'theme_mod' => (string) $key ), array( 'name' => $row['name'], 'theme_mod' => (string) $key, 'value' => $form ), $acc );

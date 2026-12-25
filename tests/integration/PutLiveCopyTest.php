@@ -1661,6 +1661,32 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( array( array( 'zz_beide', 'zz_kopie', 'zz_live', 'zz_live_weg', 'zz_neu' ), $stay + 5 ), $named(), 'Without the state.' );
 	}
 
+	/**
+	 * Prüft, what WordPress or a theme notes among the settings of the theme
+	 * for itself, changed or new on the copy: none of it is named, also not
+	 * inside a setting with several fields; another field of that setting
+	 * changed there is.
+	 * Sonst: red at 321cf014, the card tells the person to set on the live
+	 * site what nobody can set there.
+	 */
+	public function testWhatAThemeNotesForItselfIsNoChangeOfTheCopy(): void {
+		$own = array( 'sidebars_widgets' => array( 'time' => 1, 'data' => array( 'sidebar-1' => array( 'text-2' ) ) ), 'initial_version' => '1.0', 'zz_license_status' => 'alt', 'zz_kopf' => array( 'farbe' => 'rot', 'license_status' => 'alt' ) );
+		foreach ( $own as $name => $value ) {
+			set_theme_mod( $name, $value );
+		}
+		self::a_copy();
+		list( $refs, $stay ) = self::theme_named();
+		self::assertSame( array(), $refs );
+		$steps = array();
+		foreach ( array( 'sidebars_widgets' => array( 'time' => 2, 'data' => array() ), 'initial_version' => '2.0', 'zz_license_status' => 'neu', 'wp_classic_sidebars' => array( 'zz-alt' => array( 'id' => 'zz-alt', 'name' => 'Alt' ) ), 'zz_kopf' => array( 'farbe' => 'rot', 'license_status' => 'neu' ) ) as $name => $value ) {
+			$steps[] = array( 'op' => 'theme_mod', 'name' => $name, 'value' => $value );
+		}
+		self::b( $steps );
+		self::assertSame( array( array(), $stay ), self::theme_named() );
+		self::b( array( array( 'op' => 'theme_mod', 'name' => 'zz_kopf', 'value' => array( 'farbe' => 'blau', 'license_status' => 'neu' ) ) ) );
+		self::assertSame( array( array( 'zz_kopf' ), $stay + 1 ), self::theme_named() );
+	}
+
 	/** The row of the settings of the theme in use on site A, as it stands in the database. */
 	private static function theme_row_a( string $value ): void {
 		global $wpdb;
