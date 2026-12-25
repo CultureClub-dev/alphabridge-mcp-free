@@ -81,6 +81,7 @@ final class CopyBoardTest extends TestCase {
 	protected function setUp(): void {
 		// Only in this process: it takes the name wpdb, which other tests give a stand-in of their own.
 		require_once __DIR__ . '/support/wpdb-options-fake.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-grant.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';

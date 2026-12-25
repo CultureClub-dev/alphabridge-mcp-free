@@ -31,6 +31,7 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use ReflectionProperty;
 
 require_once __DIR__ . '/PreparedCopy.php';
 
@@ -351,6 +352,96 @@ final class CopyArrivesTest extends TestCase {
 		self::assertSame( 'none', $this->report( $prep ) );
 		self::assertSame( array( 'staging', true, false, array() ), self::finds() );
 		self::assertCount( 1, $killed );
+	}
+
+	/** The person opens the page «Staging» of the copy: its load- hook as the menu registers it, then how often its card says that the cache is not emptied. */
+	private static function opened(): int {
+		static $admin = null, $hook = '';
+		if ( null === $admin ) {
+			require_once __DIR__ . '/support/menu-pages.php';
+			$admin = new AB_MCP_Admin( new AB_MCP_Tool_Registry() );
+			$admin->menu();
+			$hook = 'load-' . ( new ReflectionProperty( AB_MCP_Admin::class, 'hooks' ) )->getValue()['staging'];
+		}
+		do_action( $hook, '' );
+		$card = ( new ReflectionMethod( AB_MCP_Admin::class, 'share_card_html' ) )->invoke( $admin );
+		return substr_count( $card, 'This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin.' );
+	}
+
+	/**
+	 * Prüft: while the page cache of the private copy is not emptied, its card
+	 * says so, each time the page opens and as it stands then: a try is made
+	 * right there, whenever the last one was. Once one works the sentence is
+	 * gone, and the preparation with it.
+	 * Sonst: the person believes strangers see nothing any more, or reads that
+	 * the cache is full right after she emptied it.
+	 */
+	public function testTheCardSaysThatThePageCacheIsNotEmptiedUntilALaterTryWorks(): void {
+		$prep = self::click();
+		self::cloned();
+		$emptied = array();
+		$fails   = true;
+		self::watch_the_page_cache(
+			$emptied,
+			static function () use ( &$fails ): void {
+				if ( $fails ) {
+					throw new \RuntimeException( 'The cache does not answer.' );
+				}
+			}
+		);
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::assertSame( array( 1, 1 ), array( self::opened(), self::opened() ), 'Once on the card, within the minute too.' );
+		self::assertSame( array( 'staging', true, true, self::waits() ), self::finds() );
+
+		self::assertSame( '', Preview::share( 3, Preview::SOURCE_FORM )['error'] );
+		self::assertSame( 0, self::opened(), 'Shared: the copy is not private.' );
+		self::assertTrue( Preview::disable( 3, Preview::SOURCE_FORM )['changed'] );
+		self::assertSame( 0, self::opened(), 'Open to everyone.' );
+		self::assertSame( '', Preview::make_private( 3, Preview::SOURCE_FORM )['error'] );
+		self::assertSame( 1, self::opened() );
+
+		$fails             = false;
+		$_GET['ab_notice'] = 'preview_cache';
+		set_transient( AB_MCP_Admin::CACHE_LEFT . '3', 1, 300 );
+		self::assertSame( 0, self::opened(), 'Emptied, at once and not a minute later, whatever the click before ran into.' );
+		self::assertSame( array( 'staging', true, true, array() ), self::finds() );
+		self::assertNotContains( true, $emptied, 'Each time after the lock.' );
+	}
+
+	/**
+	 * Prüft: with the end of the preparation the sentence about the page cache
+	 * ends, whether the last try works or not.
+	 * Sonst: it stands on the card for good, as nothing tries again.
+	 */
+	public function testWithTheEndOfThePreparationTheCardSaysNothingOfThePageCache(): void {
+		$prep = self::click();
+		self::cloned();
+		$emptied = array();
+		self::watch_the_page_cache(
+			$emptied,
+			static function (): void {
+				throw new \RuntimeException( 'The cache does not answer.' );
+			}
+		);
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::assertSame( 1, self::opened() );
+		self::past_the_end();
+		self::assertSame( array( 0, 0 ), array( self::opened(), self::opened() ) );
+		self::assertSame( array( 'staging', true, true, array() ), self::finds() );
+	}
+
+	/**
+	 * Prüft: where the cache is emptied and only the write access is still to
+	 * go on, the card says nothing of the cache.
+	 * Sonst: the person empties a cache that is empty.
+	 */
+	public function testAnEmptiedCacheIsNotNamedWhileTheWriteAccessIsStillToGoOn(): void {
+		$prep = self::click();
+		self::cloned();
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => Mode::FULL === ( $value[ Mode::KEY ] ?? '' ) ? $old : $value, 10, 2 );
+		self::assertSame( 'store', $this->report( $prep ) );
+		self::assertSame( 0, self::opened() );
+		self::assertSame( array( 'staging', true, false, self::waits() ), self::finds() );
 	}
 
 	/**

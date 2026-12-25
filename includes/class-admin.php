@@ -131,6 +131,13 @@ class AB_MCP_Admin {
 	const RP_SAID = 'ab_mcp_rp_said_';
 
 	/**
+	 * The transient, per user, that says for the page after the redirect
+	 * that a click made the copy private and its page cache was not emptied
+	 * (cache_left()): said once, and over after five minutes.
+	 */
+	const CACHE_LEFT = 'ab_mcp_cache_left_';
+
+	/**
 	 * Id of the card «Show the copy to someone» on the live site
 	 * (copy_share_html()); its own, as the section «Password protection» may
 	 * stand on the same page (AB_MCP_Preview_Protection::ANCHOR).
@@ -374,7 +381,7 @@ class AB_MCP_Admin {
 		if ( is_string( self::$hooks['staging'] ) && '' !== self::$hooks['staging'] ) {
 			// A staging copy reports to its live site when this page opens,
 			// before it renders (part K2a, H7); nothing where this site is none.
-			add_action( 'load-' . self::$hooks['staging'], array( 'AB_MCP_Sync_Copy', 'claim' ) );
+			add_action( 'load-' . self::$hooks['staging'], array( 'AB_MCP_Sync_Copy', 'at_page' ) );
 		}
 	}
 
@@ -1702,7 +1709,9 @@ class AB_MCP_Admin {
 	 * What came of it the card says itself, so there is no notice for it;
 	 * the password is on the card alone, never in the address it leads to.
 	 * Where this server cannot store it to be shown again, the person gets
-	 * it in the answer to this very click (password_once()).
+	 * it in the answer to this very click (password_once()). Where the copy
+	 * is private and its page cache could not be emptied, the card says that
+	 * too, once, for this click (cache_left()).
 	 */
 	public function handle_preview_protection() {
 		$this->guard();
@@ -1729,6 +1738,10 @@ class AB_MCP_Admin {
 				}
 				if ( '' !== $done['password'] && null === AB_MCP_Preview_Protection::share_password() ) {
 					self::password_once( $done['password'], $done['until'], home_url( '/' ), $anchor );
+				}
+				if ( 'private' === $choice && array() !== $done['page_cache']['failed'] ) {
+					set_transient( self::CACHE_LEFT . $user, 1, 5 * MINUTE_IN_SECONDS );
+					$this->redirect( 'preview_cache', $anchor );
 				}
 				$this->redirect( '', $anchor );
 				break;
@@ -3262,7 +3275,8 @@ class AB_MCP_Admin {
 	 * private»). Under it, in the free edition, the small card about Pro, and
 	 * folded what the protection does not cover and «Open the copy to
 	 * everyone». A loader that is missing, and the question whether this is
-	 * the live site where the addresses do not fit, stand open.
+	 * the live site where the addresses do not fit, stand open, and so does
+	 * a page cache a private copy could not empty (cache_left()).
 	 *
 	 * The one place that shows the password, for manage_options only
 	 * (share_password() asks for it again), as long as the copy is shared.
@@ -3278,6 +3292,9 @@ class AB_MCP_Admin {
 		$board = AB_MCP_Copy_Board::read();
 		$html  = '<section class="ab-card ab-share" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '" aria-labelledby="ab-share-title">';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
+		if ( self::cache_left() && $board['on'] && ! $board['shared'] ) {
+			$html .= '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html__( 'This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin.', 'alphabridge-mcp' ) . '</p></div>';
+		}
 		$html .= self::share_state_html( $board, home_url( '/' ), self::preview_fields() );
 		$live  = $board['on'] ? $this->preview_live_html() : '';
 		$fits  = self::address_fits();
@@ -3292,6 +3309,27 @@ class AB_MCP_Admin {
 			$html .= self::preview_button( 'off', __( 'Open the copy to everyone', 'alphabridge-mcp' ), 'ab-btn ab-btn--ghost' ) . '</details>';
 		}
 		return $html . '</section>';
+	}
+
+	/**
+	 * Is the page cache of this copy still to be emptied, as far as this very
+	 * page knows? The try made as the page opened says it
+	 * (AB_MCP_Sync_Copy::cache_left()); without one, the click that led here
+	 * (handle_preview_protection()): after it nothing tries again, so that is
+	 * said once, to the person who clicked, and never again from the same
+	 * address, when she may have emptied it.
+	 *
+	 * @return bool
+	 */
+	private static function cache_left() {
+		$click = self::CACHE_LEFT . get_current_user_id();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; what it leads to is said to this user alone, once.
+		$left  = isset( $_GET['ab_notice'] ) && 'preview_cache' === sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) && false !== get_transient( $click );
+		if ( $left ) {
+			delete_transient( $click );
+		}
+		$tried = class_exists( 'AB_MCP_Sync_Copy' ) ? AB_MCP_Sync_Copy::cache_left() : null;
+		return null === $tried ? $left : $tried;
 	}
 
 	/**

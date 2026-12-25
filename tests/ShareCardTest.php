@@ -46,6 +46,7 @@ final class ShareCardTest extends TestCase {
 	const K16 = 'Everyone who knows the address then sees the copy, and search engines may list it.';
 	const K17 = 'This password can no longer be shown here. For one you can copy, click «New password».';
 	const K18 = 'Pro shares without a time limit';
+	const CACHE = 'This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin.';
 	const LIVE_HINT = 'Is this your live site, and nobody switched this on?';
 
 	protected function setUp(): void {
@@ -491,6 +492,80 @@ final class ShareCardTest extends TestCase {
 		$_GET['ab_notice'] = 'preview_kept';
 		self::assertStringContainsString( 'That did not work: the change could not be saved. Please try again.', self::page() );
 		self::assertSame( 'private', self::standing() );
+	}
+
+	/** The page cache of this copy cannot be emptied, or can again. */
+	private static function cache( bool $works ): void {
+		$GLOBALS['ab_test_filters']['ab_mcp_pro_page_cache_purgers'] = array();
+		add_filter(
+			'ab_mcp_pro_page_cache_purgers',
+			static fn( array $purgers ): array => $purgers + array(
+				'a-cache' => static function () use ( $works ): void {
+					if ( ! $works ) {
+						throw new \RuntimeException( 'The cache does not answer.' );
+					}
+				},
+			)
+		);
+	}
+
+	/** Open the page an address leads to; how often it says that the cache was not emptied, on the page and on the card. */
+	private static function says_the_cache( string $address ): array {
+		$_GET = array();
+		parse_str( (string) wp_parse_url( $address, PHP_URL_QUERY ), $_GET );
+		$page = self::page();
+		$_GET = array();
+		return array( substr_count( $page, self::CACHE ), substr_count( self::card( $page ), self::CACHE ) );
+	}
+
+	/** @return array<string,array{0:string,1:string}> */
+	public static function closing(): array {
+		return array(
+			'after a sharing' => array( 'shared', 'Make private again' ),
+			'an open copy'    => array( 'open', 'Make this copy private' ),
+		);
+	}
+
+	/**
+	 * Prüft: a click that makes the copy private while its page cache cannot
+	 * be emptied says so on the card, for this click alone: the same address
+	 * opened again says nothing, as nobody looks at the cache again by itself.
+	 * Sonst: the person believes strangers see nothing any more, or reads that
+	 * the cache is full long after she emptied it.
+	 */
+	#[DataProvider( 'closing' )]
+	public function testAClickThatLeavesThePageCacheFullSaysSoOnce( string $from, string $button ): void {
+		self::set( $from );
+		self::cache( false );
+		$to = self::click( $button );
+		self::assertSame( 'private', self::standing() );
+		self::assertStringEndsWith( '#ab-preview', $to );
+		self::assertSame( array( 1, 1 ), self::says_the_cache( $to ), 'On the card, where the click leads.' );
+		self::assertSame( array( 0, 0 ), self::says_the_cache( $to ), 'The same page again.' );
+	}
+
+	/**
+	 * Prüft: the sentence stands only where it is true: not after a click that
+	 * emptied the cache, not where the copy is shared or open meanwhile, not
+	 * for another person, and not for a click that shares.
+	 * Sonst: the card calls a copy private that strangers see.
+	 */
+	public function testThePageCacheIsNamedOnAPrivateCopyOnly(): void {
+		self::set( 'shared' );
+		self::cache( true );
+		self::assertStringNotContainsString( 'ab_notice', self::click( 'Make private again' ) );
+		self::cache( false );
+		self::assertStringNotContainsString( 'ab_notice', self::click( 'Share with a password' ), 'A shared copy is open to whom it was sent.' );
+
+		$to = self::click( 'Make private again' );
+		ab_test_add_user( 8 );
+		$GLOBALS['ab_test_current_user'] = 8;
+		self::assertSame( array( 0, 0 ), self::says_the_cache( $to ), 'Another person did not click.' );
+		$GLOBALS['ab_test_current_user'] = 7;
+		self::set( 'shared' );
+		self::assertSame( array( 0, 0 ), self::says_the_cache( $to ), 'Shared meanwhile.' );
+		self::set( 'private' );
+		self::assertSame( array( 0, 0 ), self::says_the_cache( $to ), 'And over with that page.' );
 	}
 
 	/* ------------------------------------------------------ where it stands */
