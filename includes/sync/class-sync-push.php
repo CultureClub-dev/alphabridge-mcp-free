@@ -710,7 +710,7 @@ final class AB_MCP_Sync_Push {
 			$steps[] = array(
 				'op'      => 'write',
 				// Into the trash only once everything the run writes is written.
-				'phase'   => AB_MCP_Sync_Out::step( $item ) ? 6 : 5,
+				'phase'   => AB_MCP_Sync_Out::step( $item ) || AB_MCP_Sync_Out::removes( $item ) ? 6 : 5,
 				'depends' => array_values( array_unique( $depends ) ),
 				'pair_id' => isset( $item['pair_id'] ) ? $item['pair_id'] : null,
 			);
@@ -996,8 +996,9 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The objects of the staging site a run of the contents writes from, by
 	 * the packages passed: a run of the contents has at least one, unless
-	 * select names only fonts removed on staging (Z8b limit 10, font_out())
-	 * and posts in the trash there (trash_out()), whose steps write nothing
+	 * select names only fonts removed on staging (Z8b limit 10, font_out()),
+	 * posts in the trash there (trash_out()) and menu items and terms deleted
+	 * there (structure_out()), whose steps write nothing
 	 * of the staging site.
 	 *
 	 * @param array  $selection   The selection (selection_of()).
@@ -1009,7 +1010,7 @@ final class AB_MCP_Sync_Push {
 		if ( array() === $selection['packages'] ) {
 			$out = ! $selection['all'] && array() === $selection['choices'] && array() !== $selection['select'];
 			foreach ( $selection['select'] as $n ) {
-				$out = $out && isset( $entries[ $n ] ) && 'remove' === $entries[ $n ]['action'] && 'post' === $entries[ $n ]['kind'] && ( in_array( (string) $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) || AB_MCP_Sync_Out::covers( 'post', $entries[ $n ]['subtype'] ) );
+				$out = $out && isset( $entries[ $n ] ) && 'remove' === $entries[ $n ]['action'] && ( AB_MCP_Sync_Out::structure( $entries[ $n ]['kind'], $entries[ $n ]['subtype'] ) || ( 'post' === $entries[ $n ]['kind'] && ( in_array( (string) $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) || AB_MCP_Sync_Out::covers( 'post', $entries[ $n ]['subtype'] ) ) ) );
 			}
 			return $out ? array( 'lines' => array(), 'held' => array(), 'media' => array() ) : self::packages_refusal();
 		}
@@ -1381,6 +1382,9 @@ final class AB_MCP_Sync_Push {
 		if ( 'remove' === $action && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] ) ) {
 			return self::trash_out( $entry, $named && ! $all, $lock );
 		}
+		if ( 'remove' === $action && AB_MCP_Sync_Out::structure( $entry['kind'], $entry['subtype'] ) ) {
+			return self::structure_out( $entry, $named && ! $all, $lock );
+		}
 		if ( ! in_array( $action, array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
 			if ( $all ) {
 				return null;
@@ -1479,7 +1483,7 @@ final class AB_MCP_Sync_Push {
 			/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
 			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
 		}
-		$based = ! AB_MCP_Sync_Out::step( $item ) || in_array( $pair['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true );
+		$based = ! ( AB_MCP_Sync_Out::step( $item ) || AB_MCP_Sync_Out::removes( $item ) ) || in_array( $pair['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true );
 		if ( 'remove' === $item['op'] && ! hash_equals( (string) $pair['base_live'], (string) $hash ) ) {
 			$based = false;
 		}
@@ -1572,6 +1576,50 @@ final class AB_MCP_Sync_Push {
 			'item' => array(
 				'n'           => (int) $entry['n'],
 				'kind'        => 'post',
+				'subtype'     => (string) $entry['subtype'],
+				'op'          => 'remove',
+				'staging_ref' => (string) ( $entry['staging']['ref'] ?? '' ),
+				'live_ref'    => $live,
+				'pair_id'     => (int) $entry['pair']['id'],
+				'pair_hash'   => null,
+				'live_hash'   => null,
+				'as_draft'    => false,
+				'choice'      => null,
+				'action'      => 'remove',
+				'identity'    => is_array( $entry['live']['identity'] ?? null ) ? $entry['live']['identity'] : array(),
+			),
+		);
+	}
+
+	/**
+	 * A menu item, category or tag deleted on the staging site and unchanged
+	 * here (the report says remove, AB_MCP_Sync_Decision::TO_OUT): a step only
+	 * where select names its number in a call without all=true, and only where
+	 * the entrance takes its kind and its writer takes it out and lays it in
+	 * again. What holds it here is asked once the whole plan is known
+	 * (structure_first()). The step needs no staging line.
+	 *
+	 * @param array    $entry Entry.
+	 * @param bool     $named Whether select names its number, without all=true.
+	 * @param callable $lock  The lock of verdict().
+	 * @return array item, or locked.
+	 */
+	private static function structure_out( array $entry, $named, callable $lock ) {
+		if ( true !== $named ) {
+			return $lock( AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_OUT ) );
+		}
+		$live = (string) ( $entry['live']['ref'] ?? '' );
+		$w    = AB_MCP_Sync_Engine::writer( (string) $entry['kind'], (string) $entry['subtype'] );
+		if ( ! AB_MCP_Sync_Out::takes( $entry['kind'], $entry['subtype'] ) || ! AB_MCP_Sync_Engine::seam( $w, 'take_out' ) || ! AB_MCP_Sync_Engine::seam( $w, 'take_in' ) ) {
+			return $lock( AB_MCP_Sync_Engine::no_out( (string) $entry['kind'], $live ) );
+		}
+		if ( '' === $live || ! isset( $entry['pair']['id'] ) ) {
+			return $lock( __( 'The entry names no pair or no object of this site to take out. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
+		}
+		return array(
+			'item' => array(
+				'n'           => (int) $entry['n'],
+				'kind'        => (string) $entry['kind'],
 				'subtype'     => (string) $entry['subtype'],
 				'op'          => 'remove',
 				'staging_ref' => (string) ( $entry['staging']['ref'] ?? '' ),
@@ -2023,6 +2071,8 @@ final class AB_MCP_Sync_Push {
 			$items[ $n ]['depends_on'] = array_values( array_unique( $items[ $n ]['depends_on'] ) );
 		}
 		list( $items, $locked ) = self::children_first( $items );
+		list( $items, $more )   = self::structure_first( $items );
+		$locked                 = array_merge( $locked, $more );
 		// Menus that take each other's position (an exchange: a loop of these
 		// orders) are locked, each of them: no order lets every step find the
 		// others as planned (B2, menu:position_exchange), and none of them is
@@ -2106,9 +2156,10 @@ final class AB_MCP_Sync_Push {
 			$left,
 			static function ( $a, $b ) use ( $items ) {
 				$rank = static function ( $n ) use ( $items ) {
-					if ( AB_MCP_Sync_Out::step( $items[ $n ] ) ) {
-						// Into the trash after everything the run writes (phase 6).
-						return array( 2, 0, (int) $n );
+					if ( AB_MCP_Sync_Out::step( $items[ $n ] ) || AB_MCP_Sync_Out::removes( $items[ $n ] ) ) {
+						// Out after everything the run writes (phase 6): the menu items, the posts into
+						// the trash, then the terms. The way back brings the terms first.
+						return array( 2, array( 'menu_item' => 0, 'term' => 2 )[ $items[ $n ]['kind'] ] ?? 1, (int) $n );
 					}
 					if ( null !== ( $first = self::writer_rule( $items[ $n ], 'first_by_depth', array( $items[ $n ], $n ) ) ) ) {
 						return $first;
@@ -2205,6 +2256,56 @@ final class AB_MCP_Sync_Push {
 					'key'     => $why['key'],
 				);
 				unset( $items[ $n ] );
+			}
+		}
+		return array( $items, $locked );
+	}
+
+	/**
+	 * The menu items and terms the run takes out (structure_out()) in the order
+	 * of what is under them (order()), as children_first(): one above waits for
+	 * the step of each under it. One that something needs which neither goes
+	 * nor is written by the run is locked (AB_MCP_Sync_Out::holds()), and
+	 * with it whatever only went because it went.
+	 *
+	 * @param array $items Items by entry number, each with depends_on.
+	 * @return array{0:array,1:array} The items that go on, and the entries locked, each with its key.
+	 */
+	private static function structure_first( array $items ) {
+		$locked = array();
+		$goes   = array();
+		foreach ( $items as $n => $item ) {
+			if ( null !== $item['live_ref'] ) {
+				$goes[ $item['kind'] ][ (int) $item['live_ref'] ] = $n;
+			}
+		}
+		$out = array_filter( $items, array( 'AB_MCP_Sync_Out', 'removes' ) );
+		do {
+			$was = count( $out );
+			foreach ( $out as $n => $item ) {
+				$why = AB_MCP_Sync_Out::holds( $item['kind'], $item['subtype'], (int) $item['live_ref'], $goes );
+				if ( null !== $why ) {
+					$locked[] = array(
+						'n'       => (int) $n,
+						'kind'    => $item['kind'],
+						'subtype' => $item['subtype'],
+						'action'  => $item['action'],
+						'result'  => '',
+						'reason'  => $why['text'],
+						'stage'   => null,
+						'key'     => $why['key'],
+					);
+					unset( $out[ $n ], $items[ $n ], $goes[ $item['kind'] ][ (int) $item['live_ref'] ] );
+				}
+			}
+		} while ( count( $out ) < $was );
+		foreach ( $out as $n => $item ) {
+			foreach ( (array) AB_MCP_Sync_Out::hanging( $item['kind'], (int) $item['live_ref'], $item['subtype'] ) as list( $of, $ids ) ) {
+				foreach ( $of === $item['kind'] ? array_intersect_key( $goes[ $of ], array_flip( $ids ) ) : array() as $m ) {
+					if ( isset( $out[ $m ] ) ) {
+						$items[ $n ]['depends_on'][] = $m;
+					}
+				}
 			}
 		}
 		return array( $items, $locked );
@@ -3369,6 +3470,9 @@ final class AB_MCP_Sync_Push {
 		if ( array() !== array_filter( $plan['objects'], array( 'AB_MCP_Sync_Out', 'step' ) ) ) {
 			$out['effect'] .= ' ' . AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_TRASH );
 		}
+		if ( array() !== array_filter( $plan['objects'], array( 'AB_MCP_Sync_Out', 'removes' ) ) ) {
+			$out['effect'] .= ' ' . AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_OUT );
+		}
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
 			// the versions, the sentence on its routines and the paths that
@@ -3471,6 +3575,8 @@ final class AB_MCP_Sync_Push {
 				// A font removed on staging, chosen by its number (Z8b limit 10).
 				if ( AB_MCP_Sync_Out::step( $item ) ) {
 					$shown['object']['takes_out'] = AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_TRASH );
+				} elseif ( AB_MCP_Sync_Out::removes( $item ) ) {
+					$shown['object']['takes_out'] = AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_OUT );
 				} elseif ( 'remove' === $item['op'] ) {
 					$shown['object']['takes_out'] = __( 'Takes this object out of this site where it is still as the report compared it and as the base of its pair, and holds no meta the comparison does not see: its writer keeps its rows and meta in the backup of the step first, read back, and takes nothing out besides that this plan does not take out by its number (a face of a family); the way back lays it in again. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site.', 'alphabridge-mcp' );
 				}

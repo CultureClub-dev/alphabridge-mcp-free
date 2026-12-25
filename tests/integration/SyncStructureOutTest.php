@@ -104,7 +104,7 @@ abstract class SyncStructureOutTestWriter {
 	public static function live_hash( $live_id, array $source ) {
 		wp_cache_flush();
 		$read = \AB_MCP_Sync_Db_Kinds::for_pair( static::KIND )->canonical( array( 'kind' => static::KIND, 'ref' => (string) $live_id, 'source' => $source ) );
-		return ! empty( $read['complete'] ) ? (string) $read['hash'] : null;
+		return is_array( $read ) && ! empty( $read['complete'] ) ? (string) $read['hash'] : null;
 	}
 
 	public static function with_row( array $prepared, $live_id, $current = null ) {
@@ -142,7 +142,7 @@ abstract class SyncStructureOutTestWriter {
 			return array( 'state' => 'left', 'note' => 'It was changed since the step wrote it.' );
 		}
 		static::put( (int) $live_id, $backup['row'] );
-		return array( 'state' => static::current( $live_id )['row'] === $backup['row'] ? 'restored' : 'unclear' );
+		return array( 'state' => self::row_hash( static::current( $live_id )['row'] ) === self::row_hash( $backup['row'] ) ? 'restored' : 'unclear' );
 	}
 
 	public static function before_value( $part, $backup, $now, $live_id ) {
@@ -261,6 +261,76 @@ final class SyncStructureOutTestMenuWriter extends SyncStructureOutTestWriter {
 	}
 }
 
+/** A category or a tag, as AB_MCP_Pro_Sync_Term_Writer once it takes one out and lays it in again (Pro 2). */
+final class SyncStructureOutTestTermWriter extends SyncStructureOutTestWriter {
+
+	const KIND = 'term';
+
+	/** @var string|null Why it lays nothing in, null for its work. */
+	public static $refuses = null;
+
+	protected static function columns( int $id ): ?array {
+		$term = get_term( $id );
+		return $term instanceof \WP_Term && 'nav_menu' !== $term->taxonomy ? array( 'name' => $term->name, 'slug' => $term->slug, 'taxonomy' => $term->taxonomy, 'description' => $term->description, 'parent' => (string) $term->parent ) : null;
+	}
+
+	protected static function wanted( array $line, array $map ): array {
+		$row = $line['content']['row'];
+		return array( 'name' => $row['name'], 'slug' => $row['slug'], 'taxonomy' => $row['taxonomy'], 'description' => $row['description'], 'parent' => (string) ( $map['term'][ (int) $row['parent'] ] ?? 0 ) );
+	}
+
+	protected static function put( ?int $id, array $columns ) {
+		$done = null === $id ? wp_insert_term( $columns['name'], $columns['taxonomy'], $columns ) : wp_update_term( $id, $columns['taxonomy'], $columns );
+		return is_wp_error( $done ) ? $done : (int) $done['term_id'];
+	}
+
+	public static function guard_of( $live_id, $subtype ) {
+		return array( 'posts' => array(), 'taxonomies' => array( $subtype ), 'terms' => null === $live_id ? array() : array( (int) $live_id => $subtype ), 'options' => array() );
+	}
+
+	public static function subtype_of( array $object ) {
+		return (string) $object['identity']['taxonomy'];
+	}
+
+	/** As Pro: not while something outside the trash carries it; its rows, and the terms each object in the trash has with it. */
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		global $wpdb;
+		$id   = (int) $live_id;
+		$ttid = (int) $wpdb->get_var( "SELECT term_taxonomy_id FROM {$wpdb->term_taxonomy} WHERE term_id = $id" ); // phpcs:ignore WordPress.DB
+		$with = $wpdb->get_col( "SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id = $ttid" ); // phpcs:ignore WordPress.DB
+		$used = array_filter( $with, static fn( $post ): bool => 'trash' !== get_post_status( (int) $post ) );
+		if ( array() !== $used ) {
+			return 'Something on this site still uses it (post ' . implode( ', post ', $used ) . '), so it stays.';
+		}
+		$rows           = self::rows( array( 'terms' => "term_id = $id", 'term_taxonomy' => "term_id = $id", 'termmeta' => "term_id = $id" ) );
+		$rows['before'] = array() === $with ? array() : self::rows( array( 'term_relationships' => 'object_id IN ( ' . implode( ', ', $with ) . ' )' ) )['term_relationships'];
+		$keep( $rows );
+		return true === wp_delete_term( $id, $rows['term_taxonomy'][0]['taxonomy'] );
+	}
+
+	/** The same rows under the same numbers, and what WordPress changed of the objects in the trash back. */
+	public static function take_in( $live_id, array $journal, array $kept ) {
+		global $wpdb;
+		$row = $kept[0]['terms'][0];
+		if ( null !== self::$refuses || get_term_by( 'slug', $row['slug'], $kept[0]['term_taxonomy'][0]['taxonomy'] ) ) {
+			return self::$refuses ?? 'Its address is taken by another one.';
+		}
+		foreach ( array( 'terms', 'term_taxonomy', 'termmeta' ) as $table ) {
+			foreach ( $kept[0][ $table ] as $one ) {
+				$wpdb->insert( $wpdb->$table, $one );
+			}
+		}
+		foreach ( array_unique( array_column( $kept[0]['before'], 'object_id' ) ) as $post ) {
+			$wpdb->delete( $wpdb->term_relationships, array( 'object_id' => $post ) );
+		}
+		foreach ( $kept[0]['before'] as $one ) {
+			$wpdb->insert( $wpdb->term_relationships, $one );
+		}
+		wp_cache_flush();
+		return true;
+	}
+}
+
 /** An item of a menu, as AB_MCP_Pro_Sync_Menu_Item_Writer. */
 final class SyncStructureOutTestItemWriter extends SyncStructureOutTestWriter {
 
@@ -300,7 +370,7 @@ final class SyncStructureOutTestItemWriter extends SyncStructureOutTestWriter {
 				'menu-item-url'       => $columns['url'],
 				'menu-item-position'  => $columns['order'],
 				'menu-item-status'    => 'publish',
-			)
+			) + ( null === $id ? array() : array( 'menu-item-post-date' => get_post( $id )->post_date, 'menu-item-post-date-gmt' => get_post( $id )->post_date_gmt ) )
 		);
 	}
 
@@ -328,6 +398,53 @@ final class SyncStructureOutTestItemWriter extends SyncStructureOutTestWriter {
 		$keep( self::rows( array( 'posts' => "ID = $id", 'postmeta' => "post_id = $id", 'term_relationships' => "object_id = $id" ) ) );
 		return wp_delete_post( $id, true ) instanceof \WP_Post;
 	}
+
+	/** The same rows under the same number. */
+	public static function take_in( $live_id, array $journal, array $kept ) {
+		global $wpdb;
+		foreach ( $kept[0] as $table => $rows ) {
+			foreach ( $rows as $one ) {
+				$wpdb->insert( $wpdb->$table, $one );
+			}
+		}
+		wp_cache_flush();
+		wp_update_term_count_now( array_column( $kept[0]['term_relationships'], 'term_taxonomy_id' ), 'nav_menu' );
+		return true;
+	}
+
+	/** Its fields are written with its row. */
+	public static function with_row( array $prepared, $live_id, $current = null ) {
+		return array_fill_keys( preg_filter( '/^/', 'meta:', array_column( self::meta_of( 0 ), 'key' ) ), AB_MCP_Sync_Canon::hash( null ) );
+	}
+
+	/** Its fields as Pro reads them. */
+	public static function current( $live_id ) {
+		$is = parent::current( $live_id );
+		return null === $is ? null : array_merge( $is, array( 'meta' => self::meta_of( (int) $live_id ) ) );
+	}
+
+	private static function meta_of( int $id ): array {
+		$out = array();
+		foreach ( array( '_menu_item_type', '_menu_item_object', '_menu_item_object_id', '_menu_item_menu_item_parent' ) as $key ) {
+			$out[] = array( 'key' => $key, 'value' => (string) get_post_meta( $id, $key, true ) );
+		}
+		return $out;
+	}
+}
+
+/** The entrance of Pro once it takes these kinds as well (Pro 2). */
+final class SyncStructureOutTestEntrance {
+
+	/** @var string[] The kinds it takes beside pages and posts. */
+	public static $kinds = array( 'menu_item', 'term' );
+
+	public static function takes( $kind, $subtype ) {
+		return in_array( $kind, self::$kinds, true ) || SyncRemoveTestEntrance::takes( $kind, $subtype );
+	}
+
+	public static function take_out( $live_id ) {
+		return SyncRemoveTestEntrance::take_out( $live_id );
+	}
 }
 
 final class SyncStructureOutTest extends TestCase {
@@ -346,11 +463,13 @@ final class SyncStructureOutTest extends TestCase {
 		AB_MCP_Transfer::load();
 		SyncRemoveTestEntrance::$asked = array();
 		SyncRemoveTestEntrance::$does  = null;
-		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
+		SyncStructureOutTestEntrance::$kinds     = array( 'menu_item', 'term' );
+		SyncStructureOutTestTermWriter::$refuses = null;
+		self::assertTrue( AB_MCP_Sync_Out::admit( SyncStructureOutTestEntrance::class ) );
 		SyncRemoveTestClick::reset();
 		require_once AB_MCP_DIR . 'includes/sync/class-sync-engine.php';
 		self::$writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
-		foreach ( array( 'menu' => SyncStructureOutTestMenuWriter::class, 'menu_item' => SyncStructureOutTestItemWriter::class ) as $kind => $class ) {
+		foreach ( array( 'menu' => SyncStructureOutTestMenuWriter::class, 'menu_item' => SyncStructureOutTestItemWriter::class, 'term' => SyncStructureOutTestTermWriter::class ) as $kind => $class ) {
 			self::assertTrue( \AB_MCP_Sync_Writers::register( $kind, \AB_MCP_Sync_Writers::WHOLE, $class ) );
 		}
 		register_nav_menus( array( 'haupt' => 'Hauptmenü' ) );
@@ -433,5 +552,298 @@ final class SyncStructureOutTest extends TestCase {
 		wp_cache_flush();
 		self::assertSame( array( $old, false, array( 'Kontakt' ) ), array( $shown(), wp_get_nav_menu_object( $new ), wp_list_pluck( get_posts( array( 'post_type' => 'nav_menu_item', 'numberposts' => -1 ) ), 'post_title' ) ) );
 		self::assertGreaterThan( 0, self::live( 'click_of', $click )['undone'] );
+	}
+
+	/* ------------------------------------- out of the live site and back */
+
+	/** A term deleted on the copy as wp-admin does it. */
+	private static function deleted_on_copy( int $term, string $taxonomy = 'category' ): void {
+		\AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'calls' => array(
+					array( 'call' => 'wp_set_current_user', 'args' => array( (int) \AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'] ), 'as' => 'who' ),
+					array( 'call' => 'wp_delete_term', 'args' => array( $term, $taxonomy ), 'as' => 'gone' ),
+				),
+			)
+		);
+	}
+
+	/** The entry of a new report for an object of A, by kind and number; for a new one of B its number there. */
+	private static function entry_for( array $report, string $kind, int $id, string $side = 'live' ): array {
+		foreach ( $report['all'] as $entry ) {
+			if ( $kind === $entry['kind'] && (string) $id === (string) ( $entry[ $side ]['ref'] ?? '' ) && ( 'live' === $side || 'create' === $entry['action'] ) ) {
+				return $entry;
+			}
+		}
+		self::fail( "No entry for $kind $id." );
+	}
+
+	/** What a new report says of an object of A: result, action. */
+	private static function said_of( string $kind, int $id ): array {
+		$entry = self::entry_for( self::report( self::staged() ), $kind, $id );
+		return array( $entry['result'], $entry['action'] );
+	}
+
+	/** These objects of A, each kind and number, chosen by their entries in one run of the tool to its close: its status. */
+	private static function run_of( array ...$of ): array {
+		$report = self::report( self::staged() );
+		$chosen = array_map( static fn( array $one ): array => self::entry_for( $report, ...$one ), $of );
+		$writes = array_filter( $chosen, static fn( array $entry ): bool => 'remove' !== $entry['action'] );
+		$args   = array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array_column( $chosen, 'n' ) );
+		if ( array() !== $writes ) {
+			$args['packages'] = array( self::packed( 'objects', $report['report_hash'], array_map( static fn( array $entry ): array => array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ), array_values( $writes ) ) ) );
+		}
+		$run = (int) self::begun( $args )['run_id'];
+		self::finish( $run, 60 );
+		return self::run_status( $run );
+	}
+
+	/** Every row of A these cases touch, as stored, but the times of a save, and the navigation WordPress makes at the first visit. */
+	private static function rows_a(): array {
+		global $wpdb;
+		$out = array();
+		foreach ( array( 'posts' => "post_type NOT IN ( 'revision', 'wp_navigation' ) AND post_status <> 'auto-draft'", 'postmeta' => "meta_key NOT IN ( '_edit_lock', '_wp_old_slug' )", 'terms' => '1 = 1', 'term_taxonomy' => '1 = 1', 'term_relationships' => '1 = 1' ) as $table => $of ) {
+			$out[ $table ] = array_map( static fn( array $row ): array => array_diff_key( $row, array_flip( array( 'post_modified', 'post_modified_gmt', 'meta_id' ) ) ), $wpdb->get_results( "SELECT * FROM `{$wpdb->$table}` WHERE $of", ARRAY_A ) ); // phpcs:ignore WordPress.DB
+			sort( $out[ $table ] );
+		}
+		return $out;
+	}
+
+	/** The steps of a status that wrote, in their order: kind, number here, state. */
+	private static function order_of( array $status ): array {
+		return array_map( static fn( array $step ): array => array( $step['parts']['object']['kind'], (int) $step['parts']['object']['live_ref'], $step['state'] ), self::writes( $status ) );
+	}
+
+	/**
+	 * Prüft, the whole way: a page in the trash of the copy, its menu item and
+	 * its category deleted there, in one run: the item goes first, then the
+	 * page into the trash, then the category. The way back brings all three
+	 * back under their numbers, every row as it was, the category of the page
+	 * with its order too.
+	 * Sonst: the page stays in the trash for good, as it lost its category
+	 * while it lay there.
+	 */
+	public function testAPageItsMenuItemAndItsCategoryGoInOneRunAndComeBack(): void {
+		register_taxonomy_for_object_type( 'category', 'page' );
+		$term = (int) wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) )['term_id'];
+		$page = self::live( 'on_a', 'page', 'angebot', array( 'post_category' => array( $term ) ) );
+		wp_set_object_terms( $page, array( $term ), 'category' );
+		$menu = wp_create_nav_menu( 'Haupt' );
+		$item = wp_update_nav_menu_item( $menu, 0, array( 'menu-item-object-id' => $page, 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish', 'menu-item-position' => 1 ) );
+		wp_update_nav_menu_item( $menu, 0, self::link( 'Kontakt', 2 ) );
+		self::live( 'a_copy' );
+		$was = self::rows_a();
+		self::live( 'trashed_on_copy', $page );
+		self::live( 'emptied_on_copy', $item );
+		self::deleted_on_copy( $term );
+
+		$status = self::run_of( array( 'term', $term ), array( 'post', $page ), array( 'menu_item', $item ) );
+		self::assertSame( array( array( 'menu_item', $item, 'done' ), array( 'post', $page, 'done' ), array( 'term', $term, 'done' ) ), self::order_of( $status ), (string) wp_json_encode( $status['steps'] ) );
+		self::assertSame( 'closed_done', $status['state'] );
+		wp_cache_flush();
+		self::assertSame( array( null, 'trash', null ), array( get_post( $item ), get_post_status( $page ), get_term( $term ) ) );
+
+		$back = self::back( (int) $status['run_id'] );
+		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
+		self::assertSame( $was, self::rows_a() );
+	}
+
+	/** What the plan locks of these objects of A chosen together: by kind and number the key. */
+	private static function locked( array $report, array ...$of ): array {
+		$args = array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array_map( static fn( array $one ): int => (int) self::entry_for( $report, ...$one )['n'], $of ) );
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
+		$plan = \AB_MCP_Sync_Push::plan( $args );
+		self::assertFalse( is_wp_error( $plan ) && ! isset( $plan->get_error_data()['locked'] ), is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$keys = array_column( is_wp_error( $plan ) ? $plan->get_error_data()['locked'] : $plan['locked'], 'key', 'n' );
+		return array_map( static fn( int $n ) => $keys[ $n ] ?? null, $args['select'] );
+	}
+
+	/** A new menu on A with one item for each of these fields: its number and theirs. */
+	private static function menu_a( string $name, array ...$items ): array {
+		$menu = wp_create_nav_menu( $name );
+		return array( $menu, array_map( static fn( array $item ): int => wp_update_nav_menu_item( $menu, 0, $item ), $items ) );
+	}
+
+	/** The fields of an item that names a category. */
+	private static function to_term( int $term, int $at ): array {
+		return array( 'menu-item-object-id' => $term, 'menu-item-object' => 'category', 'menu-item-type' => 'taxonomy', 'menu-item-status' => 'publish', 'menu-item-position' => $at );
+	}
+
+	/**
+	 * Prüft: the person removes one menu item on the copy and nothing else: a
+	 * run goes with its number alone, without a package of objects, and never
+	 * with all=true; the next report has nothing to do for it. Without the
+	 * entrance, or with one that takes no menu items yet, the report and the
+	 * plan say what they said before.
+	 * Sonst: the run asks for a package nobody can make, and the item stays.
+	 */
+	public function testARunThatOnlyTakesAMenuItemOutNeedsNoPackage(): void {
+		list( , list( $item, $stays ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ) );
+		self::live( 'a_copy' );
+		self::live( 'emptied_on_copy', $item );
+		SyncStructureOutTestEntrance::$kinds = array();
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), self::said_of( 'menu_item', $item ) );
+		AB_MCP_Sync_Out::admit( null );
+		$report = self::report( self::staged() );
+		self::assertSame( array( '*:delete', 'menu:remove_item' ), array_column( self::entry_for( $report, 'menu_item', $item )['locks'], 'key' ) );
+		SyncStructureOutTestEntrance::$kinds = array( 'menu_item' );
+		AB_MCP_Sync_Out::admit( SyncStructureOutTestEntrance::class );
+
+		$report = self::report( self::staged() );
+		$entry  = self::entry_for( $report, 'menu_item', $item );
+		self::assertSame( array( 'remove', false ), array( $entry['action'], isset( $entry['locks'] ) ) );
+		$all = \AB_MCP_Sync_Push::plan( array( 'action' => 'plan', 'report_id' => $report['report_id'], 'all' => true, 'select' => array( $entry['n'] ) ) );
+		self::assertInstanceOf( \WP_Error::class, $all );
+		$status = self::run_of( array( 'menu_item', $item ) );
+		self::assertSame( array( 'closed_done', array( array( 'menu_item', $item, 'done' ) ) ), array( $status['state'], self::order_of( $status ) ) );
+		self::assertSame( array( null, 'Kontakt' ), array( get_post( $item ), get_post( $stays )->post_title ) );
+		self::assertSame( array( 'deleted_both_trash', 'none' ), self::said_of( 'menu_item', $item ) );
+	}
+
+	/**
+	 * Prüft: a menu deleted on the copy as a whole leaves its items on the live
+	 * site, though each has its note.
+	 * Sonst: an empty menu stays in the head of the site.
+	 */
+	public function testTheItemsOfAMenuDeletedAsAWholeStay(): void {
+		list( $menu, list( $item ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ) );
+		self::live( 'a_copy' );
+		self::b( array( array( 'op' => 'delete_nav_menu', 'menu' => $menu ) ) );
+		self::assertSame( array( $item ), array_keys( self::notes() ) );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), self::said_of( 'menu_item', $item ) );
+	}
+
+	/**
+	 * Prüft: a category with one under it, both deleted on the copy, a post in
+	 * the first and a menu item that names it: the post goes live without the
+	 * category, the item and both categories go, the lower one first. One
+	 * chosen without what needs it is locked, by the reason. The way back
+	 * brings the site back row by row.
+	 * Sonst: WordPress moves the lower category up and deletes the item, and
+	 * nothing brings that back.
+	 */
+	public function testACategoryGoesWithWhatHangsOnIt(): void {
+		$over  = (int) wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) )['term_id'];
+		$under = (int) wp_insert_term( 'Sommer', 'category', array( 'slug' => 'sommer', 'parent' => $over ) )['term_id'];
+		$post  = self::live( 'on_a', 'post', 'rabatt', array( 'post_category' => array( $over ) ) );
+		list( , list( $item ) ) = self::menu_a( 'Haupt', self::to_term( $over, 1 ), self::link( 'Kontakt', 2 ) );
+		self::live( 'a_copy' );
+		$was = self::rows_a();
+		self::deleted_on_copy( $under );
+		self::deleted_on_copy( $over );
+		$report = self::report( self::staged() );
+		self::assertSame( array( 'under' ), self::locked( $report, array( 'term', $over ) ) );
+		self::assertSame( array( 'menu', null ), self::locked( $report, array( 'term', $over ), array( 'term', $under ) ) );
+		self::assertSame( array( 'used', null, null ), self::locked( $report, array( 'term', $over ), array( 'term', $under ), array( 'menu_item', $item ) ) );
+
+		$status = self::run_of( array( 'term', $over ), array( 'term', $under ), array( 'menu_item', $item ), array( 'post', $post ) );
+		self::assertSame( array( array( 'post', $post, 'done' ), array( 'menu_item', $item, 'done' ), array( 'term', $under, 'done' ), array( 'term', $over, 'done' ) ), self::order_of( $status ), (string) wp_json_encode( $status['steps'] ) );
+		self::assertSame( 'closed_done', $status['state'] );
+		wp_cache_flush();
+		self::assertSame( array( 1 ), wp_get_post_categories( $post ) );
+		$back = self::back( (int) $status['run_id'] );
+		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
+		self::assertSame( $was, self::rows_a() );
+	}
+
+	/**
+	 * Prüft: what the live site has of its own holds what was deleted on the
+	 * copy, each by its reason: an item somebody put under a menu item, a post
+	 * and a menu item with the category; the default category; a category with
+	 * a language; and one changed here since stays by the report. A post that
+	 * gets the category after the plan keeps it: the step asks again.
+	 * Sonst: a post nobody chose loses its category.
+	 */
+	public function testWhatTheLiveSiteStillNeedsStays(): void {
+		$ids = array();
+		foreach ( array( 'mit-beitrag', 'mit-punkt', 'standard', 'sprache', 'geaendert', 'spaeter' ) as $slug ) {
+			$ids[ $slug ] = (int) wp_insert_term( $slug, 'category', array( 'slug' => $slug ) )['term_id'];
+		}
+		$own = self::live( 'on_a', 'post', 'eigener' );
+		list( $menu, list( $item ) ) = self::menu_a( 'Haupt', self::link( 'Oben' ), self::link( 'Bleibt', 2 ) );
+		self::live( 'a_copy' );
+		self::live( 'emptied_on_copy', $item );
+		foreach ( $ids as $id ) {
+			self::deleted_on_copy( $id );
+		}
+		wp_update_nav_menu_item( $menu, 0, self::link( 'Neu darunter', 3, $item ) );
+		wp_update_nav_menu_item( $menu, 0, self::to_term( $ids['mit-punkt'], 4 ) );
+		wp_set_post_categories( $own, array( $ids['mit-beitrag'] ) );
+		wp_update_term( $ids['geaendert'], 'category', array( 'name' => 'Umbenannt' ) );
+		update_option( 'default_category', $ids['standard'] );
+		register_taxonomy( 'term_language', array( 'term' ), array( 'public' => false ) );
+		try {
+			wp_set_object_terms( $ids['sprache'], array( (int) wp_insert_term( 'Deutsch', 'term_language', array( 'slug' => 'pll_de' ) )['term_id'] ), 'term_language' );
+			$report = self::report( self::staged() );
+			$terms  = array_diff_key( $ids, array( 'geaendert' => 0, 'sprache' => 0 ) );
+			self::assertSame( array( 'under', 'used', 'menu', 'default', null ), self::locked( $report, array( 'menu_item', $item ), ...array_map( static fn( int $id ): array => array( 'term', $id ), array_values( $terms ) ) ) );
+			self::assertSame( 'language', AB_MCP_Sync_Out::holds( 'term', 'category', $ids['sprache'] )['key'] );
+			self::assertSame( 'keep', self::entry_for( $report, 'term', $ids['geaendert'] )['action'] );
+		} finally {
+			unregister_taxonomy( 'term_language' );
+			update_option( 'default_category', 1 );
+		}
+		$run = (int) self::begun( array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array( self::entry_for( $report, 'term', $ids['spaeter'] )['n'] ) ) )['run_id'];
+		wp_set_post_categories( $own, array( $ids['spaeter'] ) );
+		self::finish( $run );
+		$step = self::writes( self::run_status( $run ) )[0];
+		self::assertSame( array( 'failed', "Not written: Something that stays on this site still needs it (post $own), so it is not taken out." ), array( $step['state'], $step['result']['message'] ) );
+		self::assertSame( array( $ids['spaeter'] ), wp_get_post_categories( $own ) );
+	}
+
+	/* ------------------------------------------- the notes of the copy */
+
+	/** Calls in a process of the copy as its administrator, or as nobody. */
+	private static function calls_b( array $calls, bool $person = true ): void {
+		$who = array( 'call' => 'wp_set_current_user', 'args' => array( $person ? (int) \AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'] : 0 ), 'as' => 'who' );
+		\AB_MCP_IT_Process::calls( 'b', array( 'calls' => array_merge( array( $who ), $calls ), 'require' => array( __DIR__ . '/support/menu-ways.php' ) ) );
+	}
+
+	/** The notes of the copy, without their times. */
+	private static function notes(): array {
+		return array_map(
+			static function ( array $note ): array {
+				self::assertGreaterThan( time() - 600, $note[2] );
+				unset( $note[2] );
+				return array_values( $note );
+			},
+			(array) self::live( 'noted' )
+		);
+	}
+
+	/**
+	 * Prüft: a menu item removed on the menu screen, in the Customizer, over
+	 * the REST API and by the tool, a category deleted in wp-admin, and an
+	 * item WordPress deletes with that category: each is noted once with its
+	 * menu, or its term_taxonomy_id, and each is offered on the live site.
+	 * What a request without a person deletes is not noted and stays.
+	 * Sonst: a way of wp-admin takes an item away on the copy only.
+	 */
+	public function testEveryWayAPersonDeletesAMenuItemOrACategoryIsNoted(): void {
+		$menu = wp_create_nav_menu( 'Haupt' );
+		$ids  = array();
+		foreach ( array( 'Eins', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Bleibt' ) as $i => $title ) {
+			$ids[] = wp_update_nav_menu_item( $menu, 0, self::link( $title, $i + 1 ) );
+		}
+		$made = wp_insert_term( 'Aktionen', 'category', array( 'slug' => 'aktionen' ) );
+		$term = (int) $made['term_id'];
+		$with = wp_update_nav_menu_item( $menu, 0, array( 'menu-item-object-id' => $term, 'menu-item-object' => 'category', 'menu-item-type' => 'taxonomy', 'menu-item-status' => 'publish', 'menu-item-position' => 7 ) );
+		self::live( 'a_copy' );
+		self::calls_b( array( array( 'call' => 'wp_delete_post', 'args' => array( $ids[4], true ), 'as' => 'gone' ) ), false );
+		self::assertSame( array(), self::notes() );
+		self::calls_b( array( array( 'call' => 'ab_it_menu_saved_without', 'args' => array( $menu, $ids[0] ), 'as' => 'one' ) ) );
+		self::calls_b( array( array( 'call' => 'ab_it_menu_customized_without', 'args' => array( $ids[1] ), 'as' => 'two' ) ) );
+		self::b( array( array( 'op' => 'rest', 'method' => 'DELETE', 'route' => '/wp/v2/menu-items/' . $ids[2], 'body' => array( 'force' => true ) ) ) );
+		self::calls_b( array( array( 'call' => 'AB_MCP_Tools_Menus_Users::delete_menu_item', 'args' => array( array( 'item_id' => $ids[3] ) ), 'as' => 'four' ) ) );
+		self::deleted_on_copy( $term );
+		$note = array( 'nav_menu_item', '', array( $menu ) );
+		self::assertSame( array( $ids[0] => $note, $ids[1] => $note, $ids[2] => $note, $ids[3] => $note, $with => $note, "t$term" => array( 'category', '', (int) $made['term_taxonomy_id'] ) ), self::notes() );
+
+		$report = self::report( self::staged() );
+		$says   = static fn( string $kind, int $id ): string => self::entry_for( $report, $kind, $id )['action'];
+		self::assertSame( array( 'remove', 'remove', 'remove', 'remove', 'locked', 'locked' ), array_map( static fn( int $id ): string => $says( 'menu_item', $id ), $ids ) );
+		self::assertSame( array( 'remove', 'remove' ), array( $says( 'menu_item', $with ), $says( 'term', $term ) ) );
+		self::assertStringContainsString( 'it is taken out of this site only where select names its entry by its number', self::entry_for( $report, 'term', $term )['words'] );
 	}
 }

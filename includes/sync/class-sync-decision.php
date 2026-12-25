@@ -221,6 +221,12 @@ final class AB_MCP_Sync_Decision {
 	 */
 	const TO_TRASH = 'Deleted on staging, unchanged on this site: it goes into the trash of this site only where select names its entry by its number, never with all=true. The way back brings it back.';
 
+	/**
+	 * Said after the words of a menu item, category or tag deleted on staging
+	 * and unchanged here (AB_MCP_Sync_Out::structure()), as TO_TRASH.
+	 */
+	const TO_OUT = 'Deleted on staging, unchanged on this site: it is taken out of this site only where select names its entry by its number, never with all=true. The way back brings it back.';
+
 	/** The types of posts of a font of the font library (Z8b branch 8, E14): removed on staging, offered for removal by number (Z8b limit 10). */
 	const FONT_POSTS = array( 'wp_font_family', 'wp_font_face' );
 
@@ -559,7 +565,7 @@ final class AB_MCP_Sync_Decision {
 		$laid = 3 === $row && '3' === $rule ? self::laid_there( $item ) : null;
 		if ( null !== $laid && AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) ) {
 			$out['action']  = 'remove';
-			$out['words']   = self::TO_TRASH;
+			$out['words']   = AB_MCP_Sync_Out::structure( $item['kind'], $item['subtype'] ) ? self::TO_OUT : self::TO_TRASH;
 			$out['trashed'] = $laid;
 			return $out;
 		}
@@ -573,8 +579,8 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
-	 * Whether an object of row 3 may go into the trash of this site
-	 * (AB_MCP_Sync_Out), the entrance aside: the line of the staging site is
+	 * Whether an object of row 3 may go into the trash of this site, or out of
+	 * it (AB_MCP_Sync_Out), the entrance aside: the line of the staging site is
 	 * there and says trash, of the same type, and the base of its pair was set
 	 * by a run or by the copy. An object without a line there never goes,
 	 * whatever the inventory holds. Its entry carries what this gives
@@ -786,6 +792,7 @@ final class AB_MCP_Sync_Decision {
 	 * @param array[] $items Items (changed in place).
 	 */
 	private static function operation_locks( array &$items ) {
+		self::whole_menus( $items );
 		$menus = array(
 			'l' => array(),
 			's' => array(),
@@ -829,7 +836,7 @@ final class AB_MCP_Sync_Decision {
 		}
 		foreach ( $items as $i => $item ) {
 			$hit = false;
-			if ( '0' === $item['rule'] ) {
+			if ( '0' === $item['rule'] || 'remove' === $item['action'] ) {
 				continue;
 			} elseif ( 'menu' === $item['kind'] ) {
 				$hit = ( null !== $item['l'] && isset( $menus['l'][ (string) $item['l']['ref'] ] ) ) || ( null !== $item['s'] && isset( $menus['s'][ (string) $item['s']['ref'] ] ) );
@@ -843,6 +850,30 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( $hit ) {
 				$items[ $i ]['locks'][] = self::lock( 'menu:remove_item' );
+			}
+		}
+	}
+
+	/**
+	 * A menu item goes only where the menus it hangs in here are still on the
+	 * staging site: of a menu deleted there as a whole nothing goes, else an
+	 * empty one would stay here.
+	 *
+	 * @param array[] $items Items (changed in place).
+	 */
+	private static function whole_menus( array &$items ) {
+		$there = array();
+		foreach ( $items as $item ) {
+			if ( 'menu' === $item['kind'] && null !== $item['pair'] && in_array( $item['sides']['staging'] ?? null, array( 'unchanged', 'changed' ), true ) ) {
+				$there[] = (string) $item['pair']['live_ref'];
+			}
+		}
+		foreach ( $items as $i => $item ) {
+			$in = 'menu_item' === $item['kind'] && 'remove' === $item['action'] ? self::menus_of( $item['l'] ) : null;
+			if ( null !== $in && ( array() === $in || array() !== array_diff( $in, $there ) ) ) {
+				$items[ $i ]            = self::result( $item, $item['result'], $item['rule'], $item['row'], self::TABLE[ $item['row'] ][3] );
+				$items[ $i ]['locks'][] = self::lock( '*:delete' );
+				unset( $items[ $i ]['words'], $items[ $i ]['trashed'] );
 			}
 		}
 	}

@@ -1,8 +1,9 @@
 <?php
 /**
  * What lies in the trash of the staging copy goes into the trash of this
- * site (L1-1): the entrance of the class that does it, and what the core
- * asks around it.
+ * site (L1-1), and a menu item, a category or a tag deleted there is taken
+ * out of this one (L1-3): the entrance of the class that does it, and what
+ * the core asks around it.
  *
  * THE ENTRANCE (admit()): a class with takes( $kind, $subtype ), whether it
  * takes an object of this kind, and take_out( $live_id ), both public and
@@ -14,8 +15,13 @@
  * offered and nothing is taken out. There is no take_in(): the way back
  * needs no entrance.
  *
+ * A MENU ITEM OR A TERM (structure()) has no trash: where the entrance takes
+ * its kind, its writer takes it out with its rows in the backup of the step
+ * (take_out() of the writer) and lays the same rows in again (take_in()).
+ * What holds one here, holds() says, for the question, the plan and the step.
+ *
  * WHAT GOES (AB_MCP_Sync_Decision::table_result()): only a post or a page
- * (TYPES) whose line of the copy is there and says trash, unchanged here
+ * (TYPES), or one of those, whose line of the copy is there and says trash, unchanged here
  * since the base of its pair, and that base set by a takeover or by the
  * copy (ORIGINS), never by a confirmed proposal. That an object is missing
  * on the copy never counts.
@@ -50,6 +56,9 @@ final class AB_MCP_Sync_Out {
 	/** The post types it is asked for. */
 	const TYPES = array( 'post', 'page' );
 
+	/** The taxonomies whose terms are taken out here once they are deleted on the copy (structure()). */
+	const TAXONOMIES = array( 'category', 'post_tag', 'wp_pattern_category' );
+
 	/** Where the base of a pair comes from for an object to go: a run that wrote it, or the state the copy began from. */
 	const ORIGINS = array( 'push', 'clone' );
 
@@ -57,9 +66,6 @@ final class AB_MCP_Sync_Out {
 	const SAID = array( 'comments', 'front', 'posts_page', 'trash' );
 
 	/** The settings that name the front page and the page of posts (Settings → Reading), by the key of stays(). */
-	/** The taxonomies whose terms are taken out here once they are deleted on the copy (structure()). */
-	const TAXONOMIES = array( 'category', 'post_tag', 'wp_pattern_category' );
-
 	const PLACES = array(
 		'front'      => 'page_on_front',
 		'posts_page' => 'page_for_posts',
@@ -108,13 +114,6 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * Whether an item of a plan is a step of this way: it writes nothing of
-	 * the staging site, it lays a post or a page into the trash of this one.
-	 *
-	 * @param array $item The item (op, kind, subtype).
-	 * @return bool
-	 */
-	/**
 	 * Whether an object is a menu item, or a term of the TAXONOMIES: without a
 	 * trash, taken out by its writer, with an entrance or without.
 	 *
@@ -136,6 +135,13 @@ final class AB_MCP_Sync_Out {
 		return 'remove' === ( $item['op'] ?? null ) && self::structure( $item['kind'] ?? null, $item['subtype'] ?? null );
 	}
 
+	/**
+	 * Whether an item of a plan is a step of this way: it writes nothing of
+	 * the staging site, it lays a post or a page into the trash of this one.
+	 *
+	 * @param array $item The item (op, kind, subtype).
+	 * @return bool
+	 */
 	public static function step( array $item ) {
 		return 'remove' === ( $item['op'] ?? null ) && self::covers( $item['kind'] ?? null, $item['subtype'] ?? null );
 	}
@@ -144,12 +150,12 @@ final class AB_MCP_Sync_Out {
 	 * Whether the entrance takes an object of this kind; false without one.
 	 *
 	 * @param string      $kind    Pair kind.
-	 * @param string|null $subtype Post type.
+	 * @param string|null $subtype Post type, or taxonomy.
 	 * @return bool
 	 */
 	public static function takes( $kind, $subtype ) {
 		$class = self::$entrance;
-		return null !== $class && self::covers( $kind, $subtype ) && true === $class::takes( $kind, $subtype );
+		return null !== $class && ( self::covers( $kind, $subtype ) || self::structure( $kind, $subtype ) ) && true === $class::takes( $kind, $subtype );
 	}
 
 	/**
@@ -225,6 +231,105 @@ final class AB_MCP_Sync_Out {
 			return $answer( $places[ $id ], self::in_place() );
 		}
 		return empty( $children[ $id ] ) ? null : self::under( $children[ $id ] );
+	}
+
+	/**
+	 * Why a menu item or a term (structure()) stays on this site, or null: the
+	 * one place that says it, asked for the question and for the plan with
+	 * what goes along, and by the step with nothing, once all of that went.
+	 * WordPress would give the posts of a category the default one, put the
+	 * terms under it a level up and delete the menu items that name it, and
+	 * nothing would bring that back: so it goes only once nothing hangs on it
+	 * any more. What lies in the trash holds nothing (the backup has it).
+	 *
+	 * @param string                  $kind    Pair kind.
+	 * @param string|null             $subtype Taxonomy of a term.
+	 * @param int                     $live_id The object here.
+	 * @param array<string,array<int,mixed>> $goes By kind and number here, what is written or goes with it.
+	 * @return array{key:string,text:string}|null key: unread, right, default, language, under, menu or used.
+	 */
+	public static function holds( $kind, $subtype, $live_id, array $goes = array() ) {
+		$id     = (int) $live_id;
+		$answer = static fn( $key, $text ) => array( 'key' => $key, 'text' => $text );
+		$unread = $answer( 'unread', __( 'It, or what hangs on it here (posts, menu items, terms under it), could not be read whole, so it is not taken out.', 'alphabridge-mcp' ) );
+		$cap    = 'term' === $kind ? 'delete_term' : 'delete_post';
+		$row    = 'term' === $kind ? AB_MCP_Sync_Rows::term( $id, $subtype ) : AB_MCP_Sync_Rows::post( $id );
+		if ( ! is_array( $row ) || ( 'term' !== $kind && 'nav_menu_item' !== $row['post_type'] ) ) {
+			return $unread;
+		}
+		if ( 'term' === $kind ) {
+			$language = AB_MCP_Sync_Rows::language_now( $id, (int) $row['term_taxonomy_id'] );
+			$default  = self::is_default( $id, $subtype );
+			if ( null === $language || null === $default ) {
+				return $unread;
+			}
+			if ( $default ) {
+				return $answer( 'default', __( 'It is the default one of this site (Settings → Writing), which WordPress gives to every post without another, so it is not taken out.', 'alphabridge-mcp' ) );
+			}
+			if ( '' !== $language ) {
+				return $answer( 'language', __( 'It has a language (Polylang or WPML), and its backup does not hold the link to its translations, so it is not taken out.', 'alphabridge-mcp' ) );
+			}
+		}
+		// After the default one, which WordPress lets nobody delete.
+		if ( ! current_user_can( $cap, $id ) ) {
+			/* translators: %s: a capability, as WordPress names it (delete_post, delete_term). */
+			return $answer( 'right', sprintf( __( 'This account may not delete it (%s), so it is not taken out. Ask an account that may delete it to do so in wp-admin.', 'alphabridge-mcp' ), $cap ) );
+		}
+		$hanging = self::hanging( $kind, $id, $subtype );
+		if ( null === $hanging ) {
+			return $unread;
+		}
+		foreach ( $hanging as $key => list( $of, $ids ) ) {
+			$stay = array_diff( $ids, array_keys( $goes[ $of ] ?? array() ) );
+			if ( array() !== $stay ) {
+				/* translators: %s: what stays and needs it, as the tools name it, separated by commas (post 12, menu_item 5, term 3); at most ten. */
+				return $answer( $key, sprintf( __( 'Something that stays on this site still needs it (%s), so it is not taken out.', 'alphabridge-mcp' ), implode( ', ', preg_filter( '/^/', $of . ' ', array_map( 'strval', array_slice( $stay, 0, 10 ) ) ) ) ) );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * What hangs on a menu item or a term here, outside the trash: what is
+	 * under it, the menu items that name a term, the posts that carry it.
+	 *
+	 * @param string      $kind    Pair kind.
+	 * @param int         $id      The object.
+	 * @param string|null $subtype Taxonomy of a term.
+	 * @return array<string,array{0:string,1:int[]}>|null By the key of holds(), the kind and the numbers; null where it does not read.
+	 */
+	public static function hanging( $kind, $id, $subtype ) {
+		if ( 'term' !== $kind ) {
+			$under = AB_MCP_Sync_Rows::items_with( '_menu_item_menu_item_parent', $id );
+			return null === $under ? null : array( 'under' => array( 'menu_item', $under ) );
+		}
+		$under = AB_MCP_Sync_Rows::terms_under( $id, $subtype );
+		$items = AB_MCP_Sync_Rows::items_with( '_menu_item_object_id', $id, 'taxonomy' );
+		$with  = AB_MCP_Sync_Rows::term_objects( $id, $subtype );
+		$posts = null === $with ? null : AB_MCP_Sync_Rows::there( 'post', $with );
+		if ( null === $under || null === $items || null === $posts ) {
+			return null;
+		}
+		$used = array_filter( $with, static fn( int $post ): bool => ! isset( $posts[ $post ] ) || ( 'trash' !== $posts[ $post ]['post_status'] && 'revision' !== $posts[ $post ]['post_type'] ) );
+		return array( 'under' => array( 'term', $under ), 'menu' => array( 'menu_item', $items ), 'used' => array( 'post', array_values( $used ) ) );
+	}
+
+	/**
+	 * Whether WordPress gives a term to every post without another
+	 * (wp_delete_term() deletes none of these).
+	 *
+	 * @param int    $id       The term.
+	 * @param string $taxonomy Its taxonomy.
+	 * @return bool|null Null where a setting does not read.
+	 */
+	private static function is_default( $id, $taxonomy ) {
+		foreach ( array( "default_$taxonomy", "default_term_$taxonomy", 'category' === $taxonomy ? 'default_email_category' : '' ) as $name ) {
+			$row = '' === $name ? false : AB_MCP_Sync_Rows::option( $name );
+			if ( null === $row || ( is_array( $row ) && trim( (string) $row['value'] ) === (string) $id ) ) {
+				return null === $row ? null : true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -435,6 +540,62 @@ final class AB_MCP_Sync_Out {
 				$journal['parts'] ?? array()
 			),
 		);
+	}
+
+	/**
+	 * Whether the last run of a pair took its object out of this site, or laid
+	 * it into the trash.
+	 *
+	 * @param array      $pair The pair.
+	 * @param string     $kind Its kind.
+	 * @param int|string $ref  The object here.
+	 * @return bool
+	 */
+	private static function by_run( array $pair, $kind, $ref ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $pair['last_run'] );
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$of = 'write' === $step['op'] ? (array) ( $step['parts']['object'] ?? array() ) : array();
+			if ( ( ! empty( $of['trash'] ) || 'remove' === ( $of['op'] ?? null ) ) && (string) ( $of['kind'] ?? 'post' ) === (string) $kind && (string) $ref === (string) ( $of['live_ref'] ?? '' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Why an object does not come back yet, or null: its backup names a menu
+	 * item or a term that a run took out of this site and that is not back.
+	 * Laid in without it, a page would lose its category for good and an item
+	 * its place. The step stays open and goes once that one is back.
+	 *
+	 * @param string        $kind   Pair kind.
+	 * @param array         $backup The backup of the step (current() of its writer).
+	 * @param string[]|null $parts  The parts the step wrote: of a post, only the terms among them count; null for every one.
+	 * @return string|null
+	 */
+	public static function waits( $kind, array $backup, $parts = null ) {
+		$needs = array();
+		foreach ( 'post' === $kind ? (array) ( $backup['terms'] ?? array() ) : array() as $term ) {
+			if ( self::structure( 'term', $term['taxonomy'] ) && ( null === $parts || in_array( 'terms:' . $term['taxonomy'], $parts, true ) ) ) {
+				$needs[] = array( 'term', (int) $term['term_id'] );
+			}
+		}
+		if ( 'menu_item' === $kind ) {
+			$is      = array_column( (array) ( $backup['meta'] ?? array() ), 'value', 'key' );
+			$needs[] = array( 'menu_item', (int) ( $is['_menu_item_menu_item_parent'] ?? 0 ) );
+			$needs[] = array( 'term', 'taxonomy' === ( $is['_menu_item_type'] ?? '' ) ? (int) ( $is['_menu_item_object_id'] ?? 0 ) : 0 );
+		} elseif ( 'term' === $kind ) {
+			$needs[] = array( 'term', (int) ( $backup['row']['parent'] ?? 0 ) );
+		}
+		foreach ( $needs as list( $of, $id ) ) {
+			$there = $id > 0 ? AB_MCP_Sync_Rows::there( 'term' === $of ? 'term' : 'post', array( $id ) ) : null;
+			$pair  = array() === $there ? AB_MCP_Sync_Pairs::find_live( (string) ( AB_MCP_Sync_Anchor::active()['source_id'] ?? '' ), $of, (string) $id ) : null;
+			if ( is_array( $pair ) && self::by_run( $pair, $of, $id ) ) {
+				/* translators: 1: kind of the object, as the tools name it (term, menu_item), 2: its number on this site. */
+				return sprintf( __( 'It needs the %1$s %2$d, which a run took out of this site and which is not back yet, so it stays as it is. Once that one is back, plan the way back again.', 'alphabridge-mcp' ), $of, $id );
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -680,6 +841,34 @@ final class AB_MCP_Sync_Out {
 			}
 		}
 		return 'row';
+	}
+
+	/**
+	 * Whether a post lies in the trash as its step laid it there, but for a
+	 * category or tag a run took out after it (AB_MCP_Sync_Engine::written()):
+	 * WordPress takes that one from a post in the trash too, and the way back
+	 * gives it back first.
+	 *
+	 * @param array      $journal The journal of the step.
+	 * @param int|string $live_id The post here.
+	 * @param int        $run_id  The run of the step.
+	 * @return bool
+	 */
+	public static function without( array $journal, $live_id, $run_id ) {
+		if ( empty( $journal['object']['trash'] ) || ! is_array( $journal['backup'] ?? null ) ) {
+			return false;
+		}
+		$now    = AB_MCP_Sync_Post_Writer::current( (int) $live_id );
+		$backup = AB_MCP_Sync_Backup::get( (int) $run_id, $journal['backup'] );
+		if ( ! is_array( $now ) || ! is_array( $backup ) || AB_MCP_Sync_Post_Writer::row_hash( $now['row'] ) !== ( $journal['parts'][0]['own_after'] ?? null ) ) {
+			return false;
+		}
+		foreach ( array_keys( AB_MCP_Sync_Post_Writer::hashes( $now, array(), array() ) + AB_MCP_Sync_Post_Writer::hashes( $backup, array(), array() ) ) as $part ) {
+			if ( 'row' !== $part && 0 !== strpos( (string) $part, 'terms:' ) && AB_MCP_Sync_Post_Writer::part_hash( $now, $part ) !== AB_MCP_Sync_Post_Writer::part_hash( $backup, $part ) ) {
+				return false;
+			}
+		}
+		return null !== self::waits( 'post', $backup );
 	}
 
 	/**
