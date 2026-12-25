@@ -151,6 +151,51 @@ final class SyncRemoveTest extends TestCase {
 		return self::run_status( (int) $run['run_id'] );
 	}
 
+	/** A new report of the copy, what changed there of these objects of A put live by a run of the tool to its close: its number. */
+	private static function put_live( int ...$ids ): int {
+		$report = self::report( self::staged() );
+		$refs   = array_map( static fn( int $id ): array => array( 'kind' => 'post', 'ref' => (string) $id ), $ids );
+		$run    = (int) self::begun( self::plan_for( $report, ...$ids ) + array( 'packages' => array( self::packed( 'objects', $report['report_hash'], $refs ) ) ) )['run_id'];
+		self::assertSame( 'closed_done', self::finish( $run )['state'] );
+		return $run;
+	}
+
+	/** What $fn gives while the database answers with an error to each query $which picks. */
+	private static function unread( callable $which, callable $fn ) {
+		global $wpdb;
+		$break = static fn( $query ) => $which( (string) $query ) ? 'SELECT ab_it_unread' : $query;
+		$quiet = $wpdb->suppress_errors( true );
+		add_filter( 'query', $break );
+		try {
+			return $fn();
+		} finally {
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $quiet );
+		}
+	}
+
+	/** Whether a query comes from this function of the plugin. */
+	private static function within( string $name ): bool {
+		return in_array( $name, array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true );
+	}
+
+	/** How often $fn emptied the page cache of the whole site. */
+	private static function purges( callable $fn ): int {
+		$purged = 0;
+		$spy    = static function ( $all, $scope ) use ( &$purged ) {
+			return 'site' === $scope ? array( 'probe' => static function () use ( &$purged ) {
+				++$purged;
+			} ) : $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
+		try {
+			$fn();
+		} finally {
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
+		}
+		return $purged;
+	}
+
 	/** The states of the write steps of a run by the object of A. */
 	private static function steps_of( array $status ): array {
 		$out = array();
@@ -205,6 +250,39 @@ final class SyncRemoveTest extends TestCase {
 		$back = self::back( (int) $run['run_id'] );
 		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
 		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
+		foreach ( array( $page, $post ) as $id ) {
+			self::assertSame( array(), self::notes_of( $id ) );
+		}
+	}
+
+	/** The notes WordPress keeps on an object of A for the trash: the status, the time, the address it had. */
+	private static function notes_of( int $id ): array {
+		wp_cache_flush();
+		return array_intersect_key( get_post_meta( $id ), array_flip( array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' ) ) );
+	}
+
+	/** An object of A taken out of the trash as wp-admin does it, with the status it had. */
+	private static function untrashed( int $id ): void {
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+		self::assertInstanceOf( \WP_Post::class, wp_untrash_post( $id ) );
+		remove_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10 );
+	}
+
+	/**
+	 * Prüft: a page the way back took out of the trash and a person gave
+	 * another address since keeps that address when she lays it into the
+	 * trash in wp-admin and takes it out again.
+	 * Sonst: a note of the first stay gives it its old address back.
+	 */
+	public function testAPageBackFromTheTrashKeepsItsNewAddressThroughALaterStayThere(): void {
+		list( $page, $run ) = self::one_out( 'angebot' );
+		self::assertSame( array( 'angebot__trashed', array( 'angebot' ) ), array( get_post_field( 'post_name', $page ), get_post_meta( $page, '_wp_desired_post_slug' ) ), 'The case: WordPress notes the address.' );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( array(), self::notes_of( $page ) );
+		wp_update_post( array( 'ID' => $page, 'post_name' => 'neues-angebot' ) );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $page ) );
+		self::untrashed( $page );
+		self::assertSame( array( 'publish', 'neues-angebot' ), array( self::status_of( $page ), get_post_field( 'post_name', $page ) ) );
 	}
 
 	/** What a plan locks, by its own answer: the entries, whether it takes others or none. */
@@ -755,21 +833,15 @@ final class SyncRemoveTest extends TestCase {
 		$whole = array( array( true, true ), array( true, true ) );
 		self::assertSame( $whole, $sees() );
 		self::trashed_on_copy( $page, $other );
-		$purged = 0;
-		$spy    = static function ( $all, $scope ) use ( &$purged ) {
-			return 'site' === $scope ? array( 'probe' => static function () use ( &$purged ) {
-				++$purged;
-			} ) : $all;
-		};
-		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
-		try {
-			$run = (int) self::taken_out( $page, $other )['run_id'];
-			self::assertSame( array( array( array( false, true ), array( false, true ) ), 1 ), array( $sees(), $purged ) );
-			self::back( $run );
-			self::assertSame( array( $whole, 2 ), array( $sees(), $purged ) );
-		} finally {
-			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
-		}
+		$run  = 0;
+		$goes = self::purges(
+			static function () use ( $page, $other, &$run ) {
+				$run = (int) self::taken_out( $page, $other )['run_id'];
+			}
+		);
+		self::assertSame( array( array( array( false, true ), array( false, true ) ), 1 ), array( $sees(), $goes ) );
+		$back = self::purges( static fn() => self::back( $run ) );
+		self::assertSame( array( $whole, 1 ), array( $sees(), $back ) );
 	}
 
 	/** «Make a staging copy» and the copy, before its first fetching. */
@@ -802,9 +874,7 @@ final class SyncRemoveTest extends TestCase {
 		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $before ) );
 		self::a_fresh_copy();
 		self::trashed_on_copy( $page );
-		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
-		wp_untrash_post( $before );
-		remove_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10 );
+		self::untrashed( $before );
 		self::assertSame( 'publish', self::status_of( $before ) );
 		if ( ! $with ) {
 			AB_MCP_Sync_Out::admit( null );

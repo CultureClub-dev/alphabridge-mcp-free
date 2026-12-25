@@ -46,8 +46,8 @@ final class AB_MCP_Sync_Out {
 	/** Where the base of a pair comes from for an object to go: a run that wrote it, or the state the copy began from. */
 	const ORIGINS = array( 'push', 'clone' );
 
-	/** The notes WordPress keeps on a post in the trash: the status it had, and since when. */
-	const NOTES = array( '_wp_trash_meta_status', '_wp_trash_meta_time' );
+	/** The notes WordPress keeps on a post in the trash: the status it had, since when, and its address. */
+	const NOTES = array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
 
 	/** @var string|null The class of the entrance (admit()), null for none. */
 	private static $entrance = null;
@@ -325,7 +325,9 @@ final class AB_MCP_Sync_Out {
 	/**
 	 * What belongs to a post beside its rows once the way back took it out
 	 * of the trash: sticky again where it was, and the notes of the trash
-	 * gone (with them a later stay there would end too early).
+	 * gone: with them a later stay there would end too early, or give the
+	 * post back an address it no longer has (that one WordPress deletes
+	 * itself as the row goes back; the comparison sees none of them).
 	 *
 	 * @param array $object  The object of the journal of the step.
 	 * @param int   $live_id The post here.
