@@ -723,4 +723,52 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'closed_reverted', \AB_MCP_Sync_Run::get( (int) $back['run_id'] )['state'] );
 		self::assertSame( $was, self::state( $page ) );
 	}
+
+	/**
+	 * Prüft: a page in a classic menu and in a navigation of the block editor
+	 * goes all the same; a visitor finds it in neither after that, and in
+	 * both again after the way back. The page cache of the whole site is
+	 * emptied once at the end of the run and once at the end of its way back,
+	 * however many pages went.
+	 * Sonst: the menu on every page leads to a page that is not there.
+	 */
+	public function testAPageInAMenuLeavesTheMenuWithItAndTheCacheIsEmptiedOnce(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'zweite' );
+		$stays = self::on_a( 'page', 'bleibt' );
+		self::menu_item( $page );
+		self::menu_item( $stays );
+		$links = '';
+		foreach ( array( $page, $stays ) as $id ) {
+			$links .= '<!-- wp:navigation-link ' . wp_json_encode( array( 'label' => get_the_title( $id ), 'type' => 'page', 'id' => $id, 'url' => get_permalink( $id ), 'kind' => 'post-type' ) ) . ' /-->';
+		}
+		$nav  = wp_insert_post( wp_slash( array( 'post_type' => 'wp_navigation', 'post_status' => 'publish', 'post_title' => 'Navigation', 'post_content' => $links ) ) );
+		$sees = static function () use ( $nav ): array {
+			wp_cache_flush();
+			$who = get_current_user_id();
+			wp_set_current_user( 0 );
+			$both = array( wp_nav_menu( array( 'menu' => 'Haupt', 'echo' => false, 'fallback_cb' => false ) ), do_blocks( '<!-- wp:navigation {"ref":' . $nav . '} /-->' ) );
+			wp_set_current_user( $who );
+			return array_map( static fn( string $html ): array => array( str_contains( $html, 'Angebot' ), str_contains( $html, 'Bleibt' ) ), $both );
+		};
+		self::a_copy();
+		$whole = array( array( true, true ), array( true, true ) );
+		self::assertSame( $whole, $sees() );
+		self::trashed_on_copy( $page, $other );
+		$purged = 0;
+		$spy    = static function ( $all, $scope ) use ( &$purged ) {
+			return 'site' === $scope ? array( 'probe' => static function () use ( &$purged ) {
+				++$purged;
+			} ) : $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
+		try {
+			$run = (int) self::taken_out( $page, $other )['run_id'];
+			self::assertSame( array( array( array( false, true ), array( false, true ) ), 1 ), array( $sees(), $purged ) );
+			self::back( $run );
+			self::assertSame( array( $whole, 2 ), array( $sees(), $purged ) );
+		} finally {
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
+		}
+	}
 }

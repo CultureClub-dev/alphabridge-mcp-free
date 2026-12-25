@@ -3411,7 +3411,7 @@ final class AB_MCP_Sync_Engine {
 	 * within the work of each call, the cursor kept in the result of the
 	 * step (GitHub Codex round 5 on free#137, P2); at its end the page
 	 * caches of the whole site once where a step replaced files of the
-	 * uploads (files_purged()).
+	 * uploads or laid a page into the trash (files_purged()).
 	 *
 	 * @param array $run     Run.
 	 * @param array $step    Step.
@@ -3476,7 +3476,7 @@ final class AB_MCP_Sync_Engine {
 		unset( $result['cursor'] );
 		/* translators: %d: number of written objects. */
 		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) ) . self::skipped_note( count( $result['skipped'] ) );
-		$result['message'] .= self::files_purged( self::replaced_in( $steps ) );
+		$result['message'] .= self::files_purged( self::replaced_in( $steps ), self::trash_in( $steps ) );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
 		return array( 'next' => $result['message'] . ' Call action=next for the check of the run, which closes it.' );
@@ -3570,25 +3570,41 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * Whether a step of a run laid a post into the trash of this site, or was
+	 * laying one there (trashed(): its journal holds the backup from before
+	 * the call on), or a step of a way back took one out again.
+	 *
+	 * @param array[] $steps The steps of the run, or of the run of the way back.
+	 * @return bool
+	 */
+	private static function trash_in( array $steps ) {
+		foreach ( $steps as $one ) {
+			if ( 'write' === $one['op'] ? ! empty( $one['parts']['object']['trash'] ) && is_array( $one['parts']['backup'] ?? null ) : ! empty( $one['result']['untrashed'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The page caches of the whole site emptied once at the end of phase 7
 	 * (run_post()) or of a way back (close_revert()) where a step of it
 	 * changed files of the uploads (GM-9-1; the steering 13.12. 21:50: once,
 	 * not by step): the caches of an attachment (post_write()) reach its own
 	 * page only, and every page that shows the file would show it as it
-	 * was. The sentence for the message, with a space before it; '' and
-	 * nothing emptied where no file changed.
+	 * was. So where a page went into the trash or came out of it: the menu
+	 * that names it stands on every page. The sentence for the message, with
+	 * a space before it; '' where no file changed.
 	 *
 	 * @param bool $changed Whether a step changed files of the uploads (replaced_in(), back_in()).
+	 * @param bool $trash   Whether a step moved a post into the trash or out of it (trash_in()).
 	 * @return string
 	 */
-	private static function files_purged( $changed ) {
-		if ( ! $changed ) {
-			return '';
-		}
-		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
+	private static function files_purged( $changed, $trash ) {
+		if ( ( $changed || $trash ) && class_exists( 'AB_MCP_Page_Cache' ) ) {
 			AB_MCP_Page_Cache::purge_site();
 		}
-		return ' ' . self::files_note();
+		return $changed ? ' ' . self::files_note() : '';
 	}
 
 	/**
@@ -4226,7 +4242,8 @@ final class AB_MCP_Sync_Engine {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
 		}
 		$all_back = $put['all_back'];
-		if ( ! empty( $object['trash'] ) && 'restored' === ( $put['parts'][0]['state'] ?? null ) ) {
+		$untrash  = ! empty( $object['trash'] ) && 'restored' === ( $put['parts'][0]['state'] ?? null );
+		if ( $untrash ) {
 			// Out of the trash by this step: what belongs to it beside its row.
 			$all_back = AB_MCP_Sync_Out::returned( $object, $live_id, $ctx['source'] ) && $all_back;
 		}
@@ -4262,7 +4279,7 @@ final class AB_MCP_Sync_Engine {
 				: sprintf( __( 'The %1$s %2$s went back only in part: the object deviated within its step and is left whole, or a part was changed since the run wrote it, was never read back, or needs a check, and is left as it is, or reads other than the backup after the parts went back (see parts; a part left names its value before); the pair is unclear until a person confirms a new alignment (wp_site_pairs).', 'alphabridge-mcp' ), $object['kind'], $live_id ) ) ) . $pair_note,
 			'live_ref' => (string) $live_id,
 			'parts'    => $outcomes,
-		) + $extra;
+		) + $extra + ( $untrash ? array( 'untrashed' => true ) : array() );
 		if ( ! $all_back ) {
 			// Why it stays, for the line of the Undo (AB_MCP_Sync_Revert::admit()):
 			// put_back() says it; where every part went back, its pair or what
@@ -4870,7 +4887,7 @@ final class AB_MCP_Sync_Engine {
 		AB_MCP_Store_Budget::release( (int) $run['run_id'] );
 		AB_MCP_Protected_Store::cleanup();
 		// Once at the end of the way back, its sentence in closed_note().
-		self::files_purged( self::back_in( $steps ) );
+		self::files_purged( self::back_in( $steps ), self::trash_in( $steps ) );
 		$closed = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
 		return is_array( $closed ) ? $closed : $run;
 	}
