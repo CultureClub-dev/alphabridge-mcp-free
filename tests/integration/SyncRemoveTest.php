@@ -51,6 +51,99 @@ final class SyncRemoveTestEntrance {
 	}
 }
 
+/**
+ * The entrance of «Put this state live» as Pro has it (L1-2): it lists what a
+ * case sets beside the pieces, and its part content takes out what the list of
+ * the click holds with the line TRASH, each confirmed once more, in one run of
+ * the core.
+ */
+final class SyncRemoveTestClick {
+
+	/** @var array<string,array> What it lists beside the pieces and the trash, by key. */
+	public static $list = array();
+
+	/** @var callable|null What its part content does before the trash, once: function ( array $click ): void. */
+	public static $first = null;
+
+	/** @var array[] The list of the click each step was given. */
+	public static $given = array();
+
+	public static function reset(): void {
+		self::$list  = array();
+		self::$first = null;
+		self::$given = array();
+	}
+
+	public static function names( $report_id ) {
+		return null;
+	}
+
+	public static function listed( $in ) {
+		return ! is_array( $in ) || empty( $in['report']['done'] ) ? null : array(
+			'list'                     => self::$list,
+			'groups'                   => array( 'design' => count( self::$list ) ),
+			\AB_MCP_Put_Live::QUIET    => array(),
+		);
+	}
+
+	public static function runs( $ids ): array {
+		return array();
+	}
+
+	public static function accept_back( $run_id ): array {
+		return array();
+	}
+
+	public static function step( $part, $click, $keep ) {
+		if ( 'content' !== $part ) {
+			return 'skip';
+		}
+		self::$given[] = $click['list'];
+		$open          = \AB_MCP_Sync_Run::open_run();
+		if ( is_array( $open ) && isset( $click['runs'][ (int) $open['run_id'] ] ) ) {
+			$said = \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => (int) $open['run_id'] ) );
+			return is_wp_error( $said ) ? $said : ( in_array( (string) $said['state'], \AB_MCP_Sync_Schema::CLOSED, true ) ? 'wrote' : 'step' );
+		}
+		if ( ! empty( $click['finish'] ) ) {
+			return 'skip';
+		}
+		if ( null !== self::$first ) {
+			$first       = self::$first;
+			self::$first = null;
+			$first( $click );
+		}
+		$id     = (string) \AB_MCP_Sync_Report::mine();
+		$found  = \AB_MCP_Sync_Report::find( $id, (string) AB_MCP_Sync_Anchor::active()['source_id'] );
+		$select = array();
+		foreach ( $found['index']['parts'] as $one ) {
+			foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $one, \AB_MCP_Sync_Report::concurrent() ) as $entry ) {
+				$key = $entry['kind'] . '|' . ( $entry['staging']['ref'] ?? '' );
+				if ( \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] ) && \AB_MCP_Put_Live::confirmed( $entry ) ) {
+					$select[] = (int) $entry['n'];
+				}
+			}
+		}
+		do {
+			if ( array() === $select ) {
+				return 'skip';
+			}
+			$args   = array( 'action' => 'plan', 'report_id' => $id, 'select' => $select );
+			$plan   = \AB_MCP_Sync_Push::plan( $args );
+			$locked = is_wp_error( $plan ) ? array() : array_column( $plan['locked'], 'n' );
+			$select = array_values( array_diff( $select, $locked ) );
+		} while ( array() !== $locked );
+		if ( is_wp_error( $plan ) ) {
+			return 'ab_mcp_sync_push_nothing' === $plan->get_error_code() ? 'skip' : $plan;
+		}
+		$state = (string) \AB_MCP_Sync_Push::state( $args );
+		$now   = time();
+		\AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, \AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, $now ), $now );
+		$run  = \AB_MCP_Sync_Push::call( $args );
+		$kept = is_wp_error( $run ) ? $run : $keep( (int) $run['run_id'] );
+		return true === $kept ? 'step' : $kept;
+	}
+}
+
 final class SyncRemoveTest extends TestCase {
 
 	use SyncMediaHelpers {
@@ -65,11 +158,13 @@ final class SyncRemoveTest extends TestCase {
 		SyncRemoveTestEntrance::$asked = array();
 		SyncRemoveTestEntrance::$does  = null;
 		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
+		SyncRemoveTestClick::reset();
 	}
 
 	protected function tearDown(): void {
 		if ( class_exists( 'AB_MCP_Sync_Out' ) ) {
 			AB_MCP_Sync_Out::admit( null );
+			\AB_MCP_Put_Live::admit( null );
 		}
 		AB_MCP_Sync_Pickup::cancel();
 		self::copy_of( 'leave_copy' );
@@ -1251,5 +1346,107 @@ final class SyncRemoveTest extends TestCase {
 		self::copy_of( 'fetched', new SyncPickupTestFetcher( array(), true ) );
 		self::assertNull( self::state( $page )['pair'] );
 		self::assertSame( array( 'only_live', 'keep' ), self::said_of( $page ) );
+	}
+
+	/* ----------------------------------------- «Put this state live» (L1-2) */
+
+	/** The click as with Pro: its entrance beside that of the trash; the wp_site_push of Pro its part content calls. */
+	private static function with_the_click(): void {
+		self::assertTrue( \AB_MCP_Put_Live::admit( SyncRemoveTestClick::class ) );
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
+	}
+
+	/** What the report says of the change of the copy, for the page (put of AB_MCP_Transfer). */
+	private static function put_now(): array {
+		return AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+	}
+
+	/** Of put trash, the word for each of these objects of A. */
+	private static function trash_of( array $ids ): array {
+		$trash = self::put_now()['trash'] ?? null;
+		self::assertIsArray( $trash );
+		return array_map( static fn( int $id ) => $trash[ 'post|' . $id ] ?? null, $ids );
+	}
+
+	/** The keys the plan of the core gives for the same objects, those that go left out. */
+	private static function planned_keys( int ...$ids ): array {
+		return self::kept( self::report( self::staged() ), ...$ids );
+	}
+
+	/**
+	 * Prüft: one place says of each page and post removed on the copy whether
+	 * a click lays it into the trash of the live site ('') or why it stays,
+	 * the first reason that holds, and the plan of the core holds the same
+	 * ones for the same reason: comments, the front page, the page of posts,
+	 * a page under it that stays, though it is on the copy's list itself;
+	 * changed on the live site; and rest for one deleted there for good or
+	 * with a base a person confirmed. Those that go stand in no list of what
+	 * stays yet; without the entrance of the click nothing of it is said.
+	 * Sonst: the question, the list and the click each say another thing.
+	 */
+	public function testOnePlaceSaysOfEachPageWhetherItGoesOrWhyItStays(): void {
+		$ids = array();
+		foreach ( array( 'geht', 'besprochen', 'start', 'blog', 'geaendert', 'endgueltig', 'bestaetigt', 'oben', 'verein' ) as $name ) {
+			$ids[ $name ] = self::on_a( 'page', $name );
+		}
+		$ids['aktion'] = self::on_a( 'post', 'aktion' );
+		$ids['unten']  = self::on_a( 'page', 'unten', array( 'post_parent' => $ids['oben'] ) );
+		$ids['team']   = self::on_a( 'page', 'team', array( 'post_parent' => $ids['verein'] ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $ids['start'] );
+		update_option( 'page_for_posts', $ids['blog'] );
+		self::a_copy();
+		foreach ( array( $ids['besprochen'], $ids['unten'] ) as $id ) {
+			self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $id, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		}
+		// Only the live site has it, under one that would go.
+		$here = self::on_a( 'page', 'nur-hier', array( 'post_parent' => $ids['start'] ) );
+		self::trashed_on_copy( ...array_values( array_diff_key( $ids, array( 'endgueltig' => 0 ) ) ) );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $ids['endgueltig'] ) ) );
+		wp_update_post( array( 'ID' => $ids['geaendert'], 'post_content' => 'Auf der Live-Site geändert.' ) );
+		global $wpdb;
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'proposal' ), array( 'kind' => 'post', 'live_ref' => (string) $ids['bestaetigt'] ) );
+		self::copy_of( 'fetched' );
+		self::assertArrayNotHasKey( 'trash', self::put_now(), 'Without the entrance of the click.' );
+		self::assertSame( 'removed', self::put_now()['names'][ 'post|' . $ids['geht'] ]['why'] );
+
+		self::with_the_click();
+		$says = array(
+			'geht'       => '',
+			'besprochen' => 'comments',
+			'start'      => 'front',
+			'blog'       => 'posts_page',
+			'geaendert'  => 'changed',
+			'endgueltig' => 'rest',
+			'bestaetigt' => 'rest',
+			'oben'       => 'under',
+			'verein'     => '',
+			'aktion'     => '',
+			'unten'      => 'comments',
+			'team'       => '',
+		);
+		self::copy_of( 'fetched' );
+		self::assertSame( $says, self::trash_of( $ids ) );
+		$goes = array_intersect_key( $ids, array_filter( $says, static fn( string $why ): bool => '' === $why ) );
+		$held = array_intersect_key( $ids, array_flip( array( 'besprochen', 'start', 'blog', 'oben', 'unten' ) ) );
+		$want = array();
+		foreach ( $held as $name => $id ) {
+			$want[ $id ] = $says[ $name ];
+		}
+		ksort( $want );
+		self::assertSame( $want, self::planned_keys( ...array_values( $goes + $held ) ) );
+		self::assertSame( 'publish', self::status_of( $here ) );
+
+		// The front page is another one now: the page under it holds it.
+		update_option( 'page_on_front', 0 );
+		self::assertSame( 'under', self::trash_of( $ids )['start'], 'The next reason.' );
+		wp_trash_post( $ids['geht'] );
+		self::assertNull( self::trash_of( $ids )['geht'], 'In the trash here already: nothing to say of it.' );
+		\AB_MCP_Test_Seam::install( \AB_MCP_Sync_Post_Writer::class, 'naht_sync_post_trash', new \AB_MCP_Sync_Post_Trash_Calls(), array( array( 'method' => 'has_trash', 'kind' => 'return', 'value' => false ) ) );
+		try {
+			self::assertSame( 'trash', self::trash_of( $ids )['aktion'] );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
 	}
 }

@@ -23,6 +23,9 @@
  * WHAT STAYS (stays()): what the trash would change besides the post. Asked
  * for the plan, and again under the lock of the step.
  *
+ * FOR A PERSON (each()): of all a click could take out, what goes and why the
+ * rest stays, before the click asks.
+ *
  * THE WAY BACK (back(), returned()): only for a post that still lies in the
  * trash as the step laid it there, and only where WordPress would put it
  * back as it was. No way back of any step, with the entrance or without,
@@ -47,6 +50,9 @@ final class AB_MCP_Sync_Out {
 
 	/** Where the base of a pair comes from for an object to go: a run that wrote it, or the state the copy began from. */
 	const ORIGINS = array( 'push', 'clone' );
+
+	/** The keys of stays() the page has a sentence of its own for (each()); every other is rest there. */
+	const SAID = array( 'comments', 'front', 'posts_page', 'trash' );
 
 	/** The notes WordPress keeps on a post in the trash: the status it had, since when, and its address. */
 	const NOTES = array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
@@ -191,6 +197,52 @@ final class AB_MCP_Sync_Out {
 			}
 		}
 		return empty( $children[ $id ] ) ? null : self::under( $children[ $id ] );
+	}
+
+	/**
+	 * What a click does with each page and post removed on the copy, the one
+	 * place that says it, for the question, the list «Stayed on the copy» and
+	 * the list a click writes from: '' where it lays it into the trash of this
+	 * site, else the first reason that holds it here: comments, front,
+	 * posts_page or trash (stays()), under (a page under it stays, also one
+	 * of these), changed (row 7 of the report), or rest. It goes only where
+	 * the report says remove (AB_MCP_Sync_Decision::table_result()). One that
+	 * is no longer here, or in the trash here already, is left out: nothing
+	 * stays of it. The plan and the step ask stays() again. Reads only.
+	 *
+	 * @param array<string,array> $entries The entries of the report, by key (AB_MCP_Transfer::unpaired()).
+	 * @return array<string,string> By the same key.
+	 */
+	public static function each( array $entries ) {
+		$out  = array();
+		$free = array();
+		foreach ( $entries as $key => $entry ) {
+			$id  = (int) ( $entry['live']['ref'] ?? 0 );
+			$row = AB_MCP_Sync_Rows::post( $id );
+			if ( false === $row || ( is_array( $row ) && 'trash' === $row['post_status'] ) ) {
+				continue;
+			}
+			$held = self::stays( $id, false );
+			if ( null !== $held ) {
+				$out[ $key ] = in_array( $held['key'], self::SAID, true ) ? $held['key'] : 'rest';
+				continue;
+			}
+			$free[ $key ] = $id;
+			$out[ $key ]  = 'deleted_against_changed_live' === ( $entry['result'] ?? null ) ? 'changed' : ( 'remove' === ( $entry['action'] ?? null ) ? '' : 'rest' );
+		}
+		$below = AB_MCP_Sync_Rows::children( array_values( $free ) );
+		if ( null === $below ) {
+			return array_replace( $out, array_fill_keys( array_keys( $free ), 'rest' ) );
+		}
+		$goes = array_filter( $free, static fn( $key ): bool => '' === $out[ $key ], ARRAY_FILTER_USE_KEY );
+		do {
+			$was  = $goes;
+			$goes = array_filter( $was, static fn( int $id ): bool => array() === array_diff( $below[ $id ] ?? array(), $was ) );
+		} while ( count( $goes ) < count( $was ) );
+		foreach ( $free as $key => $id ) {
+			$out[ $key ] = array() === array_diff( $below[ $id ] ?? array(), $goes ) ? $out[ $key ] : 'under';
+		}
+		return $out;
 	}
 
 	/**

@@ -1123,7 +1123,9 @@ final class AB_MCP_Transfer {
 	 * on the copy, each with why a click leaves it there (why(), why_stays());
 	 * what a menu holds that stays as a whole counts with that menu alone
 	 * (in_menus()); unseen, the keys of those of hidden that the live site
-	 * does not show now; needs and stays, images_of() (entrance_read()).
+	 * does not show now; trash, with a click that lays pages and posts into
+	 * the trash (AB_MCP_Put_Live::trashes()), what it does with each removed on
+	 * the copy (into_trash()); needs and stays, images_of() (entrance_read()).
 	 * Which of goal and set a click brings, and what goes live with them, says
 	 * AB_MCP_Put_Live::going(). Reads only.
 	 *
@@ -1154,6 +1156,7 @@ final class AB_MCP_Transfer {
 		);
 		$chosen = 0;
 		$menus  = array();
+		$trash  = array();
 		$gone   = (array) ( $found['index']['removed'] ?? array() );
 		$locked = (array) ( $found['index']['locked'] ?? array() );
 		$began  = (array) ( $found['index']['as_began'] ?? array() );
@@ -1217,6 +1220,9 @@ final class AB_MCP_Transfer {
 				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;
 				}
+				if ( $removed && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] ?? null ) ) {
+					$trash[ self::name_key( $entry ) ] = $entry;
+				}
 				if ( ( 'keep' === $action && 0 === $stays ) || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
 				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] && count( $out['rows'] ) < self::PIECES && self::placed( $entry, $leaves ) ) {
@@ -1245,8 +1251,26 @@ final class AB_MCP_Transfer {
 			++$out['put']['stay'];
 			$out['put']['names'][ $key ] = self::named_by( $one ) + array( 'why' => $one['why'] );
 		}
-		$out['put'] = self::in_menus( $out['put'], $menus );
+		$out['put'] = self::in_menus( AB_MCP_Put_Live::trashes() ? self::into_trash( $out['put'], $trash ) : $out['put'], $menus );
 		return $out;
+	}
+
+	/**
+	 * put of unpaired() with trash: of each page and post removed on the copy
+	 * whether the click lays it into the trash of this site or why it stays
+	 * (AB_MCP_Sync_Out::each()), by key. One that is there no more, or in the
+	 * trash there since the report, counts and stands nowhere.
+	 *
+	 * @param array               $put     put of unpaired(), its names with why.
+	 * @param array<string,array> $removed The entries of these, by name_key().
+	 * @return array
+	 */
+	private static function into_trash( array $put, array $removed ) {
+		$put['trash'] = AB_MCP_Sync_Out::each( $removed );
+		$none         = array_intersect_key( array_diff_key( $removed, $put['trash'] ), $put['names'] );
+		$put['names'] = array_diff_key( $put['names'], $none );
+		$put['stay'] -= count( $none );
+		return $put;
 	}
 
 	/**
