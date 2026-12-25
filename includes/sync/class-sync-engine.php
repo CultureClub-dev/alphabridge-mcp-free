@@ -1765,7 +1765,7 @@ final class AB_MCP_Sync_Engine {
 			: sprintf( __( 'The %1$s %2$s of the staging site was written as %1$s %3$s of this site; read back as its target.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::kind( $item['kind'] ), $item['staging_ref'], $live_id );
 		if ( $address ) {
 			/* translators: 1: number of the page, 2: its new address (slug). */
-			$message = sprintf( __( 'The page %1$d of this site has the address %2$s now and is else as it was, so that the page after it can have the one it had.', 'alphabridge-mcp' ), $live_id, $item[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
+			$message = sprintf( __( 'The page %1$d of this site now has the address %2$s and is otherwise as it was, so that the page written after it can have the address this one had.', 'alphabridge-mcp' ), $live_id, $item[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
 		} elseif ( ! empty( $prepared['parent_later'] ) ) {
 			$message .= ' ' . __( 'It hangs under no post yet: a step of its own sets its parent once the run has written that post.', 'alphabridge-mcp' );
 		} elseif ( ! empty( $item['attach'] ) ) {

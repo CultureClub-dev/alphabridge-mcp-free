@@ -868,7 +868,7 @@ final class AB_MCP_Sync_Out {
 		return null === $free
 			? self::row_unread( $live_id )
 			/* translators: %s: an address (slug). */
-			: sprintf( __( 'Its address before the run, %s, is not free on this site now, so this page keeps the one it has. Give the page that has it another address, or lay that page into the trash, then plan the way back again.', 'alphabridge-mcp' ), $row['post_name'] );
+			: sprintf( __( 'The address this page had before the run, %s, is not free on this site now, so the page keeps the one it has. Give the page that has that address another one, then plan the way back again.', 'alphabridge-mcp' ), $row['post_name'] );
 	}
 
 	/**

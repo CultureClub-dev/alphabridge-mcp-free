@@ -3009,7 +3009,7 @@ final class SyncRemoveTest extends TestCase {
 		wp_update_post( array( 'ID' => $new, 'post_content' => 'Auf der Live-Site geändert.' ) );
 		self::undo_of( $click );
 		self::assertSame( array( array( $old, $other ), array( 'home-alt', 'Home', 'publish' ), 'publish', 'home' ), array( self::places(), array_slice( array_values( self::row_of( $old ) ), 0, 3 ), self::status_of( $new ), get_post_field( 'post_name', $new ) ) );
-		self::assertSame( array( 'failed', 'Not written: Its address before the run, home, is not free on this site now, so this page keeps the one it has. Give the page that has it another address, or lay that page into the trash, then plan the way back again.' ), self::last_said( $old ) );
+		self::assertSame( array( 'failed', 'Not written: The address this page had before the run, home, is not free on this site now, so the page keeps the one it has. Give the page that has that address another one, then plan the way back again.' ), self::last_said( $old ) );
 		self::assertSame( 0, self::copy_of( 'click' )['undone'], 'Its way back is still open.' );
 
 		wp_trash_post( $new );
