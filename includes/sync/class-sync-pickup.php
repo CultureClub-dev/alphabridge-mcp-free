@@ -57,6 +57,11 @@
  * that of the same account over a tool. Each request works BUDGET seconds,
  * then the page says that it goes on.
  *
+ * Beside the fetching, over the same line and under the same lock: the
+ * question whether an AI is connected on the copy (ask_status()), and «Show
+ * the copy to someone» from here (R1, ask_board()): its state, and one of
+ * two steps a person has the copy take.
+ *
  * Nothing beside an open run: a new report removes the earlier report of
  * the person (AB_MCP_Sync_Report::replace_own()), which an open run of a
  * piece still reads.
@@ -1965,9 +1970,9 @@ final class AB_MCP_Sync_Pickup {
 	 * takes longer than the wait (F1 of «Pro-Klick»); fetching goes on
 	 * without it.
 	 *
-	 * @param mixed  $answer  The answer of the fetcher.
-	 * @param string $purpose The purpose ordered.
-	 * @param bool|null $given Whether this site gave the order sheet (closed()).
+	 * @param mixed     $answer  The answer of the fetcher.
+	 * @param string    $purpose The purpose ordered.
+	 * @param bool|null $given   Whether this site gave the order sheet (closed()).
 	 * @return array|WP_Error|null
 	 */
 	private static function answered( $answer, $purpose, $given ) {
@@ -2149,8 +2154,8 @@ final class AB_MCP_Sync_Pickup {
 	 * version answers as WordPress does for an unknown route). Never the
 	 * sentence of not_taken, never a text of the copy.
 	 *
-	 * @param mixed $answer The answer of the fetcher.
-	 * @param bool|null $given Whether this site gave the order sheet (closed()).
+	 * @param mixed     $answer The answer of the fetcher.
+	 * @param bool|null $given  Whether this site gave the order sheet (closed()).
 	 * @return array{code:string,connected:bool,writes:bool,last_used:int}
 	 */
 	private static function status_of( $answer, $given ) {
@@ -2211,17 +2216,20 @@ final class AB_MCP_Sync_Pickup {
 	 *   changed there, and found is the state as it is); no_route, where it
 	 *   answered as for a route it does not know (an older version).
 	 * - nothing: proven that nothing happened there: nothing went out
-	 *   (running, anchor, failed: this site; fresh, see $due), or the copy never had the
-	 *   sheet and no longer can (no_connection, no_route, no_answer).
+	 *   (running, anchor, failed: this site; fresh: see $due), or the copy
+	 *   never had the sheet and no longer can (no_connection, no_route,
+	 *   no_answer).
 	 * - unclear: everything else; whether the copy did it, the next question
 	 *   shows, which the next opening of the page then asks at once.
 	 *
 	 * @param string      $do      The step; '' for the state alone.
 	 * @param string      $shown   The state the page showed (board, shown).
 	 * @param object|null $fetcher See begin().
-	 * @param bool        $due     True for the question when the page opens: it goes out only where the last one is
-	 *                             older than STATUS_DUE, failed or not, or than BOARD_PAUSE after no_route. A step
-	 *                             is never held back.
+	 * @param bool        $due     True for the question when the page opens:
+	 *                             it goes out only where the last one is
+	 *                             older than STATUS_DUE, failed or not, or
+	 *                             than BOARD_PAUSE after no_route. A step is
+	 *                             never held back.
 	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}|WP_Error
 	 *               share_password: while the copy is shared, where it can be
 	 *               shown; it is stored nowhere on this site. found:
@@ -2306,7 +2314,7 @@ final class AB_MCP_Sync_Pickup {
 	 *
 	 * @param string     $outcome  done, code, nothing or unclear.
 	 * @param string     $code     The code, '' for done.
-	 * @param array|null $found    The state the copy sent (AB_MCP_Copy_Board::state()), or what is kept already.
+	 * @param array|null $found    The state the copy sent (AB_MCP_Copy_Board::state()), or copy_board().
 	 * @param string     $password The password it sent.
 	 * @return array{outcome:string,code:string,share_password:string,found:array|null,kept:bool}
 	 */

@@ -49,6 +49,10 @@
  * route made only while fetching is not switched off and its mark holds
  * bind() as it is now; of any other only with write access on. A switch
  * that does not read counts as off (row_read()).
+ * An order of copy (R1) makes no package: it is for the state of «Show the
+ * copy to someone» on this copy, or names one of the two steps share and
+ * private of AB_MCP_Copy_Board, with the state its page showed. Everything
+ * is asked before the step, at one place (cleared()), and nothing after it.
  * Each package this route made is marked (OPTION_MADE); the export quota
  * (three open exports of an account) is made room for by removing marked
  * packages only, never the one a cursor of this order continues, never a
@@ -122,7 +126,7 @@ final class AB_MCP_Sync_Order {
 	/** The purposes of a series: each package with the cursor of the one before, no report. */
 	const SERIES = array( 'inventory', 'env' );
 
-	/** The codes after the question back (code_none: no file of the units of an order of code is packed here, or no packer of code makes it). */
+	/** The codes after the question back, for a package and status; those for copy are AB_MCP_Copy_Board::REFUSED (code_none: no file of the units of an order of code is packed here, or no packer of code makes it). */
 	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store_none', 'store_full', 'unknown', 'media_none', 'code_none', 'failed' );
 
 	/** The refusals of make() that read as unknown: the series is gone or stale. */
@@ -433,14 +437,14 @@ final class AB_MCP_Sync_Order {
 	 * The one check before every step the production site has done on this
 	 * copy (and before its state goes out), right before it, on the settings
 	 * and the key read past the cache of this request, as the question back
-	 * took its time: the role staging site, confirmed at this address; an own table,
-	 * whose row home names this very site (AB_MCP_Sync_Copy::own(): with a
-	 * table the live site shares, a step here would be one there; role and
-	 * row are needed both, as WP_HOME can give this address over a row that
-	 * names the live site); fetching not switched off; the account of the
-	 * permission still an administrator; the key of the order the one here.
-	 * After it nothing is asked again that could turn a step that was done
-	 * into a refusal.
+	 * took its time: the role staging site, confirmed at this address; an
+	 * own table, whose row home names this very site
+	 * (AB_MCP_Sync_Copy::own(): with a table the live site shares, a step
+	 * here would be one there; role and row are needed both, as WP_HOME can
+	 * give this address over a row that names the live site); fetching not
+	 * switched off; the account of the permission still an administrator;
+	 * the key of the order the one here. After it nothing is asked again
+	 * that could turn a step that was done into a refusal.
 	 *
 	 * @param string $key_id The key id of the order.
 	 * @return int|string The account; else the code of AB_MCP_Copy_Board::REFUSED.
@@ -473,7 +477,10 @@ final class AB_MCP_Sync_Order {
 	 * read, no state, as in status().
 	 *
 	 * @param array $order The order sheet.
-	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for none), code (AB_MCP_Copy_Board::act()) and the state; or 409 with a code of AB_MCP_Copy_Board::REFUSED, where nothing was done.
+	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for
+	 *                          none), code (AB_MCP_Copy_Board::act()) and the
+	 *                          state; or 409 with a code of
+	 *                          AB_MCP_Copy_Board::REFUSED: nothing was done.
 	 */
 	private static function board( array $order ) {
 		$user_id = self::cleared( $order['key_id'] );
@@ -665,7 +672,7 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
-	 * A code of CODES, with 409 and no-store.
+	 * A code of CODES, or of AB_MCP_Copy_Board::REFUSED for copy, with 409 and no-store.
 	 *
 	 * @param string $code Code.
 	 * @param array  $more The lists of media_none; the limit of quota.
