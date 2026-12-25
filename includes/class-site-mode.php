@@ -18,7 +18,9 @@
  * everything can be undone; without a paid licence the same box agrees to
  * the Terms of Use (terms_required()). Switching it on switches every tool,
  * and through ab_mcp_reset_switches every item of an add-on, on
- * (switch_to_full()). Switching it off needs no confirmation.
+ * (switch_to_full()). Switching it off needs no confirmation. A staging copy
+ * made with «Make a staging copy» comes with it on: the same box, ticked
+ * before that click, is the agreement for the copy (arrive()).
  *
  * The interface calls the two states «write access off (read only)» and
  * «write access on (full power)» (label()); the slugs, the option and this
@@ -107,11 +109,13 @@ class AB_MCP_Site_Mode {
 
 	/**
 	 * How write access came on, in the record of the confirmation: confirmed
-	 * with the box on the settings page, or set by code (a provisioning
-	 * script, a test site), where nobody ticked anything.
+	 * with the box on the settings page, set by code (a provisioning script, a
+	 * test site), where nobody ticked anything, or by a staging copy itself as
+	 * it connected, with the box before «Make a staging copy» (arrive()).
 	 */
 	const SOURCE_FORM = 'settings_form';
 	const SOURCE_CODE = 'code';
+	const SOURCE_COPY = 'staging_copy';
 
 	/**
 	 * Option with the history of the switch: every switch on or off,
@@ -632,20 +636,20 @@ class AB_MCP_Site_Mode {
 	 * or null where there is none. With $until, only the agreement bound to
 	 * the preparation that ends then and has $secret.
 	 *
-	 * The seam for the branch that switches write access of the copy on
-	 * (F): it may do so only with copy_consent( $until, $secret ) of the
-	 * preparation the reporting copy proves (the secret it checks the
-	 * report against), never with an unbound one (until 0) or one of
+	 * The copy switches its write access on (arrive()) only with
+	 * copy_consent( $until, $secret ) of the preparation it reported with,
+	 * never with an unbound one (until 0) or one of
 	 * another preparation, of the same second included. The record lives in
 	 * an option of this site, so a copy of the database carries it along;
 	 * end and secret of its own preparation are what tell it apart.
 	 *
 	 * @param int|null $until  The end of a preparation; null for the record as it is.
 	 * @param string   $secret The secret of that preparation.
+	 * @param mixed    $record The record, where the caller read its row; null reads it.
 	 * @return array|null
 	 */
-	public static function copy_consent( $until = null, $secret = '' ) {
-		$record = get_option( self::OPT_COPY_CONSENT, null );
+	public static function copy_consent( $until = null, $secret = '', $record = null ) {
+		$record = null === $record ? get_option( self::OPT_COPY_CONSENT, null ) : $record;
 		if ( ! is_array( $record ) || empty( $record['time'] ) ) {
 			return null;
 		}
@@ -708,14 +712,16 @@ class AB_MCP_Site_Mode {
 	 * The record of the last switch-on of write access, or null when there
 	 * is none:
 	 * user_id, user_login, time (Unix, UTC), notice_version, plugin_version,
-	 * locale, source (SOURCE_FORM or SOURCE_CODE), edition (what
+	 * locale, source (SOURCE_FORM, SOURCE_CODE or SOURCE_COPY), edition (what
 	 * ab_mcp_site_edition reported), terms_agreed and terms_version (the
 	 * version of the Terms of Use agreed to, '' for none); switched on the
 	 * settings page, also notice_hash, notice_text, checkbox_text, terms_text
 	 * and terms_url, the wording on the screen and the address it linked.
 	 * Under version 4 notice_text is the two lines under the box, checkbox_text
 	 * the box, and terms_text its sentence about the terms, '' where the box
-	 * did not carry it (a paid licence).
+	 * did not carry it (a paid licence). With SOURCE_COPY all of this is what
+	 * the person agreed to on the live site, with its wording, and agreed the
+	 * time they did; time is when it went on here.
 	 *
 	 * It stays when write access goes off again: it documents who agreed to
 	 * the notice last, and the next switch-on replaces it. The earlier ones
@@ -747,6 +753,7 @@ class AB_MCP_Site_Mode {
 	 * of the confirmation; '' with it off. The date is the site's date and
 	 * time in the form of the admin's language («2026-10-02 13:22», German
 	 * «02.10.2026, 13:22»), like every other date on the settings page. Switched on
+	 * by a copy itself (SOURCE_COPY) it names who agreed before it was made;
 	 * by code it says so, and that nobody confirmed it on this page; on
 	 * without any record (written straight into the option) it says that no
 	 * confirmation is recorded.
@@ -762,13 +769,18 @@ class AB_MCP_Site_Mode {
 			return __( 'Write access is on; no confirmation on this page is recorded for it.', 'alphabridge-mcp' );
 		}
 		/* translators: date and time format for PHP date(), as on the settings page; see https://www.php.net/manual/datetime.format.php */
-		$date = wp_date( _x( 'Y-m-d H:i', 'date and time format', 'alphabridge-mcp' ), (int) $record['time'] );
-		$date = is_string( $date ) ? $date : '—';
-		if ( self::SOURCE_FORM !== ( $record['source'] ?? '' ) ) {
+		$date   = wp_date( _x( 'Y-m-d H:i', 'date and time format', 'alphabridge-mcp' ), (int) $record['time'] );
+		$date   = is_string( $date ) ? $date : '—';
+		$source = $record['source'] ?? '';
+		if ( ! in_array( $source, array( self::SOURCE_FORM, self::SOURCE_COPY ), true ) ) {
 			/* translators: %s: date and time. */
 			return sprintf( __( 'Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level', 'alphabridge-mcp' ), $date );
 		}
 		$login = isset( $record['user_login'] ) && '' !== (string) $record['user_login'] ? (string) $record['user_login'] : '#' . (int) ( $record['user_id'] ?? 0 );
+		if ( self::SOURCE_COPY === $source ) {
+			/* translators: 1: date and time, 2: user name of the administrator who agreed. */
+			return sprintf( __( 'Write access on since %1$s · agreed by %2$s before the copy was made · every connection keeps its access level', 'alphabridge-mcp' ), $date, $login );
+		}
 		/* translators: 1: date and time, 2: user name of the administrator who confirmed. */
 		return sprintf( __( 'Write access on since %1$s · confirmed by %2$s · every connection keeps its access level', 'alphabridge-mcp' ), $date, $login );
 	}
@@ -840,11 +852,83 @@ class AB_MCP_Site_Mode {
 			$record['terms_text']    = self::shown_terms_text();
 			$record['terms_url']     = self::terms_url();
 		}
+		return self::switch_on( $record );
+	}
+
+	/**
+	 * Write access of a staging copy that connected with its live site
+	 * (AB_MCP_Sync_Copy, under its lock): it goes on with the agreement given
+	 * with the box before «Make a staging copy», bound to the preparation this
+	 * copy reported with (copy_consent()). The record keeps the wording the
+	 * person saw there, and when. Without that agreement it stays off. Never
+	 * outside a staging copy confirmed at this address. What was decided on
+	 * this copy already stays: write access that is on, with the choice of
+	 * single tools, and one switched off here.
+	 *
+	 * @param array $prep The preparation: secret, at, until (AB_MCP_Sync_Copy::prep()).
+	 * @return bool Whether nothing is left to do; false where this is no
+	 *              staging copy, the agreement does not read, or write access
+	 *              did not read back as on.
+	 */
+	public static function arrive( array $prep ) {
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+			return false;
+		}
+		$row = AB_MCP_Sync_Order::row_read( self::OPT_COPY_CONSENT );
+		if ( false === $row ) {
+			return false; // Not readable now: whether somebody agreed is not known.
+		}
+		$agreed = self::copy_consent( $prep['until'], $prep['secret'], maybe_unserialize( (string) $row ) );
+		if ( null === $agreed || self::is_full() || self::switched_off_here_since( (int) $prep['at'] ) ) {
+			return true;
+		}
+		$when = (int) $agreed['time'];
+		unset( $agreed['until'], $agreed['preparation'] );
+		self::switch_on(
+			array_merge(
+				$agreed,
+				array(
+					'time'   => time(),
+					'source' => self::SOURCE_COPY,
+					'agreed' => $when,
+				)
+			)
+		);
+		return self::is_full();
+	}
+
+	/**
+	 * Was write access last switched off at this very address, since a time?
+	 * The history a copy brings along holds the switches of its live site too.
+	 *
+	 * @param int $since Unix time.
+	 * @return bool
+	 */
+	private static function switched_off_here_since( $since ) {
+		$history = self::history();
+		$last    = end( $history );
+		return is_array( $last ) && self::READ === ( $last['mode'] ?? '' ) && (int) ( $last['time'] ?? 0 ) >= $since && AB_MCP_Settings::names_this_site( $last[ AB_MCP_Settings::MARK ] ?? null );
+	}
+
+	/**
+	 * What every switch-on does with its record (switch_to_full(), arrive()).
+	 *
+	 * @param array $record The record, without the mark of this address.
+	 * @return array The record as stored.
+	 */
+	private static function switch_on( array $record ) {
+		$user_id = (int) $record['user_id'];
+		$source  = $record['source'];
+		$agreed  = $record['terms_agreed'];
 		// The mark of the address it is switched on at, and the push (get()).
 		$record = AB_MCP_Settings::marked( $record );
 
 		AB_MCP_Settings::set( self::KEY_CONFIRMATION, $record );
-		AB_MCP_Settings::set( self::KEY, self::FULL );
+		// A copy does it without a person who would see that it broke off, so
+		// there «on» is written last: until then arrive() does it all again.
+		if ( self::SOURCE_COPY !== $source ) {
+			AB_MCP_Settings::set( self::KEY, self::FULL );
+		}
 		// The mode changed hands; the notice about the update has done its job.
 		AB_MCP_Settings::set( AB_MCP_Settings::KEY_MODE_NOTICE, false );
 		// Whoever switches write access on wants it to work: everything on.
@@ -859,23 +943,38 @@ class AB_MCP_Site_Mode {
 		 * @since 4.5.0
 		 *
 		 * @param int    $user_id The administrator who switched.
-		 * @param string $source  self::SOURCE_FORM or self::SOURCE_CODE.
+		 * @param string $source  self::SOURCE_FORM, self::SOURCE_CODE or self::SOURCE_COPY.
 		 */
 		do_action( 'ab_mcp_reset_switches', $user_id, $source );
+		if ( self::SOURCE_COPY === $source ) {
+			AB_MCP_Settings::forget_cached();
+			if ( ! self::recorded( $record ) ) {
+				return $record; // Refused: never on without what was agreed to beside it.
+			}
+			if ( ! self::tools_on() ) {
+				return $record; // Refused: never on while a tool stays off and nothing says so.
+			}
+			AB_MCP_Settings::set( self::KEY, self::FULL );
+			AB_MCP_Settings::forget_cached();
+			if ( ! self::is_full() ) {
+				return $record; // Refused: no log, no history of what is not on.
+			}
+		}
 
-		$who = '' !== $login ? $login : '?';
+		$who = '' !== $record['user_login'] ? $record['user_login'] : '?';
+		$how = self::SOURCE_COPY === $source ? 'by this staging copy, as agreed by %1$s (user %2$d) before it was made' : 'by %1$s (user %2$d) on the page AlphaBridge → AI Connection';
 		AB_MCP_Audit_Log::record(
 			'site_mode',
 			array(),
 			'ok',
-			self::SOURCE_FORM === $source
+			self::SOURCE_CODE !== $source
 				? sprintf(
-					'Write access (Full) switched on by %1$s (user %2$d) on the page AlphaBridge → AI Connection; notice version %3$s agreed, wording sha256 %4$s; %5$s; plugin %6$s; locale %7$s; every switch on.',
+					'Write access (Full) switched on ' . $how . '; notice version %3$s agreed, wording sha256 %4$s; %5$s; plugin %6$s; locale %7$s; every switch on.',
 					$who,
 					$user_id,
 					$record['notice_version'],
 					$record['notice_hash'],
-					$agreed ? 'terms of use ' . self::TERMS_VERSION . ' agreed' : 'terms of use not agreed (' . $record['edition'] . ')',
+					$agreed ? 'terms of use ' . $record['terms_version'] . ' agreed' : 'terms of use not agreed (' . $record['edition'] . ')',
 					$record['plugin_version'],
 					$record['locale']
 				)
@@ -895,6 +994,37 @@ class AB_MCP_Site_Mode {
 		$now = self::confirmation();
 		self::remember( array( 'mode' => self::FULL ) + ( null !== $now ? $now : $record ) );
 		return $record;
+	}
+
+	/**
+	 * Is the agreement of a copy stored: the record as it came from there,
+	 * with its wording and the time it was given? An add-on may add to it.
+	 *
+	 * @param array $record The record of switch_on().
+	 * @return bool
+	 */
+	private static function recorded( array $record ) {
+		$stored = self::confirmation();
+		foreach ( array( 'source', 'notice_hash', 'agreed' ) as $field ) {
+			if ( ( $stored[ $field ] ?? null ) !== $record[ $field ] ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Is every tool on as the rows stand, after switch_all_tools_on(): no
+	 * stored switch says off, and the rule for switches saved before the
+	 * site mode is gone?
+	 *
+	 * @return bool False too where the switches do not read.
+	 */
+	private static function tools_on() {
+		$row      = AB_MCP_Sync_Order::row_read( AB_MCP_Settings::OPT_TOOLSTATE );
+		$switches = maybe_unserialize( (string) $row );
+		$switches = is_array( $switches ) ? $switches : array();
+		return false !== $row && array_filter( $switches ) === $switches && ! AB_MCP_Settings::get( AB_MCP_Settings::KEY_LEGACY_SWITCHES, false );
 	}
 
 	/**
@@ -920,13 +1050,16 @@ class AB_MCP_Site_Mode {
 		);
 
 		self::changed( self::READ, $user_id );
+		// With the mark of this address, as a switch-on has it (switched_off_here_since()).
 		self::remember(
-			array(
-				'mode'       => self::READ,
-				'user_id'    => $user_id,
-				'user_login' => $login,
-				'time'       => time(),
-				'source'     => self::SOURCE_FORM === $source ? self::SOURCE_FORM : self::SOURCE_CODE,
+			AB_MCP_Settings::marked(
+				array(
+					'mode'       => self::READ,
+					'user_id'    => $user_id,
+					'user_login' => $login,
+					'time'       => time(),
+					'source'     => self::SOURCE_FORM === $source ? self::SOURCE_FORM : self::SOURCE_CODE,
+				)
 			)
 		);
 	}

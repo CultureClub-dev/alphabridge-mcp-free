@@ -63,7 +63,9 @@
  * writes nothing before an answer with a valid proof but the time of its
  * try (OPTION_TRY); its key lives in memory until the live site confirmed
  * it, then the copy stores it (AB_MCP_Sync_Key::adopt()) and itself as
- * the staging site of the live site, with the source copy.
+ * the staging site of the live site, with the source copy. Then it arrives
+ * (arrive()): it makes itself private and switches its write access on, as
+ * agreed before it was made, and only then its preparation goes.
  *
  * @package AlphaBridge_MCP
  */
@@ -696,8 +698,9 @@ final class AB_MCP_Sync_Copy {
 	 * counts as a shared table: no report, nothing written, nothing removed
 	 * (same_db). A role staging stored already is a site a person took over
 	 * by hand, or one whose report was taken: no report either; where its
-	 * mark stayed (the secret did not go), the secret goes now, and only
-	 * then the mark and the row of the try (M4).
+	 * mark stayed, a copy that did not arrive to the end does the rest now
+	 * (rest()), then the secret goes, and only then the mark and the row of
+	 * the try (M4).
 	 *
 	 * Before an answer with a valid proof the copy writes only the row
 	 * OPTION_TRY with the time, right before the report (G3), and only
@@ -718,8 +721,11 @@ final class AB_MCP_Sync_Copy {
 	 * the role staging site paired with the live site, with the source copy
 	 * and the account of who prepared it (AB_MCP_Staging::save_locked(),
 	 * which leaves this key as it is; never save(), whose lock is this
-	 * one), read back past every cache; only then the secret goes
+	 * one), read back past every cache; then the copy arrives (arrive())
+	 * and its page cache is emptied; only then the secret goes
 	 * (delete_option(), read back), then the mark and the row of the try.
+	 * Where one of the two fails, all three stay, and a later request does
+	 * the rest (rest()).
 	 * Where the key or the role does not read back, the secret stays: the
 	 * next try names a new key, reads used and ends there (limits (b) and
 	 * (g)). used, with its proof: the mark carries the word used, the secret
@@ -735,7 +741,8 @@ final class AB_MCP_Sync_Copy {
 	 *                expired, wait (another report, a try within
 	 *                TRY_GAP, a row that does not read), invalid (S2),
 	 *                unreached (no answer with a valid proof), store (the
-	 *                confirmed key or role not stored).
+	 *                confirmed key or role not stored, or the copy connected
+	 *                but did not arrive or empty its page cache yet).
 	 */
 	public static function claim( $fetcher = null ) {
 		// A hook without arguments hands over '' (do_action()).
@@ -758,21 +765,13 @@ final class AB_MCP_Sync_Copy {
 			return 'none';
 		}
 		$prep   = self::prep();
-		$role   = self::role();
 		$staged = self::staged();
-		if ( false === $prep || null === $role || false === $staged ) {
+		if ( false === $prep || false === $staged ) {
 			return 'wait';
 		}
-		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
-			$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
-			if ( null !== $lock ) {
-				try {
-					self::finish();
-				} finally {
-					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
-				}
-			}
-			return 'none';
+		if ( AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) ) {
+			// Within a minute of the last try the pages of the copy only read.
+			return self::due( $mark, $prep, $staged ) && self::just_tried() ? 'wait' : self::rest();
 		}
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] ) {
 			return 'none';
@@ -806,8 +805,7 @@ final class AB_MCP_Sync_Copy {
 	 * @return string See claim().
 	 */
 	private static function report( $to, $from, array $prep, array $mark, $staged, $fetcher ) {
-		$try = AB_MCP_Sync_Order::row_read( self::OPTION_TRY );
-		if ( false === $try || ( is_string( $try ) && abs( time() - (int) $try ) < self::TRY_GAP ) ) {
+		if ( self::just_tried() ) {
 			return 'wait';
 		}
 		// The pair this copy names must be one save() stores here (S2).
@@ -834,6 +832,17 @@ final class AB_MCP_Sync_Copy {
 			return self::spent( $mark );
 		}
 		return 'unreached';
+	}
+
+	/**
+	 * Was the last try within TRY_GAP seconds? True too where its row does
+	 * not read.
+	 *
+	 * @return bool
+	 */
+	private static function just_tried() {
+		$try = AB_MCP_Sync_Order::row_read( self::OPTION_TRY );
+		return false === $try || ( is_string( $try ) && abs( time() - (int) $try ) < self::TRY_GAP );
 	}
 
 	/**
@@ -922,17 +931,19 @@ final class AB_MCP_Sync_Copy {
 	 * role or pair saved, the mark gone), nothing is taken, and the secret
 	 * goes (finish()): the place of this site is then the one stored. Else
 	 * the key (adopt()), then the role staging site paired with $to
-	 * (save_locked(), source copy), each read back past every cache; only
-	 * then the secret goes, and where it reads back as gone, the mark and
-	 * the row of the try (M4; else claim() tries again at the next request).
-	 * Where the key or the role does not stand, the secret stays.
+	 * (save_locked(), source copy), each read back past every cache, with
+	 * nothing in between; then the copy arrives (arrive()) and its page cache
+	 * is emptied (emptied()); only then the secret goes, and where it reads
+	 * back as gone, the mark and the row of the try (M4; else claim() tries
+	 * again at a later request). Where the key or the role does not stand,
+	 * the copy did not arrive or the cache was not emptied, the secret stays.
 	 *
 	 * @param string     $to     The live site.
 	 * @param string     $key_id The key id the live site confirmed.
 	 * @param array      $prep   The secret as claim() read it.
 	 * @param array      $mark   The mark as claim() read it.
 	 * @param array|null $staged The record as claim() read it (staged()).
-	 * @return string ok, none (a person decided here) or store.
+	 * @return string ok, none (a person decided here), wait or store.
 	 */
 	private static function take( $to, $key_id, array $prep, array $mark, $staged ) {
 		// Another request of this site holds the lock for a moment: wait for
@@ -967,31 +978,155 @@ final class AB_MCP_Sync_Copy {
 			self::fresh();
 			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, (int) $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
 			$now   = AB_MCP_Sync_Key::current();
-			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to ) ) {
+			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to, self::staged() ) ) {
 				return 'store';
 			}
-			self::finish();
-			return 'ok';
+			$arrived = self::arrive( $prep );
 		} finally {
 			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+		return self::emptied( $prep, $mark, $arrived );
+	}
+
+	/**
+	 * The end of a try (take(), rest()), once OPTION_LOCK is free, as this
+	 * takes its time: the page cache of a copy that is private is emptied,
+	 * as it may hold pages from before, whether its write access went on or
+	 * not. Only where the copy arrived and every cache was emptied its
+	 * preparation goes, under the lock again: exactly this one, as a person
+	 * may have decided here meanwhile (finish()). Else it stays, and a later
+	 * request does both again (rest()).
+	 *
+	 * @param array $prep    The preparation this copy reported with.
+	 * @param array $mark    Its mark.
+	 * @param bool  $arrived What arrive() gave.
+	 * @return string See claim(): ok, wait or store.
+	 */
+	private static function emptied( array $prep, array $mark, $arrived ) {
+		if ( ! $arrived && ! AB_MCP_Preview_Protection::is_on() ) {
+			return 'store'; // Still open: nothing to hide.
+		}
+		if ( array() !== AB_MCP_Page_Cache::purge_site()['failed'] || ! $arrived ) {
+			return 'store';
+		}
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return 'wait';
+		}
+		try {
+			self::finish( $prep, $mark );
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+		return 'ok';
+	}
+
+	/**
+	 * The copy arrives, under OPTION_LOCK, once its role stands: it makes
+	 * itself private, read back, then switches its write access on with the
+	 * agreement bound to this preparation, read back. So write access is
+	 * never on without the role staging, which keeps it off on the live site
+	 * where a host puts the database of the copy over it
+	 * (AB_MCP_Settings::applies_here()). Each step can be done again, and
+	 * neither takes back what a person decided on this copy. An add-on that
+	 * fails on the way is no reason to break the page of this request.
+	 *
+	 * @param array $prep The preparation this copy reported with.
+	 * @return bool Whether both stand.
+	 */
+	private static function arrive( array $prep ) {
+		self::fresh();
+		try {
+			return AB_MCP_Preview_Protection::arrive( (int) $prep['user_id'] ) && AB_MCP_Site_Mode::arrive( $prep );
+		} catch ( Throwable $e ) {
+			return false;
 		}
 	}
 
 	/**
-	 * Whether the settings, past every cache, hold the role staging site and
-	 * the pair with $to from the report of a copy.
+	 * What is left on a site whose role staging stands, under OPTION_LOCK and
+	 * read again there. Where its preparation still holds and the pair came
+	 * from its report, the copy had not arrived yet or its page cache was not
+	 * emptied (due()): both are done now (arrive(), emptied()), TRY_GAP
+	 * seconds after the last try at the earliest, which claim() asks before
+	 * the lock too. On a site a person connected by hand and past the end of
+	 * the preparation the rows go at once (finish()); there the page cache of
+	 * such a copy is emptied once more before, whether that works or not,
+	 * under the lock, so that of many requests only one does it.
 	 *
-	 * @param string $to The live site.
+	 * @return string See claim(): ok, wait, store or none.
+	 */
+	private static function rest() {
+		ignore_user_abort( true );
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return 'none';
+		}
+		try {
+			$mark   = self::mark();
+			$prep   = self::prep();
+			$staged = self::staged();
+			if ( false === $mark || false === $prep || false === $staged ) {
+				return 'wait'; // Not readable now: nothing goes before it is known whether the copy arrived.
+			}
+			if ( ! self::due( $mark, $prep, $staged ) ) {
+				if ( self::reported( $mark, $prep, $staged ) ) {
+					AB_MCP_Page_Cache::purge_site();
+				}
+				self::finish();
+				return 'none';
+			}
+			if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
+				return 'wait';
+			}
+			$arrived = self::arrive( $prep );
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+		return self::emptied( $prep, $mark, $arrived );
+	}
+
+	/**
+	 * Is something of the arrival of this copy still to do (reported()), and
+	 * does its preparation hold?
+	 *
+	 * @param array|null $mark   mark(), read.
+	 * @param array|null $prep   prep(), read.
+	 * @param array|null $staged staged(), read.
 	 * @return bool
 	 */
-	private static function paired( $to ) {
-		$options = self::options();
-		$staging = null !== $options && isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array();
-		return isset( $staging['role']['value'], $staging['pair']['partner_url'], $staging['pair']['partner_role'], $staging['pair']['source'] )
-			&& AB_MCP_Staging::ROLE_STAGING === $staging['role']['value']
-			&& AB_MCP_Staging::normalize_url( $to ) === $staging['pair']['partner_url']
-			&& AB_MCP_Staging::ROLE_PRODUCTION === $staging['pair']['partner_role']
-			&& AB_MCP_Staging::SOURCE_COPY === $staging['pair']['source'];
+	private static function due( $mark, $prep, $staged ) {
+		return self::reported( $mark, $prep, $staged ) && min( $prep['until'], $mark['until'] ) >= time();
+	}
+
+	/**
+	 * Does the preparation left here belong to a copy whose report was taken:
+	 * the one record given holds the role staging and the pair of its report?
+	 *
+	 * @param array|null $mark   mark(), read.
+	 * @param array|null $prep   prep(), read.
+	 * @param array|null $staged staged(), read.
+	 * @return bool
+	 */
+	private static function reported( $mark, $prep, $staged ) {
+		return is_array( $mark ) && is_array( $prep ) && $prep['origin'] === $mark['origin']
+			&& AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) && self::paired( (string) hex2bin( $prep['origin'] ), $staged );
+	}
+
+	/**
+	 * Whether a record holds the role staging site and the pair with $to
+	 * from the report of a copy.
+	 *
+	 * @param string           $to     The live site.
+	 * @param array|null|false $staged The record (staged()).
+	 * @return bool
+	 */
+	private static function paired( $to, $staged ) {
+		return isset( $staged['role']['value'], $staged['pair']['partner_url'], $staged['pair']['partner_role'], $staged['pair']['source'] )
+			&& AB_MCP_Staging::ROLE_STAGING === $staged['role']['value']
+			&& AB_MCP_Staging::normalize_url( $to ) === $staged['pair']['partner_url']
+			&& AB_MCP_Staging::ROLE_PRODUCTION === $staged['pair']['partner_role']
+			&& AB_MCP_Staging::SOURCE_COPY === $staged['pair']['source'];
 	}
 
 	/**
@@ -1871,15 +2006,23 @@ final class AB_MCP_Sync_Copy {
 	 * @return string|null
 	 */
 	private static function role() {
-		$options = self::options();
-		if ( null === $options ) {
+		return self::role_in( self::staged() );
+	}
+
+	/**
+	 * role() in a record that was read already.
+	 *
+	 * @param array|null|false $staged The record (staged()).
+	 * @return string|null
+	 */
+	private static function role_in( $staged ) {
+		if ( false === $staged ) {
 			return null;
 		}
-		$staging = isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array();
-		if ( AB_MCP_Settings::staging_inherited( $staging ) ) {
+		if ( AB_MCP_Settings::staging_inherited( (array) $staged ) ) {
 			return '';
 		}
-		return isset( $staging['role']['value'] ) && is_string( $staging['role']['value'] ) ? $staging['role']['value'] : '';
+		return isset( $staged['role']['value'] ) && is_string( $staged['role']['value'] ) ? $staged['role']['value'] : '';
 	}
 
 	/**
