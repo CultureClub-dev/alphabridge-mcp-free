@@ -5585,6 +5585,9 @@ msgstr "Ein Staging-Plugin aus dem WordPress-Plugin-Verzeichnis, das die Kopie i
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Eine Staging-Website, die du schon hast: Installiere dort AlphaBridge MCP und trage oben ihre Adresse ein."
 
+msgid "This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin."
+msgstr "Diese Kopie ist privat, aber ihr Seiten-Cache ließ sich nicht leeren; Besucher sehen vielleicht noch alte Seiten. Leere den Cache in den Einstellungen deines Cache-Plugins."
+
 msgid "Make this copy private"
 msgstr "Diese Kopie privat stellen"
 
@@ -5618,6 +5621,15 @@ msgstr "Dann sieht jeder die Kopie, der die Adresse kennt, und Suchmaschinen dü
 
 msgid "Open the copy to everyone"
 msgstr "Kopie für alle öffnen"
+
+msgid "This works on your staging copy. Your live site stays as it is."
+msgstr "Das wirkt auf deiner Staging-Kopie. Deine Live-Website bleibt, wie sie ist."
+
+msgid "The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one."
+msgstr "Auf der Kopie fehlt noch ein Schritt. Öffne sie: Dort steht in der Karte „Die Kopie jemandem zeigen“, welcher."
+
+msgid "More about this on the copy"
+msgstr "Mehr dazu auf der Kopie"
 
 msgid "This password can no longer be shown here. For one you can copy, click «New password»."
 msgstr "Dieses Passwort lässt sich hier nicht mehr anzeigen. Für eines, das du kopieren kannst, klicke auf „Neues Passwort“."
@@ -11376,8 +11388,8 @@ msgid "Fetching is switched off: the live site %s fetches nothing from here. Swi
 msgstr "Das Abholen ist ausgeschaltet: Die Live-Website %s holt hier nichts ab. Das Abholen einschalten, damit sie wieder abholt."
 
 #, php-format
-msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
-msgstr "Die Live-Website %s holt ihre Änderungen selbst hier ab. Das Abholen ausschalten, wenn sie das nicht soll."
+msgid "The live site %s fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not."
+msgstr "Die Live-Website %s holt hier Änderungen ab, teilt diese Kopie und nutzt ihre Speicherpunkte. Schalte das Abholen aus, wenn sie das nicht soll."
 
 msgid "Switch fetching on"
 msgstr "Abholen einschalten"
@@ -12564,8 +12576,17 @@ msgstr "Suchmaschinen sind auf dieser Website gesperrt. Um sie zuzulassen, öffn
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Diese Seite war nicht mehr aktuell. Es wurde nichts geändert. Bitte versuche es noch einmal."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
+msgstr "Das geht von der Live-Website aus nicht: Die Adresse der Kopie ließ sich nicht bestätigen. Nichts wurde geändert. Öffne die Kopie und nutze dort die Karte „Die Kopie jemandem zeigen“."
+
 msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
 msgstr "Diese Seite war nicht mehr aktuell. Es wurde nichts geändert. Öffne AlphaBridge → KI-Verbindung neu und versuche es noch einmal."
+
+msgid "That did not work: the copy could not be reached. Nothing was changed. Try again in a minute."
+msgstr "Das hat nicht geklappt: Die Kopie war nicht erreichbar. Nichts wurde geändert. Versuche es in einer Minute noch einmal."
+
+msgid "The copy did not answer in time. Click «Check again» to see whether it worked."
+msgstr "Die Kopie hat nicht rechtzeitig geantwortet. Klicke auf „Erneut prüfen“, um zu sehen, ob es geklappt hat."
 
 msgid "That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later."
 msgstr "Das hat nicht geklappt: Die Änderung konnte nicht gespeichert werden. Bitte versuche es noch einmal. Passiert es wieder, nimmt die Datenbank dieser Website zurzeit keine Änderungen an; versuche es später noch einmal."

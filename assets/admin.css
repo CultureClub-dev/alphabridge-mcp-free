@@ -2993,3 +2993,39 @@
 .ab-mcp .ab-share__more form {
 	margin: 8px 0 0;
 }
+
+/* The same card on the live site: where it works under the title, what a
+   click ran into in a frame above the state, and at its end the time of the
+   state, «Check again», the way to the copy and the note of the script. */
+.ab-mcp .ab-share__where {
+	margin: 0 0 14px;
+	color: var(--ab-soft);
+}
+
+.ab-mcp .ab-share__said {
+	margin: 14px 0;
+}
+
+.ab-mcp .ab-share__foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 14px;
+	align-items: center;
+	margin: 18px 0 0;
+	padding: 12px 0 0;
+	border-top: 1px solid var(--ab-line);
+	color: var(--ab-soft);
+	font-size: 13px;
+}
+
+.ab-mcp .ab-share__again {
+	margin: 0;
+}
+
+.ab-mcp .ab-share__note {
+	font-style: italic;
+}
+
+.ab-mcp .ab-share__note:empty {
+	display: none;
+}

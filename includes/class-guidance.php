@@ -179,6 +179,9 @@ class AB_MCP_Guidance {
 		'ab-staging-run',
 		// The card «Restore points» on a staging copy (S1).
 		'ab-restore-points',
+		// The card «Show the copy to someone» on a live site with its copy
+		// (R2, AB_MCP_Admin::COPY_SHARE).
+		'ab-copy-share',
 	);
 
 	/**

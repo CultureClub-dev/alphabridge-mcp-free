@@ -5585,6 +5585,9 @@ msgstr "Un plugin di staging dalla directory dei plugin di WordPress, che crea l
 msgid "A staging site you already have: install AlphaBridge MCP there and enter its address above."
 msgstr "Un sito di staging che hai già: installa lì AlphaBridge MCP e inserisci il suo indirizzo qui sopra."
 
+msgid "This copy is private, but its page cache could not be emptied, so visitors may still see old pages. Empty the cache in the settings of your cache plugin."
+msgstr "Questa copia è privata, ma non è stato possibile svuotare la sua cache delle pagine; i visitatori vedono forse ancora pagine vecchie. Svuota la cache nelle impostazioni del tuo plugin di cache."
+
 msgid "Make this copy private"
 msgstr "Rendi privata questa copia"
 
@@ -5618,6 +5621,15 @@ msgstr "Chiunque conosca l’indirizzo vede allora la copia, e i motori di ricer
 
 msgid "Open the copy to everyone"
 msgstr "Apri la copia a tutti"
+
+msgid "This works on your staging copy. Your live site stays as it is."
+msgstr "Questo agisce sulla tua copia di staging. Il tuo sito di produzione resta com’è."
+
+msgid "The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one."
+msgstr "Sulla copia manca ancora un passaggio. Aprila: lì la scheda “Mostra la copia a qualcuno” dice quale."
+
+msgid "More about this on the copy"
+msgstr "Altre informazioni su questo nella copia"
 
 msgid "This password can no longer be shown here. For one you can copy, click «New password»."
 msgstr "Questa password non può più essere mostrata qui. Per averne una da copiare, fai clic su “Nuova password”."
@@ -11376,8 +11388,8 @@ msgid "Fetching is switched off: the live site %s fetches nothing from here. Swi
 msgstr "Il recupero è disattivato: il sito di produzione %s non recupera nulla da qui. Attiva il recupero perché recuperi di nuovo."
 
 #, php-format
-msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
-msgstr "Il sito di produzione %s recupera da solo le sue modifiche da qui. Disattiva il recupero se non deve farlo."
+msgid "The live site %s fetches changes from here, shares this copy and uses its restore points. Switch fetching off if it should not."
+msgstr "Il sito di produzione %s recupera le modifiche da qui, condivide questa copia e usa i suoi punti di ripristino. Disattiva il recupero se non deve farlo."
 
 msgid "Switch fetching on"
 msgstr "Attiva il recupero"
@@ -12564,8 +12576,17 @@ msgstr "I motori di ricerca sono bloccati su questo sito. Per consentirli, apri 
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Questa pagina non era aggiornata. Non è stato modificato nulla. Riprova."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
+msgstr "Dal sito di produzione non funziona: non è stato possibile confermare l’indirizzo della copia. Non è stato modificato nulla. Apri la copia e usa lì la scheda “Mostra la copia a qualcuno”."
+
 msgid "This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again."
 msgstr "Questa pagina non era aggiornata. Non è stato modificato nulla. Apri di nuovo AlphaBridge → Connessione IA e riprova."
+
+msgid "That did not work: the copy could not be reached. Nothing was changed. Try again in a minute."
+msgstr "Non ha funzionato: non è stato possibile raggiungere la copia. Non è stato modificato nulla. Riprova tra un minuto."
+
+msgid "The copy did not answer in time. Click «Check again» to see whether it worked."
+msgstr "La copia non ha risposto in tempo. Fai clic su “Verifica di nuovo” per vedere se ha funzionato."
 
 msgid "That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later."
 msgstr "Non ha funzionato: non è stato possibile salvare la modifica. Riprova. Se succede di nuovo, il database di questo sito al momento non accetta modifiche; riprova più tardi."

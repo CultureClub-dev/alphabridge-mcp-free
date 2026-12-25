@@ -53,7 +53,7 @@ trait PreparedCopy {
 
 	/** A clean live site with its administrator 3; the classes of the copy load only here, so each test runs in a process of its own. */
 	private static function live_site(): void {
-		foreach ( array( 'key', 'order', 'copy' ) as $class ) {
+		foreach ( array( 'key', 'grant', 'order', 'copy' ) as $class ) {
 			require_once __DIR__ . '/../includes/sync/class-sync-' . $class . '.php';
 		}
 		ab_test_reset();

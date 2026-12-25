@@ -5301,9 +5301,10 @@ final class AB_MCP_Protected_Store {
 	}
 
 	/**
-	 * Plan the daily clean-up where it is not planned.
+	 * Plan the daily clean-up where it is not planned. Also for the sealed
+	 * password of the copy, which goes with it (AB_MCP_Sync_Pickup::settle_board()).
 	 */
-	private static function schedule() {
+	public static function schedule() {
 		if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_event' ) && ! wp_next_scheduled( self::CRON ) ) {
 			wp_schedule_event( time() + 3600, 'daily', self::CRON );
 		}

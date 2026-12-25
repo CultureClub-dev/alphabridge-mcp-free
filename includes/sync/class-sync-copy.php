@@ -133,6 +133,9 @@ final class AB_MCP_Sync_Copy {
 	/** An HMAC, a tag and a claim: 64 hex. */
 	const HEX64 = '/^[0-9a-f]{64}\z/';
 
+	/** @var bool|null What came of emptying the page cache in the last claim() of this request (cache_left()). */
+	private static $cache_left = null;
+
 	/* ------------------------------------------------------------ prepare */
 
 	/**
@@ -702,9 +705,31 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
+	 * When the page AlphaBridge → Staging opens, before it renders (H7):
+	 * claim(). What is left of an arrival is done right there, whenever the
+	 * last try was, so the card says of the page cache what is true as the
+	 * page opens (cache_left()), also a moment after a person emptied it.
+	 */
+	public static function at_page() {
+		self::claim( null, true );
+	}
+
+	/**
+	 * Did the try of this request leave the page cache of this copy full, so
+	 * visitors may still get pages from before it was private? Of this
+	 * request alone, nothing is stored: a later try that works, and the end
+	 * of the preparation, after which there is none, end it.
+	 *
+	 * @return bool|null null where this request made no try.
+	 */
+	public static function cache_left() {
+		return self::$cache_left;
+	}
+
+	/**
 	 * The copy reports to its live site (part K2a of «Einrichtung»), at the
 	 * end of a request (at_shutdown()) and when the page AlphaBridge →
-	 * Staging opens, before it renders (H7); no scheduled event.
+	 * Staging opens (at_page()); no scheduled event.
 	 *
 	 * A copy is only a site that carries the mark and a readable secret of
 	 * the same origin, before their end, that origin an https address, and
@@ -751,6 +776,8 @@ final class AB_MCP_Sync_Copy {
 	 * @param object|null $fetcher An object with get( $url, $args ) as
 	 *                             AB_MCP_Outbound::get(); anything else for
 	 *                             that.
+	 * @param bool        $now     What is left of an arrival without waiting
+	 *                             for TRY_GAP (at_page()).
 	 * @return string The word: ok, used; none (no copy here, or nothing to
 	 *                do), same_db, address (one of the two not https, or
 	 *                this one not public),
@@ -760,9 +787,11 @@ final class AB_MCP_Sync_Copy {
 	 *                confirmed key or role not stored, or the copy connected
 	 *                but did not arrive or empty its page cache yet).
 	 */
-	public static function claim( $fetcher = null ) {
+	public static function claim( $fetcher = null, $now = false ) {
 		// A hook without arguments hands over '' (do_action()).
 		$fetcher = is_object( $fetcher ) ? $fetcher : null;
+
+		self::$cache_left = null;
 		if ( is_multisite() ) {
 			return 'none';
 		}
@@ -787,7 +816,7 @@ final class AB_MCP_Sync_Copy {
 		}
 		if ( AB_MCP_Staging::ROLE_STAGING === self::role_in( $staged ) ) {
 			// Within a minute of the last try the pages of the copy only read.
-			return self::due( $mark, $prep, $staged ) && self::just_tried() ? 'wait' : self::rest();
+			return ! $now && self::due( $mark, $prep, $staged ) && self::just_tried() ? 'wait' : self::rest( $now );
 		}
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] ) {
 			return 'none';
@@ -1023,7 +1052,8 @@ final class AB_MCP_Sync_Copy {
 		if ( ! $arrived && ! AB_MCP_Preview_Protection::is_on() ) {
 			return 'store'; // Still open: nothing to hide.
 		}
-		if ( array() !== AB_MCP_Page_Cache::purge_site()['failed'] || ! $arrived ) {
+		self::$cache_left = array() !== AB_MCP_Page_Cache::purge_site()['failed'];
+		if ( self::$cache_left || ! $arrived ) {
 			return 'store';
 		}
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
@@ -1066,14 +1096,15 @@ final class AB_MCP_Sync_Copy {
 	 * from its report, the copy had not arrived yet or its page cache was not
 	 * emptied (due()): both are done now (arrive(), emptied()), TRY_GAP
 	 * seconds after the last try at the earliest, which claim() asks before
-	 * the lock too. On a site a person connected by hand and past the end of
-	 * the preparation the rows go at once (finish()); there the page cache of
-	 * such a copy is emptied once more before, whether that works or not,
-	 * under the lock, so that of many requests only one does it.
+	 * the lock too, or at once with $now. On a site a person connected by hand
+	 * and past the end of the preparation the rows go at once (finish()); there
+	 * the page cache of such a copy is emptied once more before, whether that
+	 * works or not, under the lock, so that of many requests only one does it.
 	 *
+	 * @param bool $now See claim().
 	 * @return string See claim(): ok, wait, store or none.
 	 */
-	private static function rest() {
+	private static function rest( $now ) {
 		ignore_user_abort( true );
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
@@ -1093,7 +1124,7 @@ final class AB_MCP_Sync_Copy {
 				self::finish();
 				return 'none';
 			}
-			if ( self::just_tried() || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
+			if ( ( ! $now && self::just_tried() ) || ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
 				return 'wait';
 			}
 			$arrived = self::arrive( $prep );
