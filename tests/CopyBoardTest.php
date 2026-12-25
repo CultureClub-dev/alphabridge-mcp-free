@@ -402,6 +402,7 @@ final class CopyBoardTest extends TestCase {
 			'the account is no administrator'   => array( 'account', 'permit_account' ),
 			'the account is gone'               => array( 'gone', 'permit_account' ),
 			'another key'                       => array( 'key', 'key' ),
+			'another live site, the same key'   => array( 'partner', 'no_permit' ),
 		);
 	}
 
@@ -438,16 +439,24 @@ final class CopyBoardTest extends TestCase {
 			case 'key':
 				self::assertIsArray( AB_MCP_Sync_Key::replace() );
 				break;
+			case 'partner':
+				// A person pairs the copy with another live site; its key stays, so only the pair speaks against the order.
+				$key = AB_MCP_Sync_Key::current()['key_id'];
+				self::assertIsArray( AB_MCP_Staging::save( 'staging', 'https://other.example.com', null, 3, 'form' ) );
+				self::assertSame( $key, AB_MCP_Sync_Key::current()['key_id'] );
+				break;
 		}
 	}
 
 	/**
 	 * Prüft, one case for each: where one of the five does not hold right
 	 * before the step (the role, the own table, the switch, the account, the
-	 * key), nothing changes on the copy, and its code says which; the
+	 * key), or where the copy was paired with another live site while it
+	 * asked back, nothing changes on the copy, and its code says which; the
 	 * question for the state alone gets the code and no state.
-	 * Sonst: a site that is no copy of its own is locked or opened, or a
-	 * switch a person set does not hold.
+	 * Sonst: a site that is no copy of its own is locked or opened, a
+	 * switch a person set does not hold, or the live site of a pair that
+	 * ended shares the copy of the new one.
 	 */
 	#[DataProvider( 'notNow' )]
 	public function testTheCopyTakesNoStepWhereOneOfTheFiveDoesNotHold( string $what, string $code ): void {

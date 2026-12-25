@@ -246,7 +246,8 @@ final class AB_MCP_Sync_Order {
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @param object          $fetcher See respond().
-	 * @return array|null
+	 * @return array|null The sheet and, beside its FIELDS, bind: the pair
+	 *                    whose production site was asked back (cleared()).
 	 */
 	private static function proven( WP_REST_Request $request, $fetcher ) {
 		if ( 'GET' !== $request->get_method() || '' !== (string) $request->get_body() ) {
@@ -266,6 +267,7 @@ final class AB_MCP_Sync_Order {
 			return null;
 		}
 		$live = AB_MCP_Sync_Key::site_form( $pair['partner_url'] );
+		$bind = AB_MCP_Staging::bind(); // Of the record $pair was read from.
 		$lock = self::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
 			return null;
@@ -298,7 +300,7 @@ final class AB_MCP_Sync_Order {
 		} finally {
 			self::unlock( self::OPTION_LOCK, $lock );
 		}
-		return $sheet;
+		return null === $sheet ? null : $sheet + array( 'bind' => $bind );
 	}
 
 	/**
@@ -443,13 +445,16 @@ final class AB_MCP_Sync_Order {
 	 * here would be one there; role and row are needed both, as WP_HOME can
 	 * give this address over a row that names the live site); fetching not
 	 * switched off; the account of the permission still an administrator;
-	 * the key of the order the one here. After it nothing is asked again
-	 * that could turn a step that was done into a refusal.
+	 * the key of the order the one here; and last, the pair still the one
+	 * whose production site was asked back (an order of a pair that ended
+	 * meanwhile does nothing for the new one, whose key may be the same).
+	 * After it nothing is asked again that could turn a step that was done
+	 * into a refusal.
 	 *
-	 * @param string $key_id The key id of the order.
+	 * @param array $order The order sheet, with bind (proven()).
 	 * @return int|string The account; else the code of AB_MCP_Copy_Board::REFUSED.
 	 */
-	private static function cleared( $key_id ) {
+	private static function cleared( array $order ) {
 		AB_MCP_Settings::forget_cached();
 		wp_cache_delete( AB_MCP_Sync_Key::OPTION_SOURCE, 'options' );
 		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
@@ -466,7 +471,10 @@ final class AB_MCP_Sync_Order {
 			return 'permit_account';
 		}
 		$key = AB_MCP_Sync_Key::current();
-		return null !== $key && hash_equals( (string) $key['key_id'], $key_id ) ? $user_id : 'key';
+		if ( null === $key || ! hash_equals( (string) $key['key_id'], $order['key_id'] ) ) {
+			return 'key';
+		}
+		return self::bound() === $order['bind'] ? $user_id : 'no_permit';
 	}
 
 	/**
@@ -476,18 +484,17 @@ final class AB_MCP_Sync_Order {
 	 * Where only the state was asked, and the permission went while it was
 	 * read, no state, as in status().
 	 *
-	 * @param array $order The order sheet.
+	 * @param array $order The order sheet, with bind (proven()).
 	 * @return WP_REST_Response 200, no-store: purpose, did (the step, '' for
 	 *                          none), code (AB_MCP_Copy_Board::act()) and the
 	 *                          state; or 409 with a code of
 	 *                          AB_MCP_Copy_Board::REFUSED: nothing was done.
 	 */
 	private static function board( array $order ) {
-		$user_id = self::cleared( $order['key_id'] );
+		$user_id = self::cleared( $order );
 		if ( is_string( $user_id ) ) {
 			return self::refused( $user_id );
 		}
-		$bind   = self::bound();
 		$step   = $order['refs'][0] ?? null;
 		$before = get_current_user_id();
 		try {
@@ -497,7 +504,7 @@ final class AB_MCP_Sync_Order {
 		} finally {
 			wp_set_current_user( $before );
 		}
-		if ( null === $step && ( self::bound() !== $bind || false !== self::off( true ) || self::account() !== $user_id ) ) {
+		if ( null === $step && ( self::bound() !== $order['bind'] || false !== self::off( true ) || self::account() !== $user_id ) ) {
 			return self::refused( 'no_permit' );
 		}
 		if ( null !== $done && 'not_staging' === $done['code'] ) {
