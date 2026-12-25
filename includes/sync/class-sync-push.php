@@ -1385,6 +1385,10 @@ final class AB_MCP_Sync_Push {
 		if ( 'remove' === $action && AB_MCP_Sync_Out::structure( $entry['kind'], $entry['subtype'] ) ) {
 			return self::structure_out( $entry, $named && ! $all, $lock );
 		}
+		// An area a widget goes out of (gone, AB_MCP_Sync_Decision::operation_locks()), as whatever is taken out here.
+		if ( ! empty( $entry['gone'] ) && ( ! $named || $all ) ) {
+			return $lock( __( 'A widget removed from it on staging would be taken out of it on this site as well, so it goes only where select names its entry by its number, never with all=true.', 'alphabridge-mcp' ) );
+		}
 		if ( ! in_array( $action, array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
 			if ( $all ) {
 				return null;

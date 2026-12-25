@@ -570,7 +570,7 @@ final class SyncStructureOutTest extends TestCase {
 	}
 
 	/** The entry of a new report for an object of A, by kind and number; for a new one of B its number there. */
-	private static function entry_for( array $report, string $kind, int $id, string $side = 'live' ): array {
+	private static function entry_for( array $report, string $kind, $id, string $side = 'live' ): array {
 		foreach ( $report['all'] as $entry ) {
 			if ( $kind === $entry['kind'] && (string) $id === (string) ( $entry[ $side ]['ref'] ?? '' ) && ( 'live' === $side || 'create' === $entry['action'] ) ) {
 				return $entry;
@@ -955,6 +955,31 @@ final class SyncStructureOutTest extends TestCase {
 		list( $lists, $texts ) = self::widgets_b( 'ab_it_widgets_visited' );
 		self::assertSame( array( array( 'text-2', 'text-4' ), array(), $kept, $kept ), array( array_values( $lists['sidebar-1'] ), $lists['sidebar-2'], in_array( 'text-3', $lists['wp_inactive_widgets'], true ), in_array( 3, $texts, true ) ) );
 		self::assertSame( array( 'changed_on_staging', 'take_over', array() ), self::area_said() );
+	}
+
+	/**
+	 * Prüft: a run with all=true leaves out an area a widget was removed from
+	 * on the copy and says why, also where select names it beside all=true;
+	 * named by its number alone it is not left out for that. An area whose
+	 * widget only says something else goes with all=true as before.
+	 * Sonst: whoever takes everything over loses a widget without having
+	 * chosen it.
+	 */
+	public function testAnAreaAWidgetWasRemovedFromGoesOnlyByItsNumber(): void {
+		self::widgets_a();
+		self::live( 'a_copy' );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		$verdict = static function ( bool $all, bool $named ): string {
+			$entry = self::entry_for( self::report( self::staged() ), 'widget_area', 'sidebar-1' );
+			self::assertSame( 'take_over', $entry['action'] );
+			return (string) ( new \ReflectionMethod( \AB_MCP_Sync_Push::class, 'verdict' ) )->invoke( null, $entry, null, false, $all, $named )['locked']['reason'];
+		};
+		$no_writer = 'The kind widget_area is not written by a run of this version.';
+		self::b( array( array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => array( 4 => array( 'title' => 'Hallo', 'text' => 'Neu.' ) ) + get_option( 'widget_text' ) ) ) );
+		self::assertSame( $no_writer, $verdict( true, false ) );
+		self::areas_b( array( 'text-2', 'text-4' ), array() );
+		$why = 'A widget removed from it on staging would be taken out of it on this site as well, so it goes only where select names its entry by its number, never with all=true.';
+		self::assertSame( array( $why, $why, $no_writer ), array( $verdict( true, false ), $verdict( true, true ), $verdict( false, true ) ) );
 	}
 
 	/**
