@@ -2917,6 +2917,106 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( '', $print );
 	}
 
+	/** «Yes, put live», one step of a run in each request, until $done holds; then the click stands still, as after a request that ended. */
+	private static function halted_once( callable $done ): void {
+		$t = 0.0;
+		\AB_MCP_Sync_Engine::$clock = static function () use ( &$t ): float {
+			return $t += 1000;
+		};
+		try {
+			$do = array( 'go', (string) self::copy_of( 'click' )['print'] );
+			for ( $i = 0; $i < 60 && ! $done(); $i++ ) {
+				self::assertIsString( \AB_MCP_Put_Live::step( $do[0], $do[1], true, new PutLiveCopyFetcher() ) );
+				$do = array( '', '' );
+			}
+		} finally {
+			\AB_MCP_Sync_Engine::$clock = null;
+		}
+		self::assertTrue( $done() );
+		( new \ReflectionMethod( PutLiveTest::class, 'keep_click' ) )->invoke( null, array( 'stop' => true ) );
+	}
+
+	/**
+	 * Prüft: the click stops right after the old page got its other address, or
+	 * after the new page took the one it had. Until then of the old page only
+	 * its address is another, not the time of its last save, and the next report
+	 * says of it what the one before did. «Go on» brings all of it, «Undo» the
+	 * site as it was, the old page under its address. The live site has both
+	 * places after every write.
+	 * Sonst: the old page keeps an address nobody gave it, or waits for good as
+	 * if a person had changed it on the live site.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'address', 'on' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'address', 'undo' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page', 'on' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page', 'undo' ) )]
+	public function testAClickThatStopsAfterTheOtherAddressGoesOnOrBackWhole( string $after, string $then ): void {
+		list( $old, $other ) = self::a_page_of_the_same_address( 'page_on_front' );
+		$was  = self::site();
+		$row  = self::row_of( $old );
+		$said = static function () use ( $old ): array {
+			$put = self::put_now();
+			return array( array_diff_key( $put['goal'][ 'post|' . $old ] ?? array(), array( 'n' => true ) ), isset( $put['hidden'][ 'post|' . $old ] ), $put['set'] );
+		};
+		self::copy_of( 'asked' );
+		$report = $said();
+		self::assert_always_a_home(
+			static fn() => self::halted_once(
+				static function () use ( $after, $old ): bool {
+					wp_cache_flush();
+					return 'home' !== self::row_of( $old )['post_name'] && ( 'address' === $after || ( null !== get_page_by_path( 'home' ) && null === \AB_MCP_Sync_Run::open_run() ) );
+				}
+			)
+		);
+		self::assertSame( array( 'post_name' => 'home-alt' ) + $row, array_replace( $row, self::row_of( $old ) ) );
+		self::assertSame( array( $old, $other ), self::places() );
+		if ( 'address' === $after ) {
+			self::assertNull( get_page_by_path( 'home' ), 'Only the first step ran.' );
+		} else {
+			self::copy_of( 'fetched' );
+			self::assertSame( $report, $said() );
+		}
+		if ( 'undo' === $then ) {
+			self::undo_of( self::copy_of( 'click' ) );
+			self::assertSame( $row, self::row_of( $old ) );
+			self::assertSame( $was, array_diff_key( self::site(), array_filter( self::site(), static fn( array $one ): bool => 'Neu' === ( $one[2] ?? null ) ) ) );
+			return;
+		}
+		self::assert_always_a_home(
+			static function (): void {
+				for ( $i = 0; 0 === $i || ( $i < 60 && 'take' === self::copy_of( 'click' )['phase'] && empty( self::copy_of( 'click' )['stop'] ) ); $i++ ) {
+					self::assertIsString( \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+				}
+			}
+		);
+		$click = self::copy_of( 'click' );
+		self::assertSame( array( 'done', array() ), array( $click['phase'], $click['open'] ) );
+		self::assertSame( array( array( self::live_page( 'home' ), $other ), array( 'home-alt', 'Alt', 'draft' ) ), array( self::places(), array_slice( array_values( self::row_of( $old ) ), 0, 3 ) ) );
+	}
+
+	/**
+	 * Prüft: after the click a person changes the new page on the live site.
+	 * «Undo» leaves that page as it is, with its address; the old one is the
+	 * home page again and published, keeps the other address, and its step says
+	 * why and stays open. Once the address is free, «Undo» gives it back.
+	 * Sonst: WordPress stores the old page under an address with a number.
+	 */
+	public function testTheOldPageKeepsItsOtherAddressWhereTheNewOneStays(): void {
+		list( $old, $other ) = self::a_page_of_the_same_address( 'page_on_front' );
+		$row   = self::row_of( $old );
+		$click = self::clicked();
+		$new   = self::live_page( 'home' );
+		wp_update_post( array( 'ID' => $new, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		self::undo_of( $click );
+		self::assertSame( array( array( $old, $other ), array( 'home-alt', 'Home', 'publish' ), 'publish', 'home' ), array( self::places(), array_slice( array_values( self::row_of( $old ) ), 0, 3 ), self::status_of( $new ), get_post_field( 'post_name', $new ) ) );
+		self::assertSame( array( 'failed', 'Not written: Its address before the run, home, is not free on this site now, so this page keeps the one it has. Give the page that has it another address, or lay that page into the trash, then plan the way back again.' ), self::last_said( $old ) );
+		self::assertSame( 0, self::copy_of( 'click' )['undone'], 'Its way back is still open.' );
+
+		wp_trash_post( $new );
+		self::undo_of( $click );
+		self::assertSame( $row, self::row_of( $old ) );
+	}
+
 	/** The click as with Pro, with the settings of the home page (SyncRemoveTestOptionWriter). */
 	private static function with_the_settings(): void {
 		self::with_the_click();
