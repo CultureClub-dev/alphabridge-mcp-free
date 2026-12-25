@@ -239,12 +239,13 @@ $ab_mcp_cron = static function () {
 
 // The marks a person has waiting for her next page, transients of every user
 // on the current site, each with the row of its end: the outcome of a form of
-// «Staging», also the one on top of it (AB_MCP_Transfer::OUTCOME), and what
-// «Back to» refused (AB_MCP_Admin::RP_SAID). By their names in the table: with
-// an external object cache none stands there, and they end by themselves.
+// «Staging», also the one on top of it (AB_MCP_Transfer::OUTCOME), what «Back
+// to» refused (AB_MCP_Admin::RP_SAID), and that a page cache could not be
+// emptied (AB_MCP_Admin::CACHE_LEFT). By their names in the table: with an
+// external object cache none stands there, and they end by themselves.
 $ab_mcp_user_marks = static function () {
 	global $wpdb;
-	foreach ( array( 'ab_mcp_transfer_outcome_', 'ab_mcp_rp_said_' ) as $ab_mcp_mark ) {
+	foreach ( array( 'ab_mcp_transfer_outcome_', 'ab_mcp_rp_said_', 'ab_mcp_cache_left_' ) as $ab_mcp_mark ) {
 		foreach ( array( '_transient_', '_transient_timeout_' ) as $ab_mcp_row ) {
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $ab_mcp_row . $ab_mcp_mark ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- by the beginning of their names; no function of WordPress does that.
 		}

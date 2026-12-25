@@ -78,14 +78,12 @@ final class UninstallTest extends TestCase {
 		// section «Takeover» for its user for five minutes, until the page
 		// shows it (AB_MCP_Transfer::OUTCOME, Z8 branch 12), and of the one
 		// that holds what «Back to» refused, for ten (AB_MCP_Admin::RP_SAID,
-		// S1-2): no options by these names; their rows go by the prefix
-		// (testTheMarksOfEveryUserGoWithTheirEnds).
+		// S1-2), and of the one that says, once and for five minutes at most,
+		// that a click left the page cache of the copy full
+		// (AB_MCP_Admin::CACHE_LEFT): no options by these names; their rows go
+		// by the prefix (testTheMarksOfEveryUserGoWithTheirEnds).
 		'ab_mcp_transfer_outcome_',
 		'ab_mcp_rp_said_',
-		// The prefix of the transient that says for its user, once and for
-		// five minutes at most, that a click left the page cache of the copy
-		// full (AB_MCP_Admin::CACHE_LEFT): it expires by itself and names no
-		// option.
 		'ab_mcp_cache_left_',
 		// The action at which another plugin registers its packer for the purposes of a package
 		// (AB_MCP_Sync_Packers::ACTION, part 8.2a of the move); nothing stored.
@@ -331,6 +329,7 @@ final class UninstallTest extends TestCase {
 			'the outcome of a form'            => array( \AB_MCP_Transfer::OUTCOME . '7' ),
 			'the outcome on top of the page'   => array( \AB_MCP_Transfer::OUTCOME . 'top_7' ),
 			'what «Back to» refused'           => array( \AB_MCP_Admin::RP_SAID . '7' ),
+			'that a page cache is full'        => array( \AB_MCP_Admin::CACHE_LEFT . '7' ),
 		);
 	}
 

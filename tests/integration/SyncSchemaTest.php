@@ -233,7 +233,7 @@ final class SyncSchemaTest extends TestCase {
 		self::assertCount( 3, self::tables( 'b' ), 'Site B has its own.' );
 		self::assertSame( 1, $wpdb->insert( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'source_id' => 'src', 'kind' => 'post', 'live_ref' => '1', 'staging_ref' => '1' ) ) );
 		// The marks of a user go with the row of their end (uninstall.php); one that only looks like them stays.
-		$marks = array( AB_MCP_Transfer::OUTCOME . 'top_7', AB_MCP_Transfer::OUTCOME . '7', AB_MCP_Admin::RP_SAID . '7' );
+		$marks = array( AB_MCP_Transfer::OUTCOME . 'top_7', AB_MCP_Transfer::OUTCOME . '7', AB_MCP_Admin::RP_SAID . '7', AB_MCP_Admin::CACHE_LEFT . '7' );
 		$other = strtr( AB_MCP_Transfer::OUTCOME, '_', 'x' ) . '7';
 		foreach ( array_merge( $marks, array( $other ) ) as $mark ) {
 			set_transient( $mark, 1, 300 );
