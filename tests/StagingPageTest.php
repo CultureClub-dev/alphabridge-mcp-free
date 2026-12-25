@@ -674,7 +674,10 @@ final class StagingPageTest extends TestCase {
 		$record['pair']['source'] = $source;
 		$record['pair']['at']     = time() - 3600;
 		\AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
-		if ( 'gone' === $how ) {
+		if ( 'there' === $how ) {
+			// The report of a copy stores its key first, then the pair.
+			update_option( \AB_MCP_Sync_Key::OPTION_SOURCE, array( 'created' => time() - 3600 ) + get_option( \AB_MCP_Sync_Key::OPTION_SOURCE ), false );
+		} elseif ( 'gone' === $how ) {
 			delete_option( \AB_MCP_Sync_Key::OPTION_SOURCE );
 		} elseif ( 'no private part' === $how ) {
 			delete_option( \AB_MCP_Sync_Key::OPTION_SECRET );
@@ -762,6 +765,67 @@ final class StagingPageTest extends TestCase {
 			$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
 			$this->here      = '';
 			$this->stores    = $stores;
+		}
+	}
+
+	/** What the person clicks on the first day of a copy: whether its key is gone before, the action. */
+	public static function newKeys(): array {
+		return array(
+			'Make the key'  => array( 'gone', 'staging_key', 'staging_key_made' ),
+			'Renew the key' => array( 'there', 'staging_key_renew', 'staging_key_renewed' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: on the first day of a copy, after a new key
+	 * was made here, the pairing code its live site needs stands on top of its
+	 * page, with the sentence that says where to paste it and the way there;
+	 * not that the copy is connected. After that day the place is empty, as it
+	 * was.
+	 * Sonst: the copy says it is connected while its live site knows only its
+	 * old key, and the code stands far below.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'newKeys' )]
+	public function testACopyWithANewKeyShowsItsPairingCodeOnTopNotThatItIsConnected( string $how, string $action, string $notice ): void {
+		$this->fetchable();
+		$this->keyless( AB_MCP_Staging::SOURCE_COPY, $how );
+		$old                       = \AB_MCP_Sync_Key::pairing_code();
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_REQUEST                  = $_POST = array( '_wpnonce' => 'nonce-ab_mcp_' . $action );
+		try {
+			( new AB_MCP_Admin( self::registry() ) )->{'handle_' . $action}();
+			self::fail( 'The handler ended without an answer.' );
+		} catch ( \AbTestExit $exit ) {
+			self::assertStringEndsWith( 'page=alphabridge-staging&ab_notice=' . $notice . '#ab-staging-trust', $exit->detail );
+		}
+		$x     = self::xpath( self::page() );
+		$cards = self::cards( $x );
+		self::assertSame( 'ab-staging-place', array_key_first( $cards ) );
+		self::assertSame( 'Copy this code and paste it on the live site ' . self::LIVE . ', on its page AlphaBridge → Staging, then click Save and fetch.CopyOpen the Staging page of the live site ↗ (opens in a new tab)', $cards['ab-staging-place'] );
+		self::assertStringNotContainsString( 'This copy is connected to', implode( ' ', $cards ) );
+		$code = $x->query( '//*[@id="ab-staging-place"]//button[@data-copy]' );
+		self::assertSame( 1, $code->length );
+		self::assertTrue( $code->item( 0 )->getAttribute( 'data-copy' ) === \AB_MCP_Sync_Key::pairing_code() && \AB_MCP_Sync_Key::pairing_code() !== $old, 'The code of the new key.' );
+		self::assertSame( self::LIVE . '/wp-admin/admin.php?page=alphabridge-staging', $x->query( '//*[@id="ab-staging-place"]//a' )->item( 0 )->getAttribute( 'href' ) );
+
+		$record               = \AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
+		$record['pair']['at'] = time() - DAY_IN_SECONDS - 1;
+		\AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
+		self::assertArrayNotHasKey( 'ab-staging-place', self::cards( self::xpath( self::page() ) ), 'For its first day.' );
+	}
+
+	/**
+	 * Prüft: a copy that has just reported says that it is connected, also
+	 * where its key and its pair were stored in the same second.
+	 * Sonst: a fresh copy asks for a code its live site does not need.
+	 */
+	public function testACopyThatJustReportedSaysThatItIsConnected(): void {
+		$this->fetchable();
+		$this->keyless( AB_MCP_Staging::SOURCE_COPY, 'there' );
+		foreach ( array( 0, 1 ) as $earlier ) {
+			$at = AB_MCP_Staging::record()['pair']['at'];
+			update_option( \AB_MCP_Sync_Key::OPTION_SOURCE, array( 'created' => $at - $earlier ) + get_option( \AB_MCP_Sync_Key::OPTION_SOURCE ), false );
+			self::assertStringStartsWith( 'This copy is connected to ' . self::LIVE . '.', self::cards( self::xpath( self::page() ) )['ab-staging-place'] );
 		}
 	}
 

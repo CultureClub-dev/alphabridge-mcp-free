@@ -3970,9 +3970,20 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * The pairing code of this staging site, to copy for «Save and fetch» on
+	 * its live site (K5).
+	 *
+	 * @param string $live Address of the live site.
+	 * @return string HTML, escaped.
+	 */
+	private function pairing_code_html( $live ) {
+		/* translators: %s: address of the live site. */
+		return '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Copy this code and paste it on the live site %s, on its page AlphaBridge → Staging, then click Save and fetch.', 'alphabridge-mcp' ), $live ) ) . '</p>' . $this->copy_field( (string) AB_MCP_Sync_Key::pairing_code(), __( 'Pairing code', 'alphabridge-mcp' ) );
+	}
+
+	/**
 	 * The key of this staging site (staging_trust_html()); where it has a
-	 * pair, its pairing code first, to copy for «Save and fetch» on the live
-	 * site (K5).
+	 * pair, its pairing code first (pairing_code_html()).
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -3983,10 +3994,7 @@ class AB_MCP_Admin {
 			return $html . self::make_key_html();
 		}
 		$pair   = AB_MCP_Staging::record()['pair'];
-		if ( null !== $pair ) {
-			/* translators: %s: address of the live site. */
-			$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Copy this code and paste it on the live site %s, on its page AlphaBridge → Staging, then click Save and fetch.', 'alphabridge-mcp' ), $pair['partner_url'] ) ) . '</p>' . $this->copy_field( (string) AB_MCP_Sync_Key::pairing_code(), __( 'Pairing code', 'alphabridge-mcp' ) );
-		}
+		$html  .= null !== $pair ? $this->pairing_code_html( $pair['partner_url'] ) : '';
 		/* translators: %s: the fingerprint of the key, as code. */
 		$html .= '<p class="ab-direct__status">' . sprintf( esc_html__( 'Fingerprint: %s', 'alphabridge-mcp' ), '<code class="ab-staging-trust__fingerprint">' . esc_html( $answer['fingerprint'] ) . '</code>' ) . '</p>';
 		$html .= '<p class="ab-note">' . esc_html__( 'On the production site, paste the pairing code below on its page AlphaBridge → Staging and click Save and fetch; or fetch this key there over https, compare the fingerprint it shows with this one, and confirm it.', 'alphabridge-mcp' ) . '</p>';
@@ -4192,7 +4200,10 @@ class AB_MCP_Admin {
 	 * where its own key is missing (AB_MCP_Sync_Key::missing(); its live
 	 * site sends the person here to look), staging_copy
 	 * for the first day after the report of a copy wrote its pair (M1; the
-	 * staging site does not learn when its live site fetched), else nothing
+	 * staging site does not learn when its live site fetched), and
+	 * copy_new_key where its key is younger than that pair, as the report
+	 * stores the key first (AB_MCP_Sync_Copy::take()): a person made it here
+	 * since, and the live site needs its pairing code; else nothing
 	 * (its key and the way to it stand under «Key of this staging site»);
 	 * elsewhere AB_MCP_Sync_Copy::state(), where that reads none or
 	 * connected and a pair stands the state of the key of that pair:
@@ -4218,8 +4229,9 @@ class AB_MCP_Admin {
 			if ( null === $pair || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || $pair['at'] < time() - DAY_IN_SECONDS ) {
 				return null;
 			}
+			$key = AB_MCP_Sync_Key::current();
 			return array(
-				'state'   => 'staging_copy',
+				'state'   => null !== $key && $key['created'] > $pair['at'] ? 'copy_new_key' : 'staging_copy',
 				'until'   => 0,
 				'address' => $pair['partner_url'],
 				'at'      => 0,
@@ -4261,8 +4273,9 @@ class AB_MCP_Admin {
 	 * this person's click still notes the state of this site (taking,
 	 * stopped), the place says not to copy yet and carries «Go on»; taking
 	 * goes on by itself. Other ways: the form of role and address, or the key
-	 * of the pair. A staging copy whose key is missing has here what stands
-	 * under «Key of this staging site» then (make_key_html()).
+	 * of the pair. A staging copy whose key is missing, or was made anew, has
+	 * here what stands under «Key of this staging site» then
+	 * (make_key_html(), pairing_code_html()).
 	 *
 	 * @param array $lage What place_lage() gave.
 	 * @return string HTML, escaped.
@@ -4335,6 +4348,7 @@ class AB_MCP_Admin {
 				$text   = sprintf( __( 'Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site in the settings of its hosting, then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
 				$button = true;
 				break;
+			case 'copy_new_key':
 			case 'staging_copy':
 				/* translators: %s: address of the live site. */
 				$text = sprintf( __( 'This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address );
@@ -4350,7 +4364,7 @@ class AB_MCP_Admin {
 			$html .= '<h2 class="ab-card__title">' . esc_html__( 'Make a staging copy', 'alphabridge-mcp' ) . '</h2>';
 			$html .= '<p class="ab-place__lead">' . esc_html__( 'A private twin of this site. Your AI works there. Nothing changes here until you say so.', 'alphabridge-mcp' ) . '</p>';
 		}
-		$html .= '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+		$html .= 'copy_new_key' === $lage['state'] ? $this->pairing_code_html( $address ) : '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
 		if ( '' !== $look ) {
 			// While the live site waits for its copy the page looks again by
 			// itself with the look of free#190 (admin.js look(): 1, 6, 21, 36
@@ -4372,7 +4386,7 @@ class AB_MCP_Admin {
 			$html .= $store['available'] ? '' : '<p class="ab-note ab-place__store">' . esc_html( self::store_way( $store ) ) . '</p>';
 			$html .= self::copy_form_html();
 		}
-		if ( 'staging_copy' === $lage['state'] ) {
+		if ( in_array( $lage['state'], array( 'copy_new_key', 'staging_copy' ), true ) ) {
 			$html .= '<p>' . $this->ext_button( $link, __( 'Open the Staging page of the live site', 'alphabridge-mcp' ) ) . '</p>';
 		} elseif ( '' !== $link ) {
 			// Beside the button, Other ways jumps to «Save and fetch» (K5).

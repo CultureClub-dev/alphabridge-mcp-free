@@ -244,4 +244,13 @@ return array(
 		'run'     => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]PutLivePageTest::testAStoppedClickNamesTheLostConnectionOnlyWhileItHolds( |$|#|")/' ),
 		'expect'  => '/testAStoppedClickNamesTheLostConnectionOnlyWhileItHolds/',
 	),
+	array(
+		'id'      => 'copy-board/new-key',
+		'clause'  => 'place_lage(): a copy whose key is younger than its pair shows its pairing code, not that it is connected',
+		'file'    => 'includes/class-admin.php',
+		'search'  => "null !== \$key && \$key['created'] > \$pair['at'] ? 'copy_new_key' : 'staging_copy',",
+		'replace' => "'staging_copy',",
+		'run'     => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]StagingPageTest::testACopyWithANewKeyShowsItsPairingCodeOnTopNotThatItIsConnected( |$|#|")/' ),
+		'expect'  => '/testACopyWithANewKeyShowsItsPairingCodeOnTopNotThatItIsConnected/',
+	),
 );
