@@ -1003,4 +1003,13 @@ return array(
 		'run'     => $it( 'SyncRemoveTest', 'testTheQuestionNamesEveryPageThatGoesSoThatEachCanBeToldApart' ),
 		'expect'  => '/testTheQuestionNamesEveryPageThatGoesSoThatEachCanBeToldApart/',
 	),
+	array(
+		'id'      => 'inhalte/undo-home-published',
+		'clause'  => 'back(): the setting of the front page never goes back to a page that is not published',
+		'file'    => $ou,
+		'search'  => "\t\t\treturn self::unpublished( \$journal, (string) \$live_id, \$backup );",
+		'replace' => "\t\t\treturn null;",
+		'run'     => $it( 'SyncRemoveTest', 'testASettingNeverGoesBackToAPageThatIsNotPublished with data set #0' ),
+		'expect'  => '/testASettingNeverGoesBackToAPageThatIsNotPublished/',
+	),
 );

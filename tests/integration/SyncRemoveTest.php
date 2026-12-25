@@ -52,15 +52,156 @@ final class SyncRemoveTestEntrance {
 }
 
 /**
+ * A writer of the settings of Settings → Reading as Pro has one: it writes the
+ * value with update_option(), the page it names by its number here, and puts
+ * the value of the backup back raw, only where the row holds what the step
+ * left, asking nothing about the page. So what keeps a setting is of the core.
+ */
+final class SyncRemoveTestOptionWriter {
+
+	const WAY_ROW     = 'refusable';
+	const VALUE_RULES = \AB_MCP_Sync_Post_Writer::VALUE_RULES;
+	const PART_ORDER  = array( 'row' );
+
+	public static function ref_of( $raw ) {
+		return is_scalar( $raw ) && '' !== (string) $raw ? (string) $raw : null;
+	}
+
+	public static function plan_lock( array $entry, $as_draft, callable $lock ) {
+		return null;
+	}
+
+	public static function target_of( array $line, array $item, array $ctx ) {
+		$name    = (string) $line['identity']['name'];
+		$plan    = \AB_MCP_Sync_Refs::plan( $ctx['map'], $ctx['addresses'], $ctx['routes'] ?? null );
+		$changed = false;
+		$written = \AB_MCP_Sync_Refs::rewrite_option( \AB_MCP_Sync_Option_Schema::CORE[ $name ], \AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['value'] ), $plan, $changed );
+		$target  = \AB_MCP_Sync_Canon::mapped( $line['form'], $ctx['map'] );
+		return array() !== \AB_MCP_Sync_Post_Writer::unresolved( $plan['missing'], $ctx['pending'] ?? array() ) ? new \WP_Error( 'ab_mcp_sync_locked', 'The page it names has no counterpart here.' ) : array(
+			'type'        => $name,
+			'name'        => $name,
+			'status'      => null,
+			'value'       => $written,
+			'columns'     => array( 'value' => $written ),
+			'target_form' => $target,
+			'target_hash' => \AB_MCP_Sync_Canon::hash( $target ),
+			'identity'    => $line['identity'],
+			'as_draft'    => false,
+		);
+	}
+
+	public static function precheck( array $prepared, $live_id, $now ) {
+		return true;
+	}
+
+	public static function live_rule( $live_id, array $source ) {
+		return true;
+	}
+
+	public static function journal_parts( array $prepared, $current ) {
+		return array(
+			array(
+				'part'   => 'row',
+				'way'    => self::WAY_ROW,
+				'before' => self::part_hash( $current, 'row' ),
+				'target' => self::row_hash( $prepared['columns'] ),
+			),
+		);
+	}
+
+	public static function current( $live_id ) {
+		$row = \AB_MCP_Sync_Rows::option( (string) $live_id );
+		return ! is_array( $row ) ? null : array(
+			'row'   => array( 'value' => (string) $row['value'] ),
+			'meta'  => array(),
+			'terms' => array(),
+		);
+	}
+
+	public static function part_hash( $current, $part ) {
+		return 'row' === $part && is_array( $current ) ? self::row_hash( $current['row'] ) : null;
+	}
+
+	public static function row_hash( array $columns ) {
+		return \AB_MCP_Sync_Canon::hash( (string) $columns['value'] );
+	}
+
+	public static function live_hash( $live_id, array $source ) {
+		$read = \AB_MCP_Sync_Db_Kinds::for_pair( 'option' )->canonical( array( 'kind' => 'option', 'ref' => (string) $live_id, 'source' => $source ) );
+		return ! empty( $read['complete'] ) ? (string) $read['hash'] : null;
+	}
+
+	public static function with_row( array $prepared, $live_id, $current = null ) {
+		return array();
+	}
+
+	public static function through_row( array $prepared, $name ) {
+		return false;
+	}
+
+	public static function write_row( array $prepared, $live_id, $pre = null ) {
+		$name = (string) $prepared['name'];
+		\AB_MCP_Sync_Guard::only( $name, $prepared['value'], static fn() => update_option( $name, $prepared['value'] ) );
+		return $name;
+	}
+
+	public static function write_part( $live_id, $name, array $prepared, $pre ) {
+		return new \WP_Error( 'ab_mcp_sync_write_failed', 'A setting has its row only.' );
+	}
+
+	public static function post_write( $live_id ) {
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( (string) $live_id, 'options' );
+		return array( 'options' );
+	}
+
+	public static function guard_of( $live_id, $subtype ) {
+		return array( 'posts' => array(), 'taxonomies' => array(), 'terms' => array(), 'options' => array( (string) ( $live_id ?? $subtype ) ) );
+	}
+
+	public static function subtype_of( array $object ) {
+		return (string) ( $object['identity']['name'] ?? '' );
+	}
+
+	public static function title_of( array $prepared ) {
+		return (string) $prepared['name'];
+	}
+
+	public static function restore_right( $part, $live_id, array $backup, array $now ) {
+		return true;
+	}
+
+	public static function restore_part( $name, $live_id, array $backup, $hash, $now ) {
+		global $wpdb;
+		$is = self::current( $live_id );
+		if ( ! is_array( $is ) || ! hash_equals( (string) $hash, self::row_hash( $is['row'] ) ) ) {
+			return array( 'state' => 'left', 'note' => 'The setting was changed since the step wrote it.' );
+		}
+		$wpdb->update( $wpdb->options, array( 'option_value' => $backup['row']['value'] ), array( 'option_name' => (string) $live_id, 'option_value' => $is['row']['value'] ) );
+		self::post_write( $live_id );
+		return array( 'state' => self::current( $live_id )['row'] === $backup['row'] ? 'restored' : 'unclear' );
+	}
+
+	public static function before_value( $part, $backup, $now, $live_id ) {
+		return 'value: ' . (string) ( $backup['row']['value'] ?? '' );
+	}
+}
+
+/**
  * The entrance of «Put this state live» as Pro has it (L1-2): it lists what a
  * case sets beside the pieces, and its part content takes out what the list of
  * the click holds with the line TRASH, each confirmed once more, in one run of
- * the core.
+ * the core. With $settings it also lists the settings of that name the copy
+ * changed, has them fetched, and writes them in the same part
+ * (SyncRemoveTestOptionWriter).
  */
 final class SyncRemoveTestClick {
 
 	/** @var array<string,array> What it lists beside the pieces and the trash, by key. */
 	public static $list = array();
+
+	/** @var string[] The settings it takes over, by their names. */
+	public static $settings = array();
 
 	/** @var callable|null What its part content does before the trash, once: function ( array $click ): void. */
 	public static $first = null;
@@ -69,19 +210,42 @@ final class SyncRemoveTestClick {
 	public static $given = array();
 
 	public static function reset(): void {
-		self::$list  = array();
-		self::$first = null;
-		self::$given = array();
+		self::$list     = array();
+		self::$settings = array();
+		self::$first    = null;
+		self::$given    = array();
+	}
+
+	/** The entries of a report, by the key of a list of the click. */
+	private static function entries( string $id ): array {
+		$found = \AB_MCP_Sync_Report::find( $id, (string) AB_MCP_Sync_Anchor::active()['source_id'] );
+		$out   = array();
+		foreach ( $found['index']['parts'] as $one ) {
+			foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $one, \AB_MCP_Sync_Report::concurrent() ) as $entry ) {
+				$out[ $entry['kind'] . '|' . ( $entry['staging']['ref'] ?? '' ) ] = $entry;
+			}
+		}
+		return $out;
+	}
+
+	/** The settings of $settings the copy changed, by their key. */
+	private static function changed( string $id ): array {
+		return array() === self::$settings ? array() : array_filter( array_intersect_key( self::entries( $id ), array_fill_keys( array_map( static fn( string $name ): string => 'option|' . $name, self::$settings ), true ) ), static fn( array $entry ): bool => 'take_over' === $entry['action'] );
 	}
 
 	public static function names( $report_id ) {
-		return null;
+		$set = array_map( static fn( array $entry ): array => array( 'kind' => 'option', 'ref' => $entry['staging']['ref'] ), array_values( self::changed( (string) $report_id ) ) );
+		return array() === $set ? null : array( 'objects' => $set, 'media' => array(), 'code' => array() );
 	}
 
 	public static function listed( $in ) {
-		return ! is_array( $in ) || empty( $in['report']['done'] ) ? null : array(
-			'list'                     => self::$list,
-			'groups'                   => array( 'design' => count( self::$list ) ),
+		if ( ! is_array( $in ) || empty( $in['report']['done'] ) ) {
+			return null;
+		}
+		$set = self::changed( (string) $in['report']['report_id'] );
+		return array(
+			'list'                     => self::$list + $set,
+			'groups'                   => array( 'design' => count( self::$list ), 'settings' => count( $set ) ),
 			\AB_MCP_Put_Live::QUIET    => array(),
 		);
 	}
@@ -113,21 +277,20 @@ final class SyncRemoveTestClick {
 			$first( $click );
 		}
 		$id     = (string) \AB_MCP_Sync_Report::mine();
-		$found  = \AB_MCP_Sync_Report::find( $id, (string) AB_MCP_Sync_Anchor::active()['source_id'] );
+		$set    = array_intersect_key( self::changed( $id ), $click['list'] );
 		$select = array();
-		foreach ( $found['index']['parts'] as $one ) {
-			foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $one, \AB_MCP_Sync_Report::concurrent() ) as $entry ) {
-				$key = $entry['kind'] . '|' . ( $entry['staging']['ref'] ?? '' );
-				if ( \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] ) && \AB_MCP_Put_Live::confirmed( $entry ) ) {
-					$select[] = (int) $entry['n'];
-				}
+		foreach ( self::entries( $id ) as $key => $entry ) {
+			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] );
+			if ( ( $out || isset( $set[ $key ] ) ) && \AB_MCP_Put_Live::confirmed( $entry ) ) {
+				$select[] = (int) $entry['n'];
 			}
 		}
+		$packages = array() === $set ? array() : array( 'packages' => \AB_MCP_Sync_Import::own_for( (string) \AB_MCP_Sync_Report::find( $id, (string) AB_MCP_Sync_Anchor::active()['source_id'] )['index']['report_hash'] ) );
 		do {
 			if ( array() === $select ) {
 				return 'skip';
 			}
-			$args   = array( 'action' => 'plan', 'report_id' => $id, 'select' => $select );
+			$args   = array( 'action' => 'plan', 'report_id' => $id, 'select' => $select ) + $packages;
 			$plan   = \AB_MCP_Sync_Push::plan( $args );
 			$locked = is_wp_error( $plan ) ? array() : array_column( $plan['locked'], 'n' );
 			$select = array_values( array_diff( $select, $locked ) );
@@ -159,12 +322,17 @@ final class SyncRemoveTest extends TestCase {
 		SyncRemoveTestEntrance::$does  = null;
 		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
 		SyncRemoveTestClick::reset();
+		self::$writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
 	}
+
+	/** @var array The writers of the core, put back after each case. */
+	private static $writers = array();
 
 	protected function tearDown(): void {
 		if ( class_exists( 'AB_MCP_Sync_Out' ) ) {
 			AB_MCP_Sync_Out::admit( null );
 			\AB_MCP_Put_Live::admit( null );
+			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, self::$writers );
 		}
 		AB_MCP_Sync_Pickup::cancel();
 		self::copy_of( 'leave_copy' );
@@ -1697,5 +1865,178 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( self::live_page( 'neue-startseite' ), 'publish' ), self::home_page() );
 		self::assertNotSame( array(), $homes );
 		self::assertSame( array( 'publish' ), array_values( array_unique( $homes ) ), 'After every step.' );
+	}
+
+	/* ------------------------- the settings of the home page, and «Undo» */
+
+	/** What visitors get as home page while $fn goes on, looked at before each write of the database and at the end: each «number status» once, in its order. */
+	private static function homes( callable $fn ): array {
+		global $wpdb;
+		$seen = array();
+		$busy = false;
+		$look = static function ( $query ) use ( &$seen, &$busy, $wpdb ) {
+			if ( ! $busy && 1 === preg_match( '/^\s*(INSERT|UPDATE|DELETE|REPLACE)/i', (string) $query ) ) {
+				$busy = true;
+				foreach ( array( 'page_on_front', 'page_for_posts' ) as $name ) {
+					$seen[ (string) $wpdb->get_var( "SELECT CONCAT( o.option_value, ' ', COALESCE( p.post_status, 'gone' ) ) FROM {$wpdb->options} o LEFT JOIN {$wpdb->posts} p ON p.ID = o.option_value WHERE o.option_name = '$name'" ) ] = true;
+				}
+				$busy = false;
+			}
+			return $query;
+		};
+		add_filter( 'query', $look );
+		try {
+			$fn();
+			$look( 'UPDATE' );
+		} finally {
+			remove_filter( 'query', $look );
+		}
+		return array_keys( $seen );
+	}
+
+	/** Whether visitors had a home page and a page of posts all the time (homes()). */
+	private static function assert_always_a_home( callable $fn ): void {
+		$homes = self::homes( $fn );
+		self::assertNotSame( array(), $homes );
+		self::assertSame( array(), array_values( array_filter( $homes, static fn( string $one ): bool => ! str_ends_with( $one, ' publish' ) ) ), (string) wp_json_encode( $homes ) );
+	}
+
+	/**
+	 * A site whose home page and page of posts the copy deleted, where two
+	 * others have their places: new ones, or with $draft two that were drafts
+	 * on both sites. The question of the first click is confirmed: these two
+	 * and the settings are live. The four pages of A, the old ones first, and
+	 * the click.
+	 */
+	private static function a_new_home( bool $draft = false ): array {
+		$old = array( self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) ), self::on_a( 'page', 'altes-blog', array( 'post_title' => 'Altes Blog' ) ) );
+		$new = $draft ? array( self::on_a( 'page', 'neue-startseite', array( 'post_status' => 'draft' ) ), self::on_a( 'page', 'neues-blog', array( 'post_status' => 'draft' ) ) ) : array();
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $old[0] );
+		update_option( 'page_for_posts', $old[1] );
+		self::a_copy();
+		self::with_the_click();
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-engine.php';
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'option', \AB_MCP_Sync_Writers::WHOLE, SyncRemoveTestOptionWriter::class ) );
+		SyncRemoveTestClick::$settings = array( 'page_on_front', 'page_for_posts' );
+		if ( $draft ) {
+			self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => 'publish' ) ), $new ) );
+			$there = $new;
+		} else {
+			$there = array( self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.' ) ), self::on_b( self::args( 'page', 'neues-blog', 'Beiträge.' ) ) );
+		}
+		self::copy_of( 'set_on_the_copy', array( 'page_on_front' => $there[0], 'page_for_posts' => $there[1] ) );
+		self::trashed_on_copy( ...$old );
+		self::assert_always_a_home(
+			static function (): void {
+				self::copy_of( 'asked' );
+				self::copy_of( 'yes' );
+			}
+		);
+		$new = array( self::live_page( 'neue-startseite' ), self::live_page( 'neues-blog' ) );
+		self::assertSame( array( $new, array( 'publish', 'publish' ) ), array( self::places(), array_map( array( self::class, 'status_of' ), $old ) ) );
+		return array_merge( $old, $new, array( self::copy_of( 'click' ) ) );
+	}
+
+	/** The home page and the page of posts the live site names now. */
+	private static function places(): array {
+		wp_cache_flush();
+		return array( (int) get_option( 'page_on_front' ), (int) get_option( 'page_for_posts' ) );
+	}
+
+	/** What the steps of the last way back of a click say of the settings, by their name: state and sentence. */
+	private static function settings_said( array $click ): array {
+		$out = array();
+		foreach ( array_keys( (array) $click['pro']['runs'] ) as $run ) {
+			$name = array();
+			foreach ( \AB_MCP_Sync_Run::steps( (int) $run ) as $step ) {
+				$name[ (int) $step['seq'] ] = (string) ( $step['parts']['object']['live_ref'] ?? '' );
+			}
+			$ways = \AB_MCP_Sync_Run::reverts_of( (int) $run );
+			usort( $ways, static fn( array $a, array $b ): int => (int) $a['run_id'] <=> (int) $b['run_id'] );
+			foreach ( \AB_MCP_Sync_Run::steps( (int) end( $ways )['run_id'] ) as $step ) {
+				if ( 'revert' === $step['op'] ) {
+					$out[ $name[ (int) $step['parts']['forward_seq'] ] ] = array( $step['state'], (string) $step['result']['message'] );
+				}
+			}
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** The sentence of a setting that stays, as the page it named is not published (S7). */
+	private static function stays_set( string $name, int $page ): array {
+		return array( 'failed', "Not written: The setting $name named page $page before the run. That page is not published on this site now (it may be in the trash or deleted), so the setting stays as it is. Publish the page and plan the way back again, or choose a page under Settings → Reading." );
+	}
+
+	/**
+	 * Prüft: the pages that were home page and page of posts before a click
+	 * are not published on the live site any more, laid into the trash, made
+	 * a draft or deleted there by hand. «Undo» of the click leaves both
+	 * settings as they are, each with the page it named, and stays open; once
+	 * the pages are published, «Undo» puts the settings back. The live site
+	 * has a home page and a page of posts its visitors see all the time.
+	 * Sonst: the live site shows «not found» as its home page.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'trash' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'draft' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'gone' ) )]
+	public function testASettingNeverGoesBackToAPageThatIsNotPublished( string $now ): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home();
+		foreach ( array( $home, $blog ) as $id ) {
+			'trash' === $now ? wp_trash_post( $id ) : ( 'draft' === $now ? wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) ) : wp_delete_post( $id, true ) );
+		}
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( $new, $posts ), self::places() );
+		self::assertSame( array( 'page_for_posts' => self::stays_set( 'page_for_posts', $blog ), 'page_on_front' => self::stays_set( 'page_on_front', $home ) ), self::settings_said( $click ) );
+		self::assertSame( array( 'undone', 0 ), array( self::copy_of( 'click' )['phase'], self::copy_of( 'click' )['undone'] ), 'Its way back is still open.' );
+		if ( 'gone' === $now ) {
+			return;
+		}
+		foreach ( array( $home, $blog ) as $id ) {
+			wp_untrash_post( $id );
+			wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
+		}
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( $home, $blog ), self::places() );
+		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
+	}
+
+	/** The sentence of a page that stays published, as it is the home page or the page of posts now. */
+	private const HOME_NOW = 'Not written: It is the front page or the page of posts of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.';
+
+	/**
+	 * Prüft: a click publishes two pages that were drafts on the live site
+	 * and makes them home page and page of posts; the old ones lie in the
+	 * trash there since. «Undo» leaves the settings, and with them both pages
+	 * published, each with why, and stays open. Once the old ones are
+	 * published, «Undo» brings the whole site back as it was, the two pages
+	 * drafts again. The live site has both places all the time.
+	 * Sonst: the home page visitors have becomes a draft under them.
+	 */
+	public function testThePageThatIsTheHomePageNeverGoesBackToADraft(): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home( true );
+		wp_trash_post( $home );
+		wp_trash_post( $blog );
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( array( $new, $posts ), 'publish', 'publish' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertSame( array( array( 'failed', self::HOME_NOW ), array( 'failed', self::HOME_NOW ) ), array( self::last_said( $new ), self::last_said( $posts ) ) );
+		self::assertSame( 0, self::copy_of( 'click' )['undone'], 'Its way back is still open.' );
+		foreach ( array( $home, $blog ) as $id ) {
+			wp_untrash_post( $id );
+			wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
+		}
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( array( $home, $blog ), 'draft', 'draft' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::text_of( \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) ) );
+	}
+
+	/** What the last way back of the run that wrote an object of A last says of it: state and sentence. */
+	private static function last_said( int $id ): array {
+		$run  = (int) self::state( $id )['pair']['last_run'];
+		$ways = \AB_MCP_Sync_Run::reverts_of( $run );
+		usort( $ways, static fn( array $a, array $b ): int => (int) $a['run_id'] <=> (int) $b['run_id'] );
+		return self::said_back( end( $ways ), $id, $run );
 	}
 }

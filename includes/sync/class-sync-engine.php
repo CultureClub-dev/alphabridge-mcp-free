@@ -4255,10 +4255,11 @@ final class AB_MCP_Sync_Engine {
 		// one place of the rule; decision 23), the row first, then every part
 		// read again. A part of an object that deviated, and a part never read
 		// back (an interrupted step), is left with its value before.
-		// A post is asked first whether the page above it lies in the trash,
-		// and one the step laid there whether it may come out as it was
-		// (AB_MCP_Sync_Out::back()): where not, it stays whole and its way
-		// back stays open.
+		// A post is asked first whether the page above it lies in the trash
+		// and whether it is the front page now, one the step laid there
+		// whether it may come out as it was, and the setting of the front
+		// page whether its page is published (AB_MCP_Sync_Out::back()): where
+		// not, it stays whole and its way back stays open.
 		$held = AB_MCP_Sync_Out::back( $journal, $live_id, $backup );
 		if ( is_string( $held ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $held, null, true );
