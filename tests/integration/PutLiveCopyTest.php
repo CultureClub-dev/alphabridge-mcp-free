@@ -2728,6 +2728,86 @@ PHP;
 		return $id;
 	}
 
+	/* ------------------------------------------ the own address of a site */
+
+	/**
+	 * Prüft, a site reached over https whose rows say http:// (its server
+	 * alone was moved), and one whose rows say https://, with a copy whose
+	 * plugin replaces the address whatever its scheme, encoded too or not
+	 * ($encoded): a page with an image of its own and one with a share link, both changed on
+	 * the copy, go live, with the address of the live site in the image and
+	 * in the share link; a page nobody changed, with an image, the number of
+	 * a page, share links and a login link of its own, is the same on both
+	 * sites and is not written. Nothing is named but the must-use plugin
+	 * that makes the copy; the next fetching finds nothing left, and «Undo»
+	 * brings the live pages back.
+	 * Sonst: red at bb9a5190, with http:// the page with the image stays on
+	 * the copy, and with both the share link leads the visitors to the copy.
+	 * Red at c80cf12f where the plugin leaves the encoded ones: the page
+	 * nobody changed passes for changed.
+	 * Red at 69e1e582, a link typed on the copy with the address of the live
+	 * site as it is: the click stops at that page.
+	 */
+	#[TestWith( array( 'http' ) )]
+	#[TestWith( array( 'https' ) )]
+	#[TestWith( array( 'http', false ) )]
+	public function testPagesThatNameTheirOwnSiteGoLiveWhateverSchemeItsRowsSay( string $rows, bool $encoded = true ): void {
+		global $wpdb;
+		$live   = substr( AB_MCP_IT_Sites::url( 'a' ), 5 );
+		$copy   = substr( self::COPY, 6 );
+		$moved  = array( $live => $copy ) + ( $encoded ? array( rawurlencode( $live ) => rawurlencode( $copy ) ) : array() );
+		$share  = static fn( string $scheme ): string => 'https://teilen.example/sharer.php?u=' . rawurlencode( "$scheme:$live/kontakt/" );
+		$image  = self::upload_a( 'raum.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Raum', '2026/12' );
+		$figure = '<!-- wp:image {"id":' . $image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="https:' . $live . '/wp-content/uploads/2026/12/raum.jpg" alt="Raum" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->';
+		$text   = static fn( string $html ): string => "\n\n<!-- wp:paragraph -->\n<p>$html</p>\n<!-- /wp:paragraph -->";
+		$with   = array(
+			'raum'   => static fn( string $word ): string => $figure . $text( $word ),
+			'teilen' => static fn( string $word ): string => $text( $word . ' <a href="' . $share( 'http' ) . '">Teilen</a>' ),
+		);
+		$page   = array_map( static fn( string $name ): int => self::page_a( $name, $with[ $name ]( 'Alt.' ) ), array_combine( array_keys( $with ), array_keys( $with ) ) );
+		$still  = self::page_a( 'kontakt', $figure . $text( '<a href="https:' . $live . '/?page_id=' . $page['raum'] . '">Raum</a> <a href="' . $share( 'http' ) . '">Teilen</a> <a href="' . $share( 'https' ) . '">Teilen</a> <a href="http:' . $live . '/wp-login.php?redirect_to=' . rawurlencode( "http:$live/kontakt/" ) . '">Anmelden</a>' ) );
+		$ids    = array( $page['raum'], $page['teilen'], $still );
+		$was    = array_map( array( self::class, 'stored' ), $ids );
+
+		self::of( SyncCopyTest::class, 'live_over_https' );
+		try {
+			$end = self::of( SyncCopyTest::class, 'clicked', array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
+			self::assertSame( 'redirect', $end[0], (string) $end[1] );
+			for ( $i = 0; $i < 20 && 'taking' === AB_MCP_Sync_Copy::state()['state']; $i++ ) {
+				self::of( SyncCopyTest::class, 'clicked', array( 'step' => 'go_on', '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
+			}
+			self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
+			self::copied();
+			foreach ( $wpdb->get_results( "SELECT ID, post_content FROM {$wpdb->posts}" ) as $post ) { // phpcs:ignore WordPress.DB
+				$wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'posts', array( 'post_content' => strtr( $post->post_content, $moved ) ), array( 'ID' => $post->ID ) ); // phpcs:ignore WordPress.DB
+			}
+			self::assertSame( 'ok', self::reports()['word'] );
+			// Only now: the button takes no http:// row beside a port, which the sites of the tests have (AB_MCP_Sync_Copy::own()).
+			self::of( SyncCopyTest::class, 'rows_say', "$rows:$live" );
+			self::assertSame( array( "$rows:$live", "https:$live" ), array( \AB_MCP_Sync_Canon::own_addresses()[0], home_url() ) );
+
+			self::fetched();
+			self::assertSame( array_fill_keys( $ids, 'equal' ), self::said_of( $ids ), 'Nobody changed a page.' );
+			// On the copy the person types a link that names the live site as it is.
+			$typed = static fn( string $html ): string => str_replace( '[typed]', '<a href="https://teilen.example/sharer.php?u=https:' . $live . '/kontakt/">Weitersagen</a>', $html );
+			self::edited( array( $page['raum'] => strtr( $with['raum']( 'Neu.' ), $moved ), $page['teilen'] => $typed( strtr( $with['teilen']( 'Neu. [typed]' ), $moved ) ) ) );
+			self::fetched();
+			self::assertSame( array( $page['raum'] => 'changed_on_staging', $page['teilen'] => 'changed_on_staging', $still => 'equal' ), self::said_of( $ids ) );
+			$click = self::asked();
+			self::assertSame( array( 2, 0, 1 ), array( $click['count']['n'] ?? null, $click['count']['m'] ?? null, $click['stay'] ?? null ), self::$answer );
+			self::assertSame( 1, self::named(), 'The must-use plugin that makes the copy.' );
+			self::assertStringStartsWith( self::LIVE, self::yes(), 'The sites of the tests have no TLS, so its check does not reach the page.' );
+			self::assertSame( array( $with['raum']( 'Neu.' ), $typed( $with['teilen']( 'Neu. [typed]' ) ) ), array( self::text_a( $page['raum'] ), self::text_a( $page['teilen'] ) ) );
+			self::assertSame( $was[2], self::stored( $still ), 'The other page is not touched.' );
+			self::fetched();
+			self::assertSame( array_fill_keys( $ids, 'equal' ), self::said_of( $ids ), 'Nothing is left of it.' );
+			self::undone();
+			self::assertSame( $was, array_map( array( self::class, 'stored' ), $ids ), '«Undo» brings it back byte for byte.' );
+		} finally {
+			unset( $_SERVER['HTTPS'] );
+		}
+	}
+
 	/* ------------------------------------------ the mail addresses of a copy */
 
 	/** The mail address of the live site in the cases below, and what a copy plugin makes of it. */

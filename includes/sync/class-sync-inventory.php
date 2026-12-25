@@ -60,9 +60,14 @@ final class AB_MCP_Sync_Inventory {
 	 *                                 one. Null, the default, on the live
 	 *                                 site: its context then holds nothing of
 	 *                                 it.
+	 * @param bool          $copy      On the staging copy: the address of its
+	 *                                 live site, which a copy plugin may
+	 *                                 leave encoded in a link, is read there
+	 *                                 as the live site reads it
+	 *                                 (AB_MCP_Sync_Urls::read(): moves).
 	 * @return array ctx, deadline, objects.
 	 */
-	public static function source( array $addresses, $budget = self::BUDGET, $users = null, $objects = null, $index = null, $mail = null ) {
+	public static function source( array $addresses, $budget = self::BUDGET, $users = null, $objects = null, $index = null, $mail = null, $copy = false ) {
 		// The rewrite rules of this site route its paths, and its own
 		// addresses, both from its rows (AB_MCP_Sync_Urls). What cannot be
 		// read locks where it counts.
@@ -77,6 +82,9 @@ final class AB_MCP_Sync_Inventory {
 		$ctx['utf8'] = AB_MCP_Sync_Rows::utf8();
 		if ( null !== $mail ) {
 			$ctx['mail'] = $mail;
+		}
+		if ( $copy ) {
+			$ctx['copy'] = true;
 		}
 		self::$made  = 0;
 		self::$ctx   = $ctx;
