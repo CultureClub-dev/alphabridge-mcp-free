@@ -2317,6 +2317,40 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * ✕ on the live site of this copy (AB_MCP_Copy_Board): the point with
+	 * this id falls as with remove_point(), only while the points that stand
+	 * are the ones the person saw, asked under the same short lock.
+	 *
+	 * @param string   $id   Id of the point.
+	 * @param callable $fits Whether these points, by number, are the ones the person saw.
+	 * @return string '' where it is gone; else why not: stale (another list,
+	 *                or no such point), busy (the lock was not had, or the
+	 *                copy goes back), unread (OPTION could not be read or
+	 *                written).
+	 */
+	public static function remove_shown( $id, callable $fits ) {
+		$code = self::under_option_lock(
+			static function () use ( $id, $fits ) {
+				$state = self::read_state();
+				if ( null === $state ) {
+					return 'unread';
+				}
+				if ( null !== self::going( $state ) ) {
+					return 'busy';
+				}
+				$number = array_search( $id, array_column( $state['points'], 'id', 'number' ), true );
+				if ( false === $number || ! $fits( $state['points'] ) ) {
+					return 'stale';
+				}
+				unset( $state['points'][ $number ] );
+				$state['clean'] = true;
+				return self::store_fallen( $state ) ? '' : 'unread';
+			}
+		);
+		return null === $code ? 'busy' : $code;
+	}
+
+	/**
 	 * The points as the card shows them: their ends follow the edition,
 	 * those whose time is over fall (with the note of line 16), the others
 	 * stay (settle()). Written only where something changed.

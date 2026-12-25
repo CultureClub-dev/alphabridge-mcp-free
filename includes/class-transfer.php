@@ -3993,11 +3993,12 @@ final class AB_MCP_Transfer {
 	 * Keep the outcome of a form for the page of this user.
 	 *
 	 * @param string|WP_Error $outcome Outcome.
+	 * @param bool            $top     Whether it stands on top of the page (AB_MCP_Admin::handle_staging_code()), in a row of its own.
 	 * @return void
 	 */
-	public static function keep_outcome( $outcome ) {
+	public static function keep_outcome( $outcome, $top = false ) {
 		set_transient(
-			self::OUTCOME . (int) get_current_user_id(),
+			self::OUTCOME . ( $top ? 'top_' : '' ) . (int) get_current_user_id(),
 			array(
 				'ok'   => ! is_wp_error( $outcome ),
 				'text' => is_wp_error( $outcome ) ? $outcome->get_error_message() : (string) $outcome,
@@ -4009,17 +4010,22 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * The outcome kept for this user, once, with the code of a refusal ('' for none).
+	 * The outcome kept for this user, once, with the code of a refusal ('' for
+	 * none); a refusal on top of the page stays for the page that loads
+	 * itself anew, until its row ends.
 	 *
+	 * @param bool $top See keep_outcome().
 	 * @return array{ok:bool,text:string,code:string}|null
 	 */
-	private static function take_outcome() {
-		$key  = self::OUTCOME . (int) get_current_user_id();
+	public static function take_outcome( $top = false ) {
+		$key  = self::OUTCOME . ( $top ? 'top_' : '' ) . (int) get_current_user_id();
 		$kept = get_transient( $key );
 		if ( ! is_array( $kept ) || ! isset( $kept['text'] ) ) {
 			return null;
 		}
-		delete_transient( $key );
+		if ( ! $top || ! empty( $kept['ok'] ) ) {
+			delete_transient( $key );
+		}
 		return array(
 			'ok'   => ! empty( $kept['ok'] ),
 			'text' => (string) $kept['text'],

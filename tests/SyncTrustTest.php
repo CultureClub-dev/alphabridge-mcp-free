@@ -376,8 +376,7 @@ final class SyncTrustTest extends TestCase {
 
 		$this->on( 'live' );
 		$response = $this->route_request();
-		self::assertSame( 404, $response->get_status(), 'A production site gives none.' );
-		self::assertSame( 'ab_mcp_staging_key_none', $response->get_data()['code'] );
+		self::assertSame( 404, $response->get_status(), 'A production site gives none (which code: CopyBoardTest).' );
 		$this->leftover_key();
 		self::assertNull( AB_MCP_Sync_Key::answer(), 'Not even with a key left over: only a confirmed staging site gives it.' );
 		self::assertSame( 404, $this->route_request()->get_status() );

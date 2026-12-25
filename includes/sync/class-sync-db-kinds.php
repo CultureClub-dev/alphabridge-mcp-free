@@ -32,6 +32,7 @@ require_once __DIR__ . '/class-sync-kinds.php';
 require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-rows.php';
 require_once __DIR__ . '/class-sync-canon.php';
+require_once __DIR__ . '/class-sync-json.php';
 require_once __DIR__ . '/class-sync-refs.php';
 require_once __DIR__ . '/class-sync-field-refs.php';
 require_once __DIR__ . '/class-sync-acf.php';
@@ -1822,9 +1823,10 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	}
 
 	/**
-	 * An option (ref: its name) and a key of theme mods no kind takes over
-	 * (ref: '<stylesheet>/<key>'; '<stylesheet>' for a row of theme mods that
-	 * does not unpack). A stylesheet is a folder name and holds no "/".
+	 * An option (ref: its name) and a setting of a theme no kind takes over
+	 * (ref: AB_MCP_Sync_Kinds::theme_ref(), the option that holds it and its
+	 * key; without a key for one that is a setting as a whole, and for one
+	 * that does not unpack). A stylesheet is a folder name and holds no "/".
 	 *
 	 * @return string[]
 	 */
@@ -1855,9 +1857,14 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 				if ( $seen > 0 && AB_MCP_Sync_Inventory::out_of_time( $source ) ) {
 					return array( 'objects' => $objects, 'cursor' => array( 'after' => $after ) );
 				}
+				$entries = $this->entries( $row, $source );
+				if ( $seen > 0 && isset( $source['objects'], $source['most'] ) && $source['objects'] + count( $entries ) > $source['most'] ) {
+					// With what may stand before it, more than a package holds: the next one begins with it (AB_MCP_Sync_Export::source()).
+					return array( 'objects' => $objects, 'cursor' => array( 'after' => $after ) );
+				}
 				$after = $row['option_id'];
 				++$seen;
-				foreach ( $this->entries( $row, $source ) as $entry ) {
+				foreach ( $entries as $entry ) {
 					$objects[] = $entry;
 				}
 			}
@@ -2032,32 +2039,52 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	}
 
 	/**
-	 * One result per key of a theme mods row that no kind takes over (locked
-	 * Z8d; the positions and the CSS post belong to menu and custom_css), of
-	 * the pair kind theme_mod, with its form.
+	 * One result per setting of a theme in a row (theme_mods_<stylesheet>, or
+	 * one of AB_MCP_Sync_Kinds::THEME_ROWS) that no kind takes over (locked
+	 * Z8d; the positions and the CSS post of theme_mods_<stylesheet> belong to
+	 * menu and custom_css), of the pair kind theme_mod, with its form; also
+	 * beside the header image WordPress stores as an object
+	 * (AB_MCP_Sync_Canon::theme_row()), and the images they name as references
+	 * (leaf()). Each key is a setting with all below it, or the row is one as
+	 * a whole. None where the row reads and holds no settings; the row alone,
+	 * by its name, where it does not read.
 	 *
 	 * @param array $row    Row.
 	 * @param array $source Source.
 	 * @return array[]
 	 */
 	protected function theme_mods( array $row, array $source ) {
-		$stylesheet = substr( (string) $row['name'], strlen( 'theme_mods_' ) );
-		$acc        = AB_MCP_Sync_Canon::acc();
-		$read       = AB_MCP_Sync_Canon::unserialized( $row['value'] );
-		if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
+		$name  = (string) $row['name'];
+		$own   = AB_MCP_Sync_Kinds::THEME_ROWS[ $name ] ?? null;
+		$whole = null !== $own && $own['whole'];
+		$acc   = AB_MCP_Sync_Canon::acc();
+		$read  = AB_MCP_Sync_Canon::theme_row( $row['value'] );
+		$value = $read['value'];
+		if ( $read['ok'] && ( $whole ? in_array( $value, array( false, '' ), true ) : ! is_array( $value ) ) ) {
+			return array(); // WordPress reads it as a theme without settings (get_theme_mods()).
+		}
+		// A row that is one setting is an array or a text of JSON; any other text is a broken one.
+		if ( ! $read['ok'] || ! ( is_array( $value ) || is_array( AB_MCP_Sync_Json::read( (string) $value ) ) ) ) {
+			// Only the name of the row, so that none of its settings on the other site is new there (AB_MCP_Sync_Decision::unread_rows()).
 			AB_MCP_Sync_Canon::lock( $acc, 'option', $read['ok'] ? 'unreadable_value' : $read['why'], 'theme_mods' );
-			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $stylesheet, array( 'name' => $row['name'] ), array( 'name' => $row['name'], 'value' => AB_MCP_Sync_Canon::text( $row['value'], $source['ctx'], array(), $acc, 'value' ) ), $acc );
+			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', AB_MCP_Sync_Kinds::theme_ref( $name ), array( 'name' => $name ), array( 'name' => $name, 'value' => AB_MCP_Sync_Canon::text( $row['value'], $source['ctx'], array(), $acc, 'value' ) ), $acc );
 			$result['status'] = 'locked';
 			return array( $result );
 		}
-		$out = array();
-		foreach ( $read['value'] as $key => $value ) {
-			$answer = AB_MCP_Sync_Kinds::theme_mod( (string) $key );
-			if ( 'locked' !== $answer['status'] ) {
+		$out     = array();
+		$uploads = AB_MCP_Sync_Rows::uploads_url();
+		$all     = $whole ? array( $name => $value ) : $value;
+		foreach ( $all as $key => $value ) {
+			// The keys of other kinds are those of theme_mods_<stylesheet> only.
+			$answer = AB_MCP_Sync_Kinds::theme_mod( null === $own ? (string) $key : '*' );
+			if ( 'locked' !== $answer['status'] || AB_MCP_Sync_Kinds::theme_never( $key ) ) {
 				continue;
 			}
+			// The header image as WordPress stores it (theme_row()): its fields are read like those of any other setting.
+			$value          = is_object( $value ) ? (array) $value : $value;
 			$acc            = AB_MCP_Sync_Canon::acc();
-			$ref            = $stylesheet . '/' . $key;
+			$ref            = AB_MCP_Sync_Kinds::theme_ref( $name, $whole ? null : $key );
+			$is             = array( 'name' => $name ) + ( $whole ? array() : array( 'theme_mod' => (string) $key ) );
 			$acc['locks'][] = array(
 				'key'    => $answer['key'],
 				'stage'  => $answer['stage'],
@@ -2069,10 +2096,12 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 				$out[] = array( 'kind' => 'theme_mod' ) + $this->bare( $ref, array( 'status' => 'b9', 'key' => $answer['key'], 'stage' => null, 'reason' => null ) );
 				continue;
 			}
-			$form = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key );
+			// After the credential check, which reads the value whole.
+			$value = AB_MCP_Sync_Kinds::theme_kept( $value );
+			$form  = AB_MCP_Sync_Canon::structure( $value, $source['ctx'], $acc, 'option', 'theme_mod:' . $key, self::leaf( $name, (string) $key, $acc, $uploads ) );
 			// The net over the raw value, after the readers of the key.
 			AB_MCP_Sync_Net::check( $acc, $mark, 'option', 'theme_mod:' . $key, $value, $source['ctx'] );
-			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $ref, array( 'name' => $row['name'], 'theme_mod' => (string) $key ), array( 'name' => $row['name'], 'theme_mod' => (string) $key, 'value' => $form ), $acc );
+			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $ref, $is, $is + array( 'value' => $form ), $acc );
 			$result['status'] = 'locked';
 			$out[]            = $result;
 		}
@@ -2080,17 +2109,70 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	}
 
 	/**
-	 * One key of theme mods by its ref, as theme_mods() lists it.
+	 * The schema of a setting of a theme: a whole number above 0 where the
+	 * table has an image (AB_MCP_Sync_Refs::THEME_IMAGES) is the number of an
+	 * image in the form, whether that image is still there or not, so
+	 * deleting it does not change the setting; the reference only where it is
+	 * an attachment of this site. Everything else there (nothing, 0, an
+	 * address in a field another theme names alike) stays as it is. A text of
+	 * any setting that is, as a whole, the address of a file of the uploads of
+	 * this site gives a reference to the one attachment with exactly that
+	 * file, and stays the address: so the image goes with it.
 	 *
-	 * @param string $ref    '<stylesheet>/<key>' or '<stylesheet>'.
+	 * @param string      $row     The option that holds the setting.
+	 * @param string      $key     The setting.
+	 * @param array       $acc     Accumulator.
+	 * @param string|null $uploads AB_MCP_Sync_Rows::uploads_url().
+	 * @return callable
+	 */
+	public static function leaf( $row, $key, array &$acc, $uploads ) {
+		return static function ( $value, $path ) use ( $row, $key, &$acc, $uploads ) {
+			$at = '' === $path ? $key : $key . '.' . $path;
+			$id = AB_MCP_Sync_Refs::theme_image( $row, $at ) ? AB_MCP_Sync_Canon::id_spelling( $value ) : 0;
+			if ( $id ) {
+				$target = array( 'space' => 'post', 'type' => 'attachment' );
+				return null === AB_MCP_Sync_Field_Refs::space( $key, $id, $acc, $target ) ? AB_MCP_Sync_Canon::ref( 'post', $id ) : self::id_ref( 'post', $id, $acc, 'theme_mod:' . $at );
+			}
+			$file = self::upload_named( $value, (string) $uploads );
+			$ids  = '' === $file ? array() : AB_MCP_Sync_Rows::attachments_of( $file );
+			if ( null === $ids ) {
+				$acc['unread'][] = 'postmeta';
+			} elseif ( 1 === count( $ids ) ) {
+				self::id_ref( 'post', $ids[0], $acc, 'theme_mod:' . $at );
+			}
+			return null;
+		};
+	}
+
+	/**
+	 * The file a text names where the whole text is its address under the
+	 * uploads of this site, http and https alike, without a query or a
+	 * fragment; '' for any other value, and where the uploads are not known.
+	 *
+	 * @param mixed  $value   A value of a setting.
+	 * @param string $uploads The address of the uploads, '' where not known.
+	 * @return string Relative to the uploads, byte for byte.
+	 */
+	private static function upload_named( $value, $uploads ) {
+		$base = (string) preg_replace( '#^https?:#i', '', $uploads ) . '/';
+		if ( '' === $uploads || ! is_string( $value ) || 1 !== preg_match( '#^https?:([^?\#]+)\z#i', $value, $m ) || 0 !== strpos( $m[1], $base ) ) {
+			return '';
+		}
+		return substr( $m[1], strlen( $base ) );
+	}
+
+	/**
+	 * One setting of a theme by its ref, as theme_mods() lists it; null where
+	 * the option it names holds none (AB_MCP_Sync_Kinds::option()).
+	 *
+	 * @param string $ref    AB_MCP_Sync_Kinds::theme_ref().
 	 * @param array  $source Source.
 	 * @return array|null
 	 */
 	protected function theme_mod( $ref, array $source ) {
-		$slash      = strpos( $ref, '/' );
-		$stylesheet = false === $slash ? $ref : substr( $ref, 0, $slash );
-		$row        = AB_MCP_Sync_Rows::option( 'theme_mods_' . $stylesheet );
-		if ( false === $row || '' === $stylesheet ) {
+		$name = AB_MCP_Sync_Kinds::theme_row_of( $ref );
+		$row  = 'fields' === AB_MCP_Sync_Kinds::option( $name )['status'] ? AB_MCP_Sync_Rows::option( $name ) : false;
+		if ( false === $row ) {
 			return null;
 		}
 		if ( null === $row ) {
@@ -2098,7 +2180,7 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 			$acc['unread'][] = 'options';
 			return AB_MCP_Sync_Canon::finish( 'theme_mod', $ref, array(), array(), $acc );
 		}
-		foreach ( $this->theme_mods( array( 'name' => 'theme_mods_' . $stylesheet, 'value' => $row['value'] ), $source ) as $result ) {
+		foreach ( $this->theme_mods( array( 'name' => $name, 'value' => $row['value'] ), $source ) as $result ) {
 			if ( $result['ref'] === $ref ) {
 				return $result;
 			}

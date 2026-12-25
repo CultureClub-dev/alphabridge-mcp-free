@@ -1506,8 +1506,9 @@ final class AB_MCP_Sync_Import {
 	 * leave out (a theme mod also its name only, a
 	 * name as any other: a row in bytes too), typed, with the ref they give:
 	 * the id of a post, term or menu (item),
-	 * the area of a widget area, the name of an option, the stylesheet and
-	 * key of a theme mod, the stylesheet (and post) of the additional CSS.
+	 * the area of a widget area, the name of an option, the option and the
+	 * key of a setting of a theme (AB_MCP_Sync_Kinds::theme_ref()), the
+	 * stylesheet (and post) of the additional CSS.
 	 *
 	 * @param string $kind     Kind.
 	 * @param string $ref      Ref.
@@ -1551,7 +1552,8 @@ final class AB_MCP_Sync_Import {
 			case 'option':
 				return $text['name'] === $ref;
 			case 'theme_mod':
-				return 0 === strpos( $text['name'], 'theme_mods_' ) && substr( $text['name'], strlen( 'theme_mods_' ) ) . ( isset( $text['theme_mod'] ) ? '/' . $text['theme_mod'] : '' ) === $ref;
+				// Whether this site has an entry for the option (AB_MCP_Sync_Kinds::THEME_ROWS) is not asked: a newer copy with one more is taken all the same.
+				return AB_MCP_Sync_Kinds::theme_ref( $text['name'], $text['theme_mod'] ?? null ) === $ref;
 			case 'custom_css':
 				return $text['stylesheet'] . ( $identity['linked'] ? '' : '@' . $identity['post'] ) === $ref;
 			case 'attachment':

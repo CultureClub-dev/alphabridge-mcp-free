@@ -836,7 +836,7 @@ final class StagingPieceRowsTest extends TestCase {
 		// With a code only the person can solve: no mark, its sentence and the button of its way (a code the page tries again: H-1).
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_key', 'way' => \AB_MCP_Sync_Pickup::said( 'key' )->get_error_message() ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
-		self::assertStringContainsString( 'copy the pairing code of the staging site again', self::text( $html ) );
+		self::assertStringContainsString( 'Reconnect it on the page AlphaBridge → Staging', self::text( $html ) );
 		self::assertSame( array( 'Continue fetching' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'With a code one button, the one of its way (Behebung L12).' );
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_unknown', 'way' => 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.' ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
@@ -1015,6 +1015,20 @@ final class StagingPieceRowsTest extends TestCase {
 				$over
 			)
 		);
+	}
+
+	/**
+	 * Prüft (K1): where a pairing code was refused, which the page says on
+	 * top, opening the page fetches nothing by itself; its button stands.
+	 * Sonst: a moment later the answer of a fetching of the old pair takes
+	 * the place of that refusal.
+	 */
+	public function testWhileARefusedCodeStandsOpeningThePageFetchesNothing(): void {
+		list( $html ) = self::opened( self::no_report( 'unknown' ) );
+		self::assertStringContainsString( 'data-ab-auto-open', $html );
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'coded' => true ) );
+		self::assertStringNotContainsString( 'data-ab-auto', str_replace( 'data-ab-auto-key', '', $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//button[@value="begin"]' )->length );
 	}
 
 	/**

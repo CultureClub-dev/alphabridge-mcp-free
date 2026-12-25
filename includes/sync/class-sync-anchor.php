@@ -143,16 +143,7 @@ final class AB_MCP_Sync_Anchor {
 		// The host of an international domain name in its xn-- form, as the
 		// lookup of the fetch needs it (AB_MCP_Sync_Key::site_form()).
 		$url      = self::key_url( AB_MCP_Sync_Key::site_form( $partner ) );
-		$fetcher  = is_object( $fetcher ) ? $fetcher : new AB_MCP_Sync_Fetcher();
-		$response = $fetcher->get(
-			$url,
-			array(
-				'timeout'             => self::TIMEOUT,
-				'limit_response_size' => self::MAX_ANSWER,
-				'headers'             => array( 'Accept' => 'application/json' ),
-				'user-agent'          => 'AlphaBridge-MCP/' . AB_MCP_VERSION,
-			)
-		);
+		$response = self::ask( $url, $fetcher );
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error(
 				'ab_mcp_sync_anchor_unreached',
@@ -181,6 +172,59 @@ final class AB_MCP_Sync_Anchor {
 			return $key;
 		}
 		return self::hold( $key, $partner, 'route', $user_id );
+	}
+
+	/**
+	 * What the public route of the staging site says of its key now, asked as
+	 * prepare_from_partner() does. Reads only: nothing is prepared, confirmed
+	 * or stored, and nothing is accepted with it; a new key comes only with
+	 * the code a person carries over. Only a whole and valid answer counts.
+	 *
+	 * @param object|null $fetcher See prepare_from_partner().
+	 * @return string|false|null The id of its key, from an answer that names
+	 *                           exactly the address stored here; false where
+	 *                           the site at exactly that address says that it
+	 *                           is no confirmed staging site
+	 *                           (AB_MCP_Sync_Key::NOT_STAGING); null for
+	 *                           everything else, also for a redirect and where
+	 *                           nothing was asked (the address is not https).
+	 */
+	public static function key_there( $fetcher = null ) {
+		$partner = self::partner();
+		if ( is_wp_error( $partner ) || 0 !== strpos( $partner, 'https://' ) ) {
+			return null;
+		}
+		$site = AB_MCP_Sync_Key::site_form( $partner );
+		// With the time, so that no cache on the way gives an answer of before.
+		$response = self::ask( self::key_url( $site ) . '&t=' . time(), $fetcher );
+		$status   = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		$body     = 0 === $status ? '' : (string) wp_remote_retrieve_body( $response );
+		if ( 404 === $status ) {
+			$said = json_decode( $body, true );
+			return is_array( $said ) && AB_MCP_Sync_Key::NOT_STAGING === ( $said['code'] ?? null ) && '' !== $site && $site === ( $said['data']['site'] ?? null ) ? false : null;
+		}
+		$key = 200 === $status ? AB_MCP_Sync_Key::read_answer( $body ) : null;
+		return is_array( $key ) && '' !== $site && AB_MCP_Sync_Key::site_form( $key['site'] ) === $site ? $key['key_id'] : null;
+	}
+
+	/**
+	 * Ask the route of the key, through the fetcher.
+	 *
+	 * @param string      $url     The address.
+	 * @param object|null $fetcher See prepare_from_partner().
+	 * @return array|WP_Error
+	 */
+	private static function ask( $url, $fetcher ) {
+		$fetcher = is_object( $fetcher ) ? $fetcher : new AB_MCP_Sync_Fetcher();
+		return $fetcher->get(
+			$url,
+			array(
+				'timeout'             => self::TIMEOUT,
+				'limit_response_size' => self::MAX_ANSWER,
+				'headers'             => array( 'Accept' => 'application/json' ),
+				'user-agent'          => 'AlphaBridge-MCP/' . AB_MCP_VERSION,
+			)
+		);
 	}
 
 	/**

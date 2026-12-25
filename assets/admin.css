@@ -3006,6 +3006,12 @@
 	margin: 14px 0;
 }
 
+/* Where the copy is not connected any more: its steps, one on each line. */
+.ab-mcp .ab-share__steps {
+	margin: 16px 0 12px;
+	line-height: 1.9;
+}
+
 .ab-mcp .ab-share__foot {
 	display: flex;
 	flex-wrap: wrap;
