@@ -92,6 +92,16 @@ SyncNetTest, SyncCanonFormTest).
   zwei Websites in einer Anfrage ohne https, stimmt der Vergleich nicht:
   Seiten, die niemand geändert hat, gelten als geändert. Gemessen am
   25.12.2026 mit WP Staging: Im Klick kam das bei 442 Anfragen nie vor.
+- Nennt die Datenbank https, werden seit dieser Regel nur Seiten anders
+  verglichen, die in einem Abfragewert auf die eigene Website zeigen,
+  verschlüsselt oder nicht. Wer davor schon verglichen hat, kann eine
+  solche Seite einmal als auf beiden Seiten geändert sehen.
+- Die Adresse der Kopie wird nur ersetzt, wo sie als Adresse steht oder in
+  einem Abfragewert. Verschlüsselt an anderer Stelle geht sie mit auf die
+  Live-Website: hinter «#» (`/#u=https%3A…`), im Pfad einer fremden Adresse
+  (`https://other.test/save/https%3A…`), in einem data-Attribut. Ebenso ein
+  Ziel, das nur als Pfad im Ordner der Kopie steht
+  (`redirect_to=%2Fkopie%2Fkonto%2F`).
 - Userinfo vor dem Host (`https://viewer@staging.test/?p=12`,
   `https://_user:pw@staging.test/`), eigener wie fremder Host, auch ohne
   Ziffer, sperrt, weil der URL-Parser einen anderen Host liest als der

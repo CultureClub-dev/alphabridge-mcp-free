@@ -811,9 +811,9 @@ final class SyncRefsTest extends TestCase {
 	}
 
 	/**
-	 * Prüft, a link that names an address of the site encoded in a value of
-	 * its query (a share link, a login link), with http:// or https:// in
-	 * either place: it reads the same on the live site and on its copy,
+	 * Prüft, a link that names an address of the site in a value of its
+	 * query (a share link, a login link), encoded or as it is, with http://
+	 * or https:// in either place: it reads the same on the live site and on its copy,
 	 * locks nothing, and written to the live site it is byte for byte what
 	 * stood there, in every place the copy may have. The live site takes the
 	 * address of the copy in such a link not for its own.
@@ -825,7 +825,7 @@ final class SyncRefsTest extends TestCase {
 		$http = 'http' . substr( $live, 5 );
 		foreach ( array( 'https://teilen.test/sharer.php?u=', "$live/wp-login.php?redirect_to=", "$http/wp-login.php?redirect_to=" ) as $link ) {
 			foreach ( array( $live, $http ) as $own ) {
-				foreach ( array( rawurlencode( "$own/kontakt/" ), urlencode( "$own/~kontakt/" ), rawurlencode( $own ), rawurlencode( "$own/2026/12/" ) ) as $value ) {
+				foreach ( array( rawurlencode( "$own/kontakt/" ), urlencode( "$own/~kontakt/" ), rawurlencode( $own ), rawurlencode( "$own/2026/12/" ), "$own/kontakt/" ) as $value ) {
 					$text  = "Siehe $link$value hier";
 					$there = self::copied( $text, $live, $copy );
 					self::assertNotSame( $text, $there );
@@ -834,7 +834,10 @@ final class SyncRefsTest extends TestCase {
 					self::assertSame( $here, self::compared( $there, $copy, $live ), $there );
 					$written = AB_MCP_Sync_Refs::rewrite_content( $there, AB_MCP_Sync_Refs::plan( array(), array( $copy => $live ), self::rules( '/%year%/%postname%/' ) ) );
 					self::assertSame( array( $text, array() ), array( $written['content'], $written['missing'] ), $there );
-					self::assertNotSame( $here[0], self::compared( $there, $live, $copy )[0], 'The address of the copy on the live site: ' . $there );
+					// As it is, it is replaced as any address of the text, and either site takes it for its own.
+					if ( "$own/kontakt/" !== $value ) {
+						self::assertNotSame( $here[0], self::compared( $there, $live, $copy )[0], 'The address of the copy on the live site: ' . $there );
+					}
 				}
 			}
 		}
