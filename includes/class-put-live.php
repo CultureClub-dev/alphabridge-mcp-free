@@ -1060,8 +1060,10 @@ final class AB_MCP_Put_Live {
 		$pieces    = array_column( (array) $in['pieces'], null, 'n' );
 		$rows      = (array) ( $in['unpaired']['put']['rows'] ?? array() );
 		$e         = self::reads( $e, $in );
-		// The home page the copy unpublished waits, without a run, until a setting of this click named another one (pro_round()).
-		$e['refused'] += array_intersect_key( self::homes( $in, array() ), (array) $e['goes'] );
+		// The home page the copy unpublished waits, without a run, until a setting of this click named another one (pro_round()),
+		// also one that becomes it only with the setting this click still brings: the live site shows the latest posts now.
+		$turns         = isset( $e['pro']['list']['option|show_on_front'] ) && ! isset( $mine['option|show_on_front'] );
+		$e['refused'] += array_intersect_key( self::homes( $in, array(), $turns ), (array) $e['goes'] );
 		$source    = null;
 		$goes      = array();
 		foreach ( (array) ( $in['unpaired']['rows'] ?? array() ) as $row ) {
@@ -2657,14 +2659,15 @@ final class AB_MCP_Put_Live {
 	 * after that setting. The writer asks it again
 	 * (AB_MCP_Sync_Post_Writer::precheck()). Reads only.
 	 *
-	 * @param array      $in   The entrance of the person, its report done.
-	 * @param array|null $list The list of an entrance, by key; null to ask it.
+	 * @param array      $in    The entrance of the person, its report done.
+	 * @param array|null $list  The list of an entrance, by key; null to ask it.
+	 * @param bool       $turns Whether the pages the settings name count too while this site shows the latest posts (goes()).
 	 * @return array<string,array{lock:string,facts:array}>
 	 */
-	public static function homes( array $in, $list = null ) {
+	public static function homes( array $in, $list = null, $turns = false ) {
 		$put    = (array) ( $in['unpaired']['put'] ?? array() );
 		$hidden = array_diff_key( (array) ( $put['hidden'] ?? array() ), (array) ( $put['unseen'] ?? array() ) );
-		$places = array() === $hidden ? array() : (array) AB_MCP_Sync_Out::places( true );
+		$places = array() === $hidden ? array() : (array) AB_MCP_Sync_Out::places( ! $turns );
 		$out    = array();
 		foreach ( array() === $places ? array() : array_intersect_key( (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' ), $hidden ) as $key => $one ) {
 			$at = $places[ (int) $one['live'] ] ?? null;

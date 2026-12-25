@@ -2752,6 +2752,37 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the live site shows the latest posts, and its settings still name
+	 * two pages from before, which the copy made drafts; there other pages are
+	 * home page and page of posts. The click switches to them: the old ones
+	 * stay published until the settings name the new ones, then they go. Where
+	 * the new ones stay on the copy (a password), the live site shows the old
+	 * ones now, so these stay published, and the list says why. «Undo» brings
+	 * the site back.
+	 * Sonst: the click makes a page the home page that no visitor finds.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( '' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'geheim' ) )]
+	public function testAPageTheClickMakesTheHomePageIsPublished( string $password ): void {
+		$old = array( self::on_a( 'page', 'startseite', array( 'post_title' => 'Startseite' ) ), self::on_a( 'page', 'blog', array( 'post_title' => 'Blog' ) ) );
+		update_option( 'show_on_front', 'posts' );
+		update_option( 'page_on_front', $old[0] );
+		update_option( 'page_for_posts', $old[1] );
+		self::a_copy();
+		self::with_the_settings();
+		$new = array_map( static fn( string $name ): int => self::on_b( self::args( 'page', $name, 'Neu.', array( 'post_password' => $password ) ) ), array( 'neue-startseite', 'neues-blog' ) );
+		self::copy_of( 'set_on_the_copy', array( 'show_on_front' => 'page', 'page_on_front' => $new[0], 'page_for_posts' => $new[1] ) );
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => 'draft' ) ), $old ) );
+		self::copy_of( 'asked' );
+		self::assert_always_a_home( static fn() => self::copy_of( 'yes' ) );
+		$names = array( 'front' => array( 'page “Startseite”' ), 'posts_page' => array( 'page “Blog”' ) );
+		$now   = '' === $password ? array( array( self::live_page( 'neue-startseite' ), self::live_page( 'neues-blog' ) ), array( 'draft', 'draft' ), array() ) : array( $old, array( 'publish', 'publish' ), $names );
+		self::assertSame( array( 'done', 'page', ...$now ), array( self::copy_of( 'click' )['phase'], get_option( 'show_on_front' ), self::places(), self::statuses( ...$old ), self::home_list() ) );
+		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
+		self::assertSame( array( 'posts', $old, array( 'publish', 'publish' ) ), array( get_option( 'show_on_front' ), self::places(), self::statuses( ...$old ) ) );
+	}
+
+	/**
 	 * Prüft: a page becomes the home page after the check of its run and
 	 * before the step that would unpublish it: under the lock of the step it
 	 * is asked again, nothing is written, and only this page stays behind.
