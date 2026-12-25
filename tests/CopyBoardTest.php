@@ -38,7 +38,6 @@ require_once __DIR__ . '/../includes/class-preview-protection.php';
 require_once __DIR__ . '/../includes/class-staging-gate.php';
 require_once __DIR__ . '/sync-run-stubs.php';
 require_once __DIR__ . '/SyncTrustSites.php';
-require_once __DIR__ . '/support/wpdb-options-fake.php';
 
 /**
  * In its own processes: the classes of the order and the pickup load only
@@ -56,6 +55,8 @@ final class CopyBoardTest extends TestCase {
 	const KEYS = array( 'code', 'days', 'did', 'ended', 'on', 'purpose', 'share_password', 'shared', 'shown', 'step', 'until' );
 
 	protected function setUp(): void {
+		// Only in this process: it takes the name wpdb, which other tests give a stand-in of their own.
+		require_once __DIR__ . '/support/wpdb-options-fake.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
