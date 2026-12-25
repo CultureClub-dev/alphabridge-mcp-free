@@ -140,6 +140,9 @@ AB_MCP_Own_Abilities::hook();
 // is on. Hooked by the plugin on init (AB_MCP_Plugin), after the OAuth
 // handlers it leaves out.
 require_once AB_MCP_DIR . 'includes/class-preview-protection.php';
+// What the live site of a staging copy sees of its sharing, and the two
+// steps it may have done there (AB_MCP_Sync_Order::board()).
+require_once AB_MCP_DIR . 'includes/class-copy-board.php';
 // The staging record of the site (free since 4.15.0): its confirmed role,
 // the pair with the other site and the host, for wp_staging_status, the
 // settings page, the hub's REST route and the site contract.

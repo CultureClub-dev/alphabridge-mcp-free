@@ -13,6 +13,13 @@
  * @package AlphaBridge_MCP
  */
 
+// The sites have no TLS. A request that says it came over https through a
+// proxy that ends TLS (AB_MCP_Test_Sync_Fetcher for an https address of a
+// site) is one for WordPress, as the wp-config.php of such a site sets it.
+if ( 'https' === ( $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '' ) ) {
+	$_SERVER['HTTPS'] = 'on';
+}
+
 $root = (string) $_SERVER['DOCUMENT_ROOT'];
 $path = rawurldecode( (string) parse_url( (string) $_SERVER['REQUEST_URI'], PHP_URL_PATH ) );
 

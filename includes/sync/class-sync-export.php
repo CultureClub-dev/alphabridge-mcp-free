@@ -1334,7 +1334,12 @@ final class AB_MCP_Sync_Export {
 	/**
 	 * The line of an object in a package of objects: the line of the
 	 * inventory (line()) and, where no credential holds the object, its
-	 * canonical form and its content as the engine of its kind read them.
+	 * canonical form and its content as the engine of its kind read them. Of
+	 * an option or a setting of the theme that is locked, also a whole row of
+	 * a theme and a setting of WordPress with a value the takeover does not
+	 * read, both are empty: no takeover writes it, so its value stays on this
+	 * site, and the hash alone says whether it differs. The other kinds keep
+	 * theirs: the live site reads in the content of a page why it is locked.
 	 *
 	 * @param array $object An object of AB_MCP_Sync_Kind::export() (the
 	 *                      result of AB_MCP_Sync_Canon::finish() with form
@@ -1346,6 +1351,12 @@ final class AB_MCP_Sync_Export {
 		if ( ! isset( $line['hash'] ) ) {
 			// Held: identity, status and locks only (line()).
 			return $line;
+		}
+		if ( 'locked' === $line['status'] && in_array( $line['kind'], array( 'option', 'theme_mod' ), true ) ) {
+			return $line + array(
+				'form'    => array(),
+				'content' => array(),
+			);
 		}
 		return $line + array(
 			'form'    => $object['form'],

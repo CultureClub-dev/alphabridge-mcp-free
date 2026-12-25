@@ -1895,7 +1895,9 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	 * make_objects()): each option read as the inventory reads it, from the
 	 * one reading of its row, with its content: the value as the row holds
 	 * it. A row without a hash (group B, a name of a credential, the guard)
-	 * carries no content; a key of theme mods neither (locked, Z8d). A row
+	 * carries no content; a key of theme mods neither (locked, Z8d). A locked
+	 * one is not left out here, or the export would name it as gone: its value
+	 * leaves the line in AB_MCP_Sync_Export::object_line(). A row
 	 * that is not there is left out; the export names it as gone.
 	 *
 	 * @param array[] $refs Each: kind (option or theme_mod), ref, source.

@@ -92,6 +92,7 @@
             <file>SyncCanonTest.php</file>
             <file>SyncSchemaTest.php</file>
             <file>PreviewShareTest.php</file>
+            <file>SyncCopyBoardTest.php</file>
             <file>TwoSitesSmokeTest.php</file>
             <file>SyncSafeTest.php</file>
             <file>SyncMediaListTest.php</file>

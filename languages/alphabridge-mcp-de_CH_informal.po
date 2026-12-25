@@ -11945,6 +11945,9 @@ msgstr "Bereit bis %s: jetzt die Staging-Kopie anlegen, mit der Staging-Funktion
 msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
 msgstr "Diese Adresse nutzt die Datenbank der Live-Website, oder ihre Adresse ist ausserhalb der Datenbank festgelegt, darum verbindet sie sich nicht von selbst. Mit dem Kopplungscode unter Andere Wege verbinden."
 
+msgid "This site has no https address, and a staging copy connects over https only. Switch on https first, then make the copy."
+msgstr "Diese Website hat keine https-Adresse, und eine Staging-Kopie verbindet sich nur über https. Schalte zuerst https ein und erstelle dann die Kopie."
+
 #, php-format
 msgid "This site is already the staging copy of %s; prepare a copy on the live site."
 msgstr "Diese Website ist bereits die Staging-Kopie von %s; die Kopie auf der Live-Website vorbereiten."
@@ -11961,6 +11964,10 @@ msgstr "Nichts wurde geändert: Das Paar oder der Schlüssel der Staging-Website
 #, php-format
 msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
 msgstr "Noch keine Bestätigung von %1$s. Letzter Versuch: %2$s. Die Kopie versucht es weiter bis %3$s; oder Andere Wege nutzen."
+
+#, php-format
+msgid "The live site %s has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key."
+msgstr "Die Live-Website %s hat keine https-Adresse, und die zwei Websites verbinden sich nur über https. Schalte dort https ein und verbinde diese Kopie dann unter «Andere Wege» mit einem Schlüssel."
 
 msgid "Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address."
 msgstr "Klicke hier zuerst auf «Staging-Kopie anlegen» und erstelle dann innerhalb von 24 Stunden die Kopie mit der Staging-Funktion deines Hosters oder mit einem Staging-Plugin: Die Kopie verbindet sich von selbst, sobald sie unter ihrer neuen Adresse läuft."

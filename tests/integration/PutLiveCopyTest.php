@@ -122,11 +122,14 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
 	}
 
-	/** One request of the form of «Make a staging copy». */
+	/** One request of the form of «Make a staging copy», over https (at_https()). */
 	private static function step( array $post = array() ): void {
-		wp_cache_flush();
-		$end = self::of( SyncCopyTest::class, 'clicked', $post + array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
-		self::assertSame( 'redirect', $end[0], (string) $end[1] );
+		self::at_https(
+			static function () use ( $post ): void {
+				$end = self::of( SyncCopyTest::class, 'clicked', $post + array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) );
+				self::assertSame( 'redirect', $end[0], (string) $end[1] );
+			}
+		);
 	}
 
 	/** The copy as a hoster makes it: every table of A with the address replaced, the files of its uploads. */
@@ -154,19 +157,93 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertNotFalse( file_put_contents( self::mu(), "<?php\nrequire_once " . var_export( __DIR__ . '/support/copy-site.php', true ) . ";\nadd_filter( 'option_siteurl', static fn() => AB_IT_COPY_ADDRESS, 99 );\ndefine( 'WP_ACCESSIBLE_HOSTS', '127.0.0.1' );\n" ) );
 	}
 
-	/** The first request to the copy: it reports to A by itself and is its staging site, private, so every fetching of this class asks a private copy. */
-	private static function first_visit(): void {
-		$said = AB_MCP_IT_Process::calls(
+	/**
+	 * $run while A is its https address: a preparation and a report go over
+	 * https only, and the sites of the tests have no TLS. This process is a
+	 * request over https meanwhile (SyncCopyTest::live_over_https()), and
+	 * what A stores names that address too, as the state that is noted then
+	 * is compared with the contents later (contents_at()); before and after
+	 * it A is the http address that every case names.
+	 *
+	 * @return mixed What $run gave.
+	 */
+	private static function at_https( callable $run ) {
+		$http  = AB_MCP_IT_Sites::url( 'a' );
+		$https = self::of( SyncCopyTest::class, 'live' );
+		self::contents_at( $http, $https );
+		self::live_at( $http, $https );
+		$_SERVER['HTTPS'] = 'on';
+		try {
+			return $run();
+		} finally {
+			unset( $_SERVER['HTTPS'] );
+			self::contents_at( $https, $http );
+			self::live_at( $https, $http );
+		}
+	}
+
+	/** The posts of A, their fields and its options name $to instead of $from, serialized values unpacked and packed again; the options of the plugin are those of live_at(). */
+	private static function contents_at( string $from, string $to ): void {
+		global $wpdb;
+		$pairs = array( $from => $to, str_replace( '/', '\\/', $from ) => str_replace( '/', '\\/', $to ) );
+		$rows  = array(
+			'posts'    => array( 'ID', array( 'post_content', 'post_excerpt', 'guid' ), '' ),
+			'postmeta' => array( 'meta_id', array( 'meta_value' ), '' ),
+			'options'  => array( 'option_id', array( 'option_value' ), " AND option_name NOT IN ( 'home', 'siteurl', 'cron' ) AND option_name NOT LIKE 'ab\\_mcp%' AND option_name NOT LIKE '%\\_transient\\_%'" ),
+		);
+		foreach ( $rows as $table => list( $key, $columns, $but ) ) {
+			foreach ( $columns as $column ) {
+				$found = $wpdb->get_results( $wpdb->prepare( "SELECT `$key` AS k, `$column` AS v FROM `{$wpdb->prefix}$table` WHERE `$column` LIKE %s$but", '%' . $wpdb->esc_like( substr( $from, strpos( $from, '//' ) + 2 ) ) . '%' ) ); // phpcs:ignore WordPress.DB
+				foreach ( $found as $row ) {
+					$new = maybe_serialize( map_deep( maybe_unserialize( $row->v ), static fn( $part ) => is_string( $part ) ? strtr( $part, $pairs ) : $part ) );
+					$wpdb->update( $wpdb->prefix . $table, array( $column => $new ), array( $key => $row->k ) ); // phpcs:ignore WordPress.DB
+				}
+			}
+		}
+	}
+
+	/** The live site at $to instead of $from wherever a preparation or a report names it: the rows home and siteurl of A, the origin of the noting and of the preparation on both sites, the pair the copy stores. */
+	private static function live_at( string $from, string $to ): void {
+		global $wpdb;
+		$copy = array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK, AB_MCP_Sync_Start::OPTION_TAKING );
+		foreach ( array( 'a' => array_merge( array( 'home', 'siteurl' ), $copy ), 'b' => array_merge( array( 'ab_mcp_options' ), $copy ) ) as $site => $names ) {
+			foreach ( $names as $name ) {
+				$row = AB_MCP_IT_Sites::option_row( $site, $name );
+				if ( null === $row ) {
+					continue;
+				}
+				$value = array( maybe_unserialize( $row['option_value'] ) );
+				array_walk_recursive(
+					$value,
+					static function ( &$part ) use ( $from, $to ): void {
+						$part = array( $from => $to, bin2hex( $from ) => bin2hex( $to ) )[ is_string( $part ) ? $part : '' ] ?? $part;
+					}
+				);
+				$wpdb->update( AB_MCP_IT_Sites::prefix( $site ) . 'options', array( 'option_value' => maybe_serialize( $value[0] ) ), array( 'option_id' => $row['option_id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+		wp_cache_flush();
+	}
+
+	/** A request to the copy, which reports to A at its end: the word of that, whether the copy is private, and what its place says. */
+	private static function reports(): array {
+		return AB_MCP_IT_Process::calls(
 			'b',
 			array(
 				'calls' => array(
 					array( 'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites', 'as' => 'fetcher' ),
 					array( 'call' => 'AB_MCP_Sync_Copy::claim', 'args' => array( '$fetcher' ), 'as' => 'word' ),
 					array( 'call' => 'AB_MCP_Preview_Protection::is_on', 'as' => 'private' ),
+					array( 'call' => 'AB_MCP_Sync_Copy::copy_line', 'as' => 'line' ),
 				),
 				'require' => array( __DIR__ . '/support/class-test-sync-fetcher.php' ),
 			)
 		)['results'];
+	}
+
+	/** The first request to the copy: it reports to A by itself and is its staging site, private, so every fetching of this class asks a private copy. */
+	private static function first_visit(): void {
+		$said = self::at_https( static fn(): array => self::reports() );
 		self::assertSame( array( 'ok', true ), array( $said['word'], $said['private'] ) );
 		wp_cache_flush();
 		self::assertSame( array( self::COPY, 'copy' ), array( AB_MCP_Staging::record()['pair']['partner_url'] ?? null, AB_MCP_Staging::record()['pair']['source'] ?? null ) );
@@ -633,6 +710,43 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( $was, array( hash_file( 'sha256', $file ), self::meta_a( $image, '_wp_attachment_image_alt' ), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $image ) ) ) );
 	}
 
+	/**
+	 * Prüft: a copy of a preparation from before the button asked for https,
+	 * whose origin is the http address of the live site, says that the live
+	 * site has no https address and sends nothing. Once the live site has
+	 * one, the way that sentence names connects the two: the copy saved as
+	 * the staging site of that address, its pairing code pasted on the live
+	 * site, which pairs and fetches to the end.
+	 * Sonst: the sentence sends the person a way that does not connect.
+	 */
+	public function testACopyOfASiteWithoutHttpsConnectsWithItsCodeOnceThatSiteHasHttps(): void {
+		self::page_a( 'angebot' );
+		self::button();
+		self::copied();
+		$said = self::reports();
+		self::assertSame( array( 'address', false, 'The live site ' . AB_MCP_IT_Sites::url( 'a' ) . ' has no https address, and the two sites connect over https only. Switch on https there, then use Other ways to connect this copy with a key.' ), array( $said['word'], $said['private'], $said['line'] ) );
+		self::assertNull( AB_MCP_Staging::record()['pair'] );
+
+		$live = self::of( SyncCopyTest::class, 'live' );
+		self::of( SyncCopyTest::class, 'live_over_https' );
+		try {
+			$b    = self::b(
+				array(
+					array( 'op' => 'staging_save', 'role' => 'staging', 'partner_url' => $live, 'source' => 'form' ),
+					array( 'op' => 'pairing_code', 'as' => 'code' ),
+				)
+			);
+			$said = AB_MCP_Sync_Copy::save_code( $b['code'], self::admin(), new PutLiveCopyFetcher() );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+			self::assertSame( array( self::COPY, 'code' ), array( AB_MCP_Staging::record()['pair']['partner_url'], AB_MCP_Staging::record()['pair']['source'] ) );
+			self::assertSame( self::COPY, AB_MCP_Sync_Anchor::active()['partner_url'] ?? null );
+			self::fetched();
+			self::assertSame( array( null, null ), array( AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Copy::OPTION_SECRET ), AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Copy::OPTION_MARK ) ), 'The copy waits for nothing any more.' );
+		} finally {
+			unset( $_SERVER['HTTPS'] );
+		}
+	}
+
 	/* ------------------------------------------------ the state it began from */
 
 	/** A row of the options of A past every cache, unpacked; null for none. */
@@ -796,7 +910,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::button();
 		$gid    = self::prepared()[2];
 		$copy   = self::of( SyncCopyTest::class, 'keypair' );
-		$header = self::of( SyncCopyTest::class, 'claim', self::of( SyncCopyTest::class, 'key' ), $copy );
+		$header = self::of( SyncCopyTest::class, 'claim', self::of( SyncCopyTest::class, 'key' ), array( 'to' => AB_MCP_IT_Sites::url( 'a' ) ) + $copy );
 		$stops  = static function ( $sql ) use ( $how, $wpdb ) {
 			if ( ! preg_match( '/^\s*(INSERT|UPDATE).*' . AB_MCP_Sync_Start::OPTION . "'/s", (string) $sql ) ) {
 				return $sql;
@@ -1494,6 +1608,54 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( array( $both, $stay + 2 ), $named(), 'Set back on the copy after it was paired.' );
 		delete_option( AB_MCP_Sync_Start::OPTION );
 		self::assertContains( 'setting “Permalink structure”', $named()[0], 'Without the state.' );
+	}
+
+	/**
+	 * Prüft, settings of the theme, all in the one row of the theme: one only
+	 * the live site changed or removed since the copy was made is no change of
+	 * the copy and is not named; one changed on the copy is, also where the
+	 * live site changed it too, and one set on the copy for the first time. The
+	 * same after a click, when the state the copy began from is used up.
+	 * Without that state nothing says which site changed it, and it is named.
+	 * Sonst: red at 2a3db685, the list tells the person to set on the live
+	 * site what they have just changed there.
+	 */
+	public function testASettingOfTheThemeOnlyTheLiveSiteChangedIsNoChangeOfTheCopy(): void {
+		$page = self::page_a( 'angebot' );
+		foreach ( array( 'zz_live', 'zz_live_weg', 'zz_kopie', 'zz_beide' ) as $name ) {
+			set_theme_mod( $name, 'rot' );
+		}
+		self::a_copy();
+		$named = static function (): array {
+			self::fetched();
+			$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+			$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
+			$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
+			sort( $refs );
+			self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
+			return array( $refs, $put['stay'] );
+		};
+		set_theme_mod( 'zz_live', 'blau' );
+		remove_theme_mod( 'zz_live_weg' );
+		list( $refs, $stay ) = $named();
+		self::assertSame( array(), $refs, 'Changed or removed on the live site only.' );
+
+		set_theme_mod( 'zz_beide', 'blau' );
+		$steps = array();
+		foreach ( array( 'zz_kopie', 'zz_beide', 'zz_neu' ) as $name ) {
+			$steps[] = array( 'op' => 'theme_mod', 'name' => $name, 'value' => 'gelb' );
+		}
+		self::b( $steps );
+		$there = array( array( 'zz_beide', 'zz_kopie', 'zz_neu' ), $stay + 3 );
+		self::assertSame( $there, $named(), 'Changed on the copy, one of them on both, one new there.' );
+
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::first_click();
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		self::assertSame( $there, $named(), 'After a click.' );
+
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertSame( array( array( 'zz_beide', 'zz_kopie', 'zz_live', 'zz_live_weg', 'zz_neu' ), $stay + 5 ), $named(), 'Without the state.' );
 	}
 
 	/**
