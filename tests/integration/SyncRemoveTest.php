@@ -3114,6 +3114,10 @@ final class SyncRemoveTest extends TestCase {
 		$said = self::page_said();
 		self::assertSame( 'password' !== $case, str_contains( $said, self::KEEPS_ITS_ADDRESS[ $place ] ), $said );
 		self::assertStringNotContainsString( 'perhaps because an image or something in the trash', $said );
+		// One that is here already, and one of another type, which the home page does not keep from its address.
+		$text = static fn( string $type ): string => \AB_MCP_Transfer_Held::text( array( 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => self::ADDRESS[ $place ], 'id' => (string) $page, 'type' => $type, 'parent' => '0' ) ), 'Neu' );
+		self::assertSame( str_replace( 'is not on the live site yet', 'was not changed on the live site', self::KEEPS_ITS_ADDRESS[ $place ] ), $text( 'page' ) );
+		self::assertStringStartsWith( '"Neu" was not changed on the live site. Its address', $text( 'post' ) );
 		self::assertSame( array( self::row_of( $old )['post_name'] ), self::addresses_of( $old, static fn() => self::copy_of( 'yes' ) ) );
 		$was[ $page ][3] = 'Auf der Kopie geändert.';
 		self::assertSame( array( $was, $row ), array( self::site(), self::row_of( $old ) ) );
