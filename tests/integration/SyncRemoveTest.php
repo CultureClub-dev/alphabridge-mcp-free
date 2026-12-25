@@ -1924,11 +1924,11 @@ final class SyncRemoveTest extends TestCase {
 	/**
 	 * A site whose home page and page of posts the copy deleted, where two
 	 * others have their places: new ones, or with $draft two that were drafts
-	 * on both sites. The question of the first click is confirmed: these two
+	 * on both sites. With $gone «draft» the old ones are drafts there instead. The question of the first click is confirmed: these two
 	 * and the settings are live. The four pages of A, the old ones first, and
 	 * the click.
 	 */
-	private static function a_new_home( bool $draft = false ): array {
+	private static function a_new_home( bool $draft = false, string $gone = 'trash' ): array {
 		$old = array( self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) ), self::on_a( 'page', 'altes-blog', array( 'post_title' => 'Altes Blog' ) ) );
 		$new = $draft ? array( self::on_a( 'page', 'neue-startseite', array( 'post_status' => 'draft' ) ), self::on_a( 'page', 'neues-blog', array( 'post_status' => 'draft' ) ) ) : array();
 		update_option( 'show_on_front', 'page' );
@@ -1946,15 +1946,16 @@ final class SyncRemoveTest extends TestCase {
 			$there = array( self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.' ) ), self::on_b( self::args( 'page', 'neues-blog', 'Beiträge.' ) ) );
 		}
 		self::copy_of( 'set_on_the_copy', array( 'page_on_front' => $there[0], 'page_for_posts' => $there[1] ) );
-		self::trashed_on_copy( ...$old );
-		self::assert_always_a_home(
-			static function (): void {
-				self::copy_of( 'asked' );
-				self::copy_of( 'yes' );
-			}
-		);
+		'trash' === $gone ? self::trashed_on_copy( ...$old ) : self::b( array_map( static fn( int $id ): array => array( 'op' => 'update_post', 'args' => array( 'ID' => $id, 'post_status' => $gone ) ), $old ) );
+		$click = static function (): void {
+			self::copy_of( 'asked' );
+			self::copy_of( 'yes' );
+		};
+		// The pages of a click go before the settings: an old one the copy made a draft is that here before its place is another's.
+		'trash' === $gone ? self::assert_always_a_home( $click ) : $click();
 		$new = array( self::live_page( 'neue-startseite' ), self::live_page( 'neues-blog' ) );
-		self::assertSame( array( $new, array( 'publish', 'publish' ) ), array( self::places(), array_map( array( self::class, 'status_of' ), $old ) ) );
+		$there = 'trash' === $gone ? 'publish' : $gone;
+		self::assertSame( array( $new, array( $there, $there ) ), array( self::places(), array_map( array( self::class, 'status_of' ), $old ) ) );
 		return array_merge( $old, $new, array( self::copy_of( 'click' ) ) );
 	}
 
@@ -1993,9 +1994,11 @@ final class SyncRemoveTest extends TestCase {
 	 * Prüft: the pages that were home page and page of posts before a click
 	 * are not published on the live site any more, laid into the trash, made
 	 * a draft or deleted there by hand. «Undo» of the click leaves both
-	 * settings as they are, each with the page it named, and stays open; once
-	 * the pages are published, «Undo» puts the settings back. The live site
-	 * has a home page and a page of posts its visitors see all the time.
+	 * settings as they are, each with the page it named, and the two new
+	 * pages that have these places, and stays open; once the old pages are
+	 * published, «Undo» puts the settings back and the new pages into the
+	 * trash. The live site has a home page and a page of posts its visitors
+	 * see all the time.
 	 * Sonst: the live site shows «not found» as its home page.
 	 */
 	#[\PHPUnit\Framework\Attributes\TestWith( array( 'trash' ) )]
@@ -2009,6 +2012,7 @@ final class SyncRemoveTest extends TestCase {
 		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
 		self::assertSame( array( $new, $posts ), self::places() );
 		self::assertSame( array( 'page_for_posts' => self::stays_set( 'page_for_posts', $blog ), 'page_on_front' => self::stays_set( 'page_on_front', $home ) ), self::settings_said( $click ) );
+		self::assertSame( array( array( 'failed', self::HOME_NOW ), array( 'failed', self::HOME_NOW ) ), array( self::last_said( $new ), self::last_said( $posts ) ) );
 		self::assertSame( array( 'undone', 0 ), array( self::copy_of( 'click' )['phase'], self::copy_of( 'click' )['undone'] ), 'Its way back is still open.' );
 		if ( 'gone' === $now ) {
 			return;
@@ -2018,12 +2022,12 @@ final class SyncRemoveTest extends TestCase {
 			wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
 		}
 		self::assert_always_a_home( static fn() => self::copy_of( 'undone' ) );
-		self::assertSame( array( $home, $blog ), self::places() );
+		self::assertSame( array( array( $home, $blog ), 'trash', 'trash' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
 		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
 	}
 
 	/** The sentence of a page that stays published, as it is the home page or the page of posts now. */
-	private const HOME_NOW = 'Not written: It is the front page or the page of posts of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.';
+	private const HOME_NOW = 'Not written: It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.';
 
 	/**
 	 * Prüft: a click publishes two pages that were drafts on the live site
@@ -2050,6 +2054,29 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( array( $home, $blog ), 'draft', 'draft' ), array( self::places(), self::status_of( $new ), self::status_of( $posts ) ) );
 		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
 		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::text_of( \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) ) );
+	}
+
+	/**
+	 * Prüft: the copy has a new home page and page of posts, and the old ones
+	 * are drafts there; all of it goes live with one click. One «Undo» brings
+	 * the whole site back: first the settings stay, as the old pages are
+	 * drafts, then these are published again, the new ones stay as they are
+	 * home page and page of posts, and what stayed goes once more by itself:
+	 * the settings, then the new pages into the trash. The live site has a
+	 * home page and a page of posts its visitors see all the time.
+	 * So it is where the new ones were drafts on both sites before the click.
+	 * Sonst: a page nobody wants stays public, or a second «Undo» is needed.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, 'trash' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, 'draft' ) )]
+	public function testOneUndoBringsTheOldHomePageBackAndTakesTheNewOneAway( bool $draft, string $then ): void {
+		list( $home, $blog, $new, $posts, $click ) = self::a_new_home( $draft, 'draft' );
+		self::undo_of( $click );
+		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', $then, $then ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
+		self::assertGreaterThan( 0, self::copy_of( 'click' )['undone'] );
+		list( $text, $print ) = self::card();
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', $text );
+		self::assertSame( '', $print );
 	}
 
 	/** What the last way back of the run that wrote an object of A last says of it: state and sentence. */

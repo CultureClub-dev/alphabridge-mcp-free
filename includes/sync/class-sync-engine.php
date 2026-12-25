@@ -4338,7 +4338,10 @@ final class AB_MCP_Sync_Engine {
 	 * trash_out()): its row stays there, restorable, and its pair is
 	 * discarded as well. A writer without the method leaves the rest as
 	 * before (decision 23 for every other kind); an object changed since its
-	 * step, or one its writer does not take out, stays with the reason. The
+	 * step, or one its writer does not take out, stays with the reason. Only
+	 * a page that is the front page or the page of posts now, and held by
+	 * nothing else, is no rest: nothing is written, and its way back stays
+	 * open (AB_MCP_Sync_Out::stays_home()). The
 	 * files the run laid stay (decision 26), and the fields of a shared row
 	 * the step set for the object go back where still its own, either way.
 	 *
@@ -4360,6 +4363,10 @@ final class AB_MCP_Sync_Engine {
 		}
 		$made_by = self::writer_of( $journal );
 		$out     = self::out_of( $run_id, $step, $took, $live_id, $made_by, $ctx['source'] );
+		if ( AB_MCP_Sync_Out::in_place() === $out ) {
+			// Nothing else holds it: its way back stays open until another page has its place.
+			return self::fail_step( $run_id, $seq, 'begun', AB_MCP_Sync_Out::stays_home(), null, true );
+		}
 		$unclear = is_array( $out ) && isset( $out['unclear'] );
 		$state   = $unclear ? 'unclear' : 'done';
 		$failed  = '';

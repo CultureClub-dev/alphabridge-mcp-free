@@ -198,10 +198,20 @@ final class AB_MCP_Sync_Out {
 		}
 		foreach ( $front as $key => $option ) {
 			if ( is_array( $option ) && (string) $id === trim( (string) $option['value'] ) ) {
-				return $answer( $key, __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' ) );
+				return $answer( $key, self::in_place() );
 			}
 		}
 		return empty( $children[ $id ] ) ? null : self::under( $children[ $id ] );
+	}
+
+	/**
+	 * Why the front page and the page of posts stay outside the trash
+	 * (stays(); of a new page AB_MCP_Sync_Post_Writer::held()).
+	 *
+	 * @return string
+	 */
+	public static function in_place() {
+		return __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -503,7 +513,42 @@ final class AB_MCP_Sync_Out {
 		}
 		return in_array( null, $is, true )
 			? self::row_unread( $live_id )
-			: __( 'It is the front page or the page of posts of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.', 'alphabridge-mcp' );
+			: self::stays_home();
+	}
+
+	/**
+	 * Why the page that is the front page or the page of posts here now stays
+	 * published on a way back, whose step stays open (home(); of a new page
+	 * AB_MCP_Sync_Engine::revert_new()).
+	 *
+	 * @return string
+	 */
+	public static function stays_home() {
+		return __( 'It is the home page or the posts page of this site (Settings → Reading) and was not published before the run, so this page stays as it is. Choose another page there first, then plan the way back again.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * Whether a setting of PLACES these runs wrote can go back now: it is as
+	 * its step left it, and the page it named is published. After an Undo has
+	 * asked each run that means the page came back only behind it, by an older
+	 * run, so that what stayed goes with one more turn
+	 * (AB_MCP_Transfer_All::undo_plan()).
+	 *
+	 * @param int[] $runs The runs.
+	 * @return bool
+	 */
+	public static function place_free( array $runs ) {
+		foreach ( $runs as $run ) {
+			$steps = AB_MCP_Sync_Run::steps( (int) $run );
+			foreach ( is_array( $steps ) ? array_column( $steps, 'parts' ) : array() as $of ) {
+				$name   = 'option' === ( $of['object']['kind'] ?? null ) ? (string) ( $of['object']['live_ref'] ?? '' ) : '';
+				$backup = in_array( $name, self::PLACES, true ) && is_array( $of['backup'] ?? null ) ? AB_MCP_Sync_Backup::get( (int) $run, $of['backup'] ) : null;
+				if ( is_array( $backup ) && null !== AB_MCP_Sync_Engine::writer_of( $of ) && self::goes( $of, $name, $backup ) && null === self::unpublished( $of, $name, $backup ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

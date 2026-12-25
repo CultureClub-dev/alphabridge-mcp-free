@@ -626,14 +626,19 @@ final class SyncSinglePieceTest extends TestCase {
 			'im-menue'       => 'Menu items name it (' . $item . ')',
 			'mit-kommentar'  => 'It has comments (' . $comment . ')',
 			'mit-unterseite' => 'The posts ' . $child . ' hang under it',
-			'startseite'     => 'It is the front page or the page of posts of this site',
 			'im-blockmenue'  => 'Navigation menus of the block editor link to it (' . $nav . ')',
 			'angeheftet'     => 'It is a sticky post of this site',
 			'link-geaendert' => 'Its part row:draft no longer reads as its step wrote it',
 		);
 		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
 		wp_cache_flush();
-		foreach ( $id as $name => $live ) {
+		// The front page is no rest: its way back stays open until another page is (L1-2).
+		$open = array_values( array_filter( $back['steps'], static fn( array $step ): bool => 'failed' === $step['state'] ) );
+		self::assertCount( 1, $open );
+		self::assertTrue( $open[0]['result']['again'] ?? null );
+		self::assertStringStartsWith( 'Not written: It is the home page or the posts page of this site (Settings → Reading)', $open[0]['result']['message'] );
+		self::assertSame( array( 'publish', 'active' ), array( get_post_status( $id['startseite'] ), AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $b['startseite'] )['state'] ?? null ) );
+		foreach ( array_diff_key( $id, array( 'startseite' => 0 ) ) as $name => $live ) {
 			$said = (string) ( $result[ (string) $live ]['message'] ?? '' );
 			self::assertSame( 'publish', get_post_status( $live ), "$name stays published: $said" );
 			self::assertArrayHasKey( 'rest', $result[ (string) $live ] ?? array(), "$name: a rest. $said" );
