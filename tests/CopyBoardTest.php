@@ -1296,6 +1296,39 @@ final class CopyBoardTest extends TestCase {
 		self::assertSame( $active, AB_MCP_Sync_Anchor::active() );
 	}
 
+	/**
+	 * Prüft: a pairing code that did not replace the pair leaves what is known
+	 * of the copy of that pair as it was: the card that leads back stands at
+	 * once, with its form for the next code, and asks no more often than
+	 * before. A code that replaces the pair takes it away, with the password
+	 * of the sharing of before.
+	 * Sonst: the card for a copy that is connected stands there again after a
+	 * code that failed, until the page asked and loads itself anew.
+	 */
+	public function testACodeThatFailsLeavesTheCardStanding(): void {
+		$password = $this->shared();
+		$this->renewed();
+		$this->on( 'staging' );
+		$old = AB_MCP_Sync_Key::pairing_code();
+		self::assertIsArray( AB_MCP_Sync_Key::replace() );
+		$new = AB_MCP_Sync_Key::read_code( AB_MCP_Sync_Key::pairing_code() );
+		$this->on( 'live' );
+		self::click( 'Check again' );
+		$row = get_option( AB_MCP_Sync_Pickup::OPTION_BOARD );
+		self::assertTrue( 'key' === AB_MCP_Sync_Pickup::lost() && '' !== $row['share_password'] );
+		self::assertInstanceOf( WP_Error::class, \AB_MCP_Sync_Copy::save_code( $old, 3 ) );
+		self::assertSame( 'key', AB_MCP_Sync_Pickup::lost() );
+		self::assertTrue( $row === get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ), 'Nothing of it changed.' );
+		$card = self::card();
+		self::assertStringContainsString( self::LOST, self::text( $card ) );
+		self::assertFalse( str_contains( $card, $password ) || self::due() );
+		self::assertSame( \AB_MCP_Sync_Copy::shown(), self::form( 'Save and fetch', $card )['shown'] );
+
+		self::assertSame( array( 'written' => true ), \AB_MCP_Sync_Copy::couple_code( $new, 3 ) );
+		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+		self::assertStringContainsString( 'Not checked yet.', self::text( self::card() ) );
+	}
+
 	/* ------------------------------------ the password on the live site (R2) */
 
 	/** What the row of the live site holds under share_password; '' for none. Never a password as it is (ended()). */
@@ -1508,6 +1541,7 @@ final class CopyBoardTest extends TestCase {
 			'the pair is removed'    => array( null ),
 			'another copy is paired' => array( array( 'production', 'https://other.example.com' ) ),
 			'the role is another'    => array( array( 'staging', self::COPY ) ),
+			'a copy takes its role'  => array( array( 'staging', 'https://www2.example.com', AB_MCP_Staging::SOURCE_COPY ) ),
 		);
 	}
 
@@ -1528,7 +1562,7 @@ final class CopyBoardTest extends TestCase {
 		AB_MCP_Sync_Pickup::settle_board();
 		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ), 'And it goes with the next opening of the page.' );
 		update_option( AB_MCP_Sync_Pickup::OPTION_BOARD, $row, false );
-		self::assertNotInstanceOf( WP_Error::class, null === $saved ? AB_MCP_Staging::remove_pair() : AB_MCP_Staging::save( $saved[0], $saved[1], null, 3, 'form' ) );
+		self::assertNotInstanceOf( WP_Error::class, null === $saved ? AB_MCP_Staging::remove_pair() : AB_MCP_Staging::save( $saved[0], $saved[1], null, 3, $saved[2] ?? 'form' ) );
 		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
 	}
 

@@ -1612,6 +1612,10 @@ final class AB_MCP_Sync_Copy {
 		}
 		$stand  = AB_MCP_Sync_Anchor::settle( ! $copy );
 		$active = AB_MCP_Sync_Anchor::active( false === $stand ? AB_MCP_Sync_Anchor::stand() : $stand );
+		// Only now what is known of the copy of the old pair goes: undo() needs it.
+		if ( class_exists( 'AB_MCP_Sync_Pickup' ) ) {
+			AB_MCP_Sync_Pickup::forget_board();
+		}
 		return null !== $active && $claim['key_id'] === $active['key_id'];
 	}
 
