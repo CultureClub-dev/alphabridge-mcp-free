@@ -206,4 +206,67 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
 		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
 	}
+
+	/** What a plan locks, by its own answer: the entries, whether it takes others or none. */
+	private static function locked_in( array $args ): array {
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
+		$said = \AB_MCP_Sync_Push::plan( $args );
+		if ( ! is_wp_error( $said ) ) {
+			return $said['locked'];
+		}
+		self::assertSame( 'ab_mcp_sync_push_nothing', $said->get_error_code(), $said->get_error_message() );
+		return $said->get_error_data()['locked'];
+	}
+
+	/**
+	 * Prüft: only what the read inventory of the copy holds with the status
+	 * trash goes, by its number, through the entrance. A page deleted there
+	 * for good, one changed on the live site since, one whose pair a person
+	 * confirmed, all=true (also with its number beside it) and a run without
+	 * the entrance leave the live site as it is. Without the entrance the
+	 * entry is word for word as before.
+	 * Sonst: a page visitors use disappears though nobody chose that.
+	 */
+	public function testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance(): void {
+		$trash = self::on_a( 'page', 'papierkorb' );
+		$gone  = self::on_a( 'page', 'endgueltig' );
+		$here  = self::on_a( 'page', 'hier-geaendert' );
+		$asked = self::on_a( 'page', 'bestaetigt' );
+		self::a_copy();
+		self::trashed_on_copy( $trash, $here, $asked );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $gone ) ) );
+		wp_update_post( array( 'ID' => $here, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		global $wpdb;
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'proposal' ), array( 'kind' => 'post', 'live_ref' => (string) $asked ) );
+		$was = array_map( array( self::class, 'state' ), array( $trash, $gone, $here, $asked ) );
+
+		$report = self::report( self::staged() );
+		$says   = static fn( int $id ): array => array( self::entry_of( $report, $id )['result'], self::entry_of( $report, $id )['action'] );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), $says( $trash ) );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), $says( $gone ), 'Not there at all is never enough.' );
+		self::assertSame( array( 'deleted_against_changed_live', 'keep' ), $says( $here ) );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), $says( $asked ), 'The base a person confirmed.' );
+
+		$plan = array( 'action' => 'plan', 'report_id' => $report['report_id'], 'all' => true, 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $trash ) ) ) ) );
+		self::assertSame( array(), self::locked_in( $plan ), 'all=true chooses it not, and refuses nothing.' );
+		$beside = self::locked_in( $plan + array( 'select' => array( (int) self::entry_of( $report, $trash )['n'] ) ) );
+		self::assertStringContainsString( 'never with all=true', $beside[0]['reason'] ?? '' );
+
+		// Bound to the pair as it is at the plan, not as the report read it.
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'proposal' ), array( 'kind' => 'post', 'live_ref' => (string) $trash ) );
+		$refused = self::gated( 'wp_site_push', self::plan_for( $report, $trash ) );
+		self::assertSame( 'ab_mcp_sync_push_changed', is_wp_error( $refused ) ? $refused->get_error_code() : wp_json_encode( $refused ) );
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'clone' ), array( 'kind' => 'post', 'live_ref' => (string) $trash ) );
+
+		// The entrance gone after the plan: the check before the first write.
+		$run = self::begun( self::plan_for( $report, $trash ) );
+		AB_MCP_Sync_Out::admit( null );
+		self::assertSame( 'closed_aborted', self::finish( (int) $run['run_id'] )['state'] );
+		$locked = self::locked_in( self::plan_for( $report, $trash ) );
+		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $locked[0]['reason'] ?? '' );
+		$without = self::entry_of( self::report( self::staged() ), $trash );
+		self::assertSame( array( 'locked', \AB_MCP_Sync_Decision::WORDS['deleted_on_staging'], array( '*:delete' ) ), array( $without['action'], $without['words'], array_column( $without['locks'], 'key' ) ) );
+		self::assertSame( array(), SyncRemoveTestEntrance::$asked );
+		self::assertSame( $was, array_map( array( self::class, 'state' ), array( $trash, $gone, $here, $asked ) ) );
+	}
 }

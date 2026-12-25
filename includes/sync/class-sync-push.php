@@ -1443,7 +1443,9 @@ final class AB_MCP_Sync_Push {
 	 * remove besides only where the object is as the base of its pair here
 	 * (base_live): a report older than the last alignment of the pair could
 	 * have compared it in a state the pair no longer holds as its base, and
-	 * taking it out would lose that difference (Codex on F6/F7, 3).
+	 * taking it out would lose that difference (Codex on F6/F7, 3). A post or
+	 * page for the trash besides only where that base is still one a run or
+	 * the copy set (AB_MCP_Sync_Out::ORIGINS), never one a person confirmed.
 	 *
 	 * @param array       $item     The item.
 	 * @param int         $n        Its entry number.
@@ -1476,7 +1478,11 @@ final class AB_MCP_Sync_Push {
 			/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
 			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
 		}
+		$based = ! AB_MCP_Sync_Out::step( $item ) || in_array( $pair['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true );
 		if ( 'remove' === $item['op'] && ! hash_equals( (string) $pair['base_live'], (string) $hash ) ) {
+			$based = false;
+		}
+		if ( ! $based ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report, 4: pair number. */
 			return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is not as the base of its pair %4$d, so it is not taken out: the report compared it before the pair took its present base. Make a new report (wp_site_diff), which compares it with that base, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n, (int) $item['pair_id'] ) );
 		}
