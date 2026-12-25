@@ -6131,8 +6131,8 @@ msgstr "resta com’è, perché non è come previsto: controllalo sul sito di pr
 msgid "is new and stays on the live site"
 msgstr "è nuovo e resta sul sito di produzione"
 
-msgid "is new and is removed, unless it was changed since then"
-msgstr "è nuovo e viene rimosso, a meno che nel frattempo non sia stato modificato"
+msgid "is new and is removed, unless it was changed or used since then"
+msgstr "è nuovo e viene rimosso, a meno che nel frattempo non sia stato modificato o usato"
 
 msgid "is new and goes to the trash, unless it was changed since then or something depends on it (comments, menu items, pages under it, the front page)"
 msgstr "è nuovo e va nel cestino, a meno che nel frattempo non sia stato modificato o qualcosa dipenda da esso (commenti, voci di menu, sottopagine, la pagina iniziale)"
@@ -11331,8 +11331,8 @@ msgstr "Gli articoli %s stanno sotto di esso, e i loro indirizzi cambierebbero c
 msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
 msgstr "È la pagina iniziale o la pagina degli articoli di questo sito (Impostazioni → Lettura), che WordPress reimposta quando la mette nel cestino, quindi non viene messo nel cestino."
 
-msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Only a page that is the home page or the posts page now is no rest: its step stays open; choose another page under Settings → Reading first, then plan the way back again. Images and every other kind stay as a rest."
-msgstr "Un nuovo articolo o una nuova pagina creati dall'esecuzione vanno nel cestino di questo sito dove l'anteprima li nomina con will «trash where unchanged»: dove sono ancora come li ha lasciati il loro passaggio e nulla dipende da essi che il loro backup non contenga (commenti, voci di menu che li nominano, articoli sotto di essi, la pagina iniziale o la pagina degli articoli), ciò che contengono prima nel backup del loro passaggio, riletto, e la loro coppia viene scartata; ripristinarli dal cestino in wp-admin se devono restare (WordPress li riporta come bozza). Altrimenti, e dove questo sito non ha un cestino, restano come residuo e la risposta dice perché. Solo una pagina che ora è la pagina iniziale o la pagina degli articoli non è un residuo: il suo passaggio resta aperto; scegli prima un'altra pagina in Impostazioni → Lettura, poi pianifica di nuovo la via del ritorno. Le immagini e ogni altro tipo restano come residuo."
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Only a page that is the home page or the posts page now is no rest: its step stays open; choose another page under Settings → Reading first, then plan the way back again. Nor is something new that is as its step left it but still used here, as by a menu: its step stays open; once nothing here uses it any more, plan the way back again. Images stay as a rest; other kinds too where this site cannot take them out."
+msgstr "Un nuovo articolo o una nuova pagina creati dall'esecuzione vanno nel cestino di questo sito dove l'anteprima li nomina con will «trash where unchanged»: dove sono ancora come li ha lasciati il loro passaggio e nulla dipende da essi che il loro backup non contenga (commenti, voci di menu che li nominano, articoli sotto di essi, la pagina iniziale o la pagina degli articoli), ciò che contengono prima nel backup del loro passaggio, riletto, e la loro coppia viene scartata; ripristinarli dal cestino in wp-admin se devono restare (WordPress li riporta come bozza). Altrimenti, e dove questo sito non ha un cestino, restano come residuo e la risposta dice perché. Solo una pagina che ora è la pagina iniziale o la pagina degli articoli non è un residuo: il suo passaggio resta aperto; scegli prima un'altra pagina in Impostazioni → Lettura, poi pianifica di nuovo la via del ritorno. Non è un residuo nemmeno qualcosa di nuovo che è ancora come lo ha lasciato il suo passaggio, ma che qui è usato, per esempio da un menu: il suo passaggio resta aperto; quando qui nulla lo userà più, pianifica di nuovo la via del ritorno. Le immagini restano come residuo; anche gli altri tipi, dove questo sito non può rimuoverli."
 
 msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
 msgstr "Il registro del suo passaggio non nomina nessuna delle sue parti con l’hash con cui è stata scritta, quindi non viene messo nel cestino."
@@ -13604,3 +13604,83 @@ msgstr "La pagina iniziale e la pagina degli articoli di questo sito (Impostazio
 #, php-format
 msgid "The page %1$d would be stored as %2$s."
 msgstr "La pagina %1$d verrebbe salvata come %2$s."
+
+msgid "This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. What needs this navigation waits with it; the other changes go live. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again."
+msgstr "Questa navigazione non va online con questo clic, perché un blocco Navigazione del sito non ha un menu proprio. Mostra sempre il menu più recente, quindi i tuoi visitatori ne vedrebbero lì all’improvviso un altro. Ciò che ha bisogno di questa navigazione aspetta con lei; le altre modifiche vanno online. Sulla copia, in Aspetto → Editor, fai clic su quel blocco (spesso nell’intestazione), scegli il suo menu e salva, poi fai di nuovo clic su “Metti online questo stato”."
+
+msgid "This setting stays as it is on the live site with this click, because the page it names is not published there. Once that page is live there, click Put this state live again."
+msgstr "Con questo clic questa impostazione resta com’è sul sito di produzione, perché la pagina che indica lì non è pubblicata. Quando quella pagina sarà online lì, fai di nuovo clic su “Metti online questo stato”."
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "widget “%1$s” in “%2$s”"
+msgstr "widget “%1$s” nell’area “%2$s”"
+
+msgid "Undo puts files, plugins and the theme back, brings back what was deleted and removes what was new. New images, and settings a plugin made when it was turned on, can stay."
+msgstr "Ripristina rimette a posto file, plugin e tema, recupera ciò che è stato eliminato e rimuove ciò che era nuovo. Le nuove immagini e le impostazioni create da un plugin quando è stato attivato possono restare."
+
+msgid "Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself."
+msgstr "Resta sul sito di produzione, perché lì degli articoli lo usano ancora. Per rimuoverlo, eliminalo direttamente sul sito di produzione."
+
+msgid "Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again."
+msgstr "Resta sul sito di produzione, perché lì un menu vi rimanda ancora. Rimuovi lì quella voce di menu, poi fai di nuovo clic su “Metti online questo stato”."
+
+msgid "Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again."
+msgstr "Resta sul sito di produzione, perché lì è la categoria predefinita. Sul sito di produzione, scegline un’altra in Impostazioni → Scrittura, poi fai di nuovo clic su “Metti online questo stato”."
+
+msgid "Stays on the live site, because something there is still under it. To remove it, delete it there yourself."
+msgstr "Resta sul sito di produzione, perché lì c’è ancora qualcosa sotto di esso. Per rimuoverlo, eliminalo direttamente lì."
+
+msgid "Stays on the live site, because it was changed there after you made the copy. To remove it, delete it there yourself."
+msgstr "Resta sul sito di produzione, perché lì è stato modificato dopo che hai creato la copia. Per rimuoverlo, eliminalo direttamente lì."
+
+msgid "Stays on the live site, because Undo brought it back there. To remove it, delete it there yourself."
+msgstr "Resta sul sito di produzione, perché Ripristina lo ha riportato lì. Per rimuoverlo, eliminalo direttamente lì."
+
+msgid "Stays on the live site. To remove it, delete it there yourself."
+msgstr "Resta sul sito di produzione. Per rimuoverlo, eliminalo direttamente lì."
+
+msgid "This is removed from the live site with the next click on Put this state live."
+msgstr "Con il prossimo clic su “Metti online questo stato” verrà rimosso dal sito di produzione."
+
+#, php-format
+msgid "Stays on the live site: %s. It was changed there after you confirmed. To remove it, delete it there yourself."
+msgid_plural "Stay on the live site: %s. They were changed there after you confirmed. To remove them, delete them there yourself."
+msgstr[0] "Resta sul sito di produzione: %s. È stato modificato lì dopo la tua conferma. Per rimuoverlo, eliminalo direttamente lì."
+msgstr[1] "Restano sul sito di produzione: %s. Sono stati modificati lì dopo la tua conferma. Per rimuoverli, eliminali direttamente lì."
+
+msgid "It, or what hangs on it here (posts, menu items, terms under it), could not be read whole, so it is not taken out."
+msgstr "L'elemento, o ciò che qui dipende da esso (articoli, voci di menu, termini sotto di esso), non si è potuto leggere per intero, quindi non viene rimosso."
+
+msgid "It is the default one of this site (Settings → Writing), which WordPress gives to every post without another, so it is not taken out."
+msgstr "È la categoria predefinita di questo sito (Impostazioni → Scrittura), che WordPress assegna a ogni articolo senza un'altra, quindi non viene rimossa."
+
+msgid "It has a language (Polylang or WPML), and its backup does not hold the link to its translations, so it is not taken out."
+msgstr "Ha una lingua (Polylang o WPML) e il suo backup non contiene il collegamento con le sue traduzioni, quindi non viene rimosso."
+
+#, php-format
+msgid "This account may not delete it (%s), so it is not taken out. Plan it again with an account that may delete it."
+msgstr "Questo account non può eliminarlo (%s), quindi non viene rimosso. Pianificalo di nuovo con un account che può eliminarlo."
+
+#, php-format
+msgid "Something that stays on this site still needs it (%s), so it is not taken out."
+msgstr "Qualcosa che resta su questo sito ne ha ancora bisogno (%s), quindi non viene rimosso."
+
+msgid "A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again."
+msgstr "Un'esecuzione successiva lo ha rimosso da questo sito, quindi questa via del ritorno lo lascia com'è. Annulla prima l'esecuzione successiva, poi di nuovo questa."
+
+#, php-format
+msgid "It needs the %1$s %2$d, which a run took out of this site and which is not back yet, so it stays as it is. Once that one is back, plan the way back again."
+msgstr "Ha bisogno di %1$s %2$d, che un'esecuzione ha rimosso da questo sito e che non è ancora tornato, quindi resta com'è. Quando sarà tornato, pianifica di nuovo la via del ritorno."
+
+msgid "Once that is no longer so, plan the way back again."
+msgstr "Quando non sarà più così, pianifica di nuovo la via del ritorno."
+
+msgid "A widget removed from it on staging would be taken out of it on this site as well, so it goes only where select names its entry by its number, never with all=true."
+msgstr "Un widget rimosso dalla sua area sul sito di staging ne verrebbe rimosso anche su questo sito, quindi la voce viene trasferita solo se select la nomina con il suo numero, mai con all=true."
+
+msgid "Deleted on staging, unchanged on this site: it is taken out of this site only where select names its entry by its number, never with all=true. The way back brings it back."
+msgstr "Eliminato sul sito di staging, invariato su questo sito: la voce viene rimossa da questo sito solo se select la nomina con il suo numero, mai con all=true. La via del ritorno la riporta indietro."
+
+msgid "A widget removed from it on staging is taken out of it on this site as well. The way back brings it back."
+msgstr "Un widget rimosso dalla sua area sul sito di staging ne viene rimosso anche su questo sito. La via del ritorno lo riporta indietro."
