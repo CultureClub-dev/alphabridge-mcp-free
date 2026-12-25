@@ -579,6 +579,22 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * The attachments whose file is exactly this one (_wp_attached_file, byte
+	 * for byte), two at most: none, the one, or more than one.
+	 *
+	 * @param string $file The file, relative to the uploads.
+	 * @return int[]|null
+	 */
+	public static function attachments_of( $file ) {
+		global $wpdb;
+		if ( ! self::has( array( 'posts', 'postmeta' ) ) ) {
+			return null;
+		}
+		$rows = self::select( $wpdb->prepare( "SELECT DISTINCT m.post_id FROM {$wpdb->postmeta} AS m INNER JOIN {$wpdb->posts} AS p ON p.ID = m.post_id WHERE m.meta_key = '_wp_attached_file' AND m.meta_value = BINARY %s AND p.post_type = 'attachment' ORDER BY m.post_id ASC LIMIT 2", (string) $file ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb.
+		return null === $rows ? null : array_map( 'intval', array_column( $rows, 'post_id' ) );
+	}
+
+	/**
 	 * Which of some ids are there, asked once for all of them.
 	 *
 	 * @param string $space post or term.

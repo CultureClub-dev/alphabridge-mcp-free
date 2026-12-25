@@ -203,6 +203,43 @@ return array(
 		'expect'  => '/testWhatCannotBeUnpackedLocksAndStaysText/',
 	),
 	array(
+		'id'      => 'kanon/theme-row-one-object',
+		'clause'  => 'theme_row(): only the header image of WordPress, no other object of its class',
+		'file'    => $c,
+		'search'  => "		if ( \$read['ok'] || 1 !== substr_count( \$raw, self::HEADER_IMAGE ) ) {
+			return \$read;
+		}
+",
+		'replace' => "		if ( ! \$read['ok'] ) {
+			\$read = self::unserialized( str_replace( 'O:8:\"stdClass\":', 'a:', \$raw ) );
+		}
+		if ( \$read['ok'] || 1 !== substr_count( \$raw, self::HEADER_IMAGE ) ) {
+			return \$read;
+		}
+",
+		'run'     => $unit_canon,
+		'expect'  => '/testARowOfAThemeWithAnyOtherObjectStaysLocked/',
+	),
+	array(
+		'id'      => 'kanon/theme-image-in-the-form',
+		'clause'  => 'leaf() of the settings of a theme: the number of an image stands as that image in the form, not only among the references',
+		'file'    => $k,
+		'search'  => "				return null === AB_MCP_Sync_Field_Refs::space( \$key, \$id, \$acc, \$target ) ? AB_MCP_Sync_Canon::ref( 'post', \$id ) : self::id_ref( 'post', \$id, \$acc, 'theme_mod:' . \$at );",
+		'replace' => "				null === AB_MCP_Sync_Field_Refs::space( \$key, \$id, \$acc, \$target ) || self::id_ref( 'post', \$id, \$acc, 'theme_mod:' . \$at );
+				return null;",
+		'run'     => $unit_kinds,
+		'expect'  => '/testANumberThatIsAnImageOfAThemeIsReadAsThatImage/',
+	),
+	array(
+		'id'      => 'kanon/theme-address-of-two-images',
+		'clause'  => 'leaf() of the settings of a theme: an address two images have names neither',
+		'file'    => $k,
+		'search'  => '			} elseif ( 1 === count( $ids ) ) {',
+		'replace' => '			} elseif ( array() !== $ids ) {',
+		'run'     => $unit_kinds,
+		'expect'  => '/testAnAddressThatIsAnImageOfThisSiteNamesItAndStaysAnAddress/',
+	),
+	array(
 		'id'      => 'kanon/unreadable-locks',
 		'clause'  => 'unserialized(): a value that does not unpack is unreadable, false is a value',
 		'file'    => $c,

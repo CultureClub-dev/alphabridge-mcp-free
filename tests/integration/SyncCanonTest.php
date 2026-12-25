@@ -516,6 +516,110 @@ final class SyncCanonTest extends TestCase {
 		self::assertMatchesRegularExpression( '/^' . preg_quote( get_stylesheet(), '/' ) . '@\d+\z/', $css[1], 'Another, by stylesheet and id.' );
 	}
 
+	/** A header image chosen in the Customizer: what WordPress itself stores for it (Custom_Image_Header::set_header_image()). */
+	private static function header_image( int $image, string $url ): void {
+		require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+		( new \Custom_Image_Header( '__return_null' ) )->set_header_image(
+			array(
+				'attachment_id' => $image,
+				'url'           => $url,
+				'height'        => 250,
+				'width'         => 1000,
+			)
+		);
+	}
+
+	/**
+	 * Prüft, a site with a header image chosen in the Customizer: every
+	 * setting of its theme has its own line with a hash, the header image as
+	 * well, and the row as read gives its bytes back. The menu and the
+	 * additional CSS of the theme are not read whole, as before.
+	 * Sonst: red at bb680e32, one locked line without a hash for all of them,
+	 * and a colour changed on the copy is named nowhere.
+	 */
+	public function testAHeaderImageLeavesTheOtherSettingsOfTheThemeReadable(): void {
+		$menu = wp_create_nav_menu( 'Haupt' );
+		set_theme_mod( 'nav_menu_locations', array( 'primary' => $menu ) );
+		set_theme_mod( 'header_textcolor', '333333' );
+		wp_update_custom_css_post( 'body{color:red}' );
+		$lines = static function (): array {
+			$all = AB_MCP_Sync_Inventory::run( AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() ) );
+			self::assertNull( $all['cursor'] );
+			$out = array();
+			foreach ( $all['objects'] as $object ) {
+				if ( in_array( $object['kind'], array( 'menu', 'custom_css', 'theme_mod' ), true ) ) {
+					$out[ $object['kind'] . '|' . str_replace( get_stylesheet() . '/', '', $object['ref'] ) ] = $object;
+				}
+			}
+			return $out;
+		};
+		$before = $lines();
+		self::assertTrue( $before[ 'menu|' . $menu ]['complete'] && $before[ 'custom_css|' . get_stylesheet() ]['complete'], 'The case.' );
+
+		$image = self::post( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_title' => 'Kopf', 'post_mime_type' => 'image/jpeg' ) );
+		add_post_meta( $image, '_wp_attached_file', '2026/12/kopf.jpg' );
+		self::header_image( $image, wp_get_attachment_url( $image ) );
+		$after = $lines();
+		$mods  = array_filter( $after, static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
+		$names = array_keys( $mods );
+		sort( $names );
+		self::assertSame( array( 'theme_mod|header_image', 'theme_mod|header_image_data', 'theme_mod|header_textcolor' ), $names );
+		foreach ( $mods as $key => $one ) {
+			self::assertTrue( $one['complete'], $key );
+			self::assertSame( array( 'locked', array( 'theme_mod:*' ) ), array( $one['status'], array_column( $one['locks'], 'key' ) ), $key );
+		}
+		self::assertSame( $before['theme_mod|header_textcolor']['hash'], $after['theme_mod|header_textcolor']['hash'], 'The same colour.' );
+		$others = array_diff_key( $after, $mods );
+		self::assertCount( 2, $others );
+		foreach ( $others as $key => $one ) {
+			self::assertSame( array( false, array( 'theme_mods' ) ), array( $one['complete'], $one['unread'] ), $key . ' stays closed as before.' );
+		}
+		$raw = (string) AB_MCP_IT_Sites::option_row( 'a', 'theme_mods_' . get_stylesheet() )['option_value'];
+		self::assertStringContainsString( AB_MCP_Sync_Canon::HEADER_IMAGE, $raw, 'As WordPress stores it.' );
+		self::assertSame( $raw, serialize( AB_MCP_Sync_Canon::theme_row( $raw )['value'] ) );
+	}
+
+	/**
+	 * Prüft, a background image of the theme, which WordPress stores as an
+	 * address: the one image with exactly that file is its reference, and its
+	 * hash stays that of the address. None where two images have the file, or
+	 * only one whose name differs in a letter case or a space at its end, or
+	 * a page that carries the same meta.
+	 * Sonst: red at bd937a72, no reference, so nothing says that the image
+	 * has to go with the setting.
+	 */
+	public function testTheAddressOfAnImageNamesTheOneImageWithThatFile(): void {
+		$url  = (string) \AB_MCP_Sync_Rows::uploads_url() . '/2026/12/grund.jpg';
+		$file = static function ( string $name, string $type = 'attachment' ): int {
+			$id = self::post( array( 'post_type' => $type, 'post_status' => 'attachment' === $type ? 'inherit' : 'publish', 'post_title' => $name ) );
+			add_post_meta( $id, '_wp_attached_file', '2026/12/' . $name );
+			return $id;
+		};
+		$read = static function (): array {
+			$kind = AB_MCP_Sync_Db_Kinds::for_pair( 'theme_mod' );
+			$one  = $kind->canonical( array( 'kind' => 'theme_mod', 'ref' => get_stylesheet() . '/background_image', 'source' => AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() ) ) );
+			self::assertTrue( $one['complete'], implode( ', ', $one['unread'] ) );
+			return array( $one['hash'], array_map( static fn( array $ref ): array => array( $ref['id'], $ref['at'], $ref['strength'] ), $one['refs'] ) );
+		};
+		set_theme_mod( 'background_image', $url );
+		$hash = $read()[0];
+		$file( 'Grund.jpg' );
+		$file( 'grund.jpg', 'page' );
+		$padded = $file( 'grund.jpg' );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => '2026/12/grund.jpg ' ), array( 'post_id' => $padded, 'meta_key' => '_wp_attached_file' ) );
+		self::assertSame( array( $hash, array() ), $read(), 'None with exactly this file.' );
+
+		$image = $file( 'grund.jpg' );
+		$named = array( $hash, array( array( $image, 'theme_mod:background_image', 'strong' ) ) );
+		self::assertSame( $named, $read() );
+		set_theme_mod( 'background_image', set_url_scheme( $url, 'https' ) );
+		self::assertSame( $named[1], $read()[1], 'http and https are one address.' );
+		set_theme_mod( 'background_image', $url );
+
+		$file( 'grund.jpg' );
+		self::assertSame( array( $hash, array() ), $read(), 'Two images with this file.' );
+	}
+
 	public function testTheBudgetHoldsAlsoOverRowsThatGiveNoObject(): void {
 		global $wpdb;
 		$parent = self::post( array( 'post_title' => 'Mit Revisionen' ) );

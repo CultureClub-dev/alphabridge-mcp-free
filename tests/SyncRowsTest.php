@@ -93,6 +93,7 @@ final class SyncRowsTest extends TestCase {
 			'post_index'   => AB_MCP_Sync_Rows::post_index( 0, 10 ),
 			'post_type_of' => AB_MCP_Sync_Rows::post_type_of( 5 ),
 			'meta_by_key'  => AB_MCP_Sync_Rows::meta_by_key( '_wp_attached_file', 0, 10 ),
+			'attachments'  => AB_MCP_Sync_Rows::attachments_of( '2026/12/bild.jpg' ),
 			'menu_items'   => AB_MCP_Sync_Rows::menu_items( array( '_menu_item_type' ) ),
 			'relations'    => AB_MCP_Sync_Rows::relations( 'language', 0, 0, 10 ),
 			'wpml_table'   => AB_MCP_Sync_Rows::wpml_table(),
@@ -122,7 +123,7 @@ final class SyncRowsTest extends TestCase {
 		foreach ( array( 'post', 'term', 'user_login', 'post_type_of', 'wpml_table' ) as $one ) {
 			self::assertFalse( $all[ $one ], $one );
 		}
-		foreach ( array( 'post_ids', 'meta', 'object_terms', 'term_objects', 'terms', 'options', 'taxonomies', 'post_index', 'meta_by_key', 'relations', 'wpml' ) as $many ) {
+		foreach ( array( 'post_ids', 'meta', 'object_terms', 'term_objects', 'terms', 'options', 'taxonomies', 'post_index', 'meta_by_key', 'attachments', 'relations', 'wpml' ) as $many ) {
 			self::assertSame( array(), $all[ $many ], $many );
 		}
 		self::assertSame( array( 'titles' => array(), 'meta' => array() ), $all['menu_items'] );
@@ -145,6 +146,8 @@ final class SyncRowsTest extends TestCase {
 		self::assertSame( 'T', $post['post_title'] );
 		self::assertSame( '', $post['guid'], 'A column the row lacks is empty text.' );
 		self::assertNull( AB_MCP_Sync_Rows::meta( 'user', 1 ), 'Only post and term meta.' );
+		self::db()->answer = array( array( 'post_id' => '7' ), array( 'post_id' => '9' ) );
+		self::assertSame( array( 7, 9 ), AB_MCP_Sync_Rows::attachments_of( '2026/12/bild.jpg' ) );
 	}
 
 	public function testNoReaderAsksTheFilteredFunctions(): void {
