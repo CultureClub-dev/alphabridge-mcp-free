@@ -1948,11 +1948,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( 'status' === $purpose ) {
 			return self::status_of( $answer, $given );
 		}
-		$made = self::answered( $answer, $purpose, $given );
-		if ( is_array( $made ) || ( is_wp_error( $made ) && 'ab_mcp_sync_pickup_key' === $made->get_error_code() ) ) {
-			self::keep_lost( is_array( $made ) ? '' : 'key' );
-		}
-		return $made;
+		return self::answered( $answer, $purpose, $given );
 	}
 
 	/**
@@ -2011,9 +2007,12 @@ final class AB_MCP_Sync_Pickup {
 		}
 		$data = json_decode( (string) wp_remote_retrieve_body( $answer ), true );
 		if ( 409 === $status && is_array( $data ) && isset( $data['refused'] ) && in_array( $data['refused'], AB_MCP_Sync_Order::CODES, true ) ) {
+			// Its own word: another key, or the copy was heard, whatever it refuses.
+			self::keep_lost( 'key' === $data['refused'] ? 'key' : '' );
 			return self::refused( $data );
 		}
 		if ( 200 === $status && self::shaped( $data, $purpose ) ) {
+			self::keep_lost( '' );
 			return $data;
 		}
 		return self::said( $given ? 'not_taken' : 'not_confirmed' );

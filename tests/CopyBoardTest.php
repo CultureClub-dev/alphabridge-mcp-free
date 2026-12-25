@@ -1201,6 +1201,7 @@ final class CopyBoardTest extends TestCase {
 			'a refusal of its own'            => array( 'no_permit', false, 'copy', array( 'refused' => 'no_permit' ), 409 ),
 			'the very key, though it is busy' => array( 'no_route', false, 'copy', self::no_route(), 404, 'same' ),
 			'its answer to «AI Connection»'   => array( '', true, 'status', array( 'purpose' => 'status', 'connected' => true, 'writes' => false, 'last_used' => 0 ) ),
+			'a refusal to the fetching'       => array( '', true, 'inventory', array( 'refused' => 'no_permit' ), 409 ),
 			'a package it made'               => array( '', true, 'inventory', array( 'purpose' => 'inventory', 'package_id' => str_repeat( 'a', 32 ), 'manifest' => array(), 'fetch' => array(), 'cursor' => null ) ),
 		);
 	}
@@ -1216,7 +1217,7 @@ final class CopyBoardTest extends TestCase {
 		} elseif ( 'status' === $purpose ) {
 			self::assertSame( '', AB_MCP_Sync_Pickup::ask_status()['code'] );
 		} else {
-			self::assertIsArray( ( new ReflectionMethod( AB_MCP_Sync_Pickup::class, 'order' ) )->invoke( null, $purpose, null, new \AB_MCP_Sync_Fetcher() ) );
+			self::assertSame( 200 === $status, is_array( ( new ReflectionMethod( AB_MCP_Sync_Pickup::class, 'order' ) )->invoke( null, $purpose, null, new \AB_MCP_Sync_Fetcher() ) ) );
 		}
 	}
 
