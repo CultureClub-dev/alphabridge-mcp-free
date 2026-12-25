@@ -53,7 +53,8 @@ SyncNetTest, SyncCanonFormTest).
 - Ein kodierter Abfragewert in Klein- oder Mischschreibung der
   Percent-Escapes (`redirect_to=%2f%3fp%3d12`, `%2F?p%3D12`) sperrt, weil
   keine Kodierung (roh, `rawurlencode()`, `urlencode()`) den Wert Byte für
-  Byte reproduziert (Runde 23).
+  Byte reproduziert (Runde 23). Das gilt für die eigene Adresse mit http
+  wie mit https (`u=http%3a%2f%2fstaging.test%2f`).
 - Ein Abfragewert, der tiefer als zwei Stufen verschachtelt ist
   (`?a=enc(/?b=enc(/?c=enc(/?p=12)))`), sperrt, weil die Rundreise sonst
   die Tiefe neu zählte (Runden 22, 23).
@@ -62,9 +63,11 @@ SyncNetTest, SyncCanonFormTest).
   erst eine zweite Dekodierung die Adresse zeigt, die kein Leser liest
   (Runden 23, 24).
 - Ein Abfragewert in einer Adresse, die selbst nicht umschreibbar ist
-  (seitenrelativ `wp-login.php?redirect_to=…`, andere Schreibweise des
-  Hosts, die andere Site des Paars), sperrt, weil die äussere Adresse nicht
-  kanonisch ist (Runde 23).
+  (seitenrelativ `wp-login.php?redirect_to=…`, ein Pfad ab «/», wenn die
+  Kopie in einem Ordner liegt, eine andere Schreibweise des Hosts, auf der
+  Live-Website die Adresse der Kopie), sperrt, weil die äussere Adresse nicht
+  kanonisch ist (Runde 23). Nur http statt https ist keine andere Schreibweise: Der
+  Host wird ersetzt, und der Wert mit ihm.
 - Ein root- oder seitenrelatives Ziel in einem Abfragewert unter einem
   fremden Host – der Wert selbst oder eine Adresse in einem Share-Text –
   sperrt, wenn es eine Objektreferenz trägt, wie der Adressleser sie
@@ -84,6 +87,29 @@ SyncNetTest, SyncCanonFormTest).
 
 ## Hosts
 
+- http und https einer Adresse sind dieselbe Website, auch wo die Datenbank
+  noch http nennt und die Anfragen über https kommen. Rechnet dort eine der
+  zwei Websites in einer Anfrage ohne https, stimmt der Vergleich nicht:
+  Seiten, die niemand geändert hat, gelten als geändert. Gemessen am
+  25.12.2026 mit WP Staging: Im Klick kam das bei 442 Anfragen nie vor.
+- Nennt die Datenbank https, werden seit dieser Regel nur Seiten anders
+  verglichen, die in einem Abfragewert auf die eigene Website zeigen,
+  verschlüsselt oder nicht. Wer davor schon verglichen hat, kann eine
+  solche Seite einmal als auf beiden Seiten geändert sehen.
+- Lässt das Werkzeug, das die Kopie macht, die Adresse der Live-Website
+  verschlüsselt in einem Link stehen (`u=https%3A%2F%2Flive.test%2F…`), liest
+  die Kopie sie dort wie die Live-Website ihre eigene, und die Seite gilt
+  nicht als geändert. Mit einer Nummer darin (`%3Fp%3D12`) sperrt sie auf der
+  Kopie, weil es die Nummer der Live-Website ist; die Seite gilt dann als
+  geändert, wo sie auf der Live-Website nicht auch sperrt.
+  Dasselbe gilt für die Adresse der Live-Website, die jemand auf der Kopie
+  selbst in einen Link tippt, verschlüsselt oder nicht.
+- Die Adresse der Kopie wird nur ersetzt, wo sie als Adresse steht oder in
+  einem Abfragewert. Verschlüsselt an anderer Stelle geht sie mit auf die
+  Live-Website: hinter «#» (`/#u=https%3A…`), im Pfad einer fremden Adresse
+  (`https://other.test/save/https%3A…`), in einem data-Attribut. Ebenso ein
+  Ziel, das nur als Pfad im Ordner der Kopie steht
+  (`redirect_to=%2Fkopie%2Fkonto%2F`).
 - Userinfo vor dem Host (`https://viewer@staging.test/?p=12`,
   `https://_user:pw@staging.test/`), eigener wie fremder Host, auch ohne
   Ziffer, sperrt, weil der URL-Parser einen anderen Host liest als der

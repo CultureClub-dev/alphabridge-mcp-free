@@ -1890,7 +1890,7 @@ final class AB_MCP_Sync_Export {
 	 */
 	private static function source( $objects = null, $index = null ) {
 		$live = AB_MCP_Staging::record()['pair']['partner_url'];
-		return AB_MCP_Sync_Inventory::source( array( home_url(), $live ), AB_MCP_Sync_Inventory::BUDGET, null, $objects, $index, AB_MCP_Sync_Canon::mail_rule( home_url(), $live ) ) + array( 'most' => AB_MCP_Sync_Manifest::MAX_OBJECTS );
+		return AB_MCP_Sync_Inventory::source( array( home_url(), $live ), AB_MCP_Sync_Inventory::BUDGET, null, $objects, $index, AB_MCP_Sync_Canon::mail_rule( home_url(), $live ), true ) + array( 'most' => AB_MCP_Sync_Manifest::MAX_OBJECTS );
 	}
 
 	/**
