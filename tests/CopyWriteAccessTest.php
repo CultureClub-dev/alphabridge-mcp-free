@@ -107,6 +107,24 @@ final class CopyWriteAccessTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: an agreement that does not read now is not taken for none: the
+	 * call says that something is left to do, and the next one does it.
+	 * Sonst: one refused read, and the copy stays without the write access
+	 * agreed to for good.
+	 */
+	public function testAnAgreementThatDoesNotReadIsReadAgain(): void {
+		$prep = self::click();
+		self::cloned();
+		self::connected();
+		self::read_from_a_database( static fn( string $name, int $nth ): bool => Mode::OPT_COPY_CONSENT === $name && 1 === $nth );
+		$before = $GLOBALS['ab_test_options'];
+		self::assertFalse( Mode::arrive( $prep ) );
+		self::assertTrue( $before === $GLOBALS['ab_test_options'], 'Nothing written.' );
+		self::assertTrue( Mode::arrive( $prep ) );
+		self::assertTrue( Mode::is_full() );
+	}
+
+	/**
 	 * Prüft: only a site confirmed as a staging copy at its own address
 	 * switches write access on.
 	 * Sonst: a live site gets it without anybody's click there.

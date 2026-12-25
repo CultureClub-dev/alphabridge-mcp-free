@@ -129,6 +129,50 @@ trait PreparedCopy {
 		self::assertIsArray( AB_MCP_Staging::save_locked( 'staging', self::$live, 'production', 3, AB_MCP_Staging::SOURCE_COPY ) );
 	}
 
+	/**
+	 * From here on the rows are read past every cache from a database
+	 * (AB_MCP_Sync_Order::row_read()): it answers from the options of the
+	 * test and refuses the reads $refuses names, by the option and how often
+	 * it was read by then, as with a lost connection. The class wpdb loads
+	 * only here, in the process of the test.
+	 *
+	 * @param callable $refuses ( string $name, int $nth ): bool.
+	 */
+	private static function read_from_a_database( callable $refuses ): void {
+		require_once __DIR__ . '/support/wpdb-lock-fake.php';
+		$GLOBALS['wpdb'] = new class( $refuses ) extends \wpdb {
+			/** @var string */
+			public $last_error = '';
+			/** @var array<string,int> */
+			private array $read = array();
+			/** @var callable */
+			private $refuses;
+
+			public function __construct( callable $refuses ) {
+				$this->refuses = $refuses;
+			}
+
+			public function get_var( $query ) {
+				$this->last_error = '';
+				if ( 1 !== preg_match( "/WHERE option_name = '([^']*)'/", (string) $query, $m ) ) {
+					return '1';
+				}
+				$this->read[ $m[1] ] = ( $this->read[ $m[1] ] ?? 0 ) + 1;
+				if ( ( $this->refuses )( $m[1], $this->read[ $m[1] ] ) ) {
+					$this->last_error = 'Lost connection to server during query';
+					return null;
+				}
+				$stored = get_option( $m[1], null );
+				return null === $stored ? null : (string) maybe_serialize( $stored );
+			}
+
+			public function query( $sql ) {
+				unset( $sql );
+				return 1;
+			}
+		};
+	}
+
 	/** The settings of the plugin as stored. */
 	private static function stored( string $key ) {
 		return $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ $key ] ?? null;

@@ -645,10 +645,11 @@ class AB_MCP_Site_Mode {
 	 *
 	 * @param int|null $until  The end of a preparation; null for the record as it is.
 	 * @param string   $secret The secret of that preparation.
+	 * @param mixed    $record The record, where the caller read its row; null reads it.
 	 * @return array|null
 	 */
-	public static function copy_consent( $until = null, $secret = '' ) {
-		$record = get_option( self::OPT_COPY_CONSENT, null );
+	public static function copy_consent( $until = null, $secret = '', $record = null ) {
+		$record = null === $record ? get_option( self::OPT_COPY_CONSENT, null ) : $record;
 		if ( ! is_array( $record ) || empty( $record['time'] ) ) {
 			return null;
 		}
@@ -866,13 +867,18 @@ class AB_MCP_Site_Mode {
 	 *
 	 * @param array $prep The preparation: secret, at, until (AB_MCP_Sync_Copy::prep()).
 	 * @return bool Whether nothing is left to do; false where this is no
-	 *              staging copy, or write access did not read back as on.
+	 *              staging copy, the agreement does not read, or write access
+	 *              did not read back as on.
 	 */
 	public static function arrive( array $prep ) {
 		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
 			return false;
 		}
-		$agreed = self::copy_consent( $prep['until'], $prep['secret'] );
+		$row = AB_MCP_Sync_Order::row_read( self::OPT_COPY_CONSENT );
+		if ( false === $row ) {
+			return false; // Not readable now: whether somebody agreed is not known.
+		}
+		$agreed = self::copy_consent( $prep['until'], $prep['secret'], maybe_unserialize( (string) $row ) );
 		if ( null === $agreed || self::is_full() || self::switched_off_here_since( (int) $prep['at'] ) ) {
 			return true;
 		}
