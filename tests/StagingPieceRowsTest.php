@@ -319,8 +319,8 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertSame(
 			array(
 				'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew. | page “dort-weg”',
-				'This was removed on the copy. The click deletes no content on the live site, so it stays there. If you no longer need it, remove it there yourself. | page “weg”',
-				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click deletes no content on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site. | and 2 more | page “d” | page “e”',
+				'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself. | page “weg”',
+				'menu “haupt” | Removed from it on the copy: page “ac”, page “b”, page “c” and 2 more. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site. | and 2 more | page “d” | page “e”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks. | setting “Permalink structure” | setting “Tag base”',
 				'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → General. | setting “Site Language”',
 				'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site. | tagline | and 1 more',
@@ -344,7 +344,7 @@ final class StagingPieceRowsTest extends TestCase {
 		} finally {
 			\AB_MCP_Put_Live::admit( null );
 		}
-		self::assertStringContainsString( 'The click deletes no content on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', $text );
+		self::assertStringContainsString( 'The click does not remove this on the live site, so all of it stays there as it is. Remove the same on the live site, then click Put this state live again.', $text );
 		self::assertStringNotContainsString( 'Please make your changes to it directly', $text );
 
 		// One with its row right below, under «Different on the copy and on the live site»: not here as well.

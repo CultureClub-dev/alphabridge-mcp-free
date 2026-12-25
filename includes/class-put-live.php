@@ -1864,7 +1864,10 @@ final class AB_MCP_Put_Live {
 	 * takes it, next(); without an entrance that
 	 * brings it nothing goes «with Pro» that Pro did not list; draft, a new
 	 * post or page of which the click left a draft here,
-	 * AB_MCP_Transfer_Held::draft_here()); ended,
+	 * AB_MCP_Transfer_Held::draft_here()), and beside them each page or post
+	 * the next click lays into the trash (TRASH), as out next, where the card
+	 * names it with the way to this list: after a click that came to its end,
+	 * or that stopped before it; ended,
 	 * whether a click came to its end over this report; listed, whether an
 	 * entrance lists something of it. The card, the question
 	 * (over its report alone) and the list under «Takeover» read this and
@@ -1922,6 +1925,7 @@ final class AB_MCP_Put_Live {
 		$goes   = array_diff_key( $counts, array_diff_key( $gone, $open ) );
 		$tried  = array_intersect_key( $goes, $open );
 		$left   = array_diff_key( $names, $counts, $quiet );
+		$laid   = array_filter( array_intersect_key( $names, $goes ), static fn( $key ): bool => self::TRASH === ( $list[ $key ][ self::LINE ] ?? null ) && ( isset( $tried[ $key ] ) ? isset( $next[ $key ] ) : $ended ), ARRAY_FILTER_USE_KEY );
 		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
 		return array(
 			'n'      => count( $goes ) - count( $tried ) + $stay,
@@ -1932,7 +1936,7 @@ final class AB_MCP_Put_Live {
 			'stay'   => $stay,
 			'stays'  => array_map(
 				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
-				$draft + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
+				$draft + array_map( static fn( array $one ): array => array( 'out' => 'next' ) + $one, $laid ) + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
 		);
 	}
@@ -1943,7 +1947,8 @@ final class AB_MCP_Put_Live {
 	 * to its end, and one that did left what the question did not name
 	 * (unnamed()), what it wrote and the copy changed again, and what the copy
 	 * changed since the question (open() is the same rule for the whole).
-	 * The rest it could not take, nor can another. Reads only.
+	 * The rest it could not take, nor can another; nor a page or post it was to
+	 * lay into the trash and could not (TRASH). Reads only.
 	 *
 	 * @param array      $e    The entry of the click.
 	 * @param array      $open Of its open, by key.
@@ -1952,7 +1957,8 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function next( array $e, array $open, $in ) {
 		$parts = array() === $open || ! empty( $e['stop'] ) ? array() : self::parts( $in );
-		$takes = static fn( $key ): bool => ! empty( $e['stop'] ) || isset( $e['again'][ $key ] ) || self::unnamed( $e, $key ) || ( is_array( $parts ) && ! self::as_bound( $e, $key, $parts ) );
+		$laid  = static fn( $key ): bool => self::TRASH === ( $e['pro']['list'][ $key ][ self::LINE ] ?? null );
+		$takes = static fn( $key ): bool => ! empty( $e['stop'] ) || ( ! $laid( $key ) && ( isset( $e['again'][ $key ] ) || self::unnamed( $e, $key ) || ( is_array( $parts ) && ! self::as_bound( $e, $key, $parts ) ) ) );
 		return array_map( static fn(): array => array( 'next' => true ), array_filter( $open, $takes, ARRAY_FILTER_USE_KEY ) );
 	}
 

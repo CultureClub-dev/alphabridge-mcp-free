@@ -1258,7 +1258,9 @@ final class AB_MCP_Transfer {
 	/**
 	 * put of unpaired() with trash: of each page and post removed on the copy
 	 * whether the click lays it into the trash of this site or why it stays
-	 * (AB_MCP_Sync_Out::each()), by key. One that is there no more, or in the
+	 * (AB_MCP_Sync_Out::each()), by key; its name has why out, and in out that
+	 * reason (rest for one that goes: so it stands in the list where a click
+	 * tried it and could not). One that is there no more, or in the
 	 * trash there since the report, counts and stands nowhere.
 	 *
 	 * @param array               $put     put of unpaired(), its names with why.
@@ -1270,6 +1272,12 @@ final class AB_MCP_Transfer {
 		$none         = array_intersect_key( array_diff_key( $removed, $put['trash'] ), $put['names'] );
 		$put['names'] = array_diff_key( $put['names'], $none );
 		$put['stay'] -= count( $none );
+		foreach ( array_intersect_key( $put['trash'], $put['names'] ) as $key => $why ) {
+			$put['names'][ $key ] = array(
+				'why' => 'out',
+				'out' => '' === $why ? 'rest' : $why,
+			) + $put['names'][ $key ];
+		}
 		return $put;
 	}
 
@@ -1292,8 +1300,9 @@ final class AB_MCP_Transfer {
 	/**
 	 * Why a change of the copy stays there when a click goes, by what the
 	 * report says of it alone, the first that holds: gone, deleted on this
-	 * site since; removed, removed on the copy (contents only: a click deletes
-	 * none; asked only of what is proven removed); part, something was removed
+	 * site since; removed, removed on the copy (contents only; asked only of
+	 * what is proven removed; a page or post that a click could lay into the
+	 * trash has out instead, into_trash()); part, something was removed
 	 * from it there, so it stays whole (a menu: in_menus()); setting, one each
 	 * website has for itself; pro, a takeover
 	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
