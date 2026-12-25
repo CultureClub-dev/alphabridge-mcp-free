@@ -84,6 +84,7 @@ final class CopyBoardTest extends TestCase {
 		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
 		require_once __DIR__ . '/../includes/class-copy-board.php';
+		require_once __DIR__ . '/../includes/class-protected-store.php';
 		ab_test_reset();
 		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' === $cap;
 		\define( 'WPMU_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-copy-board-' . getmypid() );
@@ -879,6 +880,22 @@ final class CopyBoardTest extends TestCase {
 		self::kept( array( 'until' => 0, 'days' => 0 ) );
 		AB_MCP_Sync_Pickup::settle_board();
 		self::assertTrue( $password === AB_MCP_Sync_Pickup::share_password() );
+	}
+
+	/**
+	 * Prüft: with the first password kept, the daily clean-up is planned that
+	 * takes it away after the end of its sharing; without one nothing is.
+	 * Sonst: on a site that never fetched anything the seal of a sharing that
+	 * is over stays in the table until someone opens the page.
+	 */
+	public function testAKeptPasswordHasItsDailyCleanUp(): void {
+		require_once __DIR__ . '/support/schedule-functions.php';
+		$GLOBALS['ab_test_schedule'] = array();
+		$this->wire();
+		AB_MCP_Sync_Pickup::ask_board();
+		self::assertSame( array(), $GLOBALS['ab_test_schedule'] );
+		$this->shared();
+		self::assertSame( array( \AB_MCP_Protected_Store::CRON => 'daily' ), $GLOBALS['ab_test_schedule'] );
 	}
 
 	/**

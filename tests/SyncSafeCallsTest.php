@@ -585,6 +585,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Guidance::settings_url' => array( 1, 'staging_page(): the page AlphaBridge → Staging, its path put after the stored address of the staging site for the sentence of no_permit and permit_account.' ),
 			'AB_MCP_Preview_Protection::seal'   => array( 1, 'sealed_for(): the password the copy gave, under the salts of this site before it is kept (R2); a calculation.' ),
 			'AB_MCP_Preview_Protection::unseal' => array( 1, 'share_password(): the password of the sharing that runs, opened to be shown on the card of this site alone (R2); no value the takeover compares or hashes.' ),
+			'AB_MCP_Protected_Store::schedule'  => array( 1, 'board_put(): with a password of the copy kept, the daily clean-up is planned that takes it away after its end (settle_board(), R2); no stored value read.' ),
 			'AB_MCP_Staging_Gate::as_person' => array( 3, 'locked(): begin() and go_on() run only for a person (manage_options, no token), so the import and the report are hers; ask_status(): the question to the copy whether an AI is connected there, only for a person (V); ask_board(): the same for its sharing and the steps there (R1).' ),
 			'AB_MCP_Transfer::load'         => array( 1, 'load(): the classes of the report the pickup reckons.' ),
 			'AB_MCP_Transfer::piece_refs'   => array( 1, 'report_step(): the refs of the pieces of the first page of the report of the person and of what goes with them, read only, for the orders of objects and media (P3).' ),

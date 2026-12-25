@@ -2500,12 +2500,16 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Store what this site knows of the sharing of its copy.
+	 * Store what this site knows of the sharing of its copy; with a password
+	 * the daily clean-up is planned that takes it away after its end.
 	 *
 	 * @param array $row The row of OPTION_BOARD.
 	 * @return bool Whether it reads back as written.
 	 */
 	private static function board_put( array $row ) {
+		if ( '' !== $row['share_password'] ) {
+			AB_MCP_Protected_Store::schedule();
+		}
 		update_option( self::OPTION_BOARD, $row, false );
 		return self::copy_board() === $row;
 	}
