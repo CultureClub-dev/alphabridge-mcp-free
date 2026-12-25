@@ -963,22 +963,7 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $lines ) ) {
 			return self::abort_at( $run, $step, $lines->get_error_message(), $result );
 		}
-		// The files of the packages of media of the run (branch 10).
-		$ctx['media'] = $lines['media'];
-		// The objects the run creates: a reference to one of them is pending,
-		// not missing (B1); the boundary maps it by the pair its step made.
-		$ctx['pending'] = self::pending( $items );
-		// The templates and template parts the run creates, by the names a
-		// content or a page names them by (branch 9b): a template part by
-		// theme and slug, a template by its slug (page_template).
-		$ctx['pending_named'] = self::pending_named( $items, $lines );
-		// The objects as the run writes them, for a navigation (where the run
-		// leaves a navigation block without a menu of its own; branch 9b).
-		$ctx['planned'] = self::planned_by_rule( $items, $lines );
-		// The parents the run gives the terms of this site it writes: the
-		// check asks a loop of parents of the state the run leaves (branch 9,
-		// Codex round 1, B4); the boundary asks the state as it is then.
-		$ctx['parents'] = self::planned_parents( $items, $lines, $ctx );
+		$ctx = self::check_context( $items, $lines, $ctx );
 		// The findings of the calls before, kept with the cursor (B3).
 		$findings = isset( $result['findings'] ) && is_array( $result['findings'] ) ? $result['findings'] : array();
 		$count    = count( $items );
@@ -1025,6 +1010,54 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * context() with what the check before the first write knows of the whole
+	 * plan (run_check()).
+	 *
+	 * @param array[] $items The objects of the plan.
+	 * @param array   $lines lines().
+	 * @param array   $ctx   context().
+	 * @return array
+	 */
+	private static function check_context( array $items, array $lines, array $ctx ) {
+		// The files of the packages of media of the run (branch 10).
+		$ctx['media'] = $lines['media'];
+		// The objects the run creates: a reference to one of them is pending,
+		// not missing (B1); the boundary maps it by the pair its step made.
+		$ctx['pending'] = self::pending( $items );
+		// The templates and template parts the run creates, by the names a
+		// content or a page names them by (branch 9b): a template part by
+		// theme and slug, a template by its slug (page_template).
+		$ctx['pending_named'] = self::pending_named( $items, $lines );
+		// The objects as the run writes them, for a navigation (where the run
+		// leaves a navigation block without a menu of its own; branch 9b).
+		$ctx['planned'] = self::planned_by_rule( $items, $lines );
+		// The parents the run gives the terms of this site it writes: the
+		// check asks a loop of parents of the state the run leaves (branch 9,
+		// Codex round 1, B4); the boundary asks the state as it is then.
+		$ctx['parents'] = self::planned_parents( $items, $lines, $ctx );
+		return $ctx;
+	}
+
+	/**
+	 * What the check before the first write would find for a plan whose run
+	 * does not begin yet: each object checked as run_check() checks it. Reads
+	 * only.
+	 *
+	 * @param array $plan AB_MCP_Sync_Push::plan().
+	 * @return array[]|WP_Error The findings; none where all of it goes.
+	 */
+	public static function would_find( array $plan ) {
+		$run   = $plan + array( 'plan' => $plan );
+		$lines = self::lines( $run );
+		$ctx   = is_wp_error( $lines ) ? $lines : self::context( $run );
+		if ( is_wp_error( $ctx ) ) {
+			return $ctx;
+		}
+		$ctx = self::check_context( $plan['objects'], $lines, $ctx );
+		return array_values( array_filter( array_map( static fn( array $item ): ?array => self::check_item( $item, $lines, $ctx ), $plan['objects'] ) ) );
+	}
+
+	/**
 	 * One item of the plan checked against the site as it is now.
 	 *
 	 * @param array $item  Item.
@@ -1041,7 +1074,8 @@ final class AB_MCP_Sync_Engine {
 		if ( 'remove' === $item['op'] ) {
 			return self::check_out( $item, $w, $ctx );
 		}
-		$line = self::line_of( $item, $lines );
+		// A step that gives a page here another address reads nothing of the staging site.
+		$line = isset( $item[ AB_MCP_Sync_Post_Writer::ADDRESS ] ) ? array() : self::line_of( $item, $lines );
 		if ( is_wp_error( $line ) ) {
 			return self::finding( $item, $line->get_error_message(), $line );
 		}
@@ -1081,7 +1115,9 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $prepared ) ) {
 			return self::finding( $item, $prepared->get_error_message(), $prepared );
 		}
-		$ok = $w::precheck( $prepared, $live_id, (int) $ctx['now'] );
+		// The page here that gives up the address of this one in the step before it (AB_MCP_Sync_Push::address_first()).
+		$prepared += array_intersect_key( $item, array( 'over' => true ) );
+		$ok        = $w::precheck( $prepared, $live_id, (int) $ctx['now'] );
 		if ( is_wp_error( $ok ) ) {
 			return self::finding( $item, $ok->get_error_message(), $ok );
 		}
@@ -1482,7 +1518,8 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $lines ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $lines->get_error_message(), $journal );
 		}
-		$line = self::line_of( $item, $lines );
+		$address = isset( $item[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
+		$line    = $address ? array() : self::line_of( $item, $lines );
 		if ( is_wp_error( $line ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $line->get_error_message(), $journal );
 		}
@@ -1699,7 +1736,7 @@ final class AB_MCP_Sync_Engine {
 			}
 			$pair_id = (int) $made['id'];
 		} else {
-			$rebased = AB_MCP_Sync_Pairs::rebase(
+			$rebased = $address ? self::ran( $run_id, $pair_id, $before, $hash ) : AB_MCP_Sync_Pairs::rebase(
 				$pair_id,
 				array(
 					'canon'        => AB_MCP_Sync_Canon::VERSION,
@@ -1726,7 +1763,10 @@ final class AB_MCP_Sync_Engine {
 			? sprintf( __( 'The %1$s %2$s of the staging site was written as %1$s %3$s of this site with the status draft (the confirmed choice); read back as its target.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::kind( $item['kind'] ), $item['staging_ref'], $live_id )
 			/* translators: 1: kind of the object, in the language of the site as the page «Staging» names it (post, term, …), 2: its reference on the staging site, 3: its reference on this site. */
 			: sprintf( __( 'The %1$s %2$s of the staging site was written as %1$s %3$s of this site; read back as its target.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::kind( $item['kind'] ), $item['staging_ref'], $live_id );
-		if ( ! empty( $prepared['parent_later'] ) ) {
+		if ( $address ) {
+			/* translators: 1: number of the page, 2: its new address (slug). */
+			$message = sprintf( __( 'The page %1$d of this site has the address %2$s now and is else as it was, so that the page after it can have the one it had.', 'alphabridge-mcp' ), $live_id, $item[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
+		} elseif ( ! empty( $prepared['parent_later'] ) ) {
 			$message .= ' ' . __( 'It hangs under no post yet: a step of its own sets its parent once the run has written that post.', 'alphabridge-mcp' );
 		} elseif ( ! empty( $item['attach'] ) ) {
 			$message .= ' ' . __( 'Its parent is set.', 'alphabridge-mcp' );
@@ -1967,20 +2007,23 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * The number of a run that took an object out kept at its pair, which keeps
-	 * its bases.
+	 * its bases; or that gave a page here another address: then this site as it
+	 * is after it is the base here, so that the next report compares the page as
+	 * the one before it did.
 	 *
 	 * @param int    $run_id  Run.
 	 * @param int    $pair_id Pair.
 	 * @param string $before  Its snapshot before the step.
+	 * @param string|null $live The new base of this site; null to keep it.
 	 * @return array|WP_Error|null The pair as stored; null where it is gone.
 	 */
-	private static function ran( $run_id, $pair_id, $before ) {
+	private static function ran( $run_id, $pair_id, $before, $live = null ) {
 		$pair = AB_MCP_Sync_Pairs::get( $pair_id );
 		return is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
 			$pair_id,
 			array(
 				'canon'        => (string) $pair['canon'],
-				'base_live'    => (string) $pair['base_live'],
+				'base_live'    => $live ?? (string) $pair['base_live'],
 				'base_staging' => (string) $pair['base_staging'],
 				'base_origin'  => (string) $pair['base_origin'],
 				'last_run'     => (int) $run_id,
@@ -4291,7 +4334,8 @@ final class AB_MCP_Sync_Engine {
 		if ( is_string( $held ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $held, null, true );
 		}
-		$put      = $held ?? self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
+		$back     = static fn() => self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
+		$put      = $held ?? ( isset( $object['times'] ) ? $w::address_back( $live_id, $backup, $object['times'], $back ) : $back() );
 		$outcomes = array();
 		foreach ( $journal['parts'] as $i => $part ) {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
@@ -5471,7 +5515,7 @@ final class AB_MCP_Sync_Engine {
 				$object['builder'] = 'elementor';
 			}
 		}
-		return $object + self::left_of( $prepared );
+		return $object + self::left_of( $prepared ) + array_intersect_key( $prepared, array_flip( array( AB_MCP_Sync_Post_Writer::ADDRESS, 'times' ) ) );
 	}
 
 	/**

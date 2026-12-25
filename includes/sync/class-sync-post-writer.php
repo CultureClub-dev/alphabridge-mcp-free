@@ -219,6 +219,9 @@ class AB_MCP_Sync_Post_Writer {
 	const ROW_DRAFT = 'row:draft';
 	const STATUS    = 'status';
 
+	/** In an item of a plan and in the object of a journal: the slug a step gives a page of this site, which else stays as it is (address_of()). */
+	const ADDRESS = 'address';
+
 	/** The rules a value before is composed by (value_rules); a value of other rules is not shown. */
 	const VALUE_RULES = 2;
 
@@ -483,6 +486,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return array|WP_Error
 	 */
 	public static function target_of( array $line, array $item, array $ctx ) {
+		if ( isset( $item[ self::ADDRESS ] ) ) {
+			return self::address_of( $item, $ctx );
+		}
 		$type   = isset( $line['identity']['post_type'] ) ? (string) $line['identity']['post_type'] : '';
 		$answer = AB_MCP_Sync_Kinds::post_type( $type );
 		if ( 'locked' === $answer['status'] ) {
@@ -780,6 +786,136 @@ class AB_MCP_Sync_Post_Writer {
 			'acf'              => $fields,
 		);
 		return in_array( $type, self::TYPES, true ) ? self::keeping( $prepared, $line, $item, $ctx ) : $prepared;
+	}
+
+	/**
+	 * The target of a step that gives a page of this site another address and
+	 * nothing else (AB_MCP_Sync_Push::address_item()): the page as it is here,
+	 * with that slug, in the shape of target_of(). Its row is the only part
+	 * (journal_parts()); times, the two times of its last save, stay as they
+	 * are (at_times()).
+	 *
+	 * @param array $item The item of the plan: live_ref, address.
+	 * @param array $ctx  source.
+	 * @return array|WP_Error
+	 */
+	private static function address_of( array $item, array $ctx ) {
+		$id   = (int) $item['live_ref'];
+		$now  = self::current( $id );
+		$read = is_array( $now ) ? self::live_read( $id, $ctx['source'] ) : null;
+		if ( ! is_array( $read ) || empty( $read['complete'] ) || ! isset( $read['form']['row']['post_name'] ) ) {
+			return is_wp_error( $now ) ? $now : self::unread( sprintf( 'The post %d of this site could not be read whole.', $id ) );
+		}
+		$row                              = array( 'post_name' => (string) $item[ self::ADDRESS ] ) + $now['row'];
+		$read['form']['row']['post_name'] = $row['post_name'];
+		return array(
+			'type'            => $row['post_type'],
+			'status'          => $row['post_status'],
+			'postarr'         => array_replace(
+				$row,
+				array(
+					'post_author' => (int) $row['post_author'],
+					'post_parent' => (int) $row['post_parent'],
+					'menu_order'  => (int) $row['menu_order'],
+					'edit_date'   => true,
+				)
+			),
+			'columns'         => array_replace( $now['row'], $row ),
+			'meta'            => array(),
+			'terms'           => array(),
+			'target_form'     => $read['form'],
+			'target_hash'     => AB_MCP_Sync_Canon::hash( $read['form'] ),
+			'identity'        => array( 'post_type' => $row['post_type'] ),
+			'as_draft'        => false,
+			'site'            => array_values( array_unique( array_column( $now['meta'], 'key' ) ) ),
+			self::ADDRESS     => $row['post_name'],
+			'times'           => self::times( $id ),
+		);
+	}
+
+	/**
+	 * The two times of the last save of a post here, as its row holds them.
+	 *
+	 * @param int $live_id The post here.
+	 * @return array{post_modified:string,post_modified_gmt:string}
+	 */
+	private static function times( $live_id ) {
+		$row = AB_MCP_Sync_Rows::post( (int) $live_id );
+		return array(
+			'post_modified'     => (string) ( $row['post_modified'] ?? '' ),
+			'post_modified_gmt' => (string) ( $row['post_modified_gmt'] ?? '' ),
+		);
+	}
+
+	/**
+	 * A call that saves a post here and leaves the two times of its last save
+	 * as given: the step that only changes an address is no save of a person,
+	 * and what asks when a person saved it (AB_MCP_Sync_Out::each()) reads
+	 * them. Set in the last filter of the row, so that no other time stands
+	 * there in between.
+	 *
+	 * @param int      $live_id The post.
+	 * @param array    $times   times().
+	 * @param callable $call    The call that saves it.
+	 * @return mixed What the call answers.
+	 */
+	private static function at_times( $live_id, array $times, callable $call ) {
+		$hold = static fn( $data, $sent = null ) => is_array( $data ) && (int) ( $sent['ID'] ?? 0 ) === (int) $live_id ? $times + $data : $data;
+		add_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX, 2 );
+		try {
+			return $call();
+		} finally {
+			remove_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * The way back of such a step (address_of()), with the times of before it
+	 * where the rest of the page is as before it too; where it is not, a person
+	 * saved it since, and the time of the way back stands.
+	 *
+	 * @param int      $live_id The post here.
+	 * @param array    $backup  The backup of the step.
+	 * @param array    $times   times() before the step.
+	 * @param callable $call    What puts the row back.
+	 * @return mixed What the call answers.
+	 */
+	public static function address_back( $live_id, array $backup, array $times, callable $call ) {
+		$now  = self::current( (int) $live_id );
+		$rest = static fn( array $of ): array => array_diff_key( self::hashes( $of, array(), array() ), array( 'row' => true ) );
+		$same = is_array( $now ) && count( $rest( $now ) ) === count( $rest( $backup ) ) && array() === array_diff_assoc( $rest( $now ), $rest( $backup ) );
+		return $same ? self::at_times( $live_id, $times, $call ) : $call();
+	}
+
+	/**
+	 * The address a page of this site can have, free as slug_free() asks: the
+	 * one wished for; else the first free one of those WordPress counts on
+	 * itself where an address is taken (-2, -3, …; the text before shortened
+	 * as wp_unique_post_slug() shortens it).
+	 *
+	 * @param int    $live_id The page here, published.
+	 * @param string $wish    The slug wished for.
+	 * @return string '' where none is found or the rows do not read.
+	 */
+	public static function free_address( $live_id, $wish ) {
+		$row = AB_MCP_Sync_Rows::post( (int) $live_id );
+		if ( ! is_array( $row ) ) {
+			return '';
+		}
+		$at = array(
+			'id'     => (int) $live_id,
+			'status' => (string) $row['post_status'],
+			'type'   => (string) $row['post_type'],
+			'parent' => (int) $row['post_parent'],
+		);
+		for ( $n = 1; $n <= 100; $n++ ) {
+			$slug = 1 === $n ? (string) $wish : _truncate_post_slug( (string) $row['post_name'], 200 - ( strlen( (string) $n ) + 1 ) ) . '-' . $n;
+			$free = '' === $slug || $slug === $row['post_name'] ? false : self::slug_free( $at + array( 'slug' => $slug ) );
+			if ( false !== $free ) {
+				return true === $free ? $slug : '';
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -1473,6 +1609,7 @@ class AB_MCP_Sync_Post_Writer {
 		$taxes  = array_values( array_unique( $taxes ) );
 		$hashes = self::hashes( $current, $keys, $taxes );
 		$last   = self::draft_first( $prepared, $current );
+		$taxes  = isset( $prepared[ self::ADDRESS ] ) ? array() : $taxes;
 		$out    = array(
 			array(
 				'part'   => $last ? self::ROW_DRAFT : 'row',
@@ -1910,7 +2047,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * the slug made unique among the posts of its type and parent, and by
 	 * the filters of the core and the plugins, wp_unique_post_slug()).
 	 *
-	 * @param array       $prepared target_of().
+	 * @param array       $prepared target_of(); over, the page of this site that gives this slug up in a step of the same run before it (the check before the first write): the uniqueness is asked without that one.
 	 * @param int|null    $live_id  The post here, null for a new one.
 	 * @param string|null $stored   The slug the post here has now.
 	 * @return WP_Error|null
@@ -1957,7 +2094,7 @@ class AB_MCP_Sync_Post_Writer {
 			// WordPress keeps the slug of a draft as it is (wp_unique_post_slug()).
 			return null;
 		}
-		$unique = wp_unique_post_slug( $slug, $id, $status, $type, $parent );
+		$unique = wp_unique_post_slug( $slug, (int) ( $prepared['over'] ?? $id ), $status, $type, $parent );
 		if ( (string) $unique !== $slug ) {
 			/* translators: 1: the slug WordPress would store, 2: the slug of the staging site. */
 			return self::locked( 'post:slug_collision', sprintf( __( 'WordPress would store the slug %1$s for %2$s.', 'alphabridge-mcp' ), (string) $unique, $slug ), $at );
@@ -3126,12 +3263,13 @@ class AB_MCP_Sync_Post_Writer {
 			$postarr['ID'] = (int) $live_id;
 			// No revision of the post deleted by the save (nothing is deleted
 			// in Z8): keeping_revisions().
-			$id = self::keeping_revisions(
-				(int) $live_id,
-				static function () use ( $postarr ) {
-					return wp_update_post( wp_slash( $postarr ), true );
-				}
-			);
+			$save = static fn() => self::keeping_revisions( (int) $live_id, static fn() => wp_update_post( wp_slash( $postarr ), true ) );
+			if ( isset( $prepared[ self::ADDRESS ] ) ) {
+				// Its template is no column and stays, as in restore_row().
+				$postarr['page_template'] = '';
+				$save                     = static fn() => self::at_times( $live_id, $prepared['times'], static fn() => self::keeping_revisions( (int) $live_id, static fn() => wp_update_post( wp_slash( $postarr ), true ) ) );
+			}
+			$id = $save();
 		} else {
 			$id = wp_insert_post( wp_slash( $postarr ), true );
 		}
