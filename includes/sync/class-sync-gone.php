@@ -120,7 +120,9 @@ final class AB_MCP_Sync_Gone {
 	 * a note goes into the one package that read the place of its number: no
 	 * number comes twice, and none lies outside a package that holds its kind
 	 * whole. A post that is there has no note any more; where that does not
-	 * read, there is no line.
+	 * read, there is no line. Nor is there one for an account that may not
+	 * edit the contents of others of its type (AB_MCP_Sync_Export_Rights says
+	 * it of what is there): the note stays, for one that may.
 	 *
 	 * @param array[]    $packed   The objects of the package.
 	 * @param array|null $from     Where it began (AB_MCP_Sync_Inventory::run()).
@@ -150,6 +152,10 @@ final class AB_MCP_Sync_Gone {
 				}
 				$lines = array();
 				foreach ( $out as $id => list( $type, $language, $at ) ) {
+					$of = get_post_type_object( $type );
+					if ( null === $of || ! current_user_can( $of->cap->edit_others_posts ) ) {
+						continue;
+					}
 					// The space in the address: WordPress gives no post such a one.
 					$identity = array( 'language' => $language, 'post_name' => $id . ' __trashed', 'post_type' => $type, 'theme' => '' );
 					$object   = AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, array( 'row' => array( 'post_status' => 'trash' ) ), AB_MCP_Sync_Canon::acc() );

@@ -40,7 +40,8 @@ final class SyncGoneTest extends TestCase {
 		require_once __DIR__ . '/../includes/sync/class-sync-gone.php';
 		require_once __DIR__ . '/../includes/sync/class-sync-export.php';
 		ab_test_reset();
-		$GLOBALS['wpdb'] = self::database();
+		$GLOBALS['wpdb']        = self::database();
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
 		$this->paired();
 		$this->on( 'staging' );
 	}
@@ -368,6 +369,28 @@ final class SyncGoneTest extends TestCase {
 		$GLOBALS['wpdb']->there = array( 7 => 'page', 8 => 'page' );
 		self::assertSame( array(), self::lines() );
 		self::assertNull( self::row() );
+	}
+
+	/**
+	 * Prüft: a line goes only into a package of an account that may edit the
+	 * contents of others of this type, as for a post that is there; none for a
+	 * type this site does not know. The notes stay, and an account that may
+	 * gets their lines.
+	 * Sonst: a package names what its account may not read on the copy.
+	 */
+	public function testALineIsForAnAccountThatMayEditTheContentsOfOthers(): void {
+		self::deleted( 5 );
+		self::deleted( 6, 'trash', 'post' );
+		$was                    = self::row();
+		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'edit_others_posts' !== $cap;
+		self::assertSame( array(), self::lines() );
+		self::assertSame( $was, self::row() );
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		self::assertSame( array( 5, 6 ), self::lines() );
+		$unknown = str_replace( '"page"', '"event"', (string) $was );
+		$GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] = $unknown;
+		self::assertSame( array( 6 ), self::lines() );
+		self::assertSame( $unknown, self::row() );
 	}
 
 	/**
