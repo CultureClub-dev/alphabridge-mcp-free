@@ -24,7 +24,9 @@
  *   reference or a record the walk of AB_MCP_Replace_Engine::carries_record()
  *   does not understand, that does not unpack, or that nests deeper than
  *   MAX_DEPTH locks its object (*:php_object, *:unreadable_value): it is
- *   kept as text for the hash and never taken over. Whatever is not read
+ *   kept as text for the hash and never taken over. One object only is read,
+ *   and only in the row of the settings of a theme: the header image, which
+ *   WordPress itself stores as one (theme_row()). Whatever is not read
  *   to its end for its depth (too_deep()) makes the object incomplete as
  *   well (complete false, unread names the place).
  * - A key of a stored array that begins with "~" gets one more "~", so no
@@ -67,6 +69,9 @@ final class AB_MCP_Sync_Canon {
 	 * "https://a.chx.com" or "https://a.ch:8080".
 	 */
 	const BOUNDARY = '(?![A-Za-z0-9_~%-]|[.:][A-Za-z0-9])';
+
+	/** The one object WordPress stores in the settings of a theme (Custom_Image_Header::set_header_image()), as its row names it. */
+	const HEADER_IMAGE = 's:17:"header_image_data";O:8:"stdClass":';
 
 	/** @var AB_MCP_Replace_Engine|null For carries_record(). */
 	private static $engine = null;
@@ -785,6 +790,35 @@ final class AB_MCP_Sync_Canon {
 			'value' => $value,
 			'why'   => '',
 		);
+	}
+
+	/**
+	 * The row of the settings of a theme (theme_mods_<stylesheet>), as
+	 * unserialized() reads it. Where that refuses it for an object, one more
+	 * reading: with the header image WordPress stores as an object
+	 * (HEADER_IMAGE), once in the text, read as an array by the same check and
+	 * without a class. Only where the settings with that one field as an
+	 * object again, at their top, are the text of the row byte for byte, so
+	 * they can be written back as they were; any other row stays refused. For
+	 * the settings of a theme alone (AB_MCP_Sync_Kind_Option::theme_mods()):
+	 * an option or a field with the same text stays locked (unpack()), and so
+	 * do the menus and the additional CSS of that theme.
+	 *
+	 * @param string $raw As stored.
+	 * @return array{ok:bool,value:mixed,why:string} As unserialized().
+	 */
+	public static function theme_row( $raw ) {
+		$raw  = (string) $raw;
+		$read = self::unserialized( $raw );
+		if ( $read['ok'] || 1 !== substr_count( $raw, self::HEADER_IMAGE ) ) {
+			return $read;
+		}
+		$as = self::unserialized( str_replace( self::HEADER_IMAGE, 's:17:"header_image_data";a:', $raw ) );
+		if ( ! is_array( $as['value']['header_image_data'] ?? null ) ) {
+			return $read;
+		}
+		$as['value']['header_image_data'] = (object) $as['value']['header_image_data'];
+		return serialize( $as['value'] ) === $raw ? $as : $read; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the bytes of the row are the proof.
 	}
 
 	/* ---------------------------------------------------------- encoding */

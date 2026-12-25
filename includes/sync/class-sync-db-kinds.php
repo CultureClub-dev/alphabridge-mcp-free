@@ -2043,7 +2043,7 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 	protected function theme_mods( array $row, array $source ) {
 		$stylesheet = substr( (string) $row['name'], strlen( 'theme_mods_' ) );
 		$acc        = AB_MCP_Sync_Canon::acc();
-		$read       = AB_MCP_Sync_Canon::unserialized( $row['value'] );
+		$read       = AB_MCP_Sync_Canon::theme_row( $row['value'] );
 		if ( ! $read['ok'] || ! is_array( $read['value'] ) ) {
 			AB_MCP_Sync_Canon::lock( $acc, 'option', $read['ok'] ? 'unreadable_value' : $read['why'], 'theme_mods' );
 			$result           = AB_MCP_Sync_Canon::finish( 'theme_mod', $stylesheet, array( 'name' => $row['name'] ), array( 'name' => $row['name'], 'value' => AB_MCP_Sync_Canon::text( $row['value'], $source['ctx'], array(), $acc, 'value' ) ), $acc );
@@ -2056,6 +2056,8 @@ class AB_MCP_Sync_Kind_Option extends AB_MCP_Sync_Db_Kind {
 			if ( 'locked' !== $answer['status'] ) {
 				continue;
 			}
+			// The header image as WordPress stores it (theme_row()): its fields are read like those of any other setting.
+			$value          = is_object( $value ) ? (array) $value : $value;
 			$acc            = AB_MCP_Sync_Canon::acc();
 			$ref            = $stylesheet . '/' . $key;
 			$acc['locks'][] = array(
