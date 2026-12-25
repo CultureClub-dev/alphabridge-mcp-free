@@ -1943,15 +1943,16 @@ final class AB_MCP_Sync_Copy {
 
 	/**
 	 * Is an address of this site the origin a preparation names (same())? The
-	 * one question of this class whether this is the live site or its copy.
-	 * The report itself is held to the byte (answer(), answer_locked()): it
-	 * is taken where the address this request came to is the one it names.
+	 * one question whether this is the live site or its copy, also for the
+	 * noting of its state before (AB_MCP_Sync_Start::taking()). The report
+	 * itself is held to the byte (answer(), answer_locked()): it is taken
+	 * where the address this request came to is the one it names.
 	 *
 	 * @param string $form The address, own() or site_form( home_url() ).
-	 * @param array  $row  The mark or the secret.
+	 * @param array  $row  The mark, the secret or the noting, with its origin.
 	 * @return bool
 	 */
-	private static function is_origin( $form, array $row ) {
+	public static function is_origin( $form, array $row ) {
 		return is_string( $row['origin'] ) && 1 === preg_match( '/^(?:[0-9a-f]{2})+\z/', $row['origin'] ) && self::same( $form, hex2bin( $row['origin'] ) );
 	}
 

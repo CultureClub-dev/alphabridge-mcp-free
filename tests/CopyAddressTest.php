@@ -19,7 +19,9 @@ declare( strict_types = 1 );
 namespace AlphaBridge\Tests;
 
 use AB_MCP_Preview_Protection as Preview;
+use AB_MCP_Site_Mode as Mode;
 use AB_MCP_Sync_Copy as Copy;
+use AB_MCP_Sync_Start as Start;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -198,6 +200,43 @@ final class CopyAddressTest extends TestCase {
 		$kept = self::kept();
 		self::assertSame( 'address', Copy::claim( $live ) );
 		self::assertSame( array( array(), $kept ), array( $live->asked, self::kept() ) );
+	}
+
+	/**
+	 * Where a click over https://www.example.test began to note the state of
+	 * the site, and the page is open at another address: is it the noting of
+	 * this site?
+	 *
+	 * @return array<string,array{0:string,1:string}> The address, and the state of its place.
+	 */
+	public static function open_at(): array {
+		return array(
+			'the same address'          => array( 'https://www.example.test', 'taking' ),
+			'the same without https'    => array( 'http://www.example.test', 'taking' ),
+			'another host'              => array( 'https://copy.example.test', 'none' ),
+			'a folder of the address'   => array( 'https://www.example.test/copy', 'none' ),
+		);
+	}
+
+	/**
+	 * Prüft: a noting begun over https goes on where the page is opened
+	 * without https; at the address of a copy, which has the row too, it
+	 * does not.
+	 * Sonst: the page offers the button anew while the noting stands still,
+	 * and «Go on» does nothing.
+	 */
+	#[DataProvider( 'open_at' )]
+	public function testTheNotingGoesOnAtTheAddressItBeganAt( string $address, string $state ): void {
+		require_once __DIR__ . '/../includes/class-protected-store.php';
+		require_once __DIR__ . '/../includes/sync/class-sync-start.php';
+		self::assertIsArray( Mode::record_copy_consent( 3 ) );
+		update_option(
+			Start::OPTION_TAKING,
+			array( 'gid' => 'g', 'user_id' => 3, 'origin' => bin2hex( self::$live ), 'at' => time(), 'objects' => 20, 'parts' => 1, 'base' => '', 'from' => 0, 'tries' => 1, 'code' => '' ),
+			false
+		);
+		self::at( $address );
+		self::assertSame( $state, Copy::state()['state'] );
 	}
 
 	/** @return array<string,array{0:string}> What the row home of a copy at https://copy.example.test says. */
