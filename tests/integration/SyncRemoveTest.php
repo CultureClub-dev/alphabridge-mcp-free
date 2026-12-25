@@ -981,6 +981,32 @@ final class SyncRemoveTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: where it does not read whether a post is sticky, it stays, and
+	 * nothing of it is written.
+	 * Sonst: it goes, and does not come back sticky.
+	 */
+	public function testAPostStaysWhereItDoesNotReadWhetherItIsSticky(): void {
+		$post = self::on_a( 'post', 'beitrag' );
+		stick_post( $post );
+		self::a_copy();
+		self::trashed_on_copy( $post );
+		$was    = self::state( $post );
+		$run    = (int) self::begun( self::plan_for( self::report( self::staged() ), $post ) )['run_id'];
+		$times  = 0;
+		$status = self::unread(
+			static function ( string $query ) use ( &$times ): bool {
+				return str_contains( $query, "'sticky_posts'" ) && self::within( 'sticky' ) && self::within( 'boundary_out' ) && 1 === ++$times;
+			},
+			static function () use ( $run ): array {
+				self::finish( $run );
+				return self::run_status( $run );
+			}
+		);
+		self::assertSame( array( 'failed', $was, array() ), array( self::writes( $status )[0]['state'], self::state( $post ), SyncRemoveTestEntrance::$asked ) );
+		self::assertSame( 'Not written: Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash.', self::writes( $status )[0]['result']['message'] );
+	}
+
+	/**
 	 * Prüft: a page in a classic menu and in a navigation of the block editor
 	 * goes all the same; a visitor finds it in neither after that, and in
 	 * both again after the way back. The page cache of the whole site is

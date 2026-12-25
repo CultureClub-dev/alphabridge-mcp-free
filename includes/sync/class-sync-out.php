@@ -178,7 +178,7 @@ final class AB_MCP_Sync_Out {
 			'front'      => AB_MCP_Sync_Rows::option( 'page_on_front' ),
 			'posts_page' => AB_MCP_Sync_Rows::option( 'page_for_posts' ),
 		);
-		if ( null === $comments || null === $children || in_array( null, $front, true ) || null === self::sticky( $id ) ) {
+		if ( null === $comments || null === $children || in_array( null, $front, true ) ) {
 			return self::unread();
 		}
 		if ( array() !== $comments ) {

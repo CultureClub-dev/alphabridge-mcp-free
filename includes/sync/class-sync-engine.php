@@ -1799,7 +1799,7 @@ final class AB_MCP_Sync_Engine {
 				// it): the way back lays it in again as it was.
 				'before'      => (string) $item['live_hash'],
 				'deviated'    => null,
-			) + ( $trash ? array( 'trash' => true, 'sticky' => true === AB_MCP_Sync_Out::sticky( $live_id ), 'laid' => null ) : array() ),
+			) + ( $trash ? array( 'trash' => true, 'sticky' => null, 'laid' => null ) : array() ),
 			'backup' => null,
 			'parts'  => array(),
 		);
@@ -1824,6 +1824,12 @@ final class AB_MCP_Sync_Engine {
 		$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : null;
 		if ( null !== $stays ) {
 			return self::fail_step( $run_id, $seq, 'begun', $stays['text'], $journal );
+		}
+		if ( $trash ) {
+			$journal['object']['sticky'] = AB_MCP_Sync_Out::sticky( $live_id );
+			if ( null === $journal['object']['sticky'] ) {
+				return self::fail_step( $run_id, $seq, 'begun', __( 'Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash.', 'alphabridge-mcp' ), $journal );
+			}
 		}
 		$fits   = AB_MCP_Sync_Backup::fits( $run_id, $current );
 		$backup = is_wp_error( $fits ) ? $fits : AB_MCP_Sync_Backup::put( $run_id, sprintf( 'step-%04d', $seq ), $current );
