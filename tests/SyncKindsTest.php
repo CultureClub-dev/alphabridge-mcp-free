@@ -731,6 +731,22 @@ final class SyncKindsTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Kinds::get( 'post' ) );
 	}
 
+	public function testASettingOfAThemeIsNamedByTheOptionThatHoldsIt(): void {
+		foreach (
+			array(
+				'eins/farbe'                   => array( 'theme_mods_eins', 'farbe' ),
+				'eins'                         => array( 'theme_mods_eins', null ),
+				'option:astra-settings/farbe'  => array( 'astra-settings', 'farbe' ),
+				'option:astra-settings/a/b'    => array( 'astra-settings', 'a/b' ),
+				'option:astra-color-palettes'  => array( 'astra-color-palettes', null ),
+				'astra-settings/farbe'         => array( 'theme_mods_astra-settings', 'farbe' ),
+			) as $ref => list( $row, $key )
+		) {
+			self::assertSame( $ref, AB_MCP_Sync_Kinds::theme_ref( $row, $key ) );
+			self::assertSame( $row, AB_MCP_Sync_Kinds::theme_row_of( $ref ) );
+		}
+	}
+
 	public function testTheRolesFollowThePrefixOfTheSite(): void {
 		self::assertSame( 'locked', AB_MCP_Sync_Kinds::option( 'wp_2_user_roles', 'wp_2_' )['status'] );
 		self::assertSame( 'option:*', AB_MCP_Sync_Kinds::option( 'wp_user_roles', 'wp_2_' )['key'], 'Another prefix: not the roles of this site.' );

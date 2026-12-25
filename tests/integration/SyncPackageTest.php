@@ -2653,6 +2653,14 @@ final class SyncPackageTest extends TestCase {
 		$state     = self::import_relayed( self::package_of( str_repeat( '1b', 16 ), array( array( self::option_line( 'zz_live_only_name' ), $name_only ) ) ) );
 		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
 		self::assertSame( 0, $state['held'], 'Without that rule, nothing held; a theme mod row by its name only goes through.' );
+		// Settings a theme keeps in an option of its own, each and as a whole, also of a row this site has no entry for: a newer copy is no reason to refuse it.
+		$own = array();
+		foreach ( array( 'option:astra-settings/zz_farbe' => array( 'name' => 'astra-settings', 'theme_mod' => 'zz_farbe' ), 'option:astra-color-palettes' => array( 'name' => 'astra-color-palettes' ), 'option:zz-spaeter/a/b' => array( 'name' => 'zz-spaeter', 'theme_mod' => 'a/b' ), 'zz/a' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'a' ) ) as $ref => $identity ) {
+			$own[] = array( 'identity' => $identity, 'ref' => $ref ) + $name_only;
+		}
+		$state = self::import_relayed( self::package_of( str_repeat( '1b', 15 ) . 'a0', array( $own ) ) );
+		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
+		self::assertSame( array( true, 0 ), array( $state['complete'], $state['held'] ), 'Both forms of a setting of the theme.' );
 		// A row that could not be read names its object by its ref: held where that names a credential.
 		$state = self::import_relayed( self::package_of( str_repeat( '1d', 16 ), array( array( array( 'complete' => false, 'identity' => array(), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'api_token', 'status' => 'z8', 'unread' => array( 'options' ) ) ) ) ) );
 		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
@@ -2795,6 +2803,9 @@ final class SyncPackageTest extends TestCase {
 			'a weak reference of a post' => array( self::package_of( str_repeat( 'a5', 15 ) . 'aa', array( array( array( 'identity' => array( 'post_name' => 'x', 'post_type' => 'page', 'theme' => '' ), 'kind' => 'post', 'locks' => array(), 'ref' => '7', 'refs' => array( array( 'at' => 'post_parent', 'id' => 3, 'space' => 'post', 'strength' => 'weak' ) ), 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a post with another identity' => array( self::package_of( str_repeat( '6e', 16 ), array( array( array( 'identity' => array( 'name' => 'x' ), 'kind' => 'post', 'locks' => array(), 'ref' => '7', 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a theme mod of another key' => array( self::package_of( str_repeat( '6f', 16 ), array( array( array( 'identity' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'zz/b', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
+			'a setting of a theme of another option' => array( self::package_of( str_repeat( '6f', 15 ) . 'a0', array( array( array( 'identity' => array( 'name' => 'generate_settings', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'option:astra-settings/a', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
+			'a setting of a theme in an option without its prefix' => array( self::package_of( str_repeat( '6f', 15 ) . 'a1', array( array( array( 'identity' => array( 'name' => 'astra-settings', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'astra-settings/a', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
+			'a theme mod named as an option' => array( self::package_of( str_repeat( '6f', 15 ) . 'a2', array( array( array( 'identity' => array( 'name' => 'theme_mods_zz', 'theme_mod' => 'a' ), 'kind' => 'theme_mod', 'locks' => array(), 'ref' => 'option:theme_mods_zz/a', 'status' => 'locked' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a status of another form' => array( self::package_of( str_repeat( '7a', 16 ), array( array( self::option_line( 'zz_t', array( 'status' => 'Z8 ' ) ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'menus that are no ids'    => array( self::package_of( str_repeat( '7b', 16 ), array( array( array( 'identity' => array( 'menus' => array( 'x' ), 'object' => '', 'parent' => null, 'position' => '1', 'target' => null, 'type' => 'custom' ), 'kind' => 'menu_item', 'locks' => array(), 'ref' => '9', 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),
 			'a widget area of another name' => array( self::package_of( str_repeat( '7c', 16 ), array( array( array( 'identity' => array( 'area' => 'sidebar-1' ), 'kind' => 'widget_area', 'locks' => array(), 'ref' => 'sidebar-2', 'status' => 'z8' ) ) ) ), 'ab_mcp_sync_import_lines' ),

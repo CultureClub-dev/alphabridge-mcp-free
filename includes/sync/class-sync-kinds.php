@@ -731,6 +731,33 @@ final class AB_MCP_Sync_Kinds {
 	}
 
 	/**
+	 * The ref of a setting of a theme, by the option that holds it, and of
+	 * such an option as a whole (without a key): of theme_mods_<stylesheet>
+	 * the stylesheet, of any other option its name with option: before it,
+	 * which no folder of a theme is called. The one place of this form;
+	 * theme_row_of() is its way back.
+	 *
+	 * @param string      $row The option.
+	 * @param string|null $key The setting.
+	 * @return string
+	 */
+	public static function theme_ref( $row, $key = null ) {
+		$row = (string) $row;
+		return ( 0 === strpos( $row, 'theme_mods_' ) ? substr( $row, strlen( 'theme_mods_' ) ) : 'option:' . $row ) . ( null === $key ? '' : '/' . $key );
+	}
+
+	/**
+	 * The option that holds a setting of a theme, by its ref (theme_ref()).
+	 *
+	 * @param string $ref Ref.
+	 * @return string
+	 */
+	public static function theme_row_of( $ref ) {
+		$of = explode( '/', (string) $ref, 2 )[0];
+		return 0 === strpos( $of, 'option:' ) ? substr( $of, strlen( 'option:' ) ) : 'theme_mods_' . $of;
+	}
+
+	/**
 	 * @param string $area 'attachment' for the files of an attachment's
 	 *                     file list (decision 26), anything else for others.
 	 * @return array The answer of answer().

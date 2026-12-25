@@ -4963,10 +4963,10 @@ return array(
 	),
 	array(
 		'id'      => 'paket/p3r1-identity-theme-mod',
-		'clause'  => 'identity_fits(): a theme mod by its stylesheet and key (two sites)',
+		'clause'  => 'identity_fits(): a setting of a theme by its option and key (two sites)',
 		'file'    => $im,
-		'search'  => "\t\t\t\treturn 0 === strpos( \$text['name'], 'theme_mods_' ) &&",
-		'replace' => "\t\t\t\treturn true ||",
+		'search'  => "\t\t\t\treturn AB_MCP_Sync_Kinds::theme_ref( \$text['name'], \$text['theme_mod'] ?? null ) === \$ref;",
+		'replace' => "\t\t\t\treturn true;",
 		'run'     => $it( 'SyncPackageTest', 'testAnImportUnpacksEachLineWithinTheLimitsAndChecksItAgain' ),
 		'expect'  => '/testAnImportUnpacksEachLineWithinTheLimitsAndChecksItAgain/',
 	),
