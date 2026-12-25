@@ -2383,13 +2383,17 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * Is the question for the sharing of the copy due when the page opens:
 	 * nothing is known yet, or the last question is older than STATUS_DUE,
-	 * failed or not, or than BOARD_PAUSE after no_route?
+	 * failed or not, or than BOARD_PAUSE after no_route? At once where the
+	 * card says of the restore points to reload the page: they do not hold or
+	 * read on the copy, the first one could not be set, their room not counted.
 	 *
 	 * @param array|null $found copy_board().
 	 * @return bool
 	 */
 	public static function board_due( $found ) {
-		return null === $found || $found['asked'] <= time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE );
+		$list = $found['board']['points'] ?? null;
+		return null === $found || ( null !== $list && '' === $found['code'] && ( '' !== $list['why'] || $list['first'] || 'unread' === $list['room'] ) )
+			|| $found['asked'] <= time() - ( 'no_route' === $found['code'] ? self::BOARD_PAUSE : self::STATUS_DUE );
 	}
 
 	/**
@@ -2432,7 +2436,7 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * A row of OPTION_BOARD as it stands now: from the second its sharing
 	 * names as its end on it is private, as on the copy, and without the
-	 * password.
+	 * password; and a restore point goes at its end.
 	 *
 	 * @param array $found The row.
 	 * @return array
@@ -2444,6 +2448,9 @@ final class AB_MCP_Sync_Pickup {
 			$found['board']['until']  = 0;
 			$found['board']['ended']  = $until;
 			$found['share_password']  = '';
+		}
+		if ( isset( $found['board']['points'] ) ) {
+			$found['board']['points']['points'] = array_values( array_filter( $found['board']['points']['points'], static fn( array $point ) => 0 === $point['expires'] || $point['expires'] > time() ) );
 		}
 		return $found;
 	}

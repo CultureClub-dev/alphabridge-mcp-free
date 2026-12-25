@@ -144,6 +144,9 @@ class AB_MCP_Admin {
 	 */
 	const COPY_SHARE = 'ab-copy-share';
 
+	/** Id of the card «Restore points», of a staging copy and of its live site (copy_points_html()): never both on one page. */
+	const POINTS = 'ab-restore-points';
+
 	/**
 	 * The page under Settings that carried the whole screen before 4.16.0
 	 * (options-general.php?page=alphabridge-mcp). It stays registered, out of the menu,
@@ -1535,24 +1538,28 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The forms of the card «Show the copy to someone» on the live site (R2,
-	 * copy_share_html()): «Check again», and the steps share and private,
-	 * which the COPY takes (AB_MCP_Sync_Pickup::ask_board()); nothing here
-	 * shares, closes or opens this site. A POST with manage_options and the
-	 * nonce ab_mcp_copy_board; a GET goes back to the card. Only on a live
-	 * site with its copy (has_copy()), and only a step of
-	 * AB_MCP_Copy_Board::STEPS with the state its page showed.
+	 * The forms of the cards «Show the copy to someone» and «Restore points»
+	 * on the live site (R2, copy_share_html(); R3a, copy_points_html()):
+	 * «Check again», one question for both, and the steps share and private,
+	 * and point_save and point_remove, which the COPY takes
+	 * (AB_MCP_Sync_Pickup::ask_board()); nothing here shares, closes or opens
+	 * this site, or sets or removes a restore point on it. A POST with
+	 * manage_options and the nonce ab_mcp_copy_board; a GET goes back to the
+	 * card. Only on a live site with its copy (has_copy()), and only a step of
+	 * AB_MCP_Copy_Board::STEPS with the state its page showed. A point goes
+	 * only with the field of the question; without it nothing goes to the
+	 * copy and the page asks (no JavaScript needed), as on the copy.
 	 *
 	 * A step waits up to $step_wait seconds for the lock: it is then sent
 	 * once, as nothing went out before (running). What came of it the card
 	 * says (share_said()); the password, where this site cannot keep it, the
 	 * answer to this very click (password_once()).
 	 *
-	 * With reply=json the question of admin.js: html, the card as it stands
-	 * then ('' for none); later, where the lock was held: with due=1 (the
-	 * question when the page opens, only where it is due) that is no fault,
-	 * and it asks again later; and gone, where this site has no such copy any
-	 * more, so the card goes too. A step always answers as a form.
+	 * With reply=json the question of admin.js: html and points, the two cards
+	 * as they stand then ('' for none); later, where the lock was held: with
+	 * due=1 (the question when the page opens, only where it is due) that is
+	 * no fault, and it asks again later; and gone, where this site has no such
+	 * copy any more, so the cards go too. A step always answers as a form.
 	 */
 	public function handle_copy_board() {
 		$this->guard();
@@ -1565,27 +1572,42 @@ class AB_MCP_Admin {
 		$shown = isset( $_POST['shown'] ) ? sanitize_key( wp_unslash( $_POST['shown'] ) ) : '';
 		$json  = '' === $do && isset( $_POST['reply'] ) && 'json' === (string) wp_unslash( $_POST['reply'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'json'.
 		$due   = $json && isset( $_POST['due'] ) && '1' === (string) wp_unslash( $_POST['due'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with '1'.
+		// Whose form it is: the answer stands on that card.
+		$points = AB_MCP_Copy_Board::about_points( $do ) || ( isset( $_POST['card'] ) && 'points' === (string) wp_unslash( $_POST['card'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'points'.
 		if ( $json ) {
 			$end   = self::has_copy() ? AB_MCP_Sync_Pickup::ask_board( '', '', null, $due ) : null;
 			$later = $due && is_array( $end ) && 'running' === $end['code'];
+			$cards = ! $later && is_array( $end );
+			$said  = $cards ? self::share_end( '', $end, $points ) : '';
 			wp_send_json(
 				array(
-					'html'  => $later || ! is_array( $end ) ? '' : $this->copy_share_html( self::share_end( '', $end ) ),
-					'later' => $later,
-					'gone'  => ! self::has_copy(),
+					'html'   => $cards ? $this->copy_share_html( $points ? '' : $said ) : '',
+					'points' => $cards ? $this->copy_points_html( $points ? $said : '' ) : '',
+					'later'  => $later,
+					'gone'   => ! self::has_copy(),
 				)
 			);
 		}
-		$step  = array(
+		if ( 'point_remove' === $do ) {
+			$point = isset( $_POST['point'] ) ? sanitize_key( wp_unslash( $_POST['point'] ) ) : '';
+			if ( '1' !== ( isset( $_POST['confirm'] ) ? sanitize_key( wp_unslash( $_POST['confirm'] ) ) : '' ) ) {
+				wp_safe_redirect( add_query_arg( array( 'ab_rp_remove' => $point ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#' . self::POINTS );
+				exit;
+			}
+			$shown .= ':' . $point;
+		}
+		$step   = array(
 			'kind' => $do,
 			'ref'  => $shown,
 		);
+		$anchor = $points ? self::POINTS : self::COPY_SHARE;
+		$prefix = $points ? 'points_' : 'share_';
 		if ( ! self::has_copy() ) {
 			// Another window removed the pair: the page has no such card any more.
 			$this->redirect( '' === $do ? '' : 'preview_stale', self::COPY_SHARE );
 		}
 		if ( '' !== $do && ! AB_MCP_Copy_Board::listed( array( $step ) ) ) {
-			$this->redirect( 'share_stale', self::COPY_SHARE );
+			$this->redirect( $prefix . 'stale', $anchor );
 		}
 		$until = microtime( true ) + ( '' === $do ? 0 : self::$step_wait );
 		$end   = AB_MCP_Sync_Pickup::ask_board( $do, $shown );
@@ -1599,20 +1621,30 @@ class AB_MCP_Admin {
 		if ( 'share' === $do && 'done' === $end['outcome'] && '' !== $end['share_password'] && ! hash_equals( $end['share_password'], (string) AB_MCP_Sync_Pickup::share_password() ) ) {
 			self::password_once( $end['share_password'], $end['found']['board']['until'], self::copy_address() . '/', self::COPY_SHARE );
 		}
-		$said = self::share_end( $do, $end );
-		$this->redirect( '' === $said ? '' : 'share_' . $said, self::COPY_SHARE );
+		$said = self::share_end( $do, $end, $points );
+		if ( $points && '' !== AB_MCP_Sync_Pickup::lost() ) {
+			// The card that leads back to the copy stands there now, and this one not.
+			$this->redirect( '', self::COPY_SHARE );
+		}
+		if ( $points && '' !== $do && '' === $said && 'done' === $end['outcome'] ) {
+			$this->redirect( 'point_save' === $do ? 'rp_saved' : 'rp_removed', $anchor );
+		}
+		$this->redirect( '' === $said ? '' : $prefix . $said, $anchor );
 	}
 
 	/**
 	 * What the card on the live site is to say of a question or a step that
 	 * just ended, as a key of share_said(); '' where the card says it itself,
-	 * from the state it keeps or the code beside it.
+	 * from the state it keeps or the code beside it. The card «Restore
+	 * points» leaves that code to the other card, which says it for both, and
+	 * says it only as the answer to its own click.
 	 *
-	 * @param string $do  The step, '' for a question.
-	 * @param array  $end AB_MCP_Sync_Pickup::ask_board().
+	 * @param string $do     The step, '' for a question.
+	 * @param array  $end    AB_MCP_Sync_Pickup::ask_board().
+	 * @param bool   $points Whether it was a form of the card «Restore points».
 	 * @return string
 	 */
-	private static function share_end( $do, array $end ) {
+	private static function share_end( $do, array $end, $points ) {
 		if ( 'fresh' === $end['code'] || ( $end['kept'] && in_array( $end['code'], AB_MCP_Sync_Pickup::LOST, true ) ) ) {
 			return '';
 		}
@@ -1625,10 +1657,10 @@ class AB_MCP_Admin {
 				return 'unsaved';
 			}
 			// Proven: nothing happened. Only why, where the way is to update the copy, or where a step before it may have changed something.
-			return 'no_route' === $end['code'] || ( $end['found']['unclear'] ?? false ) ? $end['code'] : 'nothing';
+			return 'no_route' === $end['code'] || ( $end['found'][ $points ? 'points_unclear' : 'unclear' ] ?? false ) ? $end['code'] : 'nothing';
 		}
 		if ( $end['kept'] ) {
-			return '';
+			return $points && 'unclear' !== $end['outcome'] ? $end['code'] : '';
 		}
 		if ( '' === $do || 'done' === $end['outcome'] ) {
 			return 'failed';
@@ -1640,14 +1672,23 @@ class AB_MCP_Admin {
 	 * The one sentence of the card on the live site for what a question or a
 	 * step ran into. «Nothing was changed» only where that is proven
 	 * (AB_MCP_Sync_Pickup::ask_board()): for a step that never reached the
-	 * copy (nothing), that it refused (stale, not_staging, address). What a
-	 * question alone runs into says why, not that.
+	 * copy (nothing), that it refused (stale, not_staging, address, busy).
+	 * What a question alone runs into says why, not that. None for full and
+	 * unavailable: the card «Restore points» says these from its list.
 	 *
-	 * @param string $key share_end(), or the code beside the state kept.
+	 * @param string $key    share_end(), or the code beside the state kept.
+	 * @param bool   $points Whether the card «Restore points» says it.
 	 * @return string Unescaped text; '' for none.
 	 */
-	private static function share_said( $key ) {
+	private static function share_said( $key, $points = false ) {
+		if ( $points && 'not_staging' === $key ) {
+			return __( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' );
+		}
 		switch ( $key ) {
+			case 'busy':
+				return __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' );
+			case 'unread':
+				return __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' );
 			case 'nothing':
 				return __( 'That did not work: the copy could not be reached. Nothing was changed. Try again in a minute.', 'alphabridge-mcp' );
 			case 'unclear':
@@ -2669,7 +2710,8 @@ class AB_MCP_Admin {
 	 * the copy to someone» (share_card_html()), the card «AlphaBridge Pro»
 	 * (free edition only), on a live site with its copy «Show the copy to
 	 * someone» (copy_share_html(); where the copy is not connected any more,
-	 * the card in its place stands first), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
+	 * the card in its place stands first) and its «Restore points»
+	 * (copy_points_html()), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
 	 * AB_MCP_Transfer_View), the open swaps of plugins and themes where no
 	 * add-on names them (Z8b branch 10), and «More settings», folded (14a):
 	 * the card «Staging» as it stood (it folds per user inside, as before)
@@ -2719,6 +2761,7 @@ class AB_MCP_Admin {
 		echo $this->share_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside share_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
 		echo $first ? '' : $share; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_share_html().
+		echo $this->copy_points_html( 0 === strpos( $notice, 'points_' ) ? substr( $notice, strlen( 'points_' ) ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_points_html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
 		// The section «Takeover» with the fetching folds under «More
@@ -3424,42 +3467,104 @@ class AB_MCP_Admin {
 		$why   = '' !== self::share_said( $said ) ? $said : (string) ( $found['code'] ?? '' );
 		$text  = self::share_said( $why );
 		$open  = ( $found['unclear'] ?? false ) ? self::share_said( 'unclear' ) : '';
-		$frame = static function ( $line, $link = '' ) {
-			return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p>' . ( '' === $link ? '' : '<p>' . $link . '</p>' ) . '</div>';
-		};
 		$html  = '<section class="ab-card ab-share" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title"' . ( AB_MCP_Sync_Pickup::board_due( $found ) ? ' data-ab-share-due="1"' : '' ) . '>';
 		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<p class="ab-share__where">' . esc_html__( 'This works on your staging copy. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
-		$html .= '' !== $open ? $frame( $open ) : '';
-		$html .= '' !== $text && $open !== $text ? $frame( $text, 'no_connection' === $why ? $this->ext_button( $copy . '/', __( 'Open the copy', 'alphabridge-mcp' ) ) : '' ) : '';
+		$html .= $this->copy_said_html( $open, $text, $why );
 		if ( null === $board ) {
 			$html .= '' === $open . $text ? '<p class="ab-share__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
 		} else {
 			$fields = self::copy_board_fields() . '<input type="hidden" name="shown" value="' . esc_attr( $board['shown'] ) . '">';
 			$html  .= self::share_state_html( array( 'share_password' => $found['unclear'] ? null : (string) AB_MCP_Sync_Pickup::share_password() ) + $board, $copy . '/', $fields );
 			// A step is missing on the copy itself: its loader, or its addresses do not fit.
-			$html  .= $board['step'] ? $frame( __( 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.', 'alphabridge-mcp' ) ) : '';
+			$html  .= $board['step'] ? self::copy_frame( __( 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.', 'alphabridge-mcp' ) ) : '';
 			$html  .= 0 !== $board['days'] ? self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) ) : '';
 		}
-		$more = '<a href="' . esc_url( self::copy_staging_page( AB_MCP_Preview_Protection::ANCHOR ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'More about this on the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
-		return $html . self::copy_share_foot( null !== $board ? $found['at'] : 0, $more ) . '</section>';
+		return $html . self::copy_share_foot( null !== $board ? $found['at'] : 0, AB_MCP_Preview_Protection::ANCHOR ) . '</section>';
 	}
 
 	/**
-	 * The end of the card on the live site: the time of what it shows,
-	 * «Check again» and the note of admin.js.
+	 * The card «Restore points» on the live site (R3a), under «Show the copy
+	 * to someone» and only with it: the points of the copy as its own card
+	 * shows them (restore_points_body()), from what the copy sent last; set
+	 * one, and remove one after the question. Going back to one stays on the
+	 * copy; a link leads there. One question and one row for both cards
+	 * (AB_MCP_Sync_Pickup::ask_board(), copy_board()), asked by the other one
+	 * where it is due; what holds for both that one says too. No card where
+	 * the copy has none either (a network).
 	 *
-	 * @param int    $at   The time, 0 for none.
-	 * @param string $more What stands after the button, HTML, escaped.
+	 * Where a step went out whose end is not known (points_unclear), the card
+	 * says so first, until the copy gives its state.
+	 *
+	 * @param string $said What a form of this card came back with (share_said()); '' for none.
 	 * @return string HTML, escaped.
 	 */
-	private static function copy_share_foot( $at, $more = '' ) {
+	private function copy_points_html( $said = '' ) {
+		if ( ! self::has_copy() || '' !== AB_MCP_Sync_Pickup::lost() ) {
+			return '';
+		}
+		$found = AB_MCP_Sync_Pickup::copy_board();
+		$board = $found['board'] ?? null;
+		$list  = $board['points'] ?? null;
+		if ( in_array( $list['why'] ?? '', array( 'network', 'role' ), true ) ) {
+			return '';
+		}
+		$text = self::share_said( $said, true );
+		if ( '' === $text && null === $list && ( null !== $board || 'no_route' === ( $found['code'] ?? '' ) ) ) {
+			// A copy of an older version sends none.
+			$text = self::share_said( 'no_route' );
+		}
+		$open  = ( $found['points_unclear'] ?? false ) ? self::share_said( 'unclear' ) : '';
+		$html  = self::restore_points_head() . $this->copy_said_html( $open, $text, $said );
+		$html .= null === $list && '' === $open . $text ? '<p class="ab-rp__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
+		$html .= null === $list ? '' : self::restore_points_body( $list, self::copy_board_fields() . '<input type="hidden" name="shown" value="' . esc_attr( $list['shown'] ) . '">' );
+		return $html . self::copy_share_foot( null !== $board ? $found['at'] : 0, self::POINTS, 'points' ) . '</section>';
+	}
+
+	/**
+	 * What both cards on the live site say above their state: where it works;
+	 * that the end of a step is not known; and what a form or the last
+	 * question ran into.
+	 *
+	 * @param string $open Unescaped text, '' for none.
+	 * @param string $text Unescaped text, '' for none.
+	 * @param string $why  Its key in share_said().
+	 * @return string HTML, escaped.
+	 */
+	private function copy_said_html( $open, $text, $why ) {
+		$html  = '<p class="ab-share__where">' . esc_html__( 'This works on your staging copy. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '' !== $open ? self::copy_frame( $open ) : '';
+		return $html . ( '' !== $text && $open !== $text ? self::copy_frame( $text, 'no_connection' === $why ? $this->ext_button( self::copy_address() . '/', __( 'Open the copy', 'alphabridge-mcp' ) ) : '' ) : '' );
+	}
+
+	/**
+	 * One line in a frame on a card of the live site.
+	 *
+	 * @param string $line Unescaped text.
+	 * @param string $link A button under it, HTML, escaped; '' for none.
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_frame( $line, $link = '' ) {
+		return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p>' . ( '' === $link ? '' : '<p>' . $link . '</p>' ) . '</div>';
+	}
+
+	/**
+	 * The end of a card on the live site: the time of what it shows, «Check
+	 * again», the link to the card on the copy, and the note of admin.js.
+	 *
+	 * @param int    $at     The time, 0 for none.
+	 * @param string $anchor Id of the card on the copy, '' for no link.
+	 * @param string $card   What the form says of the card it stands on, '' for «Show the copy to someone».
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_share_foot( $at, $anchor = '', $card = '' ) {
+		$more = '' === $anchor ? '' : '<a href="' . esc_url( self::copy_staging_page( $anchor ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'More about this on the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
 		$html = '<div class="ab-share__foot">';
 		if ( $at > 0 ) {
 			/* translators: %s: date and time of the question to the staging copy. */
 			$html .= '<span class="ab-share__when">' . esc_html( sprintf( __( 'Checked %s', 'alphabridge-mcp' ), self::site_datetime( $at ) ) ) . '</span>';
 		}
 		$html .= '<form class="ab-share__again" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . self::copy_board_fields();
+		$html .= '' === $card ? '' : '<input type="hidden" name="card" value="' . esc_attr( $card ) . '">';
 		$html .= '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></form>' . $more;
 		return $html . '<span class="ab-share__note" role="status" data-checking="' . esc_attr__( 'Checking…', 'alphabridge-mcp' ) . '" data-working="' . esc_attr__( 'Working…', 'alphabridge-mcp' ) . '"></span></div>';
 	}
@@ -6089,102 +6194,119 @@ class AB_MCP_Admin {
 		if ( is_multisite() || AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
 			return '';
 		}
-		$html  = '<section class="ab-card ab-rp" id="ab-restore-points" aria-labelledby="ab-restore-points-title">';
-		$html .= '<h2 class="ab-card__title" id="ab-restore-points-title">' . esc_html__( 'Restore points', 'alphabridge-mcp' ) . '</h2>';
-		$say   = self::restore_points_obstacle( AB_MCP_Restore_Points::obstacle() );
+		return self::restore_points_head() . self::restore_points_body( AB_MCP_Copy_Board::points() ) . '</section>';
+	}
+
+	/**
+	 * The beginning of the card «Restore points», on the copy and on its
+	 * live site.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function restore_points_head() {
+		return '<section class="ab-card ab-rp" id="' . self::POINTS . '" aria-labelledby="ab-restore-points-title">'
+			. '<h2 class="ab-card__title" id="ab-restore-points-title">' . esc_html__( 'Restore points', 'alphabridge-mcp' ) . '</h2>';
+	}
+
+	/**
+	 * What the card «Restore points» shows (restore_points_card_html()), from
+	 * the list AB_MCP_Copy_Board::points() gives: on the staging copy its own,
+	 * on the live site the one the copy sent (copy_points_html()).
+	 *
+	 * @param array  $list The list.
+	 * @param string $live On the live site the fields each of its forms
+	 *                     carries, HTML, escaped: its forms go to
+	 *                     handle_copy_board(), name a point by its id, and
+	 *                     none goes back to one. '' on the copy.
+	 * @return string HTML, escaped.
+	 */
+	private static function restore_points_body( array $list, $live = '' ) {
+		$html = '';
+		$say  = self::restore_points_obstacle( $list );
 		if ( array() !== $say ) {
 			$html .= '<p class="ab-rp__state">' . esc_html( $say[0] ) . '</p>';
 			if ( isset( $say[1] ) ) {
 				$html .= '<p class="ab-rp__note">' . esc_html( $say[1] ) . '</p>';
 			}
-			return $html . '</section>';
+			return $html;
 		}
-		$first = AB_MCP_Restore_Points::first_point();
-		$state = AB_MCP_Restore_Points::tidy();
-		if ( null === $state ) {
-			return $html . '<p class="ab-rp__state">' . esc_html__( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) . '</p></section>';
-		}
-		$max     = AB_MCP_Restore_Points::max_points();
-		$points  = $state['points'];
-		$changes = AB_MCP_Restore_Points::changes( $points );
+		$max   = $list['max'];
+		$count = count( $list['points'] );
+		$going = 'going' === $list['back'];
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which point the question is about; nothing is changed.
-		$asked = isset( $_GET['ab_rp_remove'] ) ? absint( wp_unslash( $_GET['ab_rp_remove'] ) ) : 0;
+		$asked = isset( $_GET['ab_rp_remove'] ) ? sanitize_key( wp_unslash( $_GET['ab_rp_remove'] ) ) : '';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which point the question is about; nothing is changed.
-		$back  = isset( $_GET['ab_rp_back'] ) ? absint( wp_unslash( $_GET['ab_rp_back'] ) ) : 0;
-		$going = AB_MCP_Restore_Points::going( $state );
+		$back  = isset( $_GET['ab_rp_back'] ) ? sanitize_key( wp_unslash( $_GET['ab_rp_back'] ) ) : '';
 		$html .= '<p class="ab-rp__lead">' . esc_html(
-			count( $points ) > $max
+			$count > $max
 				/* translators: %d: restore points that stand; always more than one. */
-				? sprintf( __( '%d restore points.', 'alphabridge-mcp' ), count( $points ) )
+				? sprintf( __( '%d restore points.', 'alphabridge-mcp' ), $count )
 				/* translators: 1: restore points that stand, 2: how many there may be. */
-				: sprintf( __( '%1$d of %2$d used.', 'alphabridge-mcp' ), count( $points ), $max )
+				: sprintf( __( '%1$d of %2$d used.', 'alphabridge-mcp' ), $count, $max )
 		) . ' ' . esc_html__( 'Go back to a restore point to undo changes made on this copy since then.', 'alphabridge-mcp' ) . '</p>';
-		$html .= self::restore_points_outcome( $state, $going );
-		if ( is_string( $first ) && 'full' !== $first ) {
+		$html .= self::restore_points_outcome( $list );
+		if ( $list['first'] ) {
 			// B5 after Codex: the first point could not be set.
 			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, reload it again later.', 'alphabridge-mcp' ) . '</p>';
 			$html .= '<p class="ab-rp__note">' . esc_html__( 'Technical detail: the first restore point could not be written to the database of this site.', 'alphabridge-mcp' ) . '</p>';
 		}
-		$room = AB_MCP_Restore_Points::full( $points );
-		if ( true === $room ) {
+		if ( 'full' === $list['room'] ) {
 			$html .= '<p class="ab-rp__state">' . esc_html__( 'The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
-		} elseif ( null === $room ) {
+		} elseif ( 'unread' === $list['room'] ) {
 			// B6: the room cannot be counted, and the gate is closed.
 			$html .= '<p class="ab-rp__state">' . esc_html__( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) . '</p>';
 		}
-		if ( array() !== $points ) {
-			$since = AB_MCP_Restore_Points::incomplete( $points );
+		if ( 0 !== $count ) {
 			$html .= '<ul class="ab-rp__list">';
-			foreach ( array_reverse( $points, true ) as $number => $point ) {
+			foreach ( $list['points'] as $point ) {
+				$key   = (string) ( '' === $live ? $point['number'] : $point['id'] );
 				$html .= self::restore_point_row(
 					$point,
-					is_array( $changes ) && isset( $changes[ $number ] ) ? (int) $changes[ $number ] : null,
-					$asked === $number,
-					$since[ $number ] ?? 0,
+					$key,
 					array(
-						'locked' => null !== $going,
-						'back'   => $back === $number,
+						'live'   => $live,
+						'locked' => $going,
+						'remove' => $asked === $key,
+						'back'   => $back === $key,
 					)
 				);
 			}
 			$html .= '</ul>';
 		}
-		$full  = count( $points ) >= $max;
-		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-rp__save">' . wp_nonce_field( 'ab_mcp_restore_point_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_restore_point_save"><button type="submit" class="ab-btn"' . ( $full || null !== $going ? ' disabled' : '' ) . '>' . esc_html__( 'Save this state', 'alphabridge-mcp' ) . '</button></form>';
-		$say   = self::restore_points_no_room( $state );
+		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-rp__save">'
+			. ( '' !== $live ? $live . '<input type="hidden" name="preview" value="point_save">' : wp_nonce_field( 'ab_mcp_restore_point_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_restore_point_save">' )
+			. '<button type="submit" class="ab-btn"' . ( $count >= $max || $going ? ' disabled' : '' ) . '>' . esc_html__( 'Save this state', 'alphabridge-mcp' ) . '</button></form>';
+		$say   = $going ? '' : self::restore_points_no_room( $count, $max );
 		if ( '' !== $say ) {
 			$html .= '<p class="ab-rp__note">' . esc_html( $say ) . '</p>';
 		}
-		if ( null !== $state['expired'] ) {
-			$count = $state['expired']['count'];
+		if ( $list['expired'] > 0 ) {
 			/* translators: 1: restore points, 2: days they were kept. */
-			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( _n( '%1$d restore point expired after %2$d days.', '%1$d restore points expired after %2$d days.', $count, 'alphabridge-mcp' ), $count, $state['expired']['days'] ) ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( _n( '%1$d restore point expired after %2$d days.', '%1$d restore points expired after %2$d days.', $list['expired'], 'alphabridge-mcp' ), $list['expired'], $list['expired_days'] ) ) . '</p>';
 		}
-		if ( null !== $state['ended'] ) {
-			$count = $state['ended']['count'];
+		if ( $list['ended'] > 0 ) {
 			/* translators: 1: restore points, 2: date and time they ended. */
-			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( _n( '%1$d restore point ended on %2$s, because changes were not recorded for a while.', '%1$d restore points ended on %2$s, because changes were not recorded for a while.', $count, 'alphabridge-mcp' ), $count, self::check_datetime( $state['ended']['at'] ) ) ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( _n( '%1$d restore point ended on %2$s, because changes were not recorded for a while.', '%1$d restore points ended on %2$s, because changes were not recorded for a while.', $list['ended'], 'alphabridge-mcp' ), $list['ended'], self::check_datetime( $list['ended_at'] ) ) ) . '</p>';
 		}
-		if ( self::pro_offered() ) {
+		if ( $list['offer'] ) {
 			$html .= '<p class="ab-rp__pro">' . esc_html__( 'Free keeps 3 restore points for 7 days each. Pro keeps 10, until you remove them.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 		}
-		return $html . '</section>';
+		return $html;
 	}
 
 	/**
 	 * Why «Save this state» saves no new point, for the card and for the
 	 * note of a refused click: all are used (sentence 15); or, where more
 	 * stand than hold here, because Pro ended, how many there is room for
-	 * and down to how many to remove (SP2). Nothing where there is room,
-	 * and nothing while the copy goes back: ✕ is closed then.
+	 * and down to how many to remove (SP2). Nothing where there is room;
+	 * and not to be asked while the copy goes back: ✕ is closed then.
 	 *
-	 * @param array $state AB_MCP_Restore_Points::read_state() or tidy().
+	 * @param int $count How many stand.
+	 * @param int $max   How many there may be.
 	 * @return string Unescaped text; '' for nothing to say.
 	 */
-	private static function restore_points_no_room( array $state ) {
-		$max   = AB_MCP_Restore_Points::max_points();
-		$count = count( $state['points'] );
-		if ( $count < $max || null !== AB_MCP_Restore_Points::going( $state ) ) {
+	private static function restore_points_no_room( $count, $max ) {
+		if ( $count < $max ) {
 			return '';
 		}
 		if ( $count > $max ) {
@@ -6204,29 +6326,27 @@ class AB_MCP_Admin {
 	 * result. Nothing before the first run, and after a point saved by
 	 * hand.
 	 *
-	 * @param array      $state AB_MCP_Restore_Points::tidy().
-	 * @param array|null $going AB_MCP_Restore_Points::going().
+	 * @param array $list AB_MCP_Copy_Board::points().
 	 * @return string HTML, escaped.
 	 */
-	private static function restore_points_outcome( array $state, $going ) {
-		if ( null !== $going ) {
+	private static function restore_points_outcome( array $list ) {
+		$when = self::check_datetime( $list['back_time'] );
+		if ( 'going' === $list['back'] ) {
 			/* translators: %s: date and time of the restore point. */
-			return '<p class="ab-rp__state" role="status">' . esc_html( sprintf( __( 'Going back to %s …', 'alphabridge-mcp' ), self::check_datetime( $going['time'] ) ) ) . '</p>';
+			return '<p class="ab-rp__state" role="status">' . esc_html( sprintf( __( 'Going back to %s …', 'alphabridge-mcp' ), $when ) ) . '</p>';
 		}
-		$result = $state['result'];
-		if ( null !== $state['going'] && ( null === $result || $result['run'] !== $state['going']['run'] ) ) {
+		if ( 'failed' === $list['back'] ) {
 			return '<p class="ab-rp__state">' . esc_html__( 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.', 'alphabridge-mcp' ) . '</p>';
 		}
-		if ( null === $result ) {
+		if ( 'done' !== $list['back'] ) {
 			return '';
 		}
-		$when = self::check_datetime( $result['time'] );
 		return '<p class="ab-rp__state">' . esc_html(
-			0 === $result['kept']
+			0 === $list['kept']
 				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash. */
-				? sprintf( __( 'Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'] )
+				? sprintf( __( 'Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d.', 'alphabridge-mcp' ), $when, $list['written'], $list['trash'] )
 				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash, 4: what stayed as it is. */
-				: sprintf( __( 'Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
+				: sprintf( __( 'Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', 'alphabridge-mcp' ), $when, $list['written'], $list['trash'], $list['kept'] )
 		) . '</p>';
 	}
 
@@ -6235,11 +6355,13 @@ class AB_MCP_Admin {
 	 * line for the person and, where the database lacks something, a second
 	 * technical line; array() where they hold.
 	 *
-	 * @param array $obstacle AB_MCP_Restore_Points::obstacle().
+	 * @param array $obstacle AB_MCP_Copy_Board::points(): why, table, engine.
 	 * @return string[] Unescaped lines.
 	 */
 	private static function restore_points_obstacle( array $obstacle ) {
 		switch ( $obstacle['why'] ) {
+			case 'unread':
+				return array( __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) );
 			case 'pair':
 				return array( __( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', 'alphabridge-mcp' ) );
 			case 'tables':
@@ -6272,52 +6394,54 @@ class AB_MCP_Admin {
 	 * waits hidden, shown at once by a click with JavaScript (T7), or
 	 * shown as it stands where the page asks about this point; only its
 	 * «Yes» sends the form with the field. While the copy goes back the
-	 * buttons are closed and nothing asks (G 6).
+	 * buttons are closed and nothing asks (G 6). On the live site no «Back
+	 * to» (R3a): a link of its card leads to the copy.
 	 *
-	 * @param array    $point      The point.
-	 * @param int|null $changes    Objects changed since; null where unread.
-	 * @param bool     $asked      Whether the page asks about removing it.
-	 * @param int      $incomplete Since when it is incomplete; 0: complete.
-	 * @param array    $how        locked: the copy goes back; back: the page
-	 *                             asks about going back to it.
+	 * @param array  $point One of the points of AB_MCP_Copy_Board::points().
+	 * @param string $key   What names it: its number, on the live site its id.
+	 * @param array  $how   live: the fields of the live site; locked: the copy
+	 *                      goes back; remove, back: the page asks about that.
 	 * @return string HTML, escaped.
 	 */
-	private static function restore_point_row( array $point, $changes, $asked, $incomplete = 0, array $how = array() ) {
-		$locked = ! empty( $how['locked'] );
-		$number = (int) $point['number'];
-		$when   = self::check_datetime( $point['time'] );
-		if ( $incomplete > 0 ) {
+	private static function restore_point_row( array $point, $key, array $how ) {
+		$when = self::check_datetime( $point['time'] );
+		$back = 0 === $point['incomplete'] && '' === $how['live'];
+		if ( $point['incomplete'] > 0 ) {
 			/* translators: %s: date and time of the change that could not be recorded. */
-			$small = sprintf( __( 'incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $incomplete ) );
+			$small = sprintf( __( 'incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $point['incomplete'] ) );
 		} else {
 			$small  = AB_MCP_Restore_Points::ORIGIN_HAND === $point['origin'] ? __( 'saved by you', 'alphabridge-mcp' ) : __( 'when the copy was made', 'alphabridge-mcp' );
-			$small .= null === $changes ? '' : ' · ' . ( 0 === $changes
+			$small .= null === $point['changes'] ? '' : ' · ' . ( 0 === $point['changes']
 				? __( 'nothing changed since', 'alphabridge-mcp' )
 				/* translators: %d: pages, posts and other objects changed or made since the restore point. */
-				: sprintf( _n( '%d change since then', '%d changes since then', $changes, 'alphabridge-mcp' ), $changes ) );
+				: sprintf( _n( '%d change since then', '%d changes since then', $point['changes'], 'alphabridge-mcp' ), $point['changes'] ) );
 		}
+		$key    = esc_attr( $key );
 		$post   = ' method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"';
-		$closed = $locked ? ' disabled' : '';
+		$named  = '<input type="hidden" name="point" value="' . $key . '">';
+		$closed = $how['locked'] ? ' disabled' : '';
 		$html   = '<li class="ab-rp__point"><span class="ab-rp__time">' . esc_html( $when ) . '</span> <span class="ab-rp__left">' . esc_html( self::restore_point_left( $point['expires'] ) ) . '</span> <span class="ab-rp__small">' . esc_html( $small ) . '</span>';
-		if ( 0 === $incomplete ) {
+		if ( $back ) {
 			/* translators: %s: date and time of the restore point. */
-			$html .= '<form id="ab-rp-back-' . $number . '"' . $post . ' class="ab-rp__back"><input type="hidden" name="action" value="ab_mcp_restore_point_back"><input type="hidden" name="point" value="' . $number . '">' . wp_nonce_field( 'ab_mcp_restore_point_back_' . $number, '_wpnonce', true, false ) . '<button type="submit" class="ab-btn ab-btn--ghost ab-rp__open" data-ask="ab-rp-ask-back-' . $number . '" aria-controls="ab-rp-ask-back-' . $number . '" aria-expanded="' . ( ! empty( $how['back'] ) && ! $locked ? 'true' : 'false' ) . '"' . $closed . '>' . esc_html( sprintf( __( 'Back to %s', 'alphabridge-mcp' ), $when ) ) . '</button></form>';
+			$html .= '<form id="ab-rp-back-' . $key . '"' . $post . ' class="ab-rp__back"><input type="hidden" name="action" value="ab_mcp_restore_point_back">' . $named . wp_nonce_field( 'ab_mcp_restore_point_back_' . $key, '_wpnonce', true, false ) . '<button type="submit" class="ab-btn ab-btn--ghost ab-rp__open" data-ask="ab-rp-ask-back-' . $key . '" aria-controls="ab-rp-ask-back-' . $key . '" aria-expanded="' . ( $how['back'] && ! $how['locked'] ? 'true' : 'false' ) . '"' . $closed . '>' . esc_html( sprintf( __( 'Back to %s', 'alphabridge-mcp' ), $when ) ) . '</button></form>';
 		}
 		$label = __( 'Remove restore point', 'alphabridge-mcp' );
-		$html .= '<form id="ab-rp-remove-' . $number . '"' . $post . ' class="ab-rp__remove"><input type="hidden" name="action" value="ab_mcp_restore_point_remove"><input type="hidden" name="point" value="' . $number . '">' . wp_nonce_field( 'ab_mcp_restore_point_remove_' . $number, '_wpnonce', true, false ) . '<button type="submit" class="ab-rp__x ab-rp__open" data-ask="ab-rp-ask-remove-' . $number . '" aria-controls="ab-rp-ask-remove-' . $number . '" aria-expanded="' . ( $asked && ! $locked ? 'true' : 'false' ) . '" aria-label="' . esc_attr( $label ) . '" title="' . esc_attr( $label ) . '"' . $closed . '>✕</button></form>';
-		if ( $locked ) {
+		$html .= '<form id="ab-rp-remove-' . $key . '"' . $post . ' class="ab-rp__remove">'
+			. ( '' !== $how['live'] ? $how['live'] . '<input type="hidden" name="preview" value="point_remove">' . $named : '<input type="hidden" name="action" value="ab_mcp_restore_point_remove">' . $named . wp_nonce_field( 'ab_mcp_restore_point_remove_' . $key, '_wpnonce', true, false ) )
+			. '<button type="submit" class="ab-rp__x ab-rp__open" data-ask="ab-rp-ask-remove-' . $key . '" aria-controls="ab-rp-ask-remove-' . $key . '" aria-expanded="' . ( $how['remove'] && ! $how['locked'] ? 'true' : 'false' ) . '" aria-label="' . esc_attr( $label ) . '" title="' . esc_attr( $label ) . '"' . $closed . '>✕</button></form>';
+		if ( $how['locked'] ) {
 			return $html . '</li>';
 		}
-		if ( 0 === $incomplete ) {
-			$html .= self::restore_point_back_ask( $point, $when, ! empty( $how['back'] ) );
+		if ( $back ) {
+			$html .= self::restore_point_back_ask( $point, $when, $how['back'] );
 		}
-		$html .= '<div class="ab-rp__ask" id="ab-rp-ask-remove-' . $number . '"' . ( $asked ? '' : ' hidden' ) . '><p><strong>' . esc_html__( 'Remove this restore point?', 'alphabridge-mcp' ) . '</strong> ' . esc_html(
+		$html .= '<div class="ab-rp__ask" id="ab-rp-ask-remove-' . $key . '"' . ( $how['remove'] ? '' : ' hidden' ) . '><p><strong>' . esc_html__( 'Remove this restore point?', 'alphabridge-mcp' ) . '</strong> ' . esc_html(
 			sprintf(
 				/* translators: %s: date and time of the restore point. */
 				__( 'You can then no longer go back to %s. The copy itself stays as it is.', 'alphabridge-mcp' ),
 				$when
 			)
-		) . '</p><p>' . self::restore_point_yes( 'ab-rp-remove-' . $number, __( 'Yes, remove', 'alphabridge-mcp' ) ) . '</p></div>';
+		) . '</p><p>' . self::restore_point_yes( 'ab-rp-remove-' . $key, __( 'Yes, remove', 'alphabridge-mcp' ) ) . '</p></div>';
 		return $html . '</li>';
 	}
 
@@ -6611,7 +6735,7 @@ class AB_MCP_Admin {
 			// The sentence of the card, as the points stand now: the address
 			// can be opened again later, when it holds no more.
 			$state = AB_MCP_Restore_Points::read_state();
-			$say   = null === $state ? '' : self::restore_points_no_room( $state );
+			$say   = null === $state || null !== AB_MCP_Restore_Points::going( $state ) ? '' : self::restore_points_no_room( count( $state['points'] ), AB_MCP_Restore_Points::max_points() );
 			if ( '' !== $say ) {
 				$map[ $key ] = array( 'error', $say );
 			}
