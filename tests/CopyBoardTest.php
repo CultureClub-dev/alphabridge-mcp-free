@@ -2293,6 +2293,104 @@ final class CopyBoardTest extends TestCase {
 		self::assertStringNotContainsString( self::LOST, self::text( $html ) );
 	}
 
+	/** Paste a code into a form of the page and click «Save and fetch»: where the person lands. */
+	private static function paste( string $code, array $form ): string {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array( 'pairing_code' => $code ) + $form;
+		$_REQUEST                  = $_POST;
+		try {
+			( new AB_MCP_Admin() )->handle_staging_code();
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'redirect', $exit->kind );
+			return $exit->detail;
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+		}
+		self::fail( 'The form ended without an answer.' );
+	}
+
+	/** The page «Staging» at this address. */
+	private static function page( string $url ): string {
+		parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $_GET );
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		ob_start();
+		try {
+			( new AB_MCP_Admin( new \AB_MCP_Tool_Registry() ) )->render_staging();
+		} finally {
+			$html = (string) ob_get_clean();
+			$_GET = array();
+			unset( $GLOBALS['wpdb'] );
+		}
+		return $html;
+	}
+
+	/** What stands first on the page under its heading: whether it is a refusal, and its whole text; and how often the page says that text. */
+	private static function on_top( string $html, string $said ): array {
+		$first = self::xpath( $html )->query( '//div[contains(@class, "ab-main")]/*' )->item( 0 );
+		return array( str_contains( $first->getAttribute( 'class' ), 'notice-error' ), trim( $first->textContent ), substr_count( self::text( $html ), $said ) );
+	}
+
+	const STAGING = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging';
+
+	/**
+	 * Prüft: a code pasted on the card that leads back, which did not replace
+	 * the pair: the person lands on top of the page, its whole answer stands
+	 * there once, and right under it the card with its form; so it is when
+	 * the page loads itself anew, and the card the browser gets in the
+	 * background carries nothing of it, as the answer stands outside. The page
+	 * opened anew says nothing of it, and the form of «More settings» ends
+	 * where it did.
+	 * Sonst: the answer stands folded away under «More settings», or goes
+	 * before the person has read it.
+	 */
+	public function testARefusedCodeOfTheCardSaysSoOnTopOfThePageAndStays(): void {
+		$this->wire();
+		self::click( 'Check again' );
+		$this->renewed();
+		$this->on( 'staging' );
+		$old = AB_MCP_Sync_Key::pairing_code();
+		self::assertIsArray( AB_MCP_Sync_Key::replace() );
+		$this->on( 'live' );
+		$form = self::form( 'Save and fetch', self::click( 'Check again' ) );
+		$ends = array(
+			'no code'           => array( 'x', AB_MCP_Sync_Key::read_code( 'x' )->get_error_message() ),
+			'one of before'     => array( $old, 'Nothing was changed: this site stays paired with ' . self::COPY . '. The key of the staging site is not the one this site confirmed:' ),
+		);
+		foreach ( $ends as $which => list( $code, $begins ) ) {
+			$to = self::paste( $code, $form );
+			self::assertSame( self::STAGING . '&ab_notice=copy_code', $to, $which );
+			foreach ( array( 'the page', 'loaded anew' ) as $when ) {
+				$html                     = self::page( $to );
+				list( $error, $said, $n ) = self::on_top( $html, $begins );
+				self::assertSame( array( true, true, 1 ), array( $error, str_starts_with( $said, $begins ), $n ), $which . ', ' . $when );
+				$second = self::xpath( $html )->query( '//div[contains(@class, "ab-main")]/*' )->item( 1 );
+				self::assertSame( array( 'ab-copy-share', '1' ), array( $second->getAttribute( 'id' ), $second->getAttribute( 'data-ab-lost' ) ), $which . ', ' . $when );
+			}
+			$card = self::background( false )['html'];
+			self::assertStringContainsString( self::LOST, self::text( $card ) );
+			self::assertStringNotContainsString( $begins, self::text( $card ) );
+			self::assertStringNotContainsString( $begins, self::text( self::page( self::STAGING ) ), 'Opened anew.' );
+		}
+		unset( $form['card'] );
+		self::assertSame( self::STAGING . '&ab_notice=transfer#ab-staging-transfer', self::paste( 'x', $form ) );
+		self::assertNotSame( $ends['no code'][1], self::on_top( self::page( self::STAGING . '&ab_notice=transfer' ), $ends['no code'][1] )[1] );
+	}
+
+	/**
+	 * Prüft: the answer of a code that connected the copy again stands on top
+	 * of the page once, over the cards of a copy that is connected.
+	 * Sonst: the person sees neither that it worked nor what comes next.
+	 */
+	public function testACodeOfTheCardThatConnectsTheCopySaysSoOnTopOnce(): void {
+		$this->on( 'live' );
+		\AB_MCP_Transfer::keep_outcome( 'This site is paired with the staging site.', true );
+		$html = self::page( self::STAGING . '&ab_notice=copy_code' );
+		self::assertSame( array( false, 'This site is paired with the staging site.', 1 ), self::on_top( $html, 'This site is paired with the staging site.' ) );
+		self::assertStringContainsString( self::TITLE, self::text( $html ) );
+		self::assertStringNotContainsString( 'This site is paired', self::text( self::page( self::STAGING . '&ab_notice=copy_code' ) ) );
+	}
+
 	/**
 	 * Prüft: the card stands only on a live site with its copy and the key of
 	 * it confirmed here.

@@ -1973,14 +1973,15 @@ class AB_MCP_Admin {
 	 * token and checks the code before anything is written, with the pair
 	 * and the key the form showed (shown, H4 of the fix; a form without it
 	 * showed neither). Every outcome shows with its whole sentence at the
-	 * section «Takeover».
+	 * section «Takeover», that of the card that leads back to the copy
+	 * (copy_lost_html()) on top of the page.
 	 */
 	public function handle_staging_code() {
 		$this->guard();
 		$this->transfer_post_only();
 		check_admin_referer( 'ab_mcp_staging_code' );
 		$shown = isset( $_POST['shown'] ) ? sanitize_key( wp_unslash( $_POST['shown'] ) ) : '';
-		$this->transfer_done( AB_MCP_Sync_Copy::save_code( isset( $_POST['pairing_code'] ) ? wp_unslash( $_POST['pairing_code'] ) : '', get_current_user_id(), null, $shown ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read only in its one spelling by AB_MCP_Sync_Key::read_code().
+		$this->transfer_done( AB_MCP_Sync_Copy::save_code( isset( $_POST['pairing_code'] ) ? wp_unslash( $_POST['pairing_code'] ) : '', get_current_user_id(), null, $shown ), 0, isset( $_POST['card'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read only in its one spelling by AB_MCP_Sync_Key::read_code().
 	}
 
 	/**
@@ -2387,14 +2388,15 @@ class AB_MCP_Admin {
 	 *
 	 * @param string|WP_Error $outcome Outcome.
 	 * @param int             $run_id  The run to show; 0 for none.
+	 * @param bool            $top     Whether the page opens and says it on top (render_staging()).
 	 */
-	private function transfer_done( $outcome, $run_id = 0 ) {
-		AB_MCP_Transfer::keep_outcome( $outcome );
-		$args = array( 'ab_notice' => 'transfer' );
+	private function transfer_done( $outcome, $run_id = 0, $top = false ) {
+		AB_MCP_Transfer::keep_outcome( $outcome, $top );
+		$args = array( 'ab_notice' => $top ? 'copy_code' : 'transfer' );
 		if ( $run_id > 0 ) {
 			$args['run'] = (int) $run_id;
 		}
-		wp_safe_redirect( add_query_arg( $args, AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#' . AB_MCP_Transfer::ANCHOR );
+		wp_safe_redirect( add_query_arg( $args, AB_MCP_Guidance::settings_url( '', 'staging' ) ) . ( $top ? '' : '#' . AB_MCP_Transfer::ANCHOR ) );
 		exit;
 	}
 
@@ -2688,13 +2690,17 @@ class AB_MCP_Admin {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo AB_MCP_Transfer_View::interrupted_line( $transfer['open'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside interrupted_line().
 		echo '<div class="ab-main">';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
+		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
+		// The outcome of the card that leads back to the copy. While a refusal stands, nothing here fetches by itself (AB_MCP_Transfer_View).
+		$coded             = 'copy_code' === $notice ? AB_MCP_Transfer::take_outcome( true ) : null;
+		$transfer['coded'] = null !== $coded && ! $coded['ok'];
+		echo AB_MCP_Transfer_View::outcome_html( array( 'outcome' => $coded ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside outcome_html().
 		if ( ! empty( $transfer['store']['missing'] ) ) {
 			// On a staging copy: the live site sends the person here to read it (AB_MCP_Sync_Pickup::said(), store_none).
 			echo '<section class="ab-card"><p class="ab-direct__status">' . esc_html( (string) $transfer['store']['message'] ) . '</p></section>';
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
-		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
-		$share  = $this->copy_share_html( 0 === strpos( $notice, 'share_' ) ? substr( $notice, strlen( 'share_' ) ) : '' );
+		$share = $this->copy_share_html( 0 === strpos( $notice, 'share_' ) ? substr( $notice, strlen( 'share_' ) ) : '' );
 		// Where the copy is not connected any more, the way back to it stands before the button that replaces it.
 		$first = class_exists( 'AB_MCP_Sync_Pickup' ) && '' !== AB_MCP_Sync_Pickup::lost();
 		echo $first ? $share : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_share_html().
@@ -3939,6 +3945,7 @@ class AB_MCP_Admin {
 		$html  = $titled ? '<h3 class="ab-setting__title">' . esc_html__( 'Key for taking changes over', 'alphabridge-mcp' ) . '</h3>' : '';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_code', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_code"><input type="hidden" name="shown" value="' . esc_attr( class_exists( 'AB_MCP_Sync_Copy' ) ? AB_MCP_Sync_Copy::shown() : '' ) . '">';
+		$html .= $titled ? '' : '<input type="hidden" name="card" value="1">';
 		$html .= '<p class="ab-field"><label>' . esc_html__( 'Pairing code of the staging site', 'alphabridge-mcp' ) . ' <textarea name="pairing_code" class="large-text code" rows="3"></textarea></label></p>';
 		$html .= '<p class="ab-note">' . esc_html__( 'Save and fetch pairs this site with the staging site the code names and fetches its state.', 'alphabridge-mcp' );
 		if ( null !== $pair || null !== AB_MCP_Sync_Anchor::active() ) {

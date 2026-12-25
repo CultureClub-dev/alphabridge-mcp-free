@@ -1018,6 +1018,20 @@ final class StagingPieceRowsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft (K1): where a pairing code was refused, which the page says on
+	 * top, opening the page fetches nothing by itself; its button stands.
+	 * Sonst: a moment later the answer of a fetching of the old pair takes
+	 * the place of that refusal.
+	 */
+	public function testWhileARefusedCodeStandsOpeningThePageFetchesNothing(): void {
+		list( $html ) = self::opened( self::no_report( 'unknown' ) );
+		self::assertStringContainsString( 'data-ab-auto-open', $html );
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'coded' => true ) );
+		self::assertStringNotContainsString( 'data-ab-auto', str_replace( 'data-ab-auto-key', '', $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//button[@value="begin"]' )->length );
+	}
+
+	/**
 	 * H-3 (H2 of «Holen»). Prüft: opening the page, the form of the fetching
 	 * carries the mark that presses «Fetch the state from staging» (begin)
 	 * only where the person has no valid report (none, expired, stale, of

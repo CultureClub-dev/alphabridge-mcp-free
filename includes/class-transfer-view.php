@@ -705,7 +705,7 @@ final class AB_MCP_Transfer_View {
 	 * @param array $view AB_MCP_Transfer::view().
 	 * @return string HTML, escaped.
 	 */
-	private static function outcome_html( array $view ) {
+	public static function outcome_html( array $view ) {
 		if ( null === $view['outcome'] ) {
 			return '';
 		}
@@ -806,8 +806,8 @@ final class AB_MCP_Transfer_View {
 		$which = '' !== $code ? $code : ( $mine ? (string) $outcome['code'] : '' );
 		$care  = self::pickup_care( $which );
 		$who   = null === $care ? '' : $care['who'];
-		// An open chain of «Put all live» or of «Undo all» holds the page like an open takeover (step 7), and so does a click of «Put this state live» that goes on (P, E), and the end of its «Undo» on the one page that says it.
-		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'] && empty( $view['chain']['open'] ) && empty( $view['chain']['back']['open'] ) && empty( $view['put']['marks'] ) && empty( $view['put']['ended'] );
+		// An open chain of «Put all live» or of «Undo all» holds the page like an open takeover (step 7), and so does a click of «Put this state live» that goes on (P, E), and the end of its «Undo» on the one page that says it, and a pairing code refused on top of the page.
+		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'] && empty( $view['chain']['open'] ) && empty( $view['chain']['back']['open'] ) && empty( $view['put']['marks'] ) && empty( $view['put']['ended'] ) && empty( $view['coded'] );
 		$blind = $goes && $mine && 'run' === $who && null === $view['open'];
 		if ( $blind ) {
 			$care = array(
