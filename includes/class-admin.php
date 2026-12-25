@@ -1122,7 +1122,7 @@ class AB_MCP_Admin {
 		foreach ( AB_MCP_Sync_Pickup::STATUS_CODES as $code ) {
 			$ways[ $code ] = self::copy_way( $code );
 		}
-		$open = $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) );
+		$open = $this->ext_button( AB_MCP_Guidance::page_of_other_site( $pair['partner_url'], 'connection', 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) );
 		$back = self::side_link( AB_MCP_Guidance::settings_url( self::COPY_SHARE, 'staging' ), __( 'Reconnect', 'alphabridge-mcp' ) );
 		return array(
 			'words'    => array(
@@ -1141,7 +1141,7 @@ class AB_MCP_Admin {
 			'checking' => __( 'Checking…', 'alphabridge-mcp' ),
 			'go'       => array(
 				'ok'  => $open,
-				'off' => $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connect' ), __( 'Connect on the copy', 'alphabridge-mcp' ) ),
+				'off' => $this->ext_button( AB_MCP_Guidance::page_of_other_site( $pair['partner_url'], 'connection', 'ab-connect' ), __( 'Connect on the copy', 'alphabridge-mcp' ) ),
 				'bad' => $open,
 			) + array_fill_keys( AB_MCP_Sync_Pickup::LOST, $back ),
 			'time'     => self::time_form(),
@@ -3603,7 +3603,7 @@ class AB_MCP_Admin {
 	 * @return string
 	 */
 	private static function copy_staging_page( $anchor ) {
-		return self::copy_address() . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . $anchor;
+		return AB_MCP_Guidance::page_of_other_site( self::copy_address(), 'staging', $anchor );
 	}
 
 	/**

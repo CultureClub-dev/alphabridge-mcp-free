@@ -22,6 +22,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Guidance;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Preview_Protection as Preview;
@@ -53,6 +54,11 @@ final class SyncCopyBoardTest extends TestCase {
 		foreach ( array_keys( self::NAMES ) as $site ) {
 			if ( is_file( self::names_file( $site ) ) ) {
 				unlink( self::names_file( $site ) );
+			}
+		}
+		foreach ( self::folder_files() as $file ) {
+			if ( is_file( $file ) || is_link( $file ) ) {
+				unlink( $file );
 			}
 		}
 		$this->clear();
@@ -537,6 +543,69 @@ final class SyncCopyBoardTest extends TestCase {
 		$drop();
 		self::sent( self::fields( $card(), 'Check again' ), '#ab-restore-points' );
 		self::assertSame( array( array(), array() ), array( $there(), self::points( $card() ) ), 'Once a version.' );
+	}
+
+	/** The must-use plugin that says that WordPress lies in the folder wp on B, and that folder, a link to where it lies. */
+	private static function folder_files(): array {
+		$root = AB_MCP_IT_Sites::docroot( 'b' );
+		return array( $root . '/wp-content/mu-plugins/ab-it-folder.php', $root . '/wp' );
+	}
+
+	/**
+	 * Prüft: the link A makes where WordPress lies in a folder of its own
+	 * there leads to the page «Staging» of B, one that took the folder over
+	 * and one the copying laid flat, while B is private: a visitor comes to
+	 * its login with that page to go on to, whoever is signed in to the page
+	 * itself. The entry gives no page of B out, no cache keeps it, and
+	 * it changes no row of B; with another word B answers as without it.
+	 * Sonst: «Reconnect» leads nowhere on such a site, or the entry is a way
+	 * around the lock of the copy.
+	 */
+	public function testALinkOfALiveSiteWithWordPressInAFolderLeadsToThePageOfItsCopy(): void {
+		global $wpdb;
+		self::pair();
+		self::step( 'private', self::step( '', '' )['found']['board']['shown'] );
+		self::public_names();
+		$core = static fn( string $url ): string => $url . '/wp';
+		add_filter( 'option_siteurl', $core, 100 );
+		$link = AB_MCP_Guidance::page_of_other_site( self::NAMES['b'], 'staging', 'ab-preview' );
+		remove_filter( 'option_siteurl', $core, 100 );
+		self::assertSame( self::NAMES['b'] . '/?ab_mcp_open=staging#ab-preview', $link );
+		$asks = static function ( string $path ): array {
+			$answer = wp_remote_get(
+				AB_MCP_IT_Sites::url( 'b', $path ),
+				array(
+					'timeout'     => 60,
+					'redirection' => 0,
+				)
+			);
+			self::assertIsArray( $answer );
+			return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ), (string) wp_remote_retrieve_header( $answer, 'cache-control' ) );
+		};
+		$rows = static fn(): array => $wpdb->get_results( 'SELECT * FROM `' . AB_MCP_IT_Sites::prefix( 'b' ) . 'options` ORDER BY option_id', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+		list( $names, $folder ) = self::folder_files();
+
+		foreach ( array( '', '/wp' ) as $lies ) {
+			if ( '' !== $lies ) {
+				file_put_contents( $names, '<?php add_filter( "option_siteurl", static fn( $url ) => $url . "/wp", 100 );' );
+				self::assertTrue( symlink( '.', $folder ) );
+			}
+			$page   = $lies . '/wp-admin/admin.php?page=alphabridge-staging';
+			$before = $rows();
+			list( $status, $to, $body, $cache ) = $asks( '/?ab_mcp_open=staging' );
+			self::assertSame( array( 302, self::NAMES['b'] . $page, '' ), array( $status, $to, $body ), $lies );
+			self::assertStringContainsString( 'no-store', $cache );
+			self::assertTrue( $before === $rows(), 'No row of B changes.' );
+			self::assertSame( array( 401, '' ), array_slice( $asks( '/?ab_mcp_open=plugins' ), 0, 2 ), 'Private, as without it.' );
+
+			list( $status, $to ) = $asks( $page );
+			self::assertSame( 302, $status );
+			self::assertStringStartsWith( self::NAMES['b'] . $lies . '/wp-login.php?redirect_to=' . rawurlencode( self::NAMES['b'] . $page ), $to );
+			list( $status, $to, $body ) = self::there( '/?ab_mcp_open=staging' );
+			self::assertSame( array( 302, self::NAMES['b'] . $page, '' ), array( $status, $to, $body ), 'Signed in too.' );
+			list( $status, , $html ) = self::there( $page );
+			self::assertSame( array( 200, true ), array( $status, str_contains( $html, 'id="ab-preview"' ) ) );
+		}
 	}
 
 	/**

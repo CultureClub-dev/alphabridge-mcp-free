@@ -3264,6 +3264,37 @@ final class CopyBoardTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: where WordPress lies in a folder of its own on the live site,
+	 * every link of it into the admin of the copy, and the address its
+	 * sentences name, goes over the entry of the copy, at the same place.
+	 * Sonst: one of them still leads nowhere.
+	 */
+	public function testWhereWordPressLiesInAFolderEveryLinkToTheCopyGoesOverItsEntry(): void {
+		$entry = self::COPY . '/?ab_mcp_open=';
+		$links = static function ( string $html ): array {
+			$out = array();
+			foreach ( self::xpath( $html )->query( '//a[starts-with(@href, "' . self::COPY . '")]' ) as $a ) {
+				$out[] = $a->getAttribute( 'href' );
+			}
+			return $out;
+		};
+		$this->points_hold( array( self::point( '1' ) ) );
+		$this->wire();
+		update_option( 'home', 'https://www.example.com' );
+		update_option( 'siteurl', 'https://www.example.com/wp' );
+		self::click( 'Check again' );
+		self::assertSame( array( $entry . 'staging#ab-preview' ), $links( self::card() ) );
+		self::assertSame( array( $entry . 'staging#ab-restore-points' ), $links( self::points_card() ) );
+		foreach ( array( 'no_permit', 'permit_account' ) as $code ) {
+			self::assertStringContainsString( ' (' . $entry . 'staging)', AB_MCP_Sync_Pickup::said( $code )->get_error_message() );
+		}
+		$view = ( new ReflectionMethod( AB_MCP_Admin::class, 'copy_view' ) )->invoke( new AB_MCP_Admin(), AB_MCP_Staging::record()['pair'] )['go'];
+		self::assertSame( array( $entry . 'connection#ab-connected', $entry . 'connection#ab-connect', $entry . 'connection#ab-connected' ), $links( $view['ok'] . $view['off'] . $view['bad'] ) );
+		$this->parted( 'key' );
+		self::assertSame( array( $entry . 'staging#ab-staging-trust' ), $links( self::click( 'Check again' ) ) );
+	}
+
+	/**
 	 * Prüft: the card stands only on a live site with its copy and the key of
 	 * it confirmed here.
 	 * Sonst: buttons stand on a site that has no copy to share.
