@@ -1322,6 +1322,9 @@ msgstr "Site Deploy (FTP/SFTP)"
 msgid "Something went wrong. Please reload and try again."
 msgstr "Algo correu mal. Recarregue a página e tente novamente."
 
+msgid "The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin."
+msgstr "A cópia é privada, mas não foi possível esvaziar a sua cache de páginas; os visitantes talvez ainda vejam páginas antigas da cópia. Abra a cópia e esvazie a cache nas definições do plugin de cache dela."
+
 msgctxt "tool label"
 msgid "Start a large upload"
 msgstr "Iniciar um carregamento grande"
@@ -12601,6 +12604,9 @@ msgstr "Os motores de pesquisa estão bloqueados neste site. Para os permitir, a
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Esta página estava desatualizada. Nada foi alterado. Tente novamente."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there."
+msgstr "Isto não funciona a partir do site de produção: não foi possível confirmar o endereço da cópia. Nada foi alterado. Abra a cópia e use aí o cartão «Pontos de restauro»."
+
 msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
 msgstr "Isto não funciona a partir do site de produção: não foi possível confirmar o endereço da cópia. Nada foi alterado. Abra a cópia e use aí o cartão «Mostrar a cópia a alguém»."
 
@@ -12685,6 +12691,9 @@ msgstr "%d pontos de restauro."
 
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Volte a um ponto de restauro para anular as alterações feitas nesta cópia desde então."
+
+msgid "Go back to a restore point on the copy to undo changes made there since then."
+msgstr "Volte a um ponto de restauro na cópia para anular as alterações aí feitas desde então."
 
 #, php-format
 msgid "%d day left"

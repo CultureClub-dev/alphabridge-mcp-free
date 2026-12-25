@@ -1322,6 +1322,9 @@ msgstr "Site Deploy (FTP/SFTP)"
 msgid "Something went wrong. Please reload and try again."
 msgstr "Une erreur s'est produite. Veuillez recharger la page et réessayer."
 
+msgid "The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin."
+msgstr "La copie est privée, mais son cache de page n’a pas pu être vidé ; les visiteurs voient peut-être encore d’anciennes pages de la copie. Ouvrez la copie et videz le cache dans les réglages de son extension de cache."
+
 msgctxt "tool label"
 msgid "Start a large upload"
 msgstr "Commencer un gros téléversement"
@@ -12601,6 +12604,9 @@ msgstr "Les moteurs de recherche sont bloqués sur ce site. Pour les autoriser, 
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Cette page n’était plus à jour. Rien n’a été modifié. Veuillez réessayer."
 
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there."
+msgstr "Cela ne fonctionne pas depuis le site de production : l’adresse de la copie n’a pas pu être confirmée. Rien n’a été modifié. Ouvrez la copie et utilisez-y la carte « Points de restauration »."
+
 msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
 msgstr "Cela ne fonctionne pas depuis le site de production : l’adresse de la copie n’a pas pu être confirmée. Rien n’a été modifié. Ouvrez la copie et utilisez-y la carte « Montrer la copie à quelqu’un »."
 
@@ -12685,6 +12691,9 @@ msgstr "%d points de restauration."
 
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Revenez à un point de restauration pour annuler ce qui a été modifié sur cette copie depuis."
+
+msgid "Go back to a restore point on the copy to undo changes made there since then."
+msgstr "Revenez à un point de restauration sur la copie pour annuler ce qui y a été modifié depuis."
 
 #, php-format
 msgid "%d day left"
