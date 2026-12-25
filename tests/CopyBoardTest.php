@@ -622,4 +622,69 @@ final class CopyBoardTest extends TestCase {
 			$GLOBALS['wpdb']->{$what}[] = $row;
 		}
 	}
+
+	/**
+	 * Prüft: the live site says the code of the copy as it is, where the copy
+	 * took no step or the state is another one by now; with stale the state
+	 * as it is comes along.
+	 * Sonst: the person reads another reason than the one she can act on.
+	 */
+	public function testTheLiveSiteSaysTheCodeOfTheCopy(): void {
+		$this->wire();
+		$old    = AB_MCP_Sync_Pickup::ask_board()['found']['board']['shown'];
+		$shared = AB_MCP_Sync_Pickup::ask_board( 'share', $old );
+		$stale  = AB_MCP_Sync_Pickup::ask_board( 'private', $old );
+		self::assertSame( array( 'code', 'stale' ), self::ended( $stale ) );
+		self::assertSame( array( '', $shared['found']['board'] ), array( $stale['found']['code'], $stale['found']['board'] ) );
+		self::assertTrue( $stale['share_password'] === $shared['share_password'] );
+
+		$this->on( 'staging' );
+		self::assertTrue( AB_MCP_Sync_Order::forbid( 3 ) );
+		$this->on( 'live' );
+		$GLOBALS['ab_test_http'] = array();
+		$off                     = AB_MCP_Sync_Pickup::ask_board( 'private', $shared['found']['board']['shown'] );
+		self::assertSame( array( 'code', 'no_permit' ), self::ended( $off ) );
+		self::assertSame( array( 'no_permit', $shared['found']['board'] ), array( $off['found']['code'], $off['found']['board'] ), 'The last state stays beside it.' );
+		self::assertCount( 1, $GLOBALS['ab_test_http'] );
+		$this->on( 'staging' );
+		self::assertTrue( Preview::state()['shared'], 'Not made private.' );
+
+		foreach ( Board::REFUSED as $code ) {
+			$this->copy_answers( 409, array( 'refused' => $code ) );
+			self::assertSame( array( 'code', $code ), self::ended( AB_MCP_Sync_Pickup::ask_board( 'share', $old ) ) );
+			self::assertSame( $code, AB_MCP_Sync_Pickup::copy_board()['code'] );
+		}
+	}
+
+	/**
+	 * Prüft: only a person signed in on the live site who manages it asks and
+	 * has a step taken: a call with a token does not, nor an account without
+	 * that right, nor nobody; nothing goes out, nothing is stored.
+	 * Sonst: an AI connected to the live site opens the copy.
+	 */
+	public function testOnlyAPersonWithoutATokenAsks(): void {
+		$shown = Preview::fingerprint();
+		$this->wire();
+		$GLOBALS['ab_test_http'] = array();
+		$token                   = new \ReflectionProperty( \AB_MCP_Auth::class, 'current_token_hash' );
+		$cases                   = array(
+			'a token'       => static fn() => $token->setValue( null, str_repeat( 'a', 64 ) ),
+			'not the right' => static fn() => $GLOBALS['ab_test_can'] = static fn(): bool => false,
+			'nobody'        => static fn() => wp_set_current_user( 0 ),
+		);
+		foreach ( $cases as $case => $as ) {
+			$can = $GLOBALS['ab_test_can'];
+			$as();
+			foreach ( array( '', 'share', 'private' ) as $do ) {
+				self::assertInstanceOf( WP_Error::class, AB_MCP_Sync_Pickup::ask_board( $do, $shown ), $case );
+			}
+			$token->setValue( null, '' );
+			$GLOBALS['ab_test_can'] = $can;
+			wp_set_current_user( 3 );
+		}
+		self::assertSame( array(), $GLOBALS['ab_test_http'] );
+		self::assertFalse( get_option( AB_MCP_Sync_Pickup::OPTION_BOARD ) );
+		$this->on( 'staging' );
+		self::assertSame( $shown, Preview::fingerprint() );
+	}
 }
