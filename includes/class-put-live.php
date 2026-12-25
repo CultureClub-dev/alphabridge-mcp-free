@@ -792,6 +792,12 @@ final class AB_MCP_Put_Live {
 			// The same «Yes» again (a second tab), also one that came late: the click goes on by its form.
 			return '';
 		}
+		if ( $its && in_array( $e['phase'], array( 'check', 'confirm' ), true ) && '' !== AB_MCP_Sync_Pickup::lost() ) {
+			// A page from before: it is sure by now that the copy is not connected any more, so nothing begins.
+			unset( $entries[ $at ] );
+			self::save( $entries );
+			return AB_MCP_Sync_Pickup::said( 'key' );
+		}
 		if ( $late && null !== $anew ) {
 			unset( $entries[ $at ] );
 			return $anew(
