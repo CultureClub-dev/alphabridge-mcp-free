@@ -187,12 +187,15 @@ add_filter( 'wpstg.frontend.showLoginForm', array( 'AB_MCP_Preview_Protection', 
 // changed on the copy (AB_MCP_Sync_Start::locked()).
 require_once AB_MCP_DIR . 'includes/sync/class-sync-widget-times.php';
 add_action( 'updated_option', array( 'AB_MCP_Sync_Widget_Times', 'stored' ), 10, 3 );
-// A page or a post deleted for good out of the trash of a staging copy is
+// A page or a post deleted for good out of the trash of a staging copy, and a
+// menu item, category or tag a person deletes there, is
 // noted there (AB_MCP_Sync_Gone): asked before every other callback, while its
 // terms still name its language, and noted once its row is gone.
 require_once AB_MCP_DIR . 'includes/sync/class-sync-gone.php';
 add_action( 'before_delete_post', array( 'AB_MCP_Sync_Gone', 'before' ), PHP_INT_MIN, 2 );
 add_action( 'deleted_post', array( 'AB_MCP_Sync_Gone', 'deleted' ), 10, 2 );
+add_action( 'pre_delete_term', array( 'AB_MCP_Sync_Gone', 'before_term' ), PHP_INT_MIN, 2 );
+add_action( 'delete_term', array( 'AB_MCP_Sync_Gone', 'deleted_term' ), 10, 1 );
 // The pickup of the production site (T5): a person fetches the state of the
 // staging site with one click; the order sheet goes out once, to the
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).

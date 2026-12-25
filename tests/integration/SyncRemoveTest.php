@@ -66,6 +66,9 @@ final class SyncRemoveTestOptionWriter {
 	/** @var bool Whether it refuses every setting, as Pro does where a rule of this site holds it. */
 	public static $refuses = false;
 
+	/** @var string|null The setting it refuses with the lock of Pro, as the page it names is not published on this site. */
+	public static $unpublished = null;
+
 	public static function ref_of( $raw ) {
 		return is_scalar( $raw ) && '' !== (string) $raw ? (string) $raw : null;
 	}
@@ -94,6 +97,9 @@ final class SyncRemoveTestOptionWriter {
 	}
 
 	public static function precheck( array $prepared, $live_id, $now ) {
+		if ( self::$unpublished === $prepared['name'] ) {
+			return new \WP_Error( 'ab_mcp_sync_locked', 'The page is not published here.', array( 'lock' => array( 'key' => 'option:page_unpublished', 'stage' => 'Z8', 'reason' => 'The page is not published here.' ) ) );
+		}
 		return self::$refuses ? new \WP_Error( 'ab_mcp_sync_locked', 'A rule of this site holds the setting.' ) : true;
 	}
 
@@ -190,6 +196,16 @@ final class SyncRemoveTestOptionWriter {
 	}
 }
 
+/** A writer of navigations as Pro has one, on a site where the navigation would move the one shown in a block without a menu of its own: its check before the first write refuses it. */
+final class SyncRemoveTestNavigationWriter extends \AB_MCP_Sync_Post_Writer {
+
+	const TYPES = array( 'wp_navigation' );
+
+	public static function precheck( array $prepared, $live_id, $now ) {
+		return self::locked( 'post:navigation_fallback', 'It would show there.' );
+	}
+}
+
 /**
  * The entrance of «Put this state live» as Pro has it (L1-2): it lists what a
  * case sets beside the pieces, and its part content takes out what the list of
@@ -206,6 +222,12 @@ final class SyncRemoveTestClick {
 	/** @var string[] The settings it takes over, by their names. */
 	public static $settings = array();
 
+	/** @var string[] What else of the copy it takes over like them, by key; each once a click, as Pro leaves what its run refused. */
+	public static $also = array();
+
+	/** @var bool Whether the click stops at a run whose check refused something, as Pro does where that is more than its own piece. */
+	public static $stops = false;
+
 	/** @var bool Whether it leaves the plugin that makes the copy of this test out of what stays, so that a click can bring everything. */
 	public static $whole = false;
 
@@ -218,6 +240,8 @@ final class SyncRemoveTestClick {
 	public static function reset(): void {
 		self::$list     = array();
 		self::$settings = array();
+		self::$also     = array();
+		self::$stops    = false;
 		self::$whole    = false;
 		self::$first    = null;
 		self::$given    = array();
@@ -235,13 +259,14 @@ final class SyncRemoveTestClick {
 		return $out;
 	}
 
-	/** The settings of $settings the copy changed, by their key. */
+	/** The settings of $settings the copy changed, and what $also names, by their key. */
 	private static function changed( string $id ): array {
-		return array() === self::$settings ? array() : array_filter( array_intersect_key( self::entries( $id ), array_fill_keys( array_map( static fn( string $name ): string => 'option|' . $name, self::$settings ), true ) ), static fn( array $entry ): bool => 'take_over' === $entry['action'] );
+		$keys = array_merge( array_map( static fn( string $name ): string => 'option|' . $name, self::$settings ), self::$also );
+		return array() === $keys ? array() : array_filter( array_intersect_key( self::entries( $id ), array_fill_keys( $keys, true ) ), static fn( array $entry ): bool => in_array( $entry['action'], array( 'take_over', 'create' ), true ) );
 	}
 
 	public static function names( $report_id ) {
-		$set = array_map( static fn( array $entry ): array => array( 'kind' => 'option', 'ref' => $entry['staging']['ref'] ), array_values( self::changed( (string) $report_id ) ) );
+		$set = array_map( static fn( array $entry ): array => array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ), array_values( self::changed( (string) $report_id ) ) );
 		return array() === $set ? null : array( 'objects' => $set, 'media' => array(), 'code' => array() );
 	}
 
@@ -273,6 +298,9 @@ final class SyncRemoveTestClick {
 		$open          = \AB_MCP_Sync_Run::open_run();
 		if ( is_array( $open ) && isset( $click['runs'][ (int) $open['run_id'] ] ) ) {
 			$said = \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => (int) $open['run_id'] ) );
+			if ( self::$stops && is_array( $said ) && 'closed_aborted' === $said['state'] ) {
+				return new \WP_Error( 'ab_mcp_sync_run_aborted', 'The check refused it.' );
+			}
 			return is_wp_error( $said ) ? $said : ( in_array( (string) $said['state'], \AB_MCP_Sync_Schema::CLOSED, true ) ? 'wrote' : 'step' );
 		}
 		if ( ! empty( $click['finish'] ) ) {
@@ -288,9 +316,13 @@ final class SyncRemoveTestClick {
 		}
 		$id     = (string) \AB_MCP_Sync_Report::mine();
 		$set    = array_intersect_key( self::changed( $id ), $click['list'] );
+		foreach ( array_keys( $click['runs'] ) as $run ) {
+			$did = array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['staging_ref'], (array) \AB_MCP_Sync_Run::get( (int) $run )['plan']['objects'] );
+			$set = array_diff_key( $set, array_fill_keys( array_intersect( self::$also, $did ), true ) );
+		}
 		$select = array();
 		foreach ( self::entries( $id ) as $key => $entry ) {
-			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'] && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] );
+			$out = \AB_MCP_Put_Live::TRASH === ( $click['list'][ $key ][ \AB_MCP_Put_Live::LINE ] ?? null ) && 'remove' === $entry['action'];
 			if ( ( $out || isset( $set[ $key ] ) ) && \AB_MCP_Put_Live::confirmed( $entry ) ) {
 				$select[] = (int) $entry['n'];
 			}
@@ -332,7 +364,8 @@ final class SyncRemoveTest extends TestCase {
 		SyncRemoveTestEntrance::$does  = null;
 		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
 		SyncRemoveTestClick::reset();
-		SyncRemoveTestOptionWriter::$refuses = false;
+		SyncRemoveTestOptionWriter::$refuses     = false;
+		SyncRemoveTestOptionWriter::$unpublished = null;
 		self::$writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
 	}
 
@@ -2228,7 +2261,7 @@ final class SyncRemoveTest extends TestCase {
 
 	/** The list «Stayed on the copy» of what was deleted there: by its sentence the names, a line each, both in the order of the alphabet. */
 	private static function out_list(): array {
-		return self::sorted( array_filter( self::copy_of( 'stayed' ), static fn( string $text ): bool => 1 === preg_match( '/^(Stays on the live site|This goes to the trash|This was removed)/', $text ), ARRAY_FILTER_USE_KEY ) );
+		return self::sorted( array_filter( self::copy_of( 'stayed' ), static fn( string $text ): bool => 1 === preg_match( '/^(Stays on the live site|This goes to the trash|This is removed|This was removed)/', $text ), ARRAY_FILTER_USE_KEY ) );
 	}
 
 	private static function sorted( array $by ): array {
@@ -3126,5 +3159,217 @@ final class SyncRemoveTest extends TestCase {
 		self::undo_of( $first );
 		self::assertSame( array( array( $home, $blog ), 'publish', 'publish', 'draft', 'draft' ), array( self::places(), self::status_of( $home ), self::status_of( $blog ), self::status_of( $new ), self::status_of( $posts ) ) );
 		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', self::card()[0] );
+	}
+
+	/* --------------------------- what the check of a run of Pro refused */
+
+	/** The rows of the list «What went live so far», the newest first: the number of the run and its state. */
+	private static function run_list(): array {
+		preg_match_all( '/<tr><td>No\. (\d+),.*?<\/td><td>([^<]*)<\/td>/s', \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), $found, PREG_SET_ORDER );
+		return array_map( static fn( array $one ): array => array( (int) $one[1], $one[2] ), $found );
+	}
+
+	/** Why a navigation of the copy stays that would move the one of a block without a menu of its own. */
+	private const NAVIGATION = 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. What needs this navigation waits with it; the other changes go live. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.';
+
+	/** Why the settings of the home page stay while the page one of them names is not published on the live site. */
+	private const UNPUBLISHED = 'This setting stays as it is on the live site with this click, because the page it names is not published there. Once that page is live there, click Put this state live again.';
+
+	/** A click with a page and a new navigation the check of the run of Pro refuses. */
+	private static function a_navigation_refused( bool $stops = false ): array {
+		self::a_copy();
+		self::with_the_click();
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'post', array( 'wp_navigation' ), SyncRemoveTestNavigationWriter::class ) );
+		self::on_b( self::args( 'page', 'angebot', 'Neu.' ) );
+		$there = self::on_b( self::args( 'wp_navigation', 'hauptmenue', '<!-- wp:home-link /-->', array( 'post_title' => 'Hauptmenü' ) ) );
+		SyncRemoveTestClick::$also  = array( 'post|' . $there );
+		SyncRemoveTestClick::$whole = true;
+		SyncRemoveTestClick::$stops = $stops;
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$click = self::copy_of( 'click' );
+		self::assertSame( array( $stops ? 'take' : 'done', $stops ), array( $click['phase'], ! empty( $click['stop'] ) ) );
+		return $click;
+	}
+
+	/**
+	 * Prüft: the click puts a page live, and the run of Pro refuses a new
+	 * navigation, as a navigation block without a menu of its own would show it.
+	 * «Stayed on the copy» names it with its own sentence, which sends the
+	 * person to that block on the copy, not to the live site.
+	 * Sonst: the person makes the navigation by hand on the live site, and there
+	 * the block shows another menu than before.
+	 */
+	public function testANavigationThatWouldShowInAnotherPlaceSaysWhatToDoOnTheCopy(): void {
+		self::a_navigation_refused();
+		self::assertSame( 'publish', self::status_of( self::live_page( 'angebot' ) ) );
+		self::assertSame( array( self::NAVIGATION => array( 'navigation “Hauptmenü”' ) ), self::copy_of( 'stayed' ) );
+	}
+
+	/**
+	 * Prüft: the copy shows a home page and a posts page, and on the live site
+	 * the home page is a draft: the run of Pro refuses the setting that names
+	 * it, and the three settings, which go together, wait. «Stayed on the copy»
+	 * says so in one line, as WordPress shows the three as one, with what to
+	 * do; the card counts three as before. Once the page is live, the next
+	 * click takes them. Where the run refuses them for something else, the
+	 * list is as before.
+	 * Sonst: the person sets the home page by hand, and the visitors find a
+	 * page that is not there, or she reads one name three times.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testASettingWhosePageIsNotPublishedOnTheLiveSiteSaysSoInOneLine( bool $draft ): void {
+		$home = self::on_a( 'page', 'startseite' );
+		$blog = self::on_a( 'page', 'blog' );
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		self::with_the_settings();
+		SyncRemoveTestClick::$also     = preg_filter( '/^/', 'option|', SyncRemoveTestClick::$settings );
+		SyncRemoveTestClick::$settings = array();
+		SyncRemoveTestClick::$whole    = true;
+		wp_update_post( array( 'ID' => $home, 'post_status' => 'draft' ) );
+		self::copy_of( 'set_on_the_copy', array( 'show_on_front' => 'page', 'page_on_front' => $home, 'page_for_posts' => $blog ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Neu.' ) ) ) );
+		SyncRemoveTestOptionWriter::$unpublished = $draft ? 'page_on_front' : null;
+		SyncRemoveTestOptionWriter::$refuses     = ! $draft;
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'done', 'Neu.', array( 0, 0 ) ), array( self::copy_of( 'click' )['phase'], get_post( $page )->post_content, self::places() ) );
+		$name = 'setting “Your homepage displays”';
+		self::assertSame( $draft ? array( self::UNPUBLISHED => array( $name ) ) : array( 'Please make this change directly on the live site.' => array( $name, $name, $name ) ), self::copy_of( 'stayed' ) );
+		self::assertStringContainsString( '3 changes are still only on the copy: ' . $name . ' and 2 more.', \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), 'The card counts them as before.' );
+
+		wp_publish_post( $home );
+		SyncRemoveTestOptionWriter::$unpublished = null;
+		SyncRemoveTestOptionWriter::$refuses     = false;
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( array( $home, $blog ), array() ), array( self::places(), self::copy_of( 'stayed' ) ) );
+	}
+
+	/**
+	 * Prüft: a run of a click whose check refused everything wrote nothing,
+	 * and the click went on: «What went live so far» does not list it, also
+	 * once the click is undone. The run that wrote stands there, and the Undo.
+	 * Sonst: beside «Live. Your visitors see it now.» the person reads
+	 * «aborted, 0 of 4 done» without a name, and looks for a failure.
+	 */
+	public function testARunThatWroteNothingStandsInNoListWhereItsClickWentOn(): void {
+		$click = self::a_navigation_refused();
+		$empty = (int) array_key_first( $click['pro']['runs'] );
+		self::assertSame( 'closed_aborted', \AB_MCP_Sync_Run::get( $empty )['state'] );
+		$wrote = ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $click['id'] );
+		self::assertSame( array( array( $wrote[0], 'done' ) ), self::run_list() );
+		self::copy_of( 'undone' );
+		$rows = self::run_list();
+		self::assertSame( array( 2, array( $wrote[0], 'done' ), false ), array( count( $rows ), $rows[1], in_array( $empty, array_column( $rows, 0 ), true ) ) );
+	}
+
+	/**
+	 * Prüft: the same run where the click stopped at it stands in the list, as
+	 * the person looks there for why. Once she let the click go on to its end,
+	 * it stands there no more.
+	 * Sonst: a click that stopped leaves no trace of why, or one that came to
+	 * its end one of a failure.
+	 */
+	public function testTheRunAClickStoppedAtStaysInTheList(): void {
+		$click = self::a_navigation_refused( true );
+		$empty = (int) array_key_last( $click['pro']['runs'] );
+		self::assertContains( array( $empty, 'aborted' ), self::run_list() );
+		SyncRemoveTestClick::$stops = false;
+		for ( $i = 0; $i < 60 && 'take' === self::copy_of( 'click' )['phase']; $i++ ) {
+			self::assertIsString( \AB_MCP_Put_Live::step( '', '', true, new PutLiveCopyFetcher() ) );
+		}
+		self::assertSame( 'done', self::copy_of( 'click' )['phase'] );
+		self::assertNotContains( array( $empty, 'aborted' ), self::run_list() );
+	}
+
+	/* -------------------------------- what is new and still used here */
+
+	/** The sentence of something new that stays as long as something here uses it, after its reason. */
+	private const USED = ' Once that is no longer so, plan the way back again.';
+
+	/** The number and status of a new page of a click on the live site. */
+	private static function new_page( string $slug ): array {
+		$id = self::live_page( $slug );
+		return array( $id, self::status_of( $id ) );
+	}
+
+	/**
+	 * Prüft: the copy has a new home page under a new page, and the old one is
+	 * a draft there; all of it goes live with one click. One «Undo» takes both
+	 * new pages away: the parent, which only the new home page held, goes with
+	 * the one turn that takes that one.
+	 * Sonst: the parent stays published for good, and the card says so to
+	 * nobody.
+	 */
+	public function testOneUndoTakesTheNewHomePageAndThePageAboveItAway(): void {
+		$old = self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $old );
+		self::a_copy();
+		self::with_the_settings();
+		$above = self::on_b( self::args( 'page', 'ueber-uns', 'Oben.' ) );
+		$there = self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.', array( 'post_parent' => $above ) ) );
+		self::copy_of( 'set_on_the_copy', array( 'page_on_front' => $there ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $old, 'post_status' => 'draft' ) ) ) );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		list( $new, $is )   = self::new_page( 'ueber-uns/neue-startseite' );
+		list( $over, $was ) = self::new_page( 'ueber-uns' );
+		self::assertSame( array( $new, 'publish', 'publish', 'draft' ), array( (int) get_option( 'page_on_front' ), $is, $was, self::status_of( $old ) ) );
+		$click = self::copy_of( 'click' );
+		self::copy_of( 'undone' );
+		self::assertSame( array( $old, 'publish', 'trash', 'trash' ), array( (int) get_option( 'page_on_front' ), self::status_of( $old ), self::status_of( $new ), self::status_of( $over ) ) );
+		self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', self::card()[0] );
+	}
+
+	/**
+	 * Prüft: a new page of a click got a menu item on the live site since, or
+	 * a page under it. «Undo» leaves it, says why and what to do, and stays
+	 * open; the pair stays as it is. Once nothing uses the page, the same
+	 * «Undo» lays it into the trash. A comment holds it as before: it stays as
+	 * a rest, and the «Undo» is at its end.
+	 * Sonst: the page stays for good, though nothing uses it any more.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'item' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'under' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'comment' ) )]
+	public function testANewPageSomethingUsesGoesWithTheSameUndoOnceNothingDoes( string $by ): void {
+		self::a_copy();
+		self::with_the_click();
+		self::on_b( self::args( 'page', 'angebot', 'Neu.' ) );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$new = self::live_page( 'angebot' );
+		if ( 'item' === $by ) {
+			$user = wp_update_nav_menu_item( wp_create_nav_menu( 'Hauptmenü' ), 0, array( 'menu-item-object-id' => $new, 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );
+			$why  = "Menu items name it ($user), which the backup of its step does not hold, so it is not laid into the trash.";
+		} elseif ( 'under' === $by ) {
+			$user = self::on_a( 'page', 'darunter', array( 'post_parent' => $new ) );
+			$why  = "The posts $user hang under it, and their addresses would change with it in the trash, so it is not laid into the trash.";
+		} else {
+			$user = wp_insert_comment( array( 'comment_post_ID' => $new, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) );
+		}
+		self::assertIsInt( $user );
+		$click = self::copy_of( 'click' );
+		self::copy_of( 'undone' );
+		self::assertSame( 'publish', self::status_of( $new ) );
+		if ( 'comment' === $by ) {
+			self::assertSame( 'residual', self::state( $new )['pair']['state'] );
+			self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
+			return;
+		}
+		self::assertSame( array( 'failed', 'Not written: ' . $why . self::USED ), self::last_said( $new ) );
+		self::assertSame( array( 'active', 0 ), array( self::state( $new )['pair']['state'], self::click_of( $click )['undone'] ) );
+		list( $text, $print ) = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone.', $text );
+		self::assertSame( $click['print'], $print );
+		wp_delete_post( $user, true );
+		self::copy_of( 'undone' );
+		self::assertSame( 'trash', self::status_of( $new ) );
+		self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
 	}
 }

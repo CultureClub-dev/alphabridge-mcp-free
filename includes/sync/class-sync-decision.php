@@ -60,7 +60,8 @@
  * menu with an item removed on staging (menu:remove_item, the menu with all
  * its items), a widget area with an instance removed on staging
  * (widget_area:remove_instance, against the instances of its base in
- * base_extra), and mutual references. Each with its reason and stage.
+ * base_extra), both only where the entrance (AB_MCP_Sync_Out) takes neither
+ * out, and mutual references. Each with its reason and stage.
  *
  * THE GRAPH (decision 16): the necessary references of the staging object of
  * every entry a takeover would write (take over, create) or a person may
@@ -91,6 +92,7 @@ require_once __DIR__ . '/class-sync-proposal.php';
 require_once __DIR__ . '/class-sync-file-kind.php';
 require_once __DIR__ . '/class-sync-single.php';
 require_once __DIR__ . '/class-sync-out.php';
+require_once __DIR__ . '/class-sync-widget-times.php';
 
 /**
  * Class AB_MCP_Sync_Decision
@@ -220,6 +222,18 @@ final class AB_MCP_Sync_Decision {
 	 * the choice of a person by its number, never by itself.
 	 */
 	const TO_TRASH = 'Deleted on staging, unchanged on this site: it goes into the trash of this site only where select names its entry by its number, never with all=true. The way back brings it back.';
+
+	/**
+	 * Said after the words of a menu item, category or tag deleted on staging
+	 * and unchanged here (AB_MCP_Sync_Out::structure()), as TO_TRASH.
+	 */
+	const TO_OUT = 'Deleted on staging, unchanged on this site: it is taken out of this site only where select names its entry by its number, never with all=true. The way back brings it back.';
+
+	/**
+	 * Said after the words of a widget area a widget was removed from on
+	 * staging, where a takeover takes it out here (operation_locks()).
+	 */
+	const WIDGET_OUT = 'A widget removed from it on staging is taken out of it on this site as well. The way back brings it back.';
 
 	/** The types of posts of a font of the font library (Z8b branch 8, E14): removed on staging, offered for removal by number (Z8b limit 10). */
 	const FONT_POSTS = array( 'wp_font_family', 'wp_font_face' );
@@ -356,7 +370,7 @@ final class AB_MCP_Sync_Decision {
 			}
 			$items[] = self::match_item( $entry, $lines, $ctx['unread'] );
 		}
-		self::operation_locks( $items );
+		self::operation_locks( $items, $complete );
 		self::guard_locks( $items, $guarded );
 		self::builder_locks( $items, $apart );
 		self::graph( $items, $pairs );
@@ -559,7 +573,7 @@ final class AB_MCP_Sync_Decision {
 		$laid = 3 === $row && '3' === $rule ? self::laid_there( $item ) : null;
 		if ( null !== $laid && AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) ) {
 			$out['action']  = 'remove';
-			$out['words']   = self::TO_TRASH;
+			$out['words']   = AB_MCP_Sync_Out::structure( $item['kind'], $item['subtype'] ) ? self::TO_OUT : self::TO_TRASH;
 			$out['trashed'] = $laid;
 			return $out;
 		}
@@ -573,8 +587,8 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
-	 * Whether an object of row 3 may go into the trash of this site
-	 * (AB_MCP_Sync_Out), the entrance aside: the line of the staging site is
+	 * Whether an object of row 3 may go into the trash of this site, or out of
+	 * it (AB_MCP_Sync_Out), the entrance aside: the line of the staging site is
 	 * there and says trash, of the same type, and the base of its pair was set
 	 * by a run or by the copy. An object without a line there never goes,
 	 * whatever the inventory holds. Its entry carries what this gives
@@ -780,12 +794,18 @@ final class AB_MCP_Sync_Decision {
 	 * The locks of what a takeover would do (decisions 21, 25, 28): creating
 	 * Additional CSS, or updating CSS this site does not link to its
 	 * stylesheet; creating a term (or menu) with meta; a menu with an item
-	 * removed on staging, as a whole; a widget area with an instance removed
-	 * on staging, against the instances of its base.
+	 * removed on staging, as a whole, unless the entrance takes menu items
+	 * (L1-3: the item goes or stays by itself then); a widget area with an
+	 * instance removed on staging, against the instances of its base, unless
+	 * the entrance takes widgets, this site left the area as it was and every
+	 * such instance is surely removed (shown_widgets()).
 	 *
-	 * @param array[] $items Items (changed in place).
+	 * @param array[]  $items    Items (changed in place).
+	 * @param callable $complete See report().
 	 */
-	private static function operation_locks( array &$items ) {
+	private static function operation_locks( array &$items, callable $complete ) {
+		self::whole_menus( $items );
+		$shown = AB_MCP_Sync_Out::takes( 'widget_area', null ) ? self::shown_widgets( $items, $complete ) : null;
 		$menus = array(
 			'l' => array(),
 			's' => array(),
@@ -809,7 +829,12 @@ final class AB_MCP_Sync_Decision {
 				$items[ $i ]['locks'][] = self::lock( 'term:create_with_meta' );
 			}
 			if ( 'widget_area' === $item['kind'] && null !== $item['pair'] && 'changed' === ( $item['sides']['staging'] ?? null ) && self::removed_instances( $item ) ) {
-				$items[ $i ]['locks'][] = self::lock( 'widget_area:remove_instance' );
+				if ( null !== $shown && 'unchanged' === ( $item['sides']['live'] ?? null ) && ! self::removed_instances( $item, $shown ) ) {
+					$items[ $i ]['words'] = self::WORDS[ $item['result'] ] . ' ' . self::WIDGET_OUT;
+					$items[ $i ]['gone']  = self::gone_here( $item );
+				} else {
+					$items[ $i ]['locks'][] = self::lock( 'widget_area:remove_instance' );
+				}
 			}
 			// An item of a menu removed on staging: its menus, on both sides.
 			if ( 'menu_item' === $item['kind'] && null !== $item['pair'] && 'deleted' === ( $item['sides']['staging'] ?? null ) && 'deleted' !== ( $item['sides']['live'] ?? null ) ) {
@@ -818,7 +843,7 @@ final class AB_MCP_Sync_Decision {
 				}
 			}
 		}
-		if ( array() === $menus['l'] ) {
+		if ( array() === $menus['l'] || AB_MCP_Sync_Out::takes( 'menu_item', null ) ) {
 			return;
 		}
 		// The staging menus of those menus, by their pairs.
@@ -829,7 +854,7 @@ final class AB_MCP_Sync_Decision {
 		}
 		foreach ( $items as $i => $item ) {
 			$hit = false;
-			if ( '0' === $item['rule'] ) {
+			if ( '0' === $item['rule'] || 'remove' === $item['action'] ) {
 				continue;
 			} elseif ( 'menu' === $item['kind'] ) {
 				$hit = ( null !== $item['l'] && isset( $menus['l'][ (string) $item['l']['ref'] ] ) ) || ( null !== $item['s'] && isset( $menus['s'][ (string) $item['s']['ref'] ] ) );
@@ -843,6 +868,30 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( $hit ) {
 				$items[ $i ]['locks'][] = self::lock( 'menu:remove_item' );
+			}
+		}
+	}
+
+	/**
+	 * A menu item goes only where the menus it hangs in here are still on the
+	 * staging site: of a menu deleted there as a whole nothing goes, else an
+	 * empty one would stay here.
+	 *
+	 * @param array[] $items Items (changed in place).
+	 */
+	private static function whole_menus( array &$items ) {
+		$there = array();
+		foreach ( $items as $item ) {
+			if ( 'menu' === $item['kind'] && null !== $item['pair'] && in_array( $item['sides']['staging'] ?? null, array( 'unchanged', 'changed' ), true ) ) {
+				$there[] = (string) $item['pair']['live_ref'];
+			}
+		}
+		foreach ( $items as $i => $item ) {
+			$in = 'menu_item' === $item['kind'] && 'remove' === $item['action'] ? self::menus_of( $item['l'] ) : null;
+			if ( null !== $in && ( array() === $in || array() !== array_diff( $in, $there ) ) ) {
+				$items[ $i ]            = self::result( $item, $item['result'], $item['rule'], $item['row'], self::TABLE[ $item['row'] ][3] );
+				$items[ $i ]['locks'][] = self::lock( '*:delete' );
+				unset( $items[ $i ]['words'], $items[ $i ]['trashed'] );
 			}
 		}
 	}
@@ -925,10 +974,11 @@ final class AB_MCP_Sync_Decision {
 	 * Whether an instance of the base of a widget area is missing on staging
 	 * now; true where the instances of either are not known (fail closed).
 	 *
-	 * @param array $item Item of a pair.
+	 * @param array                   $item  Item of a pair.
+	 * @param array<string,true>|null $shown shown_widgets(): only one missing here that is still among these.
 	 * @return bool
 	 */
-	private static function removed_instances( array $item ) {
+	private static function removed_instances( array $item, $shown = null ) {
 		$base = $item['pair']['base_extra']['instances']['staging'] ?? null;
 		$now  = is_array( $item['s'] ) ? ( $item['s']['instances'] ?? null ) : null;
 		if ( ! is_array( $base ) || ! is_array( $now ) ) {
@@ -939,11 +989,57 @@ final class AB_MCP_Sync_Decision {
 			$have[ AB_MCP_Sync_Canon::encode( $id ) ] = true;
 		}
 		foreach ( $base as $id ) {
+			if ( null !== $shown && ! isset( $shown[ AB_MCP_Sync_Canon::encode( $id ) ] ) ) {
+				continue;
+			}
 			if ( ! isset( $have[ AB_MCP_Sync_Canon::encode( $id ) ] ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The widgets of this site a takeover of an area takes out of it: at the
+	 * place each has in the base, where both lists name the same widgets.
+	 *
+	 * @param array $item Item of a pair, removed_instances() of it asked.
+	 * @return string[] Their ids here.
+	 */
+	private static function gone_here( array $item ) {
+		$base = $item['pair']['base_extra']['instances'];
+		$gone = array_diff( array_map( 'strval', array_values( $base['staging'] ) ), array_map( 'strval', $item['s']['instances'] ) );
+		return array_values( array_map( 'strval', array_intersect_key( array_values( (array) ( $base['live'] ?? array() ) ), $gone ) ) );
+	}
+
+	/**
+	 * Every widget the staging site still has in an area of a theme
+	 * (AB_MCP_Sync_Widget_Times::area()), also one its line leaves out as a
+	 * credential: a widget of a base that is not among these was removed
+	 * there. WordPress moves some of those it removes to the inactive ones.
+	 *
+	 * @param array[]  $items    Items.
+	 * @param callable $complete See report().
+	 * @return array<string,true>|null By the encoded id; null where an area does not say what it holds, or not every one is in the package.
+	 */
+	private static function shown_widgets( array $items, callable $complete ) {
+		if ( true !== $complete( 'widget_area', null ) ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $items as $item ) {
+			if ( 'widget_area' !== $item['kind'] || null === $item['s'] || ( is_string( $item['s']['ref'] ) && ! AB_MCP_Sync_Widget_Times::area( $item['s']['ref'] ) ) ) {
+				continue;
+			}
+			if ( empty( $item['s']['complete'] ) || ! is_array( $item['s']['instances'] ?? null ) ) {
+				return null;
+			}
+			$left_out = preg_filter( '/^widget:/', '', array_filter( (array) ( $item['s']['b9'] ?? array() ), 'is_string' ) );
+			foreach ( array_merge( $item['s']['instances'], $left_out ) as $id ) {
+				$out[ AB_MCP_Sync_Canon::encode( $id ) ] = true;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -1373,8 +1469,10 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $item['single'] ) ) {
 			$out['single'] = $item['single'];
 		}
-		if ( isset( $item['trashed'] ) ) {
-			$out['trashed'] = $item['trashed'];
+		foreach ( array( 'trashed', 'gone' ) as $field ) {
+			if ( isset( $item[ $field ] ) ) {
+				$out[ $field ] = $item[ $field ];
+			}
 		}
 		$one         = null !== $item['s'] ? $item['s'] : $item['l'];
 		$out['sort'] = AB_MCP_Sync_Canon::encode( array( is_array( $one ) && isset( $one['identity'] ) ? $one['identity'] : array(), is_array( $one ) ? ( $one['ref'] ?? ( $one['ref_sha256'] ?? '' ) ) : '', null === $item['pair'] ? 0 : (int) $item['pair']['id'] ) );
@@ -1385,8 +1483,9 @@ final class AB_MCP_Sync_Decision {
 	 * The pair of an entry as shown: its number, state, override and last
 	 * run; an active one with what the step of a piece that wrote it last
 	 * left out (base_extra left_out, T2-P3), as the pair holds it: places,
-	 * targets, cases and what this site keeps there, by numbers. The pair
-	 * of an entry without a list as before.
+	 * targets, cases and what this site keeps there, by numbers; and origin,
+	 * where a way back brought the object back here (base_origin revert). The
+	 * pair of an entry without a list as before.
 	 *
 	 * @param array|null $pair The pair of the item.
 	 * @return array|null
@@ -1404,6 +1503,9 @@ final class AB_MCP_Sync_Decision {
 		$list = $pair['base_extra']['left_out'] ?? null;
 		if ( 'active' === $pair['state'] && is_array( $list ) && array() !== $list ) {
 			$out['left_out'] = $list;
+		}
+		if ( 'revert' === ( $pair['base_origin'] ?? null ) ) {
+			$out['origin'] = 'revert';
 		}
 		return $out;
 	}

@@ -181,6 +181,9 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 	/** @var string[] What missing_files() names: the files of the font not at their place (Prüfstelle 2 Pro, 1). */
 	public static $missing = array();
 
+	/** @var string|null Why take_in() lays nothing in, as where its address is another's now; null where it does. */
+	public static $refuses = null;
+
 	/**
 	 * The files the font laid in again names that are not at their place, as
 	 * the writer of fonts of Pro names those a run of the code took.
@@ -253,6 +256,9 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 	public static function take_in( $live_id, array $journal, array $kept ) {
 		global $wpdb;
 		unset( $journal );
+		if ( null !== self::$refuses ) {
+			return self::$refuses;
+		}
 		foreach ( $kept as $data ) {
 			if ( false === $wpdb->insert( $wpdb->posts, $data['row'] ) ) {
 				return new \WP_Error( 'ab_test_take_in', 'The row was not laid in.' );
@@ -1177,6 +1183,36 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		$says = (string) ( $step['result']['message'] ?? '' );
 		self::assertStringContainsString( 'its way back lays them back: wp_site_revert action=plan with the run_id of that run', $says, 'With the way back of the run of the code.' );
 		self::assertStringNotContainsString( 'as it was before the run', $says );
+	}
+
+	/**
+	 * Prüft: L1-3. The writer lays nothing in, as the place of the font is
+	 * another's here now: the step says why and what it kept, and stays open,
+	 * so that the next way back lays the font in once its place is free.
+	 * Sonst: the step counts as taken back, and the font never comes back.
+	 */
+	public function testAWayBackWhoseWriterLaysNothingInStaysOpenUntilItCan(): void {
+		$table                           = AB_MCP_Sync_Writers::all();
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::pair();
+		$made = self::both( array( array( 'op' => 'insert_post', 'args' => self::post( 'wp_font_family', 'inter', '{"fontFamily":"Inter, sans-serif","name":"Inter","slug":"inter"}' ), 'as' => 'font' ) ) );
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'delete_post', 'post' => (int) $made['b']['font'] ) ) );
+		$report = self::report( self::staged() );
+		$entry  = array_values( array_filter( $report['all'], static fn( array $one ): bool => 'wp_font_family' === $one['subtype'] ) );
+		$push   = self::forward( array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array( (int) $entry[0]['n'] ) ) );
+		self::assertNull( get_post( (int) $made['a']['font'] ), 'The case.' );
+		SyncWayBackWithoutWriterTestFontWriter::$refuses = 'Its address is taken here now.';
+		try {
+			$step = self::steps_of( self::back( $push ), 'revert' )[0];
+		} finally {
+			SyncWayBackWithoutWriterTestFontWriter::$refuses = null;
+		}
+		self::assertSame( array( 'failed', true ), array( $step['state'], $step['result']['again'] ?? null ) );
+		self::assertStringContainsString( 'Its address is taken here now.', $step['result']['message'] );
+		self::assertSame( 'done', self::steps_of( self::back( $push ), 'revert' )[0]['state'] );
+		self::assertInstanceOf( \WP_Post::class, get_post( (int) $made['a']['font'] ) );
 	}
 
 	/**

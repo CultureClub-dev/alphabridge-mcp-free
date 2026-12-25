@@ -1126,14 +1126,18 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Whether this installation takes the object of a step remove out: a post
 	 * or a page by the entrance into the trash (AB_MCP_Sync_Out), any other
-	 * by its writer, which lays it in again as well.
+	 * by its writer, which lays it in again as well, a menu item or a term
+	 * only where the entrance takes its kind too.
 	 *
 	 * @param array  $item Item.
 	 * @param string $w    Its writer.
 	 * @return bool
 	 */
 	private static function takes_out( array $item, $w ) {
-		return AB_MCP_Sync_Out::step( $item ) ? AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) : self::seam( $w, 'take_out' ) && self::seam( $w, 'take_in' );
+		if ( AB_MCP_Sync_Out::step( $item ) ) {
+			return AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] );
+		}
+		return ( ! AB_MCP_Sync_Out::removes( $item ) || AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) ) && self::seam( $w, 'take_out' ) && self::seam( $w, 'take_in' );
 	}
 
 	/**
@@ -1757,8 +1761,8 @@ final class AB_MCP_Sync_Engine {
 	 * the steps of its faces, AB_MCP_Sync_Push::faces_first()).
 	 * Done where it is gone and something was kept, the references in the
 	 * journal (out) for the way back (revert_out()); failed where its writer
-	 * took nothing out (why); unclear where it did not end. Its pair stays
-	 * as it is: the next report finds the object removed on both sides
+	 * took nothing out (why); unclear where it did not end. Its pair keeps its
+	 * bases and takes the number of the run (ran()): the next report finds the object removed on both sides
 	 * (row 10). The font file goes with a later run of the code (font_note()).
 	 * A post or page in the trash of the staging site goes the same way up to
 	 * its backup, asked once more what holds it (AB_MCP_Sync_Out::stays());
@@ -1795,9 +1799,9 @@ final class AB_MCP_Sync_Engine {
 				'pair_id'     => (int) $item['pair_id'],
 				'as_draft'    => false,
 				'target'      => null,
-				// Its subtype for writer_of(): a post, the one kind a step
-				// remove has (Z8b limit 10).
-				'identity'    => ( isset( $item['identity'] ) && is_array( $item['identity'] ) ? $item['identity'] : array() ) + array( 'post_type' => (string) $item['subtype'] ),
+				// Its subtype for writer_of(): of a post its type, of a term its
+				// taxonomy; a menu item has none.
+				'identity'    => ( isset( $item['identity'] ) && is_array( $item['identity'] ) ? $item['identity'] : array() ) + ( 'menu_item' === $item['kind'] ? array() : array( 'term' === $item['kind'] ? 'taxonomy' : 'post_type' => (string) $item['subtype'] ) ),
 				// The hash it had when the step took it out (the plan bound
 				// it): the way back lays it in again as it was.
 				'before'      => (string) $item['live_hash'],
@@ -1824,7 +1828,7 @@ final class AB_MCP_Sync_Engine {
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s of this site changed since the plan (or cannot be read whole); nothing was written. Make a new report and plan again.', 'alphabridge-mcp' ), $item['kind'], $live_id ), $journal );
 		}
 		// What holds it here asked again: a comment, or a page under it, may have come since the plan.
-		$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : null;
+		$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : ( AB_MCP_Sync_Out::removes( $item ) ? AB_MCP_Sync_Out::holds( $item['kind'], $item['subtype'], (int) $live_id ) : null );
 		if ( null !== $stays ) {
 			return self::fail_step( $run_id, $seq, 'begun', $stays['text'], $journal );
 		}
@@ -1856,7 +1860,12 @@ final class AB_MCP_Sync_Engine {
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not take the %1$s %2$s out: %3$s It stays as it is; check it in wp-admin.', 'alphabridge-mcp' ), $item['kind'], $live_id, $out ), $journal );
 		}
 		$journal['out'] = $out['backup'];
-		$result         = array(
+		// The way back of an earlier run asks the pair whether a later one took it out (AB_MCP_Sync_Out::later()).
+		$ran = self::ran( $run_id, (int) $item['pair_id'], $before );
+		if ( is_wp_error( $ran ) ) {
+			$out += array( 'unclear' => $ran->get_error_message() );
+		}
+		$result = array(
 			'message'  => isset( $out['unclear'] )
 				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: what went wrong (one or more whole sentences). */
 				? sprintf( __( 'The step began to take the %1$s %2$s out and did not end: %3$s What its writer kept of it first is in the backup of this step (backup), if anything. Check the object in wp-admin.', 'alphabridge-mcp' ), $item['kind'], $live_id, $out['unclear'] )
@@ -1941,18 +1950,7 @@ final class AB_MCP_Sync_Engine {
 			$journal['parts'][0]         = array_merge( $journal['parts'][0], array( 'target' => $after, 'state' => 'read', 'after' => $after, 'post' => $after, 'own' => true, 'own_after' => $after, 'own_target' => $after ) );
 			$journal['object']['laid']   = AB_MCP_Sync_Out::laid( $now );
 			$journal['object']['target'] = $hash;
-			$pair                        = AB_MCP_Sync_Pairs::get( $pair_id );
-			$rebased                     = is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
-				$pair_id,
-				array(
-					'canon'        => (string) $pair['canon'],
-					'base_live'    => (string) $pair['base_live'],
-					'base_staging' => (string) $pair['base_staging'],
-					'base_origin'  => (string) $pair['base_origin'],
-					'last_run'     => $run_id,
-				),
-				AB_MCP_Sync_Pairs::snapshot_hash( $before )
-			) : $pair;
+			$rebased                     = self::ran( $run_id, $pair_id, $before );
 			$dated                       = AB_MCP_Sync_Out::dated( $live_id, $since );
 			$state                       = null !== $hash && is_array( $rebased ) && $dated ? 'done' : 'unclear';
 			$message                     = ( $dated ? __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) : $message )
@@ -1965,6 +1963,30 @@ final class AB_MCP_Sync_Engine {
 		);
 		$ended = self::end_step( $run_id, $seq, array( 'state' => $state, 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $message . ' Call action=next for the next step.' );
+	}
+
+	/**
+	 * The number of a run that took an object out kept at its pair, which keeps
+	 * its bases.
+	 *
+	 * @param int    $run_id  Run.
+	 * @param int    $pair_id Pair.
+	 * @param string $before  Its snapshot before the step.
+	 * @return array|WP_Error|null The pair as stored; null where it is gone.
+	 */
+	private static function ran( $run_id, $pair_id, $before ) {
+		$pair = AB_MCP_Sync_Pairs::get( $pair_id );
+		return is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
+			$pair_id,
+			array(
+				'canon'        => (string) $pair['canon'],
+				'base_live'    => (string) $pair['base_live'],
+				'base_staging' => (string) $pair['base_staging'],
+				'base_origin'  => (string) $pair['base_origin'],
+				'last_run'     => (int) $run_id,
+			),
+			AB_MCP_Sync_Pairs::snapshot_hash( $before )
+		) : $pair;
 	}
 
 	/**
@@ -4081,7 +4103,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		$later   = ( $last[ ( $one['parts']['object']['kind'] ?? 'post' ) . ':' . (string) $live_id ] ?? (int) $one['seq'] ) !== (int) $one['seq'];
 		$hash    = self::is_ref( $live_id ) && null !== $w && ! $later ? $w::live_hash( $live_id, $ctx['source'] ) : null;
-		if ( $later || ( null !== $hash && hash_equals( $target, $hash ) ) ) {
+		if ( $later || ( null !== $hash && hash_equals( $target, $hash ) ) || AB_MCP_Sync_Out::without( (array) $one['parts'], $live_id, (int) ( $run['run_id'] ?? 0 ) ) ) {
 			return array( $live_id, null );
 		}
 		return array(
@@ -4348,7 +4370,10 @@ final class AB_MCP_Sync_Engine {
 	 * step, or one its writer does not take out, stays with the reason. Only
 	 * a page that is the front page or the page of posts now, and held by
 	 * nothing else, is no rest: nothing is written, and its way back stays
-	 * open (AB_MCP_Sync_Out::stays_home()). The
+	 * open (AB_MCP_Sync_Out::stays_home()); so is an object as its step left
+	 * it that this site still uses (still_used()), also a page above such a
+	 * one, which goes with it; a position of such a menu goes back all the
+	 * same (shared_first()). The
 	 * files the run laid stay (decision 26), and the fields of a shared row
 	 * the step set for the object go back where still its own, either way.
 	 *
@@ -4373,6 +4398,11 @@ final class AB_MCP_Sync_Engine {
 		if ( AB_MCP_Sync_Out::in_place() === $out ) {
 			// Nothing else holds it: its way back stays open until another page has its place.
 			return self::fail_step( $run_id, $seq, 'begun', AB_MCP_Sync_Out::stays_home(), null, true );
+		}
+		if ( is_string( $out ) && self::still_used( $step, $took, $live_id, $made_by, $ctx['source'] ) ) {
+			// As its step left it, and only its use here holds it: open until nothing uses it.
+			self::shared_first( $run_id, $seq, $took, $live_id, $made_by, $ctx['source'] );
+			return self::fail_step( $run_id, $seq, 'begun', $out . ' ' . AB_MCP_Sync_Out::stays_used(), null, true );
 		}
 		$unclear = is_array( $out ) && isset( $out['unclear'] );
 		$state   = $unclear ? 'unclear' : 'done';
@@ -4422,7 +4452,8 @@ final class AB_MCP_Sync_Engine {
 			// The fields of a shared row the step set for its new object (a
 			// position of a new menu; decision 23, «setzt … die Positionen
 			// zurück»): put back where they are still the step's own.
-			$shared = self::shared_back( $run_id, $seq, $journal, $live_id, $took['run'] );
+			// Gone, its writer put them back first (take_out()).
+			$shared = is_array( $out ) && ! $unclear ? null : self::shared_back( $run_id, $seq, $journal, $live_id, $took['run'] );
 			if ( null !== $shared ) {
 				$result['parts'] = $shared['parts'];
 				if ( ! $shared['all_back'] ) {
@@ -4433,6 +4464,68 @@ final class AB_MCP_Sync_Engine {
 		$result['message'] .= $failed;
 		$ended              = self::end_step( $run_id, $seq, array( 'state' => $state, 'result' => $result, 'pair_id' => $pair_id ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] );
+	}
+
+	/**
+	 * Whether a new object its writer did not take out (revert_new()) is still
+	 * as its step left it, so that only what this site does with it holds it: a
+	 * later way back may take it out. Asked of the object and of each part of
+	 * the journal, as the hash of the object takes the addresses of the two
+	 * sites for one; of a post or page its writer says it
+	 * (AB_MCP_Sync_Post_Writer::used()). Never one with meta the comparison
+	 * does not see, or with posts beside it (out_refused()).
+	 *
+	 * @param array      $step    This step: its entry in parts (out or trash).
+	 * @param array      $took    AB_MCP_Sync_Run::wrote() of the step that made it.
+	 * @param int|string $live_id The object here.
+	 * @param string     $w       The writer of its kind.
+	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
+	 * @return bool
+	 */
+	private static function still_used( array $step, array $took, $live_id, $w, array $source ) {
+		$journal = $took['record']['parts'];
+		$object  = $journal['object'];
+		$hash    = $w::live_hash( $live_id, AB_MCP_Sync_Acf::source( $source, $object ) );
+		$now     = $w::current( $live_id );
+		if ( ! is_string( $hash ) || ! is_array( $now ) || ! hash_equals( (string) ( $object['target'] ?? '' ), $hash ) ) {
+			return false;
+		}
+		foreach ( (array) $journal['parts'] as $part ) {
+			if ( ! is_string( $part['post'] ?? null ) || ! hash_equals( $part['post'], (string) $w::part_hash( $now, (string) $part['part'] ) ) ) {
+				return false;
+			}
+		}
+		return ! empty( $step['parts']['trash'] )
+			? AB_MCP_Sync_Post_Writer::used( $live_id )
+			: null === self::out_refused( $live_id, $w, $journal, $w::guard_of( $live_id, $w::subtype_of( $object ) ) );
+	}
+
+	/**
+	 * The fields of a shared row go back at once where the new object they
+	 * were set for stays for its use here (revert_new(); the position of a new
+	 * menu, shared_back()): visitors see what stood there before. What went
+	 * back is no part of the step that made the object any more, and the target
+	 * of that step is the object as it is now, else the next way back would
+	 * take it for changed since. Where that does not read or is not saved, the
+	 * next one leaves the object as a rest.
+	 *
+	 * @param int        $run_id  The run of the way back.
+	 * @param int        $seq     Its step.
+	 * @param array      $took    AB_MCP_Sync_Run::wrote() of the step that made it.
+	 * @param int|string $live_id The object here.
+	 * @param string     $w       The writer of its kind.
+	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
+	 */
+	private static function shared_first( $run_id, $seq, array $took, $live_id, $w, array $source ) {
+		$journal = $took['record']['parts'];
+		$shared  = self::shared_back( $run_id, $seq, $journal, $live_id, $took['run'] );
+		$back    = array_column( array_filter( $shared['parts'] ?? array(), static fn( array $part ): bool => 'restored' === $part['state'] ), 'part' );
+		$hash    = array() === $back ? null : $w::live_hash( $live_id, AB_MCP_Sync_Acf::source( $source, $journal['object'] ) );
+		if ( is_string( $hash ) ) {
+			$journal['object']['target'] = $hash;
+			$journal['parts']            = array_values( array_filter( $journal['parts'], static fn( array $part ): bool => ! in_array( $part['part'], $back, true ) ) );
+			AB_MCP_Sync_Run::update_step( $took['run'], (int) $took['record']['seq'], array( 'parts' => $journal ), (string) $took['record']['state'] );
+		}
 	}
 
 	/**
@@ -4746,9 +4839,13 @@ final class AB_MCP_Sync_Engine {
 	 * hashes as before the run. Files it names that are not at their place
 	 * (missing_files( $live_id, $journal ) of its writer, the paths) go into
 	 * the result as files_missing, the answer naming the way back of the run
-	 * of the code that took them. Its pair stayed as it was. Otherwise nothing
-	 * is laid in: failed with why where nothing was laid, unclear where its
-	 * writer did not end or the object reads otherwise.
+	 * of the code that took them. Its pair goes back to its snapshot of before
+	 * the step (pair_again()); that of a menu item or a term says from then on
+	 * that it was brought back (revert), so that no later click takes it out
+	 * again. Otherwise nothing
+	 * is laid in: failed with why where nothing was laid (open for a later way
+	 * back where its writer laid nothing, as its place is another's now),
+	 * unclear where its writer did not end or the object reads otherwise.
 	 *
 	 * @param int        $run_id  The run of the way back.
 	 * @param array      $step    This step: its entry in parts (forward_run, forward_seq, in).
@@ -4785,6 +4882,11 @@ final class AB_MCP_Sync_Engine {
 			}
 			$data[] = $one;
 		}
+		$was   = AB_MCP_Sync_Out::structure( (string) $object['kind'], self::subtype_in( $journal ) ) ? AB_MCP_Sync_Backup::get( $took['run'], $journal['backup'] ) : array();
+		$waits = is_wp_error( $was ) ? $was->get_error_message() : AB_MCP_Sync_Out::waits( (string) $object['kind'], $was );
+		if ( null !== $waits ) {
+			return self::fail_step( $run_id, $seq, 'begun', $waits, null, true );
+		}
 		$covers = $w::guard_of( $live_id, $w::subtype_of( $object ) );
 		$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'], false );
 		$now    = is_wp_error( $guard ) ? $guard : $w::current( $live_id );
@@ -4796,7 +4898,7 @@ final class AB_MCP_Sync_Engine {
 		$hash = $w::live_hash( $live_id, $ctx['source'] );
 		if ( is_string( $done ) && null === $w::current( $live_id ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: why (one or more whole sentences). */
-			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not lay the %1$s %2$s in again: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, $done ) );
+			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not lay the %1$s %2$s in again: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, $done ), null, true );
 		}
 		$in = true === $done && null !== $hash && hash_equals( (string) ( $object['before'] ?? '' ), $hash );
 		// The files the object names that are not at their place (a font face
@@ -4822,6 +4924,12 @@ final class AB_MCP_Sync_Engine {
 		);
 		if ( array() !== $missing ) {
 			$result['files_missing'] = $missing;
+		}
+		$again = $in ? self::pair_again( (int) $object['pair_id'], (string) $took['record']['pair_before'], array() !== $was ) : null;
+		if ( is_wp_error( $again ) ) {
+			$in = false;
+			/* translators: %s: the error of the object pairs (one or more whole sentences). */
+			$result['message'] .= ' ' . sprintf( __( 'The pair did not go back to its state before. %s', 'alphabridge-mcp' ), $again->get_error_message() );
 		}
 		$ended  = self::end_step( $run_id, $seq, array( 'state' => $in ? 'done' : 'unclear', 'result' => $result ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] );
@@ -4880,12 +4988,37 @@ final class AB_MCP_Sync_Engine {
 			AB_MCP_Sync_Pairs::set_state( $pair_id, 'unclear', $now_hash );
 			return array( $all_back, '', null, array() );
 		}
-		$restored = AB_MCP_Sync_Pairs::restore( $pair_id, (string) $forward['pair_before'], $now_hash );
+		$restored = self::pair_again( $pair_id, (string) $forward['pair_before'], 'revert' === $pair['base_origin'] );
 		if ( is_wp_error( $restored ) ) {
 			/* translators: %s: the error of the object pairs (one or more whole sentences). */
 			return array( false, ' ' . sprintf( __( 'The pair did not go back to its state before. %s', 'alphabridge-mcp' ), $restored->get_error_message() ), null, array() );
 		}
 		return array( true, '', null, array() );
+	}
+
+	/**
+	 * A pair back to its snapshot of before a step. One that says its object was
+	 * brought back (the origin revert: a menu item or a term, revert_out())
+	 * goes on saying so, also through the way back of an earlier run.
+	 *
+	 * @param int    $pair_id The pair.
+	 * @param string $before  The snapshot.
+	 * @param bool   $brought Whether its object was brought back.
+	 * @return array|WP_Error|null The pair as stored; null where it is gone.
+	 */
+	private static function pair_again( $pair_id, $before, $brought ) {
+		$now  = AB_MCP_Sync_Pairs::get( $pair_id );
+		$pair = is_array( $now ) ? AB_MCP_Sync_Pairs::restore( $pair_id, $before, AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $pair_id ) ) ) : $now;
+		return ! is_array( $pair ) || ! $brought ? $pair : AB_MCP_Sync_Pairs::rebase(
+			$pair_id,
+			array(
+				'canon'        => (string) $pair['canon'],
+				'base_live'    => (string) $pair['base_live'],
+				'base_staging' => (string) $pair['base_staging'],
+				'base_origin'  => 'revert',
+			),
+			AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $pair_id ) )
+		);
 	}
 
 	/**

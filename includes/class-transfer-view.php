@@ -273,8 +273,8 @@ final class AB_MCP_Transfer_View {
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
 	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
 
-	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them. */
-	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest' );
+	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
+	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'removed', 'other' );
 
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
@@ -297,7 +297,7 @@ final class AB_MCP_Transfer_View {
 	 * may read it, else what the report calls it). '' for what has no word here (a table, the server): the
 	 * sentence counts it only.
 	 *
-	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()).
+	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()); of a widget its area as subtype.
 	 * @return string Plain text.
 	 */
 	public static function change_word( array $one ) {
@@ -316,6 +316,8 @@ final class AB_MCP_Transfer_View {
 			$name = is_object( $item ) ? (string) $item->title : $name;
 		} elseif ( 'widget_area' === $kind ) {
 			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ (string) $one['ref'] ]['name'] ?? '' );
+		} elseif ( 'widget' === $kind ) {
+			$name = self::widget_name( (string) $one['ref'] );
 		} elseif ( 'core' === $kind && 'locale' === $one['ref'] ) {
 			$kind = 'option';
 			// phpcs:ignore WordPress.WP.I18n -- a text of WordPress itself, in its own text domain.
@@ -357,6 +359,8 @@ final class AB_MCP_Transfer_View {
 			'menu_item'             => _x( 'menu item “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a widget area. */
 			'widget_area'           => _x( 'widgets in “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: 1: the title of a widget, or how its text begins, or its kind, 2: the name of its widget area. */
+			'widget'                => _x( 'widget “%1$s” in “%2$s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a category. */
 			'term:category'         => _x( 'category “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a template of a block theme. */
@@ -378,7 +382,7 @@ final class AB_MCP_Transfer_View {
 		);
 		$word  = $words[ in_array( $kind, array( 'post', 'term' ), true ) ? $kind . ':' . $subtype : $kind ] ?? null;
 		if ( null !== $word ) {
-			return sprintf( $word, $name );
+			return sprintf( $word, $name, $GLOBALS['wp_registered_sidebars'][ $subtype ]['name'] ?? $subtype );
 		}
 		// Any other post type or taxonomy, by the word its site registers.
 		$type  = 'post' === $kind ? get_post_type_object( $subtype ) : ( 'term' === $kind ? get_taxonomy( $subtype ) : null );
@@ -388,6 +392,27 @@ final class AB_MCP_Transfer_View {
 		}
 		/* translators: 1: what it is, as WordPress or a plugin names it (Tag, Product, …), 2: its name. */
 		return sprintf( _x( '%1$s “%2$s”', 'a change on the copy', 'alphabridge-mcp' ), $label, $name );
+	}
+
+	/**
+	 * What a person knows a widget of this site by: its title, else its text,
+	 * else its kind, of a block that of its first block.
+	 *
+	 * @param string $id Its id, such as text-3.
+	 * @return string
+	 */
+	private static function widget_name( $id ) {
+		$base = (string) preg_replace( '/-\d+\z/', '', $id );
+		$is   = ( (array) get_option( 'widget_' . $base ) )[ (int) substr( $id, strlen( $base ) + 1 ) ] ?? null;
+		foreach ( array( 'title', 'text', 'content' ) as $field ) {
+			$said = is_array( $is ) && is_string( $is[ $field ] ?? null ) ? trim( wp_strip_all_tags( $is[ $field ] ) ) : '';
+			if ( '' !== $said ) {
+				return $said;
+			}
+		}
+		$block = 'block' === $base && is_string( $is['content'] ?? null ) ? WP_Block_Type_Registry::get_instance()->get_registered( (string) ( parse_blocks( $is['content'] )[0]['blockName'] ?? '' ) ) : null;
+		$type  = $GLOBALS['wp_widget_factory']->get_widget_object( $base );
+		return (string) ( null !== $block && '' !== (string) $block->title ? $block->title : ( $type->name ?? $base ) );
 	}
 
 	/**
@@ -1401,14 +1426,16 @@ final class AB_MCP_Transfer_View {
 			$undo  = in_array( AB_MCP_Put_Live::TRASH, array_column( (array) ( $click['trash'] ?? array() ), 'line' ), true )
 				? __( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' )
 				: __( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' );
+			$undo  = AB_MCP_Put_Live::takes_all_out() ? __( 'Undo puts files, plugins and the theme back, brings back what was deleted and removes what was new. New images, and settings a plugin made when it was turned on, can stay.', 'alphabridge-mcp' ) : $undo;
 			$html .= '<p class="ab-ready__small">' . esc_html( $undo ) . '</p>';
 		}
 		return $html;
 	}
 
 	/**
-	 * What the question says of the pages and posts deleted on the copy
-	 * (AB_MCP_Put_Live::trash_said()): how many go into the trash of the live
+	 * What the question says of the pages and posts, menu items, categories,
+	 * tags and widgets deleted on the copy
+	 * (AB_MCP_Put_Live::trash_said()): how many go out of the live
 	 * site, each by its name, then how many stay, under each reason those it
 	 * holds for. Every one is named, the first ones openly, the others behind
 	 * the line that counts them (stays_rows()).
@@ -1423,11 +1450,11 @@ final class AB_MCP_Transfer_View {
 		$left = array_diff_key( $all, $goes );
 		$html = '';
 		if ( array() !== $goes ) {
-			/* translators: %d: pages and posts deleted on the copy. */
+			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags, widgets. */
 			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
 		}
 		if ( array() !== $left ) {
-			/* translators: %d: pages and posts deleted on the copy. */
+			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags. */
 			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy stays on the live site. The list below says why.', '%d things you deleted on the copy stay on the live site. The list below says why.', count( $left ), 'alphabridge-mcp' ), count( $left ) ) ) . '</p>';
 		}
 		foreach ( self::OUT as $why ) {
@@ -1438,22 +1465,23 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * Pages and posts deleted on the copy, each by its title on the live site,
+	 * What was deleted on the copy, each by its title on the live site,
 	 * by its number there where it has none or where this account may not read
 	 * it, and as the way to it in wp-admin. Where two would read the same, also
 	 * once they are cut, each has its number behind it.
 	 *
-	 * @param array[] $all By key: subtype and live, the number here.
+	 * @param array[] $all By key: kind, subtype and live, the number here.
 	 * @return array<string,string> By the same key: HTML, escaped.
 	 */
 	private static function trash_rows( array $all ) {
 		$words = array();
 		$urls  = array();
 		foreach ( $all as $key => $one ) {
-			$id            = (int) $one['live'];
-			$fresh         = false === wp_cache_get( $id, 'posts' );
-			$words[ $key ] = self::change_word( array( 'kind' => 'post', 'subtype' => $one['subtype'], 'live' => (string) $id, 'ref' => (string) $id, 'name' => '' ) );
-			$urls[ $key ]  = (string) get_edit_post_link( $id, 'raw' );
+			$kind          = (string) ( $one['kind'] ?? 'post' );
+			$id            = 'widget' === $kind ? (string) $one['live'] : (int) $one['live'];
+			$fresh         = 'post' === $kind && false === wp_cache_get( $id, 'posts' );
+			$words[ $key ] = self::out_word( $kind, (string) $one['subtype'], $id );
+			$urls[ $key ]  = self::out_url( $kind, (string) $one['subtype'], $id );
 			if ( $fresh ) {
 				// As stays_items(): only its title was needed.
 				wp_cache_delete( $id, 'posts' );
@@ -1461,19 +1489,51 @@ final class AB_MCP_Transfer_View {
 		}
 		$times = array_count_values( $words );
 		foreach ( $words as $key => $word ) {
-			$word          = esc_html( $times[ $word ] > 1 ? $word . ' (#' . (int) $all[ $key ]['live'] . ')' : $word );
+			$word          = esc_html( $times[ $word ] > 1 ? $word . ' (#' . $all[ $key ]['live'] . ')' : $word );
 			$words[ $key ] = '' === $urls[ $key ] ? $word : '<a href="' . esc_url( $urls[ $key ] ) . '">' . $word . '</a>';
 		}
 		return $words;
 	}
 
 	/**
-	 * Why a page or post deleted on the copy stays on the live site, and what
+	 * The name of a thing deleted on the copy, as it is here (change_word()).
+	 *
+	 * @param string     $kind    Its kind.
+	 * @param string     $subtype Its type or taxonomy.
+	 * @param int|string $live    Its number here.
+	 * @return string Plain text.
+	 */
+	public static function out_word( $kind, $subtype, $live ) {
+		return self::change_word( array( 'kind' => $kind, 'subtype' => $subtype, 'live' => (string) $live, 'ref' => (string) $live, 'name' => '' ) );
+	}
+
+	/**
+	 * Where in wp-admin a thing deleted on the copy is to be found here: its own
+	 * page, of a menu item that of its menu, of a widget that of all widgets.
+	 *
+	 * @param string     $kind    Its kind.
+	 * @param string     $subtype Its type or taxonomy.
+	 * @param int|string $live    Its number here.
+	 * @return string The address, '' where this account has none.
+	 */
+	private static function out_url( $kind, $subtype, $live ) {
+		if ( 'menu_item' === $kind ) {
+			$menus = current_user_can( 'edit_theme_options' ) && current_theme_supports( 'menus' ) ? wp_get_object_terms( $live, 'nav_menu', array( 'fields' => 'ids' ) ) : array();
+			return is_array( $menus ) && array() !== $menus ? admin_url( 'nav-menus.php?action=edit&menu=' . (int) $menus[0] ) : '';
+		}
+		if ( 'widget' === $kind ) {
+			return current_user_can( 'edit_theme_options' ) && current_theme_supports( 'widgets' ) ? admin_url( 'widgets.php' ) : '';
+		}
+		return (string) ( 'term' === $kind ? get_edit_term_link( $live, $subtype ) : get_edit_post_link( $live, 'raw' ) );
+	}
+
+	/**
+	 * Why a thing deleted on the copy stays on the live site, and what
 	 * the person can do (AB_MCP_Sync_Out::each()). The one place of these
 	 * sentences, for the question and the list «Stayed on the copy»; there
 	 * also of one the next click takes (AB_MCP_Put_Live::remains()).
 	 *
-	 * @param string $why One of OUT, or next.
+	 * @param string $why One of OUT, next or next_out.
 	 * @return string Plain text.
 	 */
 	private static function out_text( $why ) {
@@ -1495,8 +1555,37 @@ final class AB_MCP_Transfer_View {
 				return __( 'Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site.', 'alphabridge-mcp' );
 			case 'next':
 				return __( 'This goes to the trash on the live site with the next click on Put this state live.', 'alphabridge-mcp' );
+			// Without a trash: a menu item, a category, a tag.
+			case 'used':
+				return __( 'Stays on the live site, because posts there still use it. To remove it, delete it on the live site yourself.', 'alphabridge-mcp' );
+			case 'linked':
+				return __( 'Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again.', 'alphabridge-mcp' );
+			// WordPress lets nobody delete it, so no word of that.
+			case 'default':
+				return __( 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.', 'alphabridge-mcp' );
+			case 'above':
+				return __( 'Stays on the live site, because something there is still under it. To remove it, delete it there yourself.', 'alphabridge-mcp' );
+			case 'edited':
+				return __( 'Stays on the live site, because it was changed there after you made the copy. To remove it, delete it there yourself.', 'alphabridge-mcp' );
+			case 'back':
+				return __( 'Stays on the live site, because Undo brought it back there. To remove it, delete it there yourself.', 'alphabridge-mcp' );
+			case 'removed':
+				return self::removed_text();
+			case 'other':
+				return __( 'Stays on the live site. To remove it, delete it there yourself.', 'alphabridge-mcp' );
+			case 'next_out':
+				return __( 'This is removed from the live site with the next click on Put this state live.', 'alphabridge-mcp' );
 		}
 		return __( 'Stays on the live site. To remove it, put it in the trash there yourself.', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * Of what was removed on the copy and no click takes out of the live site.
+	 *
+	 * @return string Plain text.
+	 */
+	private static function removed_text() {
+		return __( 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -1592,7 +1681,8 @@ final class AB_MCP_Transfer_View {
 	 * where the guard stopped it, until its Undo is at its end (it names
 	 * «Undo»), that of the licence of Pro (put_licence()), sentence 21 with
 	 * the titles, that of the pages and posts deleted on the copy that were
-	 * changed here since (stayed), and one for each
+	 * changed here since (stayed), that of the menu items, categories and tags
+	 * (still), and one for each
 	 * widget area and menu a theme switch left behind (behind); after an Undo
 	 * its end (undo_said()) instead of them.
 	 *
@@ -1633,6 +1723,11 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $stayed ) {
 			/* translators: %s: the titles, joined, of pages and posts deleted on the copy. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Stays on the live site: %s. It was changed there after you confirmed. To remove it, put it in the trash on the live site.', 'Stay on the live site: %s. They were changed there after you confirmed. To remove them, put them in the trash on the live site.', count( $stayed ), 'alphabridge-mcp' ), wp_sprintf( '%l', $stayed ) ) ) . '</p>';
+		}
+		$still = array_values( (array) ( $line['still'] ?? array() ) );
+		if ( array() !== $still ) {
+			/* translators: %s: what it is, joined, e.g. menu item “Contact” and category “News”. */
+			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Stays on the live site: %s. It was changed there after you confirmed. To remove it, delete it there yourself.', 'Stay on the live site: %s. They were changed there after you confirmed. To remove them, delete them there yourself.', count( $still ), 'alphabridge-mcp' ), wp_sprintf( '%l', $still ) ) ) . '</p>';
 		}
 		foreach ( (array) ( $line['behind'] ?? array() ) as $one ) {
 			$said = 'menu' === ( $one[0] ?? '' )
@@ -1853,6 +1948,11 @@ final class AB_MCP_Transfer_View {
 		foreach ( $stays as $key => $one ) {
 			$why  = (string) ( $one['why'] ?? '' );
 			$text = self::stays_text( (string) $key, $one, $in );
+			if ( '' === $why && AB_MCP_Transfer_Held::UNPUBLISHED === ( $one['held']['lock'] ?? null ) ) {
+				// The settings of the home page have one name: one line for them.
+				$groups[ $why ][ $text ] = array( $one );
+				continue;
+			}
 			// Two menus can have one sentence, but each what was removed from it.
 			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = 'out' === $why ? $out[ $key ] : $one;
 		}
@@ -2007,7 +2107,7 @@ final class AB_MCP_Transfer_View {
 			case 'gone':
 				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
 			case 'removed':
-				return __( 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.', 'alphabridge-mcp' );
+				return self::removed_text();
 			case 'out':
 				return self::out_text( (string) $one['out'] );
 			case 'part':
@@ -2061,7 +2161,7 @@ final class AB_MCP_Transfer_View {
 					return '';
 				}
 		}
-		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+		return in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ? AB_MCP_Transfer_Held::text( $one['held'] ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -3417,7 +3517,7 @@ final class AB_MCP_Transfer_View {
 				'stays'               => __( 'stays as it is, because it is not as planned: check it on the live site', 'alphabridge-mcp' ),
 				'rest'                => __( 'is new and stays on the live site', 'alphabridge-mcp' ),
 				// The two of Z8b limits 15 and 10 (Codex on F6/F7, 10).
-				'out where unchanged' => __( 'is new and is removed, unless it was changed since then', 'alphabridge-mcp' ),
+				'out where unchanged' => __( 'is new and is removed, unless it was changed or used since then', 'alphabridge-mcp' ),
 				// A new post or page (T2-P4, decision 3C).
 				'trash where unchanged' => __( 'is new and goes to the trash, unless it was changed since then or something depends on it (comments, menu items, pages under it, the front page)', 'alphabridge-mcp' ),
 				'back in where gone'  => __( 'was removed and comes back, if its place is still free', 'alphabridge-mcp' ),

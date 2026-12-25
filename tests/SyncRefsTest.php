@@ -71,6 +71,7 @@ final class SyncRefsTest extends TestCase {
 			'core/query author text'       => array( '<!-- wp:query {"query":{"author":"1,2"}} --><div></div><!-- /wp:query -->', array( 'user:user1@c:core/query.query.author', 'user:user2@c:core/query.query.author' ) ),
 			'core/query author list'       => array( '<!-- wp:query {"query":{"author":[3]}} --><div></div><!-- /wp:query -->', array( 'user:user3@c:core/query.query.author.0' ) ),
 			'core/query taxQuery old'      => array( '<!-- wp:query {"query":{"taxQuery":{"category":[5],"post_tag":[6]}}} --><div></div><!-- /wp:query -->', array( 'term:5@c:core/query.query.taxQuery.category.0', 'term:6@c:core/query.query.taxQuery.post_tag.0' ) ),
+			'core/terms-query'             => array( '<!-- wp:terms-query {"termQuery":{"taxonomy":"category","include":[5,6]}} --><div></div><!-- /wp:terms-query -->', array( 'term:5@c:core/terms-query.termQuery.include.0', 'term:6@c:core/terms-query.termQuery.include.1' ) ),
 			'core/query taxQuery new'      => array( '<!-- wp:query {"query":{"taxQuery":{"include":{"category":[5]},"exclude":{"post_tag":[6]}}}} --><div></div><!-- /wp:query -->', array( 'term:5@c:core/query.query.taxQuery.include.category.0', 'term:6@c:core/query.query.taxQuery.exclude.post_tag.0' ) ),
 			'core/query exclude, parents'  => array( '<!-- wp:query {"query":{"exclude":[30],"parents":[31],"perPage":3,"offset":2}} --><div></div><!-- /wp:query -->', array( 'post:30@c:core/query.query.exclude.0', 'post:31@c:core/query.query.parents.0' ) ),
 			'core/latest-posts'            => array( '<!-- wp:latest-posts {"selectedAuthor":2,"categories":[{"id":5,"value":"Kat"}],"postsToShow":4} /-->', array( 'user:user2@c:core/latest-posts.selectedAuthor', 'term:5@c:core/latest-posts.categories.0.id' ) ),
@@ -238,6 +239,7 @@ final class SyncRefsTest extends TestCase {
 			'a float author'       => array( '<!-- wp:latest-posts {"selectedAuthor":3.0} /-->', 'c:core/latest-posts.selectedAuthor', '<!-- wp:latest-posts {"selectedAuthor":3} /-->' ),
 			'a float avatar'       => array( '<!-- wp:avatar {"userId":45.0} /-->', 'c:core/avatar.userId', '<!-- wp:avatar {"userId":45} /-->' ),
 			'a float term'         => array( '<!-- wp:query {"query":{"taxQuery":{"category":[4.0]}}} /-->', 'c:core/query.query.taxQuery.category.0', '<!-- wp:query {"query":{"taxQuery":{"category":[4]}}} /-->' ),
+			'a float term chosen'  => array( '<!-- wp:terms-query {"termQuery":{"include":[4.0]}} /-->', 'c:core/terms-query.termQuery.include.0', '<!-- wp:terms-query {"termQuery":{"include":[4]}} /-->' ),
 			// Codex, round 6: intval(), then absint() in WP_Query, reads 12.
 			'a negative exclude'   => array( '<!-- wp:query {"query":{"inherit":false,"exclude":[-12]}} --><div></div><!-- /wp:query -->', 'c:core/query.query.exclude.0', '<!-- wp:query {"query":{"inherit":false,"exclude":[12]}} --><div></div><!-- /wp:query -->' ),
 			'a negative parent'    => array( '<!-- wp:query {"query":{"inherit":false,"parents":[-12]}} --><div></div><!-- /wp:query -->', 'c:core/query.query.parents.0', '<!-- wp:query {"query":{"inherit":false,"parents":[12]}} --><div></div><!-- /wp:query -->' ),
@@ -463,6 +465,7 @@ final class SyncRefsTest extends TestCase {
 			'block'        => array( '<!-- wp:block {"ref":20} /-->', '<!-- wp:block {"ref":200} /-->' ),
 			'nav link'     => array( '<!-- wp:navigation-link {"id":22,"kind":"post-type","url":"https://staging.test/x/"} /-->', '<!-- wp:navigation-link {"id":220,"kind":"post-type","url":"https://www.live.test/x/"} /-->' ),
 			'query'        => array( '<!-- wp:query {"query":{"author":"1,2","taxQuery":{"include":{"category":[5]}},"exclude":[30]}} --><div></div><!-- /wp:query -->', '<!-- wp:query {"query":{"author":"10,20","taxQuery":{"include":{"category":[50]}},"exclude":[300]}} --><div></div><!-- /wp:query -->' ),
+			'terms query'  => array( '<!-- wp:terms-query {"termQuery":{"taxonomy":"category","include":[5,6]}} --><div></div><!-- /wp:terms-query -->', '<!-- wp:terms-query {"termQuery":{"taxonomy":"category","include":[50,60]}} --><div></div><!-- /wp:terms-query -->' ),
 			'latest posts' => array( '<!-- wp:latest-posts {"selectedAuthor":2,"categories":[{"id":6,"value":"T"}]} /-->', '<!-- wp:latest-posts {"selectedAuthor":20,"categories":[{"id":60,"value":"T"}]} /-->' ),
 			// Codex, round 7: the user of an avatar, as an author.
 			'avatar'       => array( '<!-- wp:avatar {"userId":45,"isLink":true} /-->', '<!-- wp:avatar {"userId":450,"isLink":true} /-->' ),

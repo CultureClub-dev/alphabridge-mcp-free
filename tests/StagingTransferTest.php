@@ -718,7 +718,7 @@ final class StagingTransferTest extends TestCase {
 			)
 		);
 		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
-		self::assertStringContainsString( 'is new and is removed, unless it was changed since then', $text );
+		self::assertStringContainsString( 'is new and is removed, unless it was changed or used since then', $text );
 		self::assertStringContainsString( 'was removed and comes back, if its place is still free', $text );
 		self::assertStringContainsString( 'The table says what happens to it.', $text, 'The note promises nothing the table does not.' );
 		self::assertStringNotContainsString( 'out where unchanged', $text, 'No bare value of will.' );

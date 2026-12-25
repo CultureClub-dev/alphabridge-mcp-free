@@ -2949,7 +2949,7 @@ final class SyncRunTest extends TestCase {
 	public function testAPageOfTheTopLevelWithTheMenuAutomaticIsLockedAndTakenOverAsDraftWithTheOverride(): void {
 		self::pair();
 		self::b( array( array( 'op' => 'insert_post', 'args' => self::page( 'landing', 'A new landing page.' ) ) ) );
-		update_option( 'nav_menu_options', array( 'auto_add' => array( 5 ) ) );
+		update_option( 'nav_menu_options', array( 'auto_add' => array( (int) wp_create_nav_menu( 'Haupt' ) ) ) );
 		$planned = self::planned( array( 'landing' ) );
 		$run     = self::begun( $planned['args'] );
 		$check   = self::next( (int) $run['run_id'] );
@@ -3015,6 +3015,54 @@ final class SyncRunTest extends TestCase {
 		AB_MCP_Sync_Run::$clock = null;
 	}
 
+	/**
+	 * L1-3, 8h. A menu that added new pages by itself was deleted here, and
+	 * its number stays in the option until WordPress saves another menu.
+	 * Prüft: a new page of the top level goes live as the staging site has
+	 * it, and no menu changes; beside a menu that is still there the lock
+	 * holds, and it holds where the menus of the site do not read.
+	 * Sonst: every run holds such a page back over a menu nobody can switch
+	 * off.
+	 */
+	public function testAMenuThatIsGoneHoldsNoPageOfTheTopLevelBack(): void {
+		self::pair();
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::page( 'landing', 'A new landing page.' ) ) ) );
+		$gone = (int) wp_create_nav_menu( 'Alt' );
+		$kept = (int) wp_create_nav_menu( 'Haupt' );
+		$args = self::planned( array( 'landing' ) )['args'];
+		$lock = static function () use ( $args ): array {
+			$check = self::next( (int) self::begun( $args )['run_id'] );
+			return array( $check['state'], array_column( $check['step']['result']['findings'] ?? array(), 'message' )[0] ?? '' );
+		};
+		update_option( 'nav_menu_options', array( 'auto_add' => array( $gone, $kept ) ) );
+		self::assertTrue( wp_delete_nav_menu( $gone ) );
+		self::assertSame( array( $gone, $kept ), get_option( 'nav_menu_options' )['auto_add'], 'WordPress leaves the number.' );
+		list( $state, $why ) = $lock();
+		self::assertSame( 'closed_aborted', $state );
+		self::assertStringContainsString( 'post:menu_automatic', $why );
+
+		update_option( 'nav_menu_options', array( 'auto_add' => array( $gone ) ) );
+		$deaf = static fn( $sql ) => false !== strpos( $sql, 'term_id AS id FROM' ) ? 'SELECT nothing FROM nowhere' : $sql;
+		add_filter( 'query', $deaf );
+		try {
+			list( $state, $why ) = $lock();
+		} finally {
+			remove_filter( 'query', $deaf );
+		}
+		self::assertSame( 'closed_aborted', $state );
+		self::assertStringContainsString( 'nav_menu_options', $why, 'Not read: nothing is written.' );
+
+		$run = self::begun( $args );
+		self::probe_ok();
+		$closed = self::finish( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		$rows = AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'post_name' => 'landing' ) );
+		self::assertSame( array( 'publish' ), array_column( $rows, 'post_status' ) );
+		self::assertSame( array(), wp_get_nav_menu_items( $kept, array( 'post_status' => 'publish,draft' ) ) );
+		wp_delete_nav_menu( $kept );
+		delete_option( 'nav_menu_options' );
+	}
+
 	public function testANewParentPageAndItsNewChildPageAreWrittenInOneRun(): void {
 		// The child refers to a parent the same run creates (B1): the check
 		// before the first write takes the parent as pending, the boundary
@@ -3025,7 +3073,7 @@ final class SyncRunTest extends TestCase {
 		// A menu adds pages of the top level by itself: the parent is taken
 		// over as draft (the confirmed choice); the child is no page of the top
 		// level, pending parent or not, so it is published as on staging.
-		update_option( 'nav_menu_options', array( 'auto_add' => array( 5 ) ) );
+		update_option( 'nav_menu_options', array( 'auto_add' => array( (int) wp_create_nav_menu( 'Haupt' ) ) ) );
 		$planned = self::planned( array( 'chapter', 'section' ) );
 		$n       = (int) self::post_entry( $planned['report']['all'], 'section' )['n'];
 		$args    = $planned['args'] + array( 'as_draft' => array( $n ) );
@@ -4078,7 +4126,7 @@ final class SyncRunTest extends TestCase {
 		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
 		self::paired( self::staged() );
 		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
-		update_option( 'nav_menu_options', array( 'auto_add' => array( 5 ) ) );
+		update_option( 'nav_menu_options', array( 'auto_add' => array( (int) wp_create_nav_menu( 'Haupt' ) ) ) );
 		$planned = self::planned( array( 'contact' ) );
 		$n       = $planned['args']['select'][0];
 		$run     = self::begun( $planned['args'] + array( 'as_draft' => array( $n ) ) );
