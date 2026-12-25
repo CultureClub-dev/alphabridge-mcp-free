@@ -1491,6 +1491,54 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, settings of the theme, all in the one row of the theme: one only
+	 * the live site changed or removed since the copy was made is no change of
+	 * the copy and is not named; one changed on the copy is, also where the
+	 * live site changed it too, and one set on the copy for the first time. The
+	 * same after a click, when the state the copy began from is used up.
+	 * Without that state nothing says which site changed it, and it is named.
+	 * Sonst: red at 2a3db685, the list tells the person to set on the live
+	 * site what they have just changed there.
+	 */
+	public function testASettingOfTheThemeOnlyTheLiveSiteChangedIsNoChangeOfTheCopy(): void {
+		$page = self::page_a( 'angebot' );
+		foreach ( array( 'zz_live', 'zz_live_weg', 'zz_kopie', 'zz_beide' ) as $name ) {
+			set_theme_mod( $name, 'rot' );
+		}
+		self::a_copy();
+		$named = static function (): array {
+			self::fetched();
+			$put  = AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] )['unpaired']['put'];
+			$list = array_filter( $put['names'], static fn( array $one ): bool => 'theme_mod' === $one['kind'] );
+			$refs = array_map( static fn( string $key ): string => str_replace( 'theme_mod|' . get_stylesheet() . '/', '', $key ), array_keys( $list ) );
+			sort( $refs );
+			self::assertSame( array() === $refs ? array() : array( 'theme' ), array_values( array_unique( array_column( $list, 'why' ) ) ) );
+			return array( $refs, $put['stay'] );
+		};
+		set_theme_mod( 'zz_live', 'blau' );
+		remove_theme_mod( 'zz_live_weg' );
+		list( $refs, $stay ) = $named();
+		self::assertSame( array(), $refs, 'Changed or removed on the live site only.' );
+
+		set_theme_mod( 'zz_beide', 'blau' );
+		$steps = array();
+		foreach ( array( 'zz_kopie', 'zz_beide', 'zz_neu' ) as $name ) {
+			$steps[] = array( 'op' => 'theme_mod', 'name' => $name, 'value' => 'gelb' );
+		}
+		self::b( $steps );
+		$there = array( array( 'zz_beide', 'zz_kopie', 'zz_neu' ), $stay + 3 );
+		self::assertSame( $there, $named(), 'Changed on the copy, one of them on both, one new there.' );
+
+		self::edited( array( $page => 'Auf der Kopie geändert.' ) );
+		self::first_click();
+		self::assertSame( 'Auf der Kopie geändert.', self::text_a( $page ) );
+		self::assertSame( $there, $named(), 'After a click.' );
+
+		delete_option( AB_MCP_Sync_Start::OPTION );
+		self::assertSame( array( array( 'zz_beide', 'zz_kopie', 'zz_live', 'zz_live_weg', 'zz_neu' ), $stay + 5 ), $named(), 'Without the state.' );
+	}
+
+	/**
 	 * Prüft, a draft with a script, which has no name in its address yet: as
 	 * it was when the copy was made it counts nowhere and has no row; changed
 	 * on the copy it counts once.
