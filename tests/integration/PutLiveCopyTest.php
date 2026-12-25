@@ -154,19 +154,52 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertNotFalse( file_put_contents( self::mu(), "<?php\nrequire_once " . var_export( __DIR__ . '/support/copy-site.php', true ) . ";\nadd_filter( 'option_siteurl', static fn() => AB_IT_COPY_ADDRESS, 99 );\ndefine( 'WP_ACCESSIBLE_HOSTS', '127.0.0.1' );\n" ) );
 	}
 
+	/** The live site at $to instead of $from wherever a report names it: the rows home and siteurl of A, the origin of the preparation on both sites, the pair the copy stores. */
+	private static function live_at( string $from, string $to ): void {
+		global $wpdb;
+		$copy = array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK );
+		foreach ( array( 'a' => array_merge( array( 'home', 'siteurl' ), $copy ), 'b' => array_merge( array( 'ab_mcp_options' ), $copy ) ) as $site => $names ) {
+			foreach ( $names as $name ) {
+				$row = AB_MCP_IT_Sites::option_row( $site, $name );
+				if ( null === $row ) {
+					continue;
+				}
+				$value = array( maybe_unserialize( $row['option_value'] ) );
+				array_walk_recursive(
+					$value,
+					static function ( &$part ) use ( $from, $to ): void {
+						$part = array( $from => $to, bin2hex( $from ) => bin2hex( $to ) )[ is_string( $part ) ? $part : '' ] ?? $part;
+					}
+				);
+				$wpdb->update( AB_MCP_IT_Sites::prefix( $site ) . 'options', array( 'option_value' => maybe_serialize( $value[0] ) ), array( 'option_id' => $row['option_id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+		wp_cache_flush();
+	}
+
 	/** The first request to the copy: it reports to A by itself and is its staging site, private, so every fetching of this class asks a private copy. */
 	private static function first_visit(): void {
-		$said = AB_MCP_IT_Process::calls(
-			'b',
-			array(
-				'calls' => array(
-					array( 'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites', 'as' => 'fetcher' ),
-					array( 'call' => 'AB_MCP_Sync_Copy::claim', 'args' => array( '$fetcher' ), 'as' => 'word' ),
-					array( 'call' => 'AB_MCP_Preview_Protection::is_on', 'as' => 'private' ),
-				),
-				'require' => array( __DIR__ . '/support/class-test-sync-fetcher.php' ),
-			)
-		)['results'];
+		// A copy reports over https only, and the sites of the tests have no
+		// TLS: for the report A is its https address (SyncCopyTest::live()),
+		// before and after it the http one that every case names.
+		$http  = AB_MCP_IT_Sites::url( 'a' );
+		$https = self::of( SyncCopyTest::class, 'live' );
+		self::live_at( $http, $https );
+		try {
+			$said = AB_MCP_IT_Process::calls(
+				'b',
+				array(
+					'calls' => array(
+						array( 'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites', 'as' => 'fetcher' ),
+						array( 'call' => 'AB_MCP_Sync_Copy::claim', 'args' => array( '$fetcher' ), 'as' => 'word' ),
+						array( 'call' => 'AB_MCP_Preview_Protection::is_on', 'as' => 'private' ),
+					),
+					'require' => array( __DIR__ . '/support/class-test-sync-fetcher.php' ),
+				)
+			)['results'];
+		} finally {
+			self::live_at( $https, $http );
+		}
 		self::assertSame( array( 'ok', true ), array( $said['word'], $said['private'] ) );
 		wp_cache_flush();
 		self::assertSame( array( self::COPY, 'copy' ), array( AB_MCP_Staging::record()['pair']['partner_url'] ?? null, AB_MCP_Staging::record()['pair']['source'] ?? null ) );
@@ -796,7 +829,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::button();
 		$gid    = self::prepared()[2];
 		$copy   = self::of( SyncCopyTest::class, 'keypair' );
-		$header = self::of( SyncCopyTest::class, 'claim', self::of( SyncCopyTest::class, 'key' ), $copy );
+		$header = self::of( SyncCopyTest::class, 'claim', self::of( SyncCopyTest::class, 'key' ), array( 'to' => AB_MCP_IT_Sites::url( 'a' ) ) + $copy );
 		$stops  = static function ( $sql ) use ( $how, $wpdb ) {
 			if ( ! preg_match( '/^\s*(INSERT|UPDATE).*' . AB_MCP_Sync_Start::OPTION . "'/s", (string) $sql ) ) {
 				return $sql;

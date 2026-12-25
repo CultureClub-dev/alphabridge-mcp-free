@@ -475,8 +475,8 @@ final class AB_MCP_Sync_Copy {
 	 * role or pair here, settled()): copy_used, copy_expired. With the
 	 * secret: copy_trying after a try (at: the time in the row of the try),
 	 * copy_connecting before; without it, or past its end, copy_expired;
-	 * copy_address where own() is no public https address, so it cannot
-	 * report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
+	 * copy_address where own() is no public https address, or the live site
+	 * no https address, so it cannot report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
 	 * live site, G2). address: the live site. null on a site that is no
 	 * copy: no mark, the mark of this address, a role staging stored.
 	 *
@@ -484,7 +484,7 @@ final class AB_MCP_Sync_Copy {
 	 */
 	private static function copy_state() {
 		$mark = self::mark();
-		if ( ! is_array( $mark ) || bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+		if ( ! is_array( $mark ) || self::is_origin( AB_MCP_Sync_Key::site_form( home_url() ), $mark ) ) {
 			return null;
 		}
 		$live = (string) hex2bin( $mark['origin'] );
@@ -506,7 +506,7 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] || $mark['until'] < time() ) {
 			return self::lage( 'copy_expired', $mark['until'], $live );
 		}
-		if ( ! self::reachable( $own ) ) {
+		if ( ! self::reachable( $own, $live ) ) {
 			return self::lage( 'copy_address', $mark['until'], $live );
 		}
 		return is_string( $try ) ? self::lage( 'copy_trying', $mark['until'], $live, (int) $try ) : self::lage( 'copy_connecting', $mark['until'], $live );
@@ -599,15 +599,18 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * Whether a live site can be reached from $own: an https address whose
+	 * Whether the live site can be reached from $own: an https address whose
 	 * host resolves to public addresses only (G2), as the live site takes
-	 * only such a pair.
+	 * only such a pair; and the live site at an https address, as nothing of
+	 * the pair goes over http (a staging site asks its live site back only
+	 * over https too, AB_MCP_Sync_Order::get()).
 	 *
-	 * @param string $own This site, own().
+	 * @param string $own  This site, own().
+	 * @param string $live The origin of the preparation.
 	 * @return bool
 	 */
-	private static function reachable( $own ) {
-		return 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
+	private static function reachable( $own, $live ) {
+		return 0 === strpos( $live, 'https://' ) && 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
 	}
 
 	/**
@@ -655,8 +658,8 @@ final class AB_MCP_Sync_Copy {
 			}
 		}
 		$mark = self::mark();
-		$own  = bin2hex( self::own() );
-		if ( is_array( $mark ) && $mark['until'] < $now && $own === $mark['origin'] ) {
+		$own  = self::own();
+		if ( is_array( $mark ) && $mark['until'] < $now && self::is_origin( $own, $mark ) ) {
 			self::drop( self::OPTION_MARK );
 		} elseif ( $gone && is_array( $mark ) && $mark['until'] < $now && '' !== $own && ! isset( $mark['word'] ) ) {
 			self::word( $mark, 'expired' );
@@ -680,7 +683,7 @@ final class AB_MCP_Sync_Copy {
 		if ( ! is_array( $mark ) || isset( $mark['word'] ) || ! isset( $mark['origin'], $mark['until'] ) || ! is_int( $mark['until'] ) ) {
 			return;
 		}
-		if ( bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+		if ( self::is_origin( AB_MCP_Sync_Key::site_form( home_url() ), $mark ) ) {
 			return;
 		}
 		self::claim();
@@ -692,8 +695,8 @@ final class AB_MCP_Sync_Copy {
 	 * Staging opens, before it renders (H7); no scheduled event.
 	 *
 	 * A copy is only a site that carries the mark and a readable secret of
-	 * the same origin, before their end, and whose own() is another address
-	 * than that origin, https and public (G2); own() unclear (the row home
+	 * the same origin, before their end, that origin an https address, and
+	 * whose own() is another one, https and public (G2); own() unclear (the row home
 	 * does not read, or the address comes from wp-config.php or a filter)
 	 * counts as a shared table: no report, nothing written, nothing removed
 	 * (same_db). A role staging stored already is a site a person took over
@@ -737,7 +740,8 @@ final class AB_MCP_Sync_Copy {
 	 *                             AB_MCP_Outbound::get(); anything else for
 	 *                             that.
 	 * @return string The word: ok, used; none (no copy here, or nothing to
-	 *                do), same_db, address (not https or not public),
+	 *                do), same_db, address (one of the two not https, or
+	 *                this one not public),
 	 *                expired, wait (another report, a try within
 	 *                TRY_GAP, a row that does not read), invalid (S2),
 	 *                unreached (no answer with a valid proof), store (the
@@ -761,7 +765,7 @@ final class AB_MCP_Sync_Copy {
 		if ( '' === $own ) {
 			return 'same_db';
 		}
-		if ( bin2hex( $own ) === $mark['origin'] ) {
+		if ( self::is_origin( $own, $mark ) ) {
 			return 'none';
 		}
 		$prep   = self::prep();
@@ -779,7 +783,8 @@ final class AB_MCP_Sync_Copy {
 		if ( $mark['until'] < time() || $prep['until'] < time() ) {
 			return self::spent( $mark, 'expired' );
 		}
-		if ( ! self::reachable( $own ) ) {
+		$live = (string) hex2bin( $prep['origin'] );
+		if ( ! self::reachable( $own, $live ) ) {
 			return 'address';
 		}
 		$name = self::report_lock();
@@ -787,7 +792,7 @@ final class AB_MCP_Sync_Copy {
 			return 'wait';
 		}
 		try {
-			return self::report( (string) hex2bin( $prep['origin'] ), $own, $prep, $mark, $staged, $fetcher );
+			return self::report( $live, $own, $prep, $mark, $staged, $fetcher );
 		} finally {
 			self::report_unlock( $name );
 		}
@@ -1238,7 +1243,7 @@ final class AB_MCP_Sync_Copy {
 	public static function settled() {
 		$mark = self::mark();
 		$own  = self::own();
-		if ( ! is_array( $mark ) || '' === $own || bin2hex( $own ) === $mark['origin'] ) {
+		if ( ! is_array( $mark ) || '' === $own || self::is_origin( $own, $mark ) ) {
 			return;
 		}
 		self::finish();
@@ -1267,10 +1272,10 @@ final class AB_MCP_Sync_Copy {
 		if ( false === $prep || false === $mark ) {
 			return false;
 		}
-		if ( is_array( $prep ) && ( $any || bin2hex( $own ) === $prep['origin'] ) && ! self::drop( self::OPTION_SECRET ) ) {
+		if ( is_array( $prep ) && ( $any || self::is_origin( $own, $prep ) ) && ! self::drop( self::OPTION_SECRET ) ) {
 			return false;
 		}
-		if ( is_array( $mark ) && ( $any || bin2hex( $own ) === $mark['origin'] ) && ! self::drop( self::OPTION_MARK ) ) {
+		if ( is_array( $mark ) && ( $any || self::is_origin( $own, $mark ) ) && ! self::drop( self::OPTION_MARK ) ) {
 			return false;
 		}
 		require_once __DIR__ . '/class-sync-start.php';
@@ -1924,15 +1929,54 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The address of this site from its own table: the row home, past every
 	 * cache, WP_HOME and filter (AB_MCP_Sync_Order::row_read()), in the form
-	 * of AB_MCP_Sync_Key::site_form(), only where it reads and is
-	 * site_form( home_url() ); else '' (unclear: same_db, G1, G2).
+	 * of AB_MCP_Sync_Key::site_form(), only where it reads and names the
+	 * website of site_form( home_url() ) (same()); else '' (unclear: same_db,
+	 * G1, G2). Where the two differ in the scheme, the https address.
 	 *
 	 * @return string
 	 */
 	public static function own() {
 		$row  = AB_MCP_Sync_Order::row_read( 'home' );
 		$form = is_string( $row ) ? AB_MCP_Sync_Key::site_form( $row ) : '';
-		return '' !== $form && AB_MCP_Sync_Key::site_form( home_url() ) === $form ? $form : '';
+		$here = AB_MCP_Sync_Key::site_form( home_url() );
+		if ( ! self::same( $form, $here ) ) {
+			return '';
+		}
+		return 0 === strpos( $form, 'https://' ) ? $form : $here;
+	}
+
+	/**
+	 * Do two addresses, as AB_MCP_Sync_Key::site_form() writes them, name one
+	 * website? The same address, or one that differs only in http:// against
+	 * https:// and has no port of its own: WordPress gives home_url() the
+	 * https of a request over https also where the row home says http://, and
+	 * the scheme of the row in every other request (cron, the command line).
+	 * Every other difference is another website.
+	 *
+	 * @param string $a Address.
+	 * @param string $b Address.
+	 * @return bool
+	 */
+	private static function same( $a, $b ) {
+		$https = static function ( $form ) {
+			return preg_replace( '~^http://(?=[^/:]+(?:/|\z))~', 'https://', $form );
+		};
+		return '' !== $a && $https( $a ) === $https( $b );
+	}
+
+	/**
+	 * Is an address of this site the origin a preparation names (same())? The
+	 * one question whether this is the live site or its copy, also for the
+	 * noting of its state before (AB_MCP_Sync_Start::taking()). The report
+	 * itself is held to the byte (answer(), answer_locked()): it is taken
+	 * where the address this request came to is the one it names.
+	 *
+	 * @param string $form The address, own() or site_form( home_url() ).
+	 * @param array  $row  The mark, the secret or the noting, with its origin.
+	 * @return bool
+	 */
+	public static function is_origin( $form, array $row ) {
+		return is_string( $row['origin'] ) && 1 === preg_match( '/^(?:[0-9a-f]{2})+\z/', $row['origin'] ) && self::same( $form, hex2bin( $row['origin'] ) );
 	}
 
 	/**
