@@ -61,6 +61,9 @@ final class AbTestRestoreCalls {
 	/** @var array<int,int> Changes since each point, by number. */
 	public $changed = array();
 
+	/** @var bool Whether those changes cannot be read. */
+	public $uncounted = false;
+
 	/** @var string[] What the clean-up was asked. */
 	public $cleaned = array();
 
@@ -154,6 +157,9 @@ final class AbTestRestoreCalls {
 	}
 
 	public function changes( array $points, array $skip ) {
+		if ( $this->uncounted ) {
+			return null;
+		}
 		$out = array();
 		foreach ( array_keys( $points ) as $number ) {
 			$out[ $number ] = $this->changed[ $number ] ?? 0;

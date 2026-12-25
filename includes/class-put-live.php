@@ -3518,7 +3518,8 @@ final class AB_MCP_Put_Live {
 			'phase'  => (string) $e['phase'],
 			'rests'  => self::rests( $e ),
 			'stop'   => $stopped,
-			'held'   => (string) $e['held'],
+			// That the copy is not connected, only while it is so: with it connected again nothing holds the click.
+			'held'   => '' === AB_MCP_Sync_Pickup::lost() && AB_MCP_Sync_Pickup::said( 'key' )->get_error_message() === $e['held'] ? '' : (string) $e['held'],
 			'lapsed' => self::licence_ended( $e ),
 			'print'  => (string) $e['print'],
 			'n'      => (int) $e['count']['n'],

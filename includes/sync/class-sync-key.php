@@ -103,6 +103,9 @@ final class AB_MCP_Sync_Key {
 	/** The REST route of the key, under AB_MCP_REST_NAMESPACE. */
 	const ROUTE = '/staging-key';
 
+	/** The code of the route where this site is, for sure, no confirmed staging site at its address (rest_key()). */
+	const NOT_STAGING = 'ab_mcp_staging_key_role';
+
 	/** Bytes of an Ed25519 public key, private key and signature. */
 	const PUBLIC_BYTES    = 32;
 	const SECRET_BYTES    = 64;
@@ -298,6 +301,21 @@ final class AB_MCP_Sync_Key {
 			'made' => true,
 			'key'  => $key,
 		);
+	}
+
+	/**
+	 * Is it sure that this confirmed staging site has no key: a row of it is
+	 * not there, read past every cache? A row that does not read, or that
+	 * holds something else than a key, is no missing key. Reads only.
+	 *
+	 * @return bool
+	 */
+	public static function missing() {
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() || null !== self::current() ) {
+			return false;
+		}
+		$rows = array( AB_MCP_Sync_Order::row_read( self::OPTION_SOURCE ), AB_MCP_Sync_Order::row_read( self::OPTION_SECRET ) );
+		return ! in_array( false, $rows, true ) && in_array( null, $rows, true );
 	}
 
 	/**
@@ -711,6 +729,19 @@ final class AB_MCP_Sync_Key {
 	 * 404 on a site that is not a confirmed staging site with a key. Nothing
 	 * is written, nothing counted; not to be stored on the way.
 	 *
+	 * The code of that 404 is NOT_STAGING only where it is certain that no
+	 * role staging site is confirmed at this address, so that the live site
+	 * can tell a copy that was made again from one that does not answer
+	 * (AB_MCP_Sync_Anchor::key_there()): the row of the settings was read
+	 * past every cache, as settings or as none (AB_MCP_Sync_Anchor::stand()),
+	 * and holds no such role, as the settings of this request do not; and the
+	 * table is the one of this very site (AB_MCP_Sync_Copy::own()), so that
+	 * saving the role here changes no other site. Beside it in the data
+	 * stands site, the address of this site as in the answer with a key: where
+	 * a copy in a folder is gone, the site above it answers in its place. A
+	 * key that is missing and every row that does not read keep the code of
+	 * before. To anyone it says no more than that; the words are the same.
+	 *
 	 * @param WP_REST_Request $request Request (unused).
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -718,7 +749,11 @@ final class AB_MCP_Sync_Key {
 		unset( $request );
 		$answer = self::answer();
 		if ( null === $answer ) {
-			return new WP_Error( 'ab_mcp_staging_key_none', __( 'This site has no key of a staging site to give: it is not confirmed as the staging site, or its key is not made yet. On this site, confirm the role staging site and make its key on the page AlphaBridge → Staging; or use the address of the staging site.', 'alphabridge-mcp' ), array( 'status' => 404 ) );
+			$stand = AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() && class_exists( 'AB_MCP_Sync_Copy' ) && '' !== AB_MCP_Sync_Copy::own() ? AB_MCP_Sync_Anchor::stand( true ) : false;
+			$role  = false === $stand ? null : AB_MCP_Staging::record( $stand['record'] ?? array() )['role'];
+			$sure  = false !== $stand && ( null === $role || AB_MCP_Staging::ROLE_STAGING !== $role['value'] );
+			$data  = array( 'status' => 404 ) + ( $sure ? array( 'site' => self::site_form( home_url() ) ) : array() );
+			return new WP_Error( $sure ? self::NOT_STAGING : 'ab_mcp_staging_key_none', __( 'This site has no key of a staging site to give: it is not confirmed as the staging site, or its key is not made yet. On this site, confirm the role staging site and make its key on the page AlphaBridge → Staging; or use the address of the staging site.', 'alphabridge-mcp' ), $data );
 		}
 		$response = new WP_REST_Response( $answer );
 		$response->header( 'Cache-Control', 'no-store' );

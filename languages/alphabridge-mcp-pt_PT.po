@@ -1322,6 +1322,9 @@ msgstr "Site Deploy (FTP/SFTP)"
 msgid "Something went wrong. Please reload and try again."
 msgstr "Algo correu mal. Recarregue a página e tente novamente."
 
+msgid "The copy is private, but its page cache could not be emptied, so visitors may still see old pages of the copy. Open the copy and empty the cache in the settings of its cache plugin."
+msgstr "A cópia é privada, mas não foi possível esvaziar a sua cache de páginas; os visitantes talvez ainda vejam páginas antigas da cópia. Abra a cópia e esvazie a cache nas definições do plugin de cache dela."
+
 msgctxt "tool label"
 msgid "Start a large upload"
 msgstr "Iniciar um carregamento grande"
@@ -1691,6 +1694,18 @@ msgstr "O WordPress só agenda um artigo para uma data posterior à gravação. 
 
 msgid "Working…"
 msgstr "A processar…"
+
+msgid "1. Click «Reconnect». The copy opens. Choose «Staging site» there, enter the address shown below and click «Save». 2. Copy the pairing code that appears. 3. Paste it here and click «Save and fetch»."
+msgstr "1. Clique em «Voltar a ligar». A cópia abre-se. Escolha aí «Site de staging», introduza o endereço indicado abaixo e clique em «Guardar». 2. Copie o código de emparelhamento que aparece. 3. Cole-o aqui e clique em «Guardar e obter»."
+
+msgid "1. Click «Reconnect». The copy opens. Copy the pairing code there. 2. Paste it here and click «Save and fetch»."
+msgstr "1. Clique em «Voltar a ligar». A cópia abre-se. Copie aí o código de emparelhamento. 2. Cole-o aqui e clique em «Guardar e obter»."
+
+msgid "Your staging copy is no longer connected"
+msgstr "A sua cópia de staging já não está ligada"
+
+msgid "This happens when the copy was made again, or its role or key was changed. Your live site stays as it is."
+msgstr "Isto acontece quando a cópia foi criada de novo ou quando a sua função ou a sua chave foi alterada. O seu site de produção fica como está."
 
 msgctxt "tool label"
 msgid "Write a file to the deploy area"
@@ -11459,6 +11474,9 @@ msgstr "O administrador com que a obtenção trabalha no site de staging já nã
 msgid "The staging site runs an older version of AlphaBridge, which gives nothing out while its write access is off: update AlphaBridge on the staging site, or switch its write access on, then try again."
 msgstr "O site de staging usa uma versão anterior do AlphaBridge, que não entrega nada enquanto o acesso de escrita estiver desativado: atualize o AlphaBridge no site de staging ou ative lá o acesso de escrita e tente novamente."
 
+msgid "Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging."
+msgstr "A sua cópia de staging já não está ligada. Volte a ligá-la na página «AlphaBridge → Staging»."
+
 #, php-format
 msgid "The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging."
 msgstr "O site de produção %s continua a obter as suas alterações daqui; desative isso na página AlphaBridge → Staging."
@@ -12181,6 +12199,10 @@ msgid "So the code of %s did not replace that pair: once that is fixed, paste th
 msgstr "Por isso, o código de %s não substituiu esse par: assim que isso estiver resolvido, cole novamente o código na página «AlphaBridge → Staging» e clique em «Guardar e obter»; Continuar a obtenção prosseguiria com o par antigo."
 
 #, php-format
+msgid "The code names no live site. On the staging copy, on its page AlphaBridge → Staging, enter %s as the address of the other site and click Save, then copy its new pairing code."
+msgstr "O código não indica nenhum site de produção. Na cópia de staging, na página «AlphaBridge → Staging» dela, introduza %s como endereço do outro site e clique em «Guardar», e depois copie o novo código de emparelhamento dela."
+
+#, php-format
 msgid "Run %d takes no step, and nothing was written: in this edition of AlphaBridge a run of an AI assistant goes on only with AlphaBridge Pro, active with a licence."
 msgstr "A execução %d não executa nenhum passo e nada foi escrito: nesta edição do AlphaBridge, uma execução de um assistente de IA só continua com o AlphaBridge Pro, ativo com uma licença."
 
@@ -12452,6 +12474,9 @@ msgstr "A sua cópia de staging está pronta"
 msgid "Open the copy"
 msgstr "Abrir a cópia"
 
+msgid "Reconnect"
+msgstr "Voltar a ligar"
+
 msgid "Look at it and let your AI work there."
 msgstr "Veja-a e deixe a sua IA trabalhar lá."
 
@@ -12519,6 +12544,9 @@ msgstr "Verificado em %s"
 msgid "Connect on the copy"
 msgstr "Ligar na cópia"
 
+msgid "The copy does not answer right now. Open it to see whether it is still there."
+msgstr "De momento, a cópia não responde. Abra-a para ver se ainda existe."
+
 msgid "Not reachable"
 msgstr "Inacessível"
 
@@ -12575,6 +12603,9 @@ msgstr "Os motores de pesquisa estão bloqueados neste site. Para os permitir, a
 
 msgid "This page was out of date. Nothing was changed. Please try again."
 msgstr "Esta página estava desatualizada. Nada foi alterado. Tente novamente."
+
+msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Restore points» there."
+msgstr "Isto não funciona a partir do site de produção: não foi possível confirmar o endereço da cópia. Nada foi alterado. Abra a cópia e use aí o cartão «Pontos de restauro»."
 
 msgid "This does not work from the live site: the address of the copy could not be confirmed. Nothing was changed. Open the copy and use the card «Show the copy to someone» there."
 msgstr "Isto não funciona a partir do site de produção: não foi possível confirmar o endereço da cópia. Nada foi alterado. Abra a cópia e use aí o cartão «Mostrar a cópia a alguém»."
@@ -12660,6 +12691,9 @@ msgstr "%d pontos de restauro."
 
 msgid "Go back to a restore point to undo changes made on this copy since then."
 msgstr "Volte a um ponto de restauro para anular as alterações feitas nesta cópia desde então."
+
+msgid "Go back to a restore point on the copy to undo changes made there since then."
+msgstr "Volte a um ponto de restauro na cópia para anular as alterações aí feitas desde então."
 
 #, php-format
 msgid "%d day left"

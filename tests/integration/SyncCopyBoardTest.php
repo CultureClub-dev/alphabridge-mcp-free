@@ -10,7 +10,8 @@
  * And the whole way of the person (R2), over HTTP alone: the page «Staging»
  * of A, its forms, the copied link and password in the browser of a visitor
  * of B, and private again; both sites under a public https name
- * (support/https-names.php), with the fetcher of the shipped code.
+ * (support/https-names.php), with the fetcher of the shipped code. The same
+ * way the person sets a restore point on B and removes it (R3a).
  *
  * No assertion hands a password to PHPUnit: a failure would print it.
  *
@@ -24,6 +25,7 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Preview_Protection as Preview;
+use AB_MCP_Restore_Points as Points;
 use AB_MCP_Settings;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Copy;
@@ -296,24 +298,24 @@ final class SyncCopyBoardTest extends TestCase {
 		return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ) );
 	}
 
-	/** The card on the page «Staging» of A, or in the HTML given. */
-	private static function live_card( ?string $html = null ): DOMXPath {
+	/** The card on the page «Staging» of A, or in the HTML given: «Show the copy to someone», or the one with this id. */
+	private static function live_card( ?string $html = null, string $id = 'ab-copy-share' ): DOMXPath {
 		if ( null === $html ) {
 			list( $status, , $html ) = self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging' );
 			self::assertSame( 200, $status );
 		}
 		$page = new DOMDocument();
 		$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
-		$card = ( new DOMXPath( $page ) )->query( '//section[@id="ab-copy-share"]' );
+		$card = ( new DOMXPath( $page ) )->query( '//section[@id="' . $id . '"]' );
 		self::assertSame( 1, $card->length );
 		$out = new DOMDocument();
 		$out->appendChild( $out->importNode( $card->item( 0 ), true ) );
 		return new DOMXPath( $out );
 	}
 
-	/** What the button with this name of the card sends. */
-	private static function fields( DOMXPath $card, string $button ): array {
-		$form = $card->query( '//form[.//button[normalize-space(.)="' . $button . '"]]' );
+	/** What the button with this name of the card sends, for the restore point with this id where one is named. */
+	private static function fields( DOMXPath $card, string $button, string $point = '' ): array {
+		$form = $card->query( '//form[.//button[normalize-space(.)="' . $button . '"]]' . ( '' === $point ? '' : '[input[@name="point" and @value="' . $point . '"]]' ) );
 		self::assertSame( 1, $form->length, $button . ' on: ' . ( str_contains( $card->document->textContent, 'Password' ) ? 'a shared copy' : $card->document->textContent ) );
 		self::assertSame( self::NAMES['a'] . '/wp-admin/admin-post.php', $form->item( 0 )->getAttribute( 'action' ) );
 		$out = array();
@@ -325,10 +327,15 @@ final class SyncCopyBoardTest extends TestCase {
 
 	/** Click a button of the card on A; the card after it. A stays open. */
 	private static function click( DOMXPath $card, string $button ): DOMXPath {
-		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', self::fields( $card, $button ) );
-		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-copy-share' ), array( $status, $to ) );
+		self::sent( self::fields( $card, $button ), '#ab-copy-share' );
 		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: ' . $button );
 		return self::live_card();
+	}
+
+	/** Send a form of a card on A; it leads back to the page «Staging», and there to this. */
+	private static function sent( array $fields, string $to ): void {
+		list( $status, $where ) = self::admin_asks( '/wp-admin/admin-post.php', $fields );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging' . $to ), array( $status, $where ) );
 	}
 
 	/**
@@ -371,5 +378,257 @@ final class SyncCopyBoardTest extends TestCase {
 		self::assertSame( 0, $card->query( '//input[contains(@class, "ab-share__password")]' )->length );
 		self::assertSame( array( 401, 401, 401 ), self::sees( 'b', $cookie ), 'The open browser is out.' );
 		self::assertTrue( array( 401, '' ) === self::browse( 'b', '/', '', $copied[1] ), 'The password as well.' );
+	}
+
+	/** One request of the browser of the administrator of B, who signed in there: status, where it leads, the page. */
+	private static function there( string $path, ?array $form = null ): array {
+		static $cookies = array();
+		if ( null === $form ) {
+			$in = wp_remote_post(
+				AB_MCP_IT_Sites::url( 'b', '/wp-login.php' ),
+				array(
+					'timeout'     => 60,
+					'redirection' => 0,
+					'body'        => array(
+						'log' => AB_MCP_IT_Sites::credential( 'b', 'login' ),
+						'pwd' => AB_MCP_IT_Sites::credential( 'b', 'password' ),
+					),
+				)
+			);
+			self::assertSame( 302, (int) wp_remote_retrieve_response_code( $in ) );
+			$cookies = array();
+			foreach ( wp_remote_retrieve_cookies( $in ) as $given ) {
+				$cookies[] = $given->name . '=' . rawurlencode( $given->value );
+			}
+		}
+		$answer = wp_remote_request(
+			AB_MCP_IT_Sites::url( 'b', $path ),
+			array(
+				'method'      => null === $form ? 'GET' : 'POST',
+				'timeout'     => 60,
+				'redirection' => 0,
+				'headers'     => array( 'Cookie' => implode( '; ', $cookies ) ),
+				'body'        => $form,
+			)
+		);
+		self::assertIsArray( $answer );
+		return array( (int) wp_remote_retrieve_response_code( $answer ), (string) wp_remote_retrieve_header( $answer, 'location' ), (string) wp_remote_retrieve_body( $answer ) );
+	}
+
+	/** The page «Staging» of B after a form of it ended with this notice; null opens it. */
+	private static function their_page( ?string $notice = null ): DOMXPath {
+		list( $status, , $html ) = self::there( '/wp-admin/admin.php?page=alphabridge-staging' . ( null === $notice ? '' : '&ab_notice=' . $notice ) );
+		self::assertSame( 200, $status );
+		$page = new DOMDocument();
+		$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+		return new DOMXPath( $page );
+	}
+
+	/** Click a button in this part of the page «Staging» of B, with what the form holds; the page after it. */
+	private static function click_there( DOMXPath $page, string $part, string $button ): DOMXPath {
+		$form = $page->query( '//*[@id="' . $part . '"]//form[.//button[normalize-space(.)="' . $button . '"]]' );
+		self::assertSame( 1, $form->length, $button . ' in ' . $part );
+		$sent = array();
+		foreach ( $page->query( './/input[not(@type="radio") or @checked] | .//select', $form->item( 0 ) ) as $in ) {
+			$set                                = 'select' === $in->nodeName ? $page->query( './/option[@selected]', $in )->item( 0 ) : $in;
+			$sent[ $in->getAttribute( 'name' ) ] = null === $set ? '' : $set->getAttribute( 'value' );
+		}
+		list( $status, $to ) = self::there( '/wp-admin/admin-post.php', $sent );
+		self::assertSame( 302, $status );
+		self::assertSame( 1, preg_match( '/[?&]ab_notice=([a-z_]+)/', $to, $notice ), $to );
+		return self::their_page( $notice[1] );
+	}
+
+	/** The pairing code the page «Staging» of B shows to copy, in sight: nothing folded around it. */
+	private static function code_there( DOMXPath $page ): string {
+		$copy = $page->query( '//*[@id="ab-staging-trust"]//button[@data-copy]' );
+		self::assertSame( 1, $copy->length );
+		self::assertSame( 0, $page->query( 'ancestor::details[not(@open)]', $copy->item( 0 ) )->length );
+		return $copy->item( 0 )->getAttribute( 'data-copy' );
+	}
+
+	/** The ids of the restore points on the card of A, or on the one of B, the newest first. */
+	private static function points( DOMXPath $card ): array {
+		return array_map( static fn( $in ): string => $in->getAttribute( 'value' ), iterator_to_array( $card->query( '//section[@id="ab-restore-points"]//form[contains(@class, "ab-rp__remove")]/input[@name="point"]' ) ) );
+	}
+
+	/**
+	 * Prüft: a person on A keeps the state of B before the next task of her
+	 * AI, on a B whose page nobody has opened: her question sets its first
+	 * point; the one she saves stands on B, on its own card and on the one of
+	 * A; removed on A, after the question, it is gone on both, and the first
+	 * one stays. A gets no restore point and no row about one.
+	 * Sonst: she has to log in to the copy for it, or her live site gets a
+	 * point of its own.
+	 */
+	public function testFromTheLiveSiteARestorePointIsSetOnTheCopyAndRemovedAgain(): void {
+		self::pair();
+		self::public_names();
+		$cards = static fn(): array => array( self::live_card( null, 'ab-restore-points' ), self::their_page() );
+		$there = static function (): array {
+			$row = AB_MCP_IT_Sites::option_row( 'b', Points::OPTION );
+			return array_column( maybe_unserialize( $row['option_value'] ?? 'a:0:{}' )['points'] ?? array(), 'origin', 'id' );
+		};
+		$none  = static fn(): array => array( AB_MCP_IT_Sites::option_row( 'a', Points::OPTION ), AB_MCP_IT_Sites::option_row( 'a', Points::MARK ) );
+		$card  = self::live_card( null, 'ab-restore-points' );
+		self::assertSame( array(), $there(), 'None yet: the page of B sets one too, so it opens only after the question.' );
+		self::sent( self::fields( $card, 'Check again' ), '#ab-restore-points' );
+		$first = array_key_first( $there() );
+		self::assertSame( array( $first => 'auto' ), $there(), 'The first point came with the question.' );
+		list( $card, $copy ) = $cards();
+		self::assertSame( array( array( $first ), array( '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
+
+		self::sent( self::fields( $card, 'Save this state' ), '&ab_notice=rp_saved#ab-restore-points' );
+		list( $card, $copy ) = $cards();
+		$new = (string) array_key_last( $there() );
+		self::assertSame( array( $first => 'auto', $new => 'hand' ), $there() );
+		self::assertSame( array( array( $new, $first ), array( '2', '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
+		self::assertStringContainsString( '2 of 3 used.', $card->document->textContent );
+		self::assertSame( array( null, null ), $none() );
+
+		$remove = self::fields( $card, '✕', $new );
+		self::sent( $remove, '&ab_rp_remove=' . $new . '#ab-restore-points' );
+		self::assertCount( 2, $there(), 'Not without the question.' );
+		self::sent( array( 'confirm' => '1' ) + $remove, '&ab_notice=rp_removed#ab-restore-points' );
+		list( $card, $copy ) = $cards();
+		self::assertSame( array( $first => 'auto' ), $there() );
+		self::assertSame( array( array( $first ), array( '1' ) ), array( self::points( $card ), self::points( $copy ) ) );
+		self::assertSame( array( null, null ), $none() );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ) );
+	}
+
+	/**
+	 * A code pasted into the card on A that leads back, «Save and fetch»:
+	 * what stands on top of the page the person lands on, and that page
+	 * loaded anew: whether it is a refusal, its whole text, how often the page
+	 * says it, and which card stands right under it, «lost» where that is the
+	 * one that leads back.
+	 */
+	private static function pasted( DOMXPath $card, string $code ): array {
+		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', array( 'pairing_code' => $code ) + self::fields( $card, 'Save and fetch' ) );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=copy_code' ), array( $status, $to ) );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: Save and fetch' );
+		$out = array();
+		for ( $load = 0; $load < 2; $load++ ) {
+			list( $status, , $html ) = self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=copy_code' );
+			self::assertSame( 200, $status );
+			$page = new DOMDocument();
+			$page->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+			$tops  = ( new DOMXPath( $page ) )->query( '//div[contains(@class, "ab-main")]/*' );
+			$said  = str_contains( $tops->item( 0 )->getAttribute( 'class' ), 'ab-staging-transfer__outcome' );
+			$text  = $said ? trim( $tops->item( 0 )->textContent ) : '';
+			$under = $tops->item( $said ? 1 : 0 );
+			$out[] = array( $said && str_contains( $tops->item( 0 )->getAttribute( 'class' ), 'notice-error' ), $text, $said ? substr_count( $page->textContent, $text ) : 0, $under->hasAttribute( 'data-ab-lost' ) ? 'lost' : $under->getAttribute( 'id' ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * «Put this state live» on A while B has another key already: the person
+	 * lands on top of the page, the card that leads back stands first there,
+	 * and the page says once, in sight, why the click stopped.
+	 */
+	private static function put_live_stops(): void {
+		$page = static function ( string $html ): DOMXPath {
+			$doc = new DOMDocument();
+			$doc->loadHTML( '<!doctype html><meta charset="utf-8">' . preg_replace( '/^<!doctype html>/i', '', $html ), LIBXML_NOERROR | LIBXML_NOWARNING );
+			return new DOMXPath( $doc );
+		};
+		$x    = $page( self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging' )[2] );
+		$sent = array();
+		foreach ( $x->query( '//form[.//button[normalize-space(.)="Put this state live"]]//input' ) as $in ) {
+			$sent[ $in->getAttribute( 'name' ) ] = $in->getAttribute( 'value' );
+		}
+		self::assertSame( 'ab_mcp_put_live', $sent['action'] ?? '' );
+		list( $status, $to ) = self::admin_asks( '/wp-admin/admin-post.php', $sent );
+		self::assertSame( array( 302, self::NAMES['a'] . '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=put_live' ), array( $status, $to ) );
+		$x    = $page( self::admin_asks( '/wp-admin/admin.php?page=alphabridge-staging&ab_notice=put_live' )[2] );
+		$tops = $x->query( '//div[contains(@class, "ab-main")]/*' );
+		self::assertSame( array( 'ab-copy-share', '1', 'ab-ready-title' ), array( $tops->item( 0 )->getAttribute( 'id' ), $tops->item( 0 )->getAttribute( 'data-ab-lost' ), $tops->item( 1 )->getAttribute( 'id' ) ) );
+		$said = 'Your staging copy is no longer connected. Reconnect it on the page AlphaBridge → Staging.';
+		// Folded away, the form of the fetching says where that stands, as before.
+		$seen = implode( ' ', array_map( static fn( $el ): string => $el->textContent, iterator_to_array( $x->query( '//div[contains(@class, "ab-main")]/*[not(self::details)]' ) ) ) );
+		self::assertSame( array( $said, 1 ), array( trim( $tops->item( 1 )->textContent ), substr_count( $seen, $said ) ) );
+		self::assertSame( array( 200, 200, 200 ), self::sees( 'a' ), 'The live site stays open: Put this state live' );
+	}
+
+	/**
+	 * Prüft: the role of B saved again as it is changes nothing. Where B has
+	 * no key any more, A says to look on the page of B, which has the button
+	 * that makes it on top; then, and after «Renew the key» on B, the card on
+	 * A leads back: the code a person carries over connects both again, and A
+	 * shares B, whose visitor comes in with the new password; A is open to
+	 * everyone the whole time. The answer stands on top of the page, once:
+	 * that of a code from before also where the page loads itself anew, with
+	 * the card that leads back right under it; that of the right one over the
+	 * cards of a copy that is connected. «Put this state live» that stops for
+	 * the new key leads to that card too.
+	 * Sonst: the person cannot reach the copy from its live site any more,
+	 * and makes it anew over the work on it.
+	 */
+	public function testACodeCarriedOverConnectsTheCopyAgainAndTheLiveSiteSharesIt(): void {
+		self::pair();
+		self::public_names();
+		$lost = static fn( DOMXPath $card ): int => $card->query( '//section[@data-ab-lost]' )->length;
+		$card = self::click( self::live_card(), 'Check again' );
+		$key  = AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Key::OPTION_SOURCE );
+		self::click_there( self::their_page(), 'ab-staging', 'Save' );
+		self::assertTrue( AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Key::OPTION_SOURCE ) === $key );
+		$card = self::click( $card, 'Check again' );
+		self::assertSame( 0, $lost( $card ), 'The role saved again as it is.' );
+		$card = self::click( $card, 'Make this copy private' );
+		$code = null;
+
+		foreach ( array( 'Make the key' => 'Share with a password', 'Renew the key' => 'New password' ) as $made => $shares ) {
+			if ( 'Make the key' === $made ) {
+				self::b(
+					array(
+						array(
+							'op'   => 'delete_option',
+							'name' => AB_MCP_Sync_Key::OPTION_SOURCE,
+						),
+					)
+				);
+				$card = self::click( $card, 'Check again' );
+				self::assertSame( 0, $lost( $card ) );
+				self::assertStringContainsString( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', $card->document->textContent );
+			}
+			$page = self::their_page();
+			$page = self::click_there( $page, 'Make the key' === $made ? 'ab-staging-place' : 'ab-staging-trust', $made );
+			$old  = $code;
+			$code = self::code_there( $page );
+			if ( null !== $old ) {
+				self::put_live_stops();
+				$card = self::live_card();
+			}
+			$card = self::click( $card, 'Check again' );
+			self::assertSame( 1, $lost( $card ), $made );
+			self::assertSame( self::NAMES['b'] . '/wp-admin/admin.php?page=alphabridge-staging#ab-staging-trust', $card->query( '//a[starts-with(normalize-space(.), "Reconnect")]' )->item( 0 )->getAttribute( 'href' ) );
+
+			if ( null !== $old ) {
+				$ends = self::pasted( $card, $old );
+				self::assertSame( $ends[0], $ends[1], 'Loaded anew.' );
+				list( $error, $said, $times, $under ) = $ends[0];
+				self::assertSame( array( true, 1, 'lost' ), array( $error, $times, $under ) );
+				self::assertStringStartsWith( 'This site is paired with the staging site ' . self::NAMES['b'] . '. The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again', $said );
+				$card = self::live_card();
+			}
+			$ends = self::pasted( $card, $code );
+			list( $error, $said, $times, $under ) = $ends[0];
+			self::assertSame( array( false, 1 ), array( $error, $times ), $made );
+			self::assertStringStartsWith( 'This site is paired with the staging site ' . self::NAMES['b'] . '.', $said );
+			self::assertNotSame( 'lost', $under, $made );
+			self::assertSame( array( false, '', 0, $under ), $ends[1], 'Loaded anew: said once.' );
+			$card = self::live_card();
+			self::assertSame( 0, $lost( $card ), $made . ': connected again.' );
+
+			$card   = self::click( self::click( $card, 'Check again' ), $shares );
+			$copied = explode( "\nPassword: ", $card->query( '//button[contains(@class, "ab-copy")]' )->item( 0 )->getAttribute( 'data-copy' ) );
+			self::assertSame( array( 2, self::NAMES['b'] . '/' ), array( count( $copied ), $copied[0] ) );
+			list( $status, $cookie ) = self::browse( 'b', '/', '', $copied[1] );
+			self::assertSame( 303, $status, $made );
+			self::assertSame( array( 200, 200, 200 ), self::sees( 'b', $cookie ), $made . ': in with what was copied.' );
+			self::assertSame( array( 401, 401, 401 ), self::sees( 'b' ), 'Nobody else.' );
+		}
 	}
 }

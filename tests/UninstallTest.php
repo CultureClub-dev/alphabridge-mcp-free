@@ -48,6 +48,8 @@ final class UninstallTest extends TestCase {
 	 */
 	private const NOT_OPTIONS = array(
 		'ab_mcp_pro_resume_auto_updates',
+		// The code of the public route of the key on a site that is no staging site (AB_MCP_Sync_Key::NOT_STAGING).
+		'ab_mcp_staging_key_role',
 		// The cookie and the form field of the preview protection
 		// (AB_MCP_Preview_Protection::COOKIE and FIELD, free since 4.15.0);
 		// its state lives inside ab_mcp_options.

@@ -896,9 +896,18 @@ final class AB_MCP_Sync_Start {
 	 * website has for itself (AB_MCP_Sync_Option_Schema::FIELDS) and those of
 	 * the theme (theme_mod), the ones that differ now and that the copy still
 	 * has as it began, by the hash of its line: only this site changed or
-	 * removed them, so they are no change of the copy. Never from what is
-	 * missing: one the state does not know, or whose line was not read whole,
-	 * is not among them, and where no state says it the answer is empty.
+	 * removed them, so they are no change of the copy. A setting of the theme
+	 * is one of them also where both sites hold the same value and only the
+	 * image behind its number became another one, edited on this site for
+	 * example. Where one of the two sites has no image behind the same value,
+	 * or both have the same one, nobody changed it, whatever the state says.
+	 * Never from what is missing: one the state does not know, or whose line
+	 * was not read whole, is not among them.
+	 *
+	 * A setting of a theme in an option of its own (AB_MCP_Sync_Kinds::
+	 * THEME_ROWS) that differs is among them also where nobody can say who
+	 * changed it (tells()), and where this site does not run that theme: the
+	 * person would be sent to settings that are not here.
 	 *
 	 * @param string  $source_id The source of the confirmed key.
 	 * @param array[] $copy      The lines of the copy.
@@ -916,24 +925,71 @@ final class AB_MCP_Sync_Start {
 				// The name as the state has it (short()): it can hold bytes that are no UTF-8.
 				$ref = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ?? null );
 				if ( 'theme_mod' === $kind || in_array( $ref, AB_MCP_Sync_Option_Schema::FIELDS, true ) ) {
-					$out[ $kind . "\0" . $ref ] = $line['hash'];
+					$out[ $kind . "\0" . $ref ] = $line;
 				}
 			}
 			return $out;
 		};
-		$now  = array_diff_assoc( $read( $copy ), $read( $live ) );
-		if ( array() === $now ) {
-			return array();
+		$as   = static fn( string $key ): string => implode( '|', explode( "\0", $key, 2 ) );
+		$here = $read( $live );
+		$now  = array();
+		$out  = array();
+		foreach ( $read( $copy ) as $key => $line ) {
+			if ( 'theme_mod' === $line['kind'] && AB_MCP_Sync_Kinds::theme_never( AB_MCP_Sync_Post_Writer::bytes( $line['identity']['theme_mod'] ?? '' ) ) ) {
+				$out[ $as( $key ) ] = true; // No setting: a copy of an older version still sends it.
+				continue;
+			}
+			$there = $here[ $key ] ?? array();
+			$same  = $line['hash'] === ( $there['hash'] ?? null );
+			$alike = $same && AB_MCP_Sync_Proposal::mapped_same( $line, $there );
+			$named = array_filter( array( $line['refs'] ?? null, $there['refs'] ?? null ) );
+			if ( $same && 'theme_mod' !== $line['kind'] ) {
+				continue; // Behind the value only a setting of the theme is looked at.
+			}
+			if ( ! $same || ( ! $alike && 2 === count( $named ) ) ) {
+				// Another value, or one value that names another image on each site: the state says who set it.
+				$now[ $key ] = $line['hash'];
+			} elseif ( ! $alike || array() !== $named ) {
+				// One value, and no other image on the copy to take over. One the comparison finds alike by itself needs no word here.
+				$out[ $as( $key ) ] = true;
+			}
 		}
-		$bound = self::row( self::OPTION );
+		$bound = array() === $now ? array() : self::row( self::OPTION );
 		$state = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? self::state( $bound ) : null;
-		$out   = array();
+		$runs  = null;
 		foreach ( $now as $key => $hash ) {
-			if ( ( $state[ $key ]['hash'] ?? null ) === $hash ) {
-				$out[ implode( '|', explode( "\0", $key, 2 ) ) ] = true;
+			$ours = true;
+			$row  = 0 === strpos( $key, "theme_mod\0" ) ? AB_MCP_Sync_Kinds::theme_row_of( substr( $key, strlen( "theme_mod\0" ) ) ) : 'theme_mods_';
+			if ( 0 !== strpos( $row, 'theme_mods_' ) ) {
+				$runs = $runs ?? (string) ( AB_MCP_Sync_Rows::option( 'template' )['value'] ?? '' );
+				$ours = $runs === ( AB_MCP_Sync_Kinds::THEME_ROWS[ $row ]['theme'] ?? null ) && self::tells( $state, $row, $key );
+			}
+			if ( ! $ours || ( $state[ $key ]['hash'] ?? null ) === $hash ) {
+				$out[ $as( $key ) ] = true;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether the state tells of each setting in an option of a theme, so that
+	 * one it does not have was not there: not without a state (a copy
+	 * connected with a pairing code), nor where that option, or the setting
+	 * itself, did not read then, or was noted as one option, as by a version
+	 * before AB_MCP_Sync_Kinds::THEME_ROWS.
+	 *
+	 * @param array<string,array>|null $state lines_of(); null for none.
+	 * @param string                   $row   The option.
+	 * @param string                   $key   kind NUL ref of the setting.
+	 * @return bool
+	 */
+	private static function tells( $state, $row, $key ) {
+		foreach ( array( $key, "theme_mod\0" . AB_MCP_Sync_Kinds::theme_ref( $row ) ) as $one ) {
+			if ( isset( $state[ $one ] ) && null === $state[ $one ]['hash'] ) {
+				return false;
+			}
+		}
+		return null !== $state && ! isset( $state[ "option\0" . $row ] );
 	}
 
 	/**
