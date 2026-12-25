@@ -2767,8 +2767,7 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( 'check' => 'done', 'write' => 'planned' ), array_intersect_key( array_column( \AB_MCP_Sync_Run::steps( $run ), 'state', 'op' ), array( 'check' => 1, 'write' => 1 ) ) );
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $page );
-		self::assertSame( 'closed_findings', self::finish( $run )['state'] );
-		self::assertSame( 'publish', self::status_of( $page ) );
+		self::assertSame( array( 'closed_findings', 'publish' ), array( self::finish( $run )['state'], self::status_of( $page ) ) );
 		$left = \AB_MCP_Transfer_Held::of( \AB_MCP_Sync_Run::get( $run ) );
 		self::assertSame( array( 'post:home' ), array_column( (array) $left, 'lock' ) );
 	}

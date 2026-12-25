@@ -528,14 +528,11 @@ final class AB_MCP_Sync_Out {
 	 * @return string|null
 	 */
 	private static function home( array $journal, $live_id, array $backup ) {
-		$here = 'publish' === ( $backup['row']['post_status'] ?? 'publish' ) ? array() : array_map( array( 'AB_MCP_Sync_Rows', 'option' ), self::PLACES );
-		$is   = array_filter( $here, static fn( $row ): bool => null === $row || (string) $live_id === trim( (string) ( $row['value'] ?? '' ) ) );
-		if ( array() === $is || ! self::goes( $journal, $live_id, $backup ) ) {
+		$places = 'publish' === ( $backup['row']['post_status'] ?? 'publish' ) ? array() : self::places();
+		if ( ( null !== $places && ! isset( $places[ (int) $live_id ] ) ) || ! self::goes( $journal, $live_id, $backup ) ) {
 			return null;
 		}
-		return in_array( null, $is, true )
-			? self::row_unread( $live_id )
-			: self::stays_home();
+		return null === $places ? self::row_unread( $live_id ) : self::stays_home();
 	}
 
 	/**

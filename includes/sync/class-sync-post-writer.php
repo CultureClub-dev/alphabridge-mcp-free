@@ -2607,7 +2607,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * attachments and revisions and outside the trash (the trash changes its
 	 * slug, and with it their addresses), navigation menus of the block
 	 * editor that name it (Codex on T2-P4, 1), the front page or the page of
-	 * posts of this site (_reset_front_page_settings_for_post() resets them
+	 * posts of this site (AB_MCP_Sync_Out::places();
+	 * _reset_front_page_settings_for_post() resets them
 	 * at wp_trash_post), and a sticky post (the same function unsticks it, and
 	 * wp_untrash_post() does not stick it again; Codex on T2-P4, 2). Why, as
 	 * one sentence; null where nothing holds it. What does not read holds it
@@ -2617,9 +2618,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return string|null
 	 */
 	private static function held( $live_id ) {
-		$on    = AB_MCP_Sync_Rows::hanging( $live_id );
-		$front = array( AB_MCP_Sync_Rows::option( 'page_on_front' ), AB_MCP_Sync_Rows::option( 'page_for_posts' ) );
-		if ( null === $on || in_array( null, $front, true ) ) {
+		$on     = AB_MCP_Sync_Rows::hanging( $live_id );
+		$places = AB_MCP_Sync_Out::places();
+		if ( null === $on || null === $places ) {
 			return __( 'What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash.', 'alphabridge-mcp' );
 		}
 		if ( array() !== $on['comments'] ) {
@@ -2638,12 +2639,7 @@ class AB_MCP_Sync_Post_Writer {
 			/* translators: %s: the numbers of the posts, separated by commas. */
 			return sprintf( __( 'The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $on['under'] ) );
 		}
-		foreach ( $front as $row ) {
-			if ( is_array( $row ) && (string) (int) $live_id === trim( (string) $row['value'] ) ) {
-				return AB_MCP_Sync_Out::in_place();
-			}
-		}
-		return self::stuck( (int) $live_id );
+		return isset( $places[ (int) $live_id ] ) ? AB_MCP_Sync_Out::in_place() : self::stuck( (int) $live_id );
 	}
 
 	/**

@@ -657,6 +657,51 @@ final class SyncSinglePieceTest extends TestCase {
 	}
 
 	/**
+	 * L1. Prüft: WordPress shows other pages as home page and page of posts in
+	 * this request than the settings name (a language plugin its
+	 * translations): one a run made here, and one it published. The way back
+	 * of the run leaves both published and stays open for them. Without the
+	 * plugin the next one lays the first into the trash, and the second is a
+	 * draft again.
+	 * Sonst: the visitors of that language have no home page.
+	 */
+	public function testThePagesWordPressShowsAsHomePageAndPageOfPostsStayPublishedOnTheWayBack(): void {
+		self::pair();
+		$text  = '<!-- wp:paragraph --><p>Start.</p><!-- /wp:paragraph -->';
+		$draft = self::args( 'page', 'war-entwurf', $text, array( 'post_status' => 'draft' ) );
+		$was   = self::on_a( $draft );
+		$there = self::on_b( $draft );
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $there, 'post_status' => 'publish' ) ) ) );
+		self::on_b( self::args( 'page', 'neu', $text ) );
+		$push = self::begun( self::planned( array( 'post:neu', 'post:war-entwurf' ) )['args'] );
+		self::assertSame( 'closed_done', self::finish( (int) $push['run_id'] )['state'] );
+		$new = (int) get_page_by_path( 'neu', OBJECT, 'page' )->ID;
+		self::assertSame( array( 'publish', 'publish' ), array( get_post_status( $new ), get_post_status( $was ) ), 'The case.' );
+		$shown = array( 'page_on_front' => static fn(): int => $new, 'page_for_posts' => static fn(): int => $was );
+		foreach ( $shown as $name => $page ) {
+			add_filter( "option_$name", $page );
+		}
+		try {
+			$back = self::back( (int) $push['run_id'] );
+		} finally {
+			foreach ( $shown as $name => $page ) {
+				remove_filter( "option_$name", $page );
+			}
+		}
+		wp_cache_flush();
+		self::assertSame( array( 'publish', 'publish' ), array( get_post_status( $new ), get_post_status( $was ) ), (string) json_encode( $back['steps'] ) );
+		$open = array_column( array_filter( $back['steps'], static fn( array $step ): bool => 'failed' === $step['state'] ), 'result' );
+		self::assertSame( array( true, true ), array_column( $open, 'again' ) );
+		foreach ( $open as $said ) {
+			self::assertStringStartsWith( 'Not written: It is the home page or the posts page of this site (Settings → Reading)', $said['message'] );
+		}
+		self::back( (int) $push['run_id'] );
+		wp_cache_flush();
+		self::assertSame( array( 'trash', 'draft' ), array( get_post_status( $new ), get_post_status( $was ) ) );
+	}
+
+	/**
 	 * T2-12, N2 of Prüfstelle 2 (Free). Prüft: a run of the AI makes a new
 	 * page and a new page under it here, both unchanged since; the way back
 	 * of the run goes from its last step to its first, so the page under it
