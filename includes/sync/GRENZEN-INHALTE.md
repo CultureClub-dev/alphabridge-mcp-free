@@ -1088,6 +1088,22 @@ Grenzen:
   Abgleich lehnt darum jede Änderung an einem Satz der Tabellen `LOCKS` und
   `OWNERSHIP` Pakete einer anderen Fassung ab, in denen er vorkommt.
 
+## Papierkorb der Kopie, Papierkorb dieser Site (L1-1)
+
+- Kommt der Eingang (Pro) erst nach dem ersten Holen dazu, bleibt live, was auf der Kopie vorher im Papierkorb lag: Es hat
+  kein Paar (`AB_MCP_Sync_Start::counts()`). Ebenso, was schon beim Kopieren im Papierkorb lag; der Anfangsstand kennt es
+  nicht.
+- Eine neue Seite der Kopie mit der Adresse der gelöschten geht erst im Lauf danach live, denn der Papierkorb kommt nach
+  allem, was der Lauf schreibt (Phase 6).
+- Zählt ein Plugin auf Live in einem verglichenen Feld mit, gilt die Seite als geändert und bleibt.
+- Links in Texten anderer Seiten führen danach ins Leere. Menüeinträge und Links einer Navigation, die die Seite mit ihrer
+  Nummer nennen, zeigt WordPress nicht mehr und nach dem Rückweg wieder.
+- Eine Unterseite, die derselbe Lauf nur ändert oder wegbewegt, hält die Elternseite; diese geht mit dem nächsten Lauf.
+- Nach dem Rückweg notiert WordPress die Adresse aus dem Papierkorb (`…__trashed`) als frühere Adresse (`_wp_old_slug`),
+  wie bei jedem Zurückholen.
+- Darf das Konto kein ungefiltertes HTML speichern, filtert WordPress den Inhalt schon beim Verschieben in den Papierkorb,
+  wie bei jedem Papierkorb in wp-admin; der Stand davor liegt in der Sicherung des Schritts.
+
 ## Nicht als Mutation geführt
 
 - Die Weiche in `AB_MCP_Sync_Kind_Term::export()`, die eine andere Art von

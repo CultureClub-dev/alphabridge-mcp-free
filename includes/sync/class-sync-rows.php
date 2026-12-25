@@ -681,6 +681,44 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * The numbers of the comments on a post, at most ten, in that order.
+	 *
+	 * @param int $id Post.
+	 * @return int[]|null Null where the table could not be read.
+	 */
+	public static function comments( $id ) {
+		global $wpdb;
+		$rows = self::has( array( 'comments' ) ) ? self::select( $wpdb->prepare( "SELECT comment_ID AS id FROM {$wpdb->comments} WHERE comment_post_ID = %d ORDER BY comment_ID ASC LIMIT 10", (int) $id ) ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
+		return null === $rows ? null : array_map( 'intval', array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * The posts under each of these outside the trash, every one of them:
+	 * without attachments and revisions, and without menu items, to which
+	 * WordPress gives the number above the page they name
+	 * (wp_update_nav_menu_item()), though no address hangs on it.
+	 *
+	 * @param int[] $ids Posts.
+	 * @return array<int,int[]>|null By the post above, each with one below it at least; null where the table could not be read.
+	 */
+	public static function children( array $ids ) {
+		global $wpdb;
+		if ( array() === $ids ) {
+			return array();
+		}
+		$in   = implode( ', ', array_map( 'intval', $ids ) );
+		$rows = self::has( array( 'posts' ) ) ? self::select( "SELECT ID AS id, post_parent AS above FROM {$wpdb->posts} WHERE post_parent IN ( {$in} ) AND post_type NOT IN ( 'attachment', 'revision', 'nav_menu_item' ) AND post_status <> 'trash' ORDER BY ID ASC" ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb, whole numbers.
+		if ( null === $rows ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[ (int) $row['above'] ][] = (int) $row['id'];
+		}
+		return $out;
+	}
+
+	/**
 	 * What hangs on a post here beside its own rows (the way into the trash,
 	 * AB_MCP_Sync_Post_Writer::trash_out(); T2-P4): the numbers of its
 	 * comments, of the menu items that name it as a post (_menu_item_type
@@ -700,14 +738,14 @@ final class AB_MCP_Sync_Rows {
 		if ( ! self::has( array( 'posts', 'postmeta', 'comments' ) ) ) {
 			return null;
 		}
-		$id  = (int) $id;
-		$out = array(
-			'comments'    => self::select( $wpdb->prepare( "SELECT comment_ID AS id FROM {$wpdb->comments} WHERE comment_post_ID = %d ORDER BY comment_ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
+		$id       = (int) $id;
+		$comments = self::comments( $id );
+		$out      = array(
 			'items'       => self::select( $wpdb->prepare( "SELECT p.ID AS id FROM {$wpdb->posts} AS p INNER JOIN {$wpdb->postmeta} AS o ON o.post_id = p.ID AND o.meta_key = '_menu_item_object_id' INNER JOIN {$wpdb->postmeta} AS t ON t.post_id = p.ID AND t.meta_key = '_menu_item_type' WHERE p.post_type = 'nav_menu_item' AND o.meta_value = %s AND t.meta_value = 'post_type' ORDER BY p.ID ASC LIMIT 10", (string) $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb.
 			'navigations' => self::select( $wpdb->prepare( "SELECT ID AS id, post_content FROM {$wpdb->posts} WHERE post_type = 'wp_navigation' AND ( post_content LIKE %s OR post_content LIKE %s ) ORDER BY ID ASC", '%navigation-link%', '%navigation-submenu%' ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
 			'under'       => self::select( $wpdb->prepare( "SELECT ID AS id FROM {$wpdb->posts} WHERE post_parent = %d AND post_type NOT IN ( 'attachment', 'revision' ) AND post_status <> 'trash' ORDER BY ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
 		);
-		if ( in_array( null, $out, true ) ) {
+		if ( null === $comments || in_array( null, $out, true ) ) {
 			return null;
 		}
 		$out['navigations'] = array_slice(
@@ -723,7 +761,7 @@ final class AB_MCP_Sync_Rows {
 		foreach ( $out as $key => $rows ) {
 			$out[ $key ] = array_map( 'intval', array_column( $rows, 'id' ) );
 		}
-		return $out;
+		return array( 'comments' => $comments ) + $out;
 	}
 
 	/**

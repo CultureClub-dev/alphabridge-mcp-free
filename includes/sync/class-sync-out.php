@@ -1,0 +1,450 @@
+<?php
+/**
+ * What lies in the trash of the staging copy goes into the trash of this
+ * site (L1-1): the entrance of the class that does it, and what the core
+ * asks around it.
+ *
+ * THE ENTRANCE (admit()): a class with takes( $kind, $subtype ), whether it
+ * takes an object of this kind, and take_out( $live_id ), both public and
+ * static. take_out() puts the post into the trash of this site and does
+ * nothing else, through AB_MCP_Post_Status::trash_post(), which clears the
+ * notes of an earlier stay there first: with old ones WordPress would delete
+ * the post for good at its next clean-up. Its answer does not count, the
+ * core reads the post back. This plugin admits none: without one nothing is
+ * offered and nothing is taken out. There is no take_in(): the way back
+ * needs no entrance.
+ *
+ * WHAT GOES (AB_MCP_Sync_Decision::table_result()): only a post or a page
+ * (TYPES) whose line of the copy is there and says trash, unchanged here
+ * since the base of its pair, and that base set by a takeover or by the
+ * copy (ORIGINS), never by a confirmed proposal. That an object is missing
+ * on the copy never counts.
+ *
+ * WHAT STAYS (stays()): what the trash would change besides the post. Asked
+ * for the plan, and again under the lock of the step.
+ *
+ * THE WAY BACK (back(), returned()): only for a post that still lies in the
+ * trash as the step laid it there, and only where WordPress would put it
+ * back as it was. No way back of any step, with the entrance or without,
+ * puts a post under a page that lies in the trash here, or writes one a
+ * later run laid there (later()).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class AB_MCP_Sync_Out
+ */
+final class AB_MCP_Sync_Out {
+
+	/** What the entrance has. */
+	const SEAM = array( 'takes', 'take_out' );
+
+	/** The post types it is asked for. */
+	const TYPES = array( 'post', 'page' );
+
+	/** Where the base of a pair comes from for an object to go: a run that wrote it, or the state the copy began from. */
+	const ORIGINS = array( 'push', 'clone' );
+
+	/** The notes WordPress keeps on a post in the trash: the status it had, since when, and its address. */
+	const NOTES = array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
+
+	/** @var string|null The class of the entrance (admit()), null for none. */
+	private static $entrance = null;
+
+	/**
+	 * Admit the entrance: a loaded class with every method of SEAM, public
+	 * and static, one per request (a second one is refused); null forgets it.
+	 *
+	 * @param string|null $class The class.
+	 * @return bool Whether it is the entrance now (true for null).
+	 */
+	public static function admit( $class ) {
+		if ( null === $class ) {
+			self::$entrance = null;
+			return true;
+		}
+		if ( ! is_string( $class ) || ! class_exists( $class ) || ( null !== self::$entrance && $class !== self::$entrance ) ) {
+			return false;
+		}
+		foreach ( self::SEAM as $method ) {
+			if ( ! is_callable( array( $class, $method ) ) ) {
+				return false;
+			}
+		}
+		self::$entrance = $class;
+		return true;
+	}
+
+	/**
+	 * Whether an object is of the kind this way is for, with an entrance or
+	 * without.
+	 *
+	 * @param string      $kind    Pair kind.
+	 * @param string|null $subtype Post type.
+	 * @return bool
+	 */
+	public static function covers( $kind, $subtype ) {
+		return 'post' === $kind && in_array( $subtype, self::TYPES, true );
+	}
+
+	/**
+	 * Whether an item of a plan is a step of this way: it writes nothing of
+	 * the staging site, it lays a post or a page into the trash of this one.
+	 *
+	 * @param array $item The item (op, kind, subtype).
+	 * @return bool
+	 */
+	public static function step( array $item ) {
+		return 'remove' === ( $item['op'] ?? null ) && self::covers( $item['kind'] ?? null, $item['subtype'] ?? null );
+	}
+
+	/**
+	 * Whether the entrance takes an object of this kind; false without one.
+	 *
+	 * @param string      $kind    Pair kind.
+	 * @param string|null $subtype Post type.
+	 * @return bool
+	 */
+	public static function takes( $kind, $subtype ) {
+		$class = self::$entrance;
+		return null !== $class && self::covers( $kind, $subtype ) && true === $class::takes( $kind, $subtype );
+	}
+
+	/**
+	 * The entrance asked to put a post into the trash of this site. What it
+	 * answers does not count: the step reads the post back.
+	 *
+	 * @param int $live_id The post here.
+	 */
+	public static function take_out( $live_id ) {
+		$class = self::$entrance;
+		if ( null !== $class ) {
+			$class::take_out( (int) $live_id );
+		}
+	}
+
+	/**
+	 * Whether a post is sticky here, read from the row of the option
+	 * sticky_posts as is_sticky() reads it (a list, else none is).
+	 *
+	 * @param int $live_id The post here.
+	 * @return bool|null Null where it does not read.
+	 */
+	public static function sticky( $live_id ) {
+		$row  = AB_MCP_Sync_Rows::option( 'sticky_posts' );
+		$read = is_array( $row ) ? AB_MCP_Sync_Canon::unserialized( $row['value'] ) : array(
+			'ok'    => false === $row,
+			'value' => array(),
+		);
+		if ( ! $read['ok'] ) {
+			return null;
+		}
+		return array() !== array_filter( is_array( $read['value'] ) ? $read['value'] : array(), static fn( $one ) => is_numeric( $one ) && (int) $one === (int) $live_id );
+	}
+
+	/**
+	 * Why a post or page stays outside the trash of this site, or null: what
+	 * its backup does not hold or the trash would change besides it. Menus
+	 * and navigations that name it are no reason (WordPress leaves out an
+	 * entry whose page is in the trash, and shows it again after), nor that
+	 * it is sticky (the way back sets it again).
+	 *
+	 * @param int  $live_id The post here.
+	 * @param bool $under   Whether the posts under it are asked; false for the plan, which asks them of all its objects at once.
+	 * @return array{key:string,text:string}|null key: unread, right, trash, comments, front, posts_page or under.
+	 */
+	public static function stays( $live_id, $under = true ) {
+		$id     = (int) $live_id;
+		$row    = AB_MCP_Sync_Rows::post( $id );
+		$answer = static fn( $key, $text ) => array(
+			'key'  => $key,
+			'text' => $text,
+		);
+		if ( ! is_array( $row ) || ! self::covers( 'post', $row['post_type'] ) || 'trash' === $row['post_status'] ) {
+			return $answer( 'unread', __( 'It does not read whole as a post or a page outside the trash, so it is not laid into the trash.', 'alphabridge-mcp' ) );
+		}
+		if ( ! current_user_can( 'delete_post', $id ) ) {
+			return $answer( 'right', __( 'This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin.', 'alphabridge-mcp' ) );
+		}
+		if ( ! AB_MCP_Sync_Post_Writer::trashes( array( 'kind' => 'post', 'identity' => array( 'post_type' => $row['post_type'] ) ) ) ) {
+			return $answer( 'trash', __( 'This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash.', 'alphabridge-mcp' ) );
+		}
+		$comments = AB_MCP_Sync_Rows::comments( $id );
+		$children = $under ? AB_MCP_Sync_Rows::children( array( $id ) ) : array();
+		$front    = array(
+			'front'      => AB_MCP_Sync_Rows::option( 'page_on_front' ),
+			'posts_page' => AB_MCP_Sync_Rows::option( 'page_for_posts' ),
+		);
+		if ( null === $comments || null === $children || in_array( null, $front, true ) ) {
+			return self::unread();
+		}
+		if ( array() !== $comments ) {
+			/* translators: %s: the numbers of the comments, separated by commas. */
+			return $answer( 'comments', sprintf( __( 'It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $comments ) ) );
+		}
+		foreach ( $front as $key => $option ) {
+			if ( is_array( $option ) && (string) $id === trim( (string) $option['value'] ) ) {
+				return $answer( $key, __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' ) );
+			}
+		}
+		return empty( $children[ $id ] ) ? null : self::under( $children[ $id ] );
+	}
+
+	/**
+	 * That a page stays for the posts under it (stays(), and the plan).
+	 *
+	 * @param int[] $ids The posts under it that stay, at most ten are named.
+	 * @return array{key:string,text:string}
+	 */
+	public static function under( array $ids ) {
+		return array(
+			'key'  => 'under',
+			/* translators: %s: the numbers of the posts, separated by commas. */
+			'text' => sprintf( __( 'The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', array_slice( $ids, 0, 10 ) ) ),
+		);
+	}
+
+	/**
+	 * That a post stays for what hangs on it does not read (stays(), and the
+	 * plan).
+	 *
+	 * @return array{key:string,text:string}
+	 */
+	public static function unread() {
+		return array(
+			'key'  => 'unread',
+			'text' => __( 'What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash.', 'alphabridge-mcp' ),
+		);
+	}
+
+	/**
+	 * The print of a post as it lies in the trash: every column, field and
+	 * term the comparison reads, byte for byte. The hash of the comparison
+	 * takes the addresses of the two sites as one, this one does not.
+	 *
+	 * @param array $now AB_MCP_Sync_Post_Writer::current().
+	 * @return string
+	 */
+	public static function laid( array $now ) {
+		$parts = AB_MCP_Sync_Post_Writer::hashes( $now, array(), array() );
+		ksort( $parts );
+		return AB_MCP_Sync_Canon::hash( $parts );
+	}
+
+	/**
+	 * Whether a post in the trash carries no time of an earlier stay there:
+	 * one from before the step is deleted, and the notes are read again.
+	 * With it the daily clean-up of WordPress (wp_scheduled_delete()) would
+	 * delete the post for good long before its thirty days.
+	 *
+	 * @param int $live_id The post here.
+	 * @param int $since   When the step began to lay it there (Unix time).
+	 * @return bool False also where the notes do not read.
+	 */
+	public static function dated( $live_id, $since ) {
+		foreach ( array( true, false ) as $first ) {
+			$notes = AB_MCP_Sync_Rows::meta( 'post', (int) $live_id );
+			if ( null === $notes ) {
+				return false;
+			}
+			$old = array_filter( $notes, static fn( $note ) => '_wp_trash_meta_time' === $note['key'] && (int) $note['value'] < $since );
+			if ( array() === $old ) {
+				return true;
+			}
+			foreach ( $first ? $old : array() as $note ) {
+				delete_post_meta( (int) $live_id, $note['key'], $note['value'] );
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What a step of a way back says of a post it leaves whole: it lies in
+	 * the trash here, and its pair names a later run than the one that wrote
+	 * the step, as AB_MCP_Transfer_All::later_of() asks for a click. Its way
+	 * back is that of the later run, which finds it only as that run left it.
+	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
+	 * and may go once the later run did.
+	 *
+	 * @param array    $journal The journal of the step that wrote.
+	 * @param int|null $pair_id Its pair.
+	 * @param int      $run_id  The run that wrote.
+	 * @return array|WP_Error|null The result of the step: message, stays, parts; null for any other object.
+	 */
+	public static function later( array $journal, $pair_id, $run_id ) {
+		$object = $journal['object'];
+		$row    = 'post' === ( $object['kind'] ?? 'post' ) && null !== $pair_id ? AB_MCP_Sync_Rows::post( (int) ( $object['live_ref'] ?? 0 ) ) : null;
+		$pair   = is_array( $row ) && 'trash' === $row['post_status'] ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
+		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
+			return is_wp_error( $pair ) ? $pair : null;
+		}
+		return array(
+			/* translators: %s: why the way back stopped, one or more whole sentences. */
+			'message' => sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
+			'stays'   => 'changed',
+			'parts'   => array_map(
+				static fn( $part ) => array(
+					'part'  => $part['part'],
+					'state' => 'left',
+				),
+				$journal['parts'] ?? array()
+			),
+		);
+	}
+
+	/**
+	 * What the way back asks before it writes a post: of every step that
+	 * changed its row, whether the page above it lies in the trash
+	 * (above()); then, of a step that laid it into the trash, whether it may
+	 * come out again.
+	 *
+	 * That only where it lies there and the step read it back (laid); null
+	 * for any other: the way back of a change decides then, which leaves what
+	 * is not as the step left it. Changed in the trash since: it stays, as
+	 * any object changed since a run wrote it. As the step laid it, but the
+	 * page above it in the trash, a right of this account missing, its day
+	 * over, a menu that would add it by itself, its address taken, or a field
+	 * WordPress would change as this account saves it: it stays too, and may
+	 * go back later, as where it does not read.
+	 *
+	 * @param array $journal The journal of the step that wrote.
+	 * @param int   $live_id The object here.
+	 * @param array $backup  The backup of that step.
+	 * @return string|array|null Why it stays and the way back stays open; what the step of the way back says of its parts, as AB_MCP_Sync_Engine::put_back(), where it changed since; null to go on.
+	 */
+	public static function back( array $journal, $live_id, array $backup ) {
+		$id = (int) $live_id;
+		if ( empty( $journal['object']['trash'] ) ) {
+			return 'post' === ( $journal['object']['kind'] ?? 'post' ) ? self::above( $backup, $id, $journal['parts'] ) : null;
+		}
+		$laid = $journal['object']['laid'] ?? null;
+		$now  = AB_MCP_Sync_Post_Writer::current( $id );
+		if ( is_wp_error( $now ) ) {
+			return $now->get_error_message();
+		}
+		if ( ! is_string( $laid ) || ! is_array( $now ) || 'trash' !== $now['row']['post_status'] ) {
+			return null;
+		}
+		if ( ! hash_equals( $laid, self::laid( $now ) ) ) {
+			return array(
+				'all_back' => false,
+				'parts'    => array(
+					array(
+						'state'        => 'left',
+						/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
+						'note'         => sprintf( __( 'The part %s was changed since the step wrote it, so it is left as it is.', 'alphabridge-mcp' ), self::changed( $journal, $now, $backup ) ),
+						'value_before' => AB_MCP_Sync_Post_Writer::before_value( 'row', $backup, $now, $id ),
+						'value_rules'  => AB_MCP_Sync_Post_Writer::VALUE_RULES,
+					),
+				),
+				'stays'    => 'changed',
+			);
+		}
+		$above = self::above( $backup, $id, $journal['parts'] );
+		if ( null !== $above ) {
+			return $above;
+		}
+		$may = AB_MCP_Sync_Post_Writer::restore_right( 'row', $id, $backup, $now );
+		if ( true !== $may ) {
+			return (string) $may;
+		}
+		$at   = AB_MCP_Sync_Run::now();
+		$held = null === $at ? AB_MCP_Sync_Run::clock_unknown() : AB_MCP_Sync_Post_Writer::row_held( $id, $backup['row'], $now, $at );
+		if ( null === $held ) {
+			$held = AB_MCP_Sync_Post_Writer::slug_refusal(
+				array(
+					'postarr' => $backup['row'],
+					'status'  => $backup['row']['post_status'],
+					'type'    => $backup['row']['post_type'],
+				),
+				$id,
+				$now['row']['post_name']
+			);
+		}
+		$field = null === $held ? AB_MCP_Sync_Post_Writer::row_changes( $backup['row'], $backup['row']['post_type'] ) : null;
+		if ( null !== $field ) {
+			/* translators: %s: a column of the table posts. */
+			$held = AB_MCP_Sync_Post_Writer::locked( 'post:sanitizer', sprintf( __( 'Field %s.', 'alphabridge-mcp' ), $field ) );
+		}
+		return null === $held ? null : ( is_wp_error( $held ) ? $held->get_error_message() : (string) $held['note'] );
+	}
+
+	/**
+	 * Why the row of a post does not go back for the page above it in its
+	 * backup: that one lies in the trash here, where nobody can open it, or
+	 * does not read. Only where the row would go back
+	 * (AB_MCP_Sync_Engine::decide()): one changed since stays either way.
+	 *
+	 * @param array   $backup  The backup of the step.
+	 * @param int     $live_id The post here.
+	 * @param array[] $parts   The parts of the journal of the step.
+	 * @return string|null
+	 */
+	private static function above( array $backup, $live_id, array $parts ) {
+		$parent = (int) ( $backup['row']['post_parent'] ?? 0 );
+		$part   = array_column( $parts, null, 'part' )['row'] ?? null;
+		$over   = $parent > 0 && null !== $part ? AB_MCP_Sync_Rows::post( $parent ) : false;
+		if ( false === $over || ( is_array( $over ) && 'trash' !== $over['post_status'] ) ) {
+			return null;
+		}
+		$row = AB_MCP_Sync_Rows::post( $live_id );
+		if ( false === $row || ( is_array( $row ) && 'put_back' !== AB_MCP_Sync_Engine::decide( $part, AB_MCP_Sync_Post_Writer::row_hash( $row ), AB_MCP_Sync_Post_Writer::row_hash( $backup['row'] ) )['state'] ) ) {
+			return null;
+		}
+		return null === $over
+			/* translators: %d: post ID. */
+			? sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $parent )
+			/* translators: %d: number of the page above it. */
+			: sprintf( __( 'Its parent page %d is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again.', 'alphabridge-mcp' ), $parent );
+	}
+
+	/**
+	 * The name of a part of a post that no longer reads as the step laid it
+	 * into the trash: its row, else the first field or taxonomy that is not
+	 * as before the step.
+	 *
+	 * @param array $journal The journal of the step.
+	 * @param array $now     The post now.
+	 * @param array $backup  The backup of the step.
+	 * @return string
+	 */
+	private static function changed( array $journal, array $now, array $backup ) {
+		$is = AB_MCP_Sync_Post_Writer::hashes( $now, array(), array() );
+		if ( $is['row'] === ( $journal['parts'][0]['own_after'] ?? null ) ) {
+			foreach ( array_keys( $is + AB_MCP_Sync_Post_Writer::hashes( $backup, array(), array() ) ) as $part ) {
+				if ( 'row' !== $part && AB_MCP_Sync_Post_Writer::part_hash( $now, $part ) !== AB_MCP_Sync_Post_Writer::part_hash( $backup, $part ) ) {
+					return (string) $part;
+				}
+			}
+		}
+		return 'row';
+	}
+
+	/**
+	 * What belongs to a post beside its rows once the way back took it out
+	 * of the trash: sticky again where it was, and the notes of the trash
+	 * gone: with them a later stay there would end too early, or give the
+	 * post back an address it no longer has (that one WordPress deletes
+	 * itself as the row goes back; the comparison sees none of them).
+	 *
+	 * @param array $object  The object of the journal of the step.
+	 * @param int   $live_id The post here.
+	 * @param array $source  AB_MCP_Sync_Inventory::source().
+	 * @return bool Whether it is as before the step.
+	 */
+	public static function returned( array $object, $live_id, array $source ) {
+		$id     = (int) $live_id;
+		$sticky = ! empty( $object['sticky'] );
+		if ( $sticky && true !== self::sticky( $id ) ) {
+			stick_post( $id );
+		}
+		foreach ( self::NOTES as $key ) {
+			delete_post_meta( $id, $key );
+		}
+		$hash = AB_MCP_Sync_Post_Writer::live_hash( $id, $source );
+		return self::sticky( $id ) === $sticky && is_string( $hash ) && hash_equals( (string) $object['before'], $hash );
+	}
+}

@@ -69,6 +69,9 @@ final class StoreClockAndReadersTest extends TestCase {
 			'AB_MCP_Sync_Schema::install'            => 'the time a failed installation of the tables is retried after (wait_after_failure())',
 			'AB_MCP_Sync_Schema::wait_after_failure' => 'the wait before the installation of the tables is tried again',
 		),
+		'includes/sync/class-sync-engine.php' => array(
+			'AB_MCP_Sync_Engine::trashed' => 'when the step began to lay a page into the trash, held against the time WordPress notes there with time() itself (wp_trash_post(); AB_MCP_Sync_Out::dated()): the clock of the runs could give another; decides no removal, retention or budget',
+		),
 		'includes/sync/class-sync-export.php' => array(
 			'AB_MCP_Sync_Export::own' => 'whether a package of this account is still given out (its expiry); no removal: a package goes by its retention, kept() and sidecar.time',
 		),
@@ -142,6 +145,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Sync_Engine::context'           => array( array( 'period.clock' ), array( self::RUN ) ),
 		'AB_MCP_Sync_Engine::group_refusal'     => array( array( 'period.clock' ), array(), 'whether the row of a page may go back, asked before the first part of its group so that all of it stays; without a time it asks nothing, and restore_part() (driven) refuses the row right before it would be written' ),
 		'AB_MCP_Sync_Engine::restore_part'      => array( array( 'period.clock' ), array( self::RUN ) ),
+		'AB_MCP_Sync_Out::back'                 => array( array( 'period.clock' ), array(), 'whether a page may come out of the trash again as it was (its day is not over); without a time it stays there with the sentence of clock_unknown(), nothing is written, and its way back stays open' ),
 		'AB_MCP_Sync_Deadline::at'              => array( array( 'read.until' ), array( self::UNIT ) ),
 		'AB_MCP_Change_Lock::held_elsewhere'    => array( array( 'swap.lock' ), array( self::IT ), 'its one consumer is the words of ab_mcp_change_busy: a time not of its form names no time; driven through take() in the integration (StoreInputsTest there)' ),
 		'AB_MCP_Sync_Env::host_of_head'         => array( array( 'stage.update_head' ), array( self::UNIT ) ),

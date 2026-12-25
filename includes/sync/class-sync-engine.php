@@ -635,6 +635,12 @@ final class AB_MCP_Sync_Engine {
 				}
 				AB_MCP_Store_Budget::release( (int) $run['run_id'] );
 				AB_MCP_Protected_Store::cleanup();
+				// A page it laid into the trash is still in the menus of the
+				// cached pages until phase 7: here where that did not run.
+				$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+				if ( is_array( $steps ) && array() === array_filter( $steps, static fn( array $one ) => 'post' === $one['op'] && 'done' === $one['state'] ) ) {
+					self::files_purged( false, self::trash_in( $steps ) );
+				}
 				$closed = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
 				return is_array( $closed ) ? $closed : $run;
 			},
@@ -857,7 +863,7 @@ final class AB_MCP_Sync_Engine {
 			}
 			if ( null !== $waits ) {
 				if ( ! $peek ) {
-					AB_MCP_Sync_Run::update_step(
+					$saved = AB_MCP_Sync_Run::update_step(
 						(int) $run['run_id'],
 						(int) $step['seq'],
 						array(
@@ -867,6 +873,9 @@ final class AB_MCP_Sync_Engine {
 						),
 						'planned'
 					);
+					// For the steps after it in this call: what waits for it is skipped as well, and the next phase may
+					// begin; not where that was not saved, then the next call goes on from here.
+					$by[ (int) $step['seq'] ]['state'] = is_wp_error( $saved ) ? 'planned' : 'skipped';
 				}
 				continue;
 			}
@@ -1098,7 +1107,7 @@ final class AB_MCP_Sync_Engine {
 	 */
 	private static function check_out( array $item, $w, array $ctx ) {
 		$live_id = self::live_of( $w, $item['live_ref'] );
-		if ( ! self::seam( $w, 'take_out' ) || ! self::seam( $w, 'take_in' ) ) {
+		if ( ! self::takes_out( $item, $w ) ) {
 			return self::finding( $item, self::no_out( $item['kind'], $live_id ) );
 		}
 		$hash = $w::live_hash( $live_id, $ctx['source'] );
@@ -1115,6 +1124,19 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * Whether this installation takes the object of a step remove out: a post
+	 * or a page by the entrance into the trash (AB_MCP_Sync_Out), any other
+	 * by its writer, which lays it in again as well.
+	 *
+	 * @param array  $item Item.
+	 * @param string $w    Its writer.
+	 * @return bool
+	 */
+	private static function takes_out( array $item, $w ) {
+		return AB_MCP_Sync_Out::step( $item ) ? AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) : self::seam( $w, 'take_out' ) && self::seam( $w, 'take_in' );
+	}
+
+	/**
 	 * Why an object is not taken out: no writer of this installation takes
 	 * it out with a backup first and lays it in again (take_out(),
 	 * take_in(); AlphaBridge Pro for the fonts).
@@ -1123,7 +1145,7 @@ final class AB_MCP_Sync_Engine {
 	 * @param int|string $live_id Its reference here.
 	 * @return string
 	 */
-	private static function no_out( $kind, $live_id ) {
+	public static function no_out( $kind, $live_id ) {
 		/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
 		return sprintf( __( 'No writer of this installation takes the %1$s %2$s out with a backup first and lays it in again on the way back, so it is not taken out. Renew the licence or activate AlphaBridge Pro (or update it), then make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $kind, $live_id );
 	}
@@ -1736,6 +1758,9 @@ final class AB_MCP_Sync_Engine {
 	 * took nothing out (why); unclear where it did not end. Its pair stays
 	 * as it is: the next report finds the object removed on both sides
 	 * (row 10). The font file goes with a later run of the code (font_note()).
+	 * A post or page in the trash of the staging site goes the same way up to
+	 * its backup, asked once more what holds it (AB_MCP_Sync_Out::stays());
+	 * then the entrance lays it into the trash of this site (trashed()).
 	 *
 	 * @param array $run  Run.
 	 * @param array $step Step.
@@ -1747,7 +1772,8 @@ final class AB_MCP_Sync_Engine {
 		$run_id = (int) $run['run_id'];
 		$seq    = (int) $step['seq'];
 		$w      = self::writer( $item['kind'], $item['subtype'] );
-		if ( ! self::seam( $w, 'take_out' ) || ! self::seam( $w, 'take_in' ) ) {
+		$trash  = AB_MCP_Sync_Out::step( $item );
+		if ( ! self::takes_out( $item, $w ) ) {
 			return self::fail_step( $run_id, $seq, 'planned', self::no_out( $item['kind'], $item['live_ref'] ) );
 		}
 		$live_id = self::live_of( $w, $item['live_ref'] );
@@ -1759,7 +1785,9 @@ final class AB_MCP_Sync_Engine {
 		$journal = array(
 			'object' => array(
 				'kind'        => $item['kind'],
-				'op'          => 'remove',
+				// Into the trash the row stays here: a change of it, which the
+				// way back takes back as one (trashed()).
+				'op'          => $trash ? 'update' : 'remove',
 				'staging_ref' => (string) $item['staging_ref'],
 				'live_ref'    => (string) $live_id,
 				'pair_id'     => (int) $item['pair_id'],
@@ -1772,7 +1800,7 @@ final class AB_MCP_Sync_Engine {
 				// it): the way back lays it in again as it was.
 				'before'      => (string) $item['live_hash'],
 				'deviated'    => null,
-			),
+			) + ( $trash ? array( 'trash' => true, 'sticky' => null, 'laid' => null ) : array() ),
 			'backup' => null,
 			'parts'  => array(),
 		);
@@ -1793,6 +1821,17 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s of this site changed since the plan (or cannot be read whole); nothing was written. Make a new report and plan again.', 'alphabridge-mcp' ), $item['kind'], $live_id ), $journal );
 		}
+		// What holds it here asked again: a comment, or a page under it, may have come since the plan.
+		$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : null;
+		if ( null !== $stays ) {
+			return self::fail_step( $run_id, $seq, 'begun', $stays['text'], $journal );
+		}
+		if ( $trash ) {
+			$journal['object']['sticky'] = AB_MCP_Sync_Out::sticky( $live_id );
+			if ( null === $journal['object']['sticky'] ) {
+				return self::fail_step( $run_id, $seq, 'begun', __( 'Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash.', 'alphabridge-mcp' ), $journal );
+			}
+		}
 		$fits   = AB_MCP_Sync_Backup::fits( $run_id, $current );
 		$backup = is_wp_error( $fits ) ? $fits : AB_MCP_Sync_Backup::put( $run_id, sprintf( 'step-%04d', $seq ), $current );
 		if ( is_wp_error( $backup ) ) {
@@ -1802,6 +1841,9 @@ final class AB_MCP_Sync_Engine {
 		// file its writer keeps (kept_out()): a request that ends after the
 		// removal leaves the way back its references (Codex on F6/F7, 6).
 		$journal['backup'] = $backup;
+		if ( $trash ) {
+			return self::trashed( $run_id, $seq, $item, $journal, $current, $before, $w, $ctx['source'] );
+		}
 		$noted             = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => $journal ), 'begun' );
 		if ( is_wp_error( $noted ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $noted->get_error_message(), $journal );
@@ -1823,6 +1865,101 @@ final class AB_MCP_Sync_Engine {
 		);
 		$ended          = self::end_step( $run_id, $seq, array( 'state' => isset( $out['unclear'] ) ? 'unclear' : 'done', 'parts' => $journal, 'result' => $result, 'pair_id' => (int) $item['pair_id'] ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] . ' Call action=next for the next step.' );
+	}
+
+	/**
+	 * A post or page laid into the trash of this site by the entrance
+	 * (boundary_out(), AB_MCP_Sync_Out), its backup checked: the journal of a
+	 * change of its row first, the part planned, so that a request that ends
+	 * in the call leaves nothing the way back would take for its own; then
+	 * the entrance; then the post read back. Its answer does not count.
+	 *
+	 * Only where the post reads with the status trash is the row the step's
+	 * own, and the target of the step is the post as it lies there. Read as it
+	 * was, the step failed and its backup is no longer in its journal: it
+	 * wrote nothing, so nothing counts it as written or takes it back.
+	 * Anything else is unclear, also a post in the trash that does not read
+	 * whole there or keeps the time of an earlier stay (dated()). Wherever it
+	 * lies in the trash, the pair keeps its bases and takes the number of the
+	 * run, by which the way back of an earlier run knows that a later one
+	 * changed the object (AB_MCP_Transfer_All::later_of()).
+	 *
+	 * @param int    $run_id  Run.
+	 * @param int    $seq     Step.
+	 * @param array  $item    Item of the plan.
+	 * @param array  $journal Journal, with the backup.
+	 * @param array  $current The post before, as the backup holds it.
+	 * @param string $before  The snapshot of its pair.
+	 * @param string $w       Its writer.
+	 * @param array  $source  AB_MCP_Sync_Inventory::source().
+	 * @return array|WP_Error
+	 */
+	private static function trashed( $run_id, $seq, array $item, array $journal, array $current, $before, $w, array $source ) {
+		$live_id          = (int) $item['live_ref'];
+		$pair_id          = (int) $item['pair_id'];
+		$row              = $w::row_hash( $current['row'] );
+		$journal['parts'] = array(
+			array(
+				'part'       => 'row',
+				'way'        => $w::WAY_ROW,
+				'before'     => $row,
+				'target'     => '',
+				'state'      => 'planned',
+				'after'      => null,
+				'pre'        => $row,
+				'post'       => null,
+				'own'        => false,
+				'own_after'  => null,
+				'own_target' => null,
+			),
+		);
+		$ahead = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => $journal ), 'begun' );
+		if ( is_wp_error( $ahead ) ) {
+			/* translators: %s: the error of the database (one or more whole sentences). */
+			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The journal of the step could not be written ahead of its first part, so nothing of the object was written (%s)', 'alphabridge-mcp' ), $ahead->get_error_message() ) );
+		}
+		$since = time();
+		// Laying it there saves it: no revision of it is deleted by that.
+		$w::keeping_revisions( $live_id, static fn() => AB_MCP_Sync_Out::take_out( $live_id ) );
+		AB_MCP_Change_Lock::touch();
+		$now = $w::current( $live_id );
+		if ( $now === $current && AB_MCP_Sync_Out::sticky( $live_id ) === $journal['object']['sticky'] ) {
+			$journal['backup'] = null;
+			$journal['parts']  = array();
+			return self::fail_step( $run_id, $seq, 'begun', __( 'WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was.', 'alphabridge-mcp' ), $journal );
+		}
+		$state   = 'unclear';
+		$message = is_wp_error( $now ) ? $now->get_error_message() : __( 'WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin.', 'alphabridge-mcp' );
+		if ( is_array( $now ) && 'trash' === $now['row']['post_status'] ) {
+			$after                       = $w::row_hash( $now['row'] );
+			$hash                        = $w::live_hash( $live_id, $source );
+			$journal['parts'][0]         = array_merge( $journal['parts'][0], array( 'target' => $after, 'state' => 'read', 'after' => $after, 'post' => $after, 'own' => true, 'own_after' => $after, 'own_target' => $after ) );
+			$journal['object']['laid']   = AB_MCP_Sync_Out::laid( $now );
+			$journal['object']['target'] = $hash;
+			$pair                        = AB_MCP_Sync_Pairs::get( $pair_id );
+			$rebased                     = is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
+				$pair_id,
+				array(
+					'canon'        => (string) $pair['canon'],
+					'base_live'    => (string) $pair['base_live'],
+					'base_staging' => (string) $pair['base_staging'],
+					'base_origin'  => (string) $pair['base_origin'],
+					'last_run'     => $run_id,
+				),
+				AB_MCP_Sync_Pairs::snapshot_hash( $before )
+			) : $pair;
+			$dated                       = AB_MCP_Sync_Out::dated( $live_id, $since );
+			$state                       = null !== $hash && is_array( $rebased ) && $dated ? 'done' : 'unclear';
+			$message                     = ( $dated ? __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) : $message )
+				. ( null === $hash ? ' ' . __( 'Every part read back as written, but the object as a whole does not hash to its target (a filter of this site changed what the rows hold, or the object cannot be read whole).', 'alphabridge-mcp' ) : '' )
+				. ( is_wp_error( $rebased ) ? ' ' . $rebased->get_error_message() : '' );
+		}
+		$result = array(
+			'message'  => $message,
+			'live_ref' => (string) $live_id,
+		);
+		$ended = self::end_step( $run_id, $seq, array( 'state' => $state, 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
+		return is_wp_error( $ended ) ? $ended : array( 'next' => $message . ' Call action=next for the next step.' );
 	}
 
 	/**
@@ -3295,7 +3432,7 @@ final class AB_MCP_Sync_Engine {
 	 * within the work of each call, the cursor kept in the result of the
 	 * step (GitHub Codex round 5 on free#137, P2); at its end the page
 	 * caches of the whole site once where a step replaced files of the
-	 * uploads (files_purged()).
+	 * uploads or laid a page into the trash (files_purged()).
 	 *
 	 * @param array $run     Run.
 	 * @param array $step    Step.
@@ -3360,7 +3497,7 @@ final class AB_MCP_Sync_Engine {
 		unset( $result['cursor'] );
 		/* translators: %d: number of written objects. */
 		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) ) . self::skipped_note( count( $result['skipped'] ) );
-		$result['message'] .= self::files_purged( self::replaced_in( $steps ) );
+		$result['message'] .= self::files_purged( self::replaced_in( $steps ), self::trash_in( $steps ) );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
 		return array( 'next' => $result['message'] . ' Call action=next for the check of the run, which closes it.' );
@@ -3454,25 +3591,42 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * Whether a step of a run laid a post into the trash of this site, or was
+	 * laying one there (trashed(): its journal holds the backup from before
+	 * the call on), or a step of a way back took one out again.
+	 *
+	 * @param array[] $steps The steps of the run, or of the run of the way back.
+	 * @return bool
+	 */
+	private static function trash_in( array $steps ) {
+		foreach ( $steps as $one ) {
+			if ( 'write' === $one['op'] ? ! empty( $one['parts']['object']['trash'] ) && is_array( $one['parts']['backup'] ?? null ) : ! empty( $one['result']['untrashed'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The page caches of the whole site emptied once at the end of phase 7
-	 * (run_post()) or of a way back (close_revert()) where a step of it
+	 * (run_post()), of a way back (close_revert()) or, for the trash alone, of
+	 * a run aborted before phase 7 (abort()), where a step of it
 	 * changed files of the uploads (GM-9-1; the steering 13.12. 21:50: once,
 	 * not by step): the caches of an attachment (post_write()) reach its own
 	 * page only, and every page that shows the file would show it as it
-	 * was. The sentence for the message, with a space before it; '' and
-	 * nothing emptied where no file changed.
+	 * was. So where a page went into the trash or came out of it: the menu
+	 * that names it stands on every page. The sentence for the message, with
+	 * a space before it; '' where no file changed.
 	 *
 	 * @param bool $changed Whether a step changed files of the uploads (replaced_in(), back_in()).
+	 * @param bool $trash   Whether a step moved a post into the trash or out of it (trash_in()).
 	 * @return string
 	 */
-	private static function files_purged( $changed ) {
-		if ( ! $changed ) {
-			return '';
-		}
-		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
+	private static function files_purged( $changed, $trash ) {
+		if ( ( $changed || $trash ) && class_exists( 'AB_MCP_Page_Cache' ) ) {
 			AB_MCP_Page_Cache::purge_site();
 		}
-		return ' ' . self::files_note();
+		return $changed ? ' ' . self::files_note() : '';
 	}
 
 	/**
@@ -4036,7 +4190,12 @@ final class AB_MCP_Sync_Engine {
 		// nothing read or written, its kind and subtype marked in its result,
 		// so taken_back() of the way back does not count it and a way back
 		// with the writer plans it again (Z4).
-		$skip = self::skipped_of( $journal );
+		// So is one of a post a later run laid into the trash (AB_MCP_Sync_Out::later()).
+		$pair_id = isset( $object['pair_id'] ) ? (int) $object['pair_id'] : ( null !== $forward['pair_id'] ? (int) $forward['pair_id'] : null );
+		$skip    = self::skipped_of( $journal ) ?? AB_MCP_Sync_Out::later( $journal, $pair_id, (int) $took['run'] );
+		if ( is_wp_error( $skip ) ) {
+			return $skip;
+		}
 		if ( null !== $skip ) {
 			$closed = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => $skip ), 'planned' );
 			if ( is_wp_error( $closed ) ) {
@@ -4051,7 +4210,6 @@ final class AB_MCP_Sync_Engine {
 			return $begun;
 		}
 		AB_MCP_Sync_Run::touch( $run_id );
-		$pair_id = isset( $object['pair_id'] ) ? (int) $object['pair_id'] : ( null !== $forward['pair_id'] ? (int) $forward['pair_id'] : null );
 		// A step without a backup wrote nothing (it failed before the backup):
 		// there is nothing to take back; the plan leaves such a step out (B9).
 		if ( ! is_array( $journal['backup'] ) ) {
@@ -4097,12 +4255,25 @@ final class AB_MCP_Sync_Engine {
 		// one place of the rule; decision 23), the row first, then every part
 		// read again. A part of an object that deviated, and a part never read
 		// back (an interrupted step), is left with its value before.
-		$put      = self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
+		// A post is asked first whether the page above it lies in the trash,
+		// and one the step laid there whether it may come out as it was
+		// (AB_MCP_Sync_Out::back()): where not, it stays whole and its way
+		// back stays open.
+		$held = AB_MCP_Sync_Out::back( $journal, $live_id, $backup );
+		if ( is_string( $held ) ) {
+			return self::fail_step( $run_id, $seq, 'begun', $held, null, true );
+		}
+		$put      = $held ?? self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
 		$outcomes = array();
 		foreach ( $journal['parts'] as $i => $part ) {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
 		}
 		$all_back = $put['all_back'];
+		$untrash  = ! empty( $object['trash'] ) && 'restored' === ( $put['parts'][0]['state'] ?? null );
+		if ( $untrash ) {
+			// Out of the trash by this step: what belongs to it beside its row.
+			$all_back = AB_MCP_Sync_Out::returned( $object, $live_id, $ctx['source'] ) && $all_back;
+		}
 		self::emptied( $w, $live_id, $journal );
 		// The pair: back to its snapshot where everything went back; unclear otherwise.
 		$pair_note = '';
@@ -4135,7 +4306,7 @@ final class AB_MCP_Sync_Engine {
 				: sprintf( __( 'The %1$s %2$s went back only in part: the object deviated within its step and is left whole, or a part was changed since the run wrote it, was never read back, or needs a check, and is left as it is, or reads other than the backup after the parts went back (see parts; a part left names its value before); the pair is unclear until a person confirms a new alignment (wp_site_pairs).', 'alphabridge-mcp' ), $object['kind'], $live_id ) ) ) . $pair_note,
 			'live_ref' => (string) $live_id,
 			'parts'    => $outcomes,
-		) + $extra;
+		) + $extra + ( $untrash ? array( 'untrashed' => true ) : array() );
 		if ( ! $all_back ) {
 			// Why it stays, for the line of the Undo (AB_MCP_Sync_Revert::admit()):
 			// put_back() says it; where every part went back, its pair or what
@@ -4743,7 +4914,7 @@ final class AB_MCP_Sync_Engine {
 		AB_MCP_Store_Budget::release( (int) $run['run_id'] );
 		AB_MCP_Protected_Store::cleanup();
 		// Once at the end of the way back, its sentence in closed_note().
-		self::files_purged( self::back_in( $steps ) );
+		self::files_purged( self::back_in( $steps ), self::trash_in( $steps ) );
 		$closed = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
 		return is_array( $closed ) ? $closed : $run;
 	}
@@ -5944,6 +6115,10 @@ final class AB_MCP_Sync_Engine {
 		}
 	}
 }
+
+// What lies in the trash of the staging site (AB_MCP_Sync_Out), before the
+// action below, at which another plugin admits its entrance.
+require_once __DIR__ . '/class-sync-out.php';
 
 // The write side of this plugin, loaded here with its registration (D5 of
 // the seam): the files of the writers, then each kind of WRITERS with its

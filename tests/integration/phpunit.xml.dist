@@ -65,6 +65,7 @@
         </testsuite>
         <testsuite name="content">
             <file>SyncSinglePieceTest.php</file>
+            <file>SyncRemoveTest.php</file>
             <file>SyncPickupDecideTest.php</file>
             <file>TransferAllTest.php</file>
             <file>SyncPieceEntranceTest.php</file>

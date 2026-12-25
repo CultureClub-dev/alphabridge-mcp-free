@@ -1416,4 +1416,112 @@ final class SyncReportTest extends TestCase {
 		}
 		self::assertSame( 'Compare with the staging site', AB_MCP_Tool_Labels::all()['wp_site_diff'] );
 	}
+
+	/**
+	 * Prüft, row 3 for the entrance into the trash (AB_MCP_Sync_Out): only a
+	 * post or page the entrance takes, whose line of the staging site is there
+	 * and says trash, of the same type, with a base a run or the copy set, is
+	 * offered; every other object of row 3 is word for word as without it.
+	 * Sonst: a page goes for which nobody deleted anything on the copy.
+	 */
+	public function testAnObjectInTheTrashOfTheStagingSiteIsOfferedOnlyThroughTheEntrance(): void {
+		$page  = static fn( string $type = 'page', string $status = 'trash' ): array => self::page( '7', 'team__trashed', 's1', array( 'post_status' => $status, 'identity' => array( 'post_name' => 'team__trashed', 'post_type' => $type, 'theme' => '' ) ) );
+		$live  = static fn( string $type = 'page', string $state = 'l0' ): array => self::page( '70', 'team', $state, array( 'identity' => array( 'post_name' => 'team', 'post_type' => $type, 'theme' => '' ) ) );
+		$pair  = static fn( string $origin ): array => array( self::pair( 1, 'post', '70', '7', 'active', array( 'base_origin' => $origin ) ) );
+		$entry = static fn( array $s, array $l, array $pairs ): array => self::of( self::report( $s, $l, $pairs ), 'post', '70' );
+		$cases = array(
+			'by a run'                      => array( true, array( $page() ), array( $live() ), $pair( 'push' ) ),
+			'by the copy'                   => array( true, array( $page() ), array( $live() ), $pair( 'clone' ) ),
+			'a post'                        => array( true, array( $page( 'post' ) ), array( $live( 'post' ) ), $pair( 'clone' ) ),
+			'confirmed by a person'         => array( false, array( $page() ), array( $live() ), $pair( 'proposal' ) ),
+			'not on the staging site'       => array( false, array(), array( $live() ), $pair( 'clone' ) ),
+			'another type there'            => array( false, array( $page( 'post' ) ), array( $live() ), $pair( 'clone' ) ),
+			'a type the entrance is no for' => array( false, array( $page( 'product' ) ), array( $live( 'product' ) ), $pair( 'clone' ) ),
+			'changed on this site'          => array( false, array( $page() ), array( $live( 'page', 'l1' ) ), $pair( 'clone' ) ),
+		);
+		$takes = new class() {
+			public static function takes( $kind, $subtype ) {
+				return 'post' === $kind && '' !== (string) $subtype;
+			}
+			public static function take_out( $live_id ) {
+				throw new \LogicException( 'A report takes nothing out.' );
+			}
+		};
+		foreach ( $cases as $case => list( $goes, $s, $l, $pairs ) ) {
+			\AB_MCP_Sync_Out::admit( null );
+			$without = $entry( $s, $l, $pairs );
+			self::assertNotSame( 'remove', $without['action'], $case );
+			self::assertTrue( \AB_MCP_Sync_Out::admit( get_class( $takes ) ) );
+			try {
+				$with = $entry( $s, $l, $pairs );
+			} finally {
+				\AB_MCP_Sync_Out::admit( null );
+			}
+			if ( ! $goes ) {
+				self::assertSame( $without, $with, $case );
+				continue;
+			}
+			self::assertSame( array( 'deleted_on_staging', 'remove', AB_MCP_Sync_Decision::TO_TRASH, false ), array( $with['result'], $with['action'], $with['words'], isset( $with['locks'] ) ), $case );
+			self::assertSame( array( 'deleted_on_staging', 'locked', AB_MCP_Sync_Decision::WORDS['deleted_on_staging'], array( '*:delete' ) ), array( $without['result'], $without['action'], $without['words'], array_column( $without['locks'], 'key' ) ), $case );
+		}
+	}
+
+	/**
+	 * Prüft: the place of the entrance into the trash takes only a loaded
+	 * class with both methods, public and static, and one only; without it no
+	 * kind is taken.
+	 * Sonst: a step calls what is not there.
+	 */
+	public function testTheEntranceIntoTheTrashTakesOnlyItsWholeContract(): void {
+		$half   = new class() {
+			public static function takes( $kind, $subtype ) {
+				return true;
+			}
+		};
+		$bound  = new class() {
+			public static function takes( $kind, $subtype ) {
+				return true;
+			}
+			public function take_out( $live_id ) {
+				return true;
+			}
+		};
+		$hidden = new class() {
+			public static function takes( $kind, $subtype ) {
+				return true;
+			}
+			private static function take_out( $live_id ) {
+				return true;
+			}
+		};
+		$whole  = new class() {
+			public static function takes( $kind, $subtype ) {
+				return 'page' === $subtype;
+			}
+			public static function take_out( $live_id ) {
+				return true;
+			}
+		};
+		foreach ( array( get_class( $half ), get_class( $bound ), get_class( $hidden ), 'AB_MCP_No_Such_Class', 7 ) as $class ) {
+			self::assertFalse( \AB_MCP_Sync_Out::admit( $class ) );
+			self::assertFalse( \AB_MCP_Sync_Out::takes( 'post', 'page' ) );
+		}
+		try {
+			self::assertTrue( \AB_MCP_Sync_Out::admit( get_class( $whole ) ) );
+			self::assertTrue( \AB_MCP_Sync_Out::admit( get_class( $whole ) ), 'The same once more.' );
+			$other = new class() extends \ArrayObject {
+				public static function takes( $kind, $subtype ) {
+					return true;
+				}
+				public static function take_out( $live_id ) {
+					return true;
+				}
+			};
+			self::assertFalse( \AB_MCP_Sync_Out::admit( get_class( $other ) ), 'A second one.' );
+			self::assertSame( array( true, false, false ), array( \AB_MCP_Sync_Out::takes( 'post', 'page' ), \AB_MCP_Sync_Out::takes( 'post', 'post' ), \AB_MCP_Sync_Out::takes( 'term', 'page' ) ) );
+		} finally {
+			\AB_MCP_Sync_Out::admit( null );
+		}
+		self::assertFalse( \AB_MCP_Sync_Out::takes( 'post', 'page' ) );
+	}
 }

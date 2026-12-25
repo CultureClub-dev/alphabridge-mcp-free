@@ -424,6 +424,14 @@ Weg.
   im Papierkorb → `deleted_both_trash`, der Übergang «gelöscht übernommen»
   folgt mit Z8d, das Paar bleibt bis dahin, wie es ist (Entscheid 22), und
   der Bericht bietet kein Verwerfen an (Codex Runde 1 von Teil 2, B).
+- Zeile 3 bietet eine Seite oder einen Beitrag für den Papierkorb dieser Site
+  an (`remove`, L1-1), nur mit Eingang (`AB_MCP_Sync_Out::admit()`, in Pro) und
+  nur, wenn die Zeile der Staging-Site da ist und `trash` sagt. Endgültig
+  Gelöschtes bleibt live, auch was WordPress dort nach 30 Tagen selbst aus dem
+  Papierkorb löscht; der Bericht nennt es wie bisher. Er gilt für den gelesenen
+  Bestand: Holt jemand die Seite auf der Kopie danach zurück, geht sie mit
+  diesem Bericht trotzdem in den Papierkorb, der Rückweg holt sie zurück. Hat
+  ein Mensch die Basis des Paars bestätigt (`proposal`), wird nichts angeboten.
 - Regel 0: «Rest entfernt» heisst nur, dass das Objekt des Rests auf dieser
   Site fehlt. Liegt es hier im Papierkorb, bleibt es der Rest («Rest nach
   Rückweg oder Fehler», mit dem Grund), ohne den Weg eines entfernten Rests

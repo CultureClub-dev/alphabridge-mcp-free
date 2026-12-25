@@ -126,6 +126,41 @@ final class SyncStartCountsTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: with the entrance into the trash of the live site (AB_MCP_Sync_Out)
+	 * a page in the trash of the copy counts as well, where it is still the
+	 * very same one and of a type the entrance takes; every other case stays
+	 * as it is without it.
+	 * Sonst: a page a person deleted before the first fetching has no pair
+	 * and never goes; or another object goes in its place.
+	 */
+	public function testWithTheEntranceIntoTheTrashAPageInTheTrashOfTheCopyCountsToo(): void {
+		require_once __DIR__ . '/../includes/sync/class-sync-engine.php';
+		$takes = new class() {
+			public static function takes( $kind, $subtype ) {
+				return 'page' === $subtype;
+			}
+			public static function take_out( $live_id ) {
+				throw new \LogicException( 'Counting takes nothing out.' );
+			}
+		};
+		self::assertTrue( \AB_MCP_Sync_Out::admit( get_class( $takes ) ) );
+		try {
+			foreach ( self::cases() as $case => list( $counts, $was, $copy, $live ) ) {
+				self::assertSame( $counts || 'in the trash on the copy' === $case, AB_MCP_Sync_Start::counts( $was, $copy, $live ), $case );
+			}
+			$page  = array( 'post_type' => 'page', 'post_name' => 'team', 'language' => 'de' );
+			$trash = static fn( array $over ): array => self::line( 'post', $over + $page, 'trash' );
+			$was   = self::was( self::line( 'post', $page ) );
+			self::assertTrue( AB_MCP_Sync_Start::counts( $was, $trash( array( 'post_name' => 'team__trashed' ) ), null ), 'Its address in the trash is another.' );
+			self::assertFalse( AB_MCP_Sync_Start::counts( $was, $trash( array( 'post_type' => 'post' ) ), null ), 'Another type there.' );
+			$post = array( 'post_type' => 'post' ) + $page;
+			self::assertFalse( AB_MCP_Sync_Start::counts( self::was( self::line( 'post', $post ) ), $trash( $post ), null ), 'A type the entrance does not take.' );
+		} finally {
+			\AB_MCP_Sync_Out::admit( null );
+		}
+	}
+
+	/**
 	 * What a report says was removed: kind and ref of each.
 	 *
 	 * @param array[]  $was    Lines of the state, or of the bases of the pairs.

@@ -1,0 +1,1255 @@
+<?php
+/**
+ * What a person puts into the trash of the staging copy goes into the trash
+ * of the live site, and the way back brings it back (L1-1): the way in the
+ * core, from a copy made with «Make a staging copy» (PutLiveCopyTest), its
+ * pairs made by the fetching, then the report, the run and its way back
+ * through the tools on one connection. No pair is confirmed by hand.
+ *
+ * The entrance that puts a post into the trash (AB_MCP_Sync_Out::admit())
+ * is in Pro; here a class of this test stands in its place. Without it
+ * nothing is taken out.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_IT_Sites;
+use AB_MCP_Post_Status;
+use AB_MCP_Staging;
+use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Out;
+use AB_MCP_Sync_Pairs;
+use AB_MCP_Sync_Pickup;
+use AB_MCP_Transfer;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/PutLiveTest.php';
+require_once __DIR__ . '/PutLiveCopyTest.php';
+require_once AB_MCP_DIR . 'includes/class-post-status.php';
+
+/** The entrance as Pro gives it: it only puts a post into the trash, by the function of this plugin that clears older notes first. */
+final class SyncRemoveTestEntrance {
+
+	/** @var int[] What it was asked to take out. */
+	public static $asked = array();
+
+	/** @var callable|null What it does instead; null for its work. */
+	public static $does = null;
+
+	public static function takes( $kind, $subtype ) {
+		return 'post' === $kind && in_array( $subtype, array( 'post', 'page' ), true );
+	}
+
+	public static function take_out( $live_id ) {
+		self::$asked[] = (int) $live_id;
+		return null === self::$does ? AB_MCP_Post_Status::trash_post( (int) $live_id ) : ( self::$does )( (int) $live_id );
+	}
+}
+
+final class SyncRemoveTest extends TestCase {
+
+	use SyncMediaHelpers {
+		setUp as private media_set_up;
+		tearDown as private media_tear_down;
+	}
+
+	protected function setUp(): void {
+		self::copy_of( 'leave_copy' );
+		$this->media_set_up();
+		AB_MCP_Transfer::load();
+		SyncRemoveTestEntrance::$asked = array();
+		SyncRemoveTestEntrance::$does  = null;
+		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
+	}
+
+	protected function tearDown(): void {
+		if ( class_exists( 'AB_MCP_Sync_Out' ) ) {
+			AB_MCP_Sync_Out::admit( null );
+		}
+		AB_MCP_Sync_Pickup::cancel();
+		self::copy_of( 'leave_copy' );
+		$this->media_tear_down();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** A helper of PutLiveCopyTest: the copy and its fetching. */
+	private static function copy_of( string $helper, ...$args ) {
+		return ( new \ReflectionMethod( PutLiveCopyTest::class, $helper ) )->invoke( null, ...$args );
+	}
+
+	/** «Make a staging copy», the copy, and the first fetching, which makes the pairs. Its processes answer the tools as over https, its address. */
+	private static function a_copy(): void {
+		self::copy_of( 'a_copy' );
+		self::assertNotFalse( file_put_contents( self::copy_of( 'mu' ), "if ( 'cli' === PHP_SAPI ) {\n\t\$_SERVER['HTTPS'] = 'on';\n}\n", FILE_APPEND ) );
+		self::copy_of( 'fetched' );
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+	}
+
+	/** An object of A: its id. */
+	private static function on_a( string $type, string $name, array $over = array() ): int {
+		$id = wp_insert_post( wp_slash( self::args( $type, $name, 'Wie am Anfang.', $over ) ), true );
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/** Objects put into the trash of the copy, as wp-admin does it. */
+	private static function trashed_on_copy( int ...$ids ): void {
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'trash_post', 'post' => $id ), $ids ) );
+	}
+
+	/** An object of A as the comparison and the visitor have it, and its pair, read past every cache; its notes of the trash beside them (not the former address WordPress notes at every way out of the trash). */
+	private static function state( int $id ): array {
+		wp_cache_flush();
+		$post = get_post( $id, ARRAY_A );
+		$pair = AB_MCP_Sync_Pairs::find_live( (string) AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $id );
+		self::assertFalse( is_wp_error( $pair ) );
+		$meta = get_post_meta( $id );
+		unset( $post['post_modified'], $post['post_modified_gmt'], $post['filter'], $meta['_edit_lock'], $meta['_wp_old_slug'], $pair['updated'] );
+		return array(
+			'post'   => $post,
+			'meta'   => $meta,
+			'terms'  => is_array( $post ) ? wp_get_object_terms( $id, get_object_taxonomies( $post['post_type'] ), array( 'fields' => 'slugs' ) ) : null,
+			'sticky' => is_sticky( $id ),
+			'pair'   => $pair,
+		);
+	}
+
+	private static function status_of( int $id ): string {
+		wp_cache_flush();
+		return (string) get_post_field( 'post_status', $id );
+	}
+
+	/** The entry of the report of an object of A. */
+	private static function entry_of( array $report, int $id ): array {
+		foreach ( $report['all'] as $entry ) {
+			if ( 'post' === $entry['kind'] && (string) $id === (string) ( $entry['live']['ref'] ?? '' ) ) {
+				return $entry;
+			}
+		}
+		self::fail( "No entry for post $id." );
+	}
+
+	/** The arguments of the plan that names these objects of A by their numbers. */
+	private static function plan_for( array $report, int ...$ids ): array {
+		return array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => array_map( static fn( int $id ): int => (int) self::entry_of( $report, $id )['n'], $ids ),
+		);
+	}
+
+	/** A new report of the copy, these objects of A chosen by their numbers, the run to its close: its status. */
+	private static function taken_out( int ...$ids ): array {
+		$run = self::begun( self::plan_for( self::report( self::staged() ), ...$ids ) );
+		self::finish( (int) $run['run_id'], 60 );
+		return self::run_status( (int) $run['run_id'] );
+	}
+
+	/** A new report of the copy, what changed there of these objects of A put live by a run of the tool to its close: its number. */
+	private static function put_live( int ...$ids ): int {
+		$report = self::report( self::staged() );
+		$refs   = array_map( static fn( int $id ): array => array( 'kind' => 'post', 'ref' => (string) $id ), $ids );
+		$run    = (int) self::begun( self::plan_for( $report, ...$ids ) + array( 'packages' => array( self::packed( 'objects', $report['report_hash'], $refs ) ) ) )['run_id'];
+		self::assertSame( 'closed_done', self::finish( $run )['state'] );
+		return $run;
+	}
+
+	/** A new page of the copy put live by a run of the tool to its close: its number. */
+	private static function put_new( int $staging ): int {
+		$report = self::report( self::staged() );
+		$entry  = array_values( array_filter( $report['all'], static fn( array $one ): bool => 'post' === $one['kind'] && (string) $staging === (string) ( $one['staging']['ref'] ?? '' ) ) )[0];
+		$run    = (int) self::begun( array( 'action' => 'plan', 'report_id' => $report['report_id'], 'select' => array( (int) $entry['n'] ), 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $staging ) ) ) ) ) )['run_id'];
+		self::assertSame( 'closed_done', self::finish( $run )['state'] );
+		return $run;
+	}
+
+	/** What $fn gives while the database answers with an error to each query $which picks. */
+	private static function unread( callable $which, callable $fn ) {
+		global $wpdb;
+		$break = static fn( $query ) => $which( (string) $query ) ? 'SELECT ab_it_unread' : $query;
+		$quiet = $wpdb->suppress_errors( true );
+		add_filter( 'query', $break );
+		try {
+			return $fn();
+		} finally {
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $quiet );
+		}
+	}
+
+	/** Whether a query comes from this function of the plugin. */
+	private static function within( string $name ): bool {
+		return in_array( $name, array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true );
+	}
+
+	/** How often $fn emptied the page cache of the whole site. */
+	private static function purges( callable $fn ): int {
+		$purged = 0;
+		$spy    = static function ( $all, $scope ) use ( &$purged ) {
+			return 'site' === $scope ? array( 'probe' => static function () use ( &$purged ) {
+				++$purged;
+			} ) : $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
+		try {
+			$fn();
+		} finally {
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
+		}
+		return $purged;
+	}
+
+	/** The states of the write steps of a run by the object of A. */
+	private static function steps_of( array $status ): array {
+		$out = array();
+		foreach ( self::writes( $status ) as $step ) {
+			$out[ (int) $step['parts']['object']['live_ref'] ] = $step['state'];
+		}
+		return $out;
+	}
+
+	/* -------------------------------------------------------------- cases */
+
+	/**
+	 * Prüft, the whole way: a page, and a sticky post with a category and a
+	 * field, put into the trash of the copy. The report offers both by their
+	 * numbers; the run puts them into the trash of the live site, never away
+	 * for good; the next report has nothing to do for them. The way back
+	 * brings both back as they were: row, fields, categories, sticky and
+	 * pair, and no note of the trash stays.
+	 * Sonst: what a person deleted on the copy stays public, or does not
+	 * come back as it was.
+	 */
+	public function testWhatIsInTheTrashOfTheCopyGoesIntoTheTrashOfTheLiveSiteAndComesBack(): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		$term = wp_insert_term( 'Neues', 'category', array( 'slug' => 'neues' ) );
+		self::assertIsArray( $term );
+		$post = self::on_a( 'post', 'aktion', array( 'post_category' => array( (int) $term['term_id'] ), 'meta_input' => array( 'untertitel' => 'Nur im März' ) ) );
+		stick_post( $post );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $post ) );
+		self::assertSame( array( 'clone', 'clone' ), array( $was[0]['pair']['base_origin'], $was[1]['pair']['base_origin'] ) );
+		self::trashed_on_copy( $page, $post );
+
+		$report = self::report( self::staged() );
+		foreach ( array( $page, $post ) as $id ) {
+			$entry = self::entry_of( $report, $id );
+			self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $entry['result'], $entry['action'] ) );
+			self::assertStringContainsString( 'goes into the trash of this site only where select names its entry by its number', $entry['words'] );
+		}
+		$run    = self::begun( self::plan_for( $report, $page, $post ) );
+		$closed = self::finish( (int) $run['run_id'] );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) wp_json_encode( $status['steps'] ) );
+		self::assertEquals( array( $page => 'done', $post => 'done' ), self::steps_of( $status ) );
+		self::assertSame( array( 'trash', 'trash', false ), array( self::status_of( $page ), self::status_of( $post ), is_sticky( $post ) ) );
+		self::assertStringContainsString( 'It is in the trash of this site, not deleted for good.', self::writes( $status )[0]['result']['message'] );
+
+		$next = self::report( self::staged() );
+		foreach ( array( $page, $post ) as $id ) {
+			self::assertSame( array( 'deleted_both_trash', 'none' ), array( self::entry_of( $next, $id )['result'], self::entry_of( $next, $id )['action'] ) );
+		}
+
+		$back = self::back( (int) $run['run_id'] );
+		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
+		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
+		foreach ( array( $page, $post ) as $id ) {
+			self::assertSame( array(), self::notes_of( $id ) );
+		}
+	}
+
+	/** The notes WordPress keeps on an object of A for the trash: the status, the time, the address it had. */
+	private static function notes_of( int $id ): array {
+		wp_cache_flush();
+		return array_intersect_key( get_post_meta( $id ), array_flip( array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' ) ) );
+	}
+
+	/** An object of A taken out of the trash as wp-admin does it, with the status it had. */
+	private static function untrashed( int $id ): void {
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+		self::assertInstanceOf( \WP_Post::class, wp_untrash_post( $id ) );
+		remove_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10 );
+	}
+
+	/**
+	 * Prüft: a page the way back took out of the trash and a person gave
+	 * another address since keeps that address when she lays it into the
+	 * trash in wp-admin and takes it out again.
+	 * Sonst: a note of the first stay gives it its old address back.
+	 */
+	public function testAPageBackFromTheTrashKeepsItsNewAddressThroughALaterStayThere(): void {
+		list( $page, $run ) = self::one_out( 'angebot' );
+		self::assertSame( array( 'angebot__trashed', array( 'angebot' ) ), array( get_post_field( 'post_name', $page ), get_post_meta( $page, '_wp_desired_post_slug' ) ), 'The case: WordPress notes the address.' );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( array(), self::notes_of( $page ) );
+		wp_update_post( array( 'ID' => $page, 'post_name' => 'neues-angebot' ) );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $page ) );
+		self::untrashed( $page );
+		self::assertSame( array( 'publish', 'neues-angebot' ), array( self::status_of( $page ), get_post_field( 'post_name', $page ) ) );
+	}
+
+	/** What a plan locks, by its own answer: the entries, whether it takes others or none. */
+	private static function locked_in( array $args ): array {
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_push' );
+		$said = \AB_MCP_Sync_Push::plan( $args );
+		if ( ! is_wp_error( $said ) ) {
+			return $said['locked'];
+		}
+		self::assertSame( 'ab_mcp_sync_push_nothing', $said->get_error_code(), $said->get_error_message() );
+		return $said->get_error_data()['locked'];
+	}
+
+	/**
+	 * Prüft: only what the read inventory of the copy holds with the status
+	 * trash goes, by its number, through the entrance. A page deleted there
+	 * for good, one changed on the live site since, one whose pair a person
+	 * confirmed, all=true (also with its number beside it) and a run without
+	 * the entrance leave the live site as it is. Without the entrance the
+	 * entry is word for word as before.
+	 * Sonst: a page visitors use disappears though nobody chose that.
+	 */
+	public function testOnlyWhatTheCopyHasInItsTrashGoesByItsNumberAndThroughTheEntrance(): void {
+		$trash = self::on_a( 'page', 'papierkorb' );
+		$gone  = self::on_a( 'page', 'endgueltig' );
+		$here  = self::on_a( 'page', 'hier-geaendert' );
+		$asked = self::on_a( 'page', 'bestaetigt' );
+		self::a_copy();
+		self::trashed_on_copy( $trash, $here, $asked );
+		self::b( array( array( 'op' => 'delete_post', 'post' => $gone ) ) );
+		wp_update_post( array( 'ID' => $here, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		global $wpdb;
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'proposal' ), array( 'kind' => 'post', 'live_ref' => (string) $asked ) );
+		$was = array_map( array( self::class, 'state' ), array( $trash, $gone, $here, $asked ) );
+
+		$report = self::report( self::staged() );
+		$says   = static fn( int $id ): array => array( self::entry_of( $report, $id )['result'], self::entry_of( $report, $id )['action'] );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), $says( $trash ) );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), $says( $gone ), 'Not there at all is never enough.' );
+		self::assertSame( array( 'deleted_against_changed_live', 'keep' ), $says( $here ) );
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), $says( $asked ), 'The base a person confirmed.' );
+
+		$plan = array( 'action' => 'plan', 'report_id' => $report['report_id'], 'all' => true, 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $trash ) ) ) ) );
+		self::assertSame( array(), self::locked_in( $plan ), 'all=true chooses it not, and refuses nothing.' );
+		$beside = self::locked_in( $plan + array( 'select' => array( (int) self::entry_of( $report, $trash )['n'] ) ) );
+		self::assertStringContainsString( 'never with all=true', $beside[0]['reason'] ?? '' );
+
+		// Bound to the pair as it is at the plan, not as the report read it.
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'proposal' ), array( 'kind' => 'post', 'live_ref' => (string) $trash ) );
+		$refused = self::gated( 'wp_site_push', self::plan_for( $report, $trash ) );
+		self::assertSame( 'ab_mcp_sync_push_changed', is_wp_error( $refused ) ? $refused->get_error_code() : wp_json_encode( $refused ) );
+		$wpdb->update( \AB_MCP_Sync_Schema::table( 'pairs' ), array( 'base_origin' => 'clone' ), array( 'kind' => 'post', 'live_ref' => (string) $trash ) );
+
+		// The entrance gone after the plan: the check before the first write.
+		$run = self::begun( self::plan_for( $report, $trash ) );
+		AB_MCP_Sync_Out::admit( null );
+		self::assertSame( 'closed_aborted', self::finish( (int) $run['run_id'] )['state'] );
+		$locked = self::locked_in( self::plan_for( $report, $trash ) );
+		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $locked[0]['reason'] ?? '' );
+		$without = self::entry_of( self::report( self::staged() ), $trash );
+		self::assertSame( array( 'locked', \AB_MCP_Sync_Decision::WORDS['deleted_on_staging'], array( '*:delete' ) ), array( $without['action'], $without['words'], array_column( $without['locks'], 'key' ) ) );
+		self::assertSame( array(), SyncRemoveTestEntrance::$asked );
+		self::assertSame( $was, array_map( array( self::class, 'state' ), array( $trash, $gone, $here, $asked ) ) );
+	}
+
+	/** What a plan that names these objects of A locks: by the object, its key (none: '') . */
+	private static function kept( array $report, int ...$ids ): array {
+		$of = array();
+		foreach ( $ids as $id ) {
+			$of[ (int) self::entry_of( $report, $id )['n'] ] = $id;
+		}
+		$out = array();
+		foreach ( self::locked_in( self::plan_for( $report, ...$ids ) ) as $one ) {
+			$out[ $of[ $one['n'] ] ] = $one['key'] ?? '';
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** An item of a classic menu of A that names a page: its id. */
+	private static function menu_item( int $page, string $menu = 'Haupt' ): int {
+		$at = wp_get_nav_menu_object( $menu );
+		$id = wp_update_nav_menu_item( $at ? (int) $at->term_id : (int) wp_create_nav_menu( $menu ), 0, array( 'menu-item-object-id' => $page, 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/**
+	 * Prüft: a page above, the page under it, which stands in a menu, and one
+	 * under that go in one run, the lowest first, each step after the one of
+	 * the page under it, and all after what the run writes; the way back
+	 * brings the upper one back first, then the others.
+	 * Sonst: the item of the menu counts as a page under it (WordPress gives
+	 * it the number above its page) and holds both, or an address of a page
+	 * that stays changes.
+	 */
+	public function testPagesUnderAPageGoBeforeItAndComeBackAfterIt(): void {
+		$top    = self::on_a( 'page', 'verein' );
+		$middle = self::on_a( 'page', 'vorstand', array( 'post_parent' => $top ) );
+		$low    = self::on_a( 'page', 'praesidium', array( 'post_parent' => $middle ) );
+		$item   = self::menu_item( $middle );
+		self::assertSame( $top, (int) get_post_field( 'post_parent', $item ), 'The case: WordPress puts the item under the page above.' );
+		self::a_copy();
+		$was = array_map( array( self::class, 'state' ), array( $top, $middle, $low ) );
+		self::trashed_on_copy( $low, $middle, $top );
+		$run    = self::begun( self::plan_for( self::report( self::staged() ), $top, $middle, $low ) );
+		$closed = self::finish( (int) $run['run_id'] );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) wp_json_encode( $status['steps'] ) );
+		self::assertSame( array( $low, $middle, $top ), SyncRemoveTestEntrance::$asked );
+		self::assertSame( array( 6, 6, 6 ), array_column( self::writes( $status ), 'phase' ) );
+		self::assertSame( 'closed_reverted', self::back( (int) $run['run_id'] )['state'] );
+		self::assertSame( $was, array_map( array( self::class, 'state' ), array( $top, $middle, $low ) ) );
+	}
+
+	/**
+	 * Prüft: a page above stays where one page under it stays, however many
+	 * go: eleven of twelve in the trash of the copy; where the only one under
+	 * it has a comment, or is not chosen; and so does the page above that.
+	 * Sonst: the address of a page that is still public changes.
+	 */
+	public function testAPageStaysWhereAPageUnderItStays(): void {
+		$many  = self::on_a( 'page', 'viele' );
+		$under = array();
+		foreach ( range( 1, 12 ) as $n ) {
+			$under[] = self::on_a( 'page', 'kind-' . $n, array( 'post_parent' => $many ) );
+		}
+		$last = array_pop( $under );
+		$over = self::on_a( 'page', 'darueber' );
+		$top  = self::on_a( 'page', 'oben', array( 'post_parent' => $over ) );
+		$said = self::on_a( 'page', 'besprochen', array( 'post_parent' => $top ) );
+		self::a_copy();
+		self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $said, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		self::trashed_on_copy( $many, $over, $top, $said, ...$under );
+		$report = self::report( self::staged() );
+		self::assertSame( array( $many => 'under' ), self::kept( $report, $many, ...$under ), 'The twelfth stays.' );
+		self::assertSame( array( $over => '', $top => 'under', $said => 'comments' ), self::kept( $report, $over, $top, $said ) );
+		self::assertSame( array( $many => 'under' ), self::kept( $report, $many, $under[0] ), 'Not chosen stays as well.' );
+		self::assertSame( 'publish', self::status_of( $last ) );
+	}
+
+	/**
+	 * Prüft: the front page, the page of posts, a page this account may not
+	 * delete, and every page of a site that keeps no trash stay, each with
+	 * its key.
+	 * Sonst: the front page is reset, or WordPress deletes for good.
+	 */
+	public function testWhatTheTrashWouldChangeBesideThePageStaysWithItsKey(): void {
+		$front = self::on_a( 'page', 'start' );
+		$posts = self::on_a( 'page', 'blog' );
+		$page  = self::on_a( 'page', 'seite' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		update_option( 'page_for_posts', $posts );
+		self::a_copy();
+		self::trashed_on_copy( $front, $posts, $page );
+		$report = self::report( self::staged() );
+		self::assertSame( array( $front => 'front', $posts => 'posts_page' ), self::kept( $report, $front, $posts, $page ) );
+		$deny = static fn( $caps, $cap, $user, $args ) => 'delete_post' === $cap && $page === (int) ( $args[0] ?? 0 ) ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		self::assertSame( array( $page => 'right' ), self::kept( $report, $page ) );
+		remove_filter( 'map_meta_cap', $deny, 10 );
+		\AB_MCP_Test_Seam::install( \AB_MCP_Sync_Post_Writer::class, 'naht_sync_post_trash', new \AB_MCP_Sync_Post_Trash_Calls(), array( array( 'method' => 'has_trash', 'kind' => 'return', 'value' => false ) ) );
+		try {
+			self::assertSame( array( $page => 'trash' ), self::kept( $report, $page ) );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+	}
+
+	/**
+	 * Prüft: a page under it that the same run only changes, even away from
+	 * there, holds the page above, which goes with the next run; the change
+	 * goes live, and the preview says the sentence on the trash only where a
+	 * step lays something there.
+	 * Sonst: the address of the page the person changed breaks.
+	 */
+	public function testAPageUnderItThatTheRunOnlyChangesHoldsIt(): void {
+		$over  = self::on_a( 'page', 'oben' );
+		$under = self::on_a( 'page', 'unten', array( 'post_parent' => $over ) );
+		self::a_copy();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $under, 'post_parent' => 0, 'post_content' => 'Auf der Kopie geändert.' ) ) ) );
+		self::trashed_on_copy( $over );
+		$report = self::report( self::staged() );
+		$args   = self::plan_for( $report, $over, $under ) + array( 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $under ) ) ) ) );
+		self::assertSame( array( 'under' ), array_column( self::locked_in( $args ), 'key' ) );
+		$says = static fn( array $of ): bool => str_contains( \AB_MCP_Sync_Push::shown( \AB_MCP_Sync_Push::plan( $of ) )['effect'], \AB_MCP_Sync_Decision::TO_TRASH );
+		self::assertFalse( $says( $args ) );
+		self::assertSame( 'closed_done', self::finish( (int) self::begun( $args )['run_id'] )['state'] );
+		self::assertSame( array( 'publish', 'Auf der Kopie geändert.' ), array( self::status_of( $over ), get_post_field( 'post_content', $under ) ) );
+
+		$alone = self::plan_for( self::report( self::staged() ), $over );
+		self::assertTrue( $says( $alone ) );
+		$steps = \AB_MCP_Sync_Push::shown( \AB_MCP_Sync_Push::plan( $alone ) )['steps'];
+		self::assertSame( \AB_MCP_Sync_Decision::TO_TRASH, $steps[1]['object']['takes_out'] );
+	}
+
+	/** The plan of the way back of a run as the preview shows it: by the object of A, what it does. */
+	private static function wills( int $run_id ): array {
+		\AB_MCP_IT_Edition::pro_for( 'wp_site_revert' );
+		$plan = \AB_MCP_Sync_Revert::plan( array( 'action' => 'plan', 'run_id' => $run_id ) );
+		return is_wp_error( $plan ) ? array( $plan->get_error_code() ) : array_column( $plan['shown'], 'will', 'live_ref' );
+	}
+
+	/**
+	 * Prüft: a page changed on the live site between the plan and the run
+	 * stops the run before its first write.
+	 * Sonst: a change nobody saw in the preview disappears with the page.
+	 */
+	public function testAPageChangedSinceThePlanStaysAndNothingIsWritten(): void {
+		$page  = self::on_a( 'page', 'seite' );
+		$other = self::on_a( 'page', 'andere' );
+		self::a_copy();
+		self::trashed_on_copy( $page, $other );
+		$run = self::begun( self::plan_for( self::report( self::staged() ), $page, $other ) );
+		wp_update_post( array( 'ID' => $page, 'post_content' => 'Eben noch geändert.' ) );
+		self::assertSame( 'closed_aborted', self::finish( (int) $run['run_id'] )['state'] );
+		self::assertSame( array( array(), 'publish', 'publish' ), array( SyncRemoveTestEntrance::$asked, self::status_of( $page ), self::status_of( $other ) ) );
+	}
+
+	/**
+	 * Prüft: a comment that comes after the plan holds this page and the two
+	 * above it, each step above skipped in turn; the page beside them goes,
+	 * and the run comes to its check and closes with findings.
+	 * Sonst: the comment goes into the trash with the page, a page above goes
+	 * though one under it stayed, or the run stands still.
+	 */
+	public function testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn(): void {
+		$top    = self::on_a( 'page', 'eins' );
+		$middle = self::on_a( 'page', 'zwei', array( 'post_parent' => $top ) );
+		$low    = self::on_a( 'page', 'drei', array( 'post_parent' => $middle ) );
+		$beside = self::on_a( 'page', 'daneben' );
+		self::a_copy();
+		self::trashed_on_copy( $low, $middle, $top, $beside );
+		$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $top, $middle, $low, $beside ) )['run_id'];
+		$was = self::state( $low );
+		self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $low, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		for ( $i = 0; $i < 8 && 'open' === ( $answer['state'] ?? 'open' ); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+			self::assertIsArray( $answer['step'], 'No call says that no step is left while one is: ' . $answer['next'] );
+		}
+		self::assertSame( 'closed_findings', $answer['state'] );
+		$status = self::run_status( $run );
+		self::assertEquals( array( $low => 'failed', $middle => 'skipped', $top => 'skipped', $beside => 'done' ), self::by_plan( $run, $status ) );
+		self::assertStringContainsString( 'It has comments', self::writes( $status )[0]['result']['message'] . self::writes( $status )[1]['result']['message'] );
+		self::assertSame( array( $beside ), SyncRemoveTestEntrance::$asked );
+		self::assertSame( $was['pair'], self::state( $low )['pair'] );
+		self::assertSame( array( $beside => 'back' ), self::wills( $run ) );
+	}
+
+	/** The states of the write steps of a run by the object of A its plan names. */
+	private static function by_plan( int $run_id, array $status ): array {
+		$of = array_column( \AB_MCP_Sync_Run::get( $run_id )['plan']['objects'], 'live_ref', 'seq' );
+		return array_combine( array_map( static fn( array $step ): string => (string) $of[ $step['seq'] ], self::writes( $status ) ), array_column( self::writes( $status ), 'state' ) );
+	}
+
+	/**
+	 * Prüft: where the entrance does nothing, the step failed and wrote
+	 * nothing: the page, its pair and its sticky mark are as before, and the
+	 * way back names no step of the run.
+	 * Sonst: the way back of the run would take back what nobody did.
+	 */
+	public function testAStepWhoseEntranceDoesNothingWroteNothing(): void {
+		$post = self::on_a( 'post', 'beitrag' );
+		stick_post( $post );
+		self::a_copy();
+		self::trashed_on_copy( $post );
+		$was = self::state( $post );
+
+		SyncRemoveTestEntrance::$does = static fn() => true;
+		$status = self::taken_out( $post );
+		self::assertSame( array( 'closed_findings', 'failed', $was ), array( $status['state'], self::writes( $status )[0]['state'], self::state( $post ) ) );
+		self::assertSame( array( 'ab_mcp_sync_revert_nothing' ), self::wills( (int) $status['run_id'] ) );
+		self::assertSame( 'nothing', \AB_MCP_Sync_Revert::reach( \AB_MCP_Sync_Run::get( (int) $status['run_id'] ) )['back'] );
+	}
+
+	/**
+	 * Prüft: an entrance that does something else than asked leaves a step
+	 * that is unclear and a way back that lays nothing.
+	 * Sonst: a page nobody laid into the trash counts as laid there.
+	 */
+	public function testAStepThatDoesNotReadTheTrashBackIsUnclear(): void {
+		$page = self::on_a( 'page', 'entwurf' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		SyncRemoveTestEntrance::$does = static fn( int $id ) => wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) );
+		$status = self::taken_out( $page );
+		self::assertSame( 'unclear', self::writes( $status )[0]['state'] );
+		self::back( (int) $status['run_id'] );
+		self::assertSame( 'draft', self::status_of( $page ) );
+	}
+
+	/**
+	 * Prüft: a request that ends right after the entrance laid the page into
+	 * the trash: the step stays begun, and the way back lays nothing back and
+	 * makes nothing new.
+	 * Sonst: what nobody read back is taken for the step's own.
+	 */
+	public function testARequestThatEndsAfterTheTrashLeavesThePageThere(): void {
+		$page = self::on_a( 'page', 'abbruch' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $page ) )['run_id'];
+		self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		SyncRemoveTestEntrance::$does = static function ( int $id ) {
+			AB_MCP_Post_Status::trash_post( $id );
+			throw new \RuntimeException( 'The request ends here.' );
+		};
+		try {
+			\AB_MCP_Sync_Engine::next( \AB_MCP_Sync_Run::get( $run ) );
+			self::fail( 'The request did not end.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'The request ends here.', $e->getMessage() );
+		}
+		$count = wp_count_posts( 'page' );
+		self::assertSame( 'begun', self::writes( self::run_status( $run ) )[0]['state'] );
+		$back = self::back( $run );
+		self::assertSame( 'closed_findings', $back['state'] );
+		self::assertSame( 'trash', self::status_of( $page ) );
+		wp_cache_flush();
+		self::assertEquals( $count, wp_count_posts( 'page' ) );
+	}
+
+	/**
+	 * Prüft: a page with notes of an earlier stay in the trash, older than
+	 * thirty days, is still there after the daily clean-up of WordPress.
+	 * Sonst: WordPress reads the old note first and deletes the page for good.
+	 */
+	public function testAPageWithOldNotesOfTheTrashIsNotDeletedForGood(): void {
+		$page = self::on_a( 'page', 'frueher' );
+		add_post_meta( $page, '_wp_trash_meta_status', 'draft' );
+		add_post_meta( $page, '_wp_trash_meta_time', time() - 40 * DAY_IN_SECONDS );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		self::assertSame( 'closed_done', self::taken_out( $page )['state'] );
+		wp_scheduled_delete();
+		self::assertSame( 'trash', self::status_of( $page ) );
+		self::assertSame( array( 'publish' ), get_post_meta( $page, '_wp_trash_meta_status' ) );
+	}
+
+	/** What the step of a way back says of an object of A: its state and its sentence. */
+	private static function said_back( array $back, int $id, int $run_id ): array {
+		$seqs = array();
+		foreach ( \AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			$seqs[ (int) $step['seq'] ] = (int) ( $step['parts']['object']['live_ref'] ?? 0 );
+		}
+		foreach ( \AB_MCP_Sync_Run::steps( (int) $back['run_id'] ) as $step ) {
+			if ( 'revert' === $step['op'] && $id === $seqs[ (int) $step['parts']['forward_seq'] ] ) {
+				return array( $step['state'], (string) $step['result']['message'] );
+			}
+		}
+		self::fail( "No step of the way back for $id." );
+	}
+
+	/** One page of A in the trash of the copy and, by a run, of the live site: its id and the run. */
+	private static function one_out( string $name, array $over = array(), string $type = 'page' ): array {
+		$id = self::on_a( $type, $name, $over );
+		self::a_copy();
+		self::trashed_on_copy( $id );
+		return array( $id, (int) self::taken_out( $id )['run_id'] );
+	}
+
+	/**
+	 * Prüft: a page whose address another one took since stays in the trash
+	 * with the reason, and nothing of it changes; once the address is free,
+	 * the way back planned again brings it back as it was.
+	 * Sonst: it comes back under another address, and the way back counts as
+	 * done.
+	 */
+	public function testAPageWhoseAddressIsTakenStaysInTheTrashUntilItIsFree(): void {
+		list( $page, $run ) = self::one_out( 'angebot' );
+		$there = self::state( $page );
+		$new   = self::on_a( 'page', 'angebot' );
+		self::assertSame( 'angebot', get_post_field( 'post_name', $new ) );
+		$back = self::back( $run );
+		list( $state, $why ) = self::said_back( $back, $page, $run );
+		self::assertSame( array( 'closed_findings', 'failed' ), array( $back['state'], $state ) );
+		self::assertStringContainsString( 'post:slug_collision', $why );
+		self::assertSame( $there, self::state( $page ) );
+
+		wp_delete_post( $new, true );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( array( 'publish', 'angebot' ), array( self::status_of( $page ), get_post_field( 'post_name', $page ) ) );
+	}
+
+	/**
+	 * Prüft: a page under another never comes back while that one is still in
+	 * the trash: where the address of the upper one is taken, both stay, the
+	 * lower one with the number of the upper; free, the second way back
+	 * brings both.
+	 * Sonst: a public page hangs under one nobody can open, under another
+	 * address.
+	 */
+	public function testAPageStaysInTheTrashAsLongAsThePageAboveIt(): void {
+		$over  = self::on_a( 'page', 'team' );
+		$under = self::on_a( 'page', 'leitung', array( 'post_parent' => $over ) );
+		self::a_copy();
+		$was = array( self::state( $over ), self::state( $under ) );
+		self::trashed_on_copy( $under, $over );
+		$run = (int) self::taken_out( $over, $under )['run_id'];
+		$new = self::on_a( 'page', 'team' );
+		$back = self::back( $run );
+		self::assertSame( array( 'trash', 'trash' ), array( self::status_of( $over ), self::status_of( $under ) ) );
+		self::assertSame( array( 'failed', "Not written: Its parent page $over is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again." ), self::said_back( $back, $under, $run ) );
+
+		wp_delete_post( $new, true );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( $was, array( self::state( $over ), self::state( $under ) ) );
+	}
+
+	/**
+	 * Prüft: a scheduled post whose day passed, a page a menu would take in
+	 * by itself, and one this account may not publish stay in the trash with
+	 * the reason, and the way back stays open.
+	 * Sonst: a post goes public at once, or a menu gains an entry.
+	 */
+	public function testWhatWouldComeBackOtherThanItWasStaysInTheTrash(): void {
+		$day  = gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
+		$post = self::on_a( 'post', 'termin', array( 'post_status' => 'future', 'post_date' => $day, 'post_date_gmt' => $day ) );
+		$page = self::on_a( 'page', 'seite' );
+		self::a_copy();
+		self::trashed_on_copy( $post, $page );
+		$run   = (int) self::taken_out( $post, $page )['run_id'];
+		$there = array( self::state( $post ), self::state( $page ) );
+
+		update_option( 'nav_menu_options', array( 'auto_add' => array( (int) wp_create_nav_menu( 'Haupt' ) ) ) );
+		\AB_MCP_Sync_Run::$clock = static fn(): int => time() + 2 * DAY_IN_SECONDS;
+		try {
+			$back = self::back( $run );
+		} finally {
+			\AB_MCP_Sync_Run::$clock = null;
+		}
+		self::assertStringContainsString( 'the scheduled date passed', self::said_back( $back, $post, $run )[1] );
+		self::assertStringContainsString( 'automatic page addition', self::said_back( $back, $page, $run )[1] );
+
+		delete_option( 'nav_menu_options' );
+		$deny = static fn( $caps, $cap ) => in_array( $cap, array( 'publish_pages', 'publish_posts' ), true ) ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+		$back = self::back( $run );
+		remove_filter( 'map_meta_cap', $deny, 10 );
+		self::assertStringContainsString( 'may not publish', self::said_back( $back, $page, $run )[1] );
+		self::assertSame( $there, array( self::state( $post ), self::state( $page ) ) );
+
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( array( 'future', 'publish' ), array( self::status_of( $post ), self::status_of( $page ) ) );
+	}
+
+	/**
+	 * Prüft: what a person changed since stays as it is: a page she took out
+	 * of the trash herself, and in the trash one with another title and one
+	 * where only the address of one site stands in place of the other's in a
+	 * field, which the comparison takes as the same.
+	 * Sonst: the way back writes over her work.
+	 */
+	public function testWhatAPersonChangedInTheTrashStays(): void {
+		$own   = self::on_a( 'page', 'selbst' );
+		$title = self::on_a( 'page', 'titel' );
+		$field = self::on_a( 'page', 'feld', array( 'meta_input' => array( 'ziel' => AB_MCP_IT_Sites::url( 'a' ) . '/kontakt/' ) ) );
+		self::a_copy();
+		self::trashed_on_copy( $own, $title, $field );
+		$run = (int) self::taken_out( $own, $title, $field )['run_id'];
+		wp_untrash_post( $own );
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_title' => 'Neuer Titel' ), array( 'ID' => $title ) );
+		update_post_meta( $field, 'ziel', PutLiveCopyTest::COPY . '/kontakt/' );
+		$was  = array_map( static fn( int $id ): array => array_diff_key( self::state( $id ), array( 'pair' => 1 ) ), array( $own, $title, $field ) );
+		$back = self::back( $run );
+		self::assertSame( 'closed_findings', $back['state'] );
+		self::assertSame( $was, array_map( static fn( int $id ): array => array_diff_key( self::state( $id ), array( 'pair' => 1 ) ), array( $own, $title, $field ) ) );
+		self::assertSame( array( 'draft', 'trash', 'trash' ), array_map( array( self::class, 'status_of' ), array( $own, $title, $field ) ) );
+		$notes = array();
+		foreach ( \AB_MCP_Sync_Run::steps( (int) $back['run_id'] ) as $step ) {
+			if ( 'revert' === $step['op'] ) {
+				$notes[] = array( $step['state'], $step['result']['stays'] ?? null, $step['result']['parts'][0]['note'] ?? '' );
+			}
+		}
+		self::assertContains( array( 'unclear', 'changed', 'The part meta:ziel was changed since the step wrote it, so it is left as it is.' ), $notes );
+		self::assertSame( 3, count( array_keys( array_column( $notes, 1 ), 'changed', true ) ) );
+	}
+
+	/**
+	 * Prüft: a click puts a changed page live, a later run lays it into the
+	 * trash. «Undo» of the click leaves it there; the way back of the later
+	 * run brings it back as the click left it, and after that the way back of
+	 * the click brings back what was before it.
+	 * Sonst: «Undo» of the click takes the page out of the trash, or its way
+	 * back is used up.
+	 */
+	public function testTheUndoOfAnEarlierClickLeavesThePageOfALaterRunInTheTrash(): void {
+		$page = self::on_a( 'page', 'angebot', array( 'meta_input' => array( 'untertitel' => 'Alt' ) ) );
+		self::a_copy();
+		$was = self::state( $page );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Auf der Kopie geändert.' ) ),
+				array( 'op' => 'update_meta', 'post' => $page, 'key' => 'untertitel', 'value' => 'Neu' ),
+			)
+		);
+		self::copy_of( 'first_click' );
+		$click = self::state( $page );
+		self::assertSame( array( 'Auf der Kopie geändert.', array( 'Neu' ), 'push' ), array( $click['post']['post_content'], $click['meta']['untertitel'], $click['pair']['base_origin'] ) );
+		self::trashed_on_copy( $page );
+		$run = (int) self::taken_out( $page )['run_id'];
+		$out = self::state( $page );
+		self::assertSame( array( 'trash', $run ), array( $out['post']['post_status'], (int) $out['pair']['last_run'] ) );
+		$bases = array_fill_keys( array( 'last_run', 'base_time' ), 1 );
+		self::assertSame( array_diff_key( $click['pair'], $bases ), array_diff_key( $out['pair'], $bases ), 'Nothing else of the pair is another.' );
+
+		self::copy_of( 'undone' );
+		self::assertSame( $out, self::state( $page ), '«Undo» of the click leaves it in the trash.' );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( $click, self::state( $page ) );
+		// The way back of the run of the click, which its person begins and goes on with.
+		$of   = array( 'run_id' => (int) $click['pair']['last_run'] );
+		$back = \AB_MCP_Sync_Revert::begin_for_person( $of, \AB_MCP_Sync_Revert::plan_for_person( $of )['state'], true );
+		self::assertIsArray( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+		self::assertIsString( \AB_MCP_Transfer::go_on( (int) $back['run_id'] ) );
+		self::assertSame( 'closed_reverted', \AB_MCP_Sync_Run::get( (int) $back['run_id'] )['state'] );
+		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a run or a click puts a page to the top level that stood under
+	 * another one, a later run lays that other one into the trash. The way
+	 * back of the first leaves the page as it is, with the number of the
+	 * upper one, and stays open; once the upper one is back, it brings the
+	 * page back under it.
+	 * Sonst: a public page hangs under one nobody can open.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	public function testAPageNeverGoesBackUnderAPageInTheTrash( bool $click ): void {
+		$over  = self::on_a( 'page', 'team' );
+		$under = self::on_a( 'page', 'leitung', array( 'post_parent' => $over ) );
+		self::a_copy();
+		$was = self::state( $under );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $under, 'post_parent' => 0 ) ) ) );
+		if ( $click ) {
+			self::copy_of( 'first_click' );
+			$first = (int) self::state( $under )['pair']['last_run'];
+		} else {
+			$first = self::put_live( $under );
+		}
+		$top = self::state( $under );
+		self::assertSame( 0, $top['post']['post_parent'] );
+		self::trashed_on_copy( $over );
+		$second = (int) self::taken_out( $over )['run_id'];
+		self::assertSame( 'trash', self::status_of( $over ) );
+		$goes = static function () use ( $first ): array {
+			$of   = array( 'run_id' => $first );
+			$back = \AB_MCP_Sync_Revert::begin_for_person( $of, \AB_MCP_Sync_Revert::plan_for_person( $of )['state'], true );
+			self::assertIsArray( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+			\AB_MCP_Transfer::go_on( (int) $back['run_id'] );
+			return \AB_MCP_Sync_Run::get( (int) $back['run_id'] );
+		};
+		if ( $click ) {
+			self::copy_of( 'undone' );
+			$back = \AB_MCP_Sync_Run::reverts_of( $first )[0];
+		} else {
+			$back = self::back( $first );
+		}
+		self::assertSame( $top, self::state( $under ) );
+		self::assertSame( array( 'failed', "Not written: Its parent page $over is in the trash of this site, so this page stays as it is. Take the parent page out of the trash first, then plan the way back again." ), self::said_back( $back, $under, $first ) );
+
+		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
+		self::assertSame( 'closed_reverted', ( $click ? $goes() : self::back( $first ) )['state'] );
+		self::assertSame( $was, self::state( $under ) );
+	}
+
+	/**
+	 * Prüft: the way back of an earlier run asked for by its number leaves a
+	 * page a later run laid into the trash whole, its fields and its pair as
+	 * well, whether the earlier run changed or made the page, says where it
+	 * is, and stays open; the way back of the later run still brings it back
+	 * as it was, and after that the one of the earlier run goes.
+	 * Sonst: a field goes back under the later run, which then takes the page
+	 * for one a person changed, and the page stays in the trash.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	public function testTheWayBackOfAnEarlierRunLeavesAPageOfALaterRunWhole( bool $made ): void {
+		$page = $made ? 0 : self::on_a( 'page', 'angebot', array( 'meta_input' => array( 'untertitel' => 'Alt' ) ) );
+		self::a_copy();
+		$was = $made ? null : self::state( $page );
+		if ( $made ) {
+			$there = self::on_b( self::args( 'page', 'angebot', 'Auf der Kopie neu.', array( 'meta_input' => array( 'untertitel' => 'Neu' ) ) ) );
+			$first = self::put_new( $there );
+			$page  = (int) get_page_by_path( 'angebot' )->ID;
+		} else {
+			$there = $page;
+			self::b(
+				array(
+					array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Auf der Kopie geändert.' ) ),
+					array( 'op' => 'update_meta', 'post' => $page, 'key' => 'untertitel', 'value' => 'Neu' ),
+				)
+			);
+			$first = self::put_live( $page );
+		}
+		$then = self::state( $page );
+		self::assertSame( array( 'Neu' ), $then['meta']['untertitel'] );
+		self::trashed_on_copy( $there );
+		$second = (int) self::taken_out( $page )['run_id'];
+		$out    = self::state( $page );
+		self::assertSame( 'trash', $out['post']['post_status'] );
+
+		$back = self::back( $first );
+		self::assertSame( array( 'closed_findings', $out ), array( $back['state'], self::state( $page ) ) );
+		self::assertSame( array( 'skipped', 'The way back stopped for this object. It is in the trash of this site, not deleted for good.' ), self::said_back( $back, $page, $first ) );
+
+		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
+		self::assertSame( $then, self::state( $page ) );
+		self::back( $first );
+		$made ? self::assertSame( 'trash', self::status_of( $page ) ) : self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a page whose content WordPress would shorten for this account as
+	 * it saves it stays in the trash, with the field, and comes back whole by
+	 * an account that may store it.
+	 * Sonst: the page goes public without a part of its content.
+	 */
+	public function testAPageWordPressWouldShortenStaysInTheTrash(): void {
+		$html = '<p>Karte</p><iframe src="https://example.org/karte"></iframe>';
+		list( $page, $run ) = self::one_out( 'anfahrt', array( 'post_content' => $html ) );
+		$there = self::state( $page );
+		$deny  = static fn( $caps, $cap ) => 'unfiltered_html' === $cap ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+		kses_init();
+		try {
+			$back = self::back( $run );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+			kses_init();
+		}
+		list( $state, $why ) = self::said_back( $back, $page, $run );
+		self::assertSame( array( 'failed', $there ), array( $state, self::state( $page ) ) );
+		self::assertStringContainsString( 'post:sanitizer', $why );
+		self::assertStringContainsString( 'Field post_content.', $why );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( array( 'publish', $html ), array( self::status_of( $page ), get_post_field( 'post_content', $page ) ) );
+	}
+
+	/**
+	 * Prüft: a page in the trash that does not read whole there: the step is
+	 * unclear and says that it is in the trash and that it does not read
+	 * whole, its pair names the run, and the way back brings it back.
+	 * Sonst: the step says WordPress did not lay it there, or the way back of
+	 * an earlier run takes the page for its own.
+	 */
+	public function testAPageThatDoesNotReadWholeInTheTrashSaysThatItIsThere(): void {
+		$page = self::on_a( 'page', 'seite' );
+		self::a_copy();
+		$was = self::state( $page );
+		self::trashed_on_copy( $page );
+		$plan   = self::plan_for( self::report( self::staged() ), $page );
+		$run    = (int) self::begun( $plan )['run_id'];
+		$status = self::unread(
+			static fn( string $query ): bool => array() !== SyncRemoveTestEntrance::$asked && self::within( 'trashed' ) && self::within( 'live_hash' ),
+			static function () use ( $run ): array {
+				self::finish( $run );
+				return self::run_status( $run );
+			}
+		);
+		$step = self::writes( $status )[0];
+		self::assertSame( array( 'trash', 'unclear', $run ), array( self::status_of( $page ), $step['state'], (int) self::state( $page )['pair']['last_run'] ) );
+		self::assertSame( 'It is in the trash of this site, not deleted for good. Every part read back as written, but the object as a whole does not hash to its target (a filter of this site changed what the rows hold, or the object cannot be read whole).', $step['result']['message'] );
+		self::back( $run );
+		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a page that does not read as the way back asks whether it may
+	 * come out stays in the trash with the reason, and the way back stays
+	 * open.
+	 * Sonst: it goes out unasked, here under another address than it had.
+	 */
+	public function testAPageThatDoesNotReadStaysInTheTrashAndMayGoBackLater(): void {
+		list( $page, $run ) = self::one_out( 'angebot' );
+		$there = self::state( $page );
+		$new   = self::on_a( 'page', 'angebot' );
+		$back  = self::unread( static fn( string $query ): bool => self::within( 'back' ) && self::within( 'current' ) && self::within( 'revert_boundary' ) && ! self::within( 'put_back' ), static fn(): array => self::back( $run ) );
+		self::assertSame( array( 'failed', "Not written: A row of the post $page could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause." ), self::said_back( $back, $page, $run ) );
+		self::assertSame( $there, self::state( $page ) );
+		wp_delete_post( $new, true );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+	}
+
+	/**
+	 * Prüft: where it does not read whether a post is sticky, it stays, and
+	 * nothing of it is written.
+	 * Sonst: it goes, and does not come back sticky.
+	 */
+	public function testAPostStaysWhereItDoesNotReadWhetherItIsSticky(): void {
+		$post = self::on_a( 'post', 'beitrag' );
+		stick_post( $post );
+		self::a_copy();
+		self::trashed_on_copy( $post );
+		$was    = self::state( $post );
+		$run    = (int) self::begun( self::plan_for( self::report( self::staged() ), $post ) )['run_id'];
+		$times  = 0;
+		$status = self::unread(
+			static function ( string $query ) use ( &$times ): bool {
+				return str_contains( $query, "'sticky_posts'" ) && self::within( 'sticky' ) && self::within( 'boundary_out' ) && 1 === ++$times;
+			},
+			static function () use ( $run ): array {
+				self::finish( $run );
+				return self::run_status( $run );
+			}
+		);
+		self::assertSame( array( 'failed', $was, array() ), array( self::writes( $status )[0]['state'], self::state( $post ), SyncRemoveTestEntrance::$asked ) );
+		self::assertSame( 'Not written: Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash.', self::writes( $status )[0]['result']['message'] );
+	}
+
+	/**
+	 * Prüft: a step skipped for the one it waits for counts as skipped only
+	 * once that is saved: where the database does not take it, the call runs
+	 * nothing of a later phase, and the next call goes on.
+	 * Sonst: the clean-up and the check of the run begin while a step before
+	 * them is still planned.
+	 */
+	public function testAStepCountsAsSkippedOnlyOnceThatIsSaved(): void {
+		$over  = self::on_a( 'page', 'eins' );
+		$under = self::on_a( 'page', 'zwei', array( 'post_parent' => $over ) );
+		self::a_copy();
+		self::trashed_on_copy( $under, $over );
+		$run  = (int) self::begun( self::plan_for( self::report( self::staged() ), $over, $under ) )['run_id'];
+		$next = static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+		$next();
+		self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $under, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		$next();
+		$said = self::unread( static fn( string $query ): bool => str_contains( $query, 'UPDATE' ) && str_contains( $query, 'skipped' ) && self::within( 'pick' ), $next );
+		self::assertNull( $said['step'] ?? null, 'Nothing of a later phase runs.' );
+		self::assertEquals( array( $under => 'failed', $over => 'planned' ), self::by_plan( $run, self::run_status( $run ) ) );
+		self::assertSame( 'closed_findings', self::finish( $run )['state'] );
+		self::assertEquals( array( $under => 'failed', $over => 'skipped' ), self::by_plan( $run, self::run_status( $run ) ) );
+	}
+
+	/**
+	 * Prüft: every revision of the page is still there after the run and its
+	 * way back, on a site that keeps two.
+	 * Sonst: the save into the trash makes a new one and WordPress deletes
+	 * the oldest for good.
+	 */
+	public function testNoRevisionIsDeletedOnTheWayIntoTheTrashAndBack(): void {
+		$page = self::on_a( 'page', 'seite' );
+		foreach ( array( 'Eins.', 'Zwei.', 'Drei.' ) as $text ) {
+			wp_update_post( array( 'ID' => $page, 'post_content' => $text ) );
+		}
+		$old = array_keys( wp_get_post_revisions( $page, array( 'order' => 'ASC' ) ) );
+		self::assertGreaterThan( 2, count( $old ) );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		$two = static fn(): int => 2;
+		add_filter( 'wp_revisions_to_keep', $two );
+		add_filter( 'wp_save_post_revision_check_for_changes', '__return_false' );
+		try {
+			$run = (int) self::taken_out( $page )['run_id'];
+			self::assertSame( 'trash', self::status_of( $page ) );
+			self::assertSame( array(), array_diff( $old, array_keys( wp_get_post_revisions( $page ) ) ) );
+			self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		} finally {
+			remove_filter( 'wp_revisions_to_keep', $two );
+			remove_filter( 'wp_save_post_revision_check_for_changes', '__return_false' );
+		}
+		self::assertSame( array(), array_diff( $old, array_keys( wp_get_post_revisions( $page ) ) ) );
+	}
+
+	/**
+	 * Prüft: a note of an earlier stay in the trash that did not go before
+	 * goes after, read back; where it cannot go at all, the step is unclear
+	 * and sends the person to wp-admin. The way back goes either way.
+	 * Sonst: WordPress reads the old time and deletes the page for good, and
+	 * the step says it does not.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 1, 'done' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( PHP_INT_MAX, 'unclear' ) )]
+	public function testAnOldNoteOfTheTrashThatStaysIsNeverPassedOver( int $times, string $state ): void {
+		$page = self::on_a( 'page', 'frueher' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		add_post_meta( $page, '_wp_trash_meta_time', time() - 40 * DAY_IN_SECONDS );
+		$hold = static function ( $goes, $id, $key ) use ( $page, &$times ) {
+			return $page === (int) $id && '_wp_trash_meta_time' === $key && $times-- > 0 ? false : $goes;
+		};
+		add_filter( 'delete_post_metadata', $hold, 10, 3 );
+		try {
+			$status = self::taken_out( $page );
+		} finally {
+			remove_filter( 'delete_post_metadata', $hold, 10 );
+		}
+		$step = self::writes( $status )[0];
+		self::assertSame( array( 'trash', $state ), array( self::status_of( $page ), $step['state'] ) );
+		if ( 'done' === $state ) {
+			self::assertCount( 1, get_post_meta( $page, '_wp_trash_meta_time' ) );
+			wp_scheduled_delete();
+			self::assertSame( 'trash', self::status_of( $page ) );
+		} else {
+			self::assertSame( 'WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin.', $step['result']['message'] );
+		}
+		self::back( (int) $status['run_id'] );
+		self::assertSame( array( 'publish', array() ), array( self::status_of( $page ), self::notes_of( $page ) ) );
+	}
+
+	/**
+	 * Prüft: a post with notes of an earlier stay that another plugin keeps
+	 * out of the trash stays as it was, and the step says so.
+	 */
+	public function testAPageWithOldNotesThatAPluginKeepsOutOfTheTrashStays(): void {
+		$page = self::on_a( 'page', 'frueher' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		add_post_meta( $page, '_wp_trash_meta_status', 'draft' );
+		add_post_meta( $page, '_wp_trash_meta_time', time() - 40 * DAY_IN_SECONDS );
+		add_filter( 'pre_trash_post', '__return_false' );
+		$status = self::taken_out( $page );
+		remove_filter( 'pre_trash_post', '__return_false' );
+		self::assertSame( array( 'publish', 'failed', array() ), array( self::status_of( $page ), self::writes( $status )[0]['state'], self::notes_of( $page ) ) );
+	}
+
+	/**
+	 * Prüft: a page in a classic menu and in a navigation of the block editor
+	 * goes all the same; a visitor finds it in neither after that, and in
+	 * both again after the way back. The page cache of the whole site is
+	 * emptied once at the end of the run and once at the end of its way back,
+	 * however many pages went.
+	 * Sonst: the menu on every page leads to a page that is not there.
+	 */
+	public function testAPageInAMenuLeavesTheMenuWithItAndTheCacheIsEmptiedOnce(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'zweite' );
+		$stays = self::on_a( 'page', 'bleibt' );
+		self::menu_item( $page );
+		self::menu_item( $stays );
+		$links = '';
+		foreach ( array( $page, $stays ) as $id ) {
+			$links .= '<!-- wp:navigation-link ' . wp_json_encode( array( 'label' => get_the_title( $id ), 'type' => 'page', 'id' => $id, 'url' => get_permalink( $id ), 'kind' => 'post-type' ) ) . ' /-->';
+		}
+		$nav  = wp_insert_post( wp_slash( array( 'post_type' => 'wp_navigation', 'post_status' => 'publish', 'post_title' => 'Navigation', 'post_content' => $links ) ) );
+		$sees = static function () use ( $nav ): array {
+			wp_cache_flush();
+			$who = get_current_user_id();
+			wp_set_current_user( 0 );
+			$both = array( wp_nav_menu( array( 'menu' => 'Haupt', 'echo' => false, 'fallback_cb' => false ) ), do_blocks( '<!-- wp:navigation {"ref":' . $nav . '} /-->' ) );
+			wp_set_current_user( $who );
+			return array_map( static fn( string $html ): array => array( str_contains( $html, 'Angebot' ), str_contains( $html, 'Bleibt' ) ), $both );
+		};
+		self::a_copy();
+		$whole = array( array( true, true ), array( true, true ) );
+		self::assertSame( $whole, $sees() );
+		self::trashed_on_copy( $page, $other );
+		$run  = 0;
+		$goes = self::purges(
+			static function () use ( $page, $other, &$run ) {
+				$run = (int) self::taken_out( $page, $other )['run_id'];
+			}
+		);
+		self::assertSame( array( array( array( false, true ), array( false, true ) ), 1 ), array( $sees(), $goes ) );
+		$back = self::purges( static fn() => self::back( $run ) );
+		self::assertSame( array( $whole, 1 ), array( $sees(), $back ) );
+	}
+
+	/**
+	 * Prüft: a run aborted after its first page went empties the page cache
+	 * of the whole site once at its close; one aborted before anything went,
+	 * and one aborted after its own clean-up emptied it, do not.
+	 * Sonst: the menu on every cached page leads to a page that is not there.
+	 */
+	public function testARunAbortedAfterAPageWentEmptiesTheCacheOnce(): void {
+		$page  = self::on_a( 'page', 'angebot' );
+		$other = self::on_a( 'page', 'zweite' );
+		self::a_copy();
+		self::trashed_on_copy( $page, $other );
+		foreach ( array( 1 => 0, 2 => 1, 4 => 1 ) as $calls => $times ) {
+			$run = (int) self::begun( self::plan_for( self::report( self::staged() ), $page, $other ) )['run_id'];
+			self::assertSame(
+				$times,
+				self::purges(
+					static function () use ( $run, $calls ) {
+						for ( $i = 0; $i < $calls; $i++ ) {
+							self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+						}
+						$closed = self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) );
+						self::assertSame( 'closed_aborted', is_wp_error( $closed ) ? $closed->get_error_message() : $closed['state'] );
+					}
+				),
+				"After $calls calls."
+			);
+			self::assertSame( 1 === $calls ? 'publish' : 'trash', self::status_of( $page ) );
+			if ( $calls > 1 ) {
+				self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+			}
+		}
+	}
+
+	/** «Make a staging copy» and the copy, before its first fetching. */
+	private static function a_fresh_copy(): void {
+		self::copy_of( 'a_copy' );
+		self::assertNotFalse( file_put_contents( self::copy_of( 'mu' ), "if ( 'cli' === PHP_SAPI ) {\n\t\$_SERVER['HTTPS'] = 'on';\n}\n", FILE_APPEND ) );
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+	}
+
+	/** What the report of now says of an object of A: result and action. */
+	private static function said_of( int $id ): array {
+		$entry = self::entry_of( self::report( self::staged() ), $id );
+		return array( $entry['result'], $entry['action'] );
+	}
+
+	/**
+	 * Prüft: a page put into the trash of the copy before the first fetching
+	 * gets its pair by the state the copy began from, and is offered, goes and
+	 * comes back. One that lay in the trash when the site was copied and was
+	 * taken out of it on the live site since gets none and stays live. Without
+	 * the entrance neither has one.
+	 * Sonst: what a person deleted first of all on the copy never goes; or a
+	 * page she brought back disappears again.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testAPageInTheTrashBeforeTheFirstFetchingHasItsPairOnlyWithTheEntrance( bool $with ): void {
+		$page   = self::on_a( 'page', 'zuerst' );
+		$before = self::on_a( 'page', 'schon-weg' );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $before ) );
+		self::a_fresh_copy();
+		self::trashed_on_copy( $page );
+		self::untrashed( $before );
+		self::assertSame( 'publish', self::status_of( $before ) );
+		if ( ! $with ) {
+			AB_MCP_Sync_Out::admit( null );
+		}
+		self::copy_of( 'fetched' );
+		self::assertSame( array( $with, false ), array( null !== self::state( $page )['pair'], null !== self::state( $before )['pair'] ), 'The state holds nothing that lay in the trash then.' );
+		if ( ! $with ) {
+			self::assertSame( array( 'only_live', 'keep' ), self::said_of( $page ) );
+			return;
+		}
+		self::assertSame( array( array( 'deleted_on_staging', 'remove' ), array( 'only_live', 'keep' ) ), array( self::said_of( $page ), self::said_of( $before ) ) );
+		$was = self::state( $page );
+		$run = (int) self::taken_out( $page )['run_id'];
+		self::assertSame( array( 'trash', 'publish' ), array( self::status_of( $page ), self::status_of( $before ) ) );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: a copy connected with a code, which has no state it began from:
+	 * a page in its trash gets no pair, and nothing is offered.
+	 * Sonst: a page goes though nothing says that it is the same one.
+	 */
+	public function testWithoutAStateAPageInTheTrashHasNoPairAndIsNotOffered(): void {
+		$page = self::on_a( 'page', 'ohne-stand' );
+		self::copy_of( 'button' );
+		self::copy_of( 'copied', AB_MCP_IT_Sites::url( 'b' ) );
+		self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( \AB_MCP_Sync_Copy::OPTION_SECRET, \AB_MCP_Sync_Copy::OPTION_MARK ) ) );
+		self::pair();
+		self::trashed_on_copy( $page );
+		self::copy_of( 'fetched', new SyncPickupTestFetcher( array(), true ) );
+		self::assertNull( self::state( $page )['pair'] );
+		self::assertSame( array( 'only_live', 'keep' ), self::said_of( $page ) );
+	}
+}
