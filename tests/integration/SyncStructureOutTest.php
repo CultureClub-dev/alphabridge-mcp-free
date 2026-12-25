@@ -1237,6 +1237,45 @@ final class SyncStructureOutTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the default category and the one for posts by mail, which WordPress
+	 * sets to the same one at the start, are the same on both sites. On the
+	 * copy a person chooses another default category and deletes the former one.
+	 * The first click brings the setting and leaves the category, with the
+	 * sentence of the default one; the next click takes it out, as WordPress
+	 * lets her delete it now, and «Undo» brings it back.
+	 * Sonst: the setting for posts by mail holds it for good, and the sentence
+	 * asks for what the person did already.
+	 */
+	public function testTheFormerDefaultCategoryGoesOnceAnotherOneIsTheDefault(): void {
+		list( $old, $new ) = array_map( static fn( string $name ): int => (int) wp_insert_term( $name, 'category' )['term_id'], array( 'Allgemeines', 'Aktuelles' ) );
+		$both = array( 'default_category', 'default_email_category' );
+		foreach ( $both as $name ) {
+			update_option( $name, $old );
+		}
+		self::live( 'a_copy' );
+		self::live( 'with_the_settings' );
+		SyncRemoveTestClick::$settings = array( 'default_category' );
+		self::copy_of( 'set_on_the_copy', array( 'default_category' => $new ) );
+		self::deleted_on_copy( $old );
+		$name = array( 'category “Allgemeines”' );
+
+		self::copy_of( 'asked' );
+		self::assertSame( array( 'goes' => 0, 'stay' => 1, 'names' => array(), 'stays' => array( self::STAYS['default'] => $name ) ), self::asks() );
+		self::copy_of( 'yes' );
+		self::assertSame( array( $new, $old, 'Allgemeines' ), array( ...array_map( static fn( string $one ): int => (int) get_option( $one ), $both ), get_term( $old )->name ) );
+
+		$was = self::rows_a();
+		self::assertSame( array( 'This is removed from the live site with the next click on Put this state live.' => $name ), self::listed_out() );
+		self::copy_of( 'asked' );
+		self::assertSame( array( 'goes' => 1, 'stay' => 0, 'names' => $name, 'stays' => array() ), self::asks() );
+		self::copy_of( 'yes' );
+		wp_cache_flush();
+		self::assertNull( get_term( $old ) );
+		self::copy_of( 'undone' );
+		self::assertSame( $was, self::rows_a() );
+	}
+
+	/**
 	 * Prüft: after «Yes» an item deleted on the copy is changed on the live
 	 * site, a category too in the second case, and a person deletes another
 	 * item there herself: what was changed stays, and the card says so by name
