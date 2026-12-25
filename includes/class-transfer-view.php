@@ -1948,6 +1948,11 @@ final class AB_MCP_Transfer_View {
 		foreach ( $stays as $key => $one ) {
 			$why  = (string) ( $one['why'] ?? '' );
 			$text = self::stays_text( (string) $key, $one, $in );
+			if ( '' === $why && AB_MCP_Transfer_Held::UNPUBLISHED === ( $one['held']['lock'] ?? null ) ) {
+				// The settings of the home page have one name: one line for them.
+				$groups[ $why ][ $text ] = array( $one );
+				continue;
+			}
 			// Two menus can have one sentence, but each what was removed from it.
 			$groups[ $why ][ 'part' === $why ? $text . "\0" . $key : $text ][] = 'out' === $why ? $out[ $key ] : $one;
 		}
@@ -2156,7 +2161,7 @@ final class AB_MCP_Transfer_View {
 					return '';
 				}
 		}
-		return AB_MCP_Transfer_Held::NAVIGATION === ( $one['held']['lock'] ?? null ) ? AB_MCP_Transfer_Held::text( $one['held'] ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+		return in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ? AB_MCP_Transfer_Held::text( $one['held'] ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**

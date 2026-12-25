@@ -2411,7 +2411,9 @@ final class AB_MCP_Put_Live {
 	/**
 	 * What the check before the first write of a run of the entrance refused
 	 * for a reason the list «Stayed on the copy» has a sentence of its own for
-	 * (AB_MCP_Transfer_Held::NAVIGATION), by key, as why() there. Reads only.
+	 * (AB_MCP_Transfer_Held::NAVIGATION and UNPUBLISHED), by key, as why()
+	 * there. The settings of the home page go together or not at all, so what
+	 * holds one of them holds the three. Reads only.
 	 *
 	 * @param int $run_id The run.
 	 * @return array<string,array{lock:string,facts:array}>
@@ -2421,9 +2423,14 @@ final class AB_MCP_Put_Live {
 		$check = is_array( $steps ) ? array_column( $steps, 'result', 'op' )['check'] ?? null : null;
 		$out   = array();
 		foreach ( (array) ( $check['findings'] ?? array() ) as $one ) {
-			if ( AB_MCP_Transfer_Held::NAVIGATION === ( $one['lock'] ?? null ) ) {
-				$out[ self::key( (string) $one['kind'], (string) $one['staging_ref'] ) ] = array(
-					'lock'  => $one['lock'],
+			$lock = (string) ( $one['lock'] ?? '' );
+			$refs = array(
+				AB_MCP_Transfer_Held::NAVIGATION  => array( (string) ( $one['staging_ref'] ?? '' ) ),
+				AB_MCP_Transfer_Held::UNPUBLISHED => array( 'show_on_front', ...array_values( AB_MCP_Sync_Out::PLACES ) ),
+			);
+			foreach ( $refs[ $lock ] ?? array() as $ref ) {
+				$out[ self::key( (string) $one['kind'], $ref ) ] = array(
+					'lock'  => $lock,
 					'facts' => array(),
 				);
 			}

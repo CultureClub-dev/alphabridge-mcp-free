@@ -94,6 +94,13 @@ final class AB_MCP_Transfer_Held {
 	const NAVIGATION = 'post:navigation_fallback';
 
 	/**
+	 * The lock of a setting of the home page (Settings → Reading) whose page is
+	 * not published on this site: visitors would find nothing there. As
+	 * NAVIGATION only of the runs of the entrance, whose writer names it.
+	 */
+	const UNPUBLISHED = 'option:page_unpublished';
+
+	/**
 	 * The refusals before a run begins that concern its piece alone: it is
 	 * not as the page showed it or the report compared it, or it is no piece
 	 * the click takes. Every other stops the chain.
@@ -476,7 +483,8 @@ final class AB_MCP_Transfer_Held {
 	 * or an image that is not here, or a plugin here protects it, only for a
 	 * piece that is here already; of a new one a draft is here (draft_here());
 	 * it is the home page or the posts page here (HOME); a navigation that
-	 * would show in place of another (NAVIGATION);
+	 * would show in place of another (NAVIGATION); a setting names a page that
+	 * is not published here (UNPUBLISHED);
 	 * a page of a page builder, by what keeps it back; else, also where nothing says which, the general one.
 	 *
 	 * @param array  $why  why(); none for a piece an image of which stays.
@@ -495,6 +503,9 @@ final class AB_MCP_Transfer_Held {
 		}
 		if ( self::NAVIGATION === ( $why['lock'] ?? null ) ) {
 			return __( 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. What needs this navigation waits with it; the other changes go live. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.', 'alphabridge-mcp' );
+		}
+		if ( self::UNPUBLISHED === ( $why['lock'] ?? null ) ) {
+			return __( 'This setting stays as it is on the live site with this click, because the page it names is not published there. Once that page is live there, click Put this state live again.', 'alphabridge-mcp' );
 		}
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );

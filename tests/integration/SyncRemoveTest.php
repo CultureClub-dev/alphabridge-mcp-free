@@ -66,6 +66,9 @@ final class SyncRemoveTestOptionWriter {
 	/** @var bool Whether it refuses every setting, as Pro does where a rule of this site holds it. */
 	public static $refuses = false;
 
+	/** @var string|null The setting it refuses with the lock of Pro, as the page it names is not published on this site. */
+	public static $unpublished = null;
+
 	public static function ref_of( $raw ) {
 		return is_scalar( $raw ) && '' !== (string) $raw ? (string) $raw : null;
 	}
@@ -94,6 +97,9 @@ final class SyncRemoveTestOptionWriter {
 	}
 
 	public static function precheck( array $prepared, $live_id, $now ) {
+		if ( self::$unpublished === $prepared['name'] ) {
+			return new \WP_Error( 'ab_mcp_sync_locked', 'The page is not published here.', array( 'lock' => array( 'key' => 'option:page_unpublished', 'stage' => 'Z8', 'reason' => 'The page is not published here.' ) ) );
+		}
 		return self::$refuses ? new \WP_Error( 'ab_mcp_sync_locked', 'A rule of this site holds the setting.' ) : true;
 	}
 
@@ -358,7 +364,8 @@ final class SyncRemoveTest extends TestCase {
 		SyncRemoveTestEntrance::$does  = null;
 		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
 		SyncRemoveTestClick::reset();
-		SyncRemoveTestOptionWriter::$refuses = false;
+		SyncRemoveTestOptionWriter::$refuses     = false;
+		SyncRemoveTestOptionWriter::$unpublished = null;
 		self::$writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
 	}
 
@@ -3165,6 +3172,9 @@ final class SyncRemoveTest extends TestCase {
 	/** Why a navigation of the copy stays that would move the one of a block without a menu of its own. */
 	private const NAVIGATION = 'This navigation does not go live with the click, because a Navigation block of the site has no menu of its own. It always shows the newest menu, so your visitors would suddenly see a different one there. What needs this navigation waits with it; the other changes go live. On the copy, under Appearance → Editor, click that block (often in the header), choose its menu and save, then click Put this state live again.';
 
+	/** Why the settings of the home page stay while the page one of them names is not published on the live site. */
+	private const UNPUBLISHED = 'This setting stays as it is on the live site with this click, because the page it names is not published there. Once that page is live there, click Put this state live again.';
+
 	/** A click with a page and a new navigation the check of the run of Pro refuses. */
 	private static function a_navigation_refused( bool $stops = false ): array {
 		self::a_copy();
@@ -3194,6 +3204,48 @@ final class SyncRemoveTest extends TestCase {
 		self::a_navigation_refused();
 		self::assertSame( 'publish', self::status_of( self::live_page( 'angebot' ) ) );
 		self::assertSame( array( self::NAVIGATION => array( 'navigation “Hauptmenü”' ) ), self::copy_of( 'stayed' ) );
+	}
+
+	/**
+	 * Prüft: the copy shows a home page and a posts page, and on the live site
+	 * the home page is a draft: the run of Pro refuses the setting that names
+	 * it, and the three settings, which go together, wait. «Stayed on the copy»
+	 * says so in one line, as WordPress shows the three as one, with what to
+	 * do; the card counts three as before. Once the page is live, the next
+	 * click takes them. Where the run refuses them for something else, the
+	 * list is as before.
+	 * Sonst: the person sets the home page by hand, and the visitors find a
+	 * page that is not there, or she reads one name three times.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testASettingWhosePageIsNotPublishedOnTheLiveSiteSaysSoInOneLine( bool $draft ): void {
+		$home = self::on_a( 'page', 'startseite' );
+		$blog = self::on_a( 'page', 'blog' );
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		self::with_the_settings();
+		SyncRemoveTestClick::$also     = preg_filter( '/^/', 'option|', SyncRemoveTestClick::$settings );
+		SyncRemoveTestClick::$settings = array();
+		SyncRemoveTestClick::$whole    = true;
+		wp_update_post( array( 'ID' => $home, 'post_status' => 'draft' ) );
+		self::copy_of( 'set_on_the_copy', array( 'show_on_front' => 'page', 'page_on_front' => $home, 'page_for_posts' => $blog ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Neu.' ) ) ) );
+		SyncRemoveTestOptionWriter::$unpublished = $draft ? 'page_on_front' : null;
+		SyncRemoveTestOptionWriter::$refuses     = ! $draft;
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( 'done', 'Neu.', array( 0, 0 ) ), array( self::copy_of( 'click' )['phase'], get_post( $page )->post_content, self::places() ) );
+		$name = 'setting “Your homepage displays”';
+		self::assertSame( $draft ? array( self::UNPUBLISHED => array( $name ) ) : array( 'Please make this change directly on the live site.' => array( $name, $name, $name ) ), self::copy_of( 'stayed' ) );
+		self::assertStringContainsString( '3 changes are still only on the copy: ' . $name . ' and 2 more.', \AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ), 'The card counts them as before.' );
+
+		wp_publish_post( $home );
+		SyncRemoveTestOptionWriter::$unpublished = null;
+		SyncRemoveTestOptionWriter::$refuses     = false;
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		self::assertSame( array( array( $home, $blog ), array() ), array( self::places(), self::copy_of( 'stayed' ) ) );
 	}
 
 	/**
