@@ -869,6 +869,34 @@ final class AB_MCP_Sync_Rows {
 		return $out;
 	}
 
+	/**
+	 * The language of one post as the rows of the site say it now, for a post
+	 * about to be deleted (AB_MCP_Sync_Gone), without the index of identities
+	 * and by its rule (AB_MCP_Sync_Identity::language()): of Polylang where it
+	 * names one, which gives a post one language, so a second names none; else
+	 * of WPML, whose rows of one language name it, and of two none.
+	 *
+	 * @param int $id Post.
+	 * @return string|null '' for none, ? for more than one, as the identity of a line says it; null where a table could not be read.
+	 */
+	public static function post_language( $id ) {
+		global $wpdb;
+		$terms = self::object_terms( $id );
+		if ( null === $terms ) {
+			return null;
+		}
+		$codes = array_column( array_filter( $terms, static fn( $term ) => 'language' === $term['taxonomy'] ), 'slug' );
+		if ( array() === $codes ) {
+			$there = self::wpml_table();
+			$rows  = true === $there ? self::select( $wpdb->prepare( "SELECT element_type, language_code FROM `{$wpdb->prefix}icl_translations` WHERE element_id = %d ORDER BY translation_id ASC", (int) $id ) ) : ( false === $there ? array() : null ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table of WPML (wpml_table()).
+			if ( null === $rows ) {
+				return null;
+			}
+			$codes = array_values( array_unique( array_map( 'strval', array_column( array_filter( $rows, static fn( $row ) => 0 === strpos( (string) $row['element_type'], 'post_' ) ), 'language_code' ) ) ) );
+		}
+		return count( $codes ) > 1 ? '?' : (string) ( $codes[0] ?? '' );
+	}
+
 	/* ---------------------------------------------------------- private */
 
 	/**

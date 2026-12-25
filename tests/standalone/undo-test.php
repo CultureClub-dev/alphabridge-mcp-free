@@ -769,7 +769,7 @@ ok( 7 === AB_MCP_Undo::TTL_DAYS_MAX && 7 === AB_MCP_Undo::TTL_DAYS_DEFAULT && 1 
 $declared = array();
 $parents  = array();
 $sources  = array();
-foreach ( array( '', 'tools/', 'undo/', 'builders/' ) as $sub ) {
+foreach ( array( '', 'tools/', 'undo/', 'builders/', 'sync/' ) as $sub ) {
 	foreach ( (array) glob( $GLOBALS['ab_free'] . $sub . '*.php' ) as $f ) {
 		$sources[ $f ] = file_get_contents( $f );
 	}

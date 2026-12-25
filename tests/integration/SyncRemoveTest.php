@@ -373,6 +373,11 @@ final class SyncRemoveTest extends TestCase {
 		self::b( array_map( static fn( int $id ): array => array( 'op' => 'trash_post', 'post' => $id ), $ids ) );
 	}
 
+	/** Objects deleted for good on the copy out of its trash, as «Empty Trash» does it. */
+	private static function emptied_on_copy( int ...$ids ): void {
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'delete_post', 'post' => $id ), $ids ) );
+	}
+
 	/** An object of A as the comparison and the visitor have it, and its pair, read past every cache; its notes of the trash beside them (not the former address WordPress notes at every way out of the trash). */
 	private static function state( int $id ): array {
 		wp_cache_flush();
@@ -532,6 +537,230 @@ final class SyncRemoveTest extends TestCase {
 		foreach ( array( $page, $post ) as $id ) {
 			self::assertSame( array(), self::notes_of( $id ) );
 		}
+	}
+
+	/**
+	 * Prüft, the whole way for a trash that was emptied: a page, and a sticky
+	 * post with a category and a field, put into the trash of the copy and
+	 * deleted there for good. Both are offered and go as from the trash of
+	 * the copy, on the live site into the trash and never away for good; the
+	 * next report has nothing to do for them. The way back brings both back
+	 * as they were, and the next report offers them again. One changed on the
+	 * live site since stays.
+	 * Sonst: what a person deleted on the copy stays public because she
+	 * emptied its trash, or does not come back as it was.
+	 */
+	public function testWhatWasDeletedOutOfTheTrashOfTheCopyGoesIntoTheTrashOfTheLiveSiteAndComesBack(): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		$term = wp_insert_term( 'Neues', 'category', array( 'slug' => 'neues' ) );
+		self::assertIsArray( $term );
+		$post = self::on_a( 'post', 'aktion', array( 'post_category' => array( (int) $term['term_id'] ), 'meta_input' => array( 'untertitel' => 'Nur im März' ) ) );
+		stick_post( $post );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $post ) );
+		self::trashed_on_copy( $page, $post );
+		self::emptied_on_copy( $page, $post );
+		self::assertSame( array( false, false ), self::on_copy( $page, $post ), 'The case: the copy has neither any more.' );
+
+		foreach ( array( $page, $post ) as $id ) {
+			self::assertSame( array( 'deleted_on_staging', 'remove' ), self::said_of( $id ) );
+		}
+		$status = self::taken_out( $page, $post );
+		self::assertSame( 'closed_done', $status['state'], (string) wp_json_encode( $status['steps'] ) );
+		self::assertSame( array( 'trash', 'trash', false ), array( self::status_of( $page ), self::status_of( $post ), is_sticky( $post ) ) );
+		foreach ( array( $page, $post ) as $id ) {
+			self::assertSame( array( 'deleted_both_trash', 'none' ), self::said_of( $id ) );
+		}
+
+		$back = self::back( (int) $status['run_id'] );
+		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
+		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), self::said_of( $post ) );
+		wp_update_post( array( 'ID' => $page, 'post_content' => 'Auf der Live-Site geändert.' ) );
+		self::assertSame( array( 'deleted_against_changed_live', 'keep' ), self::said_of( $page ) );
+	}
+
+	/** The line of an object of the copy in the packages of a new fetching, as this site took them over; null for none. */
+	private static function line_of( int $id ): ?array {
+		self::copy_of( 'fetched' );
+		$staging = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Proposal::staging( get_option( AB_MCP_Sync_Pickup::OPTION )['packages'] ) );
+		self::assertIsArray( $staging );
+		foreach ( $staging['lines'] as $line ) {
+			if ( 'post' === $line['kind'] && (string) $id === $line['ref'] ) {
+				return $line;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Prüft: a page went from the trash of the copy into that of the live
+	 * site, and only then is the trash of the copy emptied: there is nothing
+	 * to do. The person takes it back on the live site: the line of the copy
+	 * is the one from before, with the time the page had in the trash and not
+	 * the one of the emptying, so it says no more than the page in the trash
+	 * did.
+	 * Sonst: the emptying, by WordPress after thirty days too, counts as a
+	 * new deletion and takes a page away again that she kept.
+	 */
+	public function testATrashEmptiedLaterLeavesTheLineOfThePageAsItWas(): void {
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		self::trashed_on_copy( $page );
+		self::b( array( array( 'op' => 'raw_post', 'post' => $page, 'set' => array( 'post_modified_gmt' => '2026-10-01 08:00:00' ) ) ) );
+		$says = static fn( ?array $line ): array => array( $line['modified'] ?? null, $line['post_status'] ?? null, $line['status'] ?? null, $line['locks'] ?? null, $line['identity']['post_type'] ?? null, $line['identity']['language'] ?? '' );
+		$was  = $says( self::line_of( $page ) );
+		self::assertSame( array( gmmktime( 8, 0, 0, 10, 1, 2026 ), 'trash', 'z8', array(), 'page', '' ), $was );
+		$run = (int) self::taken_out( $page )['run_id'];
+		self::emptied_on_copy( $page );
+		self::assertSame( array( 'deleted_both_trash', 'none' ), self::said_of( $page ) );
+		self::assertSame( 'closed_reverted', self::back( $run )['state'] );
+		self::assertSame( $was, $says( self::line_of( $page ) ) );
+		self::assertSame( array( false ), self::on_copy( $page ) );
+	}
+
+	/**
+	 * Prüft: pages deleted out of the trash of the copy, its inventory read in
+	 * several packages, the first of them only the index: one that comes back
+	 * there with its number before its place is read counts as there; one that
+	 * comes back after that counts as it was read. The fetching goes through,
+	 * and with the next one neither is deleted.
+	 * Sonst: the live site refuses the whole fetching, or a page that is there
+	 * goes.
+	 */
+	public function testAPageThatComesBackWhileTheInventoryIsReadStopsNothing(): void {
+		$ids = array();
+		foreach ( range( 1, 6 ) as $n ) {
+			$ids[ $n ] = self::on_a( 'page', 'seite-' . $n );
+		}
+		self::a_copy();
+		self::trashed_on_copy( $ids[1], $ids[5] );
+		self::emptied_on_copy( $ids[1], $ids[5] );
+		self::clear_b();
+		$read   = array();
+		$cursor = null;
+		$back   = false;
+		do {
+			$package = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'as' => 'package', 'slow_index' => true, 'objects' => 2, 'cursor' => $cursor ) ) )['package'];
+			$cursor  = $package['cursor'];
+			$read[]  = $package;
+			if ( ! $back && 'post' === ( $cursor['kind'] ?? '' ) && ( $cursor['inner']['after'] ?? 0 ) > $ids[1] ) {
+				self::assertLessThan( $ids[5], $cursor['inner']['after'], 'The case: the second package of posts is still to come.' );
+				$back = true;
+				self::b( array_map( static fn( int $id ): array => array( 'op' => 'insert_post', 'args' => self::args( 'page', 'wieder-' . $id, 'Wieder da.', array( 'import_id' => $id ) ) ), array( $ids[1], $ids[5] ) ) );
+			}
+			self::import_package( $package, 'inventory', null );
+		} while ( null !== $cursor && count( $read ) < 60 );
+		self::assertNull( $cursor );
+		self::assertTrue( $back );
+		self::assertSame( 0, $read[0]['objects'], 'The case: the index only.' );
+		self::assertSame( array( true, true ), self::on_copy( $ids[1], $ids[5] ) );
+		$report = self::report( array_column( $read, 'package_id' ) );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( self::entry_of( $report, $ids[1] )['result'], self::entry_of( $report, $ids[1] )['action'] ) );
+		self::assertSame( 'changed_on_staging', self::entry_of( $report, $ids[5] )['result'] );
+		self::assertSame( array( $ids[1] ), array_keys( (array) self::noted() ) );
+		foreach ( array( $ids[1], $ids[5] ) as $id ) {
+			self::assertSame( 'changed_on_staging', self::said_of( $id )[0] );
+		}
+		self::assertNull( self::noted() );
+	}
+
+	/**
+	 * Prüft: a page in a language (the data of Polylang, nachgebildet) deleted
+	 * out of the trash of the copy before its first fetching is offered, and
+	 * without the entrance named as removed there, as one in the trash is.
+	 * Sonst: its line names another object, and even the hint of today goes.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testAPageInALanguageDeletedOutOfTheTrashIsTheSamePage( bool $with ): void {
+		register_taxonomy( 'language', array( 'page' ), array( 'public' => false ) );
+		try {
+			$page = self::on_a( 'page', 'ueber-uns' );
+			self::assertIsArray( wp_set_object_terms( $page, array( (int) wp_insert_term( 'Deutsch', 'language', array( 'slug' => 'de' ) )['term_id'] ), 'language' ) );
+			self::a_fresh_copy();
+			self::trashed_on_copy( $page );
+			self::b( array( array( 'op' => 'register_taxonomy', 'name' => 'language', 'types' => array( 'page' ) ), array( 'op' => 'delete_post', 'post' => $page ) ) );
+			self::assertSame( 'de', self::noted()[ $page ][1] ?? null );
+			if ( ! $with ) {
+				AB_MCP_Sync_Out::admit( null );
+			}
+			self::copy_of( 'fetched' );
+			$removed = \AB_MCP_Sync_Start::removed_on( AB_MCP_Sync_Anchor::active()['source_id'] );
+			self::assertSame( array( "post|$page" ), array_keys( $removed ) );
+			self::assertSame( $with ? array( 'deleted_on_staging', 'remove' ) : array( 'only_live', 'keep' ), self::said_of( $page ) );
+		} finally {
+			unregister_taxonomy( 'language' );
+		}
+	}
+
+	/** Whether the copy has each of these posts, in its table. */
+	private static function on_copy( int ...$ids ): array {
+		global $wpdb;
+		return array_map( static fn( int $id ): bool => null !== $wpdb->get_var( $wpdb->prepare( 'SELECT ID FROM `' . AB_MCP_IT_Sites::prefix( 'b' ) . 'posts` WHERE ID = %d', $id ) ), $ids ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The notes of the copy of what was deleted out of its trash, by number; null without the row. */
+	private static function noted(): ?array {
+		$row = AB_MCP_IT_Sites::option_row( 'b', \AB_MCP_Sync_Gone::OPTION );
+		return null === $row ? null : json_decode( (string) $row['option_value'], true )['gone'];
+	}
+
+	/**
+	 * Prüft, on the database: the very first page deleted out of the trash of
+	 * a copy is noted, with its type and the time its row had there, and
+	 * without a word of it, in a row WordPress does not load with every
+	 * request. Of two requests that write the first note at once, and of two
+	 * that change the notes at once, both pages are noted.
+	 * Sonst: the row that is not there yet is never made, and no page ever
+	 * goes; or one of two pages stays live.
+	 */
+	public function testTheFirstNoteOfACopyIsKeptAndSoAreThoseOfTwoRequestsAtOnce(): void {
+		$ids = array();
+		foreach ( range( 1, 6 ) as $n ) {
+			$ids[ $n ] = self::on_a( 'page', 'seite-' . $n );
+		}
+		self::a_copy();
+		self::trashed_on_copy( ...$ids );
+		self::b( array( array( 'op' => 'raw_post', 'post' => $ids[1], 'set' => array( 'post_modified_gmt' => '2026-10-01 08:00:00' ) ) ) );
+		self::assertNull( self::noted() );
+		self::emptied_on_copy( $ids[1] );
+		self::assertSame( array( $ids[1] => array( 'page', '', gmmktime( 8, 0, 0, 10, 1, 2026 ) ) ), self::noted() );
+		$row = AB_MCP_IT_Sites::option_row( 'b', \AB_MCP_Sync_Gone::OPTION );
+		self::assertSame( 'no', $row['autoload'] );
+		self::assertStringNotContainsStringIgnoringCase( 'seite', $row['option_value'] );
+
+		$at_once = static fn( int $one, int $other ) => self::b( array( array( 'op' => 'delete_post', 'post' => $one, 'meanwhile' => $other ) ) );
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Gone::OPTION ) ) );
+		$at_once( $ids[2], $ids[3] );
+		self::assertSame( array( $ids[3], $ids[2] ), array_keys( (array) self::noted() ), 'The first note of both.' );
+		$at_once( $ids[4], $ids[5] );
+		self::assertSame( array( $ids[3], $ids[2], $ids[5], $ids[4] ), array_keys( (array) self::noted() ) );
+		self::assertSame( array( false, false, false, false, false, true ), self::on_copy( ...$ids ) );
+	}
+
+	/**
+	 * Prüft: a public page an AI assistant deleted for good on the copy on the
+	 * word of a person (wp_delete_post with force) is offered, with the time
+	 * of that deletion.
+	 * Sonst: only what a person deletes in wp-admin goes along.
+	 */
+	public function testWhatTheToolDeletedForGoodOnTheCopyIsOffered(): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		self::a_copy();
+		$now  = time();
+		$said = \AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'calls' => array(
+					array( 'call' => 'wp_set_current_user', 'args' => array( (int) AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'] ), 'as' => 'who' ),
+					array( 'call' => 'AB_MCP_Tools_Content::delete_post', 'args' => array( array( 'id' => $page, 'force' => true ) ), 'as' => 'said' ),
+				),
+			)
+		)['results']['said'];
+		self::assertSame( array( 'deleted' => true, 'permanent' => true, 'id' => $page ), $said );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), self::said_of( $page ) );
+		self::assertGreaterThanOrEqual( $now, self::line_of( $page )['modified'] ?? 0 );
 	}
 
 	/** The notes WordPress keeps on an object of A for the trash: the status, the time, the address it had. */
@@ -1496,17 +1725,24 @@ final class SyncRemoveTest extends TestCase {
 	 * comes back. One that lay in the trash when the site was copied and was
 	 * taken out of it on the live site since gets none and stays live. Without
 	 * the entrance neither has one.
+	 * The same where the trash of the copy was emptied before that ($emptied).
 	 * Sonst: what a person deleted first of all on the copy never goes; or a
 	 * page she brought back disappears again.
 	 */
-	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
-	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
-	public function testAPageInTheTrashBeforeTheFirstFetchingHasItsPairOnlyWithTheEntrance( bool $with ): void {
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true, true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false, true ) )]
+	public function testAPageInTheTrashBeforeTheFirstFetchingHasItsPairOnlyWithTheEntrance( bool $with, bool $emptied ): void {
 		$page   = self::on_a( 'page', 'zuerst' );
 		$before = self::on_a( 'page', 'schon-weg' );
 		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $before ) );
 		self::a_fresh_copy();
 		self::trashed_on_copy( $page );
+		if ( $emptied ) {
+			self::emptied_on_copy( $page, $before );
+			self::assertSame( array( $page, $before ), array_keys( (array) self::noted() ) );
+		}
 		self::untrashed( $before );
 		self::assertSame( 'publish', self::status_of( $before ) );
 		if ( ! $with ) {
@@ -1528,19 +1764,34 @@ final class SyncRemoveTest extends TestCase {
 
 	/**
 	 * Prüft: a copy connected with a code, which has no state it began from:
-	 * a page in its trash gets no pair, and nothing is offered.
+	 * a page in its trash gets no pair, and nothing is offered; the same where
+	 * that trash was emptied ($emptied), and no proposal puts such a page
+	 * beside a draft of the live site that has no address yet.
 	 * Sonst: a page goes though nothing says that it is the same one.
 	 */
-	public function testWithoutAStateAPageInTheTrashHasNoPairAndIsNotOffered(): void {
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	public function testWithoutAStateAPageInTheTrashHasNoPairAndIsNotOffered( bool $emptied ): void {
 		$page = self::on_a( 'page', 'ohne-stand' );
 		self::copy_of( 'button' );
 		self::copy_of( 'copied', AB_MCP_IT_Sites::url( 'b' ) );
 		self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( \AB_MCP_Sync_Copy::OPTION_SECRET, \AB_MCP_Sync_Copy::OPTION_MARK ) ) );
 		self::pair();
 		self::trashed_on_copy( $page );
+		if ( $emptied ) {
+			self::emptied_on_copy( $page );
+			self::assertSame( array( $page ), array_keys( (array) self::noted() ) );
+		}
+		$draft = self::on_a( 'page', '', array( 'post_status' => 'draft' ) );
+		self::assertSame( '', get_post_field( 'post_name', $draft ), 'The case.' );
 		self::copy_of( 'fetched', new SyncPickupTestFetcher( array(), true ) );
 		self::assertNull( self::state( $page )['pair'] );
 		self::assertSame( array( 'only_live', 'keep' ), self::said_of( $page ) );
+		$proposal = self::gated( 'wp_site_pairs', array( 'action' => 'propose', 'packages' => self::staged() ) );
+		self::assertTrue( $proposal['done'] ?? null, (string) wp_json_encode( $proposal ) );
+		self::assertNull( $proposal['next_after'] );
+		$beside = array_values( array_filter( $proposal['entries'], static fn( array $one ): bool => 'post' === $one['kind'] && in_array( (string) $draft, array_map( 'strval', array_merge( array( $one['live']['ref'] ?? '' ), array_column( $one['candidates']['live'] ?? array(), 'ref' ) ) ), true ) ) );
+		self::assertSame( array( 'live_only' ), array_column( $beside, 'category' ) );
 	}
 
 	/* ----------------------------------------- «Put this state live» (L1-2) */

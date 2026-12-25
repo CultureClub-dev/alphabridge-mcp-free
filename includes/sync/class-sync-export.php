@@ -20,7 +20,9 @@
  * go past that begins the next package), each object as line() writes it from a list of
  * what it may carry: identity, status, locks, hash, size, references by
  * id, the places of possible references, never a value of its content; an
- * object a credential holds only with its identity, status and locks. What is
+ * object a credential holds only with its identity, status and locks; and of
+ * a page or a post deleted here for good out of the trash the line it had
+ * there (AB_MCP_Sync_Gone). What is
  * left is the next package: the answer carries the cursor to go on from,
  * which names this package; the packages of one inventory are one series
  * and count as one open export (AB_MCP_Store_Budget). The manifest lists
@@ -100,6 +102,7 @@ require_once __DIR__ . '/class-sync-grant.php';
 require_once __DIR__ . '/class-sync-inventory.php';
 require_once __DIR__ . '/class-sync-db-kinds.php';
 require_once __DIR__ . '/class-sync-export-rights.php';
+require_once __DIR__ . '/class-sync-gone.php';
 require_once __DIR__ . '/class-sync-env.php';
 require_once __DIR__ . '/class-sync-media-package.php';
 require_once __DIR__ . '/class-sync-packers.php';
@@ -287,8 +290,9 @@ final class AB_MCP_Sync_Export {
 		$lines    = array_map( static fn( $object ) => self::line( $object, $modified ), $sorted['packed'] );
 		$next  = $read['cursor'];
 		$text  = $read['index'];
+		$gone  = AB_MCP_Sync_Gone::lines( $sorted['packed'], $from, $next, $modified );
 		unset( $read, $sorted['packed'] );
-		$packed = self::pack( $lines );
+		$packed = self::pack( $lines, null, array(), $gone );
 		unset( $lines );
 		if ( is_wp_error( $packed ) ) {
 			return $packed;
@@ -1599,9 +1603,15 @@ final class AB_MCP_Sync_Export {
 	 * @param int|null $slice   Bytes of the lines of a chunk at most; SLICE.
 	 * @param array    $max     objects, chunks, bytes, unpacked: the limits
 	 *                          of the manifest where left out.
+	 * @param array[]  $along   Lines that go along only where all fits
+	 *                          (AB_MCP_Sync_Gone::lines()).
 	 * @return array{chunks:string[],objects:int,unpacked:int}|WP_Error
 	 */
-	public static function pack( array $objects, $slice = null, array $max = array() ) {
+	public static function pack( array $objects, $slice = null, array $max = array(), array $along = array() ) {
+		if ( array() !== $along ) {
+			$all = self::pack( array_merge( $objects, $along ), $slice, $max );
+			return is_wp_error( $all ) ? self::pack( $objects, $slice, $max ) : $all;
+		}
 		$size = null === $slice ? self::SLICE : (int) $slice;
 		$max += array(
 			'objects'  => AB_MCP_Sync_Manifest::MAX_OBJECTS,

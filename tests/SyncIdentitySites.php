@@ -81,6 +81,9 @@ final class SyncIdentityFakeWpdb {
 			'item_meta'  => "/^SELECT pm.post_id, pm.meta_key, pm.meta_value FROM wp_postmeta AS pm INNER JOIN wp_posts AS p ON p.ID = pm.post_id WHERE p.post_type = 'nav_menu_item'/",
 			'type_of'    => '/^SELECT post_type FROM wp_posts WHERE ID = (\\d+)$/',
 			'option'     => '/^SELECT option_name, option_value, autoload FROM wp_options WHERE option_name = /',
+			// The language of one post past the index (AB_MCP_Sync_Rows::post_language()).
+			'terms_of'   => '/WHERE tr.object_id = (\\d+) ORDER BY tr.term_taxonomy_id ASC$/',
+			'wpml_of'    => '/FROM `wp_icl_translations` WHERE element_id = (\\d+) ORDER BY translation_id ASC$/',
 		);
 		foreach ( $questions as $what => $pattern ) {
 			if ( 1 === preg_match( $pattern, $sql, $m ) ) {
@@ -172,6 +175,19 @@ final class SyncIdentitySite {
 					static fn( $r ) => array( 'post_id' => $r['post_id'], 'meta_key' => $r['meta_key'], 'meta_value' => $r['meta_value'] ),
 					array_values( array_filter( $this->meta, fn( $r ) => isset( $this->titles[ $r['post_id'] ] ) && in_array( $r['meta_key'], AB_MCP_Sync_Identity::ITEM_META, true ) ) )
 				);
+			case 'terms_of':
+				$out = array();
+				foreach ( $this->relations as $taxonomy => $rows ) {
+					foreach ( $rows as $row ) {
+						if ( (int) $a[0] === $row['object_id'] ) {
+							$out[] = array( 'term_id' => $row['term_taxonomy_id'], 'taxonomy' => $taxonomy, 'term_order' => 0 ) + $row;
+						}
+					}
+				}
+				usort( $out, static fn( $x, $y ) => $x['term_taxonomy_id'] <=> $y['term_taxonomy_id'] );
+				return $out;
+			case 'wpml_of':
+				return array_values( array_filter( (array) $this->wpml, static fn( $r ) => (int) $a[0] === $r['element_id'] ) );
 			case 'type_of':
 				foreach ( $this->posts as $row ) {
 					if ( (int) $a[0] === $row['ID'] ) {

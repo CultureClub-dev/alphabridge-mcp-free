@@ -23,7 +23,7 @@
  * relay), export_again (package_id, now), export_chunk
  * (package_id, chunk, now), grants (package_id, count, now), store_cleanup
  * (now), store_hold_lock (seconds), store_remove (area, gid), add_admin (login), as_user (user), for the report delete_post
- * (post, for good), trash_post (post), add_term_meta and update_term_meta (term, key, value), update_term
+ * (post, for good; meanwhile: a post another request deletes right before this one writes its note), trash_post (post), add_term_meta and update_term_meta (term, key, value), update_term
  * (term, taxonomy, args of wp_update_term()), push (args of wp_site_push,
  * exit_at: a hook at which the process exits inside a boundary, exit_key: only for this meta key), revert (args of
  * wp_site_revert, exit_at and exit_key as for push; hook_meta: post, key, value a save_post hook writes), go_on (run_id:
@@ -460,6 +460,22 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			break;
 		case 'delete_post':
 			// Deleted for good, as wp-admin does past the trash (the report, branch 6).
+			if ( isset( $ab_it_step['meanwhile'] ) ) {
+				// Another request deletes this post right before this one writes its note of it (AB_MCP_Sync_Gone).
+				require_once dirname( __DIR__ ) . '/support/class-it-sync-steps.php';
+				$ab_it_other = (int) $ab_it_step['meanwhile'];
+				add_filter(
+					'query',
+					static function ( $sql ) use ( &$ab_it_other, $ab_it_key ) {
+						if ( $ab_it_other > 0 && 0 !== strpos( ltrim( (string) $sql ), 'SELECT' ) && false !== strpos( (string) $sql, "'ab_mcp_sync_gone'" ) ) {
+							$ab_it_post  = $ab_it_other;
+							$ab_it_other = 0;
+							AB_MCP_IT_Sync_Steps::run( $ab_it_key, array( array( 'op' => 'delete_post', 'post' => $ab_it_post ) ) );
+						}
+						return $sql;
+					}
+				);
+			}
 			$ab_it_out = wp_delete_post( (int) $ab_it_step['post'], true ) instanceof WP_Post;
 			break;
 		case 'trash_post':

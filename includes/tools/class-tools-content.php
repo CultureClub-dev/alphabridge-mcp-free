@@ -1447,6 +1447,8 @@ class AB_MCP_Tools_Content extends AB_MCP_Tools_Base {
 		if ( ! $res ) {
 			return new WP_Error( 'ab_mcp_delete_failed', __( 'WordPress did not delete the post; a plugin may have stopped it. Check it with wp_get_post, and ask the site administrator if it keeps failing.', 'alphabridge-mcp' ) );
 		}
+		require_once dirname( __DIR__ ) . '/sync/class-sync-gone.php';
+		AB_MCP_Sync_Gone::ordered( $id );
 		return array(
 			'deleted'   => true,
 			'permanent' => true,
