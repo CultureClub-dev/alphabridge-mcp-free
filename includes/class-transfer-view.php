@@ -297,7 +297,7 @@ final class AB_MCP_Transfer_View {
 	 * may read it, else what the report calls it). '' for what has no word here (a table, the server): the
 	 * sentence counts it only.
 	 *
-	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()).
+	 * @param array $one kind, subtype, live, ref and name (put names of AB_MCP_Transfer::unpaired()); of a widget its area as subtype.
 	 * @return string Plain text.
 	 */
 	public static function change_word( array $one ) {
@@ -316,6 +316,8 @@ final class AB_MCP_Transfer_View {
 			$name = is_object( $item ) ? (string) $item->title : $name;
 		} elseif ( 'widget_area' === $kind ) {
 			$name = (string) ( $GLOBALS['wp_registered_sidebars'][ (string) $one['ref'] ]['name'] ?? '' );
+		} elseif ( 'widget' === $kind ) {
+			$name = self::widget_name( (string) $one['ref'] );
 		} elseif ( 'core' === $kind && 'locale' === $one['ref'] ) {
 			$kind = 'option';
 			// phpcs:ignore WordPress.WP.I18n -- a text of WordPress itself, in its own text domain.
@@ -357,6 +359,8 @@ final class AB_MCP_Transfer_View {
 			'menu_item'             => _x( 'menu item “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a widget area. */
 			'widget_area'           => _x( 'widgets in “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: 1: the title of a widget, or how its text begins, or its kind, 2: the name of its widget area. */
+			'widget'                => _x( 'widget “%1$s” in “%2$s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a category. */
 			'term:category'         => _x( 'category “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a template of a block theme. */
@@ -378,7 +382,7 @@ final class AB_MCP_Transfer_View {
 		);
 		$word  = $words[ in_array( $kind, array( 'post', 'term' ), true ) ? $kind . ':' . $subtype : $kind ] ?? null;
 		if ( null !== $word ) {
-			return sprintf( $word, $name );
+			return sprintf( $word, $name, $GLOBALS['wp_registered_sidebars'][ $subtype ]['name'] ?? $subtype );
 		}
 		// Any other post type or taxonomy, by the word its site registers.
 		$type  = 'post' === $kind ? get_post_type_object( $subtype ) : ( 'term' === $kind ? get_taxonomy( $subtype ) : null );
@@ -388,6 +392,27 @@ final class AB_MCP_Transfer_View {
 		}
 		/* translators: 1: what it is, as WordPress or a plugin names it (Tag, Product, …), 2: its name. */
 		return sprintf( _x( '%1$s “%2$s”', 'a change on the copy', 'alphabridge-mcp' ), $label, $name );
+	}
+
+	/**
+	 * What a person knows a widget of this site by: its title, else its text,
+	 * else its kind, of a block that of its first block.
+	 *
+	 * @param string $id Its id, such as text-3.
+	 * @return string
+	 */
+	private static function widget_name( $id ) {
+		$base = (string) preg_replace( '/-\d+\z/', '', $id );
+		$is   = ( (array) get_option( 'widget_' . $base ) )[ (int) substr( $id, strlen( $base ) + 1 ) ] ?? null;
+		foreach ( array( 'title', 'text', 'content' ) as $field ) {
+			$said = is_array( $is ) && is_string( $is[ $field ] ?? null ) ? trim( wp_strip_all_tags( $is[ $field ] ) ) : '';
+			if ( '' !== $said ) {
+				return $said;
+			}
+		}
+		$block = 'block' === $base && is_string( $is['content'] ?? null ) ? WP_Block_Type_Registry::get_instance()->get_registered( (string) ( parse_blocks( $is['content'] )[0]['blockName'] ?? '' ) ) : null;
+		$type  = $GLOBALS['wp_widget_factory']->get_widget_object( $base );
+		return (string) ( null !== $block && '' !== (string) $block->title ? $block->title : ( $type->name ?? $base ) );
 	}
 
 	/**
@@ -1407,8 +1432,8 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * What the question says of the pages and posts, menu items, categories and
-	 * tags deleted on the copy
+	 * What the question says of the pages and posts, menu items, categories,
+	 * tags and widgets deleted on the copy
 	 * (AB_MCP_Put_Live::trash_said()): how many go out of the live
 	 * site, each by its name, then how many stay, under each reason those it
 	 * holds for. Every one is named, the first ones openly, the others behind
@@ -1424,7 +1449,7 @@ final class AB_MCP_Transfer_View {
 		$left = array_diff_key( $all, $goes );
 		$html = '';
 		if ( array() !== $goes ) {
-			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags. */
+			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags, widgets. */
 			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
 		}
 		if ( array() !== $left ) {
@@ -1451,8 +1476,8 @@ final class AB_MCP_Transfer_View {
 		$words = array();
 		$urls  = array();
 		foreach ( $all as $key => $one ) {
-			$id            = (int) $one['live'];
 			$kind          = (string) ( $one['kind'] ?? 'post' );
+			$id            = 'widget' === $kind ? (string) $one['live'] : (int) $one['live'];
 			$fresh         = 'post' === $kind && false === wp_cache_get( $id, 'posts' );
 			$words[ $key ] = self::out_word( $kind, (string) $one['subtype'], $id );
 			$urls[ $key ]  = self::out_url( $kind, (string) $one['subtype'], $id );
@@ -1463,7 +1488,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$times = array_count_values( $words );
 		foreach ( $words as $key => $word ) {
-			$word          = esc_html( $times[ $word ] > 1 ? $word . ' (#' . (int) $all[ $key ]['live'] . ')' : $word );
+			$word          = esc_html( $times[ $word ] > 1 ? $word . ' (#' . $all[ $key ]['live'] . ')' : $word );
 			$words[ $key ] = '' === $urls[ $key ] ? $word : '<a href="' . esc_url( $urls[ $key ] ) . '">' . $word . '</a>';
 		}
 		return $words;
@@ -1483,17 +1508,20 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * Where in wp-admin a thing deleted on the copy is to be found here: its own
-	 * page, of a menu item that of its menu.
+	 * page, of a menu item that of its menu, of a widget that of all widgets.
 	 *
-	 * @param string $kind    Its kind.
-	 * @param string $subtype Its type or taxonomy.
-	 * @param int    $live    Its number here.
+	 * @param string     $kind    Its kind.
+	 * @param string     $subtype Its type or taxonomy.
+	 * @param int|string $live    Its number here.
 	 * @return string The address, '' where this account has none.
 	 */
 	private static function out_url( $kind, $subtype, $live ) {
 		if ( 'menu_item' === $kind ) {
 			$menus = current_user_can( 'edit_theme_options' ) && current_theme_supports( 'menus' ) ? wp_get_object_terms( $live, 'nav_menu', array( 'fields' => 'ids' ) ) : array();
 			return is_array( $menus ) && array() !== $menus ? admin_url( 'nav-menus.php?action=edit&menu=' . (int) $menus[0] ) : '';
+		}
+		if ( 'widget' === $kind ) {
+			return current_user_can( 'edit_theme_options' ) && current_theme_supports( 'widgets' ) ? admin_url( 'widgets.php' ) : '';
 		}
 		return (string) ( 'term' === $kind ? get_edit_term_link( $live, $subtype ) : get_edit_post_link( $live, 'raw' ) );
 	}

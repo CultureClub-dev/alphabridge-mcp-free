@@ -2935,7 +2935,9 @@ final class AB_MCP_Put_Live {
 	 * What the question says of each page and post, menu item and term removed on
 	 * the copy, by its key: its kind and type, its number here, and either its
 	 * line (TRASH, it is in the list of the click and goes) or why it stays
-	 * (AB_MCP_Sync_Out::each()). Empty without a click that does so (trashes()).
+	 * (AB_MCP_Sync_Out::each()); then each widget that goes, by widget|its id
+	 * here, its type the area: its area is in the list, and goes as a whole.
+	 * Empty without a click that does so (trashes()).
 	 *
 	 * @param array $put  put of AB_MCP_Transfer::unpaired().
 	 * @param array $list listed() list.
@@ -2952,6 +2954,17 @@ final class AB_MCP_Put_Live {
 				'line'    => $goes ? self::TRASH : '',
 				'why'     => $goes ? '' : ( $one['out'] ?? $put['trash'][ $key ] ),
 			);
+		}
+		foreach ( self::trashes() ? array_intersect_key( (array) ( $put['widgets'] ?? array() ), $list ) : array() as $key => $ids ) {
+			foreach ( $ids as $id ) {
+				$out[ 'widget|' . $id ] = array(
+					'kind'    => 'widget',
+					'subtype' => $put['names'][ $key ]['live'],
+					'live'    => $id,
+					'line'    => self::TRASH,
+					'why'     => '',
+				);
+			}
 		}
 		return $out;
 	}

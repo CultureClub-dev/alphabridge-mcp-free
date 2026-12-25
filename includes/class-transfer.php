@@ -1134,6 +1134,8 @@ final class AB_MCP_Transfer {
 	 * does not show now; trash, with a click that lays pages and posts into
 	 * the trash (AB_MCP_Put_Live::trashes()), what it does with each removed on
 	 * the copy (taken_out(), of gone); needs and stays, images_of() (entrance_read()). Beside
+	 * put widgets, of each area of widgets a takeover takes some out of (gone of
+	 * its entry) their ids here, by key; and beside
 	 * put gone, the entries a click could take out of this site: each page and
 	 * post removed on the copy, and each menu item and term where the entrance
 	 * takes these (AB_MCP_Sync_Out::takes()).
@@ -1227,6 +1229,9 @@ final class AB_MCP_Transfer {
 						'why'  => $piece || $clash ? 'row' : self::why_stays( $entry, $stays ),
 						'held' => AB_MCP_Transfer_Held::of_entry( $entry ),
 					);
+				}
+				if ( $stays > 0 && ! empty( $entry['gone'] ) ) {
+					$out['put']['widgets'][ self::name_key( $entry ) ] = $entry['gone'];
 				}
 				if ( $removed || ( is_array( $entry ) && ! $silent && in_array( 'menu:remove_item', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) ) {
 					$menus[ self::name_key( $entry ) ] = $entry;

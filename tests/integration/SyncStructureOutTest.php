@@ -1221,6 +1221,76 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( '', 'removed', false ), array( $put['names'][ "term|$term" ]['why'], $put['names'][ "menu_item|$item" ]['why'], isset( $put['trash'] ) ) );
 	}
 
+	/** The question that stands left with «Cancel», then a new one. */
+	private static function asked_anew(): void {
+		self::assertSame( '', \AB_MCP_Put_Live::step( 'cancel', (string) self::copy_of( 'click' )['print'], true ) );
+		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
+	}
+
+	/** The areas of the copy with these widgets, as the widgets screen saves them. */
+	private static function areas_b( array $first, array $second = array( 'text-9' ), array $none = array() ): void {
+		self::b( array( array( 'op' => 'update_option', 'name' => 'sidebars_widgets', 'value' => array( 'wp_inactive_widgets' => $none, 'sidebar-1' => array_values( $first ), 'sidebar-2' => $second, 'array_version' => 3 ) ) ) );
+	}
+
+	/**
+	 * Prüft: the question names each widget removed on the copy whose area is
+	 * in the list of the entrance, by its title, else by how its text begins,
+	 * else by its kind (of a block that of the block), with the name of its
+	 * area; two that read the same by their numbers. It names none whose area
+	 * the entrance leaves out, none that was only dragged into another area,
+	 * none out of the inactive ones, and none where the live site changed the
+	 * area as well.
+	 * Sonst: a widget disappears nobody read the name of, or one is said to
+	 * go that stays.
+	 */
+	public function testTheQuestionNamesEachWidgetThatGoesWithItsArea(): void {
+		update_option( 'widget_text', array( 2 => array( 'title' => 'Zeiten', 'text' => 'Mo bis Fr.' ), 3 => array( 'title' => 'Zeiten', 'text' => 'Mo bis Sa.' ), 4 => array( 'title' => '', 'text' => '<p>Ruf uns an,   wir sind da.</p>' ), 5 => array( 'title' => 'Bleibt', 'text' => '' ), 7 => array( 'title' => 'Ungenutzt', 'text' => '' ), 9 => array( 'title' => 'Oben', 'text' => '' ), '_multiwidget' => 1 ) );
+		update_option( 'widget_nav_menu', array( 2 => array( 'title' => '' ), '_multiwidget' => 1 ) );
+		update_option( 'widget_block', array( 2 => array( 'content' => '<!-- wp:search {"label":"","buttonText":""} /-->' ), 3 => array( 'content' => "<!-- wp:heading -->\n<h2>Neues</h2>\n<!-- /wp:heading -->" ), '_multiwidget' => 1 ) );
+		$all = array( 'text-2', 'text-3', 'text-4', 'nav_menu-2', 'block-2', 'block-3', 'text-5' );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array( 'text-7' ), 'sidebar-1' => $all, 'sidebar-2' => array( 'text-9' ), 'array_version' => 3 ) );
+		$page = self::live( 'on_a', 'page', 'seite' );
+		self::live( 'a_copy' );
+		// Something else goes every time, so that a question stands.
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => 'Neu.' ) ) ) );
+		self::live( 'with_the_click' );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		SyncRemoveTestClick::$also             = array( 'widget_area|sidebar-1', 'widget_area|sidebar-2' );
+		register_sidebar( array( 'id' => 'sidebar-1', 'name' => 'Fussbereich' ) );
+		try {
+			self::areas_b( array( 'text-5' ) );
+			self::copy_of( 'asked' );
+			$six = array( 'widget “Navigation Menu” in “Fussbereich”', 'widget “Neues” in “Fussbereich”', 'widget “Ruf uns an, wir sind da.” in “Fussbereich”', 'widget “Search” in “Fussbereich”', 'widget “Zeiten” in “Fussbereich” (#text-2)', 'widget “Zeiten” in “Fussbereich” (#text-3)' );
+			self::assertSame( array( 'goes' => 6, 'stay' => 0, 'names' => $six, 'stays' => array() ), self::asks() );
+			self::assertSame( array(), self::live( 'trash_keys' ), 'The list has the area.' );
+
+			SyncRemoveTestClick::$also = array();
+			self::areas_b( array( 'text-3', 'text-5' ) );
+			self::asked_anew();
+			self::assertSame( array(), self::asks()['names'], 'Its area is not in the list.' );
+
+			SyncRemoveTestClick::$also = array( 'widget_area|sidebar-1', 'widget_area|sidebar-2' );
+			self::areas_b( array_diff( $all, array( 'text-2', 'text-4' ) ), array( 'text-9', 'text-4' ) );
+			self::asked_anew();
+			self::assertSame( array(), self::asks()['names'], 'One went, one was dragged.' );
+
+			self::areas_b( $all );
+			self::asked_anew();
+			self::assertSame( array(), self::asks()['names'], 'Out of the inactive ones.' );
+
+			self::areas_b( array_diff( $all, array( 'text-2' ) ) );
+			self::asked_anew();
+			self::assertSame( array( 'widget “Zeiten” in “Fussbereich”' ), self::asks()['names'] );
+			update_option( 'widget_text', array( 5 => array( 'title' => 'Bleibt', 'text' => 'Von Hand.' ) ) + get_option( 'widget_text' ) );
+			self::asked_anew();
+			self::assertSame( array(), self::asks()['names'], 'Both sites changed the area.' );
+		} finally {
+			unregister_sidebar( 'sidebar-1' );
+			delete_option( 'widget_nav_menu' );
+			delete_option( 'widget_block' );
+		}
+	}
+
 	/* ------------------------------------------- the notes of the copy */
 
 	/** Calls in a process of the copy as its administrator, or as nobody. */

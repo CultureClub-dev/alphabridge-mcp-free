@@ -831,6 +831,7 @@ final class AB_MCP_Sync_Decision {
 			if ( 'widget_area' === $item['kind'] && null !== $item['pair'] && 'changed' === ( $item['sides']['staging'] ?? null ) && self::removed_instances( $item ) ) {
 				if ( null !== $shown && 'unchanged' === ( $item['sides']['live'] ?? null ) && ! self::removed_instances( $item, $shown ) ) {
 					$items[ $i ]['words'] = self::WORDS[ $item['result'] ] . ' ' . self::WIDGET_OUT;
+					$items[ $i ]['gone']  = self::gone_here( $item );
 				} else {
 					$items[ $i ]['locks'][] = self::lock( 'widget_area:remove_instance' );
 				}
@@ -996,6 +997,19 @@ final class AB_MCP_Sync_Decision {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The widgets of this site a takeover of an area takes out of it: at the
+	 * place each has in the base, where both lists name the same widgets.
+	 *
+	 * @param array $item Item of a pair, removed_instances() of it asked.
+	 * @return string[] Their ids here.
+	 */
+	private static function gone_here( array $item ) {
+		$base = $item['pair']['base_extra']['instances'];
+		$gone = array_diff( array_map( 'strval', array_values( $base['staging'] ) ), array_map( 'strval', $item['s']['instances'] ) );
+		return array_values( array_map( 'strval', array_intersect_key( array_values( (array) ( $base['live'] ?? array() ) ), $gone ) ) );
 	}
 
 	/**
@@ -1455,8 +1469,10 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $item['single'] ) ) {
 			$out['single'] = $item['single'];
 		}
-		if ( isset( $item['trashed'] ) ) {
-			$out['trashed'] = $item['trashed'];
+		foreach ( array( 'trashed', 'gone' ) as $field ) {
+			if ( isset( $item[ $field ] ) ) {
+				$out[ $field ] = $item[ $field ];
+			}
 		}
 		$one         = null !== $item['s'] ? $item['s'] : $item['l'];
 		$out['sort'] = AB_MCP_Sync_Canon::encode( array( is_array( $one ) && isset( $one['identity'] ) ? $one['identity'] : array(), is_array( $one ) ? ( $one['ref'] ?? ( $one['ref_sha256'] ?? '' ) ) : '', null === $item['pair'] ? 0 : (int) $item['pair']['id'] ) );
