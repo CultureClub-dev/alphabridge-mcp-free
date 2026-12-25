@@ -719,6 +719,35 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * The menu items outside the trash one of whose fields holds this number:
+	 * the item above (_menu_item_menu_item_parent), or what it names
+	 * (_menu_item_object_id) as one of this type.
+	 *
+	 * @param string $key  The field.
+	 * @param int    $id   The number.
+	 * @param string $type Their _menu_item_type; '' for any.
+	 * @return int[]|null
+	 */
+	public static function items_with( $key, $id, $type = '' ) {
+		global $wpdb;
+		$rows = self::has( array( 'posts', 'postmeta' ) ) ? self::select( $wpdb->prepare( "SELECT DISTINCT p.ID AS id FROM {$wpdb->posts} AS p INNER JOIN {$wpdb->postmeta} AS m ON m.post_id = p.ID AND m.meta_key = %s INNER JOIN {$wpdb->postmeta} AS t ON t.post_id = p.ID AND t.meta_key = '_menu_item_type' WHERE p.post_type = 'nav_menu_item' AND p.post_status <> 'trash' AND m.meta_value = %s AND ( '' = %s OR t.meta_value = %s ) ORDER BY p.ID ASC", (string) $key, (string) (int) $id, (string) $type, (string) $type ) ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb.
+		return null === $rows ? null : array_map( 'intval', array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * The terms right under a term.
+	 *
+	 * @param int    $id       Term.
+	 * @param string $taxonomy Its taxonomy.
+	 * @return int[]|null
+	 */
+	public static function terms_under( $id, $taxonomy ) {
+		global $wpdb;
+		$rows = self::has( array( 'term_taxonomy' ) ) ? self::select( $wpdb->prepare( "SELECT term_id AS id FROM {$wpdb->term_taxonomy} WHERE parent = %d AND taxonomy = BINARY %s ORDER BY term_id ASC", (int) $id, (string) $taxonomy ) ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
+		return null === $rows ? null : array_map( 'intval', array_column( $rows, 'id' ) );
+	}
+
+	/**
 	 * What hangs on a post here beside its own rows (the way into the trash,
 	 * AB_MCP_Sync_Post_Writer::trash_out(); T2-P4): the numbers of its
 	 * comments, of the menu items that name it as a post (_menu_item_type
@@ -870,29 +899,31 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
-	 * The language of one post as the rows of the site say it now, for a post
-	 * about to be deleted (AB_MCP_Sync_Gone), without the index of identities
+	 * The language of one post, or of one term, as the rows of the site say it
+	 * now, for what is about to be deleted (AB_MCP_Sync_Gone) or taken out
+	 * (AB_MCP_Sync_Out::holds()), without the index of identities
 	 * and by its rule (AB_MCP_Sync_Identity::language()): of Polylang where it
 	 * names one, which gives a post one language, so a second names none; else
 	 * of WPML, whose rows of one language name it, and of two none.
 	 *
-	 * @param int $id Post.
+	 * @param int $id   Post or term.
+	 * @param int $ttid The term_taxonomy_id of a term; 0 for a post.
 	 * @return string|null '' for none, ? for more than one, as the identity of a line says it; null where a table could not be read.
 	 */
-	public static function post_language( $id ) {
+	public static function language_now( $id, $ttid = 0 ) {
 		global $wpdb;
 		$terms = self::object_terms( $id );
 		if ( null === $terms ) {
 			return null;
 		}
-		$codes = array_column( array_filter( $terms, static fn( $term ) => 'language' === $term['taxonomy'] ), 'slug' );
+		$codes = array_column( array_filter( $terms, static fn( $term ) => ( $ttid > 0 ? 'term_language' : 'language' ) === $term['taxonomy'] ), 'slug' );
 		if ( array() === $codes ) {
 			$there = self::wpml_table();
-			$rows  = true === $there ? self::select( $wpdb->prepare( "SELECT element_type, language_code FROM `{$wpdb->prefix}icl_translations` WHERE element_id = %d ORDER BY translation_id ASC", (int) $id ) ) : ( false === $there ? array() : null ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table of WPML (wpml_table()).
+			$rows  = true === $there ? self::select( $wpdb->prepare( "SELECT element_type, language_code FROM `{$wpdb->prefix}icl_translations` WHERE element_id = %d ORDER BY translation_id ASC", $ttid > 0 ? (int) $ttid : (int) $id ) ) : ( false === $there ? array() : null ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table of WPML (wpml_table()).
 			if ( null === $rows ) {
 				return null;
 			}
-			$codes = array_values( array_unique( array_map( 'strval', array_column( array_filter( $rows, static fn( $row ) => 0 === strpos( (string) $row['element_type'], 'post_' ) ), 'language_code' ) ) ) );
+			$codes = array_values( array_unique( array_map( 'strval', array_column( array_filter( $rows, static fn( $row ) => 0 === strpos( (string) $row['element_type'], $ttid > 0 ? 'tax_' : 'post_' ) ), 'language_code' ) ) ) );
 		}
 		return count( $codes ) > 1 ? '?' : (string) ( $codes[0] ?? '' );
 	}

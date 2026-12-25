@@ -57,6 +57,9 @@ final class AB_MCP_Sync_Out {
 	const SAID = array( 'comments', 'front', 'posts_page', 'trash' );
 
 	/** The settings that name the front page and the page of posts (Settings → Reading), by the key of stays(). */
+	/** The taxonomies whose terms are taken out here once they are deleted on the copy (structure()). */
+	const TAXONOMIES = array( 'category', 'post_tag', 'wp_pattern_category' );
+
 	const PLACES = array(
 		'front'      => 'page_on_front',
 		'posts_page' => 'page_for_posts',
@@ -111,6 +114,28 @@ final class AB_MCP_Sync_Out {
 	 * @param array $item The item (op, kind, subtype).
 	 * @return bool
 	 */
+	/**
+	 * Whether an object is a menu item, or a term of the TAXONOMIES: without a
+	 * trash, taken out by its writer, with an entrance or without.
+	 *
+	 * @param string      $kind    Pair kind.
+	 * @param string|null $subtype Taxonomy of a term.
+	 * @return bool
+	 */
+	public static function structure( $kind, $subtype ) {
+		return 'menu_item' === $kind || ( 'term' === $kind && in_array( $subtype, self::TAXONOMIES, true ) );
+	}
+
+	/**
+	 * Whether an item of a plan takes such an object out.
+	 *
+	 * @param array $item The item (op, kind, subtype).
+	 * @return bool
+	 */
+	public static function removes( array $item ) {
+		return 'remove' === ( $item['op'] ?? null ) && self::structure( $item['kind'] ?? null, $item['subtype'] ?? null );
+	}
+
 	public static function step( array $item ) {
 		return 'remove' === ( $item['op'] ?? null ) && self::covers( $item['kind'] ?? null, $item['subtype'] ?? null );
 	}

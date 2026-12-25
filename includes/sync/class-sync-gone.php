@@ -1,21 +1,29 @@
 <?php
 /**
- * What a person deleted for good out of the trash of the staging copy: its
- * packages go on naming the page or the post as they did while it lay there,
- * so the live site, which needs nothing new, offers to lay it into its own
- * trash (AB_MCP_Sync_Out).
+ * What a person deleted for good on the staging copy: a page or a post out of
+ * its trash, a menu item, a category or a tag, which have none. Its packages
+ * go on naming it with the status trash, as they name a page that lies there,
+ * so the live site, which needs nothing new, offers to take it out as well
+ * (AB_MCP_Sync_Out).
  *
  * THE NOTE. That a post is missing says nothing (AB_MCP_Sync_Decision::
  * goes_out()): the tool that made the copy may have left it out. So the copy
  * notes it, once WordPress deleted the row (deleted()), and only where it lay
  * in the trash: a person emptied it, or WordPress did after thirty days. What
  * a plugin or an import deletes past the trash is not noted; what the tool
- * wp_delete_post deletes with force is (ordered()).
+ * wp_delete_post deletes with force is (ordered()). A menu item or a term
+ * (AB_MCP_Sync_Out::structure()) counts where a person who may do it deletes
+ * it in this request, by whatever way, never a run of this plugin; a menu item
+ * also where WordPress deletes it with the page or the term it names, which
+ * is noted itself (person(), with_it()).
  *
  * WHAT IS NOTED, by number: the type, the language and the time of the last
  * save in the trash, not of the emptying: a page the person brought back on
- * the live site since stays there when the trash is emptied later. No title,
- * address or content. At most MAX, the oldest goes.
+ * the live site since stays there when the trash is emptied later; of what has
+ * no trash the time of its deletion, of a menu item its menus, of a term its
+ * term_taxonomy_id. A post and a term can have the same number, so a term has
+ * a key of its own (t5). No title, address or content. At most MAX, the
+ * oldest goes.
  *
  * FOR WHOM. Only a single site confirmed as the staging copy of a pair, by
  * the value its packages are bound to (AB_MCP_Staging::bind()) and that of a
@@ -35,13 +43,13 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AB_MCP_Sync_Gone {
 
-	/** The row, not autoloaded, JSON: for (copy()) and gone, by number the type, the language and the time (UTC, 0 for none). */
+	/** The row, not autoloaded, JSON: for (copy()) and gone, by number the type, the language and the time (UTC, 0 for none); of a menu item its menus, of a term its term_taxonomy_id. */
 	const OPTION = 'ab_mcp_sync_gone';
 
 	/** Notes kept at most. */
 	const MAX = 500;
 
-	/** @var array<int,array{trash:bool,note:array}> By number what a post is, between the two calls of its deletion: WordPress deletes the revisions of a page within them. */
+	/** @var array<int|string,array{counts:bool,note:array}> By key what a post or a term is, between the two calls of its deletion: WordPress deletes the revisions of a page and the menu items that name it within them. */
 	private static $held = array();
 
 	/** @var array<int,array> By its number the note of the post deleted last, where it did not lie in the trash: ordered(). */
@@ -64,14 +72,24 @@ final class AB_MCP_Sync_Gone {
 				}
 				require_once __DIR__ . '/class-sync-out.php';
 				require_once __DIR__ . '/class-sync-rows.php';
-				if ( ! isset( $post->post_type, $post->post_status ) || 'auto-draft' === $post->post_status || ! AB_MCP_Sync_Out::covers( 'post', $post->post_type ) ) {
+				if ( ! isset( $post->post_type, $post->post_status ) || 'auto-draft' === $post->post_status ) {
 					return;
 				}
-				$language = AB_MCP_Sync_Rows::post_language( $id );
+				if ( 'nav_menu_item' === $post->post_type ) {
+					$menus = AB_MCP_Sync_Rows::object_terms( $id );
+					if ( null !== $menus && ( self::person( 'edit_theme_options' ) || self::with_it( $id ) ) ) {
+						self::$held[ $id ] = array(
+							'counts' => true,
+							'note'   => array( 'nav_menu_item', '', time(), array_column( array_filter( $menus, static fn( $term ) => 'nav_menu' === $term['taxonomy'] ), 'term_id' ) ),
+						);
+					}
+					return;
+				}
+				$language = AB_MCP_Sync_Out::covers( 'post', $post->post_type ) ? AB_MCP_Sync_Rows::language_now( $id ) : null;
 				if ( null !== $language ) {
 					self::$held[ $id ] = array(
-						'trash' => 'trash' === $post->post_status,
-						'note'  => array( $post->post_type, $language, AB_MCP_Sync_Rows::modified_at( $post->post_modified_gmt ?? null ) ),
+						'counts' => 'trash' === $post->post_status,
+						'note'   => array( $post->post_type, $language, AB_MCP_Sync_Rows::modified_at( $post->post_modified_gmt ?? null ) ),
 					);
 				}
 			}
@@ -79,8 +97,75 @@ final class AB_MCP_Sync_Gone {
 	}
 
 	/**
+	 * A term is about to be deleted (pre_delete_term, which WordPress calls
+	 * once nothing refuses it any more, before any other callback).
+	 *
+	 * @param int    $term     The term.
+	 * @param string $taxonomy Its taxonomy.
+	 */
+	public static function before_term( $term, $taxonomy ) {
+		$id = (int) $term;
+		unset( self::$held[ 't' . $id ] );
+		self::quietly(
+			static function () use ( $id, $taxonomy ) {
+				if ( null === self::copy() ) {
+					return;
+				}
+				require_once __DIR__ . '/class-sync-out.php';
+				require_once __DIR__ . '/class-sync-rows.php';
+				$row      = AB_MCP_Sync_Out::structure( 'term', (string) $taxonomy ) && self::person( 'delete_term', $id ) ? AB_MCP_Sync_Rows::term( $id, $taxonomy ) : null;
+				$ttid     = (int) ( $row['term_taxonomy_id'] ?? 0 );
+				$language = $ttid > 0 ? AB_MCP_Sync_Rows::language_now( $id, $ttid ) : null;
+				if ( null !== $language ) {
+					self::$held[ 't' . $id ] = array(
+						'counts' => true,
+						'note'   => array( (string) $taxonomy, $language, time(), $ttid ),
+					);
+				}
+			}
+		);
+	}
+
+	/**
+	 * Its rows are gone (delete_term), and so are the menu items that named
+	 * it: noted as deleted() notes a post.
+	 *
+	 * @param int $term The term.
+	 */
+	public static function deleted_term( $term ) {
+		$key = 't' . (int) $term;
+		$one = self::$held[ $key ] ?? null;
+		unset( self::$held[ $key ] );
+		self::note( $key, $one['note'] ?? null );
+	}
+
+	/**
+	 * Whether a person who may do it acts in this request, not a run of this
+	 * plugin, which writes as the copy or a backup has it.
+	 *
+	 * @param string $cap     The capability.
+	 * @param mixed  ...$args Of what.
+	 * @return bool
+	 */
+	private static function person( $cap, ...$args ) {
+		return did_action( 'init' ) && ! ( class_exists( 'AB_MCP_Sync_Guard', false ) && AB_MCP_Sync_Guard::$owner ) && current_user_can( $cap, ...$args );
+	}
+
+	/**
+	 * Whether a menu item names what is being deleted right now and is noted
+	 * itself: WordPress deletes the item with it.
+	 *
+	 * @param int $id The menu item.
+	 * @return bool
+	 */
+	private static function with_it( $id ) {
+		$of = (int) get_post_meta( $id, '_menu_item_object_id', true );
+		return ! empty( self::$held[ 'taxonomy' === get_post_meta( $id, '_menu_item_type', true ) ? 't' . $of : $of ]['counts'] );
+	}
+
+	/**
 	 * Its row is gone (deleted_post, which WordPress calls only then): noted
-	 * where it lay in the trash. Any other deletion takes an earlier note of
+	 * where it lay in the trash, a menu item where before() held it. Any other deletion takes an earlier note of
 	 * its number away: the page came back since, and this deletion is none
 	 * that counts.
 	 *
@@ -94,9 +179,9 @@ final class AB_MCP_Sync_Gone {
 		if ( 'revision' === ( $post->post_type ?? '' ) ) {
 			return;
 		}
-		$trash      = null !== $one && $one['trash'];
-		self::$past = null === $one || $trash ? array() : array( $id => $one['note'] );
-		self::note( $id, $trash ? $one['note'] : null );
+		$counts     = null !== $one && $one['counts'];
+		self::$past = null === $one || $counts ? array() : array( $id => $one['note'] );
+		self::note( $id, $counts ? $one['note'] : null );
 	}
 
 	/**
@@ -116,10 +201,11 @@ final class AB_MCP_Sync_Gone {
 
 	/**
 	 * The lines of a package of the inventory for what is noted, each as it
-	 * was while the post lay in the trash. Posts are read by rising number, so
-	 * a note goes into the one package that read the place of its number: no
+	 * was while the post lay in the trash. Posts are read by rising number,
+	 * terms by their term_taxonomy_id, so
+	 * a note goes into the one package that read its place (within()): no
 	 * number comes twice, and none lies outside a package that holds its kind
-	 * whole. A post that is there has no note any more; where that does not
+	 * whole. What is there has no note any more; where that does not
 	 * read, there is no line. Nor is there one for an account that may not
 	 * edit the contents of others of its type (AB_MCP_Sync_Export_Rights says
 	 * it of what is there): the note stays, for one that may.
@@ -133,45 +219,88 @@ final class AB_MCP_Sync_Gone {
 	public static function lines( array $packed, $from, $to, $modified ) {
 		return (array) self::quietly(
 			static function () use ( $packed, $from, $to, $modified ) {
+				require_once __DIR__ . '/class-sync-db-kinds.php';
 				$out   = array();
-				$after = 'post' === ( $from['kind'] ?? 'post' ) ? (int) ( $from['inner']['after'] ?? 0 ) : PHP_INT_MAX;
-				$end   = 'post' === ( $to['kind'] ?? '' ) ? (int) ( $to['inner']['after'] ?? 0 ) : PHP_INT_MAX;
+				$order = array_flip( array_map( static fn( $kind ) => $kind->kind(), AB_MCP_Sync_Db_Kinds::all() ) );
 				self::change(
-					static function ( array $gone ) use ( &$out, $after, $end ) {
-						$out   = array_filter( $gone, static fn( $id ) => $id > $after && $id <= $end, ARRAY_FILTER_USE_KEY );
-						$there = AB_MCP_Sync_Rows::there( 'post', array_keys( $out ) );
-						$out   = null === $there ? array() : array_diff_key( $out, $there );
-						return array_diff_key( $gone, (array) $there );
+					static function ( array $gone ) use ( &$out, $order, $from, $to ) {
+						$out   = array_filter( $gone, static fn( $note, $key ) => self::within( $note, $key, $order, $from, $to ), ARRAY_FILTER_USE_BOTH );
+						$terms = array_filter( array_keys( $out ), 'is_string' );
+						$posts = AB_MCP_Sync_Rows::there( 'post', array_filter( array_keys( $out ), 'is_int' ) );
+						$named = array() === $terms ? array() : AB_MCP_Sync_Rows::there( 'term', array_map( static fn( $key ) => substr( $key, 1 ), $terms ) );
+						if ( null === $posts || null === $named ) {
+							$out = array();
+							return $gone;
+						}
+						$there = $posts + array_fill_keys( array_map( static fn( $id ) => 't' . $id, array_keys( $named ) ), true );
+						$out   = array_diff_key( $out, $there );
+						return array_diff_key( $gone, $there );
 					}
 				);
 				// Read into this package before it was deleted: that line stays the one.
 				foreach ( $packed as $object ) {
-					if ( 'post' === $object['kind'] ) {
-						unset( $out[ $object['ref'] ] );
+					if ( in_array( $object['kind'], array( 'post', 'menu_item', 'term' ), true ) ) {
+						unset( $out[ 'term' === $object['kind'] ? 't' . $object['ref'] : (int) $object['ref'] ] );
 					}
 				}
 				$lines = array();
-				foreach ( $out as $id => list( $type, $language, $at ) ) {
-					$of = get_post_type_object( $type );
-					if ( null === $of || ! current_user_can( $of->cap->edit_others_posts ) ) {
+				foreach ( $out as $key => $note ) {
+					list( $type, $language, $at ) = $note;
+					$term = is_string( $key );
+					$item = 'nav_menu_item' === $type;
+					$of   = $term ? get_taxonomy( $type ) : get_post_type_object( $type );
+					$cap  = $item ? 'edit_theme_options' : ( $of->cap->{ $term ? 'delete_terms' : 'edit_others_posts' } ?? null );
+					if ( null === $cap || ! current_user_can( $cap ) ) {
 						continue;
 					}
-					// The space in the address: WordPress gives no post such a one.
-					$identity = array( 'language' => $language, 'post_name' => $id . ' __trashed', 'post_type' => $type, 'theme' => '' );
-					$object   = AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, array( 'row' => array( 'post_status' => 'trash' ) ), AB_MCP_Sync_Canon::acc() );
-					$lines[]  = AB_MCP_Sync_Export::line( $object + array( 'status' => 'z8', 'post_status' => 'trash', 'modified' => $at ), $modified );
+					$ref = ltrim( (string) $key, 't' );
+					// The space in the address: WordPress gives no post and no term such a one.
+					if ( $item ) {
+						$identity = array( 'menus' => array_map( 'intval', (array) ( $note[3] ?? array() ) ), 'object' => '', 'parent' => null, 'position' => 0, 'target' => null, 'type' => '' );
+					} elseif ( $term ) {
+						$identity = ( '' === $language ? array() : array( 'language' => $language ) ) + array( 'slug' => $ref . ' __trashed', 'taxonomy' => $type );
+					} else {
+						$identity = array( 'language' => $language, 'post_name' => $ref . ' __trashed', 'post_type' => $type, 'theme' => '' );
+					}
+					$object  = AB_MCP_Sync_Canon::finish( $item ? 'menu_item' : ( $term ? 'term' : 'post' ), $ref, $identity, array( 'row' => array( 'post_status' => 'trash' ) ), AB_MCP_Sync_Canon::acc() );
+					$lines[] = AB_MCP_Sync_Export::line( $object + array( 'status' => 'z8', 'post_status' => 'trash', 'modified' => $at ), $modified );
 				}
 				return $lines;
 			}
 		);
 	}
 
+	/**
+	 * Whether the place of a note was read for a package: a post by its number
+	 * among the posts, a menu item by its number among the items of the menus,
+	 * a term by its term_taxonomy_id, as the inventory reads them.
+	 *
+	 * @param array             $note  The note.
+	 * @param int|string        $key   Its key.
+	 * @param array<string,int> $order The kinds of the database, as the inventory reads them one after the other.
+	 * @param array|null        $from  Where the package began.
+	 * @param array|null        $to    Where it ended.
+	 * @return bool
+	 */
+	private static function within( array $note, $key, array $order, $from, $to ) {
+		$kind  = is_string( $key ) ? 'term' : ( 'nav_menu_item' === $note[0] ? 'menu' : 'post' );
+		$place = is_string( $key ) ? (int) ( $note[3] ?? 0 ) : $key;
+		// How far a cursor got in this kind: 0 before it and in the menus, before their items.
+		$read = static function ( array $at ) use ( $kind, $order ) {
+			if ( $kind !== $at['kind'] ) {
+				return $order[ $at['kind'] ] > $order[ $kind ] ? PHP_INT_MAX : 0;
+			}
+			return 'menu' === $kind && 'items' !== ( $at['inner']['part'] ?? '' ) ? 0 : (int) ( $at['inner']['after'] ?? 0 );
+		};
+		return $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );
+	}
+
 	/* --------------------------------------------------------------- the row */
 
 	/**
-	 * Note a post as the newest, or take its note away.
+	 * Note a post or a term as the newest, or take its note away.
 	 *
-	 * @param int        $id   The post.
+	 * @param int|string $id   Its key.
 	 * @param array|null $note Its note; null for none.
 	 */
 	private static function note( $id, $note ) {
@@ -249,7 +378,7 @@ final class AB_MCP_Sync_Gone {
 	 *
 	 * @param string|null $row The row as read.
 	 * @param string      $for copy().
-	 * @return array<int,array{0:string,1:string,2:int}>
+	 * @return array<int|string,array{0:string,1:string,2:int}>
 	 */
 	private static function listed( $row, $for ) {
 		$list = null === $row ? null : json_decode( $row, true );
