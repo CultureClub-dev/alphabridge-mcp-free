@@ -979,7 +979,9 @@ final class AB_MCP_Sync_Urls {
 	 *               is replaced on the way to the other site, as
 	 *               AB_MCP_Sync_Canon::address_cuts() finds it: the exact
 	 *               spelling, or one that differs by its scheme only
-	 *               (http://host where the site is https://host).
+	 *               (http://host where the site is https://host); on the
+	 *               staging copy (ctx copy) the address of its live site as
+	 *               well, which stands for itself there.
 	 */
 	private static function read( $url, array $ctx ) {
 		$lead = $url;
@@ -1050,7 +1052,7 @@ final class AB_MCP_Sync_Urls {
 			'own'   => $own,
 			// Rewritten only with the host, or from a root both sites share.
 			'safe'  => 'host' === $form || ( 'root' === $form && ! empty( $ctx['one_root'] ) ),
-			'moves' => 'host' === $form || ( null !== $bare && 'host' === $bare['form'] ),
+			'moves' => in_array( null === $bare ? $form : $bare['form'], empty( $ctx['copy'] ) ? array( 'host' ) : array( 'host', 'other' ), true ),
 			'path'  => $path,
 			'end'   => false === $mark ? $hash : $mark,
 			'query' => false === $mark ? null : $mark + 1,
@@ -1305,10 +1307,13 @@ final class AB_MCP_Sync_Urls {
 			return self::page_ids( $plain, $at, strlen( $url ) );
 		}
 		// Without a digit the path names no id: the rules are not searched.
-		if ( ! preg_match( '/[0-9]/', rawurldecode( $plain ) ) ) {
+		// Nor on the way to the live site (AB_MCP_Sync_Refs::plan()) in an
+		// address outside the copy, which stands for itself there.
+		if ( ! preg_match( '/[0-9]/', rawurldecode( $plain ) ) || ( isset( $ctx['subs'] ) && ! $read['own'] ) ) {
 			return array();
 		}
-		$routes = $read['own'] && 'other' !== $read['form'] && isset( $ctx['routes'] ) && is_array( $ctx['routes'] ) ? $ctx['routes'] : null;
+		$known  = ( $read['own'] && 'other' !== $read['form'] ) || ( ! empty( $ctx['copy'] ) && $read['moves'] );
+		$routes = $known && isset( $ctx['routes'] ) && is_array( $ctx['routes'] ) ? $ctx['routes'] : null;
 		$normal = self::normal_path( $plain );
 		$route  = null === $routes ? null : self::route( $routes, $normal );
 		if ( null === $route ) {

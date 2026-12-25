@@ -64,9 +64,9 @@ SyncNetTest, SyncCanonFormTest).
   (Runden 23, 24).
 - Ein Abfragewert in einer Adresse, die selbst nicht umschreibbar ist
   (seitenrelativ `wp-login.php?redirect_to=…`, ein Pfad ab «/», wenn die
-  Kopie in einem Ordner liegt, eine andere Schreibweise des Hosts, die
-  andere Site des Paars), sperrt, weil die äussere Adresse nicht kanonisch
-  ist (Runde 23). Nur http statt https ist keine andere Schreibweise: Der
+  Kopie in einem Ordner liegt, eine andere Schreibweise des Hosts, auf der
+  Live-Website die Adresse der Kopie), sperrt, weil die äussere Adresse nicht
+  kanonisch ist (Runde 23). Nur http statt https ist keine andere Schreibweise: Der
   Host wird ersetzt, und der Wert mit ihm.
 - Ein root- oder seitenrelatives Ziel in einem Abfragewert unter einem
   fremden Host – der Wert selbst oder eine Adresse in einem Share-Text –
@@ -96,6 +96,12 @@ SyncNetTest, SyncCanonFormTest).
   verglichen, die in einem Abfragewert auf die eigene Website zeigen,
   verschlüsselt oder nicht. Wer davor schon verglichen hat, kann eine
   solche Seite einmal als auf beiden Seiten geändert sehen.
+- Lässt das Werkzeug, das die Kopie macht, die Adresse der Live-Website
+  verschlüsselt in einem Link stehen (`u=https%3A%2F%2Flive.test%2F…`), liest
+  die Kopie sie dort wie die Live-Website ihre eigene, und die Seite gilt
+  nicht als geändert. Mit einer Nummer darin (`%3Fp%3D12`) sperrt sie auf der
+  Kopie, weil es die Nummer der Live-Website ist; die Seite gilt dann als
+  geändert, wo sie auf der Live-Website nicht auch sperrt.
 - Die Adresse der Kopie wird nur ersetzt, wo sie als Adresse steht oder in
   einem Abfragewert. Verschlüsselt an anderer Stelle geht sie mit auf die
   Live-Website: hinter «#» (`/#u=https%3A…`), im Pfad einer fremden Adresse

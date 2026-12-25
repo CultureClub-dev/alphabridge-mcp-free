@@ -731,9 +731,9 @@ final class SyncRefsTest extends TestCase {
 		return strtr( $text, $pairs );
 	}
 
-	/** What a site compares of a text: its form, the ids it names and the places that lock. $row: its own address as its rows hold it. */
-	private static function compared( string $text, string $own, string $other, ?string $row = null ): array {
-		$ctx  = AB_MCP_Sync_Canon::context( array( $own, $other ), static fn( $id ) => 'user' . $id, self::rules( '/%year%/%postname%/' ), array( $row ?? $own ) );
+	/** What a site compares of a text: its form, the ids it names and the places that lock. $row: its own address as its rows hold it; $is_copy: the site is the staging copy (AB_MCP_Sync_Inventory::source()). */
+	private static function compared( string $text, string $own, string $other, ?string $row = null, bool $is_copy = false ): array {
+		$ctx  = AB_MCP_Sync_Canon::context( array( $own, $other ), static fn( $id ) => 'user' . $id, self::rules( '/%year%/%postname%/' ), array( $row ?? $own ) ) + ( $is_copy ? array( 'copy' => true ) : array() );
 		$acc  = AB_MCP_Sync_Canon::acc();
 		$form = AB_MCP_Sync_Refs::content( $text, $ctx, $acc, 'post', 'c' );
 		return array( $form, array_column( $acc['refs'], 'id' ), $acc['spelling'] );
@@ -850,6 +850,37 @@ final class SyncRefsTest extends TestCase {
 		// A link to share another site is left alone.
 		$text = 'Siehe https://teilen.test/sharer.php?u=http%3A%2F%2Fandere.test%2Fkontakt%2F hier';
 		self::assertSame( $text, AB_MCP_Sync_Refs::rewrite_content( $text, AB_MCP_Sync_Refs::plan( array(), array( $copy => $live ) ) )['content'] );
+	}
+
+	/**
+	 * Prüft, a copy plugin that replaces the address of the site where it
+	 * stands and leaves it where a link names it encoded (a share link, a
+	 * login link): the copy compares what the live site compares, with
+	 * http:// or https:// in the link and whichever scheme the rows name,
+	 * and locks nothing; written to the live site, the text is byte for byte
+	 * what stood there. The number of a page in such a link locks: it is one
+	 * of the live site.
+	 * Sonst: red at c80cf12f, a page nobody changed passes for changed.
+	 */
+	#[DataProvider( 'twoSites' )]
+	public function testItsAddressLeftEncodedOnTheCopyReadsAsOnTheLiveSite( string $live, string $copy ): void {
+		$http = 'http' . substr( $live, 5 );
+		foreach ( array( 'https://teilen.test/sharer.php?u=', "$live/wp-login.php?redirect_to=", "$http/wp-login.php?redirect_to=" ) as $link ) {
+			foreach ( array( $live, $http ) as $own ) {
+				foreach ( array( rawurlencode( "$own/kontakt/" ), urlencode( "$own/~kontakt/" ), rawurlencode( $own ), rawurlencode( "$own/2026/12/" ), rawurlencode( "$own/2026/beitrag/" ) ) as $value ) {
+					$text  = "Siehe $link$value hier";
+					$there = str_replace( substr( $live, 6 ), substr( $copy, 6 ), $text );
+					self::assertStringContainsString( $value, $there );
+					$here = self::compared( $text, $live, $copy );
+					self::assertSame( array( array(), array() ), array( $here[1], $here[2] ), $text );
+					self::assertSame( $here, self::compared( $text, $live, $copy, $http ), $text );
+					self::assertSame( $here, self::compared( $there, $copy, $live, null, true ), $there );
+					$written = AB_MCP_Sync_Refs::rewrite_content( $there, AB_MCP_Sync_Refs::plan( array(), array( $copy => $live ), self::rules( '/%year%/%postname%/' ) ) );
+					self::assertSame( array( $text, array() ), array( $written['content'], $written['missing'] ), $there );
+				}
+				self::assertNotSame( array(), self::compared( "Siehe $link" . rawurlencode( "$own/?p=12" ) . ' hier', $copy, $live, null, true )[2] );
+			}
+		}
 	}
 
 	public function testWithoutTheRulesASegmentOfDigitsLocks(): void {

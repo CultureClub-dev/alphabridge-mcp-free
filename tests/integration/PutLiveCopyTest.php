@@ -2389,8 +2389,8 @@ PHP;
 	/**
 	 * Prüft, a site reached over https whose rows say http:// (its server
 	 * alone was moved), and one whose rows say https://, with a copy whose
-	 * plugin replaces the address whatever its scheme, encoded too: a page
-	 * with an image of its own and one with a share link, both changed on
+	 * plugin replaces the address whatever its scheme, encoded too or not
+	 * ($encoded): a page with an image of its own and one with a share link, both changed on
 	 * the copy, go live, with the address of the live site in the image and
 	 * in the share link; a page nobody changed, with an image, the number of
 	 * a page, share links and a login link of its own, is the same on both
@@ -2399,14 +2399,17 @@ PHP;
 	 * brings the live pages back.
 	 * Sonst: red at bb9a5190, with http:// the page with the image stays on
 	 * the copy, and with both the share link leads the visitors to the copy.
+	 * Red at c80cf12f where the plugin leaves the encoded ones: the page
+	 * nobody changed passes for changed.
 	 */
 	#[TestWith( array( 'http' ) )]
 	#[TestWith( array( 'https' ) )]
-	public function testPagesThatNameTheirOwnSiteGoLiveWhateverSchemeItsRowsSay( string $rows ): void {
+	#[TestWith( array( 'http', false ) )]
+	public function testPagesThatNameTheirOwnSiteGoLiveWhateverSchemeItsRowsSay( string $rows, bool $encoded = true ): void {
 		global $wpdb;
 		$live   = substr( AB_MCP_IT_Sites::url( 'a' ), 5 );
 		$copy   = substr( self::COPY, 6 );
-		$moved  = array( $live => $copy, rawurlencode( $live ) => rawurlencode( $copy ) );
+		$moved  = array( $live => $copy ) + ( $encoded ? array( rawurlencode( $live ) => rawurlencode( $copy ) ) : array() );
 		$share  = static fn( string $scheme ): string => 'https://teilen.example/sharer.php?u=' . rawurlencode( "$scheme:$live/kontakt/" );
 		$image  = self::upload_a( 'raum.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 20, 90, 200 ) ), array(), 'Raum', '2026/12' );
 		$figure = '<!-- wp:image {"id":' . $image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="https:' . $live . '/wp-content/uploads/2026/12/raum.jpg" alt="Raum" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->';
