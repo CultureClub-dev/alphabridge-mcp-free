@@ -542,7 +542,8 @@ final class SyncSinglePieceTest extends TestCase {
 	 * path (the canonical hash reads both addresses as one).
 	 * The preview of the tool names each «trash where unchanged»; the way
 	 * back leaves each published as it was, a rest with its reason and the
-	 * way, its pair residual, and what hangs on it in place: the change, the
+	 * way, its pair residual (what is only used, as (b), (d), (e) and (f), no
+	 * rest: its step stays open), and what hangs on it in place: the change, the
 	 * menu item, the comment, the page under it, the front page, the block
 	 * menu, the sticky post, the changed link.
 	 * Sonst: a change or a menu item of the person (a comment, a page under
@@ -632,13 +633,17 @@ final class SyncSinglePieceTest extends TestCase {
 		);
 		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
 		wp_cache_flush();
-		// The front page is no rest: its way back stays open until another page is (L1-2).
-		$open = array_values( array_filter( $back['steps'], static fn( array $step ): bool => 'failed' === $step['state'] ) );
-		self::assertCount( 1, $open );
-		self::assertTrue( $open[0]['result']['again'] ?? null );
-		self::assertStringStartsWith( 'Not written: It is the home page or the posts page of this site (Settings → Reading)', $open[0]['result']['message'] );
-		self::assertSame( array( 'publish', 'active' ), array( get_post_status( $id['startseite'] ), AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $b['startseite'] )['state'] ?? null ) );
-		foreach ( array_diff_key( $id, array( 'startseite' => 0 ) ) as $name => $live ) {
+		// The front page, and what a menu, a navigation or a page under it uses, is no rest: its way back stays open until that ends (L1-2, L1-3).
+		$used = array_flip( array( 'startseite', 'im-menue', 'mit-unterseite', 'im-blockmenue' ) );
+		$open = array_column( array_filter( $back['steps'], static fn( array $step ): bool => 'failed' === $step['state'] ), 'result' );
+		$said = implode( "\n", array_column( $open, 'message' ) );
+		self::assertSame( array( true, true, true, true ), array_column( $open, 'again' ), $said );
+		self::assertStringContainsString( 'Not written: It is the home page or the posts page of this site (Settings → Reading)', $said );
+		foreach ( array_keys( $used ) as $name ) {
+			self::assertStringContainsString( 'startseite' === $name ? '' : 'Not written: ' . $why[ $name ], $said, $name );
+			self::assertSame( array( 'publish', 'active' ), array( get_post_status( $id[ $name ] ), AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $b[ $name ] )['state'] ?? null ), $name );
+		}
+		foreach ( array_diff_key( $id, $used ) as $name => $live ) {
 			$said = (string) ( $result[ (string) $live ]['message'] ?? '' );
 			self::assertSame( 'publish', get_post_status( $live ), "$name stays published: $said" );
 			self::assertArrayHasKey( 'rest', $result[ (string) $live ] ?? array(), "$name: a rest. $said" );

@@ -311,7 +311,8 @@ final class SyncRemoveTestClick {
 		$id     = (string) \AB_MCP_Sync_Report::mine();
 		$set    = array_intersect_key( self::changed( $id ), $click['list'] );
 		foreach ( array_keys( $click['runs'] ) as $run ) {
-			$set = array_diff_key( $set, array_fill_keys( array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['staging_ref'], (array) \AB_MCP_Sync_Run::get( (int) $run )['plan']['objects'] ), true ) );
+			$did = array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['staging_ref'], (array) \AB_MCP_Sync_Run::get( (int) $run )['plan']['objects'] );
+			$set = array_diff_key( $set, array_fill_keys( array_intersect( self::$also, $did ), true ) );
 		}
 		$select = array();
 		foreach ( self::entries( $id ) as $key => $entry ) {
@@ -3230,5 +3231,93 @@ final class SyncRemoveTest extends TestCase {
 		}
 		self::assertSame( 'done', self::copy_of( 'click' )['phase'] );
 		self::assertNotContains( array( $empty, 'aborted' ), self::run_list() );
+	}
+
+	/* -------------------------------- what is new and still used here */
+
+	/** The sentence of something new that stays as long as something here uses it, after its reason. */
+	private const USED = ' Once nothing here uses it any more, plan the way back again.';
+
+	/** The number and status of a new page of a click on the live site. */
+	private static function new_page( string $slug ): array {
+		$id = self::live_page( $slug );
+		return array( $id, self::status_of( $id ) );
+	}
+
+	/**
+	 * Prüft: the copy has a new home page under a new page, and the old one is
+	 * a draft there; all of it goes live with one click. One «Undo» takes both
+	 * new pages away: the parent, which only the new home page held, goes with
+	 * the one turn that takes that one.
+	 * Sonst: the parent stays published for good, and the card says so to
+	 * nobody.
+	 */
+	public function testOneUndoTakesTheNewHomePageAndThePageAboveItAway(): void {
+		$old = self::on_a( 'page', 'alte-startseite', array( 'post_title' => 'Alte Startseite' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $old );
+		self::a_copy();
+		self::with_the_settings();
+		$above = self::on_b( self::args( 'page', 'ueber-uns', 'Oben.' ) );
+		$there = self::on_b( self::args( 'page', 'neue-startseite', 'Willkommen.', array( 'post_parent' => $above ) ) );
+		self::copy_of( 'set_on_the_copy', array( 'page_on_front' => $there ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $old, 'post_status' => 'draft' ) ) ) );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		list( $new, $is )   = self::new_page( 'ueber-uns/neue-startseite' );
+		list( $over, $was ) = self::new_page( 'ueber-uns' );
+		self::assertSame( array( $new, 'publish', 'publish', 'draft' ), array( (int) get_option( 'page_on_front' ), $is, $was, self::status_of( $old ) ) );
+		$click = self::copy_of( 'click' );
+		self::copy_of( 'undone' );
+		self::assertSame( array( $old, 'publish', 'trash', 'trash' ), array( (int) get_option( 'page_on_front' ), self::status_of( $old ), self::status_of( $new ), self::status_of( $over ) ) );
+		self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
+		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', self::card()[0] );
+	}
+
+	/**
+	 * Prüft: a new page of a click got a menu item on the live site since, or
+	 * a page under it. «Undo» leaves it, says why and what to do, and stays
+	 * open; the pair stays as it is. Once nothing uses the page, the same
+	 * «Undo» lays it into the trash. A comment holds it as before: it stays as
+	 * a rest, and the «Undo» is at its end.
+	 * Sonst: the page stays for good, though nothing uses it any more.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'item' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'under' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'comment' ) )]
+	public function testANewPageSomethingUsesGoesWithTheSameUndoOnceNothingDoes( string $by ): void {
+		self::a_copy();
+		self::with_the_click();
+		self::on_b( self::args( 'page', 'angebot', 'Neu.' ) );
+		self::copy_of( 'asked' );
+		self::copy_of( 'yes' );
+		$new = self::live_page( 'angebot' );
+		if ( 'item' === $by ) {
+			$user = wp_update_nav_menu_item( wp_create_nav_menu( 'Hauptmenü' ), 0, array( 'menu-item-object-id' => $new, 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );
+			$why  = "Menu items name it ($user), which the backup of its step does not hold, so it is not laid into the trash.";
+		} elseif ( 'under' === $by ) {
+			$user = self::on_a( 'page', 'darunter', array( 'post_parent' => $new ) );
+			$why  = "The posts $user hang under it, and their addresses would change with it in the trash, so it is not laid into the trash.";
+		} else {
+			$user = wp_insert_comment( array( 'comment_post_ID' => $new, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) );
+		}
+		self::assertIsInt( $user );
+		$click = self::copy_of( 'click' );
+		self::copy_of( 'undone' );
+		self::assertSame( 'publish', self::status_of( $new ) );
+		if ( 'comment' === $by ) {
+			self::assertSame( 'residual', self::state( $new )['pair']['state'] );
+			self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
+			return;
+		}
+		self::assertSame( array( 'failed', 'Not written: ' . $why . self::USED ), self::last_said( $new ) );
+		self::assertSame( array( 'active', 0 ), array( self::state( $new )['pair']['state'], self::click_of( $click )['undone'] ) );
+		list( $text, $print ) = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone.', $text );
+		self::assertSame( $click['print'], $print );
+		wp_delete_post( $user, true );
+		self::copy_of( 'undone' );
+		self::assertSame( 'trash', self::status_of( $new ) );
+		self::assertGreaterThan( 0, self::click_of( $click )['undone'] );
 	}
 }

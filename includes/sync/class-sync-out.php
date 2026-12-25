@@ -547,6 +547,16 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
+	 * When something new that is still used here goes, after why it stays
+	 * (AB_MCP_Sync_Engine::revert_new(), whose step stays open).
+	 *
+	 * @return string
+	 */
+	public static function stays_used() {
+		return __( 'Once nothing here uses it any more, plan the way back again.', 'alphabridge-mcp' );
+	}
+
+	/**
 	 * Whether a setting of PLACES these runs wrote can go back now: it is as
 	 * its step left it, and the page it named is published. After an Undo has
 	 * asked each run that means the page came back only behind it, by an older

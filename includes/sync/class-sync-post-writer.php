@@ -2645,6 +2645,19 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
+	 * Whether a new post or page stays out of the trash (held()) only for what
+	 * uses it here: menu items, navigations or posts under it, which can go or
+	 * let go of it. Not where it has a comment: that belongs to it.
+	 *
+	 * @param int $live_id The post here.
+	 * @return bool
+	 */
+	public static function used( $live_id ) {
+		$on = AB_MCP_Sync_Rows::hanging( (int) $live_id );
+		return is_array( $on ) && array() === $on['comments'] && array() !== array_merge( $on['items'], $on['navigations'], $on['under'] );
+	}
+
+	/**
 	 * Why a sticky post stays out of the trash (held()): the option
 	 * sticky_posts as its row holds it, read as is_sticky() reads it (a
 	 * list, else no post is sticky). Null where it is not sticky.

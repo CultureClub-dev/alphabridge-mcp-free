@@ -4348,7 +4348,9 @@ final class AB_MCP_Sync_Engine {
 	 * step, or one its writer does not take out, stays with the reason. Only
 	 * a page that is the front page or the page of posts now, and held by
 	 * nothing else, is no rest: nothing is written, and its way back stays
-	 * open (AB_MCP_Sync_Out::stays_home()). The
+	 * open (AB_MCP_Sync_Out::stays_home()); so is an object as its step left
+	 * it that this site still uses (still_used()), also a page above such a
+	 * one, which goes with it. The
 	 * files the run laid stay (decision 26), and the fields of a shared row
 	 * the step set for the object go back where still its own, either way.
 	 *
@@ -4373,6 +4375,10 @@ final class AB_MCP_Sync_Engine {
 		if ( AB_MCP_Sync_Out::in_place() === $out ) {
 			// Nothing else holds it: its way back stays open until another page has its place.
 			return self::fail_step( $run_id, $seq, 'begun', AB_MCP_Sync_Out::stays_home(), null, true );
+		}
+		if ( is_string( $out ) && self::still_used( $step, $took, $live_id, $made_by, $ctx['source'] ) ) {
+			// As its step left it, and only its use here holds it: open until nothing uses it.
+			return self::fail_step( $run_id, $seq, 'begun', $out . ' ' . AB_MCP_Sync_Out::stays_used(), null, true );
 		}
 		$unclear = is_array( $out ) && isset( $out['unclear'] );
 		$state   = $unclear ? 'unclear' : 'done';
@@ -4422,7 +4428,8 @@ final class AB_MCP_Sync_Engine {
 			// The fields of a shared row the step set for its new object (a
 			// position of a new menu; decision 23, «setzt … die Positionen
 			// zurück»): put back where they are still the step's own.
-			$shared = self::shared_back( $run_id, $seq, $journal, $live_id, $took['run'] );
+			// Gone, its writer put them back first (take_out()).
+			$shared = is_array( $out ) && ! $unclear ? null : self::shared_back( $run_id, $seq, $journal, $live_id, $took['run'] );
 			if ( null !== $shared ) {
 				$result['parts'] = $shared['parts'];
 				if ( ! $shared['all_back'] ) {
@@ -4433,6 +4440,40 @@ final class AB_MCP_Sync_Engine {
 		$result['message'] .= $failed;
 		$ended              = self::end_step( $run_id, $seq, array( 'state' => $state, 'result' => $result, 'pair_id' => $pair_id ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] );
+	}
+
+	/**
+	 * Whether a new object its writer did not take out (revert_new()) is still
+	 * as its step left it, so that only what this site does with it holds it: a
+	 * later way back may take it out. Asked of the object and of each part of
+	 * the journal, as the hash of the object takes the addresses of the two
+	 * sites for one; of a post or page its writer says it
+	 * (AB_MCP_Sync_Post_Writer::used()). Never one with meta the comparison
+	 * does not see, or with posts beside it (out_refused()).
+	 *
+	 * @param array      $step    This step: its entry in parts (out or trash).
+	 * @param array      $took    AB_MCP_Sync_Run::wrote() of the step that made it.
+	 * @param int|string $live_id The object here.
+	 * @param string     $w       The writer of its kind.
+	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
+	 * @return bool
+	 */
+	private static function still_used( array $step, array $took, $live_id, $w, array $source ) {
+		$journal = $took['record']['parts'];
+		$object  = $journal['object'];
+		$hash    = $w::live_hash( $live_id, AB_MCP_Sync_Acf::source( $source, $object ) );
+		$now     = $w::current( $live_id );
+		if ( ! is_string( $hash ) || ! is_array( $now ) || ! hash_equals( (string) ( $object['target'] ?? '' ), $hash ) ) {
+			return false;
+		}
+		foreach ( (array) $journal['parts'] as $part ) {
+			if ( ! is_string( $part['post'] ?? null ) || ! hash_equals( $part['post'], (string) $w::part_hash( $now, (string) $part['part'] ) ) ) {
+				return false;
+			}
+		}
+		return ! empty( $step['parts']['trash'] )
+			? AB_MCP_Sync_Post_Writer::used( $live_id )
+			: null === self::out_refused( $live_id, $w, $journal, $w::guard_of( $live_id, $w::subtype_of( $object ) ) );
 	}
 
 	/**
