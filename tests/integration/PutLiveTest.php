@@ -4249,7 +4249,9 @@ final class PutLiveTest extends TestCase {
 	 * after the Undo, G2), stays published after the Undo, not in the trash;
 	 * the line after «Undo» says so with the way («1 change could not be
 	 * fully undone. More settings → Takeover shows which one and what to
-	 * do.»), never «Undone. Your live site is as it was before.».
+	 * do.»), never «Undone. Your live site is as it was before.». The Undo is
+	 * not at its end (L1-3): once the menu item is gone, the same Undo lays
+	 * the page into the trash, and the card says that all is as before.
 	 */
 	public function testAPageAMenuItemStillPointsToStaysAndTheUndoSaysSoWithTheWay(): void {
 		self::new_pages( 1 );
@@ -4276,11 +4278,19 @@ final class PutLiveTest extends TestCase {
 			);
 			self::assertIsInt( $item );
 			self::undo_all( (string) $click['print'] );
-			self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+			self::assertSame( 0, (int) self::click_now()['undone'] );
 			self::assertSame( array( 'neu1' ), self::published(), 'Published still: a menu item points to it.' );
 			$text = self::card();
 			self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
 			self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
+
+			self::assertInstanceOf( \WP_Post::class, wp_delete_post( $item, true ) );
+			self::undo_all( (string) $click['print'] );
+			self::assertSame( array( array(), 'trash' ), array( self::published(), get_post_status( $page->ID ) ) );
+			self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+			$text = self::card();
+			self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+			self::assertStringNotContainsString( 'could not be fully undone', $text );
 		} finally {
 			wp_delete_nav_menu( $menu );
 		}
