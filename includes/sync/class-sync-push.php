@@ -709,7 +709,8 @@ final class AB_MCP_Sync_Push {
 			$depends_of[ $n ] = array_values( array_unique( $depends ) );
 			$steps[] = array(
 				'op'      => 'write',
-				'phase'   => 5,
+				// Into the trash only once everything the run writes is written.
+				'phase'   => AB_MCP_Sync_Out::step( $item ) ? 6 : 5,
 				'depends' => array_values( array_unique( $depends ) ),
 				'pair_id' => isset( $item['pair_id'] ) ? $item['pair_id'] : null,
 			);
@@ -995,8 +996,9 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The objects of the staging site a run of the contents writes from, by
 	 * the packages passed: a run of the contents has at least one, unless
-	 * select names only fonts removed on staging (Z8b limit 10, font_out()),
-	 * whose steps write nothing of the staging site.
+	 * select names only fonts removed on staging (Z8b limit 10, font_out())
+	 * and posts in the trash there (trash_out()), whose steps write nothing
+	 * of the staging site.
 	 *
 	 * @param array  $selection   The selection (selection_of()).
 	 * @param string $report_hash The report.
@@ -1007,7 +1009,7 @@ final class AB_MCP_Sync_Push {
 		if ( array() === $selection['packages'] ) {
 			$out = ! $selection['all'] && array() === $selection['choices'] && array() !== $selection['select'];
 			foreach ( $selection['select'] as $n ) {
-				$out = $out && isset( $entries[ $n ] ) && 'remove' === $entries[ $n ]['action'] && 'post' === $entries[ $n ]['kind'] && in_array( (string) $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true );
+				$out = $out && isset( $entries[ $n ] ) && 'remove' === $entries[ $n ]['action'] && 'post' === $entries[ $n ]['kind'] && ( in_array( (string) $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) || AB_MCP_Sync_Out::covers( 'post', $entries[ $n ]['subtype'] ) );
 			}
 			return $out ? array( 'lines' => array(), 'held' => array(), 'media' => array() ) : self::packages_refusal();
 		}
@@ -1375,6 +1377,9 @@ final class AB_MCP_Sync_Push {
 			// F6/F7, 1): beside all=true its number is no choice of its own.
 			return self::font_out( $entry, $named && ! $all, $lock );
 		}
+		if ( 'remove' === $action && AB_MCP_Sync_Out::covers( $entry['kind'], $entry['subtype'] ) ) {
+			return self::trash_out( $entry, $named && ! $all, $lock );
+		}
 		if ( ! in_array( $action, array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
 			if ( $all ) {
 				return null;
@@ -1522,6 +1527,55 @@ final class AB_MCP_Sync_Push {
 				'choice'      => null,
 				'action'      => 'remove',
 				'identity'    => isset( $entry['live']['identity'] ) && is_array( $entry['live']['identity'] ) ? $entry['live']['identity'] : array(),
+			),
+		);
+	}
+
+	/**
+	 * A post or page in the trash of the staging site and unchanged here (the
+	 * report says remove, AB_MCP_Sync_Decision::TO_TRASH): a step only where
+	 * select names its number in a call without all=true, and only where the
+	 * entrance takes its type (AB_MCP_Sync_Out) and nothing holds it here
+	 * (stays(), with its key). The pages under it are asked in the order of
+	 * the plan (children_first()). The step needs no staging line.
+	 *
+	 * @param array    $entry Entry.
+	 * @param bool     $named Whether select names its number, without all=true.
+	 * @param callable $lock  The lock of verdict().
+	 * @return array item, or locked.
+	 */
+	private static function trash_out( array $entry, $named, callable $lock ) {
+		if ( true !== $named ) {
+			return $lock( AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_TRASH ) );
+		}
+		$live = (string) ( $entry['live']['ref'] ?? '' );
+		if ( ! AB_MCP_Sync_Out::takes( 'post', $entry['subtype'] ) ) {
+			return $lock( AB_MCP_Sync_Engine::no_out( 'post', $live ) );
+		}
+		if ( '' === $live || ! isset( $entry['pair']['id'] ) ) {
+			return $lock( __( 'The entry names no pair or no object of this site to take out. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
+		}
+		$stays = AB_MCP_Sync_Out::stays( (int) $live, false );
+		if ( null !== $stays ) {
+			$locked                  = $lock( $stays['text'] );
+			$locked['locked']['key'] = $stays['key'];
+			return $locked;
+		}
+		return array(
+			'item' => array(
+				'n'           => (int) $entry['n'],
+				'kind'        => 'post',
+				'subtype'     => (string) $entry['subtype'],
+				'op'          => 'remove',
+				'staging_ref' => (string) ( $entry['staging']['ref'] ?? '' ),
+				'live_ref'    => $live,
+				'pair_id'     => (int) $entry['pair']['id'],
+				'pair_hash'   => null,
+				'live_hash'   => null,
+				'as_draft'    => false,
+				'choice'      => null,
+				'action'      => 'remove',
+				'identity'    => is_array( $entry['live']['identity'] ?? null ) ? $entry['live']['identity'] : array(),
 			),
 		);
 	}
@@ -1895,7 +1949,7 @@ final class AB_MCP_Sync_Push {
 		$posts = array();
 		$named = array();
 		foreach ( $items as $n => $item ) {
-			if ( 'post' !== $item['kind'] ) {
+			if ( 'post' !== $item['kind'] || 'remove' === $item['op'] ) {
 				continue;
 			}
 			$posts[ (int) $item['staging_ref'] ] = $n;
@@ -2045,6 +2099,10 @@ final class AB_MCP_Sync_Push {
 			$left,
 			static function ( $a, $b ) use ( $items ) {
 				$rank = static function ( $n ) use ( $items ) {
+					if ( AB_MCP_Sync_Out::step( $items[ $n ] ) ) {
+						// Into the trash after everything the run writes (phase 6).
+						return array( 2, 0, (int) $n );
+					}
 					if ( null !== ( $first = self::writer_rule( $items[ $n ], 'first_by_depth', array( $items[ $n ], $n ) ) ) ) {
 						return $first;
 					}
@@ -3253,6 +3311,9 @@ final class AB_MCP_Sync_Push {
 			'environment'        => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
 			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call where the run of the code here allows it), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back as a rest, unless the writer of its kind takes it out where it is still as its step left it, with a backup first (the preview of the way back names it); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back; and a font family or font face removed on staging and chosen by its number in select (never with all=true) is taken out with its rows and meta in the backup of its step (takes_out), and the way back lays it in again. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
 		);
+		if ( array() !== array_filter( $plan['objects'], array( 'AB_MCP_Sync_Out', 'step' ) ) ) {
+			$out['effect'] .= ' ' . AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_TRASH );
+		}
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
 			// the versions, the sentence on its routines and the paths that
@@ -3353,7 +3414,9 @@ final class AB_MCP_Sync_Push {
 					}
 				}
 				// A font removed on staging, chosen by its number (Z8b limit 10).
-				if ( 'remove' === $item['op'] ) {
+				if ( AB_MCP_Sync_Out::step( $item ) ) {
+					$shown['object']['takes_out'] = AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::TO_TRASH );
+				} elseif ( 'remove' === $item['op'] ) {
 					$shown['object']['takes_out'] = __( 'Takes this object out of this site where it is still as the report compared it and as the base of its pair, and holds no meta the comparison does not see: its writer keeps its rows and meta in the backup of the step first, read back, and takes nothing out besides that this plan does not take out by its number (a face of a family); the way back lays it in again. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site.', 'alphabridge-mcp' );
 				}
 			}

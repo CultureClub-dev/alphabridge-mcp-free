@@ -90,6 +90,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-sync-proposal.php';
 require_once __DIR__ . '/class-sync-file-kind.php';
 require_once __DIR__ . '/class-sync-single.php';
+require_once __DIR__ . '/class-sync-out.php';
 
 /**
  * Class AB_MCP_Sync_Decision
@@ -212,6 +213,13 @@ final class AB_MCP_Sync_Decision {
 	 * AlphaBridge Pro does with it (Z8b limit 13), a hint, no lock of its own.
 	 */
 	const CHOICE_IN_PRO = 'Where AlphaBridge Pro plans the run of the code (active with its licence), the report offers a choice for such a plugin or theme instead: staging_wins takes the version of the staging site over in a run of the code, bound to its files here as they are when that run is planned.';
+
+	/**
+	 * Said in the entry of a post or page in the trash of the staging site and
+	 * unchanged here (goes_out()): taken into the trash of this site only on
+	 * the choice of a person by its number, never by itself.
+	 */
+	const TO_TRASH = 'Deleted on staging, unchanged on this site: it goes into the trash of this site only where select names its entry by its number, never with all=true. The way back brings it back.';
 
 	/** The types of posts of a font of the font library (Z8b branch 8, E14): removed on staging, offered for removal by number (Z8b limit 10). */
 	const FONT_POSTS = array( 'wp_font_family', 'wp_font_face' );
@@ -515,6 +523,11 @@ final class AB_MCP_Sync_Decision {
 			$out['words']  = self::UNIT_WORDS['deleted_on_staging'] . ' ' . self::FONT_GONE;
 			return $out;
 		}
+		if ( 3 === $row && '3' === $rule && self::goes_out( $item ) ) {
+			$out['action'] = 'remove';
+			$out['words']  = self::TO_TRASH;
+			return $out;
+		}
 		if ( 3 === $row || 7 === $row ) {
 			$out['locks'][] = self::lock( '*:delete' );
 		}
@@ -522,6 +535,21 @@ final class AB_MCP_Sync_Decision {
 			$out['locks'][] = self::lock( '*:restore_deleted' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether an object of row 3 may go into the trash of this site
+	 * (AB_MCP_Sync_Out): the entrance takes its kind, the line of the staging
+	 * site is there and says trash, of the same type, and the base of its pair
+	 * was set by a run or by the copy. An object without a line there never
+	 * goes, whatever the inventory holds.
+	 *
+	 * @param array $item The item of the pair.
+	 * @return bool
+	 */
+	private static function goes_out( array $item ) {
+		return self::trashed( $item['s'] ) && null !== $item['subtype'] && self::subtype( $item['s'] ) === $item['subtype']
+			&& in_array( $item['pair']['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true ) && AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] );
 	}
 
 	/**

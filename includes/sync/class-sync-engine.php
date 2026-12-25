@@ -1098,7 +1098,7 @@ final class AB_MCP_Sync_Engine {
 	 */
 	private static function check_out( array $item, $w, array $ctx ) {
 		$live_id = self::live_of( $w, $item['live_ref'] );
-		if ( ! self::seam( $w, 'take_out' ) || ! self::seam( $w, 'take_in' ) ) {
+		if ( ! self::takes_out( $item, $w ) ) {
 			return self::finding( $item, self::no_out( $item['kind'], $live_id ) );
 		}
 		$hash = $w::live_hash( $live_id, $ctx['source'] );
@@ -1115,6 +1115,19 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * Whether this installation takes the object of a step remove out: a post
+	 * or a page by the entrance into the trash (AB_MCP_Sync_Out), any other
+	 * by its writer, which lays it in again as well.
+	 *
+	 * @param array  $item Item.
+	 * @param string $w    Its writer.
+	 * @return bool
+	 */
+	private static function takes_out( array $item, $w ) {
+		return AB_MCP_Sync_Out::step( $item ) ? AB_MCP_Sync_Out::takes( $item['kind'], $item['subtype'] ) : self::seam( $w, 'take_out' ) && self::seam( $w, 'take_in' );
+	}
+
+	/**
 	 * Why an object is not taken out: no writer of this installation takes
 	 * it out with a backup first and lays it in again (take_out(),
 	 * take_in(); AlphaBridge Pro for the fonts).
@@ -1123,7 +1136,7 @@ final class AB_MCP_Sync_Engine {
 	 * @param int|string $live_id Its reference here.
 	 * @return string
 	 */
-	private static function no_out( $kind, $live_id ) {
+	public static function no_out( $kind, $live_id ) {
 		/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
 		return sprintf( __( 'No writer of this installation takes the %1$s %2$s out with a backup first and lays it in again on the way back, so it is not taken out. Renew the licence or activate AlphaBridge Pro (or update it), then make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $kind, $live_id );
 	}
@@ -1747,7 +1760,8 @@ final class AB_MCP_Sync_Engine {
 		$run_id = (int) $run['run_id'];
 		$seq    = (int) $step['seq'];
 		$w      = self::writer( $item['kind'], $item['subtype'] );
-		if ( ! self::seam( $w, 'take_out' ) || ! self::seam( $w, 'take_in' ) ) {
+		$trash  = AB_MCP_Sync_Out::step( $item );
+		if ( ! self::takes_out( $item, $w ) ) {
 			return self::fail_step( $run_id, $seq, 'planned', self::no_out( $item['kind'], $item['live_ref'] ) );
 		}
 		$live_id = self::live_of( $w, $item['live_ref'] );
@@ -1759,7 +1773,9 @@ final class AB_MCP_Sync_Engine {
 		$journal = array(
 			'object' => array(
 				'kind'        => $item['kind'],
-				'op'          => 'remove',
+				// Into the trash the row stays here: a change of it, which the
+				// way back takes back as one (trashed()).
+				'op'          => $trash ? 'update' : 'remove',
 				'staging_ref' => (string) $item['staging_ref'],
 				'live_ref'    => (string) $live_id,
 				'pair_id'     => (int) $item['pair_id'],
@@ -1772,7 +1788,7 @@ final class AB_MCP_Sync_Engine {
 				// it): the way back lays it in again as it was.
 				'before'      => (string) $item['live_hash'],
 				'deviated'    => null,
-			),
+			) + ( $trash ? array( 'trash' => true, 'sticky' => true === AB_MCP_Sync_Out::sticky( $live_id ), 'laid' => null ) : array() ),
 			'backup' => null,
 			'parts'  => array(),
 		);
@@ -1802,6 +1818,9 @@ final class AB_MCP_Sync_Engine {
 		// file its writer keeps (kept_out()): a request that ends after the
 		// removal leaves the way back its references (Codex on F6/F7, 6).
 		$journal['backup'] = $backup;
+		if ( $trash ) {
+			return self::trashed( $run_id, $seq, $item, $journal, $current, $before, $w, $ctx['source'] );
+		}
 		$noted             = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => $journal ), 'begun' );
 		if ( is_wp_error( $noted ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $noted->get_error_message(), $journal );
@@ -1823,6 +1842,96 @@ final class AB_MCP_Sync_Engine {
 		);
 		$ended          = self::end_step( $run_id, $seq, array( 'state' => isset( $out['unclear'] ) ? 'unclear' : 'done', 'parts' => $journal, 'result' => $result, 'pair_id' => (int) $item['pair_id'] ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] . ' Call action=next for the next step.' );
+	}
+
+	/**
+	 * A post or page laid into the trash of this site by the entrance
+	 * (boundary_out(), AB_MCP_Sync_Out), its backup checked: the journal of a
+	 * change of its row first, the part planned, so that a request that ends
+	 * in the call leaves nothing the way back would take for its own; then
+	 * the entrance; then the post read back. Its answer does not count.
+	 *
+	 * Only where the post reads with the status trash is the row the step's
+	 * own, and the target of the step is the post as it lies there. Read as it
+	 * was, the step failed and its backup is no longer in its journal: it
+	 * wrote nothing, so nothing counts it as written or takes it back.
+	 * Anything else is unclear. The pair keeps its bases and takes the number
+	 * of the run, by which the way back of an earlier run knows that a later
+	 * one changed the object (AB_MCP_Transfer_All::later_of()).
+	 *
+	 * @param int    $run_id  Run.
+	 * @param int    $seq     Step.
+	 * @param array  $item    Item of the plan.
+	 * @param array  $journal Journal, with the backup.
+	 * @param array  $current The post before, as the backup holds it.
+	 * @param string $before  The snapshot of its pair.
+	 * @param string $w       Its writer.
+	 * @param array  $source  AB_MCP_Sync_Inventory::source().
+	 * @return array|WP_Error
+	 */
+	private static function trashed( $run_id, $seq, array $item, array $journal, array $current, $before, $w, array $source ) {
+		$live_id          = (int) $item['live_ref'];
+		$pair_id          = (int) $item['pair_id'];
+		$row              = $w::row_hash( $current['row'] );
+		$journal['parts'] = array(
+			array(
+				'part'       => 'row',
+				'way'        => $w::WAY_ROW,
+				'before'     => $row,
+				'target'     => '',
+				'state'      => 'planned',
+				'after'      => null,
+				'pre'        => $row,
+				'post'       => null,
+				'own'        => false,
+				'own_after'  => null,
+				'own_target' => null,
+			),
+		);
+		$ahead = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => $journal ), 'begun' );
+		if ( is_wp_error( $ahead ) ) {
+			/* translators: %s: the error of the database (one or more whole sentences). */
+			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The journal of the step could not be written ahead of its first part, so nothing of the object was written (%s)', 'alphabridge-mcp' ), $ahead->get_error_message() ) );
+		}
+		AB_MCP_Sync_Out::take_out( $live_id );
+		AB_MCP_Change_Lock::touch();
+		$now = $w::current( $live_id );
+		if ( $now === $current && AB_MCP_Sync_Out::sticky( $live_id ) === $journal['object']['sticky'] ) {
+			$journal['backup'] = null;
+			$journal['parts']  = array();
+			return self::fail_step( $run_id, $seq, 'begun', __( 'WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was.', 'alphabridge-mcp' ), $journal );
+		}
+		$state   = 'unclear';
+		$message = is_wp_error( $now ) ? $now->get_error_message() : __( 'WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin.', 'alphabridge-mcp' );
+		if ( is_array( $now ) && 'trash' === $now['row']['post_status'] ) {
+			$after                       = $w::row_hash( $now['row'] );
+			$hash                        = $w::live_hash( $live_id, $source );
+			$journal['parts'][0]         = array_merge( $journal['parts'][0], array( 'target' => $after, 'state' => 'read', 'after' => $after, 'post' => $after, 'own' => true, 'own_after' => $after, 'own_target' => $after ) );
+			$journal['object']['laid']   = AB_MCP_Sync_Out::laid( $now );
+			$journal['object']['target'] = $hash;
+			if ( null !== $hash ) {
+				$pair    = AB_MCP_Sync_Pairs::get( $pair_id );
+				$rebased = is_array( $pair ) ? AB_MCP_Sync_Pairs::rebase(
+					$pair_id,
+					array(
+						'canon'        => (string) $pair['canon'],
+						'base_live'    => (string) $pair['base_live'],
+						'base_staging' => (string) $pair['base_staging'],
+						'base_origin'  => (string) $pair['base_origin'],
+						'last_run'     => $run_id,
+					),
+					AB_MCP_Sync_Pairs::snapshot_hash( $before )
+				) : $pair;
+				$state   = is_array( $rebased ) ? 'done' : 'unclear';
+				$message = __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) . ( is_wp_error( $rebased ) ? ' ' . $rebased->get_error_message() : '' );
+			}
+		}
+		$result = array(
+			'message'  => $message,
+			'live_ref' => (string) $live_id,
+		);
+		$ended = self::end_step( $run_id, $seq, array( 'state' => $state, 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
+		return is_wp_error( $ended ) ? $ended : array( 'next' => $message . ' Call action=next for the next step.' );
 	}
 
 	/**
@@ -4103,6 +4212,10 @@ final class AB_MCP_Sync_Engine {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
 		}
 		$all_back = $put['all_back'];
+		if ( ! empty( $object['trash'] ) && 'restored' === ( $put['parts'][0]['state'] ?? null ) ) {
+			// Out of the trash by this step: what belongs to it beside its row.
+			$all_back = AB_MCP_Sync_Out::returned( $object, $live_id, $ctx['source'] ) && $all_back;
+		}
 		self::emptied( $w, $live_id, $journal );
 		// The pair: back to its snapshot where everything went back; unclear otherwise.
 		$pair_note = '';
@@ -5944,6 +6057,10 @@ final class AB_MCP_Sync_Engine {
 		}
 	}
 }
+
+// What lies in the trash of the staging site (AB_MCP_Sync_Out), before the
+// action below, at which another plugin admits its entrance.
+require_once __DIR__ . '/class-sync-out.php';
 
 // The write side of this plugin, loaded here with its registration (D5 of
 // the seam): the files of the writers, then each kind of WRITERS with its

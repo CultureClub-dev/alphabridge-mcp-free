@@ -1,0 +1,209 @@
+<?php
+/**
+ * What a person puts into the trash of the staging copy goes into the trash
+ * of the live site, and the way back brings it back (L1-1): the way in the
+ * core, from a copy made with «Make a staging copy» (PutLiveCopyTest), its
+ * pairs made by the fetching, then the report, the run and its way back
+ * through the tools on one connection. No pair is confirmed by hand.
+ *
+ * The entrance that puts a post into the trash (AB_MCP_Sync_Out::admit())
+ * is in Pro; here a class of this test stands in its place. Without it
+ * nothing is taken out.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_IT_Sites;
+use AB_MCP_Post_Status;
+use AB_MCP_Staging;
+use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Out;
+use AB_MCP_Sync_Pairs;
+use AB_MCP_Sync_Pickup;
+use AB_MCP_Transfer;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/PutLiveTest.php';
+require_once __DIR__ . '/PutLiveCopyTest.php';
+require_once AB_MCP_DIR . 'includes/class-post-status.php';
+
+/** The entrance as Pro gives it: it only puts a post into the trash, by the function of this plugin that clears older notes first. */
+final class SyncRemoveTestEntrance {
+
+	/** @var int[] What it was asked to take out. */
+	public static $asked = array();
+
+	/** @var callable|null What it does instead; null for its work. */
+	public static $does = null;
+
+	public static function takes( $kind, $subtype ) {
+		return 'post' === $kind && in_array( $subtype, array( 'post', 'page' ), true );
+	}
+
+	public static function take_out( $live_id ) {
+		self::$asked[] = (int) $live_id;
+		return null === self::$does ? AB_MCP_Post_Status::trash_post( (int) $live_id ) : ( self::$does )( (int) $live_id );
+	}
+}
+
+final class SyncRemoveTest extends TestCase {
+
+	use SyncMediaHelpers {
+		setUp as private media_set_up;
+		tearDown as private media_tear_down;
+	}
+
+	protected function setUp(): void {
+		self::copy_of( 'leave_copy' );
+		$this->media_set_up();
+		AB_MCP_Transfer::load();
+		SyncRemoveTestEntrance::$asked = array();
+		SyncRemoveTestEntrance::$does  = null;
+		self::assertTrue( AB_MCP_Sync_Out::admit( SyncRemoveTestEntrance::class ) );
+	}
+
+	protected function tearDown(): void {
+		if ( class_exists( 'AB_MCP_Sync_Out' ) ) {
+			AB_MCP_Sync_Out::admit( null );
+		}
+		AB_MCP_Sync_Pickup::cancel();
+		self::copy_of( 'leave_copy' );
+		$this->media_tear_down();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** A helper of PutLiveCopyTest: the copy and its fetching. */
+	private static function copy_of( string $helper, ...$args ) {
+		return ( new \ReflectionMethod( PutLiveCopyTest::class, $helper ) )->invoke( null, ...$args );
+	}
+
+	/** «Make a staging copy», the copy, and the first fetching, which makes the pairs. Its processes answer the tools as over https, its address. */
+	private static function a_copy(): void {
+		self::copy_of( 'a_copy' );
+		self::assertNotFalse( file_put_contents( self::copy_of( 'mu' ), "if ( 'cli' === PHP_SAPI ) {\n\t\$_SERVER['HTTPS'] = 'on';\n}\n", FILE_APPEND ) );
+		self::copy_of( 'fetched' );
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+	}
+
+	/** An object of A: its id. */
+	private static function on_a( string $type, string $name, array $over = array() ): int {
+		$id = wp_insert_post( wp_slash( self::args( $type, $name, 'Wie am Anfang.', $over ) ), true );
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/** Objects put into the trash of the copy, as wp-admin does it. */
+	private static function trashed_on_copy( int ...$ids ): void {
+		self::b( array_map( static fn( int $id ): array => array( 'op' => 'trash_post', 'post' => $id ), $ids ) );
+	}
+
+	/** An object of A as the comparison and the visitor have it, and its pair, read past every cache; its notes of the trash beside them (not the former address WordPress notes at every way out of the trash). */
+	private static function state( int $id ): array {
+		wp_cache_flush();
+		$post = get_post( $id, ARRAY_A );
+		$pair = AB_MCP_Sync_Pairs::find_live( (string) AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $id );
+		self::assertFalse( is_wp_error( $pair ) );
+		$meta = get_post_meta( $id );
+		unset( $post['post_modified'], $post['post_modified_gmt'], $post['filter'], $meta['_edit_lock'], $meta['_wp_old_slug'], $pair['updated'] );
+		return array(
+			'post'   => $post,
+			'meta'   => $meta,
+			'terms'  => is_array( $post ) ? wp_get_object_terms( $id, get_object_taxonomies( $post['post_type'] ), array( 'fields' => 'slugs' ) ) : null,
+			'sticky' => is_sticky( $id ),
+			'pair'   => $pair,
+		);
+	}
+
+	private static function status_of( int $id ): string {
+		wp_cache_flush();
+		return (string) get_post_field( 'post_status', $id );
+	}
+
+	/** The entry of the report of an object of A. */
+	private static function entry_of( array $report, int $id ): array {
+		foreach ( $report['all'] as $entry ) {
+			if ( 'post' === $entry['kind'] && (string) $id === (string) ( $entry['live']['ref'] ?? '' ) ) {
+				return $entry;
+			}
+		}
+		self::fail( "No entry for post $id." );
+	}
+
+	/** The arguments of the plan that names these objects of A by their numbers. */
+	private static function plan_for( array $report, int ...$ids ): array {
+		return array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => array_map( static fn( int $id ): int => (int) self::entry_of( $report, $id )['n'], $ids ),
+		);
+	}
+
+	/** A new report of the copy, these objects of A chosen by their numbers, the run to its close: its status. */
+	private static function taken_out( int ...$ids ): array {
+		$run = self::begun( self::plan_for( self::report( self::staged() ), ...$ids ) );
+		self::finish( (int) $run['run_id'], 60 );
+		return self::run_status( (int) $run['run_id'] );
+	}
+
+	/** The states of the write steps of a run by the object of A. */
+	private static function steps_of( array $status ): array {
+		$out = array();
+		foreach ( self::writes( $status ) as $step ) {
+			$out[ (int) $step['parts']['object']['live_ref'] ] = $step['state'];
+		}
+		return $out;
+	}
+
+	/* -------------------------------------------------------------- cases */
+
+	/**
+	 * Prüft, the whole way: a page, and a sticky post with a category and a
+	 * field, put into the trash of the copy. The report offers both by their
+	 * numbers; the run puts them into the trash of the live site, never away
+	 * for good; the next report has nothing to do for them. The way back
+	 * brings both back as they were: row, fields, categories, sticky and
+	 * pair, and no note of the trash stays.
+	 * Sonst: what a person deleted on the copy stays public, or does not
+	 * come back as it was.
+	 */
+	public function testWhatIsInTheTrashOfTheCopyGoesIntoTheTrashOfTheLiveSiteAndComesBack(): void {
+		$page = self::on_a( 'page', 'altes-angebot' );
+		$term = wp_insert_term( 'Neues', 'category', array( 'slug' => 'neues' ) );
+		self::assertIsArray( $term );
+		$post = self::on_a( 'post', 'aktion', array( 'post_category' => array( (int) $term['term_id'] ), 'meta_input' => array( 'untertitel' => 'Nur im März' ) ) );
+		stick_post( $post );
+		self::a_copy();
+		$was = array( self::state( $page ), self::state( $post ) );
+		self::assertSame( array( 'clone', 'clone' ), array( $was[0]['pair']['base_origin'], $was[1]['pair']['base_origin'] ) );
+		self::trashed_on_copy( $page, $post );
+
+		$report = self::report( self::staged() );
+		foreach ( array( $page, $post ) as $id ) {
+			$entry = self::entry_of( $report, $id );
+			self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $entry['result'], $entry['action'] ) );
+			self::assertStringContainsString( 'goes into the trash of this site only where select names its entry by its number', $entry['words'] );
+		}
+		$run    = self::begun( self::plan_for( $report, $page, $post ) );
+		$closed = self::finish( (int) $run['run_id'] );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) wp_json_encode( $status['steps'] ) );
+		self::assertEquals( array( $page => 'done', $post => 'done' ), self::steps_of( $status ) );
+		self::assertSame( array( 'trash', 'trash', false ), array( self::status_of( $page ), self::status_of( $post ), is_sticky( $post ) ) );
+		self::assertStringContainsString( 'It is in the trash of this site, not deleted for good.', self::writes( $status )[0]['result']['message'] );
+
+		$next = self::report( self::staged() );
+		foreach ( array( $page, $post ) as $id ) {
+			self::assertSame( array( 'deleted_both_trash', 'none' ), array( self::entry_of( $next, $id )['result'], self::entry_of( $next, $id )['action'] ) );
+		}
+
+		$back = self::back( (int) $run['run_id'] );
+		self::assertSame( 'closed_reverted', $back['state'], (string) wp_json_encode( $back['steps'] ) );
+		self::assertSame( $was, array( self::state( $page ), self::state( $post ) ) );
+	}
+}
