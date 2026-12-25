@@ -1128,8 +1128,8 @@ final class SyncRemoveTest extends TestCase {
 	/**
 	 * Prüft: the way back of an earlier run asked for by its number leaves a
 	 * page a later run laid into the trash whole, its fields and its pair as
-	 * well, whether the earlier run changed or made the page, says where it
-	 * is, and stays open; the way back of the later run still brings it back
+	 * well, whether the earlier run changed or made the page, says that a later
+	 * run laid it there and goes back first, and stays open; the way back of the later run still brings it back
 	 * as it was, and after that the one of the earlier run goes.
 	 * Sonst: a field goes back under the later run, which then takes the page
 	 * for one a person changed, and the page stays in the trash.
@@ -1163,12 +1163,32 @@ final class SyncRemoveTest extends TestCase {
 
 		$back = self::back( $first );
 		self::assertSame( array( 'closed_findings', $out ), array( $back['state'], self::state( $page ) ) );
-		self::assertSame( array( 'skipped', 'The way back stopped for this object. It is in the trash of this site, not deleted for good.' ), self::said_back( $back, $page, $first ) );
+		self::assertSame( array( 'skipped', 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.' ), self::said_back( $back, $page, $first ) );
 
 		self::assertSame( 'closed_reverted', self::back( $second )['state'] );
 		self::assertSame( $then, self::state( $page ) );
 		self::back( $first );
 		$made ? self::assertSame( 'trash', self::status_of( $page ) ) : self::assertSame( $was, self::state( $page ) );
+	}
+
+	/**
+	 * Prüft: two runs change a page, then a person lays it into the trash on
+	 * the live site. The way back of the first leaves it there and says where
+	 * it is, not that a run laid it there.
+	 * Sonst: the sentence sends the person to the way back of a run that does
+	 * not bring the page back.
+	 */
+	public function testAPageAPersonLaidIntoTheTrashIsNotSaidToBeOfARun(): void {
+		$page = self::on_a( 'page', 'angebot' );
+		self::a_copy();
+		$runs = array();
+		foreach ( array( 'Zuerst.', 'Danach.' ) as $text ) {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $page, 'post_content' => $text ) ) ) );
+			$runs[] = self::put_live( $page );
+		}
+		wp_trash_post( $page );
+		self::assertSame( array( 'skipped', 'The way back stopped for this object. It is in the trash of this site, not deleted for good.' ), self::said_back( self::back( $runs[0] ), $page, $runs[0] ) );
+		self::assertSame( 'trash', self::status_of( $page ) );
 	}
 
 	/**

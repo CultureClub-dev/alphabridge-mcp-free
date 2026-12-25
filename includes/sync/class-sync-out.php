@@ -347,7 +347,8 @@ final class AB_MCP_Sync_Out {
 	 * the step, as AB_MCP_Transfer_All::later_of() asks for a click. Its way
 	 * back is that of the later run, which finds it only as that run left it.
 	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
-	 * and may go once the later run did.
+	 * and may go once the later run did. Only where a step of that run laid it
+	 * there does it say so; else a person did.
 	 *
 	 * @param array    $journal The journal of the step that wrote.
 	 * @param int|null $pair_id Its pair.
@@ -361,9 +362,13 @@ final class AB_MCP_Sync_Out {
 		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
 			return is_wp_error( $pair ) ? $pair : null;
 		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $pair['last_run'] );
+		$laid  = array_filter( is_array( $steps ) ? $steps : array(), static fn( $step ): bool => ! empty( $step['parts']['object']['trash'] ) && (string) $object['live_ref'] === (string) ( $step['parts']['object']['live_ref'] ?? '' ) );
 		return array(
-			/* translators: %s: why the way back stopped, one or more whole sentences. */
-			'message' => sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
+			'message' => array() !== $laid
+				? __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
+				/* translators: %s: why the way back stopped, one or more whole sentences. */
+				: sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
 			'stays'   => 'changed',
 			'parts'   => array_map(
 				static fn( $part ) => array(
