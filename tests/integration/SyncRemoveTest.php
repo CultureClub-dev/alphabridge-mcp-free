@@ -269,4 +269,136 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array(), SyncRemoveTestEntrance::$asked );
 		self::assertSame( $was, array_map( array( self::class, 'state' ), array( $trash, $gone, $here, $asked ) ) );
 	}
+
+	/** What a plan that names these objects of A locks: by the object, its key (none: '') . */
+	private static function kept( array $report, int ...$ids ): array {
+		$of = array();
+		foreach ( $ids as $id ) {
+			$of[ (int) self::entry_of( $report, $id )['n'] ] = $id;
+		}
+		$out = array();
+		foreach ( self::locked_in( self::plan_for( $report, ...$ids ) ) as $one ) {
+			$out[ $of[ $one['n'] ] ] = $one['key'] ?? '';
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** An item of a classic menu of A that names a page: its id. */
+	private static function menu_item( int $page, string $menu = 'Haupt' ): int {
+		$at = wp_get_nav_menu_object( $menu );
+		$id = wp_update_nav_menu_item( $at ? (int) $at->term_id : (int) wp_create_nav_menu( $menu ), 0, array( 'menu-item-object-id' => $page, 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/**
+	 * Prüft: a page above, the page under it, which stands in a menu, and one
+	 * under that go in one run, the lowest first, each step after the one of
+	 * the page under it, and all after what the run writes; the way back
+	 * brings the upper one back first, then the others.
+	 * Sonst: the item of the menu counts as a page under it (WordPress gives
+	 * it the number above its page) and holds both, or an address of a page
+	 * that stays changes.
+	 */
+	public function testPagesUnderAPageGoBeforeItAndComeBackAfterIt(): void {
+		$top    = self::on_a( 'page', 'verein' );
+		$middle = self::on_a( 'page', 'vorstand', array( 'post_parent' => $top ) );
+		$low    = self::on_a( 'page', 'praesidium', array( 'post_parent' => $middle ) );
+		$item   = self::menu_item( $middle );
+		self::assertSame( $top, (int) get_post_field( 'post_parent', $item ), 'The case: WordPress puts the item under the page above.' );
+		self::a_copy();
+		$was = array_map( array( self::class, 'state' ), array( $top, $middle, $low ) );
+		self::trashed_on_copy( $low, $middle, $top );
+		$run    = self::begun( self::plan_for( self::report( self::staged() ), $top, $middle, $low ) );
+		$closed = self::finish( (int) $run['run_id'] );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) wp_json_encode( $status['steps'] ) );
+		self::assertSame( array( $low, $middle, $top ), SyncRemoveTestEntrance::$asked );
+		self::assertSame( array( 6, 6, 6 ), array_column( self::writes( $status ), 'phase' ) );
+		self::assertSame( 'closed_reverted', self::back( (int) $run['run_id'] )['state'] );
+		self::assertSame( $was, array_map( array( self::class, 'state' ), array( $top, $middle, $low ) ) );
+	}
+
+	/**
+	 * Prüft: a page above stays where one page under it stays, however many
+	 * go: eleven of twelve in the trash of the copy; where the only one under
+	 * it has a comment, or is not chosen; and so does the page above that.
+	 * Sonst: the address of a page that is still public changes.
+	 */
+	public function testAPageStaysWhereAPageUnderItStays(): void {
+		$many  = self::on_a( 'page', 'viele' );
+		$under = array();
+		foreach ( range( 1, 12 ) as $n ) {
+			$under[] = self::on_a( 'page', 'kind-' . $n, array( 'post_parent' => $many ) );
+		}
+		$last = array_pop( $under );
+		$over = self::on_a( 'page', 'darueber' );
+		$top  = self::on_a( 'page', 'oben', array( 'post_parent' => $over ) );
+		$said = self::on_a( 'page', 'besprochen', array( 'post_parent' => $top ) );
+		self::a_copy();
+		self::assertIsInt( wp_insert_comment( array( 'comment_post_ID' => $said, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) ) );
+		self::trashed_on_copy( $many, $over, $top, $said, ...$under );
+		$report = self::report( self::staged() );
+		self::assertSame( array( $many => 'under' ), self::kept( $report, $many, ...$under ), 'The twelfth stays.' );
+		self::assertSame( array( $over => '', $top => 'under', $said => 'comments' ), self::kept( $report, $over, $top, $said ) );
+		self::assertSame( array( $many => 'under' ), self::kept( $report, $many, $under[0] ), 'Not chosen stays as well.' );
+		self::assertSame( 'publish', self::status_of( $last ) );
+	}
+
+	/**
+	 * Prüft: the front page, the page of posts, a page this account may not
+	 * delete, and every page of a site that keeps no trash stay, each with
+	 * its key.
+	 * Sonst: the front page is reset, or WordPress deletes for good.
+	 */
+	public function testWhatTheTrashWouldChangeBesideThePageStaysWithItsKey(): void {
+		$front = self::on_a( 'page', 'start' );
+		$posts = self::on_a( 'page', 'blog' );
+		$page  = self::on_a( 'page', 'seite' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		update_option( 'page_for_posts', $posts );
+		self::a_copy();
+		self::trashed_on_copy( $front, $posts, $page );
+		$report = self::report( self::staged() );
+		self::assertSame( array( $front => 'front', $posts => 'posts_page' ), self::kept( $report, $front, $posts, $page ) );
+		$deny = static fn( $caps, $cap, $user, $args ) => 'delete_post' === $cap && $page === (int) ( $args[0] ?? 0 ) ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		self::assertSame( array( $page => 'right' ), self::kept( $report, $page ) );
+		remove_filter( 'map_meta_cap', $deny, 10 );
+		\AB_MCP_Test_Seam::install( \AB_MCP_Sync_Post_Writer::class, 'naht_sync_post_trash', new \AB_MCP_Sync_Post_Trash_Calls(), array( array( 'method' => 'has_trash', 'kind' => 'return', 'value' => false ) ) );
+		try {
+			self::assertSame( array( $page => 'trash' ), self::kept( $report, $page ) );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+	}
+
+	/**
+	 * Prüft: a page under it that the same run only changes, even away from
+	 * there, holds the page above, which goes with the next run; the change
+	 * goes live, and the preview says the sentence on the trash only where a
+	 * step lays something there.
+	 * Sonst: the address of the page the person changed breaks.
+	 */
+	public function testAPageUnderItThatTheRunOnlyChangesHoldsIt(): void {
+		$over  = self::on_a( 'page', 'oben' );
+		$under = self::on_a( 'page', 'unten', array( 'post_parent' => $over ) );
+		self::a_copy();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $under, 'post_parent' => 0, 'post_content' => 'Auf der Kopie geändert.' ) ) ) );
+		self::trashed_on_copy( $over );
+		$report = self::report( self::staged() );
+		$args   = self::plan_for( $report, $over, $under ) + array( 'packages' => array( self::packed( 'objects', $report['report_hash'], array( array( 'kind' => 'post', 'ref' => (string) $under ) ) ) ) );
+		self::assertSame( array( 'under' ), array_column( self::locked_in( $args ), 'key' ) );
+		$says = static fn( array $of ): bool => str_contains( \AB_MCP_Sync_Push::shown( \AB_MCP_Sync_Push::plan( $of ) )['effect'], \AB_MCP_Sync_Decision::TO_TRASH );
+		self::assertFalse( $says( $args ) );
+		self::assertSame( 'closed_done', self::finish( (int) self::begun( $args )['run_id'] )['state'] );
+		self::assertSame( array( 'publish', 'Auf der Kopie geändert.' ), array( self::status_of( $over ), get_post_field( 'post_content', $under ) ) );
+
+		$alone = self::plan_for( self::report( self::staged() ), $over );
+		self::assertTrue( $says( $alone ) );
+		$steps = \AB_MCP_Sync_Push::shown( \AB_MCP_Sync_Push::plan( $alone ) )['steps'];
+		self::assertSame( \AB_MCP_Sync_Decision::TO_TRASH, $steps[1]['object']['takes_out'] );
+	}
 }

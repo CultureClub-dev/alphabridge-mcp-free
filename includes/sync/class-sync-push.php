@@ -2021,7 +2021,7 @@ final class AB_MCP_Sync_Push {
 			$items[ $n ]['after'] = array_values( array_unique( $items[ $n ]['after'] ) );
 			$items[ $n ]['depends_on'] = array_values( array_unique( $items[ $n ]['depends_on'] ) );
 		}
-		$locked = array();
+		list( $items, $locked ) = self::children_first( $items );
 		// Menus that take each other's position (an exchange: a loop of these
 		// orders) are locked, each of them: no order lets every step find the
 		// others as planned (B2, menu:position_exchange), and none of them is
@@ -2159,6 +2159,54 @@ final class AB_MCP_Sync_Push {
 			'items'  => $ordered,
 			'locked' => $locked,
 		);
+	}
+
+	/**
+	 * The posts for the trash (trash_out()) in the order of what lies under
+	 * them (order()): a page above waits for the step of each page under it
+	 * that goes as well (depends_on), so that one that stays after all leaves
+	 * it where it is. One under it that does not go locks the page above, for
+	 * its address would change; whatever waits for that one is locked by
+	 * order(). Every post under them is asked, in one query; where that does
+	 * not read, none of them goes.
+	 *
+	 * @param array $items Items by entry number, each with depends_on.
+	 * @return array{0:array,1:array} The items that go on, and the entries locked, each with its key (AB_MCP_Sync_Out::stays()).
+	 */
+	private static function children_first( array $items ) {
+		$locked = array();
+		$at     = array();
+		foreach ( $items as $n => $item ) {
+			if ( AB_MCP_Sync_Out::step( $item ) ) {
+				$at[ (int) $item['live_ref'] ] = $n;
+			}
+		}
+		$under = AB_MCP_Sync_Rows::children( array_keys( $at ) );
+		foreach ( $at as $id => $n ) {
+			$stay = array();
+			foreach ( $under[ $id ] ?? array() as $child ) {
+				if ( isset( $at[ $child ] ) ) {
+					$items[ $n ]['depends_on'][] = $at[ $child ];
+				} else {
+					$stay[] = $child;
+				}
+			}
+			$why = null === $under ? AB_MCP_Sync_Out::unread() : ( array() === $stay ? null : AB_MCP_Sync_Out::under( $stay ) );
+			if ( null !== $why ) {
+				$locked[] = array(
+					'n'       => (int) $n,
+					'kind'    => $items[ $n ]['kind'],
+					'subtype' => $items[ $n ]['subtype'],
+					'action'  => $items[ $n ]['action'],
+					'result'  => '',
+					'reason'  => $why['text'],
+					'stage'   => null,
+					'key'     => $why['key'],
+				);
+				unset( $items[ $n ] );
+			}
+		}
+		return array( $items, $locked );
 	}
 
 	/**
