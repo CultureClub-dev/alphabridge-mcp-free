@@ -618,20 +618,25 @@ final class StagingPageTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: the card «Your staging copy is ready» on the live site leads in a
-	 * new tab to the card «Show the copy to someone» on the copy, whatever the
-	 * address of the copy ends with; the live site has no such card.
+	 * Prüft: a live site with its copy has the card «Show the copy to
+	 * someone» on this page (R2), after the big card about Pro and outside
+	 * everything that folds; the card «Your staging copy is ready» sends
+	 * nobody to the copy for it any more; without a copy there is no such
+	 * card. After a click the answer stands in the card, not on top of the
+	 * page, and «More settings» stays folded.
 	 * Sonst: whoever just made the copy does not find how to show it.
 	 */
-	public function testTheCardReadyLeadsToTheCardThatSharesOnTheCopy(): void {
+	public function testTheCardThatSharesTheCopyStandsOnThePageOfTheLiveSite(): void {
+		self::assertStringNotContainsString( 'ab-share', self::page(), 'No copy yet.' );
 		self::fetched( array(), $this->fetchable() );
-		foreach ( array( 'https://staging.example.com', 'https://example.com/copy/' ) as $copy ) {
-			$x    = self::xpath( self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => $copy ) ) );
-			$link = $x->query( '//a[starts-with(normalize-space(.), "Show the copy to someone")]' );
-			self::assertSame( 1, $link->length );
-			self::assertSame( array( rtrim( $copy, '/' ) . '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', '_blank', 'noopener' ), array( $link->item( 0 )->getAttribute( 'href' ), $link->item( 0 )->getAttribute( 'target' ), $link->item( 0 )->getAttribute( 'rel' ) ) );
-		}
-		self::assertStringNotContainsString( 'ab-share', self::page() );
+		self::assertStringNotContainsString( 'Show the copy to someone', self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => 'https://staging.example.com' ) ) );
+		$_GET  = array( 'ab_notice' => 'share_nothing' );
+		$x     = self::xpath( self::page() );
+		$order = array_map( static fn( $el ): string => $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ), iterator_to_array( $x->query( '//div[@class="ab-main"]/*' ) ) );
+		self::assertSame( array( 'ab-card ab-procard', 'ab-copy-share', 'ab-moreset ab-moreset--staging' ), array_slice( $order, -3 ) );
+		self::assertSame( 1, $x->query( '//section[@id="ab-copy-share"]//*[contains(., "Nothing was changed.")][self::p]' )->length );
+		self::assertSame( 1, $x->query( '//p[contains(., "Nothing was changed.")]' )->length, 'Once on the page.' );
+		self::assertFalse( $x->query( '//details[contains(@class, "ab-moreset--staging")]' )->item( 0 )->hasAttribute( 'open' ) );
 	}
 
 	/* --------------------------------------------- T7 on «Staging» */

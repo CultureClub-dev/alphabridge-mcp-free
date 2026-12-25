@@ -131,6 +131,13 @@ class AB_MCP_Admin {
 	const RP_SAID = 'ab_mcp_rp_said_';
 
 	/**
+	 * Id of the card «Show the copy to someone» on the live site
+	 * (copy_share_html()); its own, as the section «Password protection» may
+	 * stand on the same page (AB_MCP_Preview_Protection::ANCHOR).
+	 */
+	const COPY_SHARE = 'ab-copy-share';
+
+	/**
 	 * The page under Settings that carried the whole screen before 4.16.0
 	 * (options-general.php?page=alphabridge-mcp). It stays registered, out of the menu,
 	 * so its address leads on to «AI Connection» (forward_old_page()).
@@ -186,6 +193,16 @@ class AB_MCP_Admin {
 	private static $home_constant = 'WP_HOME';
 
 	/**
+	 * Seconds a click on the card «Show the copy to someone» on the live site
+	 * waits for the lock of the pickup, which the question the page asks in
+	 * the background holds while the copy answers (handle_copy_board()).
+	 * Another value is set by tests only.
+	 *
+	 * @var int
+	 */
+	private static $step_wait = 20;
+
+	/**
 	 * The tool registry, handed in by the plugin; looked up when not.
 	 *
 	 * @var AB_MCP_Tool_Registry|null
@@ -226,6 +243,9 @@ class AB_MCP_Admin {
 		// connected?», and the question admin.js asks there in the
 		// background: one handler for both (V).
 		add_action( 'admin_post_ab_mcp_copy_status', array( $this, 'handle_copy_status' ) );
+		// The card «Show the copy to someone» on the live site (R2): its
+		// steps go to the copy, never to this site.
+		add_action( 'admin_post_ab_mcp_copy_board', array( $this, 'handle_copy_board' ) );
 		// «Close the record» of an address change that is not finished
 		// (since 4.17.0, AB_MCP_Site_Address_Journal), on the same card.
 		add_action( 'admin_post_ab_mcp_address_journal', array( $this, 'handle_address_journal' ) );
@@ -1088,9 +1108,7 @@ class AB_MCP_Admin {
 	private function copy_view( array $pair ) {
 		$ways = array();
 		foreach ( AB_MCP_Sync_Pickup::STATUS_CODES as $code ) {
-			$ways[ $code ] = 'no_answer' === $code
-				? __( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', 'alphabridge-mcp' )
-				: AB_MCP_Sync_Pickup::said( $code )->get_error_message();
+			$ways[ $code ] = self::copy_way( $code );
 		}
 		$open = $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) );
 		return array(
@@ -1115,6 +1133,21 @@ class AB_MCP_Admin {
 			),
 			'time'     => self::time_form(),
 		);
+	}
+
+	/**
+	 * What to do where the copy gave no answer to a question, or refused it:
+	 * the sentence of its case in said(), or for an answer that is no answer
+	 * and for a route it does not know the line to update the copy (PB1,
+	 * PB3).
+	 *
+	 * @param string $code One of AB_MCP_Sync_Pickup::STATUS_CODES, or no_route.
+	 * @return string Unescaped text.
+	 */
+	private static function copy_way( $code ) {
+		return 'no_answer' === $code || 'no_route' === $code
+			? __( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', 'alphabridge-mcp' )
+			: AB_MCP_Sync_Pickup::said( $code )->get_error_message();
 	}
 
 	/**
@@ -1487,6 +1520,135 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * The forms of the card «Show the copy to someone» on the live site (R2,
+	 * copy_share_html()): «Check again», and the steps share and private,
+	 * which the COPY takes (AB_MCP_Sync_Pickup::ask_board()); nothing here
+	 * shares, closes or opens this site. A POST with manage_options and the
+	 * nonce ab_mcp_copy_board; a GET goes back to the card. Only on a live
+	 * site with its copy (has_copy()), and only a step of
+	 * AB_MCP_Copy_Board::STEPS with the state its page showed.
+	 *
+	 * A step waits up to $step_wait seconds for the lock: it is then sent
+	 * once, as nothing went out before (running). What came of it the card
+	 * says (share_said()); the password, where this site cannot keep it, the
+	 * answer to this very click (password_once()).
+	 */
+	public function handle_copy_board() {
+		$this->guard();
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? wp_unslash( $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared exactly with 'POST' below, never stored or shown.
+		if ( 'POST' !== $method ) {
+			$this->redirect( '', self::COPY_SHARE );
+		}
+		check_admin_referer( 'ab_mcp_copy_board' );
+		$do    = isset( $_POST['preview'] ) ? sanitize_key( wp_unslash( $_POST['preview'] ) ) : '';
+		$shown = isset( $_POST['shown'] ) ? sanitize_key( wp_unslash( $_POST['shown'] ) ) : '';
+		$step  = array(
+			'kind' => $do,
+			'ref'  => $shown,
+		);
+		if ( ! self::has_copy() ) {
+			// Another window removed the pair: the page has no such card any more.
+			$this->redirect( '' === $do ? '' : 'preview_stale', self::COPY_SHARE );
+		}
+		if ( '' !== $do && ! AB_MCP_Copy_Board::listed( array( $step ) ) ) {
+			$this->redirect( 'share_stale', self::COPY_SHARE );
+		}
+		$until = microtime( true ) + ( '' === $do ? 0 : self::$step_wait );
+		$end   = AB_MCP_Sync_Pickup::ask_board( $do, $shown );
+		while ( is_array( $end ) && 'running' === $end['code'] && microtime( true ) < $until ) {
+			usleep( 250000 );
+			$end = AB_MCP_Sync_Pickup::ask_board( $do, $shown );
+		}
+		if ( is_wp_error( $end ) || 'anchor' === $end['code'] ) {
+			$this->redirect( '' === $do ? '' : 'preview_stale', self::COPY_SHARE );
+		}
+		if ( 'share' === $do && 'done' === $end['outcome'] && '' !== $end['share_password'] && null === AB_MCP_Sync_Pickup::share_password() ) {
+			self::password_once( $end['share_password'], $end['found']['board']['until'], self::copy_address() . '/', self::COPY_SHARE );
+		}
+		$said = self::share_end( $do, $end );
+		$this->redirect( '' === $said ? '' : 'share_' . $said, self::COPY_SHARE );
+	}
+
+	/**
+	 * What the card on the live site is to say of a question or a step that
+	 * just ended, as a key of share_said(); '' where the card says it itself,
+	 * from the state it keeps or the code beside it.
+	 *
+	 * @param string $do  The step, '' for a question.
+	 * @param array  $end AB_MCP_Sync_Pickup::ask_board().
+	 * @return string
+	 */
+	private static function share_end( $do, array $end ) {
+		if ( 'fresh' === $end['code'] ) {
+			return '';
+		}
+		if ( in_array( $end['code'], array( 'running', 'stale' ), true ) ) {
+			return $end['code'];
+		}
+		if ( '' !== $do && 'nothing' === $end['outcome'] ) {
+			// Proven: nothing happened. failed is a fault of this site.
+			return 'failed' === $end['code'] ? 'unsaved' : 'nothing';
+		}
+		if ( $end['kept'] ) {
+			return '';
+		}
+		if ( '' === $do || 'done' === $end['outcome'] ) {
+			return 'failed';
+		}
+		return 'code' === $end['outcome'] ? $end['code'] : 'unclear';
+	}
+
+	/**
+	 * The one sentence of the card on the live site for what a question or a
+	 * step ran into. «Nothing was changed» only where that is proven
+	 * (AB_MCP_Sync_Pickup::ask_board()): for a step that never reached the
+	 * copy (nothing), that it refused (stale, not_staging). What a question
+	 * alone runs into says why, not that.
+	 *
+	 * @param string $key share_end(), or the code beside the state kept.
+	 * @return string Unescaped text; '' for none.
+	 */
+	private static function share_said( $key ) {
+		switch ( $key ) {
+			case 'nothing':
+				return __( 'That did not work: the copy could not be reached. Nothing was changed. Try again in a minute.', 'alphabridge-mcp' );
+			case 'unclear':
+				return __( 'The copy did not answer in time. Click «Check again» to see whether it worked.', 'alphabridge-mcp' );
+			case 'stale':
+				return __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' );
+			case 'running':
+				return __( 'A fetch is running. Check again in a moment.', 'alphabridge-mcp' );
+			case 'unsaved':
+				return __( 'That did not work: the change could not be saved. Please try again. If it happens again, the database of this site is not accepting changes at the moment; try again later.', 'alphabridge-mcp' );
+			case 'failed':
+				return self::copy_failed();
+			case 'address':
+				// The card on the copy names the two addresses that do not fit.
+				return self::share_step();
+			case 'not_staging':
+				return __( 'That did not work: only a staging copy can be shared or made private. Nothing was changed.', 'alphabridge-mcp' );
+			case 'no_connection':
+			case 'no_answer':
+			case 'no_route':
+			case 'no_permit':
+			case 'permit_account':
+			case 'key':
+				return self::copy_way( $key );
+		}
+		return '';
+	}
+
+	/**
+	 * The sentence of the card on the live site where a step is missing on
+	 * the copy itself (its loader, or its addresses do not fit).
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function share_step() {
+		return __( 'The copy needs one more step from you. Open it: the card «Show the copy to someone» there says which one.', 'alphabridge-mcp' );
+	}
+
+	/**
 	 * The sentence of a fault of this site in the question to the copy (B7
 	 * of Codex at the end of V): the order or the finding could not be
 	 * stored here; the card shows the last finding. For the notice of the
@@ -1553,7 +1715,7 @@ class AB_MCP_Admin {
 					$this->redirect( 'store' === $done['error'] ? 'preview_kept' : 'preview_' . $done['error'], $anchor );
 				}
 				if ( '' !== $done['password'] && null === AB_MCP_Preview_Protection::share_password() ) {
-					self::password_once( $done );
+					self::password_once( $done['password'], $done['until'], home_url( '/' ), $anchor );
 				}
 				$this->redirect( '', $anchor );
 				break;
@@ -1578,19 +1740,23 @@ class AB_MCP_Admin {
 	 * The answer to «Share with a password» where the password cannot be
 	 * stored to be shown again (AB_MCP_Preview_Protection::seal(): a server
 	 * without sodium): link and password, once, on a page of their own that
-	 * no cache keeps. The card says from then on that it cannot show it.
+	 * no cache keeps. The card says from then on that it cannot show it. Also
+	 * on the live site, where that cannot keep it (handle_copy_board()).
 	 *
-	 * @param array $shared AB_MCP_Preview_Protection::share().
+	 * @param string $password The password.
+	 * @param int    $until    When the sharing ends, 0 for no end.
+	 * @param string $link     The address of the copy.
+	 * @param string $anchor   Id of the card the page leads back to.
 	 */
-	private static function password_once( array $shared ) {
+	private static function password_once( $password, $until, $link, $anchor ) {
 		nocache_headers();
 		$title = __( 'Show the copy to someone', 'alphabridge-mcp' );
 		$html  = '<h1>' . esc_html( $title ) . '</h1>';
-		$html .= '<p>' . esc_html( AB_MCP_Preview_Protection::shared_text( $shared['until'] ) ) . '<br>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p>' . esc_html( AB_MCP_Preview_Protection::shared_text( $until ) ) . '<br>' . esc_html__( 'Anyone with this link and this password can see the copy.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p><strong>' . esc_html__( 'Note this password down now — it is shown only once.', 'alphabridge-mcp' ) . '</strong></p>';
-		$html .= '<p>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '<br><code>' . esc_html( home_url( '/' ) ) . '</code></p>';
-		$html .= '<p>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '<br><code>' . esc_html( $shared['password'] ) . '</code></p>';
-		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">AlphaBridge → ' . esc_html__( 'Staging', 'alphabridge-mcp' ) . '</a></p>';
+		$html .= '<p>' . esc_html__( 'Link', 'alphabridge-mcp' ) . '<br><code>' . esc_html( $link ) . '</code></p>';
+		$html .= '<p>' . esc_html__( 'Password', 'alphabridge-mcp' ) . '<br><code>' . esc_html( $password ) . '</code></p>';
+		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( $anchor ) ) . '">AlphaBridge → ' . esc_html__( 'Staging', 'alphabridge-mcp' ) . '</a></p>';
 		wp_die( $html, esc_html( $title ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	}
 
@@ -2454,7 +2620,8 @@ class AB_MCP_Admin {
 	 * the card of the state with «Make a staging copy» and its box
 	 * (transfer_pickup_html()), on a staging copy «Restore points» and «Show
 	 * the copy to someone» (share_card_html()), the card «AlphaBridge Pro»
-	 * (free edition only), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
+	 * (free edition only), on a live site with its copy «Show the copy to
+	 * someone» (copy_share_html()), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
 	 * AB_MCP_Transfer_View), the open swaps of plugins and themes where no
 	 * add-on names them (Z8b branch 10), and «More settings», folded (14a):
 	 * the card «Staging» as it stood (it folds per user inside, as before)
@@ -2493,6 +2660,9 @@ class AB_MCP_Admin {
 		echo $this->restore_points_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside restore_points_card_html().
 		echo $this->share_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside share_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
+		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
+		echo $this->copy_share_html( 0 === strpos( $notice, 'share_' ) ? substr( $notice, strlen( 'share_' ) ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside copy_share_html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
 		// The section «Takeover» with the fetching folds under «More
@@ -3112,6 +3282,89 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * Does this site show the card «Show the copy to someone» of its copy: a
+	 * confirmed live site with a pair, whose key is confirmed here, so the
+	 * copy can be asked?
+	 *
+	 * @return bool
+	 */
+	private static function has_copy() {
+		return self::production_of_a_pair() && class_exists( 'AB_MCP_Sync_Pickup' ) && null !== AB_MCP_Sync_Anchor::pair_print();
+	}
+
+	/**
+	 * The stored address of the copy of this live site, without «/» at its end.
+	 *
+	 * @return string
+	 */
+	private static function copy_address() {
+		return untrailingslashit( (string) AB_MCP_Staging::record()['pair']['partner_url'] );
+	}
+
+	/**
+	 * The card «Show the copy to someone» on the live site (R2), only with
+	 * its copy (has_copy()): the same three states and clicks as on the copy
+	 * (share_state_html()), from what the copy sent last
+	 * (AB_MCP_Sync_Pickup::copy_board()), as of the time it says at its end,
+	 * with «Check again». Its forms go to handle_copy_board(), which has the
+	 * copy take the step. The link to send is the address of the copy.
+	 * Opening the copy to everyone and what the protection does not cover
+	 * stay on the card there; a link leads to it.
+	 *
+	 * The page never asks the copy itself. The password shows for
+	 * manage_options only (share_password()), while the copy is shared.
+	 *
+	 * @param string $said What a form came back with (share_said()); '' for
+	 *                     none: then why the last question brought no state.
+	 * @return string HTML, escaped.
+	 */
+	private function copy_share_html( $said = '' ) {
+		if ( ! self::has_copy() ) {
+			return '';
+		}
+		AB_MCP_Sync_Pickup::settle_board();
+		$found = AB_MCP_Sync_Pickup::copy_board();
+		$board = $found['board'] ?? null;
+		$copy  = self::copy_address();
+		$text  = self::share_said( $said );
+		$text  = '' !== $text ? $text : self::share_said( (string) ( $found['code'] ?? '' ) );
+		$frame = static function ( $line ) {
+			return '<div class="notice notice-warning inline ab-share__said"><p>' . esc_html( $line ) . '</p></div>';
+		};
+		$html  = '<section class="ab-card ab-share" id="' . esc_attr( self::COPY_SHARE ) . '" aria-labelledby="ab-share-title">';
+		$html .= '<h2 class="ab-card__title" id="ab-share-title">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '</h2>';
+		$html .= '<p class="ab-share__where">' . esc_html__( 'This works on your staging copy. Your live site stays as it is.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '' !== $text ? $frame( $text ) : '';
+		if ( null === $board ) {
+			$html .= '' === $text ? '<p class="ab-share__state">' . esc_html__( 'Not checked yet.', 'alphabridge-mcp' ) . '</p>' : '';
+		} else {
+			$fields = self::copy_board_fields() . '<input type="hidden" name="shown" value="' . esc_attr( $board['shown'] ) . '">';
+			$html  .= self::share_state_html( array( 'share_password' => (string) AB_MCP_Sync_Pickup::share_password() ) + $board, $copy . '/', $fields );
+			$html  .= $board['step'] && self::share_step() !== $text ? $frame( self::share_step() ) : '';
+			$html  .= 0 !== $board['days'] ? self::pro_hint_html( __( 'Pro shares without a time limit', 'alphabridge-mcp' ) ) : '';
+		}
+		$html .= '<div class="ab-share__foot">';
+		if ( null !== $board ) {
+			/* translators: %s: date and time of the question to the staging copy. */
+			$html .= '<span class="ab-share__when">' . esc_html( sprintf( __( 'Checked %s', 'alphabridge-mcp' ), self::site_datetime( $found['at'] ) ) ) . '</span>';
+		}
+		$html .= '<form class="ab-share__again" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . self::copy_board_fields();
+		$html .= '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></form>';
+		$html .= '<a href="' . esc_url( $copy . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . AB_MCP_Preview_Protection::ANCHOR ) . '" target="_blank" rel="noopener">' . esc_html__( 'More about this on the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
+		return $html . '</div></section>';
+	}
+
+	/**
+	 * The fields every form of handle_copy_board() carries: its nonce and its
+	 * action.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_board_fields() {
+		return wp_nonce_field( 'ab_mcp_copy_board', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_copy_board">';
+	}
+
+	/**
 	 * One of the three states of the card «Show the copy to someone» with
 	 * its next click, from the list AB_MCP_Copy_Board::read() gives: on the
 	 * staging copy its own, on the live site the one the copy sent.
@@ -3679,8 +3932,8 @@ class AB_MCP_Admin {
 	 * sentences of fetching and replacing say where it stands; they stay
 	 * below this card after it too. The address of the copy, and «Open the
 	 * copy» in a new tab (opening it without signing in again comes with
-	 * the branch E); under it the way to the card «Show the copy to someone»
-	 * on the copy (share_card_html()). Beside «Open the copy» «Put
+	 * the branch E); the card «Show the copy to someone» stands below on
+	 * this page (copy_share_html()). Beside «Open the copy» «Put
 	 * this state live» (P, E; AB_MCP_Transfer_View::put_html()), also while
 	 * its click fetches (then the fetch of the pair is not done),
 	 * with the answer of its last step (B6; also one that names a button of
@@ -3714,7 +3967,7 @@ class AB_MCP_Admin {
 		$html    = '<section class="ab-card ab-ready" aria-labelledby="ab-ready-title">';
 		$html   .= '<p class="ab-ready__head"><span class="ab-ready__tick" aria-hidden="true">✓</span><span><span class="ab-ready__title" id="ab-ready-title">' . esc_html__( 'Your staging copy is ready', 'alphabridge-mcp' ) . '</span><small class="ab-ready__address">' . esc_html( $address ) . '</small></span></p>';
 		$html   .= '<div class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>' . AB_MCP_Transfer_View::put_html( $transfer, $said, $ok ) . '</div>';
-		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] . '#' . AB_MCP_Preview_Protection::ANCHOR ) . '" target="_blank" rel="noopener">' . esc_html__( 'Show the copy to someone', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
 		if ( AB_MCP_Transfer_View::put_button( $transfer ) ) {
 			// What the button puts live; under it the small card about Pro,
 			// which says nothing where Pro already runs (decision B). Only
