@@ -3417,7 +3417,7 @@ final class AB_MCP_Transfer_View {
 				'stays'               => __( 'stays as it is, because it is not as planned: check it on the live site', 'alphabridge-mcp' ),
 				'rest'                => __( 'is new and stays on the live site', 'alphabridge-mcp' ),
 				// The two of Z8b limits 15 and 10 (Codex on F6/F7, 10).
-				'out where unchanged' => __( 'is new and is removed, unless it was changed since then', 'alphabridge-mcp' ),
+				'out where unchanged' => __( 'is new and is removed, unless it was changed or used since then', 'alphabridge-mcp' ),
 				// A new post or page (T2-P4, decision 3C).
 				'trash where unchanged' => __( 'is new and goes to the trash, unless it was changed since then or something depends on it (comments, menu items, pages under it, the front page)', 'alphabridge-mcp' ),
 				'back in where gone'  => __( 'was removed and comes back, if its place is still free', 'alphabridge-mcp' ),
