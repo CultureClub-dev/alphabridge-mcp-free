@@ -304,6 +304,21 @@ final class AB_MCP_Sync_Key {
 	}
 
 	/**
+	 * Is it sure that this confirmed staging site has no key: a row of it is
+	 * not there, read past every cache? A row that does not read, or that
+	 * holds something else than a key, is no missing key. Reads only.
+	 *
+	 * @return bool
+	 */
+	public static function missing() {
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() || null !== self::current() ) {
+			return false;
+		}
+		$rows = array( AB_MCP_Sync_Order::row_read( self::OPTION_SOURCE ), AB_MCP_Sync_Order::row_read( self::OPTION_SECRET ) );
+		return ! in_array( false, $rows, true ) && in_array( null, $rows, true );
+	}
+
+	/**
 	 * A new key for this confirmed staging site, made by a person on the
 	 * page AlphaBridge → Staging («Renew the key»): where the production
 	 * site no longer accepts the old one (it was replaced or revoked there)

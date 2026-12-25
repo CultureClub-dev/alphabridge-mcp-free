@@ -665,6 +665,106 @@ final class StagingPageTest extends TestCase {
 		}
 	}
 
+	/* ------------------------------------ a staging copy without its key */
+
+	/** The staging copy, paired by the form or by the report of a copy an hour ago; what is wrong with its key. */
+	private function keyless( string $source, string $how ): void {
+		$this->on( 'staging' );
+		$record                   = \AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
+		$record['pair']['source'] = $source;
+		$record['pair']['at']     = time() - 3600;
+		\AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
+		if ( 'gone' === $how ) {
+			delete_option( \AB_MCP_Sync_Key::OPTION_SOURCE );
+		} elseif ( 'no private part' === $how ) {
+			delete_option( \AB_MCP_Sync_Key::OPTION_SECRET );
+		} elseif ( 'spoilt' === $how ) {
+			update_option( \AB_MCP_Sync_Key::OPTION_SOURCE, 'spoilt', false );
+		} elseif ( 'unread' === $how ) {
+			// The database does not answer for it: the cache reads as none, the row as an error.
+			delete_option( \AB_MCP_Sync_Key::OPTION_SOURCE );
+			require_once __DIR__ . '/support/wpdb-options-fake.php';
+			$GLOBALS['wpdb']           = new \wpdb();
+			$GLOBALS['wpdb']->unread[] = \AB_MCP_Sync_Key::OPTION_SOURCE;
+		}
+	}
+
+	/** The cards of the page above «More settings», each with its id or class and its text. */
+	private static function cards( DOMXPath $x ): array {
+		$out = array();
+		foreach ( $x->query( '//div[@class="ab-main"]/*[not(self::details)]' ) as $el ) {
+			$out[ $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' ) ] = trim( (string) preg_replace( '/\s+/u', ' ', $el->textContent ) );
+		}
+		return $out;
+	}
+
+	public static function keysGone(): array {
+		return array(
+			'paired by the form'            => array( AB_MCP_Staging::SOURCE_FORM, 'gone' ),
+			'on the first day of the copy'  => array( AB_MCP_Staging::SOURCE_COPY, 'gone' ),
+			'its private part alone'        => array( AB_MCP_Staging::SOURCE_FORM, 'no private part' ),
+		);
+	}
+
+	/**
+	 * Prüft, one case for each: a staging copy whose key is missing says so on
+	 * top of its page, with the button that makes it; after the click its
+	 * pairing code stands in sight, not folded away.
+	 * Sonst: the live site sends the person here, and the page says nothing
+	 * of the key, or that the copy is connected, and sends them back.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'keysGone' )]
+	public function testACopyWithoutItsKeySaysSoOnTopAndMakesItThere( string $source, string $how ): void {
+		$this->fetchable();
+		$this->keyless( $source, $how );
+		$x     = self::xpath( self::page() );
+		$cards = self::cards( $x );
+		self::assertSame( 'ab-staging-place', array_key_first( $cards ) );
+		self::assertSame( 'This staging site has no key yet. The production site takes changes over only from a staging site whose key a person confirmed there.Make the key', $cards['ab-staging-place'] );
+		$form = $x->query( '//*[@id="ab-staging-place"]//form[@method="post"][.//button[normalize-space(.)="Make the key"]]' );
+		self::assertSame( 1, $form->length );
+		self::assertSame( 'ab_mcp_staging_key', $x->query( './/input[@name="action"]', $form->item( 0 ) )->item( 0 )->getAttribute( 'value' ) );
+
+		$_REQUEST = $_POST = array( '_wpnonce' => $x->query( './/input[@name="_wpnonce"]', $form->item( 0 ) )->item( 0 )->getAttribute( 'value' ) );
+		try {
+			( new AB_MCP_Admin( self::registry() ) )->handle_staging_key();
+			self::fail( 'The handler ended without an answer.' );
+		} catch ( \AbTestExit $exit ) {
+			self::assertStringEndsWith( 'page=alphabridge-staging&ab_notice=staging_key_made#ab-staging-trust', $exit->detail );
+		}
+		$_GET = array( 'ab_notice' => 'staging_key_made' );
+		$x    = self::xpath( self::page() );
+		$code = $x->query( '//*[@id="ab-staging-trust"]//button[@data-copy]' );
+		self::assertSame( 1, $code->length );
+		self::assertTrue( $code->item( 0 )->getAttribute( 'data-copy' ) === \AB_MCP_Sync_Key::pairing_code() );
+		self::assertSame( 0, $x->query( 'ancestor::details[not(@open)]', $code->item( 0 ) )->length, 'In sight, nothing folded around it.' );
+		self::assertStringNotContainsString( 'has no key yet', implode( ' ', self::cards( $x ) ) );
+	}
+
+	/**
+	 * Prüft: a copy that has its key keeps its page as it was, on the first
+	 * day the word that it is connected included; one whose key does not read
+	 * is not said to have none.
+	 * Sonst: the person makes a new key where the old one is fine, and the
+	 * live site loses the copy.
+	 */
+	public function testACopyWithItsKeyOrOneThatDoesNotReadKeepsItsPage(): void {
+		$this->fetchable();
+		foreach ( array( 'there', 'spoilt', 'unread' ) as $how ) {
+			$stores = $this->stores;
+			foreach ( array( AB_MCP_Staging::SOURCE_FORM, AB_MCP_Staging::SOURCE_COPY ) as $source ) {
+				$this->keyless( $source, $how );
+				$cards = self::cards( self::xpath( self::page() ) );
+				self::assertStringNotContainsString( 'Make the key', implode( ' ', $cards ), $how );
+				self::assertStringNotContainsString( 'has no key yet', implode( ' ', $cards ), $how );
+				self::assertSame( AB_MCP_Staging::SOURCE_COPY === $source ? 'This copy is connected to ' . self::LIVE . '. Open the Staging page there now, so pages are paired while both sites are still the same.Open the Staging page of the live site ↗ (opens in a new tab)' : null, $cards['ab-staging-place'] ?? null, $how );
+			}
+			$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+			$this->here      = '';
+			$this->stores    = $stores;
+		}
+	}
+
 	/* --------------------------------------------- T7 on «Staging» */
 
 	public function testAFreeSiteSeesTheCardProOnceAndAPaidOneDoesNot(): void {

@@ -3950,6 +3950,19 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * That this staging site has no key yet, and the button that makes it
+	 * (handle_staging_key()).
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function make_key_html() {
+		$html  = '<p class="ab-direct__status">' . esc_html__( 'This staging site has no key yet. The production site takes changes over only from a staging site whose key a person confirmed there.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_key', '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_key">';
+		return $html . '<p><button class="ab-btn">' . esc_html__( 'Make the key', 'alphabridge-mcp' ) . '</button></p></form>';
+	}
+
+	/**
 	 * The key of this staging site (staging_trust_html()); where it has a
 	 * pair, its pairing code first, to copy for «Save and fetch» on the live
 	 * site (K5).
@@ -3960,11 +3973,7 @@ class AB_MCP_Admin {
 		$html   = '<h3 class="ab-setting__title">' . esc_html__( 'Key of this staging site', 'alphabridge-mcp' ) . '</h3>';
 		$answer = AB_MCP_Sync_Key::answer();
 		if ( null === $answer ) {
-			$html .= '<p class="ab-direct__status">' . esc_html__( 'This staging site has no key yet. The production site takes changes over only from a staging site whose key a person confirmed there.', 'alphabridge-mcp' ) . '</p>';
-			$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_key', '_wpnonce', true, false );
-			$html .= '<input type="hidden" name="action" value="ab_mcp_staging_key">';
-			$html .= '<p><button class="ab-btn">' . esc_html__( 'Make the key', 'alphabridge-mcp' ) . '</button></p></form>';
-			return $html;
+			return $html . self::make_key_html();
 		}
 		$pair   = AB_MCP_Staging::record()['pair'];
 		if ( null !== $pair ) {
@@ -4172,7 +4181,9 @@ class AB_MCP_Admin {
 
 	/**
 	 * Where a site without a confirmed key of its staging site stands, for
-	 * the place of the button (part K4a): on the staging site staging_copy
+	 * the place of the button (part K4a): on the staging site copy_no_key
+	 * where its own key is missing (AB_MCP_Sync_Key::missing(); its live
+	 * site sends the person here to look), staging_copy
 	 * for the first day after the report of a copy wrote its pair (M1; the
 	 * staging site does not learn when its live site fetched), else nothing
 	 * (its key and the way to it stand under «Key of this staging site»);
@@ -4189,6 +4200,14 @@ class AB_MCP_Admin {
 		$record = AB_MCP_Staging::record();
 		$pair   = $record['pair'];
 		if ( null !== $record['role'] && AB_MCP_Staging::ROLE_STAGING === $record['role']['value'] ) {
+			if ( AB_MCP_Sync_Key::missing() ) {
+				return array(
+					'state'   => 'copy_no_key',
+					'until'   => 0,
+					'address' => '',
+					'at'      => 0,
+				);
+			}
 			if ( null === $pair || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || $pair['at'] < time() - DAY_IN_SECONDS ) {
 				return null;
 			}
@@ -4235,12 +4254,16 @@ class AB_MCP_Admin {
 	 * this person's click still notes the state of this site (taking,
 	 * stopped), the place says not to copy yet and carries «Go on»; taking
 	 * goes on by itself. Other ways: the form of role and address, or the key
-	 * of the pair.
+	 * of the pair. A staging copy whose key is missing has here what stands
+	 * under «Key of this staging site» then (make_key_html()).
 	 *
 	 * @param array $lage What place_lage() gave.
 	 * @return string HTML, escaped.
 	 */
 	private function place_html( array $lage ) {
+		if ( 'copy_no_key' === $lage['state'] ) {
+			return '<section class="ab-card ab-staging-place" id="ab-staging-place">' . self::make_key_html() . '</section>';
+		}
 		$address = $lage['address'];
 		$until   = wp_date( 'Y-m-d H:i', (int) $lage['until'] );
 		$button  = false;

@@ -227,7 +227,7 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-key.php'      => array(
 			'__' => array( 14, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
-			'AB_MCP_Staging::role' => array( 6, 'make(), replace(), sign(), mac(), answer(): only a confirmed staging site has a key; rest_key(): whether it is sure that this site is none (K1).' ),
+			'AB_MCP_Staging::role' => array( 7, 'make(), replace(), sign(), mac(), answer(), missing(): only a confirmed staging site has a key; rest_key(): whether it is sure that this site is none (K1).' ),
 			'AB_MCP_Staging::record' => array( 2, 'pairing_code(): the stored address of the live site, which the code names at its end (K5, M7); carried over by hand, compared on the live site only (AB_MCP_Sync_Anchor::check_code()); rest_key(): the role in the record read past every cache (AB_MCP_Sync_Anchor::stand()), for the code of its 404 alone (K1).' ),
 			'get_option'           => array( 4, 'found(), secret() and mac_secret(): the key and the secret of its MACs, in the three options this class writes itself.' ),
 			'update_option'        => array( 2, 'renew() and store_secret(): those three options, without autoload.' ),
