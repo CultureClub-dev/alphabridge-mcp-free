@@ -3996,7 +3996,8 @@ final class PutLiveTest extends TestCase {
 	 * could not check another one, left a file of the uploads out, and left
 	 * out a must-use file that waits for its folder and a plugin the time of
 	 * the call did not reach for: the next round names the last two to its
-	 * fetching, neither of the two refused; the person who goes on with a
+	 * fetching, neither of the two refused, and does not ask the entrance for
+	 * them again; the person who goes on with a
 	 * click that stopped, and a new click, have all of them named again.
 	 * Sonst: every round fetches again what this site refuses each time.
 	 */
@@ -4013,11 +4014,13 @@ final class PutLiveTest extends TestCase {
 			$unit( 'mu_plugin', 'ab-it-lader.php' ),
 			$unit( 'plugin', 'ab-it-aktiv' ),
 		);
-		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription' ) ) );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription', 'language|plugins/ab-it-de_DE.l10n.php', 'plugin|ab-it-aktiv' ) ) );
 		PutLiveTestEntrance::$names = static fn(): array => array( 'code' => $units );
 		$take                       = self::take_piece( 'neu2' );
 		$named                      = array();
-		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $units, &$named ) {
+		$lists                      = array();
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $units, &$named, &$lists ) {
+			$lists[ $click['round'] ] = preg_grep( '/^(language|plugin)/', array_keys( $click['list'] ) );
 			$named[ $click['round'] ] = array_column( AB_MCP_Put_Live::names( 'any' )['code'], 'ref' );
 			$said                     = $take( $click, $keep );
 			if ( 'wrote' === $said ) {
@@ -4041,6 +4044,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'], (string) wp_json_encode( self::click_now()['held'] ) );
 		self::assertSame( array( 1 => $all, 2 => $again ), $named );
+		self::assertSame( array( 1 => array( 'language|plugins/ab-it-de_DE.l10n.php', 'plugin|ab-it-aktiv' ), 2 => array( 'plugin|ab-it-aktiv' ) ), array_map( 'array_values', $lists ) );
 
 		foreach ( array( 'The person goes on.' => array( 'take', true ), 'A new click.' => array( 'done', false ) ) as $case => list( $phase, $stop ) ) {
 			self::keep_click(

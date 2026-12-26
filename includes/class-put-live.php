@@ -1567,7 +1567,8 @@ final class AB_MCP_Put_Live {
 				'put'    => (string) $e['id'],
 				'user'   => (int) $e['user'],
 				'round'  => (int) $e['pro']['round'],
-				'list'   => (array) $e['pro']['list'],
+				// Without the units a run of this click refused: no round tries one again (names()).
+				'list'   => array_diff_key( (array) $e['pro']['list'], (array) ( $e['pro']['left'] ?? array() ) ),
 				'runs'   => (array) $e['pro']['runs'],
 				'took'   => $e['took'] + (array) $e['pro']['took'],
 				'finish' => (bool) $finish,
