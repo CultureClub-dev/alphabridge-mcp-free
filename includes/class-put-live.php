@@ -1879,7 +1879,8 @@ final class AB_MCP_Put_Live {
 			// the copy does not read, nothing says so. A plugin the question
 			// announced to be turned off and to go live in a new version was
 			// taken with its first step, the switch: it waits as well where its
-			// files there are not the ones bound of the copy, both read; with
+			// files there are not the ones bound of the copy, both read (new of
+			// its line is its text in that list, where it names the version); with
 			// its switch that failed too it waits once. So does a unit the copy
 			// no longer had at the question (it goes: gone) that is still there,
 			// as a plugin turned off whose removal was refused; where its files
@@ -1891,7 +1892,7 @@ final class AB_MCP_Put_Live {
 				$unit   = self::pro_unit( (string) $key, $one );
 				$name   = self::pro_name( (string) $key, $one );
 				$switch = '' !== $unit && '' !== (string) ( $want['activation'] ?? '' ) && ( '' === (string) ( $was['ref'] ?? '' ) || self::announced( $e['pro'], (string) $key, $one ) );
-				$files  = 'plugin' === $unit && '' !== (string) ( $want['files'] ?? '' ) && in_array( $name, (array) ( $e['pro']['off'] ?? array() ), true ) && in_array( $name, (array) ( $e['pro']['new'] ?? array() ), true );
+				$files  = 'plugin' === $unit && '' !== (string) ( $want['files'] ?? '' ) && in_array( $name, (array) ( $e['pro']['off'] ?? array() ), true ) && in_array( (string) ( $one['new'] ?? $name ), (array) ( $e['pro']['new'] ?? array() ), true );
 				$goes   = '' !== $unit && array() === ( $was['staging'] ?? null ) && '' !== (string) ( $was['ref'] ?? '' );
 				$bound  = $switch || $files || $goes ? self::pro_bound( (string) $key, $one, $now, $source ) : null;
 				$there  = is_array( $bound ) ? (string) ( $bound['live']['files'] ?? '' ) : '';
