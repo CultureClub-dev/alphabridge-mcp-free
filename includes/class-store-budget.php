@@ -4,17 +4,17 @@
  * 01.11.2026), counted under the store's lock.
  *
  * - Packages: at most MAX_PACKAGES open packages (out and in) on the site,
- *   at most MAX_BYTES declared by them together, and at most MAX_EXPORTS
+ *   at most MAX_BYTES of them together, and at most MAX_EXPORTS
  *   open exports (out) per account. A package is opened with the bytes it
  *   will hold (declared) and never grows past them
- *   (AB_MCP_Protected_Store::put()), so the declared bytes bound what the
- *   packages hold. A package counts until it is removed: a day after it was
+ *   (AB_MCP_Protected_Store::put()): it counts with them while it is open,
+ *   and with the bytes it holds (used) once it is closed. A package counts until it is removed: a day after it was
  *   made, or later while a run that is not closed holds it. Two rules count
  *   fewer (branch 5): the packages of one series, the parts of one
  *   inventory a cursor leads from one to the next (label SERIES and the
  *   same id), count as one open package and one open export; and a package
  *   that is closed (AB_MCP_Protected_Store::close(), an import checked
- *   whole) counts as open no more. Their bytes count all the same.
+ *   whole) counts as open no more. The bytes of both count all the same.
  * - Runs: a run books what it needs before its first write (backups,
  *   incoming packages, new media files, temporary files: book()); the
  *   bookings of all runs that are not closed, with this one, must leave
@@ -50,7 +50,7 @@ final class AB_MCP_Store_Budget {
 	/** Open packages (out and in) on the site at most. */
 	const MAX_PACKAGES = 5;
 
-	/** Bytes the open packages declare together at most (512 MiB). */
+	/** Bytes of the packages together at most, an open one as it declared, a closed one as it holds (512 MiB). */
 	const MAX_BYTES = 536870912;
 
 	/** Open exports (out) per account at most. */
@@ -131,7 +131,8 @@ final class AB_MCP_Store_Budget {
 		$exports = array();
 		$bytes   = 0;
 		foreach ( array_values( $packages ) as $i => $entry ) {
-			$bytes += $entry['declared'];
+			// A closed package takes no more bytes: it counts what it holds.
+			$bytes += $entry['closed'] ? $entry['used'] : $entry['declared'];
 			if ( $entry['closed'] ) {
 				continue;
 			}

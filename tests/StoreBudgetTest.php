@@ -50,6 +50,7 @@ final class StoreBudgetTest extends TestCase {
 				'area'     => $p[0],
 				'user_id'  => $p[1],
 				'declared' => $p[2],
+				'used'     => $p[2],
 				'label'    => '',
 				'closed'   => false,
 				'binding'  => '',
@@ -130,6 +131,7 @@ final class StoreBudgetTest extends TestCase {
 				'area'     => $p[0],
 				'user_id'  => $p[1],
 				'declared' => $p[2],
+				'used'     => $p[2],
 				'label'    => $p[3],
 				'closed'   => $p[4] ?? false,
 				'binding'  => '',
@@ -170,6 +172,25 @@ final class StoreBudgetTest extends TestCase {
 		self::assertSame( 'ab_mcp_store_quota', AB_MCP_Store_Budget::package_refusal( $joined, 'out', 1, 10, $a )->get_error_code(), 'A series whose packages are all closed is open no more: a new package of it counts.' );
 		$full = self::marked( array( 'in', 1, AB_MCP_Store_Budget::MAX_BYTES, '', true ) );
 		self::assertSame( 'ab_mcp_store_quota', AB_MCP_Store_Budget::package_refusal( $full, 'in', 1, 1 )->get_error_code(), 'Its bytes count until it is removed.' );
+	}
+
+	/**
+	 * Prüft: a closed package counts with the bytes it holds, one that is
+	 * open with those it declared; so hundreds of small packages of a day,
+	 * also those of a version before, leave room for the next.
+	 */
+	public function testAClosedPackageCountsTheBytesItHoldsAnOpenOneThoseItDeclared(): void {
+		$small = array_map( static fn( array $e ): array => array( 'used' => 26000 ) + $e, self::marked( ...array_fill( 0, 125, array( 'in', 1, 4260332, '', true ) ) ) );
+		self::assertNull( AB_MCP_Store_Budget::package_refusal( $small, 'in', 1, 4260332 ) );
+		$last              = count( $small ) - 1;
+		$small[ $last ]    = array(
+			'declared' => AB_MCP_Store_Budget::MAX_BYTES - 124 * 26000 - 10,
+			'closed'   => false,
+		) + $small[ $last ];
+		self::assertNull( AB_MCP_Store_Budget::package_refusal( $small, 'in', 1, 10 ), 'Exactly at the limit.' );
+		$res = AB_MCP_Store_Budget::package_refusal( $small, 'in', 1, 11 );
+		self::assertSame( 'bytes', $res->get_error_data()['quota'] );
+		self::assertSame( AB_MCP_Store_Budget::MAX_BYTES - 10, $res->get_error_data()['open'] );
 	}
 
 	public function testFiveHundredTwelveMebibytesDeclaredOnTheSite(): void {
@@ -273,6 +294,7 @@ final class StoreBudgetTest extends TestCase {
 			'area'     => $area,
 			'user_id'  => $user,
 			'declared' => $bytes,
+			'used'     => $bytes,
 			'label'    => $label,
 			'closed'   => $closed,
 			'binding'  => $binding,
