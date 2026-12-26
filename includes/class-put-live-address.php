@@ -160,7 +160,7 @@ final class AB_MCP_Put_Live_Address {
 	 * AlphaBridge Pro holds them together, each with why (held,
 	 * AB_MCP_Transfer_Held::text(); name, the page the reason is of). Reads only.
 	 *
-	 * @param array              $in   The entrance, its report done.
+	 * @param array              $in    The entrance, its report done.
 	 * @param array              $list  The list of an entrance, by key.
 	 * @param array<string,true> $goes  What goes with the click.
 	 * @param array              $waits waits().

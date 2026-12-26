@@ -638,7 +638,10 @@ final class AB_MCP_Sync_Out {
 	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
 	 * and may go once the later run did. Only where a step of that run laid it
 	 * there does it say so; else a person did. Something gone that no step of
-	 * that run took out (by_run()) goes the way it goes without one.
+	 * that run took out (by_run()) goes the way it goes without one. The same
+	 * for a page the step gave another address, whose row the later run wrote
+	 * again and still holds (its pair is active): without the way back of that
+	 * run first, the page would keep the other address for good.
 	 *
 	 * @param array    $journal The journal of the step that wrote.
 	 * @param int|null $pair_id Its pair.
@@ -656,22 +659,26 @@ final class AB_MCP_Sync_Out {
 		$trash = is_array( $row ) && 'trash' === $row['post_status'];
 		$w     = AB_MCP_Sync_Engine::writer_of( $journal );
 		$gone  = 'post' === $kind ? false === $row : null !== $w && null === $w::current( AB_MCP_Sync_Engine::live_of( $w, $ref ) );
-		$pair  = $trash || $gone ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
+		$moved = is_array( $row ) && ! $trash && isset( $object[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
+		$pair  = $trash || $gone || $moved ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
 		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
 			return is_wp_error( $pair ) ? $pair : null;
 		}
-		$run = self::by_run( $pair, $kind, $ref );
-		if ( $gone && ! $run ) {
-			return null;
+		if ( $moved ) {
+			$now  = AB_MCP_Sync_Post_Writer::current( (int) $ref );
+			$part = array_column( $journal['parts'], null, 'part' )['row'] ?? null;
+			$why  = is_array( $now ) && null !== $part && 'active' === $pair['state'] ? AB_MCP_Sync_Engine::decide( $part, AB_MCP_Sync_Post_Writer::part_hash( $now, 'row' ), '' ) : array();
+			$said = 'changed' === ( $why['stays'] ?? null ) ? $why['why'] . ' ' . self::stays_used() : null;
+		} elseif ( self::by_run( $pair, $kind, $ref ) ) {
+			$said = $gone
+				? __( 'A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
+				: __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' );
+		} else {
+			/* translators: %s: why the way back stopped, one or more whole sentences. */
+			$said = $gone ? null : sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) );
 		}
-		$said = $gone
-			? __( 'A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
-			: __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' );
-		return array(
-			'message' => $run
-				? $said
-				/* translators: %s: why the way back stopped, one or more whole sentences. */
-				: sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
+		return null === $said ? null : array(
+			'message' => $said,
 			'stays'   => 'changed',
 			'parts'   => array_map(
 				static fn( $part ) => array(

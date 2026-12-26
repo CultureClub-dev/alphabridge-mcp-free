@@ -3113,6 +3113,36 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( $row, self::row_of( $old ) );
 	}
 
+	/**
+	 * Prüft: the ways back of the runs of the click are taken one by one under
+	 * «Takeover», that of the run which gave the old page another address
+	 * first, while a later run made it a draft. Its step says why the page
+	 * stays and stays open; once the later run is back, it gives the page its
+	 * address again, and the whole site is as before.
+	 * Sonst: in this order the old page keeps the other address for good.
+	 */
+	public function testTheOldPageGetsItsAddressBackWhicheverRunGoesBackFirst(): void {
+		list( $old ) = self::a_page_of_the_same_address( 'page_on_front' );
+		$was   = self::site();
+		$row   = self::row_of( $old );
+		$click = self::clicked();
+		$new   = self::live_page( 'home' );
+		$runs  = array_merge( array_keys( $click['pro']['runs'] ), ( new \ReflectionMethod( PutLiveTest::class, 'click_runs' ) )->invoke( null, (string) $click['id'] ) );
+		sort( $runs );
+		self::assertCount( 3, $runs, 'The new page with the step before it, the setting, the old page.' );
+		self::assert_always_a_home(
+			static function () use ( $runs, $old ): void {
+				self::assertSame( 'closed_findings', self::by_hand( $runs[0] ) );
+				$ways = \AB_MCP_Sync_Run::reverts_of( $runs[0] );
+				self::assertSame( array( 'skipped', 'The part row was changed since the step wrote it, so it is left as it is. Once that is no longer so, plan the way back again.' ), self::said_back( end( $ways ), $old, $runs[0] ) );
+				foreach ( array( 2, 1, 0 ) as $k ) {
+					self::by_hand( $runs[ $k ] );
+				}
+			}
+		);
+		self::assertSame( array( $row, $was ), array( self::row_of( $old ), array_diff_key( self::site(), array( $new => true ) ) ) );
+	}
+
 	/** Every address a page of A gets while a call runs, in turn. */
 	private static function addresses_of( int $id, callable $fn ): array {
 		$out  = array( self::row_of( $id )['post_name'] );
