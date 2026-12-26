@@ -641,7 +641,7 @@ final class AB_MCP_Sync_Report {
 			return $pairs;
 		}
 		// The units with their pairs (Z8b, E2).
-		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs, $env_side['gone'] );
+		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs, $env_side['gone'], AB_MCP_Sync_Gone::units_here( (string) $head['source_id'] ) );
 		// The folders no file of an attachment is laid in: of the environment
 		// and of the field guards of the inventory (Z8b, the media path after
 		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.

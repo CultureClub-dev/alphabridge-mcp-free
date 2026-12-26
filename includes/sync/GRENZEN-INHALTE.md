@@ -708,8 +708,16 @@ verschieden den Anfangsstand. Was bleibt und warum:
   hat, bekommt sein Paar aus dem Anfangsstand und kommt mit keinem Klick
   zurück. Auf der Kopie unverändert: niemand nennt es, wie bei Inhalten; dort
   geändert: genannt, mit dem Weg. Ohne Anfangsstand (Kopie mit
-  Verbindungscode, Umgebung beim Kopieren nicht gelesen) gilt es wie bisher
-  als neu auf der Kopie und kommt mit AlphaBridge Pro zurück.
+  Verbindungscode, Umgebung beim Kopieren nicht gelesen, Stufe «Paare»
+  übersprungen, Anfangsstand verbraucht) gilt der Vermerk von Live
+  (`AB_MCP_Sync_Gone::units_here()`): Eine Website mit einer Kopie, oder die
+  auf eine wartet, vermerkt jedes dort gelöschte Plugin und Theme mit der
+  Zeit. Was seit dem Entstehen der Kopie gelöscht wurde, kommt mit keinem
+  Klick zurück und wird immer genannt, denn ob die Kopie es geändert hat,
+  sagt dann nichts. Kein Vermerk entsteht, wenn jemand den Ordner von Hand
+  löscht (SFTP), und keiner zwischen dem Kopieren mit einem fremden Werkzeug
+  und der Verbindung mit dem Code; dann gilt es wie bisher als neu auf der
+  Kopie.
 - Nach dem ersten Holen ist der Anfangsstand verbraucht (`used()`), `units()`
   kennt ihn danach nicht mehr. Eine Einheit, die beim ersten Holen kein Paar
   bekam (nicht ganz gelesen, gesperrt, Bericht ohne Umgebung), bekommt später

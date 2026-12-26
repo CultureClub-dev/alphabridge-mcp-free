@@ -402,6 +402,58 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertSame( array( 'plugin ab-it-inaktiv' => array( 'equal', 'none', 0 ) ), self::said( array( 'plugin ab-it-inaktiv' ) ), 'Back on the copy: its note says nothing any more.' );
 	}
 
+	/** A plugin (its file) or a theme (its folder) deleted on this site as «Delete» in wp-admin does it. */
+	private static function deleted_here( string $call, $what ): void {
+		require_once ABSPATH . 'wp-admin/includes/admin.php';
+		self::assertTrue( $call( $what ) );
+	}
+
+	/**
+	 * Prüft: a plugin or theme this site deleted since the copy was made comes
+	 * back with no click where nothing else says so: before the first fetching
+	 * of a copy connected with its pairing code, and after that of one made
+	 * with the button at which it got no base. It is named, with the way. One
+	 * deleted while the button waits for its copy is noted for that copy. One
+	 * deleted here before the copy was made and there now is new on the copy.
+	 * Sonst: red at a13ee8e1, the click installs a plugin again someone took
+	 * off the live site, and turns it on.
+	 */
+	#[TestWith( array( 'code' ) )]
+	#[TestWith( array( 'button' ) )]
+	public function testWhatThisSiteDeletedSinceTheCopyWasMadeComesBackWithNoClick( string $how ): void {
+		$fetched = static fn() => 'code' === $how ? self::of( 'fetched', new SyncPickupTestFetcher( array(), true ) ) : self::of( 'fetched' );
+		if ( 'code' === $how ) {
+			self::of( 'button' );
+			self::of( 'copied', AB_MCP_IT_Sites::url( 'b' ) );
+			self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK ) ) );
+			self::pair();
+		} else {
+			file_put_contents( AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-zwei' ) . '/gross.txt', 'Zu gross' );
+			file_put_contents( AB_MCP_IT_Code::path( 'a', 'theme', 'ab-it-inaktiv' ) . '/gross.txt', 'Zu gross' );
+			self::of( 'button' );
+			self::deleted_here( 'delete_plugins', array( 'ab-it-allein/ab-it-allein.php' ) );
+			self::of( 'copied' );
+			self::of( 'first_visit' );
+			$fetched();
+			self::assertSame( array( \AB_MCP_Sync_Gone::unit_key( 'plugin', 'ab-it-allein' ) ), \AB_MCP_Sync_Gone::units_here( (string) AB_MCP_Sync_Anchor::active()['source_id'] ) );
+		}
+		self::deleted_here( 'delete_plugins', array( 'ab-it-zwei/ab-it-zwei.php' ) );
+		self::deleted_here( 'delete_theme', 'ab-it-inaktiv' );
+		$want = array(
+			'plugin ab-it-zwei'   => array( 'deleted_live_changed_staging', 'keep', 1 ),
+			'theme ab-it-inaktiv' => array( 'deleted_live_changed_staging', 'keep', 1 ),
+		);
+		$fetched();
+		self::assertSame( $want, self::said( array_keys( $want ) ) );
+		self::assertCount( 2, self::of( 'stayed' )['This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.'] ?? array() );
+		$row = json_decode( (string) \AB_MCP_Sync_Order::row_read( \AB_MCP_Sync_Gone::OPTION ), true );
+		$key = \AB_MCP_Sync_Gone::unit_key( 'plugin', 'ab-it-zwei' );
+		$row['gone'][ $key ] = array( 'unit', '', 1, '' );
+		update_option( \AB_MCP_Sync_Gone::OPTION, wp_json_encode( $row ), false );
+		$fetched();
+		self::assertSame( array( 'plugin ab-it-zwei' => array( 'only_staging', 'create', 2 ) ) + $want, self::said( array_keys( $want ) ), 'Deleted here before the copy was made.' );
+	}
+
 	/**
 	 * Prüft: another theme chosen on the copy before its first fetching is a
 	 * change of the copy, which the click takes with its menus and widgets. An

@@ -548,6 +548,18 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * The group of the state the copy with this source began from, also once
+	 * it is used up: which button this copy was made with. '' for none.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return string
+	 */
+	public static function noted( $source_id ) {
+		$bound = self::row( self::OPTION );
+		return $source_id === ( $bound['source_id'] ?? null ) ? (string) ( $bound['gid'] ?? $bound['dates'] ?? '' ) : '';
+	}
+
+	/**
 	 * The state the copy with this source began from, by kind NUL ref, in
 	 * the order it was noted (is() with ref, hash, instances and modified; hash null
 	 * where its form was not read whole or is of another version of the

@@ -3262,9 +3262,10 @@ final class AB_MCP_Sync_Env {
 	 * @param array[] $live    The lines of this site.
 	 * @param array[] $pairs   The pairs of the source (AB_MCP_Sync_Pairs::decode()).
 	 * @param string[] $gone   What the staging site says was deleted there (AB_MCP_Sync_Gone::units()).
+	 * @param string[] $here   What this site says was deleted here since the copy was made (AB_MCP_Sync_Gone::units_here()).
 	 * @return array{entries:array[],counts:array,blocked:array[],guarded:string[],guards_known:bool} guarded: the folders of the uploads the media path lays no file of an attachment in (AB_MCP_Sync_Decision::guard_locks(), guards_path()); guards_known: whether staging named its guards in every folder (guards_of()).
 	 */
-	public static function compare( array $staging, array $live, array $pairs = array(), array $gone = array() ) {
+	public static function compare( array $staging, array $live, array $pairs = array(), array $gone = array(), array $here = array() ) {
 		$s = self::by_ref( $staging );
 		$l = self::by_ref( $live );
 		// A name one site holds by its rules and the other not: by its
@@ -3333,6 +3334,15 @@ final class AB_MCP_Sync_Env {
 					if ( 'only_live' === $item['result'] && array() !== $gone && in_array( AB_MCP_Sync_Gone::unit_key( $env, $ref ), $gone, true ) ) {
 						// The copy had it: no tool left it out.
 						$item['deleted'] = true;
+					}
+					if ( 'only_staging' === $item['result'] && 'create' === $item['action'] && in_array( AB_MCP_Sync_Gone::unit_key( $env, $ref ), $here, true ) ) {
+						// No pair says it: the removal holds, as of one the copy changed since.
+						$item = array(
+							'result'  => 'deleted_live_changed_staging',
+							'action'  => 'keep',
+							'deleted' => true,
+							'words'   => 'Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back.',
+						) + $item;
 					}
 					foreach ( AB_MCP_Sync_Decision::paged( $item ) as $one ) {
 						$entries[] = $one;
