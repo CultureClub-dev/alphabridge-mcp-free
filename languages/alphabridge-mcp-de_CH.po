@@ -13719,7 +13719,7 @@ msgid "This plugin is active on one site and not on the other. The click leaves 
 msgstr "Dieses Plugin ist auf der einen Website aktiv und auf der anderen nicht. Der Klick lässt das so, denn ein Werkzeug, das eine Website kopiert, schaltet manche Plugins von sich aus ab. Haben Sie es selbst geändert, machen Sie dasselbe auf der Live-Website."
 
 msgid "The new version on the staging site no longer has the main file this plugin runs with on this site, so the plugin would stop here. Install the new version on this site yourself under Plugins and activate it, then make a new report."
-msgstr "Die neue Version auf der Staging-Site hat die Hauptdatei nicht mehr, mit der dieses Plugin auf dieser Website läuft; es bliebe hier also stehen. Installieren Sie die neue Version auf dieser Website selbst unter «Plugins», aktivieren Sie sie und machen Sie danach einen neuen Bericht."
+msgstr "Die neue Version auf der Staging-Website hat die Hauptdatei nicht mehr, mit der dieses Plugin auf dieser Website läuft; es bliebe hier also stehen. Installieren Sie die neue Version auf dieser Website selbst unter «Plugins», aktivieren Sie sie und machen Sie danach einen neuen Bericht."
 
 msgid "Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live."
 msgstr "Bleibt bei diesem Klick auf der Live-Website, weil sein Menü dort bleibt, wie es ist, bis das neue Menü oder Theme der Kopie live geht."
@@ -13755,4 +13755,4 @@ msgid "file “%s” in the uploads folder"
 msgstr "Datei «%s» im Ordner uploads"
 
 msgid "Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back."
-msgstr "Auf dieser Website gelöscht, seit die Kopie gemacht wurde: Die Löschung gilt hier, von der Staging-Site kommt nichts zurück."
+msgstr "Auf dieser Website gelöscht, seit die Kopie gemacht wurde: Die Löschung gilt hier, von der Staging-Website kommt nichts zurück."
