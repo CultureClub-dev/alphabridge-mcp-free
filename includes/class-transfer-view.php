@@ -1948,7 +1948,7 @@ final class AB_MCP_Transfer_View {
 		foreach ( $stays as $key => $one ) {
 			$why  = (string) ( $one['why'] ?? '' );
 			$text = self::stays_text( (string) $key, $one, $in );
-			if ( '' === $why && AB_MCP_Transfer_Held::UNPUBLISHED === ( $one['held']['lock'] ?? null ) ) {
+			if ( '' === $why && ( AB_MCP_Transfer_Held::UNPUBLISHED === ( $one['held']['lock'] ?? null ) || isset( $one['held']['name'] ) ) ) {
 				// The settings of the home page have one name: one line for them.
 				$groups[ $why ][ $text ] = array( $one );
 				continue;
@@ -2161,7 +2161,7 @@ final class AB_MCP_Transfer_View {
 					return '';
 				}
 		}
-		return in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ? AB_MCP_Transfer_Held::text( $one['held'] ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+		return isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ? AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**

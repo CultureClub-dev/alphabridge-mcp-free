@@ -2007,7 +2007,7 @@ final class AB_MCP_Put_Live {
 		$list   = null === $listed ? array() : $listed['list'];
 		$names  = (array) ( $put['names'] ?? array() );
 		// The settings that stay with their page say so, before a click and after it.
-		$held += array_map( static fn(): array => array( 'lock' => AB_MCP_Transfer_Held::UNPUBLISHED, 'facts' => array() ), (array) ( $listed['front'] ?? array() ) );
+		$held += array_map( static fn( array $one ): array => $one['held'], (array) ( $listed['front'] ?? array() ) );
 		foreach ( array_intersect_key( $held, $names ) as $key => $why ) {
 			$names[ $key ]['held'] = $why;
 		}
@@ -2738,8 +2738,8 @@ final class AB_MCP_Put_Live {
 				$goes += $then;
 			} while ( array() !== $then );
 			$more   = AB_MCP_Put_Live_Address::waits( $in, $list, $laid, $goes );
-			$with   = AB_MCP_Put_Live_Address::front( $in, $list, array_diff_key( $goes, $more ) );
 			$waits += $more;
+			$with   = AB_MCP_Put_Live_Address::front( $in, $list, array_diff_key( $goes, $more ), $waits );
 			$front += $with;
 			$list   = array_diff_key( $list, $with );
 		} while ( array() !== $more || array() !== $with );

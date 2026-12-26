@@ -2848,9 +2848,10 @@ final class SyncRemoveTest extends TestCase {
 	 * copy the one of $place has another name and address and is a draft, or
 	 * with $how it is in the trash there (gone) or stays published (public),
 	 * and a new page has its address and its place. With $how the old one has
-	 * another address (name), and the new one is under the page «angebot»
-	 * (under). The ids of the two, the first the one of $place, and the new page
-	 * on the copy.
+	 * another address (name), the new one is under the page «angebot» (under),
+	 * or it is «start» of both sites with another address on the copy (here).
+	 * The ids of the two, the first the one of $place, and the new page on the
+	 * copy.
 	 */
 	private static function a_page_of_the_same_address( string $place, array $new = array(), array $set = array(), array $how = array() ): array {
 		$name = $how['name'] ?? self::ADDRESS[ $place ];
@@ -2859,6 +2860,7 @@ final class SyncRemoveTest extends TestCase {
 			$ids[ $at ] = self::on_a( 'page', $at === $place ? $name : self::ADDRESS[ $at ], array( 'post_title' => $title ) );
 		}
 		$under = self::on_a( 'page', 'angebot', array( 'post_title' => 'Angebot' ) );
+		$here  = isset( $how['here'] ) ? self::on_a( 'page', 'start', array( 'post_title' => 'Neu' ) ) : 0;
 		$new  += isset( $how['under'] ) ? array( 'post_parent' => $under ) : array();
 		update_option( 'show_on_front', 'page' );
 		foreach ( $ids as $at => $id ) {
@@ -2872,7 +2874,10 @@ final class SyncRemoveTest extends TestCase {
 		} else {
 			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_name' => self::ADDRESS[ $place ] . '-alt', 'post_title' => 'Alt' ) ) ) );
 		}
-		$there = self::on_b( self::args( 'page', $name, 'Neu.', $new + array( 'post_title' => 'Neu' ) ) );
+		if ( $here > 0 ) {
+			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $here, 'post_name' => $name, 'post_content' => 'Neu.' ) ) ) );
+		}
+		$there = $here > 0 ? $here : self::on_b( self::args( 'page', $name, 'Neu.', $new + array( 'post_title' => 'Neu' ) ) );
 		self::copy_of( 'set_on_the_copy', $set + array( $place => $there ) + ( isset( $how['gone'] ) ? array( 'show_on_front' => 'page' ) : array() ) );
 		if ( ! isset( $how['gone'] ) && ! isset( $how['public'] ) ) {
 			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_status' => 'draft' ) ) ) );
@@ -2974,6 +2979,32 @@ final class SyncRemoveTest extends TestCase {
 		$had = self::addresses_of( $old, static fn() => self::clicked() );
 		$new = (int) ( get_page_by_path( 'angebot/home' )->ID ?? 0 );
 		self::assertSame( array( array( 'home' ), $row, array( $new, $other ), array() ), array( $had, self::row_of( $old ), self::places(), self::copy_of( 'click' )['open'] ) );
+	}
+
+	/**
+	 * Prüft: the page the copy made its home page is published here already,
+	 * under another address, and its change waits, as the home page here has
+	 * the one it wants and keeps it (a comment holds it). So the setting stays
+	 * as well: the question counts neither, the list gives both the reason of
+	 * the page, and the click brings only a third page.
+	 * Sonst: visitors get the page as it was before its change as home page.
+	 */
+	public function testTheSettingsStayWithAPageThatWaitsForItsAddress(): void {
+		list( $old, , $page ) = self::a_page_of_the_same_address( 'page_on_front', array(), array(), array( 'gone' => true, 'here' => true ) );
+		wp_insert_comment( array( 'comment_post_ID' => $old, 'comment_content' => 'Schön.', 'comment_approved' => 1 ) );
+		$third = self::live_page( 'angebot' );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $third, 'post_content' => 'Auf der Kopie geändert.' ) ) ) );
+		$was = self::site();
+		self::copy_of( 'asked' );
+		$text = self::question()[0];
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', $text );
+		self::assertStringNotContainsString( 'Also going live', $text );
+		$waits = str_replace( 'is not on the live site yet', 'was not changed on the live site', self::KEEPS_ITS_ADDRESS['page_on_front'] );
+		$said  = self::page_said();
+		self::assertSame( array( 2, false ), array( substr_count( $said, $waits ), str_contains( $said, self::UNPUBLISHED ) ), $said );
+		self::copy_of( 'yes' );
+		$was[ $third ][3] = 'Auf der Kopie geändert.';
+		self::assertSame( array( $was, 'start' ), array( self::site(), get_post_field( 'post_name', $page ) ) );
 	}
 
 	/** «Yes, put live», one step of a run in each request, until $done holds; then the click stands still, as after a request that ended. */

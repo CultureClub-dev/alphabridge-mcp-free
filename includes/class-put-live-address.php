@@ -155,20 +155,29 @@ final class AB_MCP_Put_Live_Address {
 	/**
 	 * The settings of the home page in the list of a click that stay with a
 	 * page one of them names: it changed on the copy, does not go with the
-	 * click and is not published here. All of them then, as AlphaBridge Pro
-	 * holds them together. Reads only.
+	 * click and is not published here, or waits for its address (waits()), as
+	 * visitors would get it there as it was before. All of them then, as
+	 * AlphaBridge Pro holds them together, each with why (held,
+	 * AB_MCP_Transfer_Held::text(); name, the page the reason is of). Reads only.
 	 *
 	 * @param array              $in   The entrance, its report done.
-	 * @param array              $list The list of an entrance, by key.
-	 * @param array<string,true> $goes What goes with the click.
+	 * @param array              $list  The list of an entrance, by key.
+	 * @param array<string,true> $goes  What goes with the click.
+	 * @param array              $waits waits().
 	 * @return array Of the list, by key.
 	 */
-	public static function front( array $in, array $list, array $goes ): array {
+	public static function front( array $in, array $list, array $goes, array $waits ): array {
 		$names = (array) ( $in['unpaired']['put']['names'] ?? array() );
 		$set   = array_intersect_key( $list, self::settings() );
 		foreach ( array() === $set ? array() : array_intersect_key( AB_MCP_Put_Live::pages_named( $in ), $set ) as $page ) {
-			if ( isset( $names[ $page ] ) && ! isset( $goes[ $page ] ) && ! isset( $list[ $page ] ) && ! self::published( (int) $names[ $page ]['live'], $page ) ) {
-				return $set;
+			$stays = isset( $names[ $page ] ) && ! isset( $goes[ $page ] ) && ! isset( $list[ $page ] );
+			$here  = $stays && self::published( (int) $names[ $page ]['live'], $page );
+			if ( $stays && ( ! $here || isset( $waits[ $page ] ) ) ) {
+				$why = $here ? $waits[ $page ] + array( 'name' => (string) $names[ $page ]['name'] ) : array(
+					'lock'  => AB_MCP_Transfer_Held::UNPUBLISHED,
+					'facts' => array(),
+				);
+				return array_map( static fn( array $one ): array => array( 'held' => $why ) + $one, $set );
 			}
 		}
 		return array();
