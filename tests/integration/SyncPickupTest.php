@@ -680,6 +680,7 @@ final class SyncPickupTest extends TestCase {
 				'Accept'                      => 'application/json',
 				'X-AlphaBridge-Order-Secret'  => $seen['secret'],
 				'X-AlphaBridge-Order-Accepts' => 'modified',
+				'X-AlphaBridge-Order-Widgets' => '1',
 			),
 			$seen['args']['headers'],
 			'The announcement in its header beside the secret, nowhere else.'

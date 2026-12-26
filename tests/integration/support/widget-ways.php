@@ -21,6 +21,16 @@ function ab_it_widgets_visited(): array {
 	return array( array_diff_key( (array) get_option( 'sidebars_widgets' ), array( 'array_version' => 1 ) ), array_values( array_filter( array_keys( (array) get_option( 'widget_text' ) ), 'is_int' ) ) );
 }
 
+/** A new text widget put into an area as the block editor for widgets does: its id, or what WordPress refused. */
+function ab_it_widget_new( string $area, string $title, string $text ): string {
+	require_once ABSPATH . 'wp-admin/includes/admin.php';
+	ab_it_widget_areas();
+	$request = new WP_REST_Request( 'POST', '/wp/v2/widgets' );
+	$request->set_body_params( array( 'id_base' => 'text', 'sidebar' => $area, 'instance' => array( 'raw' => array( 'title' => $title, 'text' => $text ) ) ) );
+	$answer = rest_do_request( $request );
+	return $answer->is_error() ? (string) wp_json_encode( $answer->get_data() ) : (string) $answer->get_data()['id'];
+}
+
 /** A text widget taken out of its area by one of the ways; what WordPress refused, else nothing. */
 function ab_it_widget_without( string $way, string $area, string $id ): array {
 	require_once ABSPATH . 'wp-admin/includes/admin.php';

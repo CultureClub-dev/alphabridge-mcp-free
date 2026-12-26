@@ -1043,6 +1043,39 @@ final class SyncStructureOutTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a widget deleted on the copy and a new one put into the other
+	 * area, to which WordPress gives the number of the deleted one: both areas
+	 * go, and the report says which widget is new under an old number. With the
+	 * settings of the one here it is that one, dragged: the area it left stays.
+	 * Sonst: red at 9d4be283, both changes stay on the copy for good.
+	 */
+	public function testANewWidgetUnderTheNumberOfADeletedOneIsNoneThatWasDragged(): void {
+		self::widgets_a();
+		self::live( 'a_copy' );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		self::assertSame( array(), self::widgets_b( 'ab_it_widget_without', 'editor', 'sidebar-1', 'text-4' ) );
+		self::assertSame( 'text-4', self::widgets_b( 'ab_it_widget_new', 'sidebar-2', 'Neu', 'Ab Mai offen.' ) );
+		$says = static function (): array {
+			self::copy_of( 'fetched' );
+			$source = (string) \AB_MCP_Sync_Anchor::active()['source_id'];
+			$found  = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Report::find( (string) AB_MCP_Transfer::entrance( $source )['report']['report_id'], $source ) );
+			$out    = array();
+			foreach ( $found['index']['parts'] as $part ) {
+				foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $part ) as $entry ) {
+					if ( 'widget_area' === $entry['kind'] && AB_MCP_Transfer::stayed( $entry ) > 0 ) {
+						$out[ $entry['live']['ref'] ] = array( $entry['action'], $entry['gone'] ?? array(), $entry['anew'] ?? array() );
+					}
+				}
+			}
+			ksort( $out );
+			return $out;
+		};
+		self::assertSame( array( 'sidebar-1' => array( 'take_over', array( 'text-4' ), array() ), 'sidebar-2' => array( 'take_over', array(), array( 'text-4' ) ) ), $says() );
+		self::b( array( array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => get_option( 'widget_text' ) ) ) );
+		self::assertSame( array( 'sidebar-1' => array( 'locked', array(), array() ), 'sidebar-2' => array( 'take_over', array(), array() ) ), $says() );
+	}
+
+	/**
 	 * Prüft: a menu item gone on the copy without a note (before it was
 	 * connected, or by an older AlphaBridge) stays on the live site, and the
 	 * item beside it that was renamed goes there; both ways the menu keeps its

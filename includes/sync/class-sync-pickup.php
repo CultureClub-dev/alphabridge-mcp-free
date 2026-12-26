@@ -2067,6 +2067,7 @@ final class AB_MCP_Sync_Pickup {
 						'Accept'                   => 'application/json',
 						AB_MCP_Sync_Order::HEADER  => $secret,
 						AB_MCP_Sync_Order::ACCEPTS => 'modified',
+						AB_MCP_Sync_Order::WIDGETS => '1',
 					),
 				)
 			);

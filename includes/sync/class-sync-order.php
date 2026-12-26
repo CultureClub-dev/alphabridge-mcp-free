@@ -96,6 +96,9 @@ final class AB_MCP_Sync_Order {
 	/** What an announcement may name, its value after trim() exactly one of them: the time of the last save on the lines, also on one a credential holds. */
 	const ACCEPTED = array( 'modified' );
 
+	/** The header that announces, with the value 1, that the production site takes the hash of each widget of an area besides; one of its own, as ACCEPTS is read as a whole. */
+	const WIDGETS = 'X-AlphaBridge-Order-Widgets';
+
 	/** Fetching switched off by a person: bind, at, user_id; no autoload. */
 	const OPTION_OFF = 'ab_mcp_sync_order_off';
 
@@ -202,7 +205,7 @@ final class AB_MCP_Sync_Order {
 		if ( null === $order ) {
 			return $result;
 		}
-		return self::fulfil( $order, self::accepts( $request ) );
+		return self::fulfil( $order, self::accepts( $request ), '1' === $request->get_header( self::WIDGETS ) );
 	}
 
 	/**
@@ -366,9 +369,10 @@ final class AB_MCP_Sync_Order {
 	 *
 	 * @param array $order    The order sheet.
 	 * @param bool  $modified Whether the order announced modified (accepts()).
+	 * @param bool  $widgets  Whether it announced the hash of each widget (WIDGETS).
 	 * @return WP_REST_Response
 	 */
-	private static function fulfil( array $order, $modified = false ) {
+	private static function fulfil( array $order, $modified = false, $widgets = false ) {
 		if ( 'copy' === $order['purpose'] ) {
 			return self::board( $order );
 		}
@@ -395,7 +399,7 @@ final class AB_MCP_Sync_Order {
 			return self::refused( 'busy' );
 		}
 		try {
-			return self::make( $order, $user_id, $bind, $modified );
+			return self::make( $order, $user_id, $bind, $modified, $widgets );
 		} finally {
 			self::unlock( self::OPTION_MAKING, $making );
 		}
@@ -539,9 +543,10 @@ final class AB_MCP_Sync_Order {
 	 * @param int         $user_id  The account of the permission.
 	 * @param string|null $bind     AB_MCP_Staging::bind() before (null for a pair of an older version).
 	 * @param bool        $modified Whether the order announced modified: only the inventory carries it.
+	 * @param bool        $widgets  Whether it announced the hash of each widget: likewise.
 	 * @return WP_REST_Response
 	 */
-	private static function make( array $order, $user_id, $bind, $modified = false ) {
+	private static function make( array $order, $user_id, $bind, $modified = false, $widgets = false ) {
 		require_once __DIR__ . '/class-sync-export.php';
 		$marks  = self::marks();
 		$series = null;
@@ -564,7 +569,7 @@ final class AB_MCP_Sync_Order {
 		try {
 			wp_set_current_user( $user_id );
 			if ( 'inventory' === $order['purpose'] ) {
-				$made = AB_MCP_Sync_Export::make_for_pair( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified ) );
+				$made = AB_MCP_Sync_Export::make_for_pair( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified, 'widgets' => true === $widgets ) );
 			} elseif ( 'env' === $order['purpose'] ) {
 				// Only a production site that orders the environment orders it
 				// (E3 of «Pro-Klick»), and that one takes the file lists.

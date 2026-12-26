@@ -923,6 +923,11 @@ Grenzen:
 - Ein Widget-Bereich gilt nie als entfernt, und ein daraus entferntes Widget nennt niemand: Ein anderes Theme auf der
   Kopie nimmt Bereiche weg und verschiebt Widgets, ohne dass jemand etwas entfernt. Die Liste nennt den Bereich und sagt,
   dass man die Änderung auf Live selbst macht.
+- WordPress gibt die Nummer eines gelöschten Widgets dem nächsten neuen. Verschoben ist ein Widget darum nur, wenn auch
+  sein Inhalt der von Live ist (Prüfsumme je Widget, `widgets` in der Zeile; das neue steht als `anew` im Eintrag seines
+  Bereichs). Wer eines verschiebt und dabei ändert, hat es für den Bericht entfernt und neu gemacht. Eine Kopie mit einer
+  Fassung ohne diese Prüfsumme, ein gleich gebliebenes neues Widget und ein Bereich, den auch Live geändert hat: wie
+  verschoben, beide Bereiche bleiben.
 - Bei einem Menü sagt die Liste, was daraus entfernt wurde; entfernt die Person dasselbe auf Live, ist die Sperre beim
   nächsten Klick weg. Den Rest des Menüs überträgt nur AlphaBridge Pro.
 - Ein vor dem ersten Holen entfernter Menüeintrag steht allein in der Liste, sein Menü nicht: Es ist nicht gesperrt.

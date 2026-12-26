@@ -805,6 +805,7 @@ final class AB_MCP_Sync_Decision {
 	 */
 	private static function operation_locks( array &$items, callable $complete ) {
 		self::whole_menus( $items );
+		self::new_widgets( $items );
 		$shown = AB_MCP_Sync_Out::takes( 'widget_area', null ) ? self::shown_widgets( $items, $complete ) : null;
 		$menus = array(
 			'l' => array(),
@@ -1013,6 +1014,49 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
+	 * The widgets of an area on staging that are new there under the number of
+	 * another one (anew of the item, their ids there): WordPress gives the
+	 * number of a deleted widget to the next new one. The base of another area
+	 * has that number, and the widget says something else than the one that
+	 * area, left as it was, still has here. With the same settings a person
+	 * dragged it. Where a line has no hash of its widgets (an older version on
+	 * staging) nothing tells the two apart, and none is new.
+	 *
+	 * @param array[] $items Items (changed in place).
+	 */
+	private static function new_widgets( array &$items ) {
+		$had = array();
+		foreach ( $items as $i => $item ) {
+			$base = 'widget_area' === $item['kind'] ? $item['pair']['base_extra']['instances'] ?? null : null;
+			$here = 'unchanged' === ( $item['sides']['live'] ?? null ) ? self::widgets_of( $item['l'] ) : array();
+			foreach ( is_array( $base ) ? array_values( (array) $base['staging'] ) : array() as $at => $id ) {
+				$had[ AB_MCP_Sync_Canon::encode( $id ) ][ $i ] = $here[ AB_MCP_Sync_Canon::encode( array_values( (array) $base['live'] )[ $at ] ?? '' ) ] ?? '';
+			}
+		}
+		foreach ( $items as $i => $item ) {
+			$there = 'widget_area' === $item['kind'] ? self::widgets_of( $item['s'] ) : array();
+			foreach ( array() === $there ? array() : $item['s']['instances'] as $id ) {
+				$key = AB_MCP_Sync_Canon::encode( $id );
+				if ( isset( $had[ $key ] ) && ! isset( $had[ $key ][ $i ] ) && ! in_array( '', $had[ $key ], true ) && ! in_array( $there[ $key ], $had[ $key ], true ) ) {
+					$items[ $i ]['anew'][] = $id;
+				}
+			}
+		}
+	}
+
+	/**
+	 * The hash of each widget of an area by its encoded id; none where its line does not say it.
+	 *
+	 * @param array|null $line Its line.
+	 * @return array<string,string>
+	 */
+	private static function widgets_of( $line ) {
+		$ids = (array) ( $line['instances'] ?? array() );
+		$own = (array) ( $line['widgets'] ?? array() );
+		return count( $ids ) === count( $own ) ? array_combine( array_map( array( AB_MCP_Sync_Canon::class, 'encode' ), $ids ), $own ) : array();
+	}
+
+	/**
 	 * Every widget the staging site still has in an area of a theme
 	 * (AB_MCP_Sync_Widget_Times::area()), also one its line leaves out as a
 	 * credential: a widget of a base that is not among these was removed
@@ -1036,7 +1080,9 @@ final class AB_MCP_Sync_Decision {
 			}
 			$left_out = preg_filter( '/^widget:/', '', array_filter( (array) ( $item['s']['b9'] ?? array() ), 'is_string' ) );
 			foreach ( array_merge( $item['s']['instances'], $left_out ) as $id ) {
-				$out[ AB_MCP_Sync_Canon::encode( $id ) ] = true;
+				if ( ! in_array( $id, $item['anew'] ?? array(), true ) ) {
+					$out[ AB_MCP_Sync_Canon::encode( $id ) ] = true;
+				}
 			}
 		}
 		return $out;
@@ -1469,7 +1515,7 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $item['single'] ) ) {
 			$out['single'] = $item['single'];
 		}
-		foreach ( array( 'trashed', 'gone' ) as $field ) {
+		foreach ( array( 'trashed', 'gone', 'anew' ) as $field ) {
 			if ( isset( $item[ $field ] ) ) {
 				$out[ $field ] = $item[ $field ];
 			}

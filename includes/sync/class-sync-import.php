@@ -163,6 +163,7 @@ final class AB_MCP_Sync_Import {
 		'target'          => 'name',
 		'twin'            => 'twins',
 		'unread'          => 'names',
+		'widgets'         => 'hashes',
 	);
 
 	/** The statuses a line has (AB_MCP_Sync_Inventory::entry(); b9 is never packed). */
@@ -272,7 +273,7 @@ final class AB_MCP_Sync_Import {
 	const POSSIBLE_FIELDS = array( 'at' => 'name' );
 
 	/** The fields of a line besides its identity, status, locks and the time of its last save (modified), which a line a credential holds never carries. */
-	const LINE_OPEN = array( 'b9', 'builder', 'canon', 'complete', 'hash', 'instances', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'refs', 'size', 'unread' );
+	const LINE_OPEN = array( 'b9', 'builder', 'canon', 'complete', 'hash', 'instances', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'refs', 'size', 'unread', 'widgets' );
 
 	/** Seconds one call fetches at most; what is left, the next one does. */
 	const BUDGET = 60;
@@ -1695,6 +1696,8 @@ final class AB_MCP_Sync_Import {
 				return true;
 			case 'hash':
 				return null === $value || ( is_string( $value ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $value ) );
+			case 'hashes':
+				return is_array( $value ) && array_is_list( $value ) && $value === array_filter( $value, static fn( $one ): bool => is_string( $one ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $one ) );
 			case 'size':
 				return is_int( $value ) && $value >= 0;
 			case 'status':

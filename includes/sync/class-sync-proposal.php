@@ -938,7 +938,7 @@ final class AB_MCP_Sync_Proposal {
 				continue;
 			}
 			// With the time of the last save, as the copy sends it (AB_MCP_Sync_Start::short(), ::locked()).
-			$line = AB_MCP_Sync_Export::line( $object, true );
+			$line = AB_MCP_Sync_Export::line( $object, true, true );
 			$code = AB_MCP_Sync_Import::held_reason( $line );
 			// A held line is reduced before it is stored (Codex A3).
 			$lines[] = null === $code ? $line : self::reduced( $line, $code );

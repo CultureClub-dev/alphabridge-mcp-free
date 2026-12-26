@@ -287,7 +287,8 @@ final class AB_MCP_Sync_Export {
 			return $kinds;
 		}
 		$modified = is_array( $for ) && true === ( $for['modified'] ?? null );
-		$lines    = array_map( static fn( $object ) => self::line( $object, $modified ), $sorted['packed'] );
+		$widgets  = is_array( $for ) && true === ( $for['widgets'] ?? null );
+		$lines    = array_map( static fn( $object ) => self::line( $object, $modified, $widgets ), $sorted['packed'] );
 		$next  = $read['cursor'];
 		$text  = $read['index'];
 		$gone  = AB_MCP_Sync_Gone::lines( $sorted['packed'], $from, $next, $modified );
@@ -1521,9 +1522,10 @@ final class AB_MCP_Sync_Export {
 	 *
 	 * @param array $object   An object of the inventory (AB_MCP_Sync_Inventory::entry()).
 	 * @param bool  $modified Whether the order announced modified.
+	 * @param bool  $widgets  Whether it announced the hash of each widget of an area (widgets, in the order of instances; AB_MCP_Sync_Order::WIDGETS).
 	 * @return array
 	 */
-	public static function line( array $object, $modified = false ) {
+	public static function line( array $object, $modified = false, $widgets = false ) {
 		// Without a status of the inventory: as locked, and held below (fail
 		// closed; branch 9). entry() always gives one.
 		$status = isset( $object['status'] ) && is_string( $object['status'] ) ? $object['status'] : null;
@@ -1555,7 +1557,7 @@ final class AB_MCP_Sync_Export {
 			'refs'            => self::fields( $object['refs'], array( 'at', 'id', 'login', 'space', 'strength' ) ),
 			'possible'        => self::fields( $object['possible'], array( 'at' ) ),
 			'b9'              => array_values( array_map( 'strval', $credentials['b9'] ) ),
-		) + array_intersect_key( $object, array_flip( array( 'builder', 'instances', 'meta', 'post_status' ) ) );
+		) + array_intersect_key( $object, array_flip( array( 'builder', 'instances', 'meta', 'post_status', ...( true === $widgets ? array( 'widgets' ) : array() ) ) ) );
 		return $open + $date;
 	}
 
