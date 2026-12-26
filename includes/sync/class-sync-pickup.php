@@ -106,6 +106,19 @@ final class AB_MCP_Sync_Pickup {
 	/** Units of code one order names (F1 of «Pro-Klick»): the staging site reads each whole, up to AB_MCP_Sync_Env::UNIT_BUDGET seconds, within TIMEOUT. */
 	const CODE_UNITS = 1;
 
+	/**
+	 * Units of one file one order names at most, by kind (asked()): they come
+	 * together in one package, for a fetching takes at most
+	 * AB_MCP_Sync_Proposal::MAX_PACKAGES of them. Translations are small, a
+	 * file of the uploads may be large; the staging site reads each whole
+	 * within TIMEOUT.
+	 */
+	const FILE_UNITS = array(
+		'language' => 200,
+		'upload'   => 20,
+		'font'     => 20,
+	);
+
 	/** Bytes of the answer to an order at most (the package without its chunks). */
 	const MAX_BYTES = 1048576;
 
@@ -171,6 +184,9 @@ final class AB_MCP_Sync_Pickup {
 
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
+
+	/** Seconds between two orders while the staging site still works on one it did not answer in time (units_step()); a test sets 0. */
+	public static $pause = 2;
 
 	/** At most this many entries the stage pairs takes in one step (P1 of «Paaren»); a test sets it smaller. */
 	public static $pairs_step = 200;
@@ -659,6 +675,14 @@ final class AB_MCP_Sync_Pickup {
 			'env'       => array(),
 			'units'     => array(),
 			'code_ids'  => array(),
+			// How many units of one file an order may name (asked()): most, once
+			// the staging site did not answer in time; next, while an order it
+			// could not pack is split; 0 for FILE_UNITS. When it last did not
+			// answer in time, and how often it was asked again since (units_step()).
+			'most'      => 0,
+			'next'      => 0,
+			'late'      => 0,
+			'waits'     => 0,
 			// The name of what its caller names beside the pieces (NAMERS), '' for none (F2).
 			'names'     => '',
 			'renewed'   => false,
@@ -1899,9 +1923,35 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
+	 * The units the next order of code names: one plugin, theme or must-use
+	 * plugin; of the units of one file (FILE_UNITS) those of one kind that
+	 * follow each other, as many as an order may name now (most and next of
+	 * the state).
+	 *
+	 * @param array $state State, with units left.
+	 * @return array[]
+	 */
+	private static function asked( array $state ) {
+		$kind = (string) $state['units'][0]['kind'];
+		$max  = self::FILE_UNITS[ $kind ] ?? self::CODE_UNITS;
+		foreach ( array( 'most', 'next' ) as $limit ) {
+			$max = (int) ( $state[ $limit ] ?? 0 ) > 0 ? min( $max, (int) $state[ $limit ] ) : $max;
+		}
+		$refs = array();
+		foreach ( array_slice( $state['units'], 0, $max ) as $one ) {
+			if ( $kind !== (string) $one['kind'] ) {
+				break;
+			}
+			$refs[] = $one;
+		}
+		return $refs;
+	}
+
+	/**
 	 * One step of the units of code the caller named (N1 of «Pro-Klick»):
 	 * order a package of code for the report (the files of the units not
-	 * yet taken over), or take the package of the last order further. The
+	 * yet taken over; units of one file several at once, asked()), or take
+	 * the package of the last order further. The
 	 * files a package leaves out (left) go into the next order with their
 	 * unit; a unit too large or unread on the staging site stays out. Where
 	 * none of the files of an order comes along (code_none: nothing packed
@@ -1910,15 +1960,41 @@ final class AB_MCP_Sync_Pickup {
 	 * units stay out and the stage goes on with the next ones: no sentence
 	 * of this page names them, the run of the code says what stays.
 	 *
+	 * An order of several units without a package is asked again in parts:
+	 * one by one where the staging site does not know such an order; with
+	 * half of them, for the rest of this fetching too, where it did not
+	 * answer in time; with half of them where it could not pack them, then
+	 * with more again, so that a file it cannot pack stays out alone. While
+	 * it still works on an order it did not answer in time it is busy: the
+	 * step waits and asks again.
+	 *
 	 * @param array  $state   State (changed).
 	 * @param object $fetcher Fetcher.
 	 * @return null|WP_Error
 	 */
 	private static function units_step( array &$state, $fetcher ) {
 		if ( null === $state['current'] ) {
-			$refs    = array_slice( $state['units'], 0, self::CODE_UNITS );
+			$refs    = self::asked( $state );
 			$package = self::order( 'code', null, $fetcher, $state['hash'], $refs );
-			if ( null === $package || ( is_wp_error( $package ) && true === ( ( (array) $package->get_error_data() )['code_none'] ?? null ) ) ) {
+			$why     = is_wp_error( $package ) ? (array) $package->get_error_data() : array();
+			$late    = isset( $why['late'] );
+			$failed  = 'failed' === ( $why['refused'] ?? null );
+			if ( $late ) {
+				$state['late'] = time();
+			}
+			if ( 1 < count( $refs ) && ( null === $package || $late || $failed ) ) {
+				$state['next'] = intdiv( count( $refs ), 2 );
+				$state['most'] = null === $package ? 1 : ( $late ? $state['next'] : (int) ( $state['most'] ?? 0 ) );
+				return null;
+			}
+			if ( 'busy' === ( $why['refused'] ?? null ) && time() - (int) ( $state['late'] ?? 0 ) < AB_MCP_Sync_Order::MAKING_TTL ) {
+				$state['waits'] = (int) ( $state['waits'] ?? 0 ) + 1;
+				sleep( self::$pause );
+				return null;
+			}
+			// An order after a split names more units again.
+			$state['next'] = min( max( self::FILE_UNITS ), 2 * (int) ( $state['next'] ?? 0 ) );
+			if ( null === $package || isset( $why['code_none'] ) || 'time' === ( $why['late'] ?? null ) || ( $failed && isset( self::FILE_UNITS[ $refs[0]['kind'] ] ) ) ) {
 				$state['units'] = array_slice( $state['units'], count( $refs ) );
 				$state['stage'] = array() === $state['units'] ? 'done' : 'units';
 				return null;
@@ -2112,11 +2188,14 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * The package in the answer of the staging site, or the sentence for
 	 * what came instead. Null for an order of the environment or of code
-	 * that a staging site answered as a route it does not know, or not in
-	 * time, after it took the order sheet: a staging site of an older
-	 * version does so for a purpose it does not know, and one whose reading
-	 * takes longer than the wait (F1 of «Pro-Klick»); fetching goes on
-	 * without it.
+	 * that a staging site answered as a route it does not know, or (the
+	 * environment) not in time, after it took the order sheet: a staging
+	 * site of an older version does so for a purpose it does not know, and
+	 * one whose reading takes longer than the wait (F1 of «Pro-Klick»);
+	 * fetching goes on without it. An order of code not answered in time is
+	 * not_taken with late as data for the stage of code (units_step()): time
+	 * where no answer came, server where the server of the staging site
+	 * answered in its place (5xx).
 	 *
 	 * @param mixed     $answer  The answer of the fetcher.
 	 * @param string    $purpose The purpose ordered.
@@ -2128,6 +2207,9 @@ final class AB_MCP_Sync_Pickup {
 		if ( is_wp_error( $answer ) ) {
 			if ( in_array( $answer->get_error_code(), self::FETCHER_SAID, true ) ) {
 				return $answer;
+			}
+			if ( $besides && 'code' === $purpose ) {
+				return self::marked( 'not_taken', array( 'late' => 'time' ) );
 			}
 			return $besides ? null : self::said( $given ? 'not_taken' : 'no_connection' );
 		}
@@ -2147,6 +2229,9 @@ final class AB_MCP_Sync_Pickup {
 		if ( 200 === $status && self::shaped( $data, $purpose ) ) {
 			self::keep_lost( '' );
 			return $data;
+		}
+		if ( $status >= 500 && $given && 'code' === $purpose ) {
+			return self::marked( 'not_taken', array( 'late' => 'server' ) );
 		}
 		return self::said( $given ? 'not_taken' : 'not_confirmed' );
 	}
@@ -2171,7 +2256,8 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * The sentence for a code of the staging site; for media_none with its
 	 * lists too_large and unread as data (media_none); for code_none the
-	 * sentence of failed with code_none as data (units_step()).
+	 * sentence of failed with code_none as data, for failed and busy theirs
+	 * with that code as refused (units_step()).
 	 *
 	 * @param array $data The answer: refused, and the lists of media_none.
 	 * @return WP_Error
@@ -2201,13 +2287,24 @@ final class AB_MCP_Sync_Pickup {
 		if ( 'code_none' === $code ) {
 			// No file of the units of the order came along: marked for the
 			// stage of code (units_step()), which passes them by.
-			$said = self::said( 'failed' );
-			return new WP_Error( $said->get_error_code(), $said->get_error_message(), array( 'code_none' => true ) );
+			return self::marked( 'failed', array( 'code_none' => true ) );
 		}
 		if ( 'quota' === $code && 'site' === ( $data['limit'] ?? null ) ) {
 			return self::said( 'quota_site' );
 		}
-		return self::said( $code );
+		return in_array( $code, array( 'failed', 'busy' ), true ) ? self::marked( $code, array( 'refused' => $code ) ) : self::said( $code );
+	}
+
+	/**
+	 * The sentence of a case (said()) with data for the stage that asked.
+	 *
+	 * @param string $code The case.
+	 * @param array  $data The data.
+	 * @return WP_Error
+	 */
+	private static function marked( $code, array $data ) {
+		$said = self::said( $code );
+		return new WP_Error( $said->get_error_code(), $said->get_error_message(), $data );
 	}
 
 	/* ---------------------------------------------- is an AI connected */

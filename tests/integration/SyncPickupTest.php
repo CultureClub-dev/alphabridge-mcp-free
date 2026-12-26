@@ -139,6 +139,47 @@ final class SyncPickupOlderCopyFetcher {
 	}
 }
 
+/**
+ * The fetcher of A for the orders of code (R1 of «Ablage»): notes what each
+ * names, and answers one as the test says ($instead, by its refs and its
+ * place), after it took the order sheet of A as the copy does; null: the
+ * order goes to B, with a packer that takes units of one file.
+ */
+final class SyncPickupCodeFetcher {
+
+	/** @var array[] The refs each order of code named. */
+	public $asked = array();
+
+	/** @var SyncPickupTestFetcher */
+	private $inner;
+
+	/** @var callable|null */
+	private $instead;
+
+	public function __construct( ?callable $instead = null ) {
+		$this->inner   = new SyncPickupTestFetcher( array( 'packer' => 'files' ) );
+		$this->instead = $instead;
+	}
+
+	/** @return array|\WP_Error */
+	public function get( $url, array $args = array() ) {
+		$open = json_decode( (string) \AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ), true );
+		if ( false === strpos( (string) $url, 'rest_route=/alphabridge/v1/staging-order&' ) || 'code' !== ( $open['purpose'] ?? null ) ) {
+			return $this->inner->get( $url, $args );
+		}
+		$this->asked[] = array_column( $open['refs'], 'ref' );
+		$answer        = null === $this->instead ? null : ( $this->instead )( end( $this->asked ), count( $this->asked ) );
+		if ( null === $answer ) {
+			return $this->inner->get( $url, $args );
+		}
+		parse_str( (string) parse_url( (string) $url, PHP_URL_QUERY ), $query );
+		$request = new \WP_REST_Request( 'GET', '/alphabridge/v1/staging-order-of' );
+		$request->set_query_params( array( 'order' => (string) ( $query['order'] ?? '' ) ) );
+		AB_MCP_Sync_Pickup::serve( null, null, $request );
+		return $answer;
+	}
+}
+
 final class SyncPickupTest extends TestCase {
 	use SyncMediaHelpers;
 
@@ -545,6 +586,137 @@ final class SyncPickupTest extends TestCase {
 	}
 
 	/* ------------------------------------------------------------ T5-5 */
+
+	/** Files of B named as units of one file, by kind; what one fetching of them asked for and took over: orders (how many units each named) and units. */
+	private static function files_fetched( array $units, ?callable $instead = null ): array {
+		self::pair();
+		self::herbstfest();
+		$dirs  = array(
+			'language' => AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/languages',
+			'upload'   => AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/uploads-medien',
+		);
+		$named = array();
+		$made  = array();
+		foreach ( $units as $kind => $refs ) {
+			wp_mkdir_p( $dirs[ $kind ] );
+			foreach ( $refs as $ref ) {
+				$made[]  = $dirs[ $kind ] . '/' . $ref;
+				$named[] = array(
+					'kind' => $kind,
+					'ref'  => $ref,
+				);
+				file_put_contents( end( $made ), "The file $ref of the copy." );
+			}
+		}
+		AB_MCP_Sync_Pickup::$pause = 0;
+		\AlphaBridge\Tests\CodePackerSpy::reset(); // Its file holds the packer of this case as well.
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerFiles::class ) );
+		try {
+			$fetcher = new SyncPickupCodeFetcher( $instead );
+			$said    = self::fetched( $fetcher, static fn(): array => array( 'code' => $named ) );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->asked ) : '' );
+			self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+			$came = array();
+			foreach ( AB_MCP_Sync_Pickup::code_of()['packages'] ?? array() as $id ) {
+				$taken = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Import::taken( $id, 'code' ) );
+				self::assertIsArray( $taken, is_wp_error( $taken ) ? $taken->get_error_message() : '' );
+				$came[] = array_column( (array) $taken['manifest']['kinds'], 'subtype' );
+			}
+			return array(
+				'orders' => array_map( 'count', $fetcher->asked ),
+				'came'   => $came,
+			);
+		} finally {
+			AB_MCP_Sync_Pickup::$pause = 2;
+			\AB_MCP_Sync_Packers::forget();
+			\AlphaBridge\Tests\CodePackerSpy::reset();
+			foreach ( $made as $file ) {
+				unlink( $file );
+			}
+		}
+	}
+
+	/** $n names of files of a kind, sorted. */
+	private static function files( int $n, string $end ): array {
+		return array_map( static fn( int $i ): string => sprintf( 'ab-it-ablage-%02d.%s', $i, $end ), range( 1, $n ) );
+	}
+
+	/**
+	 * Prüft: files of one kind come together in one package, however many
+	 * there are, each kind in one of its own.
+	 */
+	public function testUnitsOfOneFileComeTogetherInOnePackageAKind(): void {
+		$json = self::files( 12, 'json' );
+		$pdf  = self::files( 3, 'pdf' );
+		self::assertSame(
+			array(
+				'orders' => array( 12, 3 ),
+				'came'   => array( $json, $pdf ),
+			),
+			self::files_fetched( array( 'language' => $json, 'upload' => $pdf ) )
+		);
+	}
+
+	/**
+	 * Prüft: a file the copy cannot pack stays out alone; every other one of
+	 * its order comes.
+	 */
+	public function testAFileThatCannotBePackedStaysOutAlone(): void {
+		$json = self::files( 12, 'json' );
+		$some = self::files_fetched( array( 'language' => array_merge( array_slice( $json, 0, 7 ), array( 'ab-it-ablage-unpacked.json' ), array_slice( $json, 7 ) ) ) );
+		$came = array_merge( ...$some['came'] );
+		sort( $came );
+		self::assertSame( $json, $came, 'Every other file came. ' . wp_json_encode( $some ) );
+		self::assertLessThan( 12, count( $some['orders'] ), 'Not one order a file. ' . wp_json_encode( $some ) );
+	}
+
+	/**
+	 * Prüft: a copy that knows no order of several units gives them one by
+	 * one, as before; the live site asks for several once only.
+	 */
+	public function testACopyThatKnowsNoOrderOfSeveralUnitsIsAskedOneByOne(): void {
+		$json = self::files( 4, 'json' );
+		$none = array(
+			'response' => array(
+				'code'    => 404,
+				'message' => '',
+			),
+			'headers'  => array(),
+			'body'     => '{"code":"rest_no_route"}',
+			'cookies'  => array(),
+		);
+		self::assertSame(
+			array(
+				'orders' => array( 4, 1, 1, 1, 1 ),
+				'came'   => array_map( static fn( string $ref ): array => array( $ref ), $json ),
+			),
+			self::files_fetched( array( 'language' => $json ), static fn( array $refs ): ?array => 1 < count( $refs ) ? $none : null )
+		);
+	}
+
+	/**
+	 * Prüft: an order of several units the copy does not answer in time comes
+	 * in halves, and while the copy still works on it the live site waits.
+	 */
+	public function testAnOrderOfSeveralUnitsNotAnsweredInTimeComesInHalves(): void {
+		$json = self::files( 8, 'json' );
+		$busy = array(
+			'response' => array(
+				'code'    => 409,
+				'message' => '',
+			),
+			'headers'  => array(),
+			'body'     => '{"refused":"busy"}',
+			'cookies'  => array(),
+		);
+		self::assertSame(
+			array(
+				'orders' => array( 8, 4, 4, 4 ),
+				'came'   => array( array_slice( $json, 0, 4 ), array_slice( $json, 4 ) ),
+			),
+			self::files_fetched( array( 'language' => $json ), static fn( array $refs, int $n ) => 1 === $n ? new \WP_Error( 'http_request_failed', 'cURL error 28 (test).' ) : ( 2 === $n ? $busy : null ) )
+		);
+	}
 
 	public function testOnlyAClickOfAPersonOrdersAndTheSheetGoesOutOnceBeforeItsTime(): void {
 		self::pair();

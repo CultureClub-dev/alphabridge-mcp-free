@@ -705,10 +705,11 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 				// AlphaBridge MCP Pro registers its own: packages of code are
 				// made here (F1 of «Pro-Klick»).
 				require_once dirname( __DIR__, 2 ) . '/CodePackerSpy.php';
+				$ab_it_packer = 'files' === $ab_it_step['packer'] ? \AlphaBridge\Tests\CodePackerFiles::class : \AlphaBridge\Tests\CodePackerSpy::class;
 				add_action(
 					'ab_mcp_sync_packers',
-					static function () {
-						AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerSpy::class );
+					static function () use ( $ab_it_packer ) {
+						AB_MCP_Sync_Packers::register( 'code', $ab_it_packer );
 					}
 				);
 			}
