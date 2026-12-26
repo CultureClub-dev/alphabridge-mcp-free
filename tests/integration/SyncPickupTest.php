@@ -41,6 +41,7 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_Admin;
 use AB_MCP_Auth;
 use AB_MCP_IT_Sites;
+use AB_MCP_Protected_Store;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Pickup;
@@ -716,6 +717,112 @@ final class SyncPickupTest extends TestCase {
 			),
 			self::files_fetched( array( 'language' => $json ), static fn( array $refs, int $n ) => 1 === $n ? new \WP_Error( 'http_request_failed', 'cURL error 28 (test).' ) : ( 2 === $n ? $busy : null ) )
 		);
+	}
+
+	/** The packages of the area in, by gid: their entries, the oldest first. */
+	private static function packages(): array {
+		$stock = AB_MCP_Protected_Store::stock( 'in' );
+		self::assertIsArray( $stock, is_wp_error( $stock ) ? $stock->get_error_code() . ': ' . $stock->get_error_message() : '' );
+		return array_column( $stock, null, 'gid' );
+	}
+
+	/** Fetch as a person with $room bytes beside what the packages of the area in hold now and the fixed part a package declares. */
+	private static function fetched_with_room( int $room ) {
+		$bytes = array_sum( array_column( self::packages(), 'used' ) ) + \AB_MCP_Sync_Import::RECORD_MAX + \AB_MCP_Sync_Import::HELD_MAX + $room;
+		$limit = static fn() => $bytes;
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		add_filter( \AB_MCP_Store_Budget::FILTER_BYTES, $limit );
+		try {
+			return self::fetched( new SyncPickupTestFetcher() );
+		} finally {
+			remove_filter( \AB_MCP_Store_Budget::FILTER_BYTES, $limit );
+		}
+	}
+
+	/**
+	 * Prüft: where the store has no room, a fetching takes that of this
+	 * person's earlier packages, and a backup stays; its own packages stay
+	 * also where that is not enough.
+	 */
+	public function testAFetchingTakesTheRoomOfTheEarlierPackagesOfThePerson(): void {
+		self::pair();
+		self::herbstfest();
+		self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+		$first  = self::packages();
+		$backup = AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => 3 ) );
+		self::assertIsString( $backup );
+		self::assertNotSame( array(), $first );
+
+		$said = self::fetched_with_room( 0 );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		$second = array_diff_key( self::packages(), $first );
+		self::assertCount( AB_MCP_Sync_Pickup::state()['packages'], $second, 'Every package of the second fetching is here.' );
+		self::assertNotSame( array(), array_diff_key( $first, self::packages() ), 'Packages of the first one went.' );
+		self::assertSame( array( $backup ), array_column( AB_MCP_Protected_Store::groups( 'backups' ), 'gid' ), 'The backup stays.' );
+
+		// Room for the first package alone: it stays, though the fetching ends.
+		$most = max( array_column( self::packages(), 'used' ) );
+		$said = self::fetched_with_room( $most - array_sum( array_column( self::packages(), 'used' ) ) );
+		self::assertSame( 'ab_mcp_sync_pickup_store_here', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		$state = get_option( AB_MCP_Sync_Pickup::OPTION );
+		self::assertNotSame( array(), $state['packages'], 'It took one over.' );
+		foreach ( array_merge( $state['packages'], $state['env'] ) as $id ) {
+			self::assertContains( \AB_MCP_Sync_Import::LABEL . $id, array_column( self::packages(), 'label' ), 'A package the fetching names stays.' );
+		}
+	}
+
+	/** Prüft: the packages of another person stay, also where a fetching ends for want of room. */
+	public function testTheEarlierPackagesOfAnotherPersonStayWhereTheRoomIsMissing(): void {
+		self::pair();
+		self::herbstfest();
+		self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+		$first = self::packages();
+		$admin = get_current_user_id();
+		$other = username_exists( 'zweite-r3' ) ? (int) username_exists( 'zweite-r3' ) : wp_insert_user(
+			array(
+				'user_login' => 'zweite-r3',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			$said = self::fetched_with_room( 0 );
+		} finally {
+			wp_set_current_user( $admin );
+		}
+		self::assertSame( 'ab_mcp_sync_pickup_store_here', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		self::assertSame( $first, self::packages(), 'Nothing of the first person went.' );
+	}
+
+	/** Prüft: five packages a person began and did not take over whole hold no place of her next fetching. */
+	public function testTheOpenPackagesOfFetchingsLeftOffMakeRoomForTheNext(): void {
+		self::pair();
+		self::herbstfest();
+		self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+		$left = array_keys( self::packages() );
+		while ( count( $left ) < \AB_MCP_Store_Budget::MAX_PACKAGES ) {
+			AB_MCP_Sync_Pickup::cancel();
+			self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+			self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+			$left = array_keys( self::packages() );
+		}
+		// Left off before they were whole: open, as a request that ended between two parts leaves them.
+		$root = AB_MCP_Protected_Store::root();
+		foreach ( glob( $root . '/in/*.json' ) as $side ) {
+			$entry           = json_decode( (string) file_get_contents( $side ), true );
+			$entry['closed'] = false;
+			file_put_contents( $side, json_encode( $entry, JSON_UNESCAPED_SLASHES ) );
+		}
+		$open = array_filter( self::packages(), static fn( array $one ): bool => ! $one['closed'] );
+		self::assertGreaterThanOrEqual( \AB_MCP_Store_Budget::MAX_PACKAGES, count( $open ) );
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		$said = self::fetched( new SyncPickupTestFetcher() );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		self::assertLessThan( \AB_MCP_Store_Budget::MAX_PACKAGES, count( array_filter( self::packages(), static fn( array $one ): bool => ! $one['closed'] ) ) );
 	}
 
 	public function testOnlyAClickOfAPersonOrdersAndTheSheetGoesOutOnceBeforeItsTime(): void {

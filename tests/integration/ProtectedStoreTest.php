@@ -44,6 +44,7 @@ use AB_MCP_IT_Sites;
 use AB_MCP_Payload_File;
 use AB_MCP_Protected_Store;
 use AB_MCP_Store_Budget;
+use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Test_Sync_Fetcher;
 use PHPUnit\Framework\TestCase;
@@ -1272,6 +1273,75 @@ final class ProtectedStoreTest extends TestCase {
 		self::assertIsString( AB_MCP_Protected_Store::open( 'in', array( 'declared' => AB_MCP_Store_Budget::MAX_BYTES - 10 ) ) );
 		self::assertIsString( AB_MCP_Protected_Store::open( 'out', array( 'declared' => 10 ) ), 'Exactly at the limit.' );
 		self::assertSame( 'ab_mcp_store_quota', AB_MCP_Protected_Store::open( 'out', array( 'declared' => 1 ) )->get_error_code() );
+	}
+
+	/* --------------------------------------------------------------- room */
+
+	/**
+	 * Room for a package: the oldest groups the caller names, no more than it
+	 * takes; one of a run that is not closed stays, and all of them where the
+	 * runs cannot be read or they would not be enough together.
+	 */
+	public function testRoomIsMadeOfTheGroupsNamedTheOldestFirstAndNeverOfAnOpenRun(): void {
+		global $wpdb;
+		self::assertTrue( AB_MCP_Sync_Schema::available() );
+		$wpdb->insert( AB_MCP_Sync_Schema::table( 'runs' ), array( 'run_id' => 7, 'type' => 'push', 'state' => 'interrupted' ) );
+		$this->filter( AB_MCP_Store_Budget::FILTER_BYTES, static fn() => 100 );
+		$at   = time() - 100;
+		$gids = array();
+		try {
+			AB_MCP_Sync_Run::$clock = static function () use ( &$at ) {
+				return $at;
+			};
+			foreach ( array( 'held' => 7, 'old' => 0, 'middle' => 0, 'young' => 0, 'other' => 0 ) as $name => $run ) {
+				++$at;
+				$gids[ $name ] = AB_MCP_Protected_Store::open( 'in', array( 'declared' => 20, 'run_id' => $run ) );
+				self::assertIsString( $gids[ $name ] );
+				self::assertIsArray( AB_MCP_Protected_Store::put( 'in', $gids[ $name ], 'x', str_repeat( 'x', 20 ) ) );
+				self::assertTrue( AB_MCP_Protected_Store::close( 'in', $gids[ $name ] ) );
+			}
+		} finally {
+			AB_MCP_Sync_Run::$clock = null;
+		}
+		$backup  = AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => 7 ) );
+		$present = static fn( string $area = 'in' ): array => array_column( AB_MCP_Protected_Store::groups( $area ), 'gid' );
+		$named   = array( $gids['young'], $gids['middle'], $gids['old'], $gids['held'], $backup );
+		$all     = array_values( $gids );
+		self::assertSame( $all, $present() );
+		self::assertSame( 'ab_mcp_store_quota', AB_MCP_Protected_Store::open( 'in', array( 'declared' => 30 ) )->get_error_code() );
+
+		// The runs cannot be read: nothing goes.
+		$broken = static fn( $query ) => false !== strpos( (string) $query, 'WHERE state NOT IN' ) ? 'SELECT * FROM `ab_mcp_no_such_table_r3`' : $query;
+		add_filter( 'query', $broken );
+		$shown = $wpdb->suppress_errors( true );
+		try {
+			self::assertFalse( AB_MCP_Protected_Store::make_room( $named, 30 ) );
+		} finally {
+			$wpdb->suppress_errors( $shown );
+			remove_filter( 'query', $broken );
+		}
+		self::assertSame( $all, $present() );
+		// The three that may go hold 60 bytes: not enough, so none goes.
+		self::assertFalse( AB_MCP_Protected_Store::make_room( $named, 61 ) );
+		self::assertSame( $all, $present() );
+		// Two of them are enough for 30: the oldest two, never the older one of the open run.
+		self::assertTrue( AB_MCP_Protected_Store::make_room( $named, 30 ) );
+		self::assertSame( array( $gids['held'], $gids['young'], $gids['other'] ), $present() );
+		self::assertSame( array( $backup ), $present( 'backups' ) );
+		// There is room now: nothing more goes.
+		self::assertTrue( AB_MCP_Protected_Store::make_room( $named, 30 ) );
+		self::assertCount( 3, $present() );
+
+		// Too many open packages: an open one goes, a closed one older than it stays.
+		$open = array();
+		$this->filter( AB_MCP_Store_Budget::FILTER_BYTES, static fn() => 1000 );
+		foreach ( range( 1, AB_MCP_Store_Budget::MAX_PACKAGES ) as $n ) {
+			$open[] = AB_MCP_Protected_Store::open( 'in', array( 'declared' => 1 ) );
+		}
+		self::assertContainsOnly( 'string', $open );
+		self::assertTrue( AB_MCP_Protected_Store::make_room( array_merge( $named, $open ), 1 ) );
+		self::assertCount( AB_MCP_Store_Budget::MAX_PACKAGES - 1, array_intersect( $open, $present() ) );
+		self::assertContains( $gids['young'], $present() );
 	}
 
 	/* ----------------------------------------------------------- clean-up */

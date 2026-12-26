@@ -2065,7 +2065,10 @@ final class AB_MCP_Sync_Pickup {
 	 * Take the package of the last order further: true once it is complete,
 	 * null while it goes on. A part that did not arrive (a fetch address
 	 * that expired) orders the package anew, once in the same click; after
-	 * that, and on every other refusal, the next click orders it.
+	 * that, and on every other refusal, the next click orders it. Where the
+	 * budgets of the store refuse the package, the packages of this person's
+	 * earlier fetchings make room and it is taken once more: this fetching
+	 * replaces their report, and no run is open while it goes on.
 	 *
 	 * @param array  $state   State (changed).
 	 * @param array  $args    The arguments of AB_MCP_Sync_Import::call().
@@ -2074,7 +2077,11 @@ final class AB_MCP_Sync_Pickup {
 	 */
 	private static function imported( array &$state, array $args, $fetcher ) {
 		$taken = AB_MCP_Sync_Import::call( $args, $fetcher );
-		$cut   = ! is_wp_error( $taken ) && empty( $taken['complete'] ) && ! empty( $taken['failed'] );
+		if ( is_wp_error( $taken ) && 'ab_mcp_store_quota' === $taken->get_error_code() ) {
+			$keep  = array_merge( $state['packages'], (array) ( $state['env'] ?? array() ), (array) ( $state['contents'] ?? array() ), (array) ( $state['code_ids'] ?? array() ), array( $args['package_id'] ) );
+			$taken = AB_MCP_Sync_Import::make_room( $args, array_map( 'strval', $keep ) ) ? AB_MCP_Sync_Import::call( $args, $fetcher ) : $taken;
+		}
+		$cut = ! is_wp_error( $taken ) && empty( $taken['complete'] ) && ! empty( $taken['failed'] );
 		if ( is_wp_error( $taken ) || $cut ) {
 			$state['current'] = null;
 			if ( $cut && empty( $state['renewed'] ) ) {
