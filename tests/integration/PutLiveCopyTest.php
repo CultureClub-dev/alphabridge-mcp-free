@@ -1274,14 +1274,15 @@ final class PutLiveCopyTest extends TestCase {
 			'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.' => array( 'page “weg”' ),
 			'Removed from it on the copy: menu item “Kontakt”. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.' => array( 'menu “Haupt”' ),
 			'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks.' => array( 'setting “Permalink structure”' ),
-			// The must-use plugin that makes the copy.
-			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”', 'must-use plugin “ab-it-copy.php”' ),
+			// The one that makes the copy.
+			'This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site.' => array( 'must-use plugin “ab-it-copy.php”' ),
+			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”' ),
 		);
 		$click = self::asked();
 		$text  = self::of( PutLiveTest::class, 'card' );
 		self::assertSame( array( 1, 6 ), array( $click['count']['n'] ?? null, $click['stay'] ?? null ), self::$answer );
 		self::assertStringContainsString( '6 changes will not go live.', $text );
-		self::assertStringContainsString( 'New on your live site: post “Neu”. 6 changes will not go live. See why under More settings → Takeover. With Pro, 3 of them go live with this button.', $text );
+		self::assertStringContainsString( 'New on your live site: post “Neu”. 6 changes will not go live. See why under More settings → Takeover. With Pro, 2 of them go live with this button.', $text );
 		self::assertSame( $stays, self::stayed(), 'At the question.' );
 		self::assertStringStartsWith( self::LIVE, self::yes(), 'With the permalinks set here its check does not reach the page.' );
 		self::assertStringContainsString( '6 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );
@@ -2318,7 +2319,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::fetched();
 		$click = self::asked();
 		self::assertSame( array( 'page “Ferien”' ), $click['lines']['new']['words'] ?? null, self::$answer );
-		self::assertSame( 1, $click['more'], 'Only the must-use plugin that makes the copy.' );
+		self::assertSame( 0, $click['more'], 'Nor the must-use plugin that makes the copy.' );
 		wp_untrash_post( $over );
 		wp_publish_post( $over );
 		self::assertSame( self::LIVE, self::yes() );

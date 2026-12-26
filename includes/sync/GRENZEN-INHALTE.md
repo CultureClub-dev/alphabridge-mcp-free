@@ -728,6 +728,10 @@ verschieden den Anfangsstand. Was bleibt und warum:
   Fehlt ein Plugin nur, hat es vielleicht das Kopierwerkzeug weggelassen; dann
   sagt niemand etwas. Ebenso, wenn jemand den Ordner von Hand löscht (SFTP)
   oder löschte, bevor die Kopie verbunden war.
+- Ein Must-use-Plugin der Kopie geht nie mit, weder ein geändertes noch ein
+  neues, mit und ohne AlphaBridge Pro: Hoster und Kopierwerkzeuge sperren oder
+  verbergen eine Kopie damit oder halten sie vom Mailen ab. Es ist genannt, mit
+  eigenem Grund (`must_use`), und zählt nicht zu dem, was Pro mitnähme.
 - Must-use-Plugins, Sprachdateien, Schriften und Dateien in uploads bekommen
   hier keine Grundlage.
 
