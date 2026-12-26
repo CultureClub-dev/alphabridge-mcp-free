@@ -569,8 +569,9 @@ nicht, wird gesperrt (`attachment:guarded_folder`, mit Weg). Drei Grenzen,
 je mit dem Grund, warum sie kein Gebrauchsfall ist:
 
 - Die Erfassung des Schutzes (Umgebung und Feld `guards` des Inventars)
-  lässt den Ordner `fonts`, die eigenen Ordner von AlphaBridge und die
-  Cache-Ordner der Builder (`AB_MCP_Sync_Env::UPLOAD_CACHES`) aus; eine
+  lässt den Ordner `fonts`, die eigenen Ordner von AlphaBridge, die
+  Cache-Ordner der Builder und die Ordner, in die WooCommerce selbst
+  schreibt (`AB_MCP_Sync_Env::UPLOAD_CACHES`), aus; eine
   Schutzdatei dort sperrt keinen Anhang. Kein Gebrauchsfall: Dateien von
   Anhängen der Mediathek liegen dort nicht.
 - Ein Schutz hier, den der Nutzer zwischen Bericht und Lauf entfernt, wird

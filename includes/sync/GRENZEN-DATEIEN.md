@@ -35,7 +35,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung.
   ihres Ordners auf beiden Seiten ganz gelesen, gesendet und sicher sind, auch wenn sie verschieden sind (ob eine Liste
   hier ihren Pfad nennt, prüft Pro im Plan mit `named_by()`); das Entfernen bleibt wie oben. Die Ordner oben ausserhalb
   der Jahresordner halten Einheiten wie ein Jahresordner (`upload_pick()`), ausser den Caches der Builder je
-  Beitrags-ID (`UPLOAD_CACHES`, nur gezählt); `attached_groups()` summiert jeden Ordner. Dort wird eine auf Staging
+  Beitrags-ID (`UPLOAD_CACHES`, nur gezählt) und dem, was WooCommerce dort selbst ablegt (Protokolle, Belege, Berichte,
+  Importe und Listen für andere Kanäle in `UPLOAD_CACHES`, Produkt-Ausgaben oben in den Uploads und die Länderdatei in
+  `woocommerce_uploads` in `UPLOAD_FILES`, ebenso nur gezählt: keine Änderung der Person, und Kunden- und Bestelldaten
+  bleiben auf ihrer Website; ein Eintrag der Mediathek, dessen Datei dort liegt, gehört ebenso nicht zur Übernahme,
+  `AB_MCP_Sync_Kind_Attachment::rows()`; schickt ihn eine Kopie mit älterer Fassung doch, schreibt diese Website ihn
+  nicht, `AB_MCP_Sync_Attachment_Writer::target_of()`, und ausdrücklich verlangt gibt die Kopie weder ihn noch eine Datei
+  von dort heraus); `attached_groups()` summiert jeden Ordner. Dort wird eine auf Staging
   entfernte Datei behalten (`unit_gone()`), und ein Ordner, den auf Staging eine Datei des Servers schützt und hier
   nicht dieselbe, ist ganz gesperrt (`files:guarded_folder`, `guarded()`).
 
