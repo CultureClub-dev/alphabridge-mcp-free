@@ -77,3 +77,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung.
   durch.
 - **Trifft Normalfall:** nein. Sie fällt live aus wie auf Staging (der Browser verwirft die Schrift und nimmt die
   Ersatzschrift); kein Datenverlust, kein Code: Endung und Prüfung des Kerns bleiben.
+
+### CSS und JavaScript in den Uploads (Zweig «Ablage», R5)
+
+- Eine CSS-Datei ist schon am Namen gesperrt, weil WordPress ihren Inhalt als reinen Text liest und darum jede ablehnt (`PLAIN`, 152 von 152 des Kerns 7.1.3); JavaScript bleibt offen, denn seinen Inhalt erkennt es meistens (210 von 233). Ein Skript, das die Prüfung doch ablehnt, kündigt die Rückfrage an, und es bleibt auf der Kopie.

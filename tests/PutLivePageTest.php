@@ -1047,6 +1047,8 @@ final class PutLivePageTest extends TestCase {
 			'another theme that runs'       => array( 'differs', $unit( 'theme_choice', 'none', 'differs' ) + array( 'differs' => array( 'activation' ) ), 1 ),
 			'another one chosen on both'    => array( 'both', $unit( 'theme_choice', 'locked', 'conflict' ), 1 ),
 			'a language file that differs'  => array( '', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a file no takeover writes'     => array( 'file', $unit( 'upload', 'locked', 'only_staging' ) + array( 'locks' => array( array( 'key' => 'files:code_in_uploads' ) ) ), 1 ),
+			'a file of the media library'   => array( '', $unit( 'upload', 'locked', 'only_staging' ) + array( 'locks' => array( array( 'key' => 'files:media_file' ) ) ), 1 ),
 			'a must-use plugin'             => array( 'must_use', $unit( 'mu_plugin', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
 			'a must-use plugin of both'     => array( 'must_use', $unit( 'mu_plugin', 'choose', 'conflict' ), 2 ),
 			'a new must-use plugin'         => array( 'must_use', $unit( 'mu_plugin', 'create', 'only_staging' ), 2 ),
@@ -1089,6 +1091,20 @@ final class PutLivePageTest extends TestCase {
 			self::assertStringNotContainsString( 'Please make this change directly on the live site.', implode( "\n", $of ), $why );
 		}
 		self::assertStringContainsString( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', $texts['']['plugin'] );
+	}
+
+	/**
+	 * Prüft: a file of the uploads of a type no takeover writes stands in the
+	 * list by its name, under the sentence that asks for nothing where the
+	 * person changed nothing: a theme writes such files by itself.
+	 * Sonst: she is told to bring over by hand what the live site makes anew.
+	 */
+	public function testAFileNoTakeoverWritesStandsInTheListWithoutAnOrderToThePerson(): void {
+		$one  = array( 'kind' => 'upload', 'subtype' => 'upload', 'live' => '', 'ref' => 'styles/post-7.css', 'name' => 'styles/post-7.css', 'why' => 'file' );
+		$html = \AB_MCP_Transfer_View::stays_html( array( 'upload|styles/post-7.css' => $one ), array(), true );
+		self::assertStringContainsString( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', $html );
+		self::assertStringContainsString( 'post-7.css', $html );
+		self::assertStringNotContainsString( 'Please make this change directly', $html );
 	}
 
 	/**

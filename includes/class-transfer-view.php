@@ -271,7 +271,7 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'file', 'theme' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
 	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'held_menu', 'held_link', 'removed', 'other' );
@@ -2202,8 +2202,8 @@ final class AB_MCP_Transfer_View {
 		if ( isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ) {
 			return AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' );
 		}
-		if ( isset( AB_MCP_Sync_Pairs::COPY_PARTS[ $one['kind'] ] ) ) {
-			// The copy may differ by the tool that made it: no advice without «If».
+		if ( isset( AB_MCP_Sync_Pairs::COPY_PARTS[ $one['kind'] ] ) || 'file' === ( $one['why'] ?? null ) ) {
+			// The copy may differ by the tool that made it, or by its theme: no advice without «If».
 			return __( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', 'alphabridge-mcp' );
 		}
 		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
