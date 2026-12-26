@@ -539,6 +539,10 @@ final class AB_MCP_Sync_Env {
 			'stage'  => 'Z8',
 			'reason' => 'The files of the unit changed on this site since the base of its pair, and on the staging site as well: the files written on this site would leave their folder, so there is no choice «staging wins». Bring both sides to the same version (the same files), then make a new report. A plugin that keeps writing into its own folder (logs, caches, backups) changes again after every write: update it by hand in wp-admin (Plugins → Update) instead.',
 		),
+		'code:main_gone'   => array(
+			'stage'  => 'Z8',
+			'reason' => 'The new version on the staging site no longer has the main file this plugin runs with on this site, so the plugin would stop here. Install the new version on this site yourself under Plugins and activate it, then make a new report.',
+		),
 		// The type rule of the files of the site (Z8b branch 7, L2;
 		// AB_MCP_Sync_File_Kind::admit()).
 		'files:code_in_uploads' => array(

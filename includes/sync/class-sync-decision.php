@@ -1871,7 +1871,8 @@ final class AB_MCP_Sync_Decision {
 	 * of it is in conflict (Z8b branch 5: the swap of the code in Pro takes
 	 * the files; which main files
 	 * run stays with its own part and its own step, and where one that runs
-	 * here is not among the files of staging, nothing of it goes); switched where only
+	 * here is not among the files of staging, nothing of it goes:
+	 * code:main_gone); switched where only
 	 * which main files of a plugin run, or which theme runs, changed on
 	 * staging since the base of its pair (switch, switch_theme; Z8b branch
 	 * 6); kept where only this site changed; else locked with the lock of
@@ -1916,7 +1917,10 @@ final class AB_MCP_Sync_Decision {
 		$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );
 		// A main file that runs here and is not in the files of staging: with them the plugin would stop, unless the switch goes along.
 		$stops   = 'plugin' === $kind && 'changed_on_staging' !== ( $states['activation'] ?? null ) && array() !== array_diff( (array) ( $entry['live']['active'] ?? array() ), (array) ( $entry['staging']['mains'] ?? array() ) );
-		$takes   = $swapped && ! $stops && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
+		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
+		if ( $takes && $stops ) {
+			$locks[] = self::code_lock( 'code:main_gone' );
+		}
 		if ( null !== $guard && $takes ) {
 			// Its folder guarded on staging only (Z8b limit 12): never taken over open.
 			$locks[] = self::code_lock( $guard );

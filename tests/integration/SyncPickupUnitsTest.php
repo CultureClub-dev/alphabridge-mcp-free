@@ -386,5 +386,6 @@ final class SyncPickupUnitsTest extends TestCase {
 			),
 			self::said( array( 'plugin ab-it-routinen', 'plugin ab-it-aktiv' ) )
 		);
+		self::assertSame( array( 'code:main_gone' ), array_column( self::units()['plugin ab-it-routinen']['locks'], 'key' ), 'And says so.' );
 	}
 }
