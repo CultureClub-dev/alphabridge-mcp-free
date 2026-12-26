@@ -3067,13 +3067,19 @@ final class SyncRemoveTest extends TestCase {
 		'page_for_posts' => '“Neu” is not on the live site yet: its address “blog” belongs to the posts page there. Please give it another address on the copy, then click Put this state live again.',
 	);
 
-	/** What the list says of the old page the copy deleted, by what holds it here beside its place: a comment first, else its place. */
+	/** What the list says of the old page the copy deleted, by what holds it here beside its place; '' for its place, which it names before a page under it or a change here. */
 	private const OUT_WHY = array(
-		'comment'  => 'Stays on the live site, because it has comments there. To remove it, put it in the trash on the live site.',
-		'under'    => self::OUT_PLACE['page_on_front'],
-		'saved'    => self::OUT_PLACE['page_on_front'],
-		'changed'  => self::OUT_PLACE['page_on_front'],
+		'comment'  => self::STAYS['comments'],
+		'under'    => '',
+		'saved'    => '',
+		'changed'  => '',
 		'no_trash' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
+	);
+
+	/** The home page and the page of posts of a_page_of_the_same_address(): the title of each, and its key in WITH_THIS_CLICK. */
+	private const PLACE = array(
+		'page_on_front'  => array( 'page “Home”', 'front' ),
+		'page_for_posts' => array( 'page “Blog”', 'posts_page' ),
 	);
 
 	/**
@@ -3151,7 +3157,7 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'password' !== $case, str_contains( $said, self::KEEPS_ITS_ADDRESS[ $place ] ), $said );
 		self::assertStringNotContainsString( 'perhaps because an image or something in the trash', $said );
 		if ( isset( self::OUT_WHY[ $case ] ) ) {
-			self::assertSame( str_replace( self::OUT_PLACE['page_on_front'], self::OUT_PLACE[ $place ], self::OUT_WHY[ $case ] ), self::stays_said()[ 'page “' . ( 'page_on_front' === $place ? 'Home' : 'Blog' ) . '”' ] ?? null );
+			self::assertSame( array( '' !== self::OUT_WHY[ $case ] ? self::OUT_WHY[ $case ] : self::WITH_THIS_CLICK[ self::PLACE[ $place ][1] ] => array( self::PLACE[ $place ][0] ) ), self::out_list() );
 		}
 		// One that is here already, and one of another type, which the home page does not keep from its address.
 		$text = static fn( string $type ): string => \AB_MCP_Transfer_Held::text( array( 'lock' => 'post:slug_collision', 'facts' => array( 'slug' => self::ADDRESS[ $place ], 'id' => (string) $page, 'type' => $type, 'parent' => '0' ) ), 'Neu' );
@@ -3227,23 +3233,6 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( $was, array_diff_key( self::site(), array( $new => true ) ) );
 	}
 
-	/** Of «Stayed on the copy», the sentence of each thing, by its name; not the plugin the copy of these tests has of its own. */
-	private static function stays_said(): array {
-		$out = array();
-		foreach ( self::copy_of( 'stayed' ) as $text => $names ) {
-			$out += array_fill_keys( array_diff( $names, array( '1 other item' ) ), $text );
-		}
-		ksort( $out );
-		return $out;
-	}
-
-	private const OUT_NEXT = 'This goes to the trash on the live site with the next click on Put this state live.';
-
-	private const OUT_PLACE = array(
-		'page_on_front'  => 'Stays on the live site with this click, because it is the home page there. Once another page is the home page there (Settings → Reading), click Put this state live again.',
-		'page_for_posts' => 'Stays on the live site with this click, because it is the posts page there. Once another page is the posts page there (Settings → Reading), click Put this state live again.',
-	);
-
 	/**
 	 * Prüft: the copy deleted the home page (or the page of posts) and has a
 	 * new one with its address. The first click puts the new page live under
@@ -3260,7 +3249,7 @@ final class SyncRemoveTest extends TestCase {
 	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_for_posts' ) )]
 	public function testANewPageGoesLiveWithTheAddressOfAHomePageTheCopyDeleted( string $place ): void {
 		list( $old, $other ) = self::a_page_of_the_same_address( $place, array(), array(), array( 'gone' => true ) );
-		$title = 'page_on_front' === $place ? 'Home' : 'Blog';
+		list( $title, $stays ) = self::PLACE[ $place ];
 		$name  = self::ADDRESS[ $place ];
 		$was   = self::site();
 		$row   = self::row_of( $old );
@@ -3268,8 +3257,8 @@ final class SyncRemoveTest extends TestCase {
 		$text = self::question()[0];
 		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', $text );
 		self::assertStringContainsString( 'New on your live site: page “Neu”.', $text );
-		self::assertStringContainsString( 'Also going live: 1 setting. 1 thing you deleted on the copy stays on the live site. The list below says why. ' . self::OUT_PLACE[ $place ] . ' page “' . $title . '”', $text );
-		self::assertSame( array( 'page “' . $title . '”' => self::OUT_PLACE[ $place ] ), self::stays_said() );
+		self::assertStringContainsString( 'Also going live: 1 setting. 1 thing you deleted on the copy stays on the live site. The list below says why. ' . self::WITH_THIS_CLICK[ $stays ] . ' ' . $title, $text );
+		self::assertSame( array( self::WITH_THIS_CLICK[ $stays ] => array( $title ) ), self::out_list() );
 
 		$first = self::clicked();
 		$new   = self::live_page( $name );
@@ -3277,14 +3266,14 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( array( false, array(), 2 ), array( ! empty( $first['stop'] ), $first['open'], $first['done'] ), 'The page and the setting; the other address of the old page is no change of its own.' );
 		self::assertSame( array( $new, $other ), 'page_on_front' === $place ? self::places() : array_reverse( self::places() ) );
 		self::assertSame( array( 'post_name' => $name . '-2' ) + $row, array_replace( $row, self::row_of( $old ) ) );
-		self::assertSame( array( 'page “' . $title . '”' => self::OUT_NEXT ), self::stays_said() );
+		self::assertSame( array( self::STAYS['next'] => array( $title ) ), self::out_list() );
 		$between = self::site();
 
 		self::copy_of( 'asked' );
 		self::assertSame( array( '' ), self::trash_of( array( $old ) ) );
-		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there. page “' . $title . '”', self::question()[0] );
+		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there. ' . $title, self::question()[0] );
 		$second = self::clicked();
-		self::assertSame( array( 'trash', array( $new, $other ), array() ), array( self::status_of( $old ), 'page_on_front' === $place ? self::places() : array_reverse( self::places() ), self::stays_said() ) );
+		self::assertSame( array( 'trash', array( $new, $other ), array() ), array( self::status_of( $old ), 'page_on_front' === $place ? self::places() : array_reverse( self::places() ), self::out_list() ) );
 
 		self::undo_of( $second );
 		self::assertSame( $between, self::site() );
