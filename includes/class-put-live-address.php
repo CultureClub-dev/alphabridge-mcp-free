@@ -78,8 +78,9 @@ final class AB_MCP_Put_Live_Address {
 	 * Of what would go with a click the pages that cannot, as the home page or
 	 * the posts page here has their address and keeps it, by key, each with why
 	 * (AB_MCP_Transfer_Held::text()). None whose address the click frees: such a
-	 * step goes (steps()), or the page that has it goes itself, after settings
-	 * that go without the piece, or into the trash. The check before the first
+	 * step goes (steps()), or the page that has it goes itself, at once where the
+	 * copy keeps it published, else after settings that go without the piece, or
+	 * into the trash. The check before the first
 	 * write says it (found()); where it does not, for one as the contents are
 	 * not fetched, the piece counts, and its run asks again. Any other page or
 	 * image that has the address is found by that run alone. Reads only.
@@ -93,12 +94,13 @@ final class AB_MCP_Put_Live_Address {
 	public static function waits( array $in, array $list, array $laid, array $goes ): array {
 		$put   = (array) $in['unpaired']['put'];
 		$all   = array_intersect_key( (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' ), $goes );
-		$there = array_column( $all, 'live' );
+		$there = array_map( static fn( array $one ): int => (int) $one['live'], $all );
 		$laid  = array_map( 'intval', array_column( array_column( array_filter( $laid, static fn( array $one ): bool => 'post' === $one['kind'] ), 'live' ), 'ref' ) );
 		$out   = array();
 		$steps = null;
 		foreach ( self::holders( $all, ! isset( $list['option|show_on_front'] ) ) as $key => $id ) {
-			$frees = in_array( $id, $laid, true ) || ( in_array( $id, $there, true ) && self::settings_go( $in, $list, array_diff_key( $goes, array( $key => true ) ) ) );
+			$old   = array_search( $id, $there, true );
+			$frees = in_array( $id, $laid, true ) || ( false !== $old && ( ! isset( $put['hidden'][ $old ] ) || self::settings_go( $in, $list, array_diff_key( $goes, array( $key => true ) ) ) ) );
 			$steps = $frees ? $steps : $steps ?? self::steps( $in, $list, $goes );
 			$found = $frees || isset( $steps[ $key ] ) ? null : self::found( $in, (string) $key, null );
 			foreach ( is_array( $found ) ? $found : array() as $one ) {

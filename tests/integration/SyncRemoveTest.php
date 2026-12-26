@@ -2846,9 +2846,10 @@ final class SyncRemoveTest extends TestCase {
 	/**
 	 * The home page «home» and the page of posts «blog», saved long ago. On the
 	 * copy the one of $place has another name and address and is a draft, or
-	 * with $how it is in the trash there (gone), and a new page has its address
-	 * and its place. With $how the old one has another address (name). The ids
-	 * of the two, the first the one of $place, and the new page on the copy.
+	 * with $how it is in the trash there (gone) or stays published (public),
+	 * and a new page has its address and its place. With $how the old one has
+	 * another address (name). The ids of the two, the first the one of $place,
+	 * and the new page on the copy.
 	 */
 	private static function a_page_of_the_same_address( string $place, array $new = array(), array $set = array(), array $how = array() ): array {
 		$name = $how['name'] ?? self::ADDRESS[ $place ];
@@ -2871,7 +2872,7 @@ final class SyncRemoveTest extends TestCase {
 		}
 		$there = self::on_b( self::args( 'page', $name, 'Neu.', $new + array( 'post_title' => 'Neu' ) ) );
 		self::copy_of( 'set_on_the_copy', $set + array( $place => $there ) + ( isset( $how['gone'] ) ? array( 'show_on_front' => 'page' ) : array() ) );
-		if ( ! isset( $how['gone'] ) ) {
+		if ( ! isset( $how['gone'] ) && ! isset( $how['public'] ) ) {
 			self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $ids[ $place ], 'post_status' => 'draft' ) ) ) );
 		}
 		return array( $ids[ $place ], $ids[ 'page_on_front' === $place ? 'page_for_posts' : 'page_on_front' ], $there );
@@ -2927,6 +2928,36 @@ final class SyncRemoveTest extends TestCase {
 		list( $text, $print ) = self::card();
 		self::assertStringEndsWith( 'Undone. Your live site is as it was before.', $text );
 		self::assertSame( '', $print );
+	}
+
+	/**
+	 * Prüft: on the copy the home page (or the page of posts) has another name
+	 * and address and stays published, and a new page has its address and its
+	 * place. The question counts both pages and the setting, one click puts all
+	 * of it live, and one «Undo» brings the whole site back. The live site has
+	 * both places after every write.
+	 * Sonst: the question counts the old page alone, and the new one waits for
+	 * a second click, though the first one frees its address.
+	 */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_on_front' ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( 'page_for_posts' ) )]
+	public function testAHomePageThatStaysPublishedGivesItsAddressInTheSameClick( string $place ): void {
+		list( $old, $other ) = self::a_page_of_the_same_address( $place, array(), array(), array( 'public' => true ) );
+		$was = self::site();
+		self::copy_of( 'asked' );
+		$text = self::question()[0];
+		self::assertStringContainsString( '2 changes from the copy become visible to your visitors. New on your live site: page “Neu”. Also going live: 1 setting.', $text );
+		self::assertStringNotContainsString( self::KEEPS_ITS_ADDRESS[ $place ], self::page_said() );
+		self::assert_always_a_home( static fn() => self::copy_of( 'yes' ) );
+		$click = self::copy_of( 'click' );
+		$new   = self::live_page( self::ADDRESS[ $place ] );
+		self::assertSame( array( 'done', array(), 3 ), array( $click['phase'], $click['open'], $click['done'] ) );
+		self::assertSame( array( $new, $other ), 'page_on_front' === $place ? self::places() : array_reverse( self::places() ) );
+		self::assertSame( array( self::ADDRESS[ $place ] . '-alt', 'Alt', 'publish' ), array_slice( array_values( self::row_of( $old ) ), 0, 3 ) );
+
+		self::undo_of( $click );
+		self::assertSame( $was, array_diff_key( self::site(), array( $new => true ) ) );
+		self::assertSame( 'trash', self::status_of( $new ) );
 	}
 
 	/** «Yes, put live», one step of a run in each request, until $done holds; then the click stands still, as after a request that ended. */
