@@ -13646,8 +13646,8 @@ msgstr "Com o próximo clique em «Publicar este estado», é removido do site d
 #, php-format
 msgid "Stays on the live site: %s. It was changed there after you confirmed. To remove it, delete it there yourself."
 msgid_plural "Stay on the live site: %s. They were changed there after you confirmed. To remove them, delete them there yourself."
-msgstr[0] "Fica no site de produção: %s. Foi alterado aí após a sua confirmação. Para o remover, elimine-o diretamente aí."
-msgstr[1] "Ficam no site de produção: %s. Foram alterados aí após a sua confirmação. Para os remover, elimine-os diretamente aí."
+msgstr[0] "Fica no site de produção: %s. Este elemento foi alterado aí após a sua confirmação. Para o remover, elimine-o diretamente aí."
+msgstr[1] "Ficam no site de produção: %s. Estes elementos foram alterados aí após a sua confirmação. Para os remover, elimine-os diretamente aí."
 
 msgid "It, or what hangs on it here (posts, menu items, terms under it), could not be read whole, so it is not taken out."
 msgstr "O elemento, ou o que depende dele aqui (artigos, itens de menu, termos abaixo dele), não pôde ser lido por inteiro, por isso não é removido."

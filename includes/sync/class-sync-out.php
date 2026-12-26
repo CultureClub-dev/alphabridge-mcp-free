@@ -334,15 +334,17 @@ final class AB_MCP_Sync_Out {
 
 	/**
 	 * Whether WordPress gives a term to every post without another
-	 * (wp_delete_term() deletes none of these).
+	 * (wp_delete_term() deletes none of these). Not the category for posts by
+	 * mail (default_email_category): WordPress deletes that one, and sets it to
+	 * the default one at the start, so it would hold a former default for good.
 	 *
 	 * @param int    $id       The term.
 	 * @param string $taxonomy Its taxonomy.
 	 * @return bool|null Null where a setting does not read.
 	 */
 	private static function is_default( $id, $taxonomy ) {
-		foreach ( array( "default_$taxonomy", "default_term_$taxonomy", 'category' === $taxonomy ? 'default_email_category' : '' ) as $name ) {
-			$row = '' === $name ? false : AB_MCP_Sync_Rows::option( $name );
+		foreach ( array( "default_$taxonomy", "default_term_$taxonomy" ) as $name ) {
+			$row = AB_MCP_Sync_Rows::option( $name );
 			if ( null === $row || ( is_array( $row ) && trim( (string) $row['value'] ) === (string) $id ) ) {
 				return null === $row ? null : true;
 			}

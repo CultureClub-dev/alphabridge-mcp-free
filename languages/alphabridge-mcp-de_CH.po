@@ -13623,7 +13623,7 @@ msgid "Stays on the live site, because posts there still use it. To remove it, d
 msgstr "Bleibt auf der Live-Website, weil Beiträge dort es noch verwenden. Um es zu entfernen, löschen Sie es auf der Live-Website selbst."
 
 msgid "Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again."
-msgstr "Bleibt auf der Live-Website, weil dort noch ein Menü darauf verweist. Entfernen Sie diesen Menüpunkt dort, dann klicken Sie nochmals auf «Diesen Stand live stellen»."
+msgstr "Bleibt auf der Live-Website, weil dort noch ein Menü darauf verweist. Entfernen Sie diesen Menüeintrag dort, dann klicken Sie nochmals auf «Diesen Stand live stellen»."
 
 msgid "Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again."
 msgstr "Bleibt auf der Live-Website, weil es dort die Standardkategorie ist. Wählen Sie auf der Live-Website unter «Einstellungen» → «Schreiben» eine andere, dann klicken Sie nochmals auf «Diesen Stand live stellen»."
@@ -13650,7 +13650,7 @@ msgstr[0] "Bleibt auf der Live-Website: %s. Das wurde nach Ihrer Bestätigung do
 msgstr[1] "Bleiben auf der Live-Website: %s. Diese wurden nach Ihrer Bestätigung dort geändert. Um sie zu entfernen, löschen Sie sie dort selbst."
 
 msgid "It, or what hangs on it here (posts, menu items, terms under it), could not be read whole, so it is not taken out."
-msgstr "Der Eintrag oder was hier an ihm hängt (Beiträge, Menüpunkte, Begriffe darunter) liess sich nicht ganz lesen, darum wird er nicht herausgenommen."
+msgstr "Der Eintrag oder was hier an ihm hängt (Beiträge, Menüeinträge, Begriffe darunter) liess sich nicht ganz lesen, darum wird er nicht herausgenommen."
 
 msgid "It is the default one of this site (Settings → Writing), which WordPress gives to every post without another, so it is not taken out."
 msgstr "Es ist die Standardkategorie dieser Website («Einstellungen» → «Schreiben»), die WordPress jedem Beitrag ohne andere gibt, darum wird sie nicht herausgenommen."
