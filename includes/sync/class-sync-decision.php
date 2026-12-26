@@ -1656,7 +1656,9 @@ final class AB_MCP_Sync_Decision {
 	 * fetching) a unit removed on staging is kept here, one whose files
 	 * changed on both sides is locked without a choice, and which main files
 	 * run, which has no base there, is equal or open and hides nothing of its
-	 * files.
+	 * files. Where its files have the base of the state the copy began from,
+	 * and the copy lacks some of the version this site has, or of none that
+	 * reads, they are open; a new version there is told from that base.
 	 *
 	 * @param string     $kind  A kind of UNIT_KINDS.
 	 * @param string     $ref   Its ref (the name of the unit).
@@ -1812,6 +1814,7 @@ final class AB_MCP_Sync_Decision {
 				$differs[] = $part;
 			}
 		}
+		$paths  = in_array( 'files', $differs, true ) ? self::unit_paths( $files['s'] ?? null, $files['l'] ?? null ) : null;
 		$states = null;
 		if ( null === $pair ) {
 			$entry['result'] = array() === $differs ? 'equal' : 'differs';
@@ -1835,6 +1838,12 @@ final class AB_MCP_Sync_Decision {
 				// whole round over 4c66939..f25da74, A).
 				$states[ $part ] = 1 === $row && in_array( $part, $differs, true ) ? 'kept_apart' : self::TABLE[ $row ][2];
 			}
+			if ( $copy && 'changed_on_staging' === ( $states['files'] ?? null ) && 'began' === ( $pair['base_extra']['modes']['files'] ?? null )
+				&& in_array( $s['version'] ?? null, array( null, $l['version'] ?? null ), true )
+				&& ( null === $paths ? 'folder' === ( $l['form'] ?? null ) : array() !== $paths['only_live'] ) ) {
+				// The copy lacks files of the version this site has: the tool that made it may have left them out, whatever a person changed beside them, and with the swap they would go here.
+				$states['files'] = 'open';
+			}
 			$entry['parts'] = $states;
 			foreach ( array( 'conflict', 'changed_on_staging', 'changed_live', 'changed_alike', 'open', 'kept_apart', 'equal' ) as $result ) {
 				if ( in_array( $result, $states, true ) ) {
@@ -1846,11 +1855,8 @@ final class AB_MCP_Sync_Decision {
 		if ( array() !== $differs ) {
 			$entry['differs'] = $differs;
 		}
-		if ( in_array( 'files', $differs, true ) ) {
-			$paths = self::unit_paths( $files['s'] ?? null, $files['l'] ?? null );
-			if ( null !== $paths ) {
-				$entry['paths'] = $paths;
-			}
+		if ( null !== $paths ) {
+			$entry['paths'] = $paths;
 		}
 		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock, $media, $copy );
 		return self::unit_entry( $entry, $locks, null, $held );

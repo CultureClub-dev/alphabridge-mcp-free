@@ -682,9 +682,10 @@ verschieden den Anfangsstand. Was bleibt und warum:
 - Fehlt den Dateien der Kopie eine Hauptdatei, die auf Live läuft, bleibt das
   Plugin, bei jedem Paar.
 - Gleiche Version (oder auf der Kopie keine lesbare), und der Kopie fehlen
-  Dateien, die Live hat: Das gilt als vom Kopierwerkzeug weggelassen und
-  bekommt keine Grundlage aus dem Anfangsstand, auch wenn jemand dort daneben
-  eine andere Datei bearbeitet hat. Die Einheit bleibt, genannt. Waren die
+  Dateien, die Live hat: Das gilt als vom Kopierwerkzeug weggelassen, auch
+  wenn jemand dort daneben eine andere Datei bearbeitet hat. Die Einheit hat
+  ihr Paar aus dem Anfangsstand, ihre Dateien gelten aber als offen, und sie
+  bleibt, genannt; eine andere Version auf der Kopie geht mit. Waren die
   Dateien bei einem früheren Holen auf beiden Seiten gleich, hat die Kopie sie
   gehabt; dann geht mit, was dort danach gelöscht wurde. Wer beim Bearbeiten
   auch die Version erhöht, dessen Einheit gilt als aktualisiert: Was ihr dann

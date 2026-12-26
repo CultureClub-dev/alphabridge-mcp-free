@@ -445,7 +445,7 @@ final class SyncPickupUnitsTest extends TestCase {
 	 * Prüft: a plugin or theme this site deleted since the copy was made comes
 	 * back with no click where nothing else says so: before the first fetching
 	 * of a copy connected with its pairing code, and after that of one made
-	 * with the button at which it got no base. It is named, with the way. One
+	 * with the button while the plugins could not be read. It is named, with the way. One
 	 * deleted while the button waits for its copy is noted for that copy. One
 	 * deleted here before the copy was made and there now is new on the copy.
 	 * Sonst: red at a13ee8e1, the click installs a plugin again someone took
@@ -463,7 +463,12 @@ final class SyncPickupUnitsTest extends TestCase {
 		} else {
 			file_put_contents( AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-zwei' ) . '/gross.txt', 'Zu gross' );
 			file_put_contents( AB_MCP_IT_Code::path( 'a', 'theme', 'ab-it-inaktiv' ) . '/gross.txt', 'Zu gross' );
+			$t = 0;
+			AB_MCP_Sync_Env::$clock = static function () use ( &$t ): int {
+				return $t += 30;
+			};
 			self::of( 'button' );
+			AB_MCP_Sync_Env::$clock = null;
 			self::deleted_here( 'delete_plugins', array( 'ab-it-allein/ab-it-allein.php' ) );
 			self::of( 'copied' );
 			self::of( 'first_visit' );
@@ -478,7 +483,7 @@ final class SyncPickupUnitsTest extends TestCase {
 		);
 		$fetched();
 		self::assertSame( $want, self::said( array_keys( $want ) ) );
-		self::assertCount( 2, self::of( 'stayed' )['This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.'] ?? array() );
+		self::assertCount( 'code' === $how ? 2 : 3, self::of( 'stayed' )['This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.'] ?? array(), 'With the one deleted while the button waited.' );
 		$row = json_decode( (string) \AB_MCP_Sync_Order::row_read( \AB_MCP_Sync_Gone::OPTION ), true );
 		$key = \AB_MCP_Sync_Gone::unit_key( 'plugin', 'ab-it-zwei' );
 		$row['gone'][ $key ] = array( 'unit', '', 1, '' );
@@ -535,9 +540,8 @@ final class SyncPickupUnitsTest extends TestCase {
 
 	/**
 	 * Prüft: a plugin whose main file that runs here is gone from its files on
-	 * the copy stays, and one of the same version of which the copy only lacks
-	 * a file, as a tool that copies a site leaves it out, gets no base; both
-	 * are named.
+	 * the copy stays, and so does one of the same version of which the copy only
+	 * lacks a file, as a tool that copies a site leaves it out; both are named.
 	 * Sonst: the click stops a plugin on the live site, or takes files from it.
 	 */
 	public function testAPluginThatWouldBreakHereStays(): void {
@@ -553,7 +557,7 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertSame(
 			array(
 				'plugin ab-it-routinen' => array( 'changed_on_staging', 'locked', 1 ),
-				'plugin ab-it-aktiv' => array( 'differs', 'none', 1 ),
+				'plugin ab-it-aktiv' => array( 'open', 'none', 1 ),
 			),
 			self::said( array( 'plugin ab-it-routinen', 'plugin ab-it-aktiv' ) )
 		);
@@ -564,9 +568,13 @@ final class SyncPickupUnitsTest extends TestCase {
 	 * Prüft: a plugin and a theme of the same version, of which the copy lacks
 	 * a file and a person there changed another one, stay, named, at the first
 	 * fetching and at every later one: the copying tool may have left that file
-	 * out, and nothing says otherwise. One that was the same on both sites at a
-	 * fetching had it, so a file deleted there after that goes with the change.
-	 * Sonst: the click takes a file from the live site nobody deleted.
+	 * out, and nothing says otherwise. A new version goes live all the same,
+	 * and so does a plugin of one file, which lacks none. One that was the same
+	 * on both sites at a fetching had it, so a file deleted there after that
+	 * goes with the change.
+	 * Sonst: the click takes a file from the live site nobody deleted; or, red
+	 * at a3fef85f, such a plugin stays on the copy for good, whatever is
+	 * updated there.
 	 */
 	public function testAPluginOrThemeTheCopyLacksAFileOfStaysWhereAnotherFileWasChanged(): void {
 		foreach ( array( 'plugin' => 'ab-it-aktiv', 'theme' => 'ab-it-eltern' ) as $kind => $slug ) {
@@ -579,10 +587,12 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::of( 'a_copy' );
 		$change( 'plugin', 'ab-it-aktiv', 'ab-it-aktiv.php' );
 		$change( 'theme', 'ab-it-eltern', 'style.css' );
+		file_put_contents( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-einzeln' ), "\n// Auf der Kopie bearbeitet.\n", FILE_APPEND );
 		$want = array(
-			'plugin ab-it-aktiv' => array( 'differs', 'none', 1 ),
-			'theme ab-it-eltern' => array( 'differs', 'none', 1 ),
+			'plugin ab-it-aktiv' => array( 'open', 'none', 1 ),
+			'theme ab-it-eltern' => array( 'open', 'none', 1 ),
 			'plugin ab-it-basis' => array( 'equal', 'none', 0 ),
+			'plugin ab-it-einzeln.php' => array( 'changed_on_staging', 'take_over', 2 ),
 		);
 		self::of( 'fetched' );
 		self::assertSame( $want, self::said( array_keys( $want ) ), 'first' );
@@ -590,6 +600,10 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertTrue( unlink( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-basis' ) . '/alt.txt' ) );
 		$change( 'plugin', 'ab-it-basis', 'ab-it-basis.php' );
 		self::of( 'fetched' );
-		self::assertSame( array( 'plugin ab-it-basis' => array( 'changed_on_staging', 'take_over', 2 ) ) + $want, self::said( array( 'plugin ab-it-basis', 'plugin ab-it-aktiv', 'theme ab-it-eltern' ) ), 'second' );
+		$basis = array( 'plugin ab-it-basis' => array( 'changed_on_staging', 'take_over', 2 ) );
+		self::assertSame( $basis + $want, self::said( array_keys( $basis + $want ) ), 'second' );
+		self::put( 'b', 'plugin', 'ab-it-aktiv', '2.0.0' );
+		self::of( 'fetched' );
+		self::assertSame( array( 'plugin ab-it-aktiv' => array( 'changed_on_staging', 'take_over', 2 ) ), self::said( array( 'plugin ab-it-aktiv' ) ), 'Updated there since.' );
 	}
 }
