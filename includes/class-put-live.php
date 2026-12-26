@@ -210,6 +210,15 @@ final class AB_MCP_Put_Live {
 	 */
 	const TRASH = 'trash';
 
+	/**
+	 * The key of listed() of the entrance under which it names, each by its
+	 * key as in put of AB_MCP_Transfer::unpaired(), what the click would take
+	 * out of the live site (TRASH) and the entrance holds back, an item of a
+	 * menu that keeps its position for example: it is in no list of the click,
+	 * stays, and the list says that the click leaves it.
+	 */
+	const KEEPS = 'keeps';
+
 	/** The groups of listed() the question names («Also going live: …»). */
 	const GROUPS = array( 'design', 'plugins', 'settings' );
 
@@ -2012,6 +2021,9 @@ final class AB_MCP_Put_Live {
 		foreach ( array_intersect_key( $held, $names ) as $key => $why ) {
 			$names[ $key ]['held'] = $why;
 		}
+		foreach ( array_keys( $listed[ self::KEEPS ] ?? array() ) as $key ) {
+			$names[ $key ]['why'] = 'removed';
+		}
 		$going  = self::going( $in, $list );
 		$counts = $going['goes'] + $going['brought'] + $list;
 		$quiet  = null === $listed ? array() : $listed[ self::QUIET ];
@@ -2628,7 +2640,7 @@ final class AB_MCP_Put_Live {
 	 * list by key (sorted, so the print reads the same twice), with each page
 	 * and post that goes into the trash (TRASH), which no entrance adds, groups
 	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
-	 * text), quiet (QUIET, by key), stay (with quiet counted here), front (the
+	 * text), quiet (QUIET, by key), keeps (KEEPS, by key), stay (with quiet counted here), front (the
 	 * settings going() takes out of the list, by key);
 	 * null without an entrance or where it lists nothing it reads.
 	 *
@@ -2649,7 +2661,9 @@ final class AB_MCP_Put_Live {
 		}
 		$put = is_array( $in ) ? (array) ( $in['unpaired']['put'] ?? array() ) : array();
 		// What goes into the trash is listed here alone, by the one place that says it (AB_MCP_Sync_Out::each()).
-		foreach ( array_keys( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), '', true ) as $key ) {
+		$trash = array_filter( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), static fn( $why ): bool => '' === $why );
+		$keeps = array_intersect_key( $trash, array_flip( array_filter( (array) ( $said[ self::KEEPS ] ?? array() ), 'is_string' ) ) );
+		foreach ( array_keys( array_diff_key( $trash, $keeps ) ) as $key ) {
 			$one          = $put['names'][ $key ];
 			$list[ $key ] = array(
 				'kind'     => $one['kind'],
@@ -2682,6 +2696,7 @@ final class AB_MCP_Put_Live {
 			'theme'  => $names( $said['theme'] ?? null ),
 			self::BOTH => max( 0, (int) ( $said[ self::BOTH ] ?? 0 ) - count( array_filter( array_column( $front, self::BOTH ) ) ) ),
 			self::QUIET => (array) $quiet,
+			self::KEEPS => $keeps,
 			'stay'   => max( 0, $stay ),
 			'front'  => $front,
 		);
@@ -2987,8 +3002,8 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		sort( $keys );
-		$out['trash'] = self::trash_said( $put, $list );
-		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, 'front' => true, self::QUIET => true ) ) + self::pro_blank();
+		$out['trash'] = self::trash_said( $put, $list, (array) ( $listed[ self::KEEPS ] ?? array() ) );
+		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true, 'front' => true, self::QUIET => true, self::KEEPS => true ) ) + self::pro_blank();
 		if ( isset( $out['pro']['list'][ AB_MCP_Put_Live_Theme::CHOICE ] ) ) {
 			// What the switch will move, as the question finds it.
 			$out['pro']['places'] = AB_MCP_Put_Live_Theme::places( self::theme_of( $in ) );
@@ -3011,11 +3026,12 @@ final class AB_MCP_Put_Live {
 	 * here, its type the area: its area is in the list, and goes as a whole.
 	 * Empty without a click that does so (trashes()).
 	 *
-	 * @param array $put  put of AB_MCP_Transfer::unpaired().
-	 * @param array $list listed() list.
+	 * @param array $put   put of AB_MCP_Transfer::unpaired().
+	 * @param array $list  listed() list.
+	 * @param array $keeps listed() keeps: each says removed.
 	 * @return array<string,array{kind:string,subtype:string,live:string,line:string,why:string}>
 	 */
-	private static function trash_said( array $put, array $list ) {
+	private static function trash_said( array $put, array $list, array $keeps ) {
 		$out = array();
 		foreach ( array_intersect_key( $put['names'] ?? array(), (array) ( $put['trash'] ?? array() ) ) as $key => $one ) {
 			$goes        = self::TRASH === ( $list[ $key ][ self::LINE ] ?? null );
@@ -3024,7 +3040,7 @@ final class AB_MCP_Put_Live {
 				'subtype' => $one['subtype'],
 				'live'    => $one['live'],
 				'line'    => $goes ? self::TRASH : '',
-				'why'     => $goes ? '' : ( $one['out'] ?? $put['trash'][ $key ] ),
+				'why'     => $goes ? '' : ( isset( $keeps[ $key ] ) ? 'removed' : ( $one['out'] ?? $put['trash'][ $key ] ) ),
 			);
 		}
 		foreach ( self::trashes() ? array_intersect_key( (array) ( $put['widgets'] ?? array() ), $list ) : array() as $key => $ids ) {

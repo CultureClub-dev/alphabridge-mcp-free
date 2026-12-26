@@ -1203,6 +1203,29 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( array( 'Aktion', 'Schreib uns' ), 'Aktionen', 'Sommer' ), array( self::titles_of( $menu ), get_term( $term )->name, get_term( $tag )->name ) );
 	}
 
+	/**
+	 * Prüft: a person takes two items out of a menu on the copy, and the
+	 * entrance holds one of them back. The question counts and names the other
+	 * alone as what goes, and this one as what stays, once, as an item the copy
+	 * has no note of; so does the list. «Yes» takes out what the question named.
+	 * Sonst: the question announces a deletion the click does not make.
+	 */
+	public function testWhatTheEntranceHoldsBackIsNotAnnouncedAsDeleted(): void {
+		list( $menu, list( $gone, $kept ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ), self::link( 'Bleibt', 3 ) );
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		self::live( 'emptied_on_copy', $gone, $kept );
+		SyncRemoveTestClick::$keeps = array( "menu_item|$kept", 'menu_item|0' );
+
+		self::copy_of( 'asked' );
+		self::assertSame( array( 'goes' => 1, 'stay' => 1, 'names' => array( 'menu item “Aktion”' ), 'stays' => array( self::STAYS['removed'] => array( 'menu item “Kontakt”' ) ) ), self::asks() );
+		self::assertSame( array( "menu_item|$gone" ), self::live( 'trash_keys' ) );
+		$list = array( self::STAYS['removed'] => array( 'menu “Haupt”, menu item “Kontakt”' ) );
+		self::assertSame( $list, self::listed_out() );
+		self::copy_of( 'yes' );
+		self::assertSame( array( array( 'Kontakt', 'Bleibt' ), $list ), array( self::titles_of( $menu ), self::listed_out() ) );
+	}
+
 	private static function sorted_keys( array $by ): array {
 		ksort( $by );
 		return $by;
