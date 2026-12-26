@@ -694,7 +694,9 @@ verschieden den Anfangsstand. Was bleibt und warum:
   Version des Anfangsstands zurück, gilt die Version aus dem Fenster als
   Änderung der Kopie; die Rückfrage nennt sie.
 - Ein Widget-Bereich, den das Theme der Kopie nicht hat, bekommt sein Paar aus
-  dem Anfangsstand und zählt nie als Änderung der Kopie.
+  dem Anfangsstand. Läuft auf den zwei Websites ein anderes Theme, zählt er
+  nie als Änderung der Kopie; bei gleichem Theme hat ihn jemand entfernt, er
+  zählt und wird genannt. Ist nicht zu lesen, welches Theme läuft, ebenso.
 - Was Live nach dem Kopieren gelöscht hat und die Kopie beim ersten Holen noch
   hat, gilt als neu auf der Kopie und kommt mit AlphaBridge Pro zurück, wie
   bisher.

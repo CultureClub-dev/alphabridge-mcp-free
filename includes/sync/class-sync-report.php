@@ -677,7 +677,14 @@ final class AB_MCP_Sync_Report {
 			}
 		}
 		// The environment after the objects, numbered on (one cursor).
-		$n = count( $report['entries'] );
+		$n      = count( $report['entries'] );
+		$themes = array_filter( $environment['entries'], static fn( array $one ): bool => 'theme_choice' === ( $one['subtype'] ?? null ) && ! empty( $one['differs'] ) );
+		foreach ( array() === $themes ? array() : $report['entries'] as $i => $entry ) {
+			// An area the copy has no more, where another theme runs there: it went with its theme (AB_MCP_Transfer::stayed()).
+			if ( 'widget_area' === $entry['kind'] && 'deleted_on_staging' === $entry['result'] ) {
+				$report['entries'][ $i ]['other_theme'] = true;
+			}
+		}
 		foreach ( $environment['entries'] as $entry ) {
 			$report['entries'][] = array( 'n' => ++$n ) + $entry;
 		}
