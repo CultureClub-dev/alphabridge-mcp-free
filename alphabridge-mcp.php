@@ -196,6 +196,8 @@ add_action( 'before_delete_post', array( 'AB_MCP_Sync_Gone', 'before' ), PHP_INT
 add_action( 'deleted_post', array( 'AB_MCP_Sync_Gone', 'deleted' ), 10, 2 );
 add_action( 'pre_delete_term', array( 'AB_MCP_Sync_Gone', 'before_term' ), PHP_INT_MIN, 2 );
 add_action( 'delete_term', array( 'AB_MCP_Sync_Gone', 'deleted_term' ), 10, 1 );
+add_action( 'deleted_plugin', array( 'AB_MCP_Sync_Gone', 'deleted_unit' ), 10, 2 );
+add_action( 'deleted_theme', array( 'AB_MCP_Sync_Gone', 'deleted_unit' ), 10, 2 );
 // The pickup of the production site (T5): a person fetches the state of the
 // staging site with one click; the order sheet goes out once, to the
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).

@@ -1001,7 +1001,8 @@ final class PutLivePageTest extends TestCase {
 		$both     = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
 		foreach ( array(
 			'a page deleted there'          => array( 'gone', $entry( 'post', 'keep', 'deleted_live_changed_staging', $page ), 1 ),
-			'a plugin deleted there'        => array( '', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
+			'a plugin deleted there'        => array( 'gone', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
+			'a language file deleted there' => array( '', $unit( 'language', 'keep', 'deleted_live_changed_staging' ), 1 ),
 			'a page removed'                => array( 'removed', $entry( 'post', 'locked', 'deleted_on_staging', $page ), 1 ),
 			'an image removed, changed there' => array( 'removed', $entry( 'attachment', 'keep', 'deleted_against_changed_live' ), 1 ),
 			'a menu removed'                => array( 'removed', $entry( 'menu', 'locked', 'deleted_on_staging' ), 1 ),

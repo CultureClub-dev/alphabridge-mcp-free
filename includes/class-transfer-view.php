@@ -2105,6 +2105,9 @@ final class AB_MCP_Transfer_View {
 			case 'draft':
 				return AB_MCP_Transfer_Held::text( array( 'lock' => AB_MCP_Transfer_Held::DRAFT, 'facts' => array( 'live_ref' => (int) $one['live'] ) ) );
 			case 'gone':
+				if ( in_array( $one['kind'], AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+					return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.', 'alphabridge-mcp' );
+				}
 				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
 			case 'removed':
 				return self::removed_text();

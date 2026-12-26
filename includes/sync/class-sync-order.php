@@ -96,7 +96,7 @@ final class AB_MCP_Sync_Order {
 	/** What an announcement may name, its value after trim() exactly one of them: the time of the last save on the lines, also on one a credential holds. */
 	const ACCEPTED = array( 'modified' );
 
-	/** The header that announces, with the value 1, that the production site takes the hash of each widget of an area besides; one of its own, as ACCEPTS is read as a whole. */
+	/** The header that announces, with the value 1, that the production site takes the hash of each widget of an area besides, and which plugins and themes were deleted on staging (AB_MCP_Sync_Gone::units()); one of its own, as ACCEPTS is read as a whole. */
 	const WIDGETS = 'X-AlphaBridge-Order-Widgets';
 
 	/** Fetching switched off by a person: bind, at, user_id; no autoload. */
@@ -573,7 +573,7 @@ final class AB_MCP_Sync_Order {
 			} elseif ( 'env' === $order['purpose'] ) {
 				// Only a production site that orders the environment orders it
 				// (E3 of «Pro-Klick»), and that one takes the file lists.
-				$made = AB_MCP_Sync_Export::make_for_pair( 'env', $order['cursor'], null, array( 'attachment_lists' => true ) );
+				$made = AB_MCP_Sync_Export::make_for_pair( 'env', $order['cursor'], null, array( 'attachment_lists' => true, 'gone' => true === $widgets ) );
 			} else {
 				$made = AB_MCP_Sync_Export::make_for_pair(
 					$order['purpose'],

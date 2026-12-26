@@ -698,8 +698,17 @@ verschieden den Anfangsstand. Was bleibt und warum:
   nie als Änderung der Kopie; bei gleichem Theme hat ihn jemand entfernt, er
   zählt und wird genannt. Ist nicht zu lesen, welches Theme läuft, ebenso.
 - Was Live nach dem Kopieren gelöscht hat und die Kopie beim ersten Holen noch
-  hat, gilt als neu auf der Kopie und kommt mit AlphaBridge Pro zurück, wie
-  bisher.
+  hat, bekommt sein Paar aus dem Anfangsstand und kommt mit keinem Klick
+  zurück. Auf der Kopie unverändert: niemand nennt es, wie bei Inhalten; dort
+  geändert: genannt, mit dem Weg. Ohne Anfangsstand (Kopie mit
+  Verbindungscode, Umgebung beim Kopieren nicht gelesen) gilt es wie bisher
+  als neu auf der Kopie und kommt mit AlphaBridge Pro zurück.
+- Was auf der Kopie gelöscht wurde, bleibt auf Live und wird genannt. Vor dem
+  ersten Holen braucht es dafür zweierlei: den Anfangsstand und den Vermerk
+  der Kopie (`AB_MCP_Sync_Gone::deleted_unit()`, WordPress meldet die Löschung).
+  Fehlt ein Plugin nur, hat es vielleicht das Kopierwerkzeug weggelassen; dann
+  sagt niemand etwas. Ebenso, wenn jemand den Ordner von Hand löscht (SFTP)
+  oder löschte, bevor die Kopie verbunden war.
 - Must-use-Plugins, Sprachdateien, Schriften und Dateien in uploads bekommen
   hier keine Grundlage.
 

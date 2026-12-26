@@ -1380,7 +1380,7 @@ final class AB_MCP_Transfer {
 		$kind   = (string) ( $entry['kind'] ?? '' );
 		$result = $entry['result'] ?? null;
 		$action = $entry['action'] ?? null;
-		if ( 'deleted_live_changed_staging' === $result && 'environment' !== $kind ) {
+		if ( 'deleted_live_changed_staging' === $result && ( 'environment' !== $kind || in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) ) {
 			return 'gone';
 		}
 		if ( in_array( $result, self::REMOVED, true ) && ( AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) || ( 'keep' === $action && in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) ) ) {

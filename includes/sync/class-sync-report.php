@@ -320,12 +320,13 @@ final class AB_MCP_Sync_Report {
 	 *
 	 * @param string[]   $ids      Package ids, in the order of their series; none: no environment.
 	 * @param mixed|null $deadline Null, or a deadline of AB_MCP_Sync_Deadline::at().
-	 * @return array{lines:array[],expires:int,packages:int}|WP_Error
+	 * @return array{lines:array[],expires:int,packages:int,gone:string[]}|WP_Error gone: the plugins and themes deleted there, as its pages name them.
 	 */
 	public static function environment( array $ids, $deadline = null ) {
 		$lines   = array();
 		$expires = PHP_INT_MAX;
 		$walk    = null;
+		$gone    = array();
 		foreach ( array_values( $ids ) as $i => $id ) {
 			$left = AB_MCP_Sync_Deadline::left( $deadline );
 			if ( true !== $left ) {
@@ -349,6 +350,7 @@ final class AB_MCP_Sync_Report {
 				);
 			}
 			$walk    = $page['walk'];
+			$gone    = $page['gone'] ?? $gone;
 			$expires = min( $expires, (int) $part['manifest']['expires'] );
 			// A name a credential holds by the rules of this site (the list of
 			// the import): by its SHA-256 only (Codex, round 1 of branch 7, A1).
@@ -366,6 +368,7 @@ final class AB_MCP_Sync_Report {
 			'lines'    => $lines,
 			'expires'  => $expires,
 			'packages' => count( $ids ),
+			'gone'     => $gone,
 		);
 	}
 
@@ -568,7 +571,7 @@ final class AB_MCP_Sync_Report {
 				}
 			}
 		}
-		return array_filter( $by, static fn( array $one ): bool => isset( $one['staging'], $one['live'] ) );
+		return $by;
 	}
 
 	/**
@@ -638,7 +641,7 @@ final class AB_MCP_Sync_Report {
 			return $pairs;
 		}
 		// The units with their pairs (Z8b, E2).
-		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs );
+		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs, $env_side['gone'] );
 		// The folders no file of an attachment is laid in: of the environment
 		// and of the field guards of the inventory (Z8b, the media path after
 		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.

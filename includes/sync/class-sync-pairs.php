@@ -278,9 +278,9 @@ final class AB_MCP_Sync_Unit_Proof {
 	 */
 	public function base( $source_id, $kind, $ref, $part ) {
 		$lines = 'clone' === $this->fields['origin'] && $this->fields['source'] === $source_id && in_array( $part, AB_MCP_Sync_Pairs::COPY_PARTS[ $kind ] ?? array(), true ) ? $this->lines( $kind, $ref ) : null;
-		$s     = null === $lines ? null : AB_MCP_Sync_Pairs::unit_part( $kind, $part, $lines['staging'] );
-		$l     = null === $lines ? null : AB_MCP_Sync_Pairs::unit_part( $kind, $part, $lines['live'] );
-		if ( null === $s || null === $l ) {
+		$s     = isset( $lines['staging'] ) ? AB_MCP_Sync_Pairs::unit_part( $kind, $part, $lines['staging'] ) : ''; // '' for a site that has it no more.
+		$l     = isset( $lines['live'] ) ? AB_MCP_Sync_Pairs::unit_part( $kind, $part, $lines['live'] ) : '';
+		if ( null === $lines || null === $s || null === $l ) {
 			return null;
 		}
 		$same = hash_equals( $l, $s );
@@ -1091,7 +1091,12 @@ final class AB_MCP_Sync_Pairs {
 			'staging' => $op['lines']['staging'] ?? null,
 			'live'    => $op['lines']['live'] ?? null,
 		);
+		$one = 'clone' === $origin && 1 === count( array_filter( $lines ) );
 		foreach ( $lines as $line ) {
+			// The state both began from is the base of both, also where one has it no more.
+			if ( null === $line && $one ) {
+				continue;
+			}
 			if ( ! is_array( $line ) || $kind !== ( $line['env'] ?? null ) || $ref !== ( $line['ref'] ?? null ) ) {
 				return self::unit_refused( 'side', __( 'Each side needs its line of the environment, of this unit by its name: a unit on one side only gets no pair, and no base is made up for the side it is missing on.', 'alphabridge-mcp' ) );
 			}
@@ -1099,8 +1104,8 @@ final class AB_MCP_Sync_Pairs {
 		$bases = array();
 		$modes = array();
 		foreach ( $want as $part ) {
-			$s = self::unit_part( $kind, $part, $lines['staging'] );
-			$l = self::unit_part( $kind, $part, $lines['live'] );
+			$s = isset( $lines['staging'] ) ? self::unit_part( $kind, $part, $lines['staging'] ) : '';
+			$l = isset( $lines['live'] ) ? self::unit_part( $kind, $part, $lines['live'] ) : '';
 			if ( null === $s || null === $l ) {
 				/* translators: %s: the part (files, activation). */
 				return self::unit_refused( 'whole', sprintf( __( 'The part %s is not read whole on both sides (its manifest not read to its end, a lock, a name held, AlphaBridge itself, or which main files run or which theme runs not read), so it takes no base.', 'alphabridge-mcp' ), $part ) );

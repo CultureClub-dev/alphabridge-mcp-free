@@ -233,7 +233,7 @@ final class AB_MCP_Sync_Export {
 			return self::make_code( $packer, is_array( $for ) ? $for : array() );
 		}
 		if ( 'env' === $purpose ) {
-			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects, is_array( $for ) && true === ( $for['attachment_lists'] ?? null ) );
+			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects, is_array( $for ) && true === ( $for['attachment_lists'] ?? null ), is_array( $for ) && true === ( $for['gone'] ?? null ) );
 		}
 		if ( 'objects' === $purpose ) {
 			return self::make_objects( is_array( $for ) ? $for : array() );
@@ -337,9 +337,11 @@ final class AB_MCP_Sync_Export {
 	 *                        where asked for (attachment_lists of
 	 *                        wp_site_export), since a production site before
 	 *                        4.22.0 refuses a package with it.
+	 * @param bool  $gone     Whether its page names the plugins and themes
+	 *                        deleted here (gone; AB_MCP_Sync_Order::WIDGETS).
 	 * @return array|WP_Error The package (answer()).
 	 */
-	private static function make_env( $cursor, $lines, $attached = false ) {
+	private static function make_env( $cursor, $lines, $attached = false, $gone = false ) {
 		$state = null;
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
@@ -357,6 +359,9 @@ final class AB_MCP_Sync_Export {
 		$read = AB_MCP_Sync_Env::read( $state, self::$for_pair ? self::PAIR_ENV_BUDGET : AB_MCP_Sync_Inventory::BUDGET, $lines, 'staging', $attached );
 		if ( is_wp_error( $read ) ) {
 			return $read;
+		}
+		if ( $gone ) {
+			$read['lines'][0]['gone'] = AB_MCP_Sync_Gone::units();
 		}
 		$packed = self::pack( $read['lines'] );
 		if ( is_wp_error( $packed ) ) {

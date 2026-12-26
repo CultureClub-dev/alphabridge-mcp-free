@@ -278,6 +278,7 @@ final class AB_MCP_Sync_Env {
 	const LINES = array(
 		'page'       => array(
 			'files' => 'text',
+			'gone'  => 'list',
 			'last'  => 'bool',
 			'seq'   => 'count',
 			'walk'  => 'hex32',
@@ -3159,14 +3160,15 @@ final class AB_MCP_Sync_Env {
 	 * version before Z8b branch 4 has no update_uri, taken, its host unknown
 	 * (D1: no package of wordpress.org for it); one before Z8b limit 6 has
 	 * no requires, taken, the plugins it needs not known (UNIT_LATER); the
-	 * line of a root of files before GUARDS_FORM has no guards (FILES_LATER).
+	 * line of a root of files before GUARDS_FORM has no guards (FILES_LATER);
+	 * a page names what was deleted there (gone) only where it was asked for.
 	 *
 	 * @param array $line Line, its env a kind of LINES.
 	 * @return array<string,string> Field => type.
 	 */
 	private static function fields_of( array $line ) {
 		$fields = self::LINES[ $line['env'] ];
-		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {
+		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( array( 'files' => self::FILES_LATER, 'page' => array( 'gone' ) )[ $line['env'] ] ?? array() ) as $later ) {
 			if ( ! array_key_exists( $later, $line ) ) {
 				unset( $fields[ $later ] );
 			}
@@ -3259,9 +3261,10 @@ final class AB_MCP_Sync_Env {
 	 * @param array[] $staging The lines of the staging site.
 	 * @param array[] $live    The lines of this site.
 	 * @param array[] $pairs   The pairs of the source (AB_MCP_Sync_Pairs::decode()).
+	 * @param string[] $gone   What the staging site says was deleted there (AB_MCP_Sync_Gone::units()).
 	 * @return array{entries:array[],counts:array,blocked:array[],guarded:string[],guards_known:bool} guarded: the folders of the uploads the media path lays no file of an attachment in (AB_MCP_Sync_Decision::guard_locks(), guards_path()); guards_known: whether staging named its guards in every folder (guards_of()).
 	 */
-	public static function compare( array $staging, array $live, array $pairs = array() ) {
+	public static function compare( array $staging, array $live, array $pairs = array(), array $gone = array() ) {
 		$s = self::by_ref( $staging );
 		$l = self::by_ref( $live );
 		// A name one site holds by its rules and the other not: by its
@@ -3327,6 +3330,10 @@ final class AB_MCP_Sync_Env {
 						),
 						'upload' === $env ? self::upload_lock( $ref, isset( $s[ $env ][ $ref ] ), isset( $l[ $env ][ $ref ] ), $media, $guarded ) : null
 					);
+					if ( 'only_live' === $item['result'] && array() !== $gone && in_array( AB_MCP_Sync_Gone::unit_key( $env, $ref ), $gone, true ) ) {
+						// The copy had it: no tool left it out.
+						$item['deleted'] = true;
+					}
 					foreach ( AB_MCP_Sync_Decision::paged( $item ) as $one ) {
 						$entries[] = $one;
 					}

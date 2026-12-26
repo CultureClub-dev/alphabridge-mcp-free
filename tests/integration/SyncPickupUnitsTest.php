@@ -317,6 +317,57 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertSame( 'active', self::pair_of( 'theme', 'ab-it-anderes-eltern' )['state'], 'The same again: its pair holds again.' );
 	}
 
+	/** A plugin (its file) or a theme (its folder) deleted on the copy as «Delete» in wp-admin does it. */
+	private static function deleted_there( string $call, $what ): void {
+		$result = AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'calls'   => array(
+					array( 'call' => 'wp_set_current_user', 'args' => array( (int) AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'] ), 'as' => 'who' ),
+					array( 'call' => $call, 'args' => array( $what ), 'as' => 'r' ),
+				),
+				'require' => array( AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-admin/includes/admin.php' ),
+			)
+		)['results']['r'];
+		self::assertTrue( $result, (string) wp_json_encode( $result ) );
+	}
+
+	/**
+	 * Prüft, before the first fetching and after a second one: a plugin and a
+	 * theme deleted on the copy stay here and are named; one the copy only
+	 * lacks, as a tool leaves it out, is not. One this site deleted since comes
+	 * back with no click: unchanged on the copy nobody hears of it, as of a
+	 * page; updated there it is named, with the way.
+	 * Sonst: red at b35cf928, no word of what was deleted there, and a plugin
+	 * someone took off the live site is made there again and turned on.
+	 */
+	public function testWhatOneSiteDeletedBeforeTheFirstFetchingStaysAsEachSiteHasIt(): void {
+		self::of( 'a_copy' );
+		self::deleted_there( 'delete_plugins', array( 'ab-it-inaktiv/ab-it-inaktiv.php' ) );
+		self::deleted_there( 'delete_theme', 'ab-it-inaktiv' );
+		self::put( 'b', 'plugin', 'ab-it-allein', '' );
+		self::put( 'a', 'plugin', 'ab-it-routinen', '' );
+		self::put( 'a', 'plugin', 'ab-it-zwei', '' );
+		self::put( 'b', 'plugin', 'ab-it-zwei', '1.1.0' );
+		$want = array(
+			'plugin ab-it-inaktiv'  => array( 'deleted_on_staging', 'keep', 1 ),
+			'theme ab-it-inaktiv'   => array( 'deleted_on_staging', 'keep', 1 ),
+			'plugin ab-it-allein'   => array( 'only_live', 'keep', 0 ),
+			'plugin ab-it-routinen' => array( 'deleted_live', 'none', 0 ),
+			'plugin ab-it-zwei'     => array( 'deleted_live_changed_staging', 'keep', 1 ),
+		);
+		foreach ( array( 'first', 'second' ) as $fetching ) {
+			self::of( 'fetched' );
+			self::assertSame( $want, self::said( array_keys( $want ) ), $fetching );
+			$stays = self::of( 'stayed' );
+			self::assertCount( 2, $stays['This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.'] ?? array(), (string) wp_json_encode( $stays ) );
+			self::assertCount( 1, $stays['This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.'] ?? array(), (string) wp_json_encode( $stays ) );
+		}
+		self::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+		self::of( 'fetched' );
+		self::assertSame( array( 'plugin ab-it-inaktiv' => array( 'equal', 'none', 0 ) ), self::said( array( 'plugin ab-it-inaktiv' ) ), 'Back on the copy: its note says nothing any more.' );
+	}
+
 	/**
 	 * Prüft: another theme chosen on the copy before its first fetching is a
 	 * change of the copy, which the click takes with its menus and widgets. An

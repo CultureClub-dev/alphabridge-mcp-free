@@ -200,6 +200,50 @@ final class AB_MCP_Sync_Gone {
 	}
 
 	/**
+	 * A plugin or a theme was deleted here (deleted_plugin, deleted_theme): that
+	 * one is missing says nothing, the tool that made the copy may have left it
+	 * out. Noted by the SHA-256 of its kind and name (unit_key()).
+	 *
+	 * @param string $name    The file of the plugin, or the folder of the theme.
+	 * @param bool   $deleted Whether WordPress did.
+	 */
+	public static function deleted_unit( $name, $deleted ) {
+		if ( true === $deleted ) {
+			$theme = 'deleted_theme' === current_action();
+			$ref   = $theme || false === strpos( (string) $name, '/' ) ? (string) $name : dirname( (string) $name );
+			self::note( self::unit_key( $theme ? 'theme' : 'plugin', $ref ), array( 'unit', '', time() ) );
+		}
+	}
+
+	/**
+	 * What a plugin or theme is noted and named by here and on the live site.
+	 *
+	 * @param string $kind plugin or theme.
+	 * @param string $ref  Its folder or file, as its line of the environment has it.
+	 * @return string
+	 */
+	public static function unit_key( $kind, $ref ) {
+		return 'u' . hash( 'sha256', $kind . '|' . $ref );
+	}
+
+	/**
+	 * The plugins and themes noted as deleted here, for a package of the
+	 * environment (AB_MCP_Sync_Export::make_env()): unit_key() of each. One
+	 * that is back has its line, and nothing asks its note.
+	 *
+	 * @return string[]
+	 */
+	public static function units() {
+		return (array) self::quietly(
+			static function () {
+				$for = self::copy();
+				$row = null === $for ? null : AB_MCP_Sync_Order::row_read( self::OPTION );
+				return array_keys( array_filter( self::listed( is_string( $row ) ? $row : null, $for ), static fn( $note ) => 'unit' === $note[0] ) );
+			}
+		);
+	}
+
+	/**
 	 * The lines of a package of the inventory for what is noted, each as it
 	 * was while the post lay in the trash. Posts are read by rising number,
 	 * terms by their term_taxonomy_id, so
@@ -292,7 +336,7 @@ final class AB_MCP_Sync_Gone {
 			}
 			return 'menu' === $kind && 'items' !== ( $at['inner']['part'] ?? '' ) ? 0 : (int) ( $at['inner']['after'] ?? 0 );
 		};
-		return $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );
+		return 'unit' !== $note[0] && $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );
 	}
 
 	/* --------------------------------------------------------------- the row */
