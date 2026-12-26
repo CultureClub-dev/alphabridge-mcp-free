@@ -935,7 +935,8 @@ final class AB_MCP_Transfer {
 				}
 			}
 			if ( AB_MCP_Put_Live::trashes() ) {
-				$out['unpaired']['put'] = self::taken_out( $out['unpaired']['put'], $gone, AB_MCP_Put_Live::along( $out ) );
+				$out['unpaired']['put']['placed'] = AB_MCP_Sync_Out::placed( $gone );
+				$out['unpaired']['put']           = self::taken_out( $out['unpaired']['put'], $gone, AB_MCP_Put_Live::along( $out ) );
 			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
@@ -1159,7 +1160,8 @@ final class AB_MCP_Transfer {
 	 * (in_menus()); unseen, the keys of those of hidden that the live site
 	 * does not show now; trash, with a click that lays pages and posts into
 	 * the trash (AB_MCP_Put_Live::trashes()), what it does with each removed on
-	 * the copy (taken_out(), of gone); needs and stays, images_of() (entrance_read()). Beside
+	 * the copy (taken_out(), of gone), and placed, which of these only their
+	 * place holds here (AB_MCP_Sync_Out::placed()); needs and stays, images_of() (entrance_read()). Beside
 	 * put widgets, of each area of widgets a takeover takes some out of (gone of
 	 * its entry) their ids here, by key; and beside
 	 * put gone, the entries a click could take out of this site: each page and
@@ -1517,9 +1519,9 @@ final class AB_MCP_Transfer {
 	 * what its last takeover for this report found (taken()), else what the
 	 * newest click of the person found, while the copy holds what that click
 	 * bound (AB_MCP_Put_Live::left()), or that it is the home page here
-	 * (homes()); and a page that names an image that
-	 * stays, for one of these or as the report holds it back (stays): its
-	 * button would take it without the image. Where the file of that image
+	 * (homes()), or that this one keeps its address (waits()); and a page that
+	 * names an image that stays, for one of these or as the report holds it
+	 * back (stays): its button would take it without the image. Where the file of that image
 	 * did not come along, the sentence for that (image). A row the report
 	 * holds back itself keeps its own; an address free by now is no reason
 	 * (AB_MCP_Transfer_Held::now()). Only for the page: a click tries each
@@ -1532,7 +1534,7 @@ final class AB_MCP_Transfer {
 	 */
 	private static function left_rows( array $out, array $taken ) {
 		$put  = (array) $out['unpaired']['put'];
-		$left = AB_MCP_Put_Live::left( $out ) + AB_MCP_Put_Live::homes( $out );
+		$left = AB_MCP_Put_Live::left( $out ) + AB_MCP_Put_Live::homes( $out ) + AB_MCP_Put_Live::waits( $out );
 		$bare = AB_MCP_Put_Live::bare( $out );
 		$own  = static fn( $key, $n ) => AB_MCP_Transfer_Held::now( isset( $taken[ $n ] ) ? AB_MCP_Transfer_Held::why( $taken[ $n ], $n ) : ( $left[ $key ] ?? null ) );
 		$said = static function ( $key, $n, $offered ) use ( $put, $taken, $own, $bare ) {
@@ -1845,9 +1847,11 @@ final class AB_MCP_Transfer {
 		$held = (array) ( $entry['single']['held'] ?? array() );
 		$new  = array_filter( $held, static fn( array $site ): bool => 0 === ( $site['case'] ?? null ) );
 		return array(
+			'n'       => (int) $entry['n'],
 			'kind'    => (string) $entry['kind'],
 			'subtype' => (string) ( $entry['subtype'] ?? '' ),
 			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
+			'slug'    => (string) ( $entry['staging']['identity']['post_name'] ?? '' ),
 			'with'    => $with,
 			'goes'    => self::can_go( $entry ),
 			'after'   => count( $new ) === count( $held ) && empty( $entry['locks'] ) ? array_values( array_map( static fn( array $site ): string => (string) ( $site['kind'] ?? '' ) . '|' . (string) $site['id'], $new ) ) : array(),
@@ -3648,18 +3652,19 @@ final class AB_MCP_Transfer {
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked.
 	 * @param string $chain     The print of the chain of «Take over all» that begins it, kept in the plan of the run; '' for the button of its row.
+	 * @param array  $more      address, where a page here gives up its own for the piece (AB_MCP_Sync_Push::plan()).
 	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
 	 */
-	public static function begin_piece( $report_id, $entry, $state, $confirmed, $chain = '' ) {
+	public static function begin_piece( $report_id, $entry, $state, $confirmed, $chain = '', array $more = array() ) {
 		self::load();
 		$begun = AB_MCP_Staging_Gate::as_person(
-			static function () use ( $report_id, $entry, $state, $confirmed, $chain ) {
+			static function () use ( $report_id, $entry, $state, $confirmed, $chain, $more ) {
 				return AB_MCP_Sync_Push::begin_for_person(
 					array(
 						'report_id' => (string) $report_id,
 						'entry'     => (int) $entry,
 						'chain'     => (string) $chain,
-					),
+					) + $more,
 					$state,
 					$confirmed
 				);
@@ -3708,24 +3713,25 @@ final class AB_MCP_Transfer {
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked.
 	 * @param string $chain     As begin_piece().
+	 * @param array  $more      As begin_piece().
 	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
 	 */
-	public static function begin_decided( $report_id, $entry, $choice, $state, $confirmed, $chain = '' ) {
+	public static function begin_decided( $report_id, $entry, $choice, $state, $confirmed, $chain = '', array $more = array() ) {
 		self::load();
 		$begun = AB_MCP_Sync_Pickup::idle_for(
 			(string) $report_id,
-			static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain ) {
+			static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain, $more ) {
 				return AB_MCP_Staging_Gate::as_person(
-					static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain ) {
+					static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain, $more ) {
 						return AB_MCP_Sync_Run::under_lock(
-							static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain ) {
+							static function () use ( $report_id, $entry, $choice, $state, $confirmed, $chain, $more ) {
 								return AB_MCP_Sync_Push::begin_for_person(
 									array(
 										'report_id' => (string) $report_id,
 										'entry'     => (int) $entry,
 										'choice'    => (string) $choice,
 										'chain'     => (string) $chain,
-									),
+									) + $more,
 									$state,
 									$confirmed
 								);

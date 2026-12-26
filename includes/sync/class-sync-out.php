@@ -469,12 +469,43 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
+	 * Of the pages removed on the copy the home page and the posts page of this
+	 * site that would go into its trash (each()) but for that place: nothing
+	 * else holds them, and they are published here. A click whose settings give
+	 * the place away may give them another address (AB_MCP_Put_Live_Address::
+	 * steps()); the next one lays them there. Reads only.
+	 *
+	 * @param array<string,array> $entries As each() takes them.
+	 * @return array<string,array{n:int,live:int,slug:string,goes:bool,home:string}> By the same key, in the shape of a piece (AB_MCP_Transfer::put_part()): its entry, its number here, no address wished for, and home, its place, a key of PLACES.
+	 */
+	public static function placed( array $entries ) {
+		$places = (array) self::places();
+		$pages  = array_filter( $entries, static fn( array $entry ): bool => self::covers( $entry['kind'], $entry['subtype'] ?? null ) );
+		$in     = array_filter( $pages, static fn( array $entry ): bool => isset( $places[ (int) ( $entry['live']['ref'] ?? 0 ) ] ) );
+		$out    = array();
+		foreach ( array() === $in ? array() : array_keys( array_intersect_key( self::into_trash( $pages, true ), $in ), '', true ) as $key ) {
+			$id = (int) $in[ $key ]['live']['ref'];
+			if ( 'publish' === ( AB_MCP_Sync_Rows::post( $id )['post_status'] ?? null ) ) {
+				$out[ $key ] = array(
+					'n'    => (int) $in[ $key ]['n'],
+					'live' => $id,
+					'slug' => '',
+					'goes' => true,
+					'home' => $places[ $id ],
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Of each() the pages and posts.
 	 *
 	 * @param array<string,array> $entries The entries, by key.
+	 * @param bool                $placed  Whether their place as the home page or the posts page holds none (placed()).
 	 * @return array<string,string> By the same key.
 	 */
-	private static function into_trash( array $entries ) {
+	private static function into_trash( array $entries, $placed = false ) {
 		$out  = array();
 		$free = array();
 		foreach ( $entries as $key => $entry ) {
@@ -484,7 +515,7 @@ final class AB_MCP_Sync_Out {
 				continue;
 			}
 			$held = self::stays( $id, false );
-			if ( null !== $held ) {
+			if ( null !== $held && ! ( $placed && isset( self::PLACES[ $held['key'] ] ) ) ) {
 				$out[ $key ] = in_array( $held['key'], self::SAID, true ) ? $held['key'] : 'rest';
 				continue;
 			}
@@ -607,7 +638,10 @@ final class AB_MCP_Sync_Out {
 	 * The step does not count as taken back (AB_MCP_Sync_Revert::takes_back())
 	 * and may go once the later run did. Only where a step of that run laid it
 	 * there does it say so; else a person did. Something gone that no step of
-	 * that run took out (by_run()) goes the way it goes without one.
+	 * that run took out (by_run()) goes the way it goes without one. The same
+	 * for a page the step gave another address, whose row the later run wrote
+	 * again and still holds (its pair is active): without the way back of that
+	 * run first, the page would keep the other address for good.
 	 *
 	 * @param array    $journal The journal of the step that wrote.
 	 * @param int|null $pair_id Its pair.
@@ -625,22 +659,26 @@ final class AB_MCP_Sync_Out {
 		$trash = is_array( $row ) && 'trash' === $row['post_status'];
 		$w     = AB_MCP_Sync_Engine::writer_of( $journal );
 		$gone  = 'post' === $kind ? false === $row : null !== $w && null === $w::current( AB_MCP_Sync_Engine::live_of( $w, $ref ) );
-		$pair  = $trash || $gone ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
+		$moved = is_array( $row ) && ! $trash && isset( $object[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
+		$pair  = $trash || $gone || $moved ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
 		if ( ! is_array( $pair ) || (int) $pair['last_run'] <= (int) $run_id ) {
 			return is_wp_error( $pair ) ? $pair : null;
 		}
-		$run = self::by_run( $pair, $kind, $ref );
-		if ( $gone && ! $run ) {
-			return null;
+		if ( $moved ) {
+			$now  = AB_MCP_Sync_Post_Writer::current( (int) $ref );
+			$part = array_column( $journal['parts'], null, 'part' )['row'] ?? null;
+			$why  = is_array( $now ) && null !== $part && 'active' === $pair['state'] ? AB_MCP_Sync_Engine::decide( $part, AB_MCP_Sync_Post_Writer::part_hash( $now, 'row' ), '' ) : array();
+			$said = 'changed' === ( $why['stays'] ?? null ) ? $why['why'] . ' ' . self::stays_used() : null;
+		} elseif ( self::by_run( $pair, $kind, $ref ) ) {
+			$said = $gone
+				? __( 'A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
+				: __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' );
+		} else {
+			/* translators: %s: why the way back stopped, one or more whole sentences. */
+			$said = $gone ? null : sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) );
 		}
-		$said = $gone
-			? __( 'A later run took it out of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' )
-			: __( 'A later run laid it into the trash of this site, so this way back leaves it as it is. Take the later run back first, then this one again.', 'alphabridge-mcp' );
-		return array(
-			'message' => $run
-				? $said
-				/* translators: %s: why the way back stopped, one or more whole sentences. */
-				: sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), __( 'It is in the trash of this site, not deleted for good.', 'alphabridge-mcp' ) ),
+		return null === $said ? null : array(
+			'message' => $said,
 			'stays'   => 'changed',
 			'parts'   => array_map(
 				static fn( $part ) => array(
@@ -712,8 +750,8 @@ final class AB_MCP_Sync_Out {
 	 * What the way back asks before it writes an object: of the settings of
 	 * PLACES, whether the page they named is published (unpublished()); of
 	 * every step that changed the row of a post, whether the page above it
-	 * lies in the trash (above()) and whether it is the front page now
-	 * (home()); of every step whether what the object needs is here (waits());
+	 * lies in the trash (above()), whether it is the front page now
+	 * (home()) and whether the address it had is free (taken()); of every step whether what the object needs is here (waits());
 	 * then, of a step that laid it into the trash, whether it may
 	 * come out again.
 	 *
@@ -739,7 +777,7 @@ final class AB_MCP_Sync_Out {
 		if ( empty( $journal['object']['trash'] ) ) {
 			$kind  = (string) ( $journal['object']['kind'] ?? 'post' );
 			$waits = self::waits( $kind, $backup, array_column( $journal['parts'], 'part' ) );
-			return 'post' === $kind ? self::above( $backup, $id, $journal['parts'] ) ?? $waits ?? self::home( $journal, $id, $backup ) : $waits;
+			return 'post' === $kind ? self::above( $backup, $id, $journal['parts'] ) ?? $waits ?? self::home( $journal, $id, $backup ) ?? self::taken( $journal, $id, $backup ) : $waits;
 		}
 		$laid = $journal['object']['laid'] ?? null;
 		$now  = AB_MCP_Sync_Post_Writer::current( $id );
@@ -836,6 +874,41 @@ final class AB_MCP_Sync_Out {
 			return null;
 		}
 		return null === $places ? self::row_unread( $live_id ) : self::stays_home();
+	}
+
+	/**
+	 * Why a page a step gave another address, so that a page of the copy could
+	 * have the one it had (AB_MCP_Sync_Post_Writer::ADDRESS), keeps that one: the
+	 * address of before is not free here, as the other page stayed with it.
+	 * WordPress would store it with a number after it. Only where it would go
+	 * back (goes()).
+	 *
+	 * @param array $journal The journal of the step.
+	 * @param int   $live_id The page here.
+	 * @param array $backup  The backup of the step.
+	 * @return string|null
+	 */
+	private static function taken( array $journal, $live_id, array $backup ) {
+		if ( ! isset( $journal['object'][ AB_MCP_Sync_Post_Writer::ADDRESS ] ) || ! self::goes( $journal, $live_id, $backup ) ) {
+			return null;
+		}
+		$row  = $backup['row'];
+		$free = AB_MCP_Sync_Post_Writer::slug_free(
+			array(
+				'slug'   => $row['post_name'],
+				'id'     => (int) $live_id,
+				'status' => $row['post_status'],
+				'type'   => $row['post_type'],
+				'parent' => (int) $row['post_parent'],
+			)
+		);
+		if ( true === $free ) {
+			return null;
+		}
+		return null === $free
+			? self::row_unread( $live_id )
+			/* translators: %s: an address (slug). */
+			: sprintf( __( 'The address this page had before the run, %s, is not free on this site now, so the page keeps the one it has. Give the page that has that address another one, then plan the way back again.', 'alphabridge-mcp' ), $row['post_name'] );
 	}
 
 	/**

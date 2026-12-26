@@ -13684,3 +13684,27 @@ msgstr "Supprimé sur le site de staging, inchangé sur ce site : l’entrée n
 
 msgid "A widget removed from it on staging is taken out of it on this site as well. The way back brings it back."
 msgstr "Un widget retiré de sa zone sur le site de staging en est aussi retiré sur ce site. Le retour en arrière le rétablit."
+
+#, php-format
+msgid "“%1$s” is not on the live site yet: its address “%2$s” belongs to the home page there. Please give it another address on the copy, then click Put this state live again."
+msgstr "« %1$s » n’est pas encore sur le site de production : son adresse « %2$s » y appartient à la page d’accueil. Donnez-lui une autre adresse sur la copie, puis cliquez de nouveau sur « Mettre cet état en ligne »."
+
+#, php-format
+msgid "“%1$s” was not changed on the live site: its address “%2$s” belongs to the home page there. Please give it another address on the copy, then click Put this state live again."
+msgstr "« %1$s » reste sans changement sur le site de production : son adresse « %2$s » y appartient à la page d’accueil. Donnez-lui une autre adresse sur la copie, puis cliquez de nouveau sur « Mettre cet état en ligne »."
+
+#, php-format
+msgid "“%1$s” is not on the live site yet: its address “%2$s” belongs to the posts page there. Please give it another address on the copy, then click Put this state live again."
+msgstr "« %1$s » n’est pas encore sur le site de production : son adresse « %2$s » y appartient à la page des articles. Donnez-lui une autre adresse sur la copie, puis cliquez de nouveau sur « Mettre cet état en ligne »."
+
+#, php-format
+msgid "“%1$s” was not changed on the live site: its address “%2$s” belongs to the posts page there. Please give it another address on the copy, then click Put this state live again."
+msgstr "« %1$s » reste sans changement sur le site de production : son adresse « %2$s » y appartient à la page des articles. Donnez-lui une autre adresse sur la copie, puis cliquez de nouveau sur « Mettre cet état en ligne »."
+
+#, php-format
+msgid "The address this page had before the run, %s, is not free on this site now, so the page keeps the one it has. Give the page that has that address another one, then plan the way back again."
+msgstr "L’adresse que cette page avait avant l’exécution (%s) n’est pas libre actuellement sur ce site, la page garde donc celle qu’elle a. Donnez-en une autre à la page qui a maintenant cette adresse, puis planifiez à nouveau le retour en arrière."
+
+#, php-format
+msgid "The page %1$d of this site now has the address %2$s and is otherwise as it was, so that the page written after it can have the address this one had."
+msgstr "La page %1$d de ce site a maintenant l’adresse %2$s et est, pour le reste, telle qu’elle était, afin de laisser son ancienne adresse à la page écrite après elle."

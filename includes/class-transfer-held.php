@@ -477,8 +477,28 @@ final class AB_MCP_Transfer_Held {
 	}
 
 	/**
+	 * Which place in the settings of the home page the page here has whose
+	 * address a lock found taken (AB_MCP_Sync_Post_Writer::slug_refusal()):
+	 * front or posts_page; '' for any other page or post. Reads only.
+	 *
+	 * @param array $facts Of that lock: slug, id, type, parent.
+	 * @return string
+	 */
+	private static function place_with( array $facts ) {
+		$facts += array_fill_keys( array( 'id', 'type', 'parent' ), '' );
+		foreach ( (array) AB_MCP_Sync_Out::places( true ) as $id => $at ) {
+			$row = (int) $id === (int) $facts['id'] ? null : AB_MCP_Sync_Rows::post( (int) $id );
+			if ( is_array( $row ) && (string) $row['post_name'] === (string) $facts['slug'] && ( 'attachment' === $facts['type'] || ( $row['post_type'] === $facts['type'] && (int) $row['post_parent'] === (int) $facts['parent'] ) ) ) {
+				return (string) $at;
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * The sentence of a piece that stays behind, for its person: its address
-	 * is not free on this site; the two sites read a field of Advanced Custom
+	 * is not free on this site, and whether the home page or the posts page
+	 * here has it; the two sites read a field of Advanced Custom
 	 * Fields apart, with the way to have it alike; its field would name a page
 	 * or an image that is not here, or a plugin here protects it, only for a
 	 * piece that is here already; of a new one a draft is here (draft_here());
@@ -510,6 +530,29 @@ final class AB_MCP_Transfer_Held {
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );
 		if ( 'post:slug_collision' === $lock && isset( $facts['slug'] ) ) {
+			$at = self::place_with( $facts );
+			if ( 'front' === $at ) {
+				return sprintf(
+					$new
+						/* translators: 1: the name of the page, 2: its address (slug). */
+						? __( '“%1$s” is not on the live site yet: its address “%2$s” belongs to the home page there. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' )
+						/* translators: 1: the name of the page, 2: its address (slug). */
+						: __( '“%1$s” was not changed on the live site: its address “%2$s” belongs to the home page there. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' ),
+					$name,
+					$facts['slug']
+				);
+			}
+			if ( 'posts_page' === $at ) {
+				return sprintf(
+					$new
+						/* translators: 1: the name of the page, 2: its address (slug). */
+						? __( '“%1$s” is not on the live site yet: its address “%2$s” belongs to the posts page there. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' )
+						/* translators: 1: the name of the page, 2: its address (slug). */
+						: __( '“%1$s” was not changed on the live site: its address “%2$s” belongs to the posts page there. Please give it another address on the copy, then click Put this state live again.', 'alphabridge-mcp' ),
+					$name,
+					$facts['slug']
+				);
+			}
 			return sprintf(
 				$new
 					/* translators: 1: the name of the page, post or image, 2: its address (slug). */

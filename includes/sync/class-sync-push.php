@@ -420,9 +420,10 @@ final class AB_MCP_Sync_Push {
 	 *
 	 * @param array    $a      Arguments.
 	 * @param int|null $single The entry of the piece in the mode of one piece, or null.
+	 * @param array|null $address With $single: entry, that of the page of this site that gives up its address for the piece, and slug, the one it gets (address_item()); as $single never from the tool.
 	 * @return array|WP_Error
 	 */
-	public static function plan( array $a, $single = null ) {
+	public static function plan( array $a, $single = null, $address = null ) {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' !== $action ) {
 			return new WP_Error( 'ab_mcp_sync_push_action', __( 'wp_site_push takes action=plan (with report_id and the selection; the token in the same call), next, step (with run_id and seq), status or abort (with run_id). Pass one of them.', 'alphabridge-mcp' ) );
@@ -456,6 +457,7 @@ final class AB_MCP_Sync_Push {
 			return $selection;
 		}
 		$selection += null === $single ? array() : array( AB_MCP_Sync_Single::MODE => (int) $single );
+		$selection += null === $single || null === $address ? array() : array( AB_MCP_Sync_Post_Writer::ADDRESS => array( 'entry' => (int) $address['entry'], 'slug' => (string) $address['slug'] ) );
 		list( $select, $drafts, $choices, $all ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'] );
 		$plan_hash = hash( 'sha256', AB_MCP_Sync_Canon::encode( array( 'report_hash' => $report_hash ) + $selection ) );
 		// A run that is not closed, asked before the objects are read: the
@@ -481,7 +483,7 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		// The entries.
-		$numbers = array_values( array_unique( array_merge( $select, array_keys( $choices ), $drafts ) ) );
+		$numbers = array_values( array_unique( array_merge( $select, array_keys( $choices ), $drafts, array_column( array_intersect_key( $selection, array( AB_MCP_Sync_Post_Writer::ADDRESS => true ) ), 'entry' ) ) ) );
 		if ( $all ) {
 			$entries = self::all_entries( $found );
 			if ( is_wp_error( $entries ) ) {
@@ -614,6 +616,13 @@ final class AB_MCP_Sync_Push {
 				array( 'locked' => $locked )
 			);
 		}
+		if ( isset( $selection[ AB_MCP_Sync_Post_Writer::ADDRESS ] ) ) {
+			$first = self::address_item( $entries, $selection[ AB_MCP_Sync_Post_Writer::ADDRESS ], $source );
+			if ( is_wp_error( $first ) ) {
+				return $first;
+			}
+			$items[ $first['n'] ] = $first;
+		}
 		// The objects of this site as they are now, and the pairs.
 		$asked = array();
 		foreach ( $items as $item ) {
@@ -646,6 +655,8 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $pairs ) ) {
 			return $pairs;
 		}
+		$first = array_filter( $items, static fn( array $item ): bool => isset( $item[ AB_MCP_Sync_Post_Writer::ADDRESS ] ) );
+		$items = array_diff_key( $items, $first );
 		// The depth of each term in the tree the run leaves, for the order.
 		$depths = self::term_depths(
 			$items,
@@ -677,6 +688,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $bound ) ) {
 			return $bound;
 		}
+		$items = array() === $first ? $items : self::address_first( $items, $first, (int) $single );
 		// The steps.
 		$bytes = 0;
 		$steps = array( array( 'op' => 'check', 'phase' => 1, 'depends' => array() ) );
@@ -1285,6 +1297,69 @@ final class AB_MCP_Sync_Push {
 			'attach_of'    => $of,
 			'seq'          => $seq,
 		) + array_intersect_key( $item, array_flip( array( 'single', 'numbers' ) ) );
+	}
+
+	/**
+	 * The step that gives a page of this site another address, so that the
+	 * piece of the run can have the one it has (plan(), with $address): of its
+	 * row the slug alone, nothing of the staging site
+	 * (AB_MCP_Sync_Post_Writer::target_of()). Its pair is bound as that of any
+	 * step that writes over a page; only its base of this site moves on with
+	 * the step, so what the copy changed of the page still waits after it.
+	 *
+	 * @param array[] $entries The entries read.
+	 * @param array   $address entry, slug.
+	 * @param string  $source  The source of the run.
+	 * @return array|WP_Error
+	 */
+	private static function address_item( array $entries, array $address, $source ) {
+		$entry = (array) ( $entries[ $address['entry'] ] ?? array() );
+		if ( 'post' !== ( $entry['kind'] ?? null ) || ! isset( $entry['pair']['id'], $entry['live']['ref'], $entry['staging']['ref'] ) || '' === $address['slug'] ) {
+			return new WP_Error( 'ab_mcp_sync_push_pair', __( 'The entry names no pair or no object of this site to take out. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
+		}
+		return array(
+			'n'            => (int) $entry['n'],
+			'kind'         => 'post',
+			'subtype'      => (string) $entry['subtype'],
+			'op'           => 'update',
+			'staging_ref'  => (string) $entry['staging']['ref'],
+			'live_ref'     => (string) $entry['live']['ref'],
+			'pair_id'      => (int) $entry['pair']['id'],
+			'pair_hash'    => null,
+			'live_hash'    => null,
+			'as_draft'     => false,
+			'choice'       => null,
+			'action'       => 'take_over',
+			'source_id'    => $source,
+			'staging_hash' => '',
+			'size'         => 0,
+			AB_MCP_Sync_Post_Writer::ADDRESS => $address['slug'],
+		);
+	}
+
+	/**
+	 * The items of a plan with that step right before its piece, after
+	 * whatever the piece comes after: between the two its address answers with
+	 * nothing. The piece depends on it, and its check asks the uniqueness of
+	 * its address without the page that gives it up (over).
+	 *
+	 * @param array[] $items The items, ordered.
+	 * @param array   $first The step (address_item()), by its entry.
+	 * @param int     $piece The entry of the piece.
+	 * @return array[]
+	 */
+	private static function address_first( array $items, array $first, $piece ) {
+		$n   = (int) key( $first );
+		$out = array();
+		foreach ( $items as $m => $item ) {
+			if ( (int) $m === (int) $piece ) {
+				$out[ $n ]            = $first[ $n ] + array( 'depends_on' => $item['depends_on'] );
+				$item['depends_on'][] = $n;
+				$item['over']         = (int) $first[ $n ]['live_ref'];
+			}
+			$out[ $m ] = $item;
+		}
+		return $out;
 	}
 
 	/**
@@ -2884,7 +2959,7 @@ final class AB_MCP_Sync_Push {
 	 * The plan of one piece of the person, without the state of its form
 	 * (plan_for_person(), begin_for_person()).
 	 *
-	 * @param array $a report_id; entry, the number of the piece.
+	 * @param array $a report_id; entry, the number of the piece; address (plan()), where a page here gives up its own for it.
 	 * @return array|WP_Error As plan() returns it.
 	 */
 	private static function person_plan( array $a ) {
@@ -2931,7 +3006,8 @@ final class AB_MCP_Sync_Push {
 					),
 				),
 			) ),
-			$n
+			$n,
+			$a[ AB_MCP_Sync_Post_Writer::ADDRESS ] ?? null
 		);
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
@@ -2947,6 +3023,19 @@ final class AB_MCP_Sync_Push {
 		// on as it began (goes_on_with()).
 		$holds = 'conflict' === $result && ! isset( $plan['existing_run'] ) ? self::conflict_holds( $plan, $n ) : null;
 		return null === $holds ? $plan : $holds;
+	}
+
+	/**
+	 * What the check before the first write finds for the plan of a piece
+	 * (person_plan()), before a run of it begins (AB_MCP_Sync_Engine::
+	 * would_find()). Reads only.
+	 *
+	 * @param array $a As person_plan().
+	 * @return array[]|WP_Error
+	 */
+	public static function would_find( array $a ) {
+		$plan = self::person_plan( $a );
+		return is_wp_error( $plan ) ? $plan : AB_MCP_Sync_Engine::would_find( $plan );
 	}
 
 	/**
@@ -3045,6 +3134,9 @@ final class AB_MCP_Sync_Push {
 		if ( true !== $confirmed ) {
 			return self::person_only();
 		}
+		// The page showed the plan of the piece alone: that one is compared.
+		$whole = $a;
+		unset( $a[ AB_MCP_Sync_Post_Writer::ADDRESS ] );
 		$plan = self::person_plan( $a );
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
@@ -3065,6 +3157,10 @@ final class AB_MCP_Sync_Push {
 			if ( is_wp_error( $plan ) ) {
 				return $plan;
 			}
+		}
+		$plan = $whole === $a ? $plan : self::person_plan( $whole );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
 		}
 		// The run keeps the state of the form that began it (goes_on_with()),
 		// and the chain, so that a request that ended finds its own run, never

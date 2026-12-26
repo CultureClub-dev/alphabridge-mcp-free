@@ -688,10 +688,11 @@ final class AB_MCP_Transfer_All {
 					$chain['held'] = $refused->get_error_message();
 					return array( $chain, $refused );
 				}
+				$more           = array_intersect_key( $piece, array( 'address' => true ) );
 				$begun          = AB_MCP_Sync_Rows::heard(
 					static fn() => isset( $piece['choice'] )
-						? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true, (string) $chain['print'] )
-						: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'] ),
+						? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true, (string) $chain['print'], $more )
+						: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, (string) $chain['print'], $more ),
 					$unread
 				);
 				$chain['moved'] = time();
