@@ -245,7 +245,10 @@ final class AB_MCP_Put_Live {
 	/** The locks something else of the same click can lift: another piece frees the address, a part of the entrance brings the template (retry()). */
 	const AGAIN = array( 'post:slug_collision', 'post:page_template' );
 
-	/** @var array|null While a step of a click fetches, what that click leaves (fetch(), leaves()); else null. */
+	/** The refusals of a unit another round of the same click can lift: a must-use file whose folder comes first, a pair the next report reads anew, the time of one call (refused_units()). */
+	const ROUND_AGAIN = array( 'code:mu_folder', 'code:pair', 'code:means' );
+
+	/** @var array|null While a step of a click fetches, the entry of that click (fetch(), fetches()); else null. */
 	private static $fetching = null;
 
 	/* ------------------------------------------------------- the entrance */
@@ -321,14 +324,21 @@ final class AB_MCP_Put_Live {
 	 * «Pro-Klick»): the names() of the entrance, null without one. A
 	 * fetching keeps this name (AB_MCP_Sync_Pickup::NAMERS), so a step of
 	 * the button «Fetch the state from staging» that goes on with a
-	 * fetching of the click still names it (F2).
+	 * fetching of the click still names it (F2). Without the units a run of
+	 * the click that fetches has refused (refused_units()): this site would
+	 * refuse the same files again; the next click names them again.
 	 *
 	 * @param string $report_id The report of the person, done.
 	 * @return array|null
 	 */
 	public static function names( $report_id ) {
 		$class = self::$entrance;
-		return null === $class ? null : $class::names( (string) $report_id );
+		$said  = null === $class ? null : $class::names( (string) $report_id );
+		$left  = (array) ( self::fetches()['pro']['left'] ?? array() );
+		if ( array() !== $left && is_array( $said ) && is_array( $said['code'] ?? null ) ) {
+			$said['code'] = array_values( array_filter( $said['code'], static fn( $one ): bool => ! is_array( $one ) || ! isset( $left[ self::key( (string) ( $one['kind'] ?? '' ), (string) ( $one['ref'] ?? '' ) ) ] ) ) );
+		}
+		return $said;
 	}
 
 	/**
@@ -1292,6 +1302,7 @@ final class AB_MCP_Put_Live {
 			$e['fetch']        = false;
 			$e['drafts']       = self::drafts( $e );
 			$e['refused']      = array();
+			$e['pro']['left']  = array();
 			$e['pro']['fresh'] = true;
 		}
 		$e['moved']     = time();
@@ -2431,6 +2442,7 @@ final class AB_MCP_Put_Live {
 			$e['pro']['seen'][ $id ] = true;
 			$e['pro']['took']       += $keys;
 			$e['pro']['held']        = self::held_of( $id ) + (array) ( $e['pro']['held'] ?? array() );
+			$e['pro']['left']        = self::refused_units( $id ) + (array) ( $e['pro']['left'] ?? array() );
 			$e                       = self::judged( $e, $id );
 		}
 		return $e;
@@ -2461,6 +2473,29 @@ final class AB_MCP_Put_Live {
 					'lock'  => $lock,
 					'facts' => array(),
 				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The units of code a run of the entrance refused, by key: a step of the
+	 * unit failed or was left out with the code of its refusal; not one another
+	 * round can lift (ROUND_AGAIN). Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return array<string,true>
+	 */
+	private static function refused_units( $run_id ) {
+		$run   = AB_MCP_Sync_Run::get( (int) $run_id );
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$units = is_array( $run ) ? array_column( (array) ( $run['plan']['code']['units'] ?? array() ), null, 'seq' ) : array();
+		$out   = array();
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$unit = $units[ (int) $step['seq'] ] ?? null;
+			$code = (string) ( $step['result']['code'] ?? '' );
+			if ( isset( $unit['kind'], $unit['ref'] ) && in_array( $step['state'], array( 'failed', 'skipped' ), true ) && '' !== $code && ! in_array( $code, self::ROUND_AGAIN, true ) ) {
+				$out[ self::key( (string) $unit['kind'], (string) $unit['ref'] ) ] = true;
 			}
 		}
 		return $out;
@@ -3098,6 +3133,7 @@ final class AB_MCP_Put_Live {
 			'took'   => array(),
 			'seen'   => array(),
 			'held'   => array(),
+			'left'   => array(),
 			'places' => null,
 			'moved'  => null,
 		);
@@ -3607,7 +3643,7 @@ final class AB_MCP_Put_Live {
 	 * @return mixed As AB_MCP_Sync_Pickup::begin() and go_on().
 	 */
 	private static function fetch( array $e, $begin, $fetcher ) {
-		self::$fetching = (array) $e['refused'];
+		self::$fetching = $e;
 		try {
 			return $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
 		} finally {
@@ -3623,12 +3659,23 @@ final class AB_MCP_Put_Live {
 	 * @return array<string,array>|null
 	 */
 	public static function leaves() {
+		$e = self::fetches();
+		return null === $e ? null : (array) $e['refused'];
+	}
+
+	/**
+	 * The click of the person that fetches now, also where the page goes on
+	 * with that fetching by its own button; null where none does. Reads only.
+	 *
+	 * @return array|null
+	 */
+	private static function fetches() {
 		if ( null !== self::$fetching ) {
 			return self::$fetching;
 		}
 		foreach ( self::entries() as $one ) {
 			if ( (int) get_current_user_id() === (int) $one['user'] ) {
-				return in_array( $one['phase'], array( 'check', 'take' ), true ) && self::runs( $one ) ? (array) $one['refused'] : null;
+				return in_array( $one['phase'], array( 'check', 'take' ), true ) && self::runs( $one ) ? $one : null;
 			}
 		}
 		return null;

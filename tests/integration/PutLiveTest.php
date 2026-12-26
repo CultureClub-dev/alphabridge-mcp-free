@@ -3991,6 +3991,71 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * What a click fetches of its units after a run of it (rule R4 of
+	 * «Ablage»). Prüft, with a run of the code that put one translation live,
+	 * could not check another one, left a file of the uploads out, and left
+	 * out a must-use file that waits for its folder and a plugin the time of
+	 * the call did not reach for: the next round names the last two to its
+	 * fetching, neither of the two refused; the person who goes on with a
+	 * click that stopped, and a new click, have all of them named again.
+	 * Sonst: every round fetches again what this site refuses each time.
+	 */
+	public function testARoundFetchesNoUnitTheClickHasRefusedAndTheNextClickDoes(): void {
+		$b     = self::new_pages( 2 );
+		$unit  = static fn( string $kind, string $ref ): array => array(
+			'kind' => $kind,
+			'ref'  => $ref,
+		);
+		$units = array(
+			$unit( 'language', 'plugins/ab-it-de_DE.mo' ),
+			$unit( 'language', 'plugins/ab-it-de_DE.l10n.php' ),
+			$unit( 'upload', '2026/12/ab-it.pdf' ),
+			$unit( 'mu_plugin', 'ab-it-lader.php' ),
+			$unit( 'plugin', 'ab-it-aktiv' ),
+		);
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription' ) ) );
+		PutLiveTestEntrance::$names = static fn(): array => array( 'code' => $units );
+		$take                       = self::take_piece( 'neu2' );
+		$named                      = array();
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $units, &$named ) {
+			$named[ $click['round'] ] = array_column( AB_MCP_Put_Live::names( 'any' )['code'], 'ref' );
+			$said                     = $take( $click, $keep );
+			if ( 'wrote' === $said ) {
+				// The run as Pro keeps one of the code: each unit staged, then swapped.
+				$run  = (int) array_key_last( self::click_now()['pro']['runs'] );
+				$plan = AB_MCP_Sync_Run::get( $run )['plan'];
+				$ends = array( array( 'done', '' ), array( 'failed', 'code:syntax_unchecked' ), array( 'skipped', 'code:probe_before' ), array( 'skipped', 'code:mu_folder' ), array( 'skipped', 'code:means' ) );
+				$all  = array();
+				foreach ( $units as $i => $one ) {
+					$all[] = array( 'seq' => 91 + $i, 'op' => 'failed' === $ends[ $i ][0] ? 'stage' : 'swap' ) + $one;
+					self::code_step( $run, 91 + $i, 'planned' );
+					self::keep_step( $run, 91 + $i, $ends[ $i ][0], array( 'code' => $ends[ $i ][1], 'message' => 'x' ) );
+				}
+				self::keep_plan( $run, array( 'code' => array( 'env' => array(), 'packages' => array(), 'units' => $all ) ) + $plan );
+			}
+			return $said;
+		};
+		$all    = array_column( $units, 'ref' );
+		$again  = array( $all[0], $all[3], $all[4] );
+		$click  = self::asked();
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'], (string) wp_json_encode( self::click_now()['held'] ) );
+		self::assertSame( array( 1 => $all, 2 => $again ), $named );
+
+		foreach ( array( 'The person goes on.' => array( 'take', true ), 'A new click.' => array( 'done', false ) ) as $case => list( $phase, $stop ) ) {
+			self::keep_click(
+				array(
+					'phase' => $phase,
+					'stop'  => $stop,
+				)
+			);
+			self::put();
+			self::assertContains( self::click_now()['phase'], array( 'check', 'confirm', 'take' ), $case );
+			self::assertSame( $all, array_column( AB_MCP_Put_Live::names( 'any' )['code'], 'ref' ), $case );
+		}
+	}
+
+	/**
 	 * Test (i) of «Pro-Klick», second part (E3, Pz). Prüft, without an
 	 * entrance, with a new page on the copy, a plugin the copy has in
 	 * another version (no pair) and one only the copy has: the question
