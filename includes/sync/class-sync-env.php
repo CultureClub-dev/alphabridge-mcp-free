@@ -3344,7 +3344,6 @@ final class AB_MCP_Sync_Env {
 							'result'  => 'deleted_live_changed_staging',
 							'action'  => 'keep',
 							'deleted' => true,
-							'words'   => 'Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back.',
 						) + $item;
 					}
 					foreach ( AB_MCP_Sync_Decision::paged( $item ) as $one ) {
