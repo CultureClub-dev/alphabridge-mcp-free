@@ -32,6 +32,7 @@
             <file>SyncMediaTest.php</file>
             <file>SyncCodeWithoutEntranceTest.php</file>
             <file>SyncUnitPairsTest.php</file>
+            <file>SyncPickupUnitsTest.php</file>
             <file>SyncPackageTest.php</file>
             <file>StoreRemoverTest.php</file>
             <file>SyncMediaReplaceSeamTest.php</file>

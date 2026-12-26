@@ -715,6 +715,36 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
+	 * The plugins, the themes and the theme that runs of this site, for the
+	 * state a staging copy begins from (AB_MCP_Sync_Start): their lines as
+	 * read() reads them, without those of their files, as far as $budget
+	 * seconds reach. A folder of a kind that could not be listed gives its
+	 * line (form root), as there.
+	 *
+	 * @param array{step:int,after:array|null}|null $at     Where the call before ended; null: begin.
+	 * @param float                                 $budget Seconds.
+	 * @param float|null                            $own    Seconds the first unit has at least; one that does not end in them is not read whole. Null: none of its own, one that does not end is left to the next call.
+	 * @return array{lines:array[],at:array{step:int,after:array|null}|null} at null: done.
+	 */
+	public static function began( $at, $budget, $own ) {
+		$kinds    = array( 'plugin', 'theme' );
+		$at       = $at ?? array( 'step' => 0, 'after' => null );
+		$deadline = self::now() + (float) $budget;
+		$first    = null !== $own;
+		$lines    = array();
+		while ( isset( $kinds[ $at['step'] ] ) ) {
+			$read  = self::unit_step( $kinds[ $at['step'] ], $at['after'], $deadline, PHP_INT_MAX, 'live', $first, array() === $lines, (float) $own );
+			$lines = array_merge( $lines, $read['lines'] );
+			if ( ! $read['done'] ) {
+				return array( 'lines' => $lines, 'at' => array( 'step' => $at['step'], 'after' => $read['after'] ) );
+			}
+			$at = array( 'step' => $at['step'] + 1, 'after' => null );
+		}
+		$lines[] = self::theme_choice();
+		return array( 'lines' => $lines, 'at' => null );
+	}
+
+	/**
 	 * A state at the beginning of a step.
 	 *
 	 * @param string $walk Walk.
@@ -1440,10 +1470,12 @@ final class AB_MCP_Sync_Env {
 	 * @param string     $side     live or staging.
 	 * @param bool       $first    No unit read yet in this call (cleared here): it has UNIT_BUDGET seconds of its own at least.
 	 * @param bool       $empty    No line in this part yet: a unit whose lines do not fit even so is too large for a part.
+	 * @param float|null $own      For began(): the seconds of the first unit instead of UNIT_BUDGET, and only the line of each unit, without those of its files.
 	 * @return array{lines:array[],done:bool,after:array|null}
 	 */
-	private static function unit_step( $kind, $place, $deadline, $room, $side, &$first, $empty ) {
+	private static function unit_step( $kind, $place, $deadline, $room, $side, &$first, $empty, $own = null ) {
 		$alone = $first;
+		$least = null === $own ? self::UNIT_BUDGET : $own;
 		if ( 'theme_root' === $kind ) {
 			// The themes of the further roots page by page, by strcmp() of
 			// their stylesheets, after the one the part before ended with
@@ -1512,7 +1544,7 @@ final class AB_MCP_Sync_Env {
 		// first unit of a call has it, then the time of the call; where it
 		// stops, after the last entry it visited (nested()).
 		$walk = array(
-			'until'   => $alone ? max( (float) $deadline, self::now() + self::UNIT_BUDGET ) : (float) $deadline,
+			'until'   => $alone ? max( (float) $deadline, self::now() + $least ) : (float) $deadline,
 			'visited' => 0,
 			'last'    => null,
 		);
@@ -1533,11 +1565,12 @@ final class AB_MCP_Sync_Env {
 			if ( ( ( array() !== $lines || ! $alone ) && self::now() >= $deadline ) || count( $lines ) >= $room ) {
 				return self::units_stop( $lines, $at );
 			}
-			$read = self::read_unit( $kind, $dir, $name, $flag, $side, $alone ? max( (float) $deadline, self::now() + self::UNIT_BUDGET ) : $deadline, $alone );
+			$read = self::read_unit( $kind, $dir, $name, $flag, $side, $alone ? max( (float) $deadline, self::now() + $least ) : $deadline, $alone );
 			if ( $read['stopped'] ) {
 				return self::units_stop( $lines, $at );
 			}
 			$of = self::unit_lines( $kind, $name, $read, $ctx );
+			$of = null === $own ? $of : array_slice( $of, 0, 1 );
 			if ( count( $lines ) + count( $of ) > $room ) {
 				if ( array() !== $lines || ! $empty ) {
 					return self::units_stop( $lines, $at );

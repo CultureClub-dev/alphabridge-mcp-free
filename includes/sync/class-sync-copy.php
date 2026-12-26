@@ -453,7 +453,7 @@ final class AB_MCP_Sync_Copy {
 		if ( null !== $taking ) {
 			return self::lage( '' === $taking['code'] ? 'taking' : 'stopped' ) + array(
 				'objects' => $taking['objects'],
-				'parts'   => $taking['parts'],
+				'parts'   => AB_MCP_Sync_Start::at( $taking ),
 			);
 		}
 		$done = self::receipt();
