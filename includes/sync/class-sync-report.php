@@ -549,11 +549,14 @@ final class AB_MCP_Sync_Report {
 	 * The units both sites have, as a report compared them: their two lines of
 	 * the environment, by kind NUL name (AB_MCP_Sync_Unit_Proof::of_report()).
 	 *
-	 * @param array    $found find(), done.
+	 * @param array    $found find().
 	 * @param string[] $kinds The kinds.
-	 * @return array<string,array{staging:array,live:array}>|WP_Error Empty for a report without an environment.
+	 * @return array<string,array{staging:array,live:array}>|WP_Error Empty for a report without an environment; the refusal of none for one that is not done, whose lines of this site are not whole.
 	 */
 	public static function units( array $found, array $kinds ) {
+		if ( null === $found['index'] ) {
+			return self::unknown();
+		}
 		$ids = (array) ( $found['head']['environment'] ?? array() );
 		if ( array() === $ids ) {
 			return array();

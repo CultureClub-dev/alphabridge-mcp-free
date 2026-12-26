@@ -262,6 +262,31 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertSame( array( 'plugin “AB IT Routinen”', 'plugin “AB IT Schreiber”' ), $stays[ self::BOTH ] ?? null, 'Changed on both; the second writes into its own folder.' );
 	}
 
+	/**
+	 * Prüft: a plugin whose folder has a name no pair can hold gets none, and
+	 * every other one gets its pair all the same.
+	 * Sonst: one long name, and no plugin or theme of the copy goes live.
+	 */
+	public function testAPluginWhoseNameNoPairCanHoldKeepsTheOthersFromNothing(): void {
+		$long = 'ab-it-' . str_repeat( 'lang', 50 );
+		try {
+			foreach ( array( 'a', 'b' ) as $site ) {
+				$dir = AB_MCP_IT_Sites::docroot( $site ) . "/wp-content/plugins/$long";
+				self::assertTrue( wp_mkdir_p( $dir ) );
+				file_put_contents( "$dir/lang.php", "<?php\n/* Plugin Name: Lang\nVersion: 1.0.0 */\n" );
+			}
+			self::of( 'a_copy' );
+			self::put( 'b', 'plugin', 'ab-it-aktiv', '2.0.0' );
+			self::of( 'fetched' );
+			self::assertSame( array( 'plugin ab-it-aktiv' => array( 'changed_on_staging', 'take_over', 2 ), "plugin $long" => array( 'equal', 'none', 0 ) ), self::said( array( 'plugin ab-it-aktiv', "plugin $long" ) ) );
+		} finally {
+			foreach ( array( 'a', 'b' ) as $site ) {
+				@unlink( AB_MCP_IT_Sites::docroot( $site ) . "/wp-content/plugins/$long/lang.php" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a case that failed early has none.
+				@rmdir( AB_MCP_IT_Sites::docroot( $site ) . "/wp-content/plugins/$long" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- as above.
+			}
+		}
+	}
+
 	/** Every pair of a unit as it is stored. */
 	private static function rows(): array {
 		global $wpdb;

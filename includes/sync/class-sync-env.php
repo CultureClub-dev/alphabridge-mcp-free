@@ -272,13 +272,14 @@ final class AB_MCP_Sync_Env {
 	 * The fields of each kind of line besides env and ref, with their types:
 	 * text (any text), text? (or null), bool, bool?, count (a whole number
 	 * from 0), count?, hash? (64 hex or null), hex32, scalar? (text, whole
-	 * number, bool or null), list? (a list of texts, or null), entries (a
+	 * number, bool or null), list? (a list of texts, or null), unit_keys (a
+	 * list of AB_MCP_Sync_Gone::unit_key()), entries (a
 	 * list of files: path, size, SHA-256, mtime).
 	 */
 	const LINES = array(
 		'page'       => array(
 			'files' => 'text',
-			'gone'  => 'list',
+			'gone'  => 'unit_keys',
 			'last'  => 'bool',
 			'seq'   => 'count',
 			'walk'  => 'hex32',
@@ -3211,6 +3212,8 @@ final class AB_MCP_Sync_Env {
 					}
 				}
 				return true;
+			case 'unit_keys':
+				return is_array( $value ) && array_is_list( $value ) && array() === array_filter( $value, static fn( $key ): bool => ! is_string( $key ) || 1 !== preg_match( AB_MCP_Sync_Gone::UNIT_KEY, $key ) );
 			case 'entries':
 				if ( ! is_array( $value ) || ! array_is_list( $value ) || array() === $value || count( $value ) > self::PER_LINE ) {
 					return false;

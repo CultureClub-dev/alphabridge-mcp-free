@@ -492,6 +492,22 @@ final class SyncGoneTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: of the notes of plugins and themes only a key made of a SHA-256
+	 * goes into a package.
+	 * Sonst: whatever stands in the row of a copy goes over the line.
+	 */
+	public function testOnlyTheKeyOfAPluginOrThemeIsGiven(): void {
+		self::deleted( 5 );
+		$row = json_decode( (string) self::row(), true );
+		$key = AB_MCP_Sync_Gone::unit_key( 'plugin', 'akismet' );
+		foreach ( array( $key, 'akismet', strtoupper( $key ), $key . 'a', '7' ) as $one ) {
+			$row['gone'][ $one ] = array( 'unit', '', 1 );
+		}
+		$GLOBALS['ab_test_options'][ AB_MCP_Sync_Gone::OPTION ] = wp_json_encode( $row );
+		self::assertSame( array( $key ), AB_MCP_Sync_Gone::units() );
+	}
+
+	/**
 	 * Prüft: a menu item and a term are noted where a person who may do it
 	 * deletes them, the item with its menus, the term by its term_taxonomy_id
 	 * under a key of its own. Not: without the right, in a run of this

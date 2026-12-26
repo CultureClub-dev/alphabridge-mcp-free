@@ -1274,7 +1274,8 @@ final class AB_MCP_Sync_Pickup {
 			}
 			foreach ( $list as $entry ) {
 				$parts = 'environment' === ( $entry['kind'] ?? null ) ? AB_MCP_Sync_Pairs::COPY_PARTS[ $entry['subtype'] ?? '' ] ?? null : null;
-				if ( null === $parts || isset( $entry['held'] ) ) {
+				if ( null === $parts || isset( $entry['held'] ) || ! AB_MCP_Sync_Pairs::valid_ref( $entry['ref'] ) ) {
+					// No pair can hold its name: this one stays without, the others get theirs.
 					continue;
 				}
 				if ( 'only_staging' === $entry['result'] || ! empty( $entry['deleted'] ) ) {

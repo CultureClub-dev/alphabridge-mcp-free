@@ -500,6 +500,10 @@ final class SyncEnvTest extends TestCase {
 			$line[ $field ] = $value;
 			self::assertFalse( AB_MCP_Sync_Env::shaped( $line ), "$name: $field " . var_export( $value, true ) );
 		}
+		$key = 'u' . str_repeat( 'a1', 32 );
+		foreach ( array( array( array(), true ), array( array( $key ), true ), array( array( $key, 'akismet' ), false ), array( array( strtoupper( $key ) ), false ), array( array( $key . 'a' ), false ), array( array( 'a' => $key ), false ), array( $key, false ) ) as list( $gone, $is ) ) {
+			self::assertSame( $is, AB_MCP_Sync_Env::shaped( $lines['page'] + array( 'gone' => $gone ) ), 'What was deleted there: ' . wp_json_encode( $gone ) );
+		}
 		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'env' => 'secret', 'ref' => 'x' ) ), 'A kind of line it does not know.' );
 		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'env' => 'core', 'ref' => array( 'wordpress' ), 'value' => '7' ) ), 'A ref that is no text.' );
 	}

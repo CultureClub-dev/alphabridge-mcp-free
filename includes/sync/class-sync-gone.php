@@ -51,6 +51,9 @@ final class AB_MCP_Sync_Gone {
 	/** What the notes of the live site are for. */
 	const LIVE = 'live';
 
+	/** A key of unit_key(), the only one that goes over the line. */
+	const UNIT_KEY = '/^u[0-9a-f]{64}\z/';
+
 	/** Notes kept at most. */
 	const MAX = 500;
 
@@ -246,7 +249,7 @@ final class AB_MCP_Sync_Gone {
 			static function () {
 				$for = self::copy();
 				$row = null === $for ? null : AB_MCP_Sync_Order::row_read( self::OPTION );
-				return array_keys( array_filter( self::listed( is_string( $row ) ? $row : null, $for ), static fn( $note ) => 'unit' === $note[0] ) );
+				return array_values( preg_grep( self::UNIT_KEY, array_keys( array_filter( self::listed( is_string( $row ) ? $row : null, $for ), static fn( $note ) => 'unit' === $note[0] ) ) ) );
 			}
 		);
 	}
