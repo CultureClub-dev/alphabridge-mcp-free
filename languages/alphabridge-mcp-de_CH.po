@@ -13708,3 +13708,48 @@ msgstr "Die Adresse, die diese Seite vor dem Lauf hatte (%s), ist auf dieser Web
 #, php-format
 msgid "The page %1$d of this site now has the address %2$s and is otherwise as it was, so that the page written after it can have the address this one had."
 msgstr "Die Seite %1$d dieser Website hat jetzt die Adresse %2$s und ist sonst, wie sie war, damit die Seite nach ihr die Adresse bekommen kann, die diese bisher hatte."
+
+msgid "Users, comments and the settings of plugins stay as they are on the live site. If you changed one of them on the copy, change it there as well."
+msgstr "Benutzer, Kommentare und Einstellungen von Plugins bleiben auf der Live-Website, wie sie sind. Haben Sie auf der Kopie etwas davon geändert, ändern Sie es auch dort."
+
+msgid "This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself."
+msgstr "Das wurde auf der Live-Website gelöscht, darum bringt der Klick es nicht zurück. Möchten Sie es dort wieder haben, installieren Sie es dort selbst."
+
+msgid "This plugin is active on one site and not on the other. The click leaves that as it is, because a tool that copies a site turns some plugins off by itself. If you changed it yourself, do the same on the live site."
+msgstr "Dieses Plugin ist auf der einen Website aktiv und auf der anderen nicht. Der Klick lässt das so, denn ein Werkzeug, das eine Website kopiert, schaltet manche Plugins von sich aus ab. Haben Sie es selbst geändert, machen Sie dasselbe auf der Live-Website."
+
+msgid "The new version on the staging site no longer has the main file this plugin runs with on this site, so the plugin would stop here. Install the new version on this site yourself under Plugins and activate it, then make a new report."
+msgstr "Die neue Version auf der Staging-Site hat die Hauptdatei nicht mehr, mit der dieses Plugin auf dieser Website läuft; es bliebe hier also stehen. Installieren Sie die neue Version auf dieser Website selbst unter «Plugins», aktivieren Sie sie und machen Sie danach einen neuen Bericht."
+
+msgid "Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live."
+msgstr "Bleibt bei diesem Klick auf der Live-Website, weil sein Menü dort bleibt, wie es ist, bis das neue Menü oder Theme der Kopie live geht."
+
+msgid "Stays on the live site with this click, because a menu there links to it, and that menu stays as it is until the new menu or theme of the copy goes live."
+msgstr "Bleibt bei diesem Klick auf der Live-Website, weil dort ein Menü darauf verweist und dieses Menü bleibt, wie es ist, bis das neue Menü oder Theme der Kopie live geht."
+
+msgid "Both sites changed this since you made the copy, so the click keeps the version of the live site. If you still want your change from the copy, make it on the live site as well."
+msgstr "Beide Websites haben das geändert, seit Sie die Kopie gemacht haben; darum behält der Klick die Version der Live-Website. Möchten Sie Ihre Änderung von der Kopie trotzdem, machen Sie sie auch auf der Live-Website."
+
+msgid "This differs on the two sites, and nothing shows which site changed it, so the click leaves it as it is. If you changed it on the copy, do the same on the live site."
+msgstr "Das ist auf den zwei Websites verschieden, und es ist nicht zu erkennen, welche es geändert hat; darum lässt der Klick es, wie es ist. Haben Sie es auf der Kopie geändert, machen Sie dasselbe auf der Live-Website."
+
+msgid "The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site."
+msgstr "Der Klick nimmt das nicht mit, darum bleibt die Live-Website, wie sie ist. Haben Sie es auf der Kopie geändert, machen Sie dasselbe auf der Live-Website."
+
+msgid "This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site."
+msgstr "Dieses Must-use-Plugin bleibt auf der Kopie, denn WordPress führt solche Plugins sofort aus, ohne dass man sie einschaltet. Vielleicht hat ein Kopierwerkzeug es dort abgelegt. Haben Sie es selbst hinzugefügt oder geändert, machen Sie dasselbe auf der Live-Website."
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "must-use plugin “%s”"
+msgstr "Must-use-Plugin «%s»"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "language file “%s”"
+msgstr "Sprachdatei «%s»"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "file “%s” in the uploads folder"
+msgstr "Datei «%s» im Ordner uploads"
