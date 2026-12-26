@@ -1795,7 +1795,7 @@ final class SyncPackageTest extends TestCase {
 	/**
 	 * Prüft: the refusal of the bytes of the site reaches the person over
 	 * wp_site_import_chunk as the store words it: a package taken over
-	 * whole is closed and its bytes count, so a second one past the limit
+	 * whole is closed and counts the bytes it holds, so a second one past the limit
 	 * gets the bytes it needs, those the packages kept take, the limit and
 	 * the ways; with the limit the administrator sets it begins.
 	 * Sonst: a person would read that only open packages hold bytes, and
@@ -1807,23 +1807,27 @@ final class SyncPackageTest extends TestCase {
 		$first  = self::package_of( str_repeat( 'f1', 16 ), array( array( self::option_line( 'zz_first' ) ) ) );
 		$second = self::package_of( str_repeat( 'f2', 16 ), array( array( self::option_line( 'zz_second' ) ) ) );
 		$size   = static fn( array $p ): int => $p['package']['bytes'] + AB_MCP_Sync_Import::RECORD_MAX + AB_MCP_Sync_Import::HELD_MAX;
-		$limit  = $size( $first ) + $size( $second ) - 1;
-		$cap    = static fn(): int => $limit;
 		$begin  = array(
 			'package_id' => $second['package']['package_id'],
 			'manifest'   => self::signed_by_b( $second['package'] ),
 			'purpose'    => 'inventory',
 		);
+		$done   = self::import_relayed( $first );
+		$kept   = array_values( array_filter( (array) AB_MCP_Protected_Store::stock( 'in' ), static fn( array $e ): bool => AB_MCP_Sync_Import::LABEL . $first['package']['package_id'] === $e['label'] ) );
+		self::assertCount( 1, $kept );
+		self::assertGreaterThan( 0, $kept[0]['used'] );
+		self::assertLessThan( $size( $first ), $kept[0]['used'], 'It holds less than it declared.' );
+		$limit  = $kept[0]['used'] + $size( $second ) - 1;
+		$cap    = static fn(): int => $limit;
 		add_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
 		try {
-			$done = self::import_relayed( $first );
 			$said = AB_MCP_Tools_Staging::site_import_chunk( $begin );
 		} finally {
 			remove_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
 		}
 		self::assertTrue( $done['complete'], 'Taken over whole: closed, its bytes kept.' );
 		self::refused( $said, 'ab_mcp_store_quota' );
-		self::assertSame( sprintf( self::BYTES, $size( $second ), $limit, $size( $first ) ), $said->get_error_message() );
+		self::assertSame( sprintf( self::BYTES, $size( $second ), $limit, $kept[0]['used'] ), $said->get_error_message() );
 		self::assertIsArray( AB_MCP_Tools_Staging::site_import_chunk( $begin ), 'With the limit without a filter (512 MiB) it begins.' );
 	}
 
