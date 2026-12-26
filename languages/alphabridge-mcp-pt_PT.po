@@ -13753,3 +13753,6 @@ msgstr "ficheiro de idioma «%s»"
 msgctxt "a change on the copy"
 msgid "file “%s” in the uploads folder"
 msgstr "ficheiro «%s» na pasta uploads"
+
+msgid "Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back."
+msgstr "Eliminado neste site desde que a cópia foi feita: aqui vale a eliminação, nada do staging é reposto."

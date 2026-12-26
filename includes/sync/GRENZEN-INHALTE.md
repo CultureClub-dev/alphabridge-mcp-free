@@ -685,7 +685,7 @@ verschieden den Anfangsstand. Was bleibt und warum:
   Dateien, die Live hat: Das gilt als vom Kopierwerkzeug weggelassen, auch
   wenn jemand dort daneben eine andere Datei bearbeitet hat. Die Einheit hat
   ihr Paar aus dem Anfangsstand, ihre Dateien gelten aber als offen, und sie
-  bleibt, genannt; eine andere Version auf der Kopie geht mit. Waren die
+  bleibt, genannt; eine höhere Version auf der Kopie geht mit. Waren die
   Dateien bei einem früheren Holen auf beiden Seiten gleich, hat die Kopie sie
   gehabt; dann geht mit, was dort danach gelöscht wurde. Wer beim Bearbeiten
   auch die Version erhöht, dessen Einheit gilt als aktualisiert: Was ihr dann
@@ -730,9 +730,11 @@ verschieden den Anfangsstand. Was bleibt und warum:
   sagt niemand etwas. Ebenso, wenn jemand den Ordner von Hand löscht (SFTP)
   oder löschte, bevor die Kopie verbunden war.
 - Ein Must-use-Plugin der Kopie geht nie mit, weder ein geändertes noch ein
-  neues, mit und ohne AlphaBridge Pro: Hoster und Kopierwerkzeuge sperren oder
-  verbergen eine Kopie damit oder halten sie vom Mailen ab. Es ist genannt, mit
-  eigenem Grund (`must_use`), und zählt nicht zu dem, was Pro mitnähme.
+  neues, mit und ohne AlphaBridge Pro, ausser jemand hat ein geändertes mit
+  `wp_site_pairs` ausdrücklich bestätigt: Hoster und Kopierwerkzeuge sperren
+  oder verbergen eine Kopie damit oder halten sie vom Mailen ab. Es ist
+  genannt, mit eigenem Grund (`must_use`), und zählt nicht zu dem, was Pro
+  mitnähme.
 - Must-use-Plugins, Sprachdateien, Schriften und Dateien in uploads bekommen
   hier keine Grundlage.
 

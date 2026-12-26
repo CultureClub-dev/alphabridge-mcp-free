@@ -483,6 +483,7 @@ final class SyncPickupUnitsTest extends TestCase {
 		);
 		$fetched();
 		self::assertSame( $want, self::said( array_keys( $want ) ) );
+		self::assertSame( 'Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back.', self::units()['plugin ab-it-zwei']['words'] ?? null );
 		self::assertCount( 'code' === $how ? 2 : 3, self::of( 'stayed' )['This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.'] ?? array(), 'With the one deleted while the button waited.' );
 		$row = json_decode( (string) \AB_MCP_Sync_Order::row_read( \AB_MCP_Sync_Gone::OPTION ), true );
 		$key = \AB_MCP_Sync_Gone::unit_key( 'plugin', 'ab-it-zwei' );
