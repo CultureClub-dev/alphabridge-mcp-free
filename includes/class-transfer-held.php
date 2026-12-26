@@ -545,7 +545,7 @@ final class AB_MCP_Transfer_Held {
 			return __( 'This setting stays as it is on the live site with this click, because the page it names is not published there. Once that page is live there, click Put this state live again.', 'alphabridge-mcp' );
 		}
 		if ( self::ELSEWHERE === ( $why['lock'] ?? null ) && isset( $why['facts']['cause'] ) ) {
-			return __( 'This image does not go live with the click, because a plugin on one of the two sites keeps the images in another place. Upload it on the live site yourself under Media, and change the page it belongs to there as well.', 'alphabridge-mcp' );
+			return __( 'This file does not go live with the click, because a plugin on one of the two sites decides where uploads are kept. Upload it on the live site yourself, the same way as on the copy, and change the page it belongs to there as well.', 'alphabridge-mcp' );
 		}
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );

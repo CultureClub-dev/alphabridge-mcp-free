@@ -2009,7 +2009,7 @@ final class StagingPieceRowsTest extends TestCase {
 
 	private const APART = 'The copy and the live site read the field “hero” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. The import replaces the group there, so if it has changes of its own, export it first. Then click Put this state live again.';
 
-	private const ELSEWHERE = 'This image does not go live with the click, because a plugin on one of the two sites keeps the images in another place. Upload it on the live site yourself under Media, and change the page it belongs to there as well.';
+	private const ELSEWHERE = 'This file does not go live with the click, because a plugin on one of the two sites decides where uploads are kept. Upload it on the live site yourself, the same way as on the copy, and change the page it belongs to there as well.';
 
 	/** Why a piece stays (its lock and the facts of it), whether it is new, and the sentence of its row. */
 	public static function reasons(): array {

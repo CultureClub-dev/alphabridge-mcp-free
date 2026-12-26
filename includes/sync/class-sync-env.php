@@ -540,7 +540,7 @@ final class AB_MCP_Sync_Env {
 			'key'    => 'env:upload_caches',
 			'art'    => 'A22',
 			'stage'  => 'Z8',
-			'reason' => 'The caches a page builder writes under uploads for each post by its ID (such as elementor/css) are counted and summed, never compared nor taken over: a file there belongs to a post by its number, and on this site the same number may be another post. Every other folder of uploads is compared file by file. Check the pages on this site after the run; where one looks wrong, let its builder write its files anew (Elementor: Tools → Regenerate CSS & Data), then make a new report.',
+			'reason' => 'The caches a page builder writes under uploads for each post by its ID (such as elementor/css) are counted and summed, never compared nor taken over: a file there belongs to a post by its number, and on this site the same number may be another post. So are the files WooCommerce writes there by itself, such as logs, reports and imports. Every other folder of uploads is compared file by file. Check the pages on this site after the run; where one looks wrong, let its builder write its files anew (Elementor: Tools → Regenerate CSS & Data), then make a new report.',
 		),
 	);
 
