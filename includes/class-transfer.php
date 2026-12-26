@@ -1376,7 +1376,9 @@ final class AB_MCP_Transfer {
 	 * whose files do, and nothing says where it was changed; must_use, a must-use plugin the copy
 	 * has, new there or changed, before pro as well: a host or a tool that
 	 * copies a site locks or hides the copy with one, or keeps it from sending
-	 * mail; theme, a setting of the theme; ''
+	 * mail; theme, a setting of the theme; language, a file of a translation
+	 * the live site keeps its own of; file, a file of the uploads no
+	 * takeover writes for its type; ''
 	 * for every other. Reads only.
 	 *
 	 * @param array $entry The entry, no piece the click takes.
@@ -1387,6 +1389,9 @@ final class AB_MCP_Transfer {
 		$kind   = (string) ( $entry['kind'] ?? '' );
 		$result = $entry['result'] ?? null;
 		$action = $entry['action'] ?? null;
+		if ( 'language' === ( $entry['subtype'] ?? null ) ) {
+			return 2 === $stays && 'waits' !== $action && self::pro_takes( $entry ) ? 'pro' : 'language';
+		}
 		if ( 'deleted_live_changed_staging' === $result && ( 'environment' !== $kind || in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) ) {
 			return 'gone';
 		}
@@ -1402,6 +1407,9 @@ final class AB_MCP_Transfer {
 		}
 		if ( 'mu_plugin' === ( $entry['subtype'] ?? null ) && 'remove' !== $action ) {
 			return 'must_use';
+		}
+		if ( 'upload' === ( $entry['subtype'] ?? null ) && in_array( 'files:code_in_uploads', array_column( (array) ( $entry['locks'] ?? array() ), 'key' ), true ) ) {
+			return 'file';
 		}
 		if ( 2 === $stays && 'waits' !== $action && self::pro_takes( $entry ) ) {
 			return 'pro';

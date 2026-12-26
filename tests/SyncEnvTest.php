@@ -2313,6 +2313,35 @@ final class SyncEnvTest extends TestCase {
 	}
 
 	/**
+	 * A style sheet in the uploads (rule R5 of «Ablage»). Prüft: WordPress
+	 * reads its content as plain text and refuses it for every account, so
+	 * the name is locked already, in the report where only the copy has it as
+	 * well; where this server cannot read a type by the content, the name
+	 * alone counts, as in WordPress. A script, whose content WordPress mostly
+	 * knows, is asked by its content only.
+	 * Sonst: the question announces files no run ever writes.
+	 */
+	public function testAStyleSheetInTheUploadsIsLockedByItsName(): void {
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		// As WordPress 7.1.3 (wp_get_mime_types()).
+		add_filter( 'upload_mimes', static fn( array $t ): array => $t + array( 'css' => 'text/css' ) );
+		try {
+			foreach ( array( '2026/12/x.css', 'theme-styles/Post-7.CSS' ) as $ref ) {
+				self::assertSame( 'files:code_in_uploads', \AB_MCP_Sync_File_Kind::admit( 'upload', $ref ), $ref );
+				$e = self::one( self::file_unit( 'upload', $ref ), null );
+				self::assertSame( array( 'only_staging', 'locked', array( 'files:code_in_uploads', 'Z8' ), 1 ), array( $e['result'], $e['action'], self::lock_of( $e ), \AB_MCP_Transfer::stayed( $e ) ), "$ref counts with what stays." );
+			}
+			self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'upload', '2026/12/x.js' ) );
+			\AB_MCP_Test_Seam::install( \AB_MCP_Sync_File_Kind::class, 'naht_sync_file_kind', \AB_MCP_Sync_File_Kind_Calls::class, array( array( 'method' => 'fileinfo', 'kind' => 'return', 'value' => false ) ) );
+			self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'upload', '2026/12/x.css' ), 'Without fileinfo WordPress takes it.' );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+			unset( $GLOBALS['ab_test_filters']['upload_mimes'] );
+			$GLOBALS['ab_test_can'] = null;
+		}
+	}
+
+	/**
 	 * Prüft: T7-F2-4 (Z8b branch 7, F2; Ü4, Ü5), since limit 12 of Z8b the
 	 * caches of builders: what the root of the uploads counts (the caches,
 	 * elementor/css) is locked with its reason and way (check the pages,

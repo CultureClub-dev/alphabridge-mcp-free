@@ -245,7 +245,22 @@ final class AB_MCP_Put_Live {
 	/** The locks something else of the same click can lift: another piece frees the address, a part of the entrance brings the template (retry()). */
 	const AGAIN = array( 'post:slug_collision', 'post:page_template' );
 
-	/** @var array|null While a step of a click fetches, what that click leaves (fetch(), leaves()); else null. */
+	/** The refusals of a unit another round of the same click can lift: a must-use file whose folder comes first, a pair the next report reads anew, the time of one call (refused_units()). */
+	const ROUND_AGAIN = array( 'code:mu_folder', 'code:pair', 'code:means' );
+
+	/**
+	 * Units of one file (AB_MCP_Sync_Pickup::FILE_UNITS) one round of a click
+	 * brings at most, all kinds together (deal()): each takes two steps of the
+	 * run of the code, and both that run and a fetching have a limit
+	 * (AB_MCP_Sync_Run::MAX_STEPS, AB_MCP_Sync_Proposal::MAX_PACKAGES). The
+	 * others come in the next rounds of the same click.
+	 */
+	const ROUND_FILES = 600;
+
+	/** @var int The files one round brings; a test sets it smaller. */
+	public static $round_files = self::ROUND_FILES;
+
+	/** @var array|null While a step of a click fetches, the entry of that click (fetch(), fetches()); else null. */
 	private static $fetching = null;
 
 	/* ------------------------------------------------------- the entrance */
@@ -321,14 +336,30 @@ final class AB_MCP_Put_Live {
 	 * «Pro-Klick»): the names() of the entrance, null without one. A
 	 * fetching keeps this name (AB_MCP_Sync_Pickup::NAMERS), so a step of
 	 * the button «Fetch the state from staging» that goes on with a
-	 * fetching of the click still names it (F2).
+	 * fetching of the click still names it (F2). Without the units a run of
+	 * the click that fetches has refused (refused_units()): this site would
+	 * refuse the same files again; the next click names them again. Of the
+	 * units of one file those of the round that fetches (deal()); before
+	 * «Yes», and without a click, as many as the first round brings.
 	 *
 	 * @param string $report_id The report of the person, done.
 	 * @return array|null
 	 */
 	public static function names( $report_id ) {
 		$class = self::$entrance;
-		return null === $class ? null : $class::names( (string) $report_id );
+		$said  = null === $class ? null : $class::names( (string) $report_id );
+		if ( ! is_array( $said ) || ! is_array( $said['code'] ?? null ) ) {
+			return $said;
+		}
+		$pro   = (array) ( self::fetches()['pro'] ?? array() );
+		$key   = static fn( $one ): string => is_array( $one ) ? self::key( (string) ( $one['kind'] ?? '' ), (string) ( $one['ref'] ?? '' ) ) : '';
+		$files = array_filter( array_map( $key, $said['code'] ), array( self::class, 'one_file' ) );
+		sort( $files, SORT_STRING );
+		$round = (int) ( $pro['round'] ?? 0 ) > 0 && isset( $pro['files'] ) ? array_keys( (array) $pro['files'], (int) $pro['round'], true ) : array_slice( $files, 0, self::$round_files );
+		$none  = (array) ( $pro['left'] ?? array() ) + array_fill_keys( array_diff( $files, $round ), true );
+
+		$said['code'] = array_values( array_filter( $said['code'], static fn( $one ): bool => ! isset( $none[ $key( $one ) ] ) ) );
+		return $said;
 	}
 
 	/**
@@ -949,6 +980,7 @@ final class AB_MCP_Put_Live {
 					'chain' => '',
 				)
 			);
+			$entries[ $at ]        = self::deal( $entries[ $at ] );
 		}
 		if ( ! self::save( $entries ) ) {
 			// Not kept: no round begins (A2 after Codex).
@@ -1292,6 +1324,7 @@ final class AB_MCP_Put_Live {
 			$e['fetch']        = false;
 			$e['drafts']       = self::drafts( $e );
 			$e['refused']      = array();
+			$e['pro']['left']  = array();
 			$e['pro']['fresh'] = true;
 		}
 		$e['moved']     = time();
@@ -1325,19 +1358,67 @@ final class AB_MCP_Put_Live {
 			return self::end( $entries, $at );
 		}
 		$e['pro']['fresh'] = false;
+		// It goes on: each file it did not write has its turn again.
+		$e['pro']['files'] = array();
 		$entries[ $at ]    = $e;
 		return self::pro_round( $entries, $at );
 	}
 
 	/**
 	 * Whether a click with an entrance may begin another round: the guard
-	 * against a loop (A4) with the rounds the entrance needs (PRO_ROUNDS).
+	 * against a loop (A4) with the rounds the entrance needs (PRO_ROUNDS)
+	 * and those its files need beyond the first (deal()).
 	 *
 	 * @param array $e The entry.
 	 * @return bool
 	 */
 	private static function pro_turn( array $e ) {
-		return (int) $e['pro']['round'] - (int) $e['retried'] < max( 1, (int) $e['count']['n'] ) + self::PRO_ROUNDS;
+		$files = count( array_filter( array_keys( (array) $e['pro']['list'] ), array( self::class, 'one_file' ) ) );
+		return (int) $e['pro']['round'] - (int) $e['retried'] < max( 1, (int) $e['count']['n'] ) + self::PRO_ROUNDS + intdiv( max( 0, $files - 1 ), self::$round_files );
+	}
+
+	/**
+	 * Whether a key of the list of the click is a unit of one file, whose
+	 * number a round limits (deal()).
+	 *
+	 * @param string $key The key.
+	 * @return bool
+	 */
+	private static function one_file( $key ) {
+		return isset( AB_MCP_Sync_Pickup::FILE_UNITS[ (string) strstr( (string) $key, '|', true ) ] );
+	}
+
+	/**
+	 * The units of one file of the list of the click that its runs neither
+	 * wrote nor refused, by key, in the order the rounds bring them.
+	 *
+	 * @param array $e The entry, with pro.
+	 * @return array<string,true>
+	 */
+	private static function files_open( array $e ) {
+		$files = array_filter( array_keys( (array) $e['pro']['list'] ), array( self::class, 'one_file' ) );
+		sort( $files, SORT_STRING );
+		return array_diff_key( array_fill_keys( $files, true ), (array) $e['took'], (array) $e['pro']['took'], (array) ( $e['pro']['left'] ?? array() ) );
+	}
+
+	/**
+	 * The entry with the units of one file the round that stands brings, at
+	 * most $round_files (files of pro: by key the round that brought each
+	 * last): first those no round brought yet, then, where there is room,
+	 * those a round brought that are still open. Its fetching names these
+	 * alone (names()), and its part code asks the entrance for these alone
+	 * (part_step()).
+	 *
+	 * @param array $e The entry, with pro.
+	 * @return array
+	 */
+	private static function deal( array $e ) {
+		$open  = self::files_open( $e );
+		$known = (array) ( $e['pro']['files'] ?? array() );
+		$next  = array_keys( array_diff_key( $open, $known ) + $open );
+
+		$e['pro']['files'] = array_fill_keys( array_slice( $next, 0, self::$round_files ), (int) $e['pro']['round'] ) + $known;
+		return $e;
 	}
 
 	/**
@@ -1363,7 +1444,7 @@ final class AB_MCP_Put_Live {
 		$e['moved']     = time();
 		// The home page this click held is none any more: the round takes it, and fetches it for that.
 		$e['refused']   = array_filter( (array) $e['refused'], static fn( array $one ): bool => AB_MCP_Transfer_Held::HOME !== ( $one['lock'] ?? null ) || null !== AB_MCP_Transfer_Held::now( $one ) );
-		$entries[ $at ] = $e;
+		$entries[ $at ] = self::deal( $e );
 		return self::save( $entries ) ? '' : self::unkept();
 	}
 
@@ -1485,8 +1566,9 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The end of a round of a click with an entrance: a round that took
-	 * nothing the question counted ends the click; else the next round, as
-	 * long as the guard lets it (pro_turn(); else it stops, sentence 16).
+	 * nothing the question counted ends the click, unless files wait that no
+	 * round brought yet (deal()); else the next round, as long as the guard
+	 * lets it (pro_turn(); else it stops, sentence 16).
 	 *
 	 * @param array[] $entries The entries.
 	 * @param int     $at      The entry of the click.
@@ -1495,7 +1577,8 @@ final class AB_MCP_Put_Live {
 	private static function pro_next( array $entries, $at ) {
 		$e              = self::took( $entries[ $at ] );
 		$entries[ $at ] = $e;
-		if ( self::settled( $e ) <= (int) $e['pro']['from'] ) {
+		$files          = null === self::$entrance ? array() : array_diff_key( self::files_open( $e ), (array) ( $e['pro']['files'] ?? $e['pro']['list'] ) );
+		if ( self::settled( $e ) <= (int) $e['pro']['from'] && array() === $files ) {
 			return self::end( $entries, $at );
 		}
 		if ( ! self::pro_turn( $e ) ) {
@@ -1552,11 +1635,15 @@ final class AB_MCP_Put_Live {
 				return self::save( $entries ) ? true : self::unkept();
 			};
 			$e     = $entries[ $at ];
+			$list  = (array) $e['pro']['list'];
+			$round = $e['pro']['files'] ?? null;
+			$later = null === $round ? array() : array_filter( $list, static fn( $key ): bool => self::one_file( $key ) && (int) $e['pro']['round'] !== ( $round[ $key ] ?? 0 ), ARRAY_FILTER_USE_KEY );
 			$click = array(
 				'put'    => (string) $e['id'],
 				'user'   => (int) $e['user'],
 				'round'  => (int) $e['pro']['round'],
-				'list'   => (array) $e['pro']['list'],
+				// Without the units a run of this click refused: no round tries one again (names()); nor the files of another round (deal()).
+				'list'   => array_diff_key( $list, (array) ( $e['pro']['left'] ?? array() ), $later ),
 				'runs'   => (array) $e['pro']['runs'],
 				'took'   => $e['took'] + (array) $e['pro']['took'],
 				'finish' => (bool) $finish,
@@ -2036,19 +2123,50 @@ final class AB_MCP_Put_Live {
 			// One changed here after «Yes» (end()), though the report is older.
 			$laid[ $key ]['out'] = isset( $still[ $key ] ) ? 'edited' : ( 'post' === $one['kind'] ? 'next' : 'next_out' );
 		}
-		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
+		// The files of the translations that stay are one change, whether the click tried them or not.
+		$stay   = count( array_diff_key( $tried, $names ) ) + count( self::folded( array_intersect_key( $names, $tried ) + $left ) ) - count( self::folded( $left ) );
+		$stay  += count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
 		return array(
 			'n'      => count( $goes ) - count( $tried ) + $stay,
 			'goes'   => count( $goes ) - count( $tried ),
 			'ended'  => $ended,
 			'listed' => array() !== $list,
-			'names'  => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
+			'names'  => array_values( self::folded( array_intersect_key( $names, $goes ) + $left, array_diff_key( $goes, $tried ) ) + $draft ),
 			'stay'   => $stay,
-			'stays'  => array_map(
-				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
-				$draft + $laid + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
+			'stays'  => self::folded(
+				array_map(
+					static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
+					$draft + $laid + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
+				)
 			),
 		);
+	}
+
+	/**
+	 * What stays on the copy, with the files of the translations as one change:
+	 * WordPress brings hundreds of them with one plugin, and no person knows
+	 * one by its name. files, how many they are. Without an entrance those
+	 * AlphaBridge Pro takes are another one, as their sentence is.
+	 *
+	 * @param array[] $names As the names of unpaired(), by key.
+	 * @param array   $goes  By key what does not stay: left as it is.
+	 * @return array[]
+	 */
+	private static function folded( array $names, array $goes = array() ) {
+		$out = array();
+		foreach ( $names as $key => $one ) {
+			if ( 'language' !== ( $one['kind'] ?? null ) || isset( $goes[ $key ] ) ) {
+				$out[ $key ] = $one;
+				continue;
+			}
+			$why         = null === self::$entrance && 'pro' === $one['why'] ? 'pro' : 'language';
+			$key         = self::key( 'language', "\0" . $why );
+			$out[ $key ] = array(
+				'why'   => $why,
+				'files' => 1 + (int) ( $out[ $key ]['files'] ?? 0 ),
+			) + $one;
+		}
+		return $out;
 	}
 
 	/**
@@ -2431,6 +2549,7 @@ final class AB_MCP_Put_Live {
 			$e['pro']['seen'][ $id ] = true;
 			$e['pro']['took']       += $keys;
 			$e['pro']['held']        = self::held_of( $id ) + (array) ( $e['pro']['held'] ?? array() );
+			$e['pro']['left']        = self::refused_units( $id ) + (array) ( $e['pro']['left'] ?? array() );
 			$e                       = self::judged( $e, $id );
 		}
 		return $e;
@@ -2461,6 +2580,30 @@ final class AB_MCP_Put_Live {
 					'lock'  => $lock,
 					'facts' => array(),
 				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The units of code a run of the entrance refused, by key: a step of the
+	 * unit failed or was left out with the code of its refusal; not one another
+	 * round can lift (ROUND_AGAIN). Reads only.
+	 *
+	 * @param int $run_id The run.
+	 * @return array<string,true>
+	 */
+	private static function refused_units( $run_id ) {
+		$run   = AB_MCP_Sync_Run::get( (int) $run_id );
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$units = is_array( $run ) ? array_column( (array) ( $run['plan']['code']['units'] ?? array() ), null, 'seq' ) : array();
+		$out   = array();
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$unit = $units[ (int) $step['seq'] ] ?? null;
+			$code = (string) ( $step['result']['code'] ?? '' );
+			if ( isset( $unit['kind'], $unit['ref'] ) && in_array( $step['state'], array( 'failed', 'skipped' ), true ) && '' !== $code && ! in_array( $code, self::ROUND_AGAIN, true ) ) {
+				// The switch of the theme stands in the list by a key of its own, not by the theme.
+				$out[ 'theme_choice' === ( $unit['unit_op'] ?? null ) ? AB_MCP_Put_Live_Theme::CHOICE : self::key( (string) $unit['kind'], (string) $unit['ref'] ) ] = true;
 			}
 		}
 		return $out;
@@ -2689,7 +2832,7 @@ final class AB_MCP_Put_Live {
 		$front               = (array) ( $going['front'] ?? array() );
 		$list                = array_diff_key( $list, $front );
 		$groups['settings'] -= min( $groups['settings'], count( $front ) );
-		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
+		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( self::folded( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) ) - (int) ( $put['wait'] ?? 0 );
 		$names = static fn( $of ): array => array_values( array_filter( array_map( 'strval', array_filter( is_array( $of ) ? $of : array(), 'is_scalar' ) ), 'strlen' ) );
 		return array(
 			'list'   => $list,
@@ -2780,10 +2923,10 @@ final class AB_MCP_Put_Live {
 			'goes'    => $true( $goes ),
 			'brought' => $true( $brought ),
 			'held'    => count( $all ) - count( $goes ),
-			'stay'    => (int) ( $put['stay'] ?? 0 ) - count( $brought ) + count( $all ) - count( $goes ),
+			'stay'    => (int) ( $put['stay'] ?? 0 ) - count( $names ) + count( self::folded( $names ) ) - count( $brought ) + count( $all ) - count( $goes ),
 			'hidden'  => count( array_intersect_key( $goes, $drafts ) ) + count( $quiet ),
 			'unseen'  => (array) ( $put['unseen'] ?? array() ) + $true( $quiet ),
-			'more'    => count( array_keys( array_column( array_diff_key( $names, $brought ), 'why' ), 'pro', true ) ),
+			'more'    => count( array_keys( array_column( self::folded( array_diff_key( $names, $brought ) ), 'why' ), 'pro', true ) ),
 			'waits'   => $waits,
 			'front'   => $front,
 		);
@@ -3098,6 +3241,8 @@ final class AB_MCP_Put_Live {
 			'took'   => array(),
 			'seen'   => array(),
 			'held'   => array(),
+			'left'   => array(),
+			'files'  => array(),
 			'places' => null,
 			'moved'  => null,
 		);
@@ -3607,7 +3752,7 @@ final class AB_MCP_Put_Live {
 	 * @return mixed As AB_MCP_Sync_Pickup::begin() and go_on().
 	 */
 	private static function fetch( array $e, $begin, $fetcher ) {
-		self::$fetching = (array) $e['refused'];
+		self::$fetching = $e;
 		try {
 			return $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
 		} finally {
@@ -3623,12 +3768,23 @@ final class AB_MCP_Put_Live {
 	 * @return array<string,array>|null
 	 */
 	public static function leaves() {
+		$e = self::fetches();
+		return null === $e ? null : (array) $e['refused'];
+	}
+
+	/**
+	 * The click of the person that fetches now, also where the page goes on
+	 * with that fetching by its own button; null where none does. Reads only.
+	 *
+	 * @return array|null
+	 */
+	private static function fetches() {
 		if ( null !== self::$fetching ) {
 			return self::$fetching;
 		}
 		foreach ( self::entries() as $one ) {
 			if ( (int) get_current_user_id() === (int) $one['user'] ) {
-				return in_array( $one['phase'], array( 'check', 'take' ), true ) && self::runs( $one ) ? (array) $one['refused'] : null;
+				return in_array( $one['phase'], array( 'check', 'take' ), true ) && self::runs( $one ) ? $one : null;
 			}
 		}
 		return null;

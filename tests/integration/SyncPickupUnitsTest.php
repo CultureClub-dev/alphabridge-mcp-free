@@ -355,7 +355,7 @@ final class SyncPickupUnitsTest extends TestCase {
 	/**
 	 * Prüft: a must-use plugin, a language file and a file of the uploads
 	 * changed on the copy stay there, each named by its kind and a name a
-	 * person finds it by.
+	 * person finds it by, the language file by the number of such files.
 	 * Sonst: red at 524d83cd, «3 other items».
 	 */
 	public function testAFileOfTheSiteChangedOnTheCopyIsNamed(): void {
@@ -374,12 +374,103 @@ final class SyncPickupUnitsTest extends TestCase {
 			self::of( 'fetched' );
 			$stays = self::of( 'stayed' );
 			self::assertSame( array( 'must-use plugin “Haus-Regeln”' ), array_values( array_diff( $stays['This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site.'] ?? array(), array( 'must-use plugin “ab-it-copy.php”' ) ) ) );
-			self::assertEqualsCanonicalizing( array( 'language file “ab-it-de_CH.mo”', 'file “2026/11/ab-it-preisliste.pdf” in the uploads folder' ), array_values( $stays['Please make this change directly on the live site.'] ?? array() ) );
+			self::assertEqualsCanonicalizing( array( 'file “2026/11/ab-it-preisliste.pdf” in the uploads folder' ), array_values( $stays['Please make this change directly on the live site.'] ?? array() ) );
+			self::assertSame( array( '1 translation file' ), array_values( $stays['AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.'] ?? array() ) );
 		} finally {
 			foreach ( array( 'a', 'b' ) as $site ) {
 				foreach ( $files as $file ) {
 					@unlink( AB_MCP_IT_Sites::docroot( $site ) . $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a case that failed early has none.
 				}
+			}
+		}
+	}
+
+	/** The translations of the case below on a site, each with its text; null deletes one. */
+	private static function translations( string $site, array $texts ): void {
+		$dir = AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/languages/plugins';
+		wp_mkdir_p( $dir );
+		foreach ( $texts as $name => $text ) {
+			if ( null === $text ) {
+				unlink( "$dir/ab-it-$name" );
+				continue;
+			}
+			file_put_contents( "$dir/ab-it-$name", $text );
+		}
+	}
+
+	/** What the report says of the translations: result and action, by their name. */
+	private static function translated(): array {
+		$source = (string) AB_MCP_Sync_Anchor::active()['source_id'];
+		$found  = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Report::find( (string) AB_MCP_Transfer::entrance( $source )['report']['report_id'], $source ) );
+		$out    = array();
+		foreach ( $found['index']['parts'] as $part ) {
+			foreach ( AB_MCP_Sync_Proposal::read_part( $found['gid'], $part ) as $entry ) {
+				if ( 'environment' === $entry['kind'] && 'language' === $entry['subtype'] ) {
+					$out[ substr( (string) $entry['ref'], strlen( 'plugins/ab-it-' ) ) ] = $entry['result'] . ' ' . $entry['action'];
+				}
+			}
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/**
+	 * Translations (rules N1a to N1c of «Ablage»). Prüft, without AlphaBridge
+	 * Pro, with files changed before the first fetching and again after it:
+	 * one only the copy changed is one a takeover writes, by the state the
+	 * copy began from; one both sites changed is locked, and the live site
+	 * keeps its own, also of one the copy deleted; one only the live site
+	 * changed is not said at all, nor one deleted on the copy alone, which
+	 * stays here; whatever stays is one line
+	 * with its number and counts as one change, and no file is named.
+	 * Sonst: a plugin updated on the copy goes live with its old
+	 * translations, and the list names hundreds of files.
+	 */
+	public function testTranslationsOnlyTheCopyChangedGoAndTheOthersAreOneChange(): void {
+		$words = 'These translations are not the same on both sites, and the click keeps those of the live site. WordPress updates translations by itself. If you translated something yourself on the copy, do the same on the live site.';
+		$pro   = 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.';
+		$all   = array( 'eins.mo', 'eins.po', 'zwei.mo', 'zwei.po', 'zwei.json', 'drei.mo', 'vier.mo', 'fuenf.mo', 'sechs.mo' );
+		$is    = array(
+			'drei.mo'   => 'changed_live keep',
+			'eins.mo'   => 'changed_on_staging take_over',
+			'eins.po'   => 'changed_on_staging take_over',
+			'fuenf.mo'  => 'changed_live keep',
+			'sechs.mo'  => 'equal none',
+			'vier.mo'   => 'only_live keep',
+			'zwei.json' => 'conflict locked',
+			'zwei.mo'   => 'conflict locked',
+			'zwei.po'   => 'conflict locked',
+		);
+		$rest  = new \ReflectionMethod( \AB_MCP_Put_Live::class, 'remains' );
+		$count = static fn(): array => array_intersect_key( $rest->invoke( null, AB_MCP_Transfer::entrance( (string) AB_MCP_Sync_Anchor::active()['source_id'] ), array() ), array( 'n' => 0, 'stay' => 0 ) );
+		try {
+			foreach ( array( 'a', 'b' ) as $site ) {
+				self::translations( $site, array_fill_keys( $all, 'At the start.' ) );
+			}
+			self::of( 'a_copy' );
+			foreach ( array( 'first', 'second' ) as $round ) {
+				self::translations( 'b', array_fill_keys( array( 'eins.mo', 'eins.po', 'zwei.mo', 'zwei.po', 'zwei.json' ), "On the copy, $round." ) );
+				self::translations( 'a', array_fill_keys( array( 'zwei.mo', 'zwei.po', 'zwei.json', 'drei.mo', 'fuenf.mo' ), "On the live site, $round." ) );
+				if ( 'first' === $round ) {
+					self::translations( 'b', array( 'vier.mo' => null ) );
+				} else {
+					self::translations( 'b', array( 'fuenf.mo' => null, 'sechs.mo' => null ) );
+					$is = array( 'fuenf.mo' => 'deleted_against_changed_live keep', 'sechs.mo' => 'deleted_on_staging keep' ) + $is;
+					ksort( $is );
+				}
+				$files = 'first' === $round ? 3 : 4;
+				self::of( 'fetched' );
+				self::assertSame( $is, self::translated(), $round );
+				$stays = self::of( 'stayed' );
+				self::assertSame( array( "$files translation files" ), array_values( $stays[ $words ] ?? array() ), $round . ' ' . wp_json_encode( $stays ) );
+				self::assertSame( array( '2 translation files' ), array_values( preg_grep( '/translation|language/', $stays[ $pro ] ?? array() ) ), $round );
+				self::assertStringNotContainsString( 'language file', (string) wp_json_encode( $stays ) );
+				$others = count( array_merge( array(), ...array_values( $stays ) ) ) - 2;
+				self::assertSame( array( 'n' => $others + 2, 'stay' => $others + 2 ), $count(), "Two changes for the files. " . wp_json_encode( $stays ) );
+			}
+		} finally {
+			foreach ( array( 'a', 'b' ) as $site ) {
+				array_map( 'unlink', (array) glob( AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/languages/plugins/ab-it-*' ) );
 			}
 		}
 	}

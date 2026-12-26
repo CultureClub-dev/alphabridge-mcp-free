@@ -19,7 +19,9 @@
  *   no file of the server (.htaccess and every name beginning with .ht,
  *   .user.ini, php.ini, web.config), and a type the account may upload by its
  *   name (get_allowed_mime_types() of the account, as the media writer asks
- *   it, AB_MCP_Sync_Attachment_Writer); unfiltered_upload lifts nothing.
+ *   it, AB_MCP_Sync_Attachment_Writer); unfiltered_upload lifts nothing. Nor
+ *   a type WordPress refuses by the content of every such file (PLAIN), where
+ *   this server reads a type by the content.
  *   With the path of the file, its content as well
  *   (wp_check_filetype_and_ext()): a content of another type than its name
  *   is locked (files:code_in_uploads).
@@ -96,6 +98,13 @@ final class AB_MCP_Sync_File_Kind {
 	/** The endings of a language file of WordPress (by the end of its name). */
 	const LANGUAGE_ENDINGS = array( '.mo', '.po', '.json', '.l10n.php' );
 
+	/**
+	 * The endings of the uploads whose files WordPress reads as plain text and
+	 * so refuses, whatever they hold (wp_check_filetype_and_ext()). Not js: it
+	 * knows the content of most scripts (GRENZEN-DATEIEN.md).
+	 */
+	const PLAIN = array( 'css' );
+
 	/** The ending of a language file that runs: WordPress includes it (6.5). */
 	const RUNS_ENDING = '.l10n.php';
 
@@ -136,7 +145,7 @@ final class AB_MCP_Sync_File_Kind {
 		}
 		$mimes = get_allowed_mime_types( wp_get_current_user() );
 		$type  = wp_check_filetype( $name, $mimes );
-		if ( empty( $type['type'] ) || empty( $type['ext'] ) ) {
+		if ( empty( $type['type'] ) || empty( $type['ext'] ) || ( in_array( strtolower( $type['ext'] ), self::PLAIN, true ) && self::calls()->fileinfo() ) ) {
 			return 'files:code_in_uploads';
 		}
 		if ( null !== $file ) {

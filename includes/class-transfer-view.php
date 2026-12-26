@@ -40,7 +40,7 @@ require_once __DIR__ . '/class-transfer-held.php';
 final class AB_MCP_Transfer_View {
 
 	/** Codes of the fetching whose way begins it anew: no «Continue fetching» then. */
-	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone', 'ab_mcp_sync_pickup_wordpress' );
+	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone', 'ab_mcp_sync_pickup_wordpress', 'ab_mcp_sync_pickup_too_much' );
 
 	/** Seconds after its last sign of life a run still counts as moved, for the page to go on by itself. */
 	const AUTO_FRESH = 600;
@@ -75,6 +75,8 @@ final class AB_MCP_Transfer_View {
 		'store_none'      => array( 'person', 0, 0 ),
 		'store_full'      => array( 'self', 2, 1 ),
 		'store_here'      => array( 'self', 2, 1 ),
+		// The copy holds too much for one fetching: a new try brings no other end.
+		'too_much'        => array( 'person', 0, 0 ),
 		'failed'          => array( 'self', 2, 1 ),
 		'report'          => array( 'self', 2, 1 ),
 		// The stage pairs (P1 of «Paaren»): the part goes back whole; the second failure leaves the stage with a note.
@@ -271,7 +273,7 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'language', 'file', 'theme' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
 	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'held_menu', 'held_link', 'removed', 'other' );
@@ -301,6 +303,11 @@ final class AB_MCP_Transfer_View {
 	 * @return string Plain text.
 	 */
 	public static function change_word( array $one ) {
+		if ( isset( $one['files'] ) ) {
+			// The files of the translations are one change (AB_MCP_Put_Live::folded()).
+			/* translators: %d: how many; one change in a list of changes, e.g. plugin “Akismet”, 248 translation files. */
+			return sprintf( _n( '%d translation file', '%d translation files', (int) $one['files'], 'alphabridge-mcp' ), (int) $one['files'] );
+		}
 		$kind    = (string) $one['kind'];
 		$subtype = (string) $one['subtype'];
 		$live    = (int) $one['live'];
@@ -2168,6 +2175,8 @@ final class AB_MCP_Transfer_View {
 				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
 			case 'unclear':
 				return self::decided_in_row( $key, $in ) ? '' : __( 'This is different on the copy and on the live site, and nothing shows where it was changed. If the version on the copy is the right one, make the change directly on the live site.', 'alphabridge-mcp' );
+			case 'language':
+				return __( 'These translations are not the same on both sites, and the click keeps those of the live site. WordPress updates translations by itself. If you translated something yourself on the copy, do the same on the live site.', 'alphabridge-mcp' );
 			case 'theme':
 				return __( 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.', 'alphabridge-mcp' );
 			case 'row':
@@ -2202,8 +2211,8 @@ final class AB_MCP_Transfer_View {
 		if ( isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ) {
 			return AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' );
 		}
-		if ( isset( AB_MCP_Sync_Pairs::COPY_PARTS[ $one['kind'] ] ) ) {
-			// The copy may differ by the tool that made it: no advice without «If».
+		if ( isset( AB_MCP_Sync_Pairs::COPY_PARTS[ $one['kind'] ] ) || 'file' === ( $one['why'] ?? null ) ) {
+			// The copy may differ by the tool that made it, or by its theme: no advice without «If».
 			return __( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', 'alphabridge-mcp' );
 		}
 		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );

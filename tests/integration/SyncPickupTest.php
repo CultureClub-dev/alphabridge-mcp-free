@@ -41,6 +41,7 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_Admin;
 use AB_MCP_Auth;
 use AB_MCP_IT_Sites;
+use AB_MCP_Protected_Store;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Pickup;
@@ -136,6 +137,47 @@ final class SyncPickupOlderCopyFetcher {
 			),
 			'cookies'  => array(),
 		);
+	}
+}
+
+/**
+ * The fetcher of A for the orders of code (R1 of «Ablage»): notes what each
+ * names, and answers one as the test says ($instead, by its refs and its
+ * place), after it took the order sheet of A as the copy does; null: the
+ * order goes to B, with a packer that takes units of one file.
+ */
+final class SyncPickupCodeFetcher {
+
+	/** @var array[] The refs each order of code named. */
+	public $asked = array();
+
+	/** @var SyncPickupTestFetcher */
+	private $inner;
+
+	/** @var callable|null */
+	private $instead;
+
+	public function __construct( ?callable $instead = null ) {
+		$this->inner   = new SyncPickupTestFetcher( array( 'packer' => 'files' ) );
+		$this->instead = $instead;
+	}
+
+	/** @return array|\WP_Error */
+	public function get( $url, array $args = array() ) {
+		$open = json_decode( (string) \AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ), true );
+		if ( false === strpos( (string) $url, 'rest_route=/alphabridge/v1/staging-order&' ) || 'code' !== ( $open['purpose'] ?? null ) ) {
+			return $this->inner->get( $url, $args );
+		}
+		$this->asked[] = array_column( $open['refs'], 'ref' );
+		$answer        = null === $this->instead ? null : ( $this->instead )( end( $this->asked ), count( $this->asked ) );
+		if ( null === $answer ) {
+			return $this->inner->get( $url, $args );
+		}
+		parse_str( (string) parse_url( (string) $url, PHP_URL_QUERY ), $query );
+		$request = new \WP_REST_Request( 'GET', '/alphabridge/v1/staging-order-of' );
+		$request->set_query_params( array( 'order' => (string) ( $query['order'] ?? '' ) ) );
+		AB_MCP_Sync_Pickup::serve( null, null, $request );
+		return $answer;
 	}
 }
 
@@ -545,6 +587,304 @@ final class SyncPickupTest extends TestCase {
 	}
 
 	/* ------------------------------------------------------------ T5-5 */
+
+	/** Files of B named as units of one file, by kind; what one fetching of them asked for and took over: orders (how many units each named) and units. */
+	private static function files_fetched( array $units, ?callable $instead = null ): array {
+		self::pair();
+		self::herbstfest();
+		$dirs  = array(
+			'language' => AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/languages',
+			'upload'   => AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/uploads-medien',
+		);
+		$named = array();
+		$made  = array();
+		foreach ( $units as $kind => $refs ) {
+			wp_mkdir_p( $dirs[ $kind ] );
+			foreach ( $refs as $ref ) {
+				$made[]  = $dirs[ $kind ] . '/' . $ref;
+				$named[] = array(
+					'kind' => $kind,
+					'ref'  => $ref,
+				);
+				file_put_contents( end( $made ), "The file $ref of the copy." );
+			}
+		}
+		AB_MCP_Sync_Pickup::$pause = 0;
+		\AlphaBridge\Tests\CodePackerSpy::reset(); // Its file holds the packer of this case as well.
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerFiles::class ) );
+		try {
+			$fetcher = new SyncPickupCodeFetcher( $instead );
+			$said    = self::fetched( $fetcher, static fn(): array => array( 'code' => $named ) );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->asked ) : '' );
+			self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+			$came = array();
+			foreach ( AB_MCP_Sync_Pickup::code_of()['packages'] ?? array() as $id ) {
+				$taken = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Import::taken( $id, 'code' ) );
+				self::assertIsArray( $taken, is_wp_error( $taken ) ? $taken->get_error_message() : '' );
+				$came[] = array_column( (array) $taken['manifest']['kinds'], 'subtype' );
+			}
+			return array(
+				'orders' => array_map( 'count', $fetcher->asked ),
+				'came'   => $came,
+			);
+		} finally {
+			AB_MCP_Sync_Pickup::$pause = 2;
+			\AB_MCP_Sync_Packers::forget();
+			\AlphaBridge\Tests\CodePackerSpy::reset();
+			foreach ( $made as $file ) {
+				unlink( $file );
+			}
+		}
+	}
+
+	/** $n names of files of a kind, sorted. */
+	private static function files( int $n, string $end ): array {
+		return array_map( static fn( int $i ): string => sprintf( 'ab-it-ablage-%02d.%s', $i, $end ), range( 1, $n ) );
+	}
+
+	/**
+	 * Prüft: files of one kind come together in one package, however many
+	 * there are, each kind in one of its own.
+	 */
+	public function testUnitsOfOneFileComeTogetherInOnePackageAKind(): void {
+		$json = self::files( 12, 'json' );
+		$pdf  = self::files( 3, 'pdf' );
+		self::assertSame(
+			array(
+				'orders' => array( 12, 3 ),
+				'came'   => array( $json, $pdf ),
+			),
+			self::files_fetched( array( 'language' => $json, 'upload' => $pdf ) )
+		);
+	}
+
+	/**
+	 * Prüft: a file the copy cannot pack stays out alone; every other one of
+	 * its order comes.
+	 */
+	public function testAFileThatCannotBePackedStaysOutAlone(): void {
+		$json = self::files( 12, 'json' );
+		$some = self::files_fetched( array( 'language' => array_merge( array_slice( $json, 0, 7 ), array( 'ab-it-ablage-unpacked.json' ), array_slice( $json, 7 ) ) ) );
+		$came = array_merge( ...$some['came'] );
+		sort( $came );
+		self::assertSame( $json, $came, 'Every other file came. ' . wp_json_encode( $some ) );
+		self::assertLessThan( 12, count( $some['orders'] ), 'Not one order a file. ' . wp_json_encode( $some ) );
+	}
+
+	/**
+	 * Prüft: a copy that knows no order of several units gives them one by
+	 * one, as before; the live site asks for several once only.
+	 */
+	public function testACopyThatKnowsNoOrderOfSeveralUnitsIsAskedOneByOne(): void {
+		$json = self::files( 4, 'json' );
+		$none = array(
+			'response' => array(
+				'code'    => 404,
+				'message' => '',
+			),
+			'headers'  => array(),
+			'body'     => '{"code":"rest_no_route"}',
+			'cookies'  => array(),
+		);
+		self::assertSame(
+			array(
+				'orders' => array( 4, 1, 1, 1, 1 ),
+				'came'   => array_map( static fn( string $ref ): array => array( $ref ), $json ),
+			),
+			self::files_fetched( array( 'language' => $json ), static fn( array $refs ): ?array => 1 < count( $refs ) ? $none : null )
+		);
+	}
+
+	/**
+	 * Prüft: an order of several units the copy does not answer in time comes
+	 * in halves, and while the copy still works on it the live site waits.
+	 */
+	public function testAnOrderOfSeveralUnitsNotAnsweredInTimeComesInHalves(): void {
+		$json = self::files( 8, 'json' );
+		$busy = array(
+			'response' => array(
+				'code'    => 409,
+				'message' => '',
+			),
+			'headers'  => array(),
+			'body'     => '{"refused":"busy"}',
+			'cookies'  => array(),
+		);
+		self::assertSame(
+			array(
+				'orders' => array( 8, 4, 4, 4 ),
+				'came'   => array( array_slice( $json, 0, 4 ), array_slice( $json, 4 ) ),
+			),
+			self::files_fetched( array( 'language' => $json ), static fn( array $refs, int $n ) => 1 === $n ? new \WP_Error( 'http_request_failed', 'cURL error 28 (test).' ) : ( 2 === $n ? $busy : null ) )
+		);
+	}
+
+	/** The packages of the area in, by gid: their entries, the oldest first. */
+	private static function packages(): array {
+		$stock = AB_MCP_Protected_Store::stock( 'in' );
+		self::assertIsArray( $stock, is_wp_error( $stock ) ? $stock->get_error_code() . ': ' . $stock->get_error_message() : '' );
+		return array_column( $stock, null, 'gid' );
+	}
+
+	/** Fetch as a person with $room bytes beside what the packages of the area in hold now and the fixed part a package declares. */
+	private static function fetched_with_room( int $room ) {
+		$bytes = array_sum( array_column( self::packages(), 'used' ) ) + \AB_MCP_Sync_Import::RECORD_MAX + \AB_MCP_Sync_Import::HELD_MAX + $room;
+		$limit = static fn() => $bytes;
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		add_filter( \AB_MCP_Store_Budget::FILTER_BYTES, $limit );
+		try {
+			return self::fetched( new SyncPickupTestFetcher() );
+		} finally {
+			remove_filter( \AB_MCP_Store_Budget::FILTER_BYTES, $limit );
+		}
+	}
+
+	/**
+	 * Prüft: where the store has no room, a fetching takes that of this
+	 * person's earlier packages, and a backup stays; its own packages stay
+	 * also where that is not enough.
+	 */
+	public function testAFetchingTakesTheRoomOfTheEarlierPackagesOfThePerson(): void {
+		self::pair();
+		self::herbstfest();
+		self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+		$first  = self::packages();
+		$backup = AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => 3 ) );
+		self::assertIsString( $backup );
+		self::assertNotSame( array(), $first );
+
+		$said = self::fetched_with_room( 0 );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		$second = array_diff_key( self::packages(), $first );
+		self::assertCount( AB_MCP_Sync_Pickup::state()['packages'], $second, 'Every package of the second fetching is here.' );
+		self::assertNotSame( array(), array_diff_key( $first, self::packages() ), 'Packages of the first one went.' );
+		self::assertSame( array( $backup ), array_column( AB_MCP_Protected_Store::groups( 'backups' ), 'gid' ), 'The backup stays.' );
+
+		// Room for the first package alone: it stays, though the fetching ends.
+		$most = max( array_column( self::packages(), 'used' ) );
+		$said = self::fetched_with_room( $most - array_sum( array_column( self::packages(), 'used' ) ) );
+		self::assertSame( 'ab_mcp_sync_pickup_too_much', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		$state = get_option( AB_MCP_Sync_Pickup::OPTION );
+		self::assertNotSame( array(), $state['packages'], 'It took one over.' );
+		foreach ( array_merge( $state['packages'], $state['env'] ) as $id ) {
+			self::assertContains( \AB_MCP_Sync_Import::LABEL . $id, array_column( self::packages(), 'label' ), 'A package the fetching names stays.' );
+		}
+	}
+
+	/** Prüft: the packages of another person stay, also where a fetching ends for want of room. */
+	public function testTheEarlierPackagesOfAnotherPersonStayWhereTheRoomIsMissing(): void {
+		self::pair();
+		self::herbstfest();
+		self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+		$first = self::packages();
+		$admin = get_current_user_id();
+		$other = username_exists( 'zweite-r3' ) ? (int) username_exists( 'zweite-r3' ) : wp_insert_user(
+			array(
+				'user_login' => 'zweite-r3',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			$said = self::fetched_with_room( 0 );
+		} finally {
+			wp_set_current_user( $admin );
+		}
+		self::assertSame( 'ab_mcp_sync_pickup_too_much', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		self::assertSame( $first, self::packages(), 'Nothing of the first person went.' );
+	}
+
+	/**
+	 * What a person reads where a fetching cannot take everything (rule R6 of
+	 * «Ablage»). Prüft: at the most packages one report takes, with a file
+	 * still to come, the sentence says that the copy has more files than fit
+	 * and what she can do, and the page begins anew instead of trying again by
+	 * itself; the same where the budget of the store is used up; a store that
+	 * cannot be written keeps its own sentence.
+	 * Sonst: she frees space on a disk that has enough, or tries again forever.
+	 */
+	public function testAFetchingThatCannotTakeEverythingSaysWhatThePersonCanDo(): void {
+		self::pair();
+		self::herbstfest();
+		$file = AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/languages/ab-it-ablage-01.json';
+		wp_mkdir_p( dirname( $file ) );
+		file_put_contents( $file, 'The file of the copy.' );
+		\AlphaBridge\Tests\CodePackerSpy::reset();
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerFiles::class ) );
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		try {
+			$fetcher = new SyncPickupCodeFetcher();
+			$units   = array(
+				array(
+					'kind' => 'language',
+					'ref'  => basename( $file ),
+				),
+				array(
+					'kind' => 'plugin',
+					'ref'  => 'ab-it-aktiv',
+				),
+			);
+			$names   = static fn(): array => array( 'code' => $units );
+			$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher, $names );
+			for ( $i = 0; $i < 60 && is_string( $said ) && 'units' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+				$said = AB_MCP_Sync_Pickup::go_on( $fetcher, $names );
+			}
+			self::assertSame( 'units', AB_MCP_Sync_Pickup::state()['stage'] );
+			$state             = get_option( AB_MCP_Sync_Pickup::OPTION );
+			$state['code_ids'] = array_map( static fn( int $n ): string => str_pad( dechex( $n ), 32, '0', STR_PAD_LEFT ), range( 1, \AB_MCP_Sync_Proposal::MAX_PACKAGES - count( $state['contents'] ) - 1 ) );
+			update_option( AB_MCP_Sync_Pickup::OPTION, $state, false );
+			for ( $i = 0; $i < 10 && is_string( $said ) && 'done' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+				$said = AB_MCP_Sync_Pickup::go_on( $fetcher, $names );
+			}
+		} finally {
+			AB_MCP_Sync_Pickup::$clock = null;
+			\AB_MCP_Sync_Packers::forget();
+			\AlphaBridge\Tests\CodePackerSpy::reset();
+			unlink( $file );
+		}
+		$words = 'The copy has more changed files than this site can fetch at once. Nothing more was put live. Install or update the largest plugins and themes on the live site yourself, or upload the largest files there, then click Put this state live again.';
+		self::assertSame( array( 'ab_mcp_sync_pickup_too_much', $words ), is_wp_error( $said ) ? array( $said->get_error_code(), $said->get_error_message() ) : $said );
+		self::assertSame( array( 'person', 0, 0 ), AB_MCP_Transfer_View::PICKUP_CARE['too_much'] ?? null );
+		self::assertContains( 'ab_mcp_sync_pickup_too_much', AB_MCP_Transfer_View::PICKUP_ANEW );
+
+		$plain = new \ReflectionMethod( AB_MCP_Sync_Pickup::class, 'plain' );
+		$of    = static fn( string $code ): string => $plain->invoke( null, new \WP_Error( $code, 'x' ), 'units' )->get_error_code();
+		self::assertSame( array( 'ab_mcp_sync_pickup_too_much', 'ab_mcp_sync_pickup_store_here' ), array( $of( 'ab_mcp_store_quota' ), $of( 'ab_mcp_store_write' ) ) );
+	}
+
+	/** Prüft: five packages a person began and did not take over whole hold no place of her next fetching. */
+	public function testTheOpenPackagesOfFetchingsLeftOffMakeRoomForTheNext(): void {
+		self::pair();
+		self::herbstfest();
+		self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+		$left = array_keys( self::packages() );
+		while ( count( $left ) < \AB_MCP_Store_Budget::MAX_PACKAGES ) {
+			AB_MCP_Sync_Pickup::cancel();
+			self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+			self::assertIsString( self::fetched( new SyncPickupTestFetcher() ) );
+			$left = array_keys( self::packages() );
+		}
+		// Left off before they were whole: open, as a request that ended between two parts leaves them.
+		$root = AB_MCP_Protected_Store::root();
+		foreach ( glob( $root . '/in/*.json' ) as $side ) {
+			$entry           = json_decode( (string) file_get_contents( $side ), true );
+			$entry['closed'] = false;
+			file_put_contents( $side, json_encode( $entry, JSON_UNESCAPED_SLASHES ) );
+		}
+		$open = array_filter( self::packages(), static fn( array $one ): bool => ! $one['closed'] );
+		self::assertGreaterThanOrEqual( \AB_MCP_Store_Budget::MAX_PACKAGES, count( $open ) );
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		$said = self::fetched( new SyncPickupTestFetcher() );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		self::assertLessThan( \AB_MCP_Store_Budget::MAX_PACKAGES, count( array_filter( self::packages(), static fn( array $one ): bool => ! $one['closed'] ) ) );
+	}
 
 	public function testOnlyAClickOfAPersonOrdersAndTheSheetGoesOutOnceBeforeItsTime(): void {
 		self::pair();

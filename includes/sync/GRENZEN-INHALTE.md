@@ -389,6 +389,10 @@ Menü-Schreiber in der Liste der Struktur dort
   (Integration), `testAnObjectWithoutTheStatusOfTheInventoryIsNeverPackedAndOneNamedAsACredentialIsCounted`
   (Unit, ohne die Behebung rot).
 
+## Platz für ein Paket (Zweig «Ablage»)
+
+- Fehlt beim Holen der Platz, gehen nur eigene Pakete früherer Holen derselben Person; Pakete anderer Personen und von KI-Verbindungen bleiben bis zum Aufräumen (ein Tag), weil deren Bericht sie noch lesen kann (`AB_MCP_Sync_Import::make_room()`).
+
 ## Paaren (Zweige «Paaren», P1 und P2, und «Paaren 2», PW)
 
 - Umfang (§3): Eine Zeile mit dem Knopf «Put the version from the copy live»

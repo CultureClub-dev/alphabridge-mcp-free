@@ -364,7 +364,8 @@ final class AB_MCP_Sync_Media {
 	 * the files to their site: in a folder of AB_MCP_Sync_Env::UPLOAD_CACHES
 	 * or as one of UPLOAD_FILES, at its place and in any spelling
 	 * (AB_MCP_Sync_Env::cache_way()). An absolute path under the uploads
-	 * counts as the one relative to them.
+	 * counts as the one relative to them, and a leading ./ names no other
+	 * place, as paths() takes both.
 	 *
 	 * @param array[] $rows Its meta rows: key, value (meta_id order).
 	 * @return bool
@@ -374,7 +375,8 @@ final class AB_MCP_Sync_Media {
 			if ( '_wp_attached_file' === ( $row['key'] ?? null ) ) {
 				$path = (string) ( $row['value'] ?? '' );
 				require_once __DIR__ . '/class-sync-env.php';
-				return AB_MCP_Sync_Env::cache_way( '/' === substr( $path, 0, 1 ) ? self::under( $path, self::uploads()['dir'] ) : $path, false );
+				$path = '/' === substr( $path, 0, 1 ) ? self::under( $path, self::uploads()['dir'] ) : $path;
+				return AB_MCP_Sync_Env::cache_way( (string) preg_replace( '#^(?:\./)+#', '', $path ), false );
 			}
 		}
 		return false;

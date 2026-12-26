@@ -674,7 +674,7 @@ final class AB_MCP_Sync_Import {
 		$gid   = AB_MCP_Protected_Store::open(
 			'in',
 			array(
-				'declared' => $manifest['bytes'] + self::RECORD_MAX + self::HELD_MAX,
+				'declared' => self::declares( $manifest ),
 				'label'    => self::LABEL . $manifest['package_id'],
 				// A package of another pair counts as open no more.
 				'binding'  => (string) $print,
@@ -709,6 +709,48 @@ final class AB_MCP_Sync_Import {
 			'print'      => $print,
 			'connection' => self::connection(),
 		);
+	}
+
+	/**
+	 * The bytes the group of a package declares: its chunks, its record and
+	 * the list of what is held.
+	 *
+	 * @param array $manifest Manifest.
+	 * @return int
+	 */
+	private static function declares( array $manifest ) {
+		return $manifest['bytes'] + self::RECORD_MAX + self::HELD_MAX;
+	}
+
+	/**
+	 * Make room for the package of a call the budgets of the store refused
+	 * (AB_MCP_Protected_Store::make_room()), with the packages this account
+	 * began over this connection, complete or not, but those the caller
+	 * still needs. The packages of every other account and connection stay
+	 * until the clean-up, and so does one whose record cannot be read: whose
+	 * it is, is not known.
+	 *
+	 * @param array    $a    The arguments of the call, with its manifest.
+	 * @param string[] $keep Package ids the caller still needs.
+	 * @return bool Whether the call can be made again.
+	 */
+	public static function make_room( array $a, array $keep ) {
+		$manifest = is_string( $a['manifest']['manifest'] ?? null ) ? json_decode( $a['manifest']['manifest'], true, 8 ) : null;
+		$groups   = AB_MCP_Protected_Store::groups( 'in' );
+		if ( ! is_int( $manifest['bytes'] ?? null ) || is_wp_error( $groups ) ) {
+			return false;
+		}
+		$gids = array();
+		foreach ( $groups as $group ) {
+			if ( 0 !== strpos( (string) $group['label'], self::LABEL ) || (int) get_current_user_id() !== (int) $group['user_id'] || in_array( substr( (string) $group['label'], strlen( self::LABEL ) ), $keep, true ) ) {
+				continue;
+			}
+			$found = self::record( $group );
+			if ( is_array( $found ) && self::connected( $found ) ) {
+				$gids[] = (string) $group['gid'];
+			}
+		}
+		return AB_MCP_Protected_Store::make_room( $gids, self::declares( $manifest ), (string) AB_MCP_Sync_Anchor::pair_print() );
 	}
 
 	/**

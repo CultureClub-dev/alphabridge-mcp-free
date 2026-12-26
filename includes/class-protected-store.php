@@ -1542,6 +1542,65 @@ final class AB_MCP_Protected_Store {
 	}
 
 	/**
+	 * Make room for a package its budgets refuse, with groups of the area in
+	 * their caller needs no more: the oldest first, only as many as the
+	 * budgets ask for (an open one where the packages are too many, any
+	 * where the bytes are), and none where all of them would not be enough.
+	 * Counted and removed under one lock of the store, and the runs are read
+	 * under it: a group of a run that is not closed stays, and where the runs
+	 * cannot be read, every group does. No other area is touched.
+	 *
+	 * @param string[] $gids     Groups of the area in that may go.
+	 * @param int      $declared The bytes the package will declare.
+	 * @param string   $binding  Its binding (open()).
+	 * @return bool Whether the budgets take the package now.
+	 */
+	public static function make_room( array $gids, $declared, $binding = '' ) {
+		$root = self::root();
+		if ( is_wp_error( $root ) ) {
+			return false;
+		}
+		$id = self::install_id();
+		return true === self::writing(
+			$root,
+			static function () use ( $root, $id, $gids, $declared, $binding ) {
+				$runs  = AB_MCP_Sync_Schema::open_runs();
+				$out   = self::entries( $root, $id, 'out', $out_whole );
+				$in    = self::entries( $root, $id, 'in', $in_whole );
+				$go    = array();
+				$check = static function () use ( $out, &$in, $declared, $binding ) {
+					return AB_MCP_Store_Budget::package_refusal( array_merge( $out, $in ), 'in', (int) get_current_user_id(), $declared, '', $binding );
+				};
+				if ( null === $runs || true !== $out_whole || true !== $in_whole ) {
+					return false;
+				}
+				for ( $refusal = $check(); null !== $refusal; $refusal = $check() ) {
+					$data = $refusal->get_error_data();
+					$open = 'packages' === ( is_array( $data ) ? $data['quota'] ?? null : null );
+					$next = null;
+					foreach ( $in as $i => $entry ) {
+						if ( in_array( $entry['gid'], $gids, true ) && ! in_array( $entry['run_id'], $runs, true ) && ! ( $open && $entry['closed'] ) ) {
+							$next = $i;
+							break;
+						}
+					}
+					if ( 'ab_mcp_store_quota' !== $refusal->get_error_code() || null === $next ) {
+						return false;
+					}
+					$go[] = $in[ $next ]['gid'];
+					unset( $in[ $next ] );
+				}
+				foreach ( $go as $gid ) {
+					if ( ! self::delete_group( $root, 'in', self::group_name( 'in', $gid, $id ) ) ) {
+						return false;
+					}
+				}
+				return true;
+			}
+		);
+	}
+
+	/**
 	 * Remove a group, its folder first and its sidecar last, the sidecar only
 	 * where the folder went whole (delete_path()).
 	 *

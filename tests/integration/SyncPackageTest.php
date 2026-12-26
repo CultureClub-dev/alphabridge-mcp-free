@@ -65,7 +65,7 @@ final class SyncPackageTest extends TestCase {
 	/** The refusals of the budgets of the store as the tools give them: exports, packages, bytes. */
 	private const EXPORTS  = 'The export quota check returned %1$d against this account’s current limit of %2$d: the number of this account’s open exports, or 0 for another package of an already counted series. A limit of 0 prevents even that package from being opened. An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you have the package_id of an export this account made within the past day, try wp_site_export with that package_id. It can return the package without opening another export if the package is still stored, readable, unexpired and bound to this site’s current pairing. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.';
 	private const PACKAGES = 'The package quota check returned %1$d against this site’s current limit of %2$d: the number of packages that count toward the limit, or 0 for another export package of an already counted series. A limit of 0 prevents even that package from being opened. A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. An incomplete import counts while it is open under the binding being counted. If this account began one over this connection and its manifest is still valid, finish that import with wp_site_import_chunk. An import begun by another account or connection must be finished by that account over that connection. If the package limit is 0, ask an administrator to raise ab_mcp_store_max_packages before retrying. If the limit is above 0, wait for room or ask an administrator to review the limit. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.';
-	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
+	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, or with the size it holds once it is closed; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
 
 	/** The refusal of a package this account cannot read, as the tools give it (own()). */
 	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For a package for a report, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
@@ -1795,7 +1795,7 @@ final class SyncPackageTest extends TestCase {
 	/**
 	 * Prüft: the refusal of the bytes of the site reaches the person over
 	 * wp_site_import_chunk as the store words it: a package taken over
-	 * whole is closed and its bytes count, so a second one past the limit
+	 * whole is closed and counts the bytes it holds, so a second one past the limit
 	 * gets the bytes it needs, those the packages kept take, the limit and
 	 * the ways; with the limit the administrator sets it begins.
 	 * Sonst: a person would read that only open packages hold bytes, and
@@ -1807,23 +1807,27 @@ final class SyncPackageTest extends TestCase {
 		$first  = self::package_of( str_repeat( 'f1', 16 ), array( array( self::option_line( 'zz_first' ) ) ) );
 		$second = self::package_of( str_repeat( 'f2', 16 ), array( array( self::option_line( 'zz_second' ) ) ) );
 		$size   = static fn( array $p ): int => $p['package']['bytes'] + AB_MCP_Sync_Import::RECORD_MAX + AB_MCP_Sync_Import::HELD_MAX;
-		$limit  = $size( $first ) + $size( $second ) - 1;
-		$cap    = static fn(): int => $limit;
 		$begin  = array(
 			'package_id' => $second['package']['package_id'],
 			'manifest'   => self::signed_by_b( $second['package'] ),
 			'purpose'    => 'inventory',
 		);
+		$done   = self::import_relayed( $first );
+		$kept   = array_values( array_filter( (array) AB_MCP_Protected_Store::stock( 'in' ), static fn( array $e ): bool => AB_MCP_Sync_Import::LABEL . $first['package']['package_id'] === $e['label'] ) );
+		self::assertCount( 1, $kept );
+		self::assertGreaterThan( 0, $kept[0]['used'] );
+		self::assertLessThan( $size( $first ), $kept[0]['used'], 'It holds less than it declared.' );
+		$limit  = $kept[0]['used'] + $size( $second ) - 1;
+		$cap    = static fn(): int => $limit;
 		add_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
 		try {
-			$done = self::import_relayed( $first );
 			$said = AB_MCP_Tools_Staging::site_import_chunk( $begin );
 		} finally {
 			remove_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
 		}
 		self::assertTrue( $done['complete'], 'Taken over whole: closed, its bytes kept.' );
 		self::refused( $said, 'ab_mcp_store_quota' );
-		self::assertSame( sprintf( self::BYTES, $size( $second ), $limit, $size( $first ) ), $said->get_error_message() );
+		self::assertSame( sprintf( self::BYTES, $size( $second ), $limit, $kept[0]['used'] ), $said->get_error_message() );
 		self::assertIsArray( AB_MCP_Tools_Staging::site_import_chunk( $begin ), 'With the limit without a filter (512 MiB) it begins.' );
 	}
 

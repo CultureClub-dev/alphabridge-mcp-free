@@ -992,7 +992,8 @@ final class PutLivePageTest extends TestCase {
 	 * where the person can decide it on the page; a setting of the theme;
 	 * a plugin of which only the switch differs, never where its files stay; a
 	 * plugin or theme, or which theme runs, changed on both sites, or different
-	 * and nothing says where; a must-use plugin that is new or differs; anything else.
+	 * and nothing says where; a must-use plugin that is new or differs; a file
+	 * of a translation the live site keeps its own of; anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
 	 */
@@ -1006,7 +1007,7 @@ final class PutLivePageTest extends TestCase {
 		foreach ( array(
 			'a page deleted there'          => array( 'gone', $entry( 'post', 'keep', 'deleted_live_changed_staging', $page ), 1 ),
 			'a plugin deleted there'        => array( 'gone', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
-			'a language file deleted there' => array( '', $unit( 'language', 'keep', 'deleted_live_changed_staging' ), 1 ),
+			'a language file deleted there' => array( 'language', $unit( 'language', 'keep', 'deleted_live_changed_staging' ), 1 ),
 			'a page removed'                => array( 'removed', $entry( 'post', 'locked', 'deleted_on_staging', $page ), 1 ),
 			'an image removed, changed there' => array( 'removed', $entry( 'attachment', 'keep', 'deleted_against_changed_live' ), 1 ),
 			'a menu removed'                => array( 'removed', $entry( 'menu', 'locked', 'deleted_on_staging' ), 1 ),
@@ -1028,7 +1029,7 @@ final class PutLivePageTest extends TestCase {
 			'a new plugin'                  => array( 'pro', $versions( '1.2', null, 'create', 'only_staging' ), 2 ),
 			'a new one without a version'   => array( '', $versions( '', null, 'create', 'only_staging' ), 2 ),
 			'an older plugin switched on'   => array( 'pro', $versions( '1.2', '1.10', 'switch', 'changed_on_staging' ), 2 ),
-			'a language file of both'       => array( '', $unit( 'language', 'choose', 'conflict' ), 2 ),
+			'a language file of both'       => array( 'language', $unit( 'language', 'choose', 'conflict' ), 2 ),
 			'a language file'               => array( 'pro', $unit( 'language', 'take_over', 'changed_on_staging' ), 2 ),
 			'an area the live site lacks'   => array( '', $entry( 'widget_area', 'create', 'only_staging' ), 2 ),
 			'a tagline the live site lacks' => array( '', $entry( 'option', 'create', 'only_staging', $set( 'blogdescription' ) ), 2 ),
@@ -1046,7 +1047,9 @@ final class PutLivePageTest extends TestCase {
 			'one turned on here as well'    => array( 'differs', $unit( 'plugin', 'none', 'changed_live' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'open', 'activation' => 'changed_live' ) ), 1 ),
 			'another theme that runs'       => array( 'differs', $unit( 'theme_choice', 'none', 'differs' ) + array( 'differs' => array( 'activation' ) ), 1 ),
 			'another one chosen on both'    => array( 'both', $unit( 'theme_choice', 'locked', 'conflict' ), 1 ),
-			'a language file that differs'  => array( '', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a language file that differs'  => array( 'language', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a file no takeover writes'     => array( 'file', $unit( 'upload', 'locked', 'only_staging' ) + array( 'locks' => array( array( 'key' => 'files:code_in_uploads' ) ) ), 1 ),
+			'a file of the media library'   => array( '', $unit( 'upload', 'locked', 'only_staging' ) + array( 'locks' => array( array( 'key' => 'files:media_file' ) ) ), 1 ),
 			'a must-use plugin'             => array( 'must_use', $unit( 'mu_plugin', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
 			'a must-use plugin of both'     => array( 'must_use', $unit( 'mu_plugin', 'choose', 'conflict' ), 2 ),
 			'a new must-use plugin'         => array( 'must_use', $unit( 'mu_plugin', 'create', 'only_staging' ), 2 ),
@@ -1084,11 +1087,54 @@ final class PutLivePageTest extends TestCase {
 				}
 			}
 		}
-		self::assertEqualsCanonicalizing( array( 'gone', 'removed', 'switch', 'both', 'differs', 'pro', '' ), array_keys( $texts ) );
+		self::assertEqualsCanonicalizing( array( 'gone', 'removed', 'switch', 'both', 'differs', 'pro', 'language', '' ), array_keys( $texts ) );
 		foreach ( $texts as $why => $of ) {
 			self::assertStringNotContainsString( 'Please make this change directly on the live site.', implode( "\n", $of ), $why );
 		}
 		self::assertStringContainsString( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', $texts['']['plugin'] );
+	}
+
+	/**
+	 * Prüft: the files of the translations that stay are one line with their
+	 * number under their sentence, on the card one of the changes as well.
+	 * Sonst: the list names hundreds of files no person knows.
+	 */
+	public function testTheTranslationsThatStayAreOneLineWithTheirNumber(): void {
+		$file   = static fn( string $ref, string $why ): array => array( 'kind' => 'language', 'subtype' => '', 'live' => '0', 'ref' => $ref, 'name' => '', 'why' => $why );
+		$folded = new \ReflectionMethod( \AB_MCP_Put_Live::class, 'folded' );
+		$lines  = $folded->invoke( null, array( 'language|a.mo' => $file( 'a.mo', 'language' ), 'plugin|x' => array( 'kind' => 'plugin', 'ref' => 'x', 'why' => 'both' ), 'language|b.mo' => $file( 'b.mo', 'language' ), 'language|c.mo' => $file( 'c.mo', 'pro' ), 'language|d.mo' => $file( 'd.mo', 'pro' ) ), array( 'language|d.mo' => true ) );
+		self::assertSame( array( 2, null, 1, null ), array_map( static fn( array $one ): ?int => $one['files'] ?? null, array_values( $lines ) ), 'One the click takes stands for itself.' );
+		$html = \AB_MCP_Transfer_View::stays_html( array( 'x' => reset( $lines ) ), array(), true );
+		self::assertStringContainsString( 'These translations are not the same on both sites, and the click keeps those of the live site. WordPress updates translations by itself. If you translated something yourself on the copy, do the same on the live site.', $html );
+		self::assertStringContainsString( '<li>2 translation files</li>', $html );
+		self::assertStringNotContainsString( 'a.mo', $html );
+	}
+
+	/**
+	 * Prüft: the files one round of a click brings stay under the limits of
+	 * the run that writes them (two steps each) and of the fetching that
+	 * brings them (the smallest order), with room beside them for the plugins,
+	 * themes and contents of that round.
+	 */
+	public function testTheFilesOfOneRoundLeaveRoomInTheRunAndInItsFetching(): void {
+		$files = \AB_MCP_Put_Live::$round_files;
+		self::assertSame( \AB_MCP_Put_Live::ROUND_FILES, $files );
+		self::assertGreaterThanOrEqual( 500, \AB_MCP_Sync_Run::MAX_STEPS - \AB_MCP_Sync_Run::FRAME - 2 * $files );
+		self::assertGreaterThanOrEqual( 50, \AB_MCP_Sync_Proposal::MAX_PACKAGES - (int) ceil( $files / min( \AB_MCP_Sync_Pickup::FILE_UNITS ) ) );
+	}
+
+	/**
+	 * Prüft: a file of the uploads of a type no takeover writes stands in the
+	 * list by its name, under the sentence that asks for nothing where the
+	 * person changed nothing: a theme writes such files by itself.
+	 * Sonst: she is told to bring over by hand what the live site makes anew.
+	 */
+	public function testAFileNoTakeoverWritesStandsInTheListWithoutAnOrderToThePerson(): void {
+		$one  = array( 'kind' => 'upload', 'subtype' => 'upload', 'live' => '', 'ref' => 'styles/post-7.css', 'name' => 'styles/post-7.css', 'why' => 'file' );
+		$html = \AB_MCP_Transfer_View::stays_html( array( 'upload|styles/post-7.css' => $one ), array(), true );
+		self::assertStringContainsString( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', $html );
+		self::assertStringContainsString( 'post-7.css', $html );
+		self::assertStringNotContainsString( 'Please make this change directly', $html );
 	}
 
 	/**

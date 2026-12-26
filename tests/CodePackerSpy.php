@@ -81,6 +81,13 @@ class CodePackerSpy {
 	}
 }
 
+/** A packer that also takes units of one file: a language file, a file of the uploads, a font file; none whose name holds «unpacked». */
+final class CodePackerFiles extends CodePackerSpy {
+	public static function unit_ok( $kind, $ref ) {
+		return in_array( $kind, array( 'language', 'upload', 'font' ), true ) ? is_string( $ref ) && false === strpos( $ref, 'unpacked' ) : parent::unit_ok( $kind, $ref );
+	}
+}
+
 /** A packer whose package holds ten bytes of files at most. */
 final class CodePackerSmall extends CodePackerSpy {
 	const MAX_BYTES = 10;

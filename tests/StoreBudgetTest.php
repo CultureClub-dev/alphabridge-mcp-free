@@ -31,7 +31,7 @@ final class StoreBudgetTest extends TestCase {
 	/** The refusals of the three limits as package_refusal() words them: exports, packages, bytes. */
 	private const EXPORTS  = 'The export quota check returned %1$d against this account’s current limit of %2$d: the number of this account’s open exports, or 0 for another package of an already counted series. A limit of 0 prevents even that package from being opened. An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you have the package_id of an export this account made within the past day, try wp_site_export with that package_id. It can return the package without opening another export if the package is still stored, readable, unexpired and bound to this site’s current pairing. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.';
 	private const PACKAGES = 'The package quota check returned %1$d against this site’s current limit of %2$d: the number of packages that count toward the limit, or 0 for another export package of an already counted series. A limit of 0 prevents even that package from being opened. A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. An incomplete import counts while it is open under the binding being counted. If this account began one over this connection and its manifest is still valid, finish that import with wp_site_import_chunk. An import begun by another account or connection must be finished by that account over that connection. If the package limit is 0, ask an administrator to raise ab_mcp_store_max_packages before retrying. If the limit is above 0, wait for room or ask an administrator to review the limit. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.';
-	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
+	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, or with the size it holds once it is closed; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -50,6 +50,7 @@ final class StoreBudgetTest extends TestCase {
 				'area'     => $p[0],
 				'user_id'  => $p[1],
 				'declared' => $p[2],
+				'used'     => $p[2],
 				'label'    => '',
 				'closed'   => false,
 				'binding'  => '',
@@ -130,6 +131,7 @@ final class StoreBudgetTest extends TestCase {
 				'area'     => $p[0],
 				'user_id'  => $p[1],
 				'declared' => $p[2],
+				'used'     => $p[2],
 				'label'    => $p[3],
 				'closed'   => $p[4] ?? false,
 				'binding'  => '',
@@ -170,6 +172,25 @@ final class StoreBudgetTest extends TestCase {
 		self::assertSame( 'ab_mcp_store_quota', AB_MCP_Store_Budget::package_refusal( $joined, 'out', 1, 10, $a )->get_error_code(), 'A series whose packages are all closed is open no more: a new package of it counts.' );
 		$full = self::marked( array( 'in', 1, AB_MCP_Store_Budget::MAX_BYTES, '', true ) );
 		self::assertSame( 'ab_mcp_store_quota', AB_MCP_Store_Budget::package_refusal( $full, 'in', 1, 1 )->get_error_code(), 'Its bytes count until it is removed.' );
+	}
+
+	/**
+	 * Prüft: a closed package counts with the bytes it holds, one that is
+	 * open with those it declared; so hundreds of small packages of a day,
+	 * also those of a version before, leave room for the next.
+	 */
+	public function testAClosedPackageCountsTheBytesItHoldsAnOpenOneThoseItDeclared(): void {
+		$small = array_map( static fn( array $e ): array => array( 'used' => 26000 ) + $e, self::marked( ...array_fill( 0, 125, array( 'in', 1, 4260332, '', true ) ) ) );
+		self::assertNull( AB_MCP_Store_Budget::package_refusal( $small, 'in', 1, 4260332 ) );
+		$last              = count( $small ) - 1;
+		$small[ $last ]    = array(
+			'declared' => AB_MCP_Store_Budget::MAX_BYTES - 124 * 26000 - 10,
+			'closed'   => false,
+		) + $small[ $last ];
+		self::assertNull( AB_MCP_Store_Budget::package_refusal( $small, 'in', 1, 10 ), 'Exactly at the limit.' );
+		$res = AB_MCP_Store_Budget::package_refusal( $small, 'in', 1, 11 );
+		self::assertSame( 'bytes', $res->get_error_data()['quota'] );
+		self::assertSame( AB_MCP_Store_Budget::MAX_BYTES - 10, $res->get_error_data()['open'] );
 	}
 
 	public function testFiveHundredTwelveMebibytesDeclaredOnTheSite(): void {
@@ -273,6 +294,7 @@ final class StoreBudgetTest extends TestCase {
 			'area'     => $area,
 			'user_id'  => $user,
 			'declared' => $bytes,
+			'used'     => $bytes,
 			'label'    => $label,
 			'closed'   => $closed,
 			'binding'  => $binding,
