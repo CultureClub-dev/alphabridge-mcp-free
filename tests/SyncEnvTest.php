@@ -2600,9 +2600,10 @@ final class SyncEnvTest extends TestCase {
 	 * same ID is overwritten by that of another post.
 	 */
 	public function testAFolderAtTheTopOfTheUploadsHoldsUnitsAndACacheOfABuilderIsCountedOnly(): void {
-		self::assertSame( array( 'elementor/css', 'bb-plugin/cache', 'bricks/css', 'oxygen/css', 'generateblocks', 'uag-plugin/assets' ), array_keys( AB_MCP_Sync_Env::UPLOAD_CACHES ) );
+		$shop = array( 'wc-logs', 'woocommerce_transient_files', 'woocommerce_uploads/reports' );
+		self::assertSame( array( 'elementor/css', 'bb-plugin/cache', 'bricks/css', 'oxygen/css', 'generateblocks', 'uag-plugin/assets', ...$shop ), array_keys( AB_MCP_Sync_Env::UPLOAD_CACHES ) );
 		foreach ( AB_MCP_Sync_Env::UPLOAD_CACHES as $cache => $source ) {
-			self::assertMatchesRegularExpression( '/^[A-Z][A-Za-z ]+: .*\bID\b/', $source, $cache . ': with its source, a file per post ID.' );
+			self::assertMatchesRegularExpression( in_array( $cache, $shop, true ) ? '/^WooCommerce: /' : '/^[A-Z][A-Za-z ]+: .*\bID\b/', $source, $cache . ': with its source, a file per post ID or what WooCommerce writes by itself.' );
 		}
 		$this->file( 'eigen/a.pdf', 'pdf!' );
 		$this->file( 'eigen/sub/b.pdf', 'pdf' );
@@ -2622,6 +2623,52 @@ final class SyncEnvTest extends TestCase {
 		$acc  = self::acc();
 		self::assertSame( 'done', AB_MCP_Sync_Env::walk( $this->dir, null, $acc, PHP_INT_MAX, $skip, null, true ) );
 		self::assertSame( array( 2, 5 ), array( $acc['files'], $acc['bytes'] ), 'The root counts the two caches only.' );
+	}
+
+	/**
+	 * What WooCommerce writes into the uploads by itself (its logs, the
+	 * receipts that expire, the reports for download, an export of the
+	 * products until it is downloaded) is no unit, only counted in the root,
+	 * at its place right in the uploads and nowhere else; the files a
+	 * product sells and those of the same name elsewhere are units.
+	 */
+	public function testWhatWooCommerceWritesIntoTheUploadsByItselfIsCountedOnly(): void {
+		$own   = array(
+			'wc-logs/fatal-errors-2026-12-26-ab.log',
+			'wc-logs/.htaccess',
+			'woocommerce_transient_files/2026-12-27/ab',
+			'woocommerce_uploads/reports/wc-customers-report-export-1.csv',
+			'woocommerce_uploads/reports/wc-customers-report-export-1.csv.headers',
+			'woocommerce_uploads/reports/.htaccess',
+			'wc-product-export-26-12-2026-1.csv',
+			'wc-product-export-26-12-2026-1.csv.headers',
+		);
+		$units = array(
+			'2026/12/wc-logs/bild.pdf',
+			'2026/12/wc-product-export-1.csv',
+			'2026/12/woocommerce_uploads/reports/a.csv',
+			'my-wc-product-export-1.csv',
+			'shop/wc-logs/a.log',
+			'wc-product-export-1.csv.pdf',
+			'wc-product-export-1.pdf',
+			'wc-product-export-2.csv/a.pdf',
+			'woocommerce_uploads/.htaccess',
+			'woocommerce_uploads/2026/12/book.zip',
+			'woocommerce_uploads/reports.pdf',
+		);
+		foreach ( array_merge( $own, $units ) as $path ) {
+			$this->file( $path, 'xy' );
+		}
+		$walk = array( 'until' => INF, 'visited' => 0, 'last' => null );
+		$args = array( 'upload', $this->dir, null, array( 'attached' => array() ), &$walk );
+		$read = iterator_to_array( ( new \ReflectionMethod( AB_MCP_Sync_Env::class, 'candidates' ) )->invokeArgs( null, $args ), false );
+		$refs = array_column( $read, 0 );
+		sort( $refs );
+		self::assertSame( $units, $refs );
+		$skip = ( new \ReflectionMethod( AB_MCP_Sync_Env::class, 'skip_of' ) )->invoke( null, 'uploads' );
+		$acc  = self::acc();
+		self::assertSame( 'done', AB_MCP_Sync_Env::walk( $this->dir, null, $acc, PHP_INT_MAX, $skip, null, true ) );
+		self::assertSame( array( count( $own ), 2 * count( $own ) ), array( $acc['files'], $acc['bytes'] ), 'The root counts these and nothing else.' );
 	}
 
 	/**
