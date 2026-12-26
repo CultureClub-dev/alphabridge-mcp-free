@@ -48,6 +48,10 @@ final class SyncPickupUnitsTest extends TestCase {
 	/** The reason of a plugin of which only the switch differs. */
 	private const SWITCH = 'This plugin is active on one site and not on the other. The click leaves that as it is, because a tool that copies a site turns some plugins off by itself. If you changed it yourself, do the same on the live site.';
 
+	/** The reasons of a plugin or theme both sites changed, and of one that differs and nothing says where it was changed. */
+	private const BOTH = 'Both sites changed this since you made the copy, so the click keeps the version of the live site. If you still want your change from the copy, make it on the live site as well.';
+	private const DIFFERS = 'This differs on the two sites, and nothing shows which site changed it, so the click leaves it as it is. If you changed it on the copy, do the same on the live site.';
+
 	protected function setUp(): void {
 		self::of( 'leave_copy' );
 		$this->media_set_up();
@@ -253,7 +257,9 @@ final class SyncPickupUnitsTest extends TestCase {
 			),
 			self::said( array( 'plugin ab-it-aktiv', 'plugin ab-it-einzeln.php', 'theme ab-it-eltern', 'plugin ab-it-basis', 'plugin ab-it-zwei', 'plugin ab-it-routinen', 'plugin ab-it-braucht', 'theme ab-it-kind', 'theme_choice theme_choice' ) )
 		);
-		self::assertSame( array( 'plugin “AB IT Braucht”' ), self::of( 'stayed' )[ self::SWITCH ] ?? null, 'Turned off before it.' );
+		$stays = self::of( 'stayed' );
+		self::assertSame( array( 'plugin “AB IT Braucht”' ), $stays[ self::SWITCH ] ?? null, 'Turned off before it.' );
+		self::assertSame( array( 'plugin “AB IT Routinen”', 'plugin “AB IT Schreiber”' ), $stays[ self::BOTH ] ?? null, 'Changed on both; the second writes into its own folder.' );
 	}
 
 	/** Every pair of a unit as it is stored. */
@@ -553,6 +559,7 @@ final class SyncPickupUnitsTest extends TestCase {
 		);
 		self::of( 'fetched' );
 		self::assertSame( $want, self::said( array_keys( $want ) ), 'first' );
+		self::assertSame( array( 'plugin “AB IT Aktiv”', 'theme “AB IT Eltern”' ), self::of( 'stayed' )[ self::DIFFERS ] ?? null );
 		self::assertTrue( unlink( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-basis' ) . '/alt.txt' ) );
 		$change( 'plugin', 'ab-it-basis', 'ab-it-basis.php' );
 		self::of( 'fetched' );

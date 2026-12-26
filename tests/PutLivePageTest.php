@@ -990,8 +990,9 @@ final class PutLivePageTest extends TestCase {
 	 * version of a plugin, one without a version, a language file changed on both sites, an area of
 	 * widgets the live site does not have); different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
-	 * a plugin of which only the switch differs, never where its files stay;
-	 * anything else.
+	 * a plugin of which only the switch differs, never where its files stay; a
+	 * plugin or theme, or which theme runs, changed on both sites, or different
+	 * and nothing says where; anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
 	 */
@@ -1019,11 +1020,11 @@ final class PutLivePageTest extends TestCase {
 			'the version of WordPress'      => array( '', $unit( 'core', 'none', 'differs', 'wordpress' ), 0 ),
 			'the tagline'                   => array( 'pro', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'blogdescription' ) ), 2 ),
 			'a plugin older there'          => array( '', $versions( '1.2', '1.10', 'take_over', 'changed_on_staging' ), 2 ),
-			'a plugin older there, both'    => array( '', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
+			'a plugin older there, both'    => array( 'both', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
 			'a plugin newer there'          => array( 'pro', $versions( '1.10', '1.2', 'take_over', 'changed_on_staging' ), 2 ),
-			'a plugin changed on both'      => array( 'pro', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
+			'a plugin changed on both'      => array( 'both', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
 			'a plugin without a version'    => array( '', $versions( null, null, 'take_over', 'changed_on_staging' ), 2 ),
-			'one whose version is no number' => array( '', $versions( 'dev', 'dev', 'choose', 'conflict' ), 2 ),
+			'one whose version is no number' => array( 'both', $versions( 'dev', 'dev', 'choose', 'conflict' ), 2 ),
 			'a new plugin'                  => array( 'pro', $versions( '1.2', null, 'create', 'only_staging' ), 2 ),
 			'a new one without a version'   => array( '', $versions( '', null, 'create', 'only_staging' ), 2 ),
 			'an older plugin switched on'   => array( 'pro', $versions( '1.2', '1.10', 'switch', 'changed_on_staging' ), 2 ),
@@ -1040,8 +1041,12 @@ final class PutLivePageTest extends TestCase {
 			'a page new on both'            => array( '', $entry( 'post', 'pair', 'new_both', $page + array( 'proposal' => 'differs' ) ), 0 ),
 			'a plugin that runs on one site' => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'activation' ), 'parts' => array( 'files' => 'equal', 'activation' => 'open' ) ), 1 ),
 			'one the live site updated'     => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'changed_live', 'activation' => 'open' ) ), 1 ),
-			'one whose files stay as well'  => array( '', $unit( 'plugin', 'none', 'differs' ) + array( 'differs' => array( 'files', 'activation' ) ), 1 ),
-			'one locked for its files'      => array( '', $unit( 'plugin', 'locked', 'conflict' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'conflict', 'activation' => 'open' ), 'locks' => array( array( 'key' => 'code:live_changed' ) ) ), 1 ),
+			'one whose files stay as well'  => array( 'differs', $unit( 'plugin', 'none', 'differs' ) + array( 'differs' => array( 'files', 'activation' ) ), 1 ),
+			'one whose files have no base'  => array( 'differs', $unit( 'theme', 'none', 'open' ) + array( 'differs' => array( 'files' ), 'parts' => array( 'files' => 'open' ) ), 1 ),
+			'another theme that runs'       => array( 'differs', $unit( 'theme_choice', 'none', 'differs' ) + array( 'differs' => array( 'activation' ) ), 1 ),
+			'another one chosen on both'    => array( 'both', $unit( 'theme_choice', 'locked', 'conflict' ), 1 ),
+			'a language file that differs'  => array( '', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'one locked for its files'      => array( 'both', $unit( 'plugin', 'locked', 'conflict' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'conflict', 'activation' => 'open' ), 'locks' => array( array( 'key' => 'code:live_changed' ) ) ), 1 ),
 			'a setting of the theme'        => array( 'theme', $entry( 'theme_mod', 'locked', 'changed_on_staging' ), 1 ),
 			'a locked template'             => array( '', $entry( 'post', 'locked', 'changed_on_staging', array( 'subtype' => 'wp_template' ) ), 1 ),
 		) as $case => $one ) {

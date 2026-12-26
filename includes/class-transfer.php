@@ -1370,8 +1370,10 @@ final class AB_MCP_Transfer {
 	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
 	 * nothing says which site changed it, and the person can decide it on the
 	 * page (AB_MCP_Sync_Push::decidable()); switch, a plugin of which only
-	 * whether it runs differs, and nothing says who changed that; theme, a
-	 * setting of the theme; ''
+	 * whether it runs differs, and nothing says who changed that; both, a
+	 * plugin or theme, or which theme runs, changed on both sites, asked
+	 * before pro, which leaves it too; differs, one of these that differs, and
+	 * nothing says where it was changed; theme, a setting of the theme; ''
 	 * for every other. Reads only.
 	 *
 	 * @param array $entry The entry, no piece the click takes.
@@ -1391,6 +1393,10 @@ final class AB_MCP_Transfer {
 		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
 			return 'setting';
 		}
+		$unit = in_array( $entry['subtype'] ?? null, array_keys( AB_MCP_Sync_Pairs::COPY_PARTS ), true );
+		if ( $unit && 'conflict' === $result ) {
+			return 'both';
+		}
 		if ( 2 === $stays && 'waits' !== $action && self::pro_takes( $entry ) ) {
 			return 'pro';
 		}
@@ -1401,6 +1407,9 @@ final class AB_MCP_Transfer {
 		$files   = $entry['parts']['files'] ?? ( in_array( 'files', $differs, true ) ? 'open' : 'equal' );
 		if ( 'plugin' === ( $entry['subtype'] ?? null ) && in_array( 'activation', $differs, true ) && 'open' === ( $entry['parts']['activation'] ?? 'open' ) && empty( $entry['locks'] ) && ! in_array( $files, array( 'open', 'conflict', 'changed_on_staging' ), true ) ) {
 			return 'switch';
+		}
+		if ( $unit && ( 'differs' === $result || ( 'open' === $result && 'open' === $files ) ) ) {
+			return 'differs';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
 	}
