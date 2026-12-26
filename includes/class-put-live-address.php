@@ -95,7 +95,7 @@ final class AB_MCP_Put_Live_Address {
 	public static function waits( array $in, array $list, array $laid, array $goes ): array {
 		$put   = (array) $in['unpaired']['put'];
 		$all   = array_intersect_key( (array) $put['goal'] + array_column( (array) $put['set'], null, 'key' ), $goes );
-		$there = array_map( static fn( array $one ): int => (int) $one['live'], $all );
+		$there = array_map( static fn( array $one ): int => (int) ( $one['live'] ?? 0 ), $all );
 		$laid  = array_map( 'intval', array_column( array_column( array_filter( $laid, static fn( array $one ): bool => 'post' === $one['kind'] ), 'live' ), 'ref' ) );
 		$out   = array();
 		$steps = null;
