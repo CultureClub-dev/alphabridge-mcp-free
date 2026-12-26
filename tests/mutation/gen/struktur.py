@@ -59,7 +59,7 @@ e('engine-pending-space', 'pending(): a new menu is pending in the space of term
 # ------------------------------------------- Codex round 1 of branch 11
 # A3: no revision deleted.
 e('rev-page-forward', 'write_row(): no revision of a post here deleted by its save (the lead after Codex round 1)', PW,
-  "\t\t\t$id = self::keeping_revisions(\n\t\t\t\t(int) $live_id,", "\t\t\t$id = self::keeping_revisions(\n\t\t\t\t0,", 'itc', IT_REVPAGE)
+  "static fn() => self::keeping_revisions( (int) $live_id,", "static fn() => self::keeping_revisions( 0,", 'itc', IT_REVPAGE)
 e('rev-page-back', 'restore_row(): nor by the row put back', PW,
   "\t\t\t\treturn self::keeping_revisions(\n\t\t\t\t\t(int) $live_id,", "\t\t\t\treturn self::keeping_revisions(\n\t\t\t\t\t0,", 'itc', IT_REVPAGE)
 
