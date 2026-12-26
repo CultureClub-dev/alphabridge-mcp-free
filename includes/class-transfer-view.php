@@ -40,7 +40,7 @@ require_once __DIR__ . '/class-transfer-held.php';
 final class AB_MCP_Transfer_View {
 
 	/** Codes of the fetching whose way begins it anew: no «Continue fetching» then. */
-	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone', 'ab_mcp_sync_pickup_wordpress' );
+	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone', 'ab_mcp_sync_pickup_wordpress', 'ab_mcp_sync_pickup_too_much' );
 
 	/** Seconds after its last sign of life a run still counts as moved, for the page to go on by itself. */
 	const AUTO_FRESH = 600;
@@ -75,6 +75,8 @@ final class AB_MCP_Transfer_View {
 		'store_none'      => array( 'person', 0, 0 ),
 		'store_full'      => array( 'self', 2, 1 ),
 		'store_here'      => array( 'self', 2, 1 ),
+		// The copy holds too much for one fetching: a new try brings no other end.
+		'too_much'        => array( 'person', 0, 0 ),
 		'failed'          => array( 'self', 2, 1 ),
 		'report'          => array( 'self', 2, 1 ),
 		// The stage pairs (P1 of «Paaren»): the part goes back whole; the second failure leaves the stage with a note.

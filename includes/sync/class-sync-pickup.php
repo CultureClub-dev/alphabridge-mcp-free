@@ -824,6 +824,10 @@ final class AB_MCP_Sync_Pickup {
 		if ( in_array( $code, array_merge( self::NO_REPORT, self::GONE ), true ) ) {
 			return self::said( 'gone' );
 		}
+		if ( 'ab_mcp_store_quota' === $code ) {
+			// The packages of earlier fetchings made room already (imported()).
+			return self::said( 'too_much' );
+		}
 		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
 			return self::said( 'store_here' );
 		}
@@ -1917,7 +1921,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( array() === $state[ $purpose ] ) {
 			$state['stage'] = self::after( $state, $purpose );
 		} elseif ( count( $state['contents'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
-			return self::said( 'failed' );
+			return self::said( 'too_much' );
 		}
 		return null;
 	}
@@ -2040,7 +2044,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( array() === $state['units'] ) {
 			$state['stage'] = 'done';
 		} elseif ( count( (array) $state['contents'] ) + count( $state['code_ids'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
-			return self::said( 'failed' );
+			return self::said( 'too_much' );
 		}
 		return null;
 	}
@@ -3034,6 +3038,9 @@ final class AB_MCP_Sync_Pickup {
 				break;
 			case 'store_here':
 				$text = __( 'The storage of this site is full or cannot be written. What you can do: free some space, for example by deleting files you no longer need, give the protected folder (ab-mcp-store) write permission, or wait until older packages are removed (normally a day after they arrived). Then use Continue fetching.', 'alphabridge-mcp' );
+				break;
+			case 'too_much':
+				$text = __( 'The copy has more changed files than this site can fetch at once. Nothing more was put live. Install or update the largest plugins and themes on the live site yourself, or upload the largest files there, then click Put this state live again.', 'alphabridge-mcp' );
 				break;
 			case 'chunks':
 				$text = __( 'Part of the package did not arrive from the staging site: try again; if it stays so, check its address and https on the page AlphaBridge → Staging.', 'alphabridge-mcp' );

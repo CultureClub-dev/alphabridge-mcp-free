@@ -764,7 +764,7 @@ final class SyncPickupTest extends TestCase {
 		// Room for the first package alone: it stays, though the fetching ends.
 		$most = max( array_column( self::packages(), 'used' ) );
 		$said = self::fetched_with_room( $most - array_sum( array_column( self::packages(), 'used' ) ) );
-		self::assertSame( 'ab_mcp_sync_pickup_store_here', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		self::assertSame( 'ab_mcp_sync_pickup_too_much', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
 		$state = get_option( AB_MCP_Sync_Pickup::OPTION );
 		self::assertNotSame( array(), $state['packages'], 'It took one over.' );
 		foreach ( array_merge( $state['packages'], $state['env'] ) as $id ) {
@@ -793,8 +793,69 @@ final class SyncPickupTest extends TestCase {
 		} finally {
 			wp_set_current_user( $admin );
 		}
-		self::assertSame( 'ab_mcp_sync_pickup_store_here', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		self::assertSame( 'ab_mcp_sync_pickup_too_much', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
 		self::assertSame( $first, self::packages(), 'Nothing of the first person went.' );
+	}
+
+	/**
+	 * What a person reads where a fetching cannot take everything (rule R6 of
+	 * «Ablage»). Prüft: at the most packages one report takes, with a file
+	 * still to come, the sentence says that the copy has more files than fit
+	 * and what she can do, and the page begins anew instead of trying again by
+	 * itself; the same where the budget of the store is used up; a store that
+	 * cannot be written keeps its own sentence.
+	 * Sonst: she frees space on a disk that has enough, or tries again forever.
+	 */
+	public function testAFetchingThatCannotTakeEverythingSaysWhatThePersonCanDo(): void {
+		self::pair();
+		self::herbstfest();
+		$file = AB_MCP_IT_Sites::docroot( 'b' ) . '/wp-content/languages/ab-it-ablage-01.json';
+		wp_mkdir_p( dirname( $file ) );
+		file_put_contents( $file, 'The file of the copy.' );
+		\AlphaBridge\Tests\CodePackerSpy::reset();
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerFiles::class ) );
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		try {
+			$fetcher = new SyncPickupCodeFetcher();
+			$units   = array(
+				array(
+					'kind' => 'language',
+					'ref'  => basename( $file ),
+				),
+				array(
+					'kind' => 'plugin',
+					'ref'  => 'ab-it-aktiv',
+				),
+			);
+			$names   = static fn(): array => array( 'code' => $units );
+			$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher, $names );
+			for ( $i = 0; $i < 60 && is_string( $said ) && 'units' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+				$said = AB_MCP_Sync_Pickup::go_on( $fetcher, $names );
+			}
+			self::assertSame( 'units', AB_MCP_Sync_Pickup::state()['stage'] );
+			$state             = get_option( AB_MCP_Sync_Pickup::OPTION );
+			$state['code_ids'] = array_map( static fn( int $n ): string => str_pad( dechex( $n ), 32, '0', STR_PAD_LEFT ), range( 1, \AB_MCP_Sync_Proposal::MAX_PACKAGES - count( $state['contents'] ) - 1 ) );
+			update_option( AB_MCP_Sync_Pickup::OPTION, $state, false );
+			for ( $i = 0; $i < 10 && is_string( $said ) && 'done' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+				$said = AB_MCP_Sync_Pickup::go_on( $fetcher, $names );
+			}
+		} finally {
+			AB_MCP_Sync_Pickup::$clock = null;
+			\AB_MCP_Sync_Packers::forget();
+			\AlphaBridge\Tests\CodePackerSpy::reset();
+			unlink( $file );
+		}
+		$words = 'The copy has more changed files than this site can fetch at once. Nothing more was put live. Install or update the largest plugins and themes on the live site yourself, or upload the largest files there, then click Put this state live again.';
+		self::assertSame( array( 'ab_mcp_sync_pickup_too_much', $words ), is_wp_error( $said ) ? array( $said->get_error_code(), $said->get_error_message() ) : $said );
+		self::assertSame( array( 'person', 0, 0 ), AB_MCP_Transfer_View::PICKUP_CARE['too_much'] ?? null );
+		self::assertContains( 'ab_mcp_sync_pickup_too_much', AB_MCP_Transfer_View::PICKUP_ANEW );
+
+		$plain = new \ReflectionMethod( AB_MCP_Sync_Pickup::class, 'plain' );
+		$of    = static fn( string $code ): string => $plain->invoke( null, new \WP_Error( $code, 'x' ), 'units' )->get_error_code();
+		self::assertSame( array( 'ab_mcp_sync_pickup_too_much', 'ab_mcp_sync_pickup_store_here' ), array( $of( 'ab_mcp_store_quota' ), $of( 'ab_mcp_store_write' ) ) );
 	}
 
 	/** Prüft: five packages a person began and did not take over whole hold no place of her next fetching. */
