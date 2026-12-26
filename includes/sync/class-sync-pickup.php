@@ -1250,9 +1250,10 @@ final class AB_MCP_Sync_Pickup {
 	 * (AB_MCP_Sync_Pairs::by_copy()) that changed alike on both sites since, or
 	 * is the same there after an «Undo» made its pair unclear.
 	 * What each gets says AB_MCP_Sync_Unit_Proof::base(): not one that differs
-	 * and the state the copy began from does not know. Nor one of which the
-	 * copying tool left files out: the same version, and the copy only lacks
-	 * some. Nobody changed that, and live those files would go. And one that
+	 * and the state the copy began from does not know. Nor one the copy lacks
+	 * files of in the version this site has, or in none that reads: the copying
+	 * tool may have left them out, whatever a person changed beside them, and
+	 * live they would go. And one that
 	 * state knows and one site deleted since: this one, or the copy, which says
 	 * so itself (AB_MCP_Sync_Gone::deleted_unit()); its pair keeps it known.
 	 *
@@ -1281,8 +1282,8 @@ final class AB_MCP_Sync_Pickup {
 					$does = empty( $entry['pair'] ) && array() === array_diff( $parts, array_keys( $began[ $entry['subtype'] . "\0" . $entry['ref'] ] ?? array() ) );
 				} elseif ( empty( $entry['pair'] ) ) {
 					$known = array() === array_diff( array_intersect( $parts, (array) ( $entry['differs'] ?? array() ) ), array_keys( $began[ $entry['subtype'] . "\0" . $entry['ref'] ] ?? array() ) );
-					$left  = array( 0, 0 ) === array( $entry['paths']['only_staging_count'] ?? null, $entry['paths']['differs_count'] ?? null )
-						&& ( $entry['staging']['version'] ?? null ) === ( $entry['live']['version'] ?? null );
+					$left  = in_array( 'files', (array) ( $entry['differs'] ?? array() ), true ) && 0 !== ( $entry['paths']['only_live_count'] ?? null )
+						&& in_array( $entry['staging']['version'] ?? null, array( null, $entry['live']['version'] ?? null ), true );
 					$does  = in_array( $entry['result'], array( 'equal', 'differs' ), true ) && $known && ! $left;
 				} else {
 					$does = ( 'active' !== $entry['pair']['state'] && 'equal' === $entry['result'] ) || array() !== array_intersect( $parts, array_keys( (array) ( $entry['parts'] ?? array() ), 'changed_alike', true ) );

@@ -460,6 +460,7 @@ final class SyncPickupUnitsTest extends TestCase {
 			file_put_contents( AB_MCP_IT_Code::path( $site, 'plugin', 'ab-it-aktiv' ) . '/cache.txt', 'Zwischenstand' );
 		}
 		self::of( 'a_copy' );
+		self::put( 'b', 'plugin', 'ab-it-routinen', '1.1.0' );
 		$plugin = AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-routinen' );
 		self::assertTrue( rename( "$plugin/ab-it-routinen.php", "$plugin/neu.php" ) );
 		self::assertTrue( unlink( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-aktiv' ) . '/cache.txt' ) );
@@ -472,5 +473,37 @@ final class SyncPickupUnitsTest extends TestCase {
 			self::said( array( 'plugin ab-it-routinen', 'plugin ab-it-aktiv' ) )
 		);
 		self::assertSame( array( 'code:main_gone' ), array_column( self::units()['plugin ab-it-routinen']['locks'], 'key' ), 'And says so.' );
+	}
+
+	/**
+	 * Prüft: a plugin and a theme of the same version, of which the copy lacks
+	 * a file and a person there changed another one, stay, named, at the first
+	 * fetching and at every later one: the copying tool may have left that file
+	 * out, and nothing says otherwise. One that was the same on both sites at a
+	 * fetching had it, so a file deleted there after that goes with the change.
+	 * Sonst: the click takes a file from the live site nobody deleted.
+	 */
+	public function testAPluginOrThemeTheCopyLacksAFileOfStaysWhereAnotherFileWasChanged(): void {
+		foreach ( array( 'plugin' => 'ab-it-aktiv', 'theme' => 'ab-it-eltern' ) as $kind => $slug ) {
+			file_put_contents( AB_MCP_IT_Code::path( 'a', $kind, $slug ) . '/gross.txt', 'Zu gross' );
+		}
+		foreach ( array( 'a', 'b' ) as $site ) {
+			file_put_contents( AB_MCP_IT_Code::path( $site, 'plugin', 'ab-it-basis' ) . '/alt.txt', 'Alt' );
+		}
+		$change = static fn( string $kind, string $slug, string $file ) => file_put_contents( AB_MCP_IT_Code::path( 'b', $kind, $slug ) . '/' . $file, "\n/* Auf der Kopie bearbeitet. */\n", FILE_APPEND );
+		self::of( 'a_copy' );
+		$change( 'plugin', 'ab-it-aktiv', 'ab-it-aktiv.php' );
+		$change( 'theme', 'ab-it-eltern', 'style.css' );
+		$want = array(
+			'plugin ab-it-aktiv' => array( 'differs', 'none', 1 ),
+			'theme ab-it-eltern' => array( 'differs', 'none', 1 ),
+			'plugin ab-it-basis' => array( 'equal', 'none', 0 ),
+		);
+		self::of( 'fetched' );
+		self::assertSame( $want, self::said( array_keys( $want ) ), 'first' );
+		self::assertTrue( unlink( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-basis' ) . '/alt.txt' ) );
+		$change( 'plugin', 'ab-it-basis', 'ab-it-basis.php' );
+		self::of( 'fetched' );
+		self::assertSame( array( 'plugin ab-it-basis' => array( 'changed_on_staging', 'take_over', 2 ) ) + $want, self::said( array( 'plugin ab-it-basis', 'plugin ab-it-aktiv', 'theme ab-it-eltern' ) ), 'second' );
 	}
 }

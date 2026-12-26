@@ -681,9 +681,14 @@ verschieden den Anfangsstand. Was bleibt und warum:
   wieder eine Grundlage.
 - Fehlt den Dateien der Kopie eine Hauptdatei, die auf Live läuft, bleibt das
   Plugin, bei jedem Paar.
-- Gleiche Version, und der Kopie fehlen nur Dateien: Das gilt als vom
-  Kopierwerkzeug weggelassen und bekommt keine Grundlage. Wer dort selbst nur
-  Dateien löscht, löscht sie auch auf Live von Hand.
+- Gleiche Version (oder auf der Kopie keine lesbare), und der Kopie fehlen
+  Dateien, die Live hat: Das gilt als vom Kopierwerkzeug weggelassen und
+  bekommt keine Grundlage aus dem Anfangsstand, auch wenn jemand dort daneben
+  eine andere Datei bearbeitet hat. Die Einheit bleibt, genannt. Waren die
+  Dateien bei einem früheren Holen auf beiden Seiten gleich, hat die Kopie sie
+  gehabt; dann geht mit, was dort danach gelöscht wurde. Wer beim Bearbeiten
+  auch die Version erhöht, dessen Einheit gilt als aktualisiert: Was ihr dann
+  gegenüber Live fehlt, geht mit dem Tausch.
 - Schreibt ein Plugin in seinen eigenen Ordner, gilt es als geändert: nur auf
   der Kopie, dann nennt es die Rückfrage; auf beiden, dann bleibt es.
 - Ohne Anfangsstand (Verbindungscode, Kopie von vor dieser Fassung) bleibt,
