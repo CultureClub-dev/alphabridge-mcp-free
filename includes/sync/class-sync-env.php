@@ -50,7 +50,8 @@
  *    table is read;
  *  - files: the root of ROOTS, counted and summed (files, bytes), never
  *    read: uploads, what of them is no unit (since Z8b limit 12 the caches
- *    of builders, UPLOAD_CACHES; the files of the attachments counted
+ *    of builders, UPLOAD_CACHES, and what WooCommerce writes there by
+ *    itself, UPLOAD_FILES too; the files of the attachments counted
  *    apart; fonts and the folders of AlphaBridge left out). A link is not
  *    followed and counted as skipped; a folder that cannot be read makes its
  *    root incomplete (fail closed).
@@ -58,8 +59,9 @@
  * Left out of the units (E1), as no unit: the .user.ini of the top of the
  * uploads (its .htaccess a unit since Z8b limit 12, a file of the server
  * that guards, GUARDS), the fonts (a root of their own), the folders of
- * AlphaBridge in the uploads (the store, undo), the caches of builders
- * (UPLOAD_CACHES, counted in the root); everything else under a root
+ * AlphaBridge in the uploads (the store, undo), the caches of builders and
+ * what WooCommerce writes there by itself (UPLOAD_CACHES, UPLOAD_FILES,
+ * counted in the root); everything else under a root
  * of units is a unit or in one, with no list of names left out within a
  * unit.
  *
@@ -405,15 +407,41 @@ final class AB_MCP_Sync_Env {
 	 * its ID (Z8b limit 12): no unit, counted in the root of the uploads
 	 * only, never taken over, as the same ID may be another post on the
 	 * other site. Each folder with its source; the builder writes them anew.
+	 * So too what WooCommerce writes there by itself for the site it runs
+	 * on: its logs, its receipts that expire, the reports it gives out for
+	 * download, the list of the customers among them, the files a person
+	 * gave it to import and the lists it makes for other channels. It is no
+	 * change of the site a person made, and the data of the customers and
+	 * their orders stays on its site. Only these folders at their place
+	 * right in the uploads; the rest of woocommerce_uploads, the files a
+	 * product sells, is compared as before. An entry of the media library
+	 * whose file lies in one of these folders is none of the takeover
+	 * either (AB_MCP_Sync_Kind_Attachment::rows()).
 	 */
 	const UPLOAD_CACHES = array(
-		'elementor/css'     => 'Elementor: post-<ID>.css per post ID (Tools, Regenerate CSS & Data).',
-		'bb-plugin/cache'   => 'Beaver Builder: <ID>-layout.css and .js per post ID (Settings, Tools, Clear Cache).',
-		'bricks/css'        => 'Bricks: post-<ID>.min.css per post ID with the CSS loading method External files (Settings, Performance, Regenerate CSS files).',
-		'oxygen/css'        => 'Oxygen: the CSS of each post by its ID (Settings, CSS Cache, Regenerate).',
-		'generateblocks'    => 'GenerateBlocks: style-<ID>.css per post ID, written anew when the post is saved.',
-		'uag-plugin/assets' => 'Spectra: uag-css-<ID>.css and uag-js-<ID>.js per post ID (Settings, Asset Generation, Regenerate Assets).',
+		'elementor/css'               => 'Elementor: post-<ID>.css per post ID (Tools, Regenerate CSS & Data).',
+		'bb-plugin/cache'             => 'Beaver Builder: <ID>-layout.css and .js per post ID (Settings, Tools, Clear Cache).',
+		'bricks/css'                  => 'Bricks: post-<ID>.min.css per post ID with the CSS loading method External files (Settings, Performance, Regenerate CSS files).',
+		'oxygen/css'                  => 'Oxygen: the CSS of each post by its ID (Settings, CSS Cache, Regenerate).',
+		'generateblocks'              => 'GenerateBlocks: style-<ID>.css per post ID, written anew when the post is saved.',
+		'uag-plugin/assets'           => 'Spectra: uag-css-<ID>.css and uag-js-<ID>.js per post ID (Settings, Asset Generation, Regenerate Assets).',
+		'wc-logs'                     => 'WooCommerce: the logs, one file per source and day (WooCommerce, Status, Logs).',
+		'woocommerce_transient_files' => 'WooCommerce: receipts of orders, each until it expires (TransientFilesEngine).',
+		'woocommerce_uploads/reports' => 'WooCommerce: the reports given out for download, the list of the customers among them (Analytics, Download).',
+		'wc-imports'                  => 'WooCommerce: the files given to an import, of products or of orders sent, each with a private entry in the media library until it is cleaned up (CSVUploadHelper).',
+		'product-feeds'               => 'WooCommerce: the lists of the products for other channels, written anew (JsonFileFeed).',
 	);
+
+	/**
+	 * The files WooCommerce writes by itself beside others, each at its place
+	 * and nowhere else, as its folders in UPLOAD_CACHES: right in the uploads
+	 * an export of the products until it is downloaded (Products, Export;
+	 * WC_CSV_Batch_Exporter) and the one with its first row beside it, by the
+	 * beginning of the name; right in woocommerce_uploads the database of the
+	 * countries, which each site fetches for itself (Settings, Integration,
+	 * MaxMind Geolocation), by the end of its name.
+	 */
+	const UPLOAD_FILES = '#^(?:wc-product-export-[^/]*\.csv(?:\.headers)?|woocommerce_uploads/[^/]*-GeoLite2-Country\.mmdb)\z#i';
 
 	/**
 	 * The files of the server that guard a folder of the uploads from being
@@ -512,7 +540,7 @@ final class AB_MCP_Sync_Env {
 			'key'    => 'env:upload_caches',
 			'art'    => 'A22',
 			'stage'  => 'Z8',
-			'reason' => 'The caches a page builder writes under uploads for each post by its ID (such as elementor/css) are counted and summed, never compared nor taken over: a file there belongs to a post by its number, and on this site the same number may be another post. Every other folder of uploads is compared file by file. Check the pages on this site after the run; where one looks wrong, let its builder write its files anew (Elementor: Tools → Regenerate CSS & Data), then make a new report.',
+			'reason' => 'The caches a page builder writes under uploads for each post by its ID (such as elementor/css) are counted and summed, never compared nor taken over: a file there belongs to a post by its number, and on this site the same number may be another post. So are the files WooCommerce writes there by itself, such as logs, reports and imports. Every other folder of uploads is compared file by file. Check the pages on this site after the run; where one looks wrong, let its builder write its files anew (Elementor: Tools → Regenerate CSS & Data), then make a new report.',
 		),
 	);
 
@@ -1807,10 +1835,11 @@ final class AB_MCP_Sync_Env {
 	 * first, wherever it lies, also at the top and where a file list of an
 	 * attachment names it, so that the comparison sees it (guarded(); Z8b
 	 * limit 12, Codex on F1). Left out: what E1 leaves out at the top
-	 * (UPLOADS_TOP, the fonts, the folders of AlphaBridge) and a cache of a
-	 * builder (UPLOAD_CACHES in any spelling, as a file system that does not
-	 * tell the cases apart names it; counted in the root; Z8b limit 12).
-	 * Every other folder is gone into,
+	 * (UPLOADS_TOP, the fonts, the folders of AlphaBridge), a cache of a
+	 * builder or a folder WooCommerce writes by itself (UPLOAD_CACHES in any
+	 * spelling, as a file system that does not tell the cases apart names it;
+	 * counted in the root; Z8b limit 12) and a file WooCommerce writes by
+	 * itself beside others (UPLOAD_FILES). Every other folder is gone into,
 	 * the year folders and since limit 12 the folders of plugins and themes
 	 * as well; a folder of version control is a unit, which unit() locks. A
 	 * file is a unit only outside the file lists of the attachments, at the
@@ -1829,6 +1858,9 @@ final class AB_MCP_Sync_Env {
 			return 'unit';
 		}
 		if ( isset( self::UPLOAD_CACHES[ strtolower( $path ) ] ) || ( '' === $rel && ( in_array( $name, self::UPLOADS_TOP, true ) || 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX ) ) ) ) {
+			return 'skip';
+		}
+		if ( 1 === preg_match( self::UPLOAD_FILES, $path ) && ( is_link( $full ) || ! is_dir( $full ) ) ) {
 			return 'skip';
 		}
 		if ( is_dir( $full ) && ! is_link( $full ) ) {
@@ -2446,8 +2478,9 @@ final class AB_MCP_Sync_Env {
 
 	/**
 	 * What of a root is not counted in it (walk() asks it on every level):
-	 * in the uploads everything but the caches of builders (UPLOAD_CACHES,
-	 * Z8b limit 12), which are no unit; the rest is a unit or in one, or
+	 * in the uploads everything but the caches of builders and what
+	 * WooCommerce writes by itself (UPLOAD_CACHES, UPLOAD_FILES; Z8b
+	 * limit 12), which are no unit; the rest is a unit or in one, or
 	 * left out (the fonts, a root of their own; the folders of AlphaBridge;
 	 * what E1 leaves out at the top, UPLOADS_TOP).
 	 *
@@ -2467,14 +2500,16 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
-	 * Whether a path of the uploads is a cache of a builder (UPLOAD_CACHES),
-	 * lies in one, or is a folder on the way to one, in any spelling.
+	 * Whether a path of the uploads is a cache of a builder or a folder of
+	 * WooCommerce (UPLOAD_CACHES), lies in one, or is a folder on the way to
+	 * one, or a file WooCommerce writes by itself beside others
+	 * (UPLOAD_FILES), in any spelling.
 	 *
 	 * @param string $path   A path below the uploads.
 	 * @param bool   $folder Whether it is a folder (no link).
 	 * @return bool
 	 */
-	private static function cache_way( $path, $folder ) {
+	public static function cache_way( $path, $folder ) {
 		// In any spelling, as upload_pick() asks (Codex on F1).
 		$path = strtolower( (string) $path );
 		foreach ( array_keys( self::UPLOAD_CACHES ) as $cache ) {
@@ -2482,7 +2517,7 @@ final class AB_MCP_Sync_Env {
 				return true;
 			}
 		}
-		return false;
+		return ! $folder && 1 === preg_match( self::UPLOAD_FILES, $path );
 	}
 
 	/**

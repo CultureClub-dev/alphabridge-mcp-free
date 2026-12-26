@@ -59,9 +59,9 @@ trait SyncMediaHelpers {
 	 * each case and removed after it. The integration suite runs every class
 	 * against the same two sites; another class may leave files in
 	 * wp-content/uploads, and these cases neither assume those empty nor
-	 * touch them (CI run 42480445606 of free#140). A filter of the uploads
-	 * would lock the media (AB_MCP_Sync_Media::UPLOAD_HOOKS); the option
-	 * does not.
+	 * touch them (CI run 42480445606 of free#140). A filter that gives the
+	 * uploads another folder would lock the media
+	 * (AB_MCP_Sync_Media::uploads()); the option does not.
 	 */
 	private const UPLOADS = 'wp-content/uploads-medien';
 

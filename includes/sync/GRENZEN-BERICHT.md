@@ -634,8 +634,9 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
   (`attachments_too_many`); eine Liste, die sich nicht ganz lesen lässt,
   ebenso (`attachments_unreadable`). Grund: ohne die vollständige Liste wäre
   «ausserhalb der Anhänge» geraten. Messung grosser Mediatheken mit Z11c.
-- Entscheidet Code, wo die Uploads oder Schriften liegen (Filter auf
-  `upload_dir`, `upload_path` oder `font_dir`), wird die Wurzel nicht
+- Entscheidet Code, wo die Uploads oder Schriften liegen (ein Filter auf
+  `upload_dir`, der einen anderen Ordner oder eine andere Adresse gibt,
+  einer auf `upload_path` oder `font_dir`), wird die Wurzel nicht
   gezählt (`by_code`), wie bei den Anhängen (`attachment:uploads_by_code`).
 - `mu-plugins` als Wurzel zählt, was WordPress dort nicht selbst lädt
   (Unterordner, andere Dateien); die PHP-Dateien der obersten Ebene sind je

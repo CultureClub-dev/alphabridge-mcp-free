@@ -74,6 +74,7 @@ require_once __DIR__ . '/class-sync-media.php';
 require_once __DIR__ . '/class-sync-media-package.php';
 require_once __DIR__ . '/class-sync-media-replace.php';
 require_once __DIR__ . '/class-sync-run.php';
+require_once __DIR__ . '/class-sync-env.php';
 
 /**
  * Class AB_MCP_Sync_Attachment_Writer
@@ -582,6 +583,20 @@ final class AB_MCP_Sync_Attachment_Writer {
 		if ( array_column( $files, 'path' ) !== $named ) {
 			return AB_MCP_Sync_Post_Writer::locked( 'post:content_missing', __( 'The file list of the package is not the one the meta of the attachment names.', 'alphabridge-mcp' ) );
 		}
+		// What the takeover leaves to its site is never written here, whatever
+		// version of AlphaBridge the staging site sends it with, and also where
+		// only a size or a backup of the attachment lies there: every step that
+		// writes an attachment, a new one or one that is here, comes this way.
+		foreach ( $named as $path ) {
+			if ( AB_MCP_Sync_Env::cache_way( $path, false ) ) {
+				return self::uploads_refusal(
+					array(
+						'problem' => 'by_code',
+						'cause'   => $path,
+					)
+				);
+			}
+		}
 		$postarr = array(
 			'post_author'           => $author,
 			'post_date'             => $row['post_date'],
@@ -959,19 +974,24 @@ final class AB_MCP_Sync_Attachment_Writer {
 
 	/**
 	 * Why the uploads of this site take no file of a run: another code leads
-	 * them elsewhere, or their setting names no plain folder (a lock); or that
-	 * setting did not read (no lock, AB_MCP_Sync_Post_Writer::unread()).
+	 * them elsewhere, or a file lies where a plugin writes by itself
+	 * (AB_MCP_Sync_Env::cache_way(); a lock, the cause its fact), or their
+	 * setting names no plain folder (a lock); or that setting did not read
+	 * (no lock, AB_MCP_Sync_Post_Writer::unread()).
 	 *
-	 * @param array $uploads AB_MCP_Sync_Media::uploads(), with a problem.
+	 * @param array $uploads AB_MCP_Sync_Media::uploads(), with a problem; or by_code with the path of that file as its cause.
 	 * @return WP_Error
 	 */
 	private static function uploads_refusal( array $uploads ) {
-		/* translators: %s: the cause, as the code names it (multisite, filter:…, upload_path, uploads). */
+		/* translators: %s: the cause, as the code names it (multisite, filter:…, upload_path, uploads, the path of a file). */
 		$said = sprintf( __( 'The uploads of this site cannot be used for the files of the attachment (%s).', 'alphabridge-mcp' ), $uploads['cause'] );
 		if ( 'unreadable' === $uploads['problem'] ) {
 			return AB_MCP_Sync_Post_Writer::unread( $said, 'ab_mcp_sync_files_unread' );
 		}
-		return AB_MCP_Sync_Post_Writer::locked( 'by_code' === $uploads['problem'] ? 'attachment:uploads_by_code' : 'attachment:unsafe_path', $said );
+		if ( 'by_code' === $uploads['problem'] ) {
+			return AB_MCP_Sync_Post_Writer::locked( 'attachment:uploads_by_code', $said, array( 'cause' => $uploads['cause'] ) );
+		}
+		return AB_MCP_Sync_Post_Writer::locked( 'attachment:unsafe_path', $said );
 	}
 
 	/**

@@ -70,7 +70,7 @@ final class AB_MCP_Transfer_Held {
 		'attachment:file_type',
 		'attachment:file_too_large',
 		'attachment:unsafe_path',
-		'attachment:uploads_by_code',
+		self::ELSEWHERE,
 	);
 
 	/**
@@ -99,6 +99,15 @@ final class AB_MCP_Transfer_Held {
 	 * NAVIGATION only of the runs of the entrance, whose writer names it.
 	 */
 	const UNPUBLISHED = 'option:page_unpublished';
+
+	/**
+	 * The lock of an image whose folder or address code decides on one of the
+	 * two sites (AB_MCP_Sync_Media::uploads()): the click cannot bring its
+	 * files, the person uploads it on the live site and changes the page
+	 * there. Its facts: cause, the hook; none for a page that waits for such
+	 * an image.
+	 */
+	const ELSEWHERE = 'attachment:uploads_by_code';
 
 	/**
 	 * The refusals before a run begins that concern its piece alone: it is
@@ -442,7 +451,8 @@ final class AB_MCP_Transfer_Held {
 
 	/**
 	 * Why an entry the report holds back stays, as why(), where its page is one
-	 * of a page builder; null for every other lock. With another lock beside
+	 * of a page builder, or an image whose files lie where code decides
+	 * (ELSEWHERE); null for every other lock. With another lock beside
 	 * it, what its sentence asks for would not be enough: only the builder
 	 * itself is named then.
 	 *
@@ -455,6 +465,12 @@ final class AB_MCP_Transfer_Held {
 			return array(
 				'lock'  => 'post:builder',
 				'facts' => array_intersect_key( $entry, array( 'builder' => true ) ),
+			);
+		}
+		if ( array( self::ELSEWHERE ) === array_values( array_unique( $keys ) ) ) {
+			return array(
+				'lock'  => self::ELSEWHERE,
+				'facts' => array( 'cause' => (string) ( $entry['locks'][0]['at'] ?? '' ) ),
 			);
 		}
 		return 1 === count( $keys ) && 0 === strpos( $keys[0], 'post:builder_' ) ? array( 'lock' => $keys[0], 'facts' => array() ) : null;
@@ -504,7 +520,8 @@ final class AB_MCP_Transfer_Held {
 	 * piece that is here already; of a new one a draft is here (draft_here());
 	 * it is the home page or the posts page here (HOME); a navigation that
 	 * would show in place of another (NAVIGATION); a setting names a page that
-	 * is not published here (UNPUBLISHED);
+	 * is not published here (UNPUBLISHED); an image whose files lie where code
+	 * decides (ELSEWHERE);
 	 * a page of a page builder, by what keeps it back; else, also where nothing says which, the general one.
 	 *
 	 * @param array  $why  why(); none for a piece an image of which stays.
@@ -526,6 +543,9 @@ final class AB_MCP_Transfer_Held {
 		}
 		if ( self::UNPUBLISHED === ( $why['lock'] ?? null ) ) {
 			return __( 'This setting stays as it is on the live site with this click, because the page it names is not published there. Once that page is live there, click Put this state live again.', 'alphabridge-mcp' );
+		}
+		if ( self::ELSEWHERE === ( $why['lock'] ?? null ) && isset( $why['facts']['cause'] ) ) {
+			return __( 'This file does not go live with the click, because a plugin on one of the two sites decides where uploads are kept. Upload it on the live site yourself, the same way as on the copy, and change the page it belongs to there as well.', 'alphabridge-mcp' );
 		}
 		$lock  = '' === (string) $name ? '' : (string) ( $why['lock'] ?? '' );
 		$facts = (array) ( $why['facts'] ?? array() );

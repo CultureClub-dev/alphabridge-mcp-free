@@ -322,4 +322,147 @@ final class SyncSafeTest extends TestCase {
 		AB_MCP_Sync_Media::note( $acc, AB_MCP_Sync_Media::files( $att ) );
 		self::assertNotContains( 'attachment:uploads_by_code', array_column( $acc['locks'], 'key' ) );
 	}
+
+	/**
+	 * An entry of the media library whose file lies in a folder the takeover
+	 * leaves to its site is not there for it: neither for the inventory nor
+	 * for the canonical form nor for a package, by a relative and an
+	 * absolute path; any other entry is.
+	 */
+	public function testAnEntryOfTheMediaLibraryInAFolderLeftToItsSiteIsNotThereForTheTakeover(): void {
+		$ids = array();
+		foreach ( array( 'wc-imports/orders.csv', WP_CONTENT_DIR . '/uploads/wc-imports/more.csv', '2026/12/wc-imports/orders.csv', '2026/12/bild.jpg' ) as $path ) {
+			$ids[ $path ] = wp_insert_post( array( 'post_type' => 'attachment', 'post_status' => 'private', 'post_title' => basename( $path ), 'post_mime_type' => 'text/csv' ) );
+			add_post_meta( $ids[ $path ], '_wp_attached_file', $path );
+		}
+		$ids    = array_map( 'strval', $ids );
+		$there  = array_values( array_slice( $ids, 2 ) );
+		$source = AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() );
+		$kind   = AB_MCP_Sync_Db_Kinds::for_pair( 'attachment' );
+		$ask    = static fn( string $id ): array => array( 'kind' => 'attachment', 'ref' => $id, 'source' => $source );
+		self::assertSame( $there, array_values( array_intersect( array_column( $kind->inventory( $source, null )['objects'], 'ref' ), $ids ) ), 'The inventory.' );
+		self::assertSame( $there, array_values( array_filter( $ids, static fn( $id ) => is_array( $kind->canonical( $ask( $id ) ) ) ) ), 'The canonical form.' );
+		self::assertSame( $there, array_column( $kind->export( array_map( $ask, array_values( $ids ) ) ), 'ref' ), 'A package.' );
+	}
+
+	/**
+	 * The step that writes an attachment, a new one or one that is here,
+	 * refuses a file the takeover leaves to its site, whatever the staging
+	 * site sends: by the list as the core works it out, so in any spelling
+	 * and also where only a size or a backup lies there. Any other
+	 * attachment is written.
+	 */
+	public function testAFileLeftToItsSiteIsWrittenByNoStepWhateverTheStagingSiteSends(): void {
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-attachment-writer.php';
+		$id   = (string) wp_insert_post( array( 'post_type' => 'attachment', 'post_status' => 'private', 'post_title' => 'bild', 'post_mime_type' => 'image/jpeg' ) );
+		$line = AB_MCP_Sync_Db_Kinds::for_pair( 'attachment' )->export( array( array( 'kind' => 'attachment', 'ref' => $id, 'source' => AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() ) ) ) )[0];
+		$ctx  = array( 'map' => array( 'post' => array(), 'term' => array() ), 'addresses' => AB_MCP_IT_Sync_Steps::addresses(), 'routes' => null, 'now' => time(), 'users' => array() );
+		$csv  = 'wc-imports/orders.csv';
+		$say  = static function ( string $file, array $size = array(), array $backup = array(), ?string $as = null ) use ( $line, $ctx, $id ): array {
+			$meta  = array( array( '_wp_attached_file', $file ), array( '_wp_attachment_metadata', serialize( array( 'file' => $file, 'sizes' => $size ) ) ), array( '_wp_attachment_backup_sizes', serialize( $backup ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the rows of the staging site.
+			$paths = array( $as ?? $file, ...array_column( $size, 'file' ), ...array_column( $backup, 'file' ) );
+			sort( $paths, SORT_STRING );
+			$sent                    = array( 'locks' => array() ) + $line;
+			$sent['content']['meta'] = $meta;
+			$sent['form']['files']   = array_map( static fn( string $path ): array => array( 'path' => $path, 'sha256' => str_repeat( 'a', 64 ), 'size' => 3 ), $paths );
+			$out                     = array();
+			foreach ( array( array( 'op' => 'create', 'live_ref' => null ), array( 'op' => 'update', 'live_ref' => $id ) ) as $item ) {
+				$got   = \AB_MCP_Sync_Attachment_Writer::target_of( $sent, $item + array( 'staging_ref' => $id ), $ctx );
+				$out[] = is_wp_error( $got ) ? array( $got->get_error_data()['lock']['key'] ?? $got->get_error_message(), $got->get_error_data()['facts']['cause'] ?? null ) : array_column( $got['files'], 'path' );
+			}
+			self::assertSame( $out[0], $out[1], 'A new one as one that is here.' );
+			return $out[0];
+		};
+		$left = static fn( string $path ): array => array( 'attachment:uploads_by_code', $path );
+		self::assertSame( $left( $csv ), $say( $csv ) );
+		self::assertSame( $left( $csv ), $say( './' . $csv, array(), array(), $csv ) );
+		self::assertSame( $left( 'WC-Imports/orders.csv' ), $say( 'WC-Imports/orders.csv' ) );
+		self::assertSame( $left( 'wc-product-export-1.csv' ), $say( 'wc-product-export-1.csv' ) );
+		self::assertSame( $left( $csv ), $say( 'bild.jpg', array( 'medium' => array( 'file' => $csv ) ) ), 'A size.' );
+		self::assertSame( $left( $csv ), $say( 'bild.jpg', array(), array( 'full-orig' => array( 'file' => $csv ) ) ), 'A backup.' );
+		self::assertSame( array( 'bild-1.jpg', 'bild.jpg' ), $say( 'bild.jpg', array( 'medium' => array( 'file' => 'bild-1.jpg' ) ) ) );
+		self::assertSame( array( '2026/12/wc-imports/orders.csv' ), $say( '2026/12/wc-imports/orders.csv' ), 'Of the same name elsewhere.' );
+	}
+
+	/**
+	 * What the takeover leaves to its site is in no package, also where it is
+	 * asked for by name: a file or a folder of the uploads is refused as the
+	 * folders of AlphaBridge there are, a folder also on the way to one; an
+	 * entry of the media library asked for as a post is not there, a page is.
+	 */
+	public function testWhatIsLeftToItsSiteIsInNoPackageAlsoWhereItIsAskedForByName(): void {
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-export.php';
+		$root  = rtrim( AB_MCP_Sync_Media::uploads()['dir'], '/' );
+		$files = array( 'wc-imports/orders.csv', 'woocommerce_uploads/reports/customers.csv', 'wc-product-export-1.csv', 'woocommerce_uploads/book.pdf', '2026/12/wc-imports/list.pdf' );
+		$unit  = static fn( string $ref ) => ( new \ReflectionMethod( \AB_MCP_Sync_Export::class, 'code_unit' ) )->invoke( null, array( 'kind' => 'upload', 'ref' => $ref, 'paths' => null ) );
+		foreach ( $files as $file ) {
+			wp_mkdir_p( dirname( $root . '/' . $file ) );
+			self::assertNotFalse( file_put_contents( $root . '/' . $file, 'xyz' ) );
+		}
+		try {
+			foreach ( array( $files[0], $files[1], $files[2], 'WC-Imports/orders.csv', 'wc-imports', 'woocommerce_uploads/reports', 'woocommerce_uploads' ) as $ref ) {
+				self::assertSame( 'own', $unit( $ref ), $ref );
+			}
+			foreach ( array( $files[3], $files[4], '2026/12' ) as $ref ) {
+				self::assertIsArray( $unit( $ref ), $ref );
+			}
+		} finally {
+			array_map( static fn( string $file ): bool => unlink( $root . '/' . $file ), $files );
+		}
+		$ids = array();
+		foreach ( array( 'attachment', 'attachment', 'page' ) as $n => $type ) {
+			$ids[] = (string) wp_insert_post( array( 'post_type' => $type, 'post_status' => 'private', 'post_title' => 'n' . $n ) );
+		}
+		add_post_meta( (int) $ids[0], '_wp_attached_file', $files[0] );
+		add_post_meta( (int) $ids[1], '_wp_attached_file', '2026/12/bild.jpg' );
+		$source = AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() );
+		self::assertSame( array( $ids[2] ), array_column( AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->export( array_map( static fn( string $id ): array => array( 'kind' => 'post', 'ref' => $id, 'source' => $source ), $ids ) ), 'ref' ) );
+	}
+
+	/**
+	 * A filter on upload_dir counts by what comes out of it: WordPress gives
+	 * the folder and the address of the rows, or the attachments lock.
+	 */
+	public function testAFilterOnUploadDirCountsByTheFolderAndTheAddressItGives(): void {
+		$plain = AB_MCP_Sync_Media::uploads();
+		self::assertSame( array( WP_CONTENT_DIR . '/uploads', '' ), array( $plain['dir'], $plain['problem'] ) );
+		$lock  = array( 'dir' => '', 'problem' => 'by_code', 'cause' => 'filter:upload_dir' );
+		$cases = array(
+			'nothing changed'                         => array( static fn( $up ) => $up, $plain ),
+			// As a shop does for the files a product sells: only for an upload of its own.
+			'a folder of its own for one upload only' => array( static fn( $up ) => isset( $_POST['type'] ) && 'downloadable_product' === $_POST['type'] ? array( 'basedir' => $up['basedir'] . '/elsewhere' ) + $up : $up, $plain ), // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the filter of the test.
+			'another month'                           => array( static fn( $up ) => array( 'subdir' => '/x', 'path' => $up['basedir'] . '/x' ) + $up, $plain ),
+			'a slash at the end of the address'       => array( static fn( $up ) => array( 'baseurl' => $up['baseurl'] . '/' ) + $up, $plain ),
+			'another folder'                          => array( static fn( $up ) => array( 'basedir' => 's3://bucket' ) + $up, $lock ),
+			'another address only'                    => array( static fn( $up ) => array( 'baseurl' => 'https://images.example/uploads' ) + $up, $lock ),
+			'an error'                                => array( static fn( $up ) => array( 'error' => 'No.' ) + $up, $lock ),
+			'nothing given'                           => array( static fn() => null, $lock ),
+			'an address that is no text'              => array( static fn( $up ) => array( 'baseurl' => array() ) + $up, $lock ),
+			'code that breaks off'                    => array(
+				static function () {
+					throw new \RuntimeException( 'No.' );
+				},
+				$lock,
+			),
+		);
+		foreach ( $cases as $case => list( $callback, $expected ) ) {
+			add_filter( 'upload_dir', $callback );
+			try {
+				self::assertSame( $expected, AB_MCP_Sync_Media::uploads(), $case );
+			} finally {
+				remove_filter( 'upload_dir', $callback );
+			}
+		}
+		// Beside it, code on one of the other hooks locks as it does alone, whatever it gives.
+		$same = static fn( $value ) => $value;
+		add_filter( 'upload_dir', $same );
+		add_filter( 'option_upload_path', $same );
+		try {
+			self::assertSame( array( 'cause' => 'filter:option_upload_path' ) + $lock, array( 'cause' => AB_MCP_Sync_Media::uploads()['cause'] ) + AB_MCP_Sync_Media::uploads() );
+		} finally {
+			remove_filter( 'upload_dir', $same );
+			remove_filter( 'option_upload_path', $same );
+		}
+		self::assertSame( $plain, AB_MCP_Sync_Media::uploads() );
+	}
 }
