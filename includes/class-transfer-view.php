@@ -327,6 +327,12 @@ final class AB_MCP_Transfer_View {
 		} elseif ( 'plugin' === $kind ) {
 			$found = self::plugin_name( (string) $one['ref'] );
 			$name  = '' !== $name && $found === (string) $one['ref'] ? $name : $found;
+		} elseif ( in_array( $kind, array( 'mu_plugin', 'language', 'upload' ), true ) ) {
+			if ( 0 === strpos( (string) $one['ref'], 'sha256:' ) ) {
+				// A name a credential holds is no word for a person.
+				return '';
+			}
+			$name = 'mu_plugin' === $kind ? self::plugin_name( (string) $one['ref'], true ) : ( 'language' === $kind ? wp_basename( (string) $one['ref'] ) : (string) $one['ref'] );
 		} elseif ( in_array( $kind, array( 'theme', 'theme_choice' ), true ) ) {
 			$name  = 'theme' === $kind ? (string) $one['ref'] : $name;
 			$theme = '' === $name ? null : wp_get_theme( $name );
@@ -375,6 +381,12 @@ final class AB_MCP_Transfer_View {
 			'plugin'                => _x( 'plugin “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a theme. */
 			'theme'                 => _x( 'theme “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a must-use plugin. */
+			'mu_plugin'             => _x( 'must-use plugin “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a language file. */
+			'language'              => _x( 'language file “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the path of a file below the folder uploads. */
+			'upload'                => _x( 'file “%s” in the uploads folder', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a theme. */
 			'theme_choice'          => _x( 'theme “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a setting, as WordPress shows it. */
@@ -469,11 +481,11 @@ final class AB_MCP_Transfer_View {
 	 * @param string $ref The ref.
 	 * @return string
 	 */
-	private static function plugin_name( $ref ) {
+	private static function plugin_name( $ref, $must_use = false ) {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
-		foreach ( get_plugins() as $file => $head ) {
+		foreach ( $must_use ? get_mu_plugins() : get_plugins() as $file => $head ) {
 			if ( in_array( $ref, array( (string) $file, dirname( (string) $file ) ), true ) && '' !== (string) ( $head['Name'] ?? '' ) ) {
 				return (string) $head['Name'];
 			}

@@ -321,6 +321,36 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertSame( 'active', self::pair_of( 'theme', 'ab-it-anderes-eltern' )['state'], 'The same again: its pair holds again.' );
 	}
 
+	/**
+	 * Prüft: a must-use plugin, a language file and a file of the uploads
+	 * changed on the copy stay there, each named by its kind and a name a
+	 * person finds it by.
+	 * Sonst: red at 524d83cd, «3 other items».
+	 */
+	public function testAFileOfTheSiteChangedOnTheCopyIsNamed(): void {
+		$files = array( '/wp-content/mu-plugins/ab-it-haus.php', '/wp-content/languages/plugins/ab-it-de_CH.mo', '/wp-content/uploads-medien/2026/11/ab-it-preisliste.pdf' );
+		$put   = static function ( string $site, string $more ) use ( $files ): void {
+			foreach ( $files as $file ) {
+				wp_mkdir_p( dirname( AB_MCP_IT_Sites::docroot( $site ) . $file ) );
+				file_put_contents( AB_MCP_IT_Sites::docroot( $site ) . $file, "<?php\n/* Plugin Name: Haus-Regeln */\n// $more" );
+			}
+		};
+		try {
+			$put( 'a', 'Anfang' );
+			$put( 'b', 'Anfang' );
+			self::of( 'a_copy' );
+			$put( 'b', 'Auf der Kopie geändert.' );
+			self::of( 'fetched' );
+			self::assertEqualsCanonicalizing( array( 'must-use plugin “Haus-Regeln”', 'language file “ab-it-de_CH.mo”', 'file “2026/11/ab-it-preisliste.pdf” in the uploads folder' ), array_values( preg_grep( '/^plugin /', self::of( 'stayed' )['Please make this change directly on the live site.'] ?? array(), PREG_GREP_INVERT ) ) );
+		} finally {
+			foreach ( array( 'a', 'b' ) as $site ) {
+				foreach ( $files as $file ) {
+					@unlink( AB_MCP_IT_Sites::docroot( $site ) . $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a case that failed early has none.
+				}
+			}
+		}
+	}
+
 	/** A plugin (its file) or a theme (its folder) deleted on the copy as «Delete» in wp-admin does it. */
 	private static function deleted_there( string $call, $what ): void {
 		$result = AB_MCP_IT_Process::calls(

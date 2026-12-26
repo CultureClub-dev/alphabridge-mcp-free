@@ -293,9 +293,9 @@ final class StagingPieceRowsTest extends TestCase {
 		$stays = array(
 			'post|109'                   => $one( 'row', 'post', '109', 'page', 'about' ),
 			'theme_mod|astra/a'          => $one( 'theme', 'theme_mod', 'astra/a' ),
-			'mu_plugin|x'                => $one( '', 'mu_plugin', 'x' ),
+			'font|x'                => $one( '', 'font', 'x' ),
 			'option|blogdescription'     => $one( 'pro', 'option', 'blogdescription' ),
-			'mu_plugin|y'                => $one( 'pro', 'mu_plugin', 'y' ),
+			'font|y'                => $one( 'pro', 'font', 'y' ),
 			'option|permalink_structure' => $one( 'setting', 'option', 'permalink_structure' ),
 			'option|tag_base'            => $one( 'setting', 'option', 'tag_base' ),
 			'core|locale'                => $one( 'setting', 'core', 'locale' ),
@@ -502,7 +502,7 @@ final class StagingPieceRowsTest extends TestCase {
 		};
 		foreach ( array( 'password', 'unclear' ) as $why ) {
 			self::assertSame( array( $names( 1, 10 ), array(), array() ), $list( $of( 10, $why ) ), $why );
-			self::assertSame( array( $names( 1, 10 ), array( 'and 2 more' ), array( ...$names( 11, 11 ), 'and 1 more' ) ), $list( $of( 11, $why ) + array( 'mu_plugin|x' => $one( 12, $why, 'mu_plugin' ) ) ), $why );
+			self::assertSame( array( $names( 1, 10 ), array( 'and 2 more' ), array( ...$names( 11, 11 ), 'and 1 more' ) ), $list( $of( 11, $why ) + array( 'font|x' => $one( 12, $why, 'font' ) ) ), $why );
 			self::assertSame( array( $names( 1, 10 ), array( 'and 503 more' ), array( ...$names( 11, 510 ), 'and 3 more' ) ), $list( $of( 513, $why ) ), $why );
 		}
 
