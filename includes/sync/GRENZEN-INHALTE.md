@@ -673,9 +673,11 @@ verschieden den Anfangsstand. Was bleibt und warum:
   und stellt Dateien, die beide Seiten geändert haben, nie zur Wahl: Sie
   bleiben, genannt. Bestätigt eine Person die Dateien (`wp_site_pairs`), gilt
   ihr Paar wie jedes andere.
-- «Undo» eines Tauschs macht das Paar unklar (Pro). Danach gilt die Einheit wie
-  eine ohne Paar: Sie ist genannt und geht mit einem weiteren Klick nicht noch
-  einmal live. Sind beide Seiten wieder gleich, hat sie beim nächsten Holen
+- «Undo» eines Tauschs (Pro): Liegen die alten Dateien nachweislich wieder da,
+  geht das Paar auf seinen Stand von vor dem Schritt zurück, und der nächste
+  Klick nimmt die Einheit wieder mit. Nur wo der Rückweg unklar endet, wird das
+  Paar unklar; dann gilt die Einheit wie eine ohne Paar: genannt, kein Klick
+  nimmt sie mit. Sind beide Seiten wieder gleich, hat sie beim nächsten Holen
   wieder eine Grundlage.
 - Fehlt den Dateien der Kopie eine Hauptdatei, die auf Live läuft, bleibt das
   Plugin, bei jedem Paar.
