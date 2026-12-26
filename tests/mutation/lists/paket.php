@@ -3469,12 +3469,12 @@ return array(
 	),
 	array(
 		'id'      => 'paket/budget-closed-bytes',
-		'clause'  => 'package_refusal(): the bytes of a closed package count',
+		'clause'  => 'package_refusal(): a closed package counts with the bytes it holds',
 		'file'    => $bud,
-		'search'  => "\t\t\t\$bytes += \$entry['declared'];\n\t\t\tif ( \$entry['closed'] ) {",
-		'replace' => "\t\t\tif ( \$entry['closed'] ) {",
-		'run'     => $unit( 'StoreBudgetTest', 'testAClosedPackageCountsAsOpenNoMoreButItsBytesDo' ),
-		'expect'  => '/testAClosedPackageCountsAsOpenNoMoreButItsBytesDo/',
+		'search'  => "\$bytes += \$entry['closed'] ? \$entry['used'] : \$entry['declared'];",
+		'replace' => "\$bytes += \$entry['declared'];",
+		'run'     => $unit( 'StoreBudgetTest', 'testAClosedPackageCountsTheBytesItHoldsAnOpenOneThoseItDeclared' ),
+		'expect'  => '/testAClosedPackageCountsTheBytesItHoldsAnOpenOneThoseItDeclared/',
 	),
 	array(
 		'id'      => 'paket/budget-join-export',

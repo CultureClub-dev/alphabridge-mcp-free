@@ -1054,8 +1054,8 @@ e('paket/budget-series', 'package_refusal(): the packages of a series count once
   "$key          = 1 === preg_match( self::SERIES, $entry['label'] ) ? $entry['label'] : $i;", "$key          = $i;", 'budget', SERIES_T)
 e('paket/budget-closed', 'package_refusal(): a closed package counts as open no more', BUD,
   "\t\t\tif ( $entry['closed'] ) {\n\t\t\t\tcontinue;\n\t\t\t}\n", "", 'budget', CLOSED_T)
-e('paket/budget-closed-bytes', 'package_refusal(): the bytes of a closed package count', BUD,
-  "\t\t\t$bytes += $entry['declared'];\n\t\t\tif ( $entry['closed'] ) {", "\t\t\tif ( $entry['closed'] ) {", 'budget', CLOSED_T)
+e('paket/budget-closed-bytes', 'package_refusal(): a closed package counts with the bytes it holds', BUD,
+  "$bytes += $entry['closed'] ? $entry['used'] : $entry['declared'];", "$bytes += $entry['declared'];", 'budget', 'testAClosedPackageCountsTheBytesItHoldsAnOpenOneThoseItDeclared')
 e('paket/budget-join-export', 'package_refusal(): the next package of an open series is no new export', BUD,
   "$exports = $joins && isset( $exports[ $label ] ) ? 0 : count( $exports );", "$exports = count( $exports );", 'budget', SERIES_T)
 e('paket/budget-join-open', 'package_refusal(): the next package of an open series is no new package', BUD,
