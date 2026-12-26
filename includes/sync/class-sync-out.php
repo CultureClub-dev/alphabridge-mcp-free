@@ -469,12 +469,43 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
+	 * Of the pages removed on the copy the home page and the posts page of this
+	 * site that would go into its trash (each()) but for that place: nothing
+	 * else holds them, and they are published here. A click whose settings give
+	 * the place away may give them another address (AB_MCP_Put_Live_Address::
+	 * steps()); the next one lays them there. Reads only.
+	 *
+	 * @param array<string,array> $entries As each() takes them.
+	 * @return array<string,array{n:int,live:int,slug:string,goes:bool,home:string}> By the same key, in the shape of a piece (AB_MCP_Transfer::put_part()): its entry, its number here, no address wished for, and home, its place, a key of PLACES.
+	 */
+	public static function placed( array $entries ) {
+		$places = (array) self::places();
+		$pages  = array_filter( $entries, static fn( array $entry ): bool => self::covers( $entry['kind'], $entry['subtype'] ?? null ) );
+		$in     = array_filter( $pages, static fn( array $entry ): bool => isset( $places[ (int) ( $entry['live']['ref'] ?? 0 ) ] ) );
+		$out    = array();
+		foreach ( array() === $in ? array() : array_keys( array_intersect_key( self::into_trash( $pages, true ), $in ), '', true ) as $key ) {
+			$id = (int) $in[ $key ]['live']['ref'];
+			if ( 'publish' === ( AB_MCP_Sync_Rows::post( $id )['post_status'] ?? null ) ) {
+				$out[ $key ] = array(
+					'n'    => (int) $in[ $key ]['n'],
+					'live' => $id,
+					'slug' => '',
+					'goes' => true,
+					'home' => $places[ $id ],
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Of each() the pages and posts.
 	 *
 	 * @param array<string,array> $entries The entries, by key.
+	 * @param bool                $placed  Whether their place as the home page or the posts page holds none (placed()).
 	 * @return array<string,string> By the same key.
 	 */
-	private static function into_trash( array $entries ) {
+	private static function into_trash( array $entries, $placed = false ) {
 		$out  = array();
 		$free = array();
 		foreach ( $entries as $key => $entry ) {
@@ -484,7 +515,7 @@ final class AB_MCP_Sync_Out {
 				continue;
 			}
 			$held = self::stays( $id, false );
-			if ( null !== $held ) {
+			if ( null !== $held && ! ( $placed && isset( self::PLACES[ $held['key'] ] ) ) ) {
 				$out[ $key ] = in_array( $held['key'], self::SAID, true ) ? $held['key'] : 'rest';
 				continue;
 			}

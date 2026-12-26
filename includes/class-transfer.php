@@ -935,7 +935,8 @@ final class AB_MCP_Transfer {
 				}
 			}
 			if ( AB_MCP_Put_Live::trashes() ) {
-				$out['unpaired']['put'] = self::taken_out( $out['unpaired']['put'], $gone, AB_MCP_Put_Live::along( $out ) );
+				$out['unpaired']['put']['placed'] = AB_MCP_Sync_Out::placed( $gone );
+				$out['unpaired']['put']           = self::taken_out( $out['unpaired']['put'], $gone, AB_MCP_Put_Live::along( $out ) );
 			}
 			$out                     = null === $leaves ? self::left_rows( $out, $taken ) : $out;
 		}
@@ -1159,7 +1160,8 @@ final class AB_MCP_Transfer {
 	 * (in_menus()); unseen, the keys of those of hidden that the live site
 	 * does not show now; trash, with a click that lays pages and posts into
 	 * the trash (AB_MCP_Put_Live::trashes()), what it does with each removed on
-	 * the copy (taken_out(), of gone); needs and stays, images_of() (entrance_read()). Beside
+	 * the copy (taken_out(), of gone), and placed, which of these only their
+	 * place holds here (AB_MCP_Sync_Out::placed()); needs and stays, images_of() (entrance_read()). Beside
 	 * put widgets, of each area of widgets a takeover takes some out of (gone of
 	 * its entry) their ids here, by key; and beside
 	 * put gone, the entries a click could take out of this site: each page and

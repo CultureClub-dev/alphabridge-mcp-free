@@ -10,7 +10,8 @@
  * the old page for the setting. So a step of its own gives the old page another
  * address first, right before the new page, in the same run
  * (AB_MCP_Sync_Push::plan(), $address). It changes nothing else of it, and what
- * the copy changed of it goes in the next round, as before.
+ * the copy changed of it goes in the next round, as before; one the copy
+ * deleted goes into the trash with the next click, as before.
  *
  * @package AlphaBridge_MCP
  */
@@ -34,10 +35,12 @@ final class AB_MCP_Put_Live_Address {
 	 * where all of this holds: a setting of the click names the piece, or a page
 	 * published here, in the place of the old one, and every changed setting of
 	 * the home page goes with it (settings_go()); the old page was changed on the
-	 * copy alone and goes itself with the click; the address is all that holds
-	 * the piece back, as its whole plan with the step before it passes the check
-	 * before the first write. The address: the one the page has on the copy;
-	 * where that is taken here, the next free one as WordPress counts on
+	 * copy alone and goes itself with the click, or the copy deleted it and only
+	 * its place holds it here (AB_MCP_Sync_Out::placed()); the address is all
+	 * that holds the piece back, as its whole plan with the step before it passes
+	 * the check before the first write. The address: the one the page has on the
+	 * copy; where that is taken here, or the page is in the trash there, the next
+	 * free one as WordPress counts on
 	 * (AB_MCP_Sync_Post_Writer::free_address()). Reads only.
 	 *
 	 * @param array              $in   The entrance of the person, its report done.
@@ -50,7 +53,7 @@ final class AB_MCP_Put_Live_Address {
 		$all   = (array) ( $put['goal'] ?? array() ) + array_column( (array) ( $put['set'] ?? array() ), null, 'key' );
 		$out   = array();
 		foreach ( self::given( $in, $list ) as $key => $at ) {
-			$old = $put['goal'][ $key ] ?? null;
+			$old = $put['goal'][ $key ] ?? $put['placed'][ $key ] ?? null;
 			if ( null === $old || empty( $old['goes'] ) || ! self::settings_go( $in, $list, $goes ) ) {
 				continue;
 			}
@@ -163,8 +166,9 @@ final class AB_MCP_Put_Live_Address {
 	}
 
 	/**
-	 * The pages the copy unpublished that are the home page or the posts page
-	 * here, whose place a setting of the click names another page for, by key.
+	 * The pages the copy unpublished or deleted that are the home page or the
+	 * posts page here, whose place a setting of the click names another page
+	 * for, by key.
 	 *
 	 * @param array $in   The entrance.
 	 * @param array $list The list of an entrance, by key.
@@ -172,8 +176,9 @@ final class AB_MCP_Put_Live_Address {
 	 */
 	private static function given( array $in, array $list ): array {
 		$places = array();
-		foreach ( AB_MCP_Put_Live::homes( $in, array(), isset( $list['option|show_on_front'] ) ) as $key => $one ) {
-			$at = $one['facts']['home'];
+		$homes  = AB_MCP_Put_Live::homes( $in, array(), isset( $list['option|show_on_front'] ) );
+		foreach ( $homes + (array) ( $in['unpaired']['put']['placed'] ?? array() ) as $key => $one ) {
+			$at = $one['facts']['home'] ?? $one['home'];
 			if ( isset( $list[ 'option|' . AB_MCP_Sync_Out::PLACES[ $at ] ] ) ) {
 				$places[ $key ] = $at;
 			}
