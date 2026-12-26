@@ -36,9 +36,10 @@ final class AB_MCP_Put_Live_Address {
 	 * published here, in the place of the old one, and every changed setting of
 	 * the home page goes with it (settings_go()); the old page was changed on the
 	 * copy alone and goes itself with the click, or the copy deleted it and only
-	 * its place holds it here (AB_MCP_Sync_Out::placed()); the address is all
-	 * that holds the piece back, as its whole plan with the step before it passes
-	 * the check before the first write. The address: the one the page has on the
+	 * its place holds it here (AB_MCP_Sync_Out::placed()); the address holds the
+	 * piece back (held_by()), which it does not under another page, and nothing
+	 * else does, as its whole plan with the step before it passes the check
+	 * before the first write. The address: the one the page has on the
 	 * copy; where that is taken here, or the page is in the trash there, the next
 	 * free one as WordPress counts on
 	 * (AB_MCP_Sync_Post_Writer::free_address()). Reads only.
@@ -59,7 +60,7 @@ final class AB_MCP_Put_Live_Address {
 			}
 			$row = AB_MCP_Sync_Rows::post( (int) $old['live'] );
 			foreach ( is_array( $row ) ? array_diff_key( array_intersect_key( $all, $goes ), array( $key => true ), (array) ( $put['hidden'] ?? array() ) ) : array() as $new => $one ) {
-				if ( 'post' !== $one['kind'] || $row['post_type'] !== $one['subtype'] || (string) $row['post_name'] !== $one['slug'] ) {
+				if ( 'post' !== $one['kind'] || $row['post_type'] !== $one['subtype'] || (string) $row['post_name'] !== $one['slug'] || null === self::held_by( $in, (string) $new ) ) {
 					continue;
 				}
 				$step = array(
@@ -102,17 +103,32 @@ final class AB_MCP_Put_Live_Address {
 			$old   = array_search( $id, $there, true );
 			$frees = in_array( $id, $laid, true ) || ( false !== $old && ( ! isset( $put['hidden'][ $old ] ) || self::settings_go( $in, $list, array_diff_key( $goes, array( $key => true ) ) ) ) );
 			$steps = $frees ? $steps : $steps ?? self::steps( $in, $list, $goes );
-			$found = $frees || isset( $steps[ $key ] ) ? null : self::found( $in, (string) $key, null );
-			foreach ( is_array( $found ) ? $found : array() as $one ) {
-				if ( 'post:slug_collision' === ( $one['lock'] ?? null ) && $key === $one['kind'] . '|' . $one['staging_ref'] ) {
-					$out[ $key ] = array(
-						'lock'  => $one['lock'],
-						'facts' => 1 === count( $found ) ? (array) ( $one['facts'] ?? array() ) : array(),
-					);
-				}
-			}
+			$held  = $frees || isset( $steps[ $key ] ) ? null : self::held_by( $in, (string) $key );
+			$out  += null === $held ? array() : array( $key => $held );
 		}
 		return $out;
+	}
+
+	/**
+	 * Why a piece cannot go as its address is not free here, by the check before
+	 * the first write without such a step (found()); null where that does not
+	 * hold it back.
+	 *
+	 * @param array  $in  The entrance.
+	 * @param string $key The piece.
+	 * @return array{lock:string,facts:array}|null
+	 */
+	private static function held_by( array $in, $key ) {
+		$found = self::found( $in, $key, null );
+		foreach ( is_array( $found ) ? $found : array() as $one ) {
+			if ( 'post:slug_collision' === ( $one['lock'] ?? null ) && $key === $one['kind'] . '|' . $one['staging_ref'] ) {
+				return array(
+					'lock'  => $one['lock'],
+					'facts' => 1 === count( $found ) ? (array) ( $one['facts'] ?? array() ) : array(),
+				);
+			}
+		}
+		return null;
 	}
 
 	/**

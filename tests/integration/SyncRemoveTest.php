@@ -2848,8 +2848,9 @@ final class SyncRemoveTest extends TestCase {
 	 * copy the one of $place has another name and address and is a draft, or
 	 * with $how it is in the trash there (gone) or stays published (public),
 	 * and a new page has its address and its place. With $how the old one has
-	 * another address (name). The ids of the two, the first the one of $place,
-	 * and the new page on the copy.
+	 * another address (name), and the new one is under the page «angebot»
+	 * (under). The ids of the two, the first the one of $place, and the new page
+	 * on the copy.
 	 */
 	private static function a_page_of_the_same_address( string $place, array $new = array(), array $set = array(), array $how = array() ): array {
 		$name = $how['name'] ?? self::ADDRESS[ $place ];
@@ -2857,7 +2858,8 @@ final class SyncRemoveTest extends TestCase {
 		foreach ( array( 'page_on_front' => 'Home', 'page_for_posts' => 'Blog' ) as $at => $title ) {
 			$ids[ $at ] = self::on_a( 'page', $at === $place ? $name : self::ADDRESS[ $at ], array( 'post_title' => $title ) );
 		}
-		self::on_a( 'page', 'angebot', array( 'post_title' => 'Angebot' ) );
+		$under = self::on_a( 'page', 'angebot', array( 'post_title' => 'Angebot' ) );
+		$new  += isset( $how['under'] ) ? array( 'post_parent' => $under ) : array();
 		update_option( 'show_on_front', 'page' );
 		foreach ( $ids as $at => $id ) {
 			update_option( $at, $id );
@@ -2958,6 +2960,20 @@ final class SyncRemoveTest extends TestCase {
 		self::undo_of( $click );
 		self::assertSame( $was, array_diff_key( self::site(), array( $new => true ) ) );
 		self::assertSame( 'trash', self::status_of( $new ) );
+	}
+
+	/**
+	 * Prüft: the copy deleted the home page, and the new one has its name, but
+	 * under another page. So nothing takes its address: it keeps it, in the
+	 * first click, which puts the new page and the setting live.
+	 * Sonst: the old page gets another address for nothing.
+	 */
+	public function testAPageUnderAnotherOneTakesNoAddressFromTheHomePage(): void {
+		list( $old, $other ) = self::a_page_of_the_same_address( 'page_on_front', array(), array(), array( 'gone' => true, 'under' => true ) );
+		$row = self::row_of( $old );
+		$had = self::addresses_of( $old, static fn() => self::clicked() );
+		$new = (int) ( get_page_by_path( 'angebot/home' )->ID ?? 0 );
+		self::assertSame( array( array( 'home' ), $row, array( $new, $other ), array() ), array( $had, self::row_of( $old ), self::places(), self::copy_of( 'click' )['open'] ) );
 	}
 
 	/** «Yes, put live», one step of a run in each request, until $done holds; then the click stands still, as after a request that ended. */
