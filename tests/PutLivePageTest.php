@@ -988,6 +988,7 @@ final class PutLivePageTest extends TestCase {
 	 * version of a plugin, one without a version, a language file changed on both sites, an area of
 	 * widgets the live site does not have); different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
+	 * a plugin of which only the switch differs, never where its files stay;
 	 * anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
@@ -1035,6 +1036,10 @@ final class PutLivePageTest extends TestCase {
 			'an unclear page'               => array( 'unclear', $entry( 'post', 'choose', 'unclear', $page + $both ), 0 ),
 			'one without a button'          => array( '', $entry( 'post', 'choose', 'unclear', $page + array( 'single' => array( 'action' => 'choose', 'held' => array( array( 'case' => 4 ) ) ) ) + $both ), 0 ),
 			'a page new on both'            => array( '', $entry( 'post', 'pair', 'new_both', $page + array( 'proposal' => 'differs' ) ), 0 ),
+			'a plugin that runs on one site' => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'activation' ), 'parts' => array( 'files' => 'equal', 'activation' => 'open' ) ), 1 ),
+			'one the live site updated'     => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'changed_live', 'activation' => 'open' ) ), 1 ),
+			'one whose files stay as well'  => array( '', $unit( 'plugin', 'none', 'differs' ) + array( 'differs' => array( 'files', 'activation' ) ), 1 ),
+			'one locked for its files'      => array( '', $unit( 'plugin', 'locked', 'conflict' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'conflict', 'activation' => 'open' ), 'locks' => array( array( 'key' => 'code:live_changed' ) ) ), 1 ),
 			'a setting of the theme'        => array( 'theme', $entry( 'theme_mod', 'locked', 'changed_on_staging' ), 1 ),
 			'a locked template'             => array( '', $entry( 'post', 'locked', 'changed_on_staging', array( 'subtype' => 'wp_template' ) ), 1 ),
 		) as $case => $one ) {

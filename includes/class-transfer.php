@@ -1369,7 +1369,9 @@ final class AB_MCP_Transfer {
 	 * website has for itself; pro, a takeover
 	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
 	 * nothing says which site changed it, and the person can decide it on the
-	 * page (AB_MCP_Sync_Push::decidable()); theme, a setting of the theme; ''
+	 * page (AB_MCP_Sync_Push::decidable()); switch, a plugin of which only
+	 * whether it runs differs, and nothing says who changed that; theme, a
+	 * setting of the theme; ''
 	 * for every other. Reads only.
 	 *
 	 * @param array $entry The entry, no piece the click takes.
@@ -1394,6 +1396,11 @@ final class AB_MCP_Transfer {
 		}
 		if ( 'unclear' === $result && AB_MCP_Sync_Push::decidable( $entry ) ) {
 			return 'unclear';
+		}
+		$differs = (array) ( $entry['differs'] ?? array() );
+		$files   = $entry['parts']['files'] ?? ( in_array( 'files', $differs, true ) ? 'open' : 'equal' );
+		if ( 'plugin' === ( $entry['subtype'] ?? null ) && in_array( 'activation', $differs, true ) && 'open' === ( $entry['parts']['activation'] ?? 'open' ) && empty( $entry['locks'] ) && ! in_array( $files, array( 'open', 'conflict', 'changed_on_staging' ), true ) ) {
+			return 'switch';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
 	}

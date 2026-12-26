@@ -703,6 +703,10 @@ verschieden den Anfangsstand. Was bleibt und warum:
   geändert: genannt, mit dem Weg. Ohne Anfangsstand (Kopie mit
   Verbindungscode, Umgebung beim Kopieren nicht gelesen) gilt es wie bisher
   als neu auf der Kopie und kommt mit AlphaBridge Pro zurück.
+- Nach dem ersten Holen ist der Anfangsstand verbraucht (`used()`), `units()`
+  kennt ihn danach nicht mehr. Eine Einheit, die beim ersten Holen kein Paar
+  bekam (nicht ganz gelesen, gesperrt, Bericht ohne Umgebung), bekommt später
+  nur noch eine Grundlage, wenn beide Seiten gleich sind.
 - Was auf der Kopie gelöscht wurde, bleibt auf Live und wird genannt. Vor dem
   ersten Holen braucht es dafür zweierlei: den Anfangsstand und den Vermerk
   der Kopie (`AB_MCP_Sync_Gone::deleted_unit()`, WordPress meldet die Löschung).
