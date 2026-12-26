@@ -979,7 +979,7 @@ final class AB_MCP_Sync_Pickup {
 		}
 		$began = '' !== $began;
 		$found = $first ? AB_MCP_Sync_Report::find( $state['report_id'], self::source() ) : null;
-		$units = is_array( $found ) ? self::units_wait( $found ) : $found;
+		$units = is_array( $found ) ? self::units_wait( $found, self::source() ) : $found;
 		if ( is_wp_error( $units ) ) {
 			return $units;
 		}
@@ -1158,7 +1158,7 @@ final class AB_MCP_Sync_Pickup {
 			return $lines;
 		}
 		if ( $units ) {
-			$part = self::units_wait( $found );
+			$part = self::units_wait( $found, $source );
 			$part = is_wp_error( $part ) ? $part : array( 'entries' => $part, 'next' => null );
 		} else {
 			$part = $from ? self::pairs_began( $lines, (int) $paired['start'] ) : self::pairs_part( $found, (int) $paired['after'] );
@@ -1249,15 +1249,21 @@ final class AB_MCP_Sync_Pickup {
 	 * without a lock, that has no pair; or one of an earlier fetching
 	 * (AB_MCP_Sync_Pairs::by_copy()) that changed alike on both sites since, or
 	 * is the same there after an «Undo» made its pair unclear.
-	 * What each gets says AB_MCP_Sync_Unit_Proof::base(). Not where the copying
-	 * tool left files out: the same version, and the copy only lacks some.
-	 * Nobody changed that, and live those files would go.
+	 * What each gets says AB_MCP_Sync_Unit_Proof::base(): not one that differs
+	 * and the state the copy began from does not know. Nor one of which the
+	 * copying tool left files out: the same version, and the copy only lacks
+	 * some. Nobody changed that, and live those files would go.
 	 *
-	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
+	 * @param string $source The source of the confirmed key.
 	 * @return array[]|WP_Error The entries.
 	 */
-	private static function units_wait( array $found ) {
-		$out = array();
+	private static function units_wait( array $found, $source ) {
+		$out   = array();
+		$began = AB_MCP_Sync_Start::units( $source );
+		if ( is_wp_error( $began ) ) {
+			return $began;
+		}
 		foreach ( array() === (array) ( $found['head']['environment'] ?? array() ) ? array() : $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
@@ -1269,9 +1275,10 @@ final class AB_MCP_Sync_Pickup {
 					continue;
 				}
 				if ( empty( $entry['pair'] ) ) {
-					$left = array( 0, 0 ) === array( $entry['paths']['only_staging_count'] ?? null, $entry['paths']['differs_count'] ?? null )
+					$known = array() === array_diff( array_intersect( $parts, (array) ( $entry['differs'] ?? array() ) ), array_keys( $began[ $entry['subtype'] . "\0" . $entry['ref'] ] ?? array() ) );
+					$left  = array( 0, 0 ) === array( $entry['paths']['only_staging_count'] ?? null, $entry['paths']['differs_count'] ?? null )
 						&& ( $entry['staging']['version'] ?? null ) === ( $entry['live']['version'] ?? null );
-					$does = in_array( $entry['result'], array( 'equal', 'differs' ), true ) && ! $left;
+					$does  = in_array( $entry['result'], array( 'equal', 'differs' ), true ) && $known && ! $left;
 				} else {
 					$does = ( 'active' !== $entry['pair']['state'] && 'equal' === $entry['result'] ) || array() !== array_intersect( $parts, array_keys( (array) ( $entry['parts'] ?? array() ), 'changed_alike', true ) );
 					$pair = $does ? AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] ) : null;

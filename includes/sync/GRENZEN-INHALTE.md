@@ -673,6 +673,10 @@ verschieden den Anfangsstand. Was bleibt und warum:
   und stellt Dateien, die beide Seiten geändert haben, nie zur Wahl: Sie
   bleiben, genannt. Bestätigt eine Person die Dateien (`wp_site_pairs`), gilt
   ihr Paar wie jedes andere.
+- «Undo» eines Tauschs macht das Paar unklar (Pro). Danach gilt die Einheit wie
+  eine ohne Paar: Sie ist genannt und geht mit einem weiteren Klick nicht noch
+  einmal live. Sind beide Seiten wieder gleich, hat sie beim nächsten Holen
+  wieder eine Grundlage.
 - Fehlt den Dateien der Kopie eine Hauptdatei, die auf Live läuft, bleibt das
   Plugin, bei jedem Paar.
 - Gleiche Version, und der Kopie fehlen nur Dateien: Das gilt als vom
@@ -689,6 +693,8 @@ verschieden den Anfangsstand. Was bleibt und warum:
   geändert und bleibt. Das nächste gleiche Holen löst es. Geht Live auf die
   Version des Anfangsstands zurück, gilt die Version aus dem Fenster als
   Änderung der Kopie; die Rückfrage nennt sie.
+- Ein Widget-Bereich, den das Theme der Kopie nicht hat, bekommt sein Paar aus
+  dem Anfangsstand und zählt nie als Änderung der Kopie.
 - Was Live nach dem Kopieren gelöscht hat und die Kopie beim ersten Holen noch
   hat, gilt als neu auf der Kopie und kommt mit AlphaBridge Pro zurück, wie
   bisher.
