@@ -1789,7 +1789,8 @@ final class AB_MCP_Transfer {
 		}
 		$action = (string) ( $entry['action'] ?? '' );
 		$result = $entry['result'] ?? null;
-		if ( 'widget_area' === ( $entry['kind'] ?? null ) && self::unseen_area( $entry ) ) {
+		// An area the copy has no more went with its theme, never by a person.
+		if ( 'widget_area' === ( $entry['kind'] ?? null ) && ( 'deleted_on_staging' === $result || self::unseen_area( $entry ) ) ) {
 			return 0;
 		}
 		if ( 'remove' === $action && AB_MCP_Sync_Out::structure( $entry['kind'] ?? null, $unit ) ) {

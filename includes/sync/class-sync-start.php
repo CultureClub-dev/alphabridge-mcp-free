@@ -684,6 +684,10 @@ final class AB_MCP_Sync_Start {
 		if ( null === $was['hash'] || ! AB_MCP_Sync_Pickup::takes( $was['kind'], $was['subtype'], $was['ref'] ) ) {
 			return false;
 		}
+		if ( 'widget_area' === $was['kind'] && null === $copy ) {
+			// An area the theme chosen on the copy does not have: its pair says so, and a click that brings the theme knows where its widgets went.
+			return is_array( $live ) && self::is( $live ) === array_intersect_key( $was, self::is( $live ) );
+		}
 		$status = is_array( $copy ) ? ( $copy['post_status'] ?? '' ) : 'auto-draft';
 		if ( 'trash' === $status ) {
 			// The engine first, at which another plugin admits the entrance.

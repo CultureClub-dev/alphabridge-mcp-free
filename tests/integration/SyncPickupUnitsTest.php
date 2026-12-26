@@ -319,8 +319,11 @@ final class SyncPickupUnitsTest extends TestCase {
 
 	/**
 	 * Prüft: another theme chosen on the copy before its first fetching is a
-	 * change of the copy, which the click takes with its menus and widgets.
-	 * Sonst: red at 46a3872a, «differs» and locked: the theme never goes live.
+	 * change of the copy, which the click takes with its menus and widgets. An
+	 * area of widgets the theme there does not have is no change of a person,
+	 * and has its pair.
+	 * Sonst: red at 46a3872a, «differs» and locked: the theme never goes live,
+	 * and the card names the widgets of the old theme.
 	 */
 	public function testAThemeChosenBeforeTheFirstFetchingGoesLive(): void {
 		self::on( 'a', 'switch_theme', 'twentyseventeen' );
@@ -330,6 +333,8 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::on( 'b', 'switch_theme', 'twentytwentyone' );
 		wp_remote_get( AB_MCP_IT_Sites::url( 'b' ) . '/', array( 'timeout' => 30 ) );
 		self::of( 'fetched' );
+		self::assertSame( 'active', self::pair_of( 'widget_area', 'sidebar-2' )['state'] ?? null );
+		self::assertSame( array(), preg_grep( '/Footer/', self::stays() ) );
 		self::assertSame( array( 'theme_choice theme_choice' => array( 'changed_on_staging', 'switch_theme', 2 ) ), self::said( array( 'theme_choice theme_choice' ) ) );
 	}
 
