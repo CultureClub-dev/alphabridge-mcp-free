@@ -599,7 +599,10 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 	 * make_objects()): each post read as the inventory reads it (read():
 	 * identity, canonical form, hash, refs, locks, credentials) with its
 	 * content as the rows hold it (content()). A post that is not there is
-	 * left out; the export names it as gone.
+	 * left out; the export names it as gone. So is an entry of the media
+	 * library asked for as a post: it goes by its own kind only, which
+	 * decides what of it stays on its site (AB_MCP_Sync_Kind_Attachment::
+	 * rows()).
 	 *
 	 * @param array[] $refs Each: kind, ref, source (AB_MCP_Sync_Inventory::source()).
 	 * @return array[]|WP_Error
@@ -612,7 +615,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 			}
 			$id   = (int) $one['ref'];
 			$rows = self::rows( $id );
-			if ( null === $rows ) {
+			if ( null === $rows || 'attachment' === ( $rows['row']['post_type'] ?? null ) ) {
 				continue;
 			}
 			// The form and the content from the one reading (A4).
@@ -2308,7 +2311,9 @@ class AB_MCP_Sync_Kind_Attachment extends AB_MCP_Sync_Kind_Post {
 	 * WooCommerce to import holds orders and customers, and no click touches
 	 * them. The one place that decides it: the inventory, the canonical form
 	 * and every package read an attachment through here, on both sites, so
-	 * neither the report nor the question nor a writer ever has one.
+	 * neither the report nor the question nor a writer ever has one. Where a
+	 * staging site with an earlier version sends one, the writer refuses it
+	 * (AB_MCP_Sync_Attachment_Writer::target_of()).
 	 *
 	 * @param int $id Attachment id.
 	 * @return array{row:array|null,meta:array|null,tax:array|null}|null

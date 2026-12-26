@@ -1010,7 +1010,9 @@ final class AB_MCP_Sync_Export {
 	 * (AB_MCP_Sync_Env::unit_base(), Z8b branch 7): the plugins, the root of
 	 * the themes, the must-use folder, the languages, the uploads. What the
 	 * report never reads as a unit because it is AlphaBridge's own (the
-	 * must-use loader, the folders of AlphaBridge in the uploads) is own. A
+	 * must-use loader, the folders of AlphaBridge in the uploads) is own; so
+	 * is what the takeover leaves to its site there, asked for by name
+	 * (AB_MCP_Sync_Env::cache_way(); a folder also on the way to it). A
 	 * link on the way to it below that folder is never followed: the
 	 * manifest locks the unit (link), so nothing outside is packed.
 	 *
@@ -1026,7 +1028,7 @@ final class AB_MCP_Sync_Export {
 		$path = $base . '/' . $one['ref'];
 		$top  = explode( '/', $one['ref'], 2 )[0];
 		if ( ( 'mu_plugin' === $one['kind'] && AB_MCP_Sync_Env::LOADER === $one['ref'] )
-			|| ( 'upload' === $one['kind'] && ( in_array( $top, AB_MCP_Sync_Env::OWN_UPLOADS, true ) || 0 === strpos( $top, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX ) ) ) ) {
+			|| ( 'upload' === $one['kind'] && ( in_array( $top, AB_MCP_Sync_Env::OWN_UPLOADS, true ) || 0 === strpos( $top, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX ) || AB_MCP_Sync_Env::cache_way( $one['ref'], is_dir( $path ) && ! is_link( $path ) ) ) ) ) {
 			return 'own';
 		}
 		require_once dirname( __DIR__ ) . '/lifecycle/class-own-files.php';

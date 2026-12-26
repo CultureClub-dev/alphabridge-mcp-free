@@ -385,6 +385,41 @@ final class SyncSafeTest extends TestCase {
 	}
 
 	/**
+	 * What the takeover leaves to its site is in no package, also where it is
+	 * asked for by name: a file or a folder of the uploads is refused as the
+	 * folders of AlphaBridge there are, a folder also on the way to one; an
+	 * entry of the media library asked for as a post is not there, a page is.
+	 */
+	public function testWhatIsLeftToItsSiteIsInNoPackageAlsoWhereItIsAskedForByName(): void {
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-export.php';
+		$root  = rtrim( AB_MCP_Sync_Media::uploads()['dir'], '/' );
+		$files = array( 'wc-imports/orders.csv', 'woocommerce_uploads/reports/customers.csv', 'wc-product-export-1.csv', 'woocommerce_uploads/book.pdf', '2026/12/wc-imports/list.pdf' );
+		$unit  = static fn( string $ref ) => ( new \ReflectionMethod( \AB_MCP_Sync_Export::class, 'code_unit' ) )->invoke( null, array( 'kind' => 'upload', 'ref' => $ref, 'paths' => null ) );
+		foreach ( $files as $file ) {
+			wp_mkdir_p( dirname( $root . '/' . $file ) );
+			self::assertNotFalse( file_put_contents( $root . '/' . $file, 'xyz' ) );
+		}
+		try {
+			foreach ( array( $files[0], $files[1], $files[2], 'WC-Imports/orders.csv', 'wc-imports', 'woocommerce_uploads/reports', 'woocommerce_uploads' ) as $ref ) {
+				self::assertSame( 'own', $unit( $ref ), $ref );
+			}
+			foreach ( array( $files[3], $files[4], '2026/12' ) as $ref ) {
+				self::assertIsArray( $unit( $ref ), $ref );
+			}
+		} finally {
+			array_map( static fn( string $file ): bool => unlink( $root . '/' . $file ), $files );
+		}
+		$ids = array();
+		foreach ( array( 'attachment', 'attachment', 'page' ) as $n => $type ) {
+			$ids[] = (string) wp_insert_post( array( 'post_type' => $type, 'post_status' => 'private', 'post_title' => 'n' . $n ) );
+		}
+		add_post_meta( (int) $ids[0], '_wp_attached_file', $files[0] );
+		add_post_meta( (int) $ids[1], '_wp_attached_file', '2026/12/bild.jpg' );
+		$source = AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() );
+		self::assertSame( array( $ids[2] ), array_column( AB_MCP_Sync_Db_Kinds::for_pair( 'post' )->export( array_map( static fn( string $id ): array => array( 'kind' => 'post', 'ref' => $id, 'source' => $source ), $ids ) ), 'ref' ) );
+	}
+
+	/**
 	 * A filter on upload_dir counts by what comes out of it: WordPress gives
 	 * the folder and the address of the rows, or the attachments lock.
 	 */
