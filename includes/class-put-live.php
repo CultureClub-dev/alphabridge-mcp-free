@@ -2602,7 +2602,8 @@ final class AB_MCP_Put_Live {
 			$unit = $units[ (int) $step['seq'] ] ?? null;
 			$code = (string) ( $step['result']['code'] ?? '' );
 			if ( isset( $unit['kind'], $unit['ref'] ) && in_array( $step['state'], array( 'failed', 'skipped' ), true ) && '' !== $code && ! in_array( $code, self::ROUND_AGAIN, true ) ) {
-				$out[ self::key( (string) $unit['kind'], (string) $unit['ref'] ) ] = true;
+				// The switch of the theme stands in the list by a key of its own, not by the theme.
+				$out[ 'theme_choice' === ( $unit['unit_op'] ?? null ) ? AB_MCP_Put_Live_Theme::CHOICE : self::key( (string) $unit['kind'], (string) $unit['ref'] ) ] = true;
 			}
 		}
 		return $out;

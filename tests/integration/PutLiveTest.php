@@ -3994,8 +3994,8 @@ final class PutLiveTest extends TestCase {
 	 * What a click fetches of its units after a run of it (rule R4 of
 	 * «Ablage»). Prüft, with a run of the code that put one translation live,
 	 * could not check another one, left a file of the uploads out, and left
-	 * out a must-use file that waits for its folder and a plugin the time of
-	 * the call did not reach for: the next round names the last two to its
+	 * out a must-use file that waits for its folder, a plugin the time of
+	 * the call did not reach for and the switch of the theme: the next round names the last two to its
 	 * fetching, neither of the two refused, and does not ask the entrance for
 	 * them again; the person who goes on with a
 	 * click that stopped, and a new click, have all of them named again.
@@ -4019,7 +4019,7 @@ final class PutLiveTest extends TestCase {
 		$take                       = self::take_piece( 'neu2' );
 		$named                      = array();
 		$lists                      = array();
-		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $units, &$named, &$lists ) {
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $unit, $units, &$named, &$lists ) {
 			$lists[ $click['round'] ] = preg_grep( '/^(language|plugin)/', array_keys( $click['list'] ) );
 			$named[ $click['round'] ] = array_column( AB_MCP_Put_Live::names( 'any' )['code'], 'ref' );
 			$said                     = $take( $click, $keep );
@@ -4034,6 +4034,10 @@ final class PutLiveTest extends TestCase {
 					self::code_step( $run, 91 + $i, 'planned' );
 					self::keep_step( $run, 91 + $i, $ends[ $i ][0], array( 'code' => $ends[ $i ][1], 'message' => 'x' ) );
 				}
+				// A switch of the theme that did not go: its unit has the kind and the ref of the theme.
+				$all[] = array( 'seq' => 96, 'op' => 'theme_choice', 'unit_op' => 'theme_choice' ) + $unit( 'theme', 'ab-it-thema' );
+				self::code_step( $run, 96, 'planned' );
+				self::keep_step( $run, 96, 'skipped', array( 'code' => 'code:probe_before', 'message' => 'x' ) );
 				self::keep_plan( $run, array( 'code' => array( 'env' => array(), 'packages' => array(), 'units' => $all ) ) + $plan );
 			}
 			return $said;
@@ -4044,6 +4048,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'], (string) wp_json_encode( self::click_now()['held'] ) );
 		self::assertSame( array( 1 => $all, 2 => $again ), $named );
+		self::assertEqualsCanonicalizing( array( 'language|plugins/ab-it-de_DE.l10n.php', 'upload|2026/12/ab-it.pdf', 'theme_choice|theme_choice' ), array_keys( self::click_now()['pro']['left'] ), 'By the keys of the list.' );
 		self::assertSame( array( 1 => array( 'language|plugins/ab-it-de_DE.l10n.php', 'language|plugins/ab-it-de_DE.mo', 'plugin|ab-it-aktiv' ), 2 => array( 'language|plugins/ab-it-de_DE.mo', 'plugin|ab-it-aktiv' ) ), array_map( 'array_values', $lists ) );
 
 		foreach ( array( 'The person goes on.' => array( 'take', true ), 'A new click.' => array( 'done', false ) ) as $case => list( $phase, $stop ) ) {
