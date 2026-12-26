@@ -959,8 +959,9 @@ final class AB_MCP_Sync_Attachment_Writer {
 
 	/**
 	 * Why the uploads of this site take no file of a run: another code leads
-	 * them elsewhere, or their setting names no plain folder (a lock); or that
-	 * setting did not read (no lock, AB_MCP_Sync_Post_Writer::unread()).
+	 * them elsewhere (a lock, the cause its fact), or their setting names no
+	 * plain folder (a lock); or that setting did not read (no lock,
+	 * AB_MCP_Sync_Post_Writer::unread()).
 	 *
 	 * @param array $uploads AB_MCP_Sync_Media::uploads(), with a problem.
 	 * @return WP_Error
@@ -971,7 +972,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 		if ( 'unreadable' === $uploads['problem'] ) {
 			return AB_MCP_Sync_Post_Writer::unread( $said, 'ab_mcp_sync_files_unread' );
 		}
-		return AB_MCP_Sync_Post_Writer::locked( 'by_code' === $uploads['problem'] ? 'attachment:uploads_by_code' : 'attachment:unsafe_path', $said );
+		if ( 'by_code' === $uploads['problem'] ) {
+			return AB_MCP_Sync_Post_Writer::locked( 'attachment:uploads_by_code', $said, array( 'cause' => $uploads['cause'] ) );
+		}
+		return AB_MCP_Sync_Post_Writer::locked( 'attachment:unsafe_path', $said );
 	}
 
 	/**

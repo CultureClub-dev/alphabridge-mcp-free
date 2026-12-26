@@ -13756,3 +13756,6 @@ msgstr "fichier « %s » dans le dossier uploads"
 
 msgid "Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back."
 msgstr "Supprimé sur ce site depuis la création de la copie : la suppression s’applique ici, rien de staging n’est rétabli."
+
+msgid "This image does not go live with the click, because a plugin on one of the two sites keeps the images in another place. Upload it on the live site yourself under Media, and change the page it belongs to there as well."
+msgstr "Cette image n’est pas mise en ligne avec le clic, car une extension de l’un des deux sites range les images à un autre endroit. Téléversez-la vous-même sur le site de production sous Médias, et modifiez-y aussi la page à laquelle elle appartient."

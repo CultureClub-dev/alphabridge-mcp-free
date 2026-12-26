@@ -2009,6 +2009,8 @@ final class StagingPieceRowsTest extends TestCase {
 
 	private const APART = 'The copy and the live site read the field “hero” of Advanced Custom Fields differently, so this stays on the copy. Bring AlphaBridge to the same version on both sites. If it is the same already: Advanced Custom Fields must be active on both sites, with the same field group: export it under ACF → Tools on the site where it is up to date (usually the copy) and import it on the other one. The import replaces the group there, so if it has changes of its own, export it first. Then click Put this state live again.';
 
+	private const ELSEWHERE = 'This image does not go live with the click, because a plugin on one of the two sites keeps the images in another place. Upload it on the live site yourself under Media, and change the page it belongs to there as well.';
+
 	/** Why a piece stays (its lock and the facts of it), whether it is new, and the sentence of its row. */
 	public static function reasons(): array {
 		$field = static fn( string $space ): array => array( 'lock' => 'post:field_unmapped', 'facts' => array( 'field' => 'hero', 'space' => $space ) );
@@ -2029,6 +2031,8 @@ final class StagingPieceRowsTest extends TestCase {
 			'a field read apart, a new page'     => array( array( 'lock' => '*:meta_without_rule', 'facts' => array( 'field' => 'hero', 'space' => '', 'apart' => '1' ) ), true, self::APART ),
 			'any other lock'                     => array( array( 'lock' => '*:meta_without_rule', 'facts' => array() ), false, self::STAYS ),
 			'an image of it stays'               => array( array(), false, self::STAYS ),
+			'an image kept in another place'     => array( array( 'lock' => 'attachment:uploads_by_code', 'facts' => array( 'cause' => 'filter:upload_dir' ) ), true, self::ELSEWHERE ),
+			'a page that shows such an image'    => array( array( 'lock' => 'attachment:uploads_by_code', 'facts' => array() ), true, self::STAYS ),
 		);
 	}
 
@@ -2055,7 +2059,7 @@ final class StagingPieceRowsTest extends TestCase {
 		$run  = array( 'run_id' => 7, 'state' => 'closed_aborted', 'plan' => array( 'report_id' => 'r1', 'selection' => array( 'single_item' => 4 ) ) );
 		$said = new \ReflectionMethod( AB_MCP_Transfer_View::class, 'said_html' );
 		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Closed.' ) ) ), $in ) );
-		self::assertSame( ( in_array( $says, array( self::STAYS, self::APART ), true ) ? 'About us ' : '' ) . $says, $text );
+		self::assertSame( ( in_array( $says, array( self::STAYS, self::APART, self::ELSEWHERE ), true ) ? 'About us ' : '' ) . $says, $text );
 		if ( ! $new ) {
 			$row = self::conflict_html( array( 'way' => 'refused', 'form' => null, 'refused' => $held, 'effect' => array( 'objects' => array( array( 'n' => 11, 'name' => 'About us' ) ) ) ) );
 			self::assertSame( 'About us Page' . $says, self::row( $row, 11 ) );
