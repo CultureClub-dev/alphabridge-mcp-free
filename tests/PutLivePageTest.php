@@ -1057,6 +1057,37 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: whatever the report says of a plugin, a theme or the theme that
+	 * runs, with AlphaBridge Pro or without, the list never tells the person
+	 * to make the change of the copy on the live site without «If».
+	 * Sonst: she brings there what a tool that copies a site did to the copy.
+	 */
+	public function testOfAPluginOrThemeTheListNeverSaysToMakeTheChangeAnyway(): void {
+		$texts = array();
+		$said  = new \ReflectionMethod( \AB_MCP_Transfer_View::class, 'stays_text' );
+		foreach ( array_keys( \AB_MCP_Sync_Pairs::COPY_PARTS ) as $kind ) {
+			foreach ( array_keys( \AB_MCP_Sync_Decision::UNIT_WORDS ) as $result ) {
+				foreach ( array( 'none', 'keep', 'locked', 'choose', 'take_over', 'create', 'remove', 'switch', 'switch_theme' ) as $action ) {
+					foreach ( array( array(), array( 'files' => 'open' ), array( 'files' => 'conflict' ), array( 'files' => 'changed_on_staging', 'activation' => 'open' ), array( 'files' => 'equal', 'activation' => 'open' ) ) as $parts ) {
+						foreach ( array( array( '1.2', '1.10' ), array( '1.10', '1.2' ), array( null, null ) ) as list( $there, $here ) ) {
+							$entry = array( 'kind' => 'environment', 'subtype' => $kind, 'ref' => 'x', 'result' => $result, 'action' => $action, 'parts' => $parts, 'differs' => array_keys( $parts ), 'staging' => array( 'version' => $there ), 'live' => array( 'version' => $here ) );
+							$why   = \AB_MCP_Transfer::why_stays( $entry, \AB_MCP_Transfer::stayed( $entry ) );
+							foreach ( array( $why, 'pro' === $why ? '' : $why ) as $one ) {
+								$texts[ $one ][ $kind ] = $said->invoke( null, "$kind|x", array( 'kind' => $kind, 'subtype' => $kind, 'live' => 'x', 'ref' => 'x', 'name' => 'x', 'why' => $one ), array() );
+							}
+						}
+					}
+				}
+			}
+		}
+		self::assertEqualsCanonicalizing( array( 'gone', 'removed', 'switch', 'both', 'differs', 'pro', '' ), array_keys( $texts ) );
+		foreach ( $texts as $why => $of ) {
+			self::assertStringNotContainsString( 'Please make this change directly on the live site.', implode( "\n", $of ), $why );
+		}
+		self::assertStringContainsString( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', $texts['']['plugin'] );
+	}
+
+	/**
 	 * Prüft, an area of widgets counts as a change of the copy only where a
 	 * visitor could see one: not the widgets in no area, nor an area empty on
 	 * both sites, or empty on one and not there on the other. Where a side

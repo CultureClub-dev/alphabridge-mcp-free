@@ -2195,7 +2195,14 @@ final class AB_MCP_Transfer_View {
 					return '';
 				}
 		}
-		return isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ? AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+		if ( isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ) {
+			return AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' );
+		}
+		if ( isset( AB_MCP_Sync_Pairs::COPY_PARTS[ $one['kind'] ] ) ) {
+			// The copy may differ by the tool that made it: no advice without «If».
+			return __( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', 'alphabridge-mcp' );
+		}
+		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**
