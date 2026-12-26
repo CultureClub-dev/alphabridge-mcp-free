@@ -1920,7 +1920,17 @@ final class AB_MCP_Transfer_View {
 		foreach ( is_array( $pickup ) ? $pickup['notes'] : array() as $note ) {
 			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
 		}
-		return self::stays_html( (array) ( $view['put']['stays'] ?? array() ), $in ) . $both . $html . '</div>';
+		return self::stays_html( (array) ( $view['put']['stays'] ?? array() ), $in, self::put_button( $view ) ) . $both . $html . '</div>';
+	}
+
+	/**
+	 * What no click takes along and no number counts, on the card beside the
+	 * button, also where nothing else stays.
+	 *
+	 * @return string Plain text.
+	 */
+	public static function own_text() {
+		return __( 'Users, comments and the settings of plugins stay as they are on the live site. If you changed one of them on the copy, change it there as well.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -1932,14 +1942,15 @@ final class AB_MCP_Transfer_View {
 	 * or post it lays into the trash, which has no row elsewhere; nor is what
 	 * has its button or its reason in its row under «Different on the copy
 	 * and on the live site».
-	 * At the end what is in no number: the settings and the data of plugins.
-	 * '' where nothing stays.
+	 * At the end what is in no number: the settings and the data of plugins,
+	 * where the card does not say so already. '' where nothing stays.
 	 *
 	 * @param array[] $stays By key: named_by() of AB_MCP_Transfer with why and parts.
 	 * @param array   $in    The entrance, for what a row above says of its piece.
+	 * @param bool    $card  Whether the card stands with its button, and with own_text().
 	 * @return string HTML, escaped.
 	 */
-	public static function stays_html( array $stays, array $in ) {
+	public static function stays_html( array $stays, array $in, $card = false ) {
 		if ( array() === $stays ) {
 			return '';
 		}
@@ -1989,7 +2000,7 @@ final class AB_MCP_Transfer_View {
 			}
 			$html .= array() === $rows ? '' : self::stays_rows( $rows, $ns, array_sum( array_map( 'count', $texts ) ), 'ab-staging-transfer__piece' );
 		}
-		return $html . '</ul><p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p></div>';
+		return $html . '</ul>' . ( $card ? '' : '<p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p>' ) . '</div>';
 	}
 
 	/**

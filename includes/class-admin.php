@@ -4278,6 +4278,7 @@ class AB_MCP_Admin {
 			// With an entrance the click brings what Pro lists too.
 			$html .= '<p class="ab-ready__small">' . ( null === AB_MCP_Put_Live::admitted() ? esc_html__( 'This button puts pages, posts and media live.', 'alphabridge-mcp' ) : esc_html__( 'This button puts pages, posts, media, design, plugins and settings live. You see what goes live before you confirm.', 'alphabridge-mcp' ) ) . '</p>';
 			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
+			$html .= '<p class="ab-ready__small">' . esc_html( AB_MCP_Transfer_View::own_text() ) . '</p>';
 		}
 		return $html . '</section>';
 	}

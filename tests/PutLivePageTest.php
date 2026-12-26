@@ -484,7 +484,8 @@ final class PutLivePageTest extends TestCase {
 	 * R7 (E), decision B. Prüft the sentence under the button everywhere and
 	 * under it the small card about Pro with «Get Pro» where Pro is offered,
 	 * and not on a site with Pro. Where the click brings what Pro lists, the
-	 * sentence says that instead.
+	 * sentence says that instead. With each the sentence on what stays as it
+	 * is on the live site, users, comments and the settings of plugins.
 	 * Sonst: red at bcf8a95e; red at 18d7cadd, with Pro it leaves out half of
 	 * what the button does.
 	 */
@@ -494,6 +495,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( 'This button puts pages, posts and media live.', self::text( $html ) );
 		self::assertMatchesRegularExpression( '#<p class="ab-ready__small">This button puts pages, posts and media live\.</p><div class="ab-prohint"><p class="ab-prohint__line"><strong>With Pro, menus, design, plugins and settings go live too\.</strong></p><a class="ab-prohint__cta" href="[^"]+" target="_blank" rel="noopener">Get Pro#', $html, 'The small card about Pro right under the sentence.' );
 		self::assertStringContainsString( 'Put this state live', self::text( $html ), 'The card stands while the click fetches.' );
+		self::assertStringContainsString( AB_MCP_Transfer_View::own_text(), self::text( $html ), 'What no click takes, also where nothing else stays.' );
 		$GLOBALS['ab_test_filters'] = array();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
 		$text = self::text( self::card( $transfer ) );
@@ -1173,6 +1175,7 @@ final class PutLivePageTest extends TestCase {
 			self::assertSame( 0, self::xpath( $html )->query( '//button[normalize-space(.)="Put this state live"]' )->length, $case . ': no button.' );
 			self::assertFalse( AB_MCP_Transfer_View::put_button( $transfer ), $case );
 			self::assertStringNotContainsString( 'This button puts pages, posts and media live.', $text, $case . ': no sentence.' );
+			self::assertStringNotContainsString( AB_MCP_Transfer_View::own_text(), $text, $case );
 			self::assertStringNotContainsString( 'With Pro', $text, $case . ': no card about Pro.' );
 			self::assertStringNotContainsString( 'ab-prohint', $html, $case );
 		}
