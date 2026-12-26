@@ -1043,6 +1043,7 @@ final class PutLivePageTest extends TestCase {
 			'one the live site updated'     => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'changed_live', 'activation' => 'open' ) ), 1 ),
 			'one whose files stay as well'  => array( 'differs', $unit( 'plugin', 'none', 'differs' ) + array( 'differs' => array( 'files', 'activation' ) ), 1 ),
 			'one whose files have no base'  => array( 'differs', $unit( 'theme', 'none', 'open' ) + array( 'differs' => array( 'files' ), 'parts' => array( 'files' => 'open' ) ), 1 ),
+			'one turned on here as well'    => array( 'differs', $unit( 'plugin', 'none', 'changed_live' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'open', 'activation' => 'changed_live' ) ), 1 ),
 			'another theme that runs'       => array( 'differs', $unit( 'theme_choice', 'none', 'differs' ) + array( 'differs' => array( 'activation' ) ), 1 ),
 			'another one chosen on both'    => array( 'both', $unit( 'theme_choice', 'locked', 'conflict' ), 1 ),
 			'a language file that differs'  => array( '', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),

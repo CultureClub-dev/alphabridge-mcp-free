@@ -1372,8 +1372,8 @@ final class AB_MCP_Transfer {
 	 * page (AB_MCP_Sync_Push::decidable()); switch, a plugin of which only
 	 * whether it runs differs, and nothing says who changed that; both, a
 	 * plugin or theme, or which theme runs, changed on both sites, asked
-	 * before pro, which leaves it too; differs, one of these that differs, and
-	 * nothing says where it was changed; must_use, a must-use plugin the copy
+	 * before pro, which leaves it too; differs, one of these that differs, or
+	 * whose files do, and nothing says where it was changed; must_use, a must-use plugin the copy
 	 * has, new there or changed, before pro as well: a host or a tool that
 	 * copies a site locks or hides the copy with one, or keeps it from sending
 	 * mail; theme, a setting of the theme; ''
@@ -1414,7 +1414,7 @@ final class AB_MCP_Transfer {
 		if ( 'plugin' === ( $entry['subtype'] ?? null ) && in_array( 'activation', $differs, true ) && 'open' === ( $entry['parts']['activation'] ?? 'open' ) && empty( $entry['locks'] ) && ! in_array( $files, array( 'open', 'conflict', 'changed_on_staging' ), true ) ) {
 			return 'switch';
 		}
-		if ( $unit && ( 'differs' === $result || ( 'open' === $result && 'open' === $files ) ) ) {
+		if ( $unit && ( 'differs' === $result || 'open' === $files ) ) {
 			return 'differs';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
