@@ -654,6 +654,47 @@ nicht geht oder anders ist, als man erwartet:
 - Bricht das erste Holen ab, nachdem es die Paare geschrieben hat, kann die
   Zahl «are the same on both sites» gleiche Stücke doppelt zählen.
 
+### Plugins und Themes (Zweig «l1-einheiten-paaren»)
+
+Der Knopf hält auch je Plugin, je Theme und die Themenwahl fest: Art, Name,
+Prüfsumme je Teil (`AB_MCP_Sync_Start::units()`). Die Stufe «Paare» gibt ihnen
+bei jedem Holen eine Grundlage (`units_made()`, `set_unit_base()` mit dem Beleg
+`AB_MCP_Sync_Unit_Proof::of_report()`): auf beiden gleich den Stand von jetzt,
+verschieden den Anfangsstand. Was bleibt und warum:
+
+- Welche Hauptdateien eines Plugins laufen, bekommt nie eine Grundlage
+  (`COPY_PARTS`): Kopierwerkzeuge schalten Plugins von sich aus aus, vor allem
+  solche für Anmeldung und Sicherheit. Der Schalter bleibt offen, die Karte
+  nennt das Plugin, auf Live ändert sich nichts. Ist dasselbe Plugin auch
+  aktualisiert, gehen seine Dateien live; den Schalter nennt die Karte erst
+  danach.
+- Ein solches Paar trägt ein Kennzeichen (`base_extra`, `clone`; `by_copy()`),
+  auch nachdem ein Lauf es weitergeführt hat. Es entfernt nie etwas auf Live
+  und stellt Dateien, die beide Seiten geändert haben, nie zur Wahl: Sie
+  bleiben, genannt. Bestätigt eine Person die Dateien (`wp_site_pairs`), gilt
+  ihr Paar wie jedes andere.
+- Fehlt den Dateien der Kopie eine Hauptdatei, die auf Live läuft, bleibt das
+  Plugin, bei jedem Paar.
+- Gleiche Version, und der Kopie fehlen nur Dateien: Das gilt als vom
+  Kopierwerkzeug weggelassen und bekommt keine Grundlage. Wer dort selbst nur
+  Dateien löscht, löscht sie auch auf Live von Hand.
+- Schreibt ein Plugin in seinen eigenen Ordner, gilt es als geändert: nur auf
+  der Kopie, dann nennt es die Rückfrage; auf beiden, dann bleibt es.
+- Ohne Anfangsstand (Verbindungscode, Kopie von vor dieser Fassung) bleibt,
+  was beim ersten Holen verschieden ist, wie bisher. Dasselbe gilt, wenn die
+  Einheiten beim Knopf nicht in `UNIT_CALLS` Aufrufen zu lesen waren oder ein
+  Aufruf dabei abbrach.
+- Zwischen Knopf und Kopie: Aktualisiert Live ein Plugin in dieser Zeit und
+  die Person es danach auf der Kopie noch einmal, gilt es als auf beiden
+  geändert und bleibt. Das nächste gleiche Holen löst es. Geht Live auf die
+  Version des Anfangsstands zurück, gilt die Version aus dem Fenster als
+  Änderung der Kopie; die Rückfrage nennt sie.
+- Was Live nach dem Kopieren gelöscht hat und die Kopie beim ersten Holen noch
+  hat, gilt als neu auf der Kopie und kommt mit AlphaBridge Pro zurück, wie
+  bisher.
+- Must-use-Plugins, Sprachdateien, Schriften und Dateien in uploads bekommen
+  hier keine Grundlage.
+
 ### Was die Karte dazu sagt
 
 - «Nur auf der Kopie» hat eine Zahl, `AB_MCP_Put_Live::remains()`, aus dem

@@ -211,4 +211,175 @@ final class SyncPickupUnitsTest extends TestCase {
 		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
 		self::assertSame( array(), self::noted(), 'A state, and no unit in it.' );
 	}
+
+	/**
+	 * Prüft, on a copy made with the button and changed before its first
+	 * fetching: a plugin, a plugin of one file and a theme updated there are
+	 * changed on the copy and go live; a plugin only this site updated is
+	 * kept; one both sites updated to the same version is the same; one both
+	 * changed differently stays, named, and offers no choice; a plugin
+	 * turned off on the copy is counted, and nothing turns it off here.
+	 * Sonst: red at 46a3872a, each of them «differs», and no plugin or theme
+	 * that was there as the copy was made ever goes live.
+	 */
+	public function testWhatTheCopyUpdatedBeforeTheFirstFetchingGoesLive(): void {
+		self::of( 'a_copy' );
+		self::put( 'b', 'plugin', 'ab-it-aktiv', '2.0.0' );
+		self::put( 'b', 'plugin', 'ab-it-einzeln', '1.1.0' );
+		self::put( 'b', 'theme', 'ab-it-eltern', '1.1.0' );
+		self::put( 'a', 'plugin', 'ab-it-basis', '1.1.0' );
+		self::put( 'a', 'plugin', 'ab-it-zwei', '1.1.0' );
+		self::put( 'b', 'plugin', 'ab-it-zwei', '1.1.0' );
+		self::put( 'a', 'plugin', 'ab-it-routinen', '1.1.0' );
+		self::put( 'b', 'plugin', 'ab-it-routinen', '' );
+		self::put( 'b', 'plugin', 'ab-it-routinen', '1.0.0' );
+		file_put_contents( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-routinen' ) . '/ab-it-routinen.php', "\n// Auf der Kopie bearbeitet.\n", FILE_APPEND );
+		self::off( 'b', 'ab-it-braucht' );
+		self::of( 'fetched' );
+		self::assertSame(
+			array(
+				'plugin ab-it-aktiv'       => array( 'changed_on_staging', 'take_over', 2 ),
+				'plugin ab-it-einzeln.php' => array( 'changed_on_staging', 'take_over', 2 ),
+				'theme ab-it-eltern'       => array( 'changed_on_staging', 'take_over', 2 ),
+				'plugin ab-it-basis'       => array( 'changed_live', 'keep', 0 ),
+				'plugin ab-it-zwei'        => array( 'equal', 'none', 0 ),
+				'plugin ab-it-routinen'    => array( 'conflict', 'locked', 1 ),
+				'plugin ab-it-braucht'     => array( 'open', 'none', 1 ),
+				'theme ab-it-kind'         => array( 'equal', 'none', 0 ),
+				'theme_choice theme_choice' => array( 'equal', 'none', 0 ),
+			),
+			self::said( array( 'plugin ab-it-aktiv', 'plugin ab-it-einzeln.php', 'theme ab-it-eltern', 'plugin ab-it-basis', 'plugin ab-it-zwei', 'plugin ab-it-routinen', 'plugin ab-it-braucht', 'theme ab-it-kind', 'theme_choice theme_choice' ) )
+		);
+	}
+
+	/** Every pair of a unit as it is stored. */
+	private static function rows(): array {
+		global $wpdb;
+		return $wpdb->get_results( 'SELECT * FROM ' . \AB_MCP_Sync_Schema::table( 'pairs' ) . " WHERE kind IN ( 'plugin', 'theme', 'theme_choice' ) ORDER BY id", ARRAY_A ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * Prüft, on a copy fetched once while it was the same: what is updated
+	 * there after it goes live as well. Where both sites updated a plugin by
+	 * themselves to the same version, the next fetching takes that as the
+	 * base, so a further update on the copy is one of the copy alone. One a
+	 * person confirmed keeps its base. A plugin turned off there stays on
+	 * here, and one deleted there stays here, each named; one deleted here is
+	 * not brought back; one whose pair an «Undo» made unclear is named. A fetching with nothing new writes no pair.
+	 * Sonst: red at 46a3872a; the plugin updated on both sites is «changed on
+	 * both» for good, and a pair would remove the plugin deleted there.
+	 */
+	public function testWhatChangesAfterTheFirstFetchingIsToldFromIt(): void {
+		self::of( 'a_copy' );
+		self::of( 'fetched' );
+		$first = self::rows();
+		self::of( 'fetched' );
+		self::assertSame( $first, self::rows(), 'Nothing new, nothing written.' );
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . \AB_MCP_Sync_Schema::table( 'pairs' ) . ' SET base_extra = %s WHERE kind = %s AND live_ref = %s', '{"modes":{"files":"equal"}}', 'plugin', 'ab-it-zwei' ) ); // phpcs:ignore WordPress.DB
+		$before = self::pair_of( 'plugin', 'ab-it-zwei' );
+		foreach ( array( 'a', 'b' ) as $site ) {
+			self::put( $site, 'plugin', 'ab-it-aktiv', '2.0.0' );
+			self::put( $site, 'plugin', 'ab-it-zwei', '1.1.0' );
+		}
+		self::of( 'fetched' );
+		self::assertSame( $before, self::pair_of( 'plugin', 'ab-it-zwei' ), 'The pair of a person.' );
+		// As «Undo» of the swap leaves it.
+		$undone = self::pair_of( 'theme', 'ab-it-anderes-eltern' );
+		self::assertIsArray( AB_MCP_Sync_Pairs::set_state( (int) $undone['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $undone['id'] ) ) ) );
+		file_put_contents( AB_MCP_IT_Code::path( 'b', 'theme', 'ab-it-anderes-eltern' ) . '/style.css', "\n/* Kopie */\n", FILE_APPEND );
+
+		self::put( 'b', 'plugin', 'ab-it-aktiv', 'startseite' );
+		self::put( 'b', 'theme', 'ab-it-eltern', '1.1.0' );
+		self::off( 'b', 'ab-it-braucht' );
+		self::put( 'b', 'plugin', 'ab-it-inaktiv', '' );
+		self::put( 'b', 'theme', 'ab-it-inaktiv', '' );
+		self::put( 'a', 'plugin', 'ab-it-allein', '' );
+		self::of( 'fetched' );
+		self::assertSame(
+			array(
+				'plugin ab-it-aktiv'   => array( 'changed_on_staging', 'take_over', 2 ),
+				'theme ab-it-eltern'   => array( 'changed_on_staging', 'take_over', 2 ),
+				'plugin ab-it-zwei'    => array( 'changed_alike', 'none', 0 ),
+				'plugin ab-it-braucht' => array( 'open', 'none', 1 ),
+				'plugin ab-it-inaktiv' => array( 'deleted_on_staging', 'keep', 1 ),
+				'theme ab-it-inaktiv'  => array( 'deleted_on_staging', 'keep', 1 ),
+				'plugin ab-it-allein'  => array( 'deleted_live', 'none', 0 ),
+				'theme ab-it-anderes-eltern' => array( 'differs', 'none', 1 ),
+			),
+			self::said( array( 'plugin ab-it-aktiv', 'theme ab-it-eltern', 'plugin ab-it-zwei', 'plugin ab-it-braucht', 'plugin ab-it-inaktiv', 'theme ab-it-inaktiv', 'plugin ab-it-allein', 'theme ab-it-anderes-eltern' ) )
+		);
+		$stays = self::of( 'stayed' );
+		self::assertCount( 2, $stays['This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.'] ?? array(), (string) wp_json_encode( $stays ) );
+		self::assertContains( 'plugin “AB IT Braucht”', $stays['Please make this change directly on the live site.'] ?? array() );
+		copy( AB_MCP_IT_Code::path( 'a', 'theme', 'ab-it-anderes-eltern' ) . '/style.css', AB_MCP_IT_Code::path( 'b', 'theme', 'ab-it-anderes-eltern' ) . '/style.css' );
+		self::of( 'fetched' );
+		self::assertSame( 'active', self::pair_of( 'theme', 'ab-it-anderes-eltern' )['state'], 'The same again: its pair holds again.' );
+	}
+
+	/**
+	 * Prüft: another theme chosen on the copy before its first fetching is a
+	 * change of the copy, which the click takes with its menus and widgets.
+	 * Sonst: red at 46a3872a, «differs» and locked: the theme never goes live.
+	 */
+	public function testAThemeChosenBeforeTheFirstFetchingGoesLive(): void {
+		self::on( 'a', 'switch_theme', 'twentyseventeen' );
+		update_option( 'widget_block', array( 2 => array( 'content' => '<p>Seite.</p>' ), 3 => array( 'content' => '<p>Fuss.</p>' ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'block-2' ), 'sidebar-2' => array( 'block-3' ), 'array_version' => 3 ) );
+		self::of( 'a_copy' );
+		self::on( 'b', 'switch_theme', 'twentytwentyone' );
+		wp_remote_get( AB_MCP_IT_Sites::url( 'b' ) . '/', array( 'timeout' => 30 ) );
+		self::of( 'fetched' );
+		self::assertSame( array( 'theme_choice theme_choice' => array( 'changed_on_staging', 'switch_theme', 2 ) ), self::said( array( 'theme_choice theme_choice' ) ) );
+	}
+
+	/**
+	 * Prüft, on a copy connected with its pairing code, which has no state it
+	 * began from: a plugin that differs stays as before, named; one the same
+	 * on both sites has its base, so its later update goes live.
+	 * Sonst: a difference of unknown origin goes live, or nothing ever does.
+	 */
+	public function testACopyConnectedWithACodeTellsOnlyWhatWasTheSame(): void {
+		self::of( 'button' );
+		self::of( 'copied', AB_MCP_IT_Sites::url( 'b' ) );
+		self::b( array_map( static fn( string $name ): array => array( 'op' => 'delete_option', 'name' => $name ), array( AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK ) ) );
+		self::pair();
+		self::put( 'b', 'plugin', 'ab-it-aktiv', '2.0.0' );
+		self::of( 'fetched', new SyncPickupTestFetcher( array(), true ) );
+		self::put( 'b', 'plugin', 'ab-it-basis', '1.1.0' );
+		self::of( 'fetched', new SyncPickupTestFetcher( array(), true ) );
+		self::assertSame(
+			array(
+				'plugin ab-it-aktiv' => array( 'differs', 'none', 1 ),
+				'plugin ab-it-basis' => array( 'changed_on_staging', 'take_over', 2 ),
+			),
+			self::said( array( 'plugin ab-it-aktiv', 'plugin ab-it-basis' ) )
+		);
+		self::assertNull( self::pair_of( 'plugin', 'ab-it-aktiv' ) );
+	}
+
+	/**
+	 * Prüft: a plugin whose main file that runs here is gone from its files on
+	 * the copy stays, and one of the same version of which the copy only lacks
+	 * a file, as a tool that copies a site leaves it out, gets no base; both
+	 * are named.
+	 * Sonst: the click stops a plugin on the live site, or takes files from it.
+	 */
+	public function testAPluginThatWouldBreakHereStays(): void {
+		foreach ( array( 'a', 'b' ) as $site ) {
+			file_put_contents( AB_MCP_IT_Code::path( $site, 'plugin', 'ab-it-aktiv' ) . '/cache.txt', 'Zwischenstand' );
+		}
+		self::of( 'a_copy' );
+		$plugin = AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-routinen' );
+		self::assertTrue( rename( "$plugin/ab-it-routinen.php", "$plugin/neu.php" ) );
+		self::assertTrue( unlink( AB_MCP_IT_Code::path( 'b', 'plugin', 'ab-it-aktiv' ) . '/cache.txt' ) );
+		self::of( 'fetched' );
+		self::assertSame(
+			array(
+				'plugin ab-it-routinen' => array( 'changed_on_staging', 'locked', 1 ),
+				'plugin ab-it-aktiv' => array( 'differs', 'none', 1 ),
+			),
+			self::said( array( 'plugin ab-it-routinen', 'plugin ab-it-aktiv' ) )
+		);
+	}
 }

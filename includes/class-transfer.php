@@ -1361,7 +1361,8 @@ final class AB_MCP_Transfer {
 	/**
 	 * Why a change of the copy stays there when a click goes, by what the
 	 * report says of it alone, the first that holds: gone, deleted on this
-	 * site since; removed, removed on the copy (contents only; asked only of
+	 * site since; removed, removed on the copy (contents, and a plugin or
+	 * theme this site keeps; asked only of
 	 * what is proven removed; what a click could take out of this site
 	 * has out instead, taken_out()); part, something was removed
 	 * from it there, so it stays whole (a menu: in_menus()); setting, one each
@@ -1382,7 +1383,7 @@ final class AB_MCP_Transfer {
 		if ( 'deleted_live_changed_staging' === $result && 'environment' !== $kind ) {
 			return 'gone';
 		}
-		if ( in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) ) {
+		if ( in_array( $result, self::REMOVED, true ) && ( AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) || ( 'keep' === $action && in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) ) ) {
 			return 'removed';
 		}
 		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
@@ -1621,7 +1622,7 @@ final class AB_MCP_Transfer {
 				unset( $out[ $kind ] );
 			}
 		}
-		return $out;
+		return $out + ( AB_MCP_Sync_Push::chooses_code() ? array() : array_fill_keys( array_keys( AB_MCP_Sync_Pairs::COPY_PARTS ), array() ) );
 	}
 
 	/**
@@ -1760,7 +1761,9 @@ final class AB_MCP_Transfer {
 	 * whether it goes,
 	 * an unclear pair, new on both sites, a unit that differs without a
 	 * pair, one deleted on one site and changed on the other, of which the
-	 * live site keeps its own; not a file of the uploads a plugin took away).
+	 * live site keeps its own; a plugin or theme removed there that is kept
+	 * here; not a file of the uploads a plugin took away; a plugin or theme
+	 * whose files are settled, but not which main files of it run).
 	 * Locked and an unclear pair count only where their result shows a change
 	 * of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
@@ -1784,11 +1787,11 @@ final class AB_MCP_Transfer {
 			|| ( 'option' === ( $entry['kind'] ?? null ) && ! in_array( (string) ( $entry['staging']['ref'] ?? '' ), array_merge( AB_MCP_Sync_Option_Schema::EVERYDAY, AB_MCP_Sync_Option_Schema::FIELDS ), true ) ) ) {
 			return 0;
 		}
+		$action = (string) ( $entry['action'] ?? '' );
+		$result = $entry['result'] ?? null;
 		if ( 'widget_area' === ( $entry['kind'] ?? null ) && self::unseen_area( $entry ) ) {
 			return 0;
 		}
-		$action = (string) ( $entry['action'] ?? '' );
-		$result = $entry['result'] ?? null;
 		if ( 'remove' === $action && AB_MCP_Sync_Out::structure( $entry['kind'] ?? null, $unit ) ) {
 			return 1;
 		}
@@ -1796,8 +1799,10 @@ final class AB_MCP_Transfer {
 			return 2;
 		}
 		$shown = in_array( $result, self::COPY_CHANGED, true );
-		$kept  = 'keep' === $action && in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true );
-		return $kept || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+		$kept  = 'keep' === $action && ( in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true ) || ( 'deleted_on_staging' === $result && in_array( $unit, AB_MCP_Sync_Decision::SWAPPED, true ) ) );
+		// A part of a unit that differs and has no base yet, whatever the other part says.
+		$open  = array() !== array_intersect( (array) ( $entry['differs'] ?? array() ), array_keys( (array) ( $entry['parts'] ?? array() ), 'open', true ) );
+		return $kept || $open || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**

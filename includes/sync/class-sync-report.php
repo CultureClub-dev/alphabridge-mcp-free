@@ -543,6 +543,35 @@ final class AB_MCP_Sync_Report {
 	}
 
 	/**
+	 * The units both sites have, as a report compared them: their two lines of
+	 * the environment, by kind NUL name (AB_MCP_Sync_Unit_Proof::of_report()).
+	 *
+	 * @param array    $found find(), done.
+	 * @param string[] $kinds The kinds.
+	 * @return array<string,array{staging:array,live:array}>|WP_Error Empty for a report without an environment.
+	 */
+	public static function units( array $found, array $kinds ) {
+		$ids = (array) ( $found['head']['environment'] ?? array() );
+		if ( array() === $ids ) {
+			return array();
+		}
+		$there = self::environment( $ids );
+		$parts = is_wp_error( $there ) ? $there : self::env_parts( $found['gid'], self::concurrent() );
+		if ( is_wp_error( $parts ) ) {
+			return $parts;
+		}
+		$by = array();
+		foreach ( array( 'staging' => $there['lines'], 'live' => array_merge( array(), ...array_column( $parts, 'lines' ) ) ) as $side => $lines ) {
+			foreach ( $lines as $line ) {
+				if ( isset( $line['env'], $line['ref'] ) && in_array( $line['env'], $kinds, true ) ) {
+					$by[ $line['env'] . "\0" . $line['ref'] ][ $side ] = $line;
+				}
+			}
+		}
+		return array_filter( $by, static fn( array $one ): bool => isset( $one['staging'], $one['live'] ) );
+	}
+
+	/**
 	 * The parts of the environment of this site in a group, in order: one
 	 * per number, without a gap, each read against its SHA-256 and of the
 	 * walk of the first.

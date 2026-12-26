@@ -1606,6 +1606,12 @@ final class AB_MCP_Sync_Decision {
 	 * them with their counts (paged() shows MAX_PATHS a list in the entry and
 	 * the others in entries after it).
 	 *
+	 * With a pair no person confirmed (AB_MCP_Sync_Pairs::by_copy(), from a
+	 * fetching) a unit removed on staging is kept here, one whose files
+	 * changed on both sides is locked without a choice, and which main files
+	 * run, which has no base there, is equal or open and hides nothing of its
+	 * files.
+	 *
 	 * @param string     $kind  A kind of UNIT_KINDS.
 	 * @param string     $ref   Its ref (the name of the unit).
 	 * @param array|null $s     The line of the staging site.
@@ -1630,11 +1636,17 @@ final class AB_MCP_Sync_Decision {
 		$why   = null;
 		$held  = $s['held'] ?? ( $l['held'] ?? null );
 		$lock  = AB_MCP_Sync_Env::LOCKS[ $kind ] ?? null;
+		$copy  = null !== $pair && AB_MCP_Sync_Pairs::by_copy( $pair );
 		if ( null !== $pair ) {
 			$entry['pair'] = array(
 				'id'    => (int) $pair['id'],
 				'state' => (string) $pair['state'],
 			);
+		}
+		if ( $copy && 'active' !== $pair['state'] ) {
+			// After an «Undo» its bases say nothing: as a unit without a pair, so that it is named.
+			$pair = null;
+			$copy = false;
 		}
 		// AlphaBridge itself (E12), on either side or both: shown by its
 		// version, never hashed nor taken over, not even where it is on one
@@ -1686,6 +1698,9 @@ final class AB_MCP_Sync_Decision {
 					if ( null === $have ) {
 						return self::unit_entry( $entry, array(), 'theme_choice' === $kind ? 'The theme that runs could not be read on ' . ( null === $s ? 'this site' : 'the staging site' ) . '.' : 'Which main files run could not be read on ' . ( null === $s ? 'this site' : 'the staging site' ) . '.', $held );
 					}
+					if ( null === $base && $copy ) {
+						continue;
+					}
 					if ( null === $base ) {
 						return self::unit_entry( $entry, array(), 'Its pair holds no base of the part ' . $part . '.', $held );
 					}
@@ -1700,8 +1715,9 @@ final class AB_MCP_Sync_Decision {
 				// base: a plugin or theme is removed here as well (Z8b
 				// branch 6); changed here since, or its files kept apart
 				// by a person (bases of the sides that differ: the files
-				// were never the same), it is kept.
-				$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );
+				// were never the same), it is kept; so it is where no
+				// person confirmed the pair.
+				$entry['action'] = null === $s ? ( $changed || $apart || $copy ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );
 			} else {
 				$entry['result'] = null === $s ? 'only_live' : 'only_staging';
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
@@ -1762,7 +1778,7 @@ final class AB_MCP_Sync_Decision {
 				if ( null === $base ) {
 					// A part without a base yet (Z44): open, until a person
 					// confirms it; the other parts are judged by their own.
-					$states[ $part ] = 'open';
+					$states[ $part ] = $copy && ! in_array( $part, $differs, true ) ? 'equal' : 'open';
 					continue;
 				}
 				$ss = hash_equals( $base['staging'], $have[ $part ]['s'] ) ? 'unchanged' : 'changed';
@@ -1790,7 +1806,7 @@ final class AB_MCP_Sync_Decision {
 				$entry['paths'] = $paths;
 			}
 		}
-		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock, $media );
+		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock, $media, $copy );
 		return self::unit_entry( $entry, $locks, null, $held );
 	}
 
@@ -1808,7 +1824,8 @@ final class AB_MCP_Sync_Decision {
 	 * Z8b branch 7), changed on staging and are unchanged here, and no part
 	 * of it is in conflict (Z8b branch 5: the swap of the code in Pro takes
 	 * the files; which main files
-	 * run stays with its own part and its own step); switched where only
+	 * run stays with its own part and its own step, and where one that runs
+	 * here is not among the files of staging, nothing of it goes); switched where only
 	 * which main files of a plugin run, or which theme runs, changed on
 	 * staging since the base of its pair (switch, switch_theme; Z8b branch
 	 * 6); kept where only this site changed; else locked with the lock of
@@ -1821,12 +1838,13 @@ final class AB_MCP_Sync_Decision {
 	 * @param array|null  $states The state of each part against its base; null without an active pair.
 	 * @param array|null  $lock   The lock of the kind (AB_MCP_Sync_Env::LOCKS), or null.
 	 * @param string|null $guard  A lock of a file of the uploads that keeps it from being taken over (unit_item(), files:guarded_folder), or null.
+	 * @param bool        $copy   Whether no person confirmed the pair (AB_MCP_Sync_Pairs::by_copy()): files both sides changed are no choice then, for a click would take the side of the copy.
 	 * @return array The entry with its action, and its locks.
 	 */
-	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null ) {
+	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null, $copy = false ) {
 		$locks  = array();
 		$files  = is_array( $states ) && isset( $states['files'] ) ? $states['files'] : null;
-		$choice = self::unit_choice( $kind, $states );
+		$choice = ! $copy && self::unit_choice( $kind, $states );
 		if ( $choice ) {
 			// A report loads Push (and with it the engine, whose action
 			// ab_mcp_sync_writers another plugin may put its entrances at)
@@ -1850,7 +1868,9 @@ final class AB_MCP_Sync_Decision {
 			$locks[] = $live;
 		}
 		$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );
-		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
+		// A main file that runs here and is not in the files of staging: with them the plugin would stop, unless the switch goes along.
+		$stops   = 'plugin' === $kind && 'changed_on_staging' !== ( $states['activation'] ?? null ) && array() !== array_diff( (array) ( $entry['live']['active'] ?? array() ), (array) ( $entry['staging']['mains'] ?? array() ) );
+		$takes   = $swapped && ! $stops && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
 		if ( null !== $guard && $takes ) {
 			// Its folder guarded on staging only (Z8b limit 12): never taken over open.
 			$locks[] = self::code_lock( $guard );
