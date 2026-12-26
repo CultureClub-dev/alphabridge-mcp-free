@@ -605,12 +605,14 @@ final class PutLiveCopyTest extends TestCase {
 	 * writes its logs, receipts, reports and exports into the uploads by
 	 * itself. Where nobody changed anything, the click has nothing and the
 	 * list is empty. A new page with a new image goes live with it; of what
-	 * the shop wrote, the list of its customers among it, nothing is named
+	 * the shop wrote, the list of its customers among it, and of a file given
+	 * to an import with its entry in the media library, nothing is named
 	 * and nothing comes to the live site. A file of the same name in another
 	 * folder is a file like any other.
 	 * Sonst: red at 2fefcaf8, the image and its page stay on the copy, each
 	 * telling the person to do the other first; and with the filter alone
-	 * the list names a log nobody wrote.
+	 * the list names a log nobody wrote, and the import goes live where the
+	 * live site guards the same folder.
 	 */
 	public function testOnAShopANewImageGoesLiveAndWhatTheShopWritesByItselfStays(): void {
 		$shop = static fn( $up ) => isset( $_POST['type'] ) ? array( 'basedir' => $up['basedir'] . '/woocommerce_uploads' ) + $up : $up; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the filter of the test.
@@ -632,7 +634,7 @@ final class PutLiveCopyTest extends TestCase {
 		$stay = static fn(): array => array_values( array_diff( array_merge( array(), ...array_values( self::stayed() ) ), array( 'must-use plugin “ab-it-copy.php”' ) ) );
 		add_filter( 'upload_dir', $shop );
 		try {
-			$put( 'a', array( 'wc-logs/a.log' => 'One.', 'woocommerce_uploads/.htaccess' => 'deny from all', 'woocommerce_uploads/reports/.htaccess' => 'deny from all' ) );
+			$put( 'a', array( 'wc-logs/a.log' => 'One.', 'woocommerce_uploads/.htaccess' => 'deny from all', 'woocommerce_uploads/reports/.htaccess' => 'deny from all', 'wc-imports/.htaccess' => 'deny from all', 'product-feeds/.htaccess' => 'deny from all' ) );
 			self::a_copy();
 			self::assertNotFalse( file_put_contents( self::mu(), "add_filter( 'upload_dir', static fn( \$up ) => isset( \$_POST['type'] ) ? array( 'basedir' => \$up['basedir'] . '/woocommerce_uploads' ) + \$up : \$up );\n", FILE_APPEND ) );
 			// The address of the copy comes from a filter of the test (mu()) over the constant of site B: the address of its uploads stands in its row.
@@ -648,9 +650,17 @@ final class PutLiveCopyTest extends TestCase {
 					'woocommerce_uploads/reports/customers.csv.headers' => 'Name,Email',
 					'wc-product-export-1.csv'                          => "ID,Name\n1,Cup\n",
 					'wc-product-export-1.csv.headers'                  => 'ID,Name',
+					'wc-imports/orders.csv'                            => "Order,Email\n7,anna@example.test\n",
+					'product-feeds/feed.json'                          => '[]',
+					'woocommerce_uploads/Ab1-GeoLite2-Country.mmdb'    => 'Countries.',
 				)
 			);
-			$files = $here();
+			// As wp_import_handle_upload() makes its entry.
+			$import = self::on_b( array( 'post_type' => 'attachment', 'post_status' => 'private', 'post_title' => 'orders.csv', 'post_mime_type' => 'text/csv' ) );
+			self::b( array( array( 'op' => 'update_meta', 'post' => $import, 'key' => '_wp_attached_file', 'value' => 'wc-imports/orders.csv' ) ) );
+			$library = static fn(): array => array_map( static fn( $id ) => basename( (string) get_attached_file( $id ) ), get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'fields' => 'ids', 'numberposts' => -1 ) ) );
+			$before  = $library();
+			$files   = $here();
 			self::fetched();
 			self::assertSame( array(), self::asked(), 'Nobody changed anything: no question. ' . self::$answer );
 			self::assertSame( array(), $stay() );
@@ -661,12 +671,14 @@ final class PutLiveCopyTest extends TestCase {
 			self::fetched();
 			$click = self::asked();
 			self::assertSame( array( 'confirm', 2 ), array( $click['phase'] ?? null, $click['count']['n'] ?? null ), self::$answer );
+			self::assertStringNotContainsString( 'orders', self::$answer . self::of( PutLiveTest::class, 'card' ) );
 			self::assertSame( array(), $stay(), 'Nothing stays.' );
 			self::assertSame( self::LIVE, self::yes() );
 			self::assertArrayHasKey( 'angebot', self::public_a() );
 			$live = get_page_by_path( 'angebot' );
 			self::assertSame( 'neu.jpg', basename( (string) get_attached_file( (int) get_post_thumbnail_id( $live ) ) ) );
 			self::assertSame( array(), array_values( preg_grep( '#(^|/)neu[^/]*\.jpg$#', array_diff( $here(), $files ), PREG_GREP_INVERT ) ), 'Only the files of the image came.' );
+			self::assertSame( array( 'neu.jpg' ), array_values( array_diff( $library(), $before ) ), 'And its entry alone.' );
 			self::assertSame( array(), $stay() );
 
 			$put( 'b', array( '2026/12/wc-logs/list.pdf' => self::PDF ) );

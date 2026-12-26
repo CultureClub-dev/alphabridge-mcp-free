@@ -324,6 +324,28 @@ final class SyncSafeTest extends TestCase {
 	}
 
 	/**
+	 * An entry of the media library whose file lies in a folder the takeover
+	 * leaves to its site is not there for it: neither for the inventory nor
+	 * for the canonical form nor for a package, by a relative and an
+	 * absolute path; any other entry is.
+	 */
+	public function testAnEntryOfTheMediaLibraryInAFolderLeftToItsSiteIsNotThereForTheTakeover(): void {
+		$ids = array();
+		foreach ( array( 'wc-imports/orders.csv', WP_CONTENT_DIR . '/uploads/wc-imports/more.csv', '2026/12/wc-imports/orders.csv', '2026/12/bild.jpg' ) as $path ) {
+			$ids[ $path ] = wp_insert_post( array( 'post_type' => 'attachment', 'post_status' => 'private', 'post_title' => basename( $path ), 'post_mime_type' => 'text/csv' ) );
+			add_post_meta( $ids[ $path ], '_wp_attached_file', $path );
+		}
+		$ids    = array_map( 'strval', $ids );
+		$there  = array_values( array_slice( $ids, 2 ) );
+		$source = AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() );
+		$kind   = AB_MCP_Sync_Db_Kinds::for_pair( 'attachment' );
+		$ask    = static fn( string $id ): array => array( 'kind' => 'attachment', 'ref' => $id, 'source' => $source );
+		self::assertSame( $there, array_values( array_intersect( array_column( $kind->inventory( $source, null )['objects'], 'ref' ), $ids ) ), 'The inventory.' );
+		self::assertSame( $there, array_values( array_filter( $ids, static fn( $id ) => is_array( $kind->canonical( $ask( $id ) ) ) ) ), 'The canonical form.' );
+		self::assertSame( $there, array_column( $kind->export( array_map( $ask, array_values( $ids ) ) ), 'ref' ), 'A package.' );
+	}
+
+	/**
 	 * A filter on upload_dir counts by what comes out of it: WordPress gives
 	 * the folder and the address of the rows, or the attachments lock.
 	 */

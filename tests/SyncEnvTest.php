@@ -2600,7 +2600,7 @@ final class SyncEnvTest extends TestCase {
 	 * same ID is overwritten by that of another post.
 	 */
 	public function testAFolderAtTheTopOfTheUploadsHoldsUnitsAndACacheOfABuilderIsCountedOnly(): void {
-		$shop = array( 'wc-logs', 'woocommerce_transient_files', 'woocommerce_uploads/reports' );
+		$shop = array( 'wc-logs', 'woocommerce_transient_files', 'woocommerce_uploads/reports', 'wc-imports', 'product-feeds' );
 		self::assertSame( array( 'elementor/css', 'bb-plugin/cache', 'bricks/css', 'oxygen/css', 'generateblocks', 'uag-plugin/assets', ...$shop ), array_keys( AB_MCP_Sync_Env::UPLOAD_CACHES ) );
 		foreach ( AB_MCP_Sync_Env::UPLOAD_CACHES as $cache => $source ) {
 			self::assertMatchesRegularExpression( in_array( $cache, $shop, true ) ? '/^WooCommerce: /' : '/^[A-Z][A-Za-z ]+: .*\bID\b/', $source, $cache . ': with its source, a file per post ID or what WooCommerce writes by itself.' );
@@ -2627,10 +2627,13 @@ final class SyncEnvTest extends TestCase {
 
 	/**
 	 * What WooCommerce writes into the uploads by itself (its logs, the
-	 * receipts that expire, the reports for download, an export of the
-	 * products until it is downloaded) is no unit, only counted in the root,
-	 * at its place right in the uploads and nowhere else; the files a
-	 * product sells and those of the same name elsewhere are units.
+	 * receipts that expire, the reports for download, the files given to an
+	 * import, the lists for other channels, an export of the products until
+	 * it is downloaded, the database of the countries) is no unit, only
+	 * counted in the root, at its place and nowhere else; the files a
+	 * product sells and those of the same name elsewhere are units. An entry
+	 * of the media library is left to its site by the same places, in any
+	 * spelling.
 	 */
 	public function testWhatWooCommerceWritesIntoTheUploadsByItselfIsCountedOnly(): void {
 		$own   = array(
@@ -2642,17 +2645,24 @@ final class SyncEnvTest extends TestCase {
 			'woocommerce_uploads/reports/.htaccess',
 			'wc-product-export-26-12-2026-1.csv',
 			'wc-product-export-26-12-2026-1.csv.headers',
+			'wc-imports/product-list.csv',
+			'wc-imports/.htaccess',
+			'product-feeds/feed-2026-12-26.json',
+			'woocommerce_uploads/Ab1-GeoLite2-Country.mmdb',
 		);
 		$units = array(
 			'2026/12/wc-logs/bild.pdf',
 			'2026/12/wc-product-export-1.csv',
 			'2026/12/woocommerce_uploads/reports/a.csv',
+			'Ab1-GeoLite2-Country.mmdb',
 			'my-wc-product-export-1.csv',
+			'shop/wc-imports/a.csv',
 			'shop/wc-logs/a.log',
 			'wc-product-export-1.csv.pdf',
 			'wc-product-export-1.pdf',
 			'wc-product-export-2.csv/a.pdf',
 			'woocommerce_uploads/.htaccess',
+			'woocommerce_uploads/2026/12/Ab1-GeoLite2-Country.mmdb',
 			'woocommerce_uploads/2026/12/book.zip',
 			'woocommerce_uploads/reports.pdf',
 		);
@@ -2669,6 +2679,14 @@ final class SyncEnvTest extends TestCase {
 		$acc  = self::acc();
 		self::assertSame( 'done', AB_MCP_Sync_Env::walk( $this->dir, null, $acc, PHP_INT_MAX, $skip, null, true ) );
 		self::assertSame( array( count( $own ), 2 * count( $own ) ), array( $acc['files'], $acc['bytes'] ), 'The root counts these and nothing else.' );
+		$left = static fn( string $path ): bool => \AB_MCP_Sync_Media::left_to_its_site( array( array( 'key' => '_edit_lock', 'value' => '1' ), array( 'key' => '_wp_attached_file', 'value' => $path ), array( 'key' => '_wp_attached_file', 'value' => 'x.jpg' ) ) );
+		foreach ( array_merge( $own, array( 'WC-Imports/a.csv', 'elementor/css/scan.jpg' ) ) as $path ) {
+			self::assertTrue( $left( $path ), 'An entry of the media library: ' . $path );
+		}
+		foreach ( array_merge( $units, array( '', 'wc-imports', '2026/12/neu.jpg' ) ) as $path ) {
+			self::assertSame( 'wc-imports' === $path, $left( $path ), 'Any other entry: ' . $path );
+		}
+		self::assertFalse( \AB_MCP_Sync_Media::left_to_its_site( array() ), 'No file named.' );
 	}
 
 	/**

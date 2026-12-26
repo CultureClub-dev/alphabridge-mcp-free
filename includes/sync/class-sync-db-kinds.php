@@ -2302,6 +2302,23 @@ class AB_MCP_Sync_Kind_Attachment extends AB_MCP_Sync_Kind_Post {
 	}
 
 	/**
+	 * The rows of an attachment, read once, as for a post; null, as for one
+	 * that is not there, where its file is one the takeover leaves to its
+	 * site (AB_MCP_Sync_Media::left_to_its_site()): what a person gave
+	 * WooCommerce to import holds orders and customers, and no click touches
+	 * them. The one place that decides it: the inventory, the canonical form
+	 * and every package read an attachment through here, on both sites, so
+	 * neither the report nor the question nor a writer ever has one.
+	 *
+	 * @param int $id Attachment id.
+	 * @return array{row:array|null,meta:array|null,tax:array|null}|null
+	 */
+	protected static function rows( $id ) {
+		$rows = parent::rows( $id );
+		return is_array( $rows['meta'] ?? null ) && AB_MCP_Sync_Media::left_to_its_site( $rows['meta'] ) ? null : $rows;
+	}
+
+	/**
 	 * The objects of a package of objects: each attachment read as the
 	 * inventory reads it, with its content as the rows hold it (the same
 	 * reading, A4), and its file list in its form.

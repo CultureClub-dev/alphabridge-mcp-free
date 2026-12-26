@@ -589,7 +589,10 @@ final class AB_MCP_Sync_Export {
 			return $objects;
 		}
 		$held = array();
+		$read = array();
 		foreach ( $objects as $object ) {
+			$read[ (string) $object['ref'] ] = true;
+
 			$object = self::checked_content( $object );
 			$status = AB_MCP_Sync_Inventory::status_of( $object );
 			if ( 'b9' === $status || array() !== $object['credentials']['mixed'] || self::credential_locked( $object['locks'] ) ) {
@@ -614,7 +617,9 @@ final class AB_MCP_Sync_Export {
 				}
 				continue;
 			}
-			$lacks = AB_MCP_Sync_Export_Rights::withheld(
+			// One its kind does not read is not there for the takeover
+			// (AB_MCP_Sync_Kind_Attachment::rows()).
+			$lacks = ! isset( $read[ (string) $id ] ) ? 'gone' : AB_MCP_Sync_Export_Rights::withheld(
 				array(
 					'kind' => 'attachment',
 					'ref'  => (string) $id,
