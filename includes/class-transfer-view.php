@@ -1582,7 +1582,7 @@ final class AB_MCP_Transfer_View {
 			case 'back':
 				return __( 'Stays on the live site, because Undo brought it back there. To remove it, delete it there yourself.', 'alphabridge-mcp' );
 			case 'held_menu':
-				return __( 'Stays on the live site with this click, because the menu that takes its place does not go live yet and the navigation would be empty there.', 'alphabridge-mcp' );
+				return __( 'Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live.', 'alphabridge-mcp' );
 			case 'removed':
 				return self::removed_text();
 			case 'other':

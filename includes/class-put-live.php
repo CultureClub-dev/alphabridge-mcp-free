@@ -2665,7 +2665,7 @@ final class AB_MCP_Put_Live {
 		$trash = array_filter( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), static fn( $why ): bool => '' === $why );
 		$keeps = array_intersect_key( $trash, array_flip( array_filter( (array) ( $said[ self::KEEPS ] ?? array() ), 'is_string' ) ) );
 		foreach ( $keeps as $key => $why ) {
-			// To delete it there would leave the navigation of the site empty: no word of that.
+			// To delete it there would take it out of the menu that stays: no word of that.
 			$keeps[ $key ] = 'menu_item' === $put['names'][ $key ]['kind'] ? 'held_menu' : 'removed';
 		}
 		foreach ( array_keys( array_diff_key( $trash, $keeps ) ) as $key ) {
