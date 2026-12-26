@@ -951,7 +951,7 @@ e('gone-what-is-there', 'lines(): what is there on the staging site is never sai
   "\t\t\t\t\t\t$out   = array_diff_key( $out, $there );\n",
   "", 'gon', 'testWhatIsThereHasNoNoteAndNoNumberComesTwice')
 e('gone-in-its-package', 'lines(): a note goes into the one package that read the place of its number', GN,
-  "\t\treturn $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );",
+  "\t\treturn 'unit' !== $note[0] && $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );",
   "\t\treturn true;", 'gon', 'testANoteGoesIntoThePackageThatReadItsNumber')
 e('gone-language', 'lines(): the line names the language the page had', GN,
   "'language' => $language,",

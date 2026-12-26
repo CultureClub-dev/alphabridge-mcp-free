@@ -584,7 +584,7 @@ e('env-on', 'live_environment(): a part goes on from the state of the one before
 e('env-parts', 'parse_name(): the parts of the environment are files of a report', P,
   "'/^([hx])([a-z2-7]{52})\\z|^([cdeiv])([0-9]{4})-([a-z2-7]{52})\\z/'", "'/^([hx])([a-z2-7]{52})\\z|^([cdei])([0-9]{4})-([a-z2-7]{52})\\z/'", 'it', 'testTheEnvironmentOfThisSiteIsReadInPartsWithTheSameEntries')
 e('without', 'finish(): without packages of the environment one entry, not compared', RE,
-  "\t\t$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs );", "\t\t$environment = AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs );", 'it', 'testWithoutEnvironmentTheReportSaysItIsNotComparedWithTheWay')
+  "\t\t$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs, $env_side['gone'], AB_MCP_Sync_Gone::units_here( (string) $head['source_id'] ) );", "\t\t$environment = AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs, $env_side['gone'], AB_MCP_Sync_Gone::units_here( (string) $head['source_id'] ) );", 'it', 'testWithoutEnvironmentTheReportSaysItIsNotComparedWithTheWay')
 e('numbered', 'finish(): the environment numbered on after the objects', RE,
   "\t\t\t$report['entries'][] = array( 'n' => ++$n ) + $entry;", "\t\t\t$report['entries'][] = array( 'n' => $n ) + $entry;", 'it', MAIN)
 # Codex, round 1 of branch 7: on two sites.

@@ -1090,7 +1090,7 @@ e('entry-post-status', 'entry(): the status of a post for the report', INV,
 e('entry-meta', 'entry(): how many meta rows its form holds', INV,
   "\t\t\t$result['meta'] = count( $result['form']['meta'] );\n", "", 'itrep', IT_TERM)
 e('export-report-fields', 'line(): post_status, meta and instances go into the package', EXF,
-  "\t\t) + array_intersect_key( $object, array_flip( array( 'instances', 'meta', 'post_status' ) ) );", "\t\t);", 'itrep', IT_TERM)
+  "\t\t) + array_intersect_key( $object, array_flip( array( 'instances', 'meta', 'post_status', ...( true === $widgets ? array( 'widgets' ) : array() ) ) ) );", "\t\t);", 'itrep', IT_TERM)
 e('import-instances', 'LINE_FIELDS: a line may name its instances', IM,
   "\t\t'instances'       => 'names',\n", "", 'itrep', IT_WIDGET)
 e('import-meta', 'LINE_FIELDS: a line may count its meta', IM,

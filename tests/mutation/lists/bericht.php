@@ -4492,7 +4492,7 @@ return array(
 		'id'      => 'bericht/export-report-fields',
 		'clause'  => 'line(): post_status, meta and instances go into the package',
 		'file'    => $ex,
-		'search'  => "\t\t) + array_intersect_key( \$object, array_flip( array( 'builder', 'instances', 'meta', 'post_status' ) ) );",
+		'search'  => "\t\t) + array_intersect_key( \$object, array_flip( array( 'builder', 'instances', 'meta', 'post_status', ...( true === \$widgets ? array( 'widgets' ) : array() ) ) ) );",
 		'replace' => "\t\t);",
 		'run'     => $it( 'SyncReportTest', 'testANewTermWithMetaIsLockedAndOneWithoutIsCreated' ),
 		'expect'  => '/testANewTermWithMetaIsLockedAndOneWithoutIsCreated/',

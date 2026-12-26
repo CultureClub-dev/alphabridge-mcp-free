@@ -2953,7 +2953,7 @@ return array(
 		'id'      => 'lauf/gone-in-its-package',
 		'clause'  => 'lines(): a note goes into the one package that read the place of its number',
 		'file'    => $gn,
-		'search'  => "\t\treturn \$place > ( null === \$from ? 0 : \$read( \$from ) ) && \$place <= ( null === \$to ? PHP_INT_MAX : \$read( \$to ) );",
+		'search'  => "\t\treturn 'unit' !== \$note[0] && \$place > ( null === \$from ? 0 : \$read( \$from ) ) && \$place <= ( null === \$to ? PHP_INT_MAX : \$read( \$to ) );",
 		'replace' => "\t\treturn true;",
 		'run'     => $unit( 'SyncGoneTest', 'testANoteGoesIntoThePackageThatReadItsNumber' ),
 		'expect'  => '/testANoteGoesIntoThePackageThatReadItsNumber/',
