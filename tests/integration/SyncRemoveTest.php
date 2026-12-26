@@ -2393,7 +2393,7 @@ final class SyncRemoveTest extends TestCase {
 			self::assertSame( array_fill( 0, count( $gone ), 'trash' ), array_map( array( self::class, 'status_of' ), $gone ) );
 			return $said;
 		};
-		self::assertSame( self::NOTHING . ' 1 change did not go live. Why, and what to do, is under More settings → Takeover.', $click( $ids[0] ), 'The plugin that makes the copy stays.' );
+		self::assertSame( self::NOTHING . ' 1 change is still only on the copy: must-use plugin “ab-it-copy.php”. Why, and what to do, is under More settings → Takeover.', $click( $ids[0] ), 'The plugin that makes the copy stays.' );
 		SyncRemoveTestClick::$whole = true;
 		self::assertSame( self::NOTHING, $click( $ids[1] ) );
 		self::on_b( self::args( 'page', 'neuer-entwurf', 'Noch nicht fertig.', $draft ) );
