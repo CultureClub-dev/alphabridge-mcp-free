@@ -721,7 +721,7 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
-	 * The plugins, the themes and the theme that runs of this site, for the
+	 * The plugins, the themes, the files of translations and the theme that runs of this site, for the
 	 * state a staging copy begins from (AB_MCP_Sync_Start): their lines as
 	 * read() reads them, without those of their files, as far as $budget
 	 * seconds reach. A folder of a kind that could not be listed gives its
@@ -733,7 +733,7 @@ final class AB_MCP_Sync_Env {
 	 * @return array{lines:array[],at:array{step:int,after:array|null}|null} at null: done.
 	 */
 	public static function began( $at, $budget, $own ) {
-		$kinds    = array( 'plugin', 'theme' );
+		$kinds    = array( 'plugin', 'theme', 'language' );
 		$at       = $at ?? array( 'step' => 0, 'after' => null );
 		$deadline = self::now() + (float) $budget;
 		$first    = null !== $own;

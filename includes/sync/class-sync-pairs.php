@@ -453,6 +453,7 @@ final class AB_MCP_Sync_Pairs {
 	const COPY_PARTS = array(
 		'plugin'       => array( 'files' ),
 		'theme'        => array( 'files' ),
+		'language'     => array( 'files' ),
 		'theme_choice' => array( 'activation' ),
 	);
 

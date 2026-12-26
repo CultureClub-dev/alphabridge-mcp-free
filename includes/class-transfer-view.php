@@ -273,7 +273,7 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'file', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'language', 'file', 'theme' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
 	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'held_menu', 'held_link', 'removed', 'other' );
@@ -303,6 +303,11 @@ final class AB_MCP_Transfer_View {
 	 * @return string Plain text.
 	 */
 	public static function change_word( array $one ) {
+		if ( isset( $one['files'] ) ) {
+			// The files of the translations are one change (AB_MCP_Put_Live::folded()).
+			/* translators: %d: how many; one change in a list of changes, e.g. plugin “Akismet”, 248 translation files. */
+			return sprintf( _n( '%d translation file', '%d translation files', (int) $one['files'], 'alphabridge-mcp' ), (int) $one['files'] );
+		}
 		$kind    = (string) $one['kind'];
 		$subtype = (string) $one['subtype'];
 		$live    = (int) $one['live'];
@@ -2170,6 +2175,8 @@ final class AB_MCP_Transfer_View {
 				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
 			case 'unclear':
 				return self::decided_in_row( $key, $in ) ? '' : __( 'This is different on the copy and on the live site, and nothing shows where it was changed. If the version on the copy is the right one, make the change directly on the live site.', 'alphabridge-mcp' );
+			case 'language':
+				return __( 'These translations are not the same on both sites, and the click keeps those of the live site. WordPress updates translations by itself. If you translated something yourself on the copy, do the same on the live site.', 'alphabridge-mcp' );
 			case 'theme':
 				return __( 'The click does not take over the settings of your theme. If you changed one on the copy, set it on the live site yourself, under Appearance → Customize.', 'alphabridge-mcp' );
 			case 'row':

@@ -81,3 +81,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung.
 ### CSS und JavaScript in den Uploads (Zweig «Ablage», R5)
 
 - Eine CSS-Datei ist schon am Namen gesperrt, weil WordPress ihren Inhalt als reinen Text liest und darum jede ablehnt (`PLAIN`, 152 von 152 des Kerns 7.1.3); JavaScript bleibt offen, denn seinen Inhalt erkennt es meistens (210 von 233). Ein Skript, das die Prüfung doch ablehnt, kündigt die Rückfrage an, und es bleibt auf der Kopie.
+
+### Sprachdateien mit demselben Klick (Zweig «Ablage», N1)
+
+- Eine auf der Kopie geänderte Sprachdatei geht mit, wo der Anfangsstand der Kopie oder ein Holen mit gleichem Stand sie kennt und Live sie seither nicht änderte (`AB_MCP_Sync_Env::began()`, `COPY_PARTS`). Eine auf der Kopie gelöschte bleibt auf Live, ohne ein Wort; hat Live sie seither auch geändert, zählt sie zur einen Zeile der Übersetzungen (`AB_MCP_Put_Live::folded()`). Eine Kopie, deren Anfangsstand vor dieser Fassung entstand, kennt keine Sprachdatei: Dort bleibt, was schon vor dem ersten Holen verschieden war.

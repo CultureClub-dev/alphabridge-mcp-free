@@ -2048,19 +2048,50 @@ final class AB_MCP_Put_Live {
 			// One changed here after «Yes» (end()), though the report is older.
 			$laid[ $key ]['out'] = isset( $still[ $key ] ) ? 'edited' : ( 'post' === $one['kind'] ? 'next' : 'next_out' );
 		}
-		$stay   = count( $tried ) + count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
+		// The files of the translations that stay are one change, whether the click tried them or not.
+		$stay   = count( array_diff_key( $tried, $names ) ) + count( self::folded( array_intersect_key( $names, $tried ) + $left ) ) - count( self::folded( $left ) );
+		$stay  += count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 );
 		return array(
 			'n'      => count( $goes ) - count( $tried ) + $stay,
 			'goes'   => count( $goes ) - count( $tried ),
 			'ended'  => $ended,
 			'listed' => array() !== $list,
-			'names'  => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
+			'names'  => array_values( self::folded( array_intersect_key( $names, $goes ) + $left, array_diff_key( $goes, $tried ) ) + $draft ),
 			'stay'   => $stay,
-			'stays'  => array_map(
-				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
-				$draft + $laid + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
+			'stays'  => self::folded(
+				array_map(
+					static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
+					$draft + $laid + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
+				)
 			),
 		);
+	}
+
+	/**
+	 * What stays on the copy, with the files of the translations as one change:
+	 * WordPress brings hundreds of them with one plugin, and no person knows
+	 * one by its name. files, how many they are. Without an entrance those
+	 * AlphaBridge Pro takes are another one, as their sentence is.
+	 *
+	 * @param array[] $names As the names of unpaired(), by key.
+	 * @param array   $goes  By key what does not stay: left as it is.
+	 * @return array[]
+	 */
+	private static function folded( array $names, array $goes = array() ) {
+		$out = array();
+		foreach ( $names as $key => $one ) {
+			if ( 'language' !== ( $one['kind'] ?? null ) || isset( $goes[ $key ] ) ) {
+				$out[ $key ] = $one;
+				continue;
+			}
+			$why         = null === self::$entrance && 'pro' === $one['why'] ? 'pro' : 'language';
+			$key         = self::key( 'language', "\0" . $why );
+			$out[ $key ] = array(
+				'why'   => $why,
+				'files' => 1 + (int) ( $out[ $key ]['files'] ?? 0 ),
+			) + $one;
+		}
+		return $out;
 	}
 
 	/**
@@ -2725,7 +2756,7 @@ final class AB_MCP_Put_Live {
 		$front               = (array) ( $going['front'] ?? array() );
 		$list                = array_diff_key( $list, $front );
 		$groups['settings'] -= min( $groups['settings'], count( $front ) );
-		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) - (int) ( $put['wait'] ?? 0 );
+		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( self::folded( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) ) - (int) ( $put['wait'] ?? 0 );
 		$names = static fn( $of ): array => array_values( array_filter( array_map( 'strval', array_filter( is_array( $of ) ? $of : array(), 'is_scalar' ) ), 'strlen' ) );
 		return array(
 			'list'   => $list,
@@ -2816,10 +2847,10 @@ final class AB_MCP_Put_Live {
 			'goes'    => $true( $goes ),
 			'brought' => $true( $brought ),
 			'held'    => count( $all ) - count( $goes ),
-			'stay'    => (int) ( $put['stay'] ?? 0 ) - count( $brought ) + count( $all ) - count( $goes ),
+			'stay'    => (int) ( $put['stay'] ?? 0 ) - count( $names ) + count( self::folded( $names ) ) - count( $brought ) + count( $all ) - count( $goes ),
 			'hidden'  => count( array_intersect_key( $goes, $drafts ) ) + count( $quiet ),
 			'unseen'  => (array) ( $put['unseen'] ?? array() ) + $true( $quiet ),
-			'more'    => count( array_keys( array_column( array_diff_key( $names, $brought ), 'why' ), 'pro', true ) ),
+			'more'    => count( array_keys( array_column( self::folded( array_diff_key( $names, $brought ) ), 'why' ), 'pro', true ) ),
 			'waits'   => $waits,
 			'front'   => $front,
 		);
