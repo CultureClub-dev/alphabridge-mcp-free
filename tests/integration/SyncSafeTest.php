@@ -346,6 +346,45 @@ final class SyncSafeTest extends TestCase {
 	}
 
 	/**
+	 * The step that writes an attachment, a new one or one that is here,
+	 * refuses a file the takeover leaves to its site, whatever the staging
+	 * site sends: by the list as the core works it out, so in any spelling
+	 * and also where only a size or a backup lies there. Any other
+	 * attachment is written.
+	 */
+	public function testAFileLeftToItsSiteIsWrittenByNoStepWhateverTheStagingSiteSends(): void {
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-attachment-writer.php';
+		$id   = (string) wp_insert_post( array( 'post_type' => 'attachment', 'post_status' => 'private', 'post_title' => 'bild', 'post_mime_type' => 'image/jpeg' ) );
+		$line = AB_MCP_Sync_Db_Kinds::for_pair( 'attachment' )->export( array( array( 'kind' => 'attachment', 'ref' => $id, 'source' => AB_MCP_Sync_Inventory::source( AB_MCP_IT_Sync_Steps::addresses() ) ) ) )[0];
+		$ctx  = array( 'map' => array( 'post' => array(), 'term' => array() ), 'addresses' => AB_MCP_IT_Sync_Steps::addresses(), 'routes' => null, 'now' => time(), 'users' => array() );
+		$csv  = 'wc-imports/orders.csv';
+		$say  = static function ( string $file, array $size = array(), array $backup = array(), ?string $as = null ) use ( $line, $ctx, $id ): array {
+			$meta  = array( array( '_wp_attached_file', $file ), array( '_wp_attachment_metadata', serialize( array( 'file' => $file, 'sizes' => $size ) ) ), array( '_wp_attachment_backup_sizes', serialize( $backup ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the rows of the staging site.
+			$paths = array( $as ?? $file, ...array_column( $size, 'file' ), ...array_column( $backup, 'file' ) );
+			sort( $paths, SORT_STRING );
+			$sent                    = array( 'locks' => array() ) + $line;
+			$sent['content']['meta'] = $meta;
+			$sent['form']['files']   = array_map( static fn( string $path ): array => array( 'path' => $path, 'sha256' => str_repeat( 'a', 64 ), 'size' => 3 ), $paths );
+			$out                     = array();
+			foreach ( array( array( 'op' => 'create', 'live_ref' => null ), array( 'op' => 'update', 'live_ref' => $id ) ) as $item ) {
+				$got   = \AB_MCP_Sync_Attachment_Writer::target_of( $sent, $item + array( 'staging_ref' => $id ), $ctx );
+				$out[] = is_wp_error( $got ) ? array( $got->get_error_data()['lock']['key'] ?? $got->get_error_message(), $got->get_error_data()['facts']['cause'] ?? null ) : array_column( $got['files'], 'path' );
+			}
+			self::assertSame( $out[0], $out[1], 'A new one as one that is here.' );
+			return $out[0];
+		};
+		$left = static fn( string $path ): array => array( 'attachment:uploads_by_code', $path );
+		self::assertSame( $left( $csv ), $say( $csv ) );
+		self::assertSame( $left( $csv ), $say( './' . $csv, array(), array(), $csv ) );
+		self::assertSame( $left( 'WC-Imports/orders.csv' ), $say( 'WC-Imports/orders.csv' ) );
+		self::assertSame( $left( 'wc-product-export-1.csv' ), $say( 'wc-product-export-1.csv' ) );
+		self::assertSame( $left( $csv ), $say( 'bild.jpg', array( 'medium' => array( 'file' => $csv ) ) ), 'A size.' );
+		self::assertSame( $left( $csv ), $say( 'bild.jpg', array(), array( 'full-orig' => array( 'file' => $csv ) ) ), 'A backup.' );
+		self::assertSame( array( 'bild-1.jpg', 'bild.jpg' ), $say( 'bild.jpg', array( 'medium' => array( 'file' => 'bild-1.jpg' ) ) ) );
+		self::assertSame( array( '2026/12/wc-imports/orders.csv' ), $say( '2026/12/wc-imports/orders.csv' ), 'Of the same name elsewhere.' );
+	}
+
+	/**
 	 * A filter on upload_dir counts by what comes out of it: WordPress gives
 	 * the folder and the address of the rows, or the attachments lock.
 	 */
