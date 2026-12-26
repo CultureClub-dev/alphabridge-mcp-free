@@ -600,6 +600,84 @@ final class PutLiveCopyTest extends TestCase {
 	}
 
 	/**
+	 * Prüft, on a shop: on both sites code hangs on the filter of the uploads
+	 * that gives another folder for an upload of its own alone, and the shop
+	 * writes its logs, receipts, reports and exports into the uploads by
+	 * itself. Where nobody changed anything, the click has nothing and the
+	 * list is empty. A new page with a new image goes live with it; of what
+	 * the shop wrote, the list of its customers among it, nothing is named
+	 * and nothing comes to the live site. A file of the same name in another
+	 * folder is a file like any other.
+	 * Sonst: red at 2fefcaf8, the image and its page stay on the copy, each
+	 * telling the person to do the other first; and with the filter alone
+	 * the list names a log nobody wrote.
+	 */
+	public function testOnAShopANewImageGoesLiveAndWhatTheShopWritesByItselfStays(): void {
+		$shop = static fn( $up ) => isset( $_POST['type'] ) ? array( 'basedir' => $up['basedir'] . '/woocommerce_uploads' ) + $up : $up; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the filter of the test.
+		$put  = static function ( string $site, array $files ): void {
+			foreach ( $files as $file => $text ) {
+				wp_mkdir_p( dirname( self::uploads_root( $site ) . '/' . $file ) );
+				self::assertNotFalse( file_put_contents( self::uploads_root( $site ) . '/' . $file, $text ) );
+			}
+		};
+		$here = static function (): array {
+			$out = array();
+			foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( self::uploads_root( 'a' ), \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+				$out[] = substr( (string) $file, strlen( self::uploads_root( 'a' ) ) + 1 );
+			}
+			sort( $out );
+			return $out;
+		};
+		// What the list names, without the must-use plugin that makes site B the copy.
+		$stay = static fn(): array => array_values( array_diff( array_merge( array(), ...array_values( self::stayed() ) ), array( 'must-use plugin “ab-it-copy.php”' ) ) );
+		add_filter( 'upload_dir', $shop );
+		try {
+			$put( 'a', array( 'wc-logs/a.log' => 'One.', 'woocommerce_uploads/.htaccess' => 'deny from all', 'woocommerce_uploads/reports/.htaccess' => 'deny from all' ) );
+			self::a_copy();
+			self::assertNotFalse( file_put_contents( self::mu(), "add_filter( 'upload_dir', static fn( \$up ) => isset( \$_POST['type'] ) ? array( 'basedir' => \$up['basedir'] . '/woocommerce_uploads' ) + \$up : \$up );\n", FILE_APPEND ) );
+			// The address of the copy comes from a filter of the test (mu()) over the constant of site B: the address of its uploads stands in its row.
+			self::b( array( array( 'op' => 'update_option', 'name' => 'upload_url_path', 'value' => self::COPY . '/' . self::UPLOADS ) ) );
+			$put( 'a', array( 'wc-logs/a.log' => 'One. Two.' ) );
+			$put(
+				'b',
+				array(
+					'wc-logs/a.log'                                    => 'One. Three.',
+					'wc-logs/b.log'                                    => 'One.',
+					'woocommerce_transient_files/2026-12-27/ab'        => 'A receipt.',
+					'woocommerce_uploads/reports/customers.csv'        => "Name,Email\nAnna,anna@example.test\n",
+					'woocommerce_uploads/reports/customers.csv.headers' => 'Name,Email',
+					'wc-product-export-1.csv'                          => "ID,Name\n1,Cup\n",
+					'wc-product-export-1.csv.headers'                  => 'ID,Name',
+				)
+			);
+			$files = $here();
+			self::fetched();
+			self::assertSame( array(), self::asked(), 'Nobody changed anything: no question. ' . self::$answer );
+			self::assertSame( array(), $stay() );
+
+			$image = self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 60, 40, array( 200, 90, 20 ) ), array(), 'Neu' );
+			$page  = self::on_b( self::args( 'page', 'angebot', 'Neu auf der Kopie.' ) );
+			self::b( array( array( 'op' => 'update_meta', 'post' => $page, 'key' => '_thumbnail_id', 'value' => (string) $image ) ) );
+			self::fetched();
+			$click = self::asked();
+			self::assertSame( array( 'confirm', 2 ), array( $click['phase'] ?? null, $click['count']['n'] ?? null ), self::$answer );
+			self::assertSame( array(), $stay(), 'Nothing stays.' );
+			self::assertSame( self::LIVE, self::yes() );
+			self::assertArrayHasKey( 'angebot', self::public_a() );
+			$live = get_page_by_path( 'angebot' );
+			self::assertSame( 'neu.jpg', basename( (string) get_attached_file( (int) get_post_thumbnail_id( $live ) ) ) );
+			self::assertSame( array(), array_values( preg_grep( '#(^|/)neu[^/]*\.jpg$#', array_diff( $here(), $files ), PREG_GREP_INVERT ) ), 'Only the files of the image came.' );
+			self::assertSame( array(), $stay() );
+
+			$put( 'b', array( '2026/12/wc-logs/list.pdf' => self::PDF ) );
+			self::fetched();
+			self::assertSame( array( 'file “2026/12/wc-logs/list.pdf” in the uploads folder' ), $stay(), 'Of the same name elsewhere: a file like any other.' );
+		} finally {
+			remove_filter( 'upload_dir', $shop );
+		}
+	}
+
+	/**
 	 * Prüft, the button clicked once more while the copy of the first click
 	 * stands and no new one has reported, after a page was changed on both
 	 * sites: what the second click noted never counts for the first copy, so

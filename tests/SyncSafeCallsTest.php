@@ -507,6 +507,11 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Protected_Store::put_tree' => array( 1, 'Calls::backup(): the copy of an old file into the group of the step (media-<run>-<seq>), read back by the store and against was by the replacer.' ),
 			'AB_MCP_Update_Log::mark_replaced' => array( 1, 'Calls::replaced(): the note of the replacement of a file of the uploads (upload:<key>, the key AB_MCP_Sync_Media::fold()), written after its rename() moved the file; noted() reads its row back past every cache (Calls::option()) and unpacks it without classes.' ),
 		),
+		// The folder of the uploads (AB_MCP_Sync_Media::uploads()) comes from
+		// the rows; only where code hangs on its filter is WordPress asked too.
+		'class-sync-media.php'         => array(
+			'wp_upload_dir' => array( 1, 'as_worked_out(): only where code hangs on the filter upload_dir, and only once the rows of the folder and of its address are read raw and hold texts (from_rows(), AB_MCP_Sync_Rows::uploads_url()): whether WordPress gives the same two with that code; an answer of yes or no, the folder itself comes from the rows. It makes no folder; the time zone it reads names the month alone, which nothing here takes.' ),
+		),
 		'class-sync-media-package.php' => array(
 			'__' => array( 15, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 		),
@@ -865,7 +870,7 @@ final class SyncSafeCallsTest extends TestCase {
 	public function testTheScanSeesTheCodeAtAll(): void {
 		list( $calls ) = self::scan();
 		self::assertGreaterThan( 10, count( glob( dirname( __DIR__ ) . '/includes/sync/*.php' ) ) );
-		self::assertSame( 1, $calls['class-sync-media.php']['has_filter'] ?? 0, 'A function call.' );
+		self::assertSame( 2, $calls['class-sync-media.php']['has_filter'] ?? 0, 'A function call.' );
 		self::assertArrayHasKey( 'AB_MCP_Undo_Meta::rows', $calls['class-sync-rows.php'], 'A static call.' );
 		self::assertArrayHasKey( 'AB_MCP_Option_Guard::is_blocked', $calls['class-sync-option-schema.php'], 'A call through self:: of a parent.' );
 		self::assertArrayHasKey( '->next_tag', $calls['class-sync-html.php'], 'A method.' );
