@@ -47,8 +47,9 @@ final class PutLiveCopyFetcher {
 	/** @var SyncPickupTestFetcher */
 	private $inner;
 
-	public function __construct() {
-		$this->inner = new SyncPickupTestFetcher( array(), true );
+	/** @param bool $accepts False: the copy gets no announcement of what this site takes besides, so its lines are those of an older version. */
+	public function __construct( bool $accepts = true ) {
+		$this->inner = new SyncPickupTestFetcher( array(), $accepts );
 	}
 
 	public function get( $url, array $args = array() ) {

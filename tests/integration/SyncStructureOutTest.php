@@ -1047,6 +1047,9 @@ final class SyncStructureOutTest extends TestCase {
 	 * area, to which WordPress gives the number of the deleted one: both areas
 	 * go, and the report says which widget is new under an old number. With the
 	 * settings of the one here it is that one, dragged: the area it left stays.
+	 * Where the other site is of an older version, the lines of the copy have
+	 * no hash of a widget, and both areas stay as before, each counted: an
+	 * older live site does not order it, an older copy does not send it.
 	 * Sonst: red at 9d4be283, both changes stay on the copy for good.
 	 */
 	public function testANewWidgetUnderTheNumberOfADeletedOneIsNoneThatWasDragged(): void {
@@ -1055,11 +1058,14 @@ final class SyncStructureOutTest extends TestCase {
 		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
 		self::assertSame( array(), self::widgets_b( 'ab_it_widget_without', 'editor', 'sidebar-1', 'text-4' ) );
 		self::assertSame( 'text-4', self::widgets_b( 'ab_it_widget_new', 'sidebar-2', 'Neu', 'Ab Mai offen.' ) );
-		$says = static function (): array {
-			self::copy_of( 'fetched' );
+		$says = static function ( bool $sent = true ): array {
+			self::copy_of( 'fetched', new PutLiveCopyFetcher( $sent ) );
 			$source = (string) \AB_MCP_Sync_Anchor::active()['source_id'];
 			$found  = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Report::find( (string) AB_MCP_Transfer::entrance( $source )['report']['report_id'], $source ) );
 			$out    = array();
+			$lines  = array_filter( \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Report::packages( $found['head']['packages'] ) )['lines'], static fn( array $line ): bool => 'widget_area' === $line['kind'] );
+			self::assertCount( $sent ? count( $lines ) : 0, array_column( $lines, 'widgets' ) );
+			self::assertNotSame( array(), $lines );
 			foreach ( $found['index']['parts'] as $part ) {
 				foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $part ) as $entry ) {
 					if ( 'widget_area' === $entry['kind'] && AB_MCP_Transfer::stayed( $entry ) > 0 ) {
@@ -1071,8 +1077,10 @@ final class SyncStructureOutTest extends TestCase {
 			return $out;
 		};
 		self::assertSame( array( 'sidebar-1' => array( 'take_over', array( 'text-4' ), array() ), 'sidebar-2' => array( 'take_over', array(), array( 'text-4' ) ) ), $says() );
+		$before = array( 'sidebar-1' => array( 'locked', array(), array() ), 'sidebar-2' => array( 'take_over', array(), array() ) );
+		self::assertSame( $before, $says( false ), 'Without the hashes: as a widget that was dragged.' );
 		self::b( array( array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => get_option( 'widget_text' ) ) ) );
-		self::assertSame( array( 'sidebar-1' => array( 'locked', array(), array() ), 'sidebar-2' => array( 'take_over', array(), array() ) ), $says() );
+		self::assertSame( $before, $says(), 'The same settings: dragged.' );
 	}
 
 	/**
