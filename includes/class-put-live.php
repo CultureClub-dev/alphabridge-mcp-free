@@ -215,8 +215,8 @@ final class AB_MCP_Put_Live {
 	 * key as in put of AB_MCP_Transfer::unpaired(), what the click would take
 	 * out of the live site (TRASH) and the entrance holds back, an item of a
 	 * menu that keeps its position for example: it is in no list of the click,
-	 * stays, and the list says why: held_menu of a menu item, removed of
-	 * every other.
+	 * stays, and the list says why: held_menu of a menu item, held_link of a
+	 * category or tag, removed of every other.
 	 */
 	const KEEPS = 'keeps';
 
@@ -2665,8 +2665,8 @@ final class AB_MCP_Put_Live {
 		$trash = array_filter( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), static fn( $why ): bool => '' === $why );
 		$keeps = array_intersect_key( $trash, array_flip( array_filter( (array) ( $said[ self::KEEPS ] ?? array() ), 'is_string' ) ) );
 		foreach ( $keeps as $key => $why ) {
-			// To delete it there would take it out of the menu that stays: no word of that.
-			$keeps[ $key ] = 'menu_item' === $put['names'][ $key ]['kind'] ? 'held_menu' : 'removed';
+			// To delete it there would take the item out of the menu that stays, also with the term it links to: no word of that.
+			$keeps[ $key ] = array( 'menu_item' => 'held_menu', 'term' => 'held_link' )[ $put['names'][ $key ]['kind'] ] ?? 'removed';
 		}
 		foreach ( array_keys( array_diff_key( $trash, $keeps ) ) as $key ) {
 			$one          = $put['names'][ $key ];

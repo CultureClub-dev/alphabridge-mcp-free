@@ -1119,6 +1119,7 @@ final class SyncStructureOutTest extends TestCase {
 		'default' => 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.',
 		'removed' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
 		'held'    => 'Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live.',
+		'link'    => 'Stays on the live site with this click, because a menu there links to it, and that menu stays as it is until the new menu or theme of the copy goes live.',
 	);
 
 	/** The question of the card: how many it says go and stay, the names of those that go, and by its sentence the names of those that stay. */
@@ -1208,8 +1209,9 @@ final class SyncStructureOutTest extends TestCase {
 	 * Prüft: a person takes two items out of a menu on the copy and deletes a
 	 * tag, and the entrance holds one of the items and the tag back. The
 	 * question counts and names the other item alone as what goes, and these as
-	 * what stays, each once: of the item, that its menu stays as it is, and no
-	 * word of deleting it; so does the list. «Yes» takes out what the
+	 * what stays, each once: of the item, that its menu stays as it is, of the
+	 * tag, that such a menu links to it, and no word of deleting either; so
+	 * does the list. «Yes» takes out what the
 	 * question named.
 	 * Sonst: the question announces a deletion the click does not make, or a
 	 * person empties the navigation of the live site by hand.
@@ -1222,7 +1224,8 @@ final class SyncStructureOutTest extends TestCase {
 		self::live( 'emptied_on_copy', $gone, $kept );
 		self::deleted_on_copy( $tag, 'post_tag' );
 		SyncRemoveTestClick::$keeps = array( "menu_item|$kept", 'menu_item|0', "term|$tag" );
-		$stays = array( self::STAYS['held'] => array( 'menu item “Kontakt”' ), self::STAYS['removed'] => array( 'Tag “Sommer”' ) );
+		$stays = array( self::STAYS['held'] => array( 'menu item “Kontakt”' ), self::STAYS['link'] => array( 'Tag “Sommer”' ) );
+		ksort( $stays );
 
 		self::copy_of( 'asked' );
 		self::assertSame( array( 'goes' => 1, 'stay' => 2, 'names' => array( 'menu item “Aktion”' ), 'stays' => $stays ), self::asks() );
