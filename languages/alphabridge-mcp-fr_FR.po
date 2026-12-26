@@ -13708,3 +13708,51 @@ msgstr "L’adresse que cette page avait avant l’exécution (%s) n’est pas l
 #, php-format
 msgid "The page %1$d of this site now has the address %2$s and is otherwise as it was, so that the page written after it can have the address this one had."
 msgstr "La page %1$d de ce site a maintenant l’adresse %2$s et est, pour le reste, telle qu’elle était, afin de laisser son ancienne adresse à la page écrite après elle."
+
+msgid "Users, comments and the settings of plugins stay as they are on the live site. If you changed one of them on the copy, change it there as well."
+msgstr "Les utilisateurs, les commentaires et les réglages des extensions restent tels quels sur le site de production. Si vous avez modifié l’un d’eux sur la copie, modifiez-le aussi sur le site de production."
+
+msgid "This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself."
+msgstr "Cela a été supprimé sur le site de production, le clic ne le rétablit donc pas. Si vous voulez l’y retrouver, installez-le vous-même sur ce site."
+
+msgid "This plugin is active on one site and not on the other. The click leaves that as it is, because a tool that copies a site turns some plugins off by itself. If you changed it yourself, do the same on the live site."
+msgstr "Cette extension est active sur l’un des sites et pas sur l’autre. Le clic laisse cela tel quel, car un outil qui copie un site désactive de lui-même certaines extensions. Si vous avez fait cette modification vous-même, faites de même sur le site de production."
+
+msgid "The new version on the staging site no longer has the main file this plugin runs with on this site, so the plugin would stop here. Install the new version on this site yourself under Plugins and activate it, then make a new report."
+msgstr "La nouvelle version sur le site de staging n’a plus le fichier principal avec lequel cette extension fonctionne sur ce site, l’extension s’arrêterait donc ici. Installez vous-même la nouvelle version sur ce site, sous Extensions, et activez-la, puis créez un nouveau rapport."
+
+msgid "Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live."
+msgstr "Reste sur le site de production lors de ce clic, car son menu y reste tel quel jusqu’à ce que le nouveau menu ou le nouveau thème de la copie soit mis en ligne."
+
+msgid "Stays on the live site with this click, because a menu there links to it, and that menu stays as it is until the new menu or theme of the copy goes live."
+msgstr "Reste sur le site de production lors de ce clic, car un menu de ce site y renvoie, et ce menu reste tel quel jusqu’à ce que le nouveau menu ou le nouveau thème de la copie soit mis en ligne."
+
+msgid "Both sites changed this since you made the copy, so the click keeps the version of the live site. If you still want your change from the copy, make it on the live site as well."
+msgstr "Les deux sites ont modifié cela depuis que vous avez créé la copie, le clic conserve donc la version du site de production. Si vous voulez tout de même votre modification de la copie, faites-la aussi sur le site de production."
+
+msgid "This differs on the two sites, and nothing shows which site changed it, so the click leaves it as it is. If you changed it on the copy, do the same on the live site."
+msgstr "Cela diffère entre les deux sites, et rien n’indique lequel l’a modifié, le clic le laisse donc tel quel. Si vous l’avez modifié sur la copie, faites de même sur le site de production."
+
+msgid "The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site."
+msgstr "Le clic ne reprend pas cela, le site de production reste donc tel quel. Si vous l’avez modifié sur la copie, faites de même sur le site de production."
+
+msgid "This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site."
+msgstr "Cette extension must-use reste sur la copie, car WordPress exécute une telle extension immédiatement, sans qu’il faille d’abord l’activer. Un outil qui copie un site l’y a peut-être déposée. Si vous l’avez ajoutée ou modifiée vous-même, faites de même sur le site de production."
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "must-use plugin “%s”"
+msgstr "extension must-use « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "language file “%s”"
+msgstr "fichier de langue « %s »"
+
+#, php-format
+msgctxt "a change on the copy"
+msgid "file “%s” in the uploads folder"
+msgstr "fichier « %s » dans le dossier uploads"
+
+msgid "Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back."
+msgstr "Supprimé sur ce site depuis la création de la copie : la suppression s’applique ici, rien de staging n’est rétabli."

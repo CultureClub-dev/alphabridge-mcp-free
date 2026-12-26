@@ -5724,6 +5724,7 @@ final class PutLiveTest extends TestCase {
 			'plugin, turned on announced, done'          => array( $plugin, array( 'on' => $name ), array( 'b on' ), array( 'a on' ), 0 ),
 			'plugin, turned off announced, failed'       => array( $plugin, array( 'off' => $name ), array( 'a on' ), array(), 1 ),
 			'plugin, off and new announced, only off'    => array( $plugin, array( 'off' => $name, 'new' => $name ), array( 'a on' ), array( 'a off' ), 1, false ),
+			'plugin, off and its version announced, only off' => array( $plugin, array( 'off' => $name, 'new' => array( 'ab-it-inaktiv 1.1.0' ) ), array( 'a on' ), array( 'a off' ), 1, false, array(), 'ab-it-inaktiv 1.1.0' ),
 			'plugin, off and new announced, neither'     => array( $plugin, array( 'off' => $name, 'new' => $name ), array( 'a on' ), array(), 1, false ),
 			'plugin, off and new announced, done'        => array( $plugin, array( 'off' => $name, 'new' => $name ), array( 'a on' ), array( 'a off' ), 0 ),
 			'plugin, only off announced, done'           => array( $plugin, array( 'off' => $name ), array( 'a on' ), array( 'a off' ), 0, false ),
@@ -5748,7 +5749,8 @@ final class PutLiveTest extends TestCase {
 	 * nothing waits. A unit the question announced no switch of never waits,
 	 * however the two sites differ, and the files of a theme never do: its
 	 * switch is theme_choice. A plugin to be turned off and to go live in a
-	 * new version waits, once, also where only its version did not come; one
+	 * new version waits, once, also where only its version did not come, and
+	 * where the question names it with its version (new of its line); one
 	 * to be removed waits where it was only turned off, and is named instead
 	 * (sentence 21) where its files there were changed since the question.
 	 * Sonst: red at 8a30c71e for the announced switches that failed, at
@@ -5756,7 +5758,7 @@ final class PutLiveTest extends TestCase {
 	 * happen: the line says «Live. Your visitors see it now.» alone.
 	 */
 	#[DataProvider( 'switches' )]
-	public function testAnAnnouncedSwitchThatFailedWaits( array $keys, array $names, array $before, array $run, int $waits, bool $new = true, array $named = array() ): void {
+	public function testAnAnnouncedSwitchThatFailedWaits( array $keys, array $names, array $before, array $run, int $waits, bool $new = true, array $named = array(), ?string $as = null ): void {
 		$b  = self::new_pages( 1 );
 		$do = static function ( array $what ): void {
 			foreach ( $what as $one ) {
@@ -5785,7 +5787,7 @@ final class PutLiveTest extends TestCase {
 					'subtype' => $kind,
 					'ref'     => $ref,
 					'name'    => 'ab-it-inaktiv',
-				);
+				) + ( null === $as ? array() : array( 'new' => $as ) );
 			}
 			self::entrance( array_replace( self::listing_of( $list ), $names ) );
 			$take                               = self::take_piece( 'neu1' );
@@ -5806,6 +5808,7 @@ final class PutLiveTest extends TestCase {
 			$click = self::asked();
 			foreach ( $keys as $key ) {
 				self::assertNotSame( '', $click['pro']['list'][ $key ]['bound']['ref'], 'On the live site at the question: ' . $key );
+				self::assertSame( $as, $click['pro']['list'][ $key ]['new'] ?? null );
 			}
 			self::put_live( (string) $click['print'] );
 			$click = self::click_now();

@@ -272,12 +272,14 @@ final class AB_MCP_Sync_Env {
 	 * The fields of each kind of line besides env and ref, with their types:
 	 * text (any text), text? (or null), bool, bool?, count (a whole number
 	 * from 0), count?, hash? (64 hex or null), hex32, scalar? (text, whole
-	 * number, bool or null), list? (a list of texts, or null), entries (a
+	 * number, bool or null), list? (a list of texts, or null), unit_keys (a
+	 * list of AB_MCP_Sync_Gone::unit_key()), entries (a
 	 * list of files: path, size, SHA-256, mtime).
 	 */
 	const LINES = array(
 		'page'       => array(
 			'files' => 'text',
+			'gone'  => 'unit_keys',
 			'last'  => 'bool',
 			'seq'   => 'count',
 			'walk'  => 'hex32',
@@ -539,6 +541,10 @@ final class AB_MCP_Sync_Env {
 			'stage'  => 'Z8',
 			'reason' => 'The files of the unit changed on this site since the base of its pair, and on the staging site as well: the files written on this site would leave their folder, so there is no choice «staging wins». Bring both sides to the same version (the same files), then make a new report. A plugin that keeps writing into its own folder (logs, caches, backups) changes again after every write: update it by hand in wp-admin (Plugins → Update) instead.',
 		),
+		'code:main_gone'   => array(
+			'stage'  => 'Z8',
+			'reason' => 'The new version on the staging site no longer has the main file this plugin runs with on this site, so the plugin would stop here. Install the new version on this site yourself under Plugins and activate it, then make a new report.',
+		),
 		// The type rule of the files of the site (Z8b branch 7, L2;
 		// AB_MCP_Sync_File_Kind::admit()).
 		'files:code_in_uploads' => array(
@@ -712,6 +718,36 @@ final class AB_MCP_Sync_Env {
 			'lines' => $lines,
 			'state' => $state,
 		);
+	}
+
+	/**
+	 * The plugins, the themes and the theme that runs of this site, for the
+	 * state a staging copy begins from (AB_MCP_Sync_Start): their lines as
+	 * read() reads them, without those of their files, as far as $budget
+	 * seconds reach. A folder of a kind that could not be listed gives its
+	 * line (form root), as there.
+	 *
+	 * @param array{step:int,after:array|null}|null $at     Where the call before ended; null: begin.
+	 * @param float                                 $budget Seconds.
+	 * @param float|null                            $own    Seconds the first unit has at least; one that does not end in them is not read whole. Null: none of its own, one that does not end is left to the next call.
+	 * @return array{lines:array[],at:array{step:int,after:array|null}|null} at null: done.
+	 */
+	public static function began( $at, $budget, $own ) {
+		$kinds    = array( 'plugin', 'theme' );
+		$at       = $at ?? array( 'step' => 0, 'after' => null );
+		$deadline = self::now() + (float) $budget;
+		$first    = null !== $own;
+		$lines    = array();
+		while ( isset( $kinds[ $at['step'] ] ) ) {
+			$read  = self::unit_step( $kinds[ $at['step'] ], $at['after'], $deadline, PHP_INT_MAX, 'live', $first, array() === $lines, (float) $own );
+			$lines = array_merge( $lines, $read['lines'] );
+			if ( ! $read['done'] ) {
+				return array( 'lines' => $lines, 'at' => array( 'step' => $at['step'], 'after' => $read['after'] ) );
+			}
+			$at = array( 'step' => $at['step'] + 1, 'after' => null );
+		}
+		$lines[] = self::theme_choice();
+		return array( 'lines' => $lines, 'at' => null );
 	}
 
 	/**
@@ -1440,10 +1476,12 @@ final class AB_MCP_Sync_Env {
 	 * @param string     $side     live or staging.
 	 * @param bool       $first    No unit read yet in this call (cleared here): it has UNIT_BUDGET seconds of its own at least.
 	 * @param bool       $empty    No line in this part yet: a unit whose lines do not fit even so is too large for a part.
+	 * @param float|null $own      For began(): the seconds of the first unit instead of UNIT_BUDGET, and only the line of each unit, without those of its files.
 	 * @return array{lines:array[],done:bool,after:array|null}
 	 */
-	private static function unit_step( $kind, $place, $deadline, $room, $side, &$first, $empty ) {
+	private static function unit_step( $kind, $place, $deadline, $room, $side, &$first, $empty, $own = null ) {
 		$alone = $first;
+		$least = null === $own ? self::UNIT_BUDGET : $own;
 		if ( 'theme_root' === $kind ) {
 			// The themes of the further roots page by page, by strcmp() of
 			// their stylesheets, after the one the part before ended with
@@ -1512,7 +1550,7 @@ final class AB_MCP_Sync_Env {
 		// first unit of a call has it, then the time of the call; where it
 		// stops, after the last entry it visited (nested()).
 		$walk = array(
-			'until'   => $alone ? max( (float) $deadline, self::now() + self::UNIT_BUDGET ) : (float) $deadline,
+			'until'   => $alone ? max( (float) $deadline, self::now() + $least ) : (float) $deadline,
 			'visited' => 0,
 			'last'    => null,
 		);
@@ -1533,11 +1571,12 @@ final class AB_MCP_Sync_Env {
 			if ( ( ( array() !== $lines || ! $alone ) && self::now() >= $deadline ) || count( $lines ) >= $room ) {
 				return self::units_stop( $lines, $at );
 			}
-			$read = self::read_unit( $kind, $dir, $name, $flag, $side, $alone ? max( (float) $deadline, self::now() + self::UNIT_BUDGET ) : $deadline, $alone );
+			$read = self::read_unit( $kind, $dir, $name, $flag, $side, $alone ? max( (float) $deadline, self::now() + $least ) : $deadline, $alone );
 			if ( $read['stopped'] ) {
 				return self::units_stop( $lines, $at );
 			}
 			$of = self::unit_lines( $kind, $name, $read, $ctx );
+			$of = null === $own ? $of : array_slice( $of, 0, 1 );
 			if ( count( $lines ) + count( $of ) > $room ) {
 				if ( array() !== $lines || ! $empty ) {
 					return self::units_stop( $lines, $at );
@@ -3122,14 +3161,15 @@ final class AB_MCP_Sync_Env {
 	 * version before Z8b branch 4 has no update_uri, taken, its host unknown
 	 * (D1: no package of wordpress.org for it); one before Z8b limit 6 has
 	 * no requires, taken, the plugins it needs not known (UNIT_LATER); the
-	 * line of a root of files before GUARDS_FORM has no guards (FILES_LATER).
+	 * line of a root of files before GUARDS_FORM has no guards (FILES_LATER);
+	 * a page names what was deleted there (gone) only where it was asked for.
 	 *
 	 * @param array $line Line, its env a kind of LINES.
 	 * @return array<string,string> Field => type.
 	 */
 	private static function fields_of( array $line ) {
 		$fields = self::LINES[ $line['env'] ];
-		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {
+		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( array( 'files' => self::FILES_LATER, 'page' => array( 'gone' ) )[ $line['env'] ] ?? array() ) as $later ) {
 			if ( ! array_key_exists( $later, $line ) ) {
 				unset( $fields[ $later ] );
 			}
@@ -3172,6 +3212,8 @@ final class AB_MCP_Sync_Env {
 					}
 				}
 				return true;
+			case 'unit_keys':
+				return is_array( $value ) && array_is_list( $value ) && array() === array_filter( $value, static fn( $key ): bool => ! is_string( $key ) || 1 !== preg_match( AB_MCP_Sync_Gone::UNIT_KEY, $key ) );
 			case 'entries':
 				if ( ! is_array( $value ) || ! array_is_list( $value ) || array() === $value || count( $value ) > self::PER_LINE ) {
 					return false;
@@ -3222,9 +3264,11 @@ final class AB_MCP_Sync_Env {
 	 * @param array[] $staging The lines of the staging site.
 	 * @param array[] $live    The lines of this site.
 	 * @param array[] $pairs   The pairs of the source (AB_MCP_Sync_Pairs::decode()).
+	 * @param string[] $gone   What the staging site says was deleted there (AB_MCP_Sync_Gone::units()).
+	 * @param string[] $here   What this site says was deleted here since the copy was made (AB_MCP_Sync_Gone::units_here()).
 	 * @return array{entries:array[],counts:array,blocked:array[],guarded:string[],guards_known:bool} guarded: the folders of the uploads the media path lays no file of an attachment in (AB_MCP_Sync_Decision::guard_locks(), guards_path()); guards_known: whether staging named its guards in every folder (guards_of()).
 	 */
-	public static function compare( array $staging, array $live, array $pairs = array() ) {
+	public static function compare( array $staging, array $live, array $pairs = array(), array $gone = array(), array $here = array() ) {
 		$s = self::by_ref( $staging );
 		$l = self::by_ref( $live );
 		// A name one site holds by its rules and the other not: by its
@@ -3290,6 +3334,19 @@ final class AB_MCP_Sync_Env {
 						),
 						'upload' === $env ? self::upload_lock( $ref, isset( $s[ $env ][ $ref ] ), isset( $l[ $env ][ $ref ] ), $media, $guarded ) : null
 					);
+					if ( 'only_live' === $item['result'] && array() !== $gone && in_array( AB_MCP_Sync_Gone::unit_key( $env, $ref ), $gone, true ) ) {
+						// The copy had it: no tool left it out.
+						$item['deleted'] = true;
+					}
+					if ( 'only_staging' === $item['result'] && 'create' === $item['action'] && in_array( AB_MCP_Sync_Gone::unit_key( $env, $ref ), $here, true ) ) {
+						// No pair says it: the removal holds, as of one the copy changed since.
+						$item = array(
+							'result'  => 'deleted_live_changed_staging',
+							'action'  => 'keep',
+							'deleted' => true,
+							'words'   => 'Deleted on this site since the copy was made: the removal holds here, nothing of staging is brought back.',
+						) + $item;
+					}
 					foreach ( AB_MCP_Sync_Decision::paged( $item ) as $one ) {
 						$entries[] = $one;
 					}

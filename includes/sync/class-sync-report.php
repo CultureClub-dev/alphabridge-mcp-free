@@ -320,12 +320,13 @@ final class AB_MCP_Sync_Report {
 	 *
 	 * @param string[]   $ids      Package ids, in the order of their series; none: no environment.
 	 * @param mixed|null $deadline Null, or a deadline of AB_MCP_Sync_Deadline::at().
-	 * @return array{lines:array[],expires:int,packages:int}|WP_Error
+	 * @return array{lines:array[],expires:int,packages:int,gone:string[]}|WP_Error gone: the plugins and themes deleted there, as its pages name them.
 	 */
 	public static function environment( array $ids, $deadline = null ) {
 		$lines   = array();
 		$expires = PHP_INT_MAX;
 		$walk    = null;
+		$gone    = array();
 		foreach ( array_values( $ids ) as $i => $id ) {
 			$left = AB_MCP_Sync_Deadline::left( $deadline );
 			if ( true !== $left ) {
@@ -349,6 +350,7 @@ final class AB_MCP_Sync_Report {
 				);
 			}
 			$walk    = $page['walk'];
+			$gone    = $page['gone'] ?? $gone;
 			$expires = min( $expires, (int) $part['manifest']['expires'] );
 			// A name a credential holds by the rules of this site (the list of
 			// the import): by its SHA-256 only (Codex, round 1 of branch 7, A1).
@@ -366,6 +368,7 @@ final class AB_MCP_Sync_Report {
 			'lines'    => $lines,
 			'expires'  => $expires,
 			'packages' => count( $ids ),
+			'gone'     => $gone,
 		);
 	}
 
@@ -543,6 +546,38 @@ final class AB_MCP_Sync_Report {
 	}
 
 	/**
+	 * The units both sites have, as a report compared them: their two lines of
+	 * the environment, by kind NUL name (AB_MCP_Sync_Unit_Proof::of_report()).
+	 *
+	 * @param array    $found find().
+	 * @param string[] $kinds The kinds.
+	 * @return array<string,array{staging:array,live:array}>|WP_Error Empty for a report without an environment; the refusal of none for one that is not done, whose lines of this site are not whole.
+	 */
+	public static function units( array $found, array $kinds ) {
+		if ( null === $found['index'] ) {
+			return self::unknown();
+		}
+		$ids = (array) ( $found['head']['environment'] ?? array() );
+		if ( array() === $ids ) {
+			return array();
+		}
+		$there = self::environment( $ids );
+		$parts = is_wp_error( $there ) ? $there : self::env_parts( $found['gid'], self::concurrent() );
+		if ( is_wp_error( $parts ) ) {
+			return $parts;
+		}
+		$by = array();
+		foreach ( array( 'staging' => $there['lines'], 'live' => array_merge( array(), ...array_column( $parts, 'lines' ) ) ) as $side => $lines ) {
+			foreach ( $lines as $line ) {
+				if ( isset( $line['env'], $line['ref'] ) && in_array( $line['env'], $kinds, true ) ) {
+					$by[ $line['env'] . "\0" . $line['ref'] ][ $side ] = $line;
+				}
+			}
+		}
+		return $by;
+	}
+
+	/**
 	 * The parts of the environment of this site in a group, in order: one
 	 * per number, without a gap, each read against its SHA-256 and of the
 	 * walk of the first.
@@ -609,7 +644,7 @@ final class AB_MCP_Sync_Report {
 			return $pairs;
 		}
 		// The units with their pairs (Z8b, E2).
-		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs );
+		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs, $env_side['gone'], AB_MCP_Sync_Gone::units_here( (string) $head['source_id'] ) );
 		// The folders no file of an attachment is laid in: of the environment
 		// and of the field guards of the inventory (Z8b, the media path after
 		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.
@@ -648,7 +683,14 @@ final class AB_MCP_Sync_Report {
 			}
 		}
 		// The environment after the objects, numbered on (one cursor).
-		$n = count( $report['entries'] );
+		$n      = count( $report['entries'] );
+		$themes = array_filter( $environment['entries'], static fn( array $one ): bool => 'theme_choice' === ( $one['subtype'] ?? null ) && ! empty( $one['differs'] ) );
+		foreach ( array() === $themes ? array() : $report['entries'] as $i => $entry ) {
+			// An area the copy has no more, where another theme runs there: it went with its theme (AB_MCP_Transfer::stayed()).
+			if ( 'widget_area' === $entry['kind'] && 'deleted_on_staging' === $entry['result'] ) {
+				$report['entries'][ $i ]['other_theme'] = true;
+			}
+		}
 		foreach ( $environment['entries'] as $entry ) {
 			$report['entries'][] = array( 'n' => ++$n ) + $entry;
 		}

@@ -16,10 +16,18 @@
  * is the name of a credential only the SHA-256 of its ref, as in the
  * inventory (B9).
  *
+ * And of the code (units()): of each plugin, each theme and the theme that
+ * runs its kind, its name and the hash of each part a pair has
+ * (AB_MCP_Sync_Decision::part_hash()); never a path or a version, and a name
+ * a credential holds by its SHA-256, as in the environment.
+ *
  * How it is read. With the inventory of this site and the one reader of its
  * parts (AB_MCP_Sync_Proposal::read_on()), step by step, as a report reads
  * it: into a group of the area reports (LABEL), up to BUDGET seconds a call;
  * the row OPTION_TAKING holds where it stands, so the next call goes on.
+ * Then the units, one after the other (units_read()), in at most UNIT_CALLS
+ * calls with a mark of their own: where they take longer, or a call that read
+ * them did not come to its end, the state holds without them.
  * Read to its end, the lines go short into a group of the area base of the
  * protected store, which keeps them past a day (AB_MCP_Protected_Store::KEEP),
  * and the group of the reading goes.
@@ -54,7 +62,7 @@ final class AB_MCP_Sync_Start {
 	/** The label of both groups. */
 	const LABEL = 'start';
 
-	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal). */
+	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal), and once the inventory is whole units (units_read()). */
 	const OPTION_TAKING = 'ab_mcp_sync_start_taking';
 
 	/** The state the staging copy of the pair began from: gid, source_id; once it is used up (used()), its group as dates instead of gid, and what was removed on the copy before its first fetching (removed). With either told: what the click may not read and was named, with the time this site had last saved it then (locked_now()). */
@@ -74,6 +82,9 @@ final class AB_MCP_Sync_Start {
 
 	/** Calls that begin at the same place at most: the click and three times «Go on». */
 	const TRIES = 4;
+
+	/** Calls that read the plugins and themes at most, up to BUDGET seconds each. */
+	const UNIT_CALLS = 3;
 
 	/** The types others name by their name and theme, not by their number: one of another name or theme is another object (the additional CSS has the name of its theme as its ref). */
 	const NAMED = array( 'wp_template', 'wp_template_part', 'wp_global_styles' );
@@ -136,8 +147,8 @@ final class AB_MCP_Sync_Start {
 				);
 			}
 			// By the parts kept, not the objects read: the index of a very large site takes parts of its own first.
-			$row['tries'] = $row['from'] === $row['parts'] ? $row['tries'] + 1 : 1;
-			$row['from']  = $row['parts'];
+			$row['tries'] = self::at( $row ) === $row['from'] ? $row['tries'] + 1 : 1;
+			$row['from']  = self::at( $row );
 			self::note( $row );
 			$stuck = new WP_Error( 'ab_mcp_sync_start_stuck' );
 			if ( $row['tries'] > self::TRIES ) {
@@ -147,7 +158,7 @@ final class AB_MCP_Sync_Start {
 			if ( is_wp_error( $done ) ) {
 				$row['code'] = (string) $done->get_error_code();
 				self::note( $row );
-				return $row['from'] === $row['parts'] && self::TRIES === $row['tries'] ? $stuck : $done;
+				return self::at( $row ) === $row['from'] && self::TRIES === $row['tries'] ? $stuck : $done;
 			}
 			return array(
 				'gid'  => $row['base'],
@@ -159,8 +170,21 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * How far a noting is: the parts of the inventory kept, and the calls that
+	 * read units after it. A call that begins where the one before did came no
+	 * further, and the page goes on by itself only while this moves.
+	 *
+	 * @param array $row The row of OPTION_TAKING.
+	 * @return int
+	 */
+	public static function at( array $row ) {
+		return (int) $row['parts'] + (int) ( $row['units']['calls'] ?? 0 );
+	}
+
+	/**
 	 * The parts of the inventory of this site until it is read to its end or
-	 * the time of this request is over; then the short lines (keep()).
+	 * the time of this request is over; then the units (units_read()), then
+	 * the short lines (keep()).
 	 *
 	 * @param array $row The row of OPTION_TAKING (changed).
 	 * @return bool|WP_Error Whether it is whole.
@@ -192,7 +216,24 @@ final class AB_MCP_Sync_Start {
 			$row['code']    = '';
 			self::note( $row );
 		}
-		$gid = self::keep( $found, $again );
+		if ( ! isset( $row['units'] ) ) {
+			$row['units'] = array(
+				'at'    => null,
+				'lines' => array(),
+				'calls' => 0,
+				'open'  => false,
+				'done'  => false,
+			);
+			self::note( $row );
+			if ( $until - self::now() < self::BUDGET - self::STEP ) {
+				// The inventory took of this call what one large plugin may need: the units begin with the next.
+				return false;
+			}
+		}
+		if ( ! self::units_read( $row, $until ) ) {
+			return false;
+		}
+		$gid = self::keep( $found, $again, $row['units']['lines'] );
 		if ( is_wp_error( $gid ) ) {
 			return $gid;
 		}
@@ -203,22 +244,99 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * The units of this site until all are read or the time of this request is
+	 * over, short (short_unit()), in the row: at (where the reading stands,
+	 * AB_MCP_Sync_Env::began()), lines, calls, open (a call reads them now)
+	 * and done. Where the call before did not come to its end, or UNIT_CALLS
+	 * did not reach, they are done without a line: never half of them, and
+	 * the copy is prepared all the same.
+	 *
+	 * @param array $row   The row of OPTION_TAKING, with units (changed).
+	 * @param float $until Until when.
+	 * @return bool Whether they are done.
+	 */
+	private static function units_read( array &$row, $until ) {
+		$is = $row['units'];
+		if ( $is['done'] ) {
+			return true;
+		}
+		if ( $is['open'] || $is['calls'] >= self::UNIT_CALLS ) {
+			$row['units'] = array( 'lines' => array(), 'open' => false, 'done' => true ) + $is;
+			self::note( $row );
+			return true;
+		}
+		++$is['calls'];
+		$row['units'] = array( 'open' => true ) + $is;
+		self::note( $row );
+		// Only the first unit of a call has all of its time; one that did not end after others begins the next call.
+		$own = $until - self::now();
+		do {
+			$from = $is['at'];
+			$read = AB_MCP_Sync_Env::began( $from, min( self::STEP, max( 0, $until - self::now() ) ), $own );
+			$own  = null;
+			foreach ( $read['lines'] as $line ) {
+				$is['lines'][] = self::short_unit( $line );
+			}
+			$is['at']     = $read['at'];
+			$is['done']   = null === $read['at'];
+			$row['units'] = array( 'open' => ! $is['done'] ) + $is;
+			self::note( $row );
+		} while ( ! $is['done'] && $from !== $is['at'] && self::now() < $until );
+		$is['lines']  = array_values( array_filter( $is['lines'] ) );
+		$is['open']   = false;
+		$row['units'] = $is;
+		self::note( $row );
+		return $is['done'];
+	}
+
+	/**
+	 * A unit as the state keeps it: unit, kind, name, the hash of each part
+	 * read whole (part => SHA-256), the form of these hashes (unit_form()).
+	 *
+	 * @param array $line A line of AB_MCP_Sync_Env::began().
+	 * @return string '' for AlphaBridge itself and for a folder that could not be listed.
+	 */
+	private static function short_unit( array $line ) {
+		if ( ! empty( $line['own'] ) || 'root' === ( $line['form'] ?? null ) ) {
+			return '';
+		}
+		$parts = array();
+		foreach ( AB_MCP_Sync_Pairs::PARTS[ $line['env'] ] as $part ) {
+			$hash = 'files' === $part && empty( $line['complete'] ) ? null : AB_MCP_Sync_Decision::part_hash( $line['env'], $part, $line );
+			if ( null !== $hash ) {
+				$parts[ $part ] = $hash;
+			}
+		}
+		return AB_MCP_Sync_Canon::encode( array( 'unit', (string) $line['env'], (string) $line['ref'], $parts, self::unit_form() ) );
+	}
+
+	/**
+	 * The versions the hashes of units are made with: one of another version is no base.
+	 *
+	 * @return string
+	 */
+	private static function unit_form() {
+		return AB_MCP_Sync_File_Manifest::FORMAT . ' ' . AB_MCP_Sync_Canon::VERSION;
+	}
+
+	/**
 	 * The lines of the reading, short, in a group of the area base: files of
 	 * lines, then the head that says how many there are; a group without its
 	 * head is none.
 	 *
 	 * @param array    $found The group of the reading, read to its end.
 	 * @param WP_Error $again The refusal where its files are not as one call after the other wrote them.
+	 * @param string[] $units The units (short_unit()).
 	 * @return string|WP_Error The group.
 	 */
-	private static function keep( array $found, WP_Error $again ) {
+	private static function keep( array $found, WP_Error $again, array $units ) {
 		$live = AB_MCP_Sync_Proposal::live( $found, $again );
 		if ( is_wp_error( $live ) ) {
 			return $live;
 		}
 		$files = array( '' );
-		foreach ( $live['lines'] as $line ) {
-			$one = self::short( $line );
+		foreach ( array_merge( $live['lines'], $units ) as $line ) {
+			$one = is_string( $line ) ? $line : self::short( $line );
 			if ( '' === $one ) {
 				continue;
 			}
@@ -430,6 +548,18 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * The group of the state the copy with this source began from, also once
+	 * it is used up: which button this copy was made with. '' for none.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return string
+	 */
+	public static function noted( $source_id ) {
+		$bound = self::row( self::OPTION );
+		return $source_id === ( $bound['source_id'] ?? null ) ? (string) ( $bound['gid'] ?? $bound['dates'] ?? '' ) : '';
+	}
+
+	/**
 	 * The state the copy with this source began from, by kind NUL ref, in
 	 * the order it was noted (is() with ref, hash, instances and modified; hash null
 	 * where its form was not read whole or is of another version of the
@@ -449,12 +579,67 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
-	 * The lines of a state, as of().
+	 * The plugins and themes of the state the copy with this source began
+	 * from, and the theme that ran, by kind NUL name: the hash of each part
+	 * read whole then. Empty where there is none for it, as in of(), and where
+	 * they were not noted.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return array<string,array<string,string>>|WP_Error
+	 */
+	public static function units( $source_id ) {
+		$gid   = self::group( $source_id );
+		$lines = is_wp_error( $gid ) || '' === $gid ? $gid : self::decoded( $gid );
+		if ( is_wp_error( $lines ) ) {
+			return $lines;
+		}
+		$out = array();
+		foreach ( '' === $lines ? array() : $lines as $line ) {
+			if ( 5 === count( $line ) && 'unit' === $line[0] && self::unit_form() === $line[4] ) {
+				$out[ $line[1] . "\0" . $line[2] ] = (array) $line[3];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The objects of a state, as of().
 	 *
 	 * @param string $gid Its group.
 	 * @return array<string,array>|WP_Error
 	 */
 	private static function lines_of( $gid ) {
+		$lines = self::decoded( $gid );
+		if ( is_wp_error( $lines ) ) {
+			return $lines;
+		}
+		$out = array();
+		foreach ( $lines as $line ) {
+			if ( ! in_array( count( $line ), array( 8, 9 ), true ) ) {
+				continue;
+			}
+			$out[ $line[0] . "\0" . $line[2] ] = array(
+				'kind'      => (string) $line[0],
+				'subtype'   => (string) $line[1],
+				'language'  => (string) $line[5],
+				'name'      => $line[6],
+				'ref'       => (string) $line[2],
+				'hash'      => is_string( $line[3] ) && AB_MCP_Sync_Canon::VERSION === $line[4] ? $line[3] : null,
+				'instances' => $line[7],
+				'modified'  => is_int( $line[8] ?? null ) ? $line[8] : null,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Every line of a state as it was written; none where the store keeps its
+	 * group no longer.
+	 *
+	 * @param string $gid Its group.
+	 * @return array[]|WP_Error
+	 */
+	private static function decoded( $gid ) {
 		$files = AB_MCP_Protected_Store::files( 'base', $gid );
 		if ( is_wp_error( $files ) ) {
 			return 'ab_mcp_store_no_group' === $files->get_error_code() ? array() : $files;
@@ -482,19 +667,9 @@ final class AB_MCP_Sync_Start {
 		foreach ( $parts as $text ) {
 			foreach ( explode( "\n", $text ) as $one ) {
 				$line = '' === $one ? null : json_decode( $one, true );
-				if ( ! is_array( $line ) || ! in_array( count( $line ), array( 8, 9 ), true ) ) {
-					continue;
+				if ( is_array( $line ) ) {
+					$out[] = $line;
 				}
-				$out[ $line[0] . "\0" . $line[2] ] = array(
-					'kind'      => (string) $line[0],
-					'subtype'   => (string) $line[1],
-					'language'  => (string) $line[5],
-					'name'      => $line[6],
-					'ref'       => (string) $line[2],
-					'hash'      => is_string( $line[3] ) && AB_MCP_Sync_Canon::VERSION === $line[4] ? $line[3] : null,
-					'instances' => $line[7],
-					'modified'  => is_int( $line[8] ?? null ) ? $line[8] : null,
-				);
 			}
 		}
 		return $out;
@@ -520,6 +695,10 @@ final class AB_MCP_Sync_Start {
 	public static function counts( array $was, $copy, $live ) {
 		if ( null === $was['hash'] || ! AB_MCP_Sync_Pickup::takes( $was['kind'], $was['subtype'], $was['ref'] ) ) {
 			return false;
+		}
+		if ( 'widget_area' === $was['kind'] && null === $copy ) {
+			// An area the theme chosen on the copy does not have: its pair says so, and a click that brings the theme knows where its widgets went.
+			return is_array( $live ) && self::is( $live ) === array_intersect_key( $was, self::is( $live ) );
 		}
 		$status = is_array( $copy ) ? ( $copy['post_status'] ?? '' ) : 'auto-draft';
 		if ( 'trash' === $status ) {
@@ -1118,6 +1297,8 @@ final class AB_MCP_Sync_Start {
 		require_once dirname( __DIR__ ) . '/class-transfer.php';
 		AB_MCP_Transfer::load();
 		require_once __DIR__ . '/class-sync-export.php';
+		require_once __DIR__ . '/class-sync-env.php';
+		require_once __DIR__ . '/class-sync-decision.php';
 	}
 
 	/**

@@ -654,6 +654,90 @@ nicht geht oder anders ist, als man erwartet:
 - Bricht das erste Holen ab, nachdem es die Paare geschrieben hat, kann die
   Zahl «are the same on both sites» gleiche Stücke doppelt zählen.
 
+### Plugins und Themes (Zweig «l1-einheiten-paaren»)
+
+Der Knopf hält auch je Plugin, je Theme und die Themenwahl fest: Art, Name,
+Prüfsumme je Teil (`AB_MCP_Sync_Start::units()`). Die Stufe «Paare» gibt ihnen
+bei jedem Holen eine Grundlage (`units_made()`, `set_unit_base()` mit dem Beleg
+`AB_MCP_Sync_Unit_Proof::of_report()`): auf beiden gleich den Stand von jetzt,
+verschieden den Anfangsstand. Was bleibt und warum:
+
+- Welche Hauptdateien eines Plugins laufen, bekommt nie eine Grundlage
+  (`COPY_PARTS`): Kopierwerkzeuge schalten Plugins von sich aus aus, vor allem
+  solche für Anmeldung und Sicherheit. Der Schalter bleibt offen, die Karte
+  nennt das Plugin, auf Live ändert sich nichts. Ist dasselbe Plugin auch
+  aktualisiert, gehen seine Dateien live; den Schalter nennt die Karte erst
+  danach.
+- Ein solches Paar trägt ein Kennzeichen (`base_extra`, `clone`; `by_copy()`),
+  auch nachdem ein Lauf es weitergeführt hat. Es entfernt nie etwas auf Live
+  und stellt Dateien, die beide Seiten geändert haben, nie zur Wahl: Sie
+  bleiben, genannt. Bestätigt eine Person die Dateien (`wp_site_pairs`), gilt
+  ihr Paar wie jedes andere.
+- «Undo» eines Tauschs (Pro): Liegen die alten Dateien nachweislich wieder da,
+  geht das Paar auf seinen Stand von vor dem Schritt zurück, und der nächste
+  Klick nimmt die Einheit wieder mit. Nur wo der Rückweg unklar endet, wird das
+  Paar unklar; dann gilt die Einheit wie eine ohne Paar: genannt, kein Klick
+  nimmt sie mit. Sind beide Seiten wieder gleich, hat sie beim nächsten Holen
+  wieder eine Grundlage.
+- Fehlt den Dateien der Kopie eine Hauptdatei, die auf Live läuft, bleibt das
+  Plugin, bei jedem Paar.
+- Gleiche Version (oder auf der Kopie keine lesbare), und der Kopie fehlen
+  Dateien, die Live hat: Das gilt als vom Kopierwerkzeug weggelassen, auch
+  wenn jemand dort daneben eine andere Datei bearbeitet hat. Die Einheit hat
+  ihr Paar aus dem Anfangsstand, ihre Dateien gelten aber als offen, und sie
+  bleibt, genannt; eine höhere Version auf der Kopie geht mit. Waren die
+  Dateien bei einem früheren Holen auf beiden Seiten gleich, hat die Kopie sie
+  gehabt; dann geht mit, was dort danach gelöscht wurde. Wer beim Bearbeiten
+  auch die Version erhöht, dessen Einheit gilt als aktualisiert: Was ihr dann
+  gegenüber Live fehlt, geht mit dem Tausch.
+- Schreibt ein Plugin in seinen eigenen Ordner, gilt es als geändert: nur auf
+  der Kopie, dann nennt es die Rückfrage; auf beiden, dann bleibt es.
+- Ohne Anfangsstand (Verbindungscode, Kopie von vor dieser Fassung) bleibt,
+  was beim ersten Holen verschieden ist, wie bisher. Dasselbe gilt, wenn die
+  Einheiten beim Knopf nicht in `UNIT_CALLS` Aufrufen zu lesen waren oder ein
+  Aufruf dabei abbrach.
+- Zwischen Knopf und Kopie: Aktualisiert Live ein Plugin in dieser Zeit und
+  die Person es danach auf der Kopie noch einmal, gilt es als auf beiden
+  geändert und bleibt. Das nächste gleiche Holen löst es. Geht Live auf die
+  Version des Anfangsstands zurück, gilt die Version aus dem Fenster als
+  Änderung der Kopie; die Rückfrage nennt sie.
+- Ein Widget-Bereich, den das Theme der Kopie nicht hat, bekommt sein Paar aus
+  dem Anfangsstand. Läuft auf den zwei Websites ein anderes Theme, zählt er
+  nie als Änderung der Kopie; bei gleichem Theme hat ihn jemand entfernt, er
+  zählt und wird genannt. Ist nicht zu lesen, welches Theme läuft, ebenso.
+- Was Live nach dem Kopieren gelöscht hat und die Kopie beim ersten Holen noch
+  hat, bekommt sein Paar aus dem Anfangsstand und kommt mit keinem Klick
+  zurück. Auf der Kopie unverändert: niemand nennt es, wie bei Inhalten; dort
+  geändert: genannt, mit dem Weg. Ohne Anfangsstand (Kopie mit
+  Verbindungscode, Umgebung beim Kopieren nicht gelesen, Stufe «Paare»
+  übersprungen, Anfangsstand verbraucht) gilt der Vermerk von Live
+  (`AB_MCP_Sync_Gone::units_here()`): Eine Website mit einer Kopie, oder die
+  auf eine wartet, vermerkt jedes dort gelöschte Plugin und Theme mit der
+  Zeit. Was seit dem Entstehen der Kopie gelöscht wurde, kommt mit keinem
+  Klick zurück und wird immer genannt, denn ob die Kopie es geändert hat,
+  sagt dann nichts. Kein Vermerk entsteht, wenn jemand den Ordner von Hand
+  löscht (SFTP), und keiner zwischen dem Kopieren mit einem fremden Werkzeug
+  und der Verbindung mit dem Code; dann gilt es wie bisher als neu auf der
+  Kopie.
+- Nach dem ersten Holen ist der Anfangsstand verbraucht (`used()`), `units()`
+  kennt ihn danach nicht mehr. Eine Einheit, die beim ersten Holen kein Paar
+  bekam (nicht ganz gelesen, gesperrt, Bericht ohne Umgebung), bekommt später
+  nur noch eine Grundlage, wenn beide Seiten gleich sind.
+- Was auf der Kopie gelöscht wurde, bleibt auf Live und wird genannt. Vor dem
+  ersten Holen braucht es dafür zweierlei: den Anfangsstand und den Vermerk
+  der Kopie (`AB_MCP_Sync_Gone::deleted_unit()`, WordPress meldet die Löschung).
+  Fehlt ein Plugin nur, hat es vielleicht das Kopierwerkzeug weggelassen; dann
+  sagt niemand etwas. Ebenso, wenn jemand den Ordner von Hand löscht (SFTP)
+  oder löschte, bevor die Kopie verbunden war.
+- Ein Must-use-Plugin der Kopie geht nie mit, weder ein geändertes noch ein
+  neues, mit und ohne AlphaBridge Pro, ausser jemand hat ein geändertes mit
+  `wp_site_pairs` ausdrücklich bestätigt: Hoster und Kopierwerkzeuge sperren
+  oder verbergen eine Kopie damit oder halten sie vom Mailen ab. Es ist
+  genannt, mit eigenem Grund (`must_use`), und zählt nicht zu dem, was Pro
+  mitnähme.
+- Must-use-Plugins, Sprachdateien, Schriften und Dateien in uploads bekommen
+  hier keine Grundlage.
+
 ### Was die Karte dazu sagt
 
 - «Nur auf der Kopie» hat eine Zahl, `AB_MCP_Put_Live::remains()`, aus dem
@@ -874,6 +958,11 @@ Grenzen:
 - Ein Widget-Bereich gilt nie als entfernt, und ein daraus entferntes Widget nennt niemand: Ein anderes Theme auf der
   Kopie nimmt Bereiche weg und verschiebt Widgets, ohne dass jemand etwas entfernt. Die Liste nennt den Bereich und sagt,
   dass man die Änderung auf Live selbst macht.
+- WordPress gibt die Nummer eines gelöschten Widgets dem nächsten neuen. Verschoben ist ein Widget darum nur, wenn auch
+  sein Inhalt der von Live ist (Prüfsumme je Widget, `widgets` in der Zeile; das neue steht als `anew` im Eintrag seines
+  Bereichs). Wer eines verschiebt und dabei ändert, hat es für den Bericht entfernt und neu gemacht. Eine Kopie mit einer
+  Fassung ohne diese Prüfsumme, ein gleich gebliebenes neues Widget und ein Bereich, den auch Live geändert hat: wie
+  verschoben, beide Bereiche bleiben.
 - Bei einem Menü sagt die Liste, was daraus entfernt wurde; entfernt die Person dasselbe auf Live, ist die Sperre beim
   nächsten Klick weg. Den Rest des Menüs überträgt nur AlphaBridge Pro.
 - Ein vor dem ersten Holen entfernter Menüeintrag steht allein in der Liste, sein Menü nicht: Es ist nicht gesperrt.

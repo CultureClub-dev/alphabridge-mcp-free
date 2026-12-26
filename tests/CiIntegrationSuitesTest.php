@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
 
 final class CiIntegrationSuitesTest extends TestCase {
 
-	private const SUITES = array( 'code', 'click', 'content' );
+	private const SUITES = array( 'code', 'click', 'content', 'remove' );
 
 	private const RUN = 'vendor/bin/phpunit -c tests/integration/phpunit.xml.dist';
 
@@ -117,12 +117,12 @@ final class CiIntegrationSuitesTest extends TestCase {
 	}
 
 	public function testTheJobIntegrationRunsEachSuiteInAJobOfItsOwn(): void {
-		self::assertSame( array( 'code', 'content' ), array_values( preg_grep( '/^click /', self::matrix(), PREG_GREP_INVERT ) ) );
+		self::assertSame( array( 'code', 'content', 'remove' ), array_values( preg_grep( '/^click /', self::matrix(), PREG_GREP_INVERT ) ) );
 		self::assertSame( 4, substr_count( self::job(), self::RUN ), 'The suite and the cases bound to one release, each with the check that every test ran.' );
 		self::assertSame( 2, substr_count( self::job(), self::RUN . ' --testsuite ${{ matrix.suite }}' ), 'Each job runs and checks its own suite, not every class.' );
 	}
 
-	/** A case that skips itself on every release but 7.1.3 runs in no job of code or content: the step for these cases names it, and with them the class that reads HTML as the release does; the check that every one ran asks for the same. */
+	/** A case that skips itself on every release but 7.1.3 runs in no job of code, content or remove: the step for these cases names it, and with them the class that reads HTML as the release does; the check that every one ran asks for the same. */
 	public function testACaseBoundToTheOlderReleaseRunsThere(): void {
 		$bound = array();
 		foreach ( self::classes() as $class ) {
@@ -135,11 +135,11 @@ final class CiIntegrationSuitesTest extends TestCase {
 		self::assertSame( 2, substr_count( self::job(), ' --filter ' . $step[2] ), 'The run and its check take the same.' );
 	}
 
-	/** Each release is pinned by commit, tree and digest, and only code and content leave one out. */
+	/** Each release is pinned by commit, tree and digest, and only code, content and remove leave one out. */
 	public function testTheJobIntegrationRunsClickOnEveryReleaseAndTheOthersOnTheNewest(): void {
 		self::assertSame( 1, preg_match( "#^        wordpress: \\['([0-9.]+)', '([0-9.]+)'\\]\n        exclude:\n((?:          - .*\n)+)#m", self::job(), $on ), 'Two releases in the matrix.' );
 		self::assertTrue( version_compare( $on[1], $on[2], '<' ), 'The newest last.' );
-		self::assertSame( "          - { suite: code, wordpress: '$on[1]' }\n          - { suite: content, wordpress: '$on[1]' }\n", $on[3] );
+		self::assertSame( "          - { suite: code, wordpress: '$on[1]' }\n          - { suite: content, wordpress: '$on[1]' }\n          - { suite: remove, wordpress: '$on[1]' }\n", $on[3] );
 		preg_match_all( "#^          - wordpress: '([0-9.]+)'\n            ref: [0-9a-f]{40}\n            tree: [0-9a-f]{40}\n            sum: [0-9a-f]{64}$#m", self::job(), $pinned );
 		self::assertSame( array( $on[1], $on[2] ), $pinned[1] );
 		self::assertStringContainsString( "\n      AB_IT_WP_VERSION: \${{ matrix.wordpress }}\n", self::job(), 'setup.php refuses another core.' );

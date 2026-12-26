@@ -124,13 +124,17 @@ final class AB_MCP_Sync_Pairs_Calls {
  *   checked (written), the parts it did not write (live_after_write) and the
  *   hash of each of them as read after the write (checked). The engine
  *   writes that result with branch 5.
+ * - of_report(): a report of a fetching (origin clone), of which it reads
+ *   itself both sides of each unit, and the state the copy began from
+ *   (AB_MCP_Sync_Start::units()). It holds a part with its base: the same on
+ *   both sites in that report, or that state.
  *
  * The constructor is private; a copy, an unserialized one or one put
  * together otherwise is refused (__clone(), __wakeup(), __unserialize()).
  */
 final class AB_MCP_Sync_Unit_Proof {
 
-	/** @var array origin (proposal, push) and what it holds. */
+	/** @var array origin (proposal, push, clone) and what it holds. */
 	private $fields;
 
 	/**
@@ -224,7 +228,72 @@ final class AB_MCP_Sync_Unit_Proof {
 	}
 
 	/**
-	 * @return string proposal or push.
+	 * What a finished report of the staging copy of this source says of the
+	 * units both sites have, and the state that copy began from.
+	 *
+	 * @param string $report_id The report.
+	 * @param string $source_id The source of the confirmed key.
+	 * @return self|WP_Error
+	 */
+	public static function of_report( $report_id, $source_id ) {
+		require_once __DIR__ . '/class-sync-report.php';
+		require_once __DIR__ . '/class-sync-start.php';
+		$found = AB_MCP_Sync_Report::find( (string) $report_id, (string) $source_id );
+		$lines = is_wp_error( $found ) ? $found : AB_MCP_Sync_Report::units( $found, array_keys( AB_MCP_Sync_Pairs::COPY_PARTS ) );
+		$began = is_wp_error( $lines ) ? $lines : AB_MCP_Sync_Start::units( (string) $source_id );
+		if ( is_wp_error( $began ) ) {
+			return $began;
+		}
+		return new self(
+			array(
+				'origin' => 'clone',
+				'source' => (string) $source_id,
+				'lines'  => $lines,
+				'began'  => $began,
+			)
+		);
+	}
+
+	/**
+	 * The lines of a unit in the report; null where not both sites have it.
+	 *
+	 * @param string $kind Kind.
+	 * @param string $ref  Name.
+	 * @return array{staging:array,live:array}|null
+	 */
+	public function lines( $kind, $ref ) {
+		return $this->fields['lines'][ $kind . "\0" . $ref ] ?? null;
+	}
+
+	/**
+	 * The part of an operation the report gives a base: of one the same on
+	 * both sites that (alike), else that of the state the copy began from
+	 * (began).
+	 *
+	 * @param string $source_id The source.
+	 * @param string $kind      Kind.
+	 * @param string $ref       Name.
+	 * @param string $part      Part.
+	 * @return array{mode:string,base_live:string,base_staging:string}|null Null for a part of which neither says anything, and for one the stage pairs never gives a base (AB_MCP_Sync_Pairs::COPY_PARTS).
+	 */
+	public function base( $source_id, $kind, $ref, $part ) {
+		$lines = 'clone' === $this->fields['origin'] && $this->fields['source'] === $source_id && in_array( $part, AB_MCP_Sync_Pairs::COPY_PARTS[ $kind ] ?? array(), true ) ? $this->lines( $kind, $ref ) : null;
+		$s     = isset( $lines['staging'] ) ? AB_MCP_Sync_Pairs::unit_part( $kind, $part, $lines['staging'] ) : ''; // '' for a site that has it no more.
+		$l     = isset( $lines['live'] ) ? AB_MCP_Sync_Pairs::unit_part( $kind, $part, $lines['live'] ) : '';
+		if ( null === $lines || null === $s || null === $l ) {
+			return null;
+		}
+		$same = hash_equals( $l, $s );
+		$base = $same ? $l : ( $this->fields['began'][ $kind . "\0" . $ref ][ $part ] ?? null );
+		return ! is_string( $base ) ? null : array(
+			'mode'         => $same ? 'alike' : 'began',
+			'base_live'    => $base,
+			'base_staging' => $base,
+		);
+	}
+
+	/**
+	 * @return string proposal, push or clone.
 	 */
 	public function origin() {
 		return (string) $this->fields['origin'];
@@ -233,12 +302,24 @@ final class AB_MCP_Sync_Unit_Proof {
 	/**
 	 * Whether this confirmation holds this operation as it is, for this
 	 * source: the unit, its parts, modes and values, and the source in it.
+	 * The report of a fetching (clone) holds it where it gives each part
+	 * named this very base (base()), with its own lines; of a pair there is
+	 * already only a part the same on both sites.
 	 *
 	 * @param string $source_id The source the base is set for.
 	 * @param array  $op        The operation.
 	 * @return bool
 	 */
 	public function covers( $source_id, array $op ) {
+		if ( 'clone' === $this->fields['origin'] ) {
+			foreach ( $op['parts'] as $part => $one ) {
+				$base = $this->base( $source_id, $op['kind'], $op['ref'], $part );
+				if ( null === $base || $one !== $base || ( isset( $op['pair_id'] ) && 'alike' !== $base['mode'] ) ) {
+					return false;
+				}
+			}
+			return ( $op['lines'] ?? null ) === $this->lines( $op['kind'], $op['ref'] );
+		}
 		return 'proposal' === $this->fields['origin'] && ( $op['source'] ?? null ) === $source_id && in_array( AB_MCP_Sync_Canon::encode( $op ), $this->fields['ops'], true );
 	}
 
@@ -348,7 +429,10 @@ final class AB_MCP_Sync_Pairs {
 	 * and wrote and checked the part as staging has it); live_after_write (a
 	 * part such a step did not write: the state of this site after the write,
 	 * read whole, the base of both sides, decided by Thomas 12.11.; kept apart
-	 * from written in the proof and in the stored mode).
+	 * from written in the proof and in the stored mode); alike (the stage pairs
+	 * of a fetching, AB_MCP_Sync_Pickup: the part is the same on both sites
+	 * now); began (that stage: the sites differ, and the state the copy began
+	 * from is the base of both, so the report says which of them changed it).
 	 */
 	const UNIT_MODES = array(
 		'equal'            => 'proposal',
@@ -356,6 +440,20 @@ final class AB_MCP_Sync_Pairs {
 		'keep_apart'       => 'proposal',
 		'written'          => 'push',
 		'live_after_write' => 'push',
+		'alike'            => 'clone',
+		'began'            => 'clone',
+	);
+
+	/**
+	 * The parts the stage pairs of a fetching gives a base, by the kind of the
+	 * unit. Never which main files of a plugin run: a tool that copies a site
+	 * turns plugins off by itself, those that guard the login above all, and
+	 * nothing tells that from the work of a person.
+	 */
+	const COPY_PARTS = array(
+		'plugin'       => array( 'files' ),
+		'theme'        => array( 'files' ),
+		'theme_choice' => array( 'activation' ),
 	);
 
 	/**
@@ -923,7 +1021,10 @@ final class AB_MCP_Sync_Pairs {
 	 *    (AB_MCP_Sync_Unit_Proof): a confirmation the token passed, with the
 	 *    unit, its parts, modes and values; or the journal of the step, which
 	 *    names the unit, the source, each part written or left as after the
-	 *    write (never the one for the other) and its hash;
+	 *    write (never the one for the other) and its hash; or the report of a
+	 *    fetching, which gives the part this very mode and base (clone). Such
+	 *    a pair is marked (by_copy()), and a later fetching moves on only a
+	 *    marked one, a part the same on both sites;
 	 *  - the same name on both sides (a unit renamed is another unit), one a
 	 *    pair holds (MAX_REF), never one held by its SHA-256;
 	 *  - only the parts named: any part of the kind, one or more, each once.
@@ -980,7 +1081,7 @@ final class AB_MCP_Sync_Pairs {
 			}
 		}
 		$pair_id = $op['pair_id'] ?? null;
-		if ( 'proposal' === $origin && ! $proof->covers( $source_id, $op ) ) {
+		if ( 'push' !== $origin && ! $proof->covers( $source_id, $op ) ) {
 			return self::unit_refused( 'proof', __( 'The confirmation does not hold this operation as it is for this source (the unit, a part, its mode or its values differ from what the person confirmed), so no base is set.', 'alphabridge-mcp' ) );
 		}
 		if ( 'push' === $origin && ( null !== $pair_id || 'written' !== ( $parts[ $all[0] ]['mode'] ?? null ) ) ) {
@@ -990,7 +1091,12 @@ final class AB_MCP_Sync_Pairs {
 			'staging' => $op['lines']['staging'] ?? null,
 			'live'    => $op['lines']['live'] ?? null,
 		);
+		$one = 'clone' === $origin && 1 === count( array_filter( $lines ) );
 		foreach ( $lines as $line ) {
+			// The state both began from is the base of both, also where one has it no more.
+			if ( null === $line && $one ) {
+				continue;
+			}
 			if ( ! is_array( $line ) || $kind !== ( $line['env'] ?? null ) || $ref !== ( $line['ref'] ?? null ) ) {
 				return self::unit_refused( 'side', __( 'Each side needs its line of the environment, of this unit by its name: a unit on one side only gets no pair, and no base is made up for the side it is missing on.', 'alphabridge-mcp' ) );
 			}
@@ -998,8 +1104,8 @@ final class AB_MCP_Sync_Pairs {
 		$bases = array();
 		$modes = array();
 		foreach ( $want as $part ) {
-			$s = self::unit_part( $kind, $part, $lines['staging'] );
-			$l = self::unit_part( $kind, $part, $lines['live'] );
+			$s = isset( $lines['staging'] ) ? self::unit_part( $kind, $part, $lines['staging'] ) : '';
+			$l = isset( $lines['live'] ) ? self::unit_part( $kind, $part, $lines['live'] ) : '';
 			if ( null === $s || null === $l ) {
 				/* translators: %s: the part (files, activation). */
 				return self::unit_refused( 'whole', sprintf( __( 'The part %s is not read whole on both sides (its manifest not read to its end, a lock, a name held, AlphaBridge itself, or which main files run or which theme runs not read), so it takes no base.', 'alphabridge-mcp' ), $part ) );
@@ -1012,6 +1118,8 @@ final class AB_MCP_Sync_Pairs {
 				'keep_apart'       => ! $same,
 				'written'          => $same,
 				'live_after_write' => true,
+				'alike'            => $same,
+				'began'            => ! $same,
 			);
 			if ( ! $fits[ $mode ] ) {
 				return self::unit_refused(
@@ -1028,6 +1136,13 @@ final class AB_MCP_Sync_Pairs {
 				'live'    => $l,
 				'staging' => 'keep_apart' === $mode ? $s : $l,
 			);
+			if ( 'began' === $mode ) {
+				// Neither side as it is now: the state both began from, as the proof holds it (covers()).
+				$bases[ $part ] = array(
+					'live'    => $parts[ $part ]['base_live'],
+					'staging' => $parts[ $part ]['base_staging'],
+				);
+			}
 			$modes[ $part ] = $mode;
 			if ( ( $parts[ $part ]['base_live'] ?? null ) !== $bases[ $part ]['live'] || ( $parts[ $part ]['base_staging'] ?? null ) !== $bases[ $part ]['staging'] ) {
 				/* translators: %s: the part (files, activation). */
@@ -1056,7 +1171,7 @@ final class AB_MCP_Sync_Pairs {
 	 * @param string   $ref       Its name.
 	 * @param array    $bases     Part named => live, staging.
 	 * @param array    $modes     Part named => its mode.
-	 * @param string   $origin    proposal or push.
+	 * @param string   $origin    proposal, push or clone.
 	 * @param int|null $pair_id   The pair; null for a new one.
 	 * @param array    $op        The operation (expected, last_run).
 	 * @return array|WP_Error The pair as stored.
@@ -1075,7 +1190,7 @@ final class AB_MCP_Sync_Pairs {
 					'canon'        => AB_MCP_Sync_Canon::VERSION,
 					'base_live'    => $bases[ $first ]['live'] ?? self::OPEN,
 					'base_staging' => $bases[ $first ]['staging'] ?? self::OPEN,
-					'base_extra'   => self::unit_extra( array(), $kind, $bases, $modes, false ),
+					'base_extra'   => self::unit_extra( 'clone' === $origin ? array( 'clone' => true ) : array(), $kind, $bases, $modes, false ),
 					'base_time'    => time(),
 					'base_origin'  => $origin,
 					'last_run'     => 'push' === $origin ? ( $op['last_run'] ?? null ) : null,
@@ -1086,7 +1201,8 @@ final class AB_MCP_Sync_Pairs {
 		if ( ! is_array( $raw ) ) {
 			return $raw;
 		}
-		if ( $source_id !== $raw['source_id'] || $kind !== $raw['kind'] || $ref !== $raw['live_ref'] || $ref !== $raw['staging_ref'] ) {
+		if ( $source_id !== $raw['source_id'] || $kind !== $raw['kind'] || $ref !== $raw['live_ref'] || $ref !== $raw['staging_ref']
+			|| ( 'clone' === $origin && ! self::by_copy( self::decode( $raw ) ) ) ) {
 			/* translators: %d: pair number. */
 			return self::unit_refused( 'identity', sprintf( __( 'Pair %d is not the pair of this unit (another source, kind or name).', 'alphabridge-mcp' ), (int) $pair_id ) );
 		}
@@ -1098,6 +1214,10 @@ final class AB_MCP_Sync_Pairs {
 		if ( ! is_array( $extra ) ) {
 			return self::invalid( 'base_extra', __( 'The field base_extra of the pair is not stored JSON of a pair.', 'alphabridge-mcp' ) );
 		}
+		if ( 'clone' !== $origin && isset( $bases[ $first ] ) ) {
+			// A person confirmed it: theirs from now on.
+			unset( $extra['clone'] );
+		}
 		// An active pair keeps every part not named as it is; an unclear pair
 		// or a rest keeps none of them as confirmed.
 		$keep = 'active' === $raw['state'];
@@ -1105,7 +1225,7 @@ final class AB_MCP_Sync_Pairs {
 			'state'       => 'active',
 			'canon'       => AB_MCP_Sync_Canon::VERSION,
 			'base_extra'  => self::unit_extra( $extra, $kind, $bases, $modes, $keep ),
-			'base_origin' => 'proposal',
+			'base_origin' => $origin,
 			'base_time'   => time(),
 		);
 		if ( isset( $bases[ $first ] ) ) {
@@ -1166,6 +1286,19 @@ final class AB_MCP_Sync_Pairs {
 	}
 
 	/**
+	 * Whether the pair of a unit came from the stage pairs of a fetching and
+	 * no person confirmed it since: a mark of its own (base_extra), as
+	 * base_origin is that of the last step that wrote it. What such a pair
+	 * never does says AB_MCP_Sync_Decision::unit_item().
+	 *
+	 * @param array $pair The pair, decoded.
+	 * @return bool
+	 */
+	public static function by_copy( array $pair ) {
+		return true === ( $pair['base_extra']['clone'] ?? null );
+	}
+
+	/**
 	 * The hash of a part of a unit from its line, where the line holds it
 	 * whole; null where not (set_unit_base()).
 	 *
@@ -1174,7 +1307,7 @@ final class AB_MCP_Sync_Pairs {
 	 * @param array  $line The line of the environment.
 	 * @return string|null
 	 */
-	private static function unit_part( $kind, $part, array $line ) {
+	public static function unit_part( $kind, $part, array $line ) {
 		if ( isset( $line['held'] ) || ! empty( $line['own'] ) || null !== ( $line['lock'] ?? null ) ) {
 			return null;
 		}

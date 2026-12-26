@@ -277,7 +277,7 @@ final class AB_MCP_Sync_Unit_Proposal {
 		foreach ( $said['locks'] ?? array() as $lock ) {
 			// A lock of what the unit holds (Z2), not the lock of the stage of
 			// its kind (nothing of it is taken over in this version).
-			if ( isset( AB_MCP_Sync_Env::CODE_LOCKS[ $lock['key'] ] ) && 'code:live_changed' !== $lock['key'] ) {
+			if ( isset( AB_MCP_Sync_Env::CODE_LOCKS[ $lock['key'] ] ) && ! in_array( $lock['key'], array( 'code:live_changed', 'code:main_gone' ), true ) ) {
 				$locks[] = $lock;
 			}
 		}

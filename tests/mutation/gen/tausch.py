@@ -171,7 +171,7 @@ e('l6-requires-slug', 'requires_of(): a slug only as WordPress takes it (limit 6
 e('l6-requires-unknown', 'unit_requires(): a head of a main file not read leaves requires unknown, never none (limit 6)', EV,
   "\t\t\tif ( null === $slugs ) {\n\t\t\t\treturn null;", "\t\t\tif ( false ) {\n\t\t\t\treturn null;", 'env', REQ)
 e('l6-line-without-requires', 'fields_of(): a line of a unit without requires (a version before) is taken (limit 6)', EV,
-  "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {", "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? array( 'update_uri' ) : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {", 'env', REQ)
+  "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( array( 'files' => self::FILES_LATER, 'page' => array( 'gone' ) )[ $line['env'] ] ?? array() ) as $later ) {", "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? array( 'update_uri' ) : ( array( 'files' => self::FILES_LATER, 'page' => array( 'gone' ) )[ $line['env'] ] ?? array() ) as $later ) {", 'env', REQ)
 CHOICE = "\t\treturn ! in_array( 'conflict', $states, true );"
 e('l13-choose', 'unit_choice(): a plugin or theme whose files changed on both sides is a choice of a person (limit 13)', DE,
   CHOICE, "\t\treturn false;", 'env', PARTS)

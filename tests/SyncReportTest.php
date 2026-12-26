@@ -82,6 +82,19 @@ final class SyncReportTest extends TestCase {
 		$GLOBALS['ab_test_multisite'] = false;
 	}
 
+	/**
+	 * Prüft: the units of a report are given only once it is done.
+	 * Sonst: a line of this site not read yet looks like a plugin deleted
+	 * here, and gets its base as one.
+	 */
+	public function testTheUnitsOfAReportThatIsNotDoneAreNone(): void {
+		$found = array( 'gid' => str_repeat( 'a', 32 ), 'head' => array( 'environment' => array() ), 'index' => null );
+		$said  = AB_MCP_Sync_Report::units( $found, array( 'plugin' ) );
+		self::assertInstanceOf( WP_Error::class, $said );
+		self::assertSame( self::REPORT, $said->get_error_message() );
+		self::assertSame( array(), AB_MCP_Sync_Report::units( array( 'index' => array() ) + $found, array( 'plugin' ) ) );
+	}
+
 	private static function h( string $text ): string {
 		return hash( 'sha256', $text );
 	}

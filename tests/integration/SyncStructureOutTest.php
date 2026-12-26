@@ -1043,6 +1043,47 @@ final class SyncStructureOutTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a widget deleted on the copy and a new one put into the other
+	 * area, to which WordPress gives the number of the deleted one: both areas
+	 * go, and the report says which widget is new under an old number. With the
+	 * settings of the one here it is that one, dragged: the area it left stays.
+	 * Where the other site is of an older version, the lines of the copy have
+	 * no hash of a widget, and both areas stay as before, each counted: an
+	 * older live site does not order it, an older copy does not send it.
+	 * Sonst: red at 9d4be283, both changes stay on the copy for good.
+	 */
+	public function testANewWidgetUnderTheNumberOfADeletedOneIsNoneThatWasDragged(): void {
+		self::widgets_a();
+		self::live( 'a_copy' );
+		SyncStructureOutTestEntrance::$kinds[] = 'widget_area';
+		self::assertSame( array(), self::widgets_b( 'ab_it_widget_without', 'editor', 'sidebar-1', 'text-4' ) );
+		self::assertSame( 'text-4', self::widgets_b( 'ab_it_widget_new', 'sidebar-2', 'Neu', 'Ab Mai offen.' ) );
+		$says = static function ( bool $sent = true ): array {
+			self::copy_of( 'fetched', new PutLiveCopyFetcher( $sent ) );
+			$source = (string) \AB_MCP_Sync_Anchor::active()['source_id'];
+			$found  = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Report::find( (string) AB_MCP_Transfer::entrance( $source )['report']['report_id'], $source ) );
+			$out    = array();
+			$lines  = array_filter( \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Report::packages( $found['head']['packages'] ) )['lines'], static fn( array $line ): bool => 'widget_area' === $line['kind'] );
+			self::assertCount( $sent ? count( $lines ) : 0, array_column( $lines, 'widgets' ) );
+			self::assertNotSame( array(), $lines );
+			foreach ( $found['index']['parts'] as $part ) {
+				foreach ( \AB_MCP_Sync_Proposal::read_part( $found['gid'], $part ) as $entry ) {
+					if ( 'widget_area' === $entry['kind'] && AB_MCP_Transfer::stayed( $entry ) > 0 ) {
+						$out[ $entry['live']['ref'] ] = array( $entry['action'], $entry['gone'] ?? array(), $entry['anew'] ?? array() );
+					}
+				}
+			}
+			ksort( $out );
+			return $out;
+		};
+		self::assertSame( array( 'sidebar-1' => array( 'take_over', array( 'text-4' ), array() ), 'sidebar-2' => array( 'take_over', array(), array( 'text-4' ) ) ), $says() );
+		$before = array( 'sidebar-1' => array( 'locked', array(), array() ), 'sidebar-2' => array( 'take_over', array(), array() ) );
+		self::assertSame( $before, $says( false ), 'Without the hashes: as a widget that was dragged.' );
+		self::b( array( array( 'op' => 'update_option', 'name' => 'widget_text', 'value' => get_option( 'widget_text' ) ) ) );
+		self::assertSame( $before, $says(), 'The same settings: dragged.' );
+	}
+
+	/**
 	 * Prüft: a menu item gone on the copy without a note (before it was
 	 * connected, or by an older AlphaBridge) stays on the live site, and the
 	 * item beside it that was renamed goes there; both ways the menu keeps its
@@ -1077,6 +1118,8 @@ final class SyncStructureOutTest extends TestCase {
 		'linked'  => 'Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again.',
 		'default' => 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.',
 		'removed' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
+		'held'    => 'Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live.',
+		'link'    => 'Stays on the live site with this click, because a menu there links to it, and that menu stays as it is until the new menu or theme of the copy goes live.',
 	);
 
 	/** The question of the card: how many it says go and stay, the names of those that go, and by its sentence the names of those that stay. */
@@ -1160,6 +1203,36 @@ final class SyncStructureOutTest extends TestCase {
 		self::assertSame( array( self::STAYS['back'] => $three ), self::listed_out() );
 		self::copy_of( 'yes' );
 		self::assertSame( array( array( 'Aktion', 'Schreib uns' ), 'Aktionen', 'Sommer' ), array( self::titles_of( $menu ), get_term( $term )->name, get_term( $tag )->name ) );
+	}
+
+	/**
+	 * Prüft: a person takes two items out of a menu on the copy and deletes a
+	 * tag, and the entrance holds one of the items and the tag back. The
+	 * question counts and names the other item alone as what goes, and these as
+	 * what stays, each once: of the item, that its menu stays as it is, of the
+	 * tag, that such a menu links to it, and no word of deleting either; so
+	 * does the list. «Yes» takes out what the
+	 * question named.
+	 * Sonst: the question announces a deletion the click does not make, or a
+	 * person empties the navigation of the live site by hand.
+	 */
+	public function testWhatTheEntranceHoldsBackIsNotAnnouncedAsDeleted(): void {
+		list( $menu, list( $gone, $kept ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ), self::link( 'Bleibt', 3 ) );
+		$tag = (int) wp_insert_term( 'Sommer', 'post_tag', array( 'slug' => 'sommer' ) )['term_id'];
+		self::live( 'a_copy' );
+		self::live( 'with_the_click' );
+		self::live( 'emptied_on_copy', $gone, $kept );
+		self::deleted_on_copy( $tag, 'post_tag' );
+		SyncRemoveTestClick::$keeps = array( "menu_item|$kept", 'menu_item|0', "term|$tag" );
+		$stays = array( self::STAYS['held'] => array( 'menu item “Kontakt”' ), self::STAYS['link'] => array( 'Tag “Sommer”' ) );
+		ksort( $stays );
+
+		self::copy_of( 'asked' );
+		self::assertSame( array( 'goes' => 1, 'stay' => 2, 'names' => array( 'menu item “Aktion”' ), 'stays' => $stays ), self::asks() );
+		self::assertSame( array( "menu_item|$gone" ), self::live( 'trash_keys' ) );
+		self::assertSame( $stays, self::sorted_keys( self::listed_out() ) );
+		self::copy_of( 'yes' );
+		self::assertSame( array( array( 'Kontakt', 'Bleibt' ), 'Sommer', $stays ), array( self::titles_of( $menu ), get_term( $tag )->name, self::sorted_keys( self::listed_out() ) ) );
 	}
 
 	private static function sorted_keys( array $by ): array {

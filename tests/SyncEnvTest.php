@@ -500,6 +500,10 @@ final class SyncEnvTest extends TestCase {
 			$line[ $field ] = $value;
 			self::assertFalse( AB_MCP_Sync_Env::shaped( $line ), "$name: $field " . var_export( $value, true ) );
 		}
+		$key = 'u' . str_repeat( 'a1', 32 );
+		foreach ( array( array( array(), true ), array( array( $key ), true ), array( array( $key, 'akismet' ), false ), array( array( strtoupper( $key ) ), false ), array( array( $key . 'a' ), false ), array( array( 'a' => $key ), false ), array( $key, false ) ) as list( $gone, $is ) ) {
+			self::assertSame( $is, AB_MCP_Sync_Env::shaped( $lines['page'] + array( 'gone' => $gone ) ), 'What was deleted there: ' . wp_json_encode( $gone ) );
+		}
 		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'env' => 'secret', 'ref' => 'x' ) ), 'A kind of line it does not know.' );
 		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'env' => 'core', 'ref' => array( 'wordpress' ), 'value' => '7' ) ), 'A ref that is no text.' );
 	}
@@ -2045,7 +2049,7 @@ final class SyncEnvTest extends TestCase {
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'] ) ), $out['entries'][0]['locks'], $key );
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'], 'entries' => 1 ) ), $out['blocked'], $key . ': blocked, with how many entries.' );
 		}
-		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'files:code_in_uploads', 'files:language_type', 'font:file_type', 'font:no_fileinfo', 'font:no_remove', 'files:media_file', 'files:guarded_folder' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()), and a file of an attachment on one side (M2); limit 12: a folder a file of the server guards on staging only.' );
+		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'code:main_gone', 'files:code_in_uploads', 'files:language_type', 'font:file_type', 'font:no_fileinfo', 'font:no_remove', 'files:media_file', 'files:guarded_folder' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()), and a file of an attachment on one side (M2); limit 12: a folder a file of the server guards on staging only.' );
 		foreach ( AB_MCP_Sync_Env::CODE_LOCKS as $key => $lock ) {
 			self::assertSame( 'Z8', $lock['stage'], $key . ': no stage lifts it, a person resolves it.' );
 			self::assertStringContainsString( 'new report', $lock['reason'] . ( 'code:theme_root' === $key ? ' new report' : '' ), $key . ': with its way.' );

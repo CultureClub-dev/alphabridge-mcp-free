@@ -271,10 +271,10 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'pro', 'unclear', 'row', '', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'theme' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
-	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'removed', 'other' );
+	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'held_menu', 'held_link', 'removed', 'other' );
 
 	/** The page of wp-admin with the field of a setting each website has for itself, as WordPress names it in its menu. */
 	const SETTING_PAGES = array(
@@ -327,6 +327,12 @@ final class AB_MCP_Transfer_View {
 		} elseif ( 'plugin' === $kind ) {
 			$found = self::plugin_name( (string) $one['ref'] );
 			$name  = '' !== $name && $found === (string) $one['ref'] ? $name : $found;
+		} elseif ( in_array( $kind, array( 'mu_plugin', 'language', 'upload' ), true ) ) {
+			if ( 0 === strpos( (string) $one['ref'], 'sha256:' ) ) {
+				// A name a credential holds is no word for a person.
+				return '';
+			}
+			$name = 'mu_plugin' === $kind ? self::plugin_name( (string) $one['ref'], true ) : ( 'language' === $kind ? wp_basename( (string) $one['ref'] ) : (string) $one['ref'] );
 		} elseif ( in_array( $kind, array( 'theme', 'theme_choice' ), true ) ) {
 			$name  = 'theme' === $kind ? (string) $one['ref'] : $name;
 			$theme = '' === $name ? null : wp_get_theme( $name );
@@ -375,6 +381,12 @@ final class AB_MCP_Transfer_View {
 			'plugin'                => _x( 'plugin “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a theme. */
 			'theme'                 => _x( 'theme “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a must-use plugin. */
+			'mu_plugin'             => _x( 'must-use plugin “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the name of a language file. */
+			'language'              => _x( 'language file “%s”', 'a change on the copy', 'alphabridge-mcp' ),
+			/* translators: %s: the path of a file below the folder uploads. */
+			'upload'                => _x( 'file “%s” in the uploads folder', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a theme. */
 			'theme_choice'          => _x( 'theme “%s”', 'a change on the copy', 'alphabridge-mcp' ),
 			/* translators: %s: the name of a setting, as WordPress shows it. */
@@ -469,11 +481,11 @@ final class AB_MCP_Transfer_View {
 	 * @param string $ref The ref.
 	 * @return string
 	 */
-	private static function plugin_name( $ref ) {
+	private static function plugin_name( $ref, $must_use = false ) {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
-		foreach ( get_plugins() as $file => $head ) {
+		foreach ( $must_use ? get_mu_plugins() : get_plugins() as $file => $head ) {
 			if ( in_array( $ref, array( (string) $file, dirname( (string) $file ) ), true ) && '' !== (string) ( $head['Name'] ?? '' ) ) {
 				return (string) $head['Name'];
 			}
@@ -1569,6 +1581,10 @@ final class AB_MCP_Transfer_View {
 				return __( 'Stays on the live site, because it was changed there after you made the copy. To remove it, delete it there yourself.', 'alphabridge-mcp' );
 			case 'back':
 				return __( 'Stays on the live site, because Undo brought it back there. To remove it, delete it there yourself.', 'alphabridge-mcp' );
+			case 'held_menu':
+				return __( 'Stays on the live site with this click, because its menu stays there as it is until the new menu or theme of the copy goes live.', 'alphabridge-mcp' );
+			case 'held_link':
+				return __( 'Stays on the live site with this click, because a menu there links to it, and that menu stays as it is until the new menu or theme of the copy goes live.', 'alphabridge-mcp' );
 			case 'removed':
 				return self::removed_text();
 			case 'other':
@@ -1920,7 +1936,17 @@ final class AB_MCP_Transfer_View {
 		foreach ( is_array( $pickup ) ? $pickup['notes'] : array() as $note ) {
 			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
 		}
-		return self::stays_html( (array) ( $view['put']['stays'] ?? array() ), $in ) . $both . $html . '</div>';
+		return self::stays_html( (array) ( $view['put']['stays'] ?? array() ), $in, self::put_button( $view ) ) . $both . $html . '</div>';
+	}
+
+	/**
+	 * What no click takes along and no number counts, on the card beside the
+	 * button, also where nothing else stays.
+	 *
+	 * @return string Plain text.
+	 */
+	public static function own_text() {
+		return __( 'Users, comments and the settings of plugins stay as they are on the live site. If you changed one of them on the copy, change it there as well.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -1932,14 +1958,15 @@ final class AB_MCP_Transfer_View {
 	 * or post it lays into the trash, which has no row elsewhere; nor is what
 	 * has its button or its reason in its row under «Different on the copy
 	 * and on the live site».
-	 * At the end what is in no number: the settings and the data of plugins.
-	 * '' where nothing stays.
+	 * At the end what is in no number: the settings and the data of plugins,
+	 * where the card does not say so already. '' where nothing stays.
 	 *
 	 * @param array[] $stays By key: named_by() of AB_MCP_Transfer with why and parts.
 	 * @param array   $in    The entrance, for what a row above says of its piece.
+	 * @param bool    $card  Whether the card stands with its button, and with own_text().
 	 * @return string HTML, escaped.
 	 */
-	public static function stays_html( array $stays, array $in ) {
+	public static function stays_html( array $stays, array $in, $card = false ) {
 		if ( array() === $stays ) {
 			return '';
 		}
@@ -1989,7 +2016,7 @@ final class AB_MCP_Transfer_View {
 			}
 			$html .= array() === $rows ? '' : self::stays_rows( $rows, $ns, array_sum( array_map( 'count', $texts ) ), 'ab-staging-transfer__piece' );
 		}
-		return $html . '</ul><p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p></div>';
+		return $html . '</ul>' . ( $card ? '' : '<p class="ab-note">' . esc_html__( 'The click does not take over settings of plugins or the data plugins keep for themselves, entries of a form for example. That keeps the data of your live site untouched. What you set in a plugin on the copy, set it in the same plugin on the live site.', 'alphabridge-mcp' ) . '</p>' ) . '</div>';
 	}
 
 	/**
@@ -2105,6 +2132,9 @@ final class AB_MCP_Transfer_View {
 			case 'draft':
 				return AB_MCP_Transfer_Held::text( array( 'lock' => AB_MCP_Transfer_Held::DRAFT, 'facts' => array( 'live_ref' => (int) $one['live'] ) ) );
 			case 'gone':
+				if ( in_array( $one['kind'], AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+					return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, install it there yourself.', 'alphabridge-mcp' );
+				}
 				return __( 'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.', 'alphabridge-mcp' );
 			case 'removed':
 				return self::removed_text();
@@ -2126,6 +2156,14 @@ final class AB_MCP_Transfer_View {
 			case 'setting':
 				/* translators: %s: where in wp-admin, e.g. Settings → Permalinks. */
 				return sprintf( __( 'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under %s.', 'alphabridge-mcp' ), self::setting_page( (string) $one['ref'] ) );
+			case 'switch':
+				return __( 'This plugin is active on one site and not on the other. The click leaves that as it is, because a tool that copies a site turns some plugins off by itself. If you changed it yourself, do the same on the live site.', 'alphabridge-mcp' );
+			case 'both':
+				return __( 'Both sites changed this since you made the copy, so the click keeps the version of the live site. If you still want your change from the copy, make it on the live site as well.', 'alphabridge-mcp' );
+			case 'differs':
+				return __( 'This differs on the two sites, and nothing shows which site changed it, so the click leaves it as it is. If you changed it on the copy, do the same on the live site.', 'alphabridge-mcp' );
+			case 'must_use':
+				return __( 'This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site.', 'alphabridge-mcp' );
 			case 'pro':
 				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
 			case 'unclear':
@@ -2161,7 +2199,14 @@ final class AB_MCP_Transfer_View {
 					return '';
 				}
 		}
-		return isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ? AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' ) : __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
+		if ( isset( $one['held']['name'] ) || in_array( $one['held']['lock'] ?? null, array( AB_MCP_Transfer_Held::NAVIGATION, AB_MCP_Transfer_Held::UNPUBLISHED ), true ) ) {
+			return AB_MCP_Transfer_Held::text( $one['held'], $one['held']['name'] ?? '' );
+		}
+		if ( isset( AB_MCP_Sync_Pairs::COPY_PARTS[ $one['kind'] ] ) ) {
+			// The copy may differ by the tool that made it: no advice without «If».
+			return __( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', 'alphabridge-mcp' );
+		}
+		return __( 'Please make this change directly on the live site.', 'alphabridge-mcp' );
 	}
 
 	/**

@@ -13,16 +13,19 @@
  *
  * - set_unit_base() is called by the confirmation of wp_site_pairs only
  *   (AB_MCP_Sync_Pairs_Tool::confirm()); the engine brings its call for a
- *   unit a run made (origin push) with branch 5, which names it here;
+ *   unit a run made (origin push) with branch 5, which names it here; and by
+ *   the stage pairs of a fetching (AB_MCP_Sync_Pickup::units_made(), origin
+ *   clone, «l1-einheiten-paaren»);
  * - what confirms a base (AB_MCP_Sync_Unit_Proof) cannot be made from what
  *   a caller says (Behebung 1, A2): its constructor and its copy are
  *   private, it is never unserialized, no shipped code makes an object past
  *   its constructor or names the class but its own file and the
- *   confirmation, and its two makers make it only from
+ *   two callers, and its three makers make it only from
  *   what happened: of_confirmation() where AB_MCP_Confirm_Token::passed()
  *   says the token passed its check against this state in this request
  *   (recorded in check() only, after the MAC, and check() and issue() run
- *   in gate() only), of_step() from the journal of a step done; the
+ *   in gate() only), of_step() from the journal of a step done, of_report()
+ *   from a finished report it finds itself and the state the copy began from; the
  *   confirmation calls of_confirmation() with its arguments and the state
  *   of its plan, of_step() is called nowhere yet (branch 5);
  * - the public functions of AB_MCP_Sync_Pairs are the ones this test knows:
@@ -103,7 +106,8 @@ final class SyncUnitBaseGuardTest extends TestCase {
 	}
 
 	public function testSetUnitBaseIsCalledByTheConfirmationOnly(): void {
-		self::assertSame( array( 'includes/sync/class-sync-pairs-tool.php' => 1 ), self::holding( 'AB_MCP_Sync_Pairs::set_unit_base(' ), 'The confirmation of a person; the engine (push) comes with branch 5 and is named here then.' );
+		self::assertSame( array( 'includes/sync/class-sync-pairs-tool.php' => 1, 'includes/sync/class-sync-pickup.php' => 1 ), self::holding( 'AB_MCP_Sync_Pairs::set_unit_base(' ), 'The confirmation of a person, and the stage pairs of a fetching; the engine (push) comes with branch 5 and is named here then.' );
+		self::assertStringContainsString( 'AB_MCP_Sync_Pairs::set_unit_base( $source, $op, $proof )', self::body( 'includes/sync/class-sync-pickup.php', 'units_made' ) );
 		self::assertStringContainsString( 'AB_MCP_Sync_Pairs::set_unit_base(', self::body( 'includes/sync/class-sync-pairs-tool.php', 'confirm' ) );
 		self::assertSame( array( 'includes/sync/class-sync-pairs.php' => 1 ), self::holding( 'function set_unit_base(' ) );
 		self::assertSame( array(), self::holding( 'self::set_unit_base(' ), 'No call from within the pairs.' );
@@ -119,7 +123,7 @@ final class SyncUnitBaseGuardTest extends TestCase {
 			$makers[] = ( $method->isPublic() ? 'public ' : 'not public ' ) . $method->getName();
 		}
 		sort( $makers );
-		self::assertSame( array( 'public of_confirmation', 'public of_step' ), $makers, 'Its two makers, no other function of the class makes one.' );
+		self::assertSame( array( 'public of_confirmation', 'public of_report', 'public of_step' ), $makers, 'Its three makers, no other function of the class makes one.' );
 		// A proof from a string: refused, also with the fields of one.
 		$forged = 'O:22:"AB_MCP_Sync_Unit_Proof":1:{s:30:"' . "\0" . 'AB_MCP_Sync_Unit_Proof' . "\0" . 'fields";a:2:{s:6:"origin";s:8:"proposal";s:3:"ops";a:0:{}}}';
 		try {
@@ -130,7 +134,13 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		}
 
 		$pairs = 'includes/sync/class-sync-pairs.php';
-		self::assertSame( 2, substr_count( self::shipped()[ $pairs ], 'new self(' ), 'Made by its two makers only.' );
+		self::assertSame( 3, substr_count( self::shipped()[ $pairs ], 'new self(' ), 'Made by its three makers only.' );
+		$report = self::body( $pairs, 'of_report' );
+		self::assertSame( 1, substr_count( $report, 'new self(' ) );
+		foreach ( array( 'AB_MCP_Sync_Report::find( (string) $report_id, (string) $source_id )', 'AB_MCP_Sync_Report::units( $found,', 'AB_MCP_Sync_Start::units( (string) $source_id )' ) as $reads ) {
+			self::assertLessThan( strpos( $report, 'new self(' ), strpos( $report, $reads ), 'It reads the report and the state itself.' );
+		}
+		self::assertSame( array( 'includes/sync/class-sync-pickup.php' => 1 ), self::holding( 'AB_MCP_Sync_Unit_Proof::of_report(' ) );
 		$confirmation = self::body( $pairs, 'of_confirmation' );
 		self::assertSame( 1, substr_count( $confirmation, 'new self(' ) );
 		self::assertLessThan( strpos( $confirmation, 'new self(' ), strpos( $confirmation, "AB_MCP_Confirm_Token::passed( 'wp_site_pairs', \$args, hash( 'sha256', AB_MCP_Sync_Canon::encode( \$state ) ) )" ), 'Only where the token passed its check against this very state.' );
@@ -170,7 +180,7 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		// No way around its constructor in the shipped code (code and texts
 		// read, comments not): no object made past a constructor, and the
 		// class named in its own file (its declaration, the check in
-		// set_unit_base()) and in the confirmation only.
+		// set_unit_base()), in the confirmation and in the stage pairs only.
 		$past  = array();
 		$named = array();
 		foreach ( self::shipped() as $file => $code ) {
@@ -184,7 +194,7 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		}
 		ksort( $named );
 		self::assertSame( array(), $past );
-		self::assertSame( array( 'includes/sync/class-sync-pairs-tool.php' => 1, $pairs => 2 ), $named );
+		self::assertSame( array( 'includes/sync/class-sync-pairs-tool.php' => 1, $pairs => 2, 'includes/sync/class-sync-pickup.php' => 2 ), $named );
 	}
 
 	public function testThePublicFunctionsOfThePairsAreTheOnesKnown(): void {
@@ -197,7 +207,7 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		// realign (an object), set_state, change_canon (an object), restore
 		// (a pair to its own snapshot), discard, discard_row, transaction.
 		self::assertSame(
-			array( 'canon_outcome', 'change_canon', 'create', 'decode', 'discard', 'discard_row', 'encode_json', 'find_live', 'find_staging', 'forget', 'get', 'is_unit', 'page', 'page_source', 'page_source_shown', 'part_bases', 'realign', 'rebase', 'responsible', 'restore', 'set_state', 'set_unit_base', 'shown_row', 'snapshot', 'snapshot_hash', 'transaction', 'transition_allowed', 'valid_ref' ),
+			array( 'by_copy', 'canon_outcome', 'change_canon', 'create', 'decode', 'discard', 'discard_row', 'encode_json', 'find_live', 'find_staging', 'forget', 'get', 'is_unit', 'page', 'page_source', 'page_source_shown', 'part_bases', 'realign', 'rebase', 'responsible', 'restore', 'set_state', 'set_unit_base', 'shown_row', 'snapshot', 'snapshot_hash', 'transaction', 'transition_allowed', 'unit_part', 'valid_ref' ),
 			$public,
 			'A new public function of the pairs is reviewed against Z44 here first.'
 		);

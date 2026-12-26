@@ -66,8 +66,8 @@ Jobs `integration` and `mutation` in `.github/workflows/ci.yml`: MariaDB
 11.4 in a container (`bin/ci-mariadb.sh`), WordPress from its Git mirror `WordPress/WordPress` at
 the commit of a tag (matrix `wordpress`), checked by its tree hash and a
 SHA-256 over its files, then `bin/setup.php`, `bin/serve.sh
-start` and the suite (or the mutation probes). The suite runs in ten jobs:
-`--testsuite code` and `content` on WordPress 7.2, and four times `click`,
+start` and the suite (or the mutation probes). The suite runs in eleven jobs:
+`--testsuite code`, `content` and `remove` on WordPress 7.2, and four times `click`,
 each with a `--filter` of its own by the name of the test, on 7.1.3 and on
 7.2 (`phpunit.xml.dist`; every new class goes
 into exactly one of the lists and every test of `click` into exactly one of

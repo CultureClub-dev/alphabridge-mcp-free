@@ -1522,6 +1522,8 @@ class AB_MCP_Sync_Kind_Widget_Area extends AB_MCP_Sync_Db_Kind {
 		// (branch 6, part 2): the report tells an instance removed on staging
 		// from those at its base (decision 21).
 		$result['instances'] = $ids;
+		// Of each of them the hash of its settings: WordPress gives the number of a widget that was deleted to the next new one.
+		$result['widgets'] = array_map( static fn( array $one ): string => AB_MCP_Sync_Canon::hash( $one ), $instances );
 		// When a person last saved it here, as with_modified() has it for a post.
 		$at = self::option_array( AB_MCP_Sync_Widget_Times::OPTION )[ $ref ] ?? null;
 		if ( is_int( $at ) && $at > 0 ) {

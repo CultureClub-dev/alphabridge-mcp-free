@@ -332,7 +332,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'update_post_meta'    => array( 1, 'begin(): the edit lock _edit_lock of a covered post, so an editor sees it taken (decision 19); excluded from every comparison.' ),
 		),
 		'class-sync-said.php' => array(
-			'__' => array( 302, 'text(): the reasons of the report, the locks of the environment among them, of the proposal of the pairs, the words and notes of the results and of the environment and the messages of AB_MCP_Outbound, said to a person in the language of the site where they are set into a refusal or a note or the copy of an answer (shown()); the stored English text is only the key, and the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex rounds 2, 3 and 5; SyncSaidScanTest finds every such text).' ),
+			'__' => array( 304, 'text(): the reasons of the report, the locks of the environment among them, of the proposal of the pairs, the words and notes of the results and of the environment and the messages of AB_MCP_Outbound, said to a person in the language of the site where they are set into a refusal or a note or the copy of an answer (shown()); the stored English text is only the key, and the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex rounds 2, 3 and 5; SyncSaidScanTest finds every such text).' ),
 			'_x' => array( 8, 'kind(): the word of a kind of an object in a note of the journal, as the page «Staging» says it; the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex round 2, B1).' ),
 		),
 		'class-sync-resources.php' => array(
@@ -568,7 +568,7 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-order.php' => array(
 			'AB_MCP_Auth::connection_state'        => array( 1, 'status(): the answer to the question of the production site whether an AI is connected here (V): the stored connections as verify_token() would let them in, three values; nothing of it is compared, hashed or written.' ),
-			'->get_header'                         => array( 2, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; request values, no stored value.' ),
+			'->get_header'                         => array( 3, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; respond(): the one of WIDGETS, compared with 1; request values, no stored value.' ),
 			'AB_MCP_Copy_Board::act'               => array( 1, 'board(): the one step the order of the production site names, of the sharing (R1) or of a restore point (R3a), done as by the buttons of the cards on this copy, after the one check of cleared(); no value of the takeover.' ),
 			'AB_MCP_Copy_Board::listed'            => array( 1, 'sheet(): compares the refs of an order of copy with the fixed list of steps; no stored value.' ),
 			'AB_MCP_Copy_Board::read'              => array( 1, 'board(): the state of the sharing of this copy for its production site (R1), and its restore points (R3a), values alone; nothing of it is compared or hashed here.' ),
@@ -626,10 +626,11 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-gone.php' => array(
 			'AB_MCP_Settings::get'   => array( 1, 'copy(): the record of the role and the pair of this site, and the id of a copy cloned anew, whose notes are its own; no value the takeover compares or hashes.' ),
 			'AB_MCP_Staging::bind'   => array( 1, 'copy(): the value the pair is bound to, so that a list made for another pair is none.' ),
-			'AB_MCP_Staging::record' => array( 1, 'copy(): only the confirmed staging site of a pair keeps notes.' ),
+			'AB_MCP_Staging::record' => array( 2, 'copy(): only the confirmed staging site of a pair keeps notes; live(): only the live site of a pair notes the plugins and themes deleted there; the role and the pair, no value the takeover compares or hashes.' ),
 			'current_user_can'       => array( 2, 'person(): whether a person who may delete a menu item or a term acts in this request; lines(): whether the account that makes the package may edit the contents of others of this type; a right, no stored value of the comparison.' ),
 			'get_post_type_object'   => array( 1, 'lines(): the capabilities of the type; none for a type WordPress does not know.' ),
 			'did_action'             => array( 1, 'person(): only once WordPress knows who asks.' ),
+			'current_action'         => array( 1, 'deleted_unit(): whether WordPress just deleted a theme or a plugin; the request, no stored value.' ),
 			'get_post_meta'          => array( 2, 'with_it(): what a menu item names that WordPress is about to delete with it; noted, never compared.' ),
 			'get_taxonomy'           => array( 1, 'lines(): the capability of a noted term, as for the type of a post.' ),
 		),

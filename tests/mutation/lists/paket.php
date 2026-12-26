@@ -3318,7 +3318,7 @@ return array(
 		'id'      => 'paket/it-export-lines',
 		'clause'  => 'make(): the package holds lines, not the objects of the inventory (two sites)',
 		'file'    => $ex,
-		'search'  => "\$lines    = array_map( static fn( \$object ) => self::line( \$object, \$modified ), \$sorted['packed'] );",
+		'search'  => "\$lines    = array_map( static fn( \$object ) => self::line( \$object, \$modified, \$widgets ), \$sorted['packed'] );",
 		'replace' => "\$lines    = \$sorted['packed'];",
 		'run'     => $it( 'SyncPackageTest', 'testNoValueOfTheContentLeavesTheStagingSite' ),
 		'expect'  => '/testNoValueOfTheContentLeavesTheStagingSite/',

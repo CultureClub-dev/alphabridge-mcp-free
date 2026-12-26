@@ -234,6 +234,9 @@ final class SyncRemoveTestClick {
 	/** @var callable|null What its part content does before the trash, once: function ( array $click ): ?WP_Error, which stops the click. */
 	public static $first = null;
 
+	/** @var string[] What the click would take out of the live site and it holds back, by key (KEEPS). */
+	public static $keeps = array();
+
 	/** @var array[] The list of the click each step was given. */
 	public static $given = array();
 
@@ -243,6 +246,7 @@ final class SyncRemoveTestClick {
 		self::$also     = array();
 		self::$stops    = false;
 		self::$whole    = false;
+		self::$keeps    = array();
 		self::$first    = null;
 		self::$given    = array();
 	}
@@ -279,7 +283,7 @@ final class SyncRemoveTestClick {
 			'list'                     => self::$list + $set,
 			'groups'                   => array( 'design' => count( self::$list ), 'settings' => count( $set ) ),
 			\AB_MCP_Put_Live::QUIET    => self::$whole ? array_values( preg_grep( '/^mu_plugin\|/', array_map( 'strval', array_keys( $in['unpaired']['put']['names'] ) ) ) ) : array(),
-		);
+		) + ( array() === self::$keeps ? array() : array( 'keeps' => self::$keeps ) );
 	}
 
 	public static function runs( $ids ): array {
@@ -2393,7 +2397,7 @@ final class SyncRemoveTest extends TestCase {
 			self::assertSame( array_fill( 0, count( $gone ), 'trash' ), array_map( array( self::class, 'status_of' ), $gone ) );
 			return $said;
 		};
-		self::assertSame( self::NOTHING . ' 1 change did not go live. Why, and what to do, is under More settings → Takeover.', $click( $ids[0] ), 'The plugin that makes the copy stays.' );
+		self::assertSame( self::NOTHING . ' 1 change is still only on the copy: must-use plugin “ab-it-copy.php”. Why, and what to do, is under More settings → Takeover.', $click( $ids[0] ), 'The plugin that makes the copy stays.' );
 		SyncRemoveTestClick::$whole = true;
 		self::assertSame( self::NOTHING, $click( $ids[1] ) );
 		self::on_b( self::args( 'page', 'neuer-entwurf', 'Noch nicht fertig.', $draft ) );

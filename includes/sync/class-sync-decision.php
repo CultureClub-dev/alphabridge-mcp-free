@@ -805,6 +805,7 @@ final class AB_MCP_Sync_Decision {
 	 */
 	private static function operation_locks( array &$items, callable $complete ) {
 		self::whole_menus( $items );
+		self::new_widgets( $items );
 		$shown = AB_MCP_Sync_Out::takes( 'widget_area', null ) ? self::shown_widgets( $items, $complete ) : null;
 		$menus = array(
 			'l' => array(),
@@ -1013,6 +1014,49 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
+	 * The widgets of an area on staging that are new there under the number of
+	 * another one (anew of the item, their ids there): WordPress gives the
+	 * number of a deleted widget to the next new one. The base of another area
+	 * has that number, and the widget says something else than the one that
+	 * area, left as it was, still has here. With the same settings a person
+	 * dragged it. Where a line has no hash of its widgets (an older version on
+	 * staging) nothing tells the two apart, and none is new.
+	 *
+	 * @param array[] $items Items (changed in place).
+	 */
+	private static function new_widgets( array &$items ) {
+		$had = array();
+		foreach ( $items as $i => $item ) {
+			$base = 'widget_area' === $item['kind'] ? $item['pair']['base_extra']['instances'] ?? null : null;
+			$here = 'unchanged' === ( $item['sides']['live'] ?? null ) ? self::widgets_of( $item['l'] ) : array();
+			foreach ( is_array( $base ) ? array_values( (array) $base['staging'] ) : array() as $at => $id ) {
+				$had[ AB_MCP_Sync_Canon::encode( $id ) ][ $i ] = $here[ AB_MCP_Sync_Canon::encode( array_values( (array) $base['live'] )[ $at ] ?? '' ) ] ?? '';
+			}
+		}
+		foreach ( $items as $i => $item ) {
+			$there = 'widget_area' === $item['kind'] ? self::widgets_of( $item['s'] ) : array();
+			foreach ( array() === $there ? array() : $item['s']['instances'] as $id ) {
+				$key = AB_MCP_Sync_Canon::encode( $id );
+				if ( isset( $had[ $key ] ) && ! isset( $had[ $key ][ $i ] ) && ! in_array( '', $had[ $key ], true ) && ! in_array( $there[ $key ], $had[ $key ], true ) ) {
+					$items[ $i ]['anew'][] = $id;
+				}
+			}
+		}
+	}
+
+	/**
+	 * The hash of each widget of an area by its encoded id; none where its line does not say it.
+	 *
+	 * @param array|null $line Its line.
+	 * @return array<string,string>
+	 */
+	private static function widgets_of( $line ) {
+		$ids = (array) ( $line['instances'] ?? array() );
+		$own = (array) ( $line['widgets'] ?? array() );
+		return count( $ids ) === count( $own ) ? array_combine( array_map( array( AB_MCP_Sync_Canon::class, 'encode' ), $ids ), $own ) : array();
+	}
+
+	/**
 	 * Every widget the staging site still has in an area of a theme
 	 * (AB_MCP_Sync_Widget_Times::area()), also one its line leaves out as a
 	 * credential: a widget of a base that is not among these was removed
@@ -1036,7 +1080,9 @@ final class AB_MCP_Sync_Decision {
 			}
 			$left_out = preg_filter( '/^widget:/', '', array_filter( (array) ( $item['s']['b9'] ?? array() ), 'is_string' ) );
 			foreach ( array_merge( $item['s']['instances'], $left_out ) as $id ) {
-				$out[ AB_MCP_Sync_Canon::encode( $id ) ] = true;
+				if ( ! in_array( $id, $item['anew'] ?? array(), true ) ) {
+					$out[ AB_MCP_Sync_Canon::encode( $id ) ] = true;
+				}
 			}
 		}
 		return $out;
@@ -1469,7 +1515,7 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $item['single'] ) ) {
 			$out['single'] = $item['single'];
 		}
-		foreach ( array( 'trashed', 'gone' ) as $field ) {
+		foreach ( array( 'trashed', 'gone', 'anew' ) as $field ) {
 			if ( isset( $item[ $field ] ) ) {
 				$out[ $field ] = $item[ $field ];
 			}
@@ -1606,6 +1652,14 @@ final class AB_MCP_Sync_Decision {
 	 * them with their counts (paged() shows MAX_PATHS a list in the entry and
 	 * the others in entries after it).
 	 *
+	 * With a pair no person confirmed (AB_MCP_Sync_Pairs::by_copy(), from a
+	 * fetching) a unit removed on staging is kept here, one whose files
+	 * changed on both sides is locked without a choice, and which main files
+	 * run, which has no base there, is equal or open and hides nothing of its
+	 * files. Where its files have the base of the state the copy began from,
+	 * and the copy lacks some of the version this site has, or of none that
+	 * reads, they are open; a new version there is told from that base.
+	 *
 	 * @param string     $kind  A kind of UNIT_KINDS.
 	 * @param string     $ref   Its ref (the name of the unit).
 	 * @param array|null $s     The line of the staging site.
@@ -1630,11 +1684,17 @@ final class AB_MCP_Sync_Decision {
 		$why   = null;
 		$held  = $s['held'] ?? ( $l['held'] ?? null );
 		$lock  = AB_MCP_Sync_Env::LOCKS[ $kind ] ?? null;
+		$copy  = null !== $pair && AB_MCP_Sync_Pairs::by_copy( $pair );
 		if ( null !== $pair ) {
 			$entry['pair'] = array(
 				'id'    => (int) $pair['id'],
 				'state' => (string) $pair['state'],
 			);
+		}
+		if ( $copy && 'active' !== $pair['state'] ) {
+			// After an «Undo» its bases say nothing: as a unit without a pair, so that it is named.
+			$pair = null;
+			$copy = false;
 		}
 		// AlphaBridge itself (E12), on either side or both: shown by its
 		// version, never hashed nor taken over, not even where it is on one
@@ -1686,6 +1746,9 @@ final class AB_MCP_Sync_Decision {
 					if ( null === $have ) {
 						return self::unit_entry( $entry, array(), 'theme_choice' === $kind ? 'The theme that runs could not be read on ' . ( null === $s ? 'this site' : 'the staging site' ) . '.' : 'Which main files run could not be read on ' . ( null === $s ? 'this site' : 'the staging site' ) . '.', $held );
 					}
+					if ( null === $base && $copy ) {
+						continue;
+					}
 					if ( null === $base ) {
 						return self::unit_entry( $entry, array(), 'Its pair holds no base of the part ' . $part . '.', $held );
 					}
@@ -1700,8 +1763,9 @@ final class AB_MCP_Sync_Decision {
 				// base: a plugin or theme is removed here as well (Z8b
 				// branch 6); changed here since, or its files kept apart
 				// by a person (bases of the sides that differ: the files
-				// were never the same), it is kept.
-				$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );
+				// were never the same), it is kept; so it is where no
+				// person confirmed the pair.
+				$entry['action'] = null === $s ? ( $changed || $apart || $copy ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );
 			} else {
 				$entry['result'] = null === $s ? 'only_live' : 'only_staging';
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
@@ -1750,6 +1814,7 @@ final class AB_MCP_Sync_Decision {
 				$differs[] = $part;
 			}
 		}
+		$paths  = in_array( 'files', $differs, true ) ? self::unit_paths( $files['s'] ?? null, $files['l'] ?? null ) : null;
 		$states = null;
 		if ( null === $pair ) {
 			$entry['result'] = array() === $differs ? 'equal' : 'differs';
@@ -1762,7 +1827,7 @@ final class AB_MCP_Sync_Decision {
 				if ( null === $base ) {
 					// A part without a base yet (Z44): open, until a person
 					// confirms it; the other parts are judged by their own.
-					$states[ $part ] = 'open';
+					$states[ $part ] = $copy && ! in_array( $part, $differs, true ) ? 'equal' : 'open';
 					continue;
 				}
 				$ss = hash_equals( $base['staging'], $have[ $part ]['s'] ) ? 'unchanged' : 'changed';
@@ -1772,6 +1837,12 @@ final class AB_MCP_Sync_Decision {
 				// differs now, kept so (Frage F, c), never equal (Codex,
 				// whole round over 4c66939..f25da74, A).
 				$states[ $part ] = 1 === $row && in_array( $part, $differs, true ) ? 'kept_apart' : self::TABLE[ $row ][2];
+			}
+			if ( $copy && 'changed_on_staging' === ( $states['files'] ?? null ) && 'began' === ( $pair['base_extra']['modes']['files'] ?? null )
+				&& in_array( $s['version'] ?? null, array( null, $l['version'] ?? null ), true )
+				&& ( null === $paths ? 'folder' === ( $l['form'] ?? null ) : array() !== $paths['only_live'] ) ) {
+				// The copy lacks files of the version this site has: the tool that made it may have left them out, whatever a person changed beside them, and with the swap they would go here.
+				$states['files'] = 'open';
 			}
 			$entry['parts'] = $states;
 			foreach ( array( 'conflict', 'changed_on_staging', 'changed_live', 'changed_alike', 'open', 'kept_apart', 'equal' ) as $result ) {
@@ -1784,13 +1855,10 @@ final class AB_MCP_Sync_Decision {
 		if ( array() !== $differs ) {
 			$entry['differs'] = $differs;
 		}
-		if ( in_array( 'files', $differs, true ) ) {
-			$paths = self::unit_paths( $files['s'] ?? null, $files['l'] ?? null );
-			if ( null !== $paths ) {
-				$entry['paths'] = $paths;
-			}
+		if ( null !== $paths ) {
+			$entry['paths'] = $paths;
 		}
-		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock, $media );
+		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock, $media, $copy );
 		return self::unit_entry( $entry, $locks, null, $held );
 	}
 
@@ -1808,7 +1876,9 @@ final class AB_MCP_Sync_Decision {
 	 * Z8b branch 7), changed on staging and are unchanged here, and no part
 	 * of it is in conflict (Z8b branch 5: the swap of the code in Pro takes
 	 * the files; which main files
-	 * run stays with its own part and its own step); switched where only
+	 * run stays with its own part and its own step, and where one that runs
+	 * here is not among the files of staging, nothing of it goes:
+	 * code:main_gone); switched where only
 	 * which main files of a plugin run, or which theme runs, changed on
 	 * staging since the base of its pair (switch, switch_theme; Z8b branch
 	 * 6); kept where only this site changed; else locked with the lock of
@@ -1821,12 +1891,13 @@ final class AB_MCP_Sync_Decision {
 	 * @param array|null  $states The state of each part against its base; null without an active pair.
 	 * @param array|null  $lock   The lock of the kind (AB_MCP_Sync_Env::LOCKS), or null.
 	 * @param string|null $guard  A lock of a file of the uploads that keeps it from being taken over (unit_item(), files:guarded_folder), or null.
+	 * @param bool        $copy   Whether no person confirmed the pair (AB_MCP_Sync_Pairs::by_copy()): files both sides changed are no choice then, for a click would take the side of the copy.
 	 * @return array The entry with its action, and its locks.
 	 */
-	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null ) {
+	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null, $copy = false ) {
 		$locks  = array();
 		$files  = is_array( $states ) && isset( $states['files'] ) ? $states['files'] : null;
-		$choice = self::unit_choice( $kind, $states );
+		$choice = ! $copy && self::unit_choice( $kind, $states );
 		if ( $choice ) {
 			// A report loads Push (and with it the engine, whose action
 			// ab_mcp_sync_writers another plugin may put its entrances at)
@@ -1850,7 +1921,12 @@ final class AB_MCP_Sync_Decision {
 			$locks[] = $live;
 		}
 		$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );
+		// A main file that runs here and is not in the files of staging: with them the plugin would stop, unless the switch goes along.
+		$stops   = 'plugin' === $kind && 'changed_on_staging' !== ( $states['activation'] ?? null ) && array() !== array_diff( (array) ( $entry['live']['active'] ?? array() ), (array) ( $entry['staging']['mains'] ?? array() ) );
 		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
+		if ( $takes && $stops ) {
+			$locks[] = self::code_lock( 'code:main_gone' );
+		}
 		if ( null !== $guard && $takes ) {
 			// Its folder guarded on staging only (Z8b limit 12): never taken over open.
 			$locks[] = self::code_lock( $guard );

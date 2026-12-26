@@ -97,7 +97,7 @@ e('z44-parts-of-kind', 'A1 set_unit_base(): parts of the kind only', PA,
 e('z44-mode-origin', 'Z44 set_unit_base(): a mode of the origin of what confirms it', PA,
   "\t\t\tif ( ! is_string( $mode ) || ( self::UNIT_MODES[ $mode ] ?? null ) !== $origin ) {", "\t\t\tif ( ! is_string( $mode ) || ! isset( self::UNIT_MODES[ $mode ] ) ) {", 'it', Z)
 e('z44-covers', 'Z44 set_unit_base(): the confirmation holds the operation as it is, for this source', PA,
-  "\t\tif ( 'proposal' === $origin && ! $proof->covers( $source_id, $op ) ) {", "\t\tif ( false ) {", 'it', Z)
+  "\t\tif ( 'push' !== $origin && ! $proof->covers( $source_id, $op ) ) {", "\t\tif ( false ) {", 'it', Z)
 e('z44-push-new', 'Z44 set_unit_base(): push only for a unit without a pair', PA,
   "( null !== $pair_id || 'written' !== ( $parts[ $all[0] ]['mode'] ?? null ) )", "( 'written' !== ( $parts[ $all[0] ]['mode'] ?? null ) )", 'it', Z)
 e('z44-push-files', 'Z44 set_unit_base(): push only with the files written and checked', PA,
@@ -158,7 +158,7 @@ e('z44-new-open', 'A1 write_unit_base(): the first part not named of a new pair 
 e('z44-new-last-run', 'Z44 write_unit_base(): the run of a unit made with origin push', PA,
   "\t\t\t\t\t'last_run'     => 'push' === $origin ? ( $op['last_run'] ?? null ) : null,", "\t\t\t\t\t'last_run'     => null,", 'it', PUSH)
 e('z44-identity', 'Z44 write_unit_base(): a new alignment of the pair of this very unit', PA,
-  "\t\tif ( $source_id !== $raw['source_id'] || $kind !== $raw['kind'] || $ref !== $raw['live_ref'] || $ref !== $raw['staging_ref'] ) {", "\t\tif ( false ) {", 'it', Z)
+  "\t\tif ( $source_id !== $raw['source_id'] || $kind !== $raw['kind'] || $ref !== $raw['live_ref'] || $ref !== $raw['staging_ref']\n\t\t\t|| ( 'clone' === $origin && ! self::by_copy( self::decode( $raw ) ) ) ) {", "\t\tif ( false ) {", 'it', Z)
 e('z44-pair-state', 'A1 write_unit_base(): an active or unclear pair or a rest is aligned anew, not one deleted', PA,
   "\t\tif ( ! in_array( $raw['state'], array( 'active', 'unclear', 'residual' ), true ) ) {", "\t\tif ( false ) {", 'it', Z)
 e('z44-keep-active', 'A1 write_unit_base(): an active pair keeps every part not named', PA,
@@ -170,7 +170,7 @@ e('z44-realign-active', 'Z44 write_unit_base(): aligned anew, the pair is active
 e('z44-realign-canon', 'Z44 write_unit_base(): aligned anew, in the version of the comparison data of now', PA,
   "\t\t\t'state'       => 'active',\n\t\t\t'canon'       => AB_MCP_Sync_Canon::VERSION,\n", "\t\t\t'state'       => 'active',\n", 'it', Z)
 e('z44-realign-origin', 'Z44 write_unit_base(): aligned anew by a person (origin proposal)', PA,
-  "\t\t\t'base_origin' => 'proposal',", "\t\t\t'base_origin' => 'push',", 'it', Z)
+  "\t\t\t'base_origin' => $origin,", "\t\t\t'base_origin' => 'push',", 'it', Z)
 e('z44-first-named', 'A1 write_unit_base(): the first part named in the columns', PA,
   "\t\tif ( isset( $bases[ $first ] ) ) {\n\t\t\t$set['base_live']    = $bases[ $first ]['live'];", "\t\tif ( false ) {\n\t\t\t$set['base_live']    = $bases[ $first ]['live'];", 'it', Z)
 e('z44-first-open', 'A1 write_unit_base(): the first part not named of an unclear pair or a rest open', PA,
@@ -326,7 +326,7 @@ e('up-gone', 'entries(): a pair of a unit on neither side is named, not aligned'
   "\t\t\tif ( in_array( $pair['kind'], self::KINDS, true ) && in_array( $pair['state'], array( 'unclear', 'residual' ), true ) && ! isset( $seen[ (int) $pair['id'] ] ) ) {", "\t\t\tif ( false ) {", 'it', UNCLEAR)
 # ------------------------------------------------ the report: a part without a base (A1)
 e('dec-open', 'A1 unit_item(): a part of an active pair without a base is open, the others judged by their own', DE,
-  "\t\t\t\tif ( null === $base ) {\n\t\t\t\t\t// A part without a base yet (Z44): open, until a person\n\t\t\t\t\t// confirms it; the other parts are judged by their own.\n\t\t\t\t\t$states[ $part ] = 'open';\n\t\t\t\t\tcontinue;\n\t\t\t\t}", "\t\t\t\tif ( null === $base ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), 'Its pair holds no base of the part ' . $part . '.', $held );\n\t\t\t\t}", 'env', OPEN)
+  "\t\t\t\tif ( null === $base ) {\n\t\t\t\t\t// A part without a base yet (Z44): open, until a person\n\t\t\t\t\t// confirms it; the other parts are judged by their own.\n\t\t\t\t\t$states[ $part ] = $copy && ! in_array( $part, $differs, true ) ? 'equal' : 'open';\n\t\t\t\t\tcontinue;\n\t\t\t\t}", "\t\t\t\tif ( null === $base ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), 'Its pair holds no base of the part ' . $part . '.', $held );\n\t\t\t\t}", 'env', OPEN)
 e('dec-open-rank', 'A1 unit_item(): an open part outranks one kept apart', DE,
   "'changed_alike', 'open', 'kept_apart', 'equal' ) as $result ) {", "'changed_alike', 'kept_apart', 'open', 'equal' ) as $result ) {", 'env', OPEN)
 

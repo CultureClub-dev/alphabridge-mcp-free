@@ -145,13 +145,13 @@ e('unit-live-changed', 'E1 unit_way(): the files changed on both sides: code:liv
 e('unit-part-base', 'E2 unit_item(): each part against its own base', DE,
   "\n\t\t\t\t$base = AB_MCP_Sync_Pairs::part_bases( $pair, $part );", "\n\t\t\t\t$base = AB_MCP_Sync_Pairs::part_bases( $pair, 'files' );", 'env', 'testThePartsOfAUnitWithAPairAreJudgedEachAgainstItsOwnBase')
 e('unit-paths', 'unit_item(): the paths where the files differ', DE,
-  "\t\tif ( in_array( 'files', $differs, true ) ) {", "\t\tif ( false ) {", 'env', 'testThePathsOfAUnitWhoseFilesDifferAreShownNeverByMtime')
+  "\t\t$paths  = in_array( 'files', $differs, true ) ? self::unit_paths( $files['s'] ?? null, $files['l'] ?? null ) : null;", "\t\t$paths  = null;", 'env', 'testThePathsOfAUnitWhoseFilesDifferAreShownNeverByMtime')
 e('unit-pairs', 'compare(): a unit with its pair', EN,
   "\t\t\t\t$by_pair[ $pair['kind'] ][ (string) $pair['staging_ref'] ] = $pair;", '', 'env', 'testThePartsOfAUnitWithAPairAreJudgedEachAgainstItsOwnBase')
 e('unit-entries-whole', 'entries_of(): the paths only where every file of a side is at hand', EN,
   "\t\t\t$out[ $unit ] = null !== $files && is_array( $line ) && ! isset( $line['held'] ) && count( $files ) === (int) $line['files'] ? $files : null;", "\t\t\t$out[ $unit ] = null !== $files && is_array( $line ) && ! isset( $line['held'] ) ? $files : null;", 'env', 'testThePathsOfAUnitWhoseFilesDifferAreShownNeverByMtime')
 e('unit-first-time', 'read(): the first unit of a call has time of its own (every call moves on)', EN,
-  "\t\t\t$read = self::read_unit( $kind, $dir, $name, $flag, $side, $alone ? max( (float) $deadline, self::now() + self::UNIT_BUDGET ) : $deadline, $alone );", "\t\t\t$read = self::read_unit( $kind, $dir, $name, $flag, $side, $deadline, $alone );", 'itenv', 'testTheUploadsAreCountedOverPartsOutsideTheFileListsOfAttachments')
+  "\t\t\t$read = self::read_unit( $kind, $dir, $name, $flag, $side, $alone ? max( (float) $deadline, self::now() + $least ) : $deadline, $alone );", "\t\t\t$read = self::read_unit( $kind, $dir, $name, $flag, $side, $deadline, $alone );", 'itenv', 'testTheUploadsAreCountedOverPartsOutsideTheFileListsOfAttachments')
 e('unit-plugin-no-version', 'candidates(): a plugin of one file without a version is a unit (Codex round 1, B2)', EN,
   "( 'plugin' === $kind && array_key_exists( $name, $ctx['mains'] ) )", "( 'plugin' === $kind && isset( $ctx['mains'][ $name ] ) )", 'it', 'testAReportBetweenTwoUsualSitesShowsCodeAsEqualOrDifferent')
 e('unit-one-side-lock', 'unit_item(): on one side only, a lock of that side first (Codex round 1, B3)', DE,
@@ -197,7 +197,7 @@ e('removed-changed', 'unit_item(): removed on one side, the other side against i
 e('removed-side', 'unit_item(): removed on one side, the base of the side that has it', DE,
   "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'live' : 'staging' ], $have );", "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'staging' : 'live' ], $have );", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-action', 'unit_item(): a removal against a change is kept, not locked or nothing to do', DE,
-  "\t\t\t\t$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );", "\t\t\t\t$entry['action'] = null === $s ? 'locked' : 'none';", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
+  "\t\t\t\t$entry['action'] = null === $s ? ( $changed || $apart || $copy ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );", "\t\t\t\t$entry['action'] = null === $s ? 'locked' : 'none';", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-canon', 'unit_item(): removed on one side, bases of another version: not compared', DE,
   "\t\t\t\tif ( $pair['canon'] !== AB_MCP_Sync_Canon::VERSION ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), sprintf( 'The bases of its pair", "\t\t\t\tif ( false ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), sprintf( 'The bases of its pair", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-no-base', 'unit_item(): removed on one side, a part without its base: not compared', DE,

@@ -47,8 +47,9 @@ final class PutLiveCopyFetcher {
 	/** @var SyncPickupTestFetcher */
 	private $inner;
 
-	public function __construct() {
-		$this->inner = new SyncPickupTestFetcher( array(), true );
+	/** @param bool $accepts False: the copy gets no announcement of what this site takes besides, so its lines are those of an older version. */
+	public function __construct( bool $accepts = true ) {
+		$this->inner = new SyncPickupTestFetcher( array(), $accepts );
 	}
 
 	public function get( $url, array $args = array() ) {
@@ -669,7 +670,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::edited( array( $gone => 'Auf der Kopie geändert.' ) );
 		self::assertInstanceOf( \WP_Post::class, wp_delete_post( $gone, true ) );
 		self::fetched();
-		$still = '2 changes are still only on the copy: page “weg” and 1 more. ';
+		$still = '2 changes are still only on the copy: page “weg”, must-use plugin “ab-it-copy.php”. ';
 		self::assertStringContainsString( 'Nothing changed for your visitors. ' . $still, self::of( PutLiveTest::class, 'card' ), 'The page and the must-use plugin that makes the copy.' );
 		self::assertSame( 0, AB_MCP_Transfer::view()['entrance']['unpaired']['live'] ?? null );
 
@@ -704,7 +705,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertTrue( unlink( self::uploads_root( 'b' ) . substr( $file, strlen( self::uploads_root( 'a' ) ) ) ) );
 		self::first_visit();
 		self::fetched();
-		self::assertStringContainsString( 'Nothing changed for your visitors. 1 change did not go live.', self::of( PutLiveTest::class, 'card' ), 'Only the must-use plugin that makes the copy.' );
+		self::assertStringContainsString( 'Nothing changed for your visitors. 1 change is still only on the copy: must-use plugin “ab-it-copy.php”.', self::of( PutLiveTest::class, 'card' ), 'Only the must-use plugin that makes the copy.' );
 
 		self::edited( array( $page => $shows( self::COPY ) . '<p>Neu auf der Kopie.</p>' ) );
 		self::fetched();
@@ -1122,7 +1123,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertSame( 0, $view['report']['takeable'], 'The menu item, the widgets and the tagline are none Free takes over.' );
 		self::asked();
 		$way = 'Why, and what to do, is under More settings → Takeover.';
-		$all = 'Nothing changed for your visitors. 5 changes are still only on the copy: menu item “Kontakt”, tagline, widgets in “sidebar-1”, setting “Permalink structure” and 1 more. ' . $way;
+		$all = 'Nothing changed for your visitors. 5 changes are still only on the copy: menu item “Kontakt”, tagline, widgets in “sidebar-1”, setting “Permalink structure”, must-use plugin “ab-it-copy.php”. ' . $way;
 		self::assertSame( $all, self::$answer, 'What no person changed (its server, the roles under its table prefix) does not count; the must-use plugin that makes the copy is only counted.' );
 		self::assertStringContainsString( $all, self::of( PutLiveTest::class, 'card' ), 'The card says it also without the answer.' );
 		self::yes();
@@ -1159,7 +1160,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringContainsString( '1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', $text );
 		self::assertStringContainsString( '2 changes will not go live.', $text, 'The tagline and the must-use plugin that makes the copy.' );
 		self::set_on_the_copy( array( 'blogdescription' => $tagline, 'blogname' => 'Neuer Titel', 'posts_per_page' => '7' ) );
-		$still = '3 changes are still only on the copy: site title, setting “Number of recent posts shown on archive pages” and 1 more. Why, and what to do, is under More settings → Takeover.';
+		$still = '3 changes are still only on the copy: site title, setting “Number of recent posts shown on archive pages”, must-use plugin “ab-it-copy.php”. Why, and what to do, is under More settings → Takeover.';
 		self::assertSame(
 			"1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.\n"
 			. 'Nothing changed for your visitors. ' . $still,
@@ -1273,14 +1274,15 @@ final class PutLiveCopyTest extends TestCase {
 			'This was deleted on the live site, so the click does not bring it back. If you want it there again, restore it from the trash on the live site or create it there anew.' => array( 'page “weg”' ),
 			'Removed from it on the copy: menu item “Kontakt”. The click does not remove this on the live site, so all of it stays there as it is. Please make your changes to it directly on the live site.' => array( 'menu “Haupt”' ),
 			'This setting is made for each website separately, so it never goes live by itself. If you want it on the live site too, set it there under Settings → Permalinks.' => array( 'setting “Permalink structure”' ),
-			// The must-use plugin that makes the copy.
-			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”', 'and 1 more' ),
+			// The one that makes the copy.
+			'This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site.' => array( 'must-use plugin “ab-it-copy.php”' ),
+			'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.' => array( 'tagline', 'category “frisch”' ),
 		);
 		$click = self::asked();
 		$text  = self::of( PutLiveTest::class, 'card' );
 		self::assertSame( array( 1, 6 ), array( $click['count']['n'] ?? null, $click['stay'] ?? null ), self::$answer );
 		self::assertStringContainsString( '6 changes will not go live.', $text );
-		self::assertStringContainsString( 'New on your live site: post “Neu”. 6 changes will not go live. See why under More settings → Takeover. With Pro, 3 of them go live with this button.', $text );
+		self::assertStringContainsString( 'New on your live site: post “Neu”. 6 changes will not go live. See why under More settings → Takeover. With Pro, 2 of them go live with this button.', $text );
 		self::assertSame( $stays, self::stayed(), 'At the question.' );
 		self::assertStringStartsWith( self::LIVE, self::yes(), 'With the permalinks set here its check does not reach the page.' );
 		self::assertStringContainsString( '6 changes are still only on the copy: ', self::of( PutLiveTest::class, 'card' ) );
@@ -1336,7 +1338,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::edited( array( $page => $text( 'Auf der Kopie geändert.' ) ) );
 		wp_update_post( wp_slash( array( 'ID' => $here, 'post_content' => $text( 'Auf der Live-Site geändert.' ) ) ) );
 		self::fetched();
-		$all = 'Nothing changed for your visitors. 2 changes are still only on the copy: page “Leistungen” and 1 more. Why, and what to do, is under More settings → Takeover.';
+		$all = 'Nothing changed for your visitors. 2 changes are still only on the copy: must-use plugin “ab-it-copy.php”, page “Leistungen”. Why, and what to do, is under More settings → Takeover.';
 		self::assertStringContainsString( $all, self::of( PutLiveTest::class, 'card' ), 'With the must-use plugin that makes the copy.' );
 		self::assertSame( array( 'page “Leistungen”' ), self::stayed()[ self::SHUT[ $by ] ] ?? null );
 		self::assertStringContainsString( '<a href="' . esc_url( admin_url( 'post.php?post=' . $page . '&action=edit' ) ) . '">page “Leistungen”</a>', \AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
@@ -1350,7 +1352,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::assertStringContainsString( '3 changes will not go live.', self::of( PutLiveTest::class, 'card' ) );
 		self::assertSame( $two, self::stayed()[ self::SHUT[ $by ] ] ?? null, 'At the question.' );
 		self::assertSame( self::LIVE, self::yes() );
-		self::assertStringContainsString( '3 changes are still only on the copy: page “Leistungen”, page “neu” and 1 more.', self::of( PutLiveTest::class, 'card' ) );
+		self::assertStringContainsString( '3 changes are still only on the copy: must-use plugin “ab-it-copy.php”, page “Leistungen”, page “neu”.', self::of( PutLiveTest::class, 'card' ) );
 		self::assertSame( $two, self::stayed()[ self::SHUT[ $by ] ] ?? null, 'After the click.' );
 		self::assertCount( 3, AB_MCP_Transfer::view()['put']['stays'] );
 		self::assertSame( array( $text( 'Wie am Anfang.' ), 'Auf der Kopie geändert.', false ), array( self::text_a( $page ), self::text_a( $else ), isset( self::public_a()['neu'] ) ) );
@@ -1412,7 +1414,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::edited( array( $page => $text( 'Noch einmal geändert.' ), $next => $text( 'Auf der Kopie geändert.' ) ) );
 		$hand( $next );
 		self::assertSame( 'done', self::asked()['phase'] ?? null, 'Nothing to ask: still the click before.' );
-		self::assertStringContainsString( '3 changes are still only on the copy: page “Leistungen”, page “Preise” and 1 more.', self::$answer );
+		self::assertStringContainsString( '3 changes are still only on the copy: must-use plugin “ab-it-copy.php”, page “Leistungen”, page “Preise”.', self::$answer );
 		self::assertSame( array( 'page “Leistungen”', 'page “Preise”' ), $list() );
 		self::fetched();
 		self::assertSame( $one, $list(), 'Changed on the copy once more, it stays named.' );
@@ -1491,7 +1493,7 @@ final class PutLiveCopyTest extends TestCase {
 			self::fetched();
 			self::assertSame( array( 'widgets in “Fusszeile”' ), $list() );
 			self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
-			self::assertSame( 'Nothing changed for your visitors. 2 changes are still only on the copy: widgets in “Fusszeile” and 1 more. Why, and what to do, is under More settings → Takeover.', self::$answer, 'With the must-use plugin that makes the copy.' );
+			self::assertSame( 'Nothing changed for your visitors. 2 changes are still only on the copy: must-use plugin “ab-it-copy.php”, widgets in “Fusszeile”. Why, and what to do, is under More settings → Takeover.', self::$answer, 'With the must-use plugin that makes the copy.' );
 			self::assertStringContainsString( self::$answer, self::of( PutLiveTest::class, 'card' ) );
 			// Into an area of the theme that never held a widget: the live site has no line of it.
 			self::assertSame( 201, self::widget_saved( 'b', 'added', 3, $html( 'Newsletter' ) ) );
@@ -2317,7 +2319,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::fetched();
 		$click = self::asked();
 		self::assertSame( array( 'page “Ferien”' ), $click['lines']['new']['words'] ?? null, self::$answer );
-		self::assertSame( 1, $click['more'], 'Only the must-use plugin that makes the copy.' );
+		self::assertSame( 0, $click['more'], 'Nor the must-use plugin that makes the copy.' );
 		wp_untrash_post( $over );
 		wp_publish_post( $over );
 		self::assertSame( self::LIVE, self::yes() );
@@ -2355,7 +2357,7 @@ final class PutLiveCopyTest extends TestCase {
 		self::fetched();
 		$named = static fn(): array => array_keys( array_filter( self::stayed(), static fn( array $names ): bool => in_array( 'page “Preise”', $names, true ) ) );
 		self::assertNull( self::asked()['phase'] ?? null, 'Nothing to ask.' );
-		self::assertStringStartsWith( 'Nothing changed for your visitors. 2 changes are still only on the copy: page “Preise” and 1 more.', self::$answer, 'With the must-use plugin that makes the copy.' );
+		self::assertStringStartsWith( 'Nothing changed for your visitors. 2 changes are still only on the copy: page “Preise”, must-use plugin “ab-it-copy.php”.', self::$answer, 'With the must-use plugin that makes the copy.' );
 		$why = $named();
 		self::assertCount( 1, $why );
 		self::assertSame( \AB_MCP_Transfer_Held::text(), $why[0], 'The sentence of its row.' );
@@ -2375,7 +2377,7 @@ final class PutLiveCopyTest extends TestCase {
 		}
 		self::assertSame( self::LIVE, $said ?? null );
 		self::assertSame( array( 'Wie am Anfang.', 'Auf der Kopie geändert.' ), array( self::text_a( $page ), self::text_a( $else ) ) );
-		self::assertStringContainsString( '2 changes are still only on the copy: page “Preise” and 1 more.', self::of( PutLiveTest::class, 'card' ) );
+		self::assertStringContainsString( '2 changes are still only on the copy: page “Preise”, must-use plugin “ab-it-copy.php”.', self::of( PutLiveTest::class, 'card' ) );
 
 		self::assertSame( 1, self::asked()['asks'] ?? null );
 		self::assertSame( self::LIVE, self::yes() );

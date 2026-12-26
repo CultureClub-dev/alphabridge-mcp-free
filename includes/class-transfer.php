@@ -1361,14 +1361,22 @@ final class AB_MCP_Transfer {
 	/**
 	 * Why a change of the copy stays there when a click goes, by what the
 	 * report says of it alone, the first that holds: gone, deleted on this
-	 * site since; removed, removed on the copy (contents only; asked only of
+	 * site since; removed, removed on the copy (contents, and a plugin or
+	 * theme this site keeps; asked only of
 	 * what is proven removed; what a click could take out of this site
 	 * has out instead, taken_out()); part, something was removed
 	 * from it there, so it stays whole (a menu: in_menus()); setting, one each
 	 * website has for itself; pro, a takeover
 	 * writes it, so it goes with AlphaBridge Pro; unclear, it differs,
 	 * nothing says which site changed it, and the person can decide it on the
-	 * page (AB_MCP_Sync_Push::decidable()); theme, a setting of the theme; ''
+	 * page (AB_MCP_Sync_Push::decidable()); switch, a plugin of which only
+	 * whether it runs differs, and nothing says who changed that; both, a
+	 * plugin or theme, or which theme runs, changed on both sites, asked
+	 * before pro, which leaves it too; differs, one of these that differs, or
+	 * whose files do, and nothing says where it was changed; must_use, a must-use plugin the copy
+	 * has, new there or changed, before pro as well: a host or a tool that
+	 * copies a site locks or hides the copy with one, or keeps it from sending
+	 * mail; theme, a setting of the theme; ''
 	 * for every other. Reads only.
 	 *
 	 * @param array $entry The entry, no piece the click takes.
@@ -1379,20 +1387,35 @@ final class AB_MCP_Transfer {
 		$kind   = (string) ( $entry['kind'] ?? '' );
 		$result = $entry['result'] ?? null;
 		$action = $entry['action'] ?? null;
-		if ( 'deleted_live_changed_staging' === $result && 'environment' !== $kind ) {
+		if ( 'deleted_live_changed_staging' === $result && ( 'environment' !== $kind || in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) ) {
 			return 'gone';
 		}
-		if ( in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) ) {
+		if ( in_array( $result, self::REMOVED, true ) && ( AB_MCP_Sync_Start::content( $kind, (string) ( $entry['subtype'] ?? '' ) ) || ( 'keep' === $action && in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) ) ) {
 			return 'removed';
 		}
 		if ( ( 'option' === $kind && in_array( (string) ( $entry['staging']['ref'] ?? '' ), AB_MCP_Sync_Option_Schema::FIELDS, true ) ) || ( 'core' === ( $entry['subtype'] ?? null ) && 'locale' === ( $entry['ref'] ?? null ) ) ) {
 			return 'setting';
+		}
+		$unit = in_array( $entry['subtype'] ?? null, array_keys( AB_MCP_Sync_Pairs::COPY_PARTS ), true );
+		if ( $unit && 'conflict' === $result ) {
+			return 'both';
+		}
+		if ( 'mu_plugin' === ( $entry['subtype'] ?? null ) && 'remove' !== $action ) {
+			return 'must_use';
 		}
 		if ( 2 === $stays && 'waits' !== $action && self::pro_takes( $entry ) ) {
 			return 'pro';
 		}
 		if ( 'unclear' === $result && AB_MCP_Sync_Push::decidable( $entry ) ) {
 			return 'unclear';
+		}
+		$differs = (array) ( $entry['differs'] ?? array() );
+		$files   = $entry['parts']['files'] ?? ( in_array( 'files', $differs, true ) ? 'open' : 'equal' );
+		if ( 'plugin' === ( $entry['subtype'] ?? null ) && in_array( 'activation', $differs, true ) && 'open' === ( $entry['parts']['activation'] ?? 'open' ) && empty( $entry['locks'] ) && ! in_array( $files, array( 'open', 'conflict', 'changed_on_staging' ), true ) ) {
+			return 'switch';
+		}
+		if ( $unit && ( 'differs' === $result || 'open' === $files ) ) {
+			return 'differs';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
 	}
@@ -1621,7 +1644,7 @@ final class AB_MCP_Transfer {
 				unset( $out[ $kind ] );
 			}
 		}
-		return $out;
+		return $out + ( AB_MCP_Sync_Push::chooses_code() ? array() : array_fill_keys( array_keys( AB_MCP_Sync_Pairs::COPY_PARTS ), array() ) );
 	}
 
 	/**
@@ -1760,7 +1783,9 @@ final class AB_MCP_Transfer {
 	 * whether it goes,
 	 * an unclear pair, new on both sites, a unit that differs without a
 	 * pair, one deleted on one site and changed on the other, of which the
-	 * live site keeps its own; not a file of the uploads a plugin took away).
+	 * live site keeps its own; a plugin or theme removed there that is kept
+	 * here; not a file of the uploads a plugin took away; a plugin or theme
+	 * whose files are settled, but not which main files of it run).
 	 * Locked and an unclear pair count only where their result shows a change
 	 * of the copy (COPY_CHANGED): a table of a plugin with the same
 	 * rows and schema on both sites (counted) is locked and no change (A
@@ -1784,11 +1809,12 @@ final class AB_MCP_Transfer {
 			|| ( 'option' === ( $entry['kind'] ?? null ) && ! in_array( (string) ( $entry['staging']['ref'] ?? '' ), array_merge( AB_MCP_Sync_Option_Schema::EVERYDAY, AB_MCP_Sync_Option_Schema::FIELDS ), true ) ) ) {
 			return 0;
 		}
-		if ( 'widget_area' === ( $entry['kind'] ?? null ) && self::unseen_area( $entry ) ) {
-			return 0;
-		}
 		$action = (string) ( $entry['action'] ?? '' );
 		$result = $entry['result'] ?? null;
+		// An area the copy has no more is no change of a person only where another theme runs there.
+		if ( 'widget_area' === ( $entry['kind'] ?? null ) && ( ! empty( $entry['other_theme'] ) || self::unseen_area( $entry ) ) ) {
+			return 0;
+		}
 		if ( 'remove' === $action && AB_MCP_Sync_Out::structure( $entry['kind'] ?? null, $unit ) ) {
 			return 1;
 		}
@@ -1796,8 +1822,10 @@ final class AB_MCP_Transfer {
 			return 2;
 		}
 		$shown = in_array( $result, self::COPY_CHANGED, true );
-		$kept  = 'keep' === $action && in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true );
-		return $kept || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+		$kept  = 'keep' === $action && ( in_array( $result, array( 'deleted_against_changed_live', 'deleted_live_changed_staging' ), true ) || ( 'deleted_on_staging' === $result && in_array( $unit, AB_MCP_Sync_Decision::SWAPPED, true ) ) );
+		// A part of a unit that differs and has no base yet, whatever the other part says.
+		$open  = array() !== array_intersect( (array) ( $entry['differs'] ?? array() ), array_keys( (array) ( $entry['parts'] ?? array() ), 'open', true ) );
+		return $kept || $open || ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**

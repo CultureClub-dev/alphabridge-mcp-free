@@ -968,19 +968,27 @@ final class AB_MCP_Sync_Pickup {
 			return null;
 		}
 		$state['hash'] = (string) $answer['report_hash'];
-		// The first report of a fetching with entries to pair, or of a copy
-		// with a state it began from (AB_MCP_Sync_Start): the stage pairs,
-		// once (a state of before it has none: '').
+		// The first report of a fetching with entries to pair, or units
+		// (units_wait()), or of a copy with a state it began from
+		// (AB_MCP_Sync_Start): the stage pairs, once (a state of before it
+		// has none: '').
 		$first = '' === ( $state['paired'] ?? '' );
 		$began = $first ? AB_MCP_Sync_Start::group( self::source() ) : '';
 		if ( is_wp_error( $began ) ) {
 			return $began;
 		}
 		$began = '' !== $began;
-		if ( $began || ( $first && (int) ( $answer['counts']['actions']['pair'] ?? 0 ) > 0 ) ) {
+		$found = $first ? AB_MCP_Sync_Report::find( $state['report_id'], self::source() ) : null;
+		$units = is_array( $found ) ? self::units_wait( $found, self::source() ) : $found;
+		if ( is_wp_error( $units ) ) {
+			return $units;
+		}
+		$units = array() !== (array) $units;
+		if ( $began || ( $first && ( $units || (int) ( $answer['counts']['actions']['pair'] ?? 0 ) > 0 ) ) ) {
 			$state['paired'] = array(
 				'report' => $state['report_id'],
 				'start'  => $began ? 0 : null,
+				'units'  => $units,
 				'after'  => 0,
 				'begun'  => false,
 				'again'  => false,
@@ -1100,7 +1108,8 @@ final class AB_MCP_Sync_Pickup {
 	 * state it began from (AB_MCP_Sync_Start), the lines of that state, by
 	 * kind and ref whatever the report says of them (pairs_began()): each
 	 * that counts gets its pair with that state as its base, so the report
-	 * tells which site changed the object since. Then the next part of the
+	 * tells which site changed the object since. Then, at every fetching, the
+	 * units both sites have (units_made()). Then the next part of the
 	 * entries of the first report (at most $pairs_step that pairable() lets
 	 * through, after the last one), their lines of both sites as the report
 	 * compared them (A of «Paaren»), the live objects read fresh once; then
@@ -1142,17 +1151,23 @@ final class AB_MCP_Sync_Pickup {
 		if ( is_wp_error( $found ) ) {
 			return $found;
 		}
-		$lines = self::pairs_lines( $found, $source );
+		$from  = isset( $paired['start'] );
+		$units = ! $from && ! empty( $paired['units'] );
+		$lines = $units ? AB_MCP_Sync_Unit_Proof::of_report( (string) $paired['report'], $source ) : self::pairs_lines( $found, $source );
 		if ( is_wp_error( $lines ) ) {
 			return $lines;
 		}
-		$from = isset( $paired['start'] );
-		$part = $from ? self::pairs_began( $lines, (int) $paired['start'] ) : self::pairs_part( $found, (int) $paired['after'] );
+		if ( $units ) {
+			$part = self::units_wait( $found, $source );
+			$part = is_wp_error( $part ) ? $part : array( 'entries' => $part, 'next' => null );
+		} else {
+			$part = $from ? self::pairs_began( $lines, (int) $paired['start'] ) : self::pairs_part( $found, (int) $paired['after'] );
+		}
 		if ( is_wp_error( $part ) ) {
 			return $part;
 		}
 		$objects = array();
-		foreach ( $from ? array() : $part['entries'] as $entry ) {
+		foreach ( $from || $units ? array() : $part['entries'] as $entry ) {
 			$objects[] = array(
 				'kind' => (string) $entry['kind'],
 				'ref'  => (string) $entry['live']['ref'],
@@ -1168,10 +1183,13 @@ final class AB_MCP_Sync_Pickup {
 			'same' => 0,
 			'open' => 0,
 		) : AB_MCP_Sync_Run::under_lock(
-			static function () use ( $part, $lines, $now, $apart, $source ) {
+			static function () use ( $part, $lines, $now, $apart, $source, $units ) {
 				$open = AB_MCP_Sync_Run::open_run();
 				if ( is_array( $open ) || is_wp_error( $open ) ) {
 					return self::said( 'run' );
+				}
+				if ( $units ) {
+					return AB_MCP_Sync_Pairs::transaction( static fn() => self::units_made( $part['entries'], $lines, $apart, $source ) );
 				}
 				$pairs = array();
 				$after = 0;
@@ -1207,20 +1225,130 @@ final class AB_MCP_Sync_Pickup {
 		foreach ( $made as $what => $count ) {
 			$state[ $what ] = (int) ( $state[ $what ] ?? 0 ) + $count;
 		}
-		if ( $from || null !== $part['next'] ) {
-			// After the last line of the state (start null) the entries of the report begin.
+		if ( $from || $units || null !== $part['next'] ) {
+			// After the last line of the state (start null) the units, then the entries of the report begin.
 			$state['paired'] = array(
 				'report' => $paired['report'],
 				'start'  => $from ? $part['next'] : null,
-				'after'  => $from ? 0 : $part['next'],
+				'units'  => $from && ! empty( $paired['units'] ),
+				'after'  => $from || $units ? 0 : $part['next'],
 				'begun'  => false,
 				'again'  => false,
 			);
 			return null;
 		}
 		// What was removed on the copy before now gets no pair: kept here, or no later report could say it.
+		AB_MCP_Sync_Start::still( $source, (array) ( $found['index']['removed'] ?? array() ) );
 		AB_MCP_Sync_Start::used( $source, (array) ( $found['index']['removed'] ?? array() ) );
 		return self::pairs_end( $state );
+	}
+
+	/**
+	 * The plugins and themes of a report the stage pairs has something to do
+	 * for, and the theme that runs: one both sites have, read whole and
+	 * without a lock, that has no pair; or one of an earlier fetching
+	 * (AB_MCP_Sync_Pairs::by_copy()) that changed alike on both sites since, or
+	 * is the same there after an «Undo» made its pair unclear.
+	 * What each gets says AB_MCP_Sync_Unit_Proof::base(): not one that differs
+	 * and the state the copy began from does not know. And one that
+	 * state knows and one site deleted since: this one, or the copy, which says
+	 * so itself (AB_MCP_Sync_Gone::deleted_unit()); its pair keeps it known.
+	 *
+	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
+	 * @param string $source The source of the confirmed key.
+	 * @return array[]|WP_Error The entries.
+	 */
+	private static function units_wait( array $found, $source ) {
+		$out   = array();
+		$began = AB_MCP_Sync_Start::units( $source );
+		if ( is_wp_error( $began ) ) {
+			return $began;
+		}
+		foreach ( array() === (array) ( $found['head']['environment'] ?? array() ) ? array() : $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $entry ) {
+				$parts = 'environment' === ( $entry['kind'] ?? null ) ? AB_MCP_Sync_Pairs::COPY_PARTS[ $entry['subtype'] ?? '' ] ?? null : null;
+				if ( null === $parts || isset( $entry['held'] ) || ! AB_MCP_Sync_Pairs::valid_ref( $entry['ref'] ) ) {
+					// No pair can hold its name: this one stays without, the others get theirs.
+					continue;
+				}
+				if ( 'only_staging' === $entry['result'] || ! empty( $entry['deleted'] ) ) {
+					// Deleted here since the copy was made, or there: the state says that both had it.
+					$does = empty( $entry['pair'] ) && array() === array_diff( $parts, array_keys( $began[ $entry['subtype'] . "\0" . $entry['ref'] ] ?? array() ) );
+				} elseif ( empty( $entry['pair'] ) ) {
+					$does = in_array( $entry['result'], array( 'equal', 'differs' ), true ) && array() === array_diff( array_intersect( $parts, (array) ( $entry['differs'] ?? array() ) ), array_keys( $began[ $entry['subtype'] . "\0" . $entry['ref'] ] ?? array() ) );
+				} else {
+					$does = ( 'active' !== $entry['pair']['state'] && 'equal' === $entry['result'] ) || array() !== array_intersect( $parts, array_keys( (array) ( $entry['parts'] ?? array() ), 'changed_alike', true ) );
+					$pair = $does ? AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] ) : null;
+					$does = is_array( $pair ) && AB_MCP_Sync_Pairs::by_copy( $pair );
+				}
+				if ( $does ) {
+					$out[] = $entry;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The pairs of units of one report, inside the transaction of the pairs,
+	 * each by set_unit_base() with what that report proves: a new one for a
+	 * unit without a pair, and the base of one of an earlier fetching moved on
+	 * to now where its part is the same on both sites, for what each site did
+	 * to it by itself is no change of the copy. A pair a person confirmed or a
+	 * run made is never written. The numbers of the page count none of them.
+	 *
+	 * @param array[]                $entries units_wait().
+	 * @param AB_MCP_Sync_Unit_Proof $proof   of_report().
+	 * @param array                  $apart   apart_key() => true of the pairs discarded on the page.
+	 * @param string                 $source  The source of the confirmed key.
+	 * @return array{made:int}|WP_Error made: also what stood there from this report made once before.
+	 */
+	private static function units_made( array $entries, AB_MCP_Sync_Unit_Proof $proof, array $apart, $source ) {
+		$made = 0;
+		foreach ( $entries as $entry ) {
+			$kind  = (string) $entry['subtype'];
+			$ref   = (string) $entry['ref'];
+			$parts = array();
+			$bases = array();
+			foreach ( AB_MCP_Sync_Pairs::COPY_PARTS[ $kind ] as $part ) {
+				$one = $proof->base( $source, $kind, $ref, $part );
+				if ( null !== $one ) {
+					$bases[ $part ] = array( 'live' => $one['base_live'], 'staging' => $one['base_staging'] );
+					$parts[ $part ] = $one;
+				}
+			}
+			$pair = AB_MCP_Sync_Pairs::find_live( $source, $kind, $ref );
+			if ( is_wp_error( $pair ) ) {
+				return $pair;
+			}
+			if ( array() === $parts || ( null === $pair ? isset( $apart[ self::apart_key( $source, $kind, $ref, $ref ) ] ) : ! AB_MCP_Sync_Pairs::by_copy( $pair ) ) ) {
+				continue;
+			}
+			$op = array( 'kind' => $kind, 'ref' => $ref, 'parts' => $parts, 'lines' => $proof->lines( $kind, $ref ) );
+			if ( null !== $pair ) {
+				$has = array();
+				foreach ( $bases as $part => $base ) {
+					$has[ $part ] = AB_MCP_Sync_Pairs::part_bases( $pair, $part );
+				}
+				if ( 'active' === $pair['state'] && $has === $bases ) {
+					// This part made once before.
+					++$made;
+					continue;
+				}
+				$op += array( 'pair_id' => (int) $pair['id'], 'expected' => AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) );
+			}
+			$set = AB_MCP_Sync_Pairs::set_unit_base( $source, $op, $proof );
+			if ( ! is_wp_error( $set ) ) {
+				++$made;
+			} elseif ( ! in_array( $set->get_error_code(), array( 'ab_mcp_staging_pair_unit', 'ab_mcp_staging_pair_conflict', 'ab_mcp_staging_pair_changed' ), true ) ) {
+				return $set;
+			}
+		}
+		return array( 'made' => $made );
 	}
 
 	/**
@@ -1940,6 +2068,7 @@ final class AB_MCP_Sync_Pickup {
 						'Accept'                   => 'application/json',
 						AB_MCP_Sync_Order::HEADER  => $secret,
 						AB_MCP_Sync_Order::ACCEPTS => 'modified',
+						AB_MCP_Sync_Order::WIDGETS => '1',
 					),
 				)
 			);

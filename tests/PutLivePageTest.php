@@ -484,7 +484,8 @@ final class PutLivePageTest extends TestCase {
 	 * R7 (E), decision B. Prüft the sentence under the button everywhere and
 	 * under it the small card about Pro with «Get Pro» where Pro is offered,
 	 * and not on a site with Pro. Where the click brings what Pro lists, the
-	 * sentence says that instead.
+	 * sentence says that instead. With each the sentence on what stays as it
+	 * is on the live site, users, comments and the settings of plugins.
 	 * Sonst: red at bcf8a95e; red at 18d7cadd, with Pro it leaves out half of
 	 * what the button does.
 	 */
@@ -494,6 +495,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( 'This button puts pages, posts and media live.', self::text( $html ) );
 		self::assertMatchesRegularExpression( '#<p class="ab-ready__small">This button puts pages, posts and media live\.</p><div class="ab-prohint"><p class="ab-prohint__line"><strong>With Pro, menus, design, plugins and settings go live too\.</strong></p><a class="ab-prohint__cta" href="[^"]+" target="_blank" rel="noopener">Get Pro#', $html, 'The small card about Pro right under the sentence.' );
 		self::assertStringContainsString( 'Put this state live', self::text( $html ), 'The card stands while the click fetches.' );
+		self::assertStringContainsString( AB_MCP_Transfer_View::own_text(), self::text( $html ), 'What no click takes, also where nothing else stays.' );
 		$GLOBALS['ab_test_filters'] = array();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
 		$text = self::text( self::card( $transfer ) );
@@ -988,7 +990,9 @@ final class PutLivePageTest extends TestCase {
 	 * version of a plugin, one without a version, a language file changed on both sites, an area of
 	 * widgets the live site does not have); different without a common state only
 	 * where the person can decide it on the page; a setting of the theme;
-	 * anything else.
+	 * a plugin of which only the switch differs, never where its files stay; a
+	 * plugin or theme, or which theme runs, changed on both sites, or different
+	 * and nothing says where; a must-use plugin that is new or differs; anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
 	 */
@@ -1001,7 +1005,8 @@ final class PutLivePageTest extends TestCase {
 		$both     = array( 'single' => array( 'action' => 'choose' ), 'sides' => array( 'staging' => 'changed', 'live' => 'changed' ), 'staging' => array( 'ref' => '7' ), 'live' => array( 'ref' => '7' ), 'pair' => array( 'id' => 5 ) );
 		foreach ( array(
 			'a page deleted there'          => array( 'gone', $entry( 'post', 'keep', 'deleted_live_changed_staging', $page ), 1 ),
-			'a plugin deleted there'        => array( '', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
+			'a plugin deleted there'        => array( 'gone', $unit( 'plugin', 'keep', 'deleted_live_changed_staging' ), 1 ),
+			'a language file deleted there' => array( '', $unit( 'language', 'keep', 'deleted_live_changed_staging' ), 1 ),
 			'a page removed'                => array( 'removed', $entry( 'post', 'locked', 'deleted_on_staging', $page ), 1 ),
 			'an image removed, changed there' => array( 'removed', $entry( 'attachment', 'keep', 'deleted_against_changed_live' ), 1 ),
 			'a menu removed'                => array( 'removed', $entry( 'menu', 'locked', 'deleted_on_staging' ), 1 ),
@@ -1015,11 +1020,11 @@ final class PutLivePageTest extends TestCase {
 			'the version of WordPress'      => array( '', $unit( 'core', 'none', 'differs', 'wordpress' ), 0 ),
 			'the tagline'                   => array( 'pro', $entry( 'option', 'take_over', 'changed_on_staging', $set( 'blogdescription' ) ), 2 ),
 			'a plugin older there'          => array( '', $versions( '1.2', '1.10', 'take_over', 'changed_on_staging' ), 2 ),
-			'a plugin older there, both'    => array( '', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
+			'a plugin older there, both'    => array( 'both', $versions( '1.2', '1.10', 'choose', 'conflict' ), 2 ),
 			'a plugin newer there'          => array( 'pro', $versions( '1.10', '1.2', 'take_over', 'changed_on_staging' ), 2 ),
-			'a plugin changed on both'      => array( 'pro', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
+			'a plugin changed on both'      => array( 'both', $versions( '1.2', '1.2', 'choose', 'conflict' ), 2 ),
 			'a plugin without a version'    => array( '', $versions( null, null, 'take_over', 'changed_on_staging' ), 2 ),
-			'one whose version is no number' => array( '', $versions( 'dev', 'dev', 'choose', 'conflict' ), 2 ),
+			'one whose version is no number' => array( 'both', $versions( 'dev', 'dev', 'choose', 'conflict' ), 2 ),
 			'a new plugin'                  => array( 'pro', $versions( '1.2', null, 'create', 'only_staging' ), 2 ),
 			'a new one without a version'   => array( '', $versions( '', null, 'create', 'only_staging' ), 2 ),
 			'an older plugin switched on'   => array( 'pro', $versions( '1.2', '1.10', 'switch', 'changed_on_staging' ), 2 ),
@@ -1034,6 +1039,18 @@ final class PutLivePageTest extends TestCase {
 			'an unclear page'               => array( 'unclear', $entry( 'post', 'choose', 'unclear', $page + $both ), 0 ),
 			'one without a button'          => array( '', $entry( 'post', 'choose', 'unclear', $page + array( 'single' => array( 'action' => 'choose', 'held' => array( array( 'case' => 4 ) ) ) ) + $both ), 0 ),
 			'a page new on both'            => array( '', $entry( 'post', 'pair', 'new_both', $page + array( 'proposal' => 'differs' ) ), 0 ),
+			'a plugin that runs on one site' => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'activation' ), 'parts' => array( 'files' => 'equal', 'activation' => 'open' ) ), 1 ),
+			'one the live site updated'     => array( 'switch', $unit( 'plugin', 'none', 'open' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'changed_live', 'activation' => 'open' ) ), 1 ),
+			'one whose files stay as well'  => array( 'differs', $unit( 'plugin', 'none', 'differs' ) + array( 'differs' => array( 'files', 'activation' ) ), 1 ),
+			'one whose files have no base'  => array( 'differs', $unit( 'theme', 'none', 'open' ) + array( 'differs' => array( 'files' ), 'parts' => array( 'files' => 'open' ) ), 1 ),
+			'one turned on here as well'    => array( 'differs', $unit( 'plugin', 'none', 'changed_live' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'open', 'activation' => 'changed_live' ) ), 1 ),
+			'another theme that runs'       => array( 'differs', $unit( 'theme_choice', 'none', 'differs' ) + array( 'differs' => array( 'activation' ) ), 1 ),
+			'another one chosen on both'    => array( 'both', $unit( 'theme_choice', 'locked', 'conflict' ), 1 ),
+			'a language file that differs'  => array( '', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a must-use plugin'             => array( 'must_use', $unit( 'mu_plugin', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a must-use plugin of both'     => array( 'must_use', $unit( 'mu_plugin', 'choose', 'conflict' ), 2 ),
+			'a new must-use plugin'         => array( 'must_use', $unit( 'mu_plugin', 'create', 'only_staging' ), 2 ),
+			'one locked for its files'      => array( 'both', $unit( 'plugin', 'locked', 'conflict' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'conflict', 'activation' => 'open' ), 'locks' => array( array( 'key' => 'code:live_changed' ) ) ), 1 ),
 			'a setting of the theme'        => array( 'theme', $entry( 'theme_mod', 'locked', 'changed_on_staging' ), 1 ),
 			'a locked template'             => array( '', $entry( 'post', 'locked', 'changed_on_staging', array( 'subtype' => 'wp_template' ) ), 1 ),
 		) as $case => $one ) {
@@ -1041,6 +1058,37 @@ final class PutLivePageTest extends TestCase {
 		}
 		// WordPress updates itself on the live site: no change of the copy. A copy newer than the live site gives no report at all.
 		self::assertSame( array( 0, 1 ), array( \AB_MCP_Transfer::stayed( $unit( 'core', 'none', 'differs', 'wordpress' ) ), \AB_MCP_Transfer::stayed( $unit( 'core', 'none', 'differs', 'locale' ) ) ) );
+	}
+
+	/**
+	 * Prüft: whatever the report says of a plugin, a theme or the theme that
+	 * runs, with AlphaBridge Pro or without, the list never tells the person
+	 * to make the change of the copy on the live site without «If».
+	 * Sonst: she brings there what a tool that copies a site did to the copy.
+	 */
+	public function testOfAPluginOrThemeTheListNeverSaysToMakeTheChangeAnyway(): void {
+		$texts = array();
+		$said  = new \ReflectionMethod( \AB_MCP_Transfer_View::class, 'stays_text' );
+		foreach ( array_keys( \AB_MCP_Sync_Pairs::COPY_PARTS ) as $kind ) {
+			foreach ( array_keys( \AB_MCP_Sync_Decision::UNIT_WORDS ) as $result ) {
+				foreach ( array( 'none', 'keep', 'locked', 'choose', 'take_over', 'create', 'remove', 'switch', 'switch_theme' ) as $action ) {
+					foreach ( array( array(), array( 'files' => 'open' ), array( 'files' => 'conflict' ), array( 'files' => 'changed_on_staging', 'activation' => 'open' ), array( 'files' => 'equal', 'activation' => 'open' ) ) as $parts ) {
+						foreach ( array( array( '1.2', '1.10' ), array( '1.10', '1.2' ), array( null, null ) ) as list( $there, $here ) ) {
+							$entry = array( 'kind' => 'environment', 'subtype' => $kind, 'ref' => 'x', 'result' => $result, 'action' => $action, 'parts' => $parts, 'differs' => array_keys( $parts ), 'staging' => array( 'version' => $there ), 'live' => array( 'version' => $here ) );
+							$why   = \AB_MCP_Transfer::why_stays( $entry, \AB_MCP_Transfer::stayed( $entry ) );
+							foreach ( array( $why, 'pro' === $why ? '' : $why ) as $one ) {
+								$texts[ $one ][ $kind ] = $said->invoke( null, "$kind|x", array( 'kind' => $kind, 'subtype' => $kind, 'live' => 'x', 'ref' => 'x', 'name' => 'x', 'why' => $one ), array() );
+							}
+						}
+					}
+				}
+			}
+		}
+		self::assertEqualsCanonicalizing( array( 'gone', 'removed', 'switch', 'both', 'differs', 'pro', '' ), array_keys( $texts ) );
+		foreach ( $texts as $why => $of ) {
+			self::assertStringNotContainsString( 'Please make this change directly on the live site.', implode( "\n", $of ), $why );
+		}
+		self::assertStringContainsString( 'The click does not take this along, so the live site stays as it is. If you changed it on the copy, do the same on the live site.', $texts['']['plugin'] );
 	}
 
 	/**
@@ -1167,6 +1215,7 @@ final class PutLivePageTest extends TestCase {
 			self::assertSame( 0, self::xpath( $html )->query( '//button[normalize-space(.)="Put this state live"]' )->length, $case . ': no button.' );
 			self::assertFalse( AB_MCP_Transfer_View::put_button( $transfer ), $case );
 			self::assertStringNotContainsString( 'This button puts pages, posts and media live.', $text, $case . ': no sentence.' );
+			self::assertStringNotContainsString( AB_MCP_Transfer_View::own_text(), $text, $case );
 			self::assertStringNotContainsString( 'With Pro', $text, $case . ': no card about Pro.' );
 			self::assertStringNotContainsString( 'ab-prohint', $html, $case );
 		}

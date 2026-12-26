@@ -233,7 +233,7 @@ final class AB_MCP_Sync_Export {
 			return self::make_code( $packer, is_array( $for ) ? $for : array() );
 		}
 		if ( 'env' === $purpose ) {
-			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects, is_array( $for ) && true === ( $for['attachment_lists'] ?? null ) );
+			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects, is_array( $for ) && true === ( $for['attachment_lists'] ?? null ), is_array( $for ) && true === ( $for['gone'] ?? null ) );
 		}
 		if ( 'objects' === $purpose ) {
 			return self::make_objects( is_array( $for ) ? $for : array() );
@@ -287,7 +287,8 @@ final class AB_MCP_Sync_Export {
 			return $kinds;
 		}
 		$modified = is_array( $for ) && true === ( $for['modified'] ?? null );
-		$lines    = array_map( static fn( $object ) => self::line( $object, $modified ), $sorted['packed'] );
+		$widgets  = is_array( $for ) && true === ( $for['widgets'] ?? null );
+		$lines    = array_map( static fn( $object ) => self::line( $object, $modified, $widgets ), $sorted['packed'] );
 		$next  = $read['cursor'];
 		$text  = $read['index'];
 		$gone  = AB_MCP_Sync_Gone::lines( $sorted['packed'], $from, $next, $modified );
@@ -336,9 +337,11 @@ final class AB_MCP_Sync_Export {
 	 *                        where asked for (attachment_lists of
 	 *                        wp_site_export), since a production site before
 	 *                        4.22.0 refuses a package with it.
+	 * @param bool  $gone     Whether its page names the plugins and themes
+	 *                        deleted here (gone; AB_MCP_Sync_Order::WIDGETS).
 	 * @return array|WP_Error The package (answer()).
 	 */
-	private static function make_env( $cursor, $lines, $attached = false ) {
+	private static function make_env( $cursor, $lines, $attached = false, $gone = false ) {
 		$state = null;
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
@@ -356,6 +359,9 @@ final class AB_MCP_Sync_Export {
 		$read = AB_MCP_Sync_Env::read( $state, self::$for_pair ? self::PAIR_ENV_BUDGET : AB_MCP_Sync_Inventory::BUDGET, $lines, 'staging', $attached );
 		if ( is_wp_error( $read ) ) {
 			return $read;
+		}
+		if ( $gone ) {
+			$read['lines'][0]['gone'] = AB_MCP_Sync_Gone::units();
 		}
 		$packed = self::pack( $read['lines'] );
 		if ( is_wp_error( $packed ) ) {
@@ -1521,9 +1527,10 @@ final class AB_MCP_Sync_Export {
 	 *
 	 * @param array $object   An object of the inventory (AB_MCP_Sync_Inventory::entry()).
 	 * @param bool  $modified Whether the order announced modified.
+	 * @param bool  $widgets  Whether it announced the hash of each widget of an area (widgets, in the order of instances; AB_MCP_Sync_Order::WIDGETS).
 	 * @return array
 	 */
-	public static function line( array $object, $modified = false ) {
+	public static function line( array $object, $modified = false, $widgets = false ) {
 		// Without a status of the inventory: as locked, and held below (fail
 		// closed; branch 9). entry() always gives one.
 		$status = isset( $object['status'] ) && is_string( $object['status'] ) ? $object['status'] : null;
@@ -1555,7 +1562,7 @@ final class AB_MCP_Sync_Export {
 			'refs'            => self::fields( $object['refs'], array( 'at', 'id', 'login', 'space', 'strength' ) ),
 			'possible'        => self::fields( $object['possible'], array( 'at' ) ),
 			'b9'              => array_values( array_map( 'strval', $credentials['b9'] ) ),
-		) + array_intersect_key( $object, array_flip( array( 'builder', 'instances', 'meta', 'post_status' ) ) );
+		) + array_intersect_key( $object, array_flip( array( 'builder', 'instances', 'meta', 'post_status', ...( true === $widgets ? array( 'widgets' ) : array() ) ) ) );
 		return $open + $date;
 	}
 

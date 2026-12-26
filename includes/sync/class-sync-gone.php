@@ -28,7 +28,9 @@
  * FOR WHOM. Only a single site confirmed as the staging copy of a pair, by
  * the value its packages are bound to (AB_MCP_Staging::bind()) and that of a
  * copy cloned anew after a push (AB_MCP_Settings::COPY); a list of another is
- * none.
+ * none. The live site of a pair, or one that waits for its copy, notes the
+ * plugins and themes deleted there as well (live(), units_here()), and nothing
+ * else.
  *
  * NOTHING HERE STOPS a deletion or a package: where it fails, the page stays
  * live.
@@ -43,8 +45,14 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AB_MCP_Sync_Gone {
 
-	/** The row, not autoloaded, JSON: for (copy()) and gone, by number the type, the language and the time (UTC, 0 for none); of a menu item its menus, of a term its term_taxonomy_id. */
+	/** The row, not autoloaded, JSON: for (copy()) and gone, by number the type, the language and the time (UTC, 0 for none); of a menu item its menus, of a term its term_taxonomy_id, of a plugin or theme on the live site the state the button waited with then (AB_MCP_Sync_Copy::waiting_start()). */
 	const OPTION = 'ab_mcp_sync_gone';
+
+	/** What the notes of the live site are for. */
+	const LIVE = 'live';
+
+	/** A key of unit_key(), the only one that goes over the line. */
+	const UNIT_KEY = '/^u[0-9a-f]{64}\z/';
 
 	/** Notes kept at most. */
 	const MAX = 500;
@@ -200,6 +208,75 @@ final class AB_MCP_Sync_Gone {
 	}
 
 	/**
+	 * A plugin or a theme was deleted here (deleted_plugin, deleted_theme): that
+	 * one is missing says nothing, the tool that made the copy may have left it
+	 * out; and the live site deleted it before the copy was made, or since.
+	 * Noted by the SHA-256 of its kind and name (unit_key()).
+	 *
+	 * @param string $name    The file of the plugin, or the folder of the theme.
+	 * @param bool   $deleted Whether WordPress did.
+	 */
+	public static function deleted_unit( $name, $deleted ) {
+		if ( true === $deleted ) {
+			$theme = 'deleted_theme' === current_action();
+			$ref   = $theme || false === strpos( (string) $name, '/' ) ? (string) $name : dirname( (string) $name );
+			$note  = array( 'unit', '', time() );
+			$live  = null === self::copy() ? self::quietly( static fn() => self::live() ) : null;
+			self::note( self::unit_key( $theme ? 'theme' : 'plugin', $ref ), null === $live ? $note : array_merge( $note, array( (string) AB_MCP_Sync_Copy::waiting_start() ) ), $live );
+		}
+	}
+
+	/**
+	 * What a plugin or theme is noted and named by here and on the live site.
+	 *
+	 * @param string $kind plugin or theme.
+	 * @param string $ref  Its folder or file, as its line of the environment has it.
+	 * @return string
+	 */
+	public static function unit_key( $kind, $ref ) {
+		return 'u' . hash( 'sha256', $kind . '|' . $ref );
+	}
+
+	/**
+	 * The plugins and themes noted as deleted here, for a package of the
+	 * environment (AB_MCP_Sync_Export::make_env()): unit_key() of each. One
+	 * that is back has its line, and nothing asks its note.
+	 *
+	 * @return string[]
+	 */
+	public static function units() {
+		return (array) self::quietly(
+			static function () {
+				$for = self::copy();
+				$row = null === $for ? null : AB_MCP_Sync_Order::row_read( self::OPTION );
+				return array_values( preg_grep( self::UNIT_KEY, array_keys( array_filter( self::listed( is_string( $row ) ? $row : null, $for ), static fn( $note ) => 'unit' === $note[0] ) ) ) );
+			}
+		);
+	}
+
+	/**
+	 * The plugins and themes noted as deleted on this live site since the copy
+	 * with this source was made, by unit_key(): since its key came, or while
+	 * the button waited for this very copy. One the copy still has comes back
+	 * with no click (AB_MCP_Sync_Env::compare()). A copy connected with its
+	 * code may be older than its key: what was deleted in between is not noted.
+	 *
+	 * @param string $source_id The source of the confirmed key.
+	 * @return string[]
+	 */
+	public static function units_here( $source_id ) {
+		return (array) self::quietly(
+			static function () use ( $source_id ) {
+				require_once __DIR__ . '/class-sync-start.php';
+				$key = AB_MCP_Sync_Anchor::active();
+				$row = $source_id === ( $key['source_id'] ?? null ) ? AB_MCP_Sync_Order::row_read( self::OPTION ) : null;
+				$of  = is_string( $row ) ? AB_MCP_Sync_Start::noted( $source_id ) : '';
+				return array_keys( array_filter( self::listed( is_string( $row ) ? $row : null, self::LIVE ), static fn( $note ) => 'unit' === $note[0] && ( $note[2] >= $key['prepared_at'] || ( '' !== $of && $of === $note[3] ) ) ) );
+			}
+		);
+	}
+
+	/**
 	 * The lines of a package of the inventory for what is noted, each as it
 	 * was while the post lay in the trash. Posts are read by rising number,
 	 * terms by their term_taxonomy_id, so
@@ -292,7 +369,7 @@ final class AB_MCP_Sync_Gone {
 			}
 			return 'menu' === $kind && 'items' !== ( $at['inner']['part'] ?? '' ) ? 0 : (int) ( $at['inner']['after'] ?? 0 );
 		};
-		return $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );
+		return 'unit' !== $note[0] && $place > ( null === $from ? 0 : $read( $from ) ) && $place <= ( null === $to ? PHP_INT_MAX : $read( $to ) );
 	}
 
 	/* --------------------------------------------------------------- the row */
@@ -300,20 +377,34 @@ final class AB_MCP_Sync_Gone {
 	/**
 	 * Note a post or a term as the newest, or take its note away.
 	 *
-	 * @param int|string $id   Its key.
-	 * @param array|null $note Its note; null for none.
+	 * @param int|string  $id   Its key.
+	 * @param array|null  $note Its note; null for none.
+	 * @param string|null $for  LIVE on the live site; null for copy().
 	 */
-	private static function note( $id, $note ) {
+	private static function note( $id, $note, $for = null ) {
 		self::quietly(
-			static function () use ( $id, $note ) {
+			static function () use ( $id, $note, $for ) {
 				self::change(
 					static function ( array $gone ) use ( $id, $note ) {
 						unset( $gone[ $id ] );
 						return null === $note ? $gone : array_slice( $gone + array( $id => $note ), - self::MAX, null, true );
-					}
+					},
+					$for
 				);
 			}
 		);
+	}
+
+	/**
+	 * What the notes of a live site are bound to: one with its staging copy, or
+	 * one that waits for it (AB_MCP_Sync_Copy::waiting_start()); null on every
+	 * other site.
+	 *
+	 * @return string|null LIVE or null.
+	 */
+	private static function live() {
+		$is = is_multisite() ? null : AB_MCP_Staging::record();
+		return null !== $is && AB_MCP_Staging::ROLE_STAGING !== ( $is['role']['value'] ?? null ) && ( null !== $is['pair'] || '' !== (string) AB_MCP_Sync_Copy::waiting_start() ) ? self::LIVE : null;
 	}
 
 	/**
@@ -339,10 +430,11 @@ final class AB_MCP_Sync_Gone {
 	 * still what was read, and where another request was first, once more on
 	 * what it wrote. After the second try they stay as they are.
 	 *
-	 * @param callable $change ( array $gone ): array, the notes by number, the oldest first.
+	 * @param callable    $change ( array $gone ): array, the notes by number, the oldest first.
+	 * @param string|null $for    LIVE on the live site; null for copy().
 	 */
-	private static function change( callable $change ) {
-		$for = self::copy();
+	private static function change( callable $change, $for = null ) {
+		$for = $for ?? self::copy();
 		for ( $try = 0; null !== $for && $try < 2; $try++ ) {
 			$row = AB_MCP_Sync_Order::row_read( self::OPTION );
 			if ( false === $row ) {
@@ -377,7 +469,7 @@ final class AB_MCP_Sync_Gone {
 	 * row, or one of another copy.
 	 *
 	 * @param string|null $row The row as read.
-	 * @param string      $for copy().
+	 * @param string      $for copy() or LIVE.
 	 * @return array<int|string,array{0:string,1:string,2:int}>
 	 */
 	private static function listed( $row, $for ) {
