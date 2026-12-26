@@ -4014,7 +4014,7 @@ final class PutLiveTest extends TestCase {
 			$unit( 'mu_plugin', 'ab-it-lader.php' ),
 			$unit( 'plugin', 'ab-it-aktiv' ),
 		);
-		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription', 'language|plugins/ab-it-de_DE.l10n.php', 'plugin|ab-it-aktiv' ) ) );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription', 'language|plugins/ab-it-de_DE.mo', 'language|plugins/ab-it-de_DE.l10n.php', 'upload|2026/12/ab-it.pdf', 'plugin|ab-it-aktiv' ) ) );
 		PutLiveTestEntrance::$names = static fn(): array => array( 'code' => $units );
 		$take                       = self::take_piece( 'neu2' );
 		$named                      = array();
@@ -4044,7 +4044,7 @@ final class PutLiveTest extends TestCase {
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'], (string) wp_json_encode( self::click_now()['held'] ) );
 		self::assertSame( array( 1 => $all, 2 => $again ), $named );
-		self::assertSame( array( 1 => array( 'language|plugins/ab-it-de_DE.l10n.php', 'plugin|ab-it-aktiv' ), 2 => array( 'plugin|ab-it-aktiv' ) ), array_map( 'array_values', $lists ) );
+		self::assertSame( array( 1 => array( 'language|plugins/ab-it-de_DE.l10n.php', 'language|plugins/ab-it-de_DE.mo', 'plugin|ab-it-aktiv' ), 2 => array( 'language|plugins/ab-it-de_DE.mo', 'plugin|ab-it-aktiv' ) ), array_map( 'array_values', $lists ) );
 
 		foreach ( array( 'The person goes on.' => array( 'take', true ), 'A new click.' => array( 'done', false ) ) as $case => list( $phase, $stop ) ) {
 			self::keep_click(
@@ -4057,6 +4057,51 @@ final class PutLiveTest extends TestCase {
 			self::assertContains( self::click_now()['phase'], array( 'check', 'confirm', 'take' ), $case );
 			self::assertSame( $all, array_column( AB_MCP_Put_Live::names( 'any' )['code'], 'ref' ), $case );
 		}
+	}
+
+	/**
+	 * How many units of one file a round of a click brings. Prüft, with two
+	 * files a round, nine of the three kinds, a plugin and a new page: the
+	 * question lists them all, and its fetching brings the first two; each
+	 * round names the next two to its fetching and asks the entrance for them
+	 * alone, beside the plugin as before; once no file is left that no round
+	 * brought, the click ends, and where the last round has room, a file that
+	 * was not written has its turn again.
+	 * Sonst: a run of too many steps is refused whole, and nothing goes live.
+	 */
+	public function testAClickBringsItsFilesInAsManyRoundsAsTheyNeed(): void {
+		self::new_pages( 1 );
+		$files = array( 'font|a.woff2', 'font|b.woff2', 'language|plugins/a.mo', 'language|plugins/b.mo', 'language|plugins/c.json', 'upload|2026/a.pdf', 'upload|2026/b.pdf', 'upload|2026/c.pdf', 'upload|2026/d.pdf' );
+		$units = array_map(
+			static function ( string $key ): array {
+				list( $kind, $ref ) = explode( '|', $key );
+				return compact( 'kind', 'ref' );
+			},
+			array_merge( array_reverse( $files ), array( 'plugin|ab-it-aktiv' ) )
+		);
+		$keys  = static fn( array $of ): array => array_values( array_intersect( $files, array_map( static fn( array $one ): string => $one['kind'] . '|' . $one['ref'], $of ) ) );
+		self::entrance( self::listing( array_merge( $files, array( 'plugin|ab-it-aktiv' ) ) ) );
+		PutLiveTestEntrance::$names         = static fn(): array => array( 'code' => $units );
+		$rounds                             = array();
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click ) use ( &$rounds, $files, $keys ) {
+			$named = AB_MCP_Put_Live::names( 'any' )['code'];
+			self::assertContains( 'plugin', array_column( $named, 'kind' ) );
+			self::assertArrayHasKey( 'plugin|ab-it-aktiv', $click['list'] );
+			$rounds[ $click['round'] ] = array_values( array_intersect( $files, array_keys( $click['list'] ) ) );
+			self::assertSame( $rounds[ $click['round'] ], $keys( $named ), 'What it fetches is what it asks for.' );
+			return 'skip';
+		};
+		AB_MCP_Put_Live::$round_files       = 2;
+		try {
+			$click = self::asked();
+			self::assertCount( 10, self::click_now()['pro']['list'] );
+			self::assertSame( array_slice( $files, 0, 2 ), $keys( AB_MCP_Put_Live::names( 'any' )['code'] ) );
+			self::put_live( (string) $click['print'] );
+		} finally {
+			AB_MCP_Put_Live::$round_files = AB_MCP_Put_Live::ROUND_FILES;
+		}
+		self::assertSame( array( 'done', array( 'neu1' ) ), array( self::click_now()['phase'], self::published() ) );
+		self::assertSame( array_combine( range( 1, 5 ), array( ...array_chunk( array_slice( $files, 0, 8 ), 2 ), array( $files[0], $files[8] ) ) ), $rounds );
 	}
 
 	/**

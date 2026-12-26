@@ -1111,6 +1111,19 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the files one round of a click brings stay under the limits of
+	 * the run that writes them (two steps each) and of the fetching that
+	 * brings them (the smallest order), with room beside them for the plugins,
+	 * themes and contents of that round.
+	 */
+	public function testTheFilesOfOneRoundLeaveRoomInTheRunAndInItsFetching(): void {
+		$files = \AB_MCP_Put_Live::$round_files;
+		self::assertSame( \AB_MCP_Put_Live::ROUND_FILES, $files );
+		self::assertGreaterThanOrEqual( 500, \AB_MCP_Sync_Run::MAX_STEPS - \AB_MCP_Sync_Run::FRAME - 2 * $files );
+		self::assertGreaterThanOrEqual( 50, \AB_MCP_Sync_Proposal::MAX_PACKAGES - (int) ceil( $files / min( \AB_MCP_Sync_Pickup::FILE_UNITS ) ) );
+	}
+
+	/**
 	 * Prüft: a file of the uploads of a type no takeover writes stands in the
 	 * list by its name, under the sentence that asks for nothing where the
 	 * person changed nothing: a theme writes such files by itself.
