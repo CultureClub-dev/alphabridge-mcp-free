@@ -391,6 +391,7 @@ final class SyncMediaPathsTest extends TestCase {
 		$GLOBALS['ab_test_multisite'] = true;
 		self::assertSame( array( 'dir' => '', 'problem' => 'by_code', 'cause' => 'multisite' ), AB_MCP_Sync_Media::uploads() );
 		$GLOBALS['ab_test_multisite'] = false;
+		// On upload_dir what WordPress answers counts (SyncSafeTest); here it answers nothing, so nothing is known.
 		foreach ( AB_MCP_Sync_Media::UPLOAD_HOOKS as $hook ) {
 			ab_test_reset();
 			add_filter( $hook, 'strval' );

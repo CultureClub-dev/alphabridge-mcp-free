@@ -16,9 +16,9 @@
  * folder is the basedir the core deletes in, worked out by uploads() from
  * the stored row of upload_path and the constants as _wp_upload_dir() does
  * (wp-includes/functions.php:2467-2497, 2544): no function of WordPress reads a
- * value for it. Where code decides it (a filter on upload_dir or on the
- * option upload_path, a network of sites), the attachments lock
- * (attachment:uploads_by_code).
+ * value for it. Where code decides it (a filter on upload_dir that gives
+ * another folder or address, one on the option upload_path, a network of
+ * sites), the attachments lock (attachment:uploads_by_code).
  *
  * PATH RULES: relative, no "..", no absolute start, no scheme of a stream
  * wrapper, no NUL, backslash or control character, each stored name asked
@@ -78,7 +78,9 @@ final class AB_MCP_Sync_Media {
 	/**
 	 * The hooks through which code changes the basedir of wp_upload_dir():
 	 * its filter, and the filters get_option() and wp_load_alloptions() run
-	 * on the option upload_path (wp-includes/option.php).
+	 * on the option upload_path (wp-includes/option.php). Anything on one of
+	 * these counts as a change of it; on upload_dir what comes out counts
+	 * (as_worked_out()), as many plugins hang there for uploads of their own.
 	 */
 	const UPLOAD_HOOKS = array( 'upload_dir', 'pre_option_upload_path', 'pre_option', 'default_option_upload_path', 'option_upload_path', 'pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions' );
 
@@ -102,12 +104,9 @@ final class AB_MCP_Sync_Media {
 
 	/**
 	 * The uploads folder of this site as wp_upload_dir() gives its basedir,
-	 * worked out from the stored row of upload_path and the constants as
-	 * _wp_upload_dir() of WordPress 7.1.3 does on a single site: an empty
-	 * upload_path or wp-content/uploads is WP_CONTENT_DIR/uploads, a path
-	 * that does not start with ABSPATH is joined to it, UPLOADS replaces
-	 * all of it. The value of the row is read raw and unpacked without
-	 * classes; get_option() would trim it after maybe_unserialize().
+	 * from the rows and constants (from_rows()). Where code hangs on the
+	 * filter upload_dir, WordPress is asked as well, and the folder holds
+	 * only where both say the same (as_worked_out()).
 	 *
 	 * @return array{dir:string,problem:string,cause:string} problem: '' (dir
 	 *         is the folder), by_code (cause names the hook, or multisite),
@@ -117,11 +116,30 @@ final class AB_MCP_Sync_Media {
 		if ( is_multisite() ) {
 			return self::uploads_problem( 'by_code', 'multisite' );
 		}
-		foreach ( self::UPLOAD_HOOKS as $hook ) {
+		foreach ( array_diff( self::UPLOAD_HOOKS, array( 'upload_dir' ) ) as $hook ) {
 			if ( has_filter( $hook ) ) {
 				return self::uploads_problem( 'by_code', 'filter:' . $hook );
 			}
 		}
+		$own = self::from_rows();
+		if ( has_filter( 'upload_dir' ) && ( '' !== $own['problem'] || ! self::as_worked_out( $own['dir'] ) ) ) {
+			return self::uploads_problem( 'by_code', 'filter:upload_dir' );
+		}
+		return $own;
+	}
+
+	/**
+	 * The uploads folder worked out from the stored row of upload_path and
+	 * the constants as _wp_upload_dir() of WordPress 7.1.3 does on a single
+	 * site: an empty upload_path or wp-content/uploads is
+	 * WP_CONTENT_DIR/uploads, a path that does not start with ABSPATH is
+	 * joined to it, UPLOADS replaces all of it. The value of the row is read
+	 * raw and unpacked without classes; get_option() would trim it after
+	 * maybe_unserialize().
+	 *
+	 * @return array{dir:string,problem:string,cause:string} As uploads(), without by_code.
+	 */
+	private static function from_rows() {
 		$row = AB_MCP_Sync_Rows::option( 'upload_path' );
 		if ( null === $row ) {
 			return self::uploads_problem( 'unreadable', 'upload_path' );
@@ -164,6 +182,31 @@ final class AB_MCP_Sync_Media {
 			'problem' => '',
 			'cause'   => '',
 		);
+	}
+
+	/**
+	 * Whether WordPress itself, with what hangs on its filter upload_dir,
+	 * gives the uploads the folder of from_rows() and the address of
+	 * the rows (AB_MCP_Sync_Rows::uploads_url()): the address too, as a
+	 * plugin that keeps the images in another place may leave the folder as
+	 * it is. Asked past its cache, making no folder; only once every row it
+	 * reads is known to hold a text. False where one of the two is not known,
+	 * WordPress names an error or the code on the filter breaks off.
+	 *
+	 * @param string $dir The folder as worked out.
+	 * @return bool
+	 */
+	private static function as_worked_out( $dir ) {
+		$url = AB_MCP_Sync_Rows::uploads_url();
+		if ( null === $url ) {
+			return false;
+		}
+		try {
+			$said = wp_upload_dir( null, false, true );
+		} catch ( Throwable $e ) {
+			return false;
+		}
+		return is_array( $said ) && empty( $said['error'] ) && ( $said['basedir'] ?? null ) === $dir && is_string( $said['baseurl'] ?? null ) && rtrim( $said['baseurl'], '/' ) === $url;
 	}
 
 	/**

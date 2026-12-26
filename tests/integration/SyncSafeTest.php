@@ -322,4 +322,51 @@ final class SyncSafeTest extends TestCase {
 		AB_MCP_Sync_Media::note( $acc, AB_MCP_Sync_Media::files( $att ) );
 		self::assertNotContains( 'attachment:uploads_by_code', array_column( $acc['locks'], 'key' ) );
 	}
+
+	/**
+	 * A filter on upload_dir counts by what comes out of it: WordPress gives
+	 * the folder and the address of the rows, or the attachments lock.
+	 */
+	public function testAFilterOnUploadDirCountsByTheFolderAndTheAddressItGives(): void {
+		$plain = AB_MCP_Sync_Media::uploads();
+		self::assertSame( array( WP_CONTENT_DIR . '/uploads', '' ), array( $plain['dir'], $plain['problem'] ) );
+		$lock  = array( 'dir' => '', 'problem' => 'by_code', 'cause' => 'filter:upload_dir' );
+		$cases = array(
+			'nothing changed'                         => array( static fn( $up ) => $up, $plain ),
+			// As a shop does for the files a product sells: only for an upload of its own.
+			'a folder of its own for one upload only' => array( static fn( $up ) => isset( $_POST['type'] ) && 'downloadable_product' === $_POST['type'] ? array( 'basedir' => $up['basedir'] . '/elsewhere' ) + $up : $up, $plain ), // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the filter of the test.
+			'another month'                           => array( static fn( $up ) => array( 'subdir' => '/x', 'path' => $up['basedir'] . '/x' ) + $up, $plain ),
+			'a slash at the end of the address'       => array( static fn( $up ) => array( 'baseurl' => $up['baseurl'] . '/' ) + $up, $plain ),
+			'another folder'                          => array( static fn( $up ) => array( 'basedir' => 's3://bucket' ) + $up, $lock ),
+			'another address only'                    => array( static fn( $up ) => array( 'baseurl' => 'https://images.example/uploads' ) + $up, $lock ),
+			'an error'                                => array( static fn( $up ) => array( 'error' => 'No.' ) + $up, $lock ),
+			'nothing given'                           => array( static fn() => null, $lock ),
+			'an address that is no text'              => array( static fn( $up ) => array( 'baseurl' => array() ) + $up, $lock ),
+			'code that breaks off'                    => array(
+				static function () {
+					throw new \RuntimeException( 'No.' );
+				},
+				$lock,
+			),
+		);
+		foreach ( $cases as $case => list( $callback, $expected ) ) {
+			add_filter( 'upload_dir', $callback );
+			try {
+				self::assertSame( $expected, AB_MCP_Sync_Media::uploads(), $case );
+			} finally {
+				remove_filter( 'upload_dir', $callback );
+			}
+		}
+		// Beside it, code on one of the other hooks locks as it does alone, whatever it gives.
+		$same = static fn( $value ) => $value;
+		add_filter( 'upload_dir', $same );
+		add_filter( 'option_upload_path', $same );
+		try {
+			self::assertSame( array( 'cause' => 'filter:option_upload_path' ) + $lock, array( 'cause' => AB_MCP_Sync_Media::uploads()['cause'] ) + AB_MCP_Sync_Media::uploads() );
+		} finally {
+			remove_filter( 'upload_dir', $same );
+			remove_filter( 'option_upload_path', $same );
+		}
+		self::assertSame( $plain, AB_MCP_Sync_Media::uploads() );
+	}
 }
