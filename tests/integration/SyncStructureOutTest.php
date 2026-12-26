@@ -1118,6 +1118,7 @@ final class SyncStructureOutTest extends TestCase {
 		'linked'  => 'Stays on the live site, because a menu there still links to it. Remove that menu item there, then click Put this state live again.',
 		'default' => 'Stays on the live site, because it is the default category there. On the live site, choose another one under Settings → Writing, then click Put this state live again.',
 		'removed' => 'This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.',
+		'held'    => 'Stays on the live site with this click, because the menu that takes its place does not go live yet and the navigation would be empty there.',
 	);
 
 	/** The question of the card: how many it says go and stay, the names of those that go, and by its sentence the names of those that stay. */
@@ -1204,26 +1205,31 @@ final class SyncStructureOutTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: a person takes two items out of a menu on the copy, and the
-	 * entrance holds one of them back. The question counts and names the other
-	 * alone as what goes, and this one as what stays, once, as an item the copy
-	 * has no note of; so does the list. «Yes» takes out what the question named.
-	 * Sonst: the question announces a deletion the click does not make.
+	 * Prüft: a person takes two items out of a menu on the copy and deletes a
+	 * tag, and the entrance holds one of the items and the tag back. The
+	 * question counts and names the other item alone as what goes, and these as
+	 * what stays, each once: of the item, that the navigation would be empty,
+	 * and no word of deleting it; so does the list. «Yes» takes out what the
+	 * question named.
+	 * Sonst: the question announces a deletion the click does not make, or a
+	 * person empties the navigation of the live site by hand.
 	 */
 	public function testWhatTheEntranceHoldsBackIsNotAnnouncedAsDeleted(): void {
 		list( $menu, list( $gone, $kept ) ) = self::menu_a( 'Haupt', self::link( 'Aktion' ), self::link( 'Kontakt', 2 ), self::link( 'Bleibt', 3 ) );
+		$tag = (int) wp_insert_term( 'Sommer', 'post_tag', array( 'slug' => 'sommer' ) )['term_id'];
 		self::live( 'a_copy' );
 		self::live( 'with_the_click' );
 		self::live( 'emptied_on_copy', $gone, $kept );
-		SyncRemoveTestClick::$keeps = array( "menu_item|$kept", 'menu_item|0' );
+		self::deleted_on_copy( $tag, 'post_tag' );
+		SyncRemoveTestClick::$keeps = array( "menu_item|$kept", 'menu_item|0', "term|$tag" );
+		$stays = array( self::STAYS['held'] => array( 'menu item “Kontakt”' ), self::STAYS['removed'] => array( 'Tag “Sommer”' ) );
 
 		self::copy_of( 'asked' );
-		self::assertSame( array( 'goes' => 1, 'stay' => 1, 'names' => array( 'menu item “Aktion”' ), 'stays' => array( self::STAYS['removed'] => array( 'menu item “Kontakt”' ) ) ), self::asks() );
+		self::assertSame( array( 'goes' => 1, 'stay' => 2, 'names' => array( 'menu item “Aktion”' ), 'stays' => $stays ), self::asks() );
 		self::assertSame( array( "menu_item|$gone" ), self::live( 'trash_keys' ) );
-		$list = array( self::STAYS['removed'] => array( 'menu “Haupt”, menu item “Kontakt”' ) );
-		self::assertSame( $list, self::listed_out() );
+		self::assertSame( $stays, self::sorted_keys( self::listed_out() ) );
 		self::copy_of( 'yes' );
-		self::assertSame( array( array( 'Kontakt', 'Bleibt' ), $list ), array( self::titles_of( $menu ), self::listed_out() ) );
+		self::assertSame( array( array( 'Kontakt', 'Bleibt' ), 'Sommer', $stays ), array( self::titles_of( $menu ), get_term( $tag )->name, self::sorted_keys( self::listed_out() ) ) );
 	}
 
 	private static function sorted_keys( array $by ): array {

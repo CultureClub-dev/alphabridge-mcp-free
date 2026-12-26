@@ -215,7 +215,8 @@ final class AB_MCP_Put_Live {
 	 * key as in put of AB_MCP_Transfer::unpaired(), what the click would take
 	 * out of the live site (TRASH) and the entrance holds back, an item of a
 	 * menu that keeps its position for example: it is in no list of the click,
-	 * stays, and the list says that the click leaves it.
+	 * stays, and the list says why: held_menu of a menu item, removed of
+	 * every other.
 	 */
 	const KEEPS = 'keeps';
 
@@ -2021,8 +2022,8 @@ final class AB_MCP_Put_Live {
 		foreach ( array_intersect_key( $held, $names ) as $key => $why ) {
 			$names[ $key ]['held'] = $why;
 		}
-		foreach ( array_keys( $listed[ self::KEEPS ] ?? array() ) as $key ) {
-			$names[ $key ]['why'] = 'removed';
+		foreach ( (array) ( $listed[ self::KEEPS ] ?? array() ) as $key => $why ) {
+			$names[ $key ] = ( 'removed' === $why ? array( 'why' => $why ) : array( 'why' => 'out', 'out' => $why ) ) + $names[ $key ];
 		}
 		$going  = self::going( $in, $list );
 		$counts = $going['goes'] + $going['brought'] + $list;
@@ -2640,7 +2641,7 @@ final class AB_MCP_Put_Live {
 	 * list by key (sorted, so the print reads the same twice), with each page
 	 * and post that goes into the trash (TRASH), which no entrance adds, groups
 	 * (GROUPS, each 0 or more), new, gone, on, off and theme (names, each a
-	 * text), quiet (QUIET, by key), keeps (KEEPS, by key), stay (with quiet counted here), front (the
+	 * text), quiet (QUIET, by key), keeps (KEEPS, why by key), stay (with quiet counted here), front (the
 	 * settings going() takes out of the list, by key);
 	 * null without an entrance or where it lists nothing it reads.
 	 *
@@ -2663,6 +2664,10 @@ final class AB_MCP_Put_Live {
 		// What goes into the trash is listed here alone, by the one place that says it (AB_MCP_Sync_Out::each()).
 		$trash = array_filter( array_intersect_key( (array) ( $put['trash'] ?? array() ), $put['names'] ?? array() ), static fn( $why ): bool => '' === $why );
 		$keeps = array_intersect_key( $trash, array_flip( array_filter( (array) ( $said[ self::KEEPS ] ?? array() ), 'is_string' ) ) );
+		foreach ( $keeps as $key => $why ) {
+			// To delete it there would leave the navigation of the site empty: no word of that.
+			$keeps[ $key ] = 'menu_item' === $put['names'][ $key ]['kind'] ? 'held_menu' : 'removed';
+		}
 		foreach ( array_keys( array_diff_key( $trash, $keeps ) ) as $key ) {
 			$one          = $put['names'][ $key ];
 			$list[ $key ] = array(
@@ -3028,7 +3033,7 @@ final class AB_MCP_Put_Live {
 	 *
 	 * @param array $put   put of AB_MCP_Transfer::unpaired().
 	 * @param array $list  listed() list.
-	 * @param array $keeps listed() keeps: each says removed.
+	 * @param array $keeps listed() keeps.
 	 * @return array<string,array{kind:string,subtype:string,live:string,line:string,why:string}>
 	 */
 	private static function trash_said( array $put, array $list, array $keeps ) {
@@ -3040,7 +3045,7 @@ final class AB_MCP_Put_Live {
 				'subtype' => $one['subtype'],
 				'live'    => $one['live'],
 				'line'    => $goes ? self::TRASH : '',
-				'why'     => $goes ? '' : ( isset( $keeps[ $key ] ) ? 'removed' : ( $one['out'] ?? $put['trash'][ $key ] ) ),
+				'why'     => $goes ? '' : ( $keeps[ $key ] ?? $one['out'] ?? $put['trash'][ $key ] ),
 			);
 		}
 		foreach ( self::trashes() ? array_intersect_key( (array) ( $put['widgets'] ?? array() ), $list ) : array() as $key => $ids ) {
