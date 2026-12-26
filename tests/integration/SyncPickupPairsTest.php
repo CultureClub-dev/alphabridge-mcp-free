@@ -490,16 +490,21 @@ final class SyncPickupPairsTest extends TestCase {
 		self::assertNull( self::pair_of( 'attachment', $ids['image'][0] ) );
 
 		// The part, then cut off after its commit: made once more, counted once.
-		self::assertIsString( AB_MCP_Sync_Pickup::go_on( $fetcher ) );
+		// The units of both sites first, then the entries of the report.
+		$goes_on = static function () use ( $fetcher ): void {
+			foreach ( array( 'pairs', 'report' ) as $stage ) {
+				self::assertIsString( AB_MCP_Sync_Pickup::go_on( $fetcher ) );
+				self::assertSame( $stage, AB_MCP_Sync_Pickup::state()['stage'] );
+			}
+		};
+		$goes_on();
 		$counted = array( AB_MCP_Sync_Pickup::state()['same'], AB_MCP_Sync_Pickup::state()['open'] );
 		$pairs   = self::all_pairs();
-		self::assertSame( 'report', AB_MCP_Sync_Pickup::state()['stage'] );
 		self::assertGreaterThanOrEqual( 3, $counted[0] );
 		$cut                     = $before;
 		$cut['paired']['begun']  = true;
 		update_option( AB_MCP_Sync_Pickup::OPTION, $cut, false );
-		self::assertIsString( AB_MCP_Sync_Pickup::go_on( $fetcher ) );
-		self::assertSame( 'report', AB_MCP_Sync_Pickup::state()['stage'] );
+		$goes_on();
 		self::assertSame( $counted, array( AB_MCP_Sync_Pickup::state()['same'], AB_MCP_Sync_Pickup::state()['open'] ), 'The count is right.' );
 		self::assertSame( $pairs, self::all_pairs(), 'No pair twice.' );
 
