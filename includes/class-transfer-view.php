@@ -271,7 +271,7 @@ final class AB_MCP_Transfer_View {
 	const REMOVED = 3;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'pro', 'unclear', 'row', '', 'theme' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'theme' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
 	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'back', 'held_menu', 'removed', 'other' );
@@ -2160,6 +2160,8 @@ final class AB_MCP_Transfer_View {
 				return __( 'Both sites changed this since you made the copy, so the click keeps the version of the live site. If you still want your change from the copy, make it on the live site as well.', 'alphabridge-mcp' );
 			case 'differs':
 				return __( 'This differs on the two sites, and nothing shows which site changed it, so the click leaves it as it is. If you changed it on the copy, do the same on the live site.', 'alphabridge-mcp' );
+			case 'must_use':
+				return __( 'This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site.', 'alphabridge-mcp' );
 			case 'pro':
 				return __( 'AlphaBridge Pro takes these live with the same click. Without Pro, make these changes directly on the live site.', 'alphabridge-mcp' );
 			case 'unclear':

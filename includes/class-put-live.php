@@ -2045,7 +2045,7 @@ final class AB_MCP_Put_Live {
 			'names'  => array_values( array_intersect_key( $names, $goes ) + $left + $draft ),
 			'stay'   => $stay,
 			'stays'  => array_map(
-				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => '' ) + $one : $one,
+				static fn( array $one ): array => null !== self::$entrance && 'pro' === ( $one['why'] ?? null ) ? array( 'why' => 'mu_plugin' === ( $one['kind'] ?? '' ) ? 'must_use' : '' ) + $one : $one,
 				$draft + $laid + array_replace_recursive( array_intersect_key( $names, $tried ), array_intersect_key( $next, $names, $tried ) ) + $left
 			),
 		);

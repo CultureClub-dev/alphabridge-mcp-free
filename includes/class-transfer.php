@@ -1373,7 +1373,8 @@ final class AB_MCP_Transfer {
 	 * whether it runs differs, and nothing says who changed that; both, a
 	 * plugin or theme, or which theme runs, changed on both sites, asked
 	 * before pro, which leaves it too; differs, one of these that differs, and
-	 * nothing says where it was changed; theme, a setting of the theme; ''
+	 * nothing says where it was changed; must_use, a must-use plugin no
+	 * takeover writes; theme, a setting of the theme; ''
 	 * for every other. Reads only.
 	 *
 	 * @param array $entry The entry, no piece the click takes.
@@ -1410,6 +1411,9 @@ final class AB_MCP_Transfer {
 		}
 		if ( $unit && ( 'differs' === $result || ( 'open' === $result && 'open' === $files ) ) ) {
 			return 'differs';
+		}
+		if ( 'mu_plugin' === ( $entry['subtype'] ?? null ) ) {
+			return 'must_use';
 		}
 		return 'theme_mod' === $kind ? 'theme' : '';
 	}

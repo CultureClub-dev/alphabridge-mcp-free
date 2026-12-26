@@ -347,7 +347,9 @@ final class SyncPickupUnitsTest extends TestCase {
 			self::of( 'a_copy' );
 			$put( 'b', 'Auf der Kopie geändert.' );
 			self::of( 'fetched' );
-			self::assertEqualsCanonicalizing( array( 'must-use plugin “Haus-Regeln”', 'language file “ab-it-de_CH.mo”', 'file “2026/11/ab-it-preisliste.pdf” in the uploads folder' ), array_values( preg_grep( '/^plugin /', self::of( 'stayed' )['Please make this change directly on the live site.'] ?? array(), PREG_GREP_INVERT ) ) );
+			$stays = self::of( 'stayed' );
+			self::assertSame( array( 'must-use plugin “Haus-Regeln”' ), array_values( array_diff( $stays['This must-use plugin stays on the copy, because WordPress runs such a plugin at once, without turning it on first. A tool that copies a site may have put it there. If you added or changed it yourself, do the same on the live site.'] ?? array(), array( 'must-use plugin “ab-it-copy.php”' ) ) ) );
+			self::assertEqualsCanonicalizing( array( 'language file “ab-it-de_CH.mo”', 'file “2026/11/ab-it-preisliste.pdf” in the uploads folder' ), array_values( $stays['Please make this change directly on the live site.'] ?? array() ) );
 		} finally {
 			foreach ( array( 'a', 'b' ) as $site ) {
 				foreach ( $files as $file ) {

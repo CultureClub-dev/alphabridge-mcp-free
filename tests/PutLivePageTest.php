@@ -992,7 +992,7 @@ final class PutLivePageTest extends TestCase {
 	 * where the person can decide it on the page; a setting of the theme;
 	 * a plugin of which only the switch differs, never where its files stay; a
 	 * plugin or theme, or which theme runs, changed on both sites, or different
-	 * and nothing says where; anything else.
+	 * and nothing says where; a must-use plugin that differs; anything else.
 	 * Sonst: a person is told to do what does not help, or to remove on the
 	 * live site what was never removed.
 	 */
@@ -1046,6 +1046,9 @@ final class PutLivePageTest extends TestCase {
 			'another theme that runs'       => array( 'differs', $unit( 'theme_choice', 'none', 'differs' ) + array( 'differs' => array( 'activation' ) ), 1 ),
 			'another one chosen on both'    => array( 'both', $unit( 'theme_choice', 'locked', 'conflict' ), 1 ),
 			'a language file that differs'  => array( '', $unit( 'language', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a must-use plugin'             => array( 'must_use', $unit( 'mu_plugin', 'none', 'differs' ) + array( 'differs' => array( 'files' ) ), 1 ),
+			'a must-use plugin of both'     => array( 'must_use', $unit( 'mu_plugin', 'choose', 'conflict' ), 2 ),
+			'a new must-use plugin'         => array( 'pro', $unit( 'mu_plugin', 'create', 'only_staging' ), 2 ),
 			'one locked for its files'      => array( 'both', $unit( 'plugin', 'locked', 'conflict' ) + array( 'differs' => array( 'files', 'activation' ), 'parts' => array( 'files' => 'conflict', 'activation' => 'open' ), 'locks' => array( array( 'key' => 'code:live_changed' ) ) ), 1 ),
 			'a setting of the theme'        => array( 'theme', $entry( 'theme_mod', 'locked', 'changed_on_staging' ), 1 ),
 			'a locked template'             => array( '', $entry( 'post', 'locked', 'changed_on_staging', array( 'subtype' => 'wp_template' ) ), 1 ),
