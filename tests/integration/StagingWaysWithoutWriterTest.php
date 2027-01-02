@@ -390,7 +390,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			self::none( $texts, 'Activate the plugin, then' );
 			self::assertSame( array(), preg_grep( '/licence|other steps/', $texts ) );
 			$mixed = self::get( self::closed( array( $popup, self::write( 'post', self::post() ) ) ) );
-			self::assertStringEndsWith( 'Activate the plugin, then take them back. Its other steps can be taken back now.', (string) AB_MCP_Sync_Revert::left_text( $mixed, AB_MCP_Sync_Revert::reach( $mixed ) ) );
+			self::assertStringEndsWith( 'Activate the plugin, then take them back. Its other steps do not need that plugin.', (string) AB_MCP_Sync_Revert::left_text( $mixed, AB_MCP_Sync_Revert::reach( $mixed ) ) );
 			$other = self::get( self::closed( array( $popup, self::write( 'term', 22 ) ) ) );
 			self::assertStringContainsString( self::LICENCE, (string) AB_MCP_Sync_Revert::left_text( $other, AB_MCP_Sync_Revert::reach( $other ) ) );
 		} finally {

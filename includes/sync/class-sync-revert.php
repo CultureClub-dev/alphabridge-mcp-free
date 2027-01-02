@@ -1102,7 +1102,7 @@ final class AB_MCP_Sync_Revert {
 		}
 		if ( ! empty( $reach['waits'] ) ) {
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (popup) 2, term (portfolio_category) 1). */
-			return sprintf( __( 'The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back.', 'alphabridge-mcp' ), $id, $reach['kinds'] ) . ( 'some' === $reach['back'] ? ' ' . __( 'Its other steps can be taken back now.', 'alphabridge-mcp' ) : '' );
+			return sprintf( __( 'The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back.', 'alphabridge-mcp' ), $id, $reach['kinds'] ) . ( 'some' === $reach['back'] ? ' ' . __( 'Its other steps do not need that plugin.', 'alphabridge-mcp' ) : '' );
 		}
 		if ( 'none' === $reach['back'] ) {
 			return $page

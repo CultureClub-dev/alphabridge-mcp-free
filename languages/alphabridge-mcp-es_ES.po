@@ -10881,8 +10881,8 @@ msgstr "La ejecución %1$d tiene pasos escritos que deshacer, y su plugin no est
 msgid "The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back."
 msgstr "Los pasos de la ejecución %1$d de los tipos %2$s se podrán deshacer en cuanto su plugin vuelva a estar activo en este sitio. Activa el plugin y luego deshazlos."
 
-msgid "Its other steps can be taken back now."
-msgstr "Sus demás pasos se pueden deshacer ahora."
+msgid "Its other steps do not need that plugin."
+msgstr "Sus demás pasos no necesitan ese plugin."
 
 #, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
