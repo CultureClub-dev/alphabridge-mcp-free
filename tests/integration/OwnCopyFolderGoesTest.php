@@ -578,8 +578,29 @@ final class OwnCopyFolderGoesTest extends TestCase {
 
 	/** The server of this site has no letters here, so its line is asked by itself. */
 	public function testAServerInOtherLettersIsAnotherServer(): void {
-		$says = static fn( string $has ): ?bool => ( new \ReflectionMethod( Remove::class, 'says' ) )->invoke( null, "<?php\ndefine( 'DB_HOST', '$has' );\n", Remove::SERVER, 'localhost:/run/A.sock' );
+		$says = static fn( string $has ): ?bool => ( new \ReflectionMethod( Remove::class, 'says' ) )->invoke( null, "<?php\ndefine( 'DB_HOST', '$has' );\n", Remove::SERVER, 'localhost:/run/A.sock', 'DB_HOST' );
 		self::assertSame( array( true, false, false ), array_map( $says, array( 'localhost:/run/A.sock', 'localhost:/run/a.sock', 'LOCALHOST:/run/A.sock' ) ) );
+	}
+
+	/** What a plugin or a person writes beside it says nothing of its database: it stays a copy, and goes. */
+	public function testACopyWithOtherLinesOfAPluginGoes(): void {
+		self::there( self::SOME, true );
+		self::edited( array( '$table_prefix' => "define( 'WP_CACHE', true ); // Added by a cache\ndefine( 'WP_DEBUG', true );\n\$table_prefix" ) );
+		self::assertSame( self::GONE, self::remove() );
+		self::assertGone();
+	}
+
+	/** Our own line is proof whatever signs the value has, and none where another line stands beside it. */
+	#[TestWith( array( 'DATABASE', 'DB_NAME' ) )]
+	#[TestWith( array( 'SERVER', 'DB_HOST' ) )]
+	public function testTheLineOfTheCopyItselfIsProofWithAnySigns( string $line, string $name ): void {
+		$says = static fn( string $text, string $is ): ?bool => ( new \ReflectionMethod( Remove::class, 'says' ) )->invoke( null, $text, constant( Remove::class . '::' . $line ), $is, $name );
+		foreach ( array( 'plain', 'db_name', 'db_host', $name, "o'hara", 'a\\b', 'a$b', 'a"b', 'db:/run/$1\\x.sock' ) as $is ) {
+			$text = "<?php\ndefine( '$name', " . var_export( $is, true ) . " );\n";
+			self::assertTrue( $says( $text, $is ), $is );
+			self::assertFalse( $says( "<?php\ndefine( '$name', 'mine' );\n", $is ), $is );
+			self::assertNull( $says( "<?php\ndefine( '$name', 'mine' );" . substr( $text, 5 ), $is ), $is );
+		}
 	}
 
 	public function testWhereItWasRemovedByHandTheRestGoes(): void {
@@ -709,6 +730,21 @@ final class OwnCopyFolderGoesTest extends TestCase {
 			self::assertSame( array( $step, array( 'unknown:staging' ) ), array( Copy::state()['step'], Copy::state()['at']['names'] ) );
 			self::assertSame( array_slice( $all, 0, 2 ), array_slice( self::all_of_it(), 0, 2 ) );
 		}
+	}
+
+	/** It has its badge, but its text does not say for sure which database it runs on: nothing may go. */
+	#[TestWith( array( "define( 'DB_HOST', ", "define( 'DB_HOST', getenv( 'IT_NONE' ) ?: " ) )]
+	#[TestWith( array( "define( 'DB_NAME', ", "define( 'DB_NAME', 'mine' );\ndefine( 'DB_NAME', " ) )]
+	#[TestWith( array( "define( 'DB_HOST', ", "// define( 'DB_HOST', " ) )]
+	#[TestWith( array( "\$table_prefix", "// DB_HOST is another one.\n\$table_prefix" ) )]
+	#[TestWith( array( "\$table_prefix", "defined( 'DB_HOST' ) || define( 'DB_HOST', 'db.example.org' );\n\$table_prefix" ) )]
+	#[TestWith( array( "\$table_prefix = 'abs1_';", "\$table_prefix = 'abs1_';\nif ( true ) { \$table_prefix = 'mine_'; }" ) )]
+	public function testACopyThatDoesNotSayItsDatabaseForSureStopsIt( string $was, string $is ): void {
+		self::there( self::SOME, true );
+		self::edited( array( $was => $is ) );
+		$all = self::all_of_it();
+		self::assertSame( array( 'done', 'not_ours', array( 'unknown:staging' ) ), self::says( self::remove() ) );
+		self::assertSame( $all, self::all_of_it() );
 	}
 
 	/** Somebody puts back its open wp-config.php, without the badge, in the very piece that would take the tables. */

@@ -300,13 +300,13 @@ final class AB_MCP_Own_Copy_Remove {
 		if ( 0 === strpos( $text, self::GONE ) ) {
 			return self::closed( $order ) === $text;
 		}
-		$prefix = self::says( $text, self::PREFIX, $order['prefix'] );
-		$name   = false !== strpos( $text, "\ndefine( 'DB_NAME', " . var_export( DB_NAME, true ) . " );\n" ) ? true : self::says( $text, self::DATABASE, DB_NAME ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- as AB_MCP_Own_Copy_Config writes it.
 		// On another server it is a site of its own as well, whatever its database is called there.
-		if ( false === $prefix || false === $name || false === self::says( $text, self::SERVER, DB_HOST ) ) {
-			return false;
-		}
-		return $prefix && $name ? true : null;
+		$is = array(
+			self::says( $text, self::PREFIX, $order['prefix'], 'table_prefix' ),
+			self::says( $text, self::DATABASE, DB_NAME, 'DB_NAME' ),
+			self::says( $text, self::SERVER, DB_HOST, 'DB_HOST' ),
+		);
+		return in_array( false, $is, true ) ? false : ( in_array( null, $is, true ) ? null : true );
 	}
 
 	/**
@@ -316,10 +316,19 @@ final class AB_MCP_Own_Copy_Remove {
 	 * @param string $text Text of a wp-config.php.
 	 * @param string $line PREFIX, DATABASE or SERVER.
 	 * @param string $is   The value.
+	 * @param string $name Its name. Where the text has it a second time, in a
+	 *                     comment too, nothing here is proof: that one may count.
 	 * @return bool|null Null where it gives none, or not as a plain text, or
 	 *                   another one too.
 	 */
-	private static function says( $text, $line, $is ) {
+	private static function says( $text, $line, $is, $name ) {
+		// The line AB_MCP_Own_Copy_Config writes, whatever signs the value has.
+		$ours = self::PREFIX === $line ? "\n\$table_prefix = '$is';\n" : "\ndefine( '$name', " . var_export( $is, true ) . " );\n"; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- as it writes it.
+		$word = '/\b' . $name . '\b/';
+		$all  = preg_match_all( $word, $text );
+		if ( false !== strpos( $text, $ours ) && preg_match_all( $word, $ours ) === $all ) {
+			return true;
+		}
 		preg_match_all( $line, $text, $found, PREG_PATTERN_ORDER | PREG_UNMATCHED_AS_NULL );
 		$same = array_map(
 			static function ( $value ) use ( $is ) {
@@ -327,7 +336,10 @@ final class AB_MCP_Own_Copy_Remove {
 			},
 			$found[2]
 		);
-		return array() === $same || in_array( null, $same, true ) || count( array_unique( $same ) ) > 1 ? null : $same[0];
+		if ( array() === $same || in_array( null, $same, true ) || count( array_unique( $same ) ) > 1 ) {
+			return null;
+		}
+		return $same[0] && 1 !== $all ? null : $same[0];
 	}
 
 	/**
