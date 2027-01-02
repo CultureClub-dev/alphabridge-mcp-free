@@ -228,7 +228,7 @@ final class AB_MCP_Own_Copy_Remove {
 			if ( '' !== $code ) {
 				return array(
 					'code'  => $code,
-					'names' => array( 'unknown:' . rawurlencode( (string) $name ) ),
+					'names' => 'lost' === $code ? array() : array( 'unknown:' . rawurlencode( (string) $name ) ),
 				);
 			}
 		}
@@ -366,11 +366,14 @@ final class AB_MCP_Own_Copy_Remove {
 			return $said;
 		}
 		$dir  = new AB_MCP_Own_Copy_Dir( $order );
-		$code = array() === $left && ( 'ours' === $whose || ! $dir->owns() ) ? $dir->finish() : 'stays';
+		$may  = 'ours' === $whose || ! $dir->owns();
+		$code = array() === $left && $may ? $dir->finish() : 'stays';
 		if ( '' === $code ) {
 			return self::said( '', true, array(), $names );
 		}
 		if ( 'ours' !== $whose ) {
+			// An empty folder that does not go says of nothing whose it is.
+			$whose = $may && 'stays' === $code ? 'unknown' : $whose;
 			return 'lost' === $code ? self::said( $code ) : self::said( '', true, array(), array_merge( array( $whose . ':' . $order['name'] ), $names ) );
 		}
 		return self::halts( $order, $code, array() === $left ? array( 'stuck:' . $order['name'] ) : $left, $names );

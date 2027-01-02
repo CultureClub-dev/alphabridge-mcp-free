@@ -438,6 +438,7 @@ final class AB_MCP_Own_Copy_Dir {
 	/**
 	 * Remove the badge and, right after it, the folder, once nothing else is in
 	 * it. Where a request ended between the two, the folder is empty and goes.
+	 * Where the folder could not go, its badge stays too.
 	 *
 	 * @return string Code.
 	 */
@@ -450,7 +451,7 @@ final class AB_MCP_Own_Copy_Dir {
 		}
 		$at = ABSPATH . $this->name;
 		if ( $this->owns() ) {
-			if ( array( self::BADGE ) !== $this->listed( '' ) || ! $this->inside( self::BADGE ) || ! @unlink( $at . '/' . self::BADGE ) ) {
+			if ( ! is_writable( ABSPATH ) || array( self::BADGE ) !== $this->listed( '' ) || ! $this->inside( self::BADGE ) || ! @unlink( $at . '/' . self::BADGE ) ) {
 				return 'stays';
 			}
 		} elseif ( $this->is_empty() ) {
@@ -581,9 +582,9 @@ final class AB_MCP_Own_Copy_Dir {
 	 *  - store: a protected store. Only AB_MCP_Protected_Store removes one, as
 	 *    it knows what an open mark keeps there, and it was asked before;
 	 *  - site: another WordPress. It has a core, or a wp-config.php, as its core
-	 *    may lie in a folder of it, or the page that starts such a core. None
-	 *    came with the copy, which leaves each of them out; but of a plugin and
-	 *    a theme it takes every file, so there a name says nothing.
+	 *    may lie in a folder of it, or the page that starts the core in such a
+	 *    folder. None came with the copy, which leaves each of them out; but of
+	 *    a plugin and a theme it takes every file, so there a name says nothing.
 	 *
 	 * @param string $path   Path of a folder, no link.
 	 * @param array  $places AB_MCP_Own_Copy_Check::places().
@@ -605,7 +606,17 @@ final class AB_MCP_Own_Copy_Dir {
 		if ( array() === array_intersect( array( self::BADGE, 'index.php' ), $low ) || ! AB_MCP_Own_Copy_Check::left_out( $path . '/' . self::BADGE, false, $places ) ) {
 			return '';
 		}
-		return in_array( self::BADGE, $low, true ) || ( is_file( $at . '/index.php' ) && false !== strpos( (string) @file_get_contents( $at . '/index.php', false, null, 0, 65536 ), 'wp-blog-header.php' ) ) ? 'site' : '';
+		if ( in_array( self::BADGE, $low, true ) ) {
+			return 'site';
+		}
+		if ( is_file( $at . '/index.php' ) && false !== strpos( (string) @file_get_contents( $at . '/index.php', false, null, 0, 65536 ), 'wp-blog-header.php' ) ) {
+			foreach ( $names as $name ) {
+				if ( ! is_link( $at . '/' . $name ) && AB_MCP_Own_Copy_Check::other_installation( $at . '/' . $name ) ) {
+					return 'site';
+				}
+			}
+		}
+		return '';
 	}
 
 	/**

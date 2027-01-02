@@ -62,6 +62,7 @@ final class OwnCopyFolderGoesTest extends TestCase {
 		'wp-content/uploads/private/a/bill-2.txt' => 'for nobody',
 		'wp-content/plugins/it/it.php'            => '<?php',
 		'wp-content/plugins/it/wp-config.php'     => '<?php // a file of a plugin',
+		'landing/index.php'                       => '<?php require "../wp-blog-header.php";',
 	);
 
 	/** @var array All tables but those of a copy, before the case. */
@@ -444,6 +445,24 @@ final class OwnCopyFolderGoesTest extends TestCase {
 		unlink( self::folder( '/wp-config.php' ) );
 		self::assertSame( self::GONE, self::remove() );
 		self::assertFileDoesNotExist( self::folder() );
+	}
+
+	/** PHP may not remove the folder itself: then its wp-config.php stays too, shut, and it is known the next time. */
+	public function testWhereTheFolderItselfCannotGoItStaysShut(): void {
+		if ( 0 === posix_geteuid() ) {
+			self::markTestSkipped( 'Root may everything.' );
+		}
+		self::there();
+		$rights       = fileperms( ABSPATH ) & 0777;
+		$this->undo[] = static fn() => chmod( ABSPATH, $rights );
+		chmod( ABSPATH, 0555 );
+		self::assertSame( array( 'going', 'stays', array( 'stuck:staging' ) ), self::says( self::remove() ) );
+		self::assertSame( array( '', '/wp-config.php' ), array_keys( self::is( self::folder() ) ) );
+		self::assertSame( 503, self::ask( '/wp-config.php' )['status'] );
+		unlink( self::folder( '/wp-config.php' ) );
+		chmod( ABSPATH, $rights );
+		self::assertSame( self::GONE, self::remove() );
+		self::assertGone();
 	}
 
 	/* ------------------------------------------------------------ links */
