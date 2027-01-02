@@ -58,6 +58,24 @@ trait OwnCopyStands {
 		self::assertSame( array(), preg_grep( '/^copy /', $ran, PREG_GREP_INVERT ), $why );
 	}
 
+	/** The folder of the copy has a WordPress, most of it as links to the one of this site. */
+	private static function linked(): void {
+		foreach ( (array) glob( ABSPATH . '*.php' ) as $file ) {
+			if ( 'wp-config.php' !== basename( $file ) ) {
+				copy( $file, self::folder( '/' . basename( $file ) ) );
+			}
+		}
+		exec( 'cp -R ' . escapeshellarg( ABSPATH . 'wp-admin' ) . ' ' . escapeshellarg( self::folder( '/wp-admin' ) ), $out, $failed );
+		self::assertSame( 0, $failed );
+		symlink( ABSPATH . 'wp-includes', self::folder( '/wp-includes' ) );
+		mkdir( self::folder( '/wp-content/mu-plugins' ), 0755, true );
+		mkdir( self::folder( '/wp-content/plugins' ) );
+		symlink( WP_CONTENT_DIR . '/themes', self::folder( '/wp-content/themes' ) );
+		foreach ( (array) glob( WP_PLUGIN_DIR . '/*' ) as $plugin ) {
+			symlink( $plugin, self::folder( '/wp-content/plugins/' . basename( $plugin ) ) );
+		}
+	}
+
 	/** A copy with every row and a WordPress of its own stands, open to everybody and with a name of its own. What the worker says of its addresses. */
 	private function stands( string $server, ?callable $before = null ): string {
 		global $wpdb;
@@ -77,21 +95,8 @@ trait OwnCopyStands {
 		}
 		self::at_config_with_rows();
 		self::made();
-		foreach ( (array) glob( ABSPATH . '*.php' ) as $file ) {
-			if ( 'wp-config.php' !== basename( $file ) ) {
-				copy( $file, self::folder( '/' . basename( $file ) ) );
-			}
-		}
-		exec( 'cp -R ' . escapeshellarg( ABSPATH . 'wp-admin' ) . ' ' . escapeshellarg( self::folder( '/wp-admin' ) ), $out, $failed );
-		self::assertSame( 0, $failed );
-		symlink( ABSPATH . 'wp-includes', self::folder( '/wp-includes' ) );
-		mkdir( self::folder( '/wp-content/mu-plugins' ), 0755, true );
-		mkdir( self::folder( '/wp-content/plugins' ) );
+		self::linked();
 		copy( __DIR__ . '/own-copy-visits.php', self::folder( '/wp-content/mu-plugins/it-visits.php' ) );
-		symlink( WP_CONTENT_DIR . '/themes', self::folder( '/wp-content/themes' ) );
-		foreach ( (array) glob( WP_PLUGIN_DIR . '/*' ) as $plugin ) {
-			symlink( $plugin, self::folder( '/wp-content/plugins/' . basename( $plugin ) ) );
-		}
 		self::sql( $wpdb->prepare( "UPDATE abs1_options SET option_value = %s WHERE option_name = 'blogname'", self::ITS ) );
 		if ( null !== $before ) {
 			$before();
@@ -106,7 +111,7 @@ trait OwnCopyStands {
 					self::assertSame( '', Config::open( $order ) );
 				}
 				return $said;
-			} ) );
+			}, 'open' => $done ) );
 			self::assertSame( array( 'state' => 'done', 'code' => '' ), $said );
 		} else {
 			$file = self::folder( '/wp-config.php' );

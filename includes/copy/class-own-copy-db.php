@@ -358,6 +358,50 @@ final class AB_MCP_Own_Copy_Db {
 	}
 
 	/**
+	 * Put a secret into the options of the copy, where it has no row of that
+	 * name; one that is there stays. Afterwards nothing wpdb keeps of its
+	 * queries and errors has it, as with AB_MCP_Sync_Key::store_secret(): not
+	 * what it says of the last one, not its list under SAVEQUERIES, and not
+	 * what print_error() adds to $EZSQL_ERROR, with errors suppressed too.
+	 *
+	 * @param string $name  Name.
+	 * @param string $value The bytes of the row.
+	 * @return string Code.
+	 */
+	public function put_secret( $name, $value ) {
+		global $wpdb;
+		$table  = $this->prefix . 'options';
+		$values = array_map(
+			static function ( $one ) {
+				return self::literal(
+					array(
+						'charset' => 'utf8mb4',
+						'number'  => false,
+					),
+					$one
+				);
+			},
+			array( $name, $value, function_exists( 'wp_autoload_values_to_autoload' ) ? 'off' : 'no' )
+		);
+		$errors = count( (array) ( $GLOBALS['EZSQL_ERROR'] ?? array() ) );
+		$logged = count( (array) $wpdb->queries );
+		try {
+			return $this->write( 'INSERT IGNORE INTO ' . self::quoted( $table ) . ' ( option_name, option_value, autoload ) VALUES ( ' . implode( ', ', $values ) . ' )', $table, 'write', $this->id );
+		} finally {
+			$wpdb->last_query  = null;
+			$wpdb->func_call   = null;
+			$wpdb->last_error  = '';
+			$wpdb->last_result = array();
+			if ( is_array( $wpdb->queries ) ) {
+				array_splice( $wpdb->queries, $logged );
+			}
+			if ( is_array( $GLOBALS['EZSQL_ERROR'] ?? null ) ) {
+				array_splice( $GLOBALS['EZSQL_ERROR'], $errors );
+			}
+		}
+	}
+
+	/**
 	 * Say that a row is too large, here or by who has read its size only.
 	 *
 	 * @param string $table Table.

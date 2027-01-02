@@ -17,6 +17,7 @@ use AB_MCP_Auth;
 use AB_MCP_IT_Sites;
 use AB_MCP_Own_Copy as Copy;
 use AB_MCP_Own_Copy_Check as Check;
+use AB_MCP_Own_Copy_Db as Db;
 use AB_MCP_Own_Copy_Rows as Rows;
 use AB_MCP_Settings;
 use AB_MCP_Site_Mode;
@@ -349,11 +350,17 @@ final class OwnCopyLeftTest extends TestCase {
 		} );
 	}
 
-	/** The copy knows that it is one, can report, and has the agreement to its write access. */
-	public function testTheCopyKnowsItselfAndCanReport(): void {
+	/** The copy knows that it is one and has the agreement to its write access; it can report once it has the secret too, which goes by itself. */
+	public function testTheCopyKnowsItselfAndCanReportOnceItHasTheSecret(): void {
 		list( $secret, $until ) = $this->prepared();
 		self::at_rows();
 		self::copied();
+		self::assertNull( self::there( AB_MCP_Sync_Copy::OPTION_SECRET ) );
+		self::in_copy( static function (): void {
+			self::assertSame( 'none', AB_MCP_Sync_Copy::claim() );
+		} );
+		$row = (string) self::one( $GLOBALS['wpdb']->prepare( "SELECT option_value FROM {$GLOBALS['wpdb']->options} WHERE option_name = %s", AB_MCP_Sync_Copy::OPTION_SECRET ) );
+		self::assertSame( 'stop', Copy::go_on( Copy::state()['id'], array( 'config' => static fn( array $order ): array => array( 'done' => false, 'at' => array(), 'code' => ( new Db( $order ) )->put_secret( AB_MCP_Sync_Copy::OPTION_SECRET, $row ) . 'stop' ) ) )['code'] );
 		self::in_copy( static function () use ( $secret, $until ): void {
 			self::assertSame( 'address', AB_MCP_Sync_Copy::claim(), 'it has all to report with, but no public address in this test' );
 			self::assertSame( 'is_copy', Check::run( array( 'at' => array(), 'name' => 'staging' ), 0.0 )['code'] );

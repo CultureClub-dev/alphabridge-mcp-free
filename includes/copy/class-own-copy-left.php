@@ -109,8 +109,7 @@ final class AB_MCP_Own_Copy_Left {
 		'ab_mcp_pro_abilities_off',
 		'ab_mcp_pro_ability_allowlist',
 		'ab_mcp_pro_ability_blocklist',
-		// What the copy reports to this site with, and what tells it that it is a copy, of which site and until when (AB_MCP_Sync_Copy).
-		'ab_mcp_sync_copy',
+		// What tells the copy that it is one, of which site and until when (AB_MCP_Sync_Copy). What it reports with is a secret and goes by itself (AB_MCP_Own_Copy_Db::put_secret()).
 		'ab_mcp_sync_copy_mark',
 		// The agreement to the write access of exactly this copy (AB_MCP_Site_Mode::copy_consent()).
 		'ab_mcp_copy_consent',

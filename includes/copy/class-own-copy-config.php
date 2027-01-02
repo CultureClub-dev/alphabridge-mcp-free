@@ -411,7 +411,7 @@ PHP;
 	 * @param string $dir Folder.
 	 * @return string|null Null for one outside.
 	 */
-	private static function below( $dir ) {
+	public static function below( $dir ) {
 		foreach ( array( array( ABSPATH, $dir ), array( realpath( ABSPATH ) ?: "\0", realpath( $dir ) ) ) as list( $root, $at ) ) {
 			$root = untrailingslashit( wp_normalize_path( (string) $root ) ) . '/';
 			$at   = untrailingslashit( wp_normalize_path( (string) $at ) );

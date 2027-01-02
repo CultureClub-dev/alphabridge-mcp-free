@@ -235,7 +235,7 @@ namespace AlphaBridge\Tests {
 
 		public static function steps(): array {
 			$cases = array();
-			foreach ( array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report' ) as $step ) {
+			foreach ( array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report', 'open' ) as $step ) {
 				$cases[ $step ] = array( $step );
 			}
 			return $cases;
@@ -250,7 +250,7 @@ namespace AlphaBridge\Tests {
 			self::assertSame( array( 'state' => 'done', 'code' => '' ), $this->go( $this->workers() ) );
 
 			self::assertSame( self::two_each( array_keys( self::steps() ) ), $this->calls );
-			self::assertSame( array( 'done', 15 ), array( Copy::state()['state'], Copy::state()['rev'] ), 'one save for each piece' );
+			self::assertSame( array( 'done', 17 ), array( Copy::state()['state'], Copy::state()['rev'] ), 'one save for each piece' );
 
 			$this->calls = array();
 			$row         = $this->db->row;
@@ -293,6 +293,21 @@ namespace AlphaBridge\Tests {
 			self::assertSame( array( array( 'bytes' => 5 ), array( 'bytes' => 7 ) ), array( $figures['check'], $figures['rows'] ) );
 			$this->go( $this->workers() );
 			self::assertSame( array( 'done', $figures['check'] ), array( Copy::state()['state'], Copy::state()['figures']['check'] ) );
+		}
+
+		/** Whoever removes the copy asks for them, at whatever step it stands. */
+		public function testTheKeyAndTheStateBeforeTheCopyStayOverEveryStep(): void {
+			$this->begun();
+			$first = static fn( array $at ): array => array( 'done' => true, 'at' => array( 'start' => 'the state', 'left' => array( 'x' ), 'n' => 1 ), 'code' => '' );
+			$later = static fn( array $at ): array => isset( $at['n'] ) ? array( 'done' => true, 'at' => array(), 'code' => '' ) : array( 'done' => false, 'at' => array( 'n' => 1, 'key_id' => 'the key' ), 'code' => '' );
+			$stops = static fn(): array => array( 'done' => false, 'at' => array( 'm' => 2 ), 'code' => 'enough' );
+			self::assertSame( 'enough', $this->go( $this->workers( array( 'prepare' => $first, 'tables' => $later, 'config' => $stops ) ) )['code'] );
+			$kept = array( 'start' => 'the state', 'key_id' => 'the key' );
+			self::assertEquals( array( 'config', array( 'm' => 2 ) + $kept ), array( Copy::state()['step'], Copy::state()['at'] ) );
+			self::assertEquals( array( array( 'tables', array( 'start' => 'the state' ) ), array( 'rows', $kept ) ), array( $this->calls[3], $this->calls[5] ) );
+			// A worker may say them anew.
+			$this->go( $this->workers( array( 'config' => static fn(): array => array( 'done' => false, 'at' => array( 'start' => 'another' ), 'code' => 'enough' ) ) ) );
+			self::assertEquals( array( 'start' => 'another' ) + $kept, Copy::state()['at'] );
 		}
 
 		public static function halts(): array {
