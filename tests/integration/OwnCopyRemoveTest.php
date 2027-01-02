@@ -575,18 +575,6 @@ final class OwnCopyRemoveTest extends TestCase {
 
 	/* ------------------------------------------------- what comes with it */
 
-	/** What makes a folder go comes later: where one stands, nothing goes until then. */
-	public function testWhereItHasAFolderNothingGoesYet(): void {
-		self::there();
-		self::assertTrue( mkdir( ABSPATH . 'staging' ) );
-		$this->undo[] = static fn() => is_dir( ABSPATH . 'staging' ) && rmdir( ABSPATH . 'staging' );
-		$tables       = self::names( 'abs' );
-		self::assertSame( array( 'state' => 'going', 'code' => 'no_worker', 'left' => array(), 'table' => '' ), self::remove() );
-		self::assertSame( $tables, self::names( 'abs' ) );
-		rmdir( ABSPATH . 'staging' );
-		self::assertSame( self::GONE, self::remove() );
-	}
-
 	/** Files PHP cannot remove are all that is left: they are no reason against a new copy. */
 	public function testARestThatStaysIsNoReasonAgainstANewCopy(): void {
 		Copy::begin();

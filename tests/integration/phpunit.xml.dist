@@ -71,6 +71,8 @@
             <file>OwnCopyPluginsTest.php</file>
             <file>OwnCopyStoreTest.php</file>
             <file>OwnCopyRemoveTest.php</file>
+            <file>OwnCopyFolderGoesTest.php</file>
+            <file>OwnCopyArriveTest.php</file>
         </testsuite>
         <testsuite name="click">
             <file>PutLiveTest.php</file>

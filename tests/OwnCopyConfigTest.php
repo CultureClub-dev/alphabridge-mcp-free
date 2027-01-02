@@ -90,7 +90,7 @@ final class OwnCopyConfigTest extends TestCase {
 		}
 		self::assertSame( array( 'class-own-copy-dir.php' ), array_keys( $found ) );
 		sort( $found['class-own-copy-dir.php'] );
-		self::assertSame( array( 'chmod', 'chmod', 'chmod', 'chmod', 'chmod', 'fopen', 'fopen', 'fopen', 'ftruncate', 'fwrite', 'fwrite', 'mkdir', 'mkdir', 'rename', 'rename', 'touch', 'unlink' ), $found['class-own-copy-dir.php'] );
+		self::assertSame( array( 'chmod', 'chmod', 'chmod', 'chmod', 'chmod', 'chmod', 'chmod', 'fopen', 'fopen', 'fopen', 'ftruncate', 'fwrite', 'fwrite', 'mkdir', 'mkdir', 'rename', 'rename', 'rmdir', 'rmdir', 'touch', 'unlink', 'unlink', 'unlink' ), $found['class-own-copy-dir.php'] );
 	}
 
 	/** So the web server runs the one of a PHP file, as it runs the file. */

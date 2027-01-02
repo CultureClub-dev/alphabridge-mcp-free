@@ -186,6 +186,7 @@ final class AB_MCP_Own_Copy_Rows {
 			'options'  => $wpdb->options,
 			'usermeta' => $wpdb->usermeta,
 			'users'    => $wpdb->users,
+			'legacy'   => (bool) AB_MCP_Settings::get( AB_MCP_Settings::KEY_LEGACY_SWITCHES, false ),
 		);
 	}
 
