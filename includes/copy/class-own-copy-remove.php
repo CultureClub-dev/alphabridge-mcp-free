@@ -40,7 +40,9 @@
  *
  *  - foreign: something has the name of the copy, without its badge;
  *  - twin: another folder that has the badge, shut now;
- *  - site, store, stuck: as AB_MCP_Own_Copy_Dir says;
+ *  - site, store, stuck: as AB_MCP_Own_Copy_Dir says; store and stuck also of
+ *    the protected store of the copy beside this site
+ *    (AB_MCP_Protected_Store::uninstall_copy());
  *  - unknown: whatever is not proved to be one of these.
  *
  * at.names is of the last piece alone. What left says of the folder is stored
@@ -120,17 +122,57 @@ final class AB_MCP_Own_Copy_Remove {
 		if ( '' !== $shut['code'] ) {
 			return self::halts( $order, $shut['code'], $shut['names'] );
 		}
-		switch ( $order['step'] ) {
-			case 'folder':
-				return self::folder( $order, $until ) ?? self::said( '', true );
-			case 'tables':
-				// It may have come back since.
-				return self::folder( $order, $until ) ?? self::tables( new AB_MCP_Own_Copy_Db( $order ), $until );
-			case 'end':
-				return self::ends( $order, $until, $shut['names'] );
-			default:
-				return self::said( '', true );
+		if ( in_array( $order['step'], array( 'close', 'connection' ), true ) ) {
+			return self::said( '', true );
 		}
+		// Each of the other steps asks again for what the ones before it had: it may have come back since.
+		$left = array();
+		$said = self::store( $order, $until, $left );
+		if ( null !== $said || 'store' === $order['step'] ) {
+			return $said ?? self::said( '', true );
+		}
+		if ( 'end' === $order['step'] ) {
+			return self::ends( $order, $until, $shut['names'] );
+		}
+		$said = self::folder( $order, $until );
+		if ( null !== $said || 'folder' === $order['step'] ) {
+			return $said ?? self::said( '', true );
+		}
+		$said = self::tables( new AB_MCP_Own_Copy_Db( $order ), $until );
+		// With the tables goes the id by which it is found, so it is said now.
+		$said['left'] = array_merge( $left, $said['left'] );
+		return $said;
+	}
+
+	/* ---------------------------------------------------------- the store */
+
+	/**
+	 * Remove what the copy keeps in its protected store: beside this site, by
+	 * the id its tables have, and in its own uploads. The order of the steps
+	 * puts it before the tables and before the files for that.
+	 *
+	 * @param array    $order Order.
+	 * @param float    $until When the time is used up.
+	 * @param string[] $left  Gets the one beside this site where it stays; what
+	 *                        stays in the folder of the copy is named with it.
+	 * @return array{done:bool,at:array,code:string,left:string[]}|null Null
+	 *         where nothing of it goes (any more).
+	 */
+	private static function store( array $order, $until, array &$left ) {
+		$id = ( new AB_MCP_Own_Copy_Db( $order ) )->option( AB_MCP_Protected_Store::OPTION_ID );
+		if ( false === $id ) {
+			return self::said( 'unread' );
+		}
+		// It has its uploads where this site has them, which may have none yet.
+		$uploads = AB_MCP_Own_Copy_Config::below( (string) wp_upload_dir( null, false )['basedir'] );
+		$uploads = null !== $uploads && 'ours' === self::whose( $order ) ? ( new AB_MCP_Own_Copy_Dir( $order ) )->at( $uploads ) : null;
+		$said    = AB_MCP_Protected_Store::uninstall_copy( $order['name'], $order['prefix'], $id, $uploads, $until );
+		foreach ( $said['left'] as $path => $kind ) {
+			if ( null === $uploads || 0 !== strpos( $path, $uploads . '/' ) ) {
+				$left[] = $kind . ':' . rawurlencode( AB_MCP_Protected_Store::PARENT . '/' . basename( $path ) );
+			}
+		}
+		return $said['over'] ? self::said( '' ) : null;
 	}
 
 	/* --------------------------------------------------------- the folder */

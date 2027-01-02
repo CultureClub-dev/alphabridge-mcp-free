@@ -184,6 +184,15 @@ final class AB_MCP_Own_Copy_Dir {
 	}
 
 	/**
+	 * @param string $path Path of a folder in that of the copy.
+	 * @return string|null Its whole path; null where there is none, the copy is
+	 *                     not this order's, or a link is on the way to it.
+	 */
+	public function at( $path ) {
+		return $this->owns() && $this->inside( $path, true ) && is_dir( $this->path( $path ) ) ? $this->path( $path ) : null;
+	}
+
+	/**
 	 * Write the badge anew in the folder of the copy, or in one of twins():
 	 * nothing but that one file, with the rights it has, and only where it
 	 * names this order already.

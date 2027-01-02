@@ -6,6 +6,8 @@
  * other place. Each of the two sees, counts, clears and uninstalls only its
  * own folder. Where this site keeps nothing there, or the folder is not what
  * it was, the copy has the places every site has, and nothing is made above it.
+ * Where the copy goes, its store goes too, by its own manifest and under its
+ * own lock, and no other one does.
  *
  * On two WordPress over HTTP, each asked through support/store-probe.php; the
  * server of PHP reads no .htaccess. What one manifest says or does not say:
@@ -20,14 +22,18 @@ namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
+use AB_MCP_Own_Copy as Copy;
+use AB_MCP_Protected_Store;
 use AB_MCP_Settings;
 use AB_MCP_Site_Mode;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Manifest;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionMethod;
 
 require_once __DIR__ . '/support/trait-own-copy-stands.php';
 
@@ -276,6 +282,188 @@ final class OwnCopyStoreTest extends TestCase {
 		self::assertSame( self::NONE, self::finds( '/staging' ), 'a copy a host made' );
 		file_put_contents( $config, $text );
 		self::assertSame( array( true, 'outside', array() ), self::finds( '/staging' ), 'and this site keeps its store there' );
+	}
+
+	/* ------------------------------------------------------- the copy goes */
+
+	/** remove() as the page calls it, or in a request whose time is over as it begins; the answer without the table. */
+	private static function removes( bool $late = false ): array {
+		$id   = Copy::state()['id'];
+		$said = $late
+			? ( new ReflectionMethod( Copy::class, 'alone' ) )->invoke( null, static fn() => ( new ReflectionMethod( Copy::class, 'takes_away' ) )->invoke( null, $id, 0.0 ) )
+			: Copy::remove( $id );
+		return array( $said['state'], $said['code'], array_map( 'rawurldecode', $said['left'] ?? array() ) );
+	}
+
+	/** The manifest of a store with other values. */
+	private static function says( string $root, array $with ): void {
+		$file = $root . '/owner.json';
+		file_put_contents( $file, json_encode( $with + json_decode( (string) file_get_contents( $file ), true ) ) );
+	}
+
+	/** An open mark in the store of the copy, as the swap of a plugin makes it: it names an old version in the backups. What it keeps. */
+	private static function mark( string $root ): array {
+		$gid = self::asks( '/staging', 'open', array( 'area' => 'backups', 'meta' => array( 'run_id' => 7 ) ) );
+		self::assertIsString( $gid );
+		$groups = array_values( array_filter( (array) glob( $root . '/backups/*' ), 'is_dir' ) );
+		self::assertCount( 1, $groups );
+		$tree = $groups[0] . '/it-unit';
+		mkdir( $tree );
+		file_put_contents( $tree . '/it-unit.php', 'the old version' );
+		$stat = stat( $tree );
+		$said = self::asks( '/staging', 'call', array( 'call' => 'AB_MCP_Protected_Store::put_mark', 'args' => array( array(
+			'run_id' => 7,
+			'seq'    => 1,
+			'op'     => 'swap',
+			'unit'   => array( 'kind' => 'plugin', 'ref' => 'it-unit' ),
+			'target' => self::folder( '/wp-content/plugins/it-unit' ),
+			'trees'  => array( array( 'role' => 'backup', 'path' => $tree, 'form' => 'folder', 'dev' => $stat['dev'], 'ino' => $stat['ino'], 'hash' => null ) ),
+			'active' => array(),
+		) ) ) );
+		self::assertArrayHasKey( 'mark', $said, (string) wp_json_encode( $said ) );
+		return array( $tree . '/it-unit.php', $said['mark'], $said['guide'], $root . '/owner.json', $root . '/store.lock', $root . '/.htaccess' );
+	}
+
+	/** Somebody changed the address of the copy; its store is known by the rest. Each request takes one group, and the folder that holds the stores goes only where it is empty. */
+	#[TestWith( array( true ) )]
+	#[TestWith( array( false ) )]
+	public function testTheStoreOfTheCopyGoesWithItPieceByPiece( bool $live_has_one ): void {
+		$this->both();
+		$live = self::root( '' );
+		$copy = self::root( '/staging' );
+		self::packs( '', 'of this site' );
+		for ( $n = 0; $n < 3; $n++ ) {
+			self::packs( '/staging', "of the copy $n" );
+		}
+		self::says( $copy, array( 'address' => 'https://new.example.org' ) );
+		if ( ! $live_has_one ) {
+			self::asks( '', 'call', array( 'call' => 'AB_MCP_Protected_Store::uninstall' ) );
+			AB_MCP_Protected_Store::forget();
+		}
+		$is   = $live_has_one ? self::bytes( $live ) : null;
+		$said = self::removes( true );
+		$seen = array();
+		for ( $n = 0; 'gone' !== $said[0]; $n++ ) {
+			self::assertLessThan( 8000, $n );
+			self::assertSame( array( 'going', '', array() ), $said );
+			if ( is_dir( $copy ) ) {
+				$groups = count( (array) glob( $copy . '/out/*.json' ) );
+				self::assertCount( $groups, array_filter( (array) glob( $copy . '/out/*' ), 'is_dir' ), 'a group goes with what describes it' );
+				self::assertFileExists( $copy . '/owner.json', 'until the last it is known' );
+				self::assertDirectoryExists( self::folder( '/wp-admin' ) );
+				$seen[ $groups ] = true;
+			}
+			$said = self::removes( is_dir( $copy ) );
+		}
+		self::assertSame( array( 'gone', '', array() ), $said );
+		self::assertSame( array( 3, 2, 1, 0 ), array_keys( $seen ) );
+		self::assertSame( $live_has_one ? array( basename( $live ) ) : array(), self::lie() );
+		self::assertSame( $live_has_one, is_dir( self::beside() ) );
+		self::assertSame( $is, $live_has_one ? self::bytes( $live ) : null );
+		self::assertSame( array(), self::names( 'abs' ) );
+	}
+
+	/** The one of this site, that of another copy, and one that says another folder, another database or nothing that reads stay as they are. */
+	public function testNoOtherStoreGoes(): void {
+		$this->both();
+		$live = self::root( '' );
+		self::packs( '', 'of this site' );
+		$copy  = self::root( '/staging' );
+		self::packs( '/staging', 'of the copy' );
+		$own   = (string) self::one( "SELECT option_value FROM abs1_options WHERE option_name = 'ab_mcp_install_id'" );
+		$other = self::beside( '/' . str_repeat( 'a', 32 ) );
+		exec( 'cp -Rp ' . escapeshellarg( $copy ) . ' ' . escapeshellarg( $other ), $out, $failed );
+		self::assertSame( 0, $failed );
+		self::says( $other, array( 'install_id' => str_repeat( 'a', 32 ), 'abspath' => untrailingslashit( (string) realpath( ABSPATH ) ) . '/staging-2', 'database' => hash( 'sha256', DB_NAME . '|abs2_' ) ) );
+		$is    = array( self::bytes( $live ), self::bytes( $other ) );
+		$right = (string) file_get_contents( $copy . '/owner.json' );
+		$asks  = static function ( string $id ): array {
+			$said = null;
+			( new ReflectionMethod( Copy::class, 'alone' ) )->invoke( null, static function () use ( $id, &$said ): array {
+				$said = AB_MCP_Protected_Store::uninstall_copy( 'staging', 'abs1_', $id, self::folder( '/wp-content/uploads' ), INF );
+				return array( 'state' => '', 'code' => '' );
+			} );
+			return $said;
+		};
+		foreach ( array( $own, basename( $live ), basename( $other ), str_repeat( 'b', 32 ), '../' . basename( $live ), '' ) as $id ) {
+			foreach ( array( array( 'abspath' => (string) realpath( ABSPATH ) ), array( 'abspath' => '/somewhere/else/staging' ), array( 'database' => hash( 'sha256', DB_NAME . '|' . self::live_prefix() ) ), array( 'format' => 'ab-mcp-store/2' ), array( 'install_id' => basename( $live ) ) ) as $with ) {
+				file_put_contents( $copy . '/owner.json', $right );
+				self::says( $copy, $with );
+				$its = self::bytes( $copy );
+				self::assertSame( array( 'over' => false, 'left' => array() ), $asks( $id ), $id . wp_json_encode( $with ) );
+				self::assertSame( array_merge( $is, array( $its ) ), array( self::bytes( $live ), self::bytes( $other ), self::bytes( $copy ) ), $id . wp_json_encode( $with ) );
+			}
+		}
+		// It does not read whole.
+		file_put_contents( $copy . '/owner.json', '' );
+		$its = self::bytes( $copy );
+		self::assertSame( array( 'over' => false, 'left' => array( $copy => 'unknown' ) ), $asks( $own ) );
+		self::assertSame( $its, self::bytes( $copy ) );
+		// A link to the one of this site has the id of the copy.
+		file_put_contents( $copy . '/owner.json', $right );
+		rename( $copy, self::beside( '/away' ) );
+		symlink( $live, $copy );
+		self::assertSame( array( 'over' => false, 'left' => array() ), $asks( $own ) );
+		self::assertSame( $is, array( self::bytes( $live ), self::bytes( $other ) ) );
+		unlink( $copy );
+		rename( self::beside( '/away' ), $copy );
+
+		// The whole way: the tables of the copy say the id of this site.
+		self::sql( "UPDATE abs1_options SET option_value = '" . basename( $live ) . "' WHERE option_name = 'ab_mcp_install_id'" );
+		$its = self::bytes( $copy );
+		self::assertSame( array( 'gone', '', array() ), self::removes() );
+		self::assertSame( array_merge( $is, array( $its ) ), array( self::bytes( $live ), self::bytes( $other ), self::bytes( $copy ) ) );
+	}
+
+	/** What an open mark names stays, and with it what protects the store and says whose it is; everything else of it goes. */
+	public function testWhatAnOpenMarkKeepsStaysAndIsNamed(): void {
+		$this->both();
+		self::root( '' );
+		$copy = self::root( '/staging' );
+		self::packs( '/staging', 'a package' );
+		$kept = self::mark( $copy );
+		$is   = array_map( 'sha1_file', $kept );
+		self::assertSame( array( 'gone', '', array( 'store:ab-mcp-store/' . basename( $copy ) ) ), self::removes() );
+		self::assertSame( $is, array_map( 'sha1_file', $kept ) );
+		self::assertSame( array(), glob( $copy . '/out/*' ) );
+		self::assertFileDoesNotExist( self::folder() );
+	}
+
+	/** The copy keeps it in its uploads: it goes the same way, and never with the folder. */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testAStoreInTheUploadsOfTheCopyGoesByItsOwnWay( bool $marked ): void {
+		$this->both();
+		self::root( '' );
+		$beside = self::root( '/staging' );
+		self::packs( '/staging', 'a package' );
+		$kept   = $marked ? self::mark( $beside ) : array();
+		$own    = basename( $beside );
+		$copy   = self::folder( '/wp-content/uploads/ab-mcp-store-' . substr( hash( 'sha256', 'ab-mcp-store|' . $own ), 0, 32 ) );
+		is_dir( dirname( $copy ) ) || mkdir( dirname( $copy ), 0755, true );
+		rename( $beside, $copy );
+		$kept = array_map( static fn( string $path ): string => str_replace( $beside, $copy, $path ), $kept );
+		$is   = array_map( 'sha1_file', $kept );
+		if ( ! $marked ) {
+			// Also where its tables are gone: the store itself says its id.
+			self::sql( 'DROP TABLE abs1_options' );
+			$held = fopen( $copy . '/store.lock', 'c' );
+			flock( $held, LOCK_EX );
+			self::assertSame( array( 'going', '', array() ), self::removes( true ) );
+			self::assertSame( array( 'going', '', array() ), self::removes( true ) );
+			self::assertFileExists( $copy . '/owner.json', 'a request of the copy still works there' );
+			fclose( $held );
+			self::assertSame( array( 'gone', '', array() ), self::removes() );
+			self::assertFileDoesNotExist( self::folder() );
+			return;
+		}
+		$name = 'store:staging/wp-content/uploads/' . basename( $copy );
+		self::assertSame( array( 'going', 'stays', array( $name ) ), self::removes() );
+		self::assertSame( array( rawurlencode( substr( $name, 6 ) ) ), array_map( static fn( string $one ): string => substr( $one, 6 ), Copy::state()['at']['names'] ) );
+		self::assertSame( $is, array_map( 'sha1_file', $kept ) );
+		self::assertSame( array(), glob( $copy . '/out/*' ), 'the rest of it went' );
+		self::assertSame( array( '.', '..', 'wp-config.php', 'wp-content' ), scandir( self::folder() ) );
+		self::assertSame( array(), self::names( 'abs' ) );
 	}
 
 	/** The folder of the copy lies somewhere else now, two folders below what this site keeps. */
