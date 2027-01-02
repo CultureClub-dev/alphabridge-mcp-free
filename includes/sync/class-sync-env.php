@@ -135,6 +135,7 @@ require_once __DIR__ . '/class-sync-media.php';
 require_once __DIR__ . '/class-sync-deadline.php';
 require_once __DIR__ . '/class-sync-step.php';
 require_once __DIR__ . '/class-sync-schema.php';
+require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-manifest.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
@@ -2605,7 +2606,7 @@ final class AB_MCP_Sync_Env {
 		$out = array();
 		foreach ( $found as $table ) {
 			$table = (string) $table;
-			if ( isset( $known[ $table ] ) || 0 !== strpos( $table, $wpdb->prefix ) || strlen( $table ) === strlen( $wpdb->prefix ) || 0 === strpos( $table, $wpdb->prefix . 'ab_mcp_' ) ) {
+			if ( isset( $known[ $table ] ) || 0 !== strpos( $table, $wpdb->prefix ) || strlen( $table ) === strlen( $wpdb->prefix ) || 0 === strpos( $table, $wpdb->prefix . 'ab_mcp_' ) || AB_MCP_Sync_Exclusions::table( substr( $table, strlen( $wpdb->prefix ) ) ) ) {
 				continue;
 			}
 			$out[] = (string) substr( $table, strlen( $wpdb->prefix ) );

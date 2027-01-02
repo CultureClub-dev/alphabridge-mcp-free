@@ -160,7 +160,38 @@ final class AB_MCP_Sync_Exclusions {
 	 */
 	public static function option( $name ) {
 		$name = (string) $name;
+		if ( defined( 'AB_MCP_OWN_COPY' ) && self::store( $name ) ) {
+			return true;
+		}
 		return in_array( $name, self::OPTIONS, true ) || self::starts( $name, self::OPTION_PREFIXES ) || self::ends( $name, self::OPTION_SUFFIXES );
+	}
+
+	/**
+	 * Whether a row holds the access to a store of pictures outside the server.
+	 * A staging copy a site makes of itself has the row without it, or not at
+	 * all (AB_MCP_Own_Copy_Left), so it says nothing of it: on the live site
+	 * the access would go with it.
+	 *
+	 * @param string $name Option name; upper and lower case are the same.
+	 * @return bool
+	 */
+	private static function store( $name ) {
+		require_once dirname( __DIR__ ) . '/copy/class-own-copy-left.php';
+		$name = strtolower( $name );
+		return isset( AB_MCP_Own_Copy_Left::STORES[ $name ] ) || in_array( $name, AB_MCP_Own_Copy_Left::STORE_ROWS, true );
+	}
+
+	/**
+	 * Whether a table is left out of the list of tables: in a staging copy a
+	 * site makes of itself the one that joins each image to its place in such
+	 * a store. The plugin takes lines away there as an image is deleted,
+	 * though the store keeps it.
+	 *
+	 * @param string $table Its name without the prefix.
+	 * @return bool
+	 */
+	public static function table( $table ) {
+		return defined( 'AB_MCP_OWN_COPY' ) && 'as3cf_items' === strtolower( (string) $table );
 	}
 
 	/**
