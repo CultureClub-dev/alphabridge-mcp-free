@@ -676,7 +676,8 @@ final class PutLivePopupsTest extends TestCase {
 	 * Prüft, a copy fetched before this site read popups: one that is the same on
 	 * both sites gets its pair with the next fetching, and a change of it goes
 	 * with a click after that; one the person changed on the copy before is named
-	 * and stays, and nothing says that both sites changed it.
+	 * and stays, and nothing says that both sites changed it. One deleted there
+	 * stays on the live site and is named.
 	 */
 	public function testAPopupOfACopyFetchedBeforeGetsItsPairOnlyWhereItIsTheSame(): void {
 		$same    = self::popup( 'a', 'Gleich', self::BEFORE );
@@ -696,5 +697,10 @@ final class PutLivePopupsTest extends TestCase {
 		self::text_on_b( $same );
 		self::question();
 		self::assertSame( array( 'Popup “Gleich”' ), self::list()[ self::PRO ] ?? null );
+
+		// Deleted on the copy, it stays here and is named.
+		$GLOBALS['wpdb']->delete( AB_MCP_IT_Sites::prefix( 'b' ) . 'posts', array( 'ID' => $same ) ); // phpcs:ignore WordPress.DB
+		self::question();
+		self::assertSame( array( 'Popup “Gleich”' ), self::list()['This was removed on the copy. The click leaves it on the live site. If you no longer need it, remove it there yourself.'] ?? null );
 	}
 }
