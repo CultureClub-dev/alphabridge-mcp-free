@@ -385,6 +385,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'get_option'                               => array( 2, 'with_row(): the default category wp_insert_post() gives a new post with the row (the ownership rule, Codex round 3); read to know what the row call was to write, not compared to the staging site. piece_form(): the same default category in the target form of a new post a run of one piece leaves without a category (T2-P2a), what the row call gives it; read, never written.' ),
 			'get_post_type_object'                     => array( 4, 'precheck(), may(), slug_refusal() and restore_right(): the capabilities of the type.' ),
 			'get_taxonomy'                             => array( 1, 'term_right(): the capabilities of the taxonomy (assign_terms, edit_terms), as the rights ask them; no stored value compared (GitHub Codex round 2 on free#137).' ),
+			'is_object_in_taxonomy'                    => array( 1, 'precheck(): whether a taxonomy is one of the type of an entry of a content type of its own here; no stored value.' ),
 			'get_stylesheet'                           => array( 3, 'parts_refusal(), order_refs() and resolves_here(): the active theme as the core reads it for templates and template parts (get_block_template(), render_block_core_template_part()); asked of the target and the order, never compared with the staging site (branch 9b; the checks of the theme of an object are in Pro since Zweig 7 of the move).' ),
 			'get_term_by'                              => array( 1, 'term_right(): the id of the term of this site a slug names (post_format, and the taxonomies of the identity a subclass adds), for assign_term through map_meta_cap; asked of the rights, never compared with the staging site (decision 28; GitHub Codex round 2 on free#137).' ),
 			'get_user_by'                              => array( 1, 'user_by_login(): the account of this site an author is written as (decision 25).' ),
@@ -410,6 +411,9 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_update_post'                           => array( 2, 'write_row() and restore_row(): the way forward and back of the row (decisions 17 and 23).' ),
 		),
 		// Elementor itself, asked by the site a page goes to right before it is written, and by both how it runs there (here()).
+		'class-sync-decision.php' => array(
+			'is_object_in_taxonomy' => array( 1, 'own_categories(): whether a taxonomy is one of the type of an entry here, as registered in this request; no stored value.' ),
+		),
 		'class-sync-elementor.php' => array(
 			'->get_element'              => array( 1, 'lacking(): whether Elementor has an element on this site; no stored value compared.' ),
 			'->get_features'             => array( 1, 'switched_off(): whether Elementor knows the container or the elements of Elementor 4 as a feature, for the sentence of a page that stays; nothing compared.' ),
@@ -444,6 +448,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'is_post_type_viewable'           => array( 1, 'viewable(): whether the type of a written object has a page of its own for the sample of decision 33 (a template, a navigation and the other types of branch 9b have none); the types registered in this request.' ),
 			'wp_remote_get'                   => array( 1, 'probe(): the sample of a published object answering 200 with its title (decision 33).' ),
 			'wptexturize'                     => array( 1, 'sample_finding(): the title as a theme shows it texturized (B4); a calculation on the journal\'s title.' ),
+			'taxonomy_exists' => array( 1, 'writer_of(): whether the taxonomy of a term of a content type of its own is registered here; without it the way back waits.' ),
 		),
 		// The run of an assistant only with Pro (part 1 of «KI nur mit Pro»).
 		'class-sync-ai-run.php' => array(
@@ -710,7 +715,7 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		// Which content types of other plugins go like a page.
 		'class-sync-types.php' => array(
-			'get_taxonomy'          => array( 1, 'taxonomy(): the types a taxonomy is registered for in this request, no stored value.' ),
+			'get_taxonomy'          => array( 1, 'types_of(): the types a taxonomy is registered for in this request, no stored value.' ),
 			'is_post_type_viewable' => array( 1, 'of(): whether a type has a page visitors can open; the types registered in this request, no stored value.' ),
 			'plugin_basename'       => array( 1, 'caller(): the folder of the plugin whose file registers a type; a path of this request, no stored value.' ),
 		),

@@ -1530,8 +1530,26 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
 - Alles andere bleibt auf der Kopie, mit dem Satz von vorher: Typen anderer Plugins und Themes, ein Name, den zwei
   Plugins anmelden, ein Typ aus einer Datei von ACF (`acf-json`), Einträge, die ein Besucher einsandte
   (`submit_date` von Strong Testimonials), das Portfolio von Phlox.
-- Neue oder geänderte Kategorien dieser Typen gehen noch nicht mit. Eine Kategorie hat nur ein Paar, damit der Eintrag
-  sie auf der anderen Website findet.
+- **Neue und geänderte Kategorien** dieser Typen gehen mit wie die Kategorien der Beiträge: Name, Beschreibung, Adresse
+  und Platz, eine übergeordnete vor ihren Unterkategorien, im selben Klick wie der Eintrag darin. Ob das Pro auf Live das
+  kann, sagt der Schreiber der Einträge (`CAN`, `AB_MCP_Sync_Types::terms()`); mit einem älteren bleibt alles wie vorher,
+  auch die Zahlen und Sätze auf der Karte. Die Kategorie bleibt auch, wenn ihre Taxonomie auf den zwei Websites nicht vom
+  selben Plugin kommt: Die Kopie nennt das Plugin nur der Live-Website, die sie selbst fragt. In einem Paket, das ein
+  Assistent holt, fehlt diese Angabe, weil eine ältere Live-Website es sonst ablehnt; dort bleiben diese Kategorien.
+- Wie bei Beiträgen: Eine neue Kategorie mit eigenen Feldern bleibt auf der Kopie, und der Eintrag mit ihr. Auf der Kopie
+  gelöschte Kategorien bleiben auf Live. Hat Live inzwischen selbst eine Kategorie derselben Adresse, gelten die zwei nur
+  dann als dieselbe, wenn alles gleich ist (auch die übergeordnete); sonst bleibt der Eintrag.
+- **Ein Eintrag geht nur in eine Kategorie, die noch dieselbe ist** (`AB_MCP_Sync_Decision::own_categories()`): Hat Live
+  ihr seit dem Kopieren eine andere Sprache gegeben oder sie unter eine andere gehängt, oder gehört ihre Taxonomie auf
+  Live nicht mehr zu diesem Typ, bleibt der ganze Eintrag. Hat die Kopie sie selbst umgehängt, geht beides zusammen. Nur
+  die Zugehörigkeit zum Typ wird unmittelbar vor dem Schreiben nochmals gefragt: Ändert Live Sprache oder Platz der
+  Kategorie genau während des Klicks, bekommt der Eintrag sie trotzdem. Gefragt wird die direkt übergeordnete, nicht der
+  ganze Pfad. Bei der Kategorie und dem Schlagwort von Beiträgen, die ein solcher Typ auch tragen kann, gilt nur das
+  Paar, wie bei Beiträgen.
+- **«Undo» nimmt eine neue Kategorie nur weg, wenn auf Live sonst nichts daran hängt, auch nichts im Papierkorb** (Pro,
+  `term_users()`). Ausgenommen sind die Einträge, die derselbe Klick anlegte. Liegt ein Eintrag eines anderen Klicks
+  darin, bleibt die Kategorie auch, wenn dessen «Undo» ihn schon in den Papierkorb legte. Bei den Kategorien von
+  Beiträgen zählt der Papierkorb nicht, wie vorher.
 - **Auf der Kopie gelöscht,** im Papierkorb oder endgültig, kommt der Eintrag auf Live in den Papierkorb, nach denselben
   Regeln wie eine Seite (Abschnitt «Papierkorb der Kopie, Papierkorb dieser Site»), und «Undo» holt ihn zurück, auch
   ohne Lizenz und wenn das Plugin des Typs inzwischen aus ist. Ob das Pro auf Live das kann, sagt sein Schreiber (`CAN`,
@@ -1603,8 +1621,6 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
 - Hat die Kopie einen Eintrag in einen anderen Typ gewechselt, bleibt er dort; auf Live behält er seinen Typ.
 - Fehlt auf Live nur die Datei eines Bildes, das dort noch in der Mediathek steht, gilt das Bild als vorhanden: Der
   Eintrag geht mit und zeigt dort so wenig ein Bild wie vorher.
-- Die eigenen Kategorien werden nach Taxonomie und Plugin geprüft, nicht je Typ: Gehört eine Taxonomie auf Live
-  inzwischen nur noch zu einem anderen Typ, wird die Kategorie dem Eintrag trotzdem zugewiesen; zu sehen ist sie nicht.
 - Gezählt werden die Anmeldungen nach dem Laden von AlphaBridge. Hat ein MU-Plugin oder ein früher geladenes Plugin
   denselben Namen schon beim Laden angemeldet, zählt diese erste nicht. Ist `debug_backtrace()` auf dem Server
   abgeschaltet, ist von keinem Typ das Plugin bekannt, und alle bleiben.
@@ -1612,7 +1628,8 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
   diese Typen nicht, kann ein Eintrag ohne Paar zweimal dastehen, als neu auf der Kopie und als neu auf Live.
 - **«Undo», während das Plugin des Typs auf Live aus ist**, nimmt den Eintrag nicht zurück: Er bleibt, wie der Klick
   ihn brachte, alles andere geht zurück, und die Karte sagt, dass eine Änderung nicht ganz zurückging. Ist das Plugin
-  wieder an, holt dasselbe «Undo» ihn zurück. Meldet inzwischen ein anderes Plugin der Tabelle denselben Namen an, legt
+  wieder an, holt dasselbe «Undo» ihn zurück. Dasselbe gilt für eine neue oder geänderte Kategorie, deren Taxonomie mit
+  dem Plugin fehlt (`AB_MCP_Sync_Engine::writer_of()`). Meldet inzwischen ein anderes Plugin der Tabelle denselben Namen an, legt
   «Undo» die Zeilen von vorher trotzdem zurück (gelesen, nicht gefahren).
 - Gemessen an den Fassungen, die in `PLUGINS` stehen; Inhalte aus einem Page Builder in diesen Typen und mehrere
   Sprachen sind nicht gemessen.
