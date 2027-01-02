@@ -1626,6 +1626,8 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
   abgeschaltet, ist von keinem Typ das Plugin bekannt, und alle bleiben.
 - Laufen auf den zwei Websites verschiedene, noch nie veröffentlichte Fassungen, von denen eine Formulare kennt und
   diese Typen nicht, kann ein Eintrag ohne Paar zweimal dastehen, als neu auf der Kopie und als neu auf Live.
+  Kennt Live in dieser Lage die Kategorien dieser Typen noch nicht, lehnt es das Paket einer neueren Kopie ab, die solche
+  Kategorien hat, bis auch Live aktualisiert ist.
 - **«Undo», während das Plugin des Typs auf Live aus ist**, nimmt den Eintrag nicht zurück: Er bleibt, wie der Klick
   ihn brachte, alles andere geht zurück, und die Karte sagt, dass eine Änderung nicht ganz zurückging. Ist das Plugin
   wieder an, holt dasselbe «Undo» ihn zurück. Dasselbe gilt für eine neue oder geänderte Kategorie, deren Taxonomie mit
