@@ -246,4 +246,220 @@ final class OwnCopyStateTest extends TestCase {
 		self::fetch();
 		self::assertSame( 1, $of() );
 	}
+
+	/** A plugin with this version lies in this folder. */
+	private static function plugin( string $dir, string $version ): void {
+		is_dir( $dir ) || mkdir( $dir );
+		file_put_contents( $dir . '/it-own.php', "<?php\n/*\nPlugin Name: It own\nVersion: $version\n*/\n" );
+	}
+
+	/** A plugin updated here before the copy got its files, and once more after. */
+	public function testAPluginThisSiteUpdatedMeanwhileIsNoChangeOfTheCopy(): void {
+		$here         = WP_PLUGIN_DIR . '/it-own';
+		$this->undo[] = static fn() => AB_MCP_IT_Process::remove_tree( $here );
+		self::plugin( $here, '1.0' );
+		$links = $this->workers()['files'];
+		$this->arrives(
+			static fn() => self::plugin( $here, '2.0' ),
+			static fn() => self::plugin( $here, '3.0' ),
+			array(
+				'files' => static function () use ( $links ): array {
+					$said  = $links();
+					$there = self::folder( '/wp-content/plugins/it-own' );
+					unlink( $there );
+					self::plugin( $there, '2.0' );
+					return $said;
+				},
+			)
+		);
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
+		self::assertSame( 'changed_live', self::entries()['environment|plugin|it-own']['result'] );
+
+		// Somebody puts the one before on the copy.
+		self::plugin( self::folder( '/wp-content/plugins/it-own' ), '1.0' );
+		self::fetch();
+		self::assertArrayHasKey( 'environment|plugin|it-own', self::changes() );
+	}
+
+	/** Each way to write an address or a folder the copy has as its own and the takeover reads as a text, by the name of its page. */
+	private static function spellings(): array {
+		$root = rtrim( ABSPATH, '/' );
+		return array(
+			'in-capitals'      => 'HTTPS://LIVE.EXAMPLE.COM/X',
+			'percent-encoded'  => 'redirect=https%3A%2F%2Flive.example.com%2Fx',
+			'in-small-letters' => 'https://example.org/?u=https%3a%2f%2flive.example.com%2fx',
+			'json-in-json'     => 'x {"j":"{\"u\":\"https:\\\\\/\\\\\/live.example.com\\\\\/a\"}"}',
+			'a-folder'         => "It lies in $root/wp-content/x.txt.",
+		);
+	}
+
+	/** What is written in a way only the copy reads is no change; changed there, it goes live only where nothing in it leads to the copy. */
+	public function testNothingThatLeadsToTheCopyEverGoesLive(): void {
+		global $wpdb;
+		$pages = self::spellings() + array(
+			'an-address' => 'See ' . self::LIVE . '/a-page/ first.',
+			'a-mention'  => 'The folder is called /staging here.',
+		);
+		$ids   = array();
+		foreach ( $pages as $name => $content ) {
+			$ids[ $name ] = self::page( $name, 'x' );
+			$wpdb->update( $wpdb->posts, array( 'post_content' => $content ), array( 'ID' => $ids[ $name ] ) );
+		}
+		wp_cache_flush();
+		$here = static fn(): array => array_map( static fn( int $id ): ?string => self::content( $id ), $ids );
+		$this->arrives();
+		foreach ( self::spellings() as $name => $content ) {
+			self::assertMatchesRegularExpression( '/staging/', (string) self::content( $ids[ $name ], 'abs1_' ), $name );
+		}
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
+		self::puts_live();
+		self::assertSame( $pages, $here(), 'byte for byte' );
+
+		foreach ( $ids as $id ) {
+			self::writes_there( $id, self::content( $id, 'abs1_' ) . ' A word.' );
+		}
+		self::fetch();
+		self::puts_live();
+		self::assertSame( array_replace( $pages, array( 'an-address' => $pages['an-address'] . ' A word.', 'a-mention' => $pages['a-mention'] . ' A word.' ) ), $here() );
+		self::assertStringContainsString( 'it contains something a click does not take over', html_entity_decode( wp_strip_all_tags( \AB_MCP_Transfer_View::html( Transfer::view() ) ) ) );
+
+		$plan = \AB_MCP_Sync_Refs::plan( array(), array( self::LIVE . '/staging' => self::LIVE ) );
+		$root = rtrim( ABSPATH, '/' );
+		foreach ( array( self::LIVE . '/staging', '//live.example.com/staging/x', 'https:&#47;&#47;live.example.com&#47;staging', 'https:\\u002f\\u002flive.example.com\\u002fstaging', array( 'a' => array( self::LIVE . '/staging/' ) ), "$root/staging", str_replace( '/', '\\/', "$root/staging/x" ) ) as $n => $value ) {
+			self::assertTrue( \AB_MCP_Sync_Refs::leads_to_own_copy( $value, $plan ), (string) $n );
+		}
+		foreach ( array( self::LIVE . '/staging-2/', self::LIVE . '/a/staging', '/staging/x', 'staging', "$root/staging-2", 'https://live.example.com.example.org/staging' ) as $n => $value ) {
+			self::assertFalse( \AB_MCP_Sync_Refs::leads_to_own_copy( $value, $plan ), (string) $n );
+		}
+	}
+
+	/* ------------------------------------ a page somebody removed there */
+
+	public function testAPageSomebodyRemovedOnTheCopyIsNamed(): void {
+		$id = self::page( 'removed-there', 'A' );
+		$this->arrives();
+		$GLOBALS['wpdb']->update( 'abs1_posts', array( 'post_status' => 'trash', 'post_name' => 'removed-there__trashed' ), array( 'ID' => $id ) );
+		self::fetch();
+		self::assertSame( array( "post|page|$id" ), array_keys( self::changes() ) );
+		self::assertSame( 'deleted_on_staging', self::entries()[ "post|page|$id" ]['result'] );
+	}
+
+	/* ------------------------------------------- wherever a request ends */
+
+	/** Every pair of the copy, by kind and name: what each side had. */
+	private static function pairs(): array {
+		$out = array();
+		foreach ( $GLOBALS['wpdb']->get_results( 'SELECT kind, live_ref, staging_ref, state, base_live, base_staging, base_extra FROM `' . \AB_MCP_Sync_Schema::table( 'pairs' ) . '` ORDER BY kind, live_ref', ARRAY_A ) as $pair ) { // phpcs:ignore WordPress.DB -- a table of the plugin.
+			$out[ $pair['kind'] . '|' . $pair['live_ref'] ] = $pair;
+		}
+		return $out;
+	}
+
+	/**
+	 * The request ends in every stage of the fetching, twice in the pairs; the
+	 * copy gives no answer for its plugins twice; the files of the uploads
+	 * take several requests; and another administrator goes on. The pairs are
+	 * those of a fetching nothing happened to.
+	 */
+	public function testWhereverARequestEndsTheSamePairsStandInTheEnd(): void {
+		$id      = self::page( 'a-page', 'A' );
+		$uploads = WP_CONTENT_DIR . '/uploads/it-own';
+		mkdir( $uploads, 0755, true );
+		$this->undo[] = static fn() => AB_MCP_IT_Process::remove_tree( $uploads );
+		for ( $n = 1; $n <= 6; $n++ ) {
+			file_put_contents( "$uploads/list-$n.pdf", "File $n" );
+		}
+		$links = $this->workers()['files'];
+		$with  = self::whole( array(
+			'files' => static function () use ( $links, $uploads ): array {
+				$said = $links();
+				mkdir( self::folder( '/wp-content/uploads/it-own' ), 0755, true );
+				array_map( static fn( string $file ): bool => copy( $file, self::folder( '/wp-content/uploads/it-own/' . basename( $file ) ) ), (array) glob( $uploads . '/*' ) );
+				return $said;
+			},
+			'open'  => null,
+		) );
+		self::click();
+		$this->to( 'report', $with );
+		self::assertSame( 'waits', $this->turn( $with ) );
+		self::until_it_arrived();
+		$this->to( 'state', array( 'state' => null ) + $with );
+		$began = self::row( Start::OPTION );
+		$to_end = function () use ( $with ): array {
+			$codes = array();
+			for ( $n = 0; $n < 90 && 'open' !== Copy::state()['step']; $n++ ) {
+				$codes[] = $this->turn( $with );
+				self::assertContains( end( $codes ), array( 'waits', 'error', 'no_worker' ), (string) wp_json_encode( $codes ) );
+			}
+			self::assertSame( 'open', Copy::state()['step'], (string) wp_json_encode( $codes ) );
+			return $codes;
+		};
+		$to_end();
+		$whole = self::pairs();
+		self::assertArrayHasKey( 'upload|it-own/list-6.pdf', $whole );
+		self::assertArrayHasKey( "post|$id", $whole );
+
+		// As before that step.
+		self::sql( 'DELETE FROM `' . \AB_MCP_Sync_Schema::table( 'pairs' ) . '`' );
+		Pickup::cancel();
+		update_option( Start::OPTION, $began, false );
+		self::put( static fn( array $order ): array => array( 'step' => 'state', 'at' => array_intersect_key( $order['at'], array_flip( Copy::KEPT ) ) ) + $order );
+
+		$ended = array();
+		$ends  = function ( $name, $was, $is = null ) use ( &$ended ): void {
+			$is = is_array( $is ) ? $is : $was;
+			if ( Pickup::OPTION !== $name || ! is_array( $is ) || empty( $is['arrival'] ) ) {
+				return;
+			}
+			$stage = (string) $is['stage'];
+			$limit = 'pairs' === $stage ? 2 : 1;
+			if ( 'done' !== $stage && ( 'pairs' !== $stage || ! empty( $is['paired']['begun'] ) ) && ( $ended[ $stage ] ?? 0 ) < $limit ) {
+				$ended[ $stage ] = ( $ended[ $stage ] ?? 0 ) + 1;
+				throw new \RuntimeException( 'The request ends.' );
+			}
+		};
+		add_action( 'updated_option', $ends, 10, 3 );
+		add_action( 'added_option', $ends, 10, 2 );
+		$silent     = 0;
+		$this->says = static function ( string $url, array $args ) use ( &$silent ) {
+			$order = json_decode( (string) self::row( Pickup::OPTION_ORDER ), true );
+			if ( 'env' !== ( $order['purpose'] ?? '' ) || $silent >= 2 || false === strpos( $url, 'order=' ) ) {
+				return null;
+			}
+			++$silent;
+			wp_remote_request( self::address() . substr( $url, strlen( self::LIVE ) ), array( 'reject_unsafe_urls' => false ) + $args );
+			return new WP_Error( 'http_request_failed', 'No answer.' );
+		};
+		$at            = 0;
+		Pickup::$clock = static function () use ( &$at ): float {
+			$at += 2;
+			return (float) $at;
+		};
+		try {
+			for ( $n = 0; $n < 60 && ( $ended['pairs'] ?? 0 ) < 1; $n++ ) {
+				$this->turn( $with );
+			}
+			$other = wp_insert_user( array( 'user_login' => 'grace', 'user_pass' => wp_generate_password(), 'user_email' => 'grace@example.com', 'role' => 'administrator' ) );
+			wp_set_current_user( $other );
+			self::assertSame( array( 'waits', 'waits' ), array( $this->turn( $with ), $this->turn( $with ) ), 'the first one may go on still' );
+			$is = self::row( Pickup::OPTION );
+			self::sql( $GLOBALS['wpdb']->prepare( "UPDATE {$GLOBALS['wpdb']->options} SET option_value = %s WHERE option_name = %s", serialize( array( 'at' => time() - 700 ) + $is ), Pickup::OPTION ) );
+			$codes = $to_end();
+		} finally {
+			remove_action( 'updated_option', $ends, 10 );
+			remove_action( 'added_option', $ends, 10 );
+			$this->says    = null;
+			Pickup::$clock = null;
+		}
+		self::assertSame( array( 2, 2 ), array( $ended['pairs'], $silent ), (string) wp_json_encode( array( $ended, $codes ) ) );
+		self::assertSame( $whole, self::pairs() );
+
+		// A file this site deletes now was deleted here; it is nothing new of the copy.
+		self::assertSame( 'done', $this->turn( self::whole() ) );
+		unlink( "$uploads/list-3.pdf" );
+		self::fetch();
+		self::assertSame( array( array(), 'deleted_live' ), array( self::changes(), self::entries()['environment|upload|it-own/list-3.pdf']['result'] ) );
+	}
 }

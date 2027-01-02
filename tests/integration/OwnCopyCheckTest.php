@@ -541,7 +541,7 @@ final class OwnCopyCheckTest extends TestCase {
 	/** What the check asks of this site beside its front page, as it asks for it: once, and for the word of the check that runs. */
 	public function testWhatAsksForTheFrontPageAnswersOnlyTheCheckThatRunsAndOnlyOnce(): void {
 		$asks = static function ( string $word ): array {
-			$said = wp_remote_get( self::LIVE . '/index.php?rest_route=/alphabridge/v1/own-copy-asks' . $word );
+			$said = wp_remote_get( self::LIVE . '/index.php?rest_route=/alphabridge/v1/own-copy-asks' . $word, array( 'timeout' => 60 ) );
 			return array( wp_remote_retrieve_response_code( $said ), json_decode( (string) wp_remote_retrieve_body( $said ), true )['code'] ?? 'front' );
 		};
 		$name         = \AB_MCP_Own_Copy_Asks::WORD . '_' . hash( 'sha256', 'the word' );
