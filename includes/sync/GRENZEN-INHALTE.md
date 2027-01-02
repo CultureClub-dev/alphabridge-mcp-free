@@ -1579,8 +1579,17 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
   Kategorie genau während des Klicks, bekommt der Eintrag sie trotzdem. Gefragt wird die direkt übergeordnete, nicht der
   ganze Pfad. Bei der Kategorie und dem Schlagwort von Beiträgen, die ein solcher Typ auch tragen kann, gilt nur das
   Paar, wie bei Beiträgen.
+- Diese Frage sieht vier Lagen nicht; dort geht das eine ohne das andere:
+  - Hängt die Kopie eine vorhandene Kategorie um und bleibt diese Änderung zurück (etwa weil die neue übergeordnete eigene
+    Felder hat) oder steht der Entscheid über sie noch aus, geht der Eintrag trotzdem in die Kategorie, wie sie auf Live
+    steht.
+  - Hat Live einer vorhandenen Kategorie eine andere Adresse gegeben, geht der Eintrag trotzdem in sie.
+  - Kommt die Taxonomie auf Live inzwischen von einem anderen Plugin, bleibt die Kategorie, wie sie ist, ein Eintrag geht
+    aber trotzdem in sie, wenn die zwei Websites sie schon als dieselbe kennen.
+  - Eine neue Unterkategorie geht auch unter eine vorhandene Kategorie, der Live inzwischen eine andere Sprache gegeben hat.
 - **«Undo» nimmt eine neue Kategorie nur weg, wenn auf Live sonst nichts daran hängt, auch nichts im Papierkorb** (Pro,
-  `term_users()`). Ausgenommen sind die Einträge, die derselbe Klick anlegte. Liegt ein Eintrag eines anderen Klicks
+  `term_users()`). Ausgenommen sind nur die Einträge, die das «Undo» dieses Klicks selbst in den Papierkorb legte; legte
+  eine Person den neuen Eintrag auf Live selbst hinein, bleibt die Kategorie. Liegt ein Eintrag eines anderen Klicks
   darin, bleibt die Kategorie auch, wenn dessen «Undo» ihn schon in den Papierkorb legte. Bei den Kategorien von
   Beiträgen zählt der Papierkorb nicht, wie vorher.
 - **Auf der Kopie gelöscht,** im Papierkorb oder endgültig, kommt der Eintrag auf Live in den Papierkorb, nach denselben
