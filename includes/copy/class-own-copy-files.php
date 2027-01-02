@@ -55,7 +55,9 @@ final class AB_MCP_Own_Copy_Files {
 		'.htaccess'          => '0',
 		'web.config'         => '1',
 		'wp-load.php'        => '2',
-		'wp-blog-header.php' => '3',
+		// In wp-admin, and in its folders that have one.
+		'admin.php'          => '3',
+		'wp-blog-header.php' => '4',
 	);
 
 	/** @var array The order. */
@@ -242,7 +244,7 @@ final class AB_MCP_Own_Copy_Files {
 	private static function order( array $names, $after ) {
 		$as   = static function ( $name ) {
 			$low = strtolower( $name );
-			return ( self::FIRST[ $low ] ?? ( 0 === strpos( $low, 'index.' ) ? '4' : '5' ) ) . $name;
+			return ( self::FIRST[ $low ] ?? ( 0 === strpos( $low, 'index.' ) ? '5' : '6' ) ) . $name;
 		};
 		$last = '' === $after ? '' : $as( $after );
 		$keys = array_filter(

@@ -331,7 +331,7 @@ final class OwnCopyFilesTest extends TestCase {
 	}
 
 	public function testWhatProtectsAFolderComesFirstIntoIt(): void {
-		$names = array( '.a', '.htaccess', '0.txt', 'INDEX.html', 'a', 'index.php', 'sub/file', 'web.config', 'wp-blog-header.php', 'wp-load.php' );
+		$names = array( '.a', '.htaccess', '0.txt', 'INDEX.html', 'a', 'index.php', 'sub/file', 'web.config', 'wp-blog-header.php', 'wp-load.php', 'admin.php' );
 		$this->live( array_fill_keys( array_map( static fn( string $name ): string => 'it-files/' . $name, $names ), '# x' ) );
 		file_put_contents( ABSPATH . 'it-files/web.config', '<configuration/>' );
 		self::at_files();
@@ -340,7 +340,7 @@ final class OwnCopyFilesTest extends TestCase {
 			$now  = is_dir( self::folder( '/it-files' ) ) ? array_diff( (array) scandir( self::folder( '/it-files' ) ), array( '.', '..' ) ) : array();
 			$came = array_merge( $came, array_diff( $now, $came ) );
 		} ) );
-		self::assertSame( array( '.htaccess', 'web.config', 'wp-load.php', 'wp-blog-header.php', 'INDEX.html', 'index.php', '.a', '0.txt', 'a', 'sub' ), $came, 'and what leads to the guard before what a visitor asks for' );
+		self::assertSame( array( '.htaccess', 'web.config', 'wp-load.php', 'admin.php', 'wp-blog-header.php', 'INDEX.html', 'index.php', '.a', '0.txt', 'a', 'sub' ), $came, 'and what leads to the guard before what a visitor asks for' );
 	}
 
 	/* ------------------------------------------------- this site goes on */
