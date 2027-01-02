@@ -3209,16 +3209,16 @@ final class CopyBoardTest extends TestCase {
 		self::assertNotNull( $found );
 	}
 
-	/** A click of «Put this state live» as it stands on the live site, and whether it holds «Back to» up. */
+	/** A click of «Put this state live» as it stands on the live site (moved: seconds from the moment the case begins), and whether it holds «Back to» up. */
 	public static function clicksHere(): array {
-		$click = static fn( array $over ): array => $over + array( 'id' => 'c0ffee00c0ffee03', 'user' => 3, 'phase' => 'take', 'moved' => time(), 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() );
+		$click = static fn( array $over ): array => $over + array( 'id' => 'c0ffee00c0ffee03', 'user' => 3, 'phase' => 'take', 'moved' => 0, 'count' => array( 'n' => 3, 'm' => 0 ), 'rounds' => array() );
 		return array(
 			'it fetches for its question' => array( $click( array( 'phase' => 'check' ) ), true ),
 			'its question waits'          => array( $click( array( 'phase' => 'confirm' ) ), true ),
 			'it takes over'               => array( $click( array() ), true ),
 			'one of another person'       => array( $click( array( 'user' => 8 ) ), true ),
 			'it stopped'                  => array( $click( array( 'stop' => true ) ), false ),
-			'it rests'                    => array( $click( array( 'moved' => time() - 2 * DAY_IN_SECONDS ) ), false ),
+			'it rests'                    => array( $click( array( 'moved' => -2 * DAY_IN_SECONDS ) ), false ),
 			'it is done'                  => array( $click( array( 'phase' => 'done' ) ), false ),
 			'its Undo goes on'            => array( $click( array( 'phase' => 'undone' ) ), false ),
 		);
@@ -3234,6 +3234,7 @@ final class CopyBoardTest extends TestCase {
 	 */
 	#[DataProvider( 'clicksHere' )]
 	public function testWhileAClickGoesOnTheCopyDoesNotGoBack( array $click, bool $holds ): void {
+		$click['moved'] += time();
 		self::impatient();
 		$db = $this->points_changed();
 		$this->wire();

@@ -931,27 +931,34 @@ class AB_MCP_Site_Mode {
 		}
 		// The mode changed hands; the notice about the update has done its job.
 		AB_MCP_Settings::set( AB_MCP_Settings::KEY_MODE_NOTICE, false );
-		// Whoever switches write access on wants it to work: everything on.
-		AB_MCP_Settings::switch_all_tools_on();
-		/**
-		 * Fires when write access is switched on, right after the core
-		 * switched every tool on: on a switch from off to on, not when it was
-		 * on already. An add-on switches its own items on here, so that write
-		 * access means everything (the Pro add-on empties its list of
-		 * switched-off abilities of other plugins).
-		 *
-		 * @since 4.5.0
-		 *
-		 * @param int    $user_id The administrator who switched.
-		 * @param string $source  self::SOURCE_FORM, self::SOURCE_CODE or self::SOURCE_COPY.
-		 */
-		do_action( 'ab_mcp_reset_switches', $user_id, $source );
+		// A copy this plugin made brought the switches of its live site along
+		// (AB_MCP_Own_Copy_Left::GO): what somebody switched off there stays off.
+		$brought = self::SOURCE_COPY === $source && defined( 'AB_MCP_OWN_COPY' );
+		if ( ! $brought ) {
+			// Whoever switches write access on wants it to work: everything on.
+			AB_MCP_Settings::switch_all_tools_on();
+			/**
+			 * Fires when write access is switched on, right after the core
+			 * switched every tool on: on a switch from off to on, not when it was
+			 * on already. An add-on switches its own items on here, so that write
+			 * access means everything (the Pro add-on empties its list of
+			 * switched-off abilities of other plugins). Not on a staging copy
+			 * «Make a staging copy» made, which keeps the switches of its live
+			 * site.
+			 *
+			 * @since 4.5.0
+			 *
+			 * @param int    $user_id The administrator who switched.
+			 * @param string $source  self::SOURCE_FORM, self::SOURCE_CODE or self::SOURCE_COPY.
+			 */
+			do_action( 'ab_mcp_reset_switches', $user_id, $source );
+		}
 		if ( self::SOURCE_COPY === $source ) {
 			AB_MCP_Settings::forget_cached();
 			if ( ! self::recorded( $record ) ) {
 				return $record; // Refused: never on without what was agreed to beside it.
 			}
-			if ( ! self::tools_on() ) {
+			if ( ! $brought && ! self::tools_on() ) {
 				return $record; // Refused: never on while a tool stays off and nothing says so.
 			}
 			AB_MCP_Settings::set( self::KEY, self::FULL );
@@ -969,14 +976,15 @@ class AB_MCP_Site_Mode {
 			'ok',
 			self::SOURCE_CODE !== $source
 				? sprintf(
-					'Write access (Full) switched on ' . $how . '; notice version %3$s agreed, wording sha256 %4$s; %5$s; plugin %6$s; locale %7$s; every switch on.',
+					'Write access (Full) switched on ' . $how . '; notice version %3$s agreed, wording sha256 %4$s; %5$s; plugin %6$s; locale %7$s; %8$s.',
 					$who,
 					$user_id,
 					$record['notice_version'],
 					$record['notice_hash'],
 					$agreed ? 'terms of use ' . $record['terms_version'] . ' agreed' : 'terms of use not agreed (' . $record['edition'] . ')',
 					$record['plugin_version'],
-					$record['locale']
+					$record['locale'],
+					$brought ? 'switches as on the live site' : 'every switch on'
 				)
 				: sprintf(
 					'Write access (Full) switched on by %1$s (user %2$d) by code, without the box on the page AlphaBridge → AI Connection; notice version %3$s not confirmed; terms of use not agreed; plugin %4$s; locale %5$s; every switch on.',

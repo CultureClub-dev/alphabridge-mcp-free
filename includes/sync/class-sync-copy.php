@@ -1052,7 +1052,8 @@ final class AB_MCP_Sync_Copy {
 		if ( ! $arrived && ! AB_MCP_Preview_Protection::is_on() ) {
 			return 'store'; // Still open: nothing to hide.
 		}
-		self::$cache_left = array() !== AB_MCP_Page_Cache::purge_site()['failed'];
+		// A copy this site made of itself had no visitor yet, and a cache of pages may be the one of its live site.
+		self::$cache_left = ! defined( 'AB_MCP_OWN_COPY' ) && array() !== AB_MCP_Page_Cache::purge_site()['failed'];
 		if ( self::$cache_left || ! $arrived ) {
 			return 'store';
 		}
@@ -1118,7 +1119,7 @@ final class AB_MCP_Sync_Copy {
 				return 'wait'; // Not readable now: nothing goes before it is known whether the copy arrived.
 			}
 			if ( ! self::due( $mark, $prep, $staged ) ) {
-				if ( self::reported( $mark, $prep, $staged ) ) {
+				if ( ! defined( 'AB_MCP_OWN_COPY' ) && self::reported( $mark, $prep, $staged ) ) {
 					AB_MCP_Page_Cache::purge_site();
 				}
 				self::finish();

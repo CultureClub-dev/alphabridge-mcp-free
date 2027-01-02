@@ -74,17 +74,31 @@ final class AB_MCP_Own_Copy_Addresses {
 	 * @return bool False also where there is no answer.
 	 */
 	private static function reached( array $order, $path ) {
-		$headers = array(
-			AB_MCP_Own_Copy_Config::HEADER => AB_MCP_Own_Copy_Config::key( $order ),
-			'Cache-Control'                => 'no-cache',
-		);
+		return AB_MCP_Own_Copy_Config::sign( $order ) === wp_remote_retrieve_header( self::ask( $order, $path ), AB_MCP_Own_Copy_Config::SIGN );
+	}
+
+	/**
+	 * What the copy answers this site; no redirect is followed.
+	 *
+	 * @param array  $order   Order.
+	 * @param string $path    What stands behind the address of the copy.
+	 * @param int    $timeout Seconds this site waits.
+	 * @param bool   $key     Whether it has the key of the guard; else it comes
+	 *                        as any visitor.
+	 * @return array|WP_Error
+	 */
+	public static function ask( array $order, $path, $timeout = self::TIMEOUT, $key = true ) {
+		$headers = array( 'Cache-Control' => 'no-cache' );
+		if ( $key ) {
+			$headers[ AB_MCP_Own_Copy_Config::HEADER ] = AB_MCP_Own_Copy_Config::key( $order );
+		}
 		if ( isset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] ) ) {
 			$headers['Authorization'] = 'Basic ' . base64_encode( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) . ':' . wp_unslash( $_SERVER['PHP_AUTH_PW'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- passed on to this site itself, as WordPress's own loopback test does.
 		}
-		$said = wp_remote_get(
+		return wp_remote_get(
 			$order['url'] . $path,
 			array(
-				'timeout'     => self::TIMEOUT,
+				'timeout'     => $timeout,
 				'redirection' => 0,
 				/** This filter is documented in wp-includes/class-wp-http-streams.php */
 				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
@@ -92,7 +106,6 @@ final class AB_MCP_Own_Copy_Addresses {
 				'cookies'     => array(),
 			)
 		);
-		return ! is_wp_error( $said ) && AB_MCP_Own_Copy_Config::sign( $order ) === wp_remote_retrieve_header( $said, AB_MCP_Own_Copy_Config::SIGN );
 	}
 
 	/**

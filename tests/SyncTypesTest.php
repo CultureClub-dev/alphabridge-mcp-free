@@ -16,6 +16,7 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Decision;
 use AB_MCP_Sync_Exclusions;
+use AB_MCP_Sync_Forms;
 use AB_MCP_Sync_Kinds;
 use AB_MCP_Sync_Post_Writer;
 use AB_MCP_Sync_Start;
@@ -324,5 +325,17 @@ final class SyncTypesTest extends TestCase {
 		$GLOBALS['ab_test_viewable'] = array( 'portfolio' );
 		self::assertSame( array( 'type' => array( 'portfolio' => array( '' ) ), 'taxonomy' => array( 'portfolio_category' => array( '' ) ) ), ( new ReflectionProperty( AB_MCP_Sync_Types::class, 'seen' ) )->getValue() );
 		self::assertSame( array( '', array() ), array( AB_MCP_Sync_Types::of( 'portfolio' ), AB_MCP_Sync_Types::all() ) );
+	}
+
+	/**
+	 * Prüft: a line says the plugin of a category only to a live site that
+	 * announced what it takes; a package an assistant asks for, and a site of an
+	 * older version, are not told.
+	 * Sonst: the live site refuses the whole package for a field it does not know.
+	 */
+	public function testThePluginOfACategoryIsSaidOnlyToASiteThatAnnouncedWhatItTakes(): void {
+		$told = static fn( ?bool $open ): array => AB_MCP_Sync_Forms::for_order( $open, static fn(): array => array( AB_MCP_Sync_Types::$answers, AB_MCP_Sync_Forms::announced() ) );
+		self::assertSame( array( array( true, true ), array( true, false ), array( true, false ) ), array_map( $told, array( true, null, false ) ) );
+		self::assertStringContainsString( 'AB_MCP_Sync_Types::$answers && AB_MCP_Sync_Forms::announced() ?', (string) file_get_contents( dirname( __DIR__ ) . '/includes/sync/class-sync-db-kinds.php' ), 'the line of a term asks both' );
 	}
 }

@@ -99,18 +99,20 @@ final class AB_MCP_Own_Copy_Left {
 	/** The settings of AlphaBridge: they go, but of them only SETTINGS. */
 	const OPTIONS = 'ab_mcp_options';
 
+	/** Which tools are switched off. */
+	const SWITCHES = 'ab_mcp_tool_state';
+
 	/** The options of AlphaBridge that go, each by exactly this name. */
 	const GO = array(
 		self::OPTIONS,
-		// Which tools are switched off.
-		'ab_mcp_tool_state',
+		// Which tools are switched off; but not where this is read by the old rule (legacy of the site): there off was never a decision.
+		self::SWITCHES,
 		// What a person chose for the abilities of other plugins, here and in AlphaBridge MCP Pro: what is off here is not on there.
 		'ab_mcp_abilities_on',
 		'ab_mcp_pro_abilities_off',
 		'ab_mcp_pro_ability_allowlist',
 		'ab_mcp_pro_ability_blocklist',
-		// What the copy reports to this site with, and what tells it that it is a copy, of which site and until when (AB_MCP_Sync_Copy).
-		'ab_mcp_sync_copy',
+		// What tells the copy that it is one, of which site and until when (AB_MCP_Sync_Copy). What it reports with is a secret and goes by itself (AB_MCP_Own_Copy_Db::put_secret()).
 		'ab_mcp_sync_copy_mark',
 		// The agreement to the write access of exactly this copy (AB_MCP_Site_Mode::copy_consent()).
 		'ab_mcp_copy_consent',
@@ -130,8 +132,6 @@ final class AB_MCP_Own_Copy_Left {
 		'oauth_cimd',
 		'own_abilities',
 		'staging_first',
-		// By which rule ab_mcp_tool_state is read.
-		'tool_state_legacy',
 	);
 
 	/**
@@ -171,7 +171,7 @@ final class AB_MCP_Own_Copy_Left {
 		'advmo_credentials'   => array( 'key', 'secret' ),
 	);
 
-	/** @var array{address:string,folders:string[],prefix:string,options:string,usermeta:string,users:string} This site. */
+	/** @var array{address:string,folders:string[],prefix:string,options:string,usermeta:string,users:string,legacy?:bool} This site; legacy: its switches are read by the rule of an old version. */
 	private $site;
 
 	/** @var string The address of the copy, as AB_MCP_Own_Copy_Values::address() writes it. */
@@ -184,8 +184,8 @@ final class AB_MCP_Own_Copy_Left {
 	private $prefix;
 
 	/**
-	 * @param array  $site This site, as AB_MCP_Own_Copy_Values has it, and
-	 *                     the name of its table users.
+	 * @param array  $site This site, as AB_MCP_Own_Copy_Values has it, the
+	 *                     name of its table users, and how its switches read.
 	 * @param string $name   The name of the copy; '' where its address and
 	 *                       its folder are those of this site.
 	 * @param string $prefix The prefix of the copy.
@@ -237,7 +237,7 @@ final class AB_MCP_Own_Copy_Left {
 			return true;
 		}
 		return isset( self::ROWS[ $kind ] ) && self::is_in( $says, self::ROWS[ $kind ][1] )
-			&& ! ( 'options' === $kind && in_array( $says, self::GO, true ) );
+			&& ! ( 'options' === $kind && in_array( $says, self::GO, true ) && ! ( self::SWITCHES === $says && ! empty( $this->site['legacy'] ) ) );
 	}
 
 	/* --------------------------------------------------------- a row */

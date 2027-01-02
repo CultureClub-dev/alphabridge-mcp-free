@@ -24,7 +24,8 @@
  *
  * THE COPY GOES with remove(): the order is going from then on, its step is
  * one of GOES, and from is the one of STEPS it stood at. It is never built on
- * again, whatever its age. Of at stay the values of KEPT. Each piece is one
+ * again, whatever its age. Of at stay the values of KEPT, as they do from each
+ * step to the next, so a worker may find them in an at that is new. Each piece is one
  * of AB_MCP_Own_Copy_Remove, stored as above, and asks what is still there; so
  * a request can end anywhere. At the end the row goes too.
  *
@@ -91,12 +92,12 @@ final class AB_MCP_Own_Copy {
 	const TTL = 86400;
 
 	/** The steps in their order: config before files, so the copy has its wp-config.php before any other file. */
-	const STEPS = array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report' );
+	const STEPS = array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report', 'open' );
 
 	/** The steps of a copy that goes: shut first, its files before its tables, as WordPress offers its installation where it has none; its wp-config.php with the folder last. */
 	const GOES = array( 'close', 'connection', 'store', 'folder', 'tables', 'end' );
 
-	/** What of at stays with an order that goes: the key of the connection, what this site kept before the copy, and what was left alone. */
+	/** What of at stays, over every step and with an order that goes: the key of the connection and the state this site had before the copy (AB_MCP_Own_Copy_Arrive); and, as the copy goes, what was left alone. */
 	const KEPT = array( 'key_id', 'start', 'left' );
 
 	/** What state() gives for a row that is there and no order. */
@@ -404,11 +405,13 @@ final class AB_MCP_Own_Copy {
 		if ( ! is_array( $said ) || ! is_bool( $said['done'] ?? null ) || ! is_array( $said['at'] ?? null ) || ! is_string( $said['code'] ?? null ) || null === self::json( $said['at'] ) ) {
 			return self::stopped( 'error' );
 		}
+		// Of every step, whatever its worker says: who removes the copy asks for it.
+		$kept = array_diff_key( self::kept( array( 'at' => $said['at'] + $order['at'] ) ), array( 'left' => true ) );
 		if ( '' !== $said['code'] ) {
-			return array( 'at' => $said['at'] ) + self::stopped( $said['code'] );
+			return array( 'at' => $said['at'] + $kept ) + self::stopped( $said['code'] );
 		}
 		$new = array(
-			'at'    => $said['at'],
+			'at'    => $said['at'] + $kept,
 			'state' => 'running',
 			'code'  => '',
 		);
@@ -431,7 +434,7 @@ final class AB_MCP_Own_Copy {
 			$next           = (int) array_search( $order['step'], self::STEPS, true ) + 1;
 			if ( isset( self::STEPS[ $next ] ) ) {
 				$new['step'] = self::STEPS[ $next ];
-				$new['at']   = array();
+				$new['at']   = $kept;
 			} else {
 				$new['state'] = 'done';
 			}
