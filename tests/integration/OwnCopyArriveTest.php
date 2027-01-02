@@ -447,7 +447,7 @@ final class OwnCopyArriveTest extends TestCase {
 		// One that is there stays.
 		self::sql( "UPDATE abs1_options SET option_value = 'another' WHERE option_name = 'ab_mcp_sync_copy'" );
 		self::assertSame( 'waits', $this->turn() );
-		self::assertSame( 'another', self::row( Sync::OPTION_SECRET, 'abs1_' ) );
+		self::assertTrue( 'another' === self::row( Sync::OPTION_SECRET, 'abs1_' ), 'a failure prints no secret' );
 	}
 
 	public static function copies_that_get_none(): array {
