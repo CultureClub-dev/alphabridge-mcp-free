@@ -57,9 +57,11 @@
  * changed while it was made. A request calls it once, before anything else, as
  * it takes up to 20 seconds. Its end is every pair; less would let a later
  * fetching begin with a copy somebody changed. again counts, over every new
- * beginning, the requests that got no answer or had to begin anew; after TRIES
- * of them the order holds (no_state), and the copy stays shut. Where somebody
- * else fetches, it waits and does not count.
+ * beginning, the requests that got no answer, had to begin anew or ended in
+ * the middle (try); after TRIES of them the order holds (no_state), and the
+ * copy stays shut. Where somebody else fetches, it waits and does not count;
+ * nor does a package that did not come, or was not asked for, as this request
+ * had too little time left.
  *
  * OPEN. As long as the guard stands, this site asks with its key, and the copy
  * answers as it will answer a visitor without the guard: with the page of the
@@ -89,14 +91,38 @@ require_once __DIR__ . '/class-own-copy-dir.php';
  */
 final class AB_MCP_Own_Copy_Fetcher {
 
+	/** Seconds the copy may read for one package (AB_MCP_Sync_Export): with less left, this request asks for no further one, as the copy would go on with it for nobody. */
+	const LEAST = 20;
+
 	/** @var string The key of the guard. */
 	private $key;
 
+	/** @var float When this request ends at the latest (microtime( true )): no answer is waited for longer. */
+	private $ends;
+
+	/** @var bool Whether it asked already. */
+	private $asked = false;
+
+	/** @var bool Whether the last it was asked for was a package, and not the first thing: that had only the time the others left. */
+	private $later = false;
+
 	/**
 	 * @param array $order Order.
+	 * @param float $ends  When this request ends at the latest.
 	 */
-	public function __construct( array $order ) {
-		$this->key = AB_MCP_Own_Copy_Config::key( $order );
+	public function __construct( array $order, $ends ) {
+		$this->key  = AB_MCP_Own_Copy_Config::key( $order );
+		$this->ends = (float) $ends;
+	}
+
+	/**
+	 * Whether the last package had less time than the next request gives it,
+	 * which asks for it first: that none came says nothing yet.
+	 *
+	 * @return bool
+	 */
+	public function was_later() {
+		return $this->later;
 	}
 
 	/**
@@ -106,6 +132,13 @@ final class AB_MCP_Own_Copy_Fetcher {
 	 */
 	public function get( $url, array $args = array() ) {
 		$args['headers'] = array( AB_MCP_Own_Copy_Config::HEADER => $this->key ) + (array) ( $args['headers'] ?? array() );
+		$left            = $this->ends - microtime( true );
+		$args['timeout'] = min( (float) ( $args['timeout'] ?? AB_MCP_Sync_Pickup::TIMEOUT ), max( 1.0, $left ) );
+		$this->later     = $this->asked && false !== strpos( (string) $url, AB_MCP_Sync_Order::ROUTE . '&order=' );
+		$this->asked     = true;
+		if ( $this->later && $left < self::LEAST ) {
+			return new WP_Error( 'http_request_failed' );
+		}
 		return ( new AB_MCP_Sync_Fetcher() )->get( $url, $args );
 	}
 }
@@ -117,6 +150,9 @@ final class AB_MCP_Own_Copy_Arrive {
 
 	/** So often a step tries the same before the order holds. */
 	const TRIES = 5;
+
+	/** Seconds a request of state takes with what it waits for: many servers end one after 30. */
+	const REQUEST = 28;
 
 	/** Seconds between two requests that have the copy report: a little more than those between two tries of the copy (AB_MCP_Sync_Copy::TRY_GAP), so none comes too early for it. */
 	const GAP = 75;
@@ -376,12 +412,16 @@ final class AB_MCP_Own_Copy_Arrive {
 	/* ------------------------------------------------------------ state */
 
 	/**
-	 * The worker of state.
+	 * The worker of state. Its first piece in a request notes that this one
+	 * tries (try: by the end of its time, which no other has), the second one
+	 * asks the copy and takes the note away. So one that is still there is of
+	 * a request that ended in the middle, and counts.
 	 *
 	 * @param array $order Order.
+	 * @param float $until As every worker gets it.
 	 * @return array{done:bool,at:array,code:string}
 	 */
-	public static function state( array $order ) {
+	public static function state( array $order, $until ) {
 		$at = $order['at'];
 		if ( true !== AB_MCP_Own_Copy_Config::is_shut( $order ) ) {
 			return self::says( 'not_ours', $at );
@@ -393,12 +433,22 @@ final class AB_MCP_Own_Copy_Arrive {
 		if ( ! isset( $at['again'] ) ) {
 			return self::says( 'waits', array( 'again' => 0 ) + $at );
 		}
-		$said = AB_MCP_Sync_Pickup::arrival( new AB_MCP_Own_Copy_Fetcher( $order ) );
-		if ( $said['done'] ) {
-			return array( 'done' => true ) + self::says( '' );
+		$code = '';
+		$try  = sprintf( '%.6F', $until );
+		if ( $try !== ( $at['try'] ?? '' ) ) {
+			$at['again'] += isset( $at['try'] ) ? 1 : 0;
+			$at['try']    = $try;
+		} else {
+			$code    = 'waits';
+			$fetcher = new AB_MCP_Own_Copy_Fetcher( $order, microtime( true ) + self::REQUEST );
+			$said    = AB_MCP_Sync_Pickup::arrival( $fetcher );
+			if ( $said['done'] ) {
+				return array( 'done' => true ) + self::says( '' );
+			}
+			$at['again'] += $said['anew'] || ( $said['failed'] && ! $fetcher->was_later() ) ? 1 : 0;
+			unset( $at['try'] );
 		}
-		$at['again'] += (int) $said['failed'];
-		return $at['again'] < self::TRIES ? self::says( 'waits', $at ) : self::says( 'no_state', array_diff_key( $at, array( 'again' => true ) ) );
+		return $at['again'] < self::TRIES ? self::says( $code, $at ) : self::says( 'no_state', array_diff_key( $at, array( 'again' => true, 'try' => true ) ) );
 	}
 
 	/* ------------------------------------------------------------- open */

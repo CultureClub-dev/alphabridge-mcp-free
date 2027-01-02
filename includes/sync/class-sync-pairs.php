@@ -249,13 +249,12 @@ final class AB_MCP_Sync_Unit_Proof {
 		$noted = array() === $began ? AB_MCP_Sync_Start::units( (string) $source_id, true ) : $began;
 		return new self(
 			array(
-				'origin'  => 'clone',
-				'source'  => (string) $source_id,
-				'lines'   => $lines,
-				'began'   => $began,
-				'noted'   => is_wp_error( $noted ) ? array() : $noted,
-				'arrival' => (bool) $arrival,
-			)
+				'origin' => 'clone',
+				'source' => (string) $source_id,
+				'lines'  => $lines,
+				'began'  => $began,
+				'noted'  => is_wp_error( $noted ) ? array() : $noted,
+			) + ( $arrival ? array( 'arrival' => true ) : array() )
 		);
 	}
 

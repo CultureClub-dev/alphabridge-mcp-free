@@ -398,6 +398,17 @@ final class OwnCopyStateTest extends TestCase {
 		foreach ( array( self::LIVE . '/staging-2/', self::LIVE . '/a/staging', '/staging/x', 'staging', "$root/staging-2", 'https://live.example.com.example.org/staging' ) as $n => $value ) {
 			self::assertFalse( \AB_MCP_Sync_Refs::leads_to_own_copy( $value, $plan ), (string) $n );
 		}
+
+		// A widget and a setting of the theme, as AlphaBridge Pro has them rewritten.
+		$missing = static function ( string $text ) use ( $plan ): array {
+			$own     = $plan;
+			$changed = false;
+			\AB_MCP_Sync_Refs::rewrite_widget( 'text', array( 'title' => 'A', 'text' => $text ), $own, $changed );
+			return array( $own['missing'], \AB_MCP_Sync_Refs::rewrite_theme( 'theme_mods_it', 'footer_note', $text, array(), array( 'new' => array(), 'gone' => array() ), $plan )['missing'] );
+		};
+		$copy = array( array( 'space' => 'address', 'id' => 0 ) );
+		self::assertSame( array( $copy, $copy ), $missing( "Path $root/staging/wp-content/uploads/" ) );
+		self::assertSame( array( array(), array() ), $missing( 'See ' . self::LIVE . '/staging/a-page/ in /staging-2.' ) );
 	}
 
 	/* ------------------------------------ the files of the uploads */
@@ -506,10 +517,10 @@ final class OwnCopyStateTest extends TestCase {
 			( new ReflectionProperty( "AB_MCP_Sync_Env", "naht_sync_env" ) )->setValue( null, $calls );
 		} );' );
 		$codes = array();
-		for ( $n = 0; $n < 3; $n++ ) {
+		for ( $n = 0; $n < 30 && ( Copy::state()['at']['again'] ?? 0 ) < 2; $n++ ) {
 			$codes[] = $this->turn( $with );
 		}
-		self::assertSame( array( array( 'waits', 'waits', 'waits' ), 'state', 2 ), array( $codes, Copy::state()['step'], Copy::state()['at']['again'] ?? null ), 'two of them asked' );
+		self::assertSame( array( array( 'waits' ), 'state', 2, $files ), array( array_values( array_unique( $codes ) ), Copy::state()['step'], Copy::state()['at']['again'] ?? null, self::unpaired( $files ) ) );
 		file_put_contents( $takes, '4' );
 		$this->to( 'open', $with );
 		self::assertSame( array(), self::unpaired( $files ) );
@@ -571,7 +582,8 @@ final class OwnCopyStateTest extends TestCase {
 			$codes = array();
 			for ( $n = 0; $n < 90 && 'open' !== Copy::state()['step']; $n++ ) {
 				$codes[] = $this->turn( $with );
-				self::assertContains( end( $codes ), array( 'waits', 'error', 'no_worker' ), (string) wp_json_encode( $codes ) );
+				// After five that ended the order holds, and goes on with the next click.
+				self::assertContains( end( $codes ), array( 'waits', 'error', 'no_state', 'no_worker' ), (string) wp_json_encode( $codes ) );
 			}
 			self::assertSame( 'open', Copy::state()['step'], (string) wp_json_encode( $codes ) );
 			return $codes;
@@ -623,6 +635,7 @@ final class OwnCopyStateTest extends TestCase {
 			}
 			$other = wp_insert_user( array( 'user_login' => 'grace', 'user_pass' => wp_generate_password(), 'user_email' => 'grace@example.com', 'role' => 'administrator' ) );
 			wp_set_current_user( $other );
+			self::put_at( static fn( array $at ): array => array( 'again' => 0 ) + array_diff_key( $at, array( 'try' => true ) ) );
 			self::assertSame( array( 'waits', 'waits' ), array( $this->turn( $with ), $this->turn( $with ) ), 'the first one may go on still' );
 			$is = self::row( Pickup::OPTION );
 			self::sql( $GLOBALS['wpdb']->prepare( "UPDATE {$GLOBALS['wpdb']->options} SET option_value = %s WHERE option_name = %s", serialize( array( 'at' => time() - 700 ) + $is ), Pickup::OPTION ) );
@@ -641,5 +654,43 @@ final class OwnCopyStateTest extends TestCase {
 		unlink( "$uploads/list-3.css" );
 		self::fetch();
 		self::assertSame( array( array(), 'deleted_live' ), array( self::changes(), self::entries()['environment|upload|it-own/list-3.css']['result'] ) );
+	}
+
+	/** The server ends the request five times while it waits for the copy: nothing of what it did is stored, and yet the next one counts it. */
+	public function testARequestThatEndsAtTheSamePlaceEachTimeDoesNotGoOnForever(): void {
+		$with = self::whole( array( 'open' => null ) );
+		$this->at_state( $with );
+		self::assertSame( 'waits', $this->turn( $with ) );
+		$row        = null;
+		$waited     = array();
+		$this->says = static function ( string $url, array $args ) use ( &$row, &$waited ) {
+			$row      = self::one( $GLOBALS['wpdb']->prepare( "SELECT option_value FROM {$GLOBALS['wpdb']->options} WHERE option_name = %s", Copy::OPTION ) );
+			$waited[] = $args['timeout'];
+			throw new \RuntimeException( 'The request ends.' );
+		};
+		$codes = array();
+		for ( $n = 0; $n < 5; $n++ ) {
+			$codes[] = $this->turn( $with );
+			// As it was while that one waited.
+			self::sql( $GLOBALS['wpdb']->prepare( "UPDATE {$GLOBALS['wpdb']->options} SET option_value = %s WHERE option_name = %s", $row, Copy::OPTION ) );
+		}
+		$codes[] = $this->turn( $with );
+		self::assertSame( array( 'error', 'error', 'error', 'error', 'error', 'no_state' ), $codes );
+		self::assertSame( array( 5, true, true ), array( count( $waited ), max( $waited ) <= Arrive::REQUEST, min( $waited ) > Arrive::REQUEST / 2 ), (string) wp_json_encode( $waited ) );
+
+		// The next click counts from the beginning. A package that is not the first thing of a request had less time than one: only the next request counts it.
+		$asked      = 0;
+		$this->says = static function ( string $url ) use ( &$asked ) {
+			return false !== strpos( $url, 'order=' ) && ++$asked > 1 ? new WP_Error( 'http_request_failed', 'No answer.' ) : null;
+		};
+		$again = array();
+		for ( $n = 0; $n < 3; $n++ ) {
+			self::assertSame( 'waits', $this->turn( $with ) );
+			$again[] = Copy::state()['at']['again'];
+		}
+		self::assertSame( array( 0, 0, 1 ), $again );
+		$this->says = null;
+		$this->to( 'open', $with );
+		self::assertArrayNotHasKey( 'try', Copy::state()['at'] );
 	}
 }

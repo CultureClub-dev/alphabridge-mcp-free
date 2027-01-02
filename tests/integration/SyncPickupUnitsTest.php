@@ -867,6 +867,8 @@ final class SyncPickupUnitsTest extends TestCase {
 			self::said( array( 'plugin ab-it-aktiv', 'plugin ab-it-basis' ) )
 		);
 		self::assertNull( self::pair_of( 'plugin', 'ab-it-aktiv' ) );
+		// What is of the first fetching of a copy this site made of itself is in no other (AB_MCP_Sync_Pickup::arrival()).
+		self::assertArrayNotHasKey( 'arrival', (array) get_option( AB_MCP_Sync_Pickup::OPTION ) );
 	}
 
 	/**

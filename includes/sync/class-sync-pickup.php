@@ -388,7 +388,7 @@ final class AB_MCP_Sync_Pickup {
 	 * yet, so what it names now is what it got, and that is the base of its
 	 * side of every pair (pairs_made(), AB_MCP_Sync_Unit_Proof::base()). One
 	 * call begins it, or goes on with it, for BUDGET seconds. That it is this
-	 * one stands in its state (arrival, fresh()), so a request of another tab
+	 * one stands in its state (arrival; no other has the field), so a request of another tab
 	 * that goes on with it sets no other base.
 	 *
 	 * At its end, and only there, every pair stands: its stage is done, the
@@ -396,9 +396,9 @@ final class AB_MCP_Sync_Pickup {
 	 * from is used up. Without that it begins anew.
 	 *
 	 * @param object $fetcher See begin().
-	 * @return array{done:bool,failed:bool} failed: no answer, a refusal or a new
-	 *                                      beginning; never where another
-	 *                                      request or person fetches.
+	 * @return array{done:bool,failed:bool,anew:bool} failed: no answer or a
+	 *                                      refusal, anew: it began anew; neither
+	 *                                      where another request or person fetches.
 	 */
 	public static function arrival( $fetcher ) {
 		$over = static fn( $state ): bool => is_array( $state ) && ! empty( $state['arrival'] ) && 'done' === $state['stage'];
@@ -433,7 +433,8 @@ final class AB_MCP_Sync_Pickup {
 		$waits = is_wp_error( $said ) && in_array( $said->get_error_code(), array( 'ab_mcp_sync_pickup_running', 'ab_mcp_sync_pickup_another' ), true );
 		return array(
 			'done'   => ! is_wp_error( $said ) && $over( $state ) && self::arrived_whole( $state ),
-			'failed' => ! $waits && ( $anew || is_wp_error( $said ) ),
+			'failed' => ! $waits && is_wp_error( $said ),
+			'anew'   => ! $waits && $anew,
 		);
 	}
 
@@ -782,8 +783,6 @@ final class AB_MCP_Sync_Pickup {
 			'made'      => 0,
 			'same'      => 0,
 			'open'      => 0,
-			// Whether it is the first one of a copy whose guard stands (arrival()).
-			'arrival'   => false,
 		);
 	}
 
