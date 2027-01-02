@@ -585,6 +585,8 @@ final class AB_MCP_Own_Copy_Dir {
 	 *    may lie in a folder of it, or the page that starts the core in such a
 	 *    folder. None came with the copy, which leaves each of them out; but of
 	 *    a plugin and a theme it takes every file, so there a name says nothing.
+	 *    So is the folder that holds the store of such a WordPress beside it:
+	 *    that of the copy lies beside this site.
 	 *
 	 * @param string $path   Path of a folder, no link.
 	 * @param array  $places AB_MCP_Own_Copy_Check::places().
@@ -599,7 +601,7 @@ final class AB_MCP_Own_Copy_Dir {
 		if ( 1 === preg_match( '#(?:^|/)' . AB_MCP_Protected_Store::UPLOADS_PREFIX . '[0-9a-f]{32}\z#', $path ) && in_array( AB_MCP_Protected_Store::OWNER, $names, true ) ) {
 			return 'store';
 		}
-		if ( AB_MCP_Own_Copy_Check::other_installation( $at ) ) {
+		if ( AB_MCP_Protected_Store::PARENT === self::last( $path ) || AB_MCP_Own_Copy_Check::other_installation( $at ) ) {
 			return 'site';
 		}
 		$low = array_map( 'strtolower', $names );

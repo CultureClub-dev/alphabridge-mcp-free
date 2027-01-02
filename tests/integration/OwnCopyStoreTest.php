@@ -407,6 +407,17 @@ final class OwnCopyStoreTest extends TestCase {
 		self::assertSame( $is, array( self::bytes( $live ), self::bytes( $other ) ) );
 		unlink( $copy );
 		rename( self::beside( '/away' ), $copy );
+		// One of its folders is a link to that of this site: the link goes, and nothing behind it.
+		$kept = self::beside( '/kept' );
+		exec( 'cp -Rp ' . escapeshellarg( $copy ) . ' ' . escapeshellarg( $kept ), $out, $failed );
+		AB_MCP_IT_Process::remove_tree( $copy . '/out' );
+		symlink( $live . '/out', $copy . '/out' );
+		self::assertNotSame( array( '.', '..' ), scandir( $live . '/out' ), 'there is something to lose' );
+		self::assertSame( array( 'over' => false, 'left' => array() ), $asks( $own ) );
+		clearstatcache();
+		self::assertFalse( is_dir( $copy ) );
+		self::assertSame( $is, array( self::bytes( $live ), self::bytes( $other ) ) );
+		rename( $kept, $copy );
 
 		// The whole way: the tables of the copy say the id of this site.
 		self::sql( "UPDATE abs1_options SET option_value = '" . basename( $live ) . "' WHERE option_name = 'ab_mcp_install_id'" );

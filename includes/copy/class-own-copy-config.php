@@ -298,7 +298,9 @@ PHP;
 	/**
 	 * The guard. wp-cron.php may have ended its answer before it comes here,
 	 * so the headers are asked for first. What answers behind it is for this
-	 * site only, so no cache keeps it, whatever WordPress says of it later.
+	 * site only, so no cache keeps it, whatever WordPress says of it later. It
+	 * goes on to its end though this site waits no longer (AB_MCP_Own_Copy_Arrive::
+	 * FIRST): the copy reports after its answer.
 	 *
 	 * @param string $hash The hash of the key.
 	 * @return string PHP.
@@ -318,6 +320,9 @@ if ( ! isset( \$_SERVER['$field'] ) || ! hash_equals( '$hash', hash( 'sha256', \
 	exit;
 }
 unset( \$_SERVER['$field'] );
+if ( function_exists( 'ignore_user_abort' ) ) {
+	ignore_user_abort( true );
+}
 header_register_callback(
 	static function () {
 		header( 'Cache-Control: private, no-store' );

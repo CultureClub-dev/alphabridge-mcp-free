@@ -547,6 +547,7 @@ final class OwnCopyFolderGoesTest extends TestCase {
 			'the copy of another order'                 => array( $folder( array( 'index.php' => 'x', 'wp-config.php' => $config( self::OTHER, 'abs2_' ) ) ) ),
 			'the closed copy of another order'          => array( $folder( array( 'index.php' => 'x', 'wp-config.php' => Remove::GONE . "exit;\n\ndefine( '" . Dir::MARK . "', '" . self::OTHER . "' );\n// prefix: abs1_\n" ) ) ),
 			'a site somebody made of the copy in place' => array( static fn() => self::edited( array( "'abs1_'" => "'mine_'" ) ) ),
+			'one in place, with a database of its own'  => array( static fn() => self::edited( array( "'DB_NAME', '" . DB_NAME . "'" => "'DB_NAME', 'mine'" ) ) ),
 			'a file'                                    => array( static function (): void {
 				AB_MCP_IT_Process::remove_tree( self::folder() );
 				file_put_contents( self::folder(), 'mine' );
@@ -658,6 +659,17 @@ final class OwnCopyFolderGoesTest extends TestCase {
 		self::assertSame( array( $tables, $is ), array( self::names( 'abs' ), self::is( self::folder( '/shop' ) ) ) );
 	}
 
+	/** The protected store of another WordPress in the folder lies beside that one, so in the folder too: it stays with it. */
+	public function testTheStoreOfAnotherWordPressInTheFolderStays(): void {
+		self::there( self::SOME, true );
+		$store = 'ab-mcp-store/' . str_repeat( 'c', 32 );
+		self::lies( 'staging/shop', array( 'wp-load.php' => 'core', 'wp-includes/version.php' => 'core', 'wp-config.php' => 'its own' ) );
+		self::lies( "staging/$store", array( 'owner.json' => '{}', 'backups/one/a.php' => 'an older version' ) );
+		$is = array( self::is( self::folder( '/shop' ) ), self::is( self::folder( '/ab-mcp-store' ) ) );
+		self::assertSame( array( 'going', 'stays', array( 'site:staging/ab-mcp-store', 'site:staging/shop' ) ), self::says( self::remove() ) );
+		self::assertSame( $is, array( self::is( self::folder( '/shop' ) ), self::is( self::folder( '/ab-mcp-store' ) ) ) );
+	}
+
 	/* ------------------------------------------ what stops it, and its names */
 
 	/** Somebody edited its wp-config.php: without the badge it still runs on the tables of the copy, so nothing may go. */
@@ -688,6 +700,22 @@ final class OwnCopyFolderGoesTest extends TestCase {
 			self::assertSame( array( $step, array( 'unknown:staging' ) ), array( Copy::state()['step'], Copy::state()['at']['names'] ) );
 			self::assertSame( array_slice( $all, 0, 2 ), array_slice( self::all_of_it(), 0, 2 ) );
 		}
+	}
+
+	/** Somebody puts back its open wp-config.php, without the badge, in the very piece that would take the tables. */
+	public function testACopyThatRunsAgainInThePieceOfTheTablesKeepsThem(): void {
+		$order = self::there( self::SOME, true );
+		$open  = strtr( (string) file_get_contents( self::folder( '/wp-config.php' ) ), self::no_badge( $order ) );
+		self::at_step( 'tables' );
+		$tables = self::names( 'abs' );
+		$this->filter( 'query', static function ( string $sql ) use ( $open ): string {
+			if ( false !== strpos( $sql, 'ab_mcp_install_id' ) && false !== strpos( $sql, 'abs1_' ) ) {
+				file_put_contents( self::folder( '/wp-config.php' ), $open );
+			}
+			return $sql;
+		} );
+		self::assertSame( array( 'going', 'not_ours', array( 'unknown:staging' ) ), self::says( self::remove() ) );
+		self::assertSame( array( $open, $tables ), array( file_get_contents( self::folder( '/wp-config.php' ) ), self::names( 'abs' ) ) );
 	}
 
 	/** Before anything is stored: it may not write there, or not look into it. */

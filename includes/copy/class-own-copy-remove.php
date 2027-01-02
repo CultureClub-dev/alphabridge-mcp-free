@@ -138,6 +138,10 @@ final class AB_MCP_Own_Copy_Remove {
 		if ( null !== $said || 'folder' === $order['step'] ) {
 			return $said ?? self::said( '', true );
 		}
+		if ( 'unknown' === self::whose( $order ) ) {
+			// Somebody put its open wp-config.php back while this piece was at work.
+			return self::halts( $order, 'not_ours', array( 'unknown:' . $order['name'] ) );
+		}
 		$said = self::tables( new AB_MCP_Own_Copy_Db( $order ), $until );
 		// With the tables goes the id by which it is found, so it is said now.
 		$said['left'] = array_merge( $left, $said['left'] );
@@ -276,7 +280,8 @@ final class AB_MCP_Own_Copy_Remove {
 		// Of a link too: what it leads to may be this copy.
 		$text = (string) @file_get_contents( $file, false, null, 0, 65536 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a file of this server that may not read.
 		if ( $dir->owns() ) {
-			$is = 0 === strpos( $text, self::GONE ) ? true : self::says( $text, self::PREFIX, $order['prefix'] );
+			// With a prefix or a database of its own it is a site somebody made of the copy.
+			$is = 0 === strpos( $text, self::GONE ) ? true : self::leads( $order, $text );
 			return $is ? 'ours' : ( false === $is ? 'foreign' : 'unknown' );
 		}
 		return false === self::leads( $order, $text ) ? 'foreign' : 'unknown';

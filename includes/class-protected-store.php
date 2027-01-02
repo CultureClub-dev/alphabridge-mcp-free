@@ -2177,7 +2177,8 @@ final class AB_MCP_Protected_Store {
 		$how   = array( 'all_tmp' => true );
 		$went  = false;
 		foreach ( self::AREAS as $area ) {
-			foreach ( array_diff( (array) $calls->scandir( $root . '/' . $area ), array( false, '.', '..' ) ) as $entry ) {
+			// A link goes itself, with the rest below: what it leads to is somebody else's.
+			foreach ( is_link( $root . '/' . $area ) ? array() : array_diff( (array) $calls->scandir( $root . '/' . $area ), array( false, '.', '..' ) ) as $entry ) {
 				if ( '.json' === substr( $entry, -5 ) ) {
 					// It goes with its group.
 					continue;
