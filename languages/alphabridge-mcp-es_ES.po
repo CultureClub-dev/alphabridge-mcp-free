@@ -13827,10 +13827,10 @@ msgid "Undo puts files, plugins and the theme back and brings deleted pages and 
 msgstr "Deshacer devuelve los archivos, los plugins y el tema a como estaban y recupera de la papelera las páginas y entradas eliminadas. Algunas cosas nuevas pueden quedarse, como un enlace nuevo en el menú o ajustes que un plugin creó al activarse."
 
 #, php-format
-msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgstr[0] "%d cosa que eliminaste en la copia se eliminará también en el sitio de producción. Allí las páginas y entradas van a la papelera."
-msgstr[1] "%d cosas que eliminaste en la copia se eliminarán también en el sitio de producción. Allí las páginas y entradas van a la papelera."
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgstr[0] "%d cosa que eliminaste en la copia se eliminará también en el sitio de producción. Allí las páginas, las entradas y otros contenidos van a la papelera."
+msgstr[1] "%d cosas que eliminaste en la copia se eliminarán también en el sitio de producción. Allí las páginas, las entradas y otros contenidos van a la papelera."
 
 #, php-format
 msgid "%d thing you deleted on the copy stays on the live site. The list below says why."

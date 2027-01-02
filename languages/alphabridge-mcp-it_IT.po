@@ -13827,10 +13827,10 @@ msgid "Undo puts files, plugins and the theme back and brings deleted pages and 
 msgstr "Ripristina rimette a posto file, plugin e tema e recupera dal cestino le pagine e gli articoli eliminati. Alcune novità possono restare, come un nuovo link nel menu o impostazioni create da un plugin quando è stato attivato."
 
 #, php-format
-msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgstr[0] "%d elemento che hai eliminato sulla copia verrà eliminato anche sul sito di produzione. Lì pagine e articoli vanno nel cestino."
-msgstr[1] "%d elementi che hai eliminato sulla copia verranno eliminati anche sul sito di produzione. Lì pagine e articoli vanno nel cestino."
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgstr[0] "%d elemento che hai eliminato sulla copia verrà eliminato anche sul sito di produzione. Lì pagine, articoli e altri contenuti vanno nel cestino."
+msgstr[1] "%d elementi che hai eliminato sulla copia verranno eliminati anche sul sito di produzione. Lì pagine, articoli e altri contenuti vanno nel cestino."
 
 #, php-format
 msgid "%d thing you deleted on the copy stays on the live site. The list below says why."

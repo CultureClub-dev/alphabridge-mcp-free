@@ -13827,10 +13827,10 @@ msgid "Undo puts files, plugins and the theme back and brings deleted pages and 
 msgstr "«Rückgängig» setzt Dateien, Plugins und das Theme zurück und holt gelöschte Seiten und Beiträge aus dem Papierkorb zurück. Manches Neue kann bleiben, etwa ein neuer Menüeintrag oder Einstellungen, die ein Plugin beim Einschalten angelegt hat."
 
 #, php-format
-msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgstr[0] "%d Ding, das du auf der Kopie gelöscht hast, wird auch auf der Live-Website gelöscht. Seiten und Beiträge kommen dort in den Papierkorb."
-msgstr[1] "%d Dinge, die du auf der Kopie gelöscht hast, werden auch auf der Live-Website gelöscht. Seiten und Beiträge kommen dort in den Papierkorb."
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgstr[0] "%d Ding, das du auf der Kopie gelöscht hast, wird auch auf der Live-Website gelöscht. Seiten, Beiträge und andere Einträge kommen dort in den Papierkorb."
+msgstr[1] "%d Dinge, die du auf der Kopie gelöscht hast, werden auch auf der Live-Website gelöscht. Seiten, Beiträge und andere Einträge kommen dort in den Papierkorb."
 
 #, php-format
 msgid "%d thing you deleted on the copy stays on the live site. The list below says why."
