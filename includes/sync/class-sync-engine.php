@@ -3706,7 +3706,7 @@ final class AB_MCP_Sync_Engine {
 	 * @param array      $journal Journal of the step that wrote.
 	 * @param int|string $live_id The object.
 	 * @param array      $backup  current() of the backup.
-	 * @param array|null $way     run_id, seq, wrote; null for none.
+	 * @param array|null $way     run_id, seq, wrote, resumed (it goes on after a request that ended in it); null for none.
 	 * @return array{all_back:bool,parts:array,stays?:string}
 	 */
 	private static function put_back( array $journal, $live_id, array $backup, $way = null ) {
@@ -3760,6 +3760,8 @@ final class AB_MCP_Sync_Engine {
 		// backup), against the object now (Codex round 3 of branch 10, A4, at
 		// the place of decision A): a member that changed since is another
 		// hand's change of the object, so nothing of it goes back by itself.
+		// Where the way back goes on after a request that ended in it, one
+		// that is back already counts as well.
 		// Then restore_files() checks the very list the values after the way
 		// back name.
 		foreach ( $groups as $members ) {
@@ -3774,6 +3776,9 @@ final class AB_MCP_Sync_Engine {
 					}
 				}
 				$now = null === $seen ? null : $w::part_hash( $seen, (string) $member );
+				if ( null !== $seen && ! empty( $way['resumed'] ) && $w::part_hash( $backup, (string) $member ) === $now ) {
+					continue;
+				}
 				// Both ways: a key that came, went or changed (changed() sees no
 				// key that went).
 				if ( ( null === $left_at ) !== ( null === $now ) || ( null !== $now && ! hash_equals( (string) $left_at, (string) $now ) ) ) {
@@ -5028,7 +5033,7 @@ final class AB_MCP_Sync_Engine {
 		if ( is_string( $held ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $held, null, true );
 		}
-		$back     = static fn() => self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
+		$back     = static fn() => self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'], 'resumed' => ! empty( $step['parts']['resumed'] ) ) );
 		$put      = $held ?? ( isset( $object['times'] ) ? $w::address_back( $live_id, $backup, $object['times'], $back ) : $back() );
 		$outcomes = array();
 		foreach ( $journal['parts'] as $i => $part ) {
