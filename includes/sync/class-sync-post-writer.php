@@ -820,6 +820,9 @@ class AB_MCP_Sync_Post_Writer {
 			'numbers'          => $numbers,
 			'acf'              => $fields,
 		);
+		if ( AB_MCP_Sync_Refs::leads_to_own_copy( array( $postarr, $meta ), $plan ) ) {
+			return self::locked( 'post:reference_unmapped', self::missing_text( array( array( 'space' => 'address', 'id' => 0 ) ) ) );
+		}
 		return self::like_a_page( $type ) ? self::keeping( $prepared, $line, $item, $ctx ) : $prepared;
 	}
 

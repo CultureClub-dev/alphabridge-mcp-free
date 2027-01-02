@@ -638,6 +638,9 @@ final class AB_MCP_Sync_Attachment_Writer {
 				$postarr['guid'] = rtrim( (string) $url, '/' ) . '/' . $attached;
 			}
 		}
+		if ( AB_MCP_Sync_Refs::leads_to_own_copy( array( $postarr, $meta ), $plan ) ) {
+			return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', AB_MCP_Sync_Post_Writer::missing_text( array( array( 'space' => 'address', 'id' => 0 ) ) ) );
+		}
 		$columns = array_intersect_key( $postarr, array_flip( AB_MCP_Sync_Post_Writer::WRITTEN_COLUMNS ) );
 		if ( '' === $columns['post_date_gmt'] || '0000-00-00 00:00:00' === $columns['post_date_gmt'] ) {
 			$columns['post_date_gmt'] = get_gmt_from_date( $columns['post_date'] );

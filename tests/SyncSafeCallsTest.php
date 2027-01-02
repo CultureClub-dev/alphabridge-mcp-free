@@ -317,6 +317,8 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-refs.php'   => array(
 			'home_url' => array( 1, 'upload_path(): the host of this site, to tell whether the uploads lie at its root; compared only, never written.' ),
+			'AB_MCP_Own_Copy::state' => array( 1, 'leads_to_own_copy(): the order of the staging copy this site made of itself, for the name of its folder; read past every cache, nothing of it is written or shown.' ),
+			'AB_MCP_Own_Copy_Arrive::is_partner' => array( 1, 'leads_to_own_copy(): whether the staging site is that copy, by the stored pair of this site; compared only.' ),
 		),
 		'class-sync-rows.php'   => array(
 			'remove_filter' => array( 1, 'heard(): the look at the queries of the one call it hears, removed right after it; no stored value.' ),

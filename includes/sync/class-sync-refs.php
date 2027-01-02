@@ -1526,12 +1526,47 @@ final class AB_MCP_Sync_Refs {
 	}
 
 	/**
+	 * Whether a value this site is to write leads to the staging copy it made
+	 * of itself (AB_MCP_Own_Copy), however it is written: its address, which is
+	 * the host of this site with the folder of the copy, or that folder on the
+	 * disk. What rewrote the value knows fewer ways to write an address than
+	 * those the copy got its own in (AB_MCP_Own_Copy_Values). Never the folder
+	 * alone in a path: a text may speak of /staging. False for every other
+	 * staging site, and that is asked only where one lies in a folder of this
+	 * host.
+	 *
+	 * @param mixed $value The value, rewritten.
+	 * @param array $plan  plan().
+	 * @return bool
+	 */
+	public static function leads_to_own_copy( $value, array $plan ) {
+		$patterns = self::copy_patterns( $plan, false );
+		if ( array() === $patterns ) {
+			return false;
+		}
+		require_once dirname( __DIR__ ) . '/copy/class-own-copy.php';
+		require_once dirname( __DIR__ ) . '/copy/class-own-copy-arrive.php';
+		$order = AB_MCP_Own_Copy::state();
+		if ( ! is_array( $order ) || false === AB_MCP_Own_Copy_Arrive::is_partner( $order ) ) {
+			return false;
+		}
+		foreach ( array_filter( array_unique( array( ABSPATH, (string) realpath( ABSPATH ) ) ) ) as $root ) {
+			$names = preg_split( '#[/\\\\]+#', $root, -1, PREG_SPLIT_NO_EMPTY );
+			// Of a folder with one name only what lies in it, as «/app/staging» can be a path of a website too (AB_MCP_Own_Copy_Values).
+			$end        = count( $names ) > 1 ? '(?![A-Za-z0-9_~%-]|\.[A-Za-z0-9])' : '(?=[/\\\\]+wp-)';
+			$patterns[] = '#' . implode( '[/\\\\]+', array_map( static fn( $one ): string => preg_quote( $one, '#' ), array_merge( $names, array( $order['name'] ) ) ) ) . $end . '#i';
+		}
+		return self::matches_any( $value, $patterns );
+	}
+
+	/**
 	 * What names the copy in a text (names_copy()).
 	 *
-	 * @param array $plan plan().
+	 * @param array $plan   plan().
+	 * @param bool  $folder Also its folder alone, at the beginning of a path, and a host of its own; else only the host of this site with that folder.
 	 * @return string[]
 	 */
-	private static function copy_patterns( array $plan ) {
+	private static function copy_patterns( array $plan, $folder = true ) {
 		$quote = static fn( $text ): string => preg_quote( (string) $text, '#' );
 		// What ends a host, and a folder. With a name behind its dot it is another host, compared as a whole.
 		$host_end = '(?![A-Za-z0-9-]|:\d|\.[A-Za-z0-9])';
@@ -1549,11 +1584,14 @@ final class AB_MCP_Sync_Refs {
 			$no_path = array() === $own ? '' : '(?!(?:' . implode( '|', array_map( $quote, $own ) ) . ')' . $path_end . ')';
 			$port    = 1 === preg_match( '/:\d+\z/', $host ) ? '' : '(?::(?:80|443)(?!\d))?';
 			if ( ! in_array( $site['host'], $hosts, true ) ) {
+				if ( ! $folder ) {
+					continue;
+				}
 				$out[] = '#(?<![A-Za-z0-9.-])' . $no_host . '(?:www\.)?' . $quote( $host ) . $port . $host_end . '#i';
 			} elseif ( '' !== $path ) {
 				$out[] = '#(?<![A-Za-z0-9.-])' . $quote( $host ) . $port . $no_path . $quote( $path ) . $path_end . '#i';
 			}
-			if ( '' !== $path ) {
+			if ( '' !== $path && $folder ) {
 				$out[] = '#(?<![A-Za-z0-9_.~/\\\\%-])' . $no_path . $quote( $path ) . $path_end . '#i';
 			}
 		}
