@@ -329,7 +329,9 @@ final class TestAbortTest extends TestCase {
 		}
 		$sleep = (int) trim( (string) file_get_contents( $pid_file ) );
 		self::assertGreaterThan( 1, $sleep );
-		usleep( 100000 );
+		for ( $n = 0; $n < 50 && posix_kill( $sleep, 0 ); $n++ ) {
+			usleep( 100000 ); // It sleeps 20 seconds where nobody ends it.
+		}
 		self::assertFalse( posix_kill( $sleep, 0 ), "The sleep the child started outlived it ($end)." );
 	}
 

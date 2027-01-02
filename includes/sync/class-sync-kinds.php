@@ -812,6 +812,9 @@ final class AB_MCP_Sync_Kinds {
 	 * @return array The answer of answer().
 	 */
 	public static function taxonomy( $taxonomy ) {
+		if ( ! isset( self::OWNERSHIP[ 'taxonomy:' . $taxonomy ] ) && AB_MCP_Sync_Types::terms( $taxonomy ) ) {
+			return array( 'key' => 'taxonomy:' . $taxonomy ) + self::answer( 'taxonomy:category', 'taxonomy:*' );
+		}
 		return self::answer( 'taxonomy:' . $taxonomy, 'taxonomy:*' );
 	}
 

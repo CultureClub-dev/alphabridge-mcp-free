@@ -205,6 +205,7 @@ final class AB_MCP_Sync_Import {
 			'language' => 'name',
 			'slug'     => 'name',
 			'taxonomy' => 'name',
+			'theme'    => 'name',
 		),
 		'menu'        => array(
 			'slug'     => 'name',
@@ -250,10 +251,10 @@ final class AB_MCP_Sync_Import {
 		),
 	);
 
-	/** Fields of IDENTITIES a line leaves out where its object has none (a language, Codex round 3, B2). */
+	/** Fields of IDENTITIES a line leaves out where its object has none (a language, Codex round 3, B2; of a term the plugin of its taxonomy, AB_MCP_Sync_Types). */
 	const IDENTITY_OPEN = array(
 		'post'       => array( 'language' ),
-		'term'       => array( 'language' ),
+		'term'       => array( 'language', 'theme' ),
 		'attachment' => array( 'language' ),
 	);
 

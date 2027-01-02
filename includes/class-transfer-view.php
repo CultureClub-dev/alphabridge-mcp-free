@@ -1753,7 +1753,7 @@ final class AB_MCP_Transfer_View {
 		$html = '';
 		if ( array() !== $goes ) {
 			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags, widgets. */
-			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
+			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
 		}
 		if ( array() !== $left ) {
 			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags. */

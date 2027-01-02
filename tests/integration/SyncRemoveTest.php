@@ -2142,7 +2142,7 @@ final class SyncRemoveTest extends TestCase {
 		sort( $keys );
 		self::assertSame( $keys, self::trash_keys() );
 		list( $text, $names ) = self::question();
-		self::assertStringContainsString( '2 things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( '2 things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', $text );
 		self::assertArrayHasKey( 'page “Angebot”', $names );
 		self::assertArrayHasKey( 'post “Aktion”', $names );
 
@@ -2335,7 +2335,7 @@ final class SyncRemoveTest extends TestCase {
 		self::trashed_on_copy( $page, $post );
 		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
 		list( $text, $names ) = self::question();
-		self::assertStringContainsString( '2 things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( '2 things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', $text );
 		self::assertStringContainsString( 'Undo puts files, plugins and the theme back and brings deleted pages and posts back from the trash. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', $text );
 		self::assertStringNotContainsString( 'visible to your visitors', $text );
 		self::assertEquals( array( 'page “Altes Angebot”' => get_edit_post_link( $page, 'raw' ), 'post “Aktion im März”' => get_edit_post_link( $post, 'raw' ) ), $names );
@@ -2348,7 +2348,7 @@ final class SyncRemoveTest extends TestCase {
 		self::assertSame( 'confirm', self::copy_of( 'asked' )['phase'] );
 		self::assertSame( array( 'post|' . $more ), self::trash_keys() );
 		list( $text, $names ) = self::question();
-		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', $text );
+		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', $text );
 		self::assertStringContainsString( '2 things you deleted on the copy stay on the live site. The list below says why. Stays on the live site, because it was saved there after you deleted it on the copy. To remove it, put it in the trash on the live site.', $text );
 		self::assertCount( 3, $names );
 		self::copy_of( 'yes' );
@@ -3618,7 +3618,7 @@ final class SyncRemoveTest extends TestCase {
 
 		self::copy_of( 'asked' );
 		self::assertSame( array( '' ), self::trash_of( array( $old ) ) );
-		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there. ' . $title, self::question()[0] );
+		self::assertStringContainsString( '1 thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there. ' . $title, self::question()[0] );
 		$second = self::clicked();
 		self::assertSame( array( 'trash', array( $new, $other ), array() ), array( self::status_of( $old ), 'page_on_front' === $place ? self::places() : array_reverse( self::places() ), self::out_list() ) );
 

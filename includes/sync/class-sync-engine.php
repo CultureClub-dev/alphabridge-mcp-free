@@ -244,13 +244,17 @@ final class AB_MCP_Sync_Engine {
 	 * for the way back (AB_MCP_Sync_Revert::live_ref_of(), row_now()). An entry
 	 * of a type of its own a step laid into the trash comes out of it by its row
 	 * alone: where nothing writes its type any more, as its plugin or AlphaBridge
-	 * Pro is off, by the writer of pages.
+	 * Pro is off, by the writer of pages. A term of a taxonomy whose plugin is off
+	 * has none, and waits for it as a changed entry does.
 	 *
 	 * @param array $journal Journal.
 	 * @return string|null The class name.
 	 */
 	public static function writer_of( array $journal ) {
 		$kind   = isset( $journal['object']['kind'] ) ? (string) $journal['object']['kind'] : 'post';
+		if ( 'term' === $kind && '' !== self::subtype_in( $journal ) && ! isset( AB_MCP_Sync_Kinds::OWNERSHIP[ 'taxonomy:' . self::subtype_in( $journal ) ] ) && ! taxonomy_exists( self::subtype_in( $journal ) ) ) {
+			return null;
+		}
 		$writer = self::writer( $kind, self::subtype_in( $journal ) );
 		return null === $writer && 'post' === $kind && ! empty( $journal['object']['trash'] ) && ! AB_MCP_Sync_Out::site( $kind, self::subtype_in( $journal ) ) ? self::WRITERS['post'] : $writer;
 	}

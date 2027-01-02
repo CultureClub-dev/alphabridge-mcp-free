@@ -23,8 +23,16 @@
  * as the one it gets, so the web server treats both alike: of a PHP file it
  * gives out what it prints, never its text. What a request that ended left
  * under such a name is removed the next time something is written to that
- * folder, but the one file an order is in the middle of; nothing else is ever
- * removed here.
+ * folder, but the one file an order is in the middle of.
+ *
+ * THE COPY GOES with clear() and finish(), and nothing else here removes what
+ * is not beside its place. Right before each thing that goes, the whole way to
+ * it is asked for as before a write (way()), and may() as above. A link goes
+ * itself and is never followed, so nothing outside the folder does. The badge
+ * goes last, and the empty folder right after it; until then a request that
+ * comes knows by it what is there. What stays has a kind (KINDS): another
+ * WordPress in the folder, a protected store, what PHP cannot look into, what
+ * does not go.
  *
  * Every answer is a code, '' for done:
  *  - outside: not a place in the folder of a copy of this order;
@@ -32,7 +40,8 @@
  *  - folder_there (take()): something has the name already;
  *  - folder (take(), folder()): the folder cannot be made;
  *  - not_ours: the folder is not this order's;
- *  - file (put(), take_over()): the file cannot be written.
+ *  - file (put(), shut(), take_over()): the file cannot be written;
+ *  - stays (finish()): something is in it, or the folder does not go.
  *
  * @package AlphaBridge_MCP
  */
@@ -61,6 +70,18 @@ final class AB_MCP_Own_Copy_Dir {
 	/** So often a file begins again because the one of this site changed meanwhile. */
 	const AGAIN = 2;
 
+	/** What stays of a folder that goes, in the order it is named. */
+	const KINDS = array( 'site', 'store', 'unknown', 'stuck' );
+
+	/** So many names are said of it at most. */
+	const NAMES = 5;
+
+	/** What a folder keeps until all else in it is gone: it may protect that. */
+	const GUARDS = array( 'web.config', '.htaccess' );
+
+	/** The file every page of WordPress begins with, as it leads to the badge: it goes after the folders, so that none of them answers with an error. */
+	const LOADS = 'wp-load.php';
+
 	/** @var string The id of the order. */
 	private $id;
 
@@ -72,6 +93,9 @@ final class AB_MCP_Own_Copy_Dir {
 
 	/** @var int When the lock and the badge are asked for again (hrtime()). */
 	private $sure = 0;
+
+	/** @var bool Whether the folder is one somebody gave another name (shut()). */
+	private $renamed = false;
 
 	/**
 	 * @param array $order The order as it is stored (AB_MCP_Own_Copy), never
@@ -132,6 +156,60 @@ final class AB_MCP_Own_Copy_Dir {
 	public function badge() {
 		$text = $this->inside( self::BADGE ) ? @file_get_contents( $this->path( self::BADGE ) ) : false;
 		return is_string( $text ) && $this->named_in( $text ) ? $text : null;
+	}
+
+	/**
+	 * The folders right in that of WordPress that have the badge of this order
+	 * under another name: somebody gave the copy that name, or made a second
+	 * one of it. Links are not looked at.
+	 *
+	 * @return array<string,string>|null The beginning of the badge by the name;
+	 *                                   null where the folder does not read.
+	 */
+	public function twins() {
+		clearstatcache();
+		$names = @scandir( ABSPATH );
+		if ( ! is_array( $names ) ) {
+			return null;
+		}
+		$twins = array();
+		foreach ( array_diff( $names, array( '.', '..', $this->name ) ) as $name ) {
+			$file = ABSPATH . $name . '/' . self::BADGE;
+			$text = is_link( ABSPATH . $name ) || is_link( $file ) || ! is_file( $file ) ? '' : (string) @file_get_contents( $file, false, null, 0, 65536 );
+			if ( $this->named_in( $text ) ) {
+				$twins[ $name ] = $text;
+			}
+		}
+		return $twins;
+	}
+
+	/**
+	 * @param string $path Path of a folder in that of the copy.
+	 * @return string|null Its whole path; null where there is none, the copy is
+	 *                     not this order's, or a link is on the way to it.
+	 */
+	public function at( $path ) {
+		return $this->owns() && $this->inside( $path, true ) && is_dir( $this->path( $path ) ) ? $this->path( $path ) : null;
+	}
+
+	/**
+	 * Write the badge anew in the folder of the copy, or in one of twins():
+	 * nothing but that one file, with the rights it has, and only where it
+	 * names this order already.
+	 *
+	 * @param string $name  Name of the folder, right in that of WordPress.
+	 * @param string $bytes What it holds.
+	 * @return string Code.
+	 */
+	public function shut( $name, $bytes ) {
+		$it          = new self(
+			array(
+				'id'   => $this->id,
+				'name' => $name,
+			)
+		);
+		$it->renamed = true;
+		return $it->owns() ? $it->put( self::BADGE, $bytes, fileperms( $it->path( self::BADGE ) ) & 0777 ) : 'not_ours';
 	}
 
 	/**
@@ -313,6 +391,245 @@ final class AB_MCP_Own_Copy_Dir {
 		return is_file( $file ) && ! is_link( $file ) && 1 === preg_match( "/\ndefine\( '" . self::MARK . "', '[0-9a-f]{32}' \);\n/", (string) @file_get_contents( $file, false, null, 0, 65536 ) );
 	}
 
+	/* ------------------------------------------------------- the copy goes */
+
+	/**
+	 * Remove what is in the folder, but the badge: its files, then wp-admin,
+	 * then the other folders, each after what is in it. So WordPress starts no
+	 * more there, even where a server still runs the badge as it was. It always
+	 * begins at the top and takes what it finds. What does not go stops nothing
+	 * else.
+	 *
+	 * @param float $until When the time is used up (microtime( true )), after
+	 *                     one thing at least.
+	 * @return array{code:string,gone:int,over:bool,left:string[]} gone: how
+	 *         many things went; over: the time was up before it had seen all;
+	 *         left: what stays, by its kind and its path below the folder of
+	 *         WordPress (<kind>:<path in percent signs>), NAMES at most.
+	 */
+	public function clear( $until ) {
+		// Here and not above: it loads the classes of the takeover with it, which an order does without until then.
+		require_once __DIR__ . '/class-own-copy-check.php';
+		$said = array(
+			'code'   => $this->may( true ),
+			'gone'   => 0,
+			'over'   => false,
+			'left'   => array_fill_keys( self::KINDS, array() ),
+			'until'  => $until,
+			'places' => AB_MCP_Own_Copy_Check::places(),
+		);
+		if ( '' === $said['code'] && $this->inside( '', true ) ) {
+			$names = $this->listed( '' );
+			if ( null === $names ) {
+				$said['left']['unknown'][] = '';
+			} else {
+				$this->empties( '', $names, $said );
+			}
+		}
+		$left = array();
+		foreach ( $said['left'] as $kind => $paths ) {
+			foreach ( $paths as $path ) {
+				$left[] = $kind . ':' . rawurlencode( rtrim( $this->name . '/' . $path, '/' ) );
+			}
+		}
+		return array( 'left' => array_slice( $left, 0, self::NAMES ) ) + array_intersect_key( $said, array_flip( array( 'code', 'gone', 'over' ) ) );
+	}
+
+	/**
+	 * Remove the badge and, right after it, the folder, once nothing else is in
+	 * it. Where a request ended between the two, the folder is empty and goes.
+	 * Where the folder could not go, its badge stays too.
+	 *
+	 * @return string Code.
+	 */
+	public function finish() {
+		if ( ! $this->named() || ! $this->inside( '', true ) ) {
+			return 'outside';
+		}
+		if ( ! AB_MCP_Own_Copy::holds() ) {
+			return 'lost';
+		}
+		$at = ABSPATH . $this->name;
+		if ( $this->owns() ) {
+			if ( ! is_writable( ABSPATH ) || array( self::BADGE ) !== $this->listed( '' ) || ! $this->inside( self::BADGE ) || ! @unlink( $at . '/' . self::BADGE ) ) {
+				return 'stays';
+			}
+		} elseif ( $this->is_empty() ) {
+			$this->sweep( '' );
+		} else {
+			return 'not_ours';
+		}
+		return $this->inside( '', true ) && @rmdir( $at ) ? '' : 'stays';
+	}
+
+	/**
+	 * Remove what is in a folder of the copy.
+	 *
+	 * @param string   $folder Its path in that of the copy; '' for that one.
+	 * @param string[] $names  What is in it (listed()).
+	 * @param array    $said   What clear() says so far.
+	 * @return bool Whether nothing is left in it.
+	 */
+	private function empties( $folder, array $names, array &$said ) {
+		$turns = array( array(), array(), array(), array() );
+		foreach ( $names as $name ) {
+			$path = ltrim( $folder . '/' . $name, '/' );
+			$at   = $this->path( $path );
+			if ( '' === $folder && 0 === strcasecmp( self::BADGE, $name ) ) {
+				continue;
+			}
+			if ( in_array( strtolower( $name ), self::GUARDS, true ) ) {
+				$turns[3][] = $path;
+			} elseif ( '' === $folder && self::LOADS === $name ) {
+				$turns[2][] = $path;
+			} elseif ( is_link( $at ) || ! is_dir( $at ) ) {
+				$turns[0][] = $path;
+			} elseif ( 'wp-admin' === $path ) {
+				array_unshift( $turns[1], $path );
+			} else {
+				$turns[1][] = $path;
+			}
+		}
+		$all = true;
+		foreach ( $turns as $n => $paths ) {
+			// What protects the folder stays with what does not go.
+			foreach ( $all || 3 !== $n ? $paths : array() as $path ) {
+				$all          = $this->goes( $path, $said ) && $all;
+				$said['over'] = $said['gone'] > 0 && microtime( true ) >= $said['until'];
+				if ( '' !== $said['code'] || $said['over'] ) {
+					return false;
+				}
+			}
+		}
+		return $all;
+	}
+
+	/**
+	 * Remove one thing in the folder of the copy, a folder with what is in it.
+	 *
+	 * @param string $path Its path there.
+	 * @param array  $said What clear() says so far.
+	 * @return bool Whether it is gone.
+	 */
+	private function goes( $path, array &$said ) {
+		$at     = $this->reaches( $path, $said );
+		$folder = null !== $at && ! is_link( $at ) && is_dir( $at );
+		if ( $folder && ( ! $this->opens( $path, $said ) || ! $this->empties( $path, (array) $this->listed( $path ), $said ) ) ) {
+			return false;
+		}
+		// What was in it took its time.
+		$at = $folder ? $this->reaches( $path, $said ) : $at;
+		if ( null === $at ) {
+			return false;
+		}
+		if ( $folder ? @rmdir( $at ) : @unlink( $at ) ) {
+			++$said['gone'];
+			return true;
+		}
+		if ( ! in_array( self::last( $path ), $this->listed( self::above( $path ) ) ?? array( self::last( $path ) ), true ) ) {
+			return true;
+		}
+		$said['left']['stuck'][] = $path;
+		return false;
+	}
+
+	/**
+	 * Whether something may be removed now: this request may, and the way to it
+	 * is one in the folder of the copy. What it is itself, a link too, is not
+	 * asked.
+	 *
+	 * @param string $path Its path there.
+	 * @param array  $said What clear() says so far; gets the code.
+	 * @return string|null Its whole path; null for no.
+	 */
+	private function reaches( $path, array &$said ) {
+		$said['code'] = $this->may( false );
+		$at           = '' === $said['code'] ? $this->way( explode( '/', $path ) ) : null;
+		if ( '' === $said['code'] && null === $at ) {
+			$said['code']              = 'outside';
+			$said['left']['unknown'][] = $path;
+		}
+		return $at;
+	}
+
+	/**
+	 * Whether what is in a folder may go, asked before the first of it does.
+	 * It gets the rights that takes, where it is PHP's to give them; a folder
+	 * that stays has its own again.
+	 *
+	 * @param string $path Path of a folder, no link, that reaches() has asked for.
+	 * @param array  $said What clear() says so far; gets what stays.
+	 * @return bool
+	 */
+	private function opens( $path, array &$said ) {
+		$at   = $this->path( $path );
+		$mode = (int) fileperms( $at ) & 07777;
+		$more = 0700 !== ( $mode & 0700 ) && @chmod( $at, $mode | 0700 );
+		$kind = $this->keeps( $path, $said['places'] );
+		if ( '' === $kind ) {
+			return true;
+		}
+		if ( $more ) {
+			@chmod( $at, $mode );
+		}
+		$said['left'][ $kind ][] = $path;
+		return false;
+	}
+
+	/**
+	 * Why a folder in that of the copy stays as it is:
+	 *  - unknown: PHP cannot look into it;
+	 *  - store: a protected store. Only AB_MCP_Protected_Store removes one, as
+	 *    it knows what an open mark keeps there, and it was asked before;
+	 *  - site: another WordPress. It has a core, or a wp-config.php, as its core
+	 *    may lie in a folder of it, or the page that starts the core in such a
+	 *    folder. None came with the copy, which leaves each of them out; but of
+	 *    a plugin and a theme it takes every file, so there a name says nothing.
+	 *    So is the folder that holds the store of such a WordPress beside it:
+	 *    that of the copy lies beside this site.
+	 *
+	 * @param string $path   Path of a folder, no link.
+	 * @param array  $places AB_MCP_Own_Copy_Check::places().
+	 * @return string One of KINDS; '' for none.
+	 */
+	private function keeps( $path, array $places ) {
+		$at    = $this->path( $path );
+		$names = $this->listed( $path );
+		if ( null === $names || false === @lstat( $at . '/.' ) ) {
+			return 'unknown';
+		}
+		if ( 1 === preg_match( '#(?:^|/)' . AB_MCP_Protected_Store::UPLOADS_PREFIX . '[0-9a-f]{32}\z#', $path ) && in_array( AB_MCP_Protected_Store::OWNER, $names, true ) ) {
+			return 'store';
+		}
+		if ( AB_MCP_Protected_Store::PARENT === self::last( $path ) || AB_MCP_Own_Copy_Check::other_installation( $at ) ) {
+			return 'site';
+		}
+		$low = array_map( 'strtolower', $names );
+		if ( array() === array_intersect( array( self::BADGE, 'index.php' ), $low ) || ! AB_MCP_Own_Copy_Check::left_out( $path . '/' . self::BADGE, false, $places ) ) {
+			return '';
+		}
+		if ( in_array( self::BADGE, $low, true ) ) {
+			return 'site';
+		}
+		if ( is_file( $at . '/index.php' ) && false !== strpos( (string) @file_get_contents( $at . '/index.php', false, null, 0, 65536 ), 'wp-blog-header.php' ) ) {
+			foreach ( $names as $name ) {
+				if ( ! is_link( $at . '/' . $name ) && AB_MCP_Own_Copy_Check::other_installation( $at . '/' . $name ) ) {
+					return 'site';
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * @param string $path Path of a folder in that of the copy; '' for that one.
+	 * @return string[]|null What is in it; null where it does not read.
+	 */
+	private function listed( $path ) {
+		$names = @scandir( $this->path( $path ) );
+		return is_array( $names ) ? array_values( array_diff( $names, array( '.', '..' ) ) ) : null;
+	}
+
 	/* ------------------------------------------ a file of this site, in pieces */
 
 	/**
@@ -465,7 +782,7 @@ final class AB_MCP_Own_Copy_Dir {
 	 * @return bool
 	 */
 	private function named() {
-		return 1 === preg_match( '/^[0-9a-f]{32}\z/', $this->id ) && 1 === preg_match( AB_MCP_Own_Copy_Place::NAME, $this->name );
+		return 1 === preg_match( '/^[0-9a-f]{32}\z/', $this->id ) && 1 === preg_match( $this->renamed ? '#^(?!\.\.?\z)[^/\\\\\0]+\z#' : AB_MCP_Own_Copy_Place::NAME, $this->name );
 	}
 
 	/**
@@ -479,20 +796,32 @@ final class AB_MCP_Own_Copy_Dir {
 	 * @return bool
 	 */
 	private function inside( $path, $folder = false ) {
+		$at = false === strpos( $path, '\\' ) ? $this->way( $folder && '' === $path ? array() : explode( '/', $path ) ) : null;
+		return null !== $at && ! is_link( $at ) && ( $folder || ! is_dir( $at ) );
+	}
+
+	/**
+	 * The way to a path in the folder of the copy, as it is now: the folder is
+	 * there, right in that of WordPress, and so is every folder on the way, and
+	 * none of them is a link. What lies at its end is not asked.
+	 *
+	 * @param string[] $parts The parts of the path; none for the folder itself.
+	 * @return string|null The whole path; null where it is no such way.
+	 */
+	private function way( array $parts ) {
 		clearstatcache( true );
 		$root = realpath( ABSPATH );
 		if ( ! $this->named() || false === $root || rtrim( $root, '/\\' ) . DIRECTORY_SEPARATOR . $this->name !== realpath( ABSPATH . $this->name ) ) {
-			return false;
+			return null;
 		}
-		$at    = ABSPATH . $this->name;
-		$parts = $folder && '' === $path ? array() : explode( '/', $path );
+		$at = ABSPATH . $this->name;
 		foreach ( $parts as $part ) {
-			if ( is_link( $at ) || ! is_dir( $at ) || in_array( $part, array( '', '.', '..' ), true ) || false !== strpbrk( $part, "\\\0" ) ) {
-				return false;
+			if ( is_link( $at ) || ! is_dir( $at ) || in_array( $part, array( '', '.', '..' ), true ) || false !== strpos( $part, "\0" ) ) {
+				return null;
 			}
 			$at .= '/' . $part;
 		}
-		return ! is_link( $at ) && ( $folder || ! is_dir( $at ) );
+		return $at;
 	}
 
 	/**

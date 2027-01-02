@@ -50,6 +50,16 @@ final class AB_MCP_Own_Copy_Files {
 	/** Links, and folders that are guarded, at names. */
 	const NAMED = 5;
 
+	/** What comes first into a folder, each after the one before. */
+	const FIRST = array(
+		'.htaccess'          => '0',
+		'web.config'         => '1',
+		'wp-load.php'        => '2',
+		// In wp-admin, and in its folders that have one.
+		'admin.php'          => '3',
+		'wp-blog-header.php' => '4',
+	);
+
 	/** @var array The order. */
 	private $order;
 
@@ -222,9 +232,10 @@ final class AB_MCP_Own_Copy_Files {
 
 	/**
 	 * The names of a folder that come after one, the next one last: first what
-	 * protects it or is shown instead of its list, then the others, by their
-	 * bytes, so each call has the same order, whatever the language of the
-	 * server.
+	 * protects it, or leads a visitor of WordPress to its wp-config.php and so
+	 * to the guard of the copy (FIRST), or is shown instead of its list, then
+	 * the others, by their bytes, so each call has the same order, whatever the
+	 * language of the server.
 	 *
 	 * @param string[] $names Names.
 	 * @param string   $after The name done last; '' for none.
@@ -233,7 +244,7 @@ final class AB_MCP_Own_Copy_Files {
 	private static function order( array $names, $after ) {
 		$as   = static function ( $name ) {
 			$low = strtolower( $name );
-			return ( '.htaccess' === $low ? '0' : ( 'web.config' === $low ? '1' : ( 0 === strpos( $low, 'index.' ) ? '2' : '3' ) ) ) . $name;
+			return ( self::FIRST[ $low ] ?? ( 0 === strpos( $low, 'index.' ) ? '5' : '6' ) ) . $name;
 		};
 		$last = '' === $after ? '' : $as( $after );
 		$keys = array_filter(

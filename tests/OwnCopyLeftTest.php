@@ -63,7 +63,7 @@ final class OwnCopyLeftTest extends TestCase {
 	#[TestWith( array( 'WP_Options', 'option_name', 'CRON', true ) )]
 	#[TestWith( array( 'wp_options', 'option_name', 'cron_of_a_plugin', false ) )]
 	#[TestWith( array( 'wp_options', 'option_name', 'transient_x', false ) )]
-	#[TestWith( array( 'wp_options', 'option_name', 'ab_mcp_sync_copy', false ) )]
+	#[TestWith( array( 'wp_options', 'option_name', 'ab_mcp_sync_copy', true ) )]
 	#[TestWith( array( 'wp_options', 'option_name', 'ab_mcp_sync_copy_mark', false ) )]
 	#[TestWith( array( 'wp_options', 'option_name', 'ab_mcp_sync_copy_try', true ) )]
 	#[TestWith( array( 'wp_options', 'option_name', 'AB_MCP_sync_copy', true ) )]

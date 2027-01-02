@@ -11,8 +11,8 @@
  * (AB_MCP_Own_Copy_Files), the rules of a web server in a folder
  * (AB_MCP_Own_Copy_Access), and what this site hands on to it and the copy
  * takes (AB_MCP_Own_Copy_Forward, AB_MCP_Own_Copy_Inside), where its
- * protected store lies (AB_MCP_Protected_Store), and how it goes
- * (AB_MCP_Own_Copy_Remove).
+ * protected store lies (AB_MCP_Protected_Store), how it gets ready by itself
+ * (AB_MCP_Own_Copy_Arrive), and how it goes (AB_MCP_Own_Copy_Remove).
  *
  * @package AlphaBridge_MCP
  */
@@ -32,6 +32,7 @@ $hands = 'includes/copy/class-own-copy-forward.php';
 $in    = 'includes/copy/class-own-copy-inside.php';
 $quiet = 'includes/copy/class-own-copy-quiet.php';
 $store = 'includes/class-protected-store.php';
+$ready = 'includes/copy/class-own-copy-arrive.php';
 $test  = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyTest::' . $name . '( |$)/' );
 
 $value = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyValuesTest::' . $name . '( |$)/' );
@@ -338,8 +339,8 @@ return array(
 		'id'      => 'own-copy/protected-before-anything-lies-in-it',
 		'clause'  => 'order(): what protects a folder comes first',
 		'file'    => $files,
-		'search'  => "'.htaccess' === \$low ? '0'",
-		'replace' => "'.htaccess' === \$low ? '3'",
+		'search'  => "'.htaccess'          => '0',",
+		'replace' => "'.htaccess'          => '6',",
 		'run'     => $comes( 'testWhatProtectsAFolderComesFirstAndTheRestByItsBytes' ),
 		'expect'  => '/testWhatProtectsAFolderComesFirstAndTheRestByItsBytes/',
 	),
@@ -468,5 +469,59 @@ return array(
 		'replace' => "\$parent = dirname( untrailingslashit( ABSPATH ) ) . '/' . self::PARENT;",
 		'run'     => $keeps( 'testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt' ),
 		'expect'  => '/testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt/',
+	),
+	array(
+		'id'      => 'own-copy/only-the-agreement-of-this-click',
+		'clause'  => 'prepare(): an agreement from before the order began is none for it',
+		'file'    => $ready,
+		'search'  => " || (int) \$given['time'] < \$order['began']",
+		'replace' => ' || false',
+		'run'     => $it( 'OwnCopyArriveTest', 'testOnlyTheAgreementOfThisClickCounts' ),
+		'expect'  => '/testOnlyTheAgreementOfThisClickCounts/',
+	),
+	array(
+		'id'      => 'own-copy/the-file-where-no-plugin-loads',
+		'clause'  => 'looks(): this site sees itself that the copy has the file in its mu-plugins',
+		'file'    => $ready,
+		'search'  => "'loader'  => self::has_loader( \$order ),",
+		'replace' => "'loader'  => true,",
+		'run'     => $it( 'OwnCopyArriveTest', 'testACopyThatLacksSomethingIsNeverReady' ),
+		'expect'  => '/testACopyThatLacksSomethingIsNeverReady/',
+	),
+	array(
+		'id'      => 'own-copy/shown-before-the-guard-goes',
+		'clause'  => 'open(): the guard goes only after the copy has answered with the page and the refusals a visitor will get',
+		'file'    => $ready,
+		'search'  => "if ( ! self::shows_the_door( \$order, true ) || ! self::refuses_rest( \$order, '/index.php' ) || ! self::refuses_rest( \$order, '/wp-activate.php' ) ) {",
+		'replace' => 'if ( false ) {',
+		'run'     => $it( 'OwnCopyArriveTest', 'testTheGuardStaysUntilTheCopyHasShownThatItKeepsVisitorsOut' ),
+		'expect'  => '/testTheGuardStaysUntilTheCopyHasShownThatItKeepsVisitorsOut/',
+	),
+	array(
+		'id'      => 'own-copy/a-link-goes-itself',
+		'clause'  => 'goes(): a link to a folder is removed as the link it is, not as the folder it leads to',
+		'file'    => $dir,
+		'search'  => '$folder = null !== $at && ! is_link( $at ) && is_dir( $at );',
+		'replace' => '$folder = null !== $at && is_dir( $at );',
+		'run'     => $it( 'OwnCopyFolderGoesTest', 'testALinkGoesAndWhatItLeadsToStays' ),
+		'expect'  => '/testALinkGoesAndWhatItLeadsToStays/',
+	),
+	array(
+		'id'      => 'own-copy/its-badge-goes-last',
+		'clause'  => 'empties(): the wp-config.php of a copy that goes stays until nothing else is there',
+		'file'    => $dir,
+		'search'  => "if ( '' === \$folder && 0 === strcasecmp( self::BADGE, \$name ) ) {",
+		'replace' => 'if ( false ) {',
+		'run'     => $it( 'OwnCopyFolderGoesTest', 'testEachRequestTakesOneThingAndOneThatDiesLosesNothing' ),
+		'expect'  => '/testEachRequestTakesOneThingAndOneThatDiesLosesNothing/',
+	),
+	array(
+		'id'      => 'own-copy/only-the-store-of-its-folder',
+		'clause'  => 'uninstall_copy(): a store whose manifest names another folder is not that of the copy',
+		'file'    => $store,
+		'search'  => "'abspath'  => rtrim( \$site, '/\\\\' ) . DIRECTORY_SEPARATOR . \$name,",
+		'replace' => "'format'   => self::FORMAT,",
+		'run'     => $it( 'OwnCopyStoreTest', 'testNoOtherStoreGoes' ),
+		'expect'  => '/testNoOtherStoreGoes/',
 	),
 );

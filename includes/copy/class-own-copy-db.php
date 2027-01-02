@@ -358,6 +358,32 @@ final class AB_MCP_Own_Copy_Db {
 	}
 
 	/**
+	 * Hand a secret of this site to the copy: its row goes from the options of
+	 * this site to those of the copy within the database, so no statement has
+	 * it, and nothing that sees or notes statements. Only while the row names
+	 * what it belongs to; one of that name the copy has already stays.
+	 *
+	 * @param string $name  The name of the row.
+	 * @param string $names What its value has to name, which is no secret.
+	 * @return string Code; '' also where no row went.
+	 */
+	public function put_secret( $name, $names ) {
+		global $wpdb;
+		$table = $this->prefix . 'options';
+		return $this->write(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO ' . self::quoted( $table ) . ' ( option_name, option_value, autoload ) SELECT option_name, option_value, %s FROM ' . self::quoted( $wpdb->options ) . ' WHERE option_name = %s AND INSTR( option_value, %s ) > 0', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- two names of tables.
+				function_exists( 'wp_autoload_values_to_autoload' ) ? 'off' : 'no',
+				$name,
+				$names
+			),
+			$table,
+			'write',
+			$this->id
+		);
+	}
+
+	/**
 	 * Say that a row is too large, here or by who has read its size only.
 	 *
 	 * @param string $table Table.

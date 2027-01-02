@@ -13827,10 +13827,10 @@ msgid "Undo puts files, plugins and the theme back and brings deleted pages and 
 msgstr "Revenir en arrière remet en place les fichiers, les extensions et le thème, et récupère dans la corbeille les pages et articles supprimés. Certaines nouveautés peuvent rester, comme un nouveau lien de menu ou des réglages qu’une extension a créés à son activation."
 
 #, php-format
-msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgstr[0] "%d élément que vous avez supprimé sur la copie sera aussi supprimé sur le site de production. Les pages et articles y vont dans la corbeille."
-msgstr[1] "%d éléments que vous avez supprimés sur la copie seront aussi supprimés sur le site de production. Les pages et articles y vont dans la corbeille."
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgstr[0] "%d élément que vous avez supprimé sur la copie sera aussi supprimé sur le site de production. Les pages, articles et autres contenus y vont à la corbeille."
+msgstr[1] "%d éléments que vous avez supprimés sur la copie seront aussi supprimés sur le site de production. Les pages, articles et autres contenus y vont à la corbeille."
 
 #, php-format
 msgid "%d thing you deleted on the copy stays on the live site. The list below says why."

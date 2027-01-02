@@ -1294,7 +1294,8 @@ class AB_MCP_Sync_Post_Writer {
 			$taxonomies[] = (string) $term['taxonomy'];
 		}
 		foreach ( array_unique( $taxonomies ) as $taxonomy ) {
-			if ( ! taxonomy_exists( $taxonomy ) ) {
+			// Of an entry of a type of its own also one that is none of its type here: nobody would see it there.
+			if ( ! taxonomy_exists( $taxonomy ) || ( AB_MCP_Sync_Types::goes( $type ) && ! empty( $prepared['terms'][ $taxonomy ] ) && AB_MCP_Sync_Types::terms( $taxonomy ) && ! is_object_in_taxonomy( $type, $taxonomy ) ) ) {
 				/* translators: %s: a taxonomy. */
 				return self::locked( 'post:taxonomy_rule', sprintf( __( 'The taxonomy %s is not registered on this site.', 'alphabridge-mcp' ), $taxonomy ) );
 			}

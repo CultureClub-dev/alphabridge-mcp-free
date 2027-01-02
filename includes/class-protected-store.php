@@ -767,11 +767,13 @@ final class AB_MCP_Protected_Store {
 	 * installation's, which would give this one a new id and leave its backups
 	 * behind (decide()).
 	 *
-	 * @param string $dir Folder.
-	 * @param string $id  Id of this installation.
+	 * @param string     $dir Folder.
+	 * @param string     $id  Id of this installation.
+	 * @param array|null $is  What the manifest has to hold; null for what
+	 *                        identity() says (uninstall_copy() asks for a copy).
 	 * @return string own, foreign or unread.
 	 */
-	private static function owner_of( $dir, $id ) {
+	private static function owner_of( $dir, $id, ?array $is = null ) {
 		$file = $dir . '/' . self::OWNER;
 		if ( '' === (string) $id || is_link( $dir ) || is_link( $file ) ) {
 			return 'foreign';
@@ -793,7 +795,7 @@ final class AB_MCP_Protected_Store {
 		if ( ! is_array( $found ) ) {
 			return 'foreign';
 		}
-		foreach ( self::identity( $id ) as $key => $value ) {
+		foreach ( $is ?? self::identity( $id ) as $key => $value ) {
 			if ( ! isset( $found[ $key ] ) || ! is_string( $found[ $key ] ) || ! hash_equals( self::comparable( $key, $value ), self::comparable( $key, $found[ $key ] ) ) ) {
 				if ( 'address' === $key && isset( $found[ $key ] ) && is_string( $found[ $key ] ) && self::address_of_before( $value, $found[ $key ] ) ) {
 					continue;
@@ -2062,6 +2064,138 @@ final class AB_MCP_Protected_Store {
 			wp_clear_scheduled_hook( self::CRON );
 		}
 		self::forget();
+	}
+
+	/**
+	 * Remove the store of a staging copy this site made of itself, as that copy
+	 * goes (AB_MCP_Own_Copy_Remove): the folder of its id beside this site, and
+	 * each store in the uploads of the copy. Only one whose ownership manifest
+	 * has that id, the folder of the copy and the database with the prefix of
+	 * the copy goes, and never the one of this site; the address is not asked,
+	 * as somebody may have changed it in the copy. It goes under its own lock,
+	 * in pieces: group after group, then the rest, its manifest last, so that
+	 * the next request knows it again. What an open mark names stays, and so
+	 * does its folder (delete_path()). Nothing goes back to its place, as the
+	 * copy has none any more. The folder above goes where nothing is in it.
+	 *
+	 * @param string            $name    The name of the folder of the copy, in
+	 *                                   that of WordPress.
+	 * @param string            $prefix  The prefix of its tables.
+	 * @param string|null|false $id      Its id, as its tables have it; null or
+	 *                                   false where they do not say.
+	 * @param string|null       $uploads The folder of its uploads; null for none.
+	 * @param float             $until   When the time is used up
+	 *                                   (microtime( true )), after one group at
+	 *                                   least.
+	 * @return array{over:bool,left:array<string,string>} over: call it again;
+	 *         left: why a folder stays, by its path: store (an open mark keeps
+	 *         something in it), stuck (it does not go), unknown (it does not
+	 *         say whose it is).
+	 */
+	public static function uninstall_copy( $name, $prefix, $id, $uploads, $until ) {
+		$said = array(
+			'over' => false,
+			'left' => array(),
+		);
+		$site = realpath( ABSPATH );
+		if ( false === $site || '' === (string) $name || '' === (string) $prefix ) {
+			return $said;
+		}
+		$calls  = self::calls();
+		$parent = self::beside( '' );
+		$is     = array(
+			'format'   => self::FORMAT,
+			'abspath'  => rtrim( $site, '/\\' ) . DIRECTORY_SEPARATOR . $name,
+			'database' => hash( 'sha256', DB_NAME . '|' . $prefix ),
+		);
+		$roots  = self::valid_id( $id ) ? array( $parent . '/' . $id => $id ) : array();
+		foreach ( null === $uploads ? array() : (array) $calls->scandir( $uploads ) as $entry ) {
+			// Its name is made of the id, so a store says there itself which one it has.
+			$found = is_string( $entry ) && 0 === strpos( $entry, self::UPLOADS_PREFIX ) ? json_decode( (string) $calls->read( $uploads . '/' . $entry . '/' . self::OWNER, 4096 ), true ) : null;
+			$its   = is_array( $found ) ? $found['install_id'] ?? null : null;
+			if ( self::valid_id( $its ) && $entry === self::uploads_name( $its ) ) {
+				$roots[ $uploads . '/' . $entry ] = $its;
+			}
+		}
+		foreach ( $roots as $root => $its ) {
+			$is['install_id'] = $its;
+			if ( $its === self::install_id( false ) || is_link( $root ) || ! is_dir( $root ) ) {
+				continue;
+			}
+			$whose = self::owner_of( $root, $its, $is );
+			if ( 'own' !== $whose ) {
+				if ( 'unread' === $whose ) {
+					$said['left'][ $root ] = 'unknown';
+				} elseif ( array( '.', '..' ) === $calls->scandir( $root ) ) {
+					// A request ended between the manifest and the folder.
+					self::delete_path( $root, $root, array( 'empty' => true ) );
+				}
+				continue;
+			}
+			$gone = false;
+			$ran  = self::uninstall_locked(
+				$root,
+				static function () use ( $root, $its, $is, $until, &$said, &$gone ) {
+					$gone = self::clear_copy( $root, $its, $is, $until, $said['over'] );
+				},
+				$until
+			);
+			$lock = $root . '/' . self::LOCK_FILE;
+			if ( ! $ran && ! is_link( $lock ) && is_writable( file_exists( $lock ) ? $lock : $root ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable
+				// A request of the copy that began before it was shut still works there.
+				$said['over'] = true;
+			}
+			if ( $said['over'] ) {
+				return $said;
+			}
+			if ( ! $gone ) {
+				$said['left'][ $root ] = array() === self::guard( $root )['named'] ? 'stuck' : 'store';
+			}
+		}
+		if ( self::valid_id( $id ) && is_dir( $parent ) && ! is_link( $parent ) ) {
+			// Only when empty: the store of this site keeps it.
+			self::delete_path( $parent, $parent, array( 'empty' => true ) );
+		}
+		return $said;
+	}
+
+	/**
+	 * A piece of uninstall_copy(), under the lock of the folder.
+	 *
+	 * @param string $root  Folder of the store.
+	 * @param string $id    Its id.
+	 * @param array  $is    What its manifest has to hold.
+	 * @param float  $until When the time is used up.
+	 * @param bool   $over  Gets whether it is, with groups left.
+	 * @return bool Whether the folder is gone.
+	 */
+	private static function clear_copy( $root, $id, array $is, $until, &$over ) {
+		if ( 'own' !== self::owner_of( $root, $id, $is ) ) {
+			return ! is_dir( $root );
+		}
+		$calls = self::calls();
+		$how   = array( 'all_tmp' => true );
+		$went  = false;
+		foreach ( self::AREAS as $area ) {
+			// A link goes itself, with the rest below: what it leads to is somebody else's.
+			foreach ( is_link( $root . '/' . $area ) ? array() : array_diff( (array) $calls->scandir( $root . '/' . $area ), array( false, '.', '..' ) ) as $entry ) {
+				if ( '.json' === substr( $entry, -5 ) ) {
+					// It goes with its group.
+					continue;
+				}
+				$path = $root . '/' . $area . '/' . $entry;
+				$went = self::delete_path( $root, $path, $how + array( 'with' => $path . '.json' ) ) || $went;
+				if ( $went && microtime( true ) >= $until ) {
+					$over = true;
+					return false;
+				}
+			}
+		}
+		$all = true;
+		foreach ( array_diff( (array) $calls->scandir( $root ), array( false, '.', '..', self::OWNER, self::LOCK_FILE ), array_keys( self::GUARDS ) ) as $entry ) {
+			$all = self::delete_path( $root, $root . '/' . $entry, $how ) && $all;
+		}
+		return $all && self::delete_path( $root, $root, $how + array( 'last' => array( self::OWNER ) ) );
 	}
 
 	/**
@@ -4572,9 +4706,17 @@ final class AB_MCP_Protected_Store {
 		$out = array( 'outside' => self::beside( $id ) . '/' . $id );
 		$up  = wp_upload_dir( null, false );
 		if ( is_array( $up ) && empty( $up['error'] ) && ! empty( $up['basedir'] ) && ! empty( $up['baseurl'] ) ) {
-			$out['uploads'] = untrailingslashit( (string) $up['basedir'] ) . '/' . self::UPLOADS_PREFIX . substr( hash( 'sha256', 'ab-mcp-store|' . $id ), 0, 32 );
+			$out['uploads'] = untrailingslashit( (string) $up['basedir'] ) . '/' . self::uploads_name( $id );
 		}
 		return $out;
+	}
+
+	/**
+	 * @param string $id Id.
+	 * @return string The name of its folder in the uploads.
+	 */
+	private static function uploads_name( $id ) {
+		return self::UPLOADS_PREFIX . substr( hash( 'sha256', 'ab-mcp-store|' . $id ), 0, 32 );
 	}
 
 	/**
