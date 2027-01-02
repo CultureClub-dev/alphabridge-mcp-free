@@ -15,7 +15,9 @@
  * WHO COMES IN. At the top stands the guard: every request that reaches the
  * file ends there with 503 and nothing else, before WordPress loads, but one
  * with the header HEADER and the key of this order (key()). The file holds
- * the hash of that key only. open() takes the guard away and nothing else.
+ * the hash of that key only. Its answer has that header too, with CLOSED, so
+ * this site can tell it from any other 503. open() takes the guard away and
+ * nothing else.
  *
  * ITS ADDRESSES have no names (/staging/?page_id=5) until it is known that the
  * web server hands one with a name to the copy (AB_MCP_Own_Copy_Addresses);
@@ -63,6 +65,9 @@ final class AB_MCP_Own_Copy_Config {
 
 	/** The header with which this site comes into its copy while the guard stands. */
 	const HEADER = 'X-AB-MCP-Copy';
+
+	/** What that header says in the answer of the guard. */
+	const CLOSED = 'closed';
 
 	/** How the file begins. */
 	const TOP = "<?php\n";
@@ -156,6 +161,16 @@ final class AB_MCP_Own_Copy_Config {
 	 */
 	public static function open( array $order ) {
 		return self::without( $order, self::GUARD, self::READY );
+	}
+
+	/**
+	 * @param array $order Order.
+	 * @return bool|null Whether the guard stands; null where the file is not
+	 *                   the one this order has written.
+	 */
+	public static function is_shut( array $order ) {
+		$text = ( new AB_MCP_Own_Copy_Dir( $order ) )->badge();
+		return null === $text ? null : 0 === strpos( $text, self::TOP . self::GUARD );
 	}
 
 	/**
@@ -290,10 +305,12 @@ PHP;
 	 */
 	private static function guard( $hash ) {
 		$field = 'HTTP_' . strtoupper( str_replace( '-', '_', self::HEADER ) );
+		$says  = self::HEADER . ': ' . self::CLOSED;
 		return <<<PHP
 if ( ! isset( \$_SERVER['$field'] ) || ! hash_equals( '$hash', hash( 'sha256', \$_SERVER['$field'] ) ) ) {
 	if ( ! headers_sent() ) {
 		http_response_code( 503 );
+		header( '$says' );
 		header( 'Retry-After: 300' );
 		header( 'X-Robots-Tag: noindex' );
 		header( 'Cache-Control: private, no-store' );

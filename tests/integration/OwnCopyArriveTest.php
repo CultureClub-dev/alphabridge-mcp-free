@@ -6,8 +6,9 @@
  * folder of this site, over HTTP, both under a public https name
  * (support/https-names.php).
  *
- * The order runs in this process, and the WordPress of its copy is mostly
- * links.
+ * In the first case the order runs on a web server with two processes, with
+ * every file of this site. In the others it runs in this process, and the
+ * WordPress of its copy is mostly links.
  *
  * @package AlphaBridge_MCP
  */
@@ -35,6 +36,9 @@ use AB_MCP_Sync_Start as Start;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use WP_Application_Passwords;
+use WP_Error;
 
 require_once __DIR__ . '/support/trait-own-copy-stands.php';
 require_once AB_MCP_DIR . 'includes/copy/class-own-copy-arrive.php';
@@ -54,6 +58,15 @@ final class OwnCopyArriveTest extends TestCase {
 	private const LIVE = 'https://live.example.com';
 
 	private const CONSENT = 'ab_mcp_copy_consent';
+
+	/** Where the copy reports at the end of the request. */
+	private const KNOCK = '/index.php?rest_route=/alphabridge/v1/staging-copy';
+
+	/** What a visitor may ask for, and where WordPress loads no plugin. */
+	private const PAGES = array( '/index.php', '/index.php?rest_route=/wp/v2/posts', '/wp-activate.php?rest_route=/wp/v2/posts' );
+
+	/** @var callable|null What answers in the place of the copy, by address and arguments; null from it: the copy. */
+	private $says = null;
 
 	protected function setUp(): void {
 		global $wpdb;
@@ -75,14 +88,18 @@ final class OwnCopyArriveTest extends TestCase {
 		Store::forget();
 		// Under its name this site is another host than the one of both here, which every case may ask anyway.
 		defined( 'WP_ACCESSIBLE_HOSTS' ) || define( 'WP_ACCESSIBLE_HOSTS', '127.0.0.1' );
-		$this->has_names( WP_CONTENT_DIR . '/mu-plugins', self::LIVE );
+		$this->has_names( WP_CONTENT_DIR . '/mu-plugins' );
 		foreach ( array( 'option_home', 'option_siteurl' ) as $hook ) {
 			$this->filter( $hook, static fn(): string => self::LIVE );
 		}
 		$this->filter( 'ab_mcp_outbound_addresses', static fn(): array => array( '93.184.215.14' ) );
 		$here = self::address();
-		$goes = static function ( $answer, $args, $url ) use ( $here ) {
-			return 0 === strpos( $url, self::LIVE . '/' ) ? wp_remote_request( $here . substr( $url, strlen( self::LIVE ) ), array( 'reject_unsafe_urls' => false ) + $args ) : $answer;
+		$goes = function ( $answer, $args, $url ) use ( $here ) {
+			if ( 0 !== strpos( $url, self::LIVE . '/' ) ) {
+				return $answer;
+			}
+			$said = null === $this->says ? null : ( $this->says )( $url, $args );
+			return $said ?? wp_remote_request( $here . substr( $url, strlen( self::LIVE ) ), array( 'reject_unsafe_urls' => false ) + $args );
 		};
 		add_filter( 'pre_http_request', $goes, 10, 3 );
 		$this->undo[] = static fn() => remove_filter( 'pre_http_request', $goes, 10 );
@@ -102,10 +119,10 @@ final class OwnCopyArriveTest extends TestCase {
 		return dirname( AB_MCP_IT_Sites::docroot( 'a' ) ) . '/ab-mcp-store';
 	}
 
-	/** A must-use plugin of the WordPress with this folder for it: its name, and that both are on the web. */
-	private function has_names( string $dir, string $name ): void {
+	/** A must-use plugin of the WordPress with this folder for it, this site or its copy: its name, and that both are on the web, at this address here. */
+	private function has_names( string $dir, ?string $here = null ): void {
 		$made = ! is_dir( $dir ) && mkdir( $dir, 0755, true );
-		file_put_contents( $dir . '/it-names.php', '<?php $ab_it_names = ' . var_export( array( self::LIVE => self::address() ), true ) . '; $ab_it_name = ' . var_export( $name, true ) . '; require ' . var_export( __DIR__ . '/support/https-names.php', true ) . ';' );
+		file_put_contents( $dir . '/it-names.php', '<?php $ab_it_names = ' . var_export( array( self::LIVE => $here ?? self::address() ), true ) . '; $ab_it_name = ' . var_export( self::LIVE, true ) . " . ( 'staging' === basename( ABSPATH ) ? '/staging' : '' ); require " . var_export( __DIR__ . '/support/https-names.php', true ) . ';' );
 		if ( 0 !== strpos( $dir, self::folder( '/' ) ) ) {
 			$this->undo[] = static function () use ( $dir, $made ): void {
 				array_map( 'unlink', (array) glob( $dir . '/*.php' ) );
@@ -135,7 +152,7 @@ final class OwnCopyArriveTest extends TestCase {
 			'config'  => array( Config::class, 'run' ),
 			'files'   => function (): array {
 				self::linked();
-				$this->has_names( self::folder( '/wp-content/mu-plugins' ), self::LIVE . '/staging' );
+				$this->has_names( self::folder( '/wp-content/mu-plugins' ) );
 				return array( 'done' => true, 'at' => array(), 'code' => '' );
 			},
 			'report'  => array( Arrive::class, 'report' ),
@@ -165,13 +182,16 @@ final class OwnCopyArriveTest extends TestCase {
 		self::fail( "The order does not get to $step." );
 	}
 
-	/** What of at is new, as somebody had it stored. */
-	private static function put_at( callable $with ): void {
+	/** What of the order is new, as somebody had it stored. */
+	private static function put( callable $with ): void {
 		global $wpdb;
-		$order       = Copy::state();
-		$order['at'] = $with( $order['at'] );
-		self::assertSame( 1, $wpdb->update( $wpdb->options, array( 'option_value' => json_encode( $order ) ), array( 'option_name' => Copy::OPTION ) ) );
+		self::assertSame( 1, $wpdb->update( $wpdb->options, array( 'option_value' => json_encode( $with( Copy::state() ) ) ), array( 'option_name' => Copy::OPTION ) ) );
 		wp_cache_flush();
+	}
+
+	/** What of at is new. */
+	private static function put_at( callable $with ): void {
+		self::put( static fn( array $order ): array => array( 'at' => $with( $order['at'] ) ) + $order );
 	}
 
 	/** Every time the order and the copy have noted lies this much further back. */
@@ -186,6 +206,7 @@ final class OwnCopyArriveTest extends TestCase {
 		} );
 		if ( array() !== self::names( 'abs1_options' ) ) {
 			self::sql( "UPDATE abs1_options SET option_value = option_value - $seconds WHERE option_name = 'ab_mcp_sync_copy_try'" );
+			self::sql( "UPDATE abs1_options SET option_value = '1:dead' WHERE option_name = 'ab_mcp_sync_copy_lock'" );
 		}
 	}
 
@@ -415,7 +436,7 @@ final class OwnCopyArriveTest extends TestCase {
 
 	/** What the copy does at the end of one request: its answer came, and its report with it. */
 	private function knock(): int {
-		$status = self::ask( '/index.php?rest_route=/alphabridge/v1/staging-copy', self::key() )['status'];
+		$status = self::ask( self::KNOCK, self::key() )['status'];
 		wp_cache_flush();
 		return $status;
 	}
@@ -425,17 +446,45 @@ final class OwnCopyArriveTest extends TestCase {
 		self::assertSame( 1, $GLOBALS['wpdb']->update( 'abs1_options', array( 'option_value' => serialize( $with( self::row( 'ab_mcp_options', 'abs1_' ) ) ) ), array( 'option_name' => 'ab_mcp_options' ) ) );
 	}
 
+	/** The request that has the copy report does not reach it. */
+	private function stays_silent(): void {
+		$this->says = static fn( string $url ) => false === strpos( $url, self::KNOCK ) ? null : new WP_Error( 'http_request_failed', 'No answer.' );
+	}
+
+	/** Until it is so, as the copy does its part in a request of its own. */
+	private static function until( callable $is, string $what ): void {
+		for ( $n = 0; $n < 300; $n++ ) {
+			if ( $is() ) {
+				wp_cache_flush();
+				return;
+			}
+			usleep( 100000 );
+		}
+		self::fail( "Never: $what." );
+	}
+
+	/** The copy has done all it does by itself. */
+	private static function until_it_arrived(): void {
+		self::until( static fn(): bool => null === self::row( Sync::OPTION_MARK, 'abs1_' ), 'the copy arrived' );
+	}
+
 	/** The order, with a copy that reported and did all it does by itself. */
 	private function reported(): array {
 		self::click();
 		$this->to( 'report' );
 		self::assertSame( 'waits', $this->turn() );
-		self::assertSame( 404, $this->knock() );
+		self::until_it_arrived();
 		return Copy::state();
+	}
+
+	/** What a visitor gets of these pages of the copy. */
+	private static function visits(): array {
+		return array_map( static fn( string $page ): int => self::ask( $page )['status'], self::PAGES );
 	}
 
 	/** The secret is no row the tables bring along; the mark and the agreement are. */
 	public function testTheSecretGoesToTheCopyByItselfAndOnlyOnce(): void {
+		$this->stays_silent();
 		self::click();
 		$this->to( 'report' );
 		self::assertNull( self::preparation( 'abs1_' ) );
@@ -462,6 +511,7 @@ final class OwnCopyArriveTest extends TestCase {
 
 	#[DataProvider( 'copies_that_get_none' )]
 	public function testOnlyACopyThatCanStillReportGetsTheSecret( callable $with, string $code ): void {
+		$this->stays_silent();
 		self::click();
 		$this->to( 'report' );
 		if ( 'withdrawn' === $code ) {
@@ -475,6 +525,7 @@ final class OwnCopyArriveTest extends TestCase {
 	/** Where the database refuses the row, its text stands in what wpdb would keep. */
 	public function testARowTheDatabaseRefusesLeavesNothingOfTheSecret(): void {
 		global $wpdb, $EZSQL_ERROR;
+		$this->stays_silent();
 		self::click();
 		$this->to( 'report' );
 		$secret = self::row( Sync::OPTION_SECRET )['secret'];
@@ -566,9 +617,11 @@ final class OwnCopyArriveTest extends TestCase {
 
 	/** This site takes the report right while it looks: its secret goes as the key comes. */
 	public function testAReportThatComesWhileThisSiteLooksIsNoPreparationTakenBack(): void {
+		$this->stays_silent();
 		self::click();
 		$this->to( 'report' );
 		self::assertSame( 'waits', $this->turn() );
+		$this->says = null;
 		$came = 0;
 		$look = function ( $sql ) use ( &$came ) {
 			// Asked once state() has said that this site waits.
@@ -608,5 +661,378 @@ final class OwnCopyArriveTest extends TestCase {
 			}
 		}
 		$this->to( 'open' );
+	}
+
+	/* --------------------------------------------------- the whole way */
+
+	/** A web server of this site with two processes, as few as one that can ask itself has: its address. */
+	private function two_processes(): string {
+		$free = stream_socket_server( 'tcp://127.0.0.1:0' );
+		$here = (string) stream_socket_get_name( $free, false );
+		fclose( $free );
+		$root   = AB_MCP_IT_Sites::docroot( 'a' );
+		$log    = dirname( $root ) . '/run/it-two.log';
+		$server = proc_open( array( PHP_BINARY, '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', $here, '-t', $root, __DIR__ . '/bin/router.php' ), array( array( 'file', '/dev/null', 'r' ), array( 'file', $log, 'a' ), array( 'file', $log, 'a' ) ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => '2' ) + getenv() );
+		self::assertIsResource( $server );
+		$pid          = (int) proc_get_status( $server )['pid'];
+		$this->undo[] = static function () use ( $server, $pid, $log ): void {
+			exec( "pgrep -P $pid", $workers );
+			foreach ( array_merge( array( $pid ), array_map( 'intval', $workers ) ) as $one ) {
+				posix_kill( $one, SIGTERM );
+			}
+			proc_close( $server );
+			is_file( $log ) && unlink( $log );
+		};
+		self::until( static fn(): bool => ! is_wp_error( wp_remote_get( "http://$here/wp-includes/css/buttons.css" ) ), 'the server answers' );
+		return "http://$here";
+	}
+
+	/**
+	 * From the box to the copy that is connected, private and may be changed,
+	 * with one request after the other and nothing else; meanwhile visitors
+	 * come, and no secret stands where somebody could read it.
+	 */
+	public function testFromTheClickToTheCopyThatIsReadyNothingElseIsNeeded(): void {
+		global $wpdb;
+		$here    = $this->two_processes();
+		$goes_on = WP_CONTENT_DIR . '/mu-plugins/it-goes-on.php';
+		$emptied = dirname( AB_MCP_IT_Sites::docroot( 'a' ) ) . '/run/it-emptied';
+		$logs    = array( AB_MCP_IT_Sites::site( 'a' )['debug_log'], dirname( $emptied ) . '/it-two.log' );
+		$log     = array_map( static fn( string $file ): int => (int) @filesize( $file ), $logs );
+		copy( __DIR__ . '/support/own-copy-goes-on.php', $goes_on );
+		$this->has_names( WP_CONTENT_DIR . '/mu-plugins', $here );
+		$this->undo[] = static function () use ( $emptied ): void {
+			is_file( $emptied ) && unlink( $emptied );
+		};
+		// This site has names in its addresses, as most have: nobody answers to one that is free.
+		self::sql( "UPDATE {$wpdb->options} SET option_value = '/%postname%/' WHERE option_name = 'permalink_structure'" );
+		self::sql( "DELETE FROM {$wpdb->options} WHERE option_name = 'rewrite_rules'" );
+		wp_cache_flush();
+		$was    = array( self::row( 'blog_public' ), sha1_file( ABSPATH . 'wp-config.php' ) );
+		$order  = self::click();
+		$secret = array( Config::key( $order ) );
+		$steps  = array();
+		$doors  = array();
+		for ( $n = 0; $n < 300; $n++ ) {
+			$said = wp_remote_get( $here . '/?it_go=' . self::admin(), array( 'timeout' => 60 ) );
+			$text = is_wp_error( $said ) ? $said->get_error_message() : (string) wp_remote_retrieve_body( $said );
+			$is   = json_decode( $text, true );
+			self::assertIsArray( $is, $text );
+			self::assertSame( array( array(), true ), array( $is['seen'], $is['queries'] > 0 && $is['forms'] >= 4 ), 'where a secret stands' );
+			self::assertContains( $is['code'], array( '', 'waits' ), $text );
+			$steps[ $is['step'] ][] = $is['code'];
+			$row                    = self::row( Sync::OPTION_SECRET );
+			if ( null !== $row ) {
+				$secret[] = $row['secret'];
+			}
+			clearstatcache();
+			foreach ( self::PAGES as $page ) {
+				// Until the file is there, this is an address of this site.
+				if ( is_file( self::folder( explode( '?', $page )[0] ) ) ) {
+					$doors[ (int) wp_remote_retrieve_response_code( wp_remote_get( $here . '/staging' . $page, array( 'timeout' => 60 ) ) ) ][] = $is['step'] . ' ' . $page;
+				}
+			}
+			if ( 'done' === $is['state'] ) {
+				break;
+			}
+			'waits' === $is['code'] && usleep( 300000 );
+		}
+		wp_cache_flush();
+		$order = Copy::state();
+		self::assertSame( 'done', $order['state'], (string) wp_json_encode( array( $steps, $order['at'] ) ) );
+		self::assertSame( array(), array_diff( array_keys( $doors ), array( 503, 401 ) ), (string) wp_json_encode( array_diff_key( $doors, array( 503 => 0, 401 => 0 ) ) ) );
+		self::assertGreaterThan( 4000, $order['figures']['files']['files'], 'every file of this site' );
+
+		// Connected, private, and to be changed.
+		$key = Anchor::active( Anchor::stand() )['key_id'];
+		self::assertSame( array( self::LIVE . '/staging', $key, 'plain' ), array( $order['figures']['report']['url'], $order['figures']['report']['key_id'], $order['figures']['report']['addresses'] ) );
+		self::assertSame( array( 'connected', true ), array( Sync::state()['state'], Arrive::is_partner( $order ) ) );
+		$set = self::row( 'ab_mcp_options', 'abs1_' );
+		self::assertSame( array( 'staging', self::LIVE, true, Preview::LOCKED, 'full', '0' ), array( $set[ AB_MCP_Staging::KEY ]['role']['value'], $set[ AB_MCP_Staging::KEY ]['pair']['partner_url'], $set[ Preview::KEY ]['on'], $set[ Preview::KEY ]['hash'], $set[ Mode::KEY ], self::row( 'blog_public', 'abs1_' ) ) );
+		self::assertFileExists( self::loader() );
+		self::assertSame( array( null, null, null ), array( self::preparation(), self::preparation( 'abs1_' ), self::row( Sync::OPTION_MARK, 'abs1_' ) ) );
+		self::assertSame( array( 401, 401, 401 ), self::visits() );
+
+		// This site is as it was, and no cache was emptied.
+		self::assertSame( $was, array( self::row( 'blog_public' ), sha1_file( ABSPATH . 'wp-config.php' ) ) );
+		self::assertSame( array( false, false ), array( Preview::is_on(), is_file( $emptied ) ) );
+
+		// No log of the server has one of the two either.
+		foreach ( $logs as $n => $file ) {
+			$text = (string) @file_get_contents( $file, false, null, $log[ $n ] );
+			foreach ( array_unique( $secret ) as $one ) {
+				foreach ( array( $one, bin2hex( $one ), bin2hex( bin2hex( $one ) ) ) as $form ) {
+					self::assertFalse( false !== stripos( $text, $form ), basename( $file ) );
+				}
+			}
+		}
+
+		// An AI that is connected there writes there, and only there.
+		self::sql( "REPLACE INTO abs1_options ( option_name, option_value, autoload ) SELECT option_name, option_value, autoload FROM {$wpdb->options} WHERE option_name = 'ab_mcp_tokens'" );
+		$ai   = array( 'Authorization' => 'Bearer ' . AB_MCP_IT_Sites::credential( 'a', 'mcp_token' ), 'Content-Type' => 'application/json' );
+		$call = wp_remote_post( self::address() . '/staging/index.php?rest_route=/alphabridge/v1/mcp', array( 'timeout' => 60, 'headers' => $ai, 'body' => (string) wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array( 'name' => 'wp_create_post', 'arguments' => array( 'title' => 'Written by the AI' ) ) ) ) ) );
+		self::assertSame( 200, (int) wp_remote_retrieve_response_code( $call ), substr( (string) wp_remote_retrieve_body( $call ), 0, 400 ) );
+		self::assertSame( array( '1', '0' ), array( self::one( "SELECT COUNT(*) FROM abs1_posts WHERE post_title = 'Written by the AI'" ), self::one( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_title = 'Written by the AI'" ) ), substr( (string) wp_remote_retrieve_body( $call ), 0, 400 ) );
+
+		// It keeps its own folder beside the one of this site.
+		list( $password ) = WP_Application_Passwords::create_new_application_password( self::admin(), array( 'name' => 'A person' ) );
+		self::sql( "INSERT INTO abs1_usermeta ( user_id, meta_key, meta_value ) SELECT user_id, meta_key, meta_value FROM {$wpdb->usermeta} WHERE meta_key = '_application_passwords'" );
+		$own = json_decode( self::ask( '/index.php?rest_route=/it/v1/own', array( 'Authorization' => 'Basic ' . base64_encode( AB_MCP_IT_Sites::credential( 'a', 'login' ) . ':' . $password ) ) )['body'], true );
+		self::assertIsArray( $own );
+		self::assertSame( array( self::beside(), true ), array( dirname( $own['root'] ), is_dir( $own['root'] ) ), $own['root'] );
+		self::assertCount( 2, (array) glob( self::beside() . '/*', GLOB_ONLYDIR ) );
+		self::assertSame( self::LIVE . "/staging\n", file_get_contents( $emptied ), 'an emptied cache would have been noted' );
+	}
+
+	/** A visitor comes after every piece of the copy; it runs in this process, so none is missed. */
+	public function testWhoeverComesMeanwhileNeverComesIn(): void {
+		self::click();
+		$doors = array();
+		$with  = array();
+		foreach ( $this->workers() as $step => $worker ) {
+			$with[ $step ] = function ( array $order, float $until ) use ( $step, $worker, &$doors ): array {
+				$said = $worker( $order, 'rows' === $step ? 0.0 : $until );
+				if ( is_file( self::folder( '/wp-config.php' ) ) ) {
+					foreach ( is_dir( self::folder( '/wp-includes' ) ) ? self::visits() : array( self::ask( '/wp-config.php' )['status'] ) as $status ) {
+						$doors[ $status ][] = $step;
+					}
+				}
+				return $said;
+			};
+		}
+		for ( $n = 0; $n < 100 && 'done' !== $this->turn( $with ); $n++ ) {
+			self::assertSame( 'waits', Copy::state()['code'] );
+			usleep( 100000 );
+		}
+		self::assertSame( 'done', Copy::state()['state'] );
+		self::assertSame( array( 401, 503 ), self::sorted( array_keys( $doors ) ), (string) wp_json_encode( array_map( 'array_unique', $doors ) ) );
+		self::assertSame( array( 'config', 'files', 'report' ), self::sorted( array_values( array_unique( $doors[503] ) ) ) );
+		self::assertSame( array( 'open' ), array_values( array_unique( $doors[401] ) ) );
+		self::assertSame( array( 401, 401, 401 ), self::visits() );
+	}
+
+	/* ------------------------------------------- the request to the copy */
+
+	/** A must-use plugin of the copy, before every other one. */
+	private static function in_copy( string $code ): string {
+		$file = self::folder( '/wp-content/mu-plugins/000-it.php' );
+		file_put_contents( $file, '<?php ' . $code );
+		return $file;
+	}
+
+	/** Until the order says something else than waits; time goes by between two requests. What it says then. */
+	private function goes_by(): string {
+		for ( $n = 0; $n < 12; $n++ ) {
+			$code = $this->turn();
+			if ( 'waits' !== $code ) {
+				return $code;
+			}
+			self::later();
+		}
+		self::fail( 'The order waits for ever.' );
+	}
+
+	/** An answer that did not come from the copy. */
+	private static function an_answer( int $status, array $headers = array() ): array {
+		return array( 'headers' => $headers, 'body' => '', 'response' => array( 'code' => $status, 'message' => '' ), 'cookies' => array(), 'filename' => null );
+	}
+
+	/** An answer of the server alone says nothing of the key, and the next request goes as if nothing had been. */
+	public function testWhatTheServerAnswersByItselfIsNotYetAndTheOrderGoesOn(): void {
+		self::click();
+		$this->to( 'report' );
+		$calls      = array();
+		$this->says = static function ( string $url, array $args ) use ( &$calls ): ?array {
+			if ( false === strpos( $url, self::KNOCK ) ) {
+				return null;
+			}
+			$calls[] = (int) $args['timeout'];
+			return count( $calls ) < 3 ? self::an_answer( 503 ) : null;
+		};
+		self::assertSame( array( 'waits', 'waits' ), array( $this->turn(), $this->turn() ) );
+		self::assertSame( array( 1 ), $calls, 'one request, and then none for a while' );
+		self::later();
+		self::assertSame( 'waits', $this->turn() );
+		self::later();
+		self::assertSame( 'waits', $this->turn() );
+		self::assertSame( array( array( 1, 8, 8 ), 0 ), array( $calls, Copy::state()['at']['shut'] ) );
+		self::until_it_arrived();
+		$this->to( 'open' );
+	}
+
+	/** The guard says itself that it took no key; whatever else comes, the copy did not report. Then it begins anew. */
+	#[TestWith( array( 'no_knock' ) )]
+	#[TestWith( array( 'no_answer' ) )]
+	public function testACopyThatNeverReportsStaysShutAndCanBeTriedOnceMore( string $code ): void {
+		self::click();
+		$this->to( 'report' );
+		$calls      = 0;
+		$this->says = static function ( string $url, array $args ) use ( $code, &$calls ) {
+			if ( false === strpos( $url, self::KNOCK ) ) {
+				return null;
+			}
+			++$calls;
+			unset( $args['headers'][ Config::HEADER ] );
+			return 'no_knock' === $code ? wp_remote_request( self::address() . substr( $url, strlen( self::LIVE ) ), array( 'reject_unsafe_urls' => false ) + $args ) : new WP_Error( 'http_request_failed', 'No answer.' );
+		};
+		self::assertSame( array( $code, 5 ), array( $this->goes_by(), $calls ) );
+		self::assertSame( array( 'connected' !== Sync::state()['state'], array( 503, 503, 503 ) ), array( true, self::visits() ) );
+		$this->says = null;
+		self::assertSame( 'waits', $this->turn() );
+		self::until_it_arrived();
+		$this->to( 'open' );
+	}
+
+	/** Where the request of the copy ends, by what it was about to write. */
+	public static function ends_of_the_copy(): array {
+		return array(
+			'before its role'                    => array( '"role".*"ab_mcp_options"', 'used' ),
+			'after its role, before private'     => array( 's:6:"source";s:4:"copy";s:4:"turn".*"ab_mcp_options"', 'open' ),
+			'after private, before write access' => array( 's:12:"staging_copy".*"ab_mcp_options"', 'open' ),
+			'after write access, before the end' => array( 'INSERT.*"ab_mcp_mode_history"', 'open' ),
+		);
+	}
+
+	/** This site took a key from the copy, whatever became of the copy: the order holds which one, and is not ready. */
+	#[DataProvider( 'ends_of_the_copy' )]
+	public function testACopyWhoseRequestEndsOnItsWayIsNotReadyAndGoesOnWhereItCan( string $about, string $then ): void {
+		self::click();
+		$this->to( 'report' );
+		$flag = self::folder( '/it-ends' );
+		touch( $flag );
+		self::in_copy( 'add_filter( "query", static function ( $sql ) { if ( is_file( ' . var_export( $flag, true ) . ' ) && preg_match( ' . var_export( '/' . $about . '/s', true ) . ', str_replace( "\'", "\"", stripslashes( $sql ) ) ) ) { unlink( ' . var_export( $flag, true ) . ' ); exit; } return $sql; } );' );
+		self::assertSame( 'waits', $this->turn() );
+		self::until( static fn(): bool => ! file_exists( $flag ), 'the request of the copy ended' );
+		clearstatcache();
+		self::assertSame( 'connected', Sync::state()['state'], 'this site has its key' );
+		self::assertSame( 'waits', $this->turn() );
+		$key = Anchor::active( Anchor::stand() )['key_id'];
+		self::assertSame( array( $key, 'report', array( 503, 503, 503 ) ), array( Copy::state()['at']['key_id'], Copy::state()['step'], self::visits() ) );
+
+		self::later();
+		self::assertSame( 'waits', $this->turn() );
+		if ( 'used' === $then ) {
+			self::until( static fn(): bool => isset( self::row( Sync::OPTION_MARK, 'abs1_' )['word'] ), 'the copy knows that its report came' );
+			self::assertSame( array( 'used', 'used' ), array( $this->turn(), $this->turn() ) );
+			self::assertSame( array( $key, 'report', array( 503, 503, 503 ) ), array( Copy::state()['at']['key_id'], Copy::state()['step'], self::visits() ) );
+			return;
+		}
+		self::until_it_arrived();
+		self::assertSame( $key, $this->to( $then )['figures']['report']['key_id'] );
+	}
+
+	/** What keeps visitors out where WordPress loads no plugin cannot be written there, or search engines may come: the copy has its role and stays shut. */
+	#[TestWith( array( 'loader' ) )]
+	#[TestWith( array( 'search' ) )]
+	public function testACopyThatCannotGetWhatItNeedsStaysShut( string $missing ): void {
+		if ( 'loader' === $missing && 0 === posix_geteuid() ) {
+			self::markTestSkipped( 'This account may write everywhere.' );
+		}
+		self::click();
+		$this->to( 'report' );
+		$dir = self::folder( '/wp-content/mu-plugins' );
+		if ( 'loader' === $missing ) {
+			chmod( $dir, 0555 );
+			$this->undo[] = static fn() => chmod( $dir, 0755 );
+		} else {
+			self::in_copy( 'add_filter( "pre_update_option_blog_public", static fn() => "1" );' );
+		}
+		self::assertSame( 'waits', $this->turn() );
+		self::until( static fn(): bool => 'staging' === ( self::row( 'ab_mcp_options', 'abs1_' )[ AB_MCP_Staging::KEY ]['role']['value'] ?? '' ), 'the copy has its role' );
+		sleep( 1 );
+		self::assertSame( 'half', $this->goes_by() );
+		$order = Copy::state();
+		self::assertContains( $missing, $order['at']['missing'] );
+		self::assertSame( array( 'report', Anchor::active( Anchor::stand() )['key_id'], array( 503, 503, 503 ) ), array( $order['step'], $order['at']['key_id'], self::visits() ) );
+	}
+
+	/* ------------------------------------------------------- the opening */
+
+	/** The order at the step open. */
+	private function at_open(): array {
+		$this->reported();
+		return $this->to( 'open' );
+	}
+
+	public static function open_doors(): array {
+		return array(
+			'the page is there for everybody' => array( 'if ( ! isset( $_GET["rest_route"] ) ) { exit( "Hello" ); }' ),
+			'an error of the server'          => array( 'http_response_code( 500 ); exit;' ),
+			'the door of somebody else'       => array( 'http_response_code( 401 ); exit;' ),
+			'only the REST API is open'       => array( 'if ( false !== strpos( $_SERVER["SCRIPT_NAME"], "wp-activate" ) ) { header( "Content-Type: application/json" ); exit( "[]" ); }' ),
+			'the REST API gives an error'     => array( 'if ( false !== strpos( $_SERVER["SCRIPT_NAME"], "wp-activate" ) ) { http_response_code( 401 ); header( "Content-Type: application/json" ); exit( "{\"code\":\"rest_forbidden\"}" ); }' ),
+		);
+	}
+
+	/** With the key of this site the copy does not answer as it must answer a visitor. */
+	#[DataProvider( 'open_doors' )]
+	public function testTheGuardStaysUntilTheCopyHasShownThatItKeepsVisitorsOut( string $answers ): void {
+		$this->at_open();
+		$file  = self::in_copy( $answers );
+		$bytes = file_get_contents( self::folder( '/wp-config.php' ) );
+		self::assertSame( array( 'waits', 'waits', 'waits', 'waits', 'guard' ), array( $this->turn(), $this->turn(), $this->turn(), $this->turn(), $this->turn() ) );
+		self::assertTrue( $bytes === file_get_contents( self::folder( '/wp-config.php' ) ), 'byte for byte' );
+		self::assertSame( array( 'open', array( 503, 503, 503 ) ), array( Copy::state()['step'], self::visits() ) );
+		unlink( $file );
+		self::assertSame( array( 'done', array( 401, 401, 401 ) ), array( $this->turn(), self::visits() ) );
+	}
+
+	/** The pair was ended on this site meanwhile: no copy of somebody else gets open. */
+	public function testTheGuardStaysWhereTheCopyIsNotThePartnerOfThisSiteAnyMore(): void {
+		$this->at_open();
+		self::assertIsArray( AB_MCP_Staging::save( 'production', 'https://other.example.org', 'staging', self::admin(), 'form' ) );
+		self::assertSame( array( 'withdrawn', array( 503, 503, 503 ) ), array( $this->turn(), self::visits() ) );
+	}
+
+	/** The request ends right after the guard went. */
+	public function testARequestThatEndsAfterTheGuardWentLeavesAPrivateCopy(): void {
+		$order = $this->at_open();
+		$went  = null;
+		$this->turn( array( 'open' => static function ( array $order ) use ( &$went ): array {
+			$went = Config::open( $order );
+			throw new RuntimeException( 'The request ends.' );
+		} ) );
+		self::assertSame( array( '', array( 401, 401, 401 ) ), array( $went, self::visits() ) );
+		self::put( static fn( array $is ): array => array( 'until' => time() - 1 ) + $is );
+		self::assertSame( array( 'expired', array( 401, 401, 401 ) ), array( $this->turn(), self::visits() ) );
+		self::put( static fn( array $is ): array => array( 'until' => $order['until'] ) + $is );
+		self::assertSame( 'done', $this->turn() );
+	}
+
+	/** A server that keeps the file with the guard for a while still shuts a visitor out. */
+	public function testWhereAVisitorStillGetsTheOldAnswerTheOrderIsNotDone(): void {
+		$this->at_open();
+		$old        = 2;
+		$this->says = static function ( string $url, array $args ) use ( &$old ): ?array {
+			return isset( $args['headers'][ Config::HEADER ] ) || --$old < 0 ? null : self::an_answer( 503, array( 'x-ab-mcp-copy' => 'closed' ) );
+		};
+		self::assertSame( array( 'waits', 'waits', 'done' ), array( $this->turn(), $this->turn(), $this->turn() ) );
+		self::assertSame( array( 401, 401, 401 ), self::visits() );
+	}
+
+	/* ------------------------------------------------------ the switches */
+
+	/** What somebody switched off here is off there and everything else on; what was off by the rule of an old version was nobody's decision. */
+	#[TestWith( array( false ) )]
+	#[TestWith( array( true ) )]
+	public function testWhatIsSwitchedOffHereIsOffInTheCopy( bool $legacy ): void {
+		$tools     = array( 'wp_delete_post' => false, 'wp_list_users' => false );
+		$abilities = array( 'example/order-pizza' );
+		update_option( 'ab_mcp_tool_state', $tools );
+		update_option( 'ab_mcp_pro_abilities_off', $abilities );
+		AB_MCP_Settings::set( AB_MCP_Settings::KEY_LEGACY_SWITCHES, $legacy );
+		self::click();
+		$this->to( 'report' );
+		// What AlphaBridge MCP Pro does where write access goes on.
+		self::in_copy( 'add_action( "ab_mcp_reset_switches", static fn() => update_option( "ab_mcp_pro_abilities_off", array() ) );' );
+		self::assertSame( 'waits', $this->turn() );
+		self::until_it_arrived();
+		$this->to( 'open' );
+		self::assertSame( array( $legacy ? null : $tools, $abilities ), array( self::row( 'ab_mcp_tool_state', 'abs1_' ), self::row( 'ab_mcp_pro_abilities_off', 'abs1_' ) ) );
+		$set = self::row( 'ab_mcp_options', 'abs1_' );
+		self::assertSame( array( 'full', false ), array( $set[ Mode::KEY ], $set[ AB_MCP_Settings::KEY_LEGACY_SWITCHES ] ?? false ) );
+		$log = serialize( self::row( 'ab_mcp_audit', 'abs1_' ) );
+		self::assertSame( array( true, false ), array( false !== strpos( $log, 'switches as on the live site' ), false !== strpos( $log, 'every switch on' ) ), $log );
+		self::assertSame( array( $tools, $abilities, $legacy ), array( get_option( 'ab_mcp_tool_state' ), get_option( 'ab_mcp_pro_abilities_off' ), (bool) AB_MCP_Settings::get( AB_MCP_Settings::KEY_LEGACY_SWITCHES ) ), 'here nothing changed' );
 	}
 }

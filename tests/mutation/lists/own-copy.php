@@ -11,8 +11,8 @@
  * (AB_MCP_Own_Copy_Files), the rules of a web server in a folder
  * (AB_MCP_Own_Copy_Access), and what this site hands on to it and the copy
  * takes (AB_MCP_Own_Copy_Forward, AB_MCP_Own_Copy_Inside), where its
- * protected store lies (AB_MCP_Protected_Store), and how it goes
- * (AB_MCP_Own_Copy_Remove).
+ * protected store lies (AB_MCP_Protected_Store), how it gets ready by itself
+ * (AB_MCP_Own_Copy_Arrive), and how it goes (AB_MCP_Own_Copy_Remove).
  *
  * @package AlphaBridge_MCP
  */
@@ -32,6 +32,7 @@ $hands = 'includes/copy/class-own-copy-forward.php';
 $in    = 'includes/copy/class-own-copy-inside.php';
 $quiet = 'includes/copy/class-own-copy-quiet.php';
 $store = 'includes/class-protected-store.php';
+$ready = 'includes/copy/class-own-copy-arrive.php';
 $test  = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyTest::' . $name . '( |$)/' );
 
 $value = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyValuesTest::' . $name . '( |$)/' );
@@ -468,5 +469,32 @@ return array(
 		'replace' => "\$parent = dirname( untrailingslashit( ABSPATH ) ) . '/' . self::PARENT;",
 		'run'     => $keeps( 'testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt' ),
 		'expect'  => '/testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt/',
+	),
+	array(
+		'id'      => 'own-copy/only-the-agreement-of-this-click',
+		'clause'  => 'prepare(): an agreement from before the order began is none for it',
+		'file'    => $ready,
+		'search'  => " || (int) \$given['time'] < \$order['began']",
+		'replace' => ' || false',
+		'run'     => $it( 'OwnCopyArriveTest', 'testOnlyTheAgreementOfThisClickCounts' ),
+		'expect'  => '/testOnlyTheAgreementOfThisClickCounts/',
+	),
+	array(
+		'id'      => 'own-copy/the-file-where-no-plugin-loads',
+		'clause'  => 'looks(): this site sees itself that the copy has the file in its mu-plugins',
+		'file'    => $ready,
+		'search'  => "'loader'  => self::has_loader( \$order ),",
+		'replace' => "'loader'  => true,",
+		'run'     => $it( 'OwnCopyArriveTest', 'testACopyThatLacksSomethingIsNeverReady' ),
+		'expect'  => '/testACopyThatLacksSomethingIsNeverReady/',
+	),
+	array(
+		'id'      => 'own-copy/shown-before-the-guard-goes',
+		'clause'  => 'open(): the guard goes only after the copy has answered with the page and the refusal a visitor will get',
+		'file'    => $ready,
+		'search'  => 'if ( ! self::shows_the_door( $order, true ) || ! self::refuses_rest( $order ) ) {',
+		'replace' => 'if ( false ) {',
+		'run'     => $it( 'OwnCopyArriveTest', 'testTheGuardStaysUntilTheCopyHasShownThatItKeepsVisitorsOut' ),
+		'expect'  => '/testTheGuardStaysUntilTheCopyHasShownThatItKeepsVisitorsOut/',
 	),
 );
