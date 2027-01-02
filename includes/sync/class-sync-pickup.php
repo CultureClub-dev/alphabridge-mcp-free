@@ -2264,7 +2264,7 @@ final class AB_MCP_Sync_Pickup {
 	 * whether it read all of a type (whole). At the arrival of a copy
 	 * (arrival()) that state also has each object the copy has and it does not
 	 * know, as the copy has it: made here while the copy was. Read once per
-	 * request and report.
+	 * request, report and arrival or not.
 	 *
 	 * @param array  $found   AB_MCP_Sync_Report::find(), done.
 	 * @param string $source  The source of the confirmed key.
@@ -2272,7 +2272,7 @@ final class AB_MCP_Sync_Pickup {
 	 * @return array{s:array,l:array,start:array,named:array,whole:array<string,bool>}|WP_Error
 	 */
 	private static function pairs_lines( array $found, $source, $arrival = false ) {
-		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] ) {
+		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] && self::$pairs_lines['arrival'] === (bool) $arrival ) {
 			return self::$pairs_lines;
 		}
 		$staging = AB_MCP_Sync_Report::packages( $found['head']['packages'] );
@@ -2288,12 +2288,13 @@ final class AB_MCP_Sync_Pickup {
 			return $start;
 		}
 		$out = array(
-			'report' => (string) $found['gid'],
-			's'      => array(),
-			'l'      => array(),
-			'start'  => $start,
-			'named'  => AB_MCP_Sync_Start::names_now( $staging['lines'] ),
-			'whole'  => array(),
+			'report'  => (string) $found['gid'],
+			'arrival' => (bool) $arrival,
+			's'       => array(),
+			'l'       => array(),
+			'start'   => $start,
+			'named'   => AB_MCP_Sync_Start::names_now( $staging['lines'] ),
+			'whole'   => array(),
 		);
 		foreach ( AB_MCP_Sync_Pairs::RENEWS as $kind => $types ) {
 			foreach ( $types ?? array( null ) as $type ) {
