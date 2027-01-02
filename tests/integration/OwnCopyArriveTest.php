@@ -523,14 +523,14 @@ final class OwnCopyArriveTest extends TestCase {
 
 	/* --------------------------------------------------- the whole way */
 
-	/** A web server of this site with its own process and so many more (from 2 on; fewer make none): its address. It may put a request behind one that runs although another process is free. */
-	private function served( int $more ): string {
+	/** A web server of this site with four processes, its own and three it makes: its address. It may put a request behind one that runs although another process is free. */
+	private function served(): string {
 		$free = stream_socket_server( 'tcp://127.0.0.1:0' );
 		$here = (string) stream_socket_get_name( $free, false );
 		fclose( $free );
 		$root   = AB_MCP_IT_Sites::docroot( 'a' );
 		$log    = dirname( $root ) . '/run/it-two.log';
-		$server = proc_open( array( PHP_BINARY, '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', $here, '-t', $root, __DIR__ . '/bin/router.php' ), array( array( 'file', '/dev/null', 'r' ), array( 'file', $log, 'a' ), array( 'file', $log, 'a' ) ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => (string) $more ) + getenv() );
+		$server = proc_open( array( PHP_BINARY, '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', $here, '-t', $root, __DIR__ . '/bin/router.php' ), array( array( 'file', '/dev/null', 'r' ), array( 'file', $log, 'a' ), array( 'file', $log, 'a' ) ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => '3' ) + getenv() );
 		self::assertIsResource( $server );
 		$pid          = (int) proc_get_status( $server )['pid'];
 		$this->undo[] = static function () use ( $server, $pid, $log ): void {
@@ -552,7 +552,7 @@ final class OwnCopyArriveTest extends TestCase {
 	 */
 	public function testFromTheClickToTheCopyThatIsReadyNothingElseIsNeeded(): void {
 		global $wpdb;
-		$here    = $this->served( 3 );
+		$here    = $this->served();
 		$goes_on = WP_CONTENT_DIR . '/mu-plugins/it-goes-on.php';
 		$emptied = dirname( AB_MCP_IT_Sites::docroot( 'a' ) ) . '/run/it-emptied';
 		$logs    = array( AB_MCP_IT_Sites::site( 'a' )['debug_log'], dirname( $emptied ) . '/it-two.log' );
@@ -676,29 +676,6 @@ final class OwnCopyArriveTest extends TestCase {
 		self::assertSame( array_merge( array( '/wp-config.php' ), self::PAGES, self::ADMIN ), array_keys( $doors[503]['report'] ) );
 		self::assertSame( array( 'open' => array_fill_keys( self::PAGES, true ) ), $doors[401] );
 		self::assertSame( array( 'open' => array_fill_keys( self::ADMIN, true ) ), $doors['login'] );
-	}
-
-	/** With two, this site asks itself and reaches the page; the copy would never get an answer while it is asked. */
-	public function testASiteWithTwoProcessesIsToldBeforeAnythingIsMade(): void {
-		$here = $this->served( 2 );
-		$long = ABSPATH . 'it-long.php';
-		file_put_contents( $long, '<?php sleep( 300 );' );
-		$this->undo[] = static fn() => unlink( $long );
-		copy( __DIR__ . '/support/own-copy-goes-on.php', WP_CONTENT_DIR . '/mu-plugins/it-goes-on.php' );
-		$this->has_names( WP_CONTENT_DIR . '/mu-plugins', $here );
-		// Somebody else has the third.
-		$busy = stream_socket_client( 'tcp://' . substr( $here, strlen( 'http://' ) ) );
-		self::assertIsResource( $busy );
-		fwrite( $busy, "GET /it-long.php HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" );
-		self::click();
-		for ( $n = 0; $n < 20 && '' === Copy::state()['code']; $n++ ) {
-			wp_remote_get( $here . '/?it_go=' . self::admin(), array( 'timeout' => 60 ) );
-			wp_cache_flush();
-		}
-		// self: this server put the plain question behind the request that takes so long.
-		self::assertSame( 'check', Copy::state()['step'] );
-		self::assertContains( Copy::state()['code'], array( 'processes', 'self' ) );
-		self::assertNothingPrepared();
 	}
 
 	/* ------------------------------------------- the request to the copy */

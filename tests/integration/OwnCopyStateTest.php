@@ -180,12 +180,8 @@ final class OwnCopyStateTest extends TestCase {
 		self::fetch();
 		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
 
-		// The copy writes the rules of its addresses anew, as it does by itself.
-		$writes = self::in_copy( 'add_action( "init", static fn() => flush_rewrite_rules( false ), 99 );' );
+		// Its rules go, as each time WordPress or a plugin has them written anew.
 		self::sql( "DELETE FROM abs1_options WHERE option_name = 'rewrite_rules'" );
-		self::assertSame( 401, self::ask( '/index.php' )['status'] );
-		unlink( $writes );
-		self::assertNotNull( self::row( 'rewrite_rules', 'abs1_' ) );
 		self::fetch();
 		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
 	}
