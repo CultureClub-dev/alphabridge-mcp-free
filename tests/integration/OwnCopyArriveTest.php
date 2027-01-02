@@ -504,6 +504,16 @@ final class OwnCopyArriveTest extends TestCase {
 		return array_map( static fn( string $page ): int => self::ask( $page )['status'], self::PAGES );
 	}
 
+	/** It answers the first request later than this site waits for it, and its server notices that: it does its part all the same, and nobody has to ask again. */
+	public function testACopyThatAnswersLateReportsWithTheFirstRequest(): void {
+		self::click();
+		$this->to( 'report' );
+		self::in_copy( 'add_action( "rest_api_init", static fn() => usleep( 1800000 ) ); add_action( "shutdown", static function () { foreach ( array( 1, 2, 3 ) as $n ) { echo " "; while ( ob_get_level() ) { ob_end_flush(); } flush(); usleep( 100000 ); } }, 0 );' );
+		self::assertSame( 'waits', $this->turn() );
+		self::until_it_arrived();
+		self::assertSame( 1, Copy::state()['at']['calls'] );
+	}
+
 	/** The secret is no row the tables bring along; the mark and the agreement are. */
 	public function testTheSecretGoesToTheCopyByItselfAndOnlyOnce(): void {
 		$this->stays_silent();
