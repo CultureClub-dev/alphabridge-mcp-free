@@ -310,8 +310,8 @@ final class AB_MCP_Own_Copy_Remove {
 	}
 
 	/**
-	 * Whether a text gives this value, in upper or lower case: a server may
-	 * take both for the same.
+	 * Whether a text gives exactly this value. One server takes upper and lower
+	 * case for the same and another does not: the folder stays then.
 	 *
 	 * @param string $text Text of a wp-config.php.
 	 * @param string $line PREFIX, DATABASE or SERVER.
@@ -323,7 +323,7 @@ final class AB_MCP_Own_Copy_Remove {
 		preg_match_all( $line, $text, $found, PREG_PATTERN_ORDER | PREG_UNMATCHED_AS_NULL );
 		$same = array_map(
 			static function ( $value ) use ( $is ) {
-				return null === $value ? null : 0 === strcasecmp( $is, $value );
+				return null === $value ? null : $is === $value;
 			},
 			$found[2]
 		);

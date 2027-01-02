@@ -549,6 +549,8 @@ final class OwnCopyFolderGoesTest extends TestCase {
 			'a site somebody made of the copy in place' => array( static fn() => self::edited( array( "'abs1_'" => "'mine_'" ) ) ),
 			'one in place, with a database of its own'  => array( static fn() => self::edited( array( "'DB_NAME', '" . DB_NAME . "'" => "'DB_NAME', 'mine'" ) ) ),
 			'one in place, with a server of its own'    => array( static fn() => self::edited( array( "'DB_HOST', '" . DB_HOST . "'" => "'DB_HOST', 'db.example.org'" ) ) ),
+			'one in place, its prefix in capitals'      => array( static fn() => self::edited( array( "'abs1_'" => "'ABS1_'" ) ) ),
+			'one in place, its database in capitals'    => array( static fn() => self::edited( array( "'DB_NAME', '" . DB_NAME . "'" => "'DB_NAME', '" . strtoupper( DB_NAME ) . "'" ) ) ),
 			'a file'                                    => array( static function (): void {
 				AB_MCP_IT_Process::remove_tree( self::folder() );
 				file_put_contents( self::folder(), 'mine' );
@@ -572,6 +574,12 @@ final class OwnCopyFolderGoesTest extends TestCase {
 		self::assertSame( array( 'gone', '', array( 'foreign:staging' ) ), self::says( self::remove() ) );
 		self::assertSame( $is, self::is( self::folder() ) );
 		self::assertSame( array( array(), null ), array( self::names( 'abs' ), Copy::state() ) );
+	}
+
+	/** The server of this site has no letters here, so its line is asked by itself. */
+	public function testAServerInOtherLettersIsAnotherServer(): void {
+		$says = static fn( string $has ): ?bool => ( new \ReflectionMethod( Remove::class, 'says' ) )->invoke( null, "<?php\ndefine( 'DB_HOST', '$has' );\n", Remove::SERVER, 'localhost:/run/A.sock' );
+		self::assertSame( array( true, false, false ), array_map( $says, array( 'localhost:/run/A.sock', 'localhost:/run/a.sock', 'LOCALHOST:/run/A.sock' ) ) );
 	}
 
 	public function testWhereItWasRemovedByHandTheRestGoes(): void {
