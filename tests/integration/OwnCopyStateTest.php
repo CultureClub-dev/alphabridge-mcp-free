@@ -168,9 +168,24 @@ final class OwnCopyStateTest extends TestCase {
 	/* ------------------------------------- nothing, where nobody did a thing */
 
 	public function testACopyNobodyChangedHasNothingToTakeOver(): void {
-		$id = self::page( 'a-page', 'See <a href="' . self::LIVE . '/a-page/">this page</a>.' );
+		global $wpdb;
+		self::sql( "UPDATE {$wpdb->options} SET option_value = '/%postname%/' WHERE option_name = 'permalink_structure'" );
+		wp_cache_flush();
+		$GLOBALS['wp_rewrite']->init();
+		$this->undo[] = static fn() => $GLOBALS['wp_rewrite']->init();
+		flush_rewrite_rules( false );
+		$id = self::page( 'a-page', 'See <a href="' . self::LIVE . '/a-page/">this page</a> and <a href="' . self::LIVE . '/2026/11/05/">that day</a>.' );
 		$this->arrives();
 		self::assertSame( 'clone', Pairs::find_live( Anchor::active()['source_id'], 'post', (string) $id )['base_origin'] );
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
+
+		// The copy writes the rules of its addresses anew, as it does by itself.
+		$writes = self::in_copy( 'add_action( "init", static fn() => flush_rewrite_rules( false ), 99 );' );
+		self::sql( "DELETE FROM abs1_options WHERE option_name = 'rewrite_rules'" );
+		self::assertSame( 401, self::ask( '/index.php' )['status'] );
+		unlink( $writes );
+		self::assertNotNull( self::row( 'rewrite_rules', 'abs1_' ) );
 		self::fetch();
 		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
 	}
@@ -369,7 +384,7 @@ final class OwnCopyStateTest extends TestCase {
 		mkdir( $uploads, 0755, true );
 		$this->undo[] = static fn() => AB_MCP_IT_Process::remove_tree( $uploads );
 		for ( $n = 1; $n <= 6; $n++ ) {
-			file_put_contents( "$uploads/list-$n.pdf", "File $n" );
+			file_put_contents( "$uploads/list-$n.css", "File $n" );
 		}
 		$links = $this->workers()['files'];
 		$with  = self::whole( array(
@@ -398,7 +413,7 @@ final class OwnCopyStateTest extends TestCase {
 		};
 		$to_end();
 		$whole = self::pairs();
-		self::assertArrayHasKey( 'upload|it-own/list-6.pdf', $whole );
+		self::assertArrayHasKey( 'upload|it-own/list-6.css', $whole );
 		self::assertArrayHasKey( "post|$id", $whole );
 
 		// As before that step.
@@ -458,8 +473,8 @@ final class OwnCopyStateTest extends TestCase {
 
 		// A file this site deletes now was deleted here; it is nothing new of the copy.
 		self::assertSame( 'done', $this->turn( self::whole() ) );
-		unlink( "$uploads/list-3.pdf" );
+		unlink( "$uploads/list-3.css" );
 		self::fetch();
-		self::assertSame( array( array(), 'deleted_live' ), array( self::changes(), self::entries()['environment|upload|it-own/list-3.pdf']['result'] ) );
+		self::assertSame( array( array(), 'deleted_live' ), array( self::changes(), self::entries()['environment|upload|it-own/list-3.css']['result'] ) );
 	}
 }

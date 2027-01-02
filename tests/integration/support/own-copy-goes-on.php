@@ -17,6 +17,9 @@ if ( isset( $_GET['it_go'] ) && ! defined( 'SAVEQUERIES' ) ) {
 	define( 'SAVEQUERIES', true );
 }
 
+// What is due in this site asks it by itself, and would take the few processes of the server of these cases.
+defined( 'DISABLE_WP_CRON' ) || define( 'DISABLE_WP_CRON', true );
+
 /** A cache of pages that both sites share. */
 function wp_cache_clear_cache() {
 	file_put_contents( dirname( $_SERVER['DOCUMENT_ROOT'] ) . '/run/it-emptied', home_url() . "\n", FILE_APPEND );
