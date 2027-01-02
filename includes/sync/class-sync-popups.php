@@ -93,8 +93,7 @@ final class AB_MCP_Sync_Popups {
 	 * The note of a writer at a popup it switched off for the time it writes it: in
 	 * no comparison and no package (AB_MCP_Sync_Exclusions::POST_META_PREFIXES). An
 	 * array: enabled, the values of that field it gets once it is whole; whole, the
-	 * states it is whole in, by their hashes; seen, whether visitors saw it before;
-	 * back, whether a way back is under way.
+	 * states it is whole in, by their hashes; seen, whether visitors saw it before.
 	 */
 	const OFF = '_ab_mcp_popup_off';
 
@@ -248,16 +247,13 @@ final class AB_MCP_Sync_Popups {
 	 * somebody switched it on since.
 	 *
 	 * @param array[]|null $meta Its meta rows, as stored.
-	 * @return array{enabled:string[],whole:string[],seen:bool,back:bool}|null
+	 * @return array{enabled:string[],whole:string[],seen:bool}|null
 	 */
 	public static function mark( $meta ) {
 		$of   = static fn( string $key ): array => array_values( array_map( 'strval', array_column( array_filter( (array) $meta, static fn( $one ): bool => $key === $one['key'] ), 'value' ) ) );
 		$read = AB_MCP_Sync_Canon::unserialized( $of( self::OFF )[0] ?? '' );
 		$is   = $read['ok'] && is_array( $read['value'] ) ? $read['value'] : array();
-		return array( '0' ) === array_values( array_unique( $of( 'enabled' ) ) ) && is_array( $is['enabled'] ?? null ) && is_array( $is['whole'] ?? null ) ? $is + array(
-			'seen' => false,
-			'back' => false,
-		) : null;
+		return array( '0' ) === array_values( array_unique( $of( 'enabled' ) ) ) && is_array( $is['enabled'] ?? null ) && is_array( $is['whole'] ?? null ) ? $is + array( 'seen' => false ) : null;
 	}
 
 	/**

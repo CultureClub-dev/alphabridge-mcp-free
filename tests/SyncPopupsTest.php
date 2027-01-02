@@ -175,7 +175,7 @@ final class SyncPopupsTest extends TestCase {
 		};
 		$is   = static fn( array ...$of ): bool => null !== AB_MCP_Sync_Popups::mark( $rows( $of ) );
 		$off  = AB_MCP_Sync_Popups::OFF;
-		self::assertSame( array( 'enabled' => array( '1' ), 'whole' => array( 'x' ), 'seen' => true, 'back' => false ), AB_MCP_Sync_Popups::mark( $rows( array( array( 'enabled', '0' ), array( $off, $note ) ) ) ) );
+		self::assertSame( array( 'enabled' => array( '1' ), 'whole' => array( 'x' ), 'seen' => true ), AB_MCP_Sync_Popups::mark( $rows( array( array( 'enabled', '0' ), array( $off, $note ) ) ) ) );
 		self::assertSame( array( false, false, false, false, false ), array( $is( array( 'enabled', '1' ), array( $off, $note ) ), $is( array( $off, $note ) ), $is( array( 'enabled', '0' ) ), $is( array( 'enabled', '0' ), array( $off, 'x' ) ), $is( array( 'enabled', '0' ), array( $off, serialize( array( 'enabled' => array( '1' ) ) ) ) ) ) );
 		$said = static fn( string $note ): array => self::said( array(), array(), array( 'enabled' => '0', $off => $note, 'popup_settings' => serialize( array() ) ) );
 		self::assertSame( array( array( 'on' ), array(), array() ), array( $said( $note ), $said( str_replace( 's:1:"1"', 's:1:"0"', $note ) ), $said( str_replace( 'b:1', 'b:0', $note ) ) ) );
