@@ -24,8 +24,8 @@ final class AB_MCP_Own_Copy_Asks {
 	/** What is asked for, below the namespace of this plugin. */
 	const ROUTE = '/own-copy-asks';
 
-	/** The transient a word has, with its SHA-256 behind it: one of its own for each, as another request takes it away and this one would not know. */
-	const WORD = 'ab_mcp_own_copy_word';
+	/** The transient a word has, by its SHA-256: one of its own for each, as another request takes it away and this one would not know. */
+	const WORD = 'ab_mcp_own_copy_word_%s';
 
 	/** Seconds the word holds. */
 	const TTL = 60;
@@ -62,7 +62,7 @@ final class AB_MCP_Own_Copy_Asks {
 	 * @return string The name of its transient.
 	 */
 	private static function name( $word ) {
-		return self::WORD . '_' . hash( 'sha256', $word );
+		return sprintf( self::WORD, hash( 'sha256', $word ) );
 	}
 
 	/**
@@ -82,9 +82,9 @@ final class AB_MCP_Own_Copy_Asks {
 		if ( ! is_string( $word ) || false === get_transient( self::name( $word ) ) || ! delete_transient( self::name( $word ) ) ) {
 			return $result;
 		}
-		// As WordPress asks itself (wp-includes/cron.php).
+		// As WordPress asks itself (wp-includes/cron.php); at an address nobody asked for yet, as a cache of pages would answer without PHP.
 		$said     = wp_remote_get(
-			home_url( '/' ),
+			add_query_arg( 'ab_mcp_asks', bin2hex( random_bytes( 8 ) ), home_url( '/' ) ),
 			array(
 				'timeout'             => self::FRONT,
 				'redirection'         => 0,

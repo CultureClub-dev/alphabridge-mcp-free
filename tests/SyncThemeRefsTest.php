@@ -418,6 +418,45 @@ final class SyncThemeRefsTest extends TestCase {
 		self::assertSame( $names, AB_MCP_Sync_Refs::names_copy( $value, self::plan( $addresses ) ), (string) json_encode( $value ) );
 	}
 
+	/** @return array<string,array{0:string,1:mixed,2:bool}> The folder of this site on the disk, a value, and whether it leads to the copy in the folder staging. */
+	public static function own_copies(): array {
+		return array(
+			'the folder of a short path'         => array( '/app/', '/app/staging', true ),
+			'a file in it'                       => array( '/app/', 'It is /app/staging/index.php here.', true ),
+			'with slashes of JSON'               => array( '/app/', '{"a":"\\/app\\/staging\\/x"}', true ),
+			'percent-encoded'                    => array( '/app/', 'dir=%2Fapp%2Fstaging%2Fx', true ),
+			'after a line break of JSON'         => array( '/app/', '{"a":"x\\n\\/app\\/staging"}', true ),
+			'as an address of a file'            => array( '/app/', 'file:///app/staging/x', true ),
+			'on a longer path'                   => array( '/var/www/', "Pfad /var/www/staging/wp-content/uploads/", true ),
+			'on a disk with a letter'            => array( 'C:\\htdocs\\', 'C:\\htdocs\\staging\\x and C:/htdocs/staging', true ),
+			'the end of another path'            => array( '/var/www/', '/opt/var/www/staging/', false ),
+			'the end of another path, as JSON'   => array( '/var/www/', '"\\/opt\\/var\\/www\\/staging\\/"', false ),
+			'a folder of a website'              => array( '/app/', 'https://docs.example.org/app/staging/', false ),
+			'a folder that begins so'            => array( '/app/', array( '/app/staging-2/', '/app/stagings', '/app/staging.old/x' ), false ),
+			'only this site'                     => array( '/app/', array( '/app/wp-content/x', '/app' ), false ),
+			'at the root of the disk, a mention' => array( '/', 'The folder is called /staging here.', false ),
+			'at the root of the disk, what lies in it' => array( '/', '/staging/wp-content/x', true ),
+			'its address'                        => array( '/app/', 'See https://live.example.com/staging/x', true ),
+			'its address, slashes of JSON'       => array( '/app/', 'https:\\/\\/live.example.com\\/staging\\/x', true ),
+			'its address, JSON in JSON'          => array( '/app/', 'https:\\\\/\\\\/live.example.com\\\\/staging', true ),
+			'its address, encoded'               => array( '/app/', '?u=https%3A%2F%2Flive.example.com%2Fstaging', true ),
+			'its address without a scheme'       => array( '/app/', 'live.example.com/staging and //live.example.com/staging', true ),
+			'its name in the path of another address' => array( '/app/', 'https://docs.example.org/sites/live.example.com/staging/', false ),
+			'the same with slashes of JSON'      => array( '/app/', array( 'https:\\/\\/docs.example.org\\/sites\\/live.example.com\\/staging\\/', 'https:\\\\/\\\\/docs.example.org\\\\/sites\\\\/live.example.com\\\\/staging' ), false ),
+			'another host'                       => array( '/app/', array( 'https://my-live.example.com/staging/', 'https://live.example.com.example.org/staging' ), false ),
+			'this site'                          => array( '/app/', array( 'https://live.example.com/a/staging', 'https://live.example.com/staging-2/' ), false ),
+		);
+	}
+
+	#[DataProvider( 'own_copies' )]
+	public function testAValueThatLeadsToTheCopyThisSiteMadeOfItselfIsSeen( string $root, $value, bool $leads ): void {
+		$of       = static fn( string $name ): \ReflectionMethod => new \ReflectionMethod( AB_MCP_Sync_Refs::class, $name );
+		$patterns = $of( 'copy_patterns' )->invoke( null, self::plan( array( 'https://live.example.com/staging' => 'https://live.example.com' ) ), false );
+		self::assertCount( 1, $patterns );
+		$patterns[] = $of( 'disk_pattern' )->invoke( null, $root, 'staging' );
+		self::assertSame( $leads, $of( 'matches_any' )->invoke( null, $value, $patterns ), (string) json_encode( array( $value, $patterns ) ) );
+	}
+
 	public function testWhatStillNamesTheCopyAfterTheRewriteDoesNotGo(): void {
 		$copy = array( array( 'space' => 'address', 'id' => 0 ) );
 		self::assertSame( $copy, self::written( 'footer_note', 'Siehe STAGING.test' ) );

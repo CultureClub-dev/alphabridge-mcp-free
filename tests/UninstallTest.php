@@ -93,8 +93,6 @@ final class UninstallTest extends TestCase {
 		'ab_mcp_rp_said_',
 		'ab_mcp_rp_ask_',
 		'ab_mcp_cache_left_',
-		// The word of the check before a staging copy (AB_MCP_Own_Copy_Asks::WORD), a transient of a minute; its rows go with those.
-		'ab_mcp_own_copy_word',
 		// The action at which another plugin registers its packer for the purposes of a package
 		// (AB_MCP_Sync_Packers::ACTION, part 8.2a of the move); nothing stored.
 		'ab_mcp_sync_packers',
@@ -336,11 +334,13 @@ final class UninstallTest extends TestCase {
 
 	/** The marks a person has waiting for her next page, by the prefix of their transients. */
 	public static function marks(): array {
+		require_once dirname( __DIR__ ) . '/includes/copy/class-own-copy-asks.php';
 		return array(
 			'the outcome of a form'            => array( \AB_MCP_Transfer::OUTCOME . '7' ),
 			'the outcome on top of the page'   => array( \AB_MCP_Transfer::OUTCOME . 'top_7' ),
 			'what «Back to» refused'           => array( \AB_MCP_Admin::RP_SAID . '7' ),
 			'that a page cache is full'        => array( \AB_MCP_Admin::CACHE_LEFT . '7' ),
+			'the word of a check'              => array( sprintf( \AB_MCP_Own_Copy_Asks::WORD, hash( 'sha256', 'the word' ) ) ),
 		);
 	}
 

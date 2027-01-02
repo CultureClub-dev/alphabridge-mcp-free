@@ -544,7 +544,7 @@ final class OwnCopyCheckTest extends TestCase {
 			$said = wp_remote_get( self::LIVE . '/index.php?rest_route=/alphabridge/v1/own-copy-asks' . $word, array( 'timeout' => 60 ) );
 			return array( wp_remote_retrieve_response_code( $said ), json_decode( (string) wp_remote_retrieve_body( $said ), true )['code'] ?? 'front' );
 		};
-		$name         = \AB_MCP_Own_Copy_Asks::WORD . '_' . hash( 'sha256', 'the word' );
+		$name         = sprintf( \AB_MCP_Own_Copy_Asks::WORD, hash( 'sha256', 'the word' ) );
 		$this->undo[] = static fn() => delete_transient( $name );
 		$none         = array( 404, 'rest_no_route' );
 		self::assertSame( array( $none, $none ), array( $asks( '' ), $asks( '&word=' . str_repeat( 'a', 32 ) ) ) );
