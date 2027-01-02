@@ -70,7 +70,10 @@ final class OwnCopyStateTest extends TestCase {
 			}
 		}
 		$this->to( 'open', self::whole( $with ) );
-		self::assertSame( 'done', $this->turn( self::whole( $with ) ) );
+		for ( $n = 0; $n < 4 && 'done' !== $code = $this->turn( self::whole( $with ) ); $n++ ) {
+			self::assertSame( 'waits', $code, 'an answer that came too late' );
+		}
+		self::assertSame( 'done', $code );
 	}
 
 	/** A person puts everything live, to the end of the click; or, where the case says so, is told that there is nothing to take over. */
@@ -118,15 +121,30 @@ final class OwnCopyStateTest extends TestCase {
 		return self::one( $GLOBALS['wpdb']->prepare( 'SELECT post_content FROM ' . ( '' === $prefix ? $GLOBALS['wpdb']->posts : $prefix . 'posts' ) . ' WHERE ID = %d', $id ) );
 	}
 
-	/* ------------------------------------- nothing, where nobody did a thing */
+	/** What this PHP says in the copy, in a request of its own, with its plugins and as the administrator. */
+	private static function there( string $code ) {
+		$file = self::in_copy( 'isset( $_GET["it_there"] ) && add_action( "init", static function () { wp_set_current_user( ' . self::admin() . ' ); $said = ( static function () { ' . $code . ' } )(); header( "Content-Type: application/json" ); echo wp_json_encode( $said ); exit; }, PHP_INT_MAX );' );
+		$said = wp_remote_get( self::LIVE . '/staging/index.php?it_there=1', array( 'timeout' => 60, 'redirection' => 0 ) );
+		$body = (string) wp_remote_retrieve_body( $said );
+		unlink( $file );
+		self::assertSame( 200, wp_remote_retrieve_response_code( $said ), $body );
+		return json_decode( $body, true );
+	}
 
-	public function testACopyNobodyChangedHasNothingToTakeOver(): void {
+	/** This site has names in its addresses, as most have. */
+	private function with_names_in_its_addresses(): void {
 		global $wpdb;
 		self::sql( "UPDATE {$wpdb->options} SET option_value = '/%postname%/' WHERE option_name = 'permalink_structure'" );
 		wp_cache_flush();
 		$GLOBALS['wp_rewrite']->init();
 		$this->undo[] = static fn() => $GLOBALS['wp_rewrite']->init();
 		flush_rewrite_rules( false );
+	}
+
+	/* ------------------------------------- nothing, where nobody did a thing */
+
+	public function testACopyNobodyChangedHasNothingToTakeOver(): void {
+		$this->with_names_in_its_addresses();
 		$id = self::page( 'a-page', 'See <a href="' . self::LIVE . '/a-page/">this page</a> and <a href="' . self::LIVE . '/2026/11/05/">that day</a>.' );
 		$this->arrives();
 		self::assertSame( 'clone', Pairs::find_live( Anchor::active()['source_id'], 'post', (string) $id )['base_origin'] );
@@ -488,6 +506,237 @@ final class OwnCopyStateTest extends TestCase {
 		self::assertSame( 'deleted_on_staging', self::entries()[ "post|page|$id" ]['result'] );
 	}
 
+	/** A plugin that came along and that somebody deleted there, on its page of plugins. */
+	public function testAPluginSomebodyDeletedOnTheCopyIsNamedAndStaysHere(): void {
+		$here         = WP_PLUGIN_DIR . '/it-own';
+		$this->undo[] = static fn() => AB_MCP_IT_Process::remove_tree( $here );
+		self::plugin( $here, '1.0' );
+		$this->arrives( null, null, $this->as_files( 'it-own' ) );
+		self::assertTrue( self::there( 'require_once ABSPATH . "wp-admin/includes/plugin.php"; require_once ABSPATH . "wp-admin/includes/file.php"; return delete_plugins( array( "it-own/it-own.php" ) );' ) );
+		self::assertDirectoryDoesNotExist( self::folder( '/wp-content/plugins/it-own' ) );
+		self::fetch();
+		self::assertSame( array( 'environment|plugin|it-own' => 'deleted_on_staging keep' ), self::changes() );
+		self::puts_live( false );
+		self::assertFileExists( $here . '/it-own.php' );
+	}
+
+	/** The worker that brings these plugins into the copy as files of its own, as the real one does. */
+	private function as_files( string ...$names ): array {
+		$links = $this->workers()['files'];
+		return array(
+			'files' => static function () use ( $links, $names ): array {
+				$said = $links();
+				foreach ( $names as $name ) {
+					unlink( self::folder( "/wp-content/plugins/$name" ) );
+					self::plugin( self::folder( "/wp-content/plugins/$name" ), '1.0' );
+				}
+				return $said;
+			},
+		);
+	}
+
+	/** A plugin that is a link on this site, changed on the copy: nothing is ever written through the link. */
+	public function testAPluginThatIsALinkHereIsNeverWrittenThrough(): void {
+		$elsewhere    = AB_MCP_IT_Process::temp_dir();
+		$here         = WP_PLUGIN_DIR . '/it-own';
+		$this->undo[] = static fn() => AB_MCP_IT_Process::remove_tree( $elsewhere );
+		$this->undo[] = static fn() => unlink( $here );
+		self::plugin( $elsewhere . '/it-own', '1.0' );
+		self::assertTrue( symlink( $elsewhere . '/it-own', $here ) );
+		$page = self::page( 'a-page', 'A' );
+		$this->arrives( null, null, $this->as_files( 'it-own' ) );
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
+
+		$was = self::as_it_is( array( $here, "$elsewhere/it-own", "$elsewhere/it-own/it-own.php" ) );
+		self::plugin( self::folder( '/wp-content/plugins/it-own' ), '2.0' );
+		file_put_contents( self::folder( '/wp-content/plugins/it-own/more.php' ), '<?php' );
+		self::writes_there( $page, 'A word.' );
+		self::fetch();
+		self::assertSame( 'locked', self::entries()['environment|plugin|it-own']['action'] );
+		self::puts_live();
+		self::assertSame( array( 'A word.', $was ), array( self::content( $page ), self::as_it_is( array_keys( $was ) ) ) );
+		self::assertSame( array( '.', '..', 'it-own.php' ), scandir( "$elsewhere/it-own" ) );
+	}
+
+	/** These files and folders as they are: what each is, its rights, when it was written and what it says, by path. */
+	private static function as_it_is( array $paths ): array {
+		clearstatcache();
+		$out = array();
+		foreach ( $paths as $path ) {
+			$is           = lstat( $path );
+			$out[ $path ] = array( $is['mode'], $is['mtime'], $is['ino'], is_link( $path ) ? readlink( $path ) : ( is_file( $path ) && is_readable( $path ) ? sha1_file( $path ) : '' ) );
+		}
+		return $out;
+	}
+
+	/* ------------------------------------ what somebody made or changed there */
+
+	/** A new page with a new image and a link to another new page; and a word written into a field, a widget and a setting of the theme. */
+	public function testWhatSomebodyMadeOnTheCopyArrivesWithTheAddressesOfThisSite(): void {
+		global $wpdb;
+		$this->with_names_in_its_addresses();
+		$uploads      = WP_CONTENT_DIR . '/uploads';
+		$there        = is_dir( $uploads );
+		$this->undo[] = static fn() => $there || AB_MCP_IT_Process::remove_tree( $uploads );
+		$see          = 'See <a href="' . self::LIVE . '/a-page/">this page</a> first.';
+		$capital      = 'HTTPS://LIVE.EXAMPLE.COM/X';
+		$ids          = array();
+		foreach ( array( 'a-page' => $see, 'in-capitals' => $capital ) as $name => $note ) {
+			$ids[ $name ] = self::page( $name, 'x' );
+			update_post_meta( $ids[ $name ], 'it_note', $note );
+		}
+		update_option( 'widget_block', array( 2 => array( 'content' => "<p>$see</p>" ), '_multiwidget' => 1 ) );
+		update_option( 'sidebars_widgets', array( 'wp_inactive_widgets' => array(), 'sidebar-1' => array( 'block-2' ), 'array_version' => 3 ) );
+		set_theme_mod( 'it_footer', $see );
+		// WordPress notes in the same row that there is no additional CSS, where somebody asks for it.
+		$rows = static fn(): array => array( self::row( 'widget_block' ), self::row( 'sidebars_widgets' ), array_diff_key( self::row( 'theme_mods_' . get_stylesheet() ), array( 'custom_css_post_id' => 0 ) ) );
+		$was  = $rows();
+		$this->arrives();
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
+
+		// What is new here meanwhile has the numbers of what will be new there.
+		self::page( 'new-here', 'x' );
+		self::page( 'new-here-too', 'x' );
+		$new = self::there( '
+			require_once ABSPATH . "wp-admin/includes/image.php";
+			$file   = wp_upload_bits( "it-new.png", null, base64_decode( "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" ) );
+			$image  = wp_insert_attachment( array( "post_mime_type" => "image/png", "post_title" => "It new", "post_status" => "inherit" ), $file["file"] );
+			wp_update_attachment_metadata( $image, wp_generate_attachment_metadata( $image, $file["file"] ) );
+			$second = wp_insert_post( array( "post_type" => "page", "post_status" => "publish", "post_name" => "it-second", "post_title" => "It second", "post_content" => "The second." ) );
+			$first  = wp_insert_post( wp_slash( array( "post_type" => "page", "post_status" => "publish", "post_name" => "it-first", "post_title" => "It first", "post_content" => "<!-- wp:image {\"id\":$image} --><figure class=\"wp-block-image\"><img src=\"" . $file["url"] . "\" alt=\"\" class=\"wp-image-$image\"/></figure><!-- /wp:image --><p><a href=\"" . get_permalink( $second ) . "\">The second</a></p>" ) ) );
+			foreach ( ' . var_export( array_values( $ids ), true ) . ' as $id ) {
+				update_post_meta( $id, "it_note", wp_slash( get_post_meta( $id, "it_note", true ) . " A word." ) );
+			}
+			$blocks                = get_option( "widget_block" );
+			$blocks[2]["content"] .= "<p>A word.</p>";
+			update_option( "widget_block", $blocks );
+			set_theme_mod( "it_footer", get_theme_mod( "it_footer" ) . " A word." );
+			return array( "content" => get_post( $first )->post_content, "notes" => array( get_post_meta( ' . $ids['a-page'] . ', "it_note", true ), get_post_meta( ' . $ids['in-capitals'] . ', "it_note", true ) ) );
+		' );
+		self::assertSame( 2, substr_count( $new['content'], self::LIVE . '/staging/' ), $new['content'] );
+		self::fetch();
+		self::puts_live();
+		wp_cache_flush();
+		$first  = get_page_by_path( 'it-first' );
+		$second = get_page_by_path( 'it-second' );
+		self::assertSame( array( 'publish', 'publish', 'The second.' ), array( $first->post_status ?? null, $second->post_status ?? null, $second->post_content ?? null ) );
+		self::assertSame( 1, preg_match( '~^<!-- wp:image \{"id":(\d+)\} --><figure class="wp-block-image"><img src="(' . preg_quote( self::LIVE, '~' ) . '/wp-content/uploads/[0-9/]*it-new\.png)" alt="" class="wp-image-\1"/></figure><!-- /wp:image --><p><a href="' . preg_quote( self::LIVE, '~' ) . '/\\?page_id=' . $second->ID . '">The second</a></p>\z~', $first->post_content, $is ), $first->post_content );
+		self::assertSame( array( $is[2], true ), array( self::LIVE . '/wp-content/uploads/' . get_post_meta( (int) $is[1], '_wp_attached_file', true ), is_file( (string) get_attached_file( (int) $is[1] ) ) ) );
+		self::assertSame( array( "$see A word.", $capital ), array( get_post_meta( $ids['a-page'], 'it_note', true ), get_post_meta( $ids['in-capitals'], 'it_note', true ) ) );
+		// A widget and a setting of the theme are AlphaBridge Pro's: here they stay on the copy, and are named.
+		self::assertSame( $was, $rows() );
+		self::assertSame( array(), preg_grep( '~/staging~i', array_map( 'serialize', $wpdb->get_results( "SELECT post_content, post_title, guid FROM {$wpdb->posts} UNION SELECT meta_key, meta_value, '' FROM {$wpdb->postmeta}", ARRAY_N ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the names of two tables.
+		self::fetch();
+		$left = implode( ' ', array_keys( self::changes() ) );
+		foreach ( array( 'widget_area|', 'theme_mod|', 'post|page|' . $ids['in-capitals'] ) as $one ) {
+			self::assertStringContainsString( $one, $left );
+		}
+	}
+
+	/* ------------------------------------- what never comes into the copy */
+
+	/**
+	 * With every real file: what stays away from the copy is not deleted there,
+	 * counts nowhere, and is the same here after a click on everything, in what
+	 * it says, its time and its rights. So is the setup of WordPress, and the
+	 * access to a store of pictures, also where somebody fills one in there.
+	 */
+	public function testWhatNeverCameIntoTheCopyIsNotDeletedThereAndStaysAsItIs(): void {
+		if ( 0 === posix_geteuid() ) {
+			self::markTestSkipped( 'Root reads every folder.' );
+		}
+		// A server of its own: that of every case would take the folders of this copy for those of the next one, whose are links.
+		$server = $this->served();
+		$this->has_names( WP_CONTENT_DIR . '/mu-plugins', $server );
+		$this->says = static fn( string $url, array $args ) => wp_remote_request( $server . substr( $url, strlen( self::LIVE ) ), array( 'reject_unsafe_urls' => false ) + $args );
+		$made      = array( WP_CONTENT_DIR . '/uploads', ABSPATH . 'it-shop', ABSPATH . 'it-private.sql' );
+		$elsewhere = AB_MCP_IT_Process::temp_dir();
+		foreach ( $made as $path ) {
+			self::assertFileDoesNotExist( $path );
+		}
+		$this->undo[] = static function () use ( $made, $elsewhere ): void {
+			is_dir( $made[0] . '/it-closed' ) && chmod( $made[0] . '/it-closed', 0755 );
+			array_map( array( AB_MCP_IT_Process::class, 'remove_tree' ), array( ...$made, $elsewhere ) );
+		};
+		$files = array(
+			'wp-content/uploads/it-guarded/.htaccess'    => "Require all denied\n",
+			'wp-content/uploads/it-guarded/customer.png' => 'A picture',
+			'wp-content/uploads/it-guarded/backup.sql'   => 'INSERT',
+			'wp-content/uploads/it-open/.env'            => 'KEY=none',
+			'wp-content/uploads/it-open/list.sql.zip'    => 'A private list',
+			'wp-content/uploads/it-open/list.css'        => 'Goes along',
+			'wp-content/uploads/it-closed/list.css'      => 'Not read',
+			'it-shop/wp-load.php'                        => '<?php',
+			'it-shop/wp-includes/version.php'            => '<?php',
+			'it-shop/wp-config.php'                      => '<?php // Its own.',
+			'it-private.sql'                             => 'INSERT',
+		);
+		foreach ( $files as $path => $text ) {
+			is_dir( dirname( ABSPATH . $path ) ) || mkdir( dirname( ABSPATH . $path ), 0755, true );
+			file_put_contents( ABSPATH . $path, $text );
+			touch( ABSPATH . $path, 1700000000 + crc32( $path ) % 1000000 );
+		}
+		chmod( ABSPATH . 'wp-content/uploads/it-open/.env', 0600 );
+		file_put_contents( "$elsewhere/file.css", 'Not of this site' );
+		self::assertTrue( symlink( "$elsewhere/file.css", $made[0] . '/it-open/link.css' ) );
+		self::assertTrue( symlink( $elsewhere, $made[0] . '/it-link' ) );
+		chmod( $made[0] . '/it-closed', 0 );
+		$paths = array_diff( array_map( static fn( string $path ): string => ABSPATH . $path, array_keys( $files ) ), array( $made[0] . '/it-closed/list.css' ) );
+		$paths = array_merge( $paths, array( "$elsewhere/file.css", $made[0] . '/it-closed', $made[0] . '/it-open/link.css', $made[0] . '/it-link' ) );
+		$was   = self::as_it_is( $paths );
+
+		// Both sites ask for the checksums of WordPress, and get them for three of its files.
+		$sums = array();
+		foreach ( array( 'wp-load.php', 'wp-admin/index.php', 'wp-admin/setup-config.php' ) as $path ) {
+			$sums[ $path ] = md5_file( ABSPATH . $path );
+		}
+		$file = WP_CONTENT_DIR . '/mu-plugins/it-sums.php';
+		file_put_contents( $file, '<?php
+			add_action( "rest_api_init", "ab_it_sums" );
+			function ab_it_sums() {
+				if ( ! defined( "AB_MCP_DIR" ) ) {
+					return; // wp-activate.php loads no plugin.
+				}
+				require_once AB_MCP_DIR . "includes/sync/class-sync-core-compare.php";
+				( new ReflectionProperty( "AB_MCP_Sync_Core_Compare", "naht_sync_core_compare" ) )->setValue( null, new class() {
+					public function get() {
+						return array( "response" => array( "code" => 200 ), "body" => ' . var_export( wp_json_encode( array( 'checksums' => $sums ) ), true ) . ' );
+					}
+					public function __call( $name, $args ) {
+						return ( new AB_MCP_Sync_Core_Compare_Calls() )->$name( ...$args );
+					}
+				} );
+			}' );
+		require $file;
+		\ab_it_sums();
+		$this->undo[] = static fn() => \AB_MCP_Sync_Core_Compare::forget();
+
+		// The access to a store of pictures: one this site has, one only the copy will have.
+		update_option( 'aws_settings', array( 'access-key-id' => 'example' ) );
+		$page = self::page( 'a-page', 'A' );
+		wp_cache_flush();
+		$this->arrives( null, null, array( 'files' => array( \AB_MCP_Own_Copy_Files::class, 'run' ) ) );
+		foreach ( $files as $path => $text ) {
+			self::assertSame( 'Goes along' === $text, file_exists( self::folder( "/$path" ) ), $path );
+		}
+		self::assertSame( array( true, false ), array( is_file( self::folder( '/wp-admin/index.php' ) ), file_exists( self::folder( '/wp-admin/setup-config.php' ) ) ) );
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
+		$of = static fn( string $about ): array => array_filter( self::entries(), static fn( string $key ): bool => 0 === strpos( $key, $about ), ARRAY_FILTER_USE_KEY );
+		self::assertSame( array( 'equal' ), array_column( $of( 'environment|core_files|' ), 'result' ), (string) wp_json_encode( $of( 'environment|core_files|' ) ) );
+		self::assertSame( array( 'only_live' ), array_column( $of( 'option||aws_settings' ), 'result' ) );
+
+		self::there( 'update_option( "aws_settings", array( "access-key-id" => "another" ) ); update_option( "sm_key_json", "another" ); return 1;' );
+		self::writes_there( $page, 'A word.' );
+		self::fetch();
+		self::assertSame( array( "post|page|$page" => 'changed_on_staging take_over' ), self::changes() );
+		self::assertSame( array( array( 'only_live' ), array() ), array( array_column( $of( 'option||aws_settings' ), 'result' ), $of( 'option||sm_key_json' ) ) );
+		self::puts_live();
+		self::assertSame( array( 'A word.', $was, array( 'access-key-id' => 'example' ), null ), array( self::content( $page ), self::as_it_is( $paths ), self::row( 'aws_settings' ), self::row( 'sm_key_json' ) ) );
+	}
+
 	/* ------------------------------------------- wherever a request ends */
 
 	/** Every pair of the copy, by kind and name: what each side had. */
@@ -605,6 +854,24 @@ final class OwnCopyStateTest extends TestCase {
 		unlink( "$uploads/list-3.css" );
 		self::fetch();
 		self::assertSame( array( array(), 'deleted_live' ), array( self::changes(), self::entries()['environment|upload|it-own/list-3.css']['result'] ) );
+	}
+
+	/** The copy gives no answer five times: the order holds with the copy shut, and the next click goes on. */
+	public function testACopyThatGivesNoAnswerStaysShutAndTheNextClickGoesOn(): void {
+		$with = self::whole( array( 'open' => null ) );
+		$this->at_state( $with );
+		$this->says = static fn( string $url ) => false !== strpos( $url, 'order=' ) ? new WP_Error( 'http_request_failed', 'No answer.' ) : null;
+		$codes      = array();
+		for ( $n = 0; $n < 12 && 'no_state' !== end( $codes ); $n++ ) {
+			$codes[] = $this->turn( $with );
+		}
+		self::assertSame( array( 'waits', 'no_state' ), array_values( array_unique( $codes ) ), (string) wp_json_encode( $codes ) );
+		self::assertSame( array( 'state', 503 ), array( Copy::state()['step'], self::ask( '/index.php' )['status'] ) );
+		$this->says = null;
+		$this->to( 'open', $with );
+		self::assertSame( 'done', $this->turn( self::whole() ) );
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
 	}
 
 	/** The server ends the request five times while it waits for the copy: nothing of what it did is stored, and yet the next one counts it. */
