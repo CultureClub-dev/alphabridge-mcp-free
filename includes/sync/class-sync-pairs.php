@@ -275,13 +275,14 @@ final class AB_MCP_Sync_Unit_Proof {
 	 * both sites that (alike), else that of the state the copy began from
 	 * (began). At the arrival of a copy its side is what it got, and so is that
 	 * of this site where that state does not know the unit; what the copy has
-	 * not gets none.
+	 * not gets none, and each switch of a plugin one, also where both have it
+	 * alike: no later fetching knows how the copy got it.
 	 *
 	 * @param string $source_id The source.
 	 * @param string $kind      Kind.
 	 * @param string $ref       Name.
 	 * @param string $part      Part.
-	 * @return array{mode:string,base_live:string,base_staging:string}|null Null for a part of which neither says anything, and for one the stage pairs never gives a base (AB_MCP_Sync_Pairs::COPY_PARTS; which main files of a plugin run only where the copy turned it on and this site has it as when the copy was made).
+	 * @return array{mode:string,base_live:string,base_staging:string}|null Null for a part of which neither says anything, and for one the stage pairs never gives a base (AB_MCP_Sync_Pairs::COPY_PARTS; which main files of a plugin run only where the copy turned it on and this site has it as when the copy was made, or at the arrival).
 	 */
 	public function base( $source_id, $kind, $ref, $part ) {
 		$on    = AB_MCP_Sync_Pairs::is_switch( $kind, $part );
@@ -301,7 +302,7 @@ final class AB_MCP_Sync_Unit_Proof {
 			);
 		}
 		$base = $same ? $l : ( $this->fields[ $on ? 'noted' : 'began' ][ $kind . "\0" . $ref ][ $part ] ?? null );
-		if ( $on && ( $base !== $l || ! AB_MCP_Sync_Pairs::turns_on( $lines['staging'] ?? array(), $lines['live'] ?? array() ) ) ) {
+		if ( $on && empty( $this->fields['arrival'] ) && ( $base !== $l || ! AB_MCP_Sync_Pairs::turns_on( $lines['staging'] ?? array(), $lines['live'] ?? array() ) ) ) {
 			return null;
 		}
 		return ! is_string( $base ) ? null : array(
@@ -542,6 +543,20 @@ final class AB_MCP_Sync_Pairs {
 	 */
 	public static function find_live( $source_id, $kind, $live_ref ) {
 		return self::find( $source_id, $kind, 'live_ref', $live_ref );
+	}
+
+	/**
+	 * Whether a pair stands in the way of one for this live object: its own,
+	 * or one whose name the table takes for the same (conflict()).
+	 *
+	 * @param string $source_id Source.
+	 * @param string $kind      Pair kind.
+	 * @param string $live_ref  Ref on the live site.
+	 * @return bool|WP_Error
+	 */
+	public static function is_taken( $source_id, $kind, $live_ref ) {
+		$found = self::lookup( $source_id, $kind, 'live_ref', $live_ref, false );
+		return is_wp_error( $found ) ? $found : null !== $found;
 	}
 
 	/**

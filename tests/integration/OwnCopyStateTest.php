@@ -122,25 +122,27 @@ final class OwnCopyStateTest extends TestCase {
 		return (int) ( Transfer::view()['put']['n'] ?? 0 );
 	}
 
-	/** A person puts everything live: the last answer. */
-	private static function puts_live(): array {
+	/** A person puts everything live, to the end of the click; or, where the case says so, is told that there is nothing to take over. */
+	private static function puts_live( bool $something = true ): void {
 		$phase = static function (): array {
 			wp_cache_delete( Put::OPTION, 'options' );
 			return (array) ( ( (array) get_option( Put::OPTION, array() ) )[0] ?? array() );
 		};
+		$text = static fn( $said ): string => is_wp_error( $said ) ? $said->get_error_message() : (string) $said;
 		$said = Put::step( '', '', true );
 		for ( $n = 0; $n < 60 && 'check' === ( $phase()['phase'] ?? '' ); $n++ ) {
 			$said = Put::step( '', '', true );
 		}
-		if ( 'confirm' !== ( $phase()['phase'] ?? '' ) ) {
-			return array( is_wp_error( $said ) ? $said->get_error_message() : (string) $said );
+		if ( ! $something ) {
+			self::assertSame( array( array(), 1 ), array( $phase(), preg_match( '/^(?:No new pages, posts or media on the copy yet\.|Nothing changed for your visitors\.)/', is_wp_error( $said ) ? '' : $said ) ), $text( $said ) );
+			return;
 		}
+		self::assertSame( 'confirm', $phase()['phase'] ?? '', $text( $said ) );
 		$said = Put::step( 'go', $phase()['print'], true );
 		for ( $n = 0; $n < 200 && 'take' === ( $phase()['phase'] ?? '' ) && empty( $phase()['stop'] ); $n++ ) {
 			$said = Put::step( '', '', true );
 		}
-		self::assertSame( 'done', $phase()['phase'] ?? '', is_wp_error( $said ) ? $said->get_error_message() : (string) $said );
-		return array( is_wp_error( $said ) ? $said->get_error_message() : (string) $said );
+		self::assertSame( 'done', $phase()['phase'] ?? '', $text( $said ) );
 	}
 
 	/** A page of this site. */
@@ -208,7 +210,7 @@ final class OwnCopyStateTest extends TestCase {
 		self::fetch();
 		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
 		self::assertSame( 'changed_live', self::entries()[ "post|page|$twice" ]['result'] );
-		self::puts_live();
+		self::puts_live( false );
 		self::assertSame( array( 'C', 'B', 'A' ), array( self::content( $twice ), self::content( $once ), self::content( $back ) ) );
 
 		// Somebody puts the page on the copy back to what this site had before.
@@ -239,7 +241,7 @@ final class OwnCopyStateTest extends TestCase {
 		self::assertSame( array( 'A', 'A', 'A' ), array( self::content( $new, 'abs1_' ), self::content( $gone, 'abs1_' ), self::content( $trash, 'abs1_' ) ) );
 		self::fetch();
 		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
-		self::puts_live();
+		self::puts_live( false );
 		self::assertSame( array( 'B', null, 'A', 'publish' ), array( self::content( $new ), self::content( $gone ), self::content( $trash ), get_post_status( $trash ) ) );
 	}
 
@@ -293,6 +295,58 @@ final class OwnCopyStateTest extends TestCase {
 		self::assertArrayHasKey( 'environment|plugin|it-own', self::changes() );
 	}
 
+	/** The plugins this site runs, as somebody switches them. */
+	private static function runs( ?callable $change = null ): array {
+		$is = static fn(): array => (array) self::row( 'active_plugins' );
+		if ( null !== $change ) {
+			$new = array_values( $change( $is() ) );
+			sort( $new );
+			self::sql( $GLOBALS['wpdb']->prepare( "UPDATE {$GLOBALS['wpdb']->options} SET option_value = %s WHERE option_name = 'active_plugins'", serialize( $new ) ) );
+			wp_cache_flush();
+		}
+		return $is();
+	}
+
+	/** A plugin switched here before the copy got its rows, and switched back after: no click switches it once more. */
+	public function testAPluginThisSiteSwitchedMeanwhileStaysAsThisSiteHasItNow(): void {
+		foreach ( array( 'it-own', 'it-own-2' ) as $name ) {
+			$here         = WP_PLUGIN_DIR . '/' . $name;
+			$this->undo[] = static fn() => AB_MCP_IT_Process::remove_tree( $here );
+			self::plugin( $here, '1.0' );
+		}
+		$first = array( 'it-own/it-own.php', 'it-own-2/it-own.php' );
+		$then  = self::runs( static fn( array $runs ): array => array_merge( $runs, array( $first[1] ) ) );
+		$links = $this->workers()['files'];
+		$this->arrives(
+			static fn() => self::runs( static fn( array $runs ): array => array_merge( array_diff( $runs, $first ), array( $first[0] ) ) ),
+			null,
+			array(
+				'files' => static function () use ( $links ): array {
+					$said = $links();
+					foreach ( array( 'it-own', 'it-own-2' ) as $name ) {
+						unlink( self::folder( '/wp-content/plugins/' . $name ) );
+						self::plugin( self::folder( '/wp-content/plugins/' . $name ), '1.0' );
+					}
+					return $said;
+				},
+			)
+		);
+		self::assertSame( array( $first[0] ), array_values( array_intersect( (array) self::row( 'active_plugins', 'abs1_' ), $first ) ), 'the copy has them the other way round' );
+		self::runs( static fn(): array => $then );
+		self::fetch();
+		// The second fetching finds what the first one noted.
+		self::fetch();
+		$of = static fn( string $name ): array => array_intersect_key( self::entries()[ "environment|plugin|$name" ], array( 'action' => 1, 'result' => 1, 'parts' => 1 ) );
+		foreach ( array( 'it-own', 'it-own-2' ) as $name ) {
+			self::assertNotSame( 'changed_on_staging', $of( $name )['parts']['activation'] ?? null, $name . ' ' . wp_json_encode( $of( $name ) ) );
+			self::assertNotContains( $of( $name )['action'] ?? '', array( 'take_over', 'remove' ), $name );
+			$pair = Pairs::find_live( Anchor::active()['source_id'], 'plugin', $name );
+			self::assertIsArray( Pairs::part_bases( $pair, 'activation' ), "$name has a base for its switch" );
+		}
+		self::puts_live( false );
+		self::assertSame( $then, self::runs() );
+	}
+
 	/** Each way to write an address or a folder the copy has as its own and the takeover reads as a text, by the name of its page. */
 	private static function spellings(): array {
 		$root = rtrim( ABSPATH, '/' );
@@ -325,7 +379,7 @@ final class OwnCopyStateTest extends TestCase {
 		}
 		self::fetch();
 		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
-		self::puts_live();
+		self::puts_live( false );
 		self::assertSame( $pages, $here(), 'byte for byte' );
 
 		foreach ( $ids as $id ) {
@@ -344,6 +398,121 @@ final class OwnCopyStateTest extends TestCase {
 		foreach ( array( self::LIVE . '/staging-2/', self::LIVE . '/a/staging', '/staging/x', 'staging', "$root/staging-2", 'https://live.example.com.example.org/staging' ) as $n => $value ) {
 			self::assertFalse( \AB_MCP_Sync_Refs::leads_to_own_copy( $value, $plan ), (string) $n );
 		}
+	}
+
+	/* ------------------------------------ the files of the uploads */
+
+	/** These files lie in the uploads of this site, and the worker that brings them into the copy. */
+	private function uploads( array $files ): array {
+		$here  = WP_CONTENT_DIR . '/uploads/';
+		$names = array_unique( array_map( static fn( string $file ): string => explode( '/', $file )[0], $files ) );
+		foreach ( $files as $file ) {
+			is_dir( dirname( $here . $file ) ) || mkdir( dirname( $here . $file ), 0755, true );
+			file_put_contents( $here . $file, "File $file" );
+		}
+		$this->undo[] = static fn() => array_map( static fn( string $name ) => AB_MCP_IT_Process::remove_tree( $here . $name ), $names );
+		$links        = $this->workers()['files'];
+		return array(
+			'files' => static function () use ( $links, $files, $here ): array {
+				$said = $links();
+				foreach ( $files as $file ) {
+					$there = self::folder( '/wp-content/uploads/' . $file );
+					is_dir( dirname( $there ) ) || mkdir( dirname( $there ), 0755, true );
+					copy( $here . $file, $there );
+				}
+				return $said;
+			},
+		);
+	}
+
+	/** Those of these files that have no pair. */
+	private static function unpaired( array $files ): array {
+		return array_values( array_filter( $files, static fn( string $file ): bool => ! isset( self::pairs()[ 'upload|' . $file ] ) ) );
+	}
+
+	/** The order with a copy that arrived, at the beginning of the step under test. */
+	private function at_state( array $with ): void {
+		self::click();
+		$this->to( 'report', $with );
+		self::assertSame( 'waits', $this->turn( $with ) );
+		self::until_it_arrived();
+		$this->to( 'state', array( 'state' => null ) + $with );
+	}
+
+	/** A file that protects a folder comes into the uploads of this site between two requests, or is there only while the pairs of its files are made. */
+	#[\PHPUnit\Framework\Attributes\TestWith( array( true ) )]
+	#[\PHPUnit\Framework\Attributes\TestWith( array( false ) )]
+	public function testEveryFileOfTheUploadsHasItsPairWhateverComesInBetween( bool $stays ): void {
+		$files = array();
+		foreach ( array( 'it-a', 'it-b' ) as $folder ) {
+			for ( $n = 1; $n <= 4; $n++ ) {
+				$files[] = "$folder/list-$n.css";
+			}
+		}
+		$with = self::whole( $this->uploads( $files ) + array( 'open' => null ) );
+		$this->at_state( $with );
+		$guard = WP_CONTENT_DIR . '/uploads/it-a/index.php';
+		$seen  = array();
+		$hook  = static function ( $name, $was, $is ) use ( $guard, $stays, &$seen ): void {
+			if ( Pickup::OPTION !== $name || 'pairs' !== ( $is['stage'] ?? '' ) || ! is_array( $is['paired'] ) ) {
+				return;
+			}
+			$units = ! isset( $is['paired']['start'] ) && ! empty( $is['paired']['units'] );
+			if ( ! isset( $seen['came'] ) && $units && ( ! $stays || ! empty( $is['paired']['unit'] ) ) ) {
+				$seen['came'] = file_put_contents( $guard, '<?php' );
+			} elseif ( ! $stays && isset( $seen['came'] ) && ! isset( $seen['went'] ) && ! $units ) {
+				$seen['went'] = unlink( $guard );
+			}
+		};
+		add_action( 'updated_option', $hook, 10, 3 );
+		$this->undo[]  = static fn() => remove_action( 'updated_option', $hook, 10 );
+		$at            = 0;
+		Pickup::$clock = static function () use ( &$at ): float {
+			$at += 2;
+			return (float) $at;
+		};
+		$this->to( 'open', $with );
+		self::assertSame( $stays ? array( 'came' ) : array( 'came', 'went' ), array_keys( $seen ) );
+		self::assertSame( array(), self::unpaired( $stays ? array_slice( $files, 4 ) : $files ) );
+	}
+
+	/** The time is short where the copy lists its images: what it could not count is no end, and the next request asks anew. */
+	public function testTheCopyStaysShutUntilItCountedItsImages(): void {
+		global $wpdb;
+		$files = array( 'it-a/list-1.css', 'it-a/list-2.css' );
+		$with  = self::whole( $this->uploads( $files ) + array( 'open' => null ) );
+		foreach ( array( 1, 2 ) as $n ) {
+			$id = wp_insert_attachment( array( 'post_mime_type' => 'image/png', 'post_title' => "Image $n" ), "2026/11/image-$n.png" );
+			wp_update_attachment_metadata( $id, array( 'width' => 1, 'height' => 1, 'file' => "2026/11/image-$n.png" ) );
+		}
+		$this->at_state( $with );
+		// What runs in the copy: its plugins take ten seconds of the twenty, each image some, and a page of the list has one.
+		$takes = self::folder( '/wp-content/it-takes.txt' );
+		file_put_contents( $takes, '12' );
+		self::in_copy( 'add_action( "rest_api_init", static function () {
+			require_once AB_MCP_DIR . "includes/sync/class-sync-env.php";
+			$GLOBALS["ab_it_at"]    = 0.0;
+			AB_MCP_Sync_Env::$clock = static fn() => microtime( true ) + $GLOBALS["ab_it_at"];
+			$calls = new class() {
+				public function __call( $name, $args ) {
+					$GLOBALS["ab_it_at"] += "option" === $name && "active_plugins" === $args[0] ? 10 : 0;
+					if ( "attached" === $name ) {
+						$GLOBALS["ab_it_at"] += (float) file_get_contents( ' . var_export( $takes, true ) . ' );
+						$args[1]              = 1;
+					}
+					return ( new AB_MCP_Sync_Env_Calls() )->$name( ...$args );
+				}
+			};
+			( new ReflectionProperty( "AB_MCP_Sync_Env", "naht_sync_env" ) )->setValue( null, $calls );
+		} );' );
+		$codes = array();
+		for ( $n = 0; $n < 3; $n++ ) {
+			$codes[] = $this->turn( $with );
+		}
+		self::assertSame( array( array( 'waits', 'waits', 'waits' ), 'state', 2 ), array( $codes, Copy::state()['step'], Copy::state()['at']['again'] ?? null ), 'two of them asked' );
+		file_put_contents( $takes, '4' );
+		$this->to( 'open', $with );
+		self::assertSame( array(), self::unpaired( $files ) );
 	}
 
 	/* ------------------------------------ a page somebody removed there */

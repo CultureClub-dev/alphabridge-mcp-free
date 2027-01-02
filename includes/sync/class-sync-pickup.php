@@ -420,7 +420,13 @@ final class AB_MCP_Sync_Pickup {
 				} elseif ( self::run_open() ) {
 					return self::said( 'run' );
 				}
-				return self::run( $state, $fetcher );
+				require_once __DIR__ . '/class-sync-env.php';
+				AB_MCP_Sync_Env::$arrival = true;
+				try {
+					return self::run( $state, $fetcher );
+				} finally {
+					AB_MCP_Sync_Env::$arrival = false;
+				}
 			}
 		);
 		$state = self::mine();
@@ -1100,6 +1106,19 @@ final class AB_MCP_Sync_Pickup {
 		$began = '' !== $began;
 		$late  = $first && ! $began && array() !== self::late();
 		$found = $first ? AB_MCP_Sync_Report::find( $state['report_id'], self::source() ) : null;
+		$short = is_array( $found ) && ! empty( $state['arrival'] ) ? self::uploads_short( $found ) : false;
+		if ( false !== $short ) {
+			if ( is_wp_error( $short ) ) {
+				return $short;
+			}
+			// No other fetching knows what the copy got: both sites read their plugins and files once more.
+			$state['report_id'] = null;
+			$state['hash']      = null;
+			$state['env']       = array();
+			$state['cursor']    = null;
+			$state['stage']     = 'env';
+			return self::said( 'not_taken' );
+		}
 		$units = is_array( $found ) ? self::units_wait( $found, self::source(), ! empty( $state['arrival'] ) ) : $found;
 		if ( is_wp_error( $units ) ) {
 			return $units;
@@ -1294,7 +1313,9 @@ final class AB_MCP_Sync_Pickup {
 		}
 		if ( $units || $anew ) {
 			$part = $units ? self::units_wait( $found, $source, $arrival ) : self::anew_wait( $found, $source );
-			$part = is_wp_error( $part ) ? $part : array( 'entries' => array_slice( $part, (int) ( $paired['unit'] ?? 0 ) ), 'next' => null );
+			// Those after the last one the request before was through with, by its place in the report: what the list leaves out may change in between.
+			$after = (array) ( $paired['unit'] ?? array() );
+			$part  = is_wp_error( $part ) ? $part : array( 'entries' => array() === $after ? $part : array_values( array_filter( $part, static fn( $entry ): bool => self::unit_place( $entry ) > $after ) ), 'next' => null );
 		} else {
 			$part = $from ? self::pairs_began( $lines, (int) $paired['start'], $late, $arrival ) : self::pairs_part( $found, (int) $paired['after'] );
 		}
@@ -1371,7 +1392,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( $units && $arrival && $done < count( $part['entries'] ) ) {
 			// No other fetching knows what the copy got: the next request goes on with the next unit.
 			$state['paired'] = array(
-				'unit'  => (int) ( $paired['unit'] ?? 0 ) + $done,
+				'unit'  => $done > 0 ? self::unit_place( $part['entries'][ $done - 1 ] ) : ( $paired['unit'] ?? array() ),
 				'begun' => false,
 				'again' => false,
 			) + $before;
@@ -1393,6 +1414,14 @@ final class AB_MCP_Sync_Pickup {
 				'again'  => false,
 			);
 			return null;
+		}
+		if ( $arrival ) {
+			$lacks = self::units_lack( $found, (string) $paired['report'], $source, $apart );
+			if ( false !== $lacks ) {
+				// Once more from the first unit on.
+				$state['paired'] = array( 'units' => true, 'unit' => array(), 'after' => 0, 'begun' => false, 'again' => false ) + $before;
+				return is_wp_error( $lacks ) ? $lacks : self::said( 'pairs' );
+			}
 		}
 		// What was removed on the copy before now gets no pair: kept here, or no later report could say it. At its arrival nobody removed anything there.
 		$removed = $arrival ? array() : (array) ( $found['index']['removed'] ?? array() );
@@ -1463,11 +1492,77 @@ final class AB_MCP_Sync_Pickup {
 					$does = is_array( $pair ) && AB_MCP_Sync_Pairs::by_copy( $pair );
 				}
 				if ( $does ) {
-					$out[ 'upload' !== $entry['subtype'] ? 0 : ( 'equal' !== $entry['result'] ? 1 : 2 ) ][] = $entry;
+					$out[ self::unit_place( $entry )[0] ][] = $entry;
 				}
 			}
 		}
 		return array_merge( ...$out );
+	}
+
+	/**
+	 * Where an entry stands in the list of units_wait(), by the report alone.
+	 *
+	 * @param array $entry The entry.
+	 * @return int[] The part of the list, and its number in the report.
+	 */
+	private static function unit_place( array $entry ) {
+		return array( 'upload' !== $entry['subtype'] ? 0 : ( 'equal' !== $entry['result'] ? 1 : 2 ), (int) $entry['n'] );
+	}
+
+	/**
+	 * Whether one of the sites had too little time to tell the files of its
+	 * uploads from those of its images, so that the report names none of them.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @return bool|WP_Error
+	 */
+	private static function uploads_short( array $found ) {
+		$units = AB_MCP_Sync_Report::units( $found, array( 'upload' ) );
+		return is_wp_error( $units ) ? $units : in_array( 'attachments_too_many', array_column( $units[ "upload\0*" ] ?? array(), 'cause' ), true );
+	}
+
+	/**
+	 * Whether a unit of the report that gets a pair at the arrival of a copy
+	 * has none: what units_made() left out was no unit of this site then, and
+	 * is one now. Not one no pair can name.
+	 *
+	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
+	 * @param string $report Its id.
+	 * @param string $source The source of the confirmed key.
+	 * @param array  $apart  As units_made().
+	 * @return bool|WP_Error
+	 */
+	private static function units_lack( array $found, $report, $source, array $apart ) {
+		$list  = self::units_wait( $found, $source, true );
+		$proof = is_wp_error( $list ) ? $list : AB_MCP_Sync_Unit_Proof::of_report( $report, $source, true );
+		if ( is_wp_error( $proof ) ) {
+			return $proof;
+		}
+		$has   = array();
+		$after = 0;
+		do {
+			$page = AB_MCP_Sync_Pairs::page_source( $source, $after );
+			if ( is_wp_error( $page ) ) {
+				return $page;
+			}
+			foreach ( $page['pairs'] as $pair ) {
+				$has[ $pair['kind'] . "\0" . $pair['live_ref'] ] = true;
+			}
+			$after = $page['next'];
+		} while ( null !== $after );
+		foreach ( $list as $entry ) {
+			$kind = (string) $entry['subtype'];
+			$ref  = (string) $entry['ref'];
+			if ( isset( $has[ $kind . "\0" . $ref ] ) || isset( $apart[ self::apart_key( $source, $kind, $ref, $ref ) ] ) || 1 === preg_match( '/^sha256:[0-9a-f]{64}\z/', $ref )
+				|| array() === array_filter( AB_MCP_Sync_Pairs::PARTS[ $kind ], static fn( $part ): bool => null !== $proof->base( $source, $kind, $ref, $part ) ) ) {
+				continue;
+			}
+			$taken = AB_MCP_Sync_Pairs::is_taken( $source, $kind, $ref );
+			if ( true !== $taken ) {
+				return is_wp_error( $taken ) ? $taken : true;
+			}
+		}
+		return false;
 	}
 
 	/**
