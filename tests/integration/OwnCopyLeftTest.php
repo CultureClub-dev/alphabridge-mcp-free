@@ -326,8 +326,8 @@ final class OwnCopyLeftTest extends TestCase {
 		foreach ( $abilities as $name ) {
 			$this->option( $name, serialize( array( 'it/' . $name ) ) );
 		}
-		$settings = array( 'rate_limit_per_min' => 77, 'audit_enabled' => false, 'connector_url_auth_enabled' => true, 'modern_protocol' => false, 'oauth_cimd' => false, 'oauth_enabled' => false, 'own_abilities' => true, 'staging_first' => 'require', 'tool_state_legacy' => true );
-		$of_live  = array( 'staging' => array( 'role' => array( 'value' => 'production' ), 'bind' => 'x', 'site' => AB_MCP_Settings::this_site_mark() ), 'preview_protection' => array( 'on' => true, 'hash' => 'x' ), 'full_confirmation' => array( 'user_id' => 1 ), 'of_a_later_version' => 'x' );
+		$settings = array( 'rate_limit_per_min' => 77, 'audit_enabled' => false, 'connector_url_auth_enabled' => true, 'modern_protocol' => false, 'oauth_cimd' => false, 'oauth_enabled' => false, 'own_abilities' => true, 'staging_first' => 'require' );
+		$of_live  = array( 'staging' => array( 'role' => array( 'value' => 'production' ), 'bind' => 'x', 'site' => AB_MCP_Settings::this_site_mark() ), 'preview_protection' => array( 'on' => true, 'hash' => 'x' ), 'full_confirmation' => array( 'user_id' => 1 ), 'tool_state_legacy' => false, 'of_a_later_version' => 'x' );
 		$this->option( AB_MCP_Settings::OPT_OPTIONS, serialize( $of_live + array( 'site_mode' => 'full' ) + $settings ) );
 		wp_cache_flush();
 		self::at_rows();
