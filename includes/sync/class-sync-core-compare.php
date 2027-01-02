@@ -206,7 +206,8 @@ final class AB_MCP_Sync_Core_Compare {
 		$root  = rtrim( (string) ABSPATH, '/' ) . '/';
 		$tick  = 0;
 		foreach ( $sums as $path => $md5 ) {
-			if ( 0 === strpos( $path, self::NOT_CORE ) ) {
+			// The setup of WordPress never comes into a staging copy a site makes of itself (AB_MCP_Own_Copy_Check::left_out()).
+			if ( 0 === strpos( $path, self::NOT_CORE ) || ( 'wp-admin/setup-config.php' === $path && defined( 'AB_MCP_OWN_COPY' ) ) ) {
 				continue;
 			}
 			if ( 0 === ( ++$tick % 64 ) && self::now() >= (float) $deadline ) {

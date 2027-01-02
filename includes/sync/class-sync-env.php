@@ -135,6 +135,7 @@ require_once __DIR__ . '/class-sync-media.php';
 require_once __DIR__ . '/class-sync-deadline.php';
 require_once __DIR__ . '/class-sync-step.php';
 require_once __DIR__ . '/class-sync-schema.php';
+require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-manifest.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
@@ -715,6 +716,9 @@ final class AB_MCP_Sync_Env {
 
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
+
+	/** Whether what this request reads is the arrival of a staging copy this site made of itself (AB_MCP_Sync_Pickup::arrival()); in such a copy it always counts as that (unit_step()). */
+	public static $arrival = false;
 
 	/* ------------------------------------------------------------ reading */
 
@@ -1751,6 +1755,14 @@ final class AB_MCP_Sync_Env {
 			return self::units_done( array( self::root_unit( $kind, 'moved' ) ) );
 		}
 		$ctx = self::unit_context( $kind, $dir, $deadline );
+		if ( 'attachments_too_many' === $ctx && ! $empty && ( self::$arrival || defined( 'AB_MCP_OWN_COPY' ) ) ) {
+			// The next part begins with them and has more time; here its line would say that they were not read.
+			return array(
+				'lines' => array(),
+				'done'  => false,
+				'after' => $place,
+			);
+		}
 		if ( is_string( $ctx ) ) {
 			return self::units_done( array( self::root_unit( $kind, $ctx ) ) );
 		}
@@ -2605,7 +2617,7 @@ final class AB_MCP_Sync_Env {
 		$out = array();
 		foreach ( $found as $table ) {
 			$table = (string) $table;
-			if ( isset( $known[ $table ] ) || 0 !== strpos( $table, $wpdb->prefix ) || strlen( $table ) === strlen( $wpdb->prefix ) || 0 === strpos( $table, $wpdb->prefix . 'ab_mcp_' ) ) {
+			if ( isset( $known[ $table ] ) || 0 !== strpos( $table, $wpdb->prefix ) || strlen( $table ) === strlen( $wpdb->prefix ) || 0 === strpos( $table, $wpdb->prefix . 'ab_mcp_' ) || AB_MCP_Sync_Exclusions::table( substr( $table, strlen( $wpdb->prefix ) ) ) ) {
 				continue;
 			}
 			$out[] = (string) substr( $table, strlen( $wpdb->prefix ) );

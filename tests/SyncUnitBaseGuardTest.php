@@ -140,7 +140,8 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		foreach ( array( 'AB_MCP_Sync_Report::find( (string) $report_id, (string) $source_id )', 'AB_MCP_Sync_Report::units( $found,', 'AB_MCP_Sync_Start::units( (string) $source_id )' ) as $reads ) {
 			self::assertLessThan( strpos( $report, 'new self(' ), strpos( $report, $reads ), 'It reads the report and the state itself.' );
 		}
-		self::assertSame( array( 'includes/sync/class-sync-pickup.php' => 1 ), self::holding( 'AB_MCP_Sync_Unit_Proof::of_report(' ) );
+		// Of the two in the stage pairs one sets bases; the other only asks which units would get one (units_lack()).
+		self::assertSame( array( 'includes/sync/class-sync-pickup.php' => 2 ), self::holding( 'AB_MCP_Sync_Unit_Proof::of_report(' ) );
 		$confirmation = self::body( $pairs, 'of_confirmation' );
 		self::assertSame( 1, substr_count( $confirmation, 'new self(' ) );
 		self::assertLessThan( strpos( $confirmation, 'new self(' ), strpos( $confirmation, "AB_MCP_Confirm_Token::passed( 'wp_site_pairs', \$args, hash( 'sha256', AB_MCP_Sync_Canon::encode( \$state ) ) )" ), 'Only where the token passed its check against this very state.' );
@@ -194,7 +195,7 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		}
 		ksort( $named );
 		self::assertSame( array(), $past );
-		self::assertSame( array( 'includes/sync/class-sync-pairs-tool.php' => 1, $pairs => 2, 'includes/sync/class-sync-pickup.php' => 2 ), $named );
+		self::assertSame( array( 'includes/sync/class-sync-pairs-tool.php' => 1, $pairs => 2, 'includes/sync/class-sync-pickup.php' => 3 ), $named );
 	}
 
 	public function testThePublicFunctionsOfThePairsAreTheOnesKnown(): void {
@@ -210,8 +211,9 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		// renews() only says which kinds renumber() is for: no unit, and it writes nothing.
 		// made_again() moves the pair of a post alone (its kind asked first), gone_again() is its way back, to the state the journal of that step names.
 		// is_switch(), turns_on() and is_off() only compare which main files of a plugin run: they write nothing.
+		// is_taken() only reads whether a name has a pair.
 		self::assertSame(
-			array( 'by_copy', 'canon_outcome', 'change_canon', 'create', 'decode', 'discard', 'discard_row', 'encode_json', 'find_live', 'find_staging', 'forget', 'get', 'gone_again', 'is_off', 'is_switch', 'is_unit', 'listed', 'made_again', 'page', 'page_source', 'page_source_shown', 'part_bases', 'realign', 'rebase', 'renews', 'renumber', 'responsible', 'restore', 'roll_back_left', 'set_state', 'set_unit_base', 'shown_row', 'snapshot', 'snapshot_hash', 'transaction', 'transition_allowed', 'turns_on', 'unit_part', 'valid_ref' ),
+			array( 'by_copy', 'canon_outcome', 'change_canon', 'create', 'decode', 'discard', 'discard_row', 'encode_json', 'find_live', 'find_staging', 'forget', 'get', 'gone_again', 'is_off', 'is_switch', 'is_taken', 'is_unit', 'listed', 'made_again', 'page', 'page_source', 'page_source_shown', 'part_bases', 'realign', 'rebase', 'renews', 'renumber', 'responsible', 'restore', 'roll_back_left', 'set_state', 'set_unit_base', 'shown_row', 'snapshot', 'snapshot_hash', 'transaction', 'transition_allowed', 'turns_on', 'unit_part', 'valid_ref' ),
 			$public,
 			'A new public function of the pairs is reviewed against Z44 here first.'
 		);

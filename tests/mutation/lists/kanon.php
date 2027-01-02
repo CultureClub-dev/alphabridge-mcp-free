@@ -972,7 +972,7 @@ return array(
 		'id'      => 'kanon/theme-last-barrier',
 		'clause'  => 'rewrite_theme(): a value that still names the copy after the rewrite has no counterpart',
 		'file'    => $r,
-		'search'  => "		if ( self::names_copy( \$new, \$plan ) ) {",
+		'search'  => "		if ( self::names_copy( \$new, \$plan ) || self::leads_to_own_copy( \$new, \$plan ) ) {",
 		'replace' => '		if ( false ) {',
 		'run'     => $unit_theme,
 		'expect'  => '/testWhatStillNamesTheCopyAfterTheRewriteDoesNotGo/',

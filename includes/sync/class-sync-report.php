@@ -194,7 +194,7 @@ final class AB_MCP_Sync_Report {
 				'live'    => AB_MCP_Sync_Manifest::wordpress(),
 				'staging' => $staging['wordpress'],
 			),
-		);
+		) + ( AB_MCP_Sync_Popups::read_before( $staging['lines'] ) ? array( 'popups' => false ) : array() );
 		$put  = AB_MCP_Sync_Proposal::put( $gid, 'h', null, $head, self::FORMAT );
 		if ( is_wp_error( $put ) ) {
 			AB_MCP_Protected_Store::remove( 'reports', $gid );
@@ -446,7 +446,8 @@ final class AB_MCP_Sync_Report {
 		$start = self::clock();
 		$seq   = count( $found['parts'] );
 		if ( 0 === $seq || null !== $found['parts'][ $seq - 1 ]['cursor'] ) {
-			$found = AB_MCP_Sync_Proposal::read_on( $found, self::FORMAT, self::concurrent() );
+			// Its popups as the copy read its own (popups of the head).
+			$found = AB_MCP_Sync_Popups::as_the_copy( isset( $found['head']['popups'] ), static fn() => AB_MCP_Sync_Proposal::read_on( $found, self::FORMAT, self::concurrent() ) );
 			if ( is_wp_error( $found ) ) {
 				return $found;
 			}
@@ -703,7 +704,8 @@ final class AB_MCP_Sync_Report {
 					return AB_MCP_Sync_Languages::apart( $line['identity']['language'] ?? '', $here['identity']['language'] ?? '', $kind, $lang ) ? AB_MCP_Sync_Languages::APART : null;
 				}
 				return AB_MCP_Sync_Languages::why( $line, $kind, $subtype, $lang );
-			}
+			},
+			array( 'AB_MCP_Sync_Popups', 'judged' )
 		);
 		$removed = AB_MCP_Sync_Start::removed( AB_MCP_Sync_Start::had( $head['source_id'], $pairs ), $staging, $live['lines'] );
 		$locked  = AB_MCP_Sync_Start::locked_now( $head['source_id'], $staging['lines'], $live['lines'], $pairs );

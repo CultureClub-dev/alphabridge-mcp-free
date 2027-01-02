@@ -29,6 +29,7 @@ use AB_MCP_IT_Core;
 use AB_MCP_IT_Sites;
 use AB_MCP_Sync_Exclusions;
 use AB_MCP_Sync_Kinds;
+use AB_MCP_Sync_Popups;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/class-it-core.php';
@@ -103,8 +104,8 @@ final class SyncCoreReasonsTest extends TestCase {
 		foreach ( $builtin as $prefix => $names ) {
 			$explicit = array();
 			foreach ( array_keys( AB_MCP_Sync_Kinds::OWNERSHIP ) as $key ) {
-				// Those of a plugin: the forms of Contact Form 7 and WPForms.
-				if ( 0 === strpos( $key, $prefix . ':' ) && $prefix . ':*' !== $key && ! ( 'post_type' === $prefix && isset( AB_MCP_Sync_Exclusions::FORM_META_KEYS[ substr( $key, 10 ) ] ) ) ) {
+				// Those of a plugin: the forms of Contact Form 7 and WPForms, and the two of Popup Maker.
+				if ( 0 === strpos( $key, $prefix . ':' ) && $prefix . ':*' !== $key && ! ( 'post_type' === $prefix && isset( ( AB_MCP_Sync_Exclusions::FORM_META_KEYS + AB_MCP_Sync_Popups::TYPES )[ substr( $key, 10 ) ] ) ) ) {
 					$explicit[] = substr( $key, strlen( $prefix ) + 1 );
 				}
 			}
@@ -114,7 +115,7 @@ final class SyncCoreReasonsTest extends TestCase {
 			sort( $explicit );
 			$core = array_values( $names );
 			sort( $core );
-			self::assertSame( $core, $explicit, "Every $prefix of the core has an entry of its own, and every entry but that of a form is one of the core." );
+			self::assertSame( $core, $explicit, "Every $prefix of the core has an entry of its own, and every entry but that of a form or a popup is one of the core." );
 		}
 	}
 

@@ -105,6 +105,12 @@ final class AB_MCP_Sync_Order {
 	/** The header that announces, with the value 1, that the production site takes the forms of other plugins an object shows (AB_MCP_Sync_Forms). */
 	const FORMS = 'X-AlphaBridge-Order-Forms';
 
+	/** The header that announces, as words with a comma between them (READ), what else the production site reads as objects of its own. */
+	const READS = 'X-AlphaBridge-Order-Reads';
+
+	/** The words of READS: the popups of Popup Maker (AB_MCP_Sync_Popups). */
+	const READ = array( 'popups' );
+
 	/** The header that announces, with the value 1, that the production site writes what a person translated by hand with TranslatePress (AB_MCP_Sync_Translations). */
 	const TRANSLATIONS = 'X-AlphaBridge-Order-Translations';
 
@@ -217,7 +223,17 @@ final class AB_MCP_Sync_Order {
 		require_once __DIR__ . '/class-sync-db-kinds.php';
 		$make   = static fn() => self::fulfil( $order, self::accepts( $request ), '1' === $request->get_header( self::WIDGETS ) );
 		$fulfil = static fn() => AB_MCP_Sync_Translations::for_order( '1' === $request->get_header( self::TRANSLATIONS ), $make );
-		return AB_MCP_Sync_Db_Kind::for_header_rows( '1' === $request->get_header( self::HEADER_ROWS ), static fn() => AB_MCP_Sync_Forms::for_order( '1' === $request->get_header( self::FORMS ), $fulfil ) );
+		return AB_MCP_Sync_Db_Kind::for_header_rows( '1' === $request->get_header( self::HEADER_ROWS ), static fn() => AB_MCP_Sync_Forms::for_order( '1' === $request->get_header( self::FORMS ), $fulfil, self::read( $request->get_header( self::READS ) ) ) );
+	}
+
+	/**
+	 * The words of READS an order announces; any other is passed by.
+	 *
+	 * @param mixed $value The header.
+	 * @return string[]
+	 */
+	private static function read( $value ) {
+		return array_values( array_intersect( self::READ, array_map( 'trim', explode( ',', is_string( $value ) ? $value : '' ) ) ) );
 	}
 
 	/**

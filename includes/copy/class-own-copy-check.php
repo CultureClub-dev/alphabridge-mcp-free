@@ -23,14 +23,17 @@
  *    what the copy would not run without (at names it: folder): the content,
  *    the plugins, the themes, the must-use plugins, the uploads, wp-admin,
  *    wp-includes and the files that load WordPress, in percent signs;
- *  - engine: a table of this site is neither InnoDB nor MyISAM nor Aria (at
- *    names it: table);
+ *  - engine: a table of this site is neither InnoDB nor MyISAM nor Aria, or
+ *    the one of the pairs of both sites (AB_MCP_Sync_Pairs) is not InnoDB:
+ *    without transactions no pair is made there (at names it: table);
  *  - shared_users: the accounts are in the tables of another installation, or
  *    in another database;
  *  - disk: less free space than the files and the tables take and a reserve
  *    (at says need and free);
  *  - self: this site does not reach its own front page the way its copy will
  *    (AB_MCP_Outbound: only under a name whose every address is public);
+ *  - processes: this site reaches it, but not while another answer of this
+ *    site waits for it, twice (AB_MCP_Own_Copy_Asks);
  *  - name_taken: this site answers to the address of the copy, and to those
  *    of the next names, with something else than 404;
  *  - unread and no_place of AB_MCP_Own_Copy_Place for the next name.
@@ -51,6 +54,7 @@ require_once dirname( __DIR__ ) . '/class-protected-store.php';
 require_once dirname( __DIR__ ) . '/sync/class-sync-copy.php';
 require_once dirname( __DIR__ ) . '/sync/class-sync-env.php';
 require_once __DIR__ . '/class-own-copy-access.php';
+require_once __DIR__ . '/class-own-copy-asks.php';
 require_once __DIR__ . '/class-own-copy-dir.php';
 require_once __DIR__ . '/class-own-copy-place.php';
 require_once __DIR__ . '/class-own-copy-values.php';
@@ -192,7 +196,10 @@ final class AB_MCP_Own_Copy_Check {
 			$at['walk'] = self::walk( $at['walk'], $until );
 			return self::goes_on( $at );
 		}
-		return isset( $at['asked'] ) ? self::name( $order['name'], $at ) : self::room( $at );
+		if ( ! array_key_exists( 'free', $at ) ) {
+			return self::room( $at );
+		}
+		return isset( $at['asked'] ) ? self::name( $order['name'], $at ) : self::at_once( $at );
 	}
 
 	/**
@@ -266,7 +273,8 @@ final class AB_MCP_Own_Copy_Check {
 		}
 		$bytes = 0;
 		foreach ( self::own_tables( $all ) as $table ) {
-			if ( ! in_array( strtolower( $table['engine'] ), self::ENGINES, true ) ) {
+			$pairs = 0 === strcasecmp( $table['name'], AB_MCP_Sync_Schema::table( 'pairs' ) );
+			if ( ! in_array( strtolower( $table['engine'] ), $pairs ? array( 'innodb' ) : self::ENGINES, true ) ) {
 				return self::stop( 'engine', array( 'table' => $table['name'] ) );
 			}
 			$bytes += $table['bytes'];
@@ -419,8 +427,26 @@ final class AB_MCP_Own_Copy_Check {
 		if ( null === $status || $status < 200 || $status >= 400 ) {
 			return self::stop( 'self' );
 		}
-		$at['free']  = $free;
-		$at['asked'] = 0;
+		$at['free'] = $free;
+		return self::goes_on( $at );
+	}
+
+	/**
+	 * Whether this site answers as many requests at a time as the copy takes;
+	 * each of the two tries is a piece, as it may wait.
+	 *
+	 * @param array $at Where it stands.
+	 * @return array{done:bool,at:array,code:string}
+	 */
+	private static function at_once( array $at ) {
+		if ( AB_MCP_Own_Copy_Asks::at_once() ) {
+			$at['asked'] = 0;
+			return self::goes_on( $at );
+		}
+		if ( isset( $at['once'] ) ) {
+			return self::stop( 'processes' );
+		}
+		$at['once'] = true;
 		return self::goes_on( $at );
 	}
 

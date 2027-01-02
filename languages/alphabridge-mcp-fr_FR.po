@@ -6141,6 +6141,9 @@ msgstr "a été supprimé et revient, si sa place est encore libre"
 msgid "can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here"
 msgstr "ne peut être annulé qu’avec AlphaBridge Pro : renouvelez la licence ou activez Pro, puis annulez-le ici"
 
+msgid "can be undone once its plugin is active again: activate the plugin, then undo the change here"
+msgstr "pourra être annulé dès que son extension sera de nouveau active : activez l’extension, puis annulez la modification ici"
+
 msgid "Undo this change"
 msgstr "Annuler cette modification"
 
@@ -10871,6 +10874,17 @@ msgid "Run %1$d has written steps to take back, and this installation of AlphaBr
 msgstr "L’exécution %1$d a des étapes écrites à annuler, et cette installation d’AlphaBridge n’écrit aucun de leurs types (%2$s) : aucun retour en arrière n’est planifié, et aucune étape ne compte comme annulée. Renouvelez la licence ou activez AlphaBridge Pro, puis planifiez de nouveau le retour en arrière."
 
 #, php-format
+msgid "Run %1$d has written steps to take back, and their plugin is not active on this site (%2$s): no way back is planned, and no step counts as taken back. Activate the plugin, then plan the way back again."
+msgstr "L’exécution %1$d a des étapes écrites à annuler, et leur extension n’est pas active sur ce site (%2$s) : aucun retour en arrière n’est planifié, et aucune étape ne compte comme annulée. Activez l’extension, puis planifiez de nouveau le retour en arrière."
+
+#, php-format
+msgid "The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back."
+msgstr "Les étapes de l’exécution %1$d des types %2$s pourront être annulées dès que leur extension sera de nouveau active sur ce site. Activez l’extension, puis annulez-les."
+
+msgid "Its other steps do not need that plugin."
+msgstr "Ses autres étapes n’ont pas besoin de cette extension."
+
+#, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgstr[0] "Le plan a laissé de côté %1$d étape : cette installation d’AlphaBridge n’écrit pas son type (%2$s). Elle n’est pas annulée et ne compte pas comme annulée ; renouvelez la licence ou activez AlphaBridge Pro et, une fois cette exécution clôturée, planifiez de nouveau le retour en arrière."
@@ -14373,3 +14387,11 @@ msgstr "Ceci est un extrait de code d'une extension d'extraits : le site exécu
 
 msgid "This is a staging copy. It sends nothing to other services; this works only on the live site."
 msgstr "Ceci est une copie de staging. Elle n’envoie rien à d’autres services ; cela ne fonctionne que sur le site de production."
+
+#, php-format
+msgid "“%1$s” stays on the copy, because this popup opens by itself and “%2$s” loads it on other pages of the live site as well. It would open there too. Take the popup out of “%2$s” on the live site, then click Put this state live again."
+msgstr "« %1$s » reste sur la copie, car cette popup s’ouvre d’elle-même et « %2$s » la charge aussi sur d’autres pages du site de production. Elle s’y ouvrirait également. Retirez la popup de « %2$s » sur le site de production, puis cliquez de nouveau sur Mettre cet état en ligne."
+
+#, php-format
+msgid "Until then, the popup “%s” is switched off on the live site."
+msgstr "D’ici là, la popup « %s » est désactivée sur le site de production."

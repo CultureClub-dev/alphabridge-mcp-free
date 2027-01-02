@@ -228,7 +228,7 @@ final class AB_MCP_Sync_Pickup {
 	 * one. A list of what may.
 	 */
 	const TAKES = array(
-		'post'        => array( 'post', 'page', 'wp_block', 'wp_navigation', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wpcf7_contact_form', 'wpforms' ),
+		'post'        => array( 'post', 'page', 'wp_block', 'wp_navigation', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wpcf7_contact_form', 'wpforms', 'popup', 'popup_theme' ),
 		'attachment'  => null,
 		'term'        => array( 'category', 'post_tag', 'wp_pattern_category' ),
 		'menu'        => null,
@@ -380,6 +380,73 @@ final class AB_MCP_Sync_Pickup {
 				return self::run_open() ? self::said( 'run' ) : self::run( $state, $fetcher, $names );
 			}
 		);
+	}
+
+	/**
+	 * The first fetching of a copy this site made of itself, while its guard
+	 * stands (AB_MCP_Own_Copy_Arrive::state()): nobody could change the copy
+	 * yet, so what it names now is what it got, and that is the base of its
+	 * side of every pair (pairs_made(), AB_MCP_Sync_Unit_Proof::base()). One
+	 * call begins it, or goes on with it, for BUDGET seconds. That it is this
+	 * one stands in its state (arrival; no other has the field), so a request of another tab
+	 * that goes on with it sets no other base.
+	 *
+	 * At its end, and only there, every pair stands: its stage is done, the
+	 * stage pairs was not left (pairs_skipped), and the state the copy began
+	 * from is used up. Without that it begins anew.
+	 *
+	 * @param object $fetcher See begin().
+	 * @return array{done:bool,failed:bool,anew:bool} failed: no answer or a
+	 *                                      refusal, anew: it began anew; neither
+	 *                                      where another request or person fetches.
+	 */
+	public static function arrival( $fetcher ) {
+		$over = static fn( $state ): bool => is_array( $state ) && ! empty( $state['arrival'] ) && 'done' === $state['stage'];
+		$anew = false;
+		$said = self::locked(
+			static function () use ( $fetcher, $over, &$anew ) {
+				$state = self::mine();
+				if ( $over( $state ) && self::arrived_whole( $state ) ) {
+					return '';
+				}
+				// What it took over is gone: it can only begin anew (GONE).
+				if ( null === $state || empty( $state['arrival'] ) || $over( $state ) || 'ab_mcp_sync_pickup_gone' === $state['code'] ) {
+					$anew  = null !== $state && ! empty( $state['arrival'] );
+					$state = self::fresh();
+					if ( is_wp_error( $state ) ) {
+						return $state;
+					}
+					$state['arrival'] = true;
+				} elseif ( self::run_open() ) {
+					return self::said( 'run' );
+				}
+				require_once __DIR__ . '/class-sync-env.php';
+				AB_MCP_Sync_Env::$arrival = true;
+				try {
+					return self::run( $state, $fetcher );
+				} finally {
+					AB_MCP_Sync_Env::$arrival = false;
+				}
+			}
+		);
+		$state = self::mine();
+		$waits = is_wp_error( $said ) && in_array( $said->get_error_code(), array( 'ab_mcp_sync_pickup_running', 'ab_mcp_sync_pickup_another' ), true );
+		return array(
+			'done'   => ! is_wp_error( $said ) && $over( $state ) && self::arrived_whole( $state ),
+			'failed' => ! $waits && is_wp_error( $said ),
+			'anew'   => ! $waits && $anew,
+		);
+	}
+
+	/**
+	 * Whether the stage pairs of an arrival came to its end (arrival()).
+	 *
+	 * @param array $state The state, done.
+	 * @return bool
+	 */
+	private static function arrived_whole( array $state ) {
+		self::load();
+		return ! in_array( 'pairs_skipped', (array) $state['notes'], true ) && '' === AB_MCP_Sync_Start::group( self::source() ) && '' !== AB_MCP_Sync_Start::noted( self::source() );
 	}
 
 	/**
@@ -937,7 +1004,8 @@ final class AB_MCP_Sync_Pickup {
 	 * after the last one the report. A staging site that takes no order of
 	 * the environment (an older version: order() gives null), or a series
 	 * longer than a report takes, leaves the environment out: the report is
-	 * made without it and says so with its way, as before.
+	 * made without it and says so with its way, as before. At the arrival
+	 * (arrival()) such a copy is one that did not answer: it is asked again.
 	 *
 	 * @param array  $state   State (changed).
 	 * @param object $fetcher Fetcher.
@@ -947,7 +1015,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( null === $state['current'] ) {
 			$package = self::order( 'env', $state['cursor'], $fetcher );
 			if ( null === $package ) {
-				return self::without_env( $state );
+				return empty( $state['arrival'] ) ? self::without_env( $state ) : self::said( 'not_taken' );
 			}
 			if ( is_wp_error( $package ) ) {
 				return $package;
@@ -1080,7 +1148,20 @@ final class AB_MCP_Sync_Pickup {
 		$began = '' !== $began;
 		$late  = $first && ! $began && array() !== self::late();
 		$found = $first ? AB_MCP_Sync_Report::find( $state['report_id'], self::source() ) : null;
-		$units = is_array( $found ) ? self::units_wait( $found, self::source() ) : $found;
+		$short = is_array( $found ) && ! empty( $state['arrival'] ) ? self::uploads_short( $found ) : false;
+		if ( false !== $short ) {
+			if ( is_wp_error( $short ) ) {
+				return $short;
+			}
+			// No other fetching knows what the copy got: both sites read their plugins and files once more.
+			$state['report_id'] = null;
+			$state['hash']      = null;
+			$state['env']       = array();
+			$state['cursor']    = null;
+			$state['stage']     = 'env';
+			return self::said( 'not_taken' );
+		}
+		$units = is_array( $found ) ? self::units_wait( $found, self::source(), ! empty( $state['arrival'] ) ) : $found;
 		if ( is_wp_error( $units ) ) {
 			return $units;
 		}
@@ -1216,7 +1297,8 @@ final class AB_MCP_Sync_Pickup {
 	 * state it began from (AB_MCP_Sync_Start), the lines of that state, by
 	 * kind and ref whatever the report says of them (pairs_began()): each
 	 * that counts gets its pair with that state as its base, so the report
-	 * tells which site changed the object since. Where that state was used up
+	 * tells which site changed the object since; at the arrival of a copy
+	 * (arrival()) the side of the copy with what it got. Where that state was used up
 	 * before the entrance into the trash of this site was there, the lines
 	 * of late() instead, once. Then, at every fetching, the
 	 * units both sites have (units_made()), and the pairs whose object a
@@ -1240,7 +1322,7 @@ final class AB_MCP_Sync_Pickup {
 	 * report is made once more where a pair was made, else the contents come.
 	 *
 	 * @param array $state State (changed).
-	 * @return null|WP_Error
+	 * @return null|false|WP_Error False where the next request goes on.
 	 */
 	private static function pairs_step( array &$state ) {
 		$paired = $state['paired'] ?? 'done';
@@ -1262,19 +1344,22 @@ final class AB_MCP_Sync_Pickup {
 		if ( is_wp_error( $found ) ) {
 			return $found;
 		}
-		$from  = isset( $paired['start'] );
-		$late  = $from && ! empty( $paired['late'] );
-		$units = ! $from && ! empty( $paired['units'] );
-		$anew  = ! $from && ! $units && ! empty( $paired['anew'] );
-		$lines = $units ? AB_MCP_Sync_Unit_Proof::of_report( (string) $paired['report'], $source ) : self::pairs_lines( $found, $source );
+		$from    = isset( $paired['start'] );
+		$late    = $from && ! empty( $paired['late'] );
+		$units   = ! $from && ! empty( $paired['units'] );
+		$anew    = ! $from && ! $units && ! empty( $paired['anew'] );
+		$arrival = ! empty( $state['arrival'] );
+		$lines   = $units ? AB_MCP_Sync_Unit_Proof::of_report( (string) $paired['report'], $source, $arrival ) : self::pairs_lines( $found, $source, $arrival );
 		if ( is_wp_error( $lines ) ) {
 			return $lines;
 		}
 		if ( $units || $anew ) {
-			$part = $units ? self::units_wait( $found, $source ) : self::anew_wait( $found, $source );
-			$part = is_wp_error( $part ) ? $part : array( 'entries' => $part, 'next' => null );
+			$part = $units ? self::units_wait( $found, $source, $arrival ) : self::anew_wait( $found, $source );
+			// Those after the last one the request before was through with, by its place in the report: what the list leaves out may change in between.
+			$after = (array) ( $paired['unit'] ?? array() );
+			$part  = is_wp_error( $part ) ? $part : array( 'entries' => array() === $after ? $part : array_values( array_filter( $part, static fn( $entry ): bool => self::unit_place( $entry ) > $after ) ), 'next' => null );
 		} else {
-			$part = $from ? self::pairs_began( $lines, (int) $paired['start'], $late ) : self::pairs_part( $found, (int) $paired['after'] );
+			$part = $from ? self::pairs_began( $lines, (int) $paired['start'], $late, $arrival ) : self::pairs_part( $found, (int) $paired['after'] );
 		}
 		if ( is_wp_error( $part ) ) {
 			return $part;
@@ -1299,7 +1384,7 @@ final class AB_MCP_Sync_Pickup {
 			'same' => 0,
 			'open' => 0,
 		) : AB_MCP_Sync_Run::under_lock(
-			static function () use ( $part, $lines, $now, $apart, $source, $units, $anew ) {
+			static function () use ( $part, $lines, $now, $apart, $source, $units, $anew, $arrival ) {
 				$open = AB_MCP_Sync_Run::open_run();
 				if ( is_array( $open ) || is_wp_error( $open ) ) {
 					return self::said( 'run' );
@@ -1322,8 +1407,8 @@ final class AB_MCP_Sync_Pickup {
 				} while ( null !== $after );
 				$by = AB_MCP_Sync_Proposal::paired( $pairs );
 				return AB_MCP_Sync_Pairs::transaction(
-					static function () use ( $part, $lines, $now, $apart, $source, $by ) {
-						return self::pairs_made( $part['entries'], $lines, $now, $apart, $source, $by );
+					static function () use ( $part, $lines, $now, $apart, $source, $by, $arrival ) {
+						return self::pairs_made( $part['entries'], $lines, $now, $apart, $source, $by, $arrival );
 					}
 				);
 			},
@@ -1341,8 +1426,19 @@ final class AB_MCP_Sync_Pickup {
 			}
 			return $made;
 		}
+		$done = (int) ( $made['done'] ?? 0 );
+		unset( $made['done'] );
 		foreach ( $made as $what => $count ) {
 			$state[ $what ] = (int) ( $state[ $what ] ?? 0 ) + $count;
+		}
+		if ( $units && $arrival && $done < count( $part['entries'] ) ) {
+			// No other fetching knows what the copy got: the next request goes on with the next unit.
+			$state['paired'] = array(
+				'unit'  => $done > 0 ? self::unit_place( $part['entries'][ $done - 1 ] ) : ( $paired['unit'] ?? array() ),
+				'begun' => false,
+				'again' => false,
+			) + $before;
+			return false;
 		}
 		if ( $late && null === $part['next'] ) {
 			AB_MCP_Sync_Start::late_done( $source, self::late_kinds() );
@@ -1361,13 +1457,22 @@ final class AB_MCP_Sync_Pickup {
 			);
 			return null;
 		}
-		// What was removed on the copy before now gets no pair: kept here, or no later report could say it.
-		AB_MCP_Sync_Start::still( $source, (array) ( $found['index']['removed'] ?? array() ) );
-		AB_MCP_Sync_Start::used( $source, (array) ( $found['index']['removed'] ?? array() ), self::late_kinds() );
+		if ( $arrival ) {
+			$lacks = self::units_lack( $found, (string) $paired['report'], $source, $apart );
+			if ( false !== $lacks ) {
+				// Once more from the first unit on.
+				$state['paired'] = array( 'units' => true, 'unit' => array(), 'after' => 0, 'begun' => false, 'again' => false ) + $before;
+				return is_wp_error( $lacks ) ? $lacks : self::said( 'pairs' );
+			}
+		}
+		// What was removed on the copy before now gets no pair: kept here, or no later report could say it. At its arrival nobody removed anything there.
+		$removed = $arrival ? array() : (array) ( $found['index']['removed'] ?? array() );
+		AB_MCP_Sync_Start::still( $source, $removed );
+		AB_MCP_Sync_Start::used( $source, $removed, self::late_kinds(), $arrival ? $lines['s'] : array() );
 		return self::pairs_end( $state );
 	}
 
-	/** Seconds after which units_made() gives no further file of the uploads a pair: a site may have thousands of them, and the next fetching goes on. */
+	/** Seconds after which units_made() gives no further file of the uploads a pair: a site may have thousands of them, and the next fetching goes on; at the arrival of a copy (arrival()) the next request. */
 	const UPLOAD_PAIRS = 5;
 
 	/**
@@ -1382,12 +1487,15 @@ final class AB_MCP_Sync_Pickup {
 	 * and the state the copy began from does not know. And one that
 	 * state knows and one site deleted since: this one, or the copy, which says
 	 * so itself (AB_MCP_Sync_Gone::deleted_unit()); its pair keeps it known.
+	 * At the arrival of a copy (arrival()) each the copy has and no pair names,
+	 * whatever that state knows of it, and none it has not.
 	 *
-	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
-	 * @param string $source The source of the confirmed key.
-	 * @return array[]|WP_Error The entries.
+	 * @param array  $found   AB_MCP_Sync_Report::find(), done.
+	 * @param string $source  The source of the confirmed key.
+	 * @param bool   $arrival Whether this is the arrival.
+	 * @return array[]|WP_Error The entries, in the same order for the same report.
 	 */
-	private static function units_wait( array $found, $source ) {
+	private static function units_wait( array $found, $source, $arrival = false ) {
 		$out   = array( array(), array(), array() );
 		$began = AB_MCP_Sync_Start::units( $source );
 		if ( is_wp_error( $began ) ) {
@@ -1408,11 +1516,13 @@ final class AB_MCP_Sync_Pickup {
 					// It stays with its site: no pair names it.
 					continue;
 				}
-				if ( 'font' === $entry['subtype'] && empty( $entry['pair'] ) && ! isset( $began[ "font\0" . $entry['ref'] ] ) && ! AB_MCP_Sync_Start::font_told( $source, $entry['ref'] ) ) {
+				if ( 'font' === $entry['subtype'] && ! $arrival && empty( $entry['pair'] ) && ! isset( $began[ "font\0" . $entry['ref'] ] ) && ! AB_MCP_Sync_Start::font_told( $source, $entry['ref'] ) ) {
 					// Its entry in the font library has no base either.
 					continue;
 				}
-				if ( 'only_staging' === $entry['result'] || ! empty( $entry['deleted'] ) ) {
+				if ( $arrival && empty( $entry['pair'] ) ) {
+					$does = in_array( $entry['result'], array( 'equal', 'differs', 'only_staging' ), true ) || ( is_array( $entry['staging'] ?? null ) && ! empty( $entry['deleted'] ) );
+				} elseif ( 'only_staging' === $entry['result'] || ! empty( $entry['deleted'] ) ) {
 					// Deleted here since the copy was made, or there: the state says that both had it.
 					$does = empty( $entry['pair'] ) && array() === array_diff( $parts, array_keys( $began[ $entry['subtype'] . "\0" . $entry['ref'] ] ?? array() ) );
 				} elseif ( empty( $entry['pair'] ) ) {
@@ -1424,11 +1534,77 @@ final class AB_MCP_Sync_Pickup {
 					$does = is_array( $pair ) && AB_MCP_Sync_Pairs::by_copy( $pair );
 				}
 				if ( $does ) {
-					$out[ 'upload' !== $entry['subtype'] ? 0 : ( 'equal' !== $entry['result'] ? 1 : 2 ) ][] = $entry;
+					$out[ self::unit_place( $entry )[0] ][] = $entry;
 				}
 			}
 		}
 		return array_merge( ...$out );
+	}
+
+	/**
+	 * Where an entry stands in the list of units_wait(), by the report alone.
+	 *
+	 * @param array $entry The entry.
+	 * @return int[] The part of the list, and its number in the report.
+	 */
+	private static function unit_place( array $entry ) {
+		return array( 'upload' !== $entry['subtype'] ? 0 : ( 'equal' !== $entry['result'] ? 1 : 2 ), (int) $entry['n'] );
+	}
+
+	/**
+	 * Whether one of the sites had too little time to tell the files of its
+	 * uploads from those of its images, so that the report names none of them.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @return bool|WP_Error
+	 */
+	private static function uploads_short( array $found ) {
+		$units = AB_MCP_Sync_Report::units( $found, array( 'upload' ) );
+		return is_wp_error( $units ) ? $units : in_array( 'attachments_too_many', array_column( $units[ "upload\0*" ] ?? array(), 'cause' ), true );
+	}
+
+	/**
+	 * Whether a unit of the report that gets a pair at the arrival of a copy
+	 * has none: what units_made() left out was no unit of this site then, and
+	 * is one now. Not one no pair can name.
+	 *
+	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
+	 * @param string $report Its id.
+	 * @param string $source The source of the confirmed key.
+	 * @param array  $apart  As units_made().
+	 * @return bool|WP_Error
+	 */
+	private static function units_lack( array $found, $report, $source, array $apart ) {
+		$list  = self::units_wait( $found, $source, true );
+		$proof = is_wp_error( $list ) ? $list : AB_MCP_Sync_Unit_Proof::of_report( $report, $source, true );
+		if ( is_wp_error( $proof ) ) {
+			return $proof;
+		}
+		$has   = array();
+		$after = 0;
+		do {
+			$page = AB_MCP_Sync_Pairs::page_source( $source, $after );
+			if ( is_wp_error( $page ) ) {
+				return $page;
+			}
+			foreach ( $page['pairs'] as $pair ) {
+				$has[ $pair['kind'] . "\0" . $pair['live_ref'] ] = true;
+			}
+			$after = $page['next'];
+		} while ( null !== $after );
+		foreach ( $list as $entry ) {
+			$kind = (string) $entry['subtype'];
+			$ref  = (string) $entry['ref'];
+			if ( isset( $has[ $kind . "\0" . $ref ] ) || isset( $apart[ self::apart_key( $source, $kind, $ref, $ref ) ] ) || 1 === preg_match( '/^sha256:[0-9a-f]{64}\z/', $ref )
+				|| array() === array_filter( AB_MCP_Sync_Pairs::PARTS[ $kind ], static fn( $part ): bool => null !== $proof->base( $source, $kind, $ref, $part ) ) ) {
+				continue;
+			}
+			$taken = AB_MCP_Sync_Pairs::is_taken( $source, $kind, $ref );
+			if ( true !== $taken ) {
+				return is_wp_error( $taken ) ? $taken : true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1446,16 +1622,18 @@ final class AB_MCP_Sync_Pickup {
 	 * @param AB_MCP_Sync_Unit_Proof $proof   of_report().
 	 * @param array                  $apart   apart_key() => true of the pairs discarded on the page.
 	 * @param string                 $source  The source of the confirmed key.
-	 * @return array{made:int}|WP_Error made: also what stood there from this report made once before.
+	 * @return array{made:int,done:int}|WP_Error made: also what stood there from this report made once before; done: how many of the entries it is through with.
 	 */
 	private static function units_made( array $entries, AB_MCP_Sync_Unit_Proof $proof, array $apart, $source ) {
 		$made  = 0;
+		$done  = 0;
 		$until = self::now() + self::UPLOAD_PAIRS;
 		foreach ( $entries as $entry ) {
 			$kind  = (string) $entry['subtype'];
 			if ( 'upload' === $kind && self::now() >= $until ) {
 				break;
 			}
+			++$done;
 			$ref   = (string) $entry['ref'];
 			$parts = array();
 			$bases = array();
@@ -1497,7 +1675,10 @@ final class AB_MCP_Sync_Pickup {
 				return $set;
 			}
 		}
-		return array( 'made' => $made );
+		return array(
+			'made' => $made,
+			'done' => $done,
+		);
 	}
 
 	/**
@@ -1770,6 +1951,7 @@ final class AB_MCP_Sync_Pickup {
 		return array_merge(
 			array( 'theme_mod' ),
 			AB_MCP_Put_Live::trashes() ? array( 'post' ) : array(),
+			AB_MCP_Sync_Popups::on() ? array( 'post:' . AB_MCP_Sync_Popups::POPUP, 'post:' . AB_MCP_Sync_Popups::THEME ) : array(),
 			array_map( static fn( $type ): string => 'post:' . $type, array_values( array_filter( AB_MCP_Sync_Types::all(), array( 'AB_MCP_Sync_Types', 'goes' ) ) ) ),
 			array_map( static fn( $taxonomy ): string => 'term:' . $taxonomy, AB_MCP_Sync_Types::taxonomies() )
 		);
@@ -1786,9 +1968,10 @@ final class AB_MCP_Sync_Pickup {
 	 * @param array $lines pairs_lines().
 	 * @param int   $at    The line to begin with, from 0.
 	 * @param bool  $late  Whether the lines are those of late(), which count by a rule of their own (AB_MCP_Sync_Start::counts_late()).
+	 * @param bool  $arrival Whether this is the arrival of the copy (arrival()): nothing was removed there, so what it has not, or has in its trash, gets no pair.
 	 * @return array{entries:array[],next:int|null}
 	 */
-	private static function pairs_began( array $lines, $at, $late ) {
+	private static function pairs_began( array $lines, $at, $late, $arrival = false ) {
 		$out  = array(
 			'entries' => array(),
 			'next'    => null,
@@ -1803,7 +1986,10 @@ final class AB_MCP_Sync_Pickup {
 			$there = ! $late && self::renews( $was['kind'], $was['subtype'] ) ? self::anew( $was['kind'], $was['ref'], $was['ref'], $lines ) : '';
 			$there = '' === $there ? $was['ref'] : $there;
 			$both  = array( $lines['s'][ $was['kind'] . "\0" . $there ] ?? null, $lines['l'][ $key ] ?? null );
-			if ( $late ? AB_MCP_Sync_Start::counts_late( $was, ...$both ) : AB_MCP_Sync_Start::counts( $was, ...$both ) ) {
+			if ( $arrival && null === $both[0] ) {
+				continue;
+			}
+			if ( $late ? AB_MCP_Sync_Start::counts_late( $was, ...$both ) : AB_MCP_Sync_Start::counts( $was, $both[0], $both[1], $arrival ? false : null ) ) {
 				$out['entries'][] = array(
 					'kind'    => $was['kind'],
 					'subtype' => $was['subtype'],
@@ -1827,7 +2013,8 @@ final class AB_MCP_Sync_Pickup {
 	 * with both as they are as its bases, else with that state as the base
 	 * of both; of an image whose file the copy does not have (left_out())
 	 * the copy as it is, so that what the copying tool left out is no change
-	 * of a person. Nor is it one where this site names a mail address at the
+	 * of a person, and so of everything at the arrival of a copy (arrival()),
+	 * whatever this site changed while it was made. Nor is it one where this site names a mail address at the
 	 * domain of the copy (that of the agency which keeps the copy on its own
 	 * site): the copy sends it as one of this site
 	 * (AB_MCP_Sync_Canon::mail_rule()), so its hash is another though nobody
@@ -1841,9 +2028,10 @@ final class AB_MCP_Sync_Pickup {
 	 * @param array   $apart   apart_key() => true of the pairs discarded on the page.
 	 * @param string  $source  The source of the confirmed key.
 	 * @param array   $by      AB_MCP_Sync_Proposal::paired() of every pair of the source.
+	 * @param bool    $arrival Whether this is the arrival of the copy.
 	 * @return array{made:int,same:int,open:int}|WP_Error
 	 */
-	private static function pairs_made( array $entries, array $lines, array $now, array $apart, $source, array $by ) {
+	private static function pairs_made( array $entries, array $lines, array $now, array $apart, $source, array $by, $arrival = false ) {
 		$count = array(
 			'made' => 0,
 			'same' => 0,
@@ -1877,10 +2065,11 @@ final class AB_MCP_Sync_Pickup {
 			if ( null === $how ) {
 				continue;
 			}
-			// Of a line of the state that is not alike, both sites as they were then; else each as it is.
+			// Of a line of the state that is not alike, both sites as they were then, or the copy as it came; else each as it is.
+			$came  = ! $alike && $arrival && is_string( $s['hash'] ?? null );
 			$bases = $alike ? array( $l['hash'], $s['hash'] ) : array( $was['hash'], $was['hash'] );
-			$bases = ! $alike && self::left_out( $s ) ? array( $was['hash'], $s['hash'] ) : $bases;
-			$areas = $alike ? array( $l['instances'] ?? null, $s['instances'] ?? null ) : array( $was['instances'], $was['instances'] );
+			$bases = ! $alike && ( $came || self::left_out( $s ) ) ? array( $was['hash'], $s['hash'] ) : $bases;
+			$areas = $alike ? array( $l['instances'] ?? null, $s['instances'] ?? null ) : array( $was['instances'], $came ? $s['instances'] ?? null : $was['instances'] );
 			$says  = 'unclear' === $how ? 'open' : ( $alike && self::counted( $entry ) ? 'same' : '' );
 			$on_s  = AB_MCP_Sync_Pairs::find_staging( $source, $kind, $sref );
 			$on_l  = AB_MCP_Sync_Pairs::find_live( $source, $kind, $lref );
@@ -2072,14 +2261,18 @@ final class AB_MCP_Sync_Pickup {
 	 * each side by kind NUL ref; beside them the state the copy began from
 	 * (start: AB_MCP_Sync_Start::of()), and for anew() the names of the
 	 * objects the copy has now (named: AB_MCP_Sync_Start::names_now()) and
-	 * whether it read all of a type (whole). Read once per request and report.
+	 * whether it read all of a type (whole). At the arrival of a copy
+	 * (arrival()) that state also has each object the copy has and it does not
+	 * know, as the copy has it: made here while the copy was. Read once per
+	 * request, report and arrival or not.
 	 *
-	 * @param array  $found  AB_MCP_Sync_Report::find(), done.
-	 * @param string $source The source of the confirmed key.
+	 * @param array  $found   AB_MCP_Sync_Report::find(), done.
+	 * @param string $source  The source of the confirmed key.
+	 * @param bool   $arrival Whether this is the arrival.
 	 * @return array{s:array,l:array,start:array,named:array,whole:array<string,bool>}|WP_Error
 	 */
-	private static function pairs_lines( array $found, $source ) {
-		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] ) {
+	private static function pairs_lines( array $found, $source, $arrival = false ) {
+		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] && self::$pairs_lines['arrival'] === (bool) $arrival ) {
 			return self::$pairs_lines;
 		}
 		$staging = AB_MCP_Sync_Report::packages( $found['head']['packages'] );
@@ -2095,12 +2288,13 @@ final class AB_MCP_Sync_Pickup {
 			return $start;
 		}
 		$out = array(
-			'report' => (string) $found['gid'],
-			's'      => array(),
-			'l'      => array(),
-			'start'  => $start,
-			'named'  => AB_MCP_Sync_Start::names_now( $staging['lines'] ),
-			'whole'  => array(),
+			'report'  => (string) $found['gid'],
+			'arrival' => (bool) $arrival,
+			's'       => array(),
+			'l'       => array(),
+			'start'   => $start,
+			'named'   => AB_MCP_Sync_Start::names_now( $staging['lines'] ),
+			'whole'   => array(),
 		);
 		foreach ( AB_MCP_Sync_Pairs::RENEWS as $kind => $types ) {
 			foreach ( $types ?? array( null ) as $type ) {
@@ -2113,6 +2307,9 @@ final class AB_MCP_Sync_Pickup {
 					$out[ $side ][ (string) $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line;
 				}
 			}
+		}
+		foreach ( $arrival ? array_diff_key( $out['s'], $start ) : array() as $key => $line ) {
+			$out['start'][ $key ] = AB_MCP_Sync_Start::as_noted( $line );
 		}
 		self::$pairs_lines = $out;
 		return $out;
@@ -2189,6 +2386,9 @@ final class AB_MCP_Sync_Pickup {
 		}
 		if ( ( 'post' === $kind && AB_MCP_Sync_Types::goes( $subtype ) ) || ( 'term' === $kind && AB_MCP_Sync_Types::taxonomy( $subtype ) ) ) {
 			return true;
+		}
+		if ( 'post' === $kind && isset( AB_MCP_Sync_Popups::TYPES[ $subtype ] ) && ! AB_MCP_Sync_Popups::is( $subtype ) ) {
+			return false; // Of a type nobody knows here.
 		}
 		return array_key_exists( $kind, self::TAKES ) && ( null === self::TAKES[ $kind ] || in_array( (string) $subtype, self::TAKES[ $kind ], true ) );
 	}
@@ -2622,11 +2822,13 @@ final class AB_MCP_Sync_Pickup {
 		$answer = null;
 		$rows   = in_array( $purpose, array( 'inventory', 'objects' ), true );
 		$texts  = false;
+		$reads  = false;
 		if ( $rows ) {
 			// Only a package of the contents reads the menus and the CSS, and the translations.
 			require_once __DIR__ . '/class-sync-db-kinds.php';
 			$rows  = AB_MCP_Sync_Db_Kind::header_rows();
 			$texts = AB_MCP_Sync_Translations::taken_here();
+			$reads = AB_MCP_Sync_Popups::on();
 		}
 		try {
 			$answer = $fetcher->get(
@@ -2641,7 +2843,7 @@ final class AB_MCP_Sync_Pickup {
 						AB_MCP_Sync_Order::ACCEPTS => 'modified',
 						AB_MCP_Sync_Order::WIDGETS => '1',
 						AB_MCP_Sync_Order::FORMS   => '1',
-					) + ( $rows ? array( AB_MCP_Sync_Order::HEADER_ROWS => '1' ) : array() ) + ( $texts ? array( AB_MCP_Sync_Order::TRANSLATIONS => '1' ) : array() ),
+					) + ( $rows ? array( AB_MCP_Sync_Order::HEADER_ROWS => '1' ) : array() ) + ( $texts ? array( AB_MCP_Sync_Order::TRANSLATIONS => '1' ) : array() ) + ( $reads ? array( AB_MCP_Sync_Order::READS => AB_MCP_Sync_Popups::WORD ) : array() ),
 				)
 			);
 		} finally {

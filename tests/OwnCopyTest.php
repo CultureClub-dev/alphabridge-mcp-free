@@ -235,7 +235,7 @@ namespace AlphaBridge\Tests {
 
 		public static function steps(): array {
 			$cases = array();
-			foreach ( array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report', 'open' ) as $step ) {
+			foreach ( array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report', 'state', 'open' ) as $step ) {
 				$cases[ $step ] = array( $step );
 			}
 			return $cases;
@@ -250,7 +250,7 @@ namespace AlphaBridge\Tests {
 			self::assertSame( array( 'state' => 'done', 'code' => '' ), $this->go( $this->workers() ) );
 
 			self::assertSame( self::two_each( array_keys( self::steps() ) ), $this->calls );
-			self::assertSame( array( 'done', 17 ), array( Copy::state()['state'], Copy::state()['rev'] ), 'one save for each piece' );
+			self::assertSame( array( 'done', 19 ), array( Copy::state()['state'], Copy::state()['rev'] ), 'one save for each piece' );
 
 			$this->calls = array();
 			$row         = $this->db->row;

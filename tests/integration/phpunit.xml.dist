@@ -73,6 +73,7 @@
             <file>OwnCopyRemoveTest.php</file>
             <file>OwnCopyFolderGoesTest.php</file>
             <file>OwnCopyArriveTest.php</file>
+            <file>OwnCopyStateTest.php</file>
         </testsuite>
         <testsuite name="click">
             <file>PutLiveTest.php</file>

@@ -45,6 +45,9 @@ final class AB_MCP_Put_Live_Way {
 	/** To a popup, whose number here follows it (popup()). */
 	const POPUP = 'popup:';
 
+	/** To what of this site loads a popup on other pages (place()), with its kind and its number after it. */
+	const PLACE = 'place:';
+
 	/** To the settings of a plugin, whose folder follows it (settings()), and to a form of one, whose type and number here do (form()). */
 	const SETTINGS = 'settings:';
 	const FORM     = 'form:';
@@ -110,6 +113,16 @@ final class AB_MCP_Put_Live_Way {
 	 */
 	public static function popup( $id ) {
 		return (int) $id > 0 ? self::POPUP . (int) $id : '';
+	}
+
+	/**
+	 * The way to what of this site loads a popup on other pages.
+	 *
+	 * @param mixed $place AB_MCP_Sync_Popups::places().
+	 * @return string '' for no way.
+	 */
+	public static function place( $place ) {
+		return 1 === preg_match( '/^(?:post|menu_item|widget):./', (string) $place ) ? self::PLACE . $place : '';
 	}
 
 	/**
@@ -369,6 +382,11 @@ final class AB_MCP_Put_Live_Way {
 		if ( 0 === strpos( $way, self::POPUP ) ) {
 			return self::url( 'post', '', substr( $way, strlen( self::POPUP ) ) );
 		}
+		if ( 0 === strpos( $way, self::PLACE ) ) {
+			list( , $kind, $id ) = explode( ':', $way, 3 );
+			$url                 = self::url( $kind, '', $id );
+			return '' === $url && 'menu_item' === $kind ? self::menus() : $url;
+		}
 		if ( 0 === strpos( $way, self::SETTINGS ) ) {
 			return self::page_of_plugin( self::SETTINGS_PAGES[ substr( $way, strlen( self::SETTINGS ) ) ] );
 		}
@@ -441,6 +459,10 @@ final class AB_MCP_Put_Live_Way {
 		}
 		if ( 0 === strpos( $way, self::FORM ) ) {
 			return __( 'Open this form', 'alphabridge-mcp' );
+		}
+		if ( 0 === strpos( $way, self::PLACE ) ) {
+			$of = explode( ':', $way )[1];
+			return 'post' === $of ? __( 'Open it on the live site', 'alphabridge-mcp' ) : self::label( 'widget' === $of ? self::WIDGETS : self::MENUS );
 		}
 		return 0 === strpos( $way, self::POPUP ) ? __( 'Open this popup', 'alphabridge-mcp' ) : __( 'Open it on the live site', 'alphabridge-mcp' );
 	}

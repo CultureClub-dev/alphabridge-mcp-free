@@ -650,6 +650,35 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * The contents that hold one of some words and a number, each of a post of
+	 * one of these states; none of a revision or a menu item. A first look: who
+	 * asks reads each of them.
+	 *
+	 * @param string[] $words    The words, one of which stands in it.
+	 * @param string   $number   The digits that stand in it as well.
+	 * @param string[] $statuses The states.
+	 * @return array<int,array{id:int,content:string,made:int}>|null made: the time it was made (modified_at()).
+	 */
+	public static function contents_with( array $words, $number, array $statuses ) {
+		global $wpdb;
+		if ( ! self::has( array( 'posts' ) ) ) {
+			return null;
+		}
+		$like = static fn( $text ): string => '%' . $wpdb->esc_like( (string) $text ) . '%';
+		$in   = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+		$has  = implode( ' OR ', array_fill( 0, count( $words ), 'post_content LIKE %s' ) );
+		$rows = self::select( $wpdb->prepare( "SELECT ID, post_content, post_date_gmt FROM {$wpdb->posts} WHERE post_status IN ( {$in} ) AND post_type NOT IN ( 'revision', 'nav_menu_item' ) AND post_content LIKE %s AND ( {$has} ) ORDER BY ID ASC", array_merge( array_values( $statuses ), array( $like( $number ) ), array_map( $like, array_values( $words ) ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- table from $wpdb, one placeholder for each state and word.
+		return null === $rows ? null : array_map(
+			static fn( array $row ): array => array(
+				'id'      => (int) $row['ID'],
+				'content' => (string) $row['post_content'],
+				'made'    => self::modified_at( $row['post_date_gmt'] ),
+			),
+			$rows
+		);
+	}
+
+	/**
 	 * The type of one post: whether a number is the id of one (a revision
 	 * too).
 	 *

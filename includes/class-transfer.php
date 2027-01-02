@@ -3550,7 +3550,8 @@ final class AB_MCP_Transfer {
 	 * can take here (a closed run of the type push), each with the state of
 	 * its plan for the form; none for a new object that stays (rest) where
 	 * nothing else goes back with it: that way back would change nothing on
-	 * this site, only end its pair, so that no later change comes to it.
+	 * this site, only end its pair, so that no later change comes to it. One
+	 * nothing here writes only because its plugin is off says so (waits).
 	 *
 	 * @param array $run   The run.
 	 * @param bool  $forms Whether to plan the way back of its pairs.
@@ -3595,16 +3596,19 @@ final class AB_MCP_Transfer {
 			return $out;
 		}
 		$plan = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => (int) $run['run_id'] ) );
-		if ( is_wp_error( $plan ) ) {
+		// Each step, for the name of its object in its row, whether it only stays, and whether it waits for its plugin alone.
+		$known = array_column( $steps, null, 'seq' );
+		$waits = static fn( array $entry ): bool => 'left out' === $entry['will'] && AB_MCP_Sync_Types::waits( (array) ( $known[ (int) $entry['seq'] ]['parts']['object'] ?? array() ) );
+		$shown = ! is_wp_error( $plan ) ? $plan['shown'] : ( 'ab_mcp_sync_revert_no_writer' === $plan->get_error_code() ? $plan->get_error_data()['left'] : array() );
+		// Where nothing here can be taken back now, the rows say why as soon as one of them waits for its plugin.
+		if ( is_wp_error( $plan ) && array() === array_filter( $shown, $waits ) ) {
 			// Another run open: a sentence for a person, not the words of the tool with its number (H1).
 			$out['no_back'] = 'ab_mcp_sync_run_open' === $plan->get_error_code()
 				? __( 'Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list below; then its pairs show here.', 'alphabridge-mcp' )
 				: $plan->get_error_message();
 			return $out;
 		}
-		// Each step, for the name of its object in its row and whether it only stays.
-		$known = array_column( $steps, null, 'seq' );
-		foreach ( array_slice( $plan['shown'], 0, self::TAKE_BACK ) as $entry ) {
+		foreach ( array_slice( $shown, 0, self::TAKE_BACK ) as $entry ) {
 			$step = $known[ (int) $entry['seq'] ] ?? null;
 			$one  = null !== $step && AB_MCP_Sync_Revert::only_rest( $step ) ? null : AB_MCP_Sync_Revert::plan_for_person(
 				array(
@@ -3615,7 +3619,7 @@ final class AB_MCP_Transfer {
 			$out['pairs'][] = $entry + array(
 				'identity'   => $step['parts']['object']['identity'] ?? null,
 				'plan_state' => null === $one || is_wp_error( $one ) ? null : (string) $one['state'],
-			);
+			) + ( $waits( $entry ) ? array( 'waits' => true ) : array() );
 		}
 		return $out;
 	}

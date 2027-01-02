@@ -489,6 +489,13 @@ final class OwnCopyCheckTest extends TestCase {
 		self::assertSame( array( 'shared_users', array() ), self::stop() );
 	}
 
+	/** Without transactions no pair of both sites is ever made. */
+	public function testWhereThePairsKeepNoTransactionsThereIsNoCopy(): void {
+		$table = \AB_MCP_Sync_Schema::table( 'pairs' );
+		$this->sql( "ALTER TABLE `$table` ENGINE=MyISAM", "ALTER TABLE `$table` ENGINE=InnoDB" );
+		self::assertSame( array( 'engine', array( 'table' => $table ) ), self::stop() );
+	}
+
 	public function testTablesThatDoNotReadGetNoCopy(): void {
 		$this->filter( 'query', static fn( string $sql ): string => false !== strpos( $sql, 'information_schema' ) ? 'This is no statement' : $sql );
 		self::assertSame( array( 'unread', array() ), self::stop() );
@@ -529,6 +536,32 @@ final class OwnCopyCheckTest extends TestCase {
 		self::assertSame( array( 'self', array() ), self::stop() );
 		$this->filter( 'pre_http_request', static fn() => new \WP_Error( 'http_request_failed', 'Nothing answers.' ) );
 		self::assertSame( array( 'self', array() ), self::stop() );
+	}
+
+	/** What the check asks of this site beside its front page, as it asks for it: once, and for the word of the check that runs. */
+	public function testWhatAsksForTheFrontPageAnswersOnlyTheCheckThatRunsAndOnlyOnce(): void {
+		$asks = static function ( string $word ): array {
+			$said = wp_remote_get( self::LIVE . '/index.php?rest_route=/alphabridge/v1/own-copy-asks' . $word, array( 'timeout' => 60 ) );
+			return array( wp_remote_retrieve_response_code( $said ), json_decode( (string) wp_remote_retrieve_body( $said ), true )['code'] ?? 'front' );
+		};
+		$name         = sprintf( \AB_MCP_Own_Copy_Asks::WORD, hash( 'sha256', 'the word' ) );
+		$this->undo[] = static fn() => delete_transient( $name );
+		$none         = array( 404, 'rest_no_route' );
+		self::assertSame( array( $none, $none ), array( $asks( '' ), $asks( '&word=' . str_repeat( 'a', 32 ) ) ) );
+		set_transient( $name, 1, 60 );
+		self::assertSame( array( $none, $none, array( 200, 'front' ), $none ), array( $asks( '' ), $asks( '&word=another' ), $asks( '&word=the%20word' ), $asks( '&word=the%20word' ) ) );
+	}
+
+	/** One try that fails is none yet. */
+	public function testWhereThisSiteDoesNotAnswerItselfWhileItAnswersThereIsNoCopy(): void {
+		$fails = 1;
+		$this->filter( 'pre_http_request', static function ( $answer, $args, $url ) use ( &$fails ) {
+			return 0 === strpos( $url, self::LIVE . '/' ) && false !== strpos( $url, '/own-copy-asks' ) && $fails-- > 0 ? new \WP_Error( 'http_request_failed', 'Nothing answers.' ) : $answer;
+		} );
+		self::assertTrue( self::check()['done'] );
+		$fails = 2;
+		self::assertSame( array( 'processes', array() ), self::stop() );
+		self::assertSame( '0', $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%own\\_copy\\_word%'" ) ); // phpcs:ignore WordPress.DB -- a statement of this file.
 	}
 
 	public function testASiteWhoseNameLeadsToALocalAddressGetsNoCopyAsNoneCouldReport(): void {

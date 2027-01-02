@@ -92,7 +92,7 @@ final class AB_MCP_Own_Copy {
 	const TTL = 86400;
 
 	/** The steps in their order: config before files, so the copy has its wp-config.php before any other file. */
-	const STEPS = array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report', 'open' );
+	const STEPS = array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report', 'state', 'open' );
 
 	/** The steps of a copy that goes: shut first, its files before its tables, as WordPress offers its installation where it has none; its wp-config.php with the folder last. */
 	const GOES = array( 'close', 'connection', 'store', 'folder', 'tables', 'end' );

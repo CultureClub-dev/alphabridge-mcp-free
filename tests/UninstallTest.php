@@ -334,11 +334,13 @@ final class UninstallTest extends TestCase {
 
 	/** The marks a person has waiting for her next page, by the prefix of their transients. */
 	public static function marks(): array {
+		require_once dirname( __DIR__ ) . '/includes/copy/class-own-copy-asks.php';
 		return array(
 			'the outcome of a form'            => array( \AB_MCP_Transfer::OUTCOME . '7' ),
 			'the outcome on top of the page'   => array( \AB_MCP_Transfer::OUTCOME . 'top_7' ),
 			'what «Back to» refused'           => array( \AB_MCP_Admin::RP_SAID . '7' ),
 			'that a page cache is full'        => array( \AB_MCP_Admin::CACHE_LEFT . '7' ),
+			'the word of a check'              => array( sprintf( \AB_MCP_Own_Copy_Asks::WORD, hash( 'sha256', 'the word' ) ) ),
 		);
 	}
 

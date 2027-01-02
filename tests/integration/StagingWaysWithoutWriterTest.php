@@ -366,6 +366,40 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: Pro runs with its licence, and only the plugin of what a run wrote is
+	 * off on this site: each text of the run and the refused plan name the plugin
+	 * and not the licence; beside a step that goes back they say so of the other
+	 * steps. Where another step needs the writers of Pro, they name the licence.
+	 * Sonst: a person with a licence that runs is told to renew it.
+	 */
+	public function testARunThatWaitsForItsPluginNamesThePluginAndNotTheLicence(): void {
+		$popup = self::write( 'post', 21 );
+		$popup['parts']['object']['identity']['post_type'] = 'popup';
+		$writers = new ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' );
+		$before  = $writers->getValue();
+		$user    = get_current_user_id();
+		wp_set_current_user( (int) get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) )[0] );
+		// What Pro with its licence registers; nothing here writes with it.
+		$writers->setValue( null, array( 'post' => array( 'wp_block' => \AB_MCP_Sync_Post_Writer::class ) + $before['post'] ) + $before );
+		try {
+			$run   = self::closed( array( $popup ) );
+			$texts = self::closed_texts( $run );
+			// The details have the sentence of their row (class-transfer-view.php).
+			unset( $texts['its details'] );
+			$texts['plan'] = self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_no_writer' );
+			self::none( $texts, 'Activate the plugin, then' );
+			self::assertSame( array(), preg_grep( '/licence|other steps/', $texts ) );
+			$mixed = self::get( self::closed( array( $popup, self::write( 'post', self::post() ) ) ) );
+			self::assertStringEndsWith( 'Activate the plugin, then take them back. Its other steps do not need that plugin.', (string) AB_MCP_Sync_Revert::left_text( $mixed, AB_MCP_Sync_Revert::reach( $mixed ) ) );
+			$other = self::get( self::closed( array( $popup, self::write( 'term', 22 ) ) ) );
+			self::assertStringContainsString( self::LICENCE, (string) AB_MCP_Sync_Revert::left_text( $other, AB_MCP_Sync_Revert::reach( $other ) ) );
+		} finally {
+			$writers->setValue( null, $before );
+			wp_set_current_user( $user );
+		}
+	}
+
+	/**
 	 * TW-5.
 	 * Prüft: an interrupted run whose way back goes for none of its steps,
 	 * of a term (none) and of the code without the entrance (z1): its status
