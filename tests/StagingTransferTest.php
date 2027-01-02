@@ -897,6 +897,33 @@ final class StagingTransferTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a change that waits for its plugin alone says so, with the button
+	 * that opens the plugins for an account that may manage them; one without a
+	 * writer for another reason keeps its sentence, without a button. Neither has
+	 * a form.
+	 * Sonst: the person renews a licence that runs, and looks for the plugin
+	 * herself.
+	 */
+	public function testAChangeThatWaitsForItsPluginSaysSoWithTheButtonToThePlugins(): void {
+		$label = 'can be undone once its plugin is active again: activate the plugin, then undo the change here';
+		$old   = 'can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here';
+		$pairs = array(
+			array( 'seq' => 2, 'kind' => 'post', 'op' => 'update', 'live_ref' => '12', 'will' => 'left out', 'plan_state' => null, 'waits' => true ),
+			array( 'seq' => 1, 'kind' => 'custom_css', 'op' => 'update', 'live_ref' => null, 'will' => 'left out', 'plan_state' => null ),
+		);
+		foreach ( array( true, false ) as $may ) {
+			$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'activate_plugins' !== $cap || $may;
+			$x    = self::xpath( AB_MCP_Transfer_View::html( self::view( 'production', array( 'run' => self::run_view( self::a_run( 7, 'closed_done' ), array( 'pairs' => $pairs ) ) ) ) ) );
+			$rows = array();
+			foreach ( $x->query( '//table[contains(@class, "ab-staging-transfer__back")]/tbody/tr' ) as $tr ) {
+				$link   = $x->query( './td[4]//a', $tr )->item( 0 );
+				$rows[] = array( $x->query( './td[3]', $tr )->item( 0 )->textContent, null === $link ? null : array( $link->getAttribute( 'href' ), $link->firstChild->textContent ), $x->query( './/form', $tr )->length );
+			}
+			self::assertSame( array( array( $label, $may ? array( 'https://example.test/wp-admin/plugins.php', 'Open Plugins on the live site' ) : null, 0 ), array( $old, null, 0 ) ), $rows );
+		}
+	}
+
+	/**
 	 * Prüft: the details name each page by its title here, else by the name
 	 * its journal keeps, else by its number: in the steps, in the steps that
 	 * undo one, in the table of the changes and in what stayed; a title is

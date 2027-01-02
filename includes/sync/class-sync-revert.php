@@ -735,7 +735,7 @@ final class AB_MCP_Sync_Revert {
 		$left  = array_reverse( $left );
 		if ( array() === $items && array() !== $left ) {
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
-			return new WP_Error( 'ab_mcp_sync_revert_no_writer', sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.', 'alphabridge-mcp' ), (int) $run['run_id'], self::kinds_left_out( $left ) ) );
+			return new WP_Error( 'ab_mcp_sync_revert_no_writer', sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.', 'alphabridge-mcp' ), (int) $run['run_id'], self::kinds_left_out( $left ) ), array( 'left' => $shown ) );
 		}
 		if ( array() === $items ) {
 			/* translators: %d: run number. */

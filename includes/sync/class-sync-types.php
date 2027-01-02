@@ -265,6 +265,43 @@ final class AB_MCP_Sync_Types {
 	}
 
 	/**
+	 * Whether an object no writer here writes waits for nothing but its plugin:
+	 * AlphaBridge Pro runs here with its licence, as it registers the writer of its
+	 * kind only then (the one «Undo» without it shows no page), and the plugin of
+	 * its type or taxonomy is off on this site. That of a form or a popup is known
+	 * by the type (AB_MCP_Sync_Forms::PLUGINS), and there its writer also asks that
+	 * this account may write any HTML; that of an entry and of its categories is
+	 * named by their identity. Where one of this is not known, no.
+	 *
+	 * @param array $object The object of a journal.
+	 * @return bool
+	 */
+	public static function waits( array $object ) {
+		$term = 'term' === ( $object['kind'] ?? 'post' );
+		$type = $object['identity'][ $term ? 'taxonomy' : 'post_type' ] ?? null;
+		if ( ! is_string( $type ) || ! in_array( $object['kind'] ?? 'post', array( 'post', 'term' ), true ) || null === AB_MCP_Sync_Engine::writer( $term ? 'term' : 'post', $term ? $type : 'wp_block' ) ) {
+			return false;
+		}
+		$form = $term ? array() : array_keys( array_filter( AB_MCP_Sync_Forms::PLUGINS, static fn( array $of ): bool => ( isset( AB_MCP_Sync_Popups::TYPES[ $type ] ) ? AB_MCP_Sync_Popups::POPUP : $type ) === ( $of['type'] ?? null ) ) );
+		if ( array() !== $form ) {
+			return ! AB_MCP_Sync_Forms::runs( $form[0] ) && current_user_can( 'unfiltered_html' );
+		}
+		$by    = (string) ( $object['identity']['theme'] ?? '' );
+		$of    = self::PLUGINS[ $by ] ?? array();
+		$known = $term ? in_array( $type, array_merge( array(), ...array_values( $of ) ), true ) : isset( $of[ $type ] );
+		if ( '' === $by || ( ! $known && $by !== self::made( $term ? 'taxonomy' : 'type', $by, $type ) ) ) {
+			return false;
+		}
+		$runs = wp_get_active_and_valid_plugins();
+		foreach ( array_merge( array( $by ), array_keys( self::MADE, $by, true ) ) as $folder ) {
+			if ( array() !== array_filter( $runs, static fn( $file ): bool => 0 === strpos( (string) $file, WP_PLUGIN_DIR . '/' . $folder . '/' ) ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Whether a visitor sent an entry in, by its fields (SENT_IN).
 	 *
 	 * @param string  $type Post type.

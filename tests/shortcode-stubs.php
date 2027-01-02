@@ -2,7 +2,7 @@
 /**
  * The shortcodes of WordPress the bootstrap does not emulate: which are
  * registered, as AB_MCP_Sync_Forms::runs() asks it. Loaded only by
- * SyncPopupsTest and SyncKindsTest.
+ * SyncPopupsTest, SyncKindsTest and SyncTypesTest.
  *
  * @package AlphaBridge_MCP
  */
@@ -24,10 +24,17 @@ if ( ! function_exists( 'shortcode_exists' ) ) {
 		return isset( $GLOBALS['ab_test_shortcodes'][ $tag ] );
 	}
 
-	/** Asked where no shortcode of a plugin is there: none is active here. */
+	/** Asked likewise: no plugin has its type here. */
+	if ( ! function_exists( 'post_type_exists' ) ) {
+		function post_type_exists( $type ) {
+			return false;
+		}
+	}
+
+	/** Asked where no shortcode of a plugin is there: none is active here but what a case says. */
 	if ( ! function_exists( 'wp_get_active_and_valid_plugins' ) ) {
 		function wp_get_active_and_valid_plugins() {
-			return array();
+			return $GLOBALS['ab_test_active'] ?? array();
 		}
 	}
 }

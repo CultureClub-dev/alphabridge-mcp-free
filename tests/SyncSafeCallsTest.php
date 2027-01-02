@@ -726,6 +726,8 @@ final class SyncSafeCallsTest extends TestCase {
 			'get_taxonomy'          => array( 1, 'types_of(): the types a taxonomy is registered for in this request, no stored value.' ),
 			'is_post_type_viewable' => array( 1, 'of(): whether a type has a page visitors can open; the types registered in this request, no stored value.' ),
 			'plugin_basename'       => array( 1, 'caller(): the folder of the plugin whose file registers a type; a path of this request, no stored value.' ),
+			'current_user_can'      => array( 1, 'waits(): whether this account may write any HTML, as the writer of a form or a popup asks it; only the sentence of a row comes of it, no value the takeover compares.' ),
+			'wp_get_active_and_valid_plugins' => array( 1, 'waits(): whether the plugin of a type runs here; likewise.' ),
 		),
 		// What was deleted for good out of the trash of the staging copy (L1).
 		'class-sync-gone.php' => array(

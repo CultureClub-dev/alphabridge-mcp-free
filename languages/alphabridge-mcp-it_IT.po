@@ -6141,6 +6141,9 @@ msgstr "è stato rimosso e torna, se il suo posto è ancora libero"
 msgid "can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here"
 msgstr "si può annullare solo con AlphaBridge Pro: rinnova la licenza o attiva Pro, poi annullalo qui"
 
+msgid "can be undone once its plugin is active again: activate the plugin, then undo the change here"
+msgstr "si può annullare non appena il suo plugin sarà di nuovo attivo: attiva il plugin, poi annulla la modifica qui"
+
 msgid "Undo this change"
 msgstr "Annulla questa modifica"
 

@@ -462,6 +462,8 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-types.php', 'goes', '$type' ),
 				// What the writer of such a type does beside writing over an entry.
 				array( 'class-sync-types.php', 'can', '$type' ),
+				// Whether AlphaBridge Pro writes the kind of an object here: of posts a type only Pro registers.
+				array( 'class-sync-types.php', 'waits', "\$term?\$type:'wp_block'" ),
 			),
 			$calls,
 			'the thirty-one calls, each in its function with the subtype it asks' . $hint

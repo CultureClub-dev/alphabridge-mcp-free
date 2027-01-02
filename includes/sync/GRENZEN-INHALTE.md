@@ -1680,7 +1680,9 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
   ihn brachte, alles andere geht zurück, und die Karte sagt, dass eine Änderung nicht ganz zurückging. Ist das Plugin
   wieder an, holt dasselbe «Undo» ihn zurück. Dasselbe gilt für eine neue oder geänderte Kategorie, deren Taxonomie mit
   dem Plugin fehlt (`AB_MCP_Sync_Engine::writer_of()`). Meldet inzwischen ein anderes Plugin der Tabelle denselben Namen an, legt
-  «Undo» die Zeilen von vorher trotzdem zurück (gelesen, nicht gefahren).
+  «Undo» die Zeilen von vorher trotzdem zurück (gelesen, nicht gefahren). Unter «Details» sagt die Zeile, dass nur das
+  Plugin fehlt, und hat den Knopf zu den Plugins (`AB_MCP_Sync_Types::waits()`), auch bei Popups und Formularen; läuft
+  Pro dort nicht mit Lizenz, oder nennt die Zeile das Plugin nicht, bleibt der Satz zu AlphaBridge Pro.
 - Gemessen an den Fassungen, die in `PLUGINS` stehen; Inhalte aus einem Page Builder in diesen Typen und mehrere
   Sprachen sind nicht gemessen.
 

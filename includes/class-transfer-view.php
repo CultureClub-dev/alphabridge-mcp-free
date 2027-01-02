@@ -4958,7 +4958,10 @@ final class AB_MCP_Transfer_View {
 				'left out'            => __( 'can only be undone with AlphaBridge Pro: renew the licence or activate Pro, then undo it here', 'alphabridge-mcp' ),
 			);
 			foreach ( $run['pairs'] as $pair ) {
-				$html .= '<tr><td>' . esc_html( (string) $pair['seq'] ) . '</td><td>' . esc_html( self::object_word( $pair ) ) . '</td><td>' . esc_html( $will[ $pair['will'] ] ?? $pair['will'] ) . '</td><td>';
+				// Pro runs, only the plugin of its type is off (AB_MCP_Sync_Types::waits()): somebody switched it off, so the button leads to the plugins and switches none on.
+				$waits = ! empty( $pair['waits'] );
+				$says  = $waits ? __( 'can be undone once its plugin is active again: activate the plugin, then undo the change here', 'alphabridge-mcp' ) : ( $will[ $pair['will'] ] ?? $pair['will'] );
+				$html .= '<tr><td>' . esc_html( (string) $pair['seq'] ) . '</td><td>' . esc_html( self::object_word( $pair ) ) . '</td><td>' . esc_html( $says ) . '</td><td>' . ( $waits ? AB_MCP_Put_Live_Way::button( AB_MCP_Put_Live_Way::PLUGINS ) : '' );
 				if ( null !== $pair['plan_state'] ) {
 					$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_back_' . $id . '_' . (int) $pair['seq'], '_wpnonce', true, false );
 					$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_back"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><input type="hidden" name="seq" value="' . esc_attr( (string) (int) $pair['seq'] ) . '"><input type="hidden" name="state" value="' . esc_attr( $pair['plan_state'] ) . '">';
