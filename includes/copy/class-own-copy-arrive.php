@@ -433,22 +433,23 @@ final class AB_MCP_Own_Copy_Arrive {
 		if ( ! isset( $at['again'] ) ) {
 			return self::says( 'waits', array( 'again' => 0 ) + $at );
 		}
-		$code = '';
-		$try  = sprintf( '%.6F', $until );
-		if ( $try !== ( $at['try'] ?? '' ) ) {
-			$at['again'] += isset( $at['try'] ) ? 1 : 0;
-			$at['try']    = $try;
-		} else {
-			$code    = 'waits';
+		$try          = sprintf( '%.6F', $until );
+		$noted        = $try === ( $at['try'] ?? '' );
+		$at['again'] += ! $noted && isset( $at['try'] ) ? 1 : 0;
+		unset( $at['try'] );
+		// With hardly any time left this request would end between its two pieces, and count as one that did in the middle.
+		if ( $at['again'] < self::TRIES && ! $noted && $until - microtime( true ) > 1 ) {
+			return self::says( '', array( 'try' => $try ) + $at );
+		}
+		if ( $at['again'] < self::TRIES ) {
 			$fetcher = new AB_MCP_Own_Copy_Fetcher( $order, microtime( true ) + self::REQUEST );
 			$said    = AB_MCP_Sync_Pickup::arrival( $fetcher );
 			if ( $said['done'] ) {
 				return array( 'done' => true ) + self::says( '' );
 			}
 			$at['again'] += $said['anew'] || ( $said['failed'] && ! $fetcher->was_later() ) ? 1 : 0;
-			unset( $at['try'] );
 		}
-		return $at['again'] < self::TRIES ? self::says( $code, $at ) : self::says( 'no_state', array_diff_key( $at, array( 'again' => true, 'try' => true ) ) );
+		return $at['again'] < self::TRIES ? self::says( 'waits', $at ) : self::says( 'no_state', array_diff_key( $at, array( 'again' => true ) ) );
 	}
 
 	/* ------------------------------------------------------------- open */
