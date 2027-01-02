@@ -10874,6 +10874,17 @@ msgid "Run %1$d has written steps to take back, and this installation of AlphaBr
 msgstr "L’exécution %1$d a des étapes écrites à annuler, et cette installation d’AlphaBridge n’écrit aucun de leurs types (%2$s) : aucun retour en arrière n’est planifié, et aucune étape ne compte comme annulée. Renouvelez la licence ou activez AlphaBridge Pro, puis planifiez de nouveau le retour en arrière."
 
 #, php-format
+msgid "Run %1$d has written steps to take back, and their plugin is not active on this site (%2$s): no way back is planned, and no step counts as taken back. Activate the plugin, then plan the way back again."
+msgstr "L’exécution %1$d a des étapes écrites à annuler, et leur extension n’est pas active sur ce site (%2$s) : aucun retour en arrière n’est planifié, et aucune étape ne compte comme annulée. Activez l’extension, puis planifiez de nouveau le retour en arrière."
+
+#, php-format
+msgid "The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back."
+msgstr "Les étapes de l’exécution %1$d des types %2$s pourront être annulées dès que leur extension sera de nouveau active sur ce site. Activez l’extension, puis annulez-les."
+
+msgid "Its other steps can be taken back now."
+msgstr "Ses autres étapes peuvent être annulées maintenant."
+
+#, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgstr[0] "Le plan a laissé de côté %1$d étape : cette installation d’AlphaBridge n’écrit pas son type (%2$s). Elle n’est pas annulée et ne compte pas comme annulée ; renouvelez la licence ou activez AlphaBridge Pro et, une fois cette exécution clôturée, planifiez de nouveau le retour en arrière."

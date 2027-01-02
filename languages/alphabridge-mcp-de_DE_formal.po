@@ -10874,6 +10874,17 @@ msgid "Run %1$d has written steps to take back, and this installation of AlphaBr
 msgstr "Lauf %1$d hat geschriebene Schritte zum Zurücknehmen, und diese Installation von AlphaBridge schreibt keine ihrer Arten (%2$s): Kein Rückweg wird geplant, und kein Schritt gilt als zurückgenommen. Die Lizenz erneuern oder AlphaBridge Pro aktivieren, dann den Rückweg erneut planen."
 
 #, php-format
+msgid "Run %1$d has written steps to take back, and their plugin is not active on this site (%2$s): no way back is planned, and no step counts as taken back. Activate the plugin, then plan the way back again."
+msgstr "Lauf %1$d hat geschriebene Schritte zurückzunehmen, und ihr Plugin ist auf dieser Website nicht aktiv (%2$s): Es wird kein Rückweg geplant, und kein Schritt gilt als zurückgenommen. Aktivieren Sie das Plugin und planen Sie den Rückweg dann nochmals."
+
+#, php-format
+msgid "The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back."
+msgstr "Die Schritte von Lauf %1$d der Arten %2$s lassen sich zurücknehmen, sobald ihr Plugin auf dieser Website wieder aktiv ist. Aktivieren Sie das Plugin und nehmen Sie sie dann zurück."
+
+msgid "Its other steps can be taken back now."
+msgstr "Seine anderen Schritte lassen sich jetzt zurücknehmen."
+
+#, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgstr[0] "Der Plan hat %1$d Schritt ausgelassen: Diese Installation von AlphaBridge schreibt seine Art nicht (%2$s). Er wird nicht zurückgenommen und gilt nicht als zurückgenommen; die Lizenz erneuern oder AlphaBridge Pro aktivieren und, sobald dieser Lauf abgeschlossen ist, den Rückweg erneut planen."

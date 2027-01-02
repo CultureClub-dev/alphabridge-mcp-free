@@ -10874,6 +10874,17 @@ msgid "Run %1$d has written steps to take back, and this installation of AlphaBr
 msgstr "L'esecuzione %1$d ha passaggi scritti da annullare, e questa installazione di AlphaBridge non scrive nessuno dei loro tipi (%2$s): nessuna via del ritorno viene pianificata, e nessun passaggio conta come annullato. Rinnova la licenza o attiva AlphaBridge Pro, poi pianifica di nuovo la via del ritorno."
 
 #, php-format
+msgid "Run %1$d has written steps to take back, and their plugin is not active on this site (%2$s): no way back is planned, and no step counts as taken back. Activate the plugin, then plan the way back again."
+msgstr "L'esecuzione %1$d ha passaggi scritti da annullare, e il loro plugin non è attivo su questo sito (%2$s): nessuna via del ritorno viene pianificata, e nessun passaggio conta come annullato. Attiva il plugin, poi pianifica di nuovo la via del ritorno."
+
+#, php-format
+msgid "The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back."
+msgstr "I passaggi dell'esecuzione %1$d dei tipi %2$s si possono annullare non appena il loro plugin è di nuovo attivo su questo sito. Attiva il plugin, poi annullali."
+
+msgid "Its other steps can be taken back now."
+msgstr "I suoi altri passaggi si possono annullare adesso."
+
+#, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgstr[0] "Il piano ha lasciato fuori %1$d passaggio: questa installazione di AlphaBridge non scrive il suo tipo (%2$s). Non viene annullato e non conta come annullato; rinnova la licenza o attiva AlphaBridge Pro e, una volta chiusa questa esecuzione, pianifica di nuovo la via del ritorno."

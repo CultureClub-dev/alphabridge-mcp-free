@@ -10874,6 +10874,17 @@ msgid "Run %1$d has written steps to take back, and this installation of AlphaBr
 msgstr "A execução %1$d tem passos escritos a anular, e esta instalação do AlphaBridge não escreve nenhum dos seus tipos (%2$s): nenhum caminho de volta é planeado, e nenhum passo conta como anulado. Renove a licença ou ative o AlphaBridge Pro e depois planeie de novo o caminho de volta."
 
 #, php-format
+msgid "Run %1$d has written steps to take back, and their plugin is not active on this site (%2$s): no way back is planned, and no step counts as taken back. Activate the plugin, then plan the way back again."
+msgstr "A execução %1$d tem passos escritos a anular, e o respetivo plugin não está ativo neste site (%2$s): nenhum caminho de volta é planeado, e nenhum passo conta como anulado. Ative o plugin e depois planeie de novo o caminho de volta."
+
+#, php-format
+msgid "The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back."
+msgstr "Os passos da execução %1$d dos tipos %2$s podem ser anulados assim que o respetivo plugin voltar a estar ativo neste site. Ative o plugin e depois anule-os."
+
+msgid "Its other steps can be taken back now."
+msgstr "Os seus outros passos podem ser anulados agora."
+
+#, php-format
 msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
 msgstr[0] "O plano deixou de fora %1$d passo: esta instalação do AlphaBridge não escreve o seu tipo (%2$s). Não é anulado e não conta como anulado; renove a licença ou ative o AlphaBridge Pro e, quando esta execução estiver fechada, planeie de novo o caminho de volta."
