@@ -416,6 +416,7 @@ final class AB_MCP_Sync_Decision {
 		self::builder_locks( $items, $apart );
 		self::language_locks( $items, $language );
 		self::form_locks( $items, $forms, $on );
+		self::own_categories( $items );
 		self::graph( $items, $pairs );
 		// The verdict of each item as a piece of its own (the run of one
 		// piece, AB_MCP_Sync_Single), from the places the graph noted.
@@ -1088,6 +1089,51 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( $hit ) {
 				$items[ $i ]['locks'][] = self::lock( 'menu:remove_item' );
+			}
+		}
+	}
+
+	/**
+	 * An entry of a type of its own (AB_MCP_Sync_Types) stays whole where one of
+	 * its categories there is no longer the one of its pair here: this site gave it
+	 * another language, or put it under another parent, and the takeover does not
+	 * write it anew; or its taxonomy is none of this type here. In it the entry
+	 * would stand somewhere else than on the staging site, or nowhere. With an
+	 * AlphaBridge Pro whose writer takes no terms (AB_MCP_Sync_Types::terms()) all
+	 * is as before.
+	 *
+	 * @param array[] $items Items (changed in place), with every other lock.
+	 */
+	private static function own_categories( array &$items ) {
+		$at = array();
+		foreach ( $items as $i => $item ) {
+			if ( 'term' === $item['kind'] && null !== $item['pair'] && isset( $item['s']['ref'], $item['l']['ref'] ) ) {
+				$at[ (string) $item['s']['ref'] ] = $i;
+			}
+		}
+		$above = static fn( array $line ): string => (string) ( array_column( array_filter( (array) ( $line['refs'] ?? array() ), static fn( $ref ): bool => 'parent' === ( $ref['at'] ?? null ) ), 'id' )[0] ?? '' );
+		$moved = static function ( array $term ) use ( $items, $at, $above ): bool {
+			if ( AB_MCP_Sync_Languages::apart( $term['s']['identity']['language'] ?? '', $term['l']['identity']['language'] ?? '', 'term', array() ) ) {
+				return true;
+			}
+			if ( in_array( $term['action'], array( 'take_over', 'choose' ), true ) && array() === self::locks_of( $term ) ) {
+				return false;
+			}
+			$there = $above( $term['s'] );
+			$here  = '' === $there ? '' : (string) ( $items[ $at[ $there ] ?? -1 ]['l']['ref'] ?? '?' );
+			return $here !== $above( $term['l'] );
+		};
+		foreach ( $items as $i => $item ) {
+			if ( 'post' !== $item['kind'] || ! in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) || ! AB_MCP_Sync_Types::goes( $item['subtype'] ) ) {
+				continue;
+			}
+			foreach ( (array) ( $item['s']['refs'] ?? array() ) as $ref ) {
+				$taxonomy = 0 === strpos( (string) ( $ref['at'] ?? '' ), 'term:' ) ? substr( $ref['at'], 5 ) : '';
+				$j        = $at[ (string) ( $ref['id'] ?? '' ) ] ?? null;
+				if ( AB_MCP_Sync_Types::terms( $taxonomy ) && ( ! is_object_in_taxonomy( $item['subtype'], $taxonomy ) || ( null !== $j && $moved( $items[ $j ] ) ) ) ) {
+					$items[ $i ]['locks'][] = self::lock( 'post:taxonomy_rule' );
+					break;
+				}
 			}
 		}
 	}

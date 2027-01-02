@@ -35,9 +35,14 @@
  * asks the lines of both (AB_MCP_Sync_Decision::laid_there()), and the step the
  * entry here right before (AB_MCP_Sync_Out::stays()).
  *
- * ITS CATEGORIES have a pair, so that an entry finds its own on the other site,
- * but are not written: their lock stays (AB_MCP_Sync_Kinds), and the pair says
- * only which is which (AB_MCP_Sync_Pickup::open_locks()).
+ * ITS CATEGORIES, new and changed, go like those of posts, parents first, where
+ * that writer says so as well (terms()), and where the same plugin has the
+ * taxonomy on both sites: the line of a term says its plugin to the other site of
+ * its pair, as that of an entry does. With a version before, or another plugin,
+ * the lock of every other taxonomy stays; such a category has only its pair, so
+ * that an entry finds it on the other site (AB_MCP_Sync_Pickup::open_locks()).
+ * One deleted on the copy stays here. An entry goes only into a category that is
+ * still the one of its pair (AB_MCP_Sync_Decision::own_categories()).
  *
  * @package AlphaBridge_MCP
  */
@@ -161,7 +166,7 @@ final class AB_MCP_Sync_Types {
 	 * never the class it extends here. Of posts and pages nobody asks this.
 	 *
 	 * @param mixed  $type Post type.
-	 * @param string $what new: make one the copy alone has, and take it away again with «Undo»; trash: lay one into the trash of this site that was deleted on the copy.
+	 * @param string $what new: make one the copy alone has, and take it away again with «Undo»; trash: lay one into the trash of this site that was deleted on the copy; terms: its new and changed categories go as well (terms()).
 	 * @return bool
 	 */
 	public static function can( $type, $what ) {
@@ -203,18 +208,51 @@ final class AB_MCP_Sync_Types {
 	 * @return bool
 	 */
 	public static function taxonomy( $taxonomy ) {
+		return '' !== self::taxonomy_of( $taxonomy );
+	}
+
+	/**
+	 * The plugin whose taxonomy this is, where it is one of the entries that go
+	 * (taxonomy()); '' for any other.
+	 *
+	 * @param mixed $taxonomy Taxonomy.
+	 * @return string The folder of the plugin (of MADE the name of both editions).
+	 */
+	public static function taxonomy_of( $taxonomy ) {
 		$by    = is_string( $taxonomy ) ? self::once( 'taxonomy', $taxonomy ) : '';
-		$is    = '' === $by ? false : get_taxonomy( $taxonomy );
-		$types = is_object( $is ) ? array_values( array_filter( (array) $is->object_type, array( __CLASS__, 'goes' ) ) ) : array();
+		$types = '' === $by ? array() : self::types_of( $taxonomy );
 		if ( array() === $types ) {
-			return false;
+			return '';
 		}
 		foreach ( $types as $type ) {
 			if ( in_array( $taxonomy, self::PLUGINS[ $by ][ $type ] ?? array(), true ) ) {
-				return true;
+				return $by;
 			}
 		}
-		return '' !== self::made( 'taxonomy', $by, $taxonomy );
+		return self::made( 'taxonomy', $by, $taxonomy );
+	}
+
+	/**
+	 * Whether a new or changed term of a taxonomy goes like a category of posts:
+	 * it is one of the entries that go, and the writer of one of its types says so
+	 * (can()). A site that answers the other one of its pair says only what it has.
+	 *
+	 * @param mixed $taxonomy Taxonomy.
+	 * @return bool
+	 */
+	public static function terms( $taxonomy ) {
+		return self::taxonomy( $taxonomy ) && ( self::$answers || array() !== array_filter( self::types_of( $taxonomy ), static fn( $type ): bool => self::can( $type, 'terms' ) ) );
+	}
+
+	/**
+	 * The types of a taxonomy here that go.
+	 *
+	 * @param string $taxonomy Taxonomy.
+	 * @return string[]
+	 */
+	private static function types_of( $taxonomy ) {
+		$is = get_taxonomy( $taxonomy );
+		return is_object( $is ) ? array_values( array_filter( (array) $is->object_type, array( __CLASS__, 'goes' ) ) ) : array();
 	}
 
 	/**
@@ -240,12 +278,21 @@ final class AB_MCP_Sync_Types {
 	/**
 	 * A line of the copy as it counts here: an entry of a type that goes there
 	 * gets the lock of every other type where it does not go here, or where
-	 * another plugin has it here.
+	 * another plugin has it here; so does a term of its taxonomies.
 	 *
 	 * @param array $line A line of the inventory or of a package of objects.
 	 * @return array
 	 */
 	public static function received( array $line ) {
+		$taxonomy = $line['identity']['taxonomy'] ?? null;
+		if ( 'term' === ( $line['kind'] ?? null ) && is_string( $taxonomy ) && ! isset( AB_MCP_Sync_Kinds::OWNERSHIP[ 'taxonomy:' . $taxonomy ] ) ) {
+			$here = self::terms( $taxonomy ) ? self::taxonomy_of( $taxonomy ) : '';
+			if ( ( '' === $here || $here !== ( $line['identity']['theme'] ?? '' ) ) && ! in_array( 'taxonomy:*', array_column( (array) ( $line['locks'] ?? array() ), 'key' ), true ) ) {
+				$line['locks']   = (array) ( $line['locks'] ?? array() );
+				$line['locks'][] = self::lock( 'taxonomy:*' ) + array( 'at' => 'type' );
+			}
+			return $line;
+		}
 		$type = $line['identity']['post_type'] ?? null;
 		if ( 'post' !== ( $line['kind'] ?? null ) || ! is_string( $type ) || isset( AB_MCP_Sync_Kinds::OWNERSHIP[ 'post_type:' . $type ] ) || in_array( 'post_type:*', array_column( (array) ( $line['locks'] ?? array() ), 'key' ), true ) ) {
 			return $line;
@@ -262,14 +309,15 @@ final class AB_MCP_Sync_Types {
 	}
 
 	/**
-	 * The lock of a type that does not go.
+	 * The lock of a type that does not go, or of a taxonomy.
 	 *
+	 * @param string $key Its key.
 	 * @return array{key:string,stage:string,reason:string}
 	 */
-	public static function lock() {
-		$entry = AB_MCP_Sync_Kinds::OWNERSHIP['post_type:*'];
+	public static function lock( $key = 'post_type:*' ) {
+		$entry = AB_MCP_Sync_Kinds::OWNERSHIP[ $key ];
 		return array(
-			'key'    => 'post_type:*',
+			'key'    => $key,
 			'stage'  => $entry['stage'],
 			'reason' => $entry['reason'],
 		);
