@@ -269,9 +269,11 @@ final class ShortcodeReaderTest extends TestCase {
 		gc_collect_cycles();
 		memory_reset_peak_usage();
 		$memory = memory_get_usage();
-		$start  = microtime( true );
-		$r      = AB_MCP_Shortcode_Reader::parse( str_repeat( '[a ', 100000 ) . ']' );
-		self::assertLessThan( 2.0, microtime( true ) - $start, '100k unterminated tags in under two seconds.' );
+		// The time this process works, not the one it waits for its turn.
+		$works = static fn(): float => getrusage()['ru_utime.tv_sec'] + getrusage()['ru_utime.tv_usec'] / 1000000;
+		$start = $works();
+		$r     = AB_MCP_Shortcode_Reader::parse( str_repeat( '[a ', 100000 ) . ']' );
+		self::assertLessThan( 2.0, $works() - $start, '100k unterminated tags in under two seconds.' );
 		self::assertSame( array( '#text', 'a' ), array_column( $r['nodes'], 'tag' ), 'Every "[a" with a "[" after it is text; the last one is a tag.' );
 
 		$r = AB_MCP_Shortcode_Reader::parse( str_repeat( '[a ', 100000 ) . ']', array( 'tags' => array( 'a' ) ) );
